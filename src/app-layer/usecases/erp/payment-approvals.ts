@@ -34,6 +34,7 @@ import {
 } from './payment-batches';
 import { paymentAudit } from './payment-guards';
 import { limitInForceInTx, type ErpPaymentLimitRow } from './payment-limits';
+import { assertSourcesPayableInTx } from './payment-sources';
 import { closeApprovalTasksInTx, openApprovalTaskInTx, paymentTasksChanged } from './payment-tasks';
 import { assertErpTreasuryPerson, erpStaleVersion, isErpRecordId } from './policy';
 
@@ -135,6 +136,7 @@ async function assertPayableInTx(
     const disputed = await disputedItemsInTx(db, ctx, lines.flatMap((l) => l.openItemId ?? []));
     const held = lines.find((l) => l.openItemId !== null && disputed.has(l.openItemId));
     if (held) throw itemDisputed({ itemId: held.openItemId, position: held.position });
+    await assertSourcesPayableInTx(db, ctx, b.bookId, lines);
 
     const { roomMinor } = await paymentRoomInTx(db, ctx, { openItemIds: lines.flatMap((l) => l.openItemId ?? []), obligationIds: lines.flatMap((l) => l.obligationId ?? []) });
     for (const l of lines) {

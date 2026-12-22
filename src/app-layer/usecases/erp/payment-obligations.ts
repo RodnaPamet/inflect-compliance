@@ -5,14 +5,18 @@
  *
  * What is declared never changes. A corrected amount is a later revision of
  * the same source key, after the one before it was withdrawn or turned down,
- * and one key has at most one live amount. Paying one says nothing about a
- * filing: `filingId` only points at the return it belongs to.
+ * and one key has at most one live amount. An amount a payroll declaration
+ * makes is the exception: each revision of its key carries a difference, and
+ * together they never pass what the newest declaration says the month owes.
+ * Paying one says nothing about a filing: `filingId` only points at the return
+ * it belongs to.
  *
  * Withdrawing one closes what is still to pay of it: what payments settled
  * stays paid, and the same source key may then carry its next revision.
  *
- * A PAYROLL amount is one person's salary: without `erp.payroll_view` its
- * label, source key, payee, day and every figure of it are null.
+ * A PAYROLL amount is one person's salary, or a tax that tells it: without
+ * `erp.payroll_view` its label, source key, payee, day and every figure of it
+ * are null.
  *
  * @module usecases/erp/payment-obligations
  */
@@ -26,6 +30,7 @@ import { dateAsDay, dayAsDate, isCalendarDay } from '@/lib/erp/books';
 import { CURRENCY_CODE, minorAsText, parseAmountMinor } from '@/lib/erp/ledger';
 import { ERP_LINE_RESERVING, ERP_OBLIGATION_KINDS, ERP_OBLIGATION_STATUSES, type ErpLineState, type ErpObligationKind, type ErpPayeeKind } from '@/lib/erp/payments';
 import { isUnique, lockErpBook, readBankBook } from './bank-accounts';
+import { lockPayrollInTx } from './hr/payroll/gate';
 import { paymentAudit, refuseOwnPayment, rethrowPaymentGuard } from './payment-guards';
 import { assertErpPayrollPayments, readPayeeInTx } from './payment-payees';
 import {
@@ -33,14 +38,16 @@ import {
     mayReadPayrollPayments,
 } from './policy';
 
-/** Who declared it: a person here. A later ERP phase that declares amounts names its own source. */
-const MANUAL = 'MANUAL';
+/** Typed by a person. An approved pay run and an approved declaration name their own source. */
+export const MANUAL_PAYMENT_SOURCE = 'MANUAL';
+/** The two sources payroll makes amounts to pay from. */
+export type ErpPayrollPaymentSource = 'SALARY_INSTRUCTION' | 'PAYROLL_DECLARATION';
 const LABEL_MAX = 140;
 /** A source key is a reference, not a sentence, so that it names no person. */
 const SOURCE_KEY = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,79}$/;
 export type ErpObligationStatus = (typeof ERP_OBLIGATION_STATUSES)[number];
 
-const obligationSelect = {
+export const obligationSelect = {
     id: true, bookId: true, obligationKind: true, obligationSource: true, sourceKey: true, sourceRevision: true, obligationLabel: true, payeeId: true,
     ledgerAccountId: true, amountMinor: true, currency: true, dueDay: true, filingId: true, obligationStatus: true, createdByUserId: true, decidedByUserId: true,
     decidedAt: true, withdrawnByUserId: true, withdrawnAt: true, commandHash: true, version: true, createdAt: true,
@@ -72,7 +79,7 @@ export async function readObligationInTx(db: PrismaTx, ctx: RequestContext, obli
 }
 
 /** What payments of these states carry of each amount, in minor units. */
-async function inPaymentsInTx(db: PrismaTx, ctx: RequestContext, ids: readonly string[], states: readonly ErpLineState[]): Promise<Map<string, number>> {
+export async function inPaymentsInTx(db: PrismaTx, ctx: RequestContext, ids: readonly string[], states: readonly ErpLineState[]): Promise<Map<string, number>> {
     if (ids.length === 0) return new Map();
     const sums = await db.erpPaymentInstruction.groupBy({
         by: ['obligationId'], where: { tenantId: ctx.tenantId, obligationId: { in: [...ids] }, lineState: { in: [...states] } }, _sum: { amountMinor: true },
@@ -80,7 +87,7 @@ async function inPaymentsInTx(db: PrismaTx, ctx: RequestContext, ids: readonly s
     return new Map(sums.map((s) => [s.obligationId as string, s._sum.amountMinor ?? 0]));
 }
 
-const isLive = (status: string) => status === 'PROPOSED' || status === 'APPROVED';
+export const isLiveObligation = (status: string) => status === 'PROPOSED' || status === 'APPROVED';
 
 /**
  * What is still to pay of each amount, in minor units: the amount less what
@@ -93,7 +100,7 @@ export async function obligationRemainingInTx(db: PrismaTx, ctx: RequestContext,
     if (wanted.length === 0) return new Map();
     const rows = await db.erpPaymentObligation.findMany({ where: { tenantId: ctx.tenantId, id: { in: wanted } }, select: { id: true, amountMinor: true, obligationStatus: true }, take: wanted.length });
     const paid = await inPaymentsInTx(db, ctx, rows.map((r) => r.id), [...ERP_LINE_RESERVING, 'SETTLED']);
-    return new Map(rows.map((r) => [r.id, isLive(r.obligationStatus) ? Math.max(0, r.amountMinor - (paid.get(r.id) ?? 0)) : 0]));
+    return new Map(rows.map((r) => [r.id, isLiveObligation(r.obligationStatus) ? Math.max(0, r.amountMinor - (paid.get(r.id) ?? 0)) : 0]));
 }
 
 /**
@@ -168,7 +175,7 @@ export async function obligationViews(db: PrismaTx, ctx: RequestContext, rows: r
     const payeeOf = new Map(payees.map((p) => [p.id, p]));
     const accountOf = new Map(accounts.map((a) => [a.id, a]));
     const person = isErpPerson(ctx) && ctx.appPermissions?.erp?.treasury_view === true;
-    const remainingOf = (o: ErpPaymentObligationRow) => (isLive(o.obligationStatus) ? Math.max(0, o.amountMinor - (held.get(o.id) ?? 0) - (settled.get(o.id) ?? 0)) : 0);
+    const remainingOf = (o: ErpPaymentObligationRow) => (isLiveObligation(o.obligationStatus) ? Math.max(0, o.amountMinor - (held.get(o.id) ?? 0) - (settled.get(o.id) ?? 0)) : 0);
     const outside = await paidOutsideInTx(db, ctx, rows.filter((o) => (payroll || o.obligationKind !== 'PAYROLL') && o.obligationStatus === 'APPROVED').flatMap((o) =>
         (o.decidedAt ? [{ id: o.id, bookId: o.bookId, ledgerAccountId: o.ledgerAccountId, currency: o.currency, remainingMinor: remainingOf(o), approvedAt: o.decidedAt }] : [])));
     return rows.map((o) => {
@@ -191,7 +198,7 @@ export async function obligationViews(db: PrismaTx, ctx: RequestContext, rows: r
             withdrawnByUserId: o.withdrawnByUserId, withdrawnAt: o.withdrawnAt?.toISOString() ?? null, version: o.version,
             can: {
                 decide: person && shown && o.obligationStatus === 'PROPOSED' && o.createdByUserId !== ctx.userId && holdsErpKey(ctx, 'accounting_approve'),
-                withdraw: person && shown && isLive(o.obligationStatus) && reserved === 0 && holdsErpKey(ctx, 'accounting_manage'),
+                withdraw: person && shown && isLiveObligation(o.obligationStatus) && reserved === 0 && holdsErpKey(ctx, 'accounting_manage'),
             },
         };
     });
@@ -224,18 +231,68 @@ export async function getErpPaymentObligation(ctx: RequestContext, obligationId:
     return runInTenantContext(ctx, async (db) => obligationView(db, ctx, await readObligationInTx(db, ctx, obligationId)));
 }
 
-/** The liability a payment settles: one its bank match can later post against. */
-async function assertLiability(db: PrismaTx, ctx: RequestContext, bookId: string, accountId: string, currency: string): Promise<void> {
+/** Why no payment can settle this account; null when one can. A bank match must be able to post against it later. */
+export async function liabilityRefusalInTx(db: PrismaTx, ctx: RequestContext, bookId: string, accountId: string, currency: string): Promise<'UNKNOWN' | 'ACCOUNT' | 'CURRENCY' | null> {
     const account = await db.erpAccount.findFirst({
         where: { tenantId: ctx.tenantId, bookId, id: accountId }, select: { kind: true, nature: true, controlKind: true, currency: true, restricted: true, requiredDimensions: true },
     });
-    if (!account) invalid('ledgerAccountId', 'That account is not in this book.', 'ERP_ACCOUNT_UNKNOWN');
-    if (account.kind !== 'POSTING' || account.nature !== 'CREDIT' || account.controlKind !== 'NONE' || account.restricted || account.requiredDimensions.length > 0) {
+    if (!account) return 'UNKNOWN';
+    if (account.kind !== 'POSTING' || account.nature !== 'CREDIT' || account.controlKind !== 'NONE' || account.restricted || account.requiredDimensions.length > 0) return 'ACCOUNT';
+    return account.currency !== null && account.currency !== currency ? 'CURRENCY' : null;
+}
+
+async function assertLiability(db: PrismaTx, ctx: RequestContext, bookId: string, accountId: string, currency: string): Promise<void> {
+    const refusal = await liabilityRefusalInTx(db, ctx, bookId, accountId, currency);
+    if (refusal === 'UNKNOWN') invalid('ledgerAccountId', 'That account is not in this book.', 'ERP_ACCOUNT_UNKNOWN');
+    if (refusal === 'ACCOUNT') {
         throw new ConflictError('Choose an open liability account that takes postings.', { reason: 'ERP_PAYMENT_OBLIGATION_ACCOUNT', field: 'ledgerAccountId' });
     }
-    if (account.currency !== null && account.currency !== currency) {
+    if (refusal === 'CURRENCY') {
         throw new ConflictError('That account is kept in another currency.', { reason: 'ERP_PAYMENT_OBLIGATION_CURRENCY', field: 'currency' });
     }
+}
+
+/** The payroll lock before the book's, for anything that moves a payroll amount: what it was made from must not change meanwhile. */
+export async function lockForPaymentInTx(db: PrismaTx, ctx: RequestContext, bookId: string, kind: string): Promise<void> {
+    if (kind === 'PAYROLL') await lockPayrollInTx(db, ctx.tenantId, bookId);
+    await lockErpBook(db, bookId);
+}
+
+export interface SourcedObligation {
+    readonly bookId: string;
+    readonly obligationKind: ErpObligationKind;
+    readonly source: ErpPayrollPaymentSource;
+    readonly sourceKey: string;
+    readonly sourceRevision: number;
+    /** Names the month and what is owed, never a person. */
+    readonly label: string;
+    readonly payeeId: string;
+    readonly ledgerAccountId: string;
+    readonly amountMinor: number;
+    readonly dueDay: Date;
+    readonly commandId: string;
+    readonly commandHash: string;
+}
+
+/**
+ * Propose an amount payroll worked out. It starts like any other: somebody
+ * else approves it before a batch pays it. The caller holds both locks and has
+ * checked the payee and the account; the database holds the rest.
+ */
+export async function proposeSourcedObligationInTx(db: PrismaTx, ctx: RequestContext, o: SourcedObligation): Promise<ErpPaymentObligationRow> {
+    const made = await db.erpPaymentObligation.create({
+        data: {
+            tenantId: ctx.tenantId, bookId: o.bookId, obligationKind: o.obligationKind, obligationSource: o.source, sourceKey: o.sourceKey, sourceRevision: o.sourceRevision,
+            obligationLabel: o.label, payeeId: o.payeeId, ledgerAccountId: o.ledgerAccountId, amountMinor: o.amountMinor, currency: 'EUR', dueDay: o.dueDay,
+            createdByUserId: ctx.userId as string, commandId: o.commandId, commandHash: o.commandHash,
+        },
+        select: obligationSelect,
+    }).catch(rethrowPaymentGuard);
+    await logEvent(db, ctx, {
+        action: 'ERP_PAYMENT_OBLIGATION_CREATED', entityType: 'ErpPaymentObligation', entityId: made.id,
+        detailsJson: paymentAudit('erp_payment_obligation_created', { ...auditFacts(made), source: o.source }),
+    });
+    return made;
 }
 
 /** Declare a tax or a salary to pay. No batch may pay it until somebody else approves it. */
@@ -258,7 +315,7 @@ export async function createErpPaymentObligation(ctx: RequestContext, bookId: st
     });
     const write = () => runInTenantContext(ctx, async (db) => {
         const book = await readBankBook(db, ctx, bookId);
-        await lockErpBook(db, book.id);
+        await lockForPaymentInTx(db, ctx, book.id, input.obligationKind);
         const before = await db.erpPaymentObligation.findFirst({ where: { tenantId: ctx.tenantId, commandId }, select: obligationSelect });
         if (before) {
             if (before.commandHash !== commandHash) throw new ConflictError('That command id was used for another amount to pay.', { reason: 'ERP_PAYMENT_OBLIGATION_COMMAND_REUSED' });
@@ -278,10 +335,10 @@ export async function createErpPaymentObligation(ctx: RequestContext, bookId: st
             if (!filing) invalid('filingId', 'That filing is not in this book.', 'ERP_FILING_UNKNOWN');
         }
         const last = await db.erpPaymentObligation.findFirst({
-            where: { tenantId: ctx.tenantId, bookId: book.id, obligationSource: MANUAL, sourceKey: input.sourceKey }, orderBy: { sourceRevision: 'desc' },
+            where: { tenantId: ctx.tenantId, bookId: book.id, obligationSource: MANUAL_PAYMENT_SOURCE, sourceKey: input.sourceKey }, orderBy: { sourceRevision: 'desc' },
             select: { id: true, sourceRevision: true, obligationStatus: true },
         });
-        if (last && isLive(last.obligationStatus)) {
+        if (last && isLiveObligation(last.obligationStatus)) {
             throw new ConflictError('This source key already has an amount to pay. Withdraw it first.', { reason: 'ERP_PAYMENT_OBLIGATION_LIVE', obligationId: last.id });
         }
         if (last && input.sourceRevision <= last.sourceRevision) {
@@ -289,7 +346,7 @@ export async function createErpPaymentObligation(ctx: RequestContext, bookId: st
         }
         const made = await db.erpPaymentObligation.create({
             data: {
-                tenantId: ctx.tenantId, bookId: book.id, obligationKind: input.obligationKind, obligationSource: MANUAL, sourceKey: input.sourceKey, sourceRevision: input.sourceRevision,
+                tenantId: ctx.tenantId, bookId: book.id, obligationKind: input.obligationKind, obligationSource: MANUAL_PAYMENT_SOURCE, sourceKey: input.sourceKey, sourceRevision: input.sourceRevision,
                 obligationLabel: label, payeeId: payee.id, ledgerAccountId: input.ledgerAccountId, amountMinor, currency: input.currency, dueDay: dayAsDate(input.dueDay),
                 filingId: input.filingId ?? null, createdByUserId: ctx.userId as string, commandId, commandHash,
             },
@@ -317,7 +374,7 @@ function assertPayeeLive(payee: { payeeStatus: string }): void {
 function auditFacts(o: ErpPaymentObligationRow) {
     return {
         bookId: o.bookId, obligationKind: o.obligationKind, sourceRevision: o.sourceRevision, dueDay: dateAsDay(o.dueDay), currency: o.currency,
-        ...(o.obligationKind === 'PAYROLL' ? {} : { amount: minorAsText(o.amountMinor), payeeId: o.payeeId, sourceKey: o.sourceKey, filingId: o.filingId }),
+        ...(o.obligationKind === 'PAYROLL' ? {} : { ...(o.obligationSource === MANUAL_PAYMENT_SOURCE ? { amount: minorAsText(o.amountMinor) } : {}), payeeId: o.payeeId, sourceKey: o.sourceKey, filingId: o.filingId }),
     };
 }
 
@@ -331,7 +388,7 @@ export async function decideErpPaymentObligation(ctx: RequestContext, obligation
     if (first.obligationKind === 'PAYROLL') await assertErpPayrollPayments(ctx, 'ErpPaymentObligation', obligationId);
     if (first.createdByUserId === ctx.userId) await refuseOwnPayment(ctx, 'ErpPaymentObligation', obligationId);
     return runInTenantContext(ctx, async (db) => {
-        await lockErpBook(db, first.bookId);
+        await lockForPaymentInTx(db, ctx, first.bookId, first.obligationKind);
         const o = await readObligationInTx(db, ctx, obligationId);
         if (o.obligationStatus === status && o.decidedByUserId === ctx.userId && o.version === input.expectedVersion + 1) {
             return { obligation: await obligationView(db, ctx, o), replayed: true };
@@ -361,10 +418,10 @@ export async function withdrawErpPaymentObligation(ctx: RequestContext, obligati
     const first = await runInTenantContext(ctx, (db) => readObligationInTx(db, ctx, obligationId));
     if (first.obligationKind === 'PAYROLL') await assertErpPayrollPayments(ctx, 'ErpPaymentObligation', obligationId);
     return runInTenantContext(ctx, async (db) => {
-        await lockErpBook(db, first.bookId);
+        await lockForPaymentInTx(db, ctx, first.bookId, first.obligationKind);
         const o = await readObligationInTx(db, ctx, obligationId);
         if (o.obligationStatus === 'WITHDRAWN' && o.version === input.expectedVersion + 1) return { obligation: await obligationView(db, ctx, o), replayed: true };
-        if (!isLive(o.obligationStatus)) {
+        if (!isLiveObligation(o.obligationStatus)) {
             throw new ConflictError('This amount is no longer to be paid.', { reason: 'ERP_PAYMENT_OBLIGATION_DECIDED', status: o.obligationStatus });
         }
         if (o.version !== input.expectedVersion) throw erpStaleVersion('amount to pay', await obligationView(db, ctx, o));
