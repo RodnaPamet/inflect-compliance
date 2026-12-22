@@ -21888,7 +21888,15 @@
       "ERP_PURCHASE_ORDER_APPROVED": "Purchase order approved",
       "ERP_PURCHASE_ORDER_RETURNED": "Purchase order returned to draft",
       "ERP_PURCHASE_ORDER_CANCELLED": "Purchase order cancelled",
-      "ERP_PURCHASE_ORDER_CLOSED": "Purchase order closed"
+      "ERP_PURCHASE_ORDER_CLOSED": "Purchase order closed",
+      "ERP_STOCK_MOVEMENT_POSTED": "Stock movement recorded",
+      "ERP_STOCK_ACTIVATION_PREPARED": "Warehouse takeover prepared",
+      "ERP_STOCK_ACTIVATION_APPROVED": "Warehouse takeover approved",
+      "ERP_STOCK_ACTIVATION_REJECTED": "Warehouse takeover rejected",
+      "ERP_STOCK_CORRECTION_PREPARED": "Stock correction prepared",
+      "ERP_STOCK_CORRECTION_APPROVED": "Stock correction approved",
+      "ERP_STOCK_CORRECTION_REJECTED": "Stock correction rejected",
+      "ERP_STOCK_HANDED_BACK": "Warehouse stock handed back"
     },
     "entity": {
       "access_review": "Access review",
@@ -22375,7 +22383,16 @@
       "erp_supplier_item_term": "Supplier terms",
       "erp_purchasing_policy": "Purchasing policy",
       "erp_purchase_order": "Purchase order",
-      "erp_purchase_order_line": "Purchase order line"
+      "erp_purchase_order_line": "Purchase order line",
+      "erp_stock_movement": "Stock movement",
+      "erp_stock_movement_line": "Stock movement line",
+      "erp_stock_activation": "Warehouse takeover",
+      "erp_stock_correction": "Stock correction",
+      "erp_stock_lot": "Lot",
+      "erp_stock_serial": "Serial number",
+      "erp_stock_balance": "Stock balance",
+      "erp_stock_reservation": "Stock reservation",
+      "erp_cost_event": "Cost event"
     }
   },
   "workspaceText": {

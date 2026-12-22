@@ -5,8 +5,9 @@
  * Rules a careless edit undoes:
  * - A new warehouse opens an EXTERNAL writer window in the same transaction
  *   (decision U15): ERP reads it as somebody else's stock until an approved
- *   activation says otherwise (P25.2a). Nothing here opens an ERP window, and
- *   the trigger `erp_stock_authority_guard` refuses one from any writer.
+ *   activation says otherwise (`stock-activations.ts`). Nothing here opens an
+ *   ERP window, and the trigger `erp_stock_authority_guard` admits one only
+ *   for an approved activation, from any writer.
  * - A warehouse keeps its code, and a bin its warehouse, code and use
  *   (triggers): moving goods between bins is a movement, never a relabelled
  *   bin.
@@ -20,6 +21,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { stockAuthorityAt } from '@/lib/erp/stock-authority';
+import { runStockTx } from './stock-journal';
 import { assertErpInventory, erpPageSize, erpStaleVersion, isErpRecordId } from './policy';
 
 const warehouseSelect = {
@@ -244,11 +246,11 @@ export async function addErpBin(ctx: RequestContext, warehouseId: string, input:
     });
 }
 
-/** Take a bin out of use, or bring it back. */
+/** Take a bin out of use, or bring it back. A bin holding stock ERP keeps stays in use (trigger). */
 export async function updateErpBin(ctx: RequestContext, binId: string, change: { expectedVersion: number; active: boolean }): Promise<ErpBinView> {
     await assertErpInventory(ctx, 'manage', 'ErpBin', binId);
     if (!isErpRecordId(binId)) throw notFound('Bin not found.');
-    return runInTenantContext(ctx, async (db) => {
+    return runStockTx(ctx, async (db) => {
         const updated = await db.erpBin.updateMany({
             where: { tenantId: ctx.tenantId, id: binId, version: change.expectedVersion },
             data: { active: change.active, version: { increment: 1 } },

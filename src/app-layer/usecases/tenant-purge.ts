@@ -162,6 +162,16 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     // P25.1b: a purchase order is the authority behind a receipt and its bill.
     'ErpPurchaseOrder',
     'ErpPurchaseOrderLine',
+    // P25.2a: the stock journal, what it leaves to be valued and the counts
+    // and corrections a second person approved are kept with the books. Their
+    // only keys are to each other and to the tombstone: places, items, lots
+    // and serials are plain ids with their codes beside them, so the master
+    // records, the balances and the reservations are purged.
+    'ErpCostEvent',
+    'ErpStockActivation',
+    'ErpStockCorrection',
+    'ErpStockMovement',
+    'ErpStockMovementLine',
     'ExternalWriteJournal',
     'IdentityWriteJournal',
     'Incident',

@@ -116,6 +116,12 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     'ErpDueReminder.withdrawnReason':
         'A closed code (SETTLED, DISPUTED, AMOUNT_CHANGED), held by a CHECK, naming why a queued due ' +
         'reminder was withdrawn at delivery (Inflect Business P16.H); never free text.',
+    'ErpStockActivation.contentHash':
+        'The hex SHA-256 of an opening count\'s canonical lines (Inflect Business P25.2a), never the content: ' +
+        'frozen by the decision trigger, and compared by equality when a second person approves it.',
+    'ErpStockCorrection.contentHash':
+        'The hex SHA-256 of a stock correction\'s canonical lines (Inflect Business P25.2a), never the content: ' +
+        'frozen by the decision trigger, and compared by equality when a second person approves it.',
     'ErpAccountingPolicy.contentHash':
         'The hex SHA-256 of an accounting policy revision\'s canonical content (Inflect Business P14.2), ' +
         'never the content: frozen at insert by the policy trigger, and compared by equality when a ' +

@@ -21888,7 +21888,15 @@
       "ERP_PURCHASE_ORDER_APPROVED": "Одобрена поръчка към доставчик",
       "ERP_PURCHASE_ORDER_RETURNED": "Поръчка към доставчик върната за корекция",
       "ERP_PURCHASE_ORDER_CANCELLED": "Отказана поръчка към доставчик",
-      "ERP_PURCHASE_ORDER_CLOSED": "Приключена поръчка към доставчик"
+      "ERP_PURCHASE_ORDER_CLOSED": "Приключена поръчка към доставчик",
+      "ERP_STOCK_MOVEMENT_POSTED": "Записано движение на стока",
+      "ERP_STOCK_ACTIVATION_PREPARED": "Подготвено поемане на склад",
+      "ERP_STOCK_ACTIVATION_APPROVED": "Одобрено поемане на склад",
+      "ERP_STOCK_ACTIVATION_REJECTED": "Отхвърлено поемане на склад",
+      "ERP_STOCK_CORRECTION_PREPARED": "Подготвена корекция на стока",
+      "ERP_STOCK_CORRECTION_APPROVED": "Одобрена корекция на стока",
+      "ERP_STOCK_CORRECTION_REJECTED": "Отхвърлена корекция на стока",
+      "ERP_STOCK_HANDED_BACK": "Наличностите на склад са предадени обратно"
     },
     "entity": {
       "access_review": "Преглед на достъпа",
@@ -22375,7 +22383,16 @@
       "erp_supplier_item_term": "Условия на доставчик",
       "erp_purchasing_policy": "Политика за покупки",
       "erp_purchase_order": "Поръчка към доставчик",
-      "erp_purchase_order_line": "Ред от поръчка към доставчик"
+      "erp_purchase_order_line": "Ред от поръчка към доставчик",
+      "erp_stock_movement": "Движение на стока",
+      "erp_stock_movement_line": "Ред от движение на стока",
+      "erp_stock_activation": "Поемане на склад",
+      "erp_stock_correction": "Корекция на стока",
+      "erp_stock_lot": "Партида",
+      "erp_stock_serial": "Сериен номер",
+      "erp_stock_balance": "Наличност",
+      "erp_stock_reservation": "Резервация на стока",
+      "erp_cost_event": "Разход по движение на стока"
     }
   },
   "workspaceText": {

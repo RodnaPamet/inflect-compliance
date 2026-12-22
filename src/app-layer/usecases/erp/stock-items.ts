@@ -25,6 +25,7 @@ import { parseBarcode } from '@/lib/erp/barcode';
 import { erpNameKey } from '@/lib/erp/normalize';
 import { BASE_RATIO, reduceRatio, type UnitRatio } from '@/lib/erp/quantity';
 import { assertErpInventory, erpPageSize, erpStaleVersion, isErpRecordId } from './policy';
+import { runStockTx } from './stock-journal';
 import { lockErpStockMaster } from './warehouses';
 
 const unitSelect = { id: true, unitCode: true, unitLabel: true, quantityDecimals: true } satisfies Prisma.ErpUnitSelect;
@@ -145,7 +146,10 @@ function unitUnknown(): Error {
 
 // ─── Tracking ───────────────────────────────────────────────────────────────
 
-/** Set how an item is tracked. `expectedVersion` 0 says no rule is written yet. */
+/**
+ * Set how an item is tracked. `expectedVersion` 0 says no rule is written yet.
+ * Once the item has moved in stock its tracking is kept (trigger).
+ */
 export async function setErpItemStockRule(
     ctx: RequestContext, itemId: string, input: { expectedVersion: number; tracking: ErpStockTracking; expiryTracked?: boolean },
 ): Promise<ErpStockItemView> {
@@ -154,7 +158,7 @@ export async function setErpItemStockRule(
     if (expiryTracked && input.tracking !== 'LOT') {
         throw badRequest('Expiry dates are kept on lots, so the item must be tracked by lot.', { reason: 'ERP_ITEM_EXPIRY_NEEDS_LOTS' });
     }
-    return runInTenantContext(ctx, async (db) => {
+    return runStockTx(ctx, async (db) => {
         await lockErpStockMaster(db, ctx.tenantId);
         const item = await readGoodsToChange(db, ctx, itemId);
         if (item.stockRule.version !== input.expectedVersion) throw erpStaleVersion('tracking rule', item.stockRule);

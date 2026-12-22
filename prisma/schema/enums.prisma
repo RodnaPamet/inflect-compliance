@@ -4329,3 +4329,63 @@ enum ErpPurchaseOrderStatus {
 
   @@schema("public")
 }
+
+/// What a movement of the ERP stock journal did (P25.2a). The kind decides
+/// the signs its lines may carry.
+enum ErpStockMovementKind {
+  OPENING
+  RECEIPT
+  RESERVATION
+  RELEASE
+  DISPATCH
+  CUSTOMER_RETURN
+  UNDELIVERED_RETURN
+  SUPPLIER_RETURN
+  TRANSFER_OUT
+  TRANSFER_IN
+  RELOCATION
+  CORRECTION
+
+  @@schema("public")
+}
+
+/// What asked for an ERP stock movement (P25.2a).
+enum ErpStockSourceKind {
+  ACTIVATION
+  PURCHASE_ORDER
+  SALES_ORDER
+  TRANSFER
+  CORRECTION
+  DIRECT
+
+  @@schema("public")
+}
+
+/// Where an ERP stock activation or correction stands (P25.2a): prepared by
+/// one person, then approved by another or rejected, once.
+enum ErpStockDecisionStatus {
+  PREPARED
+  APPROVED
+  REJECTED
+
+  @@schema("public")
+}
+
+/// Why ERP stock was corrected (P25.2a). REVERSAL undoes one movement exactly.
+enum ErpStockCorrectionReason {
+  COUNT_DIFFERENCE
+  DAMAGE
+  EXPIRED
+  FOUND
+  ENTRY_ERROR
+  REVERSAL
+
+  @@schema("public")
+}
+
+/// Whether an ERP cost event was valued (P25.2a; P26 values it).
+enum ErpCostEventState {
+  PENDING
+
+  @@schema("public")
+}

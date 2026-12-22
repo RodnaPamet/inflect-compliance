@@ -170,6 +170,9 @@ model ErpItem {
   unit        ErpUnit         @relation(fields: [tenantId, unitId], references: [tenantId, id], onDelete: NoAction)
   crmMappings ErpCrmMapping[]
   stockRule   ErpItemStockRule?
+  stockLots     ErpStockLot[]
+  stockSerials  ErpStockSerial[]
+  stockBalances ErpStockBalance[]
   conversions ErpItemUnitConversion[]
   barcodes    ErpItemBarcode[]
   supplierTerms ErpSupplierItemTerm[]

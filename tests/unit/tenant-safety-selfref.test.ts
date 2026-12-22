@@ -472,6 +472,11 @@ describe('GUARDRAIL: Prisma schema has no unregistered self-referencing models',
             // not exportable, RLS-isolated, set only from an invoice the
             // issuance usecase read in the same tenant and book.
             'ErpSalesDocument',
+            // Inflect Business P25.2a — ErpStockMovement.reversesMovementId
+            // (a movement that undoes another names it, once); not
+            // exportable, RLS-isolated, set only from a movement the
+            // correction usecase read in the same tenant.
+            'ErpStockMovement',
         ]);
 
         // Parse model blocks
