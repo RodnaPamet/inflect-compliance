@@ -31,6 +31,7 @@ import {
 } from '@/lib/pm/pagination';
 import { CUSTOM_FIELD_TYPE_SPECS, type CustomFieldType } from '@/lib/pm/work-items/custom-fields';
 import { DEFAULT_SORT_DIRECTION, type ListSort, type SortDirection } from '@/lib/pm/work-items/list-sorts';
+import { WORK_ITEM_IDS_FILTER_MAX } from '@/lib/pm/work-items/rows';
 import type { CustomFieldCondition } from '@/app-layer/domain/pm/custom-field';
 import { badRequest } from '@/lib/errors/types';
 import type { RequestContext } from '@/app-layer/types';
@@ -45,9 +46,6 @@ const PRIORITIES: readonly WorkItemPriority[] = ['NONE', 'URGENT', 'HIGH', 'MEDI
 
 /** Nested reads on the detail view are bounded; `_count` gives the totals. */
 export const DETAIL_RELATION_TAKE = 50;
-
-/** The `ids` filter names at most this many items. */
-export const WORK_ITEM_IDS_FILTER_MAX = 100;
 
 /** The Deleted view's cap (one past it marks truncation). */
 export const WORK_ITEM_DELETED_LIST_CAP = 200;
@@ -1145,6 +1143,20 @@ export class WorkItemRepository {
             where: { tenantId: ctx.tenantId, id: { in: [...ids] }, deletedAt: null, AND: [projectVisibilityWhere(v, { includeArchived: true })] },
             take: ids.length,
             select: workItemGateSelect,
+        });
+    }
+
+    /**
+     * The list rows of the live items among `ids` the caller sees, archived
+     * projects included (A28a: the rows read behind the live views), with their
+     * custom-field values.
+     */
+    static async rowsByIds(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, ids: readonly string[]) {
+        if (ids.length === 0) return [];
+        return db.workItem.findMany({
+            where: { tenantId: ctx.tenantId, id: { in: [...ids] }, deletedAt: null, AND: [projectVisibilityWhere(v, { includeArchived: true })] },
+            take: ids.length,
+            select: workItemListSelectWithValues,
         });
     }
 
