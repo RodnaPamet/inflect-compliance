@@ -1,9 +1,9 @@
 'use client';
 
 /**
- * The builder's "Then" (Islestone module A35e; Islestone's
- * `builder/ActionFields.tsx`, sub-phase 5.1b, same licensor, without its review
- * steps, webhooks and chat channels, which are later areas): one action and its
+ * The builder's "Then" (Islestone modules A35e and A36b; Islestone's
+ * `builder/ActionFields.tsx`, sub-phases 5.1b and 5.1d, same licensor, without
+ * its chat channels, which are a later area): one action and its
  * form. An action that needs a key the saver lacks is still shown, so they see
  * what it would need; the builder names the key and does not save, and the
  * server refuses it again.
@@ -11,7 +11,9 @@
 import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 
+import { REVIEW_LIMITS } from '@/app-layer/domain/pm/review-limits';
 import { useAllUsableRecipientLists } from '@/components/pm/recipient-lists/use-recipient-lists';
+import { useWebhooks } from '@/components/pm/webhooks/use-webhooks';
 import { useProjectCustomFields } from '@/components/pm/work-items/data/use-custom-fields';
 import { useItemTemplates } from '@/components/pm/work-items/data/use-item-templates';
 import { CustomFieldInput } from '@/components/pm/work-items/fields/CustomFieldInput';
@@ -27,6 +29,7 @@ import {
     CREATED_TITLE_MAX,
     NOTICE_WORDS_MAX,
     NOTIFY_ROLES,
+    REVIEW_STEP_MODES,
     type AutomationActionTypeName,
     type NotifyRole,
 } from '@/lib/pm/automation/action-config';
@@ -42,7 +45,7 @@ interface Props {
     opts: BuilderOptions;
 }
 
-export function ActionFields({ itemTrigger, ...props }: Props & { itemTrigger: boolean }) {
+export function ActionFields({ itemTrigger, webhooks, ...props }: Props & { itemTrigger: boolean; /** The viewer manages webhooks, so may read them and point a rule at one. */ webhooks: boolean }) {
     const t = useTranslations('modules.pm.automations');
     const { draft, setDraft } = props;
     const actions = useMemo<Option[]>(() => AUTOMATION_ACTION_TYPES.map((a) => ({ value: a, label: t(`actions.${a}`) })), [t]);
@@ -59,14 +62,21 @@ export function ActionFields({ itemTrigger, ...props }: Props & { itemTrigger: b
             {draft.actionType === 'SET_FIELD' && <SetFieldForm {...props} />}
             {draft.actionType === 'ASSIGN' && <AssignForm {...props} />}
             {draft.actionType === 'ADD_COMMENT' && <CommentForm {...props} />}
+            {draft.actionType === 'ADD_REVIEW_STEP' && <ReviewStepForm {...props} />}
+            {draft.actionType === 'WEBHOOK' && (webhooks ? <WebhookForm {...props} /> : <p className="text-sm text-content-muted">{t('builder.webhookNeedsKey')}</p>)}
         </section>
     );
 }
 
+/** The recipient lists the viewer may use. */
+function useListOptions(): Option[] {
+    const { data: lists } = useAllUsableRecipientLists(true);
+    return useMemo<Option[]>(() => (lists ?? []).map((l) => ({ value: l.id, label: l.name })), [lists]);
+}
+
 function NotifyForm({ draft, setDraft, opts }: Props) {
     const t = useTranslations('modules.pm.automations');
-    const { data: lists } = useAllUsableRecipientLists(true);
-    const listOptions = useMemo<Option[]>(() => (lists ?? []).map((l) => ({ value: l.id, label: l.name })), [lists]);
+    const listOptions = useListOptions();
     const roleOptions = useMemo<Option[]>(() => NOTIFY_ROLES.map((r) => ({ value: r, label: t(`roles.${r}`) })), [t]);
     const n = draft.notify;
     const set = (next: Partial<RuleDraft['notify']>) => setDraft({ ...draft, notify: { ...n, ...next } });
@@ -266,6 +276,47 @@ function CommentForm({ draft, setDraft }: Props) {
     return (
         <FormField label={t('builder.commentBody')} required description={t('builder.commentHint', TEXT_PLACEHOLDERS)}>
             <Textarea id="pm-automation-comment" value={draft.comment.body} maxLength={COMMENT_BODY_MAX} rows={4} onChange={(e) => setDraft({ ...draft, comment: { body: e.target.value } })} />
+        </FormField>
+    );
+}
+
+/** One step after those the item's review has (its decision 627). Automation never responds to one. */
+function ReviewStepForm({ draft, setDraft, opts }: Props) {
+    const t = useTranslations('modules.pm.automations');
+    const listOptions = useListOptions();
+    const r = draft.reviewStep;
+    const set = (next: Partial<RuleDraft['reviewStep']>) => setDraft({ ...draft, reviewStep: { ...r, ...next } });
+    return (
+        <div className="space-y-default">
+            <p className="text-xs text-content-muted">{t('builder.reviewStepHint')}</p>
+            <FormField label={t('builder.reviewStepName')} required>
+                <Input id="pm-automation-review-name" value={r.name} maxLength={REVIEW_LIMITS.stepNameMax} onChange={(e) => set({ name: e.target.value })} />
+            </FormField>
+            <ChooseRadio idPrefix="pm-automation-review-mode" label={t('builder.reviewStepMode')} value={r.mode} options={REVIEW_STEP_MODES.map((mode) => ({ value: mode, label: t(`builder.reviewStepModes.${mode}`) }))} onChange={(mode) => set({ mode })} />
+            <FormField label={t('builder.reviewStepDue')} description={t('builder.reviewStepDueHint', { min: REVIEW_LIMITS.minDueInWorkingDays, max: REVIEW_LIMITS.maxDueInWorkingDays })}>
+                <Input id="pm-automation-review-due" type="number" min={REVIEW_LIMITS.minDueInWorkingDays} max={REVIEW_LIMITS.maxDueInWorkingDays} value={r.dueInWorkingDays} onChange={(e) => set({ dueInWorkingDays: e.target.value })} />
+            </FormField>
+            <FormField label={t('builder.reviewStepPeople')}>
+                <ChooseMany id="pm-automation-review-people" values={r.memberIds} options={opts.person} placeholder={t('builder.pickPeople')} onChange={(v) => set({ memberIds: v })} />
+            </FormField>
+            <FormField label={t('builder.lists')}>
+                <ChooseMany id="pm-automation-review-lists" values={r.recipientListIds} options={listOptions} placeholder={t('builder.pickLists')} onChange={(v) => set({ recipientListIds: v })} />
+            </FormField>
+        </div>
+    );
+}
+
+/** A webhook of Settings, Webhooks (its decision 659): the workspace's, or the rule's own project's. */
+function WebhookForm({ draft, setDraft }: Props) {
+    const t = useTranslations('modules.pm.automations');
+    const { data } = useWebhooks(true);
+    const options = useMemo<Option[]>(
+        () => (data?.webhooks ?? []).filter((w) => w.project === null || w.project.id === draft.projectId).map((w) => ({ value: w.id, label: w.project ? `${w.name} (${w.project.name})` : w.name })),
+        [data, draft.projectId],
+    );
+    return (
+        <FormField label={t('builder.webhook')} required description={t('builder.webhookHint')}>
+            <Choose id="pm-automation-webhook" value={draft.webhook.webhookId} options={options} placeholder={t('builder.pickWebhook')} onChange={(v) => setDraft({ ...draft, webhook: { webhookId: v } })} />
         </FormField>
     );
 }
