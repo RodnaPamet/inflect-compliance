@@ -2424,6 +2424,39 @@ waited on, its decision 137):
   `tests/unit/module-maintenance-dispatch.test.ts` (the local time in six zones
   and across both clock changes).
 
+As built (A12d1, mentions on the server; Islestone's 2.7d, its decisions 127 to
+131, with 340 and 374 for the documents):
+- **`Mention`** (migration `20261228100000_pm_mentions`; the name was free): one
+  row per source and person, a source being a comment or, with no comment, the
+  item's description. The item, the comment and the membership cascade, so a
+  removed member's mentions go.
+- **How a mention is stored.** In the encrypted text it is what F2b carries: a
+  `personMention` node holding an id, or, in a plain string a person sends, the
+  token `<@userId>`, which the converter makes that node; at most
+  `MAX_MENTIONS_PER_TEXT` (20) people a text. The text is never the authority:
+  a mention names somebody only where its source has a row, and any other reads
+  as the person's name. A comment is listed with `mentions`, an item read with
+  `descriptionMentions` and its answer's `mentions`.
+- **Who may be mentioned**: an ACTIVE member whose role in the module sees the
+  projects (a Viewer included, a GUEST not), the module's one visibility rule.
+  Anyone else named is dropped silently, as Islestone does.
+- **Whose text mentions**: a person's own comment, a description they edit, or
+  the one their own create names (`recordMentionsInTx`, in the write's
+  transaction). Never an accepted request, a template's item, a repeat's copy,
+  an API key, an agent or a job. Islestone lets a person's own API key mention
+  as they do (its decision 645, with its public API); here a key waits for that.
+- **What follows.** The newly mentioned watch the item from then on (audited
+  `reason: 'mentioned'`). They are rung after the commit, the author never:
+  "{who} mentioned you in a comment on {label}.", or in the description, never
+  the text; once a day per source and person. That comment's watcher bell skips
+  them. An edit rings only whom it adds; a dropped mention and a deleted comment
+  take their rows. The audit names people, never the text. 14 of the module's
+  21 bell types still wait for their area.
+- **Not here.** The email and its reply address (A12e), "Mentioned you" in the
+  Inbox (A12f; the row's index is there for it), a page's mentions (A26).
+- **Tests.** `tests/integration/pm-mentions.test.ts` (as `app_user`, the
+  isolation between workspaces included).
+
 As built (A24a, pages and their tree, on the server):
 - **`Page` and `PageContent`** (migration `20261226100000_pm_pages`;
   `prisma/schema/pm-pages.prisma`; Islestone's decisions 341 to 344 and 346).
