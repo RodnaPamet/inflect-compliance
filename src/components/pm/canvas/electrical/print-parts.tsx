@@ -19,12 +19,11 @@ import {
     billOfMaterialsExport,
     STRING_TABLE_COLUMNS,
     stringTableExport,
-    type ElectricalTableCell,
     type ElectricalTables,
 } from '@/lib/pm/electrical/tables';
 import { Heading } from '@inflect/ui/components/ui/typography';
 
-import { billOfMaterialsWords, stringTableWords, type TableLanguage } from './table-words';
+import { billOfMaterialsWords, printedRows, stringTableWords, type TableLanguage } from './table-words';
 
 const CELL = 'border border-border-subtle px-1.5 py-1 text-left align-top';
 export const PRINT_NOTE = 'text-xs text-content-muted';
@@ -78,11 +77,6 @@ export function PrintTable({ label, headers, rows, rowHeadings = false }: { labe
             </table>
         </div>
     );
-}
-
-/** An exported table's rows as a page says them: numbers in the reader's language. */
-export function printedRows(rows: ReadonlyArray<readonly ElectricalTableCell[]>, { number }: TableLanguage): string[][] {
-    return rows.map((row) => row.map((cell) => (cell.kind === 'empty' ? '' : cell.kind === 'number' ? number(cell.value) : cell.value)));
 }
 
 export function TitleBlockSection({ language: { t }, tables: { titleBlock } }: { language: TableLanguage; tables: ElectricalTables }) {
