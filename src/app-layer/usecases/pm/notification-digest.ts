@@ -27,7 +27,7 @@ import { formatKey } from '@/app-layer/domain/pm/work-item-key';
 import { appLink } from '@/app-layer/notifications/app-link';
 import { enqueueEmail } from '@/app-layer/notifications/enqueue';
 import { readPreferenceCeiling } from '@/app-layer/notifications/pm/deliveries';
-import { pmHomeLink } from '@/app-layer/notifications/pm/mail';
+import { pmHomeLink, pmPreferencesLink } from '@/app-layer/notifications/pm/mail';
 import { resolveTenantSlugForLinks, tenantPageLink } from '@/app-layer/notifications/tenant-link';
 import { resolveProjectVisibility, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { PmInboxRepository } from '@/app-layer/repositories/pm/PmInboxRepository';
@@ -145,6 +145,7 @@ async function mailPage(db: PrismaTx, ctx: RequestContext, readers: readonly Rea
                 fields: {
                     name: reader.name,
                     homeLink: home,
+                    preferencesLink: pmPreferencesLink(slug),
                     due: due.slice(0, DIGEST_SECTION_CAP).map((i) => {
                         const key = formatKey(i.project.keyPrefix, i.number);
                         return {

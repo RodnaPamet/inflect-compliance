@@ -2605,11 +2605,25 @@ digest, on the server; Islestone's 2.7c and 2.7d, its decisions 132 and 133):
   row has no item column, and none was added.
 - **The module email payload** (`src/lib/modules/email-templates.ts`) may carry
   lists of lines, for the digest and the bulk assign.
-- **Not here.** The page (A12e2), the Inbox (A12f), the reply address in a
-  mention's email (Islestone's 5.4d), the types of areas not ported yet.
+- **Not here.** The Inbox (A12f), the reply address in a mention's email
+  (Islestone's 5.4d), the types of areas not ported yet.
 - **Tests.** `tests/unit/pm/notification-preferences.test.ts`,
   `tests/unit/pm/pm-emails.test.ts` and
   `tests/integration/pm-notification-preferences.test.ts` (as `app_user`).
+
+As built (A12e2, the notification preferences in the browser; Islestone's 2.7c,
+its decision 132):
+- **The page** (`src/components/pm/inbox/NotificationPreferencesView.tsx`,
+  `/pm/inbox/notification-preferences`): one row a kind, the bell as a switch,
+  the email as a choice, "Use the default" once it is not. A change is saved at
+  once, for that kind alone. A cap of the workspace is a disabled control with
+  its reason. Turning a bell off turns its daily email off with it, since the
+  digest reads from the bells; not for due dates, which it reads from the items.
+- **Not at Islestone's `/inbox/preferences`**: a module keeps no page whose
+  address says it is settings (`module-admin-console.test.ts`; owner decision
+  822), and this is a person's own page, not an admin's.
+- **The digest's email links to it.**
+- **Tests.** `tests/rendered/pm-notification-preferences.test.tsx`.
 
 As built (A24a, pages and their tree, on the server):
 - **`Page` and `PageContent`** (migration `20261226100000_pm_pages`;
