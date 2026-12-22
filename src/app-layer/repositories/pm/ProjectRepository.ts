@@ -146,6 +146,18 @@ export class ProjectRepository {
         return r.count;
     }
 
+    /** The live, visible projects of the given initiatives (the list's `initiativeId` and `goalId` filters, A16b). */
+    static async idsOfInitiatives(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, initiativeIds: readonly string[], take: number): Promise<string[]> {
+        if (initiativeIds.length === 0) return [];
+        const rows = await db.project.findMany({
+            where: { tenantId: ctx.tenantId, initiativeId: { in: [...initiativeIds] }, AND: [projectRowVisibilityWhere(v, { includeArchived: true })] },
+            orderBy: { id: 'asc' },
+            take,
+            select: { id: true },
+        });
+        return rows.map((r) => r.id);
+    }
+
     /** The live, visible projects (archived ones included) of the given initiatives, each with its initiative (their progress), at most `take`. */
     static async linksOfInitiatives(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, initiativeIds: readonly string[], take: number): Promise<Array<{ id: string; initiativeId: string }>> {
         if (initiativeIds.length === 0) return [];

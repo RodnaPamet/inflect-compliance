@@ -45,6 +45,7 @@ import {
 import { formatKey } from '@/app-layer/domain/pm/work-item-key';
 import { logEvent } from '@/app-layer/events/audit';
 import { enqueueEmail } from '@/app-layer/notifications/enqueue';
+import { assertCanReadGoals } from '@/app-layer/policies/pm/goal';
 import {
     assertCanAcceptIntake,
     assertCanManageIntake,
@@ -423,6 +424,8 @@ export interface AcceptIntakeInput {
     /** A milestone of the target project (A7a), who the item waits on (A10a), and dates. */
     milestoneId?: string | null;
     waitingOnUserId?: string | null;
+    /** The item's own goal (A16b); naming one asks `pm_goals.view`. */
+    goalId?: string | null;
     /** The estimate (A19a), in the column of the target project's team's unit. */
     estimatePoints?: number | null;
     estimateMinutes?: number | null;
@@ -455,6 +458,7 @@ async function inAcceptQueue<T>(ctx: RequestContext, id: string, projectId: stri
  */
 export async function acceptIntakeRequest(ctx: RequestContext, id: string, input: AcceptIntakeInput, expectedVersion?: number): Promise<IntakeRequestDetail> {
     await assertCanAcceptIntake(ctx, id);
+    if (input.goalId) await assertCanReadGoals(ctx, 'Goal', input.goalId);
     if (expectedVersion === undefined) throw triagePreconditionRequired();
     // The item is numbered under the target project's key-sequence row, so an
     // accept waits its turn in that project's queue before it opens its
@@ -496,6 +500,7 @@ export async function acceptIntakeRequest(ctx: RequestContext, id: string, input
                     labelIds: input.labelIds,
                     cycleId: input.cycleId ?? null,
                     milestoneId: input.milestoneId ?? null,
+                    goalId: input.goalId ?? null,
                     waitingOnUserId: input.waitingOnUserId ?? null,
                     ...(input.estimatePoints !== undefined ? { estimatePoints: input.estimatePoints } : {}),
                     ...(input.estimateMinutes !== undefined ? { estimateMinutes: input.estimateMinutes } : {}),

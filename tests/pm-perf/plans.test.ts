@@ -155,6 +155,9 @@ const RUNNERS: Record<string, Runner> = {
     'counts: progress, the project path': async (db, c) =>
         WorkItemRepository.countsByProjects(db, c, await visibleProjects(c, db), shape.name === '10k' ? [w.projectId] : [w.projectId, w.bigProjectId]),
     'counts: progress, the direct goal path': async (db, c) => WorkItemRepository.countsByGoals(db, c, await visibleProjects(c, db), ['no-such-goal']),
+    'list: goal filter (project path or own goal)': (db, c) => list({ goalId: 'g', goalScope: { projectIds: [w.projectId], goalIds: ['no-such-goal'] } })(db, c),
+    'list: initiative filter': (db, c) => list({ initiativeId: 'i', initiativeProjectIds: [w.projectId] })(db, c),
+    'detail: the ancestry (one statement)': async (db, c) => WorkItemRepository.ancestry(db, c, await visibleProjects(c, db), w.leafId),
     'milestone delete: its items': (db, c) => WorkItemRepository.idsInMilestoneIncludingDeleted(db, c, w.milestoneId, 5_001),
     'list: workspace, waiting on a person': (db, c) => list({ waitingOnId: w.heavyUserId, stateCategory: open })(db, c),
     'templates: open items of a project': async (db, c) => WorkItemRepository.openItemsForTemplate(db, c, await visibleProjects(c, db), w.projectId, null, 200),

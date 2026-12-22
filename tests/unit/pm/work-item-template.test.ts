@@ -88,6 +88,18 @@ describe('templateToCreateInput', () => {
         expect(p.skipped.filter((s) => s.startsWith('field:')).sort()).toEqual(['field:f-multi', 'field:f-person', 'field:f-select']);
     });
 
+    it("a repeat source's goal is kept while it is live, else skipped and named (A16b)", () => {
+        const from = (state?: 'live' | 'archived' | 'unreadable') => {
+            const p = templateToCreateInput({ ...source, goalId: 'g1' }, {}, { ...use, ...(state ? { goalStates: new Map([['g1', state]]) } : {}) });
+            return [p.goalId, p.skipped.filter((s) => s.startsWith('goal:'))];
+        };
+        expect(from('live')).toEqual(['g1', []]);
+        expect(from('archived')).toEqual([null, ['goal:archived']]);
+        expect(from('unreadable')).toEqual([null, ['goal:unreadable']]);
+        expect(from()).toEqual([null, ['goal:deleted']]);
+        expect(templateToCreateInput(source, {}, use).goalId).toBeNull();
+    });
+
     it('is deterministic and never mutates its inputs', () => {
         const before = JSON.stringify(source);
         expect(templateToCreateInput(source, {}, use)).toEqual(templateToCreateInput(source, {}, use));
