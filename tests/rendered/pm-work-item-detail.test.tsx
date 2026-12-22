@@ -298,10 +298,13 @@ describe('the PM work-item detail', () => {
         expect(within(items[1] as HTMLElement).queryByRole('button', { name: 'Delete' })).toBeNull();
     });
 
-    it('names a linked page by its title or as one the reader may not see, never by its id, and lists the pages that name the item (A26c)', async () => {
+    it('names a linked page by its title or as one the reader may not see, never by its id, and lists the pages and canvases that name the item (A26c, A30a)', async () => {
         const link = (id: string, over: Record<string, unknown>) => ({ id, type: 'PAGE', createdByUserId: 'u-ana', createdAt: '2026-12-18T10:00:00.000Z', ...over });
         mockReads['/pm/work-items/w-1/links'] = [link('l-1', { location: 'pg-1', title: 'Roadmap', access: 'read' }), link('l-2', { location: 'pg-hidden', title: null, access: 'none' })];
-        mockReads['/pm/work-items/w-1/pages'] = { readsPages: true, pages: [{ id: 'pg-3', title: 'Release notes', projectId: null, firstSeenAt: '2026-12-18T10:00:00.000Z' }] };
+        mockReads['/pm/work-items/w-1/pages'] = { readsPages: true, pages: [
+            { id: 'pg-3', title: 'Release notes', projectId: null, kind: 'TEXT', firstSeenAt: '2026-12-18T10:00:00.000Z' },
+            { id: 'cv-1', title: 'Launch map', projectId: null, kind: 'CANVAS', firstSeenAt: '2026-12-19T10:00:00.000Z' },
+        ] };
         renderSheet();
         fireEvent.click(screen.getByRole('radio', { name: 'Links' }));
         const links = within(await screen.findByRole('region', { name: 'Links' }));
@@ -310,8 +313,9 @@ describe('the PM work-item detail', () => {
         expect(links.getByRole('button', { name: 'Remove the link No access to this page' })).toBeInTheDocument();
         expect(screen.getByTestId('pm-work-item-sheet-body')).not.toHaveTextContent('pg-hidden');
         expect(await links.findByRole('combobox', { name: 'Link a page' })).toBeInTheDocument();
-        const naming = within(await screen.findByRole('region', { name: 'Mentioned in pages' }));
-        expect(naming.getByRole('link', { name: 'Release notes' })).toHaveAttribute('href', '/t/acme/pm/pages/pg-3');
+        const naming = within(await screen.findByRole('region', { name: 'Mentioned in pages and canvases' }));
+        expect(within(naming.getByRole('list', { name: 'Pages' })).getByRole('link', { name: 'Release notes' })).toHaveAttribute('href', '/t/acme/pm/pages/pg-3');
+        expect(within(naming.getByRole('list', { name: 'Canvases' })).getByRole('link', { name: 'Launch map' })).toHaveAttribute('href', '/t/acme/pm/pages/cv-1');
     });
 
     it('gives a reader no title editor, disabled pickers and no Delete', () => {

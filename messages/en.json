@@ -22167,6 +22167,7 @@
       "CYCLE_SCHEDULE_SET": "Cycle schedule saved",
       "WORK_ITEM_CYCLE_CHANGED": "Work item's cycle changed",
       "WORK_ITEMS_RESCHEDULED": "Work items' dates changed together",
+      "WORK_ITEMS_CREATED_FROM_CANVAS": "Work items created from a canvas",
       "WORK_ITEM_ESTIMATE_CHANGED": "Work item's estimate changed",
       "RECIPIENT_LIST_CREATED": "Recipient list created",
       "RECIPIENT_LIST_UPDATED": "Recipient list changed",
@@ -29119,7 +29120,9 @@
           "searchRecipientLists": "Search recipient lists…",
           "linkPage": "Link a page",
           "noAccessPage": "No access to this page",
-          "mentionedInPages": "Mentioned in pages"
+          "mentionedInPages": "Mentioned in pages and canvases",
+          "mentionedInTextPages": "Pages",
+          "mentionedInCanvases": "Canvases"
         },
         "filters": {
           "category": "Category",
@@ -31136,6 +31139,7 @@
           "itsText": "Its text:",
           "fullShapes": "This canvas is full: that makes {count, number} shapes, and a canvas holds at most {limit, number}. Remove some to add more.",
           "fullConnectors": "This canvas is full: that makes {count, number} connector ends, and a canvas holds at most {limit, number}. Remove some to add more.",
+          "fullItems": "This canvas is full: that makes {count, number} work items, and a canvas holds at most {limit, number}. Remove some to add more.",
           "refused": "{count, plural, one {# change was} other {# changes were}} not kept: a canvas does not take that content.",
           "status": {
             "connecting": "Connecting…",
@@ -31147,6 +31151,37 @@
             "tooLarge": "This canvas is too large. Changes after this point were not saved.",
             "stopped": "Changes after this point were not saved: reload the page to continue from what was.",
             "otherVersion": "This canvas was saved by a newer version of the app. Reload the page to keep editing."
+          },
+          "items": {
+            "bar": "Work items on this canvas",
+            "add": "Add work item",
+            "create": "Create work items",
+            "createCount": "Create work items ({count, number})",
+            "dependency": "Make it a dependency",
+            "open": "Open {key}",
+            "addTitle": "Add work items",
+            "find": "Find work items",
+            "chosen": "Chosen work items",
+            "place": "Place {count, plural, one {# work item} other {# work items}}",
+            "placeNone": "Place work items",
+            "room": "A canvas holds at most {limit, number} work items: {room, plural, one {# more fits} other {# more fit}} on this one.",
+            "full": "A canvas holds at most {limit, number} work items, and this one is full. Remove some to add more.",
+            "unknownKey": "{key} is not a work item you can see.",
+            "unknownAddress": "That address is not a work item you can see.",
+            "createTitle": "Create work items from shapes",
+            "createDescription": "One work item for each shape. Each shape becomes its work item, in the same place and with its connectors.",
+            "titles": "Titles",
+            "rowTitle": "Title {number, number}",
+            "titleRequired": "Give every work item a title.",
+            "tooMany": "At most {max, number} shapes at a time: {count, number} are selected.",
+            "descriptionRequired": "This type requires a description, which a work item made from a shape does not have. Choose another type, or create them one at a time.",
+            "submit": "Create {count, plural, one {# work item} other {# work items}}",
+            "createFailed": "The work items could not be created. Try again.",
+            "created": "{count, plural, one {# work item created} other {# work items created}}: {keys}",
+            "notPlaced": "{count, plural, one {# work item was created but is not on the canvas} other {# work items were created but are not on the canvas}}: {keys}",
+            "placeThem": "Place them",
+            "dependencyAdded": "{from} now blocks {to}.",
+            "dependencyFailed": "The dependency could not be added. Try again."
           }
         },
         "editor": {
