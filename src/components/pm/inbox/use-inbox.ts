@@ -6,18 +6,19 @@
  * decision 134).
  *
  * Reads: one view's pages from `GET /pm/inbox?view=…`, cursor by cursor, each
- * with the unread count; read again on window focus (the live re-read arrives
- * with the module's live client, A28). Writes go through `pmSend`, then every
+ * with the unread count; read again on window focus, and when a change notice
+ * says the person's bells changed (A28b). Writes go through `pmSend`, then every
  * page and the rail's count are read again. Read and unread are shown at
  * once. Marking Done goes through the undo toast: the row leaves the view at
  * once and the write is sent when the window closes; a row in an undo window
  * stays hidden across a re-read.
  */
 import { useTranslations } from 'next-intl';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSWRConfig } from 'swr';
 import useSWRInfinite from 'swr/infinite';
 
+import { useChangeNotices, useLiveResync } from '@/components/pm/live/live-updates';
 import { useToast, useToastWithUndo } from '@/components/ui/hooks';
 import { apiGet } from '@/lib/api-client';
 import type { InboxPageData, InboxRowData, InboxView } from '@/lib/modules/pm/inbox';
@@ -26,6 +27,9 @@ import { ApiClientError, pmSend } from '@/lib/pm/data/api-client';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
 const PAGE_SIZE = 50;
+/** A burst of bells is one re-read. */
+export const INBOX_REREAD_MS = 500;
+const INBOX_KINDS = ['notification'] as const;
 
 export const INBOX_PATHS = {
     page: (view: InboxView, type: PreferenceType | null, cursor?: string) =>
@@ -77,6 +81,23 @@ export function useInbox(view: InboxView, type: PreferenceType | null) {
     const refresh = useCallback(async () => {
         await Promise.all([mutate(), mutateKey(apiUrl(INBOX_PATHS.unreadCount))]);
     }, [apiUrl, mutate, mutateKey]);
+
+    const liveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    useEffect(
+        () => () => {
+            if (liveTimer.current) clearTimeout(liveTimer.current);
+        },
+        [],
+    );
+    useChangeNotices(INBOX_KINDS, () => {
+        if (liveTimer.current) return;
+        liveTimer.current = setTimeout(() => {
+            liveTimer.current = null;
+            void refresh();
+        }, INBOX_REREAD_MS);
+    });
+    // The provider's own catch-up reads keys that are one path; this read's pages are not.
+    useLiveResync(() => void mutate());
 
     const setRead = useCallback(
         async (row: InboxRowData, read: boolean) => {
