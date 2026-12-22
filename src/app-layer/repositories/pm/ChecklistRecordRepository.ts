@@ -14,10 +14,12 @@
  *   the move's (`tests/guards/pm-checklist-result-seam.test.ts`).
  * - Every writer records the record's change notice (A28).
  */
-import { Prisma, type CheckResultValue, type ChecklistRecordStatus } from '@prisma/client';
+import { Prisma, type CheckResultValue, type ChecklistRecordStatus, type FileCheck } from '@prisma/client';
 
 import type { PrismaTx } from '@/lib/db-context';
+import type { EvidenceCounts } from '@/lib/pm/checklists/record-types';
 import { CHECKLIST_CHECKS_MAX, CHECKLIST_SECTIONS_MAX } from '@/lib/pm/checklists/types';
+import { servableRefusal } from '@/lib/pm/files/servable';
 import { recordNotice } from '@/lib/pm/live/collector';
 
 import type { ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
@@ -170,7 +172,7 @@ export class ChecklistRecordRepository {
     // ─── The record ────────────────────────────────────────────
 
     /** Lock the record's row for this transaction: the first statement of every record write. */
-    static async lock(db: PrismaTx, ctx: Ctx, id: string): Promise<boolean> {
+    static async lock(db: PrismaTx, ctx: Pick<Ctx, 'tenantId'>, id: string): Promise<boolean> {
         const rows = await db.$queryRaw<Array<{ id: string }>>`
             SELECT "id" FROM "pm"."ChecklistRecord" WHERE "id" = ${id} AND "tenantId" = ${ctx.tenantId} FOR UPDATE`;
         return rows.length === 1;
@@ -182,6 +184,13 @@ export class ChecklistRecordRepository {
             SELECT ${HEADER_COLUMNS} ${HEADER_FROM}
              WHERE w."tenantId" = ${ctx.tenantId} AND w."id" = ${id} AND ${visible(v)}`);
         return rows[0] ? headerOf(rows[0]) : null;
+    }
+
+    /** The records of these ids whose project the reader sees (what a bell about one is asked again; A32d). */
+    static async refsByIds(db: PrismaTx, ctx: Ctx, v: ProjectVisibility, ids: readonly string[]): Promise<Array<{ id: string; projectId: string }>> {
+        if (ids.length === 0) return [];
+        const project = v.kind === 'ALL' ? { deletedAt: null } : { deletedAt: null, id: { in: [...v.projectIds] } };
+        return db.checklistRecord.findMany({ where: { tenantId: ctx.tenantId, id: { in: [...ids] }, project }, select: { id: true, projectId: true }, take: ids.length });
     }
 
     /** A cancelled record's reason (decrypted by the client's extension). */
@@ -360,6 +369,86 @@ export class ChecklistRecordRepository {
             take: RECORD_RESULTS_TAKE,
             select: resultSelect,
         });
+    }
+
+    // ─── Evidence (A32d) ─────────────────────────────────────────────
+
+    /** The check's live result on this record, or null while it has none. */
+    static async liveResultOf(db: PrismaTx, ctx: Ctx, recordId: string, checkId: string): Promise<{ id: string } | null> {
+        return db.checkResult.findFirst({ where: { tenantId: ctx.tenantId, recordId, checkId, removedInVersionNumber: null }, select: { id: true } });
+    }
+
+    /** The record a result is of: what a read of its evidence asks the visibility of. */
+    static async recordOfResult(db: PrismaTx, ctx: Pick<Ctx, 'tenantId'>, checkResultId: string): Promise<string | null> {
+        return (await db.checkResult.findFirst({ where: { id: checkResultId, tenantId: ctx.tenantId }, select: { recordId: true } }))?.recordId ?? null;
+    }
+
+    /**
+     * Every live evidence file of a record, by result: counted by what the file
+     * check says, and the SHA-256 of each available one. One statement: the
+     * results' ids are an array taken first (an init plan on
+     * `CheckResult_tenantId_recordId_idx`), so `Attachment_tenantId_checkResultId_idx`
+     * is probed by result and never walked by its workspace prefix (Islestone's
+     * issue 219).
+     */
+    static async evidenceOf(db: PrismaTx, ctx: Ctx, recordId: string): Promise<{ counts: Map<string, EvidenceCounts>; hashes: Map<string, string[]> }> {
+        const rows = await db.$queryRaw<Array<{ checkResultId: string; check: FileCheck; allowedAt: Date | null; storageKey: string | null; sha256: string | null }>>`
+            SELECT a."checkResultId", f."check"::text AS "check", f."allowedAt", f."storageKey", f."sha256"
+              FROM "pm"."Attachment" a
+              JOIN "pm"."StoredFile" f ON f."id" = a."storedFileId" AND f."tenantId" = a."tenantId"
+             WHERE a."tenantId" = ${ctx.tenantId} AND a."deletedAt" IS NULL AND a."parent" = 'CHECK_RESULT'
+               AND a."checkResultId" = ANY (ARRAY(
+                   SELECT r."id" FROM "pm"."CheckResult" r
+                    WHERE r."tenantId" = ${ctx.tenantId} AND r."recordId" = ${recordId}
+                    ORDER BY r."id"
+                    LIMIT ${RECORD_RESULTS_TAKE}))`;
+        const counts = new Map<string, EvidenceCounts>();
+        const hashes = new Map<string, string[]>();
+        for (const row of rows) {
+            const refusal = servableRefusal(row);
+            const state = refusal === null ? 'available' : refusal === 'FILE_CHECKING' ? 'checking' : 'held';
+            const c = counts.get(row.checkResultId) ?? { available: 0, checking: 0, held: 0 };
+            counts.set(row.checkResultId, { ...c, [state]: c[state] + 1 });
+            if (state === 'available' && row.sha256) hashes.set(row.checkResultId, [...(hashes.get(row.checkResultId) ?? []), row.sha256]);
+        }
+        return { counts, hashes };
+    }
+
+    /**
+     * Whether evidence may be added to or taken from a result now: its record
+     * Started in a live, unarchived project, the result live, its section open and
+     * not signed. The record's row is locked first, so the answer holds until the
+     * caller's write (the trigger `check_result_attachment_frozen` holds the same
+     * for every writer). Null when the result is gone.
+     */
+    static async lockEvidenceTarget(db: PrismaTx, ctx: Pick<Ctx, 'tenantId'>, checkResultId: string) {
+        const recordId = await ChecklistRecordRepository.recordOfResult(db, ctx, checkResultId);
+        if (recordId === null || !(await ChecklistRecordRepository.lock(db, ctx, recordId))) return null;
+        return ChecklistRecordRepository.evidenceTarget(db, ctx, checkResultId);
+    }
+
+    /** The same without the lock: what a reader is offered. */
+    static async evidenceTarget(db: PrismaTx, ctx: Pick<Ctx, 'tenantId'>, checkResultId: string) {
+        const [row] = await db.$queryRaw<Array<{ status: ChecklistRecordStatus; removed: boolean; signed: boolean; waiting: boolean; projectLive: boolean; projectArchived: boolean }>>`
+            SELECT w."status"::text AS "status",
+                   (r."removedInVersionNumber" IS NOT NULL) AS "removed",
+                   EXISTS (SELECT 1 FROM "pm"."ChecklistSignOff" o
+                            WHERE o."tenantId" = w."tenantId" AND o."recordId" = w."id" AND o."sectionId" = c."sectionId"
+                              AND o."supersededAt" IS NULL AND o."signedAt" IS NOT NULL) AS "signed",
+                   EXISTS (SELECT 1 FROM "pm"."ChecklistSignOff" o
+                             JOIN "pm"."ChecklistSection" s2 ON s2."id" = o."sectionId" AND s2."tenantId" = o."tenantId"
+                            WHERE o."tenantId" = w."tenantId" AND o."recordId" = w."id" AND o."supersededAt" IS NULL AND o."signedAt" IS NULL
+                              AND s2."position" < s."position") AS "waiting",
+                   (p."deletedAt" IS NULL) AS "projectLive",
+                   (p."archivedAt" IS NOT NULL) AS "projectArchived"
+              FROM "pm"."CheckResult" r
+              JOIN "pm"."ChecklistRecord" w ON w."id" = r."recordId" AND w."tenantId" = r."tenantId"
+              JOIN "pm"."ChecklistCheck" c ON c."id" = r."checkId" AND c."versionId" = r."versionId" AND c."tenantId" = r."tenantId"
+              JOIN "pm"."ChecklistSection" s ON s."id" = c."sectionId" AND s."tenantId" = c."tenantId"
+              JOIN "pm"."Project" p ON p."id" = w."projectId" AND p."tenantId" = w."tenantId"
+             WHERE r."tenantId" = ${ctx.tenantId} AND r."id" = ${checkResultId}`;
+        if (!row) return null;
+        return { ...row, writable: row.status === 'STARTED' && !row.removed && !row.signed && !row.waiting && row.projectLive && !row.projectArchived };
     }
 
     /** A check's first result. Called by `recordCheckResult` alone. */
