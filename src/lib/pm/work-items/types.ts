@@ -201,6 +201,8 @@ export interface WorkItemAffordances {
     nameGoals?: boolean;
     /** An item's time (A19d): see everyone's (`pm_time.view`), see and record one's own (`pm_time.track`). Absent: neither. */
     time?: { view: boolean; track: boolean };
+    /** The deployment opened attachments (`PM_FILES`, A31c). Absent: no view asks for a file or shows where one would be. */
+    files?: boolean;
 }
 
 /** A cycle's status, derived from its dates and the rollover (A6a). */
