@@ -7,9 +7,10 @@
  * content) at its head; the chosen version drawn read-only as a stored page is
  * (`DrawnPage`); "Save version" with an optional name; "Restore this version"
  * through the undo toast; and "Compare". Each write is offered only where the
- * server said so, and people are named only when it named them. The drawing and
- * the compare are loaded on demand: neither Tiptap nor jsdiff is in the first
- * load.
+ * server said so, and people are named only when it named them. A canvas's
+ * version is drawn from its records (A30b, `../../canvas/CanvasVersionView.tsx`).
+ * The drawing and the compare are loaded on demand: neither Tiptap nor tldraw
+ * nor jsdiff is in the first load.
  */
 import { useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
@@ -34,6 +35,7 @@ import type { ComparedVersions } from './PageVersionDiff';
 import { usePageVersionContent, usePageVersions, usePageVersionWrites } from './use-page-versions';
 
 const DrawnPage = dynamic(() => import('../editor/DrawnPage'), { ssr: false, loading: () => <Skeleton className="h-40 w-full" /> });
+const CanvasVersionPreview = dynamic(() => import('../../canvas/CanvasVersionView').then((m) => m.CanvasVersionPreview), { ssr: false, loading: () => <Skeleton className="h-[55vh] w-full" /> });
 const PageVersionDiff = dynamic(() => import('./PageVersionDiff'), { ssr: false, loading: () => <Skeleton className="h-24 w-full" /> });
 
 const ORIGIN_KEY = { AUTOMATIC: 'automatic', SAVED: 'saved', BEFORE_RESTORE: 'beforeRestore' } as const;
@@ -176,7 +178,9 @@ export function PageVersionsView({ initial, back }: { initial: PageVersionsData;
                             </p>
                         ) : !content.data ? (
                             <Skeleton className="h-40 w-full" />
-                        ) : isBlankDocument(content.data.content) ? (
+                        ) : content.data.canvas?.records.some((r) => r.typeName === 'shape') ? (
+                            <CanvasVersionPreview pageId={pageId} records={content.data.canvas.records} label={t('canvas.drawing', { version: chosenLabel })} />
+                        ) : content.data.canvas || isBlankDocument(content.data.content) ? (
                             <p className="text-sm text-content-muted">{t('empty')}</p>
                         ) : (
                             <Card elevation="inset" density="none">
