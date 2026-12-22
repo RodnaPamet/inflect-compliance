@@ -516,6 +516,22 @@ describe('one close', () => {
         expect(values()).toEqual([expect.stringMatching(/2,400\.00/), expect.stringMatching(/0\.00/), expect.stringMatching(/2,400\.00/)]);
     });
 
+    it('says only whether withheld payroll matches, and names the pay run to post with a way to it', () => {
+        const held = (liability: string, matches: boolean) => ({
+            figure: `PAYROLL_${liability}`, accountCode: '421', currency: 'EUR', ledgerMinor: null, sourceMinor: null, differenceMinor: null, withheld: 'TOO_FEW_PEOPLE', matches,
+        });
+        renderRun({
+            items: [item('PAYROLL', {}, [], [held('NET_PAY', true), held('INCOME_TAX', false)]), item('UNPOSTED', {}, [{ code: 'PAY_RUN_NOT_POSTED', ref: '2026-02/1', count: 1 }])],
+        });
+        const figures = screen.getByTestId('erp-close-figures-PAYROLL');
+        expect(Array.from(figures.querySelectorAll('li')).map((li) => li.textContent)).toEqual([expect.stringMatching(/^Income tax.*Differs/), expect.stringMatching(/^Net pay.*Matches/)]);
+        expect(figures.textContent).not.toMatch(/0[.,]00|EUR|€/);
+        expect(figures.parentElement?.textContent).toMatch(/amounts are hidden because so few people/);
+        const blocker = screen.getByTestId('erp-close-blocker-PAY_RUN_NOT_POSTED');
+        expect(blocker.textContent).toMatch(/2026-02\/1/);
+        expect(blocker.closest('li')?.querySelector('a')?.getAttribute('href')).toBe('/t/acme/erp/hr/payroll?book=b1&period=2026-02');
+    });
+
     it('offers a reopening only while nobody has asked for one', () => {
         const LOCKED = { closeStatus: 'LOCKED', lockedByUserId: 'u-me', lockedAt: '2026-03-03T08:00:00.000Z' } as Partial<CloseRunWire>;
         const free = renderRun(LOCKED, PREPARER, { latestClosed: true });
@@ -559,6 +575,21 @@ describe('outside balances', () => {
             periodCode: '2026-02', sourceCode: 'BANK', asOfDay: '2026-02-28', balances: [{ accountCode: '503', balance: '-1250.40' }], pending: [],
             evidenceReference: 'STMT-2', commandId: expect.any(String),
         });
+    });
+
+    it('are not asked for payroll that ERP runs, and one entered before can only be sent back', async () => {
+        const payroll = item('PAYROLL');
+        const fromRuns = { ...payroll, reading: { ...payroll.reading, readFrom: 'PAY_RUNS' } } as unknown as CloseItemWire;
+        const rows = { imports: [balances({ sourceCode: 'PAYROLL' } as Partial<CloseImportRow>)] };
+        const elsewhere = renderRun({ items: [payroll] }, APPROVER, rows);
+        await tab(/Outside balances/);
+        for (const id of ['new', 'approve', 'reject']) expect(byId(`erp-close-import-${id}-PAYROLL`)).not.toBeNull();
+        elsewhere.unmount();
+        renderRun({ items: [fromRuns] }, APPROVER, rows);
+        await tab(/Outside balances/);
+        expect(screen.getByTestId('erp-close-balances-PAYROLL').textContent).toMatch(/pay runs/);
+        for (const id of ['new', 'approve']) expect(byId(`erp-close-import-${id}-PAYROLL`)).toBeNull();
+        expect(byId('erp-close-import-reject-PAYROLL')).not.toBeNull();
     });
 
     it('are approved by somebody else than the person who entered them', async () => {

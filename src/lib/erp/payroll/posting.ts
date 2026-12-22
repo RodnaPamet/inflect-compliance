@@ -24,6 +24,9 @@ const FUND_LIABILITY: Readonly<Record<PayrollFund, PayrollLiability>> = {
     HEALTH: 'HEALTH_INSURANCE',
 };
 
+/** The document type a pay run's journal is posted under; its source is the run. */
+export const PAY_RUN_DOCUMENT_TYPE = 'PAY_RUN';
+
 /** The liability a fund's contributions are paid under. */
 export function liabilityOfFund(fund: PayrollFund): PayrollLiability {
     return FUND_LIABILITY[fund];
