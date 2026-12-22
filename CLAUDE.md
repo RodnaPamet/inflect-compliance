@@ -1207,7 +1207,12 @@ new tenant-membership creation path).
   `TenantMembership.clientWeeklySummary` (default on), one writer
   `setClientWeeklySummary` (`usecases/client-weekly-summary.ts`), read and set
   at `…/client/notification-settings` (the ninth write template), from Email
-  settings on the requests page.
+  settings on the requests page. Every email about an audit firm's workspace
+  links to the audit domain (5a, decision 183): templates link against
+  `APP_URL` through `appLink`, and the SEND moves those links
+  (`rebaseAppLinks`, `src/lib/edition/workspace-email-links.ts`, in
+  `processOutbox` and the invitation email), so never build an audit link in
+  a template and never move a host that is not `APP_URL`'s.
   **Its proofs** (3H, #6241; decisions 77-80): a client request read carries
   `uploadLimits` (`services/file-safety.ts`, the deployment's own
   `FILE_MAX_SIZE_BYTES` / `FILE_ALLOWED_MIME`), shown before a file is chosen;

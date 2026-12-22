@@ -25,6 +25,8 @@ const describeFn = DB_AVAILABLE ? describe : describe.skip;
 const SUITE = `outbox-${randomUUID().slice(0, 8)}`;
 const T_OK = `t-${SUITE}-ok`;
 const T_OFF = `t-${SUITE}-off`;
+const ORG_AUDIT = `o-${SUITE}-audit`;
+const T_AUDIT = `t-${SUITE}-audit`;
 
 /** A provider whose behaviour is set per-test. */
 class ControlledProvider implements EmailProvider {
@@ -62,13 +64,16 @@ describeFn('processOutbox (real DB)', () => {
             where: { tenantId: T_OFF }, update: { enabled: false },
             create: { tenantId: T_OFF, enabled: false, defaultFromEmail: 'fixture@example.test' },
         });
+        await prisma.organization.create({ data: { id: ORG_AUDIT, name: ORG_AUDIT, slug: ORG_AUDIT, productEdition: 'AUDIT' } });
+        await prisma.tenant.create({ data: { id: T_AUDIT, name: T_AUDIT, slug: T_AUDIT, organizationId: ORG_AUDIT } });
     });
 
     afterAll(async () => {
         setEmailProvider(new ConsoleEmailProvider());
-        await prisma.notificationOutbox.deleteMany({ where: { tenantId: { in: [T_OK, T_OFF] } } });
-        await prisma.tenantNotificationSettings.deleteMany({ where: { tenantId: { in: [T_OK, T_OFF] } } });
-        await prisma.tenant.deleteMany({ where: { id: { in: [T_OK, T_OFF] } } });
+        await prisma.notificationOutbox.deleteMany({ where: { tenantId: { in: [T_OK, T_OFF, T_AUDIT] } } });
+        await prisma.tenantNotificationSettings.deleteMany({ where: { tenantId: { in: [T_OK, T_OFF, T_AUDIT] } } });
+        await prisma.tenant.deleteMany({ where: { id: { in: [T_OK, T_OFF, T_AUDIT] } } });
+        await prisma.organization.deleteMany({ where: { id: ORG_AUDIT } });
         await prisma.$disconnect();
     });
 
@@ -200,5 +205,26 @@ describeFn('processOutbox (real DB)', () => {
         expect(res.sent).toBe(0);
         expect(res.failed).toBe(0);
         expect(res.skipped).toBe(0);
+    });
+
+    it("links an audit firm's workspace email to the audit domain, read from its organization (5a, decision 183)", async () => {
+        const saved = { app: process.env.APP_URL, hosts: process.env.AUDIT_EDITION_HOSTS };
+        process.env.APP_URL = 'https://app.inflect.bg';
+        delete process.env.AUDIT_EDITION_HOSTS;
+        try {
+            const link = (slug: string) => `https://app.inflect.bg/t/${slug}/client`;
+            await enqueue(T_AUDIT, { bodyText: `Open ${link(T_AUDIT)}`, bodyHtml: `<a href="${link(T_AUDIT)}">Open</a>` });
+            await enqueue(T_OK, { bodyText: `Open ${link(T_OK)}` });
+            const res = await processOutbox({});
+            expect(res.sent).toBe(2);
+            const audit = provider.sent.find((m) => m.text.includes(T_AUDIT))!;
+            const grc = provider.sent.find((m) => m.text.includes(T_OK))!;
+            expect(audit.text).toBe(`Open https://audit.infleqt.io/t/${T_AUDIT}/client`);
+            expect(audit.html).toBe(`<a href="https://audit.infleqt.io/t/${T_AUDIT}/client">Open</a>`);
+            expect(grc.text).toBe(`Open ${link(T_OK)}`);
+        } finally {
+            if (saved.app === undefined) delete process.env.APP_URL; else process.env.APP_URL = saved.app;
+            if (saved.hosts !== undefined) process.env.AUDIT_EDITION_HOSTS = saved.hosts;
+        }
     });
 });
