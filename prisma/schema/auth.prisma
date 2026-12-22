@@ -561,6 +561,7 @@ model Tenant {
   // A27a: a page's versions.
   pmPageVersions     PageVersion[]
   pmSearchVectors    SearchVector[]
+  pmPageSearchVectors PageSearchVector[]
   // A16: goals and initiatives.
   pmGoals        Goal[]
   pmInitiatives  Initiative[]

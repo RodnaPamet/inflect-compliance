@@ -310,7 +310,7 @@ Use this checklist to verify encryption posture in each deployment environment.
 | **Business** | Controls, risks, assets, tasks | ❌ | ✅ Volume/provider |
 | **System** | Audit logs, sessions, tokens | ❌ | ✅ Volume/provider |
 | **Business (derivative)** | `KnowledgeChunkEmbedding.embedding`, the vector of an encrypted chunk | ❌ (plaintext floats, see below) | ✅ Volume/provider |
-| **Business (derivative)** | `SearchVector.lexemes`, the stems of an encrypted PM description or comment | ❌ (plaintext words, see below) | ✅ Volume/provider |
+| **Business (derivative)** | `SearchVector.lexemes` and `PageSearchVector.lexemes`, the stems of an encrypted PM description, page or comment | ❌ (plaintext words, see below) | ✅ Volume/provider |
 
 ### The knowledge store's vectors: a plaintext derivative of encrypted text
 
@@ -503,3 +503,9 @@ word it cannot read.
   the module and the reader's projects themselves
   (`docs/rls-tenant-isolation.md`, "The PM search functions: a named
   exception").
+
+`PageSearchVector.lexemes` holds the same of a page's body
+(`PageContent.plainText`) and of its comments (`PmComment.body`), by Islestone's
+owner decision 347, under the same rules (A11d): one writer,
+`PageSearchVectorRepository`, called by the collaboration server's store path
+and by the page comment usecases. A page's versions are never indexed.
