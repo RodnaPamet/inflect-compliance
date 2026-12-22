@@ -1,6 +1,7 @@
 /**
  * The PM module's search functions (Islestone module A11; Islestone's owner
- * decision 245, same licensor; migration `20270116100100_pm_search_vectors`;
+ * decision 245, same licensor; migrations `20270116100100_pm_search_vectors`
+ * and `20270116100200_pm_page_search_vectors`;
  * docs/rls-tenant-isolation.md, "The PM search functions: a named exception"),
  * and the pure checks every test of them shares.
  *
@@ -107,6 +108,28 @@ export const SEARCH_DEFINER_FUNCTIONS: readonly SearchDefinerSpec[] = [
         cap: 1000,
         returns: ['workItemId', 'commentId', 'rank', 'bounded'],
         bodySha256: '7768944f6a39635a0d391b08d80240e2e0a2a885af3032a3ee68c21753c89c1d',
+        candidates: { bound: 2000, walkWindow: 50000, largeWorkspace: 100000, denseSample: 2000, denseMatches: 100 },
+        planSettings: true,
+    },
+    // A11d (migration `20270116100200_pm_page_search_vectors`): a page's tree is the workspace's or a live, unarchived,
+    // visible project's.
+    {
+        name: 'search_page_titles',
+        argTypes: 'text, text, text, boolean, text[], integer',
+        caller: 'src/app-layer/repositories/pm/PageRepository.ts',
+        tables: { g: 'Page', p: 'Project' },
+        cap: 100,
+        returns: ['id', 'ordinal'],
+        bodySha256: '444f605fb91806501e45133b4424437ad887e53eb2e37d5d9d853777ea22db2d',
+    },
+    {
+        name: 'search_page_contents',
+        argTypes: 'text, boolean, text[], integer',
+        caller: 'src/app-layer/repositories/pm/PageSearchVectorRepository.ts',
+        tables: { s: 'PageSearchVector', g: 'Page', p: 'Project', c: 'PmComment' },
+        cap: 1000,
+        returns: ['pageId', 'commentId', 'rank', 'bounded'],
+        bodySha256: 'd3fe867596d0ab59fab5c64c8e47a6ccba1512b352c895808cdb463bd9f5849c',
         candidates: { bound: 2000, walkWindow: 50000, largeWorkspace: 100000, denseSample: 2000, denseMatches: 100 },
         planSettings: true,
     },
