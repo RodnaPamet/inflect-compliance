@@ -3,7 +3,8 @@
  * (Inflect Business P15): three workspaces and six people, made and removed
  * against the real database.
  *
- * - T1 holds ERP only (no CRM, GRC or Audit work in it);
+ * - T1 holds ERP only (no CRM, GRC or Audit work in it; with `explicitT1` its
+ *   organization is EXPLICIT, so GRC and Audit are refused too);
  * - T2 is another organization's ERP workspace;
  * - T3 is flagged for ERP, but its organization holds no grant: ERP is off.
  *
@@ -33,7 +34,7 @@ export interface LedgerWorld {
     tearDown(ledgerTables: ReadonlyArray<(where: { where: { tenantId: { in: string[] } } }) => Promise<unknown>>): Promise<void>;
 }
 
-export function ledgerWorld(prisma: PrismaClient, prefix: string): LedgerWorld {
+export function ledgerWorld(prisma: PrismaClient, prefix: string, opts: { explicitT1?: boolean } = {}): LedgerWorld {
     const suite = randomUUID().slice(0, 8);
     const orgs = [`${prefix}-a-${suite}`, `${prefix}-b-${suite}`, `${prefix}-c-${suite}`];
     const T1 = `${prefix}-t1-${suite}`;
@@ -62,7 +63,11 @@ export function ledgerWorld(prisma: PrismaClient, prefix: string): LedgerWorld {
 
     async function setUp(): Promise<void> {
         process.env.MODULE_PREVIEW_ERP_TENANTS = tenants.join(',');
-        for (const slug of orgs) orgId[slug] = (await prisma.organization.create({ data: { name: slug, slug } })).id;
+        for (const slug of orgs) {
+            // An EXPLICIT organization reaches the modules it holds and nothing of GRC or Audit.
+            const policy = opts.explicitT1 && slug === orgs[0] ? { modulePolicy: 'EXPLICIT' as const } : {};
+            orgId[slug] = (await prisma.organization.create({ data: { name: slug, slug, ...policy } })).id;
+        }
         await prisma.organizationModuleGrant.createMany({
             data: [{ organizationId: orgId[orgs[0]], module: 'ERP' }, { organizationId: orgId[orgs[1]], module: 'ERP' }],
         });
