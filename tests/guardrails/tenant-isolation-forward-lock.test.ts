@@ -57,6 +57,18 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     ErpAllocation: 'tests/integration/erp-open-items.test.ts',
     ErpOpenItemDispute: 'tests/integration/erp-open-items.test.ts',
     ErpDueReminder: 'tests/integration/erp-open-items.test.ts',
+    // Inflect Business P25.1a: ERP's stock master data and purchasing set-up.
+    // Through B's own context with RLS live, B reads none of A's rows in any of
+    // the eight tables, cannot write one naming A and cannot change one of A's;
+    // the usecases answer A's warehouse, bin and item as a 404 to B.
+    ErpWarehouse: 'tests/integration/erp-inventory-master.test.ts',
+    ErpBin: 'tests/integration/erp-inventory-master.test.ts',
+    ErpStockAuthority: 'tests/integration/erp-inventory-master.test.ts',
+    ErpItemStockRule: 'tests/integration/erp-inventory-master.test.ts',
+    ErpItemUnitConversion: 'tests/integration/erp-inventory-master.test.ts',
+    ErpItemBarcode: 'tests/integration/erp-inventory-master.test.ts',
+    ErpSupplierItemTerm: 'tests/integration/erp-inventory-master.test.ts',
+    ErpPurchasingPolicy: 'tests/integration/erp-inventory-master.test.ts',
     // Vector store Phase 1.7 — both tables, one file, against the real tables
     // with pgvector loaded and RLS live: B's nearest-neighbour query, key
     // listing, chunk read, write and delete never reach A's rows, the

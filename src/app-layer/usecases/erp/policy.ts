@@ -16,6 +16,11 @@
  *   own draft, and only as a person;
  * - `filings_manage` keeps the НАП authority register, only as a person.
  *
+ * The stockroom and purchasing (P25) are a second desk with its own domain,
+ * `erp_inventory`, asked through `assertErpInventory`: `view` reads,
+ * `warehouse` moves stock, `purchasing` buys, `manage` keeps the master data,
+ * and `approve` approves what somebody else drafted.
+ *
  * Payroll stays the restricted `erp.payroll_view` key (P22), which no role
  * carries.
  */
@@ -77,6 +82,33 @@ export function isErpPerson(ctx: RequestContext): boolean {
 /** `assertErp`, then the caller must be a person (`ERP_PERSON_REQUIRED`). */
 export async function assertErpPerson(ctx: RequestContext, key: ErpAccountingKey, entity = 'ErpRecord', entityId = '-'): Promise<void> {
     await assertErp(ctx, key, entity, entityId);
+    if (!isErpPerson(ctx)) {
+        await recordErpDenial(ctx, entity, entityId, 'ERP_PERSON_REQUIRED');
+        throw forbidden('Only a person signed in can do this.', { reason: 'ERP_PERSON_REQUIRED' });
+    }
+}
+
+/** The stockroom's and purchasing's keys (P25), in the `erp_inventory` domain. */
+export type ErpInventoryKey = 'view' | 'warehouse' | 'purchasing' | 'manage' | 'approve';
+
+/** Whether the context holds `erp_inventory.<key>`. */
+export function holdsErpInventoryKey(ctx: RequestContext, key: ErpInventoryKey): boolean {
+    return ctx.appPermissions?.erp_inventory?.[key] === true;
+}
+
+/** The workspace holds ERP and the context holds `erp_inventory.<key>`. */
+export async function assertErpInventory(ctx: RequestContext, key: ErpInventoryKey, entity = 'ErpRecord', entityId = '-'): Promise<void> {
+    await erpGate(ctx);
+    if (!holdsErpInventoryKey(ctx, key)) {
+        const reason = `ERP_INVENTORY_${key.toUpperCase()}_REQUIRED`;
+        await recordErpDenial(ctx, entity, entityId, reason);
+        throw forbidden('You do not have permission to do this in ERP.', { reason });
+    }
+}
+
+/** `assertErpInventory`, then the caller must be a person (`ERP_PERSON_REQUIRED`). */
+export async function assertErpInventoryPerson(ctx: RequestContext, key: ErpInventoryKey, entity = 'ErpRecord', entityId = '-'): Promise<void> {
+    await assertErpInventory(ctx, key, entity, entityId);
     if (!isErpPerson(ctx)) {
         await recordErpDenial(ctx, entity, entityId, 'ERP_PERSON_REQUIRED');
         throw forbidden('Only a person signed in can do this.', { reason: 'ERP_PERSON_REQUIRED' });

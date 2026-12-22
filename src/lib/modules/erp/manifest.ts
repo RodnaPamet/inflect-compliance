@@ -43,6 +43,18 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
         'erp/filings/[filingId]/handoff',
         'erp/filings/[filingId]/outcome',
         'erp/imports',
+        'erp/inventory/barcodes/[code]',
+        'erp/inventory/bins/[binId]',
+        'erp/inventory/conversions/[conversionId]/retire',
+        'erp/inventory/item-barcodes/[barcodeId]/retire',
+        'erp/inventory/items',
+        'erp/inventory/items/[itemId]',
+        'erp/inventory/items/[itemId]/barcodes',
+        'erp/inventory/items/[itemId]/conversions',
+        'erp/inventory/items/[itemId]/stock-rule',
+        'erp/inventory/warehouses',
+        'erp/inventory/warehouses/[warehouseId]',
+        'erp/inventory/warehouses/[warehouseId]/bins',
         'erp/items',
         'erp/items/[itemId]',
         'erp/journal-lines/[lineId]/trace',
@@ -57,6 +69,9 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
         'erp/open-items/[openItemId]/disputes',
         'erp/periods/[periodId]/close',
         'erp/policies/[policyId]/decision',
+        'erp/purchasing/policy',
+        'erp/purchasing/supplier-terms',
+        'erp/purchasing/supplier-terms/[termId]',
         'erp/record-mappings',
         'erp/record-mappings/[mappingId]/unlink',
         'erp/registrations/[registrationId]/end',
@@ -95,7 +110,9 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
     // The restricted keys (P02.1c; U20): no role carries them, OWNER and ADMIN
     // included; an OWNER grants them to a member (`RESTRICTED_PERMISSION_KEYS`).
     // The books' keys (P14): the reader, the records clerk, the accountant, the
-    // approver and the keeper of the НАП authority register.
+    // approver and the keeper of the НАП authority register. The stockroom's and
+    // purchasing's (P25): the reader, the warehouse, the buyer, the keeper of the
+    // master data and the second person who approves.
     permissions: [
         'erp.payroll_view',
         'erp.bank_view',
@@ -105,6 +122,11 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
         'erp_accounting.accounting_manage',
         'erp_accounting.accounting_approve',
         'erp_accounting.filings_manage',
+        'erp_inventory.view',
+        'erp_inventory.warehouse',
+        'erp_inventory.purchasing',
+        'erp_inventory.manage',
+        'erp_inventory.approve',
     ],
     jobs: [],
     search: [],

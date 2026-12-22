@@ -9507,6 +9507,7 @@
       "admin": "Администриране",
       "erp": "ERP (ограничен достъп)",
       "erp_accounting": "ERP счетоводство",
+      "erp_inventory": "ERP склад и покупки",
       "crm": "CRM",
       "agent_memory": "Памет на агентите"
     },
@@ -10478,6 +10479,7 @@
       "mcp": "Агентна среда",
       "crm": "CRM",
       "erp_accounting": "ERP счетоводство",
+      "erp_inventory": "ERP склад и покупки",
       "agent_memory": "Памет на агентите"
     },
     "sandboxRuntime": {
@@ -12570,7 +12572,10 @@
       "VENDOR": "Доставчик",
       "INCIDENT": "Инцидент",
       "ACCOUNT": "Акаунт",
-      "DEAL": "Сделка"
+      "DEAL": "Сделка",
+      "PURCHASE_ORDER": "Поръчка към доставчик",
+      "STOCK_EXCEPTION": "Складово отклонение",
+      "REORDER_PROPOSAL": "Предложение за доставка"
     },
     "checklist": {
       "heading": "Стъпки",
@@ -21219,6 +21224,18 @@
       "ERP_SUPPLIER_VENDOR_LINKED": "Доставчикът е свързан с регистъра на доставчиците",
       "ERP_SUPPLIER_UPDATED": "Променен доставчик в счетоводството",
       "ERP_SUPPLIER_CREATED": "Създаден доставчик в счетоводството",
+      "ERP_WAREHOUSE_UPDATED": "Променен склад",
+      "ERP_WAREHOUSE_CREATED": "Създаден склад",
+      "ERP_BIN_UPDATED": "Променено складово място",
+      "ERP_BIN_CREATED": "Създадено складово място",
+      "ERP_ITEM_STOCK_RULE_SET": "Променено проследяване на артикул",
+      "ERP_ITEM_CONVERSION_RETIRED": "Прекратена мерна единица на артикул",
+      "ERP_ITEM_CONVERSION_ADDED": "Добавена мерна единица на артикул",
+      "ERP_ITEM_BARCODE_RETIRED": "Прекратен баркод на артикул",
+      "ERP_ITEM_BARCODE_ADDED": "Добавен баркод на артикул",
+      "ERP_SUPPLIER_TERM_UPDATED": "Променени условия на доставчик",
+      "ERP_SUPPLIER_TERM_CREATED": "Създадени условия на доставчик",
+      "ERP_PURCHASING_POLICY_SET": "Променена политика за покупки",
       "ERP_ITEM_UPDATED": "Променен артикул",
       "ERP_ITEM_CREATED": "Създаден артикул",
       "ERP_IMPORT_APPLIED": "Внесени счетоводни записи",
@@ -22341,7 +22358,15 @@
       "erp_supplier_bill": "Входяща фактура",
       "erp_allocation": "Съпоставяне на открити позиции",
       "erp_open_item_dispute": "Спор по открита позиция",
-      "erp_due_reminder": "Напомняне за падеж"
+      "erp_due_reminder": "Напомняне за падеж",
+      "erp_warehouse": "Склад",
+      "erp_bin": "Складово място",
+      "erp_stock_authority": "Кой води наличностите",
+      "erp_item_stock_rule": "Проследяване на артикул",
+      "erp_item_unit_conversion": "Мерна единица на артикул",
+      "erp_item_barcode": "Баркод на артикул",
+      "erp_supplier_item_term": "Условия на доставчик",
+      "erp_purchasing_policy": "Политика за покупки"
     }
   },
   "workspaceText": {

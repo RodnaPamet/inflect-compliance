@@ -674,6 +674,12 @@ enum TaskLinkEntityType {
   ACCOUNT
   /// A CRM deal (Inflect Business P05). Written only by CRM's task usecases.
   DEAL
+  /// An ERP purchase order (Inflect Business P25). Written only by ERP's purchasing usecases.
+  PURCHASE_ORDER
+  /// An ERP stock exception (Inflect Business P25). Written only by ERP's stock usecases.
+  STOCK_EXCEPTION
+  /// An ERP reorder proposal (Inflect Business P25). Written only by ERP's purchasing usecases.
+  REORDER_PROPOSAL
 
   @@schema("public")
 }
@@ -4269,6 +4275,43 @@ enum ErpSupplierBillStatus {
   CAPTURED
   APPROVED
   REJECTED
+
+  @@schema("public")
+}
+
+/// Where an ERP warehouse stands (P25.1a): in use, stopped while its stock is
+/// recovered (P25.2b), or put away.
+enum ErpWarehouseStatus {
+  ACTIVE
+  FROZEN
+  ARCHIVED
+
+  @@schema("public")
+}
+
+/// What an ERP bin holds (P25.1a). Quarantined stock is on hand and never
+/// available.
+enum ErpBinUse {
+  STORAGE
+  QUARANTINE
+
+  @@schema("public")
+}
+
+/// Which system writes a warehouse's stock during a window (P25.1a).
+enum ErpStockWriter {
+  ERP
+  EXTERNAL
+
+  @@schema("public")
+}
+
+/// How an ERP item's stock is told apart (P25.1a): not at all, by lot, or by
+/// serial number.
+enum ErpStockTracking {
+  NONE
+  LOT
+  SERIAL
 
   @@schema("public")
 }

@@ -1,0 +1,65 @@
+// Inflect Business ERP purchasing (P25.1a): what a supplier sells an item for,
+// and how far a bill may differ from its order and receipt. Owned by the ERP
+// module (docs/inflect-business/ownership-map.json) and reached only through
+// ERP's usecases, behind the module gate and the RESTRICTIVE row policy
+// `module_visibility`. Purchase orders (P25.1b) copy what they use, so an
+// edit here never moves an order already written.
+
+/// What one supplier offers one item for. The supplier and the item never
+/// change (trigger).
+model ErpSupplierItemTerm {
+  id              String   @id @default(cuid())
+  tenantId        String
+  supplierId      String
+  itemId          String
+  /// The supplier's own code for the item, printed on the order.
+  supplierSku     String?
+  /// The unit it is ordered in: the item's base unit, or one with a conversion in force.
+  purchaseUnitId  String
+  /// Least quantity per order in the purchase unit: canonical decimal text.
+  minQuantity     String
+  leadTimeDays    Int      @default(0)
+  /// Per purchase unit, in major units of `currency`: decimal text as entered.
+  unitPrice       String
+  currency        String   @default("EUR")
+  active          Boolean  @default(true)
+  version         Int      @default(1)
+  createdByUserId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  tenant       Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  supplier     ErpSupplier @relation(fields: [tenantId, supplierId], references: [tenantId, id], onDelete: NoAction)
+  item         ErpItem     @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: NoAction)
+  purchaseUnit ErpUnit     @relation(fields: [tenantId, purchaseUnitId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, supplierId, itemId])
+  @@index([tenantId, itemId])
+  @@index([tenantId, purchaseUnitId])
+  @@schema("public")
+}
+
+/// How far a supplier bill may differ from its order and receipt before it
+/// waits for a review (P25.3b). One per workspace; without a row every
+/// tolerance is zero.
+model ErpPurchasingPolicy {
+  id                   String   @id @default(cuid())
+  tenantId             String
+  /// 0..10000 basis points of the received quantity.
+  quantityToleranceBp  Int      @default(0)
+  /// 0..10000 basis points of the ordered unit price.
+  priceToleranceBp     Int      @default(0)
+  /// Minor units of the order's currency.
+  amountToleranceMinor Int      @default(0)
+  version              Int      @default(1)
+  updatedByUserId      String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId])
+  @@schema("public")
+}

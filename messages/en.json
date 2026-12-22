@@ -9507,6 +9507,7 @@
       "admin": "Admin",
       "erp": "ERP (restricted)",
       "erp_accounting": "ERP accounting",
+      "erp_inventory": "ERP inventory and purchasing",
       "crm": "CRM",
       "agent_memory": "Agent memory"
     },
@@ -10478,6 +10479,7 @@
       "mcp": "Agent runtime",
       "crm": "CRM",
       "erp_accounting": "ERP accounting",
+      "erp_inventory": "ERP inventory and purchasing",
       "agent_memory": "Agent memory"
     },
     "sandboxRuntime": {
@@ -12570,7 +12572,10 @@
       "VENDOR": "Vendor",
       "INCIDENT": "Incident",
       "ACCOUNT": "Account",
-      "DEAL": "Deal"
+      "DEAL": "Deal",
+      "PURCHASE_ORDER": "Purchase order",
+      "STOCK_EXCEPTION": "Stock exception",
+      "REORDER_PROPOSAL": "Reorder proposal"
     },
     "checklist": {
       "heading": "Steps",
@@ -21219,6 +21224,18 @@
       "ERP_SUPPLIER_VENDOR_LINKED": "ERP supplier linked to its vendor",
       "ERP_SUPPLIER_UPDATED": "ERP supplier changed",
       "ERP_SUPPLIER_CREATED": "ERP supplier created",
+      "ERP_WAREHOUSE_UPDATED": "Warehouse changed",
+      "ERP_WAREHOUSE_CREATED": "Warehouse created",
+      "ERP_BIN_UPDATED": "Warehouse bin changed",
+      "ERP_BIN_CREATED": "Warehouse bin created",
+      "ERP_ITEM_STOCK_RULE_SET": "Item tracking changed",
+      "ERP_ITEM_CONVERSION_RETIRED": "Item unit ended",
+      "ERP_ITEM_CONVERSION_ADDED": "Item unit added",
+      "ERP_ITEM_BARCODE_RETIRED": "Item barcode ended",
+      "ERP_ITEM_BARCODE_ADDED": "Item barcode added",
+      "ERP_SUPPLIER_TERM_UPDATED": "Supplier terms changed",
+      "ERP_SUPPLIER_TERM_CREATED": "Supplier terms created",
+      "ERP_PURCHASING_POLICY_SET": "Purchasing policy changed",
       "ERP_ITEM_UPDATED": "ERP item changed",
       "ERP_ITEM_CREATED": "ERP item created",
       "ERP_IMPORT_APPLIED": "ERP records imported",
@@ -22341,7 +22358,15 @@
       "erp_supplier_bill": "Supplier bill",
       "erp_allocation": "Open item match",
       "erp_open_item_dispute": "Open item dispute",
-      "erp_due_reminder": "Due reminder"
+      "erp_due_reminder": "Due reminder",
+      "erp_warehouse": "Warehouse",
+      "erp_bin": "Warehouse bin",
+      "erp_stock_authority": "Stock writer",
+      "erp_item_stock_rule": "Item tracking",
+      "erp_item_unit_conversion": "Item unit",
+      "erp_item_barcode": "Item barcode",
+      "erp_supplier_item_term": "Supplier terms",
+      "erp_purchasing_policy": "Purchasing policy"
     }
   },
   "workspaceText": {

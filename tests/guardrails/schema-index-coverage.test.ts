@@ -782,6 +782,26 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'counterpartyKind, optional customerId/supplierId, entryDate <= the day, ORDER BY entryDate, id, take 2001, refused past ' +
         '2000), served by [tenantId, bookId, accountId]: a book keeps one or two control accounts per side, so the leading ' +
         'columns narrow it to the book.',
+    // ── ERP's stock master data and purchasing set-up (Inflect Business P25.1a) ──
+    ErpWarehouse:
+        'usecases/erp/warehouses.ts::listErpWarehouses pages a workspace\'s warehouses: equality on tenantId, ORDER BY ' +
+        'warehouseCode, id with a cursor, take + 1, served by the unique [tenantId, warehouseCode]; a status filter by [tenantId, status].',
+    ErpBin:
+        'usecases/erp/warehouses.ts::getErpWarehouse reads one warehouse\'s bins (equality on tenantId and warehouseId, ORDER BY ' +
+        'binCode, take 2000), served by the unique [tenantId, warehouseId, binCode].',
+    ErpStockAuthority:
+        'usecases/erp/warehouses.ts reads the windows of one warehouse or of one page of warehouses (equality on tenantId, ' +
+        'warehouseId in at most 100, ORDER BY validFrom), served by [tenantId, warehouseId, validFrom].',
+    ErpItemUnitConversion:
+        'usecases/erp/stock-items.ts::getErpStockItem reads one item\'s units (equality on tenantId and itemId, take 200), ' +
+        'served by [tenantId, itemId, unitId].',
+    ErpItemBarcode:
+        'usecases/erp/stock-items.ts::getErpStockItem reads one item\'s barcodes (equality on tenantId and itemId, take 200), ' +
+        'served by [tenantId, itemId]; a scan is a findFirst over [tenantId, barcode].',
+    ErpSupplierItemTerm:
+        'usecases/erp/supplier-terms.ts::listErpSupplierItemTerms pages a workspace\'s terms: equality on tenantId and optionally ' +
+        'supplierId or itemId, served by the unique [tenantId, supplierId, itemId] and [tenantId, itemId]; ORDER BY createdAt, id ' +
+        'with a cursor and take + 1 sorts one workspace\'s price lists.',
     ErpOpenItemDispute:
         'usecases/erp/open-items.ts reads the open disputes of a set of open items (equality on tenantId and bookId, openItemId ' +
         'IN, disputeStatus OPEN, take n), served by [tenantId, openItemId] and the partial unique on (tenantId, openItemId) WHERE OPEN.',

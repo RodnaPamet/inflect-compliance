@@ -5406,8 +5406,9 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   caches key on it. A context without it holds nothing: never default it to
   every module, and never read module tasks through the owning client to get
   round the policy. Since P05.1a the binding is the held modules the PERSON
-  may read (`modulesReadableBy`: CRM needs `crm.view`, `MODULE_TASK_READ_KEY`
-  names each module's key), so an auditor in a CRM workspace, or an API key
+  may read (`modulesReadableBy`: CRM needs `crm.view`, ERP either desk's view
+  key, `erp_accounting.view` or `erp_inventory.view`; `MODULE_ROW_READ_KEYS`
+  names each module's keys), so an auditor in a CRM workspace, or an API key
   without `crm:read`, sees no CRM task in any list, route or tool. A module
   task on a record private to its owner names that person in
   `Task.visibleToUserId` (only a module task may, CHECK), and the RESTRICTIVE
@@ -5416,7 +5417,9 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   transaction naming no person sees none. A cached task read keys on the
   person whenever a module is readable (`taskRowScopeKey`, also the task
   metrics aggregate's scope). `TaskLinkEntityType` holds `ACCOUNT` and `DEAL`
-  for CRM's own writer: the generic link path and its schema refuse both.
+  for CRM's own writer, and `PURCHASE_ORDER`, `STOCK_EXCEPTION` and
+  `REORDER_PROPOSAL` for ERP's (P25.1a): the generic link path and its schema
+  refuse all five.
 - **A module's keys and agent tools follow the module** (P02.2b, U25). A
   permission domain named for a module (`erp`, `erp_…`, `crm`, `crm_…`;
   `moduleOfPermissionDomain` in `src/lib/permissions.ts`) holds only that

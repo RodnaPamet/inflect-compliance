@@ -18,7 +18,9 @@
  * an in-memory map; sessionStorage would over-cache stale data).
  *
  * The supported types cover the union of task-link and vendor-link
- * targets — every `TaskLinkEntityType` the API accepts EXCEPT `FILE`,
+ * targets — every `TaskLinkEntityType` the generic API accepts (never a
+ * module's own record: CRM's and ERP's are attached by their modules)
+ * EXCEPT `FILE`,
  * which has no list endpoint (only `/files/{fileName}` by-name fetch and
  * a per-evidence download), so it is not offered as a link target:
  *

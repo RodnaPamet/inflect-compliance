@@ -77,6 +77,7 @@ model ErpSupplier {
 
   tenant           Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   taxRegistrations ErpTaxRegistration[]
+  itemTerms        ErpSupplierItemTerm[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, supplierNumber])
@@ -130,8 +131,11 @@ model ErpUnit {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
-  tenant Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  items  ErpItem[]
+  tenant        Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  items         ErpItem[]
+  conversions   ErpItemUnitConversion[]
+  barcodes      ErpItemBarcode[]
+  supplierTerms ErpSupplierItemTerm[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, unitCode])
@@ -165,6 +169,10 @@ model ErpItem {
   tenant      Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   unit        ErpUnit         @relation(fields: [tenantId, unitId], references: [tenantId, id], onDelete: NoAction)
   crmMappings ErpCrmMapping[]
+  stockRule   ErpItemStockRule?
+  conversions ErpItemUnitConversion[]
+  barcodes    ErpItemBarcode[]
+  supplierTerms ErpSupplierItemTerm[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, sku])
