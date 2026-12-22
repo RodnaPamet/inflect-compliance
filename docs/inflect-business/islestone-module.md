@@ -2625,6 +2625,31 @@ its decision 132):
 - **The digest's email links to it.**
 - **Tests.** `tests/rendered/pm-notification-preferences.test.tsx`.
 
+As built (A12f, the Inbox; Islestone's 2.7c, its decision 134):
+- **The rows are the caller's own Platform bells tagged `PM`**
+  (`src/app-layer/usecases/pm/inbox.ts`, `PmInboxRepository`), in three views:
+  Unread, All and Done. Read is `read`, with `readAt` by P9's trigger; Done is
+  `archivedAt`, and marking Done also reads the row. Platform's bell is
+  unchanged: it lists a PM row until it is Done, and reads the same `read`.
+- **Every row is asked again on read.** A row has no `workItemId`; its key names
+  its subject (`bellSubject`), and the row is shown and counted only while the
+  caller may see that item, or may read intake. So a page can be shorter than
+  its limit, and a read goes past at most five pages with nothing to show. The
+  row is kept: it is shown again when the access comes back.
+- **The unread count** is of the newest 100 unread rows, those of them the
+  caller may see; the rail says `99+` past 99.
+- **"Mentioned you" is the list's kind filter** (`?type=`), as in Islestone, not
+  a list of its own. Another person's row, or another product's, answers
+  `updated: 0`, never whether it exists.
+- **The rail's count is a field of the manifest's entry** (`count`: one of the
+  module's own routes and the words for a screen reader), read by
+  `src/components/modules/use-rail-count.ts` once a minute and on focus. Any
+  module can use it; only PM's Inbox does.
+- **Not here yet**: the live re-read (A28). The notices are recorded; until
+  then the page reads again on focus.
+- **Tests.** `tests/integration/pm-inbox.test.ts`,
+  `tests/rendered/pm-inbox.test.tsx`; the field in `tests/unit/module-registry.test.ts`.
+
 As built (A24a, pages and their tree, on the server):
 - **`Page` and `PageContent`** (migration `20261226100000_pm_pages`;
   `prisma/schema/pm-pages.prisma`; Islestone's decisions 341 to 344 and 346).
