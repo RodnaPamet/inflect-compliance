@@ -111,7 +111,7 @@ export function TeamClient({ today, initialMonth }: { today: string; initialMont
                     <ul className="divide-y divide-border-subtle">
                         {team.data.requests.map((request) => (
                             <li key={request.absenceId} className="flex flex-wrap items-center justify-between gap-compact py-3">
-                                <div className="min-w-0 text-sm">
+                                <div className="min-w-0 text-sm" id={`hr-request-${request.absenceId}`}>
                                     <p className="font-medium text-content-default">{request.employeeName ?? t('erp.hrTime.team.unnamed')}</p>
                                     <p className="text-content-muted">
                                         {t('erp.hrTime.team.requestLine', {
@@ -122,10 +122,10 @@ export function TeamClient({ today, initialMonth }: { today: string; initialMont
                                     </p>
                                 </div>
                                 <div className="flex flex-wrap gap-compact">
-                                    <Button variant="secondary" size="sm" onClick={() => ask({ act: 'approve', request })}>
+                                    <Button variant="secondary" size="sm" aria-describedby={`hr-request-${request.absenceId}`} onClick={() => ask({ act: 'approve', request })}>
                                         {t('erp.hrTime.absences.act.approve')}
                                     </Button>
-                                    <Button variant="secondary" size="sm" onClick={() => ask({ act: 'reject', request })}>
+                                    <Button variant="secondary" size="sm" aria-describedby={`hr-request-${request.absenceId}`} onClick={() => ask({ act: 'reject', request })}>
                                         {t('erp.hrTime.absences.act.reject')}
                                     </Button>
                                 </div>
@@ -146,7 +146,7 @@ export function TeamClient({ today, initialMonth }: { today: string; initialMont
                         {myLeave.absences.map((absence) => (
                             <li key={absence.id} className="flex flex-wrap items-center justify-between gap-compact py-3">
                                 <div className="flex min-w-0 flex-wrap items-center gap-compact text-sm">
-                                    <span>
+                                    <span id={`hr-mine-${absence.id}`}>
                                         {t('erp.hrTime.team.requestLine', {
                                             kind: t(awayReasonKey(absence.absenceKind)),
                                             dates: daysText(absence.startsOn, absence.endsOn),
@@ -158,7 +158,7 @@ export function TeamClient({ today, initialMonth }: { today: string; initialMont
                                     </StatusBadge>
                                 </div>
                                 {absence.can.cancel && (
-                                    <Button variant="ghost" size="sm" onClick={() => ask({ act: 'cancel', absence })}>
+                                    <Button variant="ghost" size="sm" aria-describedby={`hr-mine-${absence.id}`} onClick={() => ask({ act: 'cancel', absence })}>
                                         {t('erp.hrTime.absences.act.cancel')}
                                     </Button>
                                 )}
