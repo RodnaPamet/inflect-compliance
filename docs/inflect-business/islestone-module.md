@@ -1166,7 +1166,7 @@ sub-phases it brings and its rough size.
 | A31 (built, in three parts; file names in search are left) | Files: storage, the file check, uploads, attachments on items and comments | 4.4a–b | L |
 | A32 (five parts are built; images inside a page or a canvas, the filed PDF and file names in search are left) | Attachments on pages and canvases, allow and re-check, a check's evidence | 4.4c | M |
 | A33 (built; files on a result came with A32, the filed PDF and the emails are left) | Checklists, records, sign-offs, PDFs | 4.5 | L |
-| A34 | Electrical design | 4.6 | L |
+| A34 (in parts; the first is built) | Electrical design | 4.6 | L |
 | A35 (in five parts; four are built) | Automation engine | 5.1a–b | L |
 | A36 | Automation triggers, actions and builder | 5.1c–d | L |
 | A37 (built) | Public API v1, idempotent requests, webhooks, project-restricted keys | 5.2 | L |
@@ -4858,6 +4858,28 @@ As built (A33d, a record's PDF: Islestone's sub-phase 4.5c, drawn when asked):
   attachment of the record, checks it like any file and emails it to the recipient
   list. The job files what `renderChecklistRecordPdf` draws; the photos and files on
   a result are drawn there below its remark.
+
+As built (A34a, the electrical design's core; A34 is Islestone's 4.6a to 4.6h,
+its owner decisions 399 to 417, 565 to 570 and 582 to 606):
+- **Pure modules, not reached by a page yet** (`src/lib/pm/electrical/`): the spec
+  (one table of 35 symbols, their typed fields with units and bounds and their
+  terminals, from which both validators are made), the array layout, the terminals'
+  places, the multi-line drawing's cores, the starter, the equipment library's
+  values and its CSV, the connectivity graph, the checks, the string table and the
+  bill of materials.
+- **Copied exactly**: every symbol, bound, formula, constant, limit, standard and
+  edition, and Islestone's own test vectors. Nothing engineering was changed. The
+  formulas come from secondary sources. Islestone's decision 608 records its
+  standards review (decision 570) as done, as its owner reported it on 2026-12-11;
+  it does not name the checks that joined that review by decisions 586 and 606, and
+  nobody read a formula against a standard's own text for this port.
+- **A check is never a verification**: "Within limits", "Warning" or "Not checked"
+  naming the value it lacks, computed from the drawing on every read and stored
+  nowhere. A signed design is a qualified designer's.
+- **One difference**: a table's CSV goes through the Platform's writer
+  (`src/lib/csv/format-csv.ts`), which quotes every cell; the text it guards against
+  formulas is the same.
+- **Tests.** `tests/unit/pm/electrical/`.
 
 As built (A35a, the automation events and their outbox; A35 is Islestone's 5.1a
 and 5.1b in five parts: a, this; b, the engine; c, the "Notify" action and the
