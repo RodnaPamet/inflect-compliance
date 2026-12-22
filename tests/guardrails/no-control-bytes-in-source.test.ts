@@ -150,8 +150,9 @@ const MIN_BYTES_READ = 10_000_000;
 
 /**
  * Cap on how much of the tracked tree the structural exclusions may remove.
- * Measured 2026-12-22, they remove 42 files: 5 under `public/` (Swagger UI,
- * openapi.json, .gitkeep), the 19 under `public/vendor/tldraw/<version>/fonts/`
+ * Measured 2026-12-22, they remove 43 files: 6 under `public/` (Swagger UI,
+ * openapi.json, .gitkeep, and the PM module's API document `openapi-pm-v1.json`,
+ * Islestone module A37b, which took this cap from 42), the 19 under `public/vendor/tldraw/<version>/fonts/`
  * (16 fonts, two licences, a notice; #5870 — a tldraw upgrade replaces that
  * folder rather than adding one), the three beside them for the PM module's
  * canvas (icon sprite, message file, tldraw's licence), the two of its PDF
@@ -164,7 +165,7 @@ const MIN_BYTES_READ = 10_000_000;
  * measured on. A widened exclusion is the one change that would gut this sweep
  * silently, so the count is asserted.
  */
-const MAX_EXCLUDED_FILES = 42;
+const MAX_EXCLUDED_FILES = 43;
 
 interface Hit {
     byte: number;

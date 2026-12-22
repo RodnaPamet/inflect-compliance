@@ -1334,6 +1334,10 @@
       "owner": "PM",
       "note": "Islestone module A31a: purges one workspace's attachments removed or held past the window, and the files nothing names."
     },
+    "pm-api-idempotency-purge": {
+      "owner": "PM",
+      "note": "Islestone module A37b: deletes one workspace's idempotent API requests past their 24 hours."
+    },
     "pm-automation-event-dispatch": {
       "owner": "PM",
       "note": "Islestone module A35b: runs one workspace's automation rules that listen to one recorded event."
