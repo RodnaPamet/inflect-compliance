@@ -76,6 +76,7 @@ const itemsOf = (tidyUp: boolean): CanvasPageItems => ({
     affordances: { placeItems: false, createWorkItems: false, addDependencies: false, tidyUp, export: true },
     projectId: null,
     create: null,
+    electrical: false,
 });
 const EXPORT_ROUTE = 'POST /pages/cv-1/canvas/export';
 const RECORDED: Reply = { status: 201, body: { filename: 'workshop.svg' } };
