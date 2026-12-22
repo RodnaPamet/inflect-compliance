@@ -275,7 +275,305 @@ ALTER TABLE "ErpDepreciationRun" ADD CONSTRAINT "ErpDepreciationRun_two_people" 
 ALTER TABLE "ErpDepreciationLine" ADD CONSTRAINT "ErpDepreciationLine_shape" CHECK ("schedulePurpose" IN ('BOOK','TAX') AND "amountMinor" <> 0 AND "cumulativeMinor" >= 0);
 
 -- ─── Guards ────────────────────────────────────────────────────────────────
--- @@GUARDS@@
+-- What an approval may rest on: a posted journal of the book, entered by the
+-- register for this very record.
+CREATE OR REPLACE FUNCTION erp_fixed_asset_journal_of(p_tenant text, p_book text, p_journal text, p_kind text, p_source text) RETURNS boolean
+LANGUAGE sql STABLE AS $$
+    SELECT EXISTS (
+        SELECT 1 FROM "ErpJournal" j JOIN "ErpSourceEvent" s ON s."journalId" = j."id"
+         WHERE j."id" = p_journal AND j."tenantId" = p_tenant AND j."bookId" = p_book AND j."status" = 'POSTED'
+           AND s."sourceSystem" = 'ERP_ASSETS' AND s."documentType" = p_kind AND s."sourceId" = p_source);
+$$;
+
+CREATE OR REPLACE FUNCTION erp_asset_class_guard() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+    moving text[] := ARRAY['label', 'costAccount', 'accumulatedAccount', 'expenseAccount', 'impairmentAccount', 'gainAccount', 'lossAccount',
+                           'usefulLifeMonths', 'taxCategory', 'classStatus', 'version'];
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NEW."classStatus" <> 'ACTIVE' OR NEW."version" <> 1 THEN
+            RAISE EXCEPTION 'ERP_ASSET_CLASS_FIXED: a class starts in use';
+        END IF;
+        RETURN NEW;
+    END IF;
+    IF to_jsonb(NEW) - moving IS DISTINCT FROM to_jsonb(OLD) - moving THEN
+        RAISE EXCEPTION 'ERP_ASSET_CLASS_FIXED: a class keeps its book and code';
+    END IF;
+    IF OLD."classStatus" = 'RETIRED' OR NEW."version" <> OLD."version" + 1 THEN
+        RAISE EXCEPTION 'ERP_ASSET_CLASS_FIXED: a retired class is final, and versions move by one';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+CREATE TRIGGER erp_asset_class_guard BEFORE INSERT OR UPDATE ON "ErpAssetClass" FOR EACH ROW EXECUTE FUNCTION erp_asset_class_guard();
+
+CREATE OR REPLACE FUNCTION erp_fixed_asset_guard() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+    moving text[] := ARRAY['assetStatus', 'submittedAt', 'approvedByUserId', 'approvedAt', 'capitalizationJournalId', 'disposedOn', 'closedCode', 'closedByUserId', 'closedAt', 'version'];
+    net bigint;
+    used bigint;
+    parts integer;
+    total bigint;
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NEW."assetStatus" <> 'DRAFT' OR NEW."version" <> 1 OR NEW."capitalizationJournalId" IS NOT NULL OR NEW."submittedAt" IS NOT NULL OR NEW."closedCode" IS NOT NULL THEN
+            RAISE EXCEPTION 'ERP_ASSET_FIXED: an asset starts as a draft';
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM "ErpAssetClass" c WHERE c."id" = NEW."classId" AND c."tenantId" = NEW."tenantId" AND c."bookId" = NEW."bookId") THEN
+            RAISE EXCEPTION 'ERP_ASSET_FIXED: the class is of the same book';
+        END IF;
+        RETURN NEW;
+    END IF;
+    IF to_jsonb(NEW) - moving IS DISTINCT FROM to_jsonb(OLD) - moving THEN
+        RAISE EXCEPTION 'ERP_ASSET_FIXED: an asset is withdrawn and drafted again, never rewritten';
+    END IF;
+    IF NEW."version" <> OLD."version" + 1 THEN
+        RAISE EXCEPTION 'ERP_ASSET_FIXED: versions move by one';
+    END IF;
+    IF NOT ((OLD."assetStatus" = 'DRAFT' AND NEW."assetStatus" IN ('PENDING_APPROVAL', 'WITHDRAWN'))
+         OR (OLD."assetStatus" = 'PENDING_APPROVAL' AND NEW."assetStatus" IN ('ACTIVE', 'REJECTED', 'WITHDRAWN'))
+         OR (OLD."assetStatus" = 'ACTIVE' AND NEW."assetStatus" = 'DISPOSED')) THEN
+        RAISE EXCEPTION 'ERP_ASSET_FIXED: an asset moves only forward';
+    END IF;
+    IF (OLD."submittedAt" IS NOT NULL AND NEW."submittedAt" IS DISTINCT FROM OLD."submittedAt")
+       OR (NEW."assetStatus" <> 'ACTIVE' AND (NEW."approvedByUserId" IS DISTINCT FROM OLD."approvedByUserId" OR NEW."approvedAt" IS DISTINCT FROM OLD."approvedAt"
+           OR NEW."capitalizationJournalId" IS DISTINCT FROM OLD."capitalizationJournalId")) THEN
+        RAISE EXCEPTION 'ERP_ASSET_FIXED: an approval is recorded once';
+    END IF;
+    IF (NEW."assetStatus" IN ('REJECTED', 'WITHDRAWN')) IS DISTINCT FROM (NEW."closedCode" IS NOT NULL AND NEW."closedByUserId" IS NOT NULL AND NEW."closedAt" IS NOT NULL) THEN
+        RAISE EXCEPTION 'ERP_ASSET_FIXED: closing an asset says why and by whom';
+    END IF;
+
+    -- What is capitalised from one bill or journal line never exceeds it. The
+    -- lock orders two requests for the same last euro.
+    IF NEW."assetStatus" IN ('PENDING_APPROVAL', 'ACTIVE') AND NEW."sourceKind" <> 'OPENING' THEN
+        PERFORM pg_advisory_xact_lock(hashtext('erp-book:' || NEW."bookId"));
+        IF NEW."sourceKind" = 'SUPPLIER_BILL' THEN
+            SELECT b."netMinor" INTO net FROM "ErpSupplierBill" b JOIN "ErpJournal" j ON j."id" = b."journalId"
+             WHERE b."id" = NEW."sourceBillId" AND b."tenantId" = NEW."tenantId" AND b."bookId" = NEW."bookId" AND b."status" = 'APPROVED' AND j."status" = 'POSTED';
+            SELECT coalesce(sum(a."costMinor"), 0) INTO used FROM "FixedAsset" a
+             WHERE a."tenantId" = NEW."tenantId" AND a."sourceBillId" = NEW."sourceBillId" AND a."id" <> NEW."id" AND a."assetStatus" IN ('PENDING_APPROVAL', 'ACTIVE', 'DISPOSED');
+        ELSE
+            SELECT sum(coalesce(l."debitMinor", 0)::bigint - coalesce(l."creditMinor", 0)) INTO net
+              FROM "ErpJournalLine" l JOIN "ErpJournal" j ON j."id" = l."journalId" JOIN "ErpAccount" c ON c."id" = l."accountId"
+             WHERE j."id" = NEW."sourceJournalId" AND j."tenantId" = NEW."tenantId" AND j."bookId" = NEW."bookId" AND j."status" = 'POSTED' AND c."code" = NEW."sourceAccount";
+            SELECT coalesce(sum(a."costMinor"), 0) INTO used FROM "FixedAsset" a
+             WHERE a."tenantId" = NEW."tenantId" AND a."sourceJournalId" = NEW."sourceJournalId" AND a."sourceAccount" = NEW."sourceAccount" AND a."id" <> NEW."id"
+               AND a."assetStatus" IN ('PENDING_APPROVAL', 'ACTIVE', 'DISPOSED');
+        END IF;
+        IF net IS NULL OR used + NEW."costMinor" > net THEN
+            RAISE EXCEPTION 'ERP_ASSET_ABOVE_SOURCE: more is capitalised than its purchase';
+        END IF;
+    END IF;
+
+    IF NEW."assetStatus" = 'ACTIVE' THEN
+        SELECT count(*), coalesce(sum("costMinor"), 0) INTO parts, total FROM "FixedAssetComponent" WHERE "assetId" = NEW."id";
+        IF parts = 0 OR total <> NEW."costMinor"
+           OR (SELECT count(*) FROM "FixedAssetSchedule" WHERE "assetId" = NEW."id" AND "revision" = 1) <> 2 * parts
+           OR NOT EXISTS (SELECT 1 FROM "FixedAssetAllocation" WHERE "assetId" = NEW."id" AND "revision" = 1) THEN
+            RAISE EXCEPTION 'ERP_ASSET_INCOMPLETE: components add up to the cost, and each has both schedules';
+        END IF;
+        IF NEW."sourceKind" = 'OPENING' OR NEW."sourceAccount" = NEW."accountsJson" ->> 'costAccount' THEN
+            IF NEW."capitalizationJournalId" IS NOT NULL THEN
+                RAISE EXCEPTION 'ERP_ASSET_JOURNAL: this asset posts nothing';
+            END IF;
+        ELSIF NOT erp_fixed_asset_journal_of(NEW."tenantId", NEW."bookId", NEW."capitalizationJournalId", 'FIXED_ASSET', NEW."id") THEN
+            RAISE EXCEPTION 'ERP_ASSET_JOURNAL: an approved asset names its own posted journal';
+        END IF;
+    END IF;
+    IF NEW."assetStatus" = 'DISPOSED' AND NOT EXISTS (
+        SELECT 1 FROM "FixedAssetEvent" e WHERE e."assetId" = NEW."id" AND e."eventKind" = 'DISPOSAL' AND e."eventStatus" = 'APPROVED' AND e."effectiveOn" = NEW."disposedOn") THEN
+        RAISE EXCEPTION 'ERP_ASSET_FIXED: an asset is disposed of by an approved disposal';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+CREATE TRIGGER erp_fixed_asset_guard BEFORE INSERT OR UPDATE ON "FixedAsset" FOR EACH ROW EXECUTE FUNCTION erp_fixed_asset_guard();
+
+-- Components, schedules and allocations are written once: the first set with
+-- the draft, every later revision by an approved change.
+CREATE OR REPLACE FUNCTION erp_fixed_asset_component_guard() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        RAISE EXCEPTION 'ERP_ASSET_WRITTEN_ONCE: a component is written once';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM "FixedAsset" a WHERE a."id" = NEW."assetId" AND a."tenantId" = NEW."tenantId" AND a."assetStatus" = 'DRAFT') THEN
+        RAISE EXCEPTION 'ERP_ASSET_WRITTEN_ONCE: components come with the draft';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+CREATE TRIGGER erp_fixed_asset_component_guard BEFORE INSERT OR UPDATE ON "FixedAssetComponent" FOR EACH ROW EXECUTE FUNCTION erp_fixed_asset_component_guard();
+
+CREATE OR REPLACE FUNCTION erp_fixed_asset_schedule_guard() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+    cost integer;
+    newest integer;
+BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        RAISE EXCEPTION 'ERP_ASSET_WRITTEN_ONCE: a schedule is revised by a new one';
+    END IF;
+    SELECT c."costMinor" INTO cost FROM "FixedAssetComponent" c WHERE c."id" = NEW."componentId" AND c."assetId" = NEW."assetId" AND c."tenantId" = NEW."tenantId";
+    IF cost IS NULL OR NEW."depreciableMinor"::bigint + NEW."residualMinor" + NEW."priorDepreciatedMinor" <> cost THEN
+        RAISE EXCEPTION 'ERP_ASSET_SCHEDULE: a schedule accounts for its component''s whole cost';
+    END IF;
+    SELECT coalesce(max(s."revision"), 0) INTO newest FROM "FixedAssetSchedule" s WHERE s."componentId" = NEW."componentId" AND s."schedulePurpose" = NEW."schedulePurpose";
+    IF NEW."revision" <> newest + 1 THEN
+        RAISE EXCEPTION 'ERP_ASSET_SCHEDULE: revisions follow one another';
+    END IF;
+    IF NEW."revision" = 1 THEN
+        IF NEW."eventId" IS NOT NULL OR NOT EXISTS (SELECT 1 FROM "FixedAsset" a WHERE a."id" = NEW."assetId" AND a."assetStatus" = 'DRAFT') THEN
+            RAISE EXCEPTION 'ERP_ASSET_WRITTEN_ONCE: the first schedules come with the draft';
+        END IF;
+    ELSIF NOT EXISTS (
+        SELECT 1 FROM "FixedAssetEvent" e WHERE e."id" = NEW."eventId" AND e."assetId" = NEW."assetId" AND e."eventStatus" = 'APPROVED' AND e."eventKind" IN ('IMPAIRMENT', 'ESTIMATE')) THEN
+        RAISE EXCEPTION 'ERP_ASSET_WRITTEN_ONCE: a later schedule comes from an approved change';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+CREATE TRIGGER erp_fixed_asset_schedule_guard BEFORE INSERT OR UPDATE ON "FixedAssetSchedule" FOR EACH ROW EXECUTE FUNCTION erp_fixed_asset_schedule_guard();
+
+CREATE OR REPLACE FUNCTION erp_fixed_asset_allocation_guard() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+    newest integer;
+BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        RAISE EXCEPTION 'ERP_ASSET_WRITTEN_ONCE: an allocation is revised by a new one';
+    END IF;
+    IF (SELECT sum((s ->> 'shareBp')::integer) FROM jsonb_array_elements(NEW."sharesJson") s) IS DISTINCT FROM 10000 THEN
+        RAISE EXCEPTION 'ERP_ASSET_SHARES: shares add up to 10000';
+    END IF;
+    SELECT coalesce(max(r."revision"), 0) INTO newest FROM "FixedAssetAllocation" r WHERE r."assetId" = NEW."assetId";
+    IF NEW."revision" <> newest + 1 THEN
+        RAISE EXCEPTION 'ERP_ASSET_WRITTEN_ONCE: revisions follow one another';
+    END IF;
+    IF NEW."revision" = 1 THEN
+        IF NEW."eventId" IS NOT NULL OR NOT EXISTS (SELECT 1 FROM "FixedAsset" a WHERE a."id" = NEW."assetId" AND a."tenantId" = NEW."tenantId" AND a."assetStatus" = 'DRAFT') THEN
+            RAISE EXCEPTION 'ERP_ASSET_WRITTEN_ONCE: the first allocation comes with the draft';
+        END IF;
+    ELSIF NOT EXISTS (
+        SELECT 1 FROM "FixedAssetEvent" e WHERE e."id" = NEW."eventId" AND e."assetId" = NEW."assetId" AND e."tenantId" = NEW."tenantId" AND e."eventStatus" = 'APPROVED' AND e."eventKind" = 'TRANSFER') THEN
+        RAISE EXCEPTION 'ERP_ASSET_WRITTEN_ONCE: a later allocation comes from an approved transfer';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+CREATE TRIGGER erp_fixed_asset_allocation_guard BEFORE INSERT OR UPDATE ON "FixedAssetAllocation" FOR EACH ROW EXECUTE FUNCTION erp_fixed_asset_allocation_guard();
+
+CREATE OR REPLACE FUNCTION erp_fixed_asset_event_guard() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+    moving text[] := ARRAY['eventStatus', 'journalId', 'decidedByUserId', 'decidedAt', 'closedCode', 'version'];
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NEW."eventStatus" <> 'PROPOSED' OR NEW."version" <> 1 OR NEW."journalId" IS NOT NULL OR NEW."closedCode" IS NOT NULL THEN
+            RAISE EXCEPTION 'ERP_ASSET_CHANGE_FIXED: a change starts undecided';
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM "FixedAsset" a WHERE a."id" = NEW."assetId" AND a."tenantId" = NEW."tenantId" AND a."bookId" = NEW."bookId" AND a."assetStatus" = 'ACTIVE') THEN
+            RAISE EXCEPTION 'ERP_ASSET_CHANGE_FIXED: only an asset in the register changes';
+        END IF;
+        RETURN NEW;
+    END IF;
+    IF to_jsonb(NEW) - moving IS DISTINCT FROM to_jsonb(OLD) - moving THEN
+        RAISE EXCEPTION 'ERP_ASSET_CHANGE_FIXED: a change is decided, never rewritten';
+    END IF;
+    IF OLD."eventStatus" <> 'PROPOSED' OR NEW."eventStatus" = 'PROPOSED' OR NEW."version" <> OLD."version" + 1 THEN
+        RAISE EXCEPTION 'ERP_ASSET_CHANGE_FIXED: a change is decided once';
+    END IF;
+    IF (NEW."eventStatus" = 'APPROVED') = (NEW."closedCode" IS NOT NULL) THEN
+        RAISE EXCEPTION 'ERP_ASSET_CHANGE_FIXED: closing a change says why';
+    END IF;
+    IF NEW."eventStatus" = 'APPROVED' AND NEW."eventKind" IN ('IMPAIRMENT', 'DISPOSAL') THEN
+        IF NOT erp_fixed_asset_journal_of(NEW."tenantId", NEW."bookId", NEW."journalId", 'ASSET_CHANGE', NEW."id") THEN
+            RAISE EXCEPTION 'ERP_ASSET_JOURNAL: this change names its own posted journal';
+        END IF;
+    ELSIF NEW."journalId" IS NOT NULL THEN
+        RAISE EXCEPTION 'ERP_ASSET_JOURNAL: this change posts nothing';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+CREATE TRIGGER erp_fixed_asset_event_guard BEFORE INSERT OR UPDATE ON "FixedAssetEvent" FOR EACH ROW EXECUTE FUNCTION erp_fixed_asset_event_guard();
+
+CREATE OR REPLACE FUNCTION erp_depreciation_run_guard() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+    moving text[] := ARRAY['runStatus', 'journalId', 'approvedByUserId', 'approvedAt', 'closedCode', 'closedByUserId', 'closedAt', 'version'];
+    book bigint;
+    tax bigint;
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NEW."runStatus" <> 'PREPARED' OR NEW."version" <> 1 OR NEW."journalId" IS NOT NULL OR NEW."closedCode" IS NOT NULL THEN
+            RAISE EXCEPTION 'ERP_DEPRECIATION_FIXED: a batch starts prepared';
+        END IF;
+        RETURN NEW;
+    END IF;
+    IF to_jsonb(NEW) - moving IS DISTINCT FROM to_jsonb(OLD) - moving THEN
+        RAISE EXCEPTION 'ERP_DEPRECIATION_FIXED: a batch is prepared again, never rewritten';
+    END IF;
+    IF OLD."runStatus" <> 'PREPARED' OR NEW."runStatus" = 'PREPARED' OR NEW."version" <> OLD."version" + 1 THEN
+        RAISE EXCEPTION 'ERP_DEPRECIATION_FIXED: a batch is decided once';
+    END IF;
+    IF NEW."runStatus" = 'DISCARDED' THEN
+        IF NEW."closedCode" IS NULL OR NEW."closedByUserId" IS NULL OR NEW."closedAt" IS NULL OR NEW."journalId" IS NOT NULL THEN
+            RAISE EXCEPTION 'ERP_DEPRECIATION_FIXED: discarding a batch says why and by whom';
+        END IF;
+        RETURN NEW;
+    END IF;
+    SELECT coalesce(sum("amountMinor") FILTER (WHERE "schedulePurpose" = 'BOOK'), 0), coalesce(sum("amountMinor") FILTER (WHERE "schedulePurpose" = 'TAX'), 0)
+      INTO book, tax FROM "ErpDepreciationLine" WHERE "runId" = NEW."id";
+    IF book <> NEW."bookTotalMinor" OR tax <> NEW."taxTotalMinor" OR book + tax = 0 THEN
+        RAISE EXCEPTION 'ERP_DEPRECIATION_TOTALS: the lines add up to the batch';
+    END IF;
+    IF book = 0 THEN
+        IF NEW."journalId" IS NOT NULL THEN
+            RAISE EXCEPTION 'ERP_ASSET_JOURNAL: a batch for tax alone posts nothing';
+        END IF;
+    ELSIF NOT erp_fixed_asset_journal_of(NEW."tenantId", NEW."bookId", NEW."journalId", 'DEPRECIATION', NEW."id")
+       OR (SELECT sum(l."debitMinor") FROM "ErpJournalLine" l WHERE l."journalId" = NEW."journalId") IS DISTINCT FROM book THEN
+        RAISE EXCEPTION 'ERP_ASSET_JOURNAL: a batch names its own posted journal, of the same amount';
+    END IF;
+    IF EXISTS (
+        SELECT 1 FROM (
+            SELECT l."componentId", l."schedulePurpose", sum(l."amountMinor") AS charged
+              FROM "ErpDepreciationLine" l JOIN "ErpDepreciationRun" r ON r."id" = l."runId"
+             WHERE (r."id" = NEW."id" OR r."runStatus" = 'POSTED')
+               AND l."componentId" IN (SELECT n."componentId" FROM "ErpDepreciationLine" n WHERE n."runId" = NEW."id")
+             GROUP BY l."componentId", l."schedulePurpose") t
+          JOIN "FixedAssetComponent" c ON c."id" = t."componentId"
+          JOIN "FixedAssetSchedule" s ON s."componentId" = t."componentId" AND s."schedulePurpose" = t."schedulePurpose" AND s."revision" = 1
+         WHERE t.charged + s."priorDepreciatedMinor" > c."costMinor") THEN
+        RAISE EXCEPTION 'ERP_DEPRECIATION_ABOVE_COST: a component is charged at most its cost';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+CREATE TRIGGER erp_depreciation_run_guard BEFORE INSERT OR UPDATE ON "ErpDepreciationRun" FOR EACH ROW EXECUTE FUNCTION erp_depreciation_run_guard();
+
+CREATE OR REPLACE FUNCTION erp_depreciation_line_guard() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        RAISE EXCEPTION 'ERP_DEPRECIATION_FIXED: a charge is written once';
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM "ErpDepreciationRun" r
+          JOIN "FixedAsset" a ON a."id" = NEW."assetId" AND a."tenantId" = r."tenantId" AND a."bookId" = r."bookId" AND a."assetStatus" = 'ACTIVE'
+          JOIN "FixedAssetComponent" c ON c."id" = NEW."componentId" AND c."assetId" = a."id"
+         WHERE r."id" = NEW."runId" AND r."tenantId" = NEW."tenantId" AND r."periodCode" = NEW."periodCode" AND r."runStatus" = 'PREPARED') THEN
+        RAISE EXCEPTION 'ERP_DEPRECIATION_FIXED: a charge is of an asset in the register, in its own prepared batch';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+CREATE TRIGGER erp_depreciation_line_guard BEFORE INSERT OR UPDATE ON "ErpDepreciationLine" FOR EACH ROW EXECUTE FUNCTION erp_depreciation_line_guard();
+
 CREATE UNIQUE INDEX "ErpDepreciationRun_one_prepared" ON "ErpDepreciationRun"("tenantId", "bookId", "periodCode") WHERE "runStatus" = 'PREPARED';
 
 -- ─── Grants: nothing here is ever deleted by the application ───────────────
