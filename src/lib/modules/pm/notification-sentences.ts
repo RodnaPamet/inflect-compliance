@@ -133,6 +133,8 @@ export const PM_BELLS = sentences({
     PM_WEBHOOK_HELD_FAILURES: { type: 'PM_WEBHOOK_HELD', title: 'Webhook on hold', body: 'The webhook "{webhook}" ({host}) is on hold: for three days its deliveries only failed. It receives nothing until somebody turns it on again.' },
     PM_WEBHOOK_HELD_PROJECT: { type: 'PM_WEBHOOK_HELD', title: 'Webhook on hold', body: 'The webhook "{webhook}" ({host}) is on hold: its project is archived or deleted. It receives nothing until somebody turns it on again.' },
     PM_WEBHOOK_HELD_URL: { type: 'PM_WEBHOOK_HELD', title: 'Webhook on hold', body: 'The webhook "{webhook}" ({host}) is on hold: its address is not a public https address. It receives nothing until somebody turns it on again.' },
+    // A Slack connection Slack stopped (A38b): the Slack workspace's name.
+    PM_CHAT_CONNECTION_STOPPED: { type: 'PM_CHAT_CONNECTION_STOPPED', title: 'Slack is disconnected', body: 'Slack no longer accepts the connection to "{slack}": the app was removed there, or its access ended. Connect Slack again to use it.' },
     // An import that ended (A39a): counts and a closed code, never a word of the file.
     PM_IMPORT_COMPLETED: { type: 'PM_IMPORT_COMPLETED', title: 'Your import has finished', body: 'Work items created: {created}, updated: {updated}, refused: {refused}. Open the import for the details.' },
     PM_IMPORT_FAILED: { type: 'PM_IMPORT_FAILED', title: 'Your import has stopped with a failure', body: 'The import stopped ({code}). Open it to see what it wrote and to resume it.' },
