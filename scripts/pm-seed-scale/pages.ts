@@ -141,8 +141,8 @@ export async function ensurePages(tenantId: string, slug: string, writerIds: rea
             );
         }
     });
-    await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."Page"');
-    await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."PageContent"');
+    await prisma.$executeRawUnsafe('VACUUM (ANALYZE, PARALLEL 0) "pm"."Page"');
+    await prisma.$executeRawUnsafe('VACUUM (ANALYZE, PARALLEL 0) "pm"."PageContent"');
 }
 
 /** What the page rows promise, as problems (none when they hold). */

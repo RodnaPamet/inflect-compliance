@@ -1,0 +1,22 @@
+-- Islestone module A22a, the Analytics counts' label filter (module map;
+-- Islestone's migration 20270108120100_work_item_covering_index, same
+-- licensor; its owner decision 499), in the `pm` schema: a workspace's items
+-- by id, with the project and the team the visibility join reads, so a filter
+-- that finds its items through another table (a label over a whole workspace,
+-- `WorkItemRepository.idsMatchingCurrentValues`) merges against the
+-- workspace's ids in order and never visits the heap.
+--
+-- Left out when A22a was built, because the scale seed wrote narrow rows and
+-- gave one workspace ten elevenths of the table: with Islestone's shape (two
+-- workspaces of one size, items with descriptions) the check of that filter
+-- reads 3,261 buffers at 10,000 items without this index, one key look-up and
+-- one heap page for each of a label's 1,004 items, and 411 with it.
+--
+-- The project and the team are INCLUDE columns, never key columns: as keys
+-- they are index conditions a project's scan may choose, and the workload's
+-- read of every member then walks the workspace's ids once per project (12,890
+-- buffers against 3,444, measured on the same seed; Islestone found the same).
+-- Tenant-leading; nothing else changes.
+
+-- CreateIndex
+CREATE INDEX "WorkItem_tenantId_id_covering" ON "pm"."WorkItem"("tenantId", "id") INCLUDE ("projectId", "teamId");
