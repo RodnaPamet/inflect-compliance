@@ -147,6 +147,13 @@ const MIGRATED_PAGES = [
     'pm/pages/[pageId]/print/loading.tsx',
     'pm/pages/[pageId]/versions/page.tsx',
     'pm/pages/[pageId]/versions/loading.tsx',
+    // A35e: the automations (components in src/components/pm/automations/).
+    'pm/automations/page.tsx',
+    'pm/automations/loading.tsx',
+    'pm/automations/executions/page.tsx',
+    'pm/automations/executions/loading.tsx',
+    'pm/automations/analytics/page.tsx',
+    'pm/automations/analytics/loading.tsx',
     // A33c: the checklists and their records (components in src/components/pm/checklists/).
     'pm/checklists/page.tsx',
     'pm/checklists/loading.tsx',
