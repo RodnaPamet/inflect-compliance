@@ -84,6 +84,9 @@ const MIGRATED_PAGES = [
     'pm/projects/[projectKey]/milestones/loading.tsx',
     'pm/projects/[projectKey]/milestones/[milestoneId]/page.tsx',
     'pm/projects/[projectKey]/milestones/[milestoneId]/loading.tsx',
+    // A19d: My time (components in src/components/pm/time/).
+    'pm/time/page.tsx',
+    'pm/time/loading.tsx',
     // A24: the page trees and a page (components in src/components/pm/pages/).
     'pm/pages/page.tsx',
     'pm/pages/loading.tsx',
