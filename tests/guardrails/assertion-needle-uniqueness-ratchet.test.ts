@@ -688,7 +688,9 @@ const HIGH_MULTIPLICITY = 5;
 // 1094 -> 1092 on 2026-12-22. The asset and risk usecases ask their domain's own
 // assert, so `bulk-asset` and `risk-quantitative-analytics` read it in the named
 // function's body instead of anywhere in the file. Measured.
-const AMBIGUOUS_NEEDLE_BASELINE = 1092;
+// 1092 -> 1091 on 2026-12-22. `audit-s5-readiness-scoring` reads the scoring call
+// in the body of `computeReadiness` instead of anywhere in the file. Measured.
+const AMBIGUOUS_NEEDLE_BASELINE = 1091;
 
 // 1303 (2026-09-21, #2246 batch 7 merge): +1, and a RISE here is a finding, so
 // here is the finding. It is the measured COST of fixing a prose-satisfied

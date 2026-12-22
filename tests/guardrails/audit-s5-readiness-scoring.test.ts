@@ -8,7 +8,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import { codeOf, sqlCodeOf } from '../helpers/source-blocks';
+import { codeOf, functionBodyOf, sqlCodeOf } from '../helpers/source-blocks';
 
 const ROOT = path.resolve(__dirname, '../..');
 /** Comments MASKED at the read seam (#2246) — assertions bind to code, not prose. */
@@ -105,13 +105,17 @@ describe('Audit S5 — Audit Readiness & Scoring', () => {
         it('compute/persist are split: scoreReadiness (read) vs computeReadiness (write)', () => {
             // readiness-reconcile — the read path (overview/list/export) must
             // compute WITHOUT persisting, so a snapshot is only ever written by
-            // the deliberate single-cycle scoring. scoreReadiness is the
-            // compute-only core; computeReadiness wraps it with the persist.
+            // the deliberate single-cycle scoring. Both take the score from the
+            // compute-only `scoreCycle`; computeReadiness adds the persist.
             expect(src).toMatch(/export async function scoreReadiness\(/);
             expect(src).toMatch(/export async function computeReadiness\(/);
-            // computeReadiness delegates the compute to scoreReadiness.
-            expect(src).toMatch(/const result = await scoreReadiness\(ctx, cycleId\)/);
-            // scoreReadiness itself never writes a snapshot.
+            // It records the cycle's own score, before the gaps are narrowed to
+            // what the reader may view.
+            expect(functionBodyOf(src, 'computeReadiness')).toMatch(
+                /const result = await scoreCycle\(ctx, cycleId, PAGE_GAP_LIMITS\)/,
+            );
+            expect(functionBodyOf(src, 'scoreReadiness')).toMatch(/await scoreCycle\(ctx, cycleId, limits\)/);
+            // Neither of the two before computeReadiness writes a snapshot.
             const scoreBody = src.slice(
                 src.indexOf('export async function scoreReadiness('),
                 src.indexOf('export async function computeReadiness('),
