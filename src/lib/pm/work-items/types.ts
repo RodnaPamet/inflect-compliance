@@ -10,6 +10,7 @@
 import type { WorkflowStateCategory, WorkItemPriority } from '@prisma/client';
 
 import type { ReviewOutcomeValue, ReviewRoundStatusValue, ReviewStepModeValue, ReviewSummary } from '@/app-layer/domain/pm/review-steps';
+import type { AttachmentData } from '@/lib/pm/files/attachments';
 import type { ViewGoal, ViewInitiative } from '@/lib/pm/goals/types';
 import type { ItemTextDocument } from '@/lib/pm/item-text';
 import type { CustomFieldType, CustomFieldValueData } from '@/lib/pm/work-items/custom-fields';
@@ -69,6 +70,8 @@ export interface WorkItemRow {
     labelIds: string[];
     /** The custom-field values by field id (A5b): on the detail and a one-project list's rows; absent where the read carries none. */
     customFields?: Record<string, CustomFieldValueData>;
+    /** How many files of its own the item holds (A31b): on a list's rows while files are open; absent on a write's answer. */
+    attachmentCount?: number;
     createdAt: string;
     updatedAt: string;
 }
@@ -361,6 +364,8 @@ export interface CommentRow {
     body: ItemTextDocument | null;
     /** Whom it mentions (A12d): only they are shown as people. */
     mentions?: string[];
+    /** Its files (A31b); empty while files are closed. */
+    attachments?: AttachmentData[];
     editedAt: string | null;
     createdAt: string;
     /** What the reader may do with it, the marked answer (A10c) being locked; asked on the server. */
