@@ -21280,6 +21280,7 @@
       "PM_TIMESHEET_RETURNED": "Върнат отчет за работното време",
       "PM_TIMESHEET_REOPENED": "Отворен отново отчет за работното време",
       "PM_TIMESHEET_APPROVED": "Одобрен отчет за работното време",
+      "PM_TIMESHEET_REMINDER": "Неподаден отчет за работното време",
       "TASK_ASSIGNED": "Възложена ви е задача",
       "CONTROL_ASSIGNED": "Възложена ви е контрола",
       "RISK_ASSIGNED": "Възложен ви е риск",
@@ -22203,6 +22204,7 @@
       "TIMESHEET_APPROVED": "Одобрен отчет за работното време",
       "TIMESHEET_RETURNED": "Върнат отчет за работното време",
       "TIMESHEET_REOPENED": "Отворен отново отчет за работното време",
+      "TIME_EXPORTED": "Изтеглени записи на време",
       "TIME_SETTINGS_SET": "Променени настройки за отчитане на времето",
       "CYCLE_COMPLETED": "Завършен цикъл",
       "CYCLE_CREATED": "Създаден цикъл",
@@ -23595,6 +23597,7 @@
       "PM_TIMESHEET_RETURNED": "{who} върна отчета ви за работното време за седмицата от {week}. Отворете го, за да видите защо.",
       "PM_TIMESHEET_REOPENED": "{who} отвори отново одобрения ви отчет за работното време за седмицата от {week}. Отворете го, за да видите защо.",
       "PM_TIMESHEET_APPROVED": "{who} одобри отчета ви за работното време за седмицата от {week}.",
+      "PM_TIMESHEET_REMINDER": "Записали сте време за седмицата от {week}. Подайте отчета си за нея.",
       "pmSomebody": "Някой",
       "pmDetail": {
         "commented": "нов коментар",
@@ -30792,7 +30795,26 @@
           "resourcePlural": "групи",
           "total": "Общо {time}, за фактуриране {billable}, {entries, plural, one {# запис} other {# записа}}",
           "noRateTotal": "{time} за фактуриране без ставка",
-          "noCurrency": "Няма избрана валута, затова няма суми"
+          "noCurrency": "Няма избрана валута, затова няма суми",
+          "export": "Изтегляне",
+          "exportTooLarge": "Един файл побира най-много {max, number} записа. Изберете по-кратък период, за да го изтеглите."
+        },
+        "export": {
+          "yes": "Да",
+          "no": "Не",
+          "col": {
+            "date": "Дата",
+            "person": "Човек",
+            "project": "Проект",
+            "item": "Работен елемент",
+            "title": "Заглавие",
+            "hours": "Часове",
+            "minutes": "Минути",
+            "billable": "За фактуриране",
+            "rateIn": "Ставка ({currency} на час)",
+            "amountIn": "Сума ({currency})",
+            "description": "Описание"
+          }
         },
         "rates": {
           "removed": "Ставката е премахната",
@@ -31285,7 +31307,8 @@
           "PM_INTAKE_REQUEST_WOKEN": "Върнати отложени заявки",
           "PM_TIMESHEET_SUBMITTED": "Отчети за работното време за одобрение",
           "PM_TIMESHEET_RETURNED": "Върнат ваш отчет за работното време",
-          "PM_TIMESHEET_APPROVED": "Одобрен ваш отчет за работното време"
+          "PM_TIMESHEET_APPROVED": "Одобрен ваш отчет за работното време",
+          "PM_TIMESHEET_REMINDER": "Ваш отчет за работното време за подаване"
         },
         "preferences": {
           "title": "Предпочитания за известия",

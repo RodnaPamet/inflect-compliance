@@ -216,9 +216,14 @@ describe('an executor that computes a refusal must report one', () => {
             // failure throws.
             // 87 since `pm-goal-purge` (Islestone module A16), which refuses
             // nothing: a goal restored first is not deleted or counted, and a
-            callSites: 89,
+            // failure throws.
+            // 90 since `pm-timesheet-reminder` (Islestone module A20d), which
+            // refuses nothing: on another day than Monday, or where weeks need
+            // no approval, there is nobody to remind, a reminder already
+            // written is not counted, and a failure throws.
+            callSites: 90,
             carryingASignal: 15,
-            withoutASignal: 74,
+            withoutASignal: 75,
         });
     });
 

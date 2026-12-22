@@ -1329,6 +1329,7 @@ api	pm/time-entries/timer/stop	POST	REFUSE	REFUSE	REFUSE
 api	pm/time-settings	GET	REFUSE	REFUSE	REFUSE
 api	pm/time-settings	PUT	REFUSE	REFUSE	REFUSE
 api	pm/time-totals	GET	REFUSE	REFUSE	REFUSE
+api	pm/time-totals/export	GET	REFUSE	REFUSE	REFUSE
 api	pm/timesheets	GET	REFUSE	REFUSE	REFUSE
 api	pm/timesheets	POST	REFUSE	REFUSE	REFUSE
 api	pm/timesheets/[timesheetId]	GET	REFUSE	REFUSE	REFUSE

@@ -66,6 +66,7 @@ export const PREFERENCE_RULES = rules({
     PM_TIMESHEET_SUBMITTED: { default: { inApp: true, email: 'OFF' }, immediate: false, digest: 'bells', about: 'timesheet' },
     PM_TIMESHEET_RETURNED: { default: { inApp: true, email: 'IMMEDIATE' }, immediate: true, digest: 'bells', about: 'ownWeek' },
     PM_TIMESHEET_APPROVED: { default: { inApp: true, email: 'OFF' }, immediate: false, digest: 'bells', about: 'ownWeek' },
+    PM_TIMESHEET_REMINDER: { default: { inApp: true, email: 'OFF' }, immediate: false, digest: 'bells', about: 'ownWeek' },
 });
 
 export type PreferenceType = keyof typeof PREFERENCE_RULES;

@@ -25,7 +25,7 @@
  *
  * Islestone's `tests/integration/timesheets.test.ts` (3.4c; its owner decisions
  * 256, 268 to 270, 276 and 278), same licensor, on the module's tables, keys and
- * contexts. Its Monday reminder comes with part A20d.
+ * contexts. The Monday reminder (A20d) is here too: who is reminded, and when.
  */
 import { PrismaClient, type NotificationType, type Role } from '@prisma/client';
 import { randomUUID } from 'crypto';
@@ -52,6 +52,7 @@ import {
     submitTimesheet,
     withdrawTimesheet,
 } from '@/app-layer/usecases/pm/timesheet';
+import { remindWorkspaceToSubmit } from '@/app-layer/usecases/pm/timesheet-reminder';
 import { createWorkItem, deleteWorkItem } from '@/app-layer/usecases/pm/work-item';
 import { purgeWorkspaceWorkItems, WORK_ITEM_PURGE_DAYS } from '@/app-layer/usecases/pm/work-item-purge';
 import { createWorkItemType } from '@/app-layer/usecases/pm/work-item-type';
@@ -417,6 +418,45 @@ describeFn('timesheets and their approval', () => {
             expect(own).toMatchObject({ timesheet: null, approvalRequired: true, frozen: false, viewer: { submit: true, withdraw: false, edit: true } });
             expect(await reasonOf(getTimesheetWeek(other, { week: week(11), userId: member.userId }))).toBe('TIME_APPROVE_REQUIRED');
             expect((await getTimesheetWeek(owner, { week: week(11), userId: other.userId })).timesheet).toMatchObject({ status: 'APPROVED', decidedByName: 'owner' });
+        });
+    });
+
+    describe('the Monday reminder (decision 276)', () => {
+        const system = () => buildTenantSystemJobContext({ tenantId: A, job: 'pm-timesheet-reminder' });
+        const at = (ymd: string) => new Date(`${ymd}T10:00:00Z`);
+        const reminded = () => prisma.notification.findMany({ where: { tenantId: A, type: 'PM_TIMESHEET_REMINDER' } });
+
+        it('tells whoever recorded time last week and has not submitted it, once, on a Monday', async () => {
+            const id = await item('reminder');
+            // Last week (50): the member has not submitted, the other person has, the owner's week was returned, the admin recorded nothing.
+            for (const who of [member, other, owner]) await addTimeEntry(who, { workItemId: id, workDate: dayOf(50, 2), minutes: 30 });
+            await submitTimesheet(other, { week: week(50) });
+            const sheet = await submitTimesheet(owner, { week: week(50) });
+            await returnTimesheet(admin, sheet.timesheet!.id, { explanation: 'Add Friday' });
+            await addTimeEntry(admin, { workItemId: id, workDate: dayOf(49, 6), minutes: 30 });
+
+            // Another day than Monday reminds nobody.
+            expect(await remindWorkspaceToSubmit(await system(), at(dayOf(51, 1)))).toEqual({ reminded: 0 });
+            expect(await remindWorkspaceToSubmit(await system(), at(week(51)))).toEqual({ reminded: 2 });
+            const rows = await reminded();
+            expect(rows.map((r) => r.userId).sort()).toEqual([member.userId, owner.userId].sort());
+            expect(rows[0]).toMatchObject({ title: 'Timesheet to submit', message: `You recorded time in the week of ${week(50)}. Submit your timesheet for it.` });
+            expect(rows[0]!.linkUrl).toContain(`/pm/time?week=${week(50)}`);
+            // Run again, it writes nothing new.
+            expect(await remindWorkspaceToSubmit(await system(), at(week(51)))).toEqual({ reminded: 0 });
+        });
+
+        it('tells nobody who switched it off or may no longer record time, nor anybody while weeks need no approval', async () => {
+            const id = await item('no reminder');
+            for (const who of [member, other]) await addTimeEntry(who, { workItemId: id, workDate: dayOf(52, 1), minutes: 30 });
+            await updateMyPmNotificationPreferences(member, [{ type: 'PM_TIMESHEET_REMINDER', inApp: false, email: 'OFF' }]);
+            await prisma.tenantModuleRole.updateMany({ where: { tenantId: A, userId: other.userId }, data: { role: 'VIEWER' } });
+            expect(await remindWorkspaceToSubmit(await system(), at(week(53)))).toEqual({ reminded: 0 });
+            await prisma.tenantModuleRole.updateMany({ where: { tenantId: A, userId: other.userId }, data: { role: 'MEMBER' } });
+            await setTimeSettings(owner, { approvalRequired: false });
+            expect(await remindWorkspaceToSubmit(await system(), at(week(53)))).toEqual({ reminded: 0 });
+            await setTimeSettings(owner, { approvalRequired: true });
+            expect(await remindWorkspaceToSubmit(await system(), at(week(53)))).toEqual({ reminded: 1 });
         });
     });
 

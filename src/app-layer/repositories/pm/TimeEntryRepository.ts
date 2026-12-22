@@ -275,6 +275,45 @@ export class TimeEntryRepository {
         return rows.map((r) => ({ ...r, key: keyText(r.key), count: Number(r.count) }));
     }
 
+    /**
+     * The export's entries (A20d): the filter's finished entries by date,
+     * person and id, at most `take` (the usecase reads one past its cap and
+     * refuses above). The description is decrypted here and written only where
+     * the caller may read it.
+     */
+    static async forExport(db: PrismaTx, ctx: Ctx, filter: TotalsFilter, take: number) {
+        return db.timeEntry.findMany({
+            where: {
+                tenantId: ctx.tenantId,
+                workDate: { gte: filter.from, lte: filter.to },
+                minutes: { not: null },
+                ...(filter.projectId ? { projectId: filter.projectId } : {}),
+                ...(filter.userId ? { userId: filter.userId } : {}),
+                ...(filter.billable !== undefined ? { billable: filter.billable } : {}),
+                // Passed only with no named project: a named one is checked against the grants first.
+                ...(filter.projectIds ? { projectId: { in: [...filter.projectIds] } } : {}),
+            },
+            orderBy: [{ workDate: 'asc' }, { userId: 'asc' }, { id: 'asc' }],
+            take,
+            select: { userId: true, projectId: true, workItemId: true, workDate: true, minutes: true, billable: true, description: true, frozenRateMinor: true, frozenRateLevel: true },
+        });
+    }
+
+    /** Who of `userIds` recorded finished time dated in `[from, to]` (the Monday reminder, A20d): one probe of the person's index each. */
+    static async whoRecordedIn(db: PrismaTx, ctx: Ctx, userIds: readonly string[], from: Date, to: Date): Promise<string[]> {
+        if (userIds.length === 0) return [];
+        const rows = await db.$queryRaw<Array<{ userId: string }>>(Prisma.sql`
+            SELECT u."userId"
+              FROM unnest(${[...userIds]}::text[]) AS u("userId")
+             WHERE EXISTS (
+                   SELECT 1 FROM pm."TimeEntry" t
+                    WHERE t."tenantId" = ${ctx.tenantId}
+                      AND t."userId" = u."userId"
+                      AND t."workDate" BETWEEN ${from}::date AND ${to}::date
+                      AND t."minutes" IS NOT NULL)`);
+        return rows.map((r) => r.userId);
+    }
+
     /** The names of the people whose time the workspace holds, among `ids`: a person's name stays with their time after they leave. */
     static async peopleOf(db: PrismaTx, ctx: Ctx, ids: readonly string[]): Promise<Map<string, string | null>> {
         if (ids.length === 0) return new Map();
