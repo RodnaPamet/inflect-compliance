@@ -29007,7 +29007,8 @@
           "linkRemoved": "Link removed",
           "answerCleared": "Answer of {key} cleared",
           "watchersAdded": "Watchers added: {count}.",
-          "watchersAddedSome": "Watchers added: {count}. People on the list who cannot see this item: {skipped}."
+          "watchersAddedSome": "Watchers added: {count}. People on the list who cannot see this item: {skipped}.",
+          "fileRemoved": "Removed {name}"
         },
         "detail": {
           "unassigned": "Unassigned",
@@ -29950,6 +29951,36 @@
             "withdrawn": "Withdrawn",
             "cardMark": "Review: {state}"
           }
+        },
+        "attachments": {
+          "heading": "Attachments",
+          "attach": "Attach files",
+          "commentFiles": "Files attached to {name}'s comment",
+          "empty": "No files attached",
+          "emptyCanAttach": "No files attached. Choose, drop or paste them here",
+          "loadFailed": "The attachments could not be loaded.",
+          "checking": "Checking for malware…",
+          "heldQuarantined": "Held: the malware check found something in this file. It cannot be opened or downloaded.",
+          "heldUnchecked": "Held: this file could not be checked for malware. It cannot be opened or downloaded.",
+          "preview": "Preview",
+          "previewNamed": "Preview {name}",
+          "previewLoading": "Loading the preview…",
+          "previewFailed": "This file cannot be previewed here.",
+          "pdfPage": "Page {page} of {total} of {name}",
+          "pdfMorePages": "The first {shown} of {total} pages are shown. Download the file to read the rest.",
+          "download": "Download",
+          "downloadNamed": "Download {name}",
+          "removeNamed": "Remove {name}",
+          "uploading": "Files being uploaded",
+          "progressNamed": "Uploading {name}",
+          "uploaded": "Uploaded, {size}",
+          "stop": "Stop",
+          "stopNamed": "Stop uploading {name}",
+          "dismiss": "Dismiss",
+          "dismissNamed": "Dismiss {name}",
+          "uploadFailed": "The upload failed. Try again.",
+          "tooLarge": "This file is larger than this deployment accepts.",
+          "paperclip": "{count, plural, one {# file attached} other {# files attached}}"
         }
       },
       "settings": {
@@ -30014,6 +30045,11 @@
             "title": "Workload",
             "body": "The default hours a week, each member's capacity from a date, and anyone's time off.",
             "open": "Manage workload"
+          },
+          "files": {
+            "title": "Files",
+            "body": "The storage used, the limits for one file and for the workspace, and whether files can be attached.",
+            "open": "Manage files"
           }
         },
         "common": {
@@ -30154,7 +30190,8 @@
           "recipientLists": "Recipient lists",
           "calendarSync": "Calendar sync",
           "timeTracking": "Time tracking",
-          "workload": "Workload"
+          "workload": "Workload",
+          "files": "Files"
         },
         "projects": {
           "title": "Projects",
@@ -30568,6 +30605,30 @@
           "empty": "No default review steps. New items of this type start with none",
           "resource": "review step",
           "resourcePlural": "review steps"
+        },
+        "files": {
+          "title": "Files",
+          "description": "How much the workspace stores, its limits, and whether files can be attached.",
+          "closed": "Attachments are not switched on for this deployment, so there is nothing to set yet.",
+          "readOnly": "You can see these settings; changing them is for the people who manage them.",
+          "loadFailed": "The file settings could not be loaded.",
+          "saved": "File settings saved.",
+          "failed": "The file settings could not be saved.",
+          "usage": "Storage used",
+          "usageLine": "{used} of {total} used.",
+          "reservedLine": "{reserved} more is reserved by uploads on their way.",
+          "storageMissing": "This deployment has no file storage, so nothing can be attached yet.",
+          "scannerMissing": "This deployment has no malware scanner, so nothing can be attached yet.",
+          "limits": "Limits",
+          "limitsHint": "Each limit is in megabytes. Leave one empty to use this deployment's own; neither may be higher. A lower limit refuses new uploads only: nothing stored is removed.",
+          "maxFile": "Largest file (MB)",
+          "maxWorkspace": "Workspace total (MB)",
+          "ceiling": "This deployment allows at most {ceiling}. In force now: {inForce}.",
+          "limitInvalid": "Enter a whole number of megabytes, at least 1, or leave the field empty.",
+          "saveLimits": "Save limits",
+          "switch": "Attachments",
+          "attachmentsOn": "Allow new attachments",
+          "attachmentsOnHint": "Off stops new uploads. Everything already stored stays readable."
         }
       },
       "views": {
