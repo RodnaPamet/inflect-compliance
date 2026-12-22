@@ -1,7 +1,7 @@
 /**
  * What a copied piece of a tldraw canvas may bring to a PM canvas (Islestone
- * module A29b): the shapes it does not hold go with all they hold, every asset
- * goes, and a binding goes with either of its ends.
+ * module A29b): the shapes it does not hold go with all they hold, no asset
+ * is brought in, and a binding goes with either of its ends.
  */
 import { keepCanvasShapes } from '@/lib/pm/canvas/paste';
 
@@ -32,6 +32,13 @@ describe('shapes copied from another tldraw canvas', () => {
         expect(content.bindings).toEqual([{ type: 'arrow', fromId: 'shape:arrow', toId: 'shape:a' }]);
         expect(content.rootShapeIds).toEqual(['shape:a', 'shape:arrow']);
         expect(content.assets).toEqual([]);
+    });
+
+    it('keeps an image whose asset this canvas already holds: a copy within it (A32h)', () => {
+        const image = (id: string, assetId: unknown) => ({ ...shape(id, 'image'), props: { assetId } });
+        const content = { shapes: [image('shape:own', 'asset:here'), image('shape:far', 'asset:there'), image('shape:none', null)], rootShapeIds: ['shape:own', 'shape:far', 'shape:none'], assets: [{ id: 'asset:here' }] };
+        const kept = keepCanvasShapes(content, 'whiteboard', (id) => id === 'asset:here');
+        expect({ kept: ids(kept.content.shapes), assets: kept.content.assets, dropped: kept.dropped }).toEqual({ kept: ['shape:own'], assets: [], dropped: 2 });
     });
 
     it("keeps a work item's shape, never another canvas's of the same name (A30a)", () => {

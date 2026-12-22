@@ -41,7 +41,7 @@ function noteOf({ status, access, ready, otherSchema }: PageCollaboration & Pick
     return access === 'read' ? { key: 'readOnly', strong: false } : null;
 }
 
-export function PageBody({ pageId, comments, onProvider }: { pageId: string; comments: CommentBridgeSlot; onProvider?: (provider: HocuspocusProvider | null) => void }) {
+export function PageBody({ pageId, comments, files, onProvider }: { pageId: string; comments: CommentBridgeSlot; files?: boolean; onProvider?: (provider: HocuspocusProvider | null) => void }) {
     const t = useTranslations('modules.pm.pages.editor');
     const live = useTextPage(usePageCollaboration(pageId));
     const { doc, provider, status, access, ready } = live;
@@ -58,7 +58,7 @@ export function PageBody({ pageId, comments, onProvider }: { pageId: string; com
                     </p>
                 ))}
             {status === 'forbidden' ? null : ready && doc && provider ? (
-                <PageEditor pageId={pageId} comments={comments} doc={doc} provider={provider} editable={access === 'write' && (status === 'connected' || status === 'offline')} />
+                <PageEditor pageId={pageId} comments={comments} files={files} doc={doc} provider={provider} editable={access === 'write' && (status === 'connected' || status === 'offline')} />
             ) : status === 'unavailable' ? (
                 <StoredPageText pageId={pageId} />
             ) : (

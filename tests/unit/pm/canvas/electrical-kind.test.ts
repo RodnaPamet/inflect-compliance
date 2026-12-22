@@ -23,6 +23,8 @@ import {
     ELECTRICAL_RECORDS,
     FRAME,
     GEO,
+    IMAGE,
+    IMAGE_ASSET,
     INVERTER,
     MULTI_LINE_DOCUMENT,
     MULTI_LINE_RECORDS,
@@ -46,8 +48,8 @@ function docWith(records: ReadonlyArray<Record<string, unknown>>): Y.Doc {
 }
 
 describe('the canvas kinds', () => {
-    it('admit the electrical set plus text, Frame and the work item shape, or the generic set', () => {
-        expect([...CANVAS_KIND_SHAPES.electricalDesign].sort()).toEqual(['frame', 'islestone-array-layout', 'islestone-conductor', 'islestone-electrical', 'islestone-title-block', 'text', 'workItem']);
+    it('admit the electrical set plus text, Frame, the work item shape and images, or the generic set', () => {
+        expect([...CANVAS_KIND_SHAPES.electricalDesign].sort()).toEqual(['frame', 'image', 'islestone-array-layout', 'islestone-conductor', 'islestone-electrical', 'islestone-title-block', 'text', 'workItem']);
         expect(CANVAS_KIND_SHAPES.whiteboard).not.toContain('islestone-array-layout');
         expect(CANVAS_KIND_SHAPES.whiteboard).not.toContain('islestone-title-block');
         expect(CANVAS_KIND_SHAPES.whiteboard).not.toContain('islestone-electrical');
@@ -73,6 +75,12 @@ describe('the projection by kind', () => {
         expect(projection.texts.join(' ')).not.toContain('Ana');
         // The item shape's item and a linked symbol's item are the canvas's item mentions (A34d).
         expect(projection.workItemIds).toEqual(['cmitem1', 'cmitem2']);
+    });
+
+    it("keeps an image that names one of the canvas's own files, a scanned plan under the design (A32h)", () => {
+        const held = projectCanvasDoc(docWith([...ELECTRICAL_RECORDS, IMAGE_ASSET, IMAGE]), 'electricalDesign', { embeddedIds: new Set(['att_1']) });
+        expect(held.content.records.map((r) => r.id)).toEqual(expect.arrayContaining([IMAGE_ASSET.id, IMAGE.id]));
+        expect(Object.values(held.drops).every((n) => n === 0)).toBe(true);
     });
 
     it("drops what the kind does not hold: a whiteboard's sticky and connector on an electrical design, a symbol or a layout on a whiteboard", () => {

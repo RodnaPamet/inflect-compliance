@@ -16,7 +16,7 @@ import type { AttachmentParent, AttachmentPlacement, FileCheck, FileStore, FileU
 
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
-import { ATTACHMENTS_PER_PARENT, COMMENT_UPLOADS_MAX, EVIDENCE_PER_CHECK_RESULT } from '@/lib/pm/files/attachments';
+import { ATTACHMENTS_PER_PARENT, COMMENT_UPLOADS_MAX, EMBEDDED_PER_PAGE, EVIDENCE_PER_CHECK_RESULT } from '@/lib/pm/files/attachments';
 import type { FileUsage } from '@/lib/pm/files/limits';
 import { recordNotice, rowNotices, type RowResolver } from '@/lib/pm/live/collector';
 import type { ChangeNotice } from '@/lib/pm/live/notice-schema';
@@ -71,7 +71,7 @@ export interface FileParent extends PlaceColumns {
     parent: AttachmentParent;
     /** The comment it belongs to; null for the item's or the page's own, and for a comment's file until the comment is sent. */
     commentId: string | null;
-    /** LISTED among its parent's files; GENERATED for a checklist record's PDF alone (A32f). */
+    /** LISTED among its parent's files; EMBEDDED in its page's text or canvas (A32h); GENERATED for a checklist record's PDF alone (A32f). */
     placement: AttachmentPlacement;
 }
 
@@ -295,8 +295,8 @@ export class FileRepository {
     }
 
     /** The place's own files, and the ones on their way to it (the cap of each). */
-    static async countOwn(db: PrismaTx, ctx: Ctx, place: FilePlace, now: Date): Promise<number> {
-        const own = { tenantId: ctx.tenantId, ...at(place), parent: ownParent(place) };
+    static async countOwn(db: PrismaTx, ctx: Ctx, place: FilePlace, placement: AttachmentPlacement, now: Date): Promise<number> {
+        const own = { tenantId: ctx.tenantId, ...at(place), parent: ownParent(place), placement };
         const attached = await db.attachment.count({ where: { ...own, deletedAt: null } });
         const inFlight = await db.fileUpload.count({ where: { ...own, storedFileId: null, failure: null, expiresAt: { gt: now } } });
         return attached + inFlight;
@@ -424,14 +424,25 @@ export class FileRepository {
         });
     }
 
-    /** A page's own live files, oldest first (A32a). */
+    /** A page's own live files, listed (A32a) and embedded (A32h), oldest first: at most the cap of each. */
     static async listPageAttachments(db: PrismaTx, ctx: Ctx, pageId: string): Promise<AttachmentReadRow[]> {
         return db.attachment.findMany({
             where: { tenantId: ctx.tenantId, pageId, parent: 'PAGE', deletedAt: null },
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-            take: ATTACHMENTS_PER_PARENT,
+            take: ATTACHMENTS_PER_PARENT + EMBEDDED_PER_PAGE,
             select: attachmentReadSelect,
         });
+    }
+
+    /** The files a page's images may name (A32h): its own live EMBEDDED ones, which the store path reads before it projects. */
+    static async embeddedIdsOfPage(db: PrismaTx, ctx: Ctx, pageId: string): Promise<Set<string>> {
+        const rows = await db.attachment.findMany({
+            where: { tenantId: ctx.tenantId, pageId, parent: 'PAGE', placement: 'EMBEDDED', deletedAt: null },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take: EMBEDDED_PER_PAGE,
+            select: { id: true },
+        });
+        return new Set(rows.map((r) => r.id));
     }
 
     /** A check result's live evidence, oldest first (A32d). */

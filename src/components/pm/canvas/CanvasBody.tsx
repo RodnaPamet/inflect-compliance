@@ -24,7 +24,7 @@
  * beside the title, as on a page (A28c).
  *
  * What the canvas offers with work items (A30a) comes from the page, asked on
- * the server.
+ * the server, and so does whether the person may put images on it (A32h).
  *
  * Nothing of the product's is drawn over the canvas: its bottom-right corner,
  * where tldraw's watermark is, is never covered or clipped.
@@ -44,6 +44,7 @@ import type { CanvasPageItems } from '@/lib/pm/canvas/work-items';
 import type { CanvasBindingStatus } from '@/lib/pm/canvas/yjs-binding';
 import { useTenantContext } from '@/lib/tenant-context-provider';
 
+import { usePageAttachments } from '../pages/attachments/use-page-attachments';
 import { useConnectionHandedUp, usePageCollaboration } from '../pages/editor/use-page-collaboration';
 import { CanvasFrame } from './CanvasFrame';
 
@@ -84,7 +85,7 @@ function CanvasTextFallback({ doc, kind }: { doc: Y.Doc; kind: CanvasKind }) {
 /** The sentence each cap has when an addition would pass it. */
 const FULL = { shapes: 'fullShapes', bindings: 'fullConnectors', workItemShapes: 'fullItems' } as const;
 
-export function CanvasBody({ pageId, canvasKind, items, onProvider }: { pageId: string; canvasKind: CanvasPageKind | null; items?: CanvasPageItems; onProvider?: (provider: HocuspocusProvider | null) => void }) {
+export function CanvasBody({ pageId, canvasKind, files = false, items, onProvider }: { pageId: string; canvasKind: CanvasPageKind | null; files?: boolean; items?: CanvasPageItems; onProvider?: (provider: HocuspocusProvider | null) => void }) {
     const t = useTranslations('modules.pm.pages.canvas');
     const { theme } = useTheme();
     const { userId } = useTenantContext();
@@ -95,6 +96,7 @@ export function CanvasBody({ pageId, canvasKind, items, onProvider }: { pageId: 
     const kind = canvasKindOf(canvasKind);
     const [binding, setBinding] = useState<CanvasBindingStatus | null>(null);
     const full = binding?.full ?? refusedFull;
+    const mayAttach = usePageAttachments(files && !small && access === 'write' ? pageId : null).data?.viewer.attach === true;
 
     /** What the person must know because their changes are not kept, or not yet. */
     const warnings: string[] = [];
@@ -128,6 +130,7 @@ export function CanvasBody({ pageId, canvasKind, items, onProvider }: { pageId: 
                     pageId={pageId}
                     kind={kind}
                     items={items}
+                    takesImages={mayAttach}
                     theme={theme}
                     doc={doc}
                     provider={provider}

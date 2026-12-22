@@ -12,8 +12,11 @@
  *     whose key is not its record's id (`key`), a second page (`extraPage`), a
  *     shape or binding the canvas's kind does not admit (`kind`, decision 401: a
  *     whiteboard holds no symbol, an electrical design no sticky), a shape whose
- *     parent is not on the canvas (`orphan`) and a binding whose ends are not
- *     both on it (`dangling`). A connector's binding joins an arrow to a shape. A
+ *     parent is not on the canvas (`orphan`), a binding whose ends are not
+ *     both on it (`dangling`), an image's asset that names no
+ *     embedded file of this canvas (`file`, where the caller knows them, A32h)
+ *     and an image with no kept asset (`dangling`). An asset no kept image names
+ *     is left out uncounted. A connector's binding joins an arrow to a shape. A
  *     terminal binding joins a conductor's end to a terminal its symbol has in
  *     the drawing's line style (a core on a multi-line drawing,
  *     `meta.lineStyle`), one for each end: the first by id is kept, any other is
@@ -50,10 +53,13 @@ import {
     CANVAS_RECORDS_MAP,
     CANVAS_SCHEMA_REVISION,
     kindAdmits,
+    canvasAttachmentIdOf,
+    IMAGE_SHAPE_TYPE,
     parseCanvasRecord,
     shapeText,
     TldrawStoreSchemaSchema,
     WORK_ITEM_SHAPE_TYPE,
+    type CanvasAssetRecord,
     type CanvasBindingRecord,
     type CanvasCap,
     type CanvasContent,
@@ -63,8 +69,13 @@ import {
     type TldrawStoreSchema,
 } from './schema';
 
-export type CanvasDropReason = 'type' | 'invalid' | 'key' | 'extraPage' | 'kind' | 'orphan' | 'dangling';
+export type CanvasDropReason = 'type' | 'invalid' | 'key' | 'extraPage' | 'kind' | 'orphan' | 'dangling' | 'file';
 export type CanvasDrops = Record<CanvasDropReason, number>;
+
+/** What a projection is checked against beyond the schema (A32h): the canvas's own embedded files, which the store path reads. */
+export interface CanvasProjectionChecks {
+    embeddedIds?: ReadonlySet<string>;
+}
 
 export interface CanvasOverCap {
     cap: CanvasCap;
@@ -87,7 +98,7 @@ export interface CanvasProjection {
 }
 
 export function emptyCanvasDrops(): CanvasDrops {
-    return { type: 0, invalid: 0, key: 0, extraPage: 0, kind: 0, orphan: 0, dangling: 0 };
+    return { type: 0, invalid: 0, key: 0, extraPage: 0, kind: 0, orphan: 0, dangling: 0, file: 0 };
 }
 
 /** The first cap `counts` is past, or `null` (decision 389). */
@@ -129,7 +140,7 @@ const byPosition = (a: CanvasShapeRecord, b: CanvasShapeRecord) => a.y - b.y || 
  * Project a canvas's Yjs document. `kind` (`Page.canvasKind`) decides the shapes
  * and bindings admitted (decision 401).
  */
-export function projectCanvasDoc(doc: Y.Doc, kind: CanvasKind = 'whiteboard'): CanvasProjection {
+export function projectCanvasDoc(doc: Y.Doc, kind: CanvasKind = 'whiteboard', checks: CanvasProjectionChecks = {}): CanvasProjection {
     const drops = emptyCanvasDrops();
     const recordsMap = doc.getMap<unknown>(CANVAS_RECORDS_MAP);
     const counts = rawCanvasCounts(recordsMap.values());
@@ -138,6 +149,7 @@ export function projectCanvasDoc(doc: Y.Doc, kind: CanvasKind = 'whiteboard'): C
     let page: CanvasRecord | null = null;
     const shapes = new Map<string, CanvasShapeRecord>();
     const bindings: CanvasBindingRecord[] = [];
+    const assets = new Map<string, CanvasAssetRecord>();
     // Sorted keys: the projection never depends on the map's insertion order.
     for (const key of [...recordsMap.keys()].sort()) {
         const parsed = parseCanvasRecord(recordsMap.get(key));
@@ -166,7 +178,17 @@ export function projectCanvasDoc(doc: Y.Doc, kind: CanvasKind = 'whiteboard'): C
                 if (kindAdmits(kind, record)) bindings.push(record);
                 else drops.kind += 1;
                 break;
+            case 'asset':
+                if (!checks.embeddedIds || checks.embeddedIds.has(canvasAttachmentIdOf(record.props.src)!)) assets.set(record.id, record);
+                else drops.file += 1;
+                break;
         }
+    }
+    // An image with no kept asset draws nothing.
+    for (const shape of [...shapes.values()]) {
+        if (shape.type !== IMAGE_SHAPE_TYPE || assets.has(shape.props.assetId)) continue;
+        shapes.delete(shape.id);
+        drops.dangling += 1;
     }
 
     // Keep the shapes whose parent chain ends at the canvas's page.
@@ -202,9 +224,11 @@ export function projectCanvasDoc(doc: Y.Doc, kind: CanvasKind = 'whiteboard'): C
         return ok;
     });
 
+    const drawn = new Set([...kept.values()].flatMap((s) => (s.type === IMAGE_SHAPE_TYPE ? [s.props.assetId] : [])));
     const records: CanvasRecord[] = [
         ...(document ? [document] : []),
         ...(page ? [page] : []),
+        ...[...assets.values()].filter((a) => drawn.has(a.id)),
         ...kept.values(),
         ...keptBindings,
     ].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));

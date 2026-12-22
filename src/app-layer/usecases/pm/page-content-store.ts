@@ -35,12 +35,13 @@ import { buildTenantSystemJobContext, resolveMemberContext } from '@/app-layer/c
 import { planPageVersions, type PageVersionRequest } from '@/app-layer/domain/pm/page-version';
 import type { RequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
+import { FileRepository } from '@/app-layer/repositories/pm/FileRepository';
 import { PageContentRepository } from '@/app-layer/repositories/pm/PageContentRepository';
 import { PageItemMentionRepository } from '@/app-layer/repositories/pm/PageItemMentionRepository';
 import { PageRepository } from '@/app-layer/repositories/pm/PageRepository';
 import { PageSearchVectorRepository } from '@/app-layer/repositories/pm/PageSearchVectorRepository';
 import { PageVersionRepository } from '@/app-layer/repositories/pm/PageVersionRepository';
-import { runInPmContext } from '@/lib/pm/db-context';
+import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { pageReferences, projectState, type ProjectionDrops } from '@/lib/pm/pages/projection';
 import { PAGE_SCHEMA_REVISION } from '@/lib/pm/pages/schema';
 
@@ -79,9 +80,11 @@ export async function storePageContent(input: {
     now?: Date;
 }): Promise<StoreOutcome> {
     const at = input.now ?? new Date();
-    const projection = projectState(input.state);
-    const references = projection.ok ? pageReferences(projection.contentJson) : null;
     const sys = await buildTenantSystemJobContext({ tenantId: input.tenantId, job: 'pm-collab-store', discriminator: input.pageId });
+    // An image that names no embedded file of this page is dropped and counted (A32h).
+    const embeddedIds = await runInPmReadContext(sys, (db) => FileRepository.embeddedIdsOfPage(db, sys, input.pageId));
+    const projection = projectState(input.state, { embeddedIds });
+    const references = projection.ok ? pageReferences(projection.contentJson) : null;
     const editors = await Promise.all(
         [...new Set(input.auditFor)].map(async (userId) => ({
             userId,

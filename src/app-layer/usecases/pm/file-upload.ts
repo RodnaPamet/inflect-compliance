@@ -39,7 +39,7 @@ import type { PrismaTx } from '@/lib/db-context';
 import { AppError, badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
-import { ATTACHMENTS_PER_PARENT, COMMENT_UPLOADS_MAX, EVIDENCE_PER_CHECK_RESULT } from '@/lib/pm/files/attachments';
+import { ATTACHMENTS_PER_PARENT, COMMENT_UPLOADS_MAX, EMBEDDED_PER_PAGE, EVIDENCE_PER_CHECK_RESULT } from '@/lib/pm/files/attachments';
 import { fileCeilings, stagedUploadPath } from '@/lib/pm/files/config';
 import { effectiveLimits, release, reserve } from '@/lib/pm/files/limits';
 import { scannerAnswers } from '@/lib/pm/files/scanner';
@@ -81,6 +81,8 @@ export type UploadSurface = 'items' | { pageId: string } | { checkResultId: stri
 export interface NewUpload {
     parent: AttachmentParent;
     place: FilePlace;
+    /** EMBEDDED: an image of the page's text or canvas (A32h). */
+    placement?: 'EMBEDDED';
     fileName: string;
     byteCount: bigint;
 }
@@ -100,7 +102,7 @@ async function reserveInTx(db: PrismaTx, ctx: RequestContext, input: NewUpload, 
         parent: input.parent,
         ...input.place,
         commentId: null,
-        placement: 'LISTED',
+        placement: input.placement ?? 'LISTED',
         uploadedByUserId: ctx.userId,
         fileName: cleanFileName(input.fileName),
         byteCount: input.byteCount,
@@ -120,10 +122,11 @@ export async function startUploadInTx(db: PrismaTx, ctx: RequestContext, input: 
     // The counter's lock is taken with the reservation, so the caps below
     // are read under it: two starts never both take the last place.
     const upload = await reserveInTx(db, ctx, input, now);
+    const ownCap = input.placement === 'EMBEDDED' ? EMBEDDED_PER_PAGE : input.parent === 'CHECK_RESULT' ? EVIDENCE_PER_CHECK_RESULT : ATTACHMENTS_PER_PARENT;
     const [held, cap] =
         input.parent === 'COMMENT'
             ? [await FileRepository.countCommentDrafts(db, ctx, input.place, now), COMMENT_UPLOADS_MAX]
-            : [await FileRepository.countOwn(db, ctx, input.place, now), input.parent === 'CHECK_RESULT' ? EVIDENCE_PER_CHECK_RESULT : ATTACHMENTS_PER_PARENT];
+            : [await FileRepository.countOwn(db, ctx, input.place, input.placement ?? 'LISTED', now), ownCap];
     if (held > cap) throw tooMany(cap);
     await logEvent(db, ctx, {
         action: 'FILE_UPLOAD_STARTED',
