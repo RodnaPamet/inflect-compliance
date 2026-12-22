@@ -1,14 +1,14 @@
 /**
  * A work item type's default review steps and its Done check (Islestone
- * module A13b; Islestone's `usecases/review-defaults.ts`, its ADR 0009
- * sections 14 and 15 and owner decisions 149, 158, 159 and 160, same
+ * modules A13b and A13e; Islestone's `usecases/review-defaults.ts`, its ADR
+ * 0009 sections 14 and 15 and owner decisions 149, 158, 159 and 160, same
  * licensor).
  *
  *   - **Defaults** belong to a type across the workspace, read under
  *     `pm_projects.view` and replaced as a whole under `pm_admin.manage`, as a
  *     type's built-in field rules. A default step names ACTIVE members who see
- *     the projects, and names somebody. A step that names a recipient list waits for the lists
- *     (A12g).
+ *     the projects and the workspace's live recipient lists (a type spans
+ *     projects, so never a project's list), and names somebody.
  *   - **Copying** (`copyTypeReviewDefaultsInTx`) is the one path from a type's
  *     defaults to an item: every create path calls it in the create's own
  *     transaction (`createWorkItemInTx`, `insertTemplateItemInTx`; the dialog
@@ -17,8 +17,9 @@
  *     `tests/guards/pm-review-defaults-copy-paths.test.ts`). The copy is round
  *     1, PLANNED: nothing opens it, and a later change to the defaults changes
  *     no item. Who is copied is decided when the item is made: its assignee is
- *     dropped, and so is a member who may not review it now. A step left
- *     naming nobody is kept, so the item still shows the review its type asks
+ *     dropped, and so is a member who may not review it now, and an archived
+ *     list. A list is copied as a list: its people are asked when the step
+ *     opens. A step left naming nobody is kept, so the item still shows the review its type asks
  *     for and cannot be sent until somebody is named (`NO_REVIEWERS`). What was
  *     dropped is named in the create's audit entry, never silently.
  *   - **The Done check** (`assertReviewAllowsDone`, `assertReviewAllowsDoneInState`)
@@ -38,6 +39,7 @@ import { formatKey } from '@/app-layer/domain/pm/work-item-key';
 import { logEvent } from '@/app-layer/events/audit';
 import { assertCanManageWorkConfig, assertCanReadWorkConfig } from '@/app-layer/policies/pm/work-config';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
+import { RecipientListRepository } from '@/app-layer/repositories/pm/RecipientListRepository';
 import { ReviewRepository } from '@/app-layer/repositories/pm/ReviewRepository';
 import { TypeReviewStepRepository, type NewDefaultStep, type TypeReviewStepRow } from '@/app-layer/repositories/pm/TypeReviewStepRepository';
 import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
@@ -47,18 +49,15 @@ import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
+import type { TypeReviewStepsData } from '@/lib/pm/work-items/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
 import { eligibleReviewers } from './work-item-review-engine';
 
 // ─── A type's defaults ─────────────────────────────────────────────────────
 
-export interface TypeReviewSteps {
-    typeId: string;
-    /** Must an item of this type finish its review before it moves to Done? */
-    reviewRequiredForDone: boolean;
-    steps: Array<{ id: string; position: number; name: string; mode: 'ALL' | 'ANY'; dueInWorkingDays: number; memberIds: string[] }>;
-}
+/** The answer of the read and of the write: the client's shape, so the two never differ. */
+export type TypeReviewSteps = TypeReviewStepsData;
 
 function toDto(typeId: string, reviewRequiredForDone: boolean, rows: readonly TypeReviewStepRow[]): TypeReviewSteps {
     return {
@@ -70,7 +69,9 @@ function toDto(typeId: string, reviewRequiredForDone: boolean, rows: readonly Ty
             name: s.name,
             mode: s.mode,
             dueInWorkingDays: s.dueInWorkingDays,
-            memberIds: s.reviewers.map((r) => r.userId),
+            memberIds: s.reviewers.flatMap((r) => (r.userId ? [r.userId] : [])),
+            recipientListIds: s.reviewers.flatMap((r) => (r.recipientListId ? [r.recipientListId] : [])),
+            lists: s.reviewers.flatMap((r) => (r.list ? [{ id: r.list.id, name: r.list.name, archived: r.list.archivedAt !== null }] : [])),
         })),
     };
 }
@@ -92,7 +93,7 @@ export async function getTypeReviewSteps(ctx: RequestContext, typeId: string): P
     return runInPmReadContext(ctx, (db) => read(db, ctx, typeId));
 }
 
-/** Check and clean the defaults an admin sends: names, and on every step active members whose role in the module sees the projects. */
+/** Check and clean the defaults an admin sends: names, active members whose role in the module sees the projects, and the workspace's live lists. */
 async function cleanDefaultSteps(db: PrismaTx, ctx: RequestContext, input: readonly WorkItemReviewStepInput[]): Promise<NewDefaultStep[]> {
     const memberIds = [...new Set(input.flatMap((s) => s.memberIds))];
     // FOR KEY SHARE: a removal in flight is waited for and refused as naming a
@@ -102,14 +103,29 @@ async function cleanDefaultSteps(db: PrismaTx, ctx: RequestContext, input: reado
     if (inactive.length > 0) {
         throw badRequest('A default reviewer must be an active member who can see projects.', { reason: 'REVIEWER_NOT_ELIGIBLE', userIds: inactive });
     }
+    const listIds = [...new Set(input.flatMap((s) => s.recipientListIds))];
+    const lists = await RecipientListRepository.byIds(db, ctx, listIds);
+    const unusable = listIds.find((id) => {
+        const list = lists.get(id);
+        return !list || list.archivedAt !== null || list.projectId !== null;
+    });
+    if (unusable !== undefined) {
+        throw badRequest("A type's default steps name the workspace's live recipient lists only: a type spans every project.", {
+            reason: 'RECIPIENT_LIST_NOT_USABLE',
+            recipientListId: unusable,
+        });
+    }
     return input.map((s, i) => {
         const name = sanitizePlainText(s.name).trim();
         if (!name || name.length > REVIEW_LIMITS.stepNameMax) {
             throw badRequest(`A review step needs a name of 1 to ${REVIEW_LIMITS.stepNameMax} characters.`, { reason: 'STEP_NAME_INVALID', index: i });
         }
         const members = [...new Set(s.memberIds)];
-        if (members.length === 0) throw badRequest(`The step "${name}" names nobody: name a member.`, { reason: 'STEP_HAS_NO_REVIEWERS', index: i });
-        return { name, mode: s.mode, dueInWorkingDays: s.dueInWorkingDays, memberIds: members };
+        const recipientListIds = [...new Set(s.recipientListIds)];
+        if (members.length === 0 && recipientListIds.length === 0) {
+            throw badRequest(`The step "${name}" names nobody: name a member or a recipient list.`, { reason: 'STEP_HAS_NO_REVIEWERS', index: i });
+        }
+        return { name, mode: s.mode, dueInWorkingDays: s.dueInWorkingDays, memberIds: members, recipientListIds };
     });
 }
 
@@ -151,6 +167,7 @@ export async function setTypeReviewSteps(
                 stepCountBefore: before.length,
                 stepCount: steps.length,
                 memberIds: [...new Set(steps.flatMap((s) => s.memberIds))],
+                recipientListIds: [...new Set(steps.flatMap((s) => s.recipientListIds))],
                 reviewRequiredForDone: input.reviewRequiredForDone,
             },
         });
@@ -253,6 +270,8 @@ export interface CopiedReviewDefaults {
     stepCount: number;
     /** Members not copied, and why: the assignee, or not able to review the item now. */
     dropped: Array<{ userId: string; reason: 'BECAME_ASSIGNEE' | 'NOT_ELIGIBLE' }>;
+    /** Archived lists not copied. */
+    droppedListIds: string[];
 }
 
 /**
@@ -265,15 +284,19 @@ export interface CopiedReviewDefaults {
 export async function copyTypeReviewDefaultsInTx(
     db: PrismaTx,
     ctx: RequestContext,
-    item: { id: string; typeId: string; assigneeId: string | null; stateCategory: WorkflowStateCategory; key: string },
+    item: { id: string; typeId: string; projectId: string; assigneeId: string | null; stateCategory: WorkflowStateCategory; key: string },
 ): Promise<CopiedReviewDefaults | null> {
     const defaults = await TypeReviewStepRepository.list(db, ctx, item.typeId);
     if (defaults.length === 0) return null;
     if (item.stateCategory === 'DONE' && (await TypeReviewStepRepository.requiringReview(db, ctx, [item.typeId])).has(item.typeId)) {
         throw heldError(item.key, item.id, { roundNumber: 1, status: 'PLANNED', openStepName: null }, { atCreate: true });
     }
-    const eligible = await eligibleReviewers(db, ctx, item, defaults.flatMap((s) => s.reviewers.map((r) => r.userId)));
+    const named = defaults.flatMap((s) => s.reviewers.flatMap((r) => (r.userId ? [r.userId] : [])));
+    const eligible = await eligibleReviewers(db, ctx, item, { memberIds: named, listIds: [] });
     const allowed = new Set(eligible.userIds);
+    const lists = defaults.flatMap((s) => s.reviewers.flatMap((r) => (r.list ? [r.list] : [])));
+    // Only the workspace's live lists: the defaults' own rule, asked again now.
+    const liveLists = new Set(lists.filter((l) => l.archivedAt === null && l.projectId === null).map((l) => l.id));
     const round = await ReviewRepository.createRound(db, ctx, item.id, (await ReviewRepository.lastRoundNumber(db, ctx, item.id)) + 1);
     await ReviewRepository.createSteps(
         db,
@@ -284,14 +307,20 @@ export async function copyTypeReviewDefaultsInTx(
             name: s.name,
             mode: s.mode,
             dueInWorkingDays: s.dueInWorkingDays,
-            memberIds: s.reviewers.map((r) => r.userId).filter((u) => allowed.has(u)),
+            memberIds: s.reviewers.flatMap((r) => (r.userId && allowed.has(r.userId) ? [r.userId] : [])),
+            recipientListIds: s.reviewers.flatMap((r) => (r.recipientListId && liveLists.has(r.recipientListId) ? [r.recipientListId] : [])),
         })),
     );
-    return { roundId: round.id, stepCount: defaults.length, dropped: eligible.dropped };
+    const droppedListIds = [...new Set(lists.map((l) => l.id).filter((id) => !liveLists.has(id)))];
+    return { roundId: round.id, stepCount: defaults.length, dropped: eligible.dropped, droppedListIds };
 }
 
 /** The create's audit metadata for a copy: counts and ids, never a name. */
 export function copiedReviewDefaultsMetadata(copied: CopiedReviewDefaults | null): Record<string, unknown> {
     if (!copied) return {};
-    return { reviewStepsFromType: copied.stepCount, ...(copied.dropped.length ? { reviewDefaultsDropped: copied.dropped } : {}) };
+    return {
+        reviewStepsFromType: copied.stepCount,
+        ...(copied.dropped.length ? { reviewDefaultsDropped: copied.dropped } : {}),
+        ...(copied.droppedListIds.length ? { reviewDefaultListsDropped: copied.droppedListIds } : {}),
+    };
 }

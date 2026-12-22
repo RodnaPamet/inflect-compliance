@@ -425,6 +425,8 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     WorkItemReviewRound: 'tests/integration/pm-review-record.test.ts',
     WorkItemReviewStep: 'tests/integration/pm-review-record.test.ts',
     WorkItemReviewer: 'tests/integration/pm-review-record.test.ts',
+    // PM A13e — the recipient lists a review step names.
+    WorkItemReviewStepList: 'tests/integration/pm-review-lists.test.ts',
     // PM A13b — a type's default review steps and whom each names.
     WorkItemTypeReviewStep: 'tests/integration/pm-review-defaults.test.ts',
     WorkItemTypeReviewStepReviewer: 'tests/integration/pm-review-defaults.test.ts',

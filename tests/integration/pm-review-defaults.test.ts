@@ -116,7 +116,7 @@ describeFn("a type's default review steps and the Done check", () => {
     let startedStateId = '';
     let typeSeq = 0;
 
-    const stepsOf = (s: StepIn[]) => s.map((x) => ({ memberIds: [] as string[], ...x }));
+    const stepsOf = (s: StepIn[]) => s.map((x) => ({ memberIds: [] as string[], recipientListIds: [] as string[], ...x }));
     const defaults = (): StepIn[] => [
         { name: 'Peer review', mode: 'ALL', dueInWorkingDays: 2, memberIds: [max.userId, mia.userId] },
         { name: 'Legal', mode: 'ANY', dueInWorkingDays: 3, memberIds: [rae.userId] },
