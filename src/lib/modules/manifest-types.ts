@@ -140,7 +140,7 @@ export interface GrantedModuleManifest {
 }
 
 /** The environment's switches a module's quarter-hour job may wait on (`src/env.ts`). */
-export type ModuleDeploymentSwitch = 'PM_CALENDAR_SYNC';
+export type ModuleDeploymentSwitch = 'PM_CALENDAR_SYNC' | 'PM_FILES';
 
 /** A module that is the product as it is, gated by the edition. */
 export interface EditionModuleManifest {

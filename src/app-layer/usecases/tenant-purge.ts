@@ -55,6 +55,7 @@
  * @module usecases/tenant-purge
  */
 import { cleanUpManagedAgentsBeforePurge, type PurgeCleanupSummary } from '@/app-layer/usecases/managed-agents-cleanup';
+import { runTenantPurgeHooks, TENANT_PURGE_DRAINED } from '@/app-layer/usecases/tenant-purge-hooks';
 import { runInGlobalContext } from '@/lib/db-context';
 import { internal } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
@@ -356,7 +357,9 @@ export async function purgeSoftDeletedTenants(
         if (tenants.length === 0) return [];
 
         const order = deletionOrder(await tenantScopedTables(raw)).filter(
-            (t) => !TENANT_PURGE_RETAINED.has(t),
+            // A drained table is emptied by its module's hook once the bytes its
+            // rows name are gone: a DELETE here would lose the only record of them.
+            (t) => !TENANT_PURGE_RETAINED.has(t) && !TENANT_PURGE_DRAINED.has(t),
         );
 
         const results: TenantPurgeResult[] = [];
@@ -372,6 +375,9 @@ export async function purgeSoftDeletedTenants(
             // an alert. Bounded by a deadline and never throws: a provider that
             // does not answer does not block the purge.
             const managedAgents = dryRun ? undefined : await cleanUpManagedAgentsBeforePurge(tenant.id, { now });
+
+            // What a module's rows name outside the database, read while they stand.
+            if (!dryRun) await runTenantPurgeHooks('beforePurge', tenant.id);
 
             // ONE TRANSACTION PER TENANT, and the first real run is why.
             //
@@ -391,6 +397,7 @@ export async function purgeSoftDeletedTenants(
                 const tx = txRaw as typeof raw;
                 return purgeOneTenant(tx, tenant.id, order, dryRun);
             });
+            if (!dryRun) await runTenantPurgeHooks('afterPurge', tenant.id);
             results.push({
                 tenantId: tenant.id,
                 slug: tenant.slug,
