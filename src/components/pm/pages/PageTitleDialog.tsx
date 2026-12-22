@@ -69,7 +69,7 @@ export function PageTitleDialog({ target, onClose, onCreated }: { target: PageTi
             onSubmit={submit}
         >
             <FormField label={tForm('title')} description={renaming ? undefined : tForm('titleHint')} required={renaming}>
-                <Input id="pm-page-title-input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={PAGE_TITLE_MAX} autoFocus />
+                <Input id="pm-page-title-input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={PAGE_TITLE_MAX} />
             </FormField>
         </SettingsFormModal>
     );
