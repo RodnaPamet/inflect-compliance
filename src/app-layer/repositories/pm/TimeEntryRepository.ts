@@ -1,5 +1,5 @@
 /**
- * The PM module's time entries (Islestone module A19c; Islestone's
+ * The PM module's time entries (Islestone modules A19c and A19d; Islestone's
  * `TimeEntryRepository.ts`, same licensor; its ADR 0012 §2). Every query
  * filters by `tenantId` (row-level security also scopes it). The only caller
  * that writes is `usecases/pm/time-entry.ts`
@@ -7,9 +7,10 @@
  *
  *   - A person's week and a day's total read `TimeEntry_tenantId_userId_workDate_idx`.
  *   - An item's total and page read `TimeEntry_tenantId_workItemId_workDate_idx`.
+ *   - The running timer is the person's one entry whose `minutes` is NULL
+ *     (the partial unique `TimeEntry_one_timer_per_person`).
  *
- * The running timer's read and finish arrive with the timer (A19d); a week's
- * sums, the totals, the export and the frozen rates with A20.
+ * A week's sums, the totals, the export and the frozen rates arrive with A20.
  */
 import { Prisma, type TimeEntrySource } from '@prisma/client';
 
@@ -61,6 +62,11 @@ export class TimeEntryRepository {
     /** One entry of the workspace, or null. */
     static async get(db: PrismaTx, ctx: Ctx, id: string): Promise<TimeEntryRow | null> {
         return db.timeEntry.findFirst({ where: { id, tenantId: ctx.tenantId }, select: timeEntrySelect });
+    }
+
+    /** The person's running timer, if any (at most one, by the partial unique). */
+    static async running(db: PrismaTx, ctx: Ctx, userId: string): Promise<TimeEntryRow | null> {
+        return db.timeEntry.findFirst({ where: { tenantId: ctx.tenantId, userId, minutes: null }, select: timeEntrySelect });
     }
 
     /** The person's entries dated in `[from, to]`, a running timer included, oldest first; at most `WEEK_ENTRIES_TAKE + 1`. */
@@ -131,6 +137,15 @@ export class TimeEntryRepository {
         const result = await db.timeEntry.updateMany({
             where: { id, tenantId: ctx.tenantId, userId, ...(expectedVersion !== undefined ? { version: expectedVersion } : {}) },
             data: { ...patch, version: { increment: 1 } },
+        });
+        return result.count;
+    }
+
+    /** Finish the person's running timer with `minutes`; 0 when it is no longer running. */
+    static async finishTimer(db: PrismaTx, ctx: Ctx, id: string, userId: string, minutes: number): Promise<number> {
+        const result = await db.timeEntry.updateMany({
+            where: { id, tenantId: ctx.tenantId, userId, minutes: null },
+            data: { minutes, version: { increment: 1 } },
         });
         return result.count;
     }

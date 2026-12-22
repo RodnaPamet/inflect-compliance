@@ -1,12 +1,17 @@
 /**
- * The week of the PM module's time (Islestone module A19c; Islestone's
- * `tests/unit/time/week-and-timer.test.ts`, same licensor; its owner decision
- * 268): Monday to Sunday, date-only, the same under five process time zones,
- * and a property against a reference walk.
+ * The week and the timer's arithmetic of the PM module's time (Islestone
+ * modules A19c and A19d; Islestone's `tests/unit/time/week-and-timer.test.ts`,
+ * same licensor; its owner decisions 263, 264 and 268).
+ *
+ *   - The week of a date is Monday to Sunday, date-only: the same under five
+ *     process time zones, and a property against a reference walk.
+ *   - A timer counts the whole minutes since it started, rounded to the
+ *     nearest, at least one, at most 720; under 30 seconds it counts nothing.
  */
 import fc from 'fast-check';
 
-import { CreateTimeEntrySchema, TimeWeekQuerySchema, UpdateTimeEntrySchema } from '@/app-layer/schemas/pm/time-entry.schemas';
+import { CreateTimeEntrySchema, StartTimerSchema, StopTimerSchema, TimeWeekQuerySchema, UpdateTimeEntrySchema } from '@/app-layer/schemas/pm/time-entry.schemas';
+import { TIME_LIMITS, timerMinutes, timerStoppedCounting } from '@/lib/pm/time/entries';
 import { addDays, dateKeyOf, dateOnlyValue, weekDays, weekStartOf } from '@/lib/pm/time/week';
 
 const ZONES = ['UTC', 'Pacific/Kiritimati', 'Pacific/Pago_Pago', 'Europe/Sofia', 'America/St_Johns'];
@@ -47,6 +52,36 @@ describe('the week', () => {
     });
 });
 
+describe('the timer', () => {
+    const at = new Date('2026-11-27T08:00:00Z');
+    const after = (ms: number) => new Date(at.getTime() + ms);
+
+    it('discards under 30 seconds and counts at least a minute after', () => {
+        expect(timerMinutes(at, after(29_999))).toBe(0);
+        expect(timerMinutes(at, after(30_000))).toBe(1);
+        expect(timerMinutes(at, after(89_999))).toBe(1);
+        expect(timerMinutes(at, after(90_000))).toBe(2);
+        expect(timerMinutes(at, after(-60_000))).toBe(0);
+    });
+
+    it('stops counting at 12 hours', () => {
+        expect(timerMinutes(at, after(12 * 3_600_000 - 1))).toBe(720);
+        expect(timerMinutes(at, after(30 * 3_600_000))).toBe(720);
+        expect(timerStoppedCounting(at, after(12 * 3_600_000 - 1))).toBe(false);
+        expect(timerStoppedCounting(at, after(12 * 3_600_000))).toBe(true);
+    });
+
+    it('is the nearest whole minute within its bounds, never less later', () => {
+        fc.assert(
+            fc.property(fc.integer({ min: 30_000, max: 20 * 3_600_000 }), fc.integer({ min: 0, max: 600_000 }), (ms, more) => {
+                const m = timerMinutes(at, after(ms));
+                const expected = Math.min(TIME_LIMITS.timerCapMinutes, Math.max(1, Math.round(ms / 60_000)));
+                return m === expected && timerMinutes(at, after(ms + more)) >= m;
+            }),
+        );
+    });
+});
+
 describe('what a request may say', () => {
     const entry = { workItemId: 'w1', workDate: '2026-11-27', minutes: 1 };
 
@@ -62,5 +97,14 @@ describe('what a request may say', () => {
         expect(UpdateTimeEntrySchema.safeParse({}).success).toBe(false);
         expect(UpdateTimeEntrySchema.safeParse({ description: null }).success).toBe(true);
         expect(TimeWeekQuerySchema.safeParse({ week: '2026-W48' }).success).toBe(false);
+    });
+
+    it("a timer's start names its item and zone, and a stop at most its minutes", () => {
+        expect(StartTimerSchema.safeParse({ workItemId: 'w1', timeZone: 'Europe/Sofia' }).success).toBe(true);
+        expect(StartTimerSchema.safeParse({ workItemId: 'w1' }).success).toBe(false);
+        expect(StartTimerSchema.safeParse({ workItemId: 'w1', timeZone: '  ' }).success).toBe(false);
+        expect(StartTimerSchema.safeParse({ workItemId: 'w1', timeZone: 'UTC', workDate: '2026-11-27' }).success).toBe(false);
+        expect(StopTimerSchema.safeParse({}).success).toBe(true);
+        expect(StopTimerSchema.safeParse({ minutes: 0 }).success).toBe(false);
     });
 });
