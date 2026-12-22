@@ -146,7 +146,6 @@ export const AUDIT_EDITION_ADMIN_API_ROOTS: readonly string[] = [
  */
 export const AUDIT_EDITION_FLAT_API_ROOTS: readonly string[] = [
     'tasks',
-    'files',
     'notifications',
     'audit-log',
     'audits',
