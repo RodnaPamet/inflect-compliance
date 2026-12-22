@@ -32,6 +32,7 @@ import { verifyShape } from '../../scripts/pm-seed-scale/seed';
 import { conditionMisses, judgePlans, type CapturedPlan, type PlanVerdict } from './plan-capture';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { FileRepository, onItem, onPage } from '@/app-layer/repositories/pm/FileRepository';
+import { ImportedEntityRepository, ImportStagedRepository } from '@/app-layer/repositories/pm/ImportRepository';
 import { ChecklistRecordRepository } from '@/app-layer/repositories/pm/ChecklistRecordRepository';
 import { ChecklistRepository } from '@/app-layer/repositories/pm/ChecklistRepository';
 import { DashboardRepository } from '@/app-layer/repositories/pm/DashboardRepository';
@@ -65,6 +66,7 @@ import { PAGE_CHILDREN_PAGE } from '@/lib/pm/pages/types';
 import { MENTIONING_PAGES_MAX, WORK_ITEM_REFS_MAX } from '@/lib/pm/work-items/refs';
 import { mostAttachedItem, mostAttachedPage } from '../../scripts/pm-seed-scale/attachments';
 import { seededRecords } from '../../scripts/pm-seed-scale/checklists';
+import { seededImport } from '../../scripts/pm-seed-scale/imports';
 import { busiestPage } from '../../scripts/pm-seed-scale/page-comments';
 import { mostNamedItem } from '../../scripts/pm-seed-scale/references';
 import { SEEDED } from '../../scripts/pm-seed-scale/work';
@@ -127,6 +129,8 @@ interface PerfWorld {
     checklistId: string;
     recordId: string;
     recordItemId: string;
+    /** The seed's completed import, its source and a chunk's names in it (A39a). */
+    imported: NonNullable<Awaited<ReturnType<typeof seededImport>>>;
 }
 
 const page = (order: ListSort = 'manual', cursor?: SortCursor) => ({ limit: 50, sort: listSortSpec(order), cursor, today: new Date() });
@@ -482,6 +486,16 @@ const RUNNERS: Record<string, Runner> = {
         await ChecklistRecordRepository.countForItem(db, c, w.recordItemId);
         return ChecklistRecordRepository.resultsNamingItem(db, c, w.recordItemId);
     },
+    // The chunk's hundred items; the walks' first page from the import's start.
+    "imports: a chunk's records by source id": (db, c) => ImportedEntityRepository.findMany(db, c, { sourceKind: 'CSV', sourceWorkspaceId: w.imported.sourceWorkspaceId }, 'WORK_ITEM', w.imported.sourceEntityIds),
+    'imports: the staged walk': (db, c) => ImportStagedRepository.page(db, c, w.imported.importId, 0, 500),
+    "imports: the palette's lookup by a source key": (db, c) => ImportedEntityRepository.itemIdBySourceKey(db, c, w.imported.sourceKey),
+    "imports: the undo's walk": async (db, c) => {
+        const v = await visibleProjects(c, db);
+        const ids = (await ImportedEntityRepository.firstWrittenBy(db, c, w.imported.importId, 'WORK_ITEM', null, 100)).map((e) => e.recordId);
+        await WorkItemRepository.importStates(db, c, v, ids);
+        return WorkItemRepository.liveChildrenOf(db, c, v, ids);
+    },
     "time: a page of weeks' sums": (db, c) => TimeEntryRepository.sumsForWeeks(db, c, Array.from({ length: 50 }, (_, i) => ({ userId: w.heavyUserId, weekStart: dateOnlyValue(addDays(w.timeWeek, -7 * i)) }))),
 };
 
@@ -521,7 +535,15 @@ async function loadWorld(tenantId: string, heavyUserId: string): Promise<PerfWor
         timeWeek: addDays(weekStartOf(new Date().toISOString().slice(0, 10)), -14),
         timeItemId: timed!.workItemId!,
         ...(await recordsOf(tenantId)),
+        imported: await importOf(tenantId),
     };
+}
+
+/** A39a: the import the import runners read. */
+async function importOf(tenantId: string): Promise<PerfWorld['imported']> {
+    const seeded = await seededImport(tenantId);
+    if (!seeded) throw new Error('pm-perf: no seeded import (run the seed again)');
+    return seeded;
 }
 
 /** A33b: the rows the checklist runners name. */
