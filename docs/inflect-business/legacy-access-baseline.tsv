@@ -204,6 +204,10 @@ page	pm/projects/[projectKey]/milestones	-	REFUSE	REFUSE	REFUSE
 page	pm/projects/[projectKey]/milestones/[milestoneId]	-	REFUSE	REFUSE	REFUSE
 page	pm/projects/[projectKey]/pages	-	REFUSE	REFUSE	REFUSE
 page	pm/projects/[projectKey]/recipient-lists	-	REFUSE	REFUSE	REFUSE
+page	pm/roadmap/goals	-	REFUSE	REFUSE	REFUSE
+page	pm/roadmap/goals/[goalId]	-	REFUSE	REFUSE	REFUSE
+page	pm/roadmap/initiatives	-	REFUSE	REFUSE	REFUSE
+page	pm/roadmap/initiatives/[initiativeId]	-	REFUSE	REFUSE	REFUSE
 page	pm/time	-	REFUSE	REFUSE	REFUSE
 page	pm/views	-	REFUSE	REFUSE	REFUSE
 page	pm/work-items	-	REFUSE	REFUSE	REFUSE
@@ -1186,10 +1190,6 @@ api	pm/cycles/[cycleId]	GET	REFUSE	REFUSE	REFUSE
 api	pm/cycles/[cycleId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/cycles/[cycleId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/cycles/[cycleId]/burn-up	GET	REFUSE	REFUSE	REFUSE
-api	pm/inbox	GET	REFUSE	REFUSE	REFUSE
-api	pm/inbox/[notificationId]	PATCH	REFUSE	REFUSE	REFUSE
-api	pm/inbox/mark-all-read	POST	REFUSE	REFUSE	REFUSE
-api	pm/inbox/unread-count	GET	REFUSE	REFUSE	REFUSE
 api	pm/goals	GET	REFUSE	REFUSE	REFUSE
 api	pm/goals	POST	REFUSE	REFUSE	REFUSE
 api	pm/goals/[goalId]	GET	REFUSE	REFUSE	REFUSE
@@ -1198,6 +1198,10 @@ api	pm/goals/[goalId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/goals/[goalId]/archive	POST	REFUSE	REFUSE	REFUSE
 api	pm/goals/[goalId]/health	PUT	REFUSE	REFUSE	REFUSE
 api	pm/goals/[goalId]/restore	POST	REFUSE	REFUSE	REFUSE
+api	pm/inbox	GET	REFUSE	REFUSE	REFUSE
+api	pm/inbox/[notificationId]	PATCH	REFUSE	REFUSE	REFUSE
+api	pm/inbox/mark-all-read	POST	REFUSE	REFUSE	REFUSE
+api	pm/inbox/unread-count	GET	REFUSE	REFUSE	REFUSE
 api	pm/initiatives	GET	REFUSE	REFUSE	REFUSE
 api	pm/initiatives	POST	REFUSE	REFUSE	REFUSE
 api	pm/initiatives/[initiativeId]	GET	REFUSE	REFUSE	REFUSE
