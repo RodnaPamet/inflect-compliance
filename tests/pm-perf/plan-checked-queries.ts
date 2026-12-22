@@ -408,10 +408,42 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
         maxBuffers: 40,
         maxBuffers100k: 60,
     },
+    // ── Imports (A39a): Islestone's entries of its 5.5a and their budgets. The import's own tables are not guarded, so
+    // only the undo's walk names a method; each runner reads what its name says ──
+    // The chunk's records: Islestone's budgets are 160 and 200, on Postgres 17, which reads the ids of one array in one walk
+    // of the index (78 there). Postgres 16 walks it from the root for every id: three index pages and the record's own, 326
+    // measured at 10k (2026-12-22). The 100k figure is an estimate: the index is still three levels deep at that size.
+    {
+        name: "imports: a chunk's records by source id",
+        methods: [],
+        indexes: ['ImportedEntity_tenantId_sourceWorkspaceId_sourceEntityId_idx'],
+        conditions: [{ index: 'ImportedEntity_tenantId_sourceWorkspaceId_sourceEntityId_idx', operator: '"sourceEntityId"' }],
+        maxBuffers: 360,
+        maxBuffers100k: 450,
+    },
+    { name: 'imports: the staged walk', methods: [], indexes: ['ImportStagedEntity_tenantId_workImportId_ordinal_key'], maxBuffers: 440, maxBuffers100k: 440 },
+    {
+        name: "imports: the palette's lookup by a source key",
+        methods: [],
+        indexes: ['ImportedEntity_tenantId_sourceKey_idx'],
+        conditions: [{ index: 'ImportedEntity_tenantId_sourceKey_idx', operator: '"sourceKey"' }],
+        maxBuffers: 20,
+        maxBuffers100k: 20,
+    },
+    {
+        name: "imports: the undo's walk",
+        methods: ['WorkItemRepository.importStates', 'WorkItemRepository.liveChildrenOf'],
+        indexes: ['ImportedEntity_tenantId_firstImportId_id_idx', 'WorkItem_pkey|WorkItem_id_tenantId_key|WorkItem_tenantId_id_covering', 'WorkItem_tenantId_parentId_sortKey_idx'],
+        conditions: [{ index: 'ImportedEntity_tenantId_firstImportId_id_idx', operator: '"firstImportId"' }],
+        maxBuffers: 870,
+        maxBuffers100k: 900,
+    },
 ];
 
 /** A repository method that reads a guarded table and is not a list query, with why. */
 export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
+    'WorkItemRepository.hasLiveInProject':
+        "Not a list read: one row at most, whether the project an import made still holds a live item once its undo has deleted the import's (A39a).",
     'PageSearchVectorRepository.commentTexts': 'Not a list read: one rebuild page of page comment ids (at most 500) by primary key (A11d).',
     'SearchVectorRepository.descriptionTexts': 'Not a list read: one rebuild page of ids (at most 500) by primary key (A11a).',
     'SearchVectorRepository.commentTexts': 'Not a list read: one rebuild page of ids (at most 500) by primary key (A11a).',

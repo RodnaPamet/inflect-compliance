@@ -130,6 +130,8 @@ describe('what the module stores reads back', () => {
         PM_FILE_QUARANTINED_RECORD_OWNERS: {},
         PM_FILE_UNCHECKED_RECORD: {},
         PM_FILE_UNCHECKED_RECORD_OWNERS: {},
+        PM_IMPORT_COMPLETED: { created: '5', updated: '0', refused: '2' },
+        PM_IMPORT_FAILED: { code: 'IMPORTER_GONE' },
     };
 
     it.each(Object.entries(PARAMS))('%s', (kind, params) => {
