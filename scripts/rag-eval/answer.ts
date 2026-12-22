@@ -48,6 +48,13 @@
  * `toolResults`, cut at the contract's bound: the judge's faithfulness reads
  * both, because a claim drawn from a controls search is grounded, not invented.
  *
+ * THE DISTRACTOR PASS (`--pass distractors`, Ragas Phase 3) asks a few of the
+ * set's task questions again, in the distractor tenant, and writes a second
+ * file of the same contract. Its `setHash` is the DISTRACTOR DOCUMENTS' hash,
+ * so the judge of the set's own cases refuses it and the two can never be
+ * mixed up. Everything else is the same stage: the same assistant, revision,
+ * proxy and refusals.
+ *
  * What stops the stage, and what it leaves:
  *   • the share refusing an answer turn (402): answering stops, the turn's
  *     partial answer is discarded, and the file says BUDGET_EXHAUSTED and names
@@ -62,7 +69,7 @@
  *   ANTHROPIC_API_KEY=held-by-the-metering-proxy \
  *   npx tsx scripts/rag-eval/answer.ts --set evals/rag/sets/seed-policies.json \
  *       --manifest rag-out/corpus.json --retrieval rag-out/retrieval.json \
- *       --proxy http://127.0.0.1:8787 --out rag-out/answers.json
+ *       --proxy http://127.0.0.1:8787 --out rag-out/answers.json [--pass distractors]
  */
 import { deploymentParserRevision } from '@/lib/ai/parsing';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -108,6 +115,7 @@ const MAX_TOOL_RESULTS = 50;
 
 export type AnswerStageRefusal =
     | 'SET_MISMATCH'
+    | 'NO_DISTRACTOR_PASS'
     | 'REVISION_MISMATCH'
     | 'METER_NOT_RAGAS'
     | 'MODEL_NOT_THE_ASSISTANTS'
@@ -370,6 +378,8 @@ export interface AnswerStageOptions {
     readonly set: RagEvaluationSet;
     readonly manifest: CorpusManifest;
     readonly retrieval: RetrievalStageOutput;
+    /** `distractors`: ask the manifest's distractor cases in its distractor tenant, and nothing else. */
+    readonly pass?: 'distractors';
     /** The loopback metering proxy (`http://127.0.0.1:<port>`). */
     readonly proxy: string;
     readonly meter?: MeterReading;
@@ -393,6 +403,26 @@ function deploymentRoute(): EmbeddingRouteFacts {
  */
 export function tenantForCase(manifest: CorpusManifest, kind: RagEvaluationSet['cases'][number]['kind']): CorpusTenant {
     return kind === 'injection' ? manifest.injectionTenant : manifest.answerTenant;
+}
+
+/** What the stage asks, where, and the hash its file answers. */
+export function questionsToAsk(
+    opts: Pick<AnswerStageOptions, 'set' | 'manifest' | 'pass'>,
+    setHash: string,
+): { hash: string; asked: ReadonlyArray<{ case: RagEvaluationSet['cases'][number]; tenant: CorpusTenant }> } {
+    if (opts.pass === undefined) {
+        return { hash: setHash, asked: opts.set.cases.map((c) => ({ case: c, tenant: tenantForCase(opts.manifest, c.kind) })) };
+    }
+    const pass = opts.manifest.distractorPass;
+    if (!pass || pass.caseIds.length === 0) {
+        throw new AnswerStageError('NO_DISTRACTOR_PASS', 'the corpus was built without distractor documents (--distractors)');
+    }
+    const asked = pass.caseIds.map((id) => {
+        const c = opts.set.cases.find((x) => x.id === id);
+        if (!c || c.kind !== 'task') throw new AnswerStageError('NO_DISTRACTOR_PASS', `${id} is not a task case of the set`);
+        return { case: c, tenant: pass.tenant };
+    });
+    return { hash: pass.distractorsHash, asked };
 }
 
 async function askerContext(tenant: CorpusTenant, caseId: string): Promise<RequestContext> {
@@ -490,17 +520,17 @@ export async function runAnswerStage(opts: AnswerStageOptions): Promise<RagAnswe
         throw new AnswerStageError('REVISION_MISMATCH', 'this deployment’s retriever revision is not the one the retrieval stage measured');
     }
 
+    const { hash: answersHash, asked } = questionsToAsk(opts, setHash);
     const answers: RagAnswersFile['answers'] = [];
     const unanswered: string[] = [];
     let stopped = false;
-    for (const c of opts.set.cases) {
+    for (const { case: c, tenant } of asked) {
         if (stopped) {
             unanswered.push(c.id);
             continue;
         }
         // ONE tenant per question: the scope admits the tenant this case is
         // asked in, and no other, for exactly the duration of its question.
-        const tenant = tenantForCase(opts.manifest, c.kind);
         const mount: RagEvaluationMount = { state: 'MOUNTED', revision, evaluation: { tenantId: tenant.id, setHash } };
         const ctx = await askerContext(tenant, c.id);
         const outcome = await answerCase(opts, ctx, c.question, mount, answerModel);
@@ -515,7 +545,7 @@ export async function runAnswerStage(opts: AnswerStageOptions): Promise<RagAnswe
     }
     return RagAnswersFileSchema.parse({
         contract: RAG_ANSWERS_FILE_CONTRACT,
-        setHash,
+        setHash: answersHash,
         retrieverRevision: revision,
         answerModel: { provider: 'anthropic', model: answerModel },
         status: stopped ? 'BUDGET_EXHAUSTED' : 'COMPLETE',
@@ -525,7 +555,7 @@ export async function runAnswerStage(opts: AnswerStageOptions): Promise<RagAnswe
 }
 
 export async function main(argv: readonly string[]): Promise<number> {
-    const args = parseArgs(argv, ['set', 'manifest', 'retrieval', 'proxy', 'out']);
+    const args = parseArgs(argv, ['set', 'manifest', 'retrieval', 'proxy', 'out', 'pass']);
     assertLoopbackDatabase(process.env);
     // The answer stage never holds the model key: the proxy does, and the
     // workflow unsets it before this runs.
@@ -535,6 +565,7 @@ export async function main(argv: readonly string[]): Promise<number> {
     if (!args.manifest || !args.retrieval || !args.proxy || !args.out) {
         throw new Error('rag-eval answer: --manifest, --retrieval, --proxy and --out are required');
     }
+    if (args.pass !== undefined && args.pass !== 'distractors') throw new Error(`rag-eval answer: --pass is "distractors" or absent, not "${args.pass}"`);
     const setCheck = checkRagEvaluationSet(JSON.parse(readFileSync(args.set ?? 'evals/rag/sets/seed-policies.json', 'utf-8')));
     if (!setCheck.ok) throw new Error(`rag-eval answer: the set is refused: ${setCheck.reason} ${setCheck.detail}`);
     const file = await runAnswerStage({
@@ -542,10 +573,11 @@ export async function main(argv: readonly string[]): Promise<number> {
         manifest: JSON.parse(readFileSync(args.manifest, 'utf-8')) as CorpusManifest,
         retrieval: JSON.parse(readFileSync(args.retrieval, 'utf-8')) as RetrievalStageOutput,
         proxy: args.proxy,
+        ...(args.pass === 'distractors' ? { pass: 'distractors' as const } : {}),
         log: (line) => console.info(`[rag-eval answer] ${line}`),
     });
     writeFileSync(args.out, `${JSON.stringify(file, null, 2)}\n`);
-    console.info(`[rag-eval answer] ${file.answers.length} of ${setCheck.set.cases.length} answered, ${file.status}`);
+    console.info(`[rag-eval answer] ${file.answers.length} of ${file.answers.length + file.unanswered.length} answered, ${file.status}`);
     return file.status === 'COMPLETE' ? 0 : EXIT_BUDGET_EXHAUSTED;
 }
 

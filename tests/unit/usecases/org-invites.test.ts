@@ -117,6 +117,8 @@ import {
 import { appendOrgAuditEntry } from '@/lib/audit/org-audit-writer';
 import { provisionOrgAdminToTenants } from '@/app-layer/usecases/org-provisioning';
 import type { OrgContext } from '@/app-layer/types';
+import { hashInviteToken } from '@/lib/auth/invite-token';
+import { inviteTokenOf } from '../../helpers/invite-link';
 
 /**
  * `permissions` used to be `{}` here, which was harmless while
@@ -211,7 +213,7 @@ describe('createOrgInviteToken', () => {
     it('creates a fresh invite when the email has no existing user', async () => {
         mockPrisma.user.findUnique.mockResolvedValueOnce(null);
         mockPrisma.orgInvite.upsert.mockResolvedValueOnce({
-            id: 'inv-1', token: 'tok-abc', email: 'new@example.com',
+            id: 'inv-1', email: 'new@example.com',
         });
 
         const result = await createOrgInviteToken(orgCtx, {
@@ -219,9 +221,14 @@ describe('createOrgInviteToken', () => {
             role: 'ORG_READER' as any,
         });
 
-        // Email normalized to lowercase + trimmed; URL uses raw token.
-        expect(mockPrisma.orgInvite.upsert.mock.calls[0][0].create.email).toBe('new@example.com');
-        expect(result.url).toBe('/invite/org/tok-abc');
+        // Email normalized to lowercase + trimmed; the raw token is in the
+        // URL and only its hash is stored.
+        const { create } = mockPrisma.orgInvite.upsert.mock.calls[0][0];
+        expect(create.email).toBe('new@example.com');
+        const token = inviteTokenOf(result.url);
+        expect(token).toMatch(/^[\w-]{43}$/);
+        expect(create.tokenHash).toBe(hashInviteToken(token));
+        expect(JSON.stringify(create)).not.toContain(token);
         // Membership-lookup is skipped when the user doesn't exist.
         expect(mockPrisma.orgMembership.findUnique).not.toHaveBeenCalled();
     });
@@ -231,7 +238,7 @@ describe('createOrgInviteToken', () => {
         // acceptedAt + revokedAt so the new token works cleanly.
         mockPrisma.user.findUnique.mockResolvedValueOnce(null);
         mockPrisma.orgInvite.upsert.mockResolvedValueOnce({
-            id: 'inv-1', token: 'tok-new', email: 'reinvite@example.com',
+            id: 'inv-1', email: 'reinvite@example.com',
         });
 
         await createOrgInviteToken(orgCtx, { email: 'reinvite@example.com', role: 'ORG_ADMIN' as any });
@@ -245,7 +252,7 @@ describe('createOrgInviteToken', () => {
     it('audit-emit failure does NOT fail the user-facing create', async () => {
         mockPrisma.user.findUnique.mockResolvedValueOnce(null);
         mockPrisma.orgInvite.upsert.mockResolvedValueOnce({
-            id: 'inv-1', token: 'tok-1', email: 'x@y.z',
+            id: 'inv-1', email: 'x@y.z',
         });
         (appendOrgAuditEntry as jest.Mock).mockRejectedValueOnce(new Error('audit db down'));
 

@@ -93,6 +93,7 @@ const row = (over: Record<string, unknown> = {}) => ({
     connectionId: CONN,
     toolName: WRITE,
     advertisedToolName: SERVICE_PRINCIPAL_DISABLE_TOOL,
+    endpointUrl: 'https://app.example.test/api/mcp/entra-service-principal',
     mode: 'PROPOSE_ONLY',
     parameterSetLabel: null,
     argumentsJson: JSON.stringify({ servicePrincipalId: SP }),

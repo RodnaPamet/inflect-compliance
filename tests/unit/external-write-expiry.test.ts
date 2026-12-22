@@ -101,6 +101,7 @@ function row(over: Record<string, unknown> = {}) {
         connectionName: 'Entra grants',
         toolName: `mcp__${CONN}__${GRANT}`,
         advertisedToolName: GRANT,
+        endpointUrl: 'https://mcp.example.com',
         argumentsJson: JSON.stringify({ targetId: 'u-1', endDateTime: PAST }),
         priorStateJson: JSON.stringify({}),
         expiryRaisedAt: null,
