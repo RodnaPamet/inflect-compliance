@@ -1230,6 +1230,17 @@ executorRegistry.register('pm-chat-teardown', async (payload) => {
     return makeResult('pm-chat-teardown', startedAt, startMs, 1, removed, 1 - removed, { tenantId, connectionId, outcome });
 });
 
+// Islestone module A38c: the work items a Slack message links to, previewed. One Slack refused is counted failed, never retried.
+executorRegistry.register('pm-chat-preview', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, connectionId } = payload;
+    const { runPmChatPreview } = await import('@/lib/modules/pm/jobs');
+    const outcome = await runPmChatPreview(payload);
+    const previewed = outcome === 'previewed' || outcome === 'prompted' ? 1 : 0;
+    return makeResult('pm-chat-preview', startedAt, startMs, 1, previewed, 1 - previewed, { tenantId, connectionId, outcome });
+});
+
 // Islestone module A24: the PM pages' purge and sort-key rebalance for one workspace.
 executorRegistry.register('pm-page-purge', async (payload) => {
     const startedAt = new Date().toISOString();

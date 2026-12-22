@@ -601,7 +601,7 @@
     },
     "flat:pm-chat": {
       "owner": "PM",
-      "note": "A38b: Slack's signed deliveries, where the Slack team names the workspace, and where Slack returns after the app was installed or a member signed in to link their account, where the sealed state names it. Nothing for one that does not hold PM."
+      "note": "A38b, A38c: Slack's signed deliveries (its events, a message's menu, the create form and its choices, the slash command), where the Slack team names the workspace and the linked Slack user the member, and where Slack returns after the app was installed or a member signed in to link their account, where the sealed state names it. Nothing for one that does not hold PM."
     },
     "flat:pm-email": {
       "owner": "PM",
@@ -1364,6 +1364,10 @@
     "pm-chat-teardown": {
       "owner": "PM",
       "note": "Islestone module A38b: takes the app out of a disconnected Slack workspace, then its token, links and row. Nothing while PM_SLACK is closed."
+    },
+    "pm-chat-preview": {
+      "owner": "PM",
+      "note": "Islestone module A38c: previews in Slack the work items one message links to, as the member who posted it. Nothing while PM_SLACK is closed."
     },
     "pm-automation-event-dispatch": {
       "owner": "PM",
