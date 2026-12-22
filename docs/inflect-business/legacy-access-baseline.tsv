@@ -1180,6 +1180,9 @@ api	personnel/[employeeId]/manager	PUT	ADMIT	ADMIT	REFUSE
 api	pm/[probe]	GET	REFUSE	REFUSE	REFUSE
 api	pm/[probe]	POST	REFUSE	REFUSE	REFUSE
 api	pm/access	GET	REFUSE	REFUSE	REFUSE
+api	pm/billable-rates	GET	REFUSE	REFUSE	REFUSE
+api	pm/billable-rates/[rateId]	DELETE	REFUSE	REFUSE	REFUSE
+api	pm/billable-rates/workspace	PUT	REFUSE	REFUSE	REFUSE
 api	pm/change-notices	GET	REFUSE	REFUSE	REFUSE
 api	pm/cycles	GET	REFUSE	REFUSE	REFUSE
 api	pm/cycles	POST	REFUSE	REFUSE	REFUSE
@@ -1233,6 +1236,7 @@ api	pm/labels	POST	REFUSE	REFUSE	REFUSE
 api	pm/labels/[labelId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/labels/[labelId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/members	GET	REFUSE	REFUSE	REFUSE
+api	pm/members/[userId]/billable-rates	PUT	REFUSE	REFUSE	REFUSE
 api	pm/notification-preferences	GET	REFUSE	REFUSE	REFUSE
 api	pm/notification-preferences	PUT	REFUSE	REFUSE	REFUSE
 api	pm/pages	GET	REFUSE	REFUSE	REFUSE
@@ -1254,6 +1258,8 @@ api	pm/projects/[projectId]	GET	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/archive	POST	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/billable-default	PUT	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/billable-rates	PUT	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/custom-fields	GET	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/custom-fields	POST	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/custom-fields/[fieldId]	PATCH	REFUSE	REFUSE	REFUSE
@@ -1315,6 +1321,7 @@ api	pm/time-entries/timer	POST	REFUSE	REFUSE	REFUSE
 api	pm/time-entries/timer/stop	POST	REFUSE	REFUSE	REFUSE
 api	pm/time-settings	GET	REFUSE	REFUSE	REFUSE
 api	pm/time-settings	PUT	REFUSE	REFUSE	REFUSE
+api	pm/time-totals	GET	REFUSE	REFUSE	REFUSE
 api	pm/timesheets	GET	REFUSE	REFUSE	REFUSE
 api	pm/timesheets	POST	REFUSE	REFUSE	REFUSE
 api	pm/timesheets/[timesheetId]	GET	REFUSE	REFUSE	REFUSE
