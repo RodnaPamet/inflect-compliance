@@ -301,6 +301,24 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
         justification:
             "IntakeRepository.addressConfirmedOnForm and confirmAddressOnForm find one address's requests on a form by its keyed hash (A9b).",
     },
+    // ── The PM module's mentions (Islestone module A12d) ───────────
+    {
+        model: 'Mention',
+        fields: ['tenantId', 'workItemId'],
+        justification:
+            "repositories/pm/MentionRepository.ts::listForSource reads whom an item's description, or one of its comments, mentions "
+            + '(equality on tenantId and workItemId, then commentId); the item\'s cascade.',
+    },
+    {
+        model: 'Mention',
+        fields: ['tenantId', 'commentId'],
+        justification: "MentionRepository.listForComments reads a page of comments' mentions in one query; the comment's cascade.",
+    },
+    {
+        model: 'Mention',
+        fields: ['tenantId', 'mentionedUserId', 'createdAt'],
+        justification: "The membership's cascade (a removed member's mentions), and the Inbox's \"mentioned you\", newest first (A12f).",
+    },
     // ── The PM module's time entries (Islestone module A19c) ───────
     {
         model: 'TimeEntry',
