@@ -1029,7 +1029,14 @@ export async function insertTemplateItemInTx(
     return { row, key, skipped: checked.skipped };
 }
 
-export async function createWorkItem(ctx: RequestContext, input: CreateWorkItemInput): Promise<CreatedWorkItemDto> {
+/** What an in-process caller does inside the create's own transaction (A35b: a rule makes one open item per source). */
+export interface CreateWorkItemSteps {
+    /** Before anything is read or locked; what it throws ends the create. */
+    before(db: PrismaTx): Promise<void>;
+    after(db: PrismaTx, made: CreatedWorkItemDto): Promise<void>;
+}
+
+export async function createWorkItem(ctx: RequestContext, input: CreateWorkItemInput, steps?: CreateWorkItemSteps): Promise<CreatedWorkItemDto> {
     await assertCanCreateWorkItem(ctx);
     if (input.goalId) await assertCanReadGoals(ctx, 'Goal', input.goalId);
     // Creates in one project take turns before opening a transaction, so a
@@ -1038,7 +1045,16 @@ export async function createWorkItem(ctx: RequestContext, input: CreateWorkItemI
     // A template's sub-items (up to 50) are made in the same transaction.
     const create = () =>
         inProjectSequenceQueue(ctx.tenantId, input.projectId, () =>
-            runInPmContext(ctx, (db) => createWorkItemInTx(db, ctx, input, { ownRequest: true }), input.templateId ? { timeout: 20_000 } : undefined),
+            runInPmContext(
+                ctx,
+                async (db) => {
+                    await steps?.before(db);
+                    const made = await createWorkItemInTx(db, ctx, input, { ownRequest: true });
+                    await steps?.after(db, made);
+                    return made;
+                },
+                input.templateId ? { timeout: 20_000 } : undefined,
+            ),
         );
     return takesGraphLock(input) ? inWorkItemGraphQueue(ctx.tenantId, create) : create();
 }

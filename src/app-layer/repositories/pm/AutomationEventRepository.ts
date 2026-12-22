@@ -1,5 +1,5 @@
 /**
- * The automation outbox (Islestone module A35a; the module map, decision 811):
+ * The automation outbox (Islestone module A35a, A35b; the module map, decision 811):
  * the only reader and writer of `pm."AutomationEvent"`. Every query names the
  * workspace on top of row-level security.
  */
@@ -25,6 +25,26 @@ export interface NewAutomationEvent {
     sourceExecutionId: string | null;
     depth: number;
 }
+
+const claimedSelect = {
+    id: true,
+    event: true,
+    entityType: true,
+    entityId: true,
+    projectId: true,
+    stableKey: true,
+    actorUserId: true,
+    actorType: true,
+    dataJson: true,
+    rootExecutionId: true,
+    sourceExecutionId: true,
+    depth: true,
+    createdAt: true,
+    attempts: true,
+} satisfies Prisma.AutomationEventSelect;
+
+/** An event as its handler reads it. */
+export type ClaimedAutomationEvent = Prisma.AutomationEventGetPayload<{ select: typeof claimedSelect }>;
 
 export class AutomationEventRepository {
     /**
@@ -69,5 +89,49 @@ export class AutomationEventRepository {
             )
             SELECT g."id", g."ordinal" FROM gathered g JOIN written ON written."id" = g."id" ORDER BY g."ordinal"`);
         return written.map((r) => r.id);
+    }
+
+    /**
+     * Begin handling one event: count the attempt and hold it until
+     * `leaseUntil`. `null` when it is gone, given up, or held by another
+     * worker, whose work this would repeat.
+     */
+    static async claim(db: PrismaTx, ctx: Ctx, id: string, now: Date, leaseUntil: Date): Promise<ClaimedAutomationEvent | null> {
+        const { count } = await db.automationEvent.updateMany({
+            where: { id, tenantId: ctx.tenantId, gaveUpAt: null, OR: [{ leaseUntil: null }, { leaseUntil: { lte: now } }] },
+            data: { attempts: { increment: 1 }, leaseUntil },
+        });
+        if (count === 0) return null;
+        return db.automationEvent.findFirst({ where: { id, tenantId: ctx.tenantId }, select: claimedSelect });
+    }
+
+    /** The event is handled: every rule that listens has its row. */
+    static async handled(db: PrismaTx, ctx: Ctx, id: string): Promise<void> {
+        await db.automationEvent.deleteMany({ where: { id, tenantId: ctx.tenantId } });
+    }
+
+    /** Handling failed: let the next attempt begin, or give up and say why. */
+    static async release(db: PrismaTx, ctx: Ctx, id: string, giveUp: { at: Date; reason: string } | null): Promise<void> {
+        await db.automationEvent.updateMany({
+            where: { id, tenantId: ctx.tenantId, gaveUpAt: null },
+            data: { leaseUntil: null, ...(giveUp ? { gaveUpAt: giveUp.at, failureReason: giveUp.reason } : {}) },
+        });
+    }
+
+    /** Events nobody has begun or finished by now: recorded before `before` and held by no one, the oldest first. */
+    static async waitingIds(db: PrismaTx, ctx: Ctx, before: Date, now: Date, take: number): Promise<string[]> {
+        const rows = await db.automationEvent.findMany({
+            where: { tenantId: ctx.tenantId, gaveUpAt: null, createdAt: { lt: before }, OR: [{ leaseUntil: null }, { leaseUntil: { lte: now } }] },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take,
+            select: { id: true },
+        });
+        return rows.map((r) => r.id);
+    }
+
+    /** Delete the events given up before `before`. */
+    static async purgeGivenUp(db: PrismaTx, ctx: Ctx, before: Date): Promise<number> {
+        const { count } = await db.automationEvent.deleteMany({ where: { tenantId: ctx.tenantId, gaveUpAt: { lt: before } } });
+        return count;
     }
 }
