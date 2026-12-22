@@ -141,6 +141,8 @@ const NON_SERVING_READS: Record<string, string> = {
         'Reads to compute a SHA-256 integrity hash. The bytes are consumed by crypto.createHash and discarded; hashing an infected file is safe precisely because nothing is served.',
     'src/app-layer/usecases/crm/restore-checks.ts':
         'The CRM restore check (P13.2b) reads each stored document back only to recompute its SHA-256 against the restore manifest; the bytes are consumed by the hash and discarded, and the check result is codes and counts only, never bytes, a key or a URL.',
+    'src/app-layer/usecases/erp/costing/exports-build.ts':
+        'Reads an earlier revision of a stock export back, line by line, only to say what changed between the two (P26.3). Both sets were written by this product from its own records; what leaves is row keys, counts and controls, never bytes or a URL.',
     'src/app-layer/jobs/av-rescan.ts':
         'Reads bytes back only to hash them and hand them to the scanner; both consume the buffer and it is discarded. AvRescanResult is counters only — no bytes, no pathKey, no signed URL. Gating on isDownloadAllowed would deadlock it, because the verdict that gate reads is the thing this job exists to produce for rows that have none.',
 };
@@ -159,6 +161,8 @@ const SERVES_UNSCANNED_BY_DESIGN: Record<string, string> = {
         'SERVES user-uploaded bytes, unscanned. Not FileRecord-backed, so there is no scanStatus to gate on — that is a gap, not a refutation. Accepted on three mitigations: a 512KB cap, a magic-byte sniff, and a forced image/webp content-type with no Content-Disposition, so the response renders rather than downloads. That blocks the stored-XSS and dropper shapes but NOT a malicious-decoder payload. Readable by the subject and by users holding an ACTIVE membership in a tenant the subject is also ACTIVE in (#2104) — so a hostile payload reaches colleagues, not the whole userbase. Routing avatars through FileRecord + scan is the real fix and is a product decision, not a line.',
     'src/app-layer/usecases/risk-report.ts':
         'SERVES a report the generator itself just produced — system-authored bytes, never user-uploaded. The argument holds today; it is listed here rather than as non-serving so that an edit which reads a user-uploaded attachment INTO a report has to come past this line.',
+    'src/app-layer/usecases/erp/costing/exports.ts':
+        'SERVES the CSV files and the manifest of a stock export (P26.3), which this product wrote from its own records and nobody uploaded, so there is no FileRecord and no scan verdict to read. Text cells are neutralised against formulas, and the bytes are held against their recorded SHA-256 before and while they are sent.',
 };
 
 describe('R5-P1 (4b) every storage read is gated or declared non-serving', () => {
