@@ -10,7 +10,7 @@ import path from 'node:path';
 import { bindDateLocale, dateFormattersFor, setDateLocaleRenderScope } from '@inflect/ui/lib/format-date';
 
 import { moduleInAppNotificationTypes, moduleNotificationTitleKey } from '@/lib/modules/notification-sentences';
-import { dateChangePhrase, PM_BELLS, WATCH_PHRASES, watchPhrase, type PmBellKind, type WatchPhrase } from '@/lib/modules/pm/notification-sentences';
+import { dateChangePhrase, estimatePhrase, PM_BELLS, WATCH_PHRASES, watchPhrase, type PmBellKind, type WatchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { localizedStockNotification, recordLabel } from '@/lib/notifications/stock-notifications';
 import { fillSentence } from '@/lib/notifications/sentence-template';
 
@@ -86,7 +86,7 @@ describe('what the module stores reads back', () => {
     });
 
     it.each(PHRASES)('a watched item, "%s"', (phrase) => {
-        const params = { from: 'To do', to: 'In: review', date: '2026-12-31', name: 'Phase 1: launch, part 2' };
+        const params = { from: 'To do', to: 'In: review', date: '2026-12-31', name: 'Phase 1: launch, part 2', points: '5', hours: '2', minutes: '30' };
         const row = watched(watchPhrase(phrase, params));
         expect(read(EN, row)).toEqual({ title: row.title, message: watched(watchPhrase(phrase, shown('en', params))).message });
         expect(read(BG, row)).toEqual({
@@ -102,6 +102,21 @@ describe('what the module stores reads back', () => {
         expect(read(BG, watched(detail))?.message).toBe(`${LABEL}: ${fillSentence(d.dueDate!, shown('bg', { date: '2026-12-31' }))}, ${d.startDateCleared}`);
         expect(dateChangePhrase({})).toBeNull();
         expect(dateChangePhrase({ startDate: undefined, dueDate: undefined })).toBeNull();
+    });
+
+    it.each([
+        ['POINTS', null, 'estimate cleared', 'оценката е премахната'],
+        ['POINTS', 0, 'estimate 0 points', 'оценка 0 точки'],
+        ['POINTS', 1, 'estimate 1 point', 'оценка 1 точка'],
+        ['POINTS', 100, 'estimate 100 points', 'оценка 100 точки'],
+        ['HOURS', 0, 'estimate 0m', 'оценка 0 мин'],
+        ['HOURS', 45, 'estimate 45m', 'оценка 45 мин'],
+        ['HOURS', 120, 'estimate 2h', 'оценка 2 ч'],
+        ['HOURS', 150, 'estimate 2h 30m', 'оценка 2 ч 30 мин'],
+    ] as const)('a new estimate in %s, %s', (unit, value, en, bg) => {
+        expect(estimatePhrase(unit, value)).toBe(en);
+        expect(read(EN, watched(en))?.message).toBe(`${LABEL}: ${en}`);
+        expect(read(BG, watched(en))?.message).toBe(`${LABEL}: ${bg}`);
     });
 
     it('a day is written as the reader writes a date, and a title that is one is left alone', () => {
