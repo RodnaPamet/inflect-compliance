@@ -153,16 +153,17 @@ async function workingDaysInTx(db: PrismaTx, tenantId: string, e: TimeEmployment
 const commandReused = () =>
     new ConflictError('This command id was already used for something else.', { reason: 'ERP_HR_COMMAND_REUSED' });
 
-/** An audit row says an absence changed: its dates and days, never its kind or its state. */
+/**
+ * An audit row says an absence changed, never whose or when. Sickness has no
+ * decision row, so a name or a date here would tell a reader of the audit log
+ * who was ill. HR finds the record by its id.
+ */
 async function logAbsence(db: PrismaTx, ctx: RequestContext, action: string, row: AbsenceRow): Promise<void> {
     await logEvent(db, ctx, {
         action,
         entityType: 'ErpAbsence',
         entityId: row.id,
-        detailsJson: {
-            category: 'custom', event: action.toLowerCase(), kind: 'ABSENCE', employmentNumber: row.employment.employmentNumber,
-            startsOn: dateAsDay(row.startsOn), endsOn: dateAsDay(row.endsOn), workingDays: row.workingDays,
-        },
+        detailsJson: { category: 'custom', event: action.toLowerCase(), kind: 'ABSENCE' },
     });
 }
 
