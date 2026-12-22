@@ -17,7 +17,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
     owner: 'PM product lead',
     root: 'pm',
     home: 'pm',
-    pages: ['pm', 'pm/analytics', 'pm/analytics/dashboards/[dashboardId]', 'pm/cycles', 'pm/cycles/[cycleId]', 'pm/forms', 'pm/forms/[formId]', 'pm/inbox', 'pm/inbox/notification-preferences', 'pm/intake', 'pm/pages', 'pm/pages/[pageId]', 'pm/pages/[pageId]/print', 'pm/pages/[pageId]/versions', 'pm/projects', 'pm/projects/[projectKey]', 'pm/projects/[projectKey]/intake', 'pm/projects/[projectKey]/milestones', 'pm/projects/[projectKey]/milestones/[milestoneId]', 'pm/projects/[projectKey]/pages', 'pm/projects/[projectKey]/recipient-lists', 'pm/roadmap', 'pm/roadmap/goals', 'pm/roadmap/goals/[goalId]', 'pm/roadmap/initiatives', 'pm/roadmap/initiatives/[initiativeId]', 'pm/time', 'pm/time/timesheets', 'pm/time/totals', 'pm/views', 'pm/work-items', 'pm/work-items/[workItemKey]', 'pm/workload'],
+    pages: ['pm', 'pm/analytics', 'pm/analytics/dashboards/[dashboardId]', 'pm/cycles', 'pm/cycles/[cycleId]', 'pm/forms', 'pm/forms/[formId]', 'pm/inbox', 'pm/inbox/notification-preferences', 'pm/intake', 'pm/pages', 'pm/pages/[pageId]', 'pm/pages/[pageId]/print', 'pm/pages/[pageId]/versions', 'pm/projects', 'pm/projects/[projectKey]', 'pm/projects/[projectKey]/intake', 'pm/projects/[projectKey]/milestones', 'pm/projects/[projectKey]/milestones/[milestoneId]', 'pm/projects/[projectKey]/pages', 'pm/projects/[projectKey]/recipient-lists', 'pm/roadmap', 'pm/roadmap/goals', 'pm/roadmap/goals/[goalId]', 'pm/roadmap/initiatives', 'pm/roadmap/initiatives/[initiativeId]', 'pm/search', 'pm/time', 'pm/time/timesheets', 'pm/time/totals', 'pm/views', 'pm/work-items', 'pm/work-items/[workItemKey]', 'pm/workload'],
     apis: [
         'pm/access',
         'pm/analytics/counts',
@@ -264,6 +264,8 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         { href: 'pm/views', labelKey: 'pm.nav.views', permission: 'pm_views.view' },
         { href: 'pm/intake', labelKey: 'pm.nav.intake', permission: 'pm_intake.view' },
         { href: 'pm/forms', labelKey: 'pm.nav.forms', permission: 'pm_projects.view' },
+        // A11c: the module's own search, with the quick-open palette's results in full.
+        { href: 'pm/search', labelKey: 'pm.nav.search', permission: 'pm_projects.view' },
     ],
     // Every key of the module's domains (P4): they come from a person's role
     // in the module (`roleLayer`), never from an inflect role.
@@ -280,6 +282,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
     // Calendar sync (A18a): each member's calendar catches up every quarter of an hour, while the deployment opens it.
     // Files (A31a): the due checks, the abandoned uploads and the removed files' bytes, while the deployment opens them.
     quarterHourlyJobs: { 'pm-calendar-sync-dispatch': 'PM_CALENDAR_SYNC', 'pm-file-sweep': 'PM_FILES' },
-    search: [],
+    // A11c: the palette asks `GET /pm/search` (`src/lib/search/module-search.ts`).
+    search: ['pm.search'],
     taskPage: null,
 };
