@@ -157,6 +157,8 @@ export const MAIN_PAGES: readonly string[] = [
     '/dashboard',
     '/erp',
     '/erp/accounting',
+    // P20.3c: the bank of a book, a rail destination.
+    '/erp/bank',
     // P15.3b: the general ledger and its journals, rail destinations.
     '/erp/journals',
     '/erp/ledger',
@@ -352,6 +354,8 @@ export const SUBPAGES: readonly string[] = [
     '/crm/imports/[importId]',
     '/crm/leads/[leadId]',
     '/crm/people/[personId]',
+    // P20.3c: a bank account opens from the bank overview, never from the rail.
+    '/erp/bank/accounts/[bankAccountId]',
     // P15.3b: a journal opens from the journal list or a line's trace, an
     // account's ledger from the trial balance; neither from the rail.
     '/erp/journals/[journalId]',

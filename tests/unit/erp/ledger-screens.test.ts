@@ -11,7 +11,7 @@ jest.mock('@/lib/erp/posting-brake', () => ({
 }));
 
 import type { RequestContext } from '@/app-layer/types';
-import { erpJournalAffordances, erpLedgerAffordances } from '@/app-layer/usecases/erp/ledger-screens';
+import { erpBankAffordances, erpJournalAffordances, erpLedgerAffordances, mayReadErpBank } from '@/app-layer/usecases/erp/ledger-screens';
 import {
     accountLedgerPath,
     journalDraftBody,
@@ -61,6 +61,33 @@ describe('erpLedgerAffordances', () => {
     it('reports the posting brake', () => {
         postingActive = false;
         expect(erpLedgerAffordances(accountant(), { status: 'OPEN' }).postingActive).toBe(false);
+    });
+});
+
+describe('erpBankAffordances', () => {
+    /** The same person with the bank key, which no role carries. */
+    const withBank = (ctx: RequestContext): RequestContext =>
+        ({ ...ctx, appPermissions: { ...ctx.appPermissions, erp: { ...ctx.appPermissions.erp, bank_view: true } } }) as RequestContext;
+
+    it('opens a bank screen only to somebody holding both keys', () => {
+        expect(mayReadErpBank(withBank(ctxWith({})))).toBe(true);
+        expect(mayReadErpBank(ctxWith({}))).toBe(false);
+        expect(mayReadErpBank(withBank(ctxWith({ view: false, accounting_manage: true })))).toBe(false);
+    });
+
+    it('offers managing to an accountant and approving to an approver, on an open book or a live account', () => {
+        expect(erpBankAffordances(withBank(accountant()), { status: 'OPEN' })).toEqual({ manage: true, approve: false });
+        expect(erpBankAffordances(withBank(approver()), { status: 'ACTIVE' })).toEqual({ manage: true, approve: true });
+        expect(erpBankAffordances(withBank(ctxWith({ accounting_approve: true })), { status: 'ACTIVE' })).toEqual({ manage: false, approve: true });
+    });
+
+    it('offers nothing without the bank key, to an API key, or on a closed account, an archived book or no book', () => {
+        const nothing = { manage: false, approve: false };
+        expect(erpBankAffordances(approver(), { status: 'ACTIVE' })).toEqual(nothing);
+        expect(erpBankAffordances(withBank(viaKey()), { status: 'ACTIVE' })).toEqual(nothing);
+        expect(erpBankAffordances(withBank(approver()), { status: 'CLOSED' })).toEqual(nothing);
+        expect(erpBankAffordances(withBank(approver()), { status: 'ARCHIVED' })).toEqual(nothing);
+        expect(erpBankAffordances(withBank(approver()), null)).toEqual(nothing);
     });
 });
 

@@ -339,6 +339,24 @@ const MIGRATED_PAGES = [
     'erp/journals/[journalId]/LineTraceSheet.tsx',
     'erp/journals/[journalId]/JournalStepModal.tsx',
     'erp/journals/[journalId]/ReverseJournalModal.tsx',
+    // Inflect Business P20.3c — the bank overview and one bank account.
+    'erp/bank/page.tsx',
+    'erp/bank/BankNav.tsx',
+    'erp/bank/BankOverviewClient.tsx',
+    'erp/bank/ConnectBankAccountModal.tsx',
+    'erp/bank/filter-defs.ts',
+    'erp/bank/accounts/[bankAccountId]/page.tsx',
+    'erp/bank/accounts/[bankAccountId]/loading.tsx',
+    'erp/bank/accounts/[bankAccountId]/BankAccountClient.tsx',
+    'erp/bank/accounts/[bankAccountId]/BankAccountTables.tsx',
+    'erp/bank/accounts/[bankAccountId]/ReconciliationPanel.tsx',
+    'erp/bank/accounts/[bankAccountId]/StatementsPanel.tsx',
+    'erp/bank/accounts/[bankAccountId]/ImportStatementModal.tsx',
+    'erp/bank/accounts/[bankAccountId]/MappingProfileModal.tsx',
+    'erp/bank/accounts/[bankAccountId]/ReviewPanel.tsx',
+    'erp/bank/accounts/[bankAccountId]/FeedPanel.tsx',
+    'erp/bank/accounts/[bankAccountId]/ConnectFeedModal.tsx',
+    'erp/bank/accounts/[bankAccountId]/RevokeFeedDialog.tsx',
     // Identity write journal (#2877 f52) — the surface for what a disable
     // replaced and which writes never settled. Design-system-native from
     // birth: semantic tokens only (content/surface/space), Card / Heading /

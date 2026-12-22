@@ -5,6 +5,10 @@
  * person's act (`assertErpPerson`): an API key, an agent or a job is offered
  * nothing. Pure: reads only the context and the rows it is given.
  *
+ * The bank screens (P20.3) ask here too. Their key, `erp.bank_view`, is held
+ * by a person and by no role, and it comes BESIDE the accounting keys: seeing
+ * a bank account takes both, and so does every act on one.
+ *
  * @module usecases/erp/ledger-screens
  */
 import type { RequestContext } from '@/app-layer/types';
@@ -74,4 +78,25 @@ export function erpJournalAffordances(
         reverse: journal.status === 'POSTED' && journal.kind !== 'REVERSAL' && journal.reversal === null && manage && book.status === 'OPEN',
         postBlock: isDraft ? postBlock : null,
     };
+}
+
+/** Whether the reader may open a bank screen: `assertErpBank(ctx, 'view')` without its denial row. */
+export function mayReadErpBank(ctx: RequestContext): boolean {
+    return holdsErpKey(ctx, 'view') && ctx.appPermissions?.erp?.bank_view === true;
+}
+
+export interface ErpBankAffordances {
+    /** Connect an account, import and decide its lines, keep mapping profiles, read, pause or revoke a feed. */
+    manage: boolean;
+    /** Connect a feed under a consent, and accept a gap. */
+    approve: boolean;
+}
+
+/**
+ * What the reader may do with a bank account, or with the accounts of a book.
+ * A person's acts only, on a book that is open or an account that is in use.
+ */
+export function erpBankAffordances(ctx: RequestContext, subject: { status: string } | null): ErpBankAffordances {
+    const live = subject !== null && (subject.status === 'OPEN' || subject.status === 'ACTIVE') && isErpPerson(ctx) && mayReadErpBank(ctx);
+    return { manage: live && holdsErpKey(ctx, 'accounting_manage'), approve: live && holdsErpKey(ctx, 'accounting_approve') };
 }

@@ -735,7 +735,12 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // confirmation (the step dialog's discard arm is destructive, not primary)
 // and "Draft the reversal" in the reversal dialog. The journal page's header
 // steps (Post, Discard, Reverse) are secondary; each opens its dialog.
-const MAX_PRIMARY_COUNT = 241;
+// 2026-12-22 — Inflect Business P20.3c ERP bank overview and account:
+// 241 -> 248. Seven primaries are earned: "Bank account" on the overview, the
+// page's one create; "Statement" and "Bank feed", each the one create of its
+// own tab; and the commit of each of the four dialogs (connect an account,
+// check then import a file, save a reading profile, connect a feed).
+const MAX_PRIMARY_COUNT = 248;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 
