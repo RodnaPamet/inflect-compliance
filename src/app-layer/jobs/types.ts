@@ -1067,6 +1067,14 @@ export interface JobPayloadMap {
     'pm-timesheet-reminder': { tenantId: string };
     /** Islestone module A16: purge a workspace's PM goals and initiatives deleted past the window. */
     'pm-goal-purge': { tenantId: string };
+    /** Islestone module A18a: each module's quarter-hour jobs, once for every live workspace holding it, while the deployment opens them. */
+    'module-quarter-hour-dispatch': Record<string, never>;
+    /** Islestone module A18a: queue a workspace's PM calendar runs and teardowns. */
+    'pm-calendar-sync-dispatch': { tenantId: string };
+    /** Islestone module A18a: bring one member's connected calendar up to date. */
+    'pm-calendar-sync-connection': { tenantId: string; connectionId: string };
+    /** Islestone module A18a: remove what was pushed to a calendar being disconnected, then its token and its rows. */
+    'pm-calendar-teardown': { tenantId: string; connectionId: string };
     /** Inflect Business P05.3: send due module task reminders. */
     'task-reminder-dispatch': TaskReminderDispatchPayload;
     /** Inflect Business P05.3: re-derive waiting task reminders. */
@@ -2325,6 +2333,38 @@ export const JOB_DEFAULTS: Record<JobName, {
         // Retried: each pass deletes a page of rows deleted before the window,
         // in its own transaction, so a retry deletes only what is left.
         attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'module-quarter-hour-dispatch': {
+        // ONE attempt: the next pass is a quarter of an hour away, and the
+        // bucketed job ids keep a re-run in it from enqueueing twice.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 30,
+        removeOnFail: 100,
+    },
+    'pm-calendar-sync-dispatch': {
+        // ONE attempt, as above: the next quarter of an hour queues what this one could not.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-calendar-sync-connection': {
+        // Retried: an insert is recorded before it is sent and looked up
+        // before it is sent again, so a retry never makes a second event. A
+        // refused token and a throttle return and are not retried here.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 30_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-calendar-teardown': {
+        // Retried: an event's row goes only after the event did, so a retry
+        // removes what is left. After the last attempt the dispatcher queues it again.
+        attempts: 5,
         backoff: { type: 'exponential', delay: 60_000 },
         removeOnComplete: 100,
         removeOnFail: 500,

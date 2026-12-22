@@ -363,7 +363,11 @@ describe('Executor Registry — structural tenant-scope guards', () => {
     // holding a module, no tenant content, and enqueues each module's nightly
     // jobs per workspace; those children (pm-work-item-purge,
     // pm-work-item-sortkey-rebalance) carry tenantId and are NOT exempt.
-    'module-maintenance-dispatch'];
+    'module-maintenance-dispatch',
+    // module-quarter-hour-dispatch (Islestone module A18a) is the same fan-out
+    // every quarter of an hour, for the jobs a deployment switch opens; its
+    // child (pm-calendar-sync-dispatch) carries tenantId and is NOT exempt.
+    'module-quarter-hour-dispatch'];
 
     test('no executor uses _payload (unused parameter = ignored tenantId)', () => {
         const pattern = /executorRegistry\.register\('[^']+',\s*async\s*\(_payload\)/g;
