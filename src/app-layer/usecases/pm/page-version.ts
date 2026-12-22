@@ -10,14 +10,15 @@
  *   - `getPageVersionContent` (`pm_pages.view`; `current` is the page's stored
  *     content): the validated document, which names things by id only and is
  *     drawn as a stored page is, and the same content as Markdown for the
- *     compare (decision 350), its references resolved for this reader.
+ *     compare (decision 350), its references resolved for this reader. A
+ *     canvas's is its validated records too (A30b, its decision 395), drawn and
+ *     compared as shapes; an item's shape holds the item's id alone.
  *   - `savePageVersion` and `restorePageVersion` (`pm_pages.edit`, a person's
  *     acts): sent to the collaboration server's private port (decision 361),
  *     which records the version in the store path's own transaction and audits
  *     it as the person. The app never writes `PageVersion` or `PageContent`.
- *     An archived project's page is refused (409 `PROJECT_ARCHIVED`), and a
- *     canvas until A30 (409 `CANVAS_NOT_EDITABLE_YET`: it has no versions, and
- *     its list is empty); the server unreachable is a 503 and changes nothing.
+ *     An archived project's page is refused (409 `PROJECT_ARCHIVED`); the
+ *     server unreachable is a 503 and changes nothing.
  */
 import { EMPTY_PAGE_CONTENT_JSON } from '@/app-layer/domain/pm/page-version';
 import { assertActingAsPerson } from '@/app-layer/policies/person-only.policies';
@@ -30,6 +31,8 @@ import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberReposito
 import type { RequestContext } from '@/app-layer/types';
 import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
 import { applyPageChange, CollaborationRefusedError, CollaborationUnavailableError, type PageChange } from '@/lib/pm/collab/internal';
+import { canvasContentRecords } from '@/lib/pm/canvas/restore';
+import type { CanvasRecord } from '@/lib/pm/canvas/schema';
 import { storedDocumentOf } from '@/lib/pm/canvas/text-document';
 import { runInPmReadContext } from '@/lib/pm/db-context';
 import { pageToMarkdown, type PageJsonNode } from '@/lib/pm/pages/markdown';
@@ -57,7 +60,7 @@ export async function listPageVersions(ctx: RequestContext, pageId: string): Pro
         const shown = rows.slice(0, PAGE_VERSIONS_TAKE);
         const named = new Set(shown.flatMap((r) => [...(r.createdByUserId ? [r.createdByUserId] : []), ...r.contributorIds]));
         const parties = mayReadWorkItems(ctx) ? await PmMemberRepository.partiesOf(db, ctx, [...named].slice(0, PEOPLE_MAX)) : new Map<string, { name: string | null }>();
-        const write = mayEditPages(ctx) && page.kind === 'TEXT' && !isArchived(scope) && !ctx.apiKeyId && !ctx.agentId;
+        const write = mayEditPages(ctx) && !isArchived(scope) && !ctx.apiKeyId && !ctx.agentId;
         return {
             page: toPageDto(page),
             currentAt: page.contentUpdatedAt?.toISOString() ?? null,
@@ -89,7 +92,13 @@ export async function getPageVersionContent(ctx: RequestContext, pageId: string,
         if (!version) versionNotFound();
         const content = storedDocumentOf(page.kind, version.contentJson);
         const doc = (content ?? JSON.parse(EMPTY_PAGE_CONTENT_JSON)) as PageJsonNode;
-        return { id: version.id, number: version.number, content, markdown: pageToMarkdown(doc, await resolvePageReferences(db, ctx, doc), labels) };
+        return {
+            id: version.id,
+            number: version.number,
+            content,
+            markdown: pageToMarkdown(doc, await resolvePageReferences(db, ctx, doc), labels),
+            ...(page.kind === 'CANVAS' ? { canvas: { records: [...(canvasContentRecords(version.contentJson ?? '') ?? new Map<string, CanvasRecord>()).values()] } } : {}),
+        };
     });
 }
 
@@ -97,7 +106,6 @@ export async function getPageVersionContent(ctx: RequestContext, pageId: string,
 async function assertVersionable(ctx: RequestContext, pageId: string, versionId?: string): Promise<void> {
     await runInPmReadContext(ctx, async (db) => {
         const { page, scope } = await loadReadablePage(db, ctx, await visibleProjects(ctx, db), pageId);
-        if (page.kind === 'CANVAS') throw new ConflictError('A canvas has no versions yet.', { reason: 'CANVAS_NOT_EDITABLE_YET' });
         if (isArchived(scope)) throw new ConflictError('The project is archived. Unarchive it to change its pages.', { reason: 'PROJECT_ARCHIVED' });
         if (versionId !== undefined && !(await PageVersionRepository.exists(db, ctx, page.id, versionId))) versionNotFound();
     });

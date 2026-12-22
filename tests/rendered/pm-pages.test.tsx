@@ -12,7 +12,7 @@
  *   5. A page's breadcrumb, its actions and its body's place; a rename sends
  *      the version it was based on; no subpage is offered past ten levels.
  *   6. A canvas (A29b) is created from the tree in its own words; its page has
- *      the canvas's body, no versions and comments on the whole of it.
+ *      the canvas's body, its versions and comments on the whole of it.
  *   7. A move names the tree and the parent found by its title, and a refusal
  *      is shown in the dialog.
  */
@@ -291,12 +291,12 @@ describe('a PM page', () => {
         expect(sent()[0]).toEqual({ url: ONE, method: 'PATCH', body: { title: 'Aims' }, ifMatch: '"4"' });
     });
 
-    it("a canvas has the canvas's body and no versions, with its text still to download or print", async () => {
+    it("a canvas has the canvas's body, its versions, and its text to download or print", async () => {
         const canvas: PageDetail = { ...DETAIL, page: { ...DETAIL.page, kind: 'CANVAS' } };
         mockReads[ONE] = canvas;
         show(<PageView initialDetail={canvas} trees={TREES} />);
         expect(screen.getByTestId('body')).toHaveAttribute('data-kind', 'CANVAS');
-        expect(screen.queryByRole('link', { name: 'Versions' })).toBeNull();
+        expect(screen.getByRole('link', { name: 'Versions' })).toHaveAttribute('href', '/t/acme/pm/pages/pg-3/versions');
         expect(screen.getByRole('link', { name: 'Download Markdown' })).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Print (opens in a new tab)' })).toBeInTheDocument();
     });

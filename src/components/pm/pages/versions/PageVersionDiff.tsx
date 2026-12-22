@@ -6,13 +6,15 @@
  * written from this repository's `VersionDiff`; its owner decision 350): a line
  * diff of the Markdown the server wrote for this reader. Each side is read on
  * demand, and "Current" is a side like any version. The policies' `VersionDiff`
- * takes every version's text at once, so only its chunk is shared.
+ * takes every version's text at once, so only its chunk is shared. A canvas's
+ * two versions are compared by their shapes instead (A30b, `CanvasVersionView.tsx`).
  *
  * Loaded on demand by the versions page (`next/dynamic`), so jsdiff is in no
  * first load.
  */
 import { diffLines } from 'diff';
 import { useTranslations } from 'next-intl';
+import dynamic from 'next/dynamic';
 import { useMemo } from 'react';
 
 import { Card } from '@/components/ui/card';
@@ -22,6 +24,8 @@ import { DiffChunk } from '@/components/ui/VersionDiff';
 
 import { pageRefusal } from '../use-pages';
 import { usePageVersionContent } from './use-page-versions';
+
+const CanvasVersionChanges = dynamic(() => import('../../canvas/CanvasVersionView').then((m) => m.CanvasVersionChanges), { ssr: false, loading: () => <Skeleton className="m-default h-64" /> });
 
 export interface ComparedVersions {
     fromId: string;
@@ -45,7 +49,8 @@ export default function PageVersionDiff({
     const to = usePageVersionContent(pageId, toId);
     const labelOf = (id: string) => String(options.find((o) => o.value === id)?.label ?? '');
     const failed = from.error ?? to.error;
-    const chunks = useMemo(() => (from.data && to.data ? diffLines(from.data.markdown, to.data.markdown) : null), [from.data, to.data]);
+    const canvases = from.data?.canvas && to.data?.canvas ? { base: from.data.canvas.records, next: to.data.canvas.records } : null;
+    const chunks = useMemo(() => (from.data && to.data && !to.data.canvas ? diffLines(from.data.markdown, to.data.markdown) : null), [from.data, to.data]);
 
     const side = (id: string, label: string, value: string, pick: (id: string) => void) => (
         <div className="flex min-w-48 items-center gap-tight">
@@ -73,6 +78,8 @@ export default function PageVersionDiff({
                 <p role="alert" className="p-default text-sm text-content-error">
                     {pageRefusal(failed, t('failed'))}
                 </p>
+            ) : canvases ? (
+                <CanvasVersionChanges pageId={pageId} {...canvases} toLabel={labelOf(toId)} none={t('noChanges', { from: labelOf(fromId), to: labelOf(toId) })} />
             ) : chunks === null ? (
                 <div className="p-default" aria-busy="true">
                     <Skeleton className="h-16 w-full" />

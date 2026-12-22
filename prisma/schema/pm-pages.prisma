@@ -156,7 +156,7 @@ enum PageVersionOrigin {
 /// saves one, and before every restore.
 ///
 /// Write-once (the trigger `page_version_write_once`): the only change is the
-/// key rotations' re-wrap of `contentJson`; the only deletes are of an
+/// key rotations' re-wrap of `contentJson` or of `state`; the only deletes are of an
 /// AUTOMATIC version (`pm-page-version-compaction`) and with its page or its
 /// workspace.
 model PageVersion {
@@ -171,6 +171,9 @@ model PageVersion {
   name            String?
   /// The page's validated ProseMirror JSON at that moment, ENCRYPTED (manifest).
   contentJson     String
+  /// A canvas's Yjs state at that moment, base64, ENCRYPTED (manifest, A30b):
+  /// what a restore reads. NULL on a text page's versions, and on none of a canvas's.
+  yjsState        String?
   /// The page schema's revision the content was projected with.
   schemaRevision  Int
   /// Who saved or restored; NULL exactly for an automatic version (CHECK). An
