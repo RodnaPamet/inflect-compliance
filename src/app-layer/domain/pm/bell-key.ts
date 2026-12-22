@@ -11,7 +11,7 @@
  */
 import { PREFERENCE_RULES, isPreferenceType, type BellAbout } from '@/lib/modules/pm/notification-preferences';
 
-/** What a bell is about: a work item, a page (A26a), an intake request, a person's week of time (A20a), a person whose time off it is (A21a), an event in the person's own calendar (A18b), the workspace's automation rules, or nothing beyond a rule's words (A35c). */
+/** What a bell is about: a work item, a page (A26a), an intake request, a person's week of time (A20a), a person whose time off it is (A21a), an event in the person's own calendar (A18b), the workspace's automation rules, or nothing beyond a rule's words (A35c), or one of the workspace's webhooks (A37d). */
 export interface BellSubject {
     about: BellAbout;
     id: string;
@@ -66,6 +66,8 @@ export const bellKeys = {
     limitReached: (tenantId: string, of: string, hour: string, userId: string) => `${tenantId}:PM_AUTOMATION_LIMIT_REACHED:${of}:${hour}:${userId}`,
     /** Whoever made some rules left (A35c): once per person who left. */
     ruleAuthorLeft: (tenantId: string, leaverId: string, userId: string) => `${tenantId}:PM_AUTOMATION_AUTHOR_LEFT:${leaverId}:${userId}`,
+    /** A webhook put on hold (A37d): once per hold and person, told apart by when the hold began. */
+    webhookHeld: (tenantId: string, webhookId: string, heldAt: Date, userId: string) => `${tenantId}:PM_WEBHOOK_HELD:${webhookId}:${heldAt.getTime()}:${userId}`,
     intakeWoken: (tenantId: string, requestId: string, userId: string, day: string) => `${tenantId}:PM_INTAKE_REQUEST_WOKEN:${requestId}:${userId}:${day}`,
 };
 
