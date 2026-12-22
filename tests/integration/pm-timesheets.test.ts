@@ -198,7 +198,7 @@ describeFn('timesheets and their approval', () => {
             const set = await setTimeSettings(admin, { approvalRequired: true });
             expect(set).toMatchObject({ approvalRequired: true, version: 1, viewer: { manage: true } });
             expect(await reasonOf(setTimeSettings(admin, { approvalRequired: true }, 0))).toBe('VERSION_CONFLICT');
-            expect((await getTimeSettings(viewer)).viewer).toEqual({ manage: false });
+            expect((await getTimeSettings(viewer)).viewer).toEqual({ manage: false, currency: false });
             const audit = await prisma.auditLog.findFirstOrThrow({ where: { tenantId: A, action: 'TIME_SETTINGS_SET' } });
             expect(audit.detailsJson).toMatchObject({ changedFields: ['approvalRequired'] });
         });
