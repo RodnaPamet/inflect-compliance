@@ -3,12 +3,12 @@
  * item 9 lines, how notes stand to each other, what stops a certificate and
  * which record comes next.
  */
-import { buildAnnex10, buildAnnex9, keyFieldsOf, nextRecord, standingOf, type BasisTerms, type CertificateSources, type PastCertificate } from '@/lib/erp/benefits/certificates';
+import { buildAnnex10, buildAnnex9, documentStateOf, isOpenState, keyFieldsOf, nextRecord, standingOf, type BasisTerms, type CertificateSources, type PastCertificate } from '@/lib/erp/benefits/certificates';
 import {
     APPLICATION_FORMS, documentNumberOf, needsSixMonths, normalizeNoteNumber, REFUSED_FORMS, refusalOf, SICK_NOTE_NUMBER, SICK_REASONS,
     type ApplicationDetails, type BenefitDetails, type SickNoteDetails,
 } from '@/lib/erp/benefits/contract';
-import { certificateDueOn, fileBy, keepUntil, lastCorrectionOn, refileDueOn } from '@/lib/erp/benefits/deadlines';
+import { certificateDueOn, fileBy, keepUntil, lastCorrectionOn, presentAgainDueOn, refileDueOn } from '@/lib/erp/benefits/deadlines';
 import { compareWithOthers, periodLines, wholeHours, type NoteStanding, type PeriodInput } from '@/lib/erp/benefits/periods';
 import { sheetRows } from '@/lib/erp/benefits/sheet';
 
@@ -36,6 +36,8 @@ describe('when a certificate is due', () => {
     it('knows the last day for a correction and how long the paper is kept', () => {
         expect(lastCorrectionOn('2026-12-28')).toBe('2027-06-30');
         expect(keepUntil('2026-08-03')).toBe('2031-12-31');
+        // Presented anew after a deletion: its own day while it stands, then the last one for corrections.
+        expect(['2026-09-09', '2026-10-01', '2027-07-01'].map((today) => presentAgainDueOn('2026-09-10', '2026-07-27', today))).toEqual(['2026-09-10', '2027-06-30', '2026-09-10']);
     });
 });
 
@@ -231,5 +233,21 @@ describe('which record comes next', () => {
     it('holds only what НОИ accepted and did not delete', () => {
         expect(standingOf([past({}), past({ recordCode: 'CORRECT', result: 'RETURNED' })])).toMatchObject({ recordCode: 'PRESENT' });
         expect(standingOf([past({}), past({ recordCode: 'DELETE' })])).toBeNull();
+    });
+    it.each([
+        ['ON_HOLD', 'ON_HOLD', [], false],
+        ['TO_PREPARE', 'RECORDED', [], false],
+        ['IN_PREPARATION', 'RECORDED', [past({ status: 'PENDING_APPROVAL', result: 'PENDING' })], false],
+        ['TO_FILE', 'RECORDED', [past({ result: 'PENDING' })], false],
+        ['AWAITING_ANSWER', 'RECORDED', [past({ result: 'PENDING' })], true],
+        ['RETURNED', 'RECORDED', [past({ result: 'RETURNED' })], false],
+        ['TO_PREPARE', 'RECORDED', [past({}), past({ recordCode: 'DELETE' })], false],
+        ['TO_DELETE', 'ANNULLED', [past({})], false],
+        ['ACCEPTED', 'RECORDED', [past({})], false],
+        ['CLOSED', 'CANCELLED', [], false],
+        ['CLOSED', 'ANNULLED', [past({}), past({ recordCode: 'DELETE' })], false],
+    ] as const)('says %s for a document %s', (state, status, list, attempted) => {
+        expect(documentStateOf(status, list.map((c) => ({ ...c, attempted })))).toBe(state);
+        expect(isOpenState(state)).toBe(state !== 'ACCEPTED' && state !== 'CLOSED');
     });
 });

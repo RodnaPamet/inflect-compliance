@@ -15,9 +15,9 @@ import { logEvent } from '@/app-layer/events/audit';
 import { ConflictError } from '@/lib/errors/types';
 import { toCsv } from '@/lib/csv/format-csv';
 import { dayAsDate } from '@/lib/erp/books';
-import { annexOf, CERTIFICATE_DISCARD_CODES, isSickNote, type CertificateDiscardCode, type CertificateStatus, type RecordCode } from '@/lib/erp/benefits/contract';
+import { annexOf, CERTIFICATE_DISCARD_CODES, leaveStartOf, type CertificateDiscardCode, type CertificateStatus, type RecordCode } from '@/lib/erp/benefits/contract';
 import type { CertificateStatements, CertificateWarning } from '@/lib/erp/benefits/certificates';
-import { lastCorrectionOn } from '@/lib/erp/benefits/deadlines';
+import { lastCorrectionOn, presentAgainDueOn } from '@/lib/erp/benefits/deadlines';
 import { sheetRows, type SheetLocale } from '@/lib/erp/benefits/sheet';
 import type { BenefitCertificateContent, BenefitCertificateView, BenefitPage, PrepareCertificateInput } from '@/lib/erp/benefits/wire';
 import { ERP_DECLARATION_PREPARE_ACTIVE } from '@/lib/erp/declarations/brakes';
@@ -83,7 +83,8 @@ async function draftInTx(db: PrismaTx, ctx: RequestContext, d: DocumentRecord, i
     if (recordCode === null) throw new ConflictError('There is nothing to file for this document now.', { reason: 'ERP_BENEFIT_NOTHING_TO_FILE', why: next.why });
 
     const today = todayIn(d.employment.timeZone, now);
-    const last = lastCorrectionOn(isSickNote(d.details) ? d.details.leaveFrom : d.details.startsOn);
+    const leaveFrom = leaveStartOf(d.details);
+    const last = lastCorrectionOn(leaveFrom);
     const warnings = new Set<CertificateWarning>(recordCode === 'DELETE' ? [] : worked.built.warnings);
     if (recordCode !== 'PRESENT' && today > last) {
         if (instructionReference === null) {
@@ -91,8 +92,7 @@ async function draftInTx(db: PrismaTx, ctx: RequestContext, d: DocumentRecord, i
         }
         warnings.add('CORRECTION_ON_INSTRUCTION');
     }
-    // A certificate deleted for a wrong field is presented anew by the last day for corrections; the first day due has passed for good.
-    const presentDue = next.why === 'DELETED' && d.dueOn < today && today <= last ? last : d.dueOn;
+    const presentDue = next.why === 'DELETED' ? presentAgainDueOn(d.dueOn, leaveFrom, today) : d.dueOn;
     const dueOn = lastReturnedDue ?? (recordCode === 'PRESENT' ? presentDue : last);
     if (today > dueOn && !warnings.has('CORRECTION_ON_INSTRUCTION')) warnings.add('PAST_DUE');
     const shared = { recordCode, instructionReference, warnings: [...warnings].sort(), dueOn };

@@ -7,8 +7,8 @@ import type { RequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError } from '@/lib/errors/types';
 import { dateAsDay, dayAsDate } from '@/lib/erp/books';
-import type { Annex, CertificateResult, CertificateStatus, RecordCode } from '@/lib/erp/benefits/contract';
-import { refileDueOn } from '@/lib/erp/benefits/deadlines';
+import { leaveStartOf, type Annex, type CertificateResult, type CertificateStatus, type RecordCode } from '@/lib/erp/benefits/contract';
+import { presentAgainDueOn, refileDueOn } from '@/lib/erp/benefits/deadlines';
 import { sofiaDay } from '../../tax-support';
 import { invalidField, requireReference } from '../payroll/setup';
 import { lockEmploymentInTx, lockTimeMonthsInTx } from '../records';
@@ -87,11 +87,12 @@ export async function settleCertificateInTx(db: PrismaTx, ctx: RequestContext, c
     const codes = cleanCodes(answer.codes);
     if (!accepted && codes.length === 0) throw badRequest('Say which codes НОИ returned the certificate with.', { reason: 'ERP_BENEFIT_RESULT_CODES', field: 'codes' });
     const acceptedReference = accepted ? requireReference(answer.incomingNumber ?? '', 'incomingNumber') : null;
-    const refileOn = refileDueOn(sofiaDay(answer.decidedAt));
+    const day = sofiaDay(answer.decidedAt);
+    const refileOn = refileDueOn(day);
     const settled = (dueOn: string): SettledCertificate => ({
         certificateId: c.id, documentId: c.documentId, result,
         refile: !accepted ? { documentId: c.documentId, recordCode: c.recordCode, dueOn }
-            : c.recordCode === 'DELETE' && d.documentStatus === 'RECORDED' ? { documentId: c.documentId, recordCode: 'PRESENT', dueOn: d.dueOn } : null,
+            : c.recordCode === 'DELETE' && d.documentStatus === 'RECORDED' ? { documentId: c.documentId, recordCode: 'PRESENT', dueOn: presentAgainDueOn(d.dueOn, leaveStartOf(d.details), day) } : null,
     });
     if (c.certificateResult !== 'PENDING') {
         if (c.certificateResult !== result || c.acceptedReference !== acceptedReference || c.resultCodes.join() !== codes.join()) {

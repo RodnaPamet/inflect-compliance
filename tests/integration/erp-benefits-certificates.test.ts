@@ -264,7 +264,7 @@ describe('when the records move', () => {
         expect(deletion).toMatchObject({ recordCode: 'DELETE', sequence: 3 });
         // It repeats what НОИ holds, under the number НОИ knows.
         expect(((await readNoiCertificateContent(shop.signer, deletion.id, NOW)).content as Annex9).note.number).toBe(details.number);
-        expect(await shop.file(deletion, { outcome: 'ACCEPTED' })).toMatchObject({ refile: { recordCode: 'PRESENT' } });
+        expect(await shop.file(deletion, { outcome: 'ACCEPTED' })).toMatchObject({ refile: { recordCode: 'PRESENT', dueOn: '2026-09-10' } });
         const anew = await shop.approved(renumbered);
         expect(anew).toMatchObject({ recordCode: 'PRESENT', sequence: 4 });
         await shop.file(anew, { outcome: 'ACCEPTED' });

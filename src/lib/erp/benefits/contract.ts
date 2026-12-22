@@ -142,6 +142,9 @@ export const isSickNote = (d: DocumentDetails): d is SickNoteDetails => d.form =
 export const kindOf = (d: DocumentDetails): DocumentKind => (isSickNote(d) ? 'SICK_NOTE' : 'BENEFIT_APPLICATION');
 export const annexOf = (kind: DocumentKind): Annex => (kind === 'SICK_NOTE' ? 'ANNEX_9' : 'ANNEX_10');
 
+/** The first day the paper is about. */
+export const leaveStartOf = (d: DocumentDetails): string => (isSickNote(d) ? d.leaveFrom : d.startsOn);
+
 /** What makes a document one of its own: the note's number, or the application and its first day. */
 export function documentNumberOf(d: DocumentDetails): string {
     return isSickNote(d) ? d.number : `${d.form}:${d.startsOn}`;

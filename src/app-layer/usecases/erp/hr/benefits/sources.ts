@@ -11,7 +11,7 @@ import {
     buildAnnex10, buildAnnex9, keyFieldsOf, nextRecord, standingOf,
     type Built, type CertificatePayload, type CertificateSources, type CertificateStatements, type NextRecord,
 } from '@/lib/erp/benefits/certificates';
-import { isSickNote, type BenefitDetails } from '@/lib/erp/benefits/contract';
+import { isSickNote, leaveStartOf, type BenefitDetails } from '@/lib/erp/benefits/contract';
 import type { NoteStanding } from '@/lib/erp/benefits/periods';
 import { readEmploymentInTx, readVersionsInTx } from '../employment-views';
 import { statutoryRecordInTx } from '../statutory';
@@ -60,7 +60,7 @@ export async function workOutInTx(db: PrismaTx, ctx: RequestContext, d: Document
     const e = await readEmploymentInTx(db, ctx, d.employmentId);
     const book = await db.erpBook.findFirst({ where: { id: d.bookId, tenantId }, select: { entityLabel: true, taxpayerId: true } });
     if (!book) throw notFound('Book not found.', { reason: 'ERP_HR_NOT_FOUND' });
-    const firstDay = isSickNote(d.details) ? d.details.leaveFrom : d.details.startsOn;
+    const firstDay = leaveStartOf(d.details);
     const versions = await readVersionsInTx(db, tenantId, e.id);
     const statutory = await statutoryRecordInTx(db, tenantId, e.employeeId);
     const benefit = await readBenefitDetailsInTx(db, tenantId, e.id);

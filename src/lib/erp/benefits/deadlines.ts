@@ -42,6 +42,15 @@ export function lastCorrectionOn(leaveFrom: CalendarDay): CalendarDay {
     return `${Number(leaveFrom.slice(0, 4)) + 1}-06-30`;
 }
 
+/**
+ * A certificate deleted for a wrong field is presented anew by the last day for
+ * corrections once its first due day has passed: that day is gone for good.
+ */
+export function presentAgainDueOn(dueOn: CalendarDay, leaveFrom: CalendarDay, today: CalendarDay): CalendarDay {
+    const last = lastCorrectionOn(leaveFrom);
+    return dueOn < today && today <= last ? last : dueOn;
+}
+
 /** The employer keeps the paper five years, counted from 1 January after the year it was handed over. */
 export function keepUntil(presentedOn: CalendarDay): CalendarDay {
     return `${Number(presentedOn.slice(0, 4)) + 5}-12-31`;

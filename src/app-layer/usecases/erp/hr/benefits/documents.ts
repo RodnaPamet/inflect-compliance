@@ -16,7 +16,7 @@ import type { RequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError } from '@/lib/errors/types';
 import { dateAsDay, dayAsDate } from '@/lib/erp/books';
-import { isSickNote, kindOf, documentNumberOf, WITHDRAWAL_CODES, type DocumentDetails, type ServiceStatement, type WithdrawalCode } from '@/lib/erp/benefits/contract';
+import { isSickNote, kindOf, documentNumberOf, leaveStartOf, WITHDRAWAL_CODES, type DocumentDetails, type ServiceStatement, type WithdrawalCode } from '@/lib/erp/benefits/contract';
 import { certificateDueOn, keepUntil, lastCorrectionOn } from '@/lib/erp/benefits/deadlines';
 import { isOpenState } from '@/lib/erp/benefits/certificates';
 import type { BenefitDocumentDetail, BenefitDocumentRow, BenefitPage, ChangeDocumentInput, RecordDocumentInput } from '@/lib/erp/benefits/wire';
@@ -133,7 +133,7 @@ async function detailInTx(db: PrismaTx, ctx: RequestContext, d: DocumentRecord, 
         },
         hold: d.heldAt === null ? null : { reference: d.sickHoldReference ?? '', heldAt: d.heldAt.toISOString(), releasedAt: d.releasedAt?.toISOString() ?? null },
         withdrawalCode: d.withdrawalCode, keepUntil: keepUntil(d.presentedOn),
-        lastCorrectionOn: lastCorrectionOn(isSickNote(d.details) ? d.details.leaveFrom : d.details.startsOn), next,
+        lastCorrectionOn: lastCorrectionOn(leaveStartOf(d.details)), next,
         problems: live ? worked.built.problems : [], warnings: live ? worked.built.warnings : [], certificates: d.certificates.map((c) => c.summary),
         absencesToLink: live && d.absenceId === null ? await absencesToLinkInTx(db, ctx, d) : [],
         can: {
