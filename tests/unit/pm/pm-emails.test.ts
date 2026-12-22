@@ -103,6 +103,21 @@ describe("the PM emails to members (A12e)", () => {
         expect((await buildPmEmail('PM_WORK_ITEM_WAITING_ON', { ...act, who: null }, 'en')).bodyText).toContain('A work item is now waiting on you:');
     });
 
+    it('ask for a review and tell a return, naming the step and who, in both languages (A13d)', async () => {
+        const review = { ...act, step: 'Legal: "final"' };
+        const asked = await buildPmEmail('PM_WORK_ITEM_REVIEW_REQUESTED', review, 'en');
+        expect(asked.subject).toBe('Your review is requested: [WEB-1] Ship it (Bug)');
+        expect(asked.bodyText).toContain('Boris asks you to review a work item at the step "Legal: "final"":\n\n  [WEB-1] Ship it (Bug)');
+        expect((await buildPmEmail('PM_WORK_ITEM_REVIEW_REQUESTED', { ...review, who: null }, 'en')).bodyText).toContain('You are asked to review a work item at the step');
+        expect((await buildPmEmail('PM_WORK_ITEM_REVIEW_REQUESTED', review, 'bg')).bodyText).toContain('Boris ви моли да прегледате работен елемент на етапа „Legal: "final"“:');
+        const returned = await buildPmEmail('PM_WORK_ITEM_REVIEW_RETURNED', review, 'en');
+        expect(returned.subject).toBe('A work item was returned: [WEB-1] Ship it (Bug)');
+        expect(returned.bodyText).toContain('Boris returned a work item at the review step');
+        expect(returned.bodyText).toContain('Open the work item: https://app.example/t/a/pm/work-items/WEB-1');
+        expect((await buildPmEmail('PM_WORK_ITEM_REVIEW_RETURNED', { ...review, who: null }, 'bg')).bodyText).toContain('Проверяващ върна работен елемент на етапа');
+        await expect(buildPmEmail('PM_WORK_ITEM_REVIEW_RETURNED', act, 'en')).rejects.toThrow('needs step');
+    });
+
     it('list the items of one action in one email', async () => {
         const fields = { name: 'Ana', who: 'Boris', items: [{ label: '[WEB-1] One' }, { label: '[WEB-2] Two' }], link: 'https://app.example/t/a/pm' };
         const en = await buildPmEmail('PM_WORK_ITEM_ASSIGNED', fields, 'en');
