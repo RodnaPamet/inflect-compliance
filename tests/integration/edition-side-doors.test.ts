@@ -22,6 +22,7 @@ import { authorizeDeviceReport, generateDeviceToken } from '@/lib/auth/device-to
 import { getPublicTrustCenter } from '@/lib/trust-center/public';
 import { getPublicGatedDocuments } from '@/lib/trust-center/gated';
 import { authenticateGrantCaller } from '@/app-layer/usecases/entra-grant-auth';
+import { GRANT_ENDPOINT_PATH } from '@/lib/integrations/outbound-endpoint';
 import { generateApiKey } from '@/lib/auth/api-key-auth';
 import { exchangeMcpToken, verifyMcpCredential } from '@/lib/mcp/auth';
 import { startWorkflowRun } from '@/app-layer/usecases/workflow-runs';
@@ -153,13 +154,13 @@ describe('MCP', () => {
 
 describe('the grant endpoints', () => {
     it('refuse a connection in an audit-edition workspace before its secret is opened', async () => {
-        const auth = await authenticateGrantCaller(`Bearer ${connections[T.audit]}.not-the-secret`);
+        const auth = await authenticateGrantCaller(`Bearer ${connections[T.audit]}.not-the-secret`, GRANT_ENDPOINT_PATH);
         expect(auth).toEqual({ ok: false, refusal: { kind: 'not_in_edition', attributable: true, tenantId: T.audit } });
     });
 
     it('carry on to the secret check for every other workspace', async () => {
         for (const t of [T.compliance, T.alone]) {
-            const auth = await authenticateGrantCaller(`Bearer ${connections[t]}.not-the-secret`);
+            const auth = await authenticateGrantCaller(`Bearer ${connections[t]}.not-the-secret`, GRANT_ENDPOINT_PATH);
             expect(auth.ok).toBe(false);
             expect(!auth.ok && auth.refusal.kind).not.toBe('not_in_edition');
         }
