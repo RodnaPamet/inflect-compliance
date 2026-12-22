@@ -30484,6 +30484,441 @@
           "body": "This correction changes the average pay that paid leave or sick pay was worked out from in: {months}. Look at those months and correct them if their pay changes."
         }
       },
+      "declarations": {
+        "nav": {
+          "label": "Payroll pages",
+          "payroll": "Pay runs",
+          "declarations": "Declarations",
+          "month": "Month comparison"
+        },
+        "title": "Payroll declarations",
+        "description": "Forms 1 and 6 for each month: prepared here, filed by a person at the NRA portal, and the answer kept here.",
+        "loadingAria": "Loading payroll declarations",
+        "new": "Declaration",
+        "numbered": "Incoming number recorded",
+        "blockers": "{count, plural, one {# point to mend} other {# points to mend}}",
+        "kindAndNumber": "{kind}, no. {no}",
+        "detailTitle": "{kind}, {month}",
+        "notFound": "This declaration does not exist or you may not open it.",
+        "number": "Number in the month",
+        "answer": "NRA’s answer",
+        "answerAt": "Answer complete",
+        "what": "What it is",
+        "rules": "Rules it follows",
+        "rulesNotReviewed": "{code}. No accountant has checked these rules yet.",
+        "resourcePlural": "declarations",
+        "resourceSingular": "declaration",
+        "col": {
+          "month": "Month",
+          "kind": "Kind",
+          "status": "Status",
+          "due": "Due",
+          "preparedBy": "Prepared by"
+        },
+        "kind": {
+          "CONTRIBUTIONS": "Contributions",
+          "TAX": "Withheld tax"
+        },
+        "kindLong": {
+          "CONTRIBUTIONS": "Insurance contributions (forms 1 and 6)",
+          "TAX": "Withheld income tax (form 6)"
+        },
+        "status": {
+          "DRAFT": "Draft",
+          "PENDING_APPROVAL": "Waiting for approval",
+          "APPROVED": "Approved",
+          "DISCARDED": "Put aside"
+        },
+        "outcome": {
+          "ACCEPTED": "Accepted",
+          "PARTLY_ACCEPTED": "Partly accepted",
+          "REJECTED": "Rejected"
+        },
+        "result": {
+          "PENDING": "No answer yet",
+          "ACCEPTED": "Accepted",
+          "REJECTED": "Rejected"
+        },
+        "filters": {
+          "kind": "Kind",
+          "kindDesc": "Contributions or withheld tax",
+          "month": "Month",
+          "monthDesc": "The month it is about"
+        },
+        "empty": {
+          "title": "No declarations yet",
+          "desc": "Prepare one after the month’s pay run is approved.",
+          "matchingTitle": "No declarations match",
+          "matchingDesc": "Change or clear the filters."
+        },
+        "prepare": {
+          "title": "Prepare a declaration",
+          "againTitle": "Prepare {month} again",
+          "desc": "It is worked out from the approved pay runs. Only what changed since the last accepted one is declared.",
+          "againDesc": "It is worked out again from the approved pay runs and the details as they are now.",
+          "submit": "Prepare declaration",
+          "basisMissing": "Say what the added pay is.",
+          "permissionMissing": "Write the number of the NRA’s permission.",
+          "openExisting": "Open the declaration that is not finished",
+          "monthHint": {
+            "CONTRIBUTIONS": "The month the work was done in.",
+            "TAX": "The month the pay was paid in, when the tax was withheld."
+          },
+          "more": "Only for a later change",
+          "basis": "What the added pay is",
+          "basisHint": "Needed only when pay was added after the 25th of the next month.",
+          "basisOption": {
+            "PAY_FOR_MONTH": "Pay for work in that month",
+            "ADDITIONAL_INCOME": "Another payment on top, such as a bonus"
+          },
+          "permission": "NRA permission number",
+          "permissionHint": "Needed only when the time for correcting this month freely has passed."
+        },
+        "employer": {
+          "title": "Employer details",
+          "desc": "Form 1 names the employer’s row in the table of minimum insured income.",
+          "submit": "Save details",
+          "wrong": "Write the row as a number from 1 to 999.",
+          "row": "Row in the minimum income table",
+          "rowHint": "The number beside the employer’s main activity in the table to the state insurance budget act.",
+          "noRow": "The employer’s table row is missing",
+          "missing": "Form 1 cannot be prepared for approval without it.",
+          "missingAsk": "Somebody who prepares payroll has to enter it before form 1 can be approved.",
+          "current": "Row in the minimum income table: {row}",
+          "enter": "Enter row",
+          "change": "Change row"
+        },
+        "tab": {
+          "overview": "Overview",
+          "records": "Records",
+          "columns": "Columns",
+          "filing": "Filing",
+          "payments": "Payments"
+        },
+        "submit": {
+          "open": "Submit",
+          "title": "Submit for approval",
+          "desc": "Somebody else then approves it. Nothing is sent to the NRA.",
+          "submit": "Submit declaration"
+        },
+        "approve": {
+          "open": "Approve",
+          "title": "Approve the declaration",
+          "desc": "You approve exactly these records and amounts. They cannot be changed afterwards. Nothing is sent to the NRA.",
+          "submit": "Approve declaration",
+          "samePersonTitle": "Somebody else must approve what you prepared",
+          "samePerson": "Ask a colleague who may approve payroll.",
+          "warnings": "Tick each point you have seen and accept.",
+          "warningsMissing": "Tick every point first.",
+          "warningWithPeople": "{warning} {people}"
+        },
+        "again": {
+          "open": "Prepare again"
+        },
+        "discard": {
+          "open": "Discard",
+          "title": "Discard the declaration",
+          "desc": "It stays in the history and is never filed. The month can be prepared again.",
+          "submit": "Discard declaration",
+          "mending": "The month is then prepared again with the details as they are now.",
+          "done": "Discarded",
+          "discardedTitle": "This declaration was put aside",
+          "code": {
+            "PREPARED_IN_ERROR": "Prepared by mistake",
+            "SOURCE_CHANGED": "The pay or somebody’s details changed",
+            "RESULT_REFUSED": "The approver does not accept it",
+            "NOT_SUBMITTED": "Approved, but not filed"
+          }
+        },
+        "sheet": {
+          "D1": "Control sheet for form 1",
+          "D6": "Control sheet for form 6"
+        },
+        "columns": {
+          "title": "Columns in form 6",
+          "none": "No columns in form 6",
+          "unchanged": "The amounts are the ones the NRA already accepted, so form 6 is not filed again.",
+          "month": "For month",
+          "day": "Date in the column",
+          "paymentCode": "Payment code",
+          "code": {
+            "REGULAR": "New column",
+            "CORRECTION": "Correction of a column"
+          },
+          "what": {
+            "REGULAR": "{payment}. These amounts are added to what is already declared.",
+            "CORRECTION": "{payment}. These amounts replace the ones in the column already accepted."
+          },
+          "payment": {
+            "5": "Pay for the month",
+            "6": "Additional pay for the month",
+            "8": "Tax withheld in the month"
+          }
+        },
+        "records": {
+          "title": "Records in form 1",
+          "person": "Person",
+          "code": "What it does",
+          "codeOf": {
+            "INITIAL": "New record",
+            "CORRECTION": "Correction",
+            "DELETION": "Deletion"
+          },
+          "acceptedUnder": "Accepted under number",
+          "notSaidWhich": "The authority did not say which record",
+          "plural": "records",
+          "singular": "record",
+          "none": "No records in form 1",
+          "noneDesc": "Nobody’s record changed since the last accepted declaration.",
+          "one": "Record in form 1",
+          "subtitle": "{code}, employment no. {number}",
+          "field": "{item}. {label}"
+        },
+        "name": {
+          "title": "Name on the declaration",
+          "desc": "Form 1 asks for the family name and the initials of {name} apart. The name in the employee list does not show which is which.",
+          "submit": "Save name",
+          "familyMissing": "Write the family name.",
+          "initialsWrong": "Write one or two letters.",
+          "family": "Family name",
+          "initials": "Initials",
+          "initialsHint": "The first letters of the first name and the father’s name.",
+          "open": "Enter name"
+        },
+        "blockersTitle": "This has to be mended before approval",
+        "blockersNext": "Mend it, then discard this declaration and prepare the month again. It does not change by itself.",
+        "blockersAsk": "Somebody who prepares payroll has to mend it and prepare the month again.",
+        "mended": "Saved. Discard this declaration and prepare the month again to use it.",
+        "warningsTitle": "Look at this before you approve",
+        "nothingLeavesTitle": "Nothing is sent to the NRA from here",
+        "nothingLeaves": "The control sheet shows what to file. It is not the NRA’s own file format.",
+        "sourceRun": "Pay run {no}",
+        "seeMonth": "Compare the month with what was accepted",
+        "seeRuns": "See the pay runs",
+        "finding": {
+          "IDENTITY_MISSING": "The personal number is not entered.",
+          "NAME_NOT_DIVIDED": "The name cannot be divided into a family name and initials.",
+          "WORKER_NOT_SUPPORTED": "This kind of worker cannot be declared from here yet. File this person at the NRA portal.",
+          "ACTIVITY_CODE_NOT_FOUR_DIGITS": "The activity code in the contract does not have four digits.",
+          "ACTIVITY_ROW_MISSING": "The employer’s row in the minimum income table is not entered.",
+          "DAYS_DO_NOT_ADD_UP": "The insured days do not add up. Check the time and the absences for the month.",
+          "SAME_PERSON_TWICE": "Two employments give the same record. One of them is entered twice.",
+          "PAYROLL_DIFFERS": "The records and the pay runs give different amounts for this.",
+          "NEGATIVE_AMOUNT": "An amount came out below zero. Check the corrections in the pay runs.",
+          "INCREASE_BASIS_NEEDED": "Pay was added after the 25th. Prepare it again and say what that pay is.",
+          "COLUMN_STATED_TWICE": "The amount to correct is in two accepted columns. Correct it at the NRA portal.",
+          "TOO_MANY_COLUMNS": "Form 6 has no room for this many corrections at once.",
+          "PERMISSION_NEEDED": "The time for correcting freely has passed. Prepare it again with the number of the NRA’s permission.",
+          "PERSON_LEFT_OUT": "Somebody was left out of the pay run, so there is no record for them.",
+          "PAY_RUN_WAITING": "A pay run for this month is not approved yet. It is not declared here.",
+          "UNPAID_LEAVE_COUNT": "There is unpaid leave. Check how many of the days this year count as service.",
+          "OVERDUE": "The day it was due has passed."
+        },
+        "filing": {
+          "notApproved": "Nothing to file yet",
+          "notApprovedDesc": "The declaration is filed after somebody else approves it.",
+          "putAside": "This declaration was put aside and is not filed.",
+          "offTitle": "Handing filings off is switched off",
+          "off": "File at the NRA portal in the usual way for now. The handing off and the numbers cannot be recorded here yet.",
+          "how": "Forms 1 and 6 are filed together by a person at the NRA portal. The number and the answer are then recorded here.",
+          "noneDesc": "Choose who files and who follows the answer.",
+          "form": {
+            "NAP_D1": "Form 1",
+            "NAP_D6": "Form 6",
+            "NOI_ANNEX_9": "Annex 9",
+            "NOI_ANNEX_10": "Annex 10"
+          },
+          "status": {
+            "READY": "Ready to hand off",
+            "DISPATCHING": "Handed off",
+            "UNKNOWN": "Unknown result",
+            "RECEIVED": "Incoming number recorded",
+            "ACCEPTED": "Accepted",
+            "PARTLY_ACCEPTED": "Partly accepted",
+            "REJECTED": "Rejected",
+            "NOT_SENT": "Not sent"
+          },
+          "means": {
+            "READY": "Nothing is handed off yet.",
+            "DISPATCHING": "Handed off is not received. Record the incoming number when the portal shows it.",
+            "UNKNOWN": "It may have reached the NRA. Look in the portal and record what it shows.",
+            "RECEIVED": "The number is not an acceptance. Record the NRA’s answer when it comes.",
+            "ACCEPTED": "The NRA accepted it. That does not say anything was paid.",
+            "PARTLY_ACCEPTED": "Some records were accepted and some rejected. Mend the rejected ones and prepare the month again.",
+            "REJECTED": "The NRA rejected the whole file. Mend it and prepare the month again.",
+            "NOT_SENT": "Nothing reached the NRA. It can be prepared again."
+          },
+          "handedOffAt": "Handed off",
+          "refileBy": "File again by",
+          "sourceMissing": "Say how you learned it.",
+          "codesMissing": "Write at least one error code.",
+          "onlyRefused": "Without an incoming number only a rejection can be recorded.",
+          "confirm": {
+            "uncertain": "The month cannot be declared again until somebody looks in the portal.",
+            "signingRefused": "If it was not signed, nothing was sent. It can be handed off again."
+          },
+          "prepare": {
+            "open": "Prepare filing",
+            "title": "Prepare the filing",
+            "desc": "It names who files and who follows the answer. Nothing is sent yet.",
+            "submit": "Prepare filing",
+            "noAuthority": "No active authorisation covers insurance declarations. Record one on the VAT page, under Setup.",
+            "authorityOption": "{name}, until {day}"
+          },
+          "handOff": {
+            "title": "Hand off for filing",
+            "desc": "A person now files these forms together at the NRA portal. Never write a PIN or a portal password here.",
+            "signed": "{form}: checksum of the signed file"
+          },
+          "protocol": {
+            "name": "Protocol {no}, {at}",
+            "open": "Protocol",
+            "title": "Add the NRA’s protocol",
+            "desc": "The file the NRA gave for this filing. It is kept as it is.",
+            "submit": "Add protocol",
+            "choose": "Choose file",
+            "missing": "Choose the file first.",
+            "done": "The protocol is saved.",
+            "wrong": {
+              "type": "Choose a PDF, XML, HTML or text file.",
+              "size": "The file is larger than 2 MB.",
+              "empty": "The file is empty.",
+              "unread": "The file could not be read. Choose it again."
+            }
+          },
+          "partly": {
+            "how": "Tick each record the NRA rejected and write its codes. Every other record is kept as accepted.",
+            "find": "Find a person",
+            "refused": "{name}, no. {number}: rejected",
+            "codes": "Error codes for this record",
+            "count": "Accepted: {accepted}. Rejected: {refused}.",
+            "oneEachWay": "Partly accepted means at least one record accepted and one rejected.",
+            "recordCodes": "Write the codes for each rejected record."
+          }
+        },
+        "payments": {
+          "none": "Nothing to pay from this month yet",
+          "noneDesc": "Payments follow a declaration somebody approved.",
+          "how": "Filing and paying are separate. What is proposed here still needs its own approval before it is paid.",
+          "newer": "A newer declaration for this month decides what is owed.",
+          "seeNewer": "Open the newer one",
+          "stopped": "The month is on hold, so nothing more is proposed for payment until the check is closed.",
+          "overpaidTitle": "More was asked for or paid than is owed",
+          "overpaid": "Withdraw what is not paid yet. Ask the NRA about the rest.",
+          "resultLine": "{liability}: {result}",
+          "result": {
+            "PROPOSED": "proposed for payment",
+            "EXISTING": "already proposed",
+            "ACCOUNT_NOT_PAYABLE": "not proposed, the payee’s account is not ready",
+            "COVERED": "already covered",
+            "NOTHING_DUE": "nothing is owed",
+            "OVERPAID": "more than owed is already asked for or paid"
+          },
+          "askProposer": "Somebody who prepares payroll and may read the bank accounts can propose the payment.",
+          "outcome": {
+            "TO_PROPOSE": "Not proposed yet",
+            "COVERED": "Covered",
+            "NOTHING_DUE": "Nothing owed",
+            "OVERPAID": "More than owed"
+          },
+          "whole": "Owed for the month",
+          "carried": "Asked for or paid",
+          "paid": "Of that, paid",
+          "toPropose": "Still to propose",
+          "over": "Too much",
+          "dueOn": "Pay by",
+          "obligation": "Amount to pay {no}: {amount}",
+          "canWithdraw": "It can still be withdrawn.",
+          "propose": {
+            "open": "Propose payment",
+            "title": "Propose payment",
+            "desc": "Each amount becomes an amount to pay. Somebody else approves it, and nothing is paid now.",
+            "submit": "Propose payment",
+            "payeeMissing": "Choose a payee for every amount.",
+            "twinMissing": "Say for each one that it is a different payment.",
+            "noPayee": "This book has no tax authority among its payees.",
+            "seePayees": "Open the payees",
+            "payee": "{liability}, {amount}: payee",
+            "twins": "These look like the same payment. Tick each one that is a different payment.",
+            "twin": "{label}, {amount}, due {day}",
+            "twinUnnamed": "Another amount to pay with the same payee and sum",
+            "seeTwin": "Open it"
+          }
+        },
+        "dispute": {
+          "stoppedTitle": "This month is on hold",
+          "stopped": "Until the check is closed, nothing more of it is handed off or proposed for payment.",
+          "see": "Open the month",
+          "badge": "On hold",
+          "title": "Check of the month",
+          "none": "This month is not on hold.",
+          "opened": "Opened",
+          "result": "Result",
+          "closed": "Closed",
+          "open": {
+            "open": "Put on hold",
+            "title": "Put the month on hold",
+            "desc": "Nothing more of this month is handed off or proposed for payment until somebody closes the check. What was already sent or paid stays as it is.",
+            "submit": "Put on hold"
+          },
+          "close": {
+            "open": "Close check",
+            "title": "Close the check",
+            "desc": "The month can go on after this. What you write is kept.",
+            "submit": "Close check",
+            "somebodyElse": "Somebody who approves payroll and did not prepare or submit this month closes it.",
+            "noteMissing": "Write what you checked.",
+            "note": "What you checked",
+            "noteHint": "Only people who may see payroll read this."
+          },
+          "openCode": {
+            "RESULT_REFUSED": "The NRA rejected something",
+            "RESULT_UNCLEAR": "It is not clear what the NRA accepted",
+            "FIGURES_DIFFER": "The amounts do not agree",
+            "PAID_TWICE": "Something may have been paid twice"
+          },
+          "closeCode": {
+            "RECONCILED": "The month agrees with what was accepted",
+            "CORRECTION_NEEDED": "A correction is needed",
+            "OPENED_IN_ERROR": "There was nothing wrong"
+          }
+        },
+        "monthView": {
+          "loadingAria": "Loading the month",
+          "title": "Month comparison",
+          "none": "Nothing in this month",
+          "noneDesc": {
+            "CONTRIBUTIONS": "No approved pay run and no declaration for work done in this month.",
+            "TAX": "No pay was paid out in this month and nothing is declared."
+          },
+          "compared": "Payroll and the NRA, {month}",
+          "reconciled": "Reconciled",
+          "notReconciled": "Not reconciled yet",
+          "reconciledDesc": "Everything payroll owes for this month is accepted.",
+          "how": {
+            "CONTRIBUTIONS": "The approved pay runs beside the records and the columns the NRA accepted. A filing counts only after it is accepted.",
+            "TAX": "The tax in the approved pay runs beside the columns the NRA accepted. A filing counts only after it is accepted."
+          },
+          "payroll": "In the pay runs",
+          "acceptedRecords": "In accepted records",
+          "acceptedColumns": "In accepted columns",
+          "difference": "Difference",
+          "people": "People",
+          "standing": "Where it stands",
+          "state": {
+            "ACCEPTED": "Accepted",
+            "CHANGED_SINCE": "Changed since it was accepted",
+            "REFUSED": "Rejected",
+            "NOT_ACCEPTED": "Not accepted yet"
+          },
+          "peoplePlural": "people",
+          "peopleSingular": "person",
+          "noPeople": "Nobody in this month",
+          "noPeopleDesc": "People appear here from the approved pay runs.",
+          "noDeclarations": "Nothing is declared for this month yet.",
+          "declaration": "Declaration {no}"
+        }
+      },
       "tax": {
         "title": "VAT",
         "description": "What goes into the VAT return and the VIES statement of each month, and the files to upload at the NRA portal.",
