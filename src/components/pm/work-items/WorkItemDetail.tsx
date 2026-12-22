@@ -342,7 +342,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                         )}
                         <PinnedAnswer item={item} row={row} canEdit={mayEdit} />
                         {(can.time?.view || can.time?.track) && <TimePanel itemId={item.id} itemKey={item.key} tracks={can.time.track} estimateMinutes={estimateUnit === 'HOURS' ? (item.estimateMinutes ?? null) : null} />}
-                        <WatchersPanel workItemId={item.id} canEdit={mayEdit} />
+                        <WatchersPanel workItemId={item.id} projectId={item.projectId} canEdit={mayEdit} />
                     </div>
                 );
             case 'sub-items':
