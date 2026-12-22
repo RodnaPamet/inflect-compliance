@@ -2,8 +2,7 @@
 
 /**
  * The PM module's settings → Project templates (Islestone module A7c3b;
- * Islestone's `ProjectTemplatesSettings.tsx`, same licensor, without the
- * checklists count): the workspace's project templates with what each holds;
+ * Islestone's `ProjectTemplatesSettings.tsx`, same licensor): the workspace's project templates with what each holds;
  * rename, archive, restore and delete (through the undo toast) for a viewer
  * offered `manageProjectTemplates`, asked on the server. A template is made
  * from a project ("Save as template" in settings → Projects); its content is
@@ -57,6 +56,7 @@ export function ProjectTemplatesSettings({ templates, back }: { templates: Templ
                               milestones: row.original.counts.milestones,
                               templates: row.original.counts.itemTemplates,
                               items: row.original.counts.items,
+                              checklists: row.original.counts.checklists,
                           })
                         : t('projectTemplates.unreadable'),
             },

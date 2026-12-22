@@ -166,6 +166,7 @@ export const MAIN_PAGES: readonly string[] = [
     // and projects (A3), saved views (A5c4), cycles (A6c), forms (A8c), intake (A8d), the Inbox (A12f), the goals (A16d) and the workload (A21c), rail destinations as above.
     '/pm',
     '/pm/analytics',
+    '/pm/checklists',
     '/pm/cycles',
     '/pm/forms',
     '/pm/inbox',
@@ -407,6 +408,15 @@ export const SUBPAGES: readonly string[] = [
     '/pm/projects/[projectKey]/milestones/[milestoneId]',
     // Islestone module A12g2: a PM project's recipient lists open from its page.
     '/pm/projects/[projectKey]/recipient-lists',
+    // Islestone module A33c: a checklist opens from the Checklists page or a
+    // project's, a record from their Records tab; a project's from its page.
+    '/pm/checklists/[checklistId]',
+    '/pm/checklists/new',
+    '/pm/checklists/records',
+    '/pm/checklists/records/[recordId]',
+    '/pm/projects/[projectKey]/checklists',
+    '/pm/projects/[projectKey]/checklists/new',
+    '/pm/projects/[projectKey]/checklists/records',
     // Islestone module A24: a PM project's pages open from its page, a page from
     // either tree, and a page's versions (A27b) and print view
     // (A27c) from the page.
