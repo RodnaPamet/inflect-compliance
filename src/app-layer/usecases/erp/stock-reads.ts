@@ -34,7 +34,7 @@ interface PageQuery { cursor?: string; pageSize?: number }
 export const quantityText = (value: string): string => formatQuantity(tryQuantity(value) ?? BigInt(0));
 
 /** The warehouses asked for, each with who keeps its stock now. */
-export async function warehousesWithWriter(db: PrismaTx, ctx: RequestContext, warehouseId?: string) {
+export async function warehousesWithWriter(db: PrismaTx, ctx: Pick<RequestContext, 'tenantId'>, warehouseId?: string) {
     const warehouses = await db.erpWarehouse.findMany({
         where: { tenantId: ctx.tenantId, ...(warehouseId ? { id: warehouseId } : { status: { not: 'ARCHIVED' as const } }) },
         select: { id: true, warehouseCode: true, warehouseLabel: true, status: true, frozenAt: true, freezeCode: true },

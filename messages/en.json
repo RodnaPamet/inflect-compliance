@@ -25222,12 +25222,14 @@
           "readOnlyNote": "CRM never writes to the stock system. Delivering, returning and reserving happen there; one connection is in use at a time.",
           "add": "Connection",
           "emptyTitle": "No stock system yet",
-          "emptyDesc": "Add the synthetic stock system to try linking products and reading deliveries.",
+          "emptyDesc": "Add a stock system to link products and read deliveries.",
           "providerName": {
-            "SYNTHETIC": "Synthetic stock system"
+            "SYNTHETIC": "Synthetic stock system",
+            "ERP_INVENTORY": "ERP inventory"
           },
           "providerHint": {
-            "SYNTHETIC": "Answers inside Inflect with made-up items, balances and deliveries. Use it to rehearse."
+            "SYNTHETIC": "Answers inside Inflect with made-up items, balances and deliveries. Use it to rehearse.",
+            "ERP_INVENTORY": "The goods your workspace keeps in ERP. Orders are filled there; CRM only reads it."
           },
           "counts": "{links, plural, one {# product} other {# products}} linked · {applied, plural, one {# movement} other {# movements}} counted · {rejected} refused",
           "lastRead": "Last read {when}: {outcome}",
@@ -25237,6 +25239,7 @@
           "added": "{name} added.",
           "loading": "Loading…",
           "stale": "It was changed meanwhile and is shown as it is now. Make the change again.",
+          "notOffered": "This workspace cannot read this stock system now, so nothing new comes from it. What was read before is kept.",
           "resumeHeld": "Another connection is in use. Stop it first to use this one again.",
           "itemsHeading": "Items",
           "itemsBody": "The stock system’s items, with the product linked to each. A product is linked to one item, and an item to one product.",

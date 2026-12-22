@@ -661,8 +661,10 @@ describe('the read adapter switched with delivery events pending', () => {
         const seller = await as('seller');
         const manager = await as('manager');
         const warehouse = await as('warehouse');
-        // ERP's own stock is not a reader yet: native mode waits for P25.
-        expect(CRM_STOCK_PROVIDERS).toEqual(['SYNTHETIC']);
+        // ERP's own stock is a reader of its own (P25.3c, crm-erp-stock.test.ts), held back by its brake.
+        expect(CRM_STOCK_PROVIDERS).toEqual(['SYNTHETIC', 'ERP_INVENTORY']);
+        expect(await reasonOf(createCrmStockConnection(manager, { provider: 'ERP_INVENTORY', connectionLabel: 'ERP stock' })))
+            .toEqual({ status: 409, reason: 'CRM_STOCK_PROVIDER_NOT_OFFERED' });
         expect(await reasonOf(createCrmStockConnection(manager, { provider: 'ERP', connectionLabel: 'ERP stock' } as never)))
             .toEqual({ status: 400, reason: 'CRM_STOCK_PROVIDER_INVALID' });
 

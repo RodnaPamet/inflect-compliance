@@ -422,7 +422,7 @@ export async function refreshCrmStockMovements(ctx: RequestContext): Promise<Crm
     const connection = await runInTenantContext(ctx, (db) => readStockConnectionInUse(db, ctx.tenantId));
     if (!connection) return result;
     result.connectionId = connection.id;
-    const adapter = stockAdapterFor(connection, syntheticStockSourceFor(ctx, connection.id));
+    const adapter = stockAdapterFor(ctx, connection, syntheticStockSourceFor(ctx, connection.id));
 
     let stored = connection.movementCursor;
     let from = stored;

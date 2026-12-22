@@ -6720,11 +6720,12 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   and nothing here posts stock or cost. One connection is in use per
   workspace (partial unique), managed by a PERSON holding
   `crm.team_manage` (`assertCrmStockManager`); it holds no credential. The
-  only provider is `SYNTHETIC`, in process over CRM's fixture tables
+  providers are `SYNTHETIC`, in process over CRM's fixture tables
   (`CrmStockFixtureBalance` / `CrmStockFixtureMovement`, read-only to
-  `app_user`): each real stock system is a new sub-processor, and ERP's own
-  stock becomes a read-only provider only at P25, both added at
-  `stockAdapterFor` (`resolve.ts`), the one seam. A product is linked to
+  `app_user`), and `ERP_INVENTORY`, the workspace's own ERP stock (P25.3c,
+  below); each outside stock system is a new sub-processor, and every
+  provider is added at `stockAdapterFor` (`resolve.ts`), the one seam. A
+  product is linked to
   one provider item, checked against the provider first and recording the
   provider's unit and the product's unit label; a link is EFFECTIVE or
   RETIRED, never rewritten (trigger), one effective per product and per
@@ -6782,6 +6783,21 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   id, and `CRM_STOCK_LINK_CHANGED` shows the link as the server holds it
   and asks again under a new one. Unlinking asks first, and every
   connection change names the version on screen.
+  ERP's stock as the provider (P25.3c, `src/lib/crm/stock/inventory-provider.ts`):
+  CRM never imports ERP code. It asks the Platform registry
+  `src/lib/modules/stock-read.ts` over `src/lib/modules/erp/stock-read.ts` (a
+  SEAM), which on EVERY call checks that the workspace holds BOTH modules in
+  full and reads in a READ ONLY transaction of its own; otherwise the adapter
+  answers `NOT_OFFERED`, never earlier figures. `CRM_ERP_STOCK_PROVIDER_ACTIVE`
+  (`inventory-provider-brake.ts`) is `false`: until it is released no workspace
+  is offered the provider (409 `CRM_STOCK_PROVIDER_NOT_OFFERED`). A dispatch
+  is a DELIVERY and a customer's or undelivered return a RETURN, under the
+  source id `erp-mv:<movement number>`, for an order ERP names by CRM's
+  reference (`SO-0001`); an UNDONE movement is told as the opposite one under
+  the correction's own number, never dropped, so CRM nets to the same count
+  whenever it reads. A frozen warehouse's figure is of its freeze and promises
+  nothing, and while any warehouse in use is kept by another system the answer
+  is incomplete, so no line reads as enough.
 - **CRM's fulfilment and delivery notes** (P10.3a, `crm-orders.prisma`
   `CrmDeliveryNoteTemplate` / `CrmDeliveryNoteTemplateVersion` /
   `CrmDeliveryNote`, `src/lib/crm/delivery-note/`,
