@@ -1,14 +1,14 @@
 'use client';
 
 /**
- * Uploads on their way (Islestone module A31c; Islestone's `use-uploads.ts`,
- * sub-phase 4.4b, same licensor; its owner decision 453): Uppy's headless core
+ * Uploads on their way (Islestone modules A31c and A32c; Islestone's
+ * `use-uploads.ts`, sub-phases 4.4b and 4.4c, same licensor; its owner decision 453): Uppy's headless core
  * with its tus plugin, loaded the first time a person chooses a file, so
- * neither is in a page's first load. One Uppy per section (an item's files, a
- * comment being written); Uppy draws nothing, the section draws its rows from
+ * neither is in a page's first load. One Uppy per section (an item's or a page's
+ * files, a comment being written); Uppy draws nothing, the section draws its rows from
  * {@link UploadingFile}.
  *
- *   - The start goes to `POST …/pm/uploads` with the metadata the route reads
+ *   - The start goes to `POST …/pm/uploads`, or to a page's own, with the metadata the route reads
  *     and nothing else Uppy would add; the chunks follow the `Location` the
  *     server answered.
  *   - Chunks of {@link UPLOAD_CHUNK_BYTES}, retried after
@@ -23,7 +23,7 @@ import type { Body, Meta, Uppy } from '@uppy/core';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { UPLOAD_CHUNK_BYTES, UPLOAD_RETRY_DELAYS_MS } from '@/lib/pm/files/attachments';
+import { UPLOAD_CHUNK_BYTES, UPLOAD_RETRY_DELAYS_MS, type PageUploadTarget } from '@/lib/pm/files/attachments';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
 /** One file the person chose, as the section shows it. */
@@ -40,11 +40,13 @@ export interface UploadingFile {
     error: string | null;
 }
 
-export interface UseUploadsOptions {
-    workItemId: string;
-    parent: 'WORK_ITEM' | 'COMMENT';
-    /** A file finished; an item's is attached by now. */
-    onUploaded?: () => void;
+/** What the files go to: an item, a page, or the comment being written on either. */
+export type UploadPlace = { workItemId: string; parent: 'WORK_ITEM' | 'COMMENT' } | { pageId: string; target: PageUploadTarget };
+
+/** The start route of a place, and the metadata it reads beside the file's name. */
+function startOf(place: UploadPlace): { path: string; meta: Record<string, string> } {
+    if ('pageId' in place) return { path: `/pm/pages/${encodeURIComponent(place.pageId)}/uploads`, meta: { target: place.target } };
+    return { path: '/pm/uploads', meta: { parent: place.parent, workItemId: place.workItemId } };
 }
 
 /** What the server refused, read from tus's error; `null` when no answer came. */
@@ -79,13 +81,16 @@ export function shouldRetry(refusal: { status: number; message: string | null } 
     return status === 423 || status === 429 || status >= 500 || (status === 409 && message === null);
 }
 
-export function useUploads({ workItemId, parent, onUploaded }: UseUploadsOptions) {
+/** `onUploaded`: a file finished; an item's or a page's own is attached by now. */
+export function useUploads(place: UploadPlace, onUploaded?: () => void) {
     const t = useTranslations('modules.pm.workItems.attachments');
     const apiUrl = useTenantApiUrl();
     const [files, setFiles] = useState<UploadingFile[]>([]);
     const uppyRef = useRef<Uppy<Meta, Body> | null>(null);
     const loading = useRef<Promise<Uppy<Meta, Body>> | null>(null);
     const gone = useRef(false);
+    // Read once, when Uppy is made: a section is one place's for as long as it is mounted.
+    const start = useRef(startOf(place));
 
     const patch = useCallback((id: string, change: Partial<UploadingFile>) => {
         setFiles((current) => current.map((f) => (f.id === id ? { ...f, ...change } : f)));
@@ -103,13 +108,13 @@ export function useUploads({ workItemId, parent, onUploaded }: UseUploadsOptions
     const load = useCallback((): Promise<Uppy<Meta, Body>> => {
         loading.current ??= (async () => {
             const [{ default: UppyCore }, { default: Tus }] = await Promise.all([import('@uppy/core'), import('@uppy/tus')]);
-            const uppy = new UppyCore<Meta, Body>({ autoProceed: true, allowMultipleUploadBatches: true, meta: { parent, workItemId } });
+            const uppy = new UppyCore<Meta, Body>({ autoProceed: true, allowMultipleUploadBatches: true, meta: start.current.meta });
             uppy.use(Tus, {
-                endpoint: apiUrl('/pm/uploads'),
+                endpoint: apiUrl(start.current.path),
                 chunkSize: UPLOAD_CHUNK_BYTES,
                 retryDelays: [...UPLOAD_RETRY_DELAYS_MS],
                 // What the route reads; never Uppy's own `name`, `type` or a relative path.
-                allowedMetaFields: ['filename', 'parent', 'workItemId'],
+                allowedMetaFields: ['filename', ...Object.keys(start.current.meta)],
                 removeFingerprintOnSuccess: true,
                 onShouldRetry: (err) => shouldRetry(refusalOf(err)),
             });
@@ -132,7 +137,7 @@ export function useUploads({ workItemId, parent, onUploaded }: UseUploadsOptions
             throw err;
         });
         return loading.current;
-    }, [apiUrl, parent, workItemId, patch]);
+    }, [apiUrl, patch]);
 
     useEffect(() => {
         gone.current = false;

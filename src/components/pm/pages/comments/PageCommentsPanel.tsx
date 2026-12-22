@@ -13,16 +13,20 @@
  * a highlighted range shows its conversation. Resolved conversations fold away.
  * Every button follows what the server answered (`mayComment`, each comment's
  * `affordances`), never a role asked here. `?comment=<id>` (a bell's link)
- * opens that conversation.
+ * opens that conversation. Files are attached while a comment is written and
+ * stand under it (A32c; `page-comment-files.tsx`), where the deployment opened
+ * attachments.
  */
 import { formatDateTime } from '@inflect/ui/lib/format-date';
 import { useTranslations } from 'next-intl';
+import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 import { ItemRichText } from '@/components/pm/item-text/ItemRichText';
 import { ItemTextBox } from '@/components/pm/item-text/ItemTextBox';
 import { memberLabel, useMembers } from '@/components/pm/work-items/data/use-work-config';
+import type { CommentDraftFilesState } from '@/components/pm/work-items/detail/comment-files';
 import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
 import { useToast } from '@/components/ui/hooks';
@@ -34,27 +38,52 @@ import { Heading } from '@inflect/ui/components/ui/typography';
 import { bridgeOf, type CommentBridge, type CommentBridgeSlot } from './comment-bridge';
 import { usePageComments } from './use-page-comments';
 
+const PageCommentDraftFiles = dynamic(() => import('./page-comment-files').then((m) => m.PageCommentDraftFiles), { ssr: false });
+const PageCommentFiles = dynamic(() => import('./page-comment-files').then((m) => m.PageCommentFiles), { ssr: false });
+
 const QUOTE_CLASS = 'min-w-0 flex-1 whitespace-pre-wrap break-words border-l-2 border-border-warning pl-2 text-xs text-content-default';
 
 /** What is being written: a new conversation, a reply, or an edit. */
 type Writing = { kind: 'new'; anchor: CommentAnchor | null; quote: string | null } | { kind: 'reply'; rootId: string } | { kind: 'edit'; commentId: string };
 
-/** The text box with its button and Cancel. The text stays when the server refuses it. */
-function Composer({ label, submitText, initial = null, onSubmit, onCancel }: { label: string; submitText: string; initial?: ItemTextDocument | null; onSubmit: (doc: ItemTextDocument) => Promise<boolean>; onCancel: () => void }) {
+/** The text box with its button and Cancel. The text stays when the server refuses it. A comment being written on a page that takes files (`filesOf`) waits for them. */
+function Composer({
+    label,
+    submitText,
+    initial = null,
+    filesOf = null,
+    onSubmit,
+    onCancel,
+}: {
+    label: string;
+    submitText: string;
+    initial?: ItemTextDocument | null;
+    filesOf?: string | null;
+    onSubmit: (doc: ItemTextDocument, uploadIds: string[]) => Promise<boolean>;
+    onCancel: () => void;
+}) {
     const tComposer = useTranslations('modules.pm.pages.comments');
     const [doc, setDoc] = useState<ItemTextDocument | null>(initial);
     const [busy, setBusy] = useState(false);
+    const [files, setFiles] = useState<CommentDraftFilesState>({ busy: false, uploadIds: [] });
     const says = doc !== null && itemTextHasContent(doc);
     const submit = async () => {
-        if (busy || !doc || !says) return;
+        if (busy || files.busy || !doc || !says) return;
         setBusy(true);
-        if (!(await onSubmit(doc))) setBusy(false);
+        if (!(await onSubmit(doc, files.uploadIds))) setBusy(false);
     };
+    const box = <ItemTextBox initial={initial} onChange={setDoc} onSubmit={() => void submit()} label={label} placeholder={tComposer('placeholder')} autoFocus />;
     return (
         <div className="space-y-tight">
-            <ItemTextBox initial={initial} onChange={setDoc} onSubmit={() => void submit()} label={label} placeholder={tComposer('placeholder')} autoFocus />
+            {filesOf === null ? (
+                box
+            ) : (
+                <PageCommentDraftFiles pageId={filesOf} onChange={setFiles}>
+                    {box}
+                </PageCommentDraftFiles>
+            )}
             <div className="flex gap-tight">
-                <Button variant="secondary" size="sm" text={submitText} disabled={!says || busy} onClick={() => void submit()} />
+                <Button variant="secondary" size="sm" text={submitText} disabled={!says || busy || files.busy} onClick={() => void submit()} />
                 <Button variant="ghost" size="sm" text={tComposer('cancel')} disabled={busy} onClick={onCancel} />
             </div>
         </div>
@@ -76,7 +105,17 @@ function AnchorLine({ anchor, bridge, onReveal }: { anchor: CommentAnchor | null
     );
 }
 
-export default function PageCommentsPanel({ pageId, bridge: slot }: { pageId: string; /** `null` on a canvas (A29b): its comments are on the whole of it, so none names a piece of text. */ bridge: CommentBridgeSlot | null }) {
+export default function PageCommentsPanel({
+    pageId,
+    bridge: slot,
+    files = false,
+}: {
+    pageId: string;
+    /** `null` on a canvas (A29b): its comments are on the whole of it, so none names a piece of text. */
+    bridge: CommentBridgeSlot | null;
+    /** The deployment opened attachments (A32c). */
+    files?: boolean;
+}) {
     const t = useTranslations('modules.pm.pages.comments');
     const toast = useToast();
     const bridge = useMemo(() => bridgeOf(slot ?? {}), [slot]);
@@ -135,6 +174,8 @@ export default function PageCommentsPanel({ pageId, bridge: slot }: { pageId: st
         el?.focus({ preventScroll: true });
     }, [asked]);
 
+    const filesOf = files ? pageId : null;
+    const withFiles = (uploadIds: string[]) => (uploadIds.length > 0 ? { uploadIds } : {});
     const stop = () => setWriting(null);
     /** Close the box once the server took the text. */
     const closing = async (sent: Promise<boolean>) => {
@@ -158,6 +199,7 @@ export default function PageCommentsPanel({ pageId, bridge: slot }: { pageId: st
                     {c.editedAt && <> · {t('edited')}</>}
                 </p>
                 {editing ? <Composer label={t('editLabel')} submitText={t('save')} initial={c.body} onCancel={stop} onSubmit={(doc) => closing(writes.edit(c.id, doc))} /> : <ItemRichText document={c.body} mentions={c.mentions} />}
+                {c.attachments.length > 0 && <PageCommentFiles pageId={pageId} files={c.attachments} author={name} onRemove={(file) => writes.removeFile(c.id, file)} onChanged={writes.reread} />}
                 {!editing && (c.affordances.edit || c.affordances.deleteBasis) && (
                     <div className="flex gap-tight">
                         {c.affordances.edit && <Button variant="ghost" size="sm" text={t('edit')} aria-label={t('editBy', { name })} onClick={() => setWriting({ kind: 'edit', commentId: c.id })} />}
@@ -187,7 +229,7 @@ export default function PageCommentsPanel({ pageId, bridge: slot }: { pageId: st
                 {slot && <AnchorLine anchor={root.anchor} bridge={bridge} onReveal={() => root.anchor && bridge.editor()?.reveal(root.anchor)} />}
                 <ul className="space-y-default">{[root, ...replies].map(commentView)}</ul>
                 {writing?.kind === 'reply' && writing.rootId === root.id ? (
-                    <Composer label={t('replyLabel')} submitText={t('reply')} onCancel={stop} onSubmit={(body) => closing(writes.add({ body, parentCommentId: root.id }))} />
+                    <Composer label={t('replyLabel')} submitText={t('reply')} filesOf={filesOf} onCancel={stop} onSubmit={(body, uploadIds) => closing(writes.add({ body, parentCommentId: root.id, ...withFiles(uploadIds) }))} />
                 ) : (
                     data?.mayComment && (
                         <div className="flex flex-wrap gap-tight">
@@ -215,7 +257,7 @@ export default function PageCommentsPanel({ pageId, bridge: slot }: { pageId: st
                     <div className="space-y-tight">
                         {slot && <p className="text-xs text-content-muted">{writing.anchor ? t('commentingOn') : t('wholePage')}</p>}
                         {writing.quote && <blockquote className={QUOTE_CLASS}>{writing.quote}</blockquote>}
-                        <Composer label={t('newLabel')} submitText={t('comment')} onCancel={stop} onSubmit={(body) => closing(writes.add({ body, ...(writing.anchor ? { anchor: writing.anchor } : {}) }))} />
+                        <Composer label={t('newLabel')} submitText={t('comment')} filesOf={filesOf} onCancel={stop} onSubmit={(body, uploadIds) => closing(writes.add({ body, ...(writing.anchor ? { anchor: writing.anchor } : {}), ...withFiles(uploadIds) }))} />
                     </div>
                 ) : (
                     <div className="flex flex-wrap gap-tight">

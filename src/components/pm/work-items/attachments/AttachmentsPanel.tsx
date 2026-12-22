@@ -25,14 +25,10 @@ export function AttachmentsPanel({ workItemId }: { workItemId: string }) {
     const { data, error, mutate } = useWorkItemAttachments(workItemId);
     const collab = useWorkItemCollab(workItemId);
     const cache = useWorkItemCache();
-    const uploads = useUploads({
-        workItemId,
-        parent: 'WORK_ITEM',
+    const uploads = useUploads({ workItemId, parent: 'WORK_ITEM' }, () => {
         // Attached by now: the list shows it in place of its finished row, and other lists count it.
-        onUploaded: () => {
-            void mutate().then(() => uploads.clearDone());
-            cache.revalidateLists();
-        },
+        void mutate().then(() => uploads.clearDone());
+        cache.revalidateLists();
     });
     const mayAttach = data?.viewer.attach === true;
     const attachments = data?.attachments ?? [];
@@ -48,7 +44,7 @@ export function AttachmentsPanel({ workItemId }: { workItemId: string }) {
             </div>
             {error && <p role="alert">{tAttach('loadFailed')}</p>}
             <UploadingRows files={uploads.files} onDismiss={uploads.dismiss} />
-            <AttachmentList attachments={attachments} onRemove={collab.removeAttachment} label={tAttach('heading')} />
+            <AttachmentList attachments={attachments} onRemove={collab.removeAttachment} onChanged={() => void mutate()} label={tAttach('heading')} />
             {data && attachments.length === 0 && uploads.files.length === 0 && <p className="text-sm text-content-muted">{mayAttach ? tAttach('emptyCanAttach') : tAttach('empty')}</p>}
         </section>
     );
