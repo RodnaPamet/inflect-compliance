@@ -51,7 +51,11 @@ import {
     MCP_PER_KEY_LIMIT,
     MCP_IP_CEILING_LIMIT,
 } from '@/lib/security/rate-limit-middleware';
-import { completeMcpAuthentication, verifyMcpCredential } from '@/lib/mcp/auth';
+import {
+    completeMcpAuthentication,
+    verifyMcpCredential,
+    withCurrentAgentStanding,
+} from '@/lib/mcp/auth';
 import { assertMcpArgumentsAllowed } from '@/lib/mcp/argument-guard';
 import {
     admitMcpPayload,
@@ -316,6 +320,8 @@ export function GET() {
  * The baseline is read BEFORE the stream opens, through the same gated resource
  * callbacks every later poll uses, so a key refused resources is refused here
  * with the gate's own error and an audit row, and no stream is opened for it.
+ * Each read asks the agent's standing again, because the stream outlives the
+ * request that resolved it.
  */
 async function answerListen(
     request: JsonRpcRequest,
@@ -330,9 +336,12 @@ async function answerListen(
         });
     }
     const source: SubscriptionSource = {
-        listResourceUris: async () => (await listMcpResources(invocation)).map((r) => r.uri),
+        listResourceUris: async () =>
+            (await listMcpResources(await withCurrentAgentStanding(invocation))).map((r) => r.uri),
         readResourceText: async (uri) =>
-            (await readMcpResource(invocation, uri)).contents.map((c) => c.text).join('\n'),
+            (await readMcpResource(await withCurrentAgentStanding(invocation), uri)).contents
+                .map((c) => c.text)
+                .join('\n'),
     };
     let baseline;
     try {

@@ -1680,6 +1680,7 @@
   "This rule is archived and cannot change.": "Това правило е архивирано и не може да се променя.",
   "This rule is archived. An archived rule cannot be enabled or disabled.": "Това правило е архивирано. Архивирано правило не може да бъде включено или изключено.",
   "This rule was changed by someone else. Reload it and try again.": "Това правило е променено от друг. Заредете го отново и опитайте пак.",
+  "This run’s files may repeat a person’s own records, so only the person it ran for can see them.": "Файловете на това изпълнение може да повтарят лични записи на човек, затова ги вижда само човекът, за когото е изпълнено.",
   "This schedule is not taking bookings.": "Този график не приема срещи.",
   "This schedule setting is out of range.": "Тази настройка на графика е извън допустимите граници.",
   "This segment’s rules cannot be read. Save them again.": "Правилата на този сегмент не могат да бъдат прочетени. Запазете ги отново.",

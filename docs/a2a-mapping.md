@@ -322,7 +322,9 @@ authorization because no session stands behind the caller.
    set. The prior state is the pinned card hash, endpoint hash and revision and
    the conversation the task continues. Nothing is sent from the call: the
    dispatch pass is the only sender, and before it sends it re-reads both kills,
-   admission and whether the pin it recorded still holds.
+   admission and whether the pin it recorded still holds. It then claims the row,
+   so two passes send a task once; a claimed row that nobody settled becomes
+   `INDETERMINATE` and is not sent again.
 3. **One wire.** `sendA2aMessage` (`src/lib/agentic/a2a/client.ts`) is the third
    client on `wirePost`, with a closed method set and the secret egress scan.
 4. **An accepted task is asked after** (#3743). A peer that answers a send with

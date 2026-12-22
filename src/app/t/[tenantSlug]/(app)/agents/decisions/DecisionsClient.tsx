@@ -23,6 +23,8 @@ export interface DecisionRow {
     model: string | null;
     inputDigest: string;
     outputSummary: string | null;
+    /** `outputSummary` is null because it is kept back from this reader. Optional for a caller that predates it. */
+    outputWithheld?: boolean;
     guardVerdict: string | null;
     humanOutcome: string;
     tokensIn: number | null;
@@ -339,6 +341,11 @@ export function DecisionsClient({
                             {d.outputSummary && (
                                 <p className="text-sm text-content-muted">
                                     {toolSummary ? t(toolSummary) : d.outputSummary}
+                                </p>
+                            )}
+                            {d.outputWithheld && (
+                                <p className="text-sm text-content-subtle" data-testid={`decision-withheld-${d.id}`}>
+                                    {t('decisions.summaryWithheld')}
                                 </p>
                             )}
 

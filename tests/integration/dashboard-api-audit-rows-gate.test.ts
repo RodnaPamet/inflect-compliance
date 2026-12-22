@@ -227,7 +227,10 @@ describeFn('the dashboard API returns audit-log rows only to audit-log readers',
         // `risks:read` so the risk count survives the tool's per-domain
         // redaction and can stand for "the rest of the payload".
         const AGENT_READ = ['mcp:read', 'controls:read', 'risks:read'];
-        const AGENT_READ_ADMIN = [...AGENT_READ, 'admin:write'];
+        // The marker is a membership's row, which has no domain of its own, so
+        // the tool asks `admin.view` for it: `admin:read` beside the scope that
+        // reads the audit log.
+        const AGENT_READ_ADMIN = [...AGENT_READ, 'admin:write', 'admin:read'];
 
         it('the usual agent key gets the counts and no rows', async () => {
             const { body, error } = await mcpTenantContext(await mintKey(USERS.owner, AGENT_READ));
@@ -242,10 +245,28 @@ describeFn('the dashboard API returns audit-log rows only to audit-log readers',
             expect(hasMarker(body)).toBe(true);
         });
 
-        it('an ADMIN-scoped key whose creator is an Auditor gets the rows', async () => {
+        it('an ADMIN-scoped key whose creator is an Auditor gets its domains’ rows, not the admin console’s', async () => {
+            const riskRow = `${MARKER}-risk`;
+            await appendAuditEntry({
+                tenantId: TENANT,
+                userId: USERS.owner,
+                entity: 'Risk',
+                entityId: riskRow,
+                action: 'UPDATE',
+                detailsJson: { category: 'entity_lifecycle' },
+            });
             const { body, error } = await mcpTenantContext(await mintKey(USERS.auditor, AGENT_READ_ADMIN));
             expect(error).toBeUndefined();
-            expect(hasMarker(body)).toBe(true);
+            expect((body?.recentActivity ?? []).map((r) => r.entityId)).toContain(riskRow);
+            // An Auditor holds no `admin.view`.
+            expect(hasMarker(body)).toBe(false);
+        });
+
+        it('a key that reads the audit log but not the admin console gets no membership row', async () => {
+            const { body, error } = await mcpTenantContext(await mintKey(USERS.owner, [...AGENT_READ, 'admin:write']));
+            expect(error).toBeUndefined();
+            expect(body?.stats?.risks).toBe(RISK_COUNT);
+            expect(hasMarker(body)).toBe(false);
         });
 
         it('the same key shape created by a Reader gets no rows: the creator narrows it', async () => {
