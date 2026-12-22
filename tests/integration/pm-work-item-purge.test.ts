@@ -32,6 +32,7 @@ import { createWorkItem, deleteWorkItem, listWorkItems, restoreWorkItem } from '
 import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
 import { addComment } from '@/app-layer/usecases/pm/work-item-collab';
 import { addWorkItemRelation } from '@/app-layer/usecases/pm/work-item-relations';
+import { getWorkItemReview, respondToReviewStep, sendWorkItemReview, setWorkItemReviewSteps } from '@/app-layer/usecases/pm/work-item-review';
 import { WORK_ITEM_PURGE_DAYS } from '@/app-layer/usecases/pm/work-item-purge';
 import { SORT_KEY_REBALANCE_LENGTH } from '@/app-layer/domain/pm/fractional-index';
 import { runPmSortKeyRebalance, runPmWorkItemPurge } from '@/lib/modules/pm/jobs';
@@ -115,6 +116,15 @@ describeFn('the PM nightly jobs', () => {
         const live = await createWorkItem(ctx, { projectId, typeId, title: 'Live' });
         await addComment(ctx, parent.id, { body: 'A comment the purge takes' });
         await addWorkItemRelation(ctx, live.id, { type: 'RELATES', toId: parent.id });
+        // A returned review and the round planned after it (A13a): an ended record goes with its item too.
+        const review = async (id: string) => {
+            await setWorkItemReviewSteps(ctx, id, { steps: [{ name: 'Check', mode: 'ALL', memberIds: [ownerId], dueInWorkingDays: 2 }] });
+            await sendWorkItemReview(ctx, id);
+            const step = (await getWorkItemReview(ctx, id)).rounds[0]!.steps[0]!;
+            await respondToReviewStep(ctx, id, step.id, { outcome: 'RETURNED', text: 'Not yet' });
+        };
+        await review(parent.id);
+        await review(live.id);
         await deleteWorkItem(ctx, parent.id);
         await deleteWorkItem(ctx, recent.id);
         await ageDeletion({ id: { in: [parent.id, child.id] } }, WORK_ITEM_PURGE_DAYS + 1);
@@ -126,6 +136,11 @@ describeFn('the PM nightly jobs', () => {
         const left = await prisma.workItem.findMany({ where: { tenantId: A, projectId }, select: { id: true } });
         expect(left.map((r) => r.id).sort()).toEqual([recent.id, live.id].sort());
         expect(await prisma.pmComment.count({ where: { tenantId: A, workItemId: parent.id } })).toBe(0);
+        for (const [id, rows] of [[parent.id, 0], [live.id, 2]] as const) {
+            expect(await prisma.workItemReviewRound.count({ where: { tenantId: A, workItemId: id } })).toBe(rows);
+            expect(await prisma.workItemReviewStep.count({ where: { tenantId: A, workItemId: id } })).toBe(rows);
+            expect(await prisma.workItemReviewer.count({ where: { tenantId: A, workItemId: id } })).toBe(rows);
+        }
         expect(await prisma.workItemRelation.count({ where: { tenantId: A, OR: [{ fromId: parent.id }, { toId: parent.id }] } })).toBe(0);
         const audit = await prisma.auditLog.findFirst({ where: { tenantId: A, action: 'WORK_ITEM_PURGED' }, orderBy: { createdAt: 'desc' } });
         expect(audit?.detailsJson).toMatchObject({ category: 'data_lifecycle', operation: 'purged', recordCount: 2, graceDays: WORK_ITEM_PURGE_DAYS });
