@@ -34,7 +34,7 @@ import { runWithAuditContext } from '@/lib/audit-context';
 import { prisma } from '@/lib/prisma';
 import { hashForLookup } from '@/lib/security/encryption';
 
-import { ensureAttachments, verifyAttachments } from './attachments';
+import { ensureAttachments, ensureEvidence, verifyAttachments } from './attachments';
 import { ensureChecklists, verifyChecklists } from './checklists';
 import { ensurePageComments, verifyPageComments } from './page-comments';
 import { ensurePages, verifyPages } from './pages';
@@ -133,6 +133,7 @@ async function main(): Promise<void> {
             await ensurePageComments(tenantId, slug, writers);
             await ensureAttachments(tenantId, slug, writers);
             await ensureChecklists(tenantId, slug, writers);
+            await ensureEvidence(tenantId, slug, writers);
         }
     }
     const problems = await verifyShape(shape);
