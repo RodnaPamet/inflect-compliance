@@ -30,6 +30,7 @@ import {
     CANVAS_RECORDS_MAP,
     CANVAS_SCHEMA_REVISION,
     kindAdmits,
+    IMAGE_SHAPE_TYPE,
     parseCanvasRecord,
     shapeId,
     type CanvasKind,
@@ -123,6 +124,8 @@ export function applyCanvasOperations(doc: Y.Doc, operations: readonly CanvasOpe
         if (record.typeName === 'shape') {
             const parent = current(record.parentId) as { typeName?: string } | undefined;
             if (!parent || (parent.typeName !== 'page' && parent.typeName !== 'shape')) return { ok: false, reason: 'NOT_ON_CANVAS', id };
+            // An image draws a file the canvas already holds: no operation adds an asset (A32h).
+            if (record.type === IMAGE_SHAPE_TYPE && current(record.props.assetId) === undefined) return { ok: false, reason: 'NOT_ON_CANVAS', id };
         } else if (record.typeName === 'binding') {
             const from = current(record.fromId) as { typeName?: string; type?: string } | undefined;
             const to = current(record.toId) as { typeName?: string; type?: string } | undefined;
