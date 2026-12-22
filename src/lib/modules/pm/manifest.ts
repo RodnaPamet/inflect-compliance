@@ -86,6 +86,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/work-items/[workItemId]/comments/[commentId]',
         'pm/work-items/[workItemId]/custom-fields/[fieldId]',
         'pm/work-items/[workItemId]/cycle',
+        'pm/work-items/[workItemId]/estimate',
         'pm/work-items/[workItemId]/labels',
         'pm/work-items/[workItemId]/labels/[labelId]',
         'pm/work-items/[workItemId]/links',

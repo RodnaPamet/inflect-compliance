@@ -1,17 +1,16 @@
 /**
  * Request schemas for the PM module's item templates (Islestone module A7c1;
- * Islestone's `src/lib/schemas/template.ts`, same licensor, without the
- * estimate, which arrives with A13): a name, and what a new item starts
- * from: title, description, type, priority, labels, assignee, "due in N
- * days", custom-field values (as on a create) and sub-items (titles); and
- * (A7c2) a project template's content document and its requests. Every body
+ * Islestone's `src/lib/schemas/template.ts`, same licensor): a name, and what
+ * a new item starts from: title, description, type, priority, labels,
+ * assignee, "due in N days", an estimate (A19a), custom-field values (as on a
+ * create) and sub-items (titles); and (A7c2) a project template's content document and its requests. Every body
  * is strict.
  */
 import { z } from 'zod';
 
 import { CustomFieldValuesInputSchema } from './custom-field.schemas';
 import { CUSTOM_FIELD_TYPES } from '@/lib/pm/work-items/custom-fields';
-import { WORK_ITEM_PRIORITIES, itemTextInputSchema } from './work-item.schemas';
+import { EstimateMinutesSchema, EstimatePointsSchema, WORK_ITEM_PRIORITIES, itemTextInputSchema } from './work-item.schemas';
 import { TEMPLATE_LIMITS } from '@/lib/pm/work-items/templates';
 
 export { TEMPLATE_LIMITS };
@@ -38,6 +37,9 @@ export const CreateWorkItemTemplateSchema = z
         labelIds: z.array(Id).max(50).optional(),
         assigneeId: Id.nullish(),
         dueInDays: DueInDays.nullish(),
+        /** The new item's estimate (A19a), in the column of the project's team's unit. */
+        estimatePoints: EstimatePointsSchema.nullish(),
+        estimateMinutes: EstimateMinutesSchema.nullish(),
         customFields: CustomFieldValuesInputSchema.optional(),
         subItems: SubItems.optional(),
     })
@@ -53,6 +55,8 @@ export const UpdateWorkItemTemplateSchema = z
         labelIds: z.array(Id).max(50).optional(),
         assigneeId: Id.nullable().optional(),
         dueInDays: DueInDays.nullable().optional(),
+        estimatePoints: EstimatePointsSchema.nullable().optional(),
+        estimateMinutes: EstimateMinutesSchema.nullable().optional(),
         customFields: CustomFieldValuesInputSchema.optional(),
         subItems: SubItems.optional(),
         archived: z.boolean().optional(),
@@ -74,6 +78,13 @@ const ContentItemBase = {
     priority: z.enum(WORK_ITEM_PRIORITIES),
     labelNames: z.array(Name).max(50),
     dueInDays: DueInDays.nullable(),
+    /**
+     * The item's estimate (A19a; Islestone's decision 258). Optional: content
+     * saved before has none. Used in a project whose team does not estimate,
+     * or in the other unit, it is skipped as `estimate:unit`.
+     */
+    estimatePoints: EstimatePointsSchema.nullable().optional(),
+    estimateMinutes: EstimateMinutesSchema.nullable().optional(),
     subItems: SubItems,
 };
 
@@ -82,9 +93,9 @@ const ContentItemBase = {
  * version 1 here): custom fields with options, milestones with their offsets,
  * item templates and starter items with sub-items. Types and labels are
  * named, never referenced; people are not carried. The fields' rules per type
- * (A10b) and the project's due date (A14) are optional members, so a document
- * saved before them still reads; Islestone's estimates and checklists join the
- * same way with their areas.
+ * (A10b), the project's due date (A14) and the items' estimates (A19a) are
+ * optional members, so a document saved before them still reads; Islestone's
+ * checklists join the same way with their area.
  */
 export const ProjectTemplateContentSchema = z
     .object({
