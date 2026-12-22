@@ -1,7 +1,7 @@
 /**
  * The shapes the PM module's work-item views read from its API (Islestone
  * module A3; Islestone's `src/lib/work-items/types.ts`, same licensor, cut to
- * what has landed: no reviews or goals yet). Client-safe on purpose: the list, the board and the
+ * what has landed: no reviews yet). Client-safe on purpose: the list, the board and the
  * detail import these, and so does the server usecase that builds the view
  * configuration, so the two cannot drift. The row mirrors `toWorkItemDto`
  * (`src/app-layer/usecases/pm/work-item-shared.ts`) after JSON: dates are
@@ -10,6 +10,7 @@
  */
 import type { WorkflowStateCategory, WorkItemPriority } from '@prisma/client';
 
+import type { ViewGoal, ViewInitiative } from '@/lib/pm/goals/types';
 import type { ItemTextDocument } from '@/lib/pm/item-text';
 import type { CustomFieldType, CustomFieldValueData } from '@/lib/pm/work-items/custom-fields';
 import type { EstimateUnitValue } from '@/lib/pm/work-items/estimate';
@@ -157,6 +158,9 @@ export interface WorkItemViewConfig {
     cycles: ViewCycle[];
     /** The visible projects' milestones (A7b), each project's in its order; none for a reader without `pm_projects.view`. */
     milestones: ViewMilestone[];
+    /** Live, unarchived goals and initiatives (A16c): the Goal picker and the two filters; absent or empty without `pm_goals.view`. */
+    goals?: ViewGoal[];
+    initiatives?: ViewInitiative[];
     /** Every type's built-in field rules, and the page's project's custom-field rules (A10b, `field-sets.ts`). */
     fieldSetEntries: FieldSetEntry[];
 }
@@ -178,6 +182,8 @@ export interface WorkItemAffordances {
     delete: boolean;
     /** Define the project's custom fields (`pm_projects.edit`, A5c). */
     manageCustomFields: boolean;
+    /** Name or clear an item's goal in a picker (`pm_work_items.edit` and `pm_goals.view`, A16c). */
+    nameGoals?: boolean;
     /** An item's time (A19d): see everyone's (`pm_time.view`), see and record one's own (`pm_time.track`). Absent: neither. */
     time?: { view: boolean; track: boolean };
 }

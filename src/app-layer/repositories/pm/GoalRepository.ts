@@ -110,6 +110,16 @@ export class GoalRepository {
         });
     }
 
+    /** Live, unarchived goals as a picker or a filter names them (A16c): never a description. */
+    static async listLinkable(db: PrismaTx, ctx: Ctx): Promise<Array<{ id: string; parentId: string | null; title: string }>> {
+        return db.goal.findMany({
+            where: { tenantId: ctx.tenantId, deletedAt: null, archivedAt: null },
+            orderBy: [{ title: 'asc' }, { id: 'asc' }],
+            take: GOALS_LIST_TAKE,
+            select: { id: true, parentId: true, title: true },
+        });
+    }
+
     /**
      * Every live goal of the workspace, archived ones included, as a tree
      * (id and parent): progress walks it in memory. At most `take`.
