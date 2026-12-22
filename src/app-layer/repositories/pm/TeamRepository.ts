@@ -68,10 +68,11 @@ export class TeamRepository {
     /** The estimate unit of a project's team (A19a): the field set's estimate rule depends on it. */
     static async estimateUnitOfProject(db: PrismaTx, ctx: RequestContext, projectId: string): Promise<EstimateUnit | null | undefined> {
         const row = await db.project.findFirst({ where: { id: projectId, tenantId: ctx.tenantId }, select: { team: { select: { estimateUnit: true } } } });
-        return row ? row.team.estimateUnit : undefined;
+        // A tombstone has no team; it takes no estimate.
+        return row ? (row.team?.estimateUnit ?? null) : undefined;
     }
 
-    /** Every project, deleted ones included: a deleted project is restorable until the purge. */
+    /** Every project naming the team, deleted ones included: they are restorable until the purge. A tombstone names no team, so it never holds one. */
     static async countProjects(db: PrismaTx, ctx: RequestContext, teamId: string) {
         return db.project.count({ where: { tenantId: ctx.tenantId, teamId } });
     }
