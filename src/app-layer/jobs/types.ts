@@ -1086,6 +1086,8 @@ export interface JobPayloadMap {
     'pm-file-check': { tenantId: string; uploadId: string };
     /** Islestone module A31b: make one available image's thumbnail and its stripped preview copy. */
     'pm-file-thumbnail': { tenantId: string; storedFileId: string };
+    /** Islestone module A32b: scan one held file again, as the person who asked. */
+    'pm-file-recheck': { tenantId: string; storedFileId: string; attachmentId: string; requestedByUserId: string };
     /** Islestone module A31a: queue a workspace's due file checks, end its abandoned uploads and delete its removed files' bytes. */
     'pm-file-sweep': { tenantId: string };
     /** Islestone module A31a: purge a workspace's attachments removed or held past the window, and the files nothing names. */
@@ -2441,6 +2443,15 @@ export const JOB_DEFAULTS: Record<JobName, {
     'pm-file-thumbnail': {
         // Retried: a store that did not answer. An image that cannot be read is
         // not: it ends with no copies, and the file is still downloaded.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 30_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-file-recheck': {
+        // Retried: a store that did not answer. A scanner that did not is not:
+        // the file stays held, and a person may ask again in the next hour (the
+        // job's id names the file and the hour).
         attempts: 3,
         backoff: { type: 'exponential', delay: 30_000 },
         removeOnComplete: 100,
