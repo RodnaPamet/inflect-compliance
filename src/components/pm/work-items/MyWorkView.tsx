@@ -2,10 +2,12 @@
 
 /**
  * My Work, the PM module's home (Islestone module A3d; Islestone's
- * `MyWorkView.tsx`, same licensor: the "To review" section arrives with
- * reviews, A13). Five sections over the shared list query, one filter toolbar
- * for all of them, the create dialog and the detail sheet.
+ * `MyWorkView.tsx`, same licensor). Six sections over the shared list query,
+ * one filter toolbar for all of them, the create dialog and the detail sheet.
  *
+ *   0. To review       — `reviewerId=me` (A13d; the server reads the caller:
+ *                        items whose open review step still asks them, not
+ *                        yet answered)
  *   1. Assigned to me  — `assigneeId=<me>`
  *   2. Waiting on me   — `waitingOnId=me` (A12a, decision 849; the server
  *                        reads the caller; open items only, by A10a's CHECK)
@@ -48,11 +50,12 @@ import { WorkItemSheet } from './WorkItemSheet';
 /** Rows per page in each section. */
 export const MY_WORK_PAGE_SIZE = 25;
 
-export type MyWorkSectionId = 'assigned' | 'waitingOn' | 'created' | 'watching' | 'dueSoon';
+export type MyWorkSectionId = 'toReview' | 'assigned' | 'waitingOn' | 'created' | 'watching' | 'dueSoon';
 
 /** Each section's fixed filters for the person `userId`. */
 export function myWorkSectionFilters(userId: string): Record<MyWorkSectionId, WorkItemListFilters> {
     return {
+        toReview: { reviewerId: 'me' },
         assigned: { assigneeId: userId },
         waitingOn: { waitingOnId: 'me' },
         created: { createdById: userId },
@@ -61,7 +64,8 @@ export function myWorkSectionFilters(userId: string): Record<MyWorkSectionId, Wo
     };
 }
 
-const SECTION_ORDER: readonly MyWorkSectionId[] = ['assigned', 'waitingOn', 'created', 'watching', 'dueSoon'];
+/** "To review" first: the person's move on someone else's work. */
+const SECTION_ORDER: readonly MyWorkSectionId[] = ['toReview', 'assigned', 'waitingOn', 'created', 'watching', 'dueSoon'];
 
 /** The filter scope: My Work fixes the person, so no assignee facet. */
 const FILTER_SCOPE = { fixedAssignee: true } as const;
@@ -148,7 +152,8 @@ function MyWorkBody({ userId, title, description, settingsHref, filterDefs }: My
 function MyWorkSection({ id, filters, onOpen }: { id: MyWorkSectionId; filters: WorkItemListFilters; onOpen: (row: WorkItemRow) => void }) {
     const tSection = useTranslations('modules.pm.workItems');
     const headingId = useId();
-    const columns = useWorkItemColumns();
+    // Every section shows where an item's review stands (A13d).
+    const columns = useWorkItemColumns({ review: true });
     const list = useWorkItemList(filters, { limit: MY_WORK_PAGE_SIZE });
     const count = list.items.length;
     const days = { days: DUE_SOON_DAYS };
@@ -167,6 +172,7 @@ function MyWorkSection({ id, filters, onOpen }: { id: MyWorkSectionId; filters: 
                     </span>
                 )}
             </div>
+            {id === 'toReview' && <p className="text-xs text-content-muted">{tSection('myWork.sections.toReview.description')}</p>}
             {id === 'dueSoon' && <p className="text-xs text-content-muted">{tSection('myWork.sections.dueSoon.description', days)}</p>}
             <DataTable<WorkItemRow>
                 data={list.items}

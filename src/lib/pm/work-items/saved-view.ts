@@ -20,7 +20,7 @@ import { z } from 'zod';
 import { isListOrder, LIST_SORTS } from './list-sorts';
 
 /** The filter keys a view stores: the work-item filters (`filter-defs.ts`) or a field's `cf.<fieldId>`. */
-export const VIEW_FILTER_KEYS = ['stateCategory', 'stateId', 'priority', 'typeId', 'labelId', 'assigneeId', 'projectId', 'cycleId', 'milestoneId', 'waitingOnId', 'goalId', 'initiativeId', 'due'] as const;
+export const VIEW_FILTER_KEYS = ['stateCategory', 'stateId', 'priority', 'typeId', 'labelId', 'assigneeId', 'projectId', 'cycleId', 'milestoneId', 'waitingOnId', 'reviewerId', 'goalId', 'initiativeId', 'due'] as const;
 
 /** The named list orders a view stores (the list route's `order`); a field's `cf:<fieldId>` is accepted too. */
 export const VIEW_ORDERS = LIST_SORTS;
