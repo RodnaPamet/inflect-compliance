@@ -14,9 +14,21 @@
 //
 //  Its watchers and the work items its text names are A26a's (migration
 //  `20270109100000_pm_page_mentions`). Its versions are A27a's (migration
-//  `20270113100000_pm_page_versions`). A page's kind (text or canvas, A29) and
-//  its attachments (A32) join with their areas.
+//  `20270113100000_pm_page_versions`). Its kind, text or canvas, is
+//  A29a's (migration `20270117100000_pm_page_kind`: chosen when it is made,
+//  never changed, held by the trigger `page_kind_immutable`). Its attachments
+//  (A32) join with their area.
 // ─────────────────────────────────────────────────────────────────
+
+/// What a page's body is (A29a; Islestone's decision 376, its ADR 0016 §1): a
+/// text document, or a canvas. One tree, one set of permissions, one
+/// collaboration document.
+enum PageKind {
+  TEXT
+  CANVAS
+
+  @@schema("pm")
+}
 
 /// A page (Islestone's ADR 0006 "Page"; never Doc, Document, Wiki, Note or
 /// Article). Nested at most ten levels, held by the usecases under the
@@ -35,6 +47,8 @@ model Page {
   /// Plaintext like a work item's title (the tree, the breadcrumb), sanitised;
   /// 1 to 200 characters (CHECK, Islestone's decision 343).
   title            String
+  /// Chosen at create, never changed after (the trigger `page_kind_immutable`).
+  kind             PageKind  @default(TEXT)
   /// The row's title and placement, not the body: a rename names it (`If-Match`).
   version          Int       @default(1)
   /// An actor stamp, like an audit row's user id: a plain column, no FK, so a
@@ -95,11 +109,13 @@ model PageContent {
   /// and the encryption manifest encrypts by field name
   /// (`encrypted-field-name-lookup-collision.test.ts`).
   yjsState       String?
-  /// The ProseMirror JSON projection, schema-validated, encrypted.
+  /// The ProseMirror JSON projection, schema-validated, encrypted; a canvas's
+  /// is its validated records (A29a, `src/lib/pm/canvas/projection.ts`).
   contentJson    String?
   /// The text projection, encrypted.
   plainText      String?
-  /// The page schema's revision the projections were built with; 0: none built yet.
+  /// The page schema's revision (a canvas's: the canvas schema's) the
+  /// projections were built with; 0: none built yet.
   schemaRevision Int      @default(0)
   /// The decoded state's size in bytes, for the cap; 0 while empty.
   stateBytes     Int      @default(0)
