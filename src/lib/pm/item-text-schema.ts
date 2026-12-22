@@ -56,8 +56,8 @@ export const PersonMention = Node.create({
     },
 });
 
-/** The hardened link mark: the module's schemes, no automatic opening, safe `rel`. */
-function itemTextLink() {
+/** The hardened link mark, item text's and a page's: the module's schemes, no automatic opening, safe `rel`. */
+export function hardenedLink() {
     return Link.configure({
         openOnClick: false,
         autolink: true,
@@ -83,7 +83,7 @@ export function itemTextSchemaExtensions({ undo = false }: { undo?: boolean } = 
             ...(undo ? {} : { undoRedo: false }),
             trailingNode: false,
         }),
-        itemTextLink(),
+        hardenedLink(),
         PersonMention,
     ];
 }
