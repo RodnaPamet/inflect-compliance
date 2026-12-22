@@ -5,15 +5,14 @@
  * `components/goals/InitiativeView.tsx`, sub-phase 3.2b, same licensor; its
  * owner decisions 205, 207, 212, 214 and 221): its goal breadcrumb, status and
  * health shown with their names, due date and lead, the health control and its
- * history, its progress, and a projects table (project, team, due date,
+ * history, its progress, the forecast of its open items (A23c), and a projects table (project, team, due date,
  * progress, "Late", late milestones, archived projects greyed). "Add project"
  * links an existing project (`pm_projects.edit`, through the project's own
  * route) or opens the module's one project create dialog with the initiative
  * chosen; taking a project off goes through the undo toast. Its slice of the
  * roadmap (A16e, `RoadmapView` with the initiative fixed, archived projects
  * shown) sits under the projects table, whose "Planned dates" column reads the
- * same answer. Every write follows the server's affordances. Its forecast
- * arrives with A23.
+ * same answer. Every write follows the server's affordances.
  */
 import { Plus } from 'lucide-react';
 import dynamic from 'next/dynamic';
@@ -24,6 +23,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { useSWRConfig } from 'swr';
 
 import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
+import { ForecastSection } from '@/components/pm/analytics/forecast';
 import { ProjectCreateDialog } from '@/components/pm/settings/ProjectCreateDialog';
 import { SettingsFormModal } from '@/components/pm/settings/SettingsFormModal';
 import { memberLabel, useMembers } from '@/components/pm/work-items/data/use-work-config';
@@ -110,6 +110,7 @@ export function InitiativeView({
     teams,
     affordances,
     teamsHref,
+    forecast = false,
     back,
 }: {
     initialDetail: InitiativeDetail;
@@ -120,6 +121,8 @@ export function InitiativeView({
     affordances: RoadmapAffordances;
     /** The module's Teams settings, for a holder of `pm_admin.view` (asked on the server). */
     teamsHref?: string;
+    /** The forecast of the initiative's open items (A23c; `mayViewAnalytics`, asked on the server). */
+    forecast?: boolean;
     /** The page's back affordance: where the reader came from, else the initiatives. */
     back?: { smart: true };
 }) {
@@ -295,6 +298,8 @@ export function InitiativeView({
                 <p className="text-xs text-content-muted">{t('detail.progressHint')}</p>
                 <ProgressCell name={initiative.name} summary={initiative} />
             </section>
+
+            {forecast && !initiative.archived && <ForecastSection filters={{ initiativeId: initiative.id }} />}
 
             <section aria-labelledby="pm-initiative-projects" className="space-y-default">
                 <div className="flex flex-wrap items-center justify-between gap-tight">
