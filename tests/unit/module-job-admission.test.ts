@@ -105,6 +105,7 @@ describe('moduleOfJobName', () => {
             'pm-api-idempotency-purge',
             'pm-webhook-delivery',
             'pm-webhook-upkeep',
+            'pm-webhook-purge',
             'crm-deal-stage-changed',
             'crm-channel-sync',
             'crm-mail-reply-send',
