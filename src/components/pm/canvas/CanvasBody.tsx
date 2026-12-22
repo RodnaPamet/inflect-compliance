@@ -39,6 +39,7 @@ import { useTheme } from '@/components/theme/ThemeProvider';
 import { useIsBelowMd } from '@/components/ui/hooks';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { Skeleton } from '@/components/ui/skeleton';
+import { canvasKindOf, type CanvasKind, type CanvasPageKind } from '@/lib/pm/canvas/kind';
 import type { CanvasPageItems } from '@/lib/pm/canvas/work-items';
 import type { CanvasBindingStatus } from '@/lib/pm/canvas/yjs-binding';
 import { useTenantContext } from '@/lib/tenant-context-provider';
@@ -49,18 +50,18 @@ import { CanvasFrame } from './CanvasFrame';
 const StoredPageText = dynamic(() => import('../pages/editor/StoredPageText'), { ssr: false, loading: () => <Skeleton className="h-64 w-full" /> });
 
 /** What is shown in the editor's place: that the canvas could not load and its shapes' words, in the order the server stores them. */
-function CanvasTextFallback({ doc }: { doc: Y.Doc }) {
+function CanvasTextFallback({ doc, kind }: { doc: Y.Doc; kind: CanvasKind }) {
     const tFallback = useTranslations('modules.pm.pages.canvas');
     const [texts, setTexts] = useState<string[]>([]);
     useEffect(() => {
         let gone = false;
         void import('@/lib/pm/canvas/projection').then(({ projectCanvasDoc }) => {
-            if (!gone) setTexts(projectCanvasDoc(doc).texts);
+            if (!gone) setTexts(projectCanvasDoc(doc, kind).texts);
         });
         return () => {
             gone = true;
         };
-    }, [doc]);
+    }, [doc, kind]);
     return (
         <div className="space-y-tight text-sm text-content-muted" data-testid="pm-canvas-failed">
             <p>{tFallback('failedToLoad')}</p>
@@ -83,7 +84,7 @@ function CanvasTextFallback({ doc }: { doc: Y.Doc }) {
 /** The sentence each cap has when an addition would pass it. */
 const FULL = { shapes: 'fullShapes', bindings: 'fullConnectors', workItemShapes: 'fullItems' } as const;
 
-export function CanvasBody({ pageId, items, onProvider }: { pageId: string; items?: CanvasPageItems; onProvider?: (provider: HocuspocusProvider | null) => void }) {
+export function CanvasBody({ pageId, canvasKind, items, onProvider }: { pageId: string; canvasKind: CanvasPageKind | null; items?: CanvasPageItems; onProvider?: (provider: HocuspocusProvider | null) => void }) {
     const t = useTranslations('modules.pm.pages.canvas');
     const { theme } = useTheme();
     const { userId } = useTenantContext();
@@ -91,6 +92,7 @@ export function CanvasBody({ pageId, items, onProvider }: { pageId: string; item
     const live = usePageCollaboration(pageId);
     const { doc, provider, status, access, ready, full: refusedFull } = live;
     useConnectionHandedUp(live, onProvider);
+    const kind = canvasKindOf(canvasKind);
     const [binding, setBinding] = useState<CanvasBindingStatus | null>(null);
     const full = binding?.full ?? refusedFull;
 
@@ -122,8 +124,9 @@ export function CanvasBody({ pageId, items, onProvider }: { pageId: string; item
                 <CanvasFrame
                     label={t('label')}
                     height="h-[65vh] min-h-[24rem]"
-                    fallback={<CanvasTextFallback doc={doc} />}
+                    fallback={<CanvasTextFallback doc={doc} kind={kind} />}
                     pageId={pageId}
+                    kind={kind}
                     items={items}
                     theme={theme}
                     doc={doc}

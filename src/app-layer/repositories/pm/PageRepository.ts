@@ -17,7 +17,7 @@
  * directly, as the work-item list's does, until the module's search (A11)
  * brings Islestone's `search_page_titles`.
  */
-import { Prisma, type PageKind } from '@prisma/client';
+import { Prisma, type CanvasKind, type PageKind } from '@prisma/client';
 
 import type { RequestContext } from '@/app-layer/types';
 import { projectRowVisibilityWhere, projectVisibilityArgs, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
@@ -46,6 +46,7 @@ export const pageSelect = {
     sortKey: true,
     title: true,
     kind: true,
+    canvasKind: true,
     version: true,
     createdByUserId: true,
     contentUpdatedAt: true,
@@ -232,7 +233,7 @@ export class PageRepository {
     static async create(
         db: PrismaTx,
         ctx: Pick<RequestContext, 'tenantId' | 'userId'>,
-        data: { projectId: string | null; parentId: string | null; title: string; kind: PageKind; sortKey: string },
+        data: { projectId: string | null; parentId: string | null; title: string; kind: PageKind; canvasKind: CanvasKind | null; sortKey: string },
     ): Promise<PageRow> {
         const page = await db.page.create({ data: { tenantId: ctx.tenantId, createdByUserId: ctx.userId, ...data }, select: pageSelect });
         await db.pageContent.create({ data: { pageId: page.id, tenantId: ctx.tenantId }, select: { id: true } });
