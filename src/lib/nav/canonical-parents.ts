@@ -74,6 +74,7 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.pmCycles',
     'parentLabels.pmForms',
     'parentLabels.pmHome',
+    'parentLabels.pmInbox',
     'parentLabels.pmMilestones',
     'parentLabels.pmPages',
     'parentLabels.pmProject',
@@ -350,7 +351,7 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     // A6c: a cycle is reached from the Cycles page.
     '/pm/cycles/[cycleId]': { href: '/pm/cycles', labelKey: 'parentLabels.pmCycles' },
     '/pm/forms/[formId]': { href: '/pm/forms', labelKey: 'parentLabels.pmForms' },
-    '/pm/inbox/notification-preferences': { href: '/pm', labelKey: 'parentLabels.pmHome' },
+    '/pm/inbox/notification-preferences': { href: '/pm/inbox', labelKey: 'parentLabels.pmInbox' },
     // A7b: a project's milestones are reached from its page, a milestone from them.
     '/pm/projects/[projectKey]/milestones': { href: '/pm/projects/[projectKey]', labelKey: 'parentLabels.pmProject' },
     '/pm/projects/[projectKey]/intake': { href: '/pm/projects/[projectKey]', labelKey: 'parentLabels.pmProject' },
