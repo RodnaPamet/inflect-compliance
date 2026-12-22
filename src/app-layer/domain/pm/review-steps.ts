@@ -22,6 +22,8 @@ export const REVIEW_LIMITS = {
     maxSteps: 10,
     /** Members named on one step. */
     maxMembersPerStep: 25,
+    /** Recipient lists named on one step (A13e). */
+    maxListsPerStep: 5,
     /** A step's name. */
     stepNameMax: 120,
     /** The working days a step is due after it opens. */

@@ -1138,7 +1138,7 @@ sub-phases it brings and its rough size.
 | A10 (built) | Waiting on, field sets, questions | 2.4b | M |
 | A11 | Search: titles, keys, descriptions and comments, the bound on content matches; the configuration `pm.pm_bg_en`, its fixtures and the conditional startup and readiness checks, after the image with the dictionary is published and production's Postgres runs it (decision 841) | 2.7b, 2.7f | L |
 | A12 (built) | Inbox, preferences, digest, retention on Platform notifications; mentions; recipient lists; My Work's "Waiting on me" (decision 849) | 2.7a (that section), 2.7c–e | L |
-| A13 (a to d built; e, recipient lists as reviewers, left) | Reviews | 2.8 | L |
+| A13 (built) | Reviews | 2.8 | L |
 | A14 (built) | Scheduling engine and working calendars | 3.1a | M |
 | A15 (built) | Timeline and date changes (SVAR) | 3.1b–c | L |
 | A16 (built) | Goals, initiatives, roadmap | 3.2 | L |
@@ -2352,8 +2352,8 @@ its ADR 0009 and decisions 148 to 165):
 - **Bells.** Review requested, a step left with nobody (the same type and
   switch), returned, and completed; a watcher hears each response unless one of
   these told them. 11 of the module's 21 bell types still wait for their area.
-- **Not here.** A step that names a recipient list (A13e, over A12g's lists); the
-  automation events (A35); the time a step waited, for analytics (A22).
+- **Not here.** The automation events (A35); the time a step waited, for
+  analytics (A22). A step that names a recipient list came with A13e.
 - **Tests.** `tests/integration/pm-review-record.test.ts` (the database's own
   rules, as `app_user`), `pm-review-api.test.ts`, `pm-review-history.test.ts`;
   guards `pm-review-close-paths` and `pm-review-response-seam`.
@@ -2372,7 +2372,6 @@ server; Islestone's 2.8c, its decisions 149 and 158 to 160):
   409 `REVIEW_INCOMPLETE` otherwise, for everyone and on every path: single,
   bulk (all or nothing), the board, the answer, a state's delete and a create
   into Done. Cancelling is never held.
-- **Not here.** A default step that names a recipient list (A12g).
 - **Tests.** `tests/integration/pm-review-defaults.test.ts`; guards
   `pm-review-done-paths` and `pm-review-defaults-copy-paths`.
 
@@ -2430,8 +2429,6 @@ As built (A13d3, the review steps on the work-item page; Islestone's 2.8b):
   remove a reviewer, skip or close a step, withdraw the round. Every write that
   names the round sends the version read; a removal waits for the undo window.
 - **Waiting on** names the open step's reviewers, and its picker steps aside.
-- **Not here.** Naming a recipient list on a step (A13e, with the lists' part of
-  the review tables).
 - **Tests.** `tests/rendered/pm-review-steps.test.tsx`, `pm-work-item-detail.test.tsx`.
 
 As built (A13d4, a type's review steps in settings, and the calendars' words;
@@ -2446,10 +2443,38 @@ Islestone's 2.8c, its decisions 149 and 159):
 - **The working calendars' sentences** now say that review steps count on them.
   The timeline says nothing of reviews, as in Islestone.
 - **Tests.** `tests/rendered/pm-type-review-steps.test.tsx`.
-- **Left of A13: A13e**, a recipient list named on a step, on an item and on a
-  type's defaults (Islestone's 2.8a and 2.8c; its decisions 158 and 159). It
-  waited for the lists, which A12g has built; it needs their join tables, the
-  copy of a list's people when a step opens, and the two editors' list field.
+
+As built (A13e, a recipient list named as a reviewer; Islestone's 2.8a and 2.8c,
+its decisions 154, 158 and 159; A13 is then complete):
+- **Two places** (migration `20270106100000_pm_review_recipient_lists`).
+  `WorkItemReviewStepList` holds the lists an item's step names, at most five,
+  fixed by a trigger once the step opens; a row of a type's default step names
+  one member or one list, held by a CHECK. An item takes the workspace's live
+  lists and its project's; a type only the workspace's, since it spans projects.
+  Any other list is a 400 `RECIPIENT_LIST_NOT_USABLE`.
+- **A list becomes people when its step opens**, through A12g's one reader, each
+  once, and each reviewer row says which list it came through
+  (`viaRecipientListId`; empty for a person named directly, also when a list
+  holds them). A later change of the list touches no open step. People of a list
+  who may not review, the assignee among them, are left out without a word.
+- **A list that names nobody** (empty, archived, or of the assignee alone) never
+  completes a step: sending is a 409 `NO_REVIEWERS`, and a later step that opens
+  with nobody stays open, says so and rings its owners.
+- **A copy names the list again, never its people**: the round after a return or
+  a withdrawal, and a new item from its type's defaults. An archived list is not
+  copied; the create's audit entry names it (`reviewDefaultListsDropped`).
+- **Three differences from Islestone.** A person taken off a step before it opens
+  is not asked again through its list (Islestone rang them without a row). A
+  step's rows go with their list, where Islestone's key refuses: an item that
+  moved project kept naming the old one's list, and that project could then
+  never be purged. The read of a step's reviewers holds five full lists, so a
+  step for all of them is never decided from a part.
+- **In the browser** the step editor, on an item and on a type, has a recipient
+  list field; a list the step names and may no longer use stays there until it
+  is taken out. A step says which lists it names and each person "via" which.
+- **Tests.** `tests/integration/pm-review-lists.test.ts`,
+  `pm-review-history.test.ts`, `pm-work-item-purge.test.ts`;
+  `tests/rendered/pm-review-steps.test.tsx`, `pm-type-review-steps.test.tsx`.
 
 As built (A14a, the scheduling engine; A14 is Islestone's 3.1a in three parts:
 a, the engine; b, working calendars and a project's due date on the server;
