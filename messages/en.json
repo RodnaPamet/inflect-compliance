@@ -29057,6 +29057,7 @@
           "noMilestone": "No milestone",
           "waitingOn": "Waiting on",
           "waitingOnNobody": "Waiting on nobody",
+          "reviewer": "Reviewer",
           "goal": "Goal",
           "initiative": "Initiative"
         },
@@ -29073,7 +29074,8 @@
           "cycle": "Cycle",
           "milestone": "Milestone",
           "waitingOn": "Waiting on",
-          "estimate": "Estimate"
+          "estimate": "Estimate",
+          "review": "Review"
         },
         "bulk": {
           "setState": "Set state",
@@ -29232,13 +29234,18 @@
           "waitingOn": "By waiting on"
         },
         "myWork": {
-          "description": "Your work items: assigned to you, waiting on you, created by you, watched by you, and due soon.",
+          "description": "Your work items: to review, assigned to you, waiting on you, created by you, watched by you, and due soon.",
           "count": "{count}",
           "countMore": "{count}+",
           "countHint": "Items loaded",
           "loadMoreIn": "Load more in {section}",
           "closedHidden": "Done and cancelled items are hidden; choose a category in the filters to show them.",
           "sections": {
+            "toReview": {
+              "title": "To review",
+              "description": "Open review steps that still ask you to sign off or return.",
+              "empty": "No open review step asks you, among the items that match these filters."
+            },
             "assigned": {
               "title": "Assigned to me",
               "empty": "Nothing assigned to you matches these filters."
@@ -29679,6 +29686,18 @@
             "relation": "{from} blocks {to}"
           },
           "quarter": "Q{quarter}"
+        },
+        "review": {
+          "summary": {
+            "planned": "Planned",
+            "open": "Open",
+            "openStep": "{step}: {count} pending",
+            "dueOn": "due {date}",
+            "signedOff": "Signed off",
+            "returned": "Returned",
+            "withdrawn": "Withdrawn",
+            "cardMark": "Review: {state}"
+          }
         }
       },
       "settings": {
