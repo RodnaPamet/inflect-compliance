@@ -131,6 +131,14 @@ const SILENT_WRITERS: Readonly<Record<string, string>> = {
     'label.ts deleteLabel': "A label's removal from the workspace is the label's change, with one entry of its own; no event, as in Islestone.",
     'member-removal.ts clearPmRowsNamingMember':
         "A member's removal, in Platform's transaction: their items lose them with a counted entry each. No event, as in Islestone.",
+    'work-item.ts softDeleteImportedItemsInTx': 'An import undone: no rule runs on what an import wrote or took back, as in Islestone (its decision 734).',
+    'work-item.ts restoreImportedItemsInTx': 'An import again: no rule runs on what an import wrote or brought back, as in Islestone (its decision 734).',
+};
+
+/** Audited changes that are an event anywhere else, `file.ts name ACTION`, each with why they record none here. */
+const AUDITED_WITHOUT_EVENT: Readonly<Record<string, string>> = {
+    'import-run.ts writeRows WORK_ITEM_RESTORED': 'An import again: no rule runs on what an import wrote or brought back, as in Islestone (its decision 734).',
+    'work-item-collab.ts addImportedCommentInTx COMMENT_ADDED': "A comment an import brought: no rule runs on it, as in Islestone (its decision 734).",
 };
 
 interface Source {
@@ -232,7 +240,7 @@ const read = (under: string): Source[] =>
 const unrecorded = (fns: readonly Fn[]): string[] =>
     fns.flatMap((f) =>
         f.actions
-            .filter(({ action }) => action in EVENT_OF)
+            .filter(({ action }) => action in EVENT_OF && !(`${f.at} ${action}` in AUDITED_WITHOUT_EVENT))
             .filter(({ action }) => !f.records || EVENT_OF[action]!.some((e) => !f.recorded.has(e)))
             .map(({ action }) => `${f.at} audits ${action} and records no ${EVENT_OF[action]!.join(' or ') || 'event'}`),
     );
@@ -264,6 +272,8 @@ describe('the automation events and the places that record them (decision 618)',
         expect(unrecorded(usecases)).toEqual([]);
         const written = new Set(usecases.flatMap((f) => f.actions.map((a) => a.action)));
         expect(Object.keys(EVENT_OF).filter((a) => !written.has(a))).toEqual([]);
+        const audited = new Set(usecases.flatMap((f) => f.actions.map((a) => `${f.at} ${a.action}`)));
+        expect(Object.keys(AUDITED_WITHOUT_EVENT).filter((at) => !audited.has(at))).toEqual([]);
     });
 
     it('every other audited act on those entities is placed, and no placement is stale', () => {

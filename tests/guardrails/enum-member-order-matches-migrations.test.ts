@@ -337,6 +337,8 @@ const SIGNED_OFF: ReadonlyArray<{
             'PM_AUTOMATION_LIMIT_REACHED',
             'PM_AUTOMATION_AUTHOR_LEFT',
             'PM_WEBHOOK_HELD',
+            'PM_IMPORT_COMPLETED',
+            'PM_IMPORT_FAILED',
         ],
         migrationOrder: [
             'EVIDENCE_DUE_SOON',
@@ -395,6 +397,8 @@ const SIGNED_OFF: ReadonlyArray<{
             'PM_AUTOMATION_LIMIT_REACHED',
             'PM_AUTOMATION_AUTHOR_LEFT',
             'PM_WEBHOOK_HELD',
+            'PM_IMPORT_COMPLETED',
+            'PM_IMPORT_FAILED',
         ],
     },
 ];

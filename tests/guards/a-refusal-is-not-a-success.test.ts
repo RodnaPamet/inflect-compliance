@@ -266,9 +266,13 @@ describe('an executor that computes a refusal must report one', () => {
             // 109 since `pm-file-recheck` (Islestone module A32b), whose refusal (the
             // person who asked left), missing scanner, unanswered scan and changed
             // bytes are an error that is not retried; a file left held passes.
-            callSites: 111,
+            // 113 since the five of the imports (Islestone module A39a). A chunk, a
+            // dry run and an undo that stopped are the import's own FAILED row,
+            // with its code and a bell, and count as skipped here with the
+            // outcome; the watchdog and the purge refuse nothing.
+            callSites: 116,
             carryingASignal: 23,
-            withoutASignal: 88,
+            withoutASignal: 93,
         });
     });
 

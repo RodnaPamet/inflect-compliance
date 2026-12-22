@@ -62,6 +62,19 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/dashboards',
         'pm/dashboards/[dashboardId]',
         'pm/dashboards/[dashboardId]/widgets',
+        'pm/imports',
+        'pm/imports/[importId]',
+        'pm/imports/[importId]/cancel',
+        'pm/imports/[importId]/dry-run',
+        'pm/imports/[importId]/entities',
+        'pm/imports/[importId]/import',
+        'pm/imports/[importId]/mapping',
+        'pm/imports/[importId]/people',
+        'pm/imports/[importId]/refused.csv',
+        'pm/imports/[importId]/resume',
+        'pm/imports/[importId]/stop',
+        'pm/imports/[importId]/undo',
+        'pm/imports/csv',
         'pm/inbox',
         'pm/inbox/[notificationId]',
         'pm/inbox/mark-all-read',
@@ -368,17 +381,18 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         actions.map((action) => `${domain}.${action}`),
     ),
     roleLayer: PM_ROLE_LAYER,
-    jobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance', 'pm-cycle-rollover', 'pm-work-item-recurrence', 'pm-intake-snooze-wake', 'pm-intake-purge', 'pm-intake-email-fetch', 'pm-work-item-due', 'pm-notification-digest', 'pm-notification-purge', 'pm-page-purge', 'pm-page-sortkey-rebalance', 'pm-page-version-compaction', 'pm-search-index-rebuild', 'pm-goal-purge', 'pm-timesheet-reminder', 'pm-calendar-sync-dispatch', 'pm-calendar-sync-connection', 'pm-calendar-teardown', 'pm-file-check', 'pm-file-thumbnail', 'pm-file-recheck', 'pm-file-sweep', 'pm-attachment-purge', 'pm-automation-event-dispatch', 'pm-automation-rule-chain-dispatch', 'pm-automation-execution-run', 'pm-automation-sweep', 'pm-automation-purge', 'pm-api-idempotency-purge', 'pm-webhook-delivery', 'pm-webhook-upkeep', 'pm-webhook-purge'],
-    nightlyJobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance', 'pm-cycle-rollover', 'pm-work-item-recurrence', 'pm-intake-snooze-wake', 'pm-intake-purge', 'pm-work-item-due', 'pm-notification-digest', 'pm-notification-purge', 'pm-page-purge', 'pm-page-sortkey-rebalance', 'pm-page-version-compaction', 'pm-search-index-rebuild', 'pm-goal-purge', 'pm-timesheet-reminder', 'pm-attachment-purge', 'pm-automation-purge', 'pm-api-idempotency-purge', 'pm-webhook-purge'],
+    jobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance', 'pm-cycle-rollover', 'pm-work-item-recurrence', 'pm-intake-snooze-wake', 'pm-intake-purge', 'pm-intake-email-fetch', 'pm-work-item-due', 'pm-notification-digest', 'pm-notification-purge', 'pm-page-purge', 'pm-page-sortkey-rebalance', 'pm-page-version-compaction', 'pm-search-index-rebuild', 'pm-goal-purge', 'pm-timesheet-reminder', 'pm-calendar-sync-dispatch', 'pm-calendar-sync-connection', 'pm-calendar-teardown', 'pm-file-check', 'pm-file-thumbnail', 'pm-file-recheck', 'pm-file-sweep', 'pm-attachment-purge', 'pm-automation-event-dispatch', 'pm-automation-rule-chain-dispatch', 'pm-automation-execution-run', 'pm-automation-sweep', 'pm-automation-purge', 'pm-api-idempotency-purge', 'pm-webhook-delivery', 'pm-webhook-upkeep', 'pm-webhook-purge', 'pm-import-dry-run', 'pm-import-write', 'pm-import-undo', 'pm-import-watchdog', 'pm-import-staged-purge'],
+    nightlyJobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance', 'pm-cycle-rollover', 'pm-work-item-recurrence', 'pm-intake-snooze-wake', 'pm-intake-purge', 'pm-work-item-due', 'pm-notification-digest', 'pm-notification-purge', 'pm-page-purge', 'pm-page-sortkey-rebalance', 'pm-page-version-compaction', 'pm-search-index-rebuild', 'pm-goal-purge', 'pm-timesheet-reminder', 'pm-attachment-purge', 'pm-automation-purge', 'pm-api-idempotency-purge', 'pm-webhook-purge', 'pm-import-staged-purge'],
     // A person reads the due reminder (A12c) and the digest (A12e), so they come at Islestone's hours: the reminder when
     // Platform's own task reminder does, the digest once the reminders have rung, and Monday's
     // timesheet reminder (A20d) at 09:20.
     nightlyJobTimes: { 'pm-work-item-due': '08:00', 'pm-notification-digest': '08:10', 'pm-timesheet-reminder': '09:20' },
     // Calendar sync (A18a): each member's calendar catches up every quarter of an hour, while the deployment opens it.
     // Files (A31a): the due checks, the abandoned uploads and the removed files' bytes, while the deployment opens them.
+    // Imports (A39a): an import whose chain stopped, while the deployment opens them.
     // Automation (A35b): stuck executions and waiting events, always: a rule needs no switch of the deployment's.
     // Webhooks (A37d): lapsed attempts, lost jobs and due holds, always.
-    quarterHourlyJobs: { 'pm-calendar-sync-dispatch': 'PM_CALENDAR_SYNC', 'pm-file-sweep': 'PM_FILES', 'pm-automation-sweep': 'ALWAYS', 'pm-webhook-upkeep': 'ALWAYS' },
+    quarterHourlyJobs: { 'pm-calendar-sync-dispatch': 'PM_CALENDAR_SYNC', 'pm-file-sweep': 'PM_FILES', 'pm-automation-sweep': 'ALWAYS', 'pm-webhook-upkeep': 'ALWAYS', 'pm-import-watchdog': 'PM_IMPORTS' },
     // A11c and A11d: the palette asks `GET /pm/search` and `GET /pm/search/pages` (`src/lib/search/module-search.ts`).
     search: ['pm.search', 'pm.search.pages'],
     taskPage: null,

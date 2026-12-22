@@ -60,6 +60,7 @@ import type { PrismaTx } from '@/lib/db-context';
 import type { PmPermissionSet } from '@/lib/modules/pm/contract/roles';
 import { SOMEBODY, watchPhrase, type PmBellKind } from '@/lib/modules/pm/notification-sentences';
 import { recordLabel } from '@/lib/notifications/stock-notifications';
+import { logger } from '@/lib/observability/logger';
 import { todayClock } from '@/lib/pm/clock';
 import { runInPmContext } from '@/lib/pm/db-context';
 import { intakePath } from '@/lib/pm/intake/paths';
@@ -826,4 +827,33 @@ export function ringWebhookHeld(db: PrismaTx, ctx: RequestContext, webhook: { id
             await writePmBells(after, ctx.tenantId, told.map((userId) => ({ kind: WEBHOOK_HELD_KINDS[reason], userId, params, linkUrl, dedupeKey: bellKeys.webhookHeld(ctx.tenantId, webhook.id, heldAt, userId) })));
         }).then(() => undefined),
     );
+}
+
+// ─── Imports ──────────────────────────────────────────────────────────────
+
+/**
+ * An import ended (A39a; Islestone's decision 734): one bell to who started it
+ * and one to who resumed it last, the only bell an import rings. Counts or a
+ * code, never a value of the source. A failure rings again when a resumed import
+ * fails again. Never throws: the import's end is committed already.
+ */
+export async function ringImportEnded(
+    ctx: RequestContext,
+    ended: { importId: string; userIds: readonly string[]; outcome: { kind: 'COMPLETED'; created: number; updated: number; refused: number } | { kind: 'FAILED'; code: string } },
+    now: Date = new Date(),
+): Promise<void> {
+    const { importId, outcome } = ended;
+    const kind = `PM_IMPORT_${outcome.kind}` as const;
+    const params: Record<string, string> =
+        outcome.kind === 'COMPLETED' ? { created: String(outcome.created), updated: String(outcome.updated), refused: String(outcome.refused) } : { code: outcome.code };
+    const once = outcome.kind === 'COMPLETED' ? 'done' : `${outcome.code}-${now.getTime()}`;
+    try {
+        await runInPmContext(ctx, async (db) => {
+            const people = await PmMemberRepository.activeUserIds(db, ctx, [...new Set(ended.userIds)]);
+            const linkUrl = tenantPageLink(await resolveTenantSlugForLinks(db, ctx), `/admin/pm/import/${importId}`);
+            await writePmBells(db, ctx.tenantId, [...people].map((userId) => ({ kind, userId, params, linkUrl, dedupeKey: bellKeys.importEnded(ctx.tenantId, kind, importId, userId, once) })));
+        });
+    } catch (err) {
+        logger.warn('failed to ring the end of an import', { component: 'pm-imports', importId, error: err instanceof Error ? err.name : 'unknown' });
+    }
 }
