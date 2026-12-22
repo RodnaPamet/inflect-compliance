@@ -22411,7 +22411,17 @@
       "WORK_ITEMS_WAITING_ON_CLEARED_ON_MEMBER_REMOVAL": "Изчистен изчакван човек при премахване на член",
       "EVIDENCE_REQUEST_RELATED": "Свързване на заявки за доказателства",
       "EVIDENCE_REQUEST_UNRELATED": "Премахване на връзка между заявки за доказателства",
-      "EVIDENCE_REQUESTS_REPLACED": "Намиране и замяна в заявки за доказателства"
+      "EVIDENCE_REQUESTS_REPLACED": "Намиране и замяна в заявки за доказателства",
+      "WEBHOOK_CREATED": "Създаден уебхук",
+      "WEBHOOK_UPDATED": "Променен уебхук",
+      "WEBHOOK_TURNED_ON": "Включен уебхук",
+      "WEBHOOK_TURNED_OFF": "Изключен уебхук",
+      "WEBHOOK_HELD": "Временно спрян уебхук",
+      "WEBHOOK_SECRET_REPLACED": "Сменен таен ключ за подписване на уебхук",
+      "WEBHOOK_TEST_SENT": "Изпратен тест към уебхук",
+      "WEBHOOK_DELIVERIES_SENT_AGAIN": "Повторно изпратени доставки към уебхук",
+      "WEBHOOK_DELIVERIES_PURGED": "Изтрити стари доставки към уебхук",
+      "WEBHOOK_DELETED": "Изтрит уебхук"
     },
     "entity": {
       "access_review": "Преглед на достъпа",
@@ -22932,6 +22942,9 @@
       "mention": "Споменаване",
       "api_key_project_limit": "Проекти, до които е ограничен API ключ",
       "api_idempotent_request": "API заявка, изпратена с ключ за идемпотентност",
+      "webhook": "Уебхук",
+      "webhook_delivery": "Доставка на уебхук",
+      "webhook_delivery_attempt": "Опит за доставка на уебхук",
       "pm_automation_rule": "Правило за автоматизация на проекти",
       "pm_automation_execution": "Изпълнение на правило за проекти",
       "automation_event": "Промяна, чакаща правилата за автоматизация",
