@@ -2321,9 +2321,9 @@ As built (A14c, the calendars' pages and a project's due date in the browser):
   ported: the module has no end-to-end tests here yet.
 
 As built (A12a, My Work's "Waiting on me"; A12 is Islestone's 2.7c to 2.7e and
-the section of its 2.7a, in parts: a, this; b, the module's bells; then
-mentions; preferences and the digest; the Inbox page; recipient lists and
-retention):
+the section of its 2.7a, in parts: a, this; b, the module's bells; c, the due
+reminders; d, mentions; e, preferences and the digest, with the emails; f, the
+Inbox page; g, recipient lists and retention):
 - **My Work** has Islestone's section, second after "Assigned to me": the open
   items that wait on the reader, `waitingOnId=me` (the server reads the
   caller, as `watching=me` does; `me` joins ids and `none`). A waiting-on
@@ -2379,14 +2379,52 @@ bells):
   opens it. The item's id is in the row's `dedupeKey`: Platform's table has no
   `workItemId`, which Islestone's Inbox and digest used to re-check that a
   person may still see the item.
-- **Not here.** The reminder that an item is due (`PM_WORK_ITEM_DUE`), the
+- **Not here.** The reminder that an item is due (A12c), mentions (A12d), the
   emails for an assignment and for waiting on (they need each person's own
-  choice, A12d), mentions, preferences, the digest, the Inbox page, recipient
-  lists and retention. A request sent through a public form
+  choice, A12e) with the preferences and the digest, the Inbox page (A12f),
+  recipient lists and retention (A12g). A request sent through a public form
   (A9b) rings once its sender's address is confirmed, as one sent in the app does.
 - **Tests.** `tests/integration/pm-bells.test.ts` (who is rung by each write,
   as `app_user`), `tests/unit/pm/notification-sentences.test.ts` (both
   catalogues, every phrase read back in Bulgarian).
+
+As built (A12c, the due reminders; Islestone's 2.2 reminder with the person
+waited on, its decision 137):
+- **Who and when.** An open item due in seven days, tomorrow or today reminds
+  its assignee, and in their own words ("Waiting on you: due tomorrow") the
+  person it waits on: one reminder when they are the same person, one to the
+  person waited on when nobody is assigned. Days two to six ring nobody. Each
+  must be an active member whose role in the module sees the item's project,
+  on a live item of a live, unarchived project. "Today" is the date in
+  `NOTIFICATIONS_TZ` through the module's clock seam.
+- **Two callers, one writer** (`usecases/pm/bells.ts`). `ringDue`, called on a
+  create, a new due date (single, bulk and on the timeline), an assignment and a
+  new waited-on person, reminds at once when the date is on a window, the person who made
+  the change included, as Islestone does. `remindWorkspaceDueItems`
+  (`usecases/pm/work-item-due.ts`) is the morning's run: pages of 500 on
+  `(dueDate, id)`, one write a page. The row's key names the window, item,
+  person and day, so the two never ring one window twice. A bulk assignment
+  rings no reminder, as in Islestone: the next window's run does.
+- **08:00, not 03:25.** The module's nightly jobs run with Platform's
+  `module-maintenance-dispatch` at 03:25 UTC. That is 05:25 or 06:25 in Sofia,
+  and in the Americas the evening before, when "due today" would come at the
+  end of the day. So a manifest may name a job's local time
+  (`nightlyJobTimes`, here `'pm-work-item-due': '08:00'`): the same pass
+  enqueues it, delayed until the clock in `NOTIFICATIONS_TZ` next reads that
+  time. The reminder comes at 08:00 there, Islestone's hour and that of
+  Platform's own task reminder. A workspace given the module after the pass is
+  reminded from the next morning. `NOTIFICATIONS_TZ` is one zone for the
+  deployment, as in Islestone.
+- **Words and switch.** Six sentences under one type, `PM_WORK_ITEM_DUE`, so
+  Admin, Notifications has one switch, "Work item due" (`typeTitles` in the
+  sentence registry names a type its sentences share). 15 of the module's 21
+  bell types still wait for their area.
+- **Plan check.** `job: due reminders`, Islestone's entry and budgets.
+- **Not here.** The review steps the same Islestone job reminds (A13) and the
+  daily email of due items (A12e).
+- **Tests.** `tests/integration/pm-due-reminders.test.ts` (as `app_user`),
+  `tests/unit/module-maintenance-dispatch.test.ts` (the local time in six zones
+  and across both clock changes).
 
 As built (A24a, pages and their tree, on the server):
 - **`Page` and `PageContent`** (migration `20261226100000_pm_pages`;
