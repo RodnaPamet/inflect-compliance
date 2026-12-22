@@ -31025,6 +31025,7 @@
         "projectTitle": "{project} pages",
         "projectDescription": "The pages of {project}, nested under each other and ordered by hand.",
         "new": "Page",
+        "newCanvas": "Canvas",
         "treeHeading": "Pages",
         "archived": "This project is archived: its pages can be read, not changed.",
         "empty": "No pages yet",
@@ -31067,6 +31068,9 @@
           "create": "Create page",
           "rename": "Rename page",
           "created": "Page created",
+          "createCanvasTitle": "New canvas",
+          "createCanvas": "Create canvas",
+          "canvasCreated": "Canvas created",
           "renamed": "Page renamed",
           "failed": "That did not work. Try again."
         },
@@ -31091,6 +31095,26 @@
           "meta": "deleted {date}, {count, plural, one {# page} other {# pages}}",
           "restore": "Restore",
           "restoreNamed": "Restore {title}"
+        },
+        "canvas": {
+          "label": "Canvas",
+          "smallScreen": "Read only. Open on a larger screen to edit.",
+          "failedToLoad": "The canvas could not be loaded. Reload the page to try again.",
+          "itsText": "Its text:",
+          "fullShapes": "This canvas is full: that makes {count, number} shapes, and a canvas holds at most {limit, number}. Remove some to add more.",
+          "fullConnectors": "This canvas is full: that makes {count, number} connector ends, and a canvas holds at most {limit, number}. Remove some to add more.",
+          "refused": "{count, plural, one {# change was} other {# changes were}} not kept: a canvas does not take that content.",
+          "status": {
+            "connecting": "Connecting…",
+            "reconnecting": "Reconnecting…",
+            "offline": "Offline. Your changes are kept in this tab and sent when the connection returns.",
+            "unavailable": "The canvas cannot be reached right now. This is its text as it was last saved. It opens here when the connection returns.",
+            "readOnly": "Read only: you can see this canvas, not change it.",
+            "forbidden": "You can no longer open this canvas. It may have been deleted, or your access changed.",
+            "tooLarge": "This canvas is too large. Changes after this point were not saved.",
+            "stopped": "Changes after this point were not saved: reload the page to continue from what was.",
+            "otherVersion": "This canvas was saved by a newer version of the app. Reload the page to keep editing."
+          }
         },
         "editor": {
           "placeholder": "Write, or type / to insert a block…",
@@ -31183,6 +31207,7 @@
           "failed": "The comment could not be saved. Try again.",
           "onSelection": "Comment on selection",
           "onWholePage": "Comment on the whole page",
+          "onCanvas": "Comment on the canvas",
           "selectFirst": "Select some text in the page first.",
           "editorNotReady": "The page is still loading, or cannot be reached. Try again in a moment.",
           "commentingOn": "Commenting on the selected text",
