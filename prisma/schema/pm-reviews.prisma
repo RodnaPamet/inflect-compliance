@@ -82,9 +82,9 @@ model WorkItemReviewRound {
   createdById     String
   createdAt       DateTime          @default(now())
 
-  tenant          Tenant                         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  workItem        WorkItem                       @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
-  steps           WorkItemReviewStep[]
+  tenant   Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  workItem WorkItem             @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  steps    WorkItemReviewStep[]
 
   @@unique([id, tenantId])
   /// Target of the step's composite FK: a step names its round's item.
@@ -124,8 +124,8 @@ model WorkItemReviewStep {
   skipReason       String?
   createdAt        DateTime         @default(now())
 
-  tenant    Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  round     WorkItemReviewRound      @relation(fields: [roundId, workItemId, tenantId], references: [id, workItemId, tenantId], onDelete: Cascade)
+  tenant    Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  round     WorkItemReviewRound @relation(fields: [roundId, workItemId, tenantId], references: [id, workItemId, tenantId], onDelete: Cascade)
   reviewers WorkItemReviewer[]
 
   @@unique([id, tenantId])
@@ -147,27 +147,27 @@ model WorkItemReviewStep {
 /// `app_user` holds no DELETE. Only the respond usecase writes `outcome`
 /// (`tests/guards/pm-review-response-seam.test.ts`).
 model WorkItemReviewer {
-  id                 String         @id @default(cuid())
-  tenantId           String
-  stepId             String
-  roundId            String
-  workItemId         String
-  userId             String
-  outcome            ReviewOutcome?
+  id              String         @id @default(cuid())
+  tenantId        String
+  stepId          String
+  roundId         String
+  workItemId      String
+  userId          String
+  outcome         ReviewOutcome?
   /// The last response's time (a change moves it; the audit trail keeps each).
-  respondedAt        DateTime?
+  respondedAt     DateTime?
   /// ENCRYPTED (manifest) and sanitised; at most 4,000 characters; required to
   /// Return (CHECK). Never searched, never mentions (decision 157).
-  responseText       String?
+  responseText    String?
   /// The item's `version` when they responded (decision 163).
-  itemVersionAt      Int?
-  withdrawnAt        DateTime?
+  itemVersionAt   Int?
+  withdrawnAt     DateTime?
   /// MEMBER_REMOVED, STEP_ENDED, REMOVED_BY_PERSON, BECAME_ASSIGNEE,
   /// NOT_ELIGIBLE (CHECK).
-  withdrawnReason    String?
+  withdrawnReason String?
   /// An actor stamp: a plain column, no FK.
-  addedById          String
-  createdAt          DateTime       @default(now())
+  addedById       String
+  createdAt       DateTime       @default(now())
 
   tenant   Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   step     WorkItemReviewStep @relation(fields: [stepId, roundId, workItemId, tenantId], references: [id, roundId, workItemId, tenantId], onDelete: Cascade)
@@ -179,5 +179,53 @@ model WorkItemReviewer {
   /// "To review" and the reviewer filter: a person's pending rows.
   @@index([tenantId, userId, withdrawnAt])
   @@index([tenantId, workItemId])
+  @@schema("pm")
+}
+
+/// A default review step of a work item type (A13b): read by everyone who sees
+/// projects, replaced under `pm_admin.manage`, copied onto a new item's round 1
+/// (PLANNED) by every create path and never opened by it. Copied, never
+/// linked: a change here changes no item. The whole set is replaced at once
+/// (`setTypeReviewSteps`), so `app_user` holds DELETE.
+model WorkItemTypeReviewStep {
+  id               String         @id @default(cuid())
+  tenantId         String
+  typeId           String
+  /// 1, 2, … in the type's order.
+  position         Int
+  /// Plaintext, sanitised, at most 120 characters (CHECK).
+  name             String
+  mode             ReviewStepMode @default(ALL)
+  /// 1..60 (CHECK).
+  dueInWorkingDays Int
+  createdAt        DateTime       @default(now())
+
+  tenant    Tenant                           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  type      WorkItemType                     @relation(fields: [typeId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  reviewers WorkItemTypeReviewStepReviewer[]
+
+  @@unique([id, tenantId])
+  @@unique([typeId, position])
+  @@index([tenantId, typeId])
+  @@schema("pm")
+}
+
+/// Whom a default step names: an ACTIVE member when written. The membership's
+/// key cascades, so a removed member leaves every default. A default step that
+/// names a recipient list waits for the lists (A12g).
+model WorkItemTypeReviewStepReviewer {
+  id        String   @id @default(cuid())
+  tenantId  String
+  stepId    String
+  userId    String
+  createdAt DateTime @default(now())
+
+  tenant Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  step   WorkItemTypeReviewStep @relation(fields: [stepId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  member TenantMembership       @relation("PmTypeReviewStepMember", fields: [tenantId, userId], references: [tenantId, userId], onDelete: Cascade)
+
+  @@unique([stepId, userId])
+  @@index([tenantId, stepId])
+  @@index([tenantId, userId])
   @@schema("pm")
 }
