@@ -16,7 +16,8 @@
  * only to somebody who still reads it (A26a); a bell about a request
  * goes only to somebody who still reads intake, one about a submitted
  * timesheet to whoever still approves weeks, one about the reader's own week
- * while they still record time (A20a), and a bell whose record is gone is
+ * while they still record time (A20a), an automation rule's notice as the item or
+ * the page it is about, if any (A35c), and a bell whose record is gone is
  * dropped. The email carries keys, titles, dates and the bells' own
  * sentences, never a description or a comment.
  *
@@ -94,7 +95,7 @@ export async function mailWorkspaceDigests(ctx: RequestContext, now: Date = new 
                         due: daily.includes(DUE_TYPE),
                         bellTypes: new Set(daily.filter((t) => t !== DUE_TYPE)),
                         visibility: resolveProjectVisibility({ moduleRoles: { PM: p.role } }),
-                        reads: { page: p.permissions.pm_pages.view, intakeRequest: p.permissions.pm_intake.view, timesheet: p.permissions.pm_time.approve, ownWeek: p.permissions.pm_time.track, ownTimeOff: p.permissions.pm_workload.view, ownCalendar: p.permissions.pm_work_items.view },
+                        reads: { page: p.permissions.pm_pages.view, intakeRequest: p.permissions.pm_intake.view, timesheet: p.permissions.pm_time.approve, ownWeek: p.permissions.pm_time.track, ownTimeOff: p.permissions.pm_workload.view, ownCalendar: p.permissions.pm_work_items.view, automationRules: p.permissions.pm_automations.manage, ruleWords: true },
                     },
                 ];
             });
