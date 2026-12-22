@@ -21,6 +21,7 @@ import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button-variants';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { SettingsFormModal } from '@/components/pm/settings/SettingsFormModal';
@@ -33,6 +34,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Heading } from '@inflect/ui/components/ui/typography';
 import {
     RECORD_CANCEL_REASON_MAX,
+    recordApiPath,
     recordPage,
     type CheckResultValueName,
     type CompletionProblem,
@@ -40,7 +42,7 @@ import {
     type ChecklistRecordData,
 } from '@/lib/pm/checklists/record-types';
 import { useKeyboardShortcut } from '@/lib/hooks/use-keyboard-shortcut';
-import { useTenantHref } from '@/lib/tenant-context-provider';
+import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
 
 import { useResultWrites, useChecklistRecord, useChecklistRecordWrites, recordRefusal, type ResultBody } from '../data/use-checklist-record';
 import { CheckCard } from './CheckCard';
@@ -60,6 +62,7 @@ export function ChecklistRecordView({ initial, hasWorkConfig, back }: { initial:
     const t = useTranslations('modules.pm.checklists.record');
     const toast = useToast();
     const tenantHref = useTenantHref();
+    const apiUrl = useTenantApiUrl();
     const { data } = useChecklistRecord(initial.id, initial);
     const w = data ?? initial;
     const writes = useChecklistRecordWrites();
@@ -146,6 +149,9 @@ export function ChecklistRecordView({ initial, hasWorkConfig, back }: { initial:
                                 {t('contentHash', { hash: w.contentHash })}
                             </p>
                         )}
+                        <a href={apiUrl(`${recordApiPath(w.id)}/pdf`)} download className={buttonVariants({ variant: 'secondary', className: 'min-h-11' })} id="pm-checklist-record-pdf">
+                            {t('downloadPdf')}
+                        </a>
                     </div>
                 )}
                 {w.status === 'CANCELLED' && (
