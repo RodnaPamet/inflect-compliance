@@ -61,8 +61,6 @@ const AWAITING: readonly string[] = [
     'PM_CHAT_CONNECTION_STOPPED',
     'PM_CHECKLIST_RECORD_COMPLETED',
     'PM_CHECKLIST_SIGN_OFF_REQUESTED',
-    'PM_EMAIL_COMMENT_NOT_POSTED',
-    'PM_WORK_ITEM_COMMENTED',
 ];
 
 const sources = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] })
