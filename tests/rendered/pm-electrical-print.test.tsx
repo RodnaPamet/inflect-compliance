@@ -5,6 +5,11 @@
  * product's, the string table with its commissioning columns left empty and the
  * bill of materials, read from the drawing's stored records; what the drawing
  * lacks is said; no check's result is printed; a text is printed as it was typed.
+ *
+ * And its documentation pack (A34h; sub-phase 4.6g, its owner decisions 408 and
+ * 593): what it is and is not, the system data, the equipment by section, the
+ * canvas's files and what the pack does not hold; an underlay that may not be shown
+ * is left out of the drawing and named with why.
  */
 let mockLocale: 'en' | 'bg' = 'en';
 jest.mock('next-intl', () => jest.requireActual('../helpers/pm-intl-mock').pmIntlMock(() => mockLocale));
@@ -34,9 +39,11 @@ jest.mock('@/components/pm/canvas/CanvasVersionView', () => ({
 import { render, screen, within } from '@testing-library/react';
 import { axe } from 'jest-axe';
 
+import { ElectricalPackSections } from '@/components/pm/canvas/electrical/ElectricalPackSections';
 import { ElectricalPrintSections } from '@/components/pm/canvas/electrical/ElectricalPrintSections';
 import { PagePrintView } from '@/components/pm/pages/print/PagePrintView';
 import type { CanvasRecord } from '@/lib/pm/canvas/schema';
+import type { ElectricalPackPrintData } from '@/lib/pm/pages/types';
 
 import { BASIS, drawing, INVERTER, MODULE } from '../helpers/pm-electrical-drawing';
 
@@ -56,7 +63,7 @@ function records(...more: unknown[]): CanvasRecord[] {
     ] as unknown as CanvasRecord[];
 }
 async function show(electrical: CanvasRecord[]) {
-    const page = { id: 'cv-1', title: 'Roof PV', content: null, contentUpdatedAt: '2027-02-01T10:00:00.000Z', electrical: { records: electrical } };
+    const page = { id: 'cv-1', title: 'Roof PV', content: null, contentUpdatedAt: '2027-02-01T10:00:00.000Z', electrical: { records: electrical, pack: null } };
     return render(<PagePrintView page={page}>{await ElectricalPrintSections({ pageId: page.id, title: page.title, records: electrical })}</PagePrintView>);
 }
 const cells = (table: string) =>
@@ -106,4 +113,55 @@ it('is in Bulgarian, its numbers too', async () => {
     expect(screen.getByRole('heading', { name: 'Еднолинейна схема' })).toBeInTheDocument();
     expect(cells('Спецификация на материалите').flat()).toContain('20,5');
     expect(screen.getByText(/^Таблиците се четат от стойностите на чертежа/)).toBeInTheDocument();
+});
+
+describe('the documentation pack', () => {
+    const IMAGES = ['shape:roof', 'shape:held'].map((id) => ({ typeName: 'shape', id, type: 'image', index: 'a1', props: {} }));
+    const PACK: ElectricalPackPrintData = {
+        datasheets: [{ name: 'INV1 datasheet.pdf', bytes: 2048, sha256: 'a'.repeat(64), state: 'available' }],
+        underlays: [
+            { shapeId: 'shape:roof', attachmentId: 'att_1', name: 'roof.png', sha256: null, state: 'drawn' },
+            { shapeId: 'shape:held', attachmentId: 'att_2', name: 'survey.png', sha256: null, state: 'held' },
+        ],
+    };
+    const showPack = async (electrical: CanvasRecord[], pack: ElectricalPackPrintData) =>
+        render(
+            <PagePrintView page={{ id: 'cv-1', title: 'Roof PV', content: null, contentUpdatedAt: null, electrical: { records: electrical, pack } }}>
+                {await ElectricalPackSections({ pageId: 'cv-1', title: 'Roof PV', records: electrical, pack })}
+            </PagePrintView>,
+        );
+
+    it('prints what the drawing and the canvas hold, in the order the standard asks for, and names what is missing', async () => {
+        const { container } = await showPack(records(TITLE_BLOCK, ...IMAGES), PACK);
+        expect(await screen.findByRole('region', { name: 'Roof PV' })).toBeInTheDocument();
+        expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
+            'Title block', 'System data', 'Single-line diagram', 'String table', 'Conversion and storage', 'Protective devices', 'Earthing and bonding', 'Grid connection and metering', 'Equipment list', 'Datasheets', 'Not in this pack',
+        ]);
+        expect(screen.getByText(/It is not a declaration that the design, the installation or these documents conform/)).toBeInTheDocument();
+        expect(cells('System data').slice(0, 4)).toEqual([['PV modules', '15'], ['Module types', 'Acme M400 (400 Wp)'], ['Strings', '1'], ['DC peak power (modules × STC rating)', '6 kWp']]);
+        const inverter = cells('Conversion and storage')[1]!;
+        expect([inverter.slice(0, 3), inverter[4]]).toEqual([['INV1', 'Inverter', ''], expect.stringContaining('Rated AC power')]);
+        expect(screen.getAllByText('None on the drawing.')).toHaveLength(3);
+        expect(cells('Datasheets')[1]).toEqual(['INV1 datasheet.pdf', '2.0 KB', 'Available']);
+        expect(container.textContent).not.toMatch(/Within limits|Warning|Not checked/);
+        expect(await axe(container)).toHaveNoViolations();
+    });
+
+    it('leaves an underlay it may not show out of the drawing, and says why', async () => {
+        await showPack(records(...IMAGES), PACK);
+        expect(await screen.findByRole('region', { name: 'Roof PV' })).toBeInTheDocument();
+        const drawn = (mockDrawn.mock.lastCall as [{ records: CanvasRecord[] }])[0].records.map((r) => r.id);
+        expect([drawn.includes('shape:roof' as never), drawn.includes('shape:held' as never)]).toEqual([true, false]);
+        expect(cells('Underlays').slice(1)).toEqual([['1', 'roof.png', 'Drawn'], ['2', 'survey.png', 'Not drawn: held']]);
+        expect(screen.getByText(/^1 underlay on the drawing is not drawn in this pack/)).toBeInTheDocument();
+    });
+
+    it('is in Bulgarian', async () => {
+        mockLocale = 'bg';
+        await showPack(records(), { datasheets: [], underlays: [] });
+        expect(await screen.findByRole('region', { name: 'Roof PV' })).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'Заземяване и изравняване на потенциалите' })).toBeInTheDocument();
+        expect(cells('Данни за системата')[0]).toEqual(['Фотоволтаични модули', '15']);
+        expect(screen.queryByRole('table', { name: 'Подложки' })).toBeNull();
+    });
 });

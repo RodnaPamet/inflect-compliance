@@ -155,6 +155,13 @@ export interface RemovalRow {
     provider: FileStore;
 }
 
+/** A canvas's file as its documentation pack reads it (A34h): its name, size, hash and check, and where its preview copy is. */
+const packFileSelect = {
+    id: true,
+    storedFile: { select: { id: true, fileName: true, byteCount: true, sha256: true, check: true, allowedAt: true, storageKey: true, previewKey: true, provider: true } },
+} satisfies Prisma.AttachmentSelect;
+export type PackFileRow = Prisma.AttachmentGetPayload<{ select: typeof packFileSelect }>;
+
 /** The records whose results' evidence changed (A32d): their open pages read the record again. */
 const RECORDS_OF_RESULTS: RowResolver = async (db, tenantId, checkResultIds) => {
     const rows = (await (db as unknown as PrismaTx).$queryRaw`
@@ -443,6 +450,27 @@ export class FileRepository {
             select: { id: true },
         });
         return new Set(rows.map((r) => r.id));
+    }
+
+    /** A canvas's listed files, oldest first, as its documentation pack names them (A34h). */
+    static async packFilesOfPage(db: PrismaTx, ctx: Ctx, pageId: string): Promise<PackFileRow[]> {
+        return db.attachment.findMany({
+            where: { tenantId: ctx.tenantId, pageId, parent: 'PAGE', placement: 'LISTED', deletedAt: null },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take: ATTACHMENTS_PER_PARENT,
+            select: packFileSelect,
+        });
+    }
+
+    /** The files an electrical design's underlays name, of the canvas's own images alone (A34h). */
+    static async underlayFilesOfPage(db: PrismaTx, ctx: Ctx, pageId: string, ids: readonly string[]): Promise<PackFileRow[]> {
+        if (ids.length === 0) return [];
+        return db.attachment.findMany({
+            where: { tenantId: ctx.tenantId, pageId, parent: 'PAGE', placement: 'EMBEDDED', deletedAt: null, id: { in: [...ids] } },
+            orderBy: { id: 'asc' },
+            take: EMBEDDED_PER_PAGE,
+            select: packFileSelect,
+        });
     }
 
     /** A check result's live evidence, oldest first (A32d). */
