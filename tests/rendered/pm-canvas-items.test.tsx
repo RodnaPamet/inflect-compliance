@@ -64,6 +64,7 @@ const ALL = { placeItems: true, createWorkItems: true, addDependencies: true, ti
 const EDITOR: CanvasPageItems = {
     affordances: ALL,
     projectId: PROJECT,
+    electrical: false,
     create: { config: CONFIG, affordances: { create: true, edit: true, assign: true, comment: true, delete: true, manageCustomFields: false } },
 };
 const ref = (n: number, over: Record<string, unknown> = {}) => ({
@@ -248,7 +249,7 @@ describe('the bar', () => {
 
     it('offers no dependency on an item this reader may not see, and nothing the server did not offer', async () => {
         const { select } = await mount([card(1, 'wi-1'), card(2, 'wi-secret'), ...joined('shape:item1', 'shape:item2')], {
-            items: { affordances: { placeItems: false, createWorkItems: false, addDependencies: true, tidyUp: false, export: false }, projectId: null, create: null },
+            items: { affordances: { placeItems: false, createWorkItems: false, addDependencies: true, tidyUp: false, export: false }, projectId: null, create: null, electrical: false },
         });
         await screen.findByRole('link', { name: 'WEB-1 Item 1' });
         await select(ARROW.id);
