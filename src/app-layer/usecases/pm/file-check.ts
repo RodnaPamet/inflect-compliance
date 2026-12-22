@@ -53,6 +53,7 @@ import { resolveScanner, scanTimeoutMs, type FileScanner } from '@/lib/pm/files/
 import { configuredFileStore, providerOf } from '@/lib/pm/files/storage';
 
 import { ringAttached, ringFileHeld } from './bells';
+import { queueRecordPdf } from './checklist-record-pdf-queue';
 import { queueFileThumbnail } from './file-thumbnail';
 import { auditAttached, makeFileInTx, removeStagedUpload } from './file-upload';
 
@@ -174,6 +175,7 @@ async function storeAndPromote(ctx: RequestContext, { file }: Claimed, bytes: Bu
     const written = await store.write(key, bytes, { mimeType: 'application/octet-stream', maxSizeBytes: bytes.length });
     if (written.sha256 !== sha256 || written.sizeBytes !== bytes.length) throw internal('The file store wrote other bytes than it was given');
     const engine = answer.engine.slice(0, 200);
+    let heldPdfOf: string | null = null as string | null;
     const promoted = await runInPmContext(ctx, async (db) => {
         const usage = await FileRepository.lockUsage(db, ctx);
         const count = await FileRepository.finishCheck(db, ctx, file.id, { check: answer.check, storageKey: key, sha256, contentType, checkEngine: engine, checkedAt: now });
@@ -202,10 +204,14 @@ async function storeAndPromote(ctx: RequestContext, { file }: Claimed, bytes: Bu
                 ...(answer.signature ? { signature: answer.signature.slice(0, 200) } : {}),
             },
         });
-        ringFileHeld(db, ctx, answer.check, file);
+        // A checklist record's PDF rings nobody: nobody attached it, and its record's page says it is held.
+        if (!attachments.some((a) => a.checklistRecordId !== null)) ringFileHeld(db, ctx, answer.check, file);
+        heldPdfOf = attachments.find((a) => a.checklistRecordId !== null && a.deletedAt === null)?.checklistRecordId ?? null;
         return true;
     });
     if (promoted) {
+        // Drawn once more when its check could not finish (A32f); the job decides whether it was already.
+        if (answer.check === 'UNCHECKED' && heldPdfOf !== null) await queueRecordPdf(ctx.tenantId, heldPdfOf, true);
         if (answer.check === 'CLEAN' && previewKindOf(contentType) === 'image') await queueFileThumbnail(ctx.tenantId, file.id);
         return answer.check;
     }
