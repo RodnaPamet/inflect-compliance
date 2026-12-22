@@ -16,6 +16,8 @@ export const TEMPLATE_LIMITS = {
     milestones: 50,
     itemTemplates: 50,
     items: 200,
+    /** A project's checklists a template carries (A33a; Islestone's rule 13). */
+    checklists: 20,
     contentBytes: 256 * 1024,
 } as const;
 
@@ -28,5 +30,5 @@ export interface ProjectTemplateSummary {
     name: string;
     archived: boolean;
     createdAt: string;
-    counts?: { customFields: number; milestones: number; itemTemplates: number; items: number };
+    counts?: { customFields: number; milestones: number; itemTemplates: number; items: number; checklists: number };
 }

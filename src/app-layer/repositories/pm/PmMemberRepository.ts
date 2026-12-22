@@ -74,6 +74,19 @@ export class PmMemberRepository {
     }
 
     /**
+     * Of `userIds`, the ACTIVE members who read the checklists of `projectId`: their
+     * module role holds `pm_checklists.view` and sees the project (A33a: who may be
+     * named to sign a section off). `lock` reads each membership `FOR KEY SHARE`.
+     */
+    static async checklistReadersAmong(db: PrismaTx, ctx: RequestContext, projectId: string, userIds: readonly string[], lock: boolean): Promise<Set<string>> {
+        return activeAmong(db, ctx, userIds, lock, (role) => {
+            if (!pmPermissionsForRole(role).pm_checklists.view) return false;
+            const v = resolveProjectVisibility({ moduleRoles: { PM: role } });
+            return v.kind === 'ALL' || v.projectIds.includes(projectId);
+        });
+    }
+
+    /**
      * The ACTIVE members whose module role holds what `may` asks, Owners
      * before the rest, at most `take` (A20a: who hears of a submitted timesheet
      * when no recipient list is named).
