@@ -268,6 +268,8 @@ const RICH_TEXT_COVERAGE: Readonly<
     ProjectTemplate: { usecases: ['src/app-layer/usecases/pm/project-template.ts'], sanitizer: 'sanitizePlainText' },
     // A19c — a time entry's description.
     TimeEntry: { usecases: ['src/app-layer/usecases/pm/time-entry.ts'], sanitizer: 'sanitizePlainText' },
+    // A13a — a review response's text.
+    WorkItemReviewer: { usecases: ['src/app-layer/usecases/pm/work-item-review.ts'], sanitizer: 'sanitizePlainText' },
     // P04 — a stage change's note (why a closed deal was reopened, or a move
     // corrected) goes through the same `crmText` helper in records.ts.
     CrmStageChange: { usecases: ['src/app-layer/usecases/crm/records.ts'], sanitizer: 'sanitizePlainText' },

@@ -1653,6 +1653,7 @@
     "pm-notifications.prisma": "PM",
     "pm-pages.prisma": "PM",
     "pm-planning.prisma": "PM",
+    "pm-reviews.prisma": "PM",
     "pm-scheduling.prisma": "PM",
     "pm-time.prisma": "PM",
     "pm-work.prisma": "PM",
