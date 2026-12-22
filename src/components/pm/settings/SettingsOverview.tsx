@@ -9,8 +9,8 @@
  * to A2's sections; Project templates joined with A7c3b, Intake with A8b,
  * Working calendars with A14c, Recipient lists with A12g2, Time tracking with
  * A20c, Workload with A21c, Calendar sync with A18c, Files with A31c, Webhooks
- * with A37d, Equipment library
- * with A34c, Electrical design with A34e.
+ * with A37d, Chat with A38d, Equipment library with A34c, Electrical design with
+ * A34e.
  */
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
@@ -22,7 +22,7 @@ import { useTenantHref } from '@/lib/tenant-context-provider';
 
 import { PM_SETTINGS_PAGES, type PmSettingsAffordances, useAllProjectTemplates, useLabels, useProjects, useTeams, useWorkItemTypes } from './settings-data';
 
-const SECTIONS = ['teams', 'workItemTypes', 'labels', 'projects', 'projectTemplates', 'intake', 'recipientLists', 'workingCalendars', 'calendarSync', 'timeTracking', 'workload', 'files', 'webhooks', 'import', 'electricalDesign', 'electricalEquipment'] as const;
+const SECTIONS = ['teams', 'workItemTypes', 'labels', 'projects', 'projectTemplates', 'intake', 'recipientLists', 'workingCalendars', 'calendarSync', 'chat', 'timeTracking', 'workload', 'files', 'webhooks', 'import', 'electricalDesign', 'electricalEquipment'] as const;
 type SectionKey = (typeof SECTIONS)[number];
 
 const SECTION_PATH: Record<SectionKey, string> = {
@@ -35,6 +35,7 @@ const SECTION_PATH: Record<SectionKey, string> = {
     recipientLists: PM_SETTINGS_PAGES.recipientLists,
     workingCalendars: PM_SETTINGS_PAGES.workingCalendars,
     calendarSync: PM_SETTINGS_PAGES.calendarSync,
+    chat: PM_SETTINGS_PAGES.chat,
     timeTracking: PM_SETTINGS_PAGES.timeTracking,
     workload: PM_SETTINGS_PAGES.workload,
     files: PM_SETTINGS_PAGES.files,
@@ -67,6 +68,8 @@ export function SettingsOverview({ affordances, back }: { affordances: PmSetting
         workingCalendars: undefined,
         // Not lists either: one switch, and one set of settings.
         calendarSync: undefined,
+        // Read under pm_integrations.manage, on the page itself.
+        chat: undefined,
         timeTracking: undefined,
         // Nor a list: the default hours, and each member's on the page itself.
         workload: undefined,
