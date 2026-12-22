@@ -1,4 +1,5 @@
 import { RequestContext } from '../types';
+import { EVIDENCE_CHANGED_SINCE_OPENED, evidenceReviewMarker } from '../domain/evidence-review-marker';
 import { EvidenceRepository, EvidenceListFilters } from '../repositories/EvidenceRepository';
 import { assertCanRead, assertCanWrite, assertCanAdmin } from '../policies/common';
 import {
@@ -9,7 +10,7 @@ import {
 } from '../policies/evidence.policies';
 import { logEvent } from '../events/audit';
 import { assertMayChangeEvidenceControlLinks } from './evidence-control-links';
-import { notFound, badRequest, forbidden, conflict } from '@/lib/errors/types';
+import { ConflictError, notFound, badRequest, forbidden, conflict } from '@/lib/errors/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { cachedListRead, bumpEntityCacheVersion } from '@/lib/cache/list-cache';
 import type { EvidenceType, ReviewCadence } from '@prisma/client';
@@ -164,7 +165,11 @@ export async function getEvidence(ctx: RequestContext, id: string) {
         const fileWithheld = evidence.fileRecordId
             ? (await agentCampaignFilesWithheldFrom(db, ctx, [evidence.fileRecordId])).size > 0
             : false;
-        const record = fileWithheld ? { ...evidence, fileWithheld: true as const } : evidence;
+        const record = {
+            ...evidence,
+            reviewMarker: evidenceReviewMarker(evidence),
+            ...(fileWithheld ? { fileWithheld: true as const } : {}),
+        };
         // SP-3/audit — surface a SharePoint source link + last-sync time when
         // this evidence was imported from SharePoint (one mapping per evidence).
         const spMapping = await db.integrationSyncMapping.findFirst({
@@ -631,7 +636,17 @@ async function notifyEvidenceOwner(
     });
 }
 
-export async function reviewEvidence(ctx: RequestContext, id: string, data: { action: string; comment?: string | null }) {
+/**
+ * A decision names what was reviewed: `reviewMarker` is the one the list or
+ * the record carried when the reviewer read it (`evidenceReviewMarker`), and
+ * content that has changed since is refused, not decided unread. A caller that
+ * sends none decides on the evidence as it stands.
+ */
+export async function reviewEvidence(
+    ctx: RequestContext,
+    id: string,
+    data: { action: string; comment?: string | null; reviewMarker?: string },
+) {
     const { action } = data;
     // Epic D.2 — `EvidenceReview.comment` is an encrypted free-text column, and
     // encryption is confidentiality at rest only. The decrypted value is read
@@ -651,6 +666,7 @@ export async function reviewEvidence(ctx: RequestContext, id: string, data: { ac
     }
 
     const result = await runInTenantContext(ctx, async (db) => {
+        await EvidenceRepository.lockForReview(db, ctx, [id]);
         const evidence = await EvidenceRepository.getById(db, ctx, id);
         if (!evidence) throw notFound('Evidence not found');
 
@@ -681,6 +697,12 @@ export async function reviewEvidence(ctx: RequestContext, id: string, data: { ac
             if (isOwnSubmission(submitters, evidence, ctx.userId)) {
                 throw forbidden(
                     'You cannot review evidence you submitted. Segregation of duties requires a different reviewer.',
+                );
+            }
+            if (data.reviewMarker !== undefined && data.reviewMarker !== evidenceReviewMarker(evidence)) {
+                throw new ConflictError(
+                    'This evidence changed after you opened it. Read it again before you decide.',
+                    { reason: EVIDENCE_CHANGED_SINCE_OPENED },
                 );
             }
         }
@@ -1864,19 +1886,27 @@ export async function bulkAssignEvidence(
  *     SUBMITTED intermediate is never bypassed;
  *   - segregation of duties: a row the acting reviewer submitted or
  *     owns is skipped (enforced unconditionally, same as the single
- *     path).
+ *     path);
+ *   - with `reviewMarkers` (evidence id → the marker the list showed), a
+ *     row whose content is no longer what the list showed is skipped, and
+ *     so is one the caller names no marker for.
  * Each approved row records an `EvidenceReview`, a STATUS_CHANGE audit
  * entry, and an owner notification, identical to the single path.
  * `nextReviewDate` is left as-is so an approved item with a
  * future/absent review date immediately counts as "current".
  *
- * Returns `{ approved, skipped, skippedNotSubmitted, skippedSelfReview }`
- * so the UI can explain what it did and didn't touch.
+ * Returns `{ approved, skipped, skippedNotSubmitted, skippedSelfReview,
+ * skippedChanged }` so the UI can explain what it did and didn't touch.
  */
-export async function bulkApproveEvidence(ctx: RequestContext, evidenceIds: string[]) {
+export async function bulkApproveEvidence(
+    ctx: RequestContext,
+    evidenceIds: string[],
+    reviewMarkers?: Readonly<Record<string, string>>,
+) {
     assertCanAdmin(ctx);
     assertCanReadEvidence(ctx);
     const counts = await runInTenantContext(ctx, async (db) => {
+        await EvidenceRepository.lockForReview(db, ctx, evidenceIds);
         const rows = await EvidenceRepository.listByIds(db, ctx, evidenceIds);
         const submitted = rows.filter((r) => r.status === 'SUBMITTED');
         const skippedNotSubmitted = rows.length - submitted.length;
@@ -1890,9 +1920,12 @@ export async function bulkApproveEvidence(ctx: RequestContext, evidenceIds: stri
         );
         const toApprove: typeof submitted = [];
         let skippedSelfReview = 0;
+        let skippedChanged = 0;
         for (const r of submitted) {
             if (isOwnSubmission(submitters, r, ctx.userId)) {
                 skippedSelfReview += 1;
+            } else if (reviewMarkers && reviewMarkers[r.id] !== evidenceReviewMarker(r)) {
+                skippedChanged += 1;
             } else {
                 toApprove.push(r);
             }
@@ -1941,9 +1974,10 @@ export async function bulkApproveEvidence(ctx: RequestContext, evidenceIds: stri
 
         return {
             approved: toApprove.length,
-            skipped: skippedNotSubmitted + skippedSelfReview,
+            skipped: skippedNotSubmitted + skippedSelfReview + skippedChanged,
             skippedNotSubmitted,
             skippedSelfReview,
+            skippedChanged,
         };
     });
     await bumpEntityCacheVersion(ctx, 'evidence');

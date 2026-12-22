@@ -5,6 +5,7 @@ import { buildCursorWhere, CURSOR_ORDER_BY, computePageInfo, clampLimit } from '
 import type { PaginatedResponse } from '@/lib/dto/pagination';
 import { traceRepository } from '@/lib/observability/repository-tracing';
 import type { EvidenceRetentionMetrics } from '@/lib/evidence-review-currency';
+import { evidenceReviewMarker } from '../domain/evidence-review-marker';
 import { parseEnumListFilter } from '../domain/list-filter';
 
 export interface EvidenceListFilters {
@@ -253,12 +254,13 @@ export class EvidenceRepository {
     ) {
         return traceRepository('evidence.list', ctx, async () => {
             const where = EvidenceRepository._buildWhere(ctx, filters);
-            return db.evidence.findMany({
+            const rows = await db.evidence.findMany({
                 where,
                 orderBy: { createdAt: 'desc' },
                 select: evidenceListSelect,
                 ...(options.take ? { take: options.take } : {}),
             });
+            return rows.map((row) => ({ ...row, reviewMarker: evidenceReviewMarker(row) }));
         });
     }
 
@@ -285,7 +287,10 @@ export class EvidenceRepository {
             });
 
             const { trimmedItems, nextCursor, hasNextPage } = computePageInfo(items, limit);
-            return { items: trimmedItems, pageInfo: { nextCursor, hasNextPage } };
+            return {
+                items: trimmedItems.map((row) => ({ ...row, reviewMarker: evidenceReviewMarker(row) })),
+                pageInfo: { nextCursor, hasNextPage },
+            };
         });
     }
 
@@ -552,7 +557,22 @@ export class EvidenceRepository {
         // would be redundant.
         return db.evidence.findMany({ // guardrail-allow: unbounded
             where: { id: { in: ids }, tenantId: ctx.tenantId },
+            // What `evidenceReviewMarker` reads beside the row's own columns.
+            include: { evidenceControlLinks: { select: { control: { select: { id: true } } } } },
         });
+    }
+
+    /**
+     * Hold these rows until the transaction ends, so that what a review reads
+     * is what it decides on: an edit, a new file or a new control link waits
+     * for the decision, and one already under way is read once it commits.
+     */
+    static async lockForReview(db: PrismaTx, ctx: RequestContext, ids: string[]): Promise<void> {
+        await db.$queryRaw`
+            SELECT "id" FROM "Evidence"
+             WHERE "tenantId" = ${ctx.tenantId} AND "id" = ANY(${ids})
+             ORDER BY "id"
+               FOR UPDATE`;
     }
 
     /**

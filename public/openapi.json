@@ -2577,6 +2577,9 @@
               "$ref": "#/components/schemas/EvidenceControlLink"
             }
           },
+          "reviewMarker": {
+            "type": "string"
+          },
           "reviews": {
             "type": "array",
             "items": {
@@ -2803,6 +2806,9 @@
             "items": {
               "$ref": "#/components/schemas/EvidenceControlLink"
             }
+          },
+          "reviewMarker": {
+            "type": "string"
           }
         },
         "required": [
@@ -3610,12 +3616,16 @@
               "string",
               "null"
             ]
+          },
+          "reviewMarker": {
+            "type": "string",
+            "maxLength": 128
           }
         },
         "required": [
           "action"
         ],
-        "description": "Lifecycle transition for an evidence record. SUBMITTED is the request-for-review state; APPROVED/REJECTED are reviewer decisions."
+        "description": "Lifecycle transition for an evidence record. SUBMITTED is the request-for-review state; APPROVED/REJECTED are reviewer decisions. Send the `reviewMarker` the record carried when it was read: a decision on content that has changed since is refused with 409."
       },
       "EvidenceUpdateRequest": {
         "type": "object",

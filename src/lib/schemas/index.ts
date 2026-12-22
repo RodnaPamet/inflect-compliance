@@ -512,8 +512,10 @@ export const UpdateEvidenceSchema = z.object({
 export const EvidenceReviewSchema = z.object({
     action: z.enum(['SUBMITTED', 'APPROVED', 'REJECTED']),
     comment: z.string().optional().nullable(),
+    // `reviewMarker` as the evidence list or record returned it.
+    reviewMarker: z.string().max(128).optional(),
 }).strip().openapi('EvidenceReviewRequest', {
-    description: 'Lifecycle transition for an evidence record. SUBMITTED is the request-for-review state; APPROVED/REJECTED are reviewer decisions.',
+    description: 'Lifecycle transition for an evidence record. SUBMITTED is the request-for-review state; APPROVED/REJECTED are reviewer decisions. Send the `reviewMarker` the record carried when it was read: a decision on content that has changed since is refused with 409.',
 });
 
 // EP-3 — link/unlink an existing Evidence record to/from a control from the
@@ -1284,7 +1286,12 @@ export const BulkTaskDeleteSchema = z.object({ taskIds: z.array(z.string().min(1
 export const BulkTestPlanDeleteSchema = z.object({ planIds: z.array(z.string().min(1)).min(1).max(100) }).strip();
 export const BulkTestPlanRestoreSchema = z.object({ planIds: z.array(z.string().min(1)).min(1).max(100) }).strip();
 export const BulkEvidenceDeleteSchema = z.object({ evidenceIds: z.array(z.string().min(1)).min(1).max(100) }).strip();
-export const BulkEvidenceApproveSchema = z.object({ evidenceIds: z.array(z.string().min(1)).min(1).max(100) }).strip();
+export const BulkEvidenceApproveSchema = z.object({
+    evidenceIds: z.array(z.string().min(1)).min(1).max(100),
+    // Evidence id → the `reviewMarker` the list showed for it. A row that has
+    // changed since is skipped, as is one with no marker here.
+    reviewMarkers: z.record(z.string(), z.string().max(128)).optional(),
+}).strip();
 export const BulkPolicyDeleteSchema = z.object({ policyIds: z.array(z.string().min(1)).min(1).max(100) }).strip();
 export const BulkVendorDeleteSchema = z.object({ vendorIds: z.array(z.string().min(1)).min(1).max(100) }).strip();
 
