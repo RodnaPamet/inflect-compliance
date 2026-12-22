@@ -10,13 +10,16 @@
  * invisible page are a 404.
  */
 import { getTenantCtx } from '@/app-layer/context';
+import { canvasAffordances } from '@/app-layer/policies/pm/canvas';
 import { mayReadWorkConfig } from '@/app-layer/policies/pm/work-config';
 import type { RequestContext } from '@/app-layer/types';
 import { getPage, getPageTree } from '@/app-layer/usecases/pm/page';
 import { printPage } from '@/app-layer/usecases/pm/page-export';
 import { listPageVersions } from '@/app-layer/usecases/pm/page-version';
 import { listProjects } from '@/app-layer/usecases/pm/project';
+import { getPmWorkItemViewConfig, workItemAffordances } from '@/app-layer/usecases/pm/work-item-views';
 import { notFound } from '@/lib/errors/types';
+import type { CanvasPageItems } from '@/lib/pm/canvas/work-items';
 import type { PageAffordances, PageChildren, PageDetail, PagePrintData, PageScope, PageTreeKey, PageTreeOption } from '@/lib/pm/pages/types';
 import type { PageVersionsData } from '@/lib/pm/pages/versions';
 
@@ -51,11 +54,25 @@ export async function pageTreePageContext(tenantSlug: string, keyPrefix: string 
     });
 }
 
-export async function pagePageContext(tenantSlug: string, pageId: string, workspaceLabel: string): Promise<{ detail: PageDetail; trees: PageTreeOption[] }> {
+/** What a canvas offers with work items (A30a); the work configuration only where items may be made on it. */
+async function canvasItems(ctx: RequestContext, { scope }: PageDetail): Promise<CanvasPageItems> {
+    const affordances = canvasAffordances(ctx, { archived: scope.kind === 'project' && scope.archived });
+    return {
+        affordances,
+        projectId: scope.kind === 'project' ? scope.projectId : null,
+        create: affordances.createWorkItems ? { config: await getPmWorkItemViewConfig(ctx), affordances: workItemAffordances(ctx) } : null,
+    };
+}
+
+export async function pagePageContext(
+    tenantSlug: string,
+    pageId: string,
+    workspaceLabel: string,
+): Promise<{ detail: PageDetail; trees: PageTreeOption[]; canvas: CanvasPageItems | undefined }> {
     return orNotFound(async () => {
         const ctx = await getTenantCtx({ tenantSlug });
         const detail = await getPage(ctx, pageId);
-        return { detail, trees: await moveTrees(ctx, workspaceLabel) };
+        return { detail, trees: await moveTrees(ctx, workspaceLabel), canvas: detail.page.kind === 'CANVAS' ? await canvasItems(ctx, detail) : undefined };
     });
 }
 
