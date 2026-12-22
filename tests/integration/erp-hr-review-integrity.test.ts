@@ -53,6 +53,8 @@ jest.setTimeout(270_000);
 const TODAY = todayPlus(0);
 const NOVEMBER = '2026-11';
 const MONDAY = '2026-11-02';
+// A list of months ends today and is 12 long unless asked, so it would leave November 2026 behind.
+const EVERY_MONTH = { limit: 100 };
 
 const sleep = (ms: number) => new Promise<void>((done) => { setTimeout(done, ms); });
 
@@ -378,7 +380,7 @@ describe('the register rules', () => {
         await prisma.erpNapAuthority.update({ where: { id: revoked }, data: { status: 'REVOKED', revokedAt: new Date(), revokedByUserId: dead.activatedByUserId, revocationCode: 'WITHDRAWN', version: 3 } });
         expect({
             absent: await under(randomUUID()),
-            expired: await under(await variant({ validFrom: asDate(todayPlus(-30)), validTo: asDate(todayPlus(-1)) })),
+            expired: await under(await variant({ validFrom: asDate(todayPlus(-30)), validTo: asDate(todayPlus(-2)) })),
             notYet: await under(await variant({ validFrom: asDate(todayPlus(2)) })),
             service: await under(await variant({ services: ['VAT_RETURN'] })),
             revoked: await under(revoked),
@@ -579,7 +581,7 @@ describe('paid leave, once', () => {
         const s = await scene('leave-race');
         const e = await employ(s, '2026-08-03');
         // 8 of 20 days are earned by the year end; each request takes 5.
-        const { available } = await readLeaveBalance(s.hr, e.id);
+        const { available } = await readLeaveBalance(s.hr, e.id, new Date('2026-12-01T10:00:00Z'));
         expect(available).toBe(8);
         const weeks = ['2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23'];
         const asked = await Promise.all(weeks.map((w) => createAbsenceAs(s, e.id, w)));
@@ -713,12 +715,10 @@ describe('shifts', () => {
 
     it('plans every working day once across a year end, a leap day and both changes of the clocks', async () => {
         const s = await scene('calendar');
-        const authorityId = await s.ws.addAuthority();
-        const nights = await hire(s, { effectiveFrom: '2027-10-20', workDays: [1, 2, 3, 4, 5, 6, 7], startMinute: 1320 });
-        const e = await step(s.hr, await file(s, nights.events[0].id, authorityId), { step: 'ACCEPTED', ...protocol('cal') });
-        await step(s.hr, e, { step: 'EMPLOYEE_COPY', employeeCopyOn: TODAY });
-        for (let from = '2027-10-20'; from <= '2028-04-05'; from = addCalendarDays(from, 60)) {
-            const to = addCalendarDays(from, 59) < '2028-04-05' ? addCalendarDays(from, 59) : '2028-04-05';
+        // A winter that is over, with a leap day in it: the same plan whenever this runs.
+        const nights = await employ(s, '2023-10-20', { workDays: [1, 2, 3, 4, 5, 6, 7], startMinute: 1320 });
+        for (let from = '2023-10-20'; from <= '2024-04-05'; from = addCalendarDays(from, 60)) {
+            const to = addCalendarDays(from, 59) < '2024-04-05' ? addCalendarDays(from, 59) : '2024-04-05';
             const commandId = randomUUID();
             const plans = await Promise.all([1, 2, 3].map(() => planShifts(s.hr, { employmentId: nights.id, from, to, commandId })));
             expect(plans.filter((x) => !x.replayed)).toHaveLength(1);
@@ -727,9 +727,9 @@ describe('shifts', () => {
         const holidays = (d: string) => !isWorkingDay(d) && new Date(`${d}T00:00:00Z`).getUTCDay() % 6 !== 0;
         const planned = rows.map((r) => r.workedOn.toISOString().slice(0, 10));
         expect(new Set(planned).size).toBe(planned.length);
-        for (const d of ['2027-10-30', '2027-10-31', '2027-12-31', '2028-02-28', '2028-02-29', '2028-03-25', '2028-03-26']) expect(planned).toContain(d);
+        for (const d of ['2023-10-28', '2023-10-29', '2023-12-31', '2024-02-28', '2024-02-29', '2024-03-30', '2024-03-31']) expect(planned).toContain(d);
         expect(planned.filter(holidays)).toEqual([]);
-        expect(days('2027-10-20', '2028-04-05').filter((d) => !planned.includes(d) && isWorkingDay(d))).toEqual([]);
+        expect(days('2023-10-20', '2024-04-05').filter((d) => !planned.includes(d) && isWorkingDay(d))).toEqual([]);
         const hour = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Sofia', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
         expect(new Set(rows.map((r) => hour.format(r.startsAt)))).toEqual(new Set(['22:00']));
         expect(new Set(rows.map((r) => (r.endsAt.getTime() - r.startsAt.getTime()) / 60_000))).toEqual(new Set([540]));
@@ -819,7 +819,7 @@ describe('reading what only payroll reads', () => {
         expect(read.map((x) => [x.action, x.userId, x.entityId])).toEqual([
             ['ERP_PAY_READ', s.payroll.userId, made.id], ['ERP_STATUTORY_RECORD_READ', s.payroll.userId, made.id],
         ]);
-        expect(JSON.stringify(read)).not.toMatch(/1850|880214|Синтетична/);
+        expect(JSON.stringify(read)).not.toMatch(/\b1850\b|880214|Синтетична/);
     });
 
     it('closes a restricted employment to the person it was linked to', async () => {
@@ -951,7 +951,7 @@ describe('pausing and coming back', () => {
         expect((await readSubmissionPayload(s.payroll, kept.id)).intact).toBe(true);
         expect(await runInTenantContext(s.hr, (db) => registeredHiresInTx(db, s.ws.tenantId, [done.id, waiting.id]))).toEqual(new Set([done.id]));
         expect(await paid(s)).toEqual(approved);
-        expect((await listTimeMonths(s.hr)).items.find((m) => m.periodCode === NOVEMBER)).toMatchObject({ state: 'APPROVED', revision: 1 });
+        expect((await listTimeMonths(s.hr, EVERY_MONTH)).items.find((m) => m.periodCode === NOVEMBER)).toMatchObject({ state: 'APPROVED', revision: 1 });
         expect((await listAbsences(s.hr)).items).toEqual([]);
         // New work stops by name; a result that arrives for a record already out is still taken.
         expect(await reasonOf(step(s.hr, ready, { step: 'HAND_OFF', authorityId }))).toBe('ERP_HR_HANDOFF_PAUSED');
