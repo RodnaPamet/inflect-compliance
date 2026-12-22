@@ -609,6 +609,10 @@ services:
       # a card naming a binding nothing serves would send host consumers to a
       # 502. Remove it with the service.
       A2A_GRPC_INTERFACE: "1"
+      # Islestone module A25 — where a server-side write of a PM page's content
+      # reaches the collaboration server's private port. Set beside the
+      # `collab` service; unset or unreachable, that write answers 503.
+      COLLAB_INTERNAL_URL: http://collab:1235
       # Step 6d — where the LOCAL_ONLY adjudication model lives. A
       # DEPLOYMENT value, never a tenant one: `src/env.ts` records that no
       # tenant setting reaches it, for the same SSRF reason the Jev host is
@@ -693,6 +697,8 @@ services:
       # 768m keeps the abort below the limit with ~192 MiB for buffers, code
       # and native memory; the measured peak anonymous memory is 334 MiB.
       NODE_OPTIONS: "--max-old-space-size=576"
+      # As `app`: the PM collaboration server's private port (Islestone module A25).
+      COLLAB_INTERNAL_URL: http://collab:1235
       # Step 6d — where the LOCAL_ONLY adjudication model lives. A
       # DEPLOYMENT value, never a tenant one: `src/env.ts` records that no
       # tenant setting reaches it, for the same SSRF reason the Jev host is
@@ -811,6 +817,73 @@ services:
       - ./prisma.config.ts:/app/prisma.config.ts:ro
     expose:
       - "50051"
+    labels:
+      com.centurylinklabs.watchtower.enable: "true"
+
+  # ── The PM module's collaboration server ──────────────────────
+  # Live editing of PM pages (Islestone module A25; Islestone's decisions 357
+  # to 363). Same image, ENTRYPOINT overridden, as the worker is: it runs
+  # `dist/collab.mjs`, Hocuspocus over Yjs. ONE instance, always: documents are
+  # held in memory, so a second replica would split a page's editors in two.
+  # Port 1234 is WebSocket only, reachable on the compose network: Caddy
+  # terminates TLS and routes `/collab` upgrades to it (deploy/caddy/Caddyfile),
+  # and the server admits the app's own origin, a signed 60-second token and,
+  # for each connection, what the database says now. Port 1235 is private: the
+  # app's signed writes and the healthcheck; nothing routes it. The app never
+  # waits for this service: without it every page opens read only.
+  # Watchtower-enabled so it updates in lockstep with `app`. See
+  # docs/deployment.md, "The collaboration server (`collab`)".
+  collab:
+    logging: *default-logging
+    # Measured 2026-12-22 on this bundle: 205 MiB of live heap and 290 MiB of
+    # anonymous memory before a page is open, because the Prisma client carries
+    # every model of the app (Islestone's 384m with a 256 MiB heap would leave
+    # 51 MiB for pages). An open page of 300 paragraphs holds 0.5 MiB of heap,
+    # one at the 4 MB cap about 50 MiB. Re-measure from the capacity recorder
+    # after a week of use.
+    mem_limit: 640m
+    # Decode, merge, encrypt and store, a page every 2 to 10 seconds of typing.
+    cpus: 0.5
+    image: ghcr.io/rodnapamet/inflect-compliance:latest
+    restart: unless-stopped
+    pull_policy: always
+    # SIGTERM stores every open page with pending changes (12 s at most), then
+    # drains the audit stream and telemetry (src/lib/observability/shutdown-budget.ts).
+    # Compose's default of 10 s would cut that short and lose the last edits.
+    stop_grace_period: 20s
+    entrypoint: ["/bin/sh", "-c"]
+    # `exec`, so that SIGTERM reaches Node and not the shell in front of it.
+    command: ["exec node dist/collab.mjs"]
+    # Its private port answers while the process serves; no page is read.
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:1235/healthz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    depends_on:
+      pgbouncer:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    env_file:
+      - ./.env.prod
+    environment:
+      DATA_ENCRYPTION_KEY: "${DATA_ENCRYPTION_KEY:?DATA_ENCRYPTION_KEY is required for production. Generate with: openssl rand -base64 48}"
+      # As `app` and `worker`: the heap ceiling stated, sized below
+      # `mem_limit`; the rest is buffers, code and native memory (about 100 MiB
+      # at idle). It leaves about 275 MiB for open pages.
+      NODE_OPTIONS: "--max-old-space-size=480"
+      # The two ports it binds, the ones Caddy, the healthcheck and
+      # `COLLAB_INTERNAL_URL` name.
+      COLLAB_PORT: "1234"
+      COLLAB_INTERNAL_PORT: "1235"
+    volumes:
+      # Prisma 7 resolves its config at runtime; same reason as `app`.
+      - ./prisma.config.ts:/app/prisma.config.ts:ro
+    expose:
+      - "1234"
+      - "1235"
     labels:
       com.centurylinklabs.watchtower.enable: "true"
 
