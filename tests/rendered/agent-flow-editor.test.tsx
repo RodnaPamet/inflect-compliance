@@ -69,6 +69,7 @@ type ProbeProps = {
     layout?: Record<string, { x: number; y: number }>;
     onMove?: (moved: Record<string, { x: number; y: number }>) => void;
     onSelect?: (key: string | null) => void;
+    selected?: string | null;
 };
 const probe: { last: ProbeProps | null } = { last: null };
 jest.mock('next/dynamic', () => () => {
@@ -183,6 +184,8 @@ describe('the palette', () => {
         render(<AgentFlowEditor {...props()} />);
         fireEvent.click(screen.getByTestId('agent-flow-add-read'));
         expect(probe.last?.nodes.map((n) => n.key)).toEqual(['read-1', 'synthesis-1', 'read-2']);
+        // The canvas is told, so its box is the selected one too.
+        expect(probe.last?.selected).toBe('read-2');
         const inspector = screen.getByTestId('agent-flow-inspector-read-2');
         expect(within(inspector).getByTestId('agent-flow-diagnostic-FLOW_STEP_NEEDS_TOOL')).toBeTruthy();
         // The draft would not save, so Save is off.
@@ -350,6 +353,8 @@ describe('the one write', () => {
         expect(screen.getByTestId('agent-flow-save')).toHaveProperty('disabled', true);
         expect(screen.getByTestId('agent-flow-submit')).toBeTruthy();
         expect(screen.queryByTestId('agent-flow-compiled-stale')).toBeNull();
+        // The inspector closed, and the canvas lets go of the box with it.
+        expect(probe.last?.selected).toBeNull();
     });
 
     it('an unedited draft version is submitted through the existing submit route', async () => {

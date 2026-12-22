@@ -477,6 +477,7 @@ export function AgentFlowEditor(props: AgentFlowEditorProps) {
                         readOnly={!editing}
                         onMove={moveBoxes}
                         onSelect={setSelected}
+                        selected={selected}
                     />
                 </div>
 

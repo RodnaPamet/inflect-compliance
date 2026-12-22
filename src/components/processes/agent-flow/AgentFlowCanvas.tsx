@@ -80,6 +80,8 @@ export interface AgentFlowCanvasProps {
     /** The boxes the person moved, and where to: a LAYOUT change, never a flow change. */
     onMove?: (moved: FlowLayout) => void;
     onSelect?: (key: string | null) => void;
+    /** The step the inspector shows, selected here too. Left out where nothing is inspected. */
+    selected?: string | null;
     /** The approver's view: nothing moves. */
     readOnly?: boolean;
     /** Test seam: the mounted editor. */
@@ -96,7 +98,16 @@ function edgeShapeId(e: { from: string; to: string }): TLShapeId {
 
 const EDGE_COLOR: Record<string, 'grey' | 'green' | 'red'> = { added: 'green', removed: 'red' };
 
-export function AgentFlowCanvas({ nodes, edges, layout, onMove, onSelect, readOnly, onEditorReady }: AgentFlowCanvasProps) {
+export function AgentFlowCanvas({
+    nodes,
+    edges,
+    layout,
+    onMove,
+    onSelect,
+    selected,
+    readOnly,
+    onEditorReady,
+}: AgentFlowCanvasProps) {
     const [editor, setEditor] = useState<Editor | null>(null);
     const onMoveRef = useRef(onMove);
     const onSelectRef = useRef(onSelect);
@@ -230,19 +241,28 @@ export function AgentFlowCanvas({ nodes, edges, layout, onMove, onSelect, readOn
         );
     }, [editor]);
 
-    // Selection → the inspector.
+    // Selection, both ways: a box selected here opens in the inspector, and a
+    // step the inspector opens (one just added) or closes (a save, a removal) is
+    // selected or let go here. `agreed` is the step both sides last held. When
+    // the two were allowed to differ, a box still selected on the canvas could
+    // not be opened by clicking it: to tldraw nothing had changed.
+    const agreed = useRef<string | null>(null);
     useEffect(() => {
         if (!editor) return;
-        let last: string | null = null;
         return editor.store.listen(() => {
             const only = editor.getOnlySelectedShape();
             const key = only && only.type === AGENT_FLOW_NODE_SHAPE_TYPE ? (only as AgentFlowNodeShape).props.stepKey : null;
-            if (key !== last) {
-                last = key;
+            if (key !== agreed.current) {
+                agreed.current = key;
                 onSelectRef.current?.(key);
             }
         });
     }, [editor]);
+    useEffect(() => {
+        if (!editor || selected === undefined || selected === agreed.current) return;
+        agreed.current = selected;
+        editor.run(() => (selected === null ? editor.selectNone() : editor.select(stepShapeId(selected))), { history: 'ignore' });
+    }, [editor, selected]);
 
     const connections = useMemo((): AgentFlowConnection[] => {
         const byKey = new Map(nodes.map((n) => [n.key, n]));

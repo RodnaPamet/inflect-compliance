@@ -105,6 +105,47 @@ describe('the agent-flow canvas on a live editor', () => {
         expect(onSelect).toHaveBeenLastCalledWith('synthesis-1');
     });
 
+    describe('the canvas and the inspector hold the same step', () => {
+        const next = { key: 'read-2', kind: 'read', label: 'Read risks', detail: '', problems: [], change: '' };
+
+        it('a step the inspector opens is selected, and is not reported back', async () => {
+            const onSelect = jest.fn();
+            const editor = await mount({ onSelect, selected: null });
+            // As the palette does it: the step and its selection arrive together.
+            await rerenderCanvas({
+                onSelect,
+                nodes: [...BASE.nodes, next],
+                layout: { ...BASE.layout, 'read-2': { x: 0, y: 200 } },
+                selected: 'read-2',
+            });
+            expect(editor.getOnlySelectedShapeId()).toBe(stepShapeId('read-2'));
+            expect(onSelect).not.toHaveBeenCalled();
+        });
+
+        it('a step the inspector closed can be opened again by selecting the same box', async () => {
+            const onSelect = jest.fn();
+            const editor = await mount({ onSelect, selected: null });
+            act(() => void editor.select(stepShapeId('read-1')));
+            await rerenderCanvas({ onSelect, selected: 'read-1' });
+            // A save closes the inspector.
+            await rerenderCanvas({ onSelect, selected: null });
+            expect(editor.getSelectedShapeIds()).toEqual([]);
+            act(() => void editor.select(stepShapeId('read-1')));
+            expect(onSelect.mock.calls).toEqual([['read-1'], ['read-1']]);
+        });
+
+        it('two boxes selected together open none, and stay selected', async () => {
+            const onSelect = jest.fn();
+            const editor = await mount({ onSelect, selected: null });
+            act(() => void editor.select(stepShapeId('read-1')));
+            await rerenderCanvas({ onSelect, selected: 'read-1' });
+            act(() => void editor.select(stepShapeId('read-1'), stepShapeId('synthesis-1')));
+            expect(onSelect).toHaveBeenLastCalledWith(null);
+            await rerenderCanvas({ onSelect, selected: null });
+            expect(editor.getSelectedShapeIds()).toHaveLength(2);
+        });
+    });
+
     it('the approver’s diff is read-only and marks each change on its step', async () => {
         const editor = await mount({
             readOnly: true,
