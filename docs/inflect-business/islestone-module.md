@@ -3932,7 +3932,8 @@ As built (the plan checks at 100,000 work items; `npm run seed:pm-scale --
   Postgres 16 walks the index once for every id of a list; Islestone runs 17.
 
 As built (A23a, the forecast on the server; A23 is Islestone's 3.6c and 3.6d in
-three parts: a, this; b, dashboards on the server; c, the pages):
+four parts: a, this; b, dashboards on the server; c, the forecast in the pages;
+d, the dashboards page):
 - **The read** (`GET /pm/analytics/forecast`, `pm_analytics.view`; its decisions
   318 to 325, 329, 331 and 557): the dates by which the open items of any scope
   are likely to be done, at 50, 85 and 95 %, and the chance by the scope's due
@@ -3980,6 +3981,28 @@ As built (A23b, dashboards on the server; Islestone's 3.6d):
 - The audit names counts and types, never a filter's values.
 - **Platform's organization dashboards** (`OrgDashboardWidget`) show compliance
   figures over many workspaces; the module keeps its own tables beside them.
+
+As built (A23c, the forecast in the pages; Islestone's 3.6c in the browser):
+- **Where** (its decision 324): a Forecast section on a cycle's page until it is
+  completed, a goal's and an initiative's until archived, and in one line on a
+  milestone's and a project's until the project is archived; and a Forecast
+  button beside the list's views, for its current filters. Each page asks
+  `mayViewAnalytics` on the server.
+- **What it says**: the 50, 85 and 95 % likely dates together, never one date and
+  never "confidence"; the chance by the due date; what it is based on and what
+  it assumes; the caution under 50 completions; or the refusal's sentence with
+  its counts and no date. The filters it sets aside are named.
+- **Details** opens a sheet: the history, share and basis to change, each a new
+  read; the distribution and the "Chance finished by" curve, each with its
+  table; the method, the seed and how forecasts held here before.
+- **Loading**: the section, the sheet and the charts are files of their own
+  behind `next/dynamic`, so no page's first load grows by them.
+- The two charts are Islestone's, made from this repository's currency charts
+  (`ale-histogram.tsx`, `loss-exceedance-curve.tsx`), on the shared tokens. The
+  curve's marks are named on rows of their own: in Islestone names of dates a
+  few days apart write over each other.
+- **Place**: the one-line section stands above the filters; Islestone puts it
+  below them, where this repository's list page has no slot.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
