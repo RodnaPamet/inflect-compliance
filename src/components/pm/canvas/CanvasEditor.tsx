@@ -45,7 +45,9 @@
  *     canvas is always drawn: an electrical design's are
  *     `electrical/electrical-tldraw.tsx`, built here on tldraw's runtime. Where
  *     the workspace offers them, its symbols, values, checks and tables stand
- *     beside the canvas (A34e, `electrical/ElectricalDesign.tsx`).
+ *     beside the canvas (A34e, `electrical/ElectricalDesign.tsx`), and every
+ *     image placed on one is its underlay: under everything, and locked (A34i,
+ *     decision 414).
  *   - `preview` (decision 391): no interface, read-only, the camera fitted. A
  *     version (A30b, Islestone's 4.2d, decision 395) is one over its records with
  *     no provider, and a compare draws an outline round each shape the newer
@@ -801,7 +803,8 @@ function CanvasSurface({ pageId, kind, theme, doc, provider, userId, editable, v
             return id === null ? null : pictures.current(id);
         },
     }));
-    const placing = variant === 'editor' && takesImages && mode === 'editing';
+    // An electrical design takes them as its underlay (A34i, decision 414), where its tools are offered.
+    const placing = variant === 'editor' && takesImages && mode === 'editing' && (kind === 'whiteboard' || items?.electrical === true);
 
     /** Upload each image as a file of the canvas, wait until it can be drawn, then place its shape, or put it in the place of another. */
     const placeImages = async (files: readonly File[], { point, replace }: Parameters<TakeImages>[1]): Promise<void> => {
@@ -848,7 +851,14 @@ function CanvasSurface({ pageId, kind, theme, doc, provider, userId, editable, v
                     const at = point ?? editor.getViewportPageBounds().center;
                     const id = createShapeId();
                     editor.createShape<TLImageShape>({ id, type: 'image', x: at.x - size.w / 2 + offset, y: at.y - size.h / 2 + offset, props: { ...size, assetId } });
-                    editor.select(id);
+                    if (kind === 'electricalDesign') {
+                        // An underlay lies under everything and is locked, so the layouts and symbols over it can be worked on.
+                        editor.sendToBack([id]);
+                        editor.store.update(id, (placed) => ({ ...placed, isLocked: true }));
+                        editor.selectNone();
+                    } else {
+                        editor.select(id);
+                    }
                     offset += 24;
                 });
             } catch (err) {
@@ -1080,7 +1090,7 @@ function CanvasSurface({ pageId, kind, theme, doc, provider, userId, editable, v
                     </ElectricalMarksContext.Provider>
                 </div>
                 {designed && items?.electrical && (
-                    <ElectricalDesign pageId={pageId} editor={designed} runtime={ELECTRICAL_RUNTIME} editable={mode === 'editing'} onMarks={setMarks} recordExport={(scope) => recordExport({ format: 'csv', scope })} items={{ mayLink: items.affordances.placeItems, mayCreate: items.affordances.createWorkItems, room, onCreate: (rows) => setDialog({ kind: 'create', shapes: rows }) }} />
+                    <ElectricalDesign pageId={pageId} editor={designed} runtime={ELECTRICAL_RUNTIME} editable={mode === 'editing'} onMarks={setMarks} recordExport={(scope) => recordExport({ format: 'csv', scope })} onAddUnderlay={placing ? (files) => void placeImages(files, {}) : null} items={{ mayLink: items.affordances.placeItems, mayCreate: items.affordances.createWorkItems, room, onCreate: (rows) => setDialog({ kind: 'create', shapes: rows }) }} />
                 )}
             </div>
             {dialog?.kind === 'add' && <AddWorkItemDialog room={room} onPlace={(ids) => void placeItems(ids)} onClose={closeDialog} />}

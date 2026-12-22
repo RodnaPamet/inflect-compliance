@@ -18,7 +18,11 @@
  *      cap counts, and its key stands under it; items made from symbols are
  *      linked to them and a bill of materials line's gets a shape of its own, in
  *      one step to undo (A34f; decision 409).
- *   6. A reader has the panel and no way to change the drawing through it.
+ *   6. An image, chosen, dropped or pasted, is an underlay (A34i; decision 414):
+ *      the canvas's own file, under everything and locked, one step to undo;
+ *      they are unlocked and locked together, and taken only where the tools are
+ *      offered.
+ *   7. A reader has the panel and no way to change the drawing through it.
  */
 import { installTldrawJsdomShims } from '../helpers/tldraw-jsdom';
 
@@ -41,6 +45,15 @@ jest.mock('@/lib/tenant-context-provider', () => ({
     useTenantApiUrl: () => (p: string) => `/api/t/acme${p}`,
     useTenantHref: () => (p: string) => `/t/acme${p}`,
     useTenantContext: () => ({ tenantSlug: 'acme', userId: 'u-ana' }),
+}));
+const mockUpload = jest.fn<Promise<string>, [unknown, string, File]>();
+jest.mock('@/components/pm/work-items/data/use-uploads', () => ({
+    ...jest.requireActual('@/components/pm/work-items/data/use-uploads'),
+    uploadPageImage: (...args: [unknown, string, File]) => mockUpload(...args),
+}));
+jest.mock('@/components/pm/pages/attachments/use-page-attachments', () => ({
+    ...jest.requireActual('@/components/pm/pages/attachments/use-page-attachments'),
+    waitForPageImage: async () => ({ state: 'ready', image: { imageWidth: 1600, imageHeight: 800 } }),
 }));
 let mockMounted: Editor | null = null;
 jest.mock('tldraw', () => {
@@ -67,7 +80,7 @@ import { Box, type Editor, type TldrawProps } from 'tldraw';
 import CanvasEditor from '@/components/pm/canvas/CanvasEditor';
 import type { CanvasPageItems } from '@/lib/pm/canvas/work-items';
 
-import { ARRAY_LAYOUT, CONDUCTOR, DOCUMENT, INVERTER, PAGE, PV_STRING, TERMINAL_END, TERMINAL_START } from '../fixtures/pm-canvas/records';
+import { ARRAY_LAYOUT, CONDUCTOR, DOCUMENT, IMAGE, IMAGE_ASSET, INVERTER, PAGE, PV_STRING, TERMINAL_END, TERMINAL_START } from '../fixtures/pm-canvas/records';
 import { canvasDocumentOf, canvasRecordsOf, fakeCanvasProvider } from '../helpers/pm-canvas-document';
 import { BASIS, INVERTER as INVERTER_VALUES, MODULE } from '../helpers/pm-electrical-drawing';
 import { CONFIG, installFetch, PROJECT, renderTimeline, row, type Reply } from '../helpers/pm-timeline-harness';
@@ -243,6 +256,48 @@ describe("an electrical design's panel", () => {
         expect(one(DOCUMENT.id).meta).toMatchObject({ scale: { unitsPerMetre: 100 } });
         expect((one(ARRAY_LAYOUT.id).props as { w: number }).w).not.toBe(before);
         expect(shapes()).toHaveLength(2);
+    });
+
+    describe('the underlay (A34i)', () => {
+        const png = (name: string) => new File(['x'], name, { type: 'image/png' });
+        const under = (stored: Stored[]) => (stored.filter((r) => r.type === 'image' && r.id.startsWith('shape:')) as Array<Stored & { isLocked: boolean; index: string }>);
+        beforeEach(() => mockUpload.mockReset().mockResolvedValue('att_roof'));
+
+        it('is an image chosen or dropped: the canvas\'s own file, under everything and locked, one step to undo', async () => {
+            const { editor, shapes, stored, undo } = await mount([INVERTER], { takesImages: true });
+            await panel();
+            expect(screen.queryByTestId('tools.asset')).toBeNull();
+            fireEvent.change(screen.getByTestId('electrical-underlay-input'), { target: { files: [png('roof.png')] } });
+            await waitFor(() => expect(under(stored())).toHaveLength(1));
+            expect(mockUpload.mock.calls.map(([, pageId, file]) => [pageId, file.name])).toEqual([['cv-1', 'roof.png']]);
+            const [placed] = under(stored());
+            expect(placed).toMatchObject({ isLocked: true, props: { w: 800, h: 400 } });
+            expect(editor.getCurrentPageShapesSorted().map((s) => s.type)).toEqual(['image', INVERTER.type]);
+            expect(editor.getSelectedShapeIds()).toEqual([]);
+            expect(stored().find((r) => r.id.startsWith('asset:'))!.props).toMatchObject({ name: '', src: 'islestone-file:att_roof' });
+            await undo();
+            expect(shapes().map((r) => r.id)).toEqual([INVERTER.id]);
+
+            await act(async () => void (await editor.putExternalContent({ type: 'files', files: [png('plan.png')], point: { x: 100, y: 100 } })));
+            await waitFor(() => expect(under(stored())).toMatchObject([{ isLocked: true, x: -300 }]));
+        });
+
+        it('is unlocked and locked with every other of the drawing, one step to undo', async () => {
+            const { stored, undo } = await mount([IMAGE_ASSET, { ...IMAGE, isLocked: true }, { ...IMAGE, id: 'shape:image2', index: 'aZ' }, INVERTER] as Stored[], { takesImages: true });
+            await panel();
+            await press('Lock 2 underlays');
+            expect(under(stored()).map((r) => r.isLocked)).toEqual([true, true]);
+            await press('Unlock 2 underlays');
+            expect(under(stored()).map((r) => r.isLocked)).toEqual([false, false]);
+            await undo();
+            expect(under(stored()).map((r) => r.isLocked)).toEqual([true, true]);
+        });
+
+        it('is taken only where the tools are offered', async () => {
+            const { editor } = await mount([INVERTER], { takesImages: true, items: { ...ITEMS, electrical: false } });
+            await act(async () => void (await editor.putExternalContent({ type: 'files', files: [png('roof.png')], point: { x: 0, y: 0 } })));
+            expect(mockUpload).not.toHaveBeenCalled();
+        });
     });
 
     it('draws the starter once, on the empty canvas whose address asks for it, as one step to undo', async () => {
