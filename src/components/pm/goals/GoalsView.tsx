@@ -72,7 +72,17 @@ export function nestRows<T extends { id: string; parentId: string | null }>(rows
     return out;
 }
 
-export function GoalsView({ serverFilters, ...props }: { initialGoals: GoalSummary[]; goalOptions: ViewGoal[]; affordances: RoadmapAffordances; serverFilters?: Record<string, string> }) {
+export function GoalsView({
+    serverFilters,
+    ...props
+}: {
+    initialGoals: GoalSummary[];
+    goalOptions: ViewGoal[];
+    affordances: RoadmapAffordances;
+    /** The page's back affordance (the Goals page opens from the Roadmap entry's tabs). */
+    back?: { smart: true };
+    serverFilters?: Record<string, string>;
+}) {
     const { filterCtx, filterDefs } = useRoadmapFilterContext({}, serverFilters);
     const [deletedView, setDeletedView] = useState(false);
     return (
@@ -86,12 +96,14 @@ function GoalsList({
     initialGoals,
     goalOptions,
     affordances,
+    back,
     filterDefs,
     onDeleted,
 }: {
     initialGoals: GoalSummary[];
     goalOptions: ViewGoal[];
     affordances: RoadmapAffordances;
+    back?: { smart: true };
     filterDefs: FilterType[];
     onDeleted: () => void;
 }) {
@@ -138,6 +150,7 @@ function GoalsList({
     return (
         <EntityListPage<Row>
             header={{
+                ...(back ? { back } : {}),
                 title: t('title'),
                 description: t('description'),
                 actions: (
