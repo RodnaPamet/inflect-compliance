@@ -81,6 +81,7 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.pmTime',
     'parentLabels.pmMilestones',
     'parentLabels.pmPages',
+    'parentLabels.pmPage',
     'parentLabels.pmProject',
     'parentLabels.pmProjects',
     'parentLabels.pmSettings',
@@ -373,6 +374,7 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     // A24: a project's pages are reached from its page, a page from the pages.
     '/pm/projects/[projectKey]/pages': { href: '/pm/projects/[projectKey]', labelKey: 'parentLabels.pmProject' },
     '/pm/pages/[pageId]': { href: '/pm/pages', labelKey: 'parentLabels.pmPages' },
+    '/pm/pages/[pageId]/versions': { href: '/pm/pages/[pageId]', labelKey: 'parentLabels.pmPage' },
     // A16d, A16e: the goals and the initiatives are reached from the roadmap's tabs, each from its list.
     '/pm/roadmap/goals': { href: '/pm/roadmap', labelKey: 'parentLabels.pmRoadmap' },
     '/pm/roadmap/goals/[goalId]': { href: '/pm/roadmap/goals', labelKey: 'parentLabels.pmGoals' },
