@@ -16,6 +16,7 @@ import type { GoalPurgeOutcome } from '@/app-layer/usecases/pm/goal-purge';
 import type { PagePurgeOutcome, PageRebalanceOutcome } from '@/app-layer/usecases/pm/page-purge';
 import type { PageVersionCompactionResult } from '@/app-layer/usecases/pm/page-version-compaction';
 import type { RecurrenceRunResult } from '@/app-layer/usecases/pm/recurrence-run';
+import type { SearchIndexRebuildRun } from '@/app-layer/usecases/pm/search-index';
 import type { PurgeOutcome, RebalanceOutcome } from '@/app-layer/usecases/pm/work-item-purge';
 import type { CalendarSyncOutcome } from '@/lib/pm/calendar-sync/metrics';
 
@@ -121,6 +122,19 @@ export async function runPmPageVersionCompaction(payload: { tenantId: string }):
     const { compactWorkspacePageVersions } = await import('@/app-layer/usecases/pm/page-version-compaction');
     const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-page-version-compaction' });
     return compactWorkspacePageVersions(ctx);
+}
+
+/** Write one workspace's search vectors that are missing or of an older revision, or every one as the admin who asked (`pm-search-index-rebuild`, A11a). */
+export async function runPmSearchIndexRebuild(payload: { tenantId: string; force?: boolean; requestedByUserId?: string }): Promise<SearchIndexRebuildRun> {
+    const { buildTenantSystemJobContext, resolveMemberContext } = await import('@/app-layer/context-system');
+    const { rebuildSearchIndex, runRequestedRebuild } = await import('@/app-layer/usecases/pm/search-index');
+    const job = 'pm-search-index-rebuild';
+    if (payload.requestedByUserId) {
+        const admin = await resolveMemberContext({ tenantId: payload.tenantId, userId: payload.requestedByUserId, job });
+        return runRequestedRebuild(admin, { force: payload.force === true });
+    }
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job });
+    return { outcome: 'rebuilt', result: await rebuildSearchIndex(ctx) };
 }
 
 /** Rewrite one workspace's long page sort keys, keeping their order (`pm-page-sortkey-rebalance`, A24). */

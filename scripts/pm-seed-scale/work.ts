@@ -35,11 +35,16 @@
  *
  * A15: blocks relations within each project (`./relations.ts`).
  *
+ * A11a: titles and comments in Bulgarian and English words (`./text.ts`), each
+ * from a stream of its own, and the search vector of every description and
+ * comment, through the seam's bulk path (`SearchVectorRepository.insertBulkForSeed`).
+ *
  * A21b: each team's estimate unit, estimates on the items, and the members'
  * capacity and time off (`./workload.ts`).
  */
 import { resolveMemberContext } from '@/app-layer/context-system';
 import type { RequestContext } from '@/app-layer/types';
+import { SearchVectorRepository, SEED_BULK_MAX, type SearchVectorSource } from '@/app-layer/repositories/pm/SearchVectorRepository';
 import { createCustomField, listCustomFields } from '@/app-layer/usecases/pm/custom-field';
 import { createLabel } from '@/app-layer/usecases/pm/label';
 import { createProject } from '@/app-layer/usecases/pm/project';
@@ -57,7 +62,7 @@ import { seedHistory, verifyHistory } from './history';
 import { stream, zipf, type Rng } from './random';
 import { seedRelations, verifyRelations } from './relations';
 import { memberEmail, projectPrefix, shapeItemCount, teamOfProject, type Shape } from './shapes';
-import { description } from './text';
+import { commentBody, description, title } from './text';
 import { seedTimeEntries, verifyTimeEntries } from './time';
 import { estimateFor, seedCapacityAndTimeOff, seedEstimateUnit, verifyWorkload } from './workload';
 
@@ -273,6 +278,8 @@ interface Row {
     /** The item text and its projection, both encrypted, or neither. */
     description: string | null;
     descriptionJson: string | null;
+    /** The description's projection before encryption, for its search vector (A11a); never a column. */
+    descriptionText: string | null;
     stateId: string;
     stateCategory: string;
     priority: string;
@@ -310,10 +317,11 @@ interface FieldValueRow {
 const PRIORITIES = ['NONE', 'LOW', 'MEDIUM', 'HIGH', 'URGENT'];
 
 /** The two description columns of the next item of `rng`'s stream, as a create stores a person's plain text. */
-function describe(rng: Rng, dek: Buffer): Pick<Row, 'description' | 'descriptionJson'> {
+function describe(rng: Rng, dek: Buffer): Pick<Row, 'description' | 'descriptionJson' | 'descriptionText'> {
     const doc = rng.chance(DESCRIBED) ? plainTextToItemText(description(rng), NO_MENTIONS) : null;
-    if (!doc) return { description: null, descriptionJson: null };
-    return { description: encryptWithKey(dek, itemTextPlainText(doc)), descriptionJson: encryptWithKey(dek, JSON.stringify(doc)) };
+    if (!doc) return { description: null, descriptionJson: null, descriptionText: null };
+    const text = itemTextPlainText(doc);
+    return { description: encryptWithKey(dek, text), descriptionJson: encryptWithKey(dek, JSON.stringify(doc)), descriptionText: text };
 }
 
 /** Every item's row, project by project, in each project's order. */
@@ -341,6 +349,7 @@ function planRows(w: World, slug: string, shape: Shape, dek: Buffer, now: Date):
         const waitingRng = stream(slug, `waiting:${p}`);
         const estimateRng = stream(slug, `estimates:${p}`);
         const textRng = stream(slug, `descriptions:${p}`);
+        const titleRng = stream(slug, `titles:${p}`);
         const past = team.cycles.filter((c) => c.past);
         const open = team.cycles.filter((c) => !c.past);
         for (const [j, i] of indices.entries()) {
@@ -382,7 +391,7 @@ function planRows(w: World, slug: string, shape: Shape, dek: Buffer, now: Date):
                 teamId: team.id,
                 number: j + 1,
                 typeId,
-                title: `Item ${i} of the scale seed`,
+                title: title(titleRng),
                 ...describe(textRng, dek),
                 stateId: state.id,
                 stateCategory: state.category,
@@ -466,7 +475,9 @@ export async function ensureWorkItems(tenantId: string, slug: string, shape: Sha
     await runWithAuditContext({ tenantId, source: 'seed' }, async () => {
         for (let at = 0; at < rows.length; at += CHUNK) {
             // guardrail-allow: n+1 — a bulk insert in chunks, once.
-            await insertRows(tenantId, rows.slice(at, at + CHUNK));
+            const chunk = rows.slice(at, at + CHUNK);
+            await insertRows(tenantId, chunk);
+            await insertVectors(tenantId, chunk.map((r) => ({ workItemId: r.id, commentId: null, plaintext: r.descriptionText })));
         }
         for (const [p, project] of w.projects.entries()) {
             const last = shape.projects[p]!;
@@ -492,6 +503,7 @@ export async function ensureWorkItems(tenantId: string, slug: string, shape: Sha
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE, PARALLEL 0) "pm"."Project"');
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE, PARALLEL 0) "pm"."WorkItemLabel"');
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE, PARALLEL 0) "pm"."PmComment"');
+    await prisma.$executeRawUnsafe('VACUUM (ANALYZE, PARALLEL 0) "pm"."SearchVector"');
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE, PARALLEL 0) "pm"."CustomFieldValue"');
     // A6a: the record (A6b: its back-dated year, about four rows an item).
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE, PARALLEL 0) "pm"."WorkItemTransition"');
@@ -506,16 +518,27 @@ export async function ensureWorkItems(tenantId: string, slug: string, shape: Sha
     return w.writerIds;
 }
 
+/** The vectors of rows just written, each computed as the seam computes one. */
+async function insertVectors(tenantId: string, sources: ReadonlyArray<SearchVectorSource & { plaintext: string | null }>): Promise<void> {
+    for (let at = 0; at < sources.length; at += SEED_BULK_MAX) {
+        // guardrail-allow: n+1 — a bulk insert in chunks, once.
+        await SearchVectorRepository.insertBulkForSeed(prisma, { tenantId }, sources.slice(at, at + SEED_BULK_MAX));
+    }
+}
+
 /** Up to four comments on each live item, by writers, after the item was made. */
 async function insertComments(tenantId: string, slug: string, w: World, rows: readonly Row[]): Promise<void> {
     const rng = stream(slug, 'comments');
-    const data: Array<{ tenantId: string; workItemId: string; authorUserId: string; body: string; bodyJson: string; createdAt: Date }> = [];
+    const idRng = stream(slug, 'comment-ids');
+    const textRng = stream(slug, 'comment-texts');
+    const data: Array<{ id: string; tenantId: string; workItemId: string; authorUserId: string; body: string; bodyJson: string; createdAt: Date }> = [];
     for (const row of rows) {
         if (row.deletedAt) continue;
         const n = rng.int(0, 4);
         for (let k = 0; k < n; k++) {
-            const text = `Comment ${k + 1} on ${row.title}`;
+            const text = commentBody(textRng);
             data.push({
+                id: idRng.id(),
                 tenantId,
                 workItemId: row.id,
                 authorUserId: rng.pick(w.writerIds),
@@ -534,6 +557,7 @@ async function insertComments(tenantId: string, slug: string, w: World, rows: re
             await prisma.pmComment.createMany({ data: data.slice(at, at + CHUNK) });
         }
     });
+    await insertVectors(tenantId, data.map((c) => ({ workItemId: c.workItemId, commentId: c.id, plaintext: c.body })));
 }
 
 /** What the work rows promise, as problems (none when they hold). */
@@ -579,6 +603,13 @@ export async function verifyWork(tenantId: string, slug: string, shape: Shape): 
     const described = Number(texts?.described ?? 0);
     if (described < count * DESCRIBED * 0.9 || described > count * DESCRIBED * 1.1) problems.push(`${slug} has ${described} items with a description, about ${Math.round(count * DESCRIBED)} expected`);
     if (Number(texts?.plain ?? 0) > 0) problems.push(`${slug} has descriptions not under the workspace's own key, or without their document`);
+    // A11a: every description and every comment has its search vector.
+    const [vectors] = await prisma.$queryRaw<Array<{ descriptions: bigint; comments: bigint }>>`
+        SELECT count(*) FILTER (WHERE "commentId" IS NULL) AS descriptions, count("commentId") AS comments
+          FROM "pm"."SearchVector" WHERE "tenantId" = ${tenantId}`;
+    if (Number(vectors?.descriptions ?? 0) !== described || Number(vectors?.comments ?? 0) !== comments) {
+        problems.push(`${slug} has ${vectors?.descriptions ?? 0} description and ${vectors?.comments ?? 0} comment vectors, not ${described} and ${comments}`);
+    }
     // A6a: every team's cycles, about half of the items in one, and one transition row an item at least.
     const teams = await prisma.team.count({ where: { tenantId } });
     if (teams !== shape.teams) problems.push(`${slug} has ${teams} teams, the shape ${shape.teams}`);

@@ -27,7 +27,7 @@ import { recordNotice, rowNotices, type RowIntent, type RowResolver } from '@/li
 import type { ChangeNotice, PageNoticeOp } from '@/lib/pm/live/notice-schema';
 import { NOTICE_BATCH_MAX } from '@/lib/pm/live/publish';
 
-import { escapeLike } from './WorkItemRepository';
+import { escapeLike } from '@/lib/pm/search/query';
 
 type Ctx = Pick<RequestContext, 'tenantId'>;
 type Raw = { $queryRaw: (q: TemplateStringsArray, ...v: unknown[]) => Promise<unknown> };

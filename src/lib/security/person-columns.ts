@@ -276,6 +276,7 @@ export const NOT_PERSON_COLUMNS: Readonly<Record<string, string>> = {
     'ProjectTemplate.name': "A PM module project template's name.",
     'WorkingCalendar.name': "A PM module working calendar's name, chosen by a module Admin.",
     'WorkingCalendarHoliday.name': "A PM module working calendar holiday's name.",
+    'SearchVector.configName': "The name of the text-search configuration a PM module work item's vector was computed with (A11a).",
 
     // ─── Files ───
     'Evidence.fileName': 'An uploaded file name.',
