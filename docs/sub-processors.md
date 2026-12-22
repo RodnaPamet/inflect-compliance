@@ -25,6 +25,7 @@ auditor can verify the inventory is accurate, not merely asserted.
 | Google Cloud (Compute Engine + Persistent Disk + Cloud Storage backups) | Everything the deployment holds: encrypted business data, user PII, the hash-chained `AuditLog`, uploaded evidence files, and the runtime secrets in `/opt/inflect/.env.prod` — all on one persistent disk; the database also in a nightly dump in a private bucket, and, when [continuous backup](disaster-recovery.md#continuous-backup-off-by-default) is on, its changes and the uploaded files in the same bucket | Hosting, database, object storage, queue and backup | `europe-west1` (Belgium); backups in the `eu` multi-region | Customer-controlled; backups 30 days | No (load-bearing) |
 | Google OAuth | User email, profile photo, name | Auth provider | Global | Standard | Yes (operator may disable) |
 | Microsoft Entra ID | User email, profile photo, name | Auth provider | Global | Standard | Yes |
+| Resend (inbound email of the PM module) | **NOT IN USE: off in production until the operator sets `PM_INTAKE_EMAIL=1`.** Each email somebody sends to a project's intake address: sender and recipient addresses, sender name, subject, text and attachments | Receiving the emails that become PM intake requests | US | 30 days at Resend (from Islestone's review; confirm before turning it on) | Yes (default off) |
 | Stripe | Tenant billing contact email; plan; payment method (held by Stripe — we do not store it) | Billing | US | Per Stripe agreement | Yes (self-hosted mode disables) |
 | SMTP relay (operator-chosen) | Recipient email; message body (verification tokens, notification text — may include names + tenant slug) | Email delivery | Per operator | Per operator | No (delivery surface) |
 | OpenRouter | Risk-assessment prompt text (risk titles/descriptions — business content) | AI risk suggestions | US/global | Per OpenRouter | Yes (default `stub`; off unless enabled) |
@@ -147,6 +148,15 @@ enabling any of them adds a sub-processor and requires an entry above.
 - **Transfer:** depends on the operator-chosen provider (SES / SendGrid / Postmark / …). The operator MUST register their chosen provider here (see [`docs/deployment.md`](./deployment.md)).
 - **Vendor pages:** provider-specific (the operator records the chosen provider's DPA link).
 - **Codebase:** `src/lib/mailer.ts:56` (`nodemailer.createTransport`); env `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` (declared in `src/env.ts`; the sender is resolved by `src/lib/email/sender-identity.ts`).
+
+### Resend — inbound email of the PM module (optional, off)
+- **PII shared:** every email sent to a project's intake address: the sender's name and address, the subject, the text and any attachments. The application stores the text, name and address encrypted and keeps no attachment; it sends Resend nothing but the id of an email to fetch.
+- **Legal basis:** performance of contract (the workspace turns on its project's address).
+- **Processing instructions:** receive mail for the intake domain, notify the webhook, hold the message until it is fetched.
+- **Transfer:** US. A signed DPA is required before the switch is turned on.
+- **Vendor pages:** https://resend.com/legal/privacy-policy · https://resend.com/legal/dpa
+- **Operator-optional:** closed in production unless `PM_INTAKE_EMAIL=1`, which a production process refuses without `PM_RESEND_API_KEY` and `PM_RESEND_WEBHOOK_SECRET` (`src/lib/security/startup-pm-intake-email-check.ts`).
+- **Codebase:** `src/lib/pm/intake/email/resend-api.ts`, `src/lib/pm/intake/email/resend-download.ts`, `src/app/api/pm-email/resend/route.ts`.
 
 ### OpenRouter — AI risk suggestions (optional)
 - **PII shared:** the risk-assessment **prompt text** — risk titles/descriptions, which may contain business content. No user account PII is sent.
