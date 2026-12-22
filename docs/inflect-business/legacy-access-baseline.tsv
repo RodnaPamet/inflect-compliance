@@ -1090,6 +1090,7 @@ api	erp/access	GET	REFUSE	REFUSE	REFUSE
 api	erp/accounting	GET	REFUSE	REFUSE	REFUSE
 api	erp/accounts/[accountId]	GET	REFUSE	REFUSE	REFUSE
 api	erp/accounts/[accountId]	PATCH	REFUSE	REFUSE	REFUSE
+api	erp/accounts/[accountId]/ledger	GET	REFUSE	REFUSE	REFUSE
 api	erp/books	GET	REFUSE	REFUSE	REFUSE
 api	erp/books	POST	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]	GET	REFUSE	REFUSE	REFUSE
@@ -1105,6 +1106,8 @@ api	erp/books/[bookId]/policies	POST	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/routes	GET	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/routes	POST	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/sale-preview	POST	REFUSE	REFUSE	REFUSE
+api	erp/books/[bookId]/subledger-reconciliation	GET	REFUSE	REFUSE	REFUSE
+api	erp/books/[bookId]/trial-balance	GET	REFUSE	REFUSE	REFUSE
 api	erp/customers	GET	REFUSE	REFUSE	REFUSE
 api	erp/customers	POST	REFUSE	REFUSE	REFUSE
 api	erp/customers/[customerId]	GET	REFUSE	REFUSE	REFUSE
@@ -1119,6 +1122,7 @@ api	erp/imports	POST	REFUSE	REFUSE	REFUSE
 api	erp/items	GET	REFUSE	REFUSE	REFUSE
 api	erp/items	POST	REFUSE	REFUSE	REFUSE
 api	erp/items/[itemId]	PATCH	REFUSE	REFUSE	REFUSE
+api	erp/journal-lines/[lineId]/trace	GET	REFUSE	REFUSE	REFUSE
 api	erp/journals/[journalId]	GET	REFUSE	REFUSE	REFUSE
 api	erp/journals/[journalId]/discard	POST	REFUSE	REFUSE	REFUSE
 api	erp/journals/[journalId]/post	POST	REFUSE	REFUSE	REFUSE

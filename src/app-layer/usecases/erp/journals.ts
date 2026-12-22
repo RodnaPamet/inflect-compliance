@@ -29,6 +29,7 @@ import { logEvent, type AuditEventDetails } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { dateAsDay, dayAsDate, isCalendarDay, periodOfDay } from '@/lib/erp/books';
+import { ERP_POSTING_ACTIVE } from '@/lib/erp/posting-brake';
 import {
     convertMinor,
     CURRENCY_CODE,
@@ -434,6 +435,11 @@ async function insertDraft(
     }
 }
 
+/** The posting brake is off: nothing new posts (`lib/erp/posting-brake.ts`). */
+function postingPaused(): never {
+    throw new ConflictError('Posting is paused while the books are recovered. Drafts and reports stay open.', { reason: 'ERP_POSTING_PAUSED' });
+}
+
 async function readJournal(db: PrismaTx, ctx: RequestContext, journalId: string) {
     if (!isErpRecordId(journalId)) throw notFound('Journal not found.');
     const journal = await db.erpJournal.findFirst({ where: { id: journalId, tenantId: ctx.tenantId }, select: journalSelect });
@@ -552,6 +558,7 @@ export async function postErpJournal(ctx: RequestContext, journalId: string, inp
             throw new ConflictError('This journal is no longer a draft.', { reason: 'ERP_JOURNAL_NOT_DRAFT', status: journal.status });
         }
         if (journal.version !== input.expectedVersion) throw erpStaleVersion('journal', journalView(journal));
+        if (!ERP_POSTING_ACTIVE) postingPaused();
         let approver: string | null = null;
         if (journal.restricted) {
             await assertErpPerson(ctx, 'accounting_approve', 'ErpJournal', journalId);
@@ -814,6 +821,7 @@ export async function postErpSourceEvent(ctx: RequestContext, bookId: string, in
             await logEvent(db, ctx, { action: 'ERP_SOURCE_EVENT_DUPLICATE', entityType: 'ErpJournal', entityId: byKey.journalId, detailsJson: auditDetails('erp_source_event_duplicate', { bookId, ...sourceDetails }) });
             return { view: await fullView(db, ctx, byKey.journalId), replayed: true, duplicate: true };
         }
+        if (!ERP_POSTING_ACTIVE) postingPaused();
         const plan = await planJournal(db, ctx, bookId, input, { controlAllowed: (k) => k === subledger });
         const id = await insertDraft(db, ctx, bookId, plan, { kind: 'SOURCE', commandKey: `source:${eventId}`, commandHash: payloadHash },
             () => ({ eventId, sourceSystem: input.sourceSystem, documentType: input.documentType, sourceId, revision: input.revision, effectType: input.effectType, subledger, payloadHash }));
