@@ -1256,6 +1256,10 @@ api	pm/teams/[teamId]/working-calendar	PUT	REFUSE	REFUSE	REFUSE
 api	pm/teams/[teamId]/working-calendar	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/teams/[teamId]/working-calendar/holidays	POST	REFUSE	REFUSE	REFUSE
 api	pm/teams/[teamId]/working-calendar/holidays/[holidayId]	DELETE	REFUSE	REFUSE	REFUSE
+api	pm/time-entries	GET	REFUSE	REFUSE	REFUSE
+api	pm/time-entries	POST	REFUSE	REFUSE	REFUSE
+api	pm/time-entries/[timeEntryId]	PATCH	REFUSE	REFUSE	REFUSE
+api	pm/time-entries/[timeEntryId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/views	GET	REFUSE	REFUSE	REFUSE
 api	pm/views	POST	REFUSE	REFUSE	REFUSE
 api	pm/views/[viewId]	GET	REFUSE	REFUSE	REFUSE
@@ -1300,6 +1304,7 @@ api	pm/work-items/[workItemId]/relations/[relationId]	DELETE	REFUSE	REFUSE	REFUS
 api	pm/work-items/[workItemId]/restore	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/state	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/sub-items	GET	REFUSE	REFUSE	REFUSE
+api	pm/work-items/[workItemId]/time	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/waiting-on	PUT	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/watchers	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/watchers	POST	REFUSE	REFUSE	REFUSE
