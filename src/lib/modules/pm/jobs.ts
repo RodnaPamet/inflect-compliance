@@ -10,6 +10,7 @@ import type { RolloverOutcome } from '@/app-layer/usecases/pm/cycle-rollover';
 import type { ProcessOutcome } from '@/app-layer/usecases/pm/intake-email';
 import type { GoalPurgeOutcome } from '@/app-layer/usecases/pm/goal-purge';
 import type { PagePurgeOutcome, PageRebalanceOutcome } from '@/app-layer/usecases/pm/page-purge';
+import type { PageVersionCompactionResult } from '@/app-layer/usecases/pm/page-version-compaction';
 import type { RecurrenceRunResult } from '@/app-layer/usecases/pm/recurrence-run';
 import type { PurgeOutcome, RebalanceOutcome } from '@/app-layer/usecases/pm/work-item-purge';
 
@@ -107,6 +108,14 @@ export async function runPmPagePurge(payload: { tenantId: string }): Promise<Pag
     const { purgeWorkspacePages } = await import('@/app-layer/usecases/pm/page-purge');
     const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-page-purge' });
     return purgeWorkspacePages(ctx);
+}
+
+/** Thin one workspace's automatic page versions by age (`pm-page-version-compaction`, A27a). */
+export async function runPmPageVersionCompaction(payload: { tenantId: string }): Promise<PageVersionCompactionResult> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { compactWorkspacePageVersions } = await import('@/app-layer/usecases/pm/page-version-compaction');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-page-version-compaction' });
+    return compactWorkspacePageVersions(ctx);
 }
 
 /** Rewrite one workspace's long page sort keys, keeping their order (`pm-page-sortkey-rebalance`, A24). */

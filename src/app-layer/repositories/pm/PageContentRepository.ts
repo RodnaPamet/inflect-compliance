@@ -14,7 +14,12 @@
  * encrypts it and both projections on write and decrypts them on read, and
  * the key-rotation sweeps re-wrap them like any manifest field. Every query
  * filters by `tenantId` (row-level security also scopes it).
+ *
+ * The store also keeps the notes the page's versions are planned from (A27a):
+ * `lockForStore` locks the row first and reads what the previous store left.
  */
+import { Prisma } from '@prisma/client';
+
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 
@@ -33,6 +38,20 @@ export interface PageContentWrite {
     /** The projections, when they validated; `null` keeps the stored ones (never an unvalidated projection). */
     projections: { contentJson: string; plainText: string; schemaRevision: number } | null;
     at: Date;
+    /** False: the page's `contentUpdatedAt` stays (a saved version that changed no content, A27a). */
+    touchPage: boolean;
+    /** The versions' notes after this store (A27a). */
+    versioning: { editingSince: Date | null; contributorIds: string[] };
+}
+
+/** What the previous store left, read under the row's lock (A27a). */
+export interface LockedPageContent {
+    contentJson: string | null;
+    schemaRevision: number;
+    editingSince: Date | null;
+    contributorIds: string[];
+    /** When the previous store was written (`Page.contentUpdatedAt`); `null` before the first. */
+    prevStoreAt: Date | null;
 }
 
 export class PageContentRepository {
@@ -44,14 +63,35 @@ export class PageContentRepository {
         });
     }
 
-    /** The stored document projection of a page: what a reader is shown when the editor cannot be reached. */
+    /**
+     * Lock the page's content row and read what the previous store left. The
+     * store path calls it first, so two stores of a page never plan versions
+     * from the same content. `null` when the page is gone.
+     */
+    static async lockForStore(db: PrismaTx, ctx: Ctx, pageId: string): Promise<LockedPageContent | null> {
+        const locked = await db.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+            SELECT c."id" FROM "pm"."PageContent" c
+             WHERE c."tenantId" = ${ctx.tenantId} AND c."pageId" = ${pageId}
+               FOR UPDATE`);
+        if (locked.length === 0) return null;
+        const row = await db.pageContent.findFirst({
+            where: { pageId, tenantId: ctx.tenantId },
+            select: { contentJson: true, schemaRevision: true, editingSince: true, contributorIds: true, page: { select: { contentUpdatedAt: true } } },
+        });
+        if (!row) return null;
+        const { page, ...content } = row;
+        return { ...content, prevStoreAt: page.contentUpdatedAt };
+    }
+
+    /** The stored document projection of a page: what a reader is shown when the editor cannot be reached, and a version's "Current". */
     static async readProjection(db: PrismaTx, ctx: Ctx, pageId: string): Promise<{ contentJson: string | null } | null> {
         return db.pageContent.findFirst({ where: { pageId, tenantId: ctx.tenantId }, select: { contentJson: true } });
     }
 
     /**
      * Write a store: the state, its size and, when given, the projections and
-     * their revision; and stamp the page's `contentUpdatedAt`. Returns `false`
+     * their revision, and the versions' notes; and stamp the page's
+     * `contentUpdatedAt` unless the content did not change. Returns `false`
      * when the page is gone (purged under an open document).
      */
     static async store(db: PrismaTx, ctx: Ctx, pageId: string, write: PageContentWrite): Promise<boolean> {
@@ -60,6 +100,8 @@ export class PageContentRepository {
             data: {
                 yjsState: write.yjsState,
                 stateBytes: write.stateBytes,
+                editingSince: write.versioning.editingSince,
+                contributorIds: write.versioning.contributorIds,
                 ...(write.projections
                     ? {
                           contentJson: write.projections.contentJson,
@@ -70,6 +112,7 @@ export class PageContentRepository {
             },
         });
         if (changed.count === 0) return false;
+        if (!write.touchPage) return true;
         await db.page.updateMany({ where: { id: pageId, tenantId: ctx.tenantId }, data: { contentUpdatedAt: write.at } });
         return true;
     }

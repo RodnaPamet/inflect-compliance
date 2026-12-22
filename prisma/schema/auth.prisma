@@ -560,6 +560,8 @@ model Tenant {
   pmPageContents PageContent[]
   pmPageWatchers     PageWatcher[]
   pmPageItemMentions PageItemMention[]
+  // A27a: a page's versions.
+  pmPageVersions     PageVersion[]
   // A16: goals and initiatives.
   pmGoals        Goal[]
   pmInitiatives  Initiative[]
