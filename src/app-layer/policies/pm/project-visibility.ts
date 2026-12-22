@@ -10,6 +10,13 @@
  * read is the person's role IN THE MODULE (`moduleRoleOf`, owner decision
  * 802), never an inflect role.
  *
+ * An API key sees what its creator sees, narrowed to the projects the key is
+ * limited to (A37; Islestone's owner decisions 645 and 648). The limit was read
+ * when the key was verified (`ctx.apiKeyModuleLimits`); a key's context without
+ * one sees no project, so a path that builds a key's context some other way
+ * fails closed. Every surface asks this one function, so none can honour the
+ * limit less than another.
+ *
  * Visibility is a PREDICATE, not a check: `projectVisibilityWhere` is the
  * Prisma fragment every `WorkItem` read and write carries, so no surface can
  * leak what another refuses. A deleted project hides its items everywhere; an
@@ -33,10 +40,13 @@ export async function visibleProjects(ctx: RequestContext, _db?: PrismaTx): Prom
 }
 
 /** The synchronous part of {@link visibleProjects}. */
-export function resolveProjectVisibility(ctx: Pick<RequestContext, 'moduleRoles'>): ProjectVisibility {
+export function resolveProjectVisibility(ctx: Pick<RequestContext, 'moduleRoles' | 'apiKeyId' | 'apiKeyModuleLimits'>): ProjectVisibility {
     const role = moduleRoleOf(ctx, 'PM');
-    if (role !== null && ALL_PROJECT_ROLES.has(role)) return { kind: 'ALL' };
-    return { kind: 'GRANTED', projectIds: [] };
+    if (role === null || !ALL_PROJECT_ROLES.has(role)) return { kind: 'GRANTED', projectIds: [] };
+    if (!ctx.apiKeyId && !ctx.apiKeyModuleLimits) return { kind: 'ALL' };
+    const limit = ctx.apiKeyModuleLimits?.PM;
+    if (!limit) return { kind: 'GRANTED', projectIds: [] };
+    return limit.projectIds === null ? { kind: 'ALL' } : { kind: 'GRANTED', projectIds: limit.projectIds };
 }
 
 export interface VisibilityOptions {
