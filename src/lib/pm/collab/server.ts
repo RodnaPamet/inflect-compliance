@@ -1,7 +1,8 @@
 /**
- * The PM module's collaboration server (Islestone module A25; Islestone's
- * `src/collab/server.ts`, sub-phase 4.1b, same licensor; its ADR 0005 §6 and
- * ADR 0015 §9, owner decisions 357 to 363 and 438).
+ * The PM module's collaboration server (Islestone module A25, A26a;
+ * Islestone's `src/collab/server.ts`, sub-phases 4.1b and 4.1c, same licensor;
+ * its ADR 0005 §6 and ADR 0015 §6 and §9, owner decisions 354, 357 to 363 and
+ * 438).
  *
  * Hocuspocus 4 over Yjs, one instance (decision 359), documents in memory,
  * started by `scripts/collab.ts` as the `collab` service from the app image.
@@ -32,8 +33,11 @@
  * stops taking updates and its connections are told why); projections
  * validated on store.
  *
- * Who wrote what (4.1c's client claims) comes with mentions (A26), versions
- * with A27, an item's presence room with A28, canvases with A29.
+ * Who wrote what (A26a, `./attribution.ts`): each Yjs client id belongs to the
+ * first person who sent it, an update writing as somebody else's is refused
+ * (`forbidden`), and a mention is stored as the write of whoever typed it.
+ *
+ * Versions come with A27, an item's presence room with A28, canvases with A29.
  *
  * Logs carry page ids, sizes and reasons; never an update, a projection, a
  * name or a token.
@@ -47,8 +51,10 @@ import { authorizeCollaboration, loadPageContentState } from '@/app-layer/usecas
 import { storePageContent } from '@/app-layer/usecases/pm/page-content-store';
 import { logger } from '@/lib/observability/logger';
 import { pageOpTouchesAccess, type ChangeNotice } from '@/lib/pm/live/notice-schema';
+import { PAGE_FRAGMENT } from '@/lib/pm/pages/schema';
 import { statePageRevision } from '@/lib/pm/pages/schema-revision';
 
+import { ClientClaims, mentionDelta, mentionNodesOf } from './attribution';
 import { AuditWindow, COLLAB_LIMITS, ConnectionRate, ConnectionRegistry, WindowCounter } from './limits';
 import { recordCollabRefusal, recordCollabStore, startCollabConnectionsReporting } from './metrics';
 import { COLLAB_TOKEN_TTL_MS, parsePageDocumentName, verifyCollabToken, type CollabAccess, type CollabTokenClaims } from './token';
@@ -114,6 +120,10 @@ interface DocState {
     contributors: Set<string>;
     lastVector: Uint8Array | null;
     overCap: boolean;
+    /** Which person each Yjs client id belongs to (A26a). */
+    claims: ClientClaims;
+    /** The person mention nodes the last store (or the load) saw. */
+    seenMentions: Set<string>;
 }
 
 function connectionKey(socketId: string, documentName: string): string {
@@ -200,7 +210,7 @@ export function createCollabServer(options: CollabServerOptions): CollabServer {
     const docState = (name: string): DocState => {
         let s = docs.get(name);
         if (!s) {
-            s = { contributors: new Set(), lastVector: null, overCap: false };
+            s = { contributors: new Set(), lastVector: null, overCap: false, claims: new ClientClaims(), seenMentions: new Set() };
             docs.set(name, s);
         }
         return s;
@@ -316,7 +326,12 @@ export function createCollabServer(options: CollabServerOptions): CollabServer {
             // A page says which schema it is at before any client syncs it, so an older editor never opens it for writing.
             statePageRevision(document);
             if (state) Y.applyUpdate(document, state);
-            docState(documentName).lastVector = Y.encodeStateVector(document);
+            const s = docState(documentName);
+            s.lastVector = Y.encodeStateVector(document);
+            // The server's own document writes for nobody (the direct connection, decision
+            // 361); the mentions already stored were recorded when they were written.
+            s.claims.reserve(document.clientID);
+            s.seenMentions = new Set(mentionNodesOf(document.getXmlFragment(PAGE_FRAGMENT)).map((n) => n.key));
             return document;
         },
 
@@ -331,14 +346,23 @@ export function createCollabServer(options: CollabServerOptions): CollabServer {
             }
         },
 
-        async beforeSync({ connection, type, documentName }) {
+        async beforeSync({ connection, type, documentName, document, payload }) {
             if (type !== 1 && type !== 2) return;
-            // A read-only connection's content is never applied, so it is not refused for the page's size.
+            // A read-only connection's content is never applied, so it is not refused for the page's size and claims nothing.
             if (connection.readOnly) return;
+            const s = docState(documentName);
             // Sync step 2 and updates carry content; refuse them once the page is past the cap.
-            if (docState(documentName).overCap) {
+            if (s.overCap) {
                 recordCollabRefusal('state_too_large');
                 throw { ...CLOSE.tooLarge };
+            }
+            // Nobody writes as someone else (decision 129): the structs this update adds
+            // come from client ids that are unclaimed or the connection's person's.
+            const context = connection.context;
+            if (!isPage(context)) return;
+            if (!s.claims.admit(document, payload, context.userId).ok) {
+                recordCollabRefusal('client_claimed');
+                throw { ...CLOSE.forbidden };
             }
         },
 
@@ -395,13 +419,17 @@ export function createCollabServer(options: CollabServerOptions): CollabServer {
             }
             const contributors = [...s.contributors];
             const due = auditWindow.takeDue(named.pageId, contributors, now());
+            const mentions = mentionDelta(document.getXmlFragment(PAGE_FRAGMENT), s.seenMentions, s.claims);
             try {
                 const outcome = await storePageContent({
                     tenantId: named.tenantId,
                     pageId: named.pageId,
                     state,
                     auditFor: due,
+                    mentions: { named: mentions.named, added: mentions.added },
                 });
+                // A content that did not project records nobody: its new mentions are asked again by the next store.
+                if (outcome.projected) s.seenMentions = mentions.seen;
                 s.lastVector = vector;
                 for (const c of contributors) s.contributors.delete(c);
                 recordCollabStore({ outcome: outcome.stored ? 'stored' : 'refused', durationMs: now() - started, stateBytes: state.byteLength });

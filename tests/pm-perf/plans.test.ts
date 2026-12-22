@@ -49,8 +49,11 @@ import { addDays, dateOnlyValue, weekStartOf } from '@/lib/pm/time/week';
 import { sortValuesOf, type SortCursor } from '@/lib/pm/pagination';
 import type { ListSort } from '@/lib/pm/work-items/list-sorts';
 import { CommentRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
+import { PageItemMentionRepository } from '@/app-layer/repositories/pm/PageItemMentionRepository';
 import { PageRepository, PAGE_SUBTREE_CAP } from '@/app-layer/repositories/pm/PageRepository';
 import { PAGE_CHILDREN_PAGE } from '@/lib/pm/pages/types';
+import { MENTIONING_PAGES_MAX, WORK_ITEM_REFS_MAX } from '@/lib/pm/work-items/refs';
+import { mostNamedItem } from '../../scripts/pm-seed-scale/references';
 import { SEEDED } from '../../scripts/pm-seed-scale/work';
 import { ROADMAP_PROJECT_LIMIT } from '@/lib/pm/goals/roadmap';
 import { CALENDAR_ITEM_LIMIT } from '@/lib/pm/work-items/calendar';
@@ -94,6 +97,9 @@ interface PerfWorld {
     /** `projectId`'s first top-level page with subpages, and one of its deepest pages (A24). */
     pageParentId: string;
     pageLeafId: string;
+    /** The item the most pages name, and a hundred items pages name (A26a). */
+    mentionedItemId: string;
+    namedItemIds: string[];
     /** A full week of the heavy member's (its Monday), and the item with the most time (A19c). */
     timeWeek: string;
     timeItemId: string;
@@ -287,6 +293,9 @@ const RUNNERS: Record<string, Runner> = {
         const top = (await PageRepository.chainUp(db, c, w.pageLeafId)).at(-1)!;
         return PageRepository.subtree(db, c, top.id, PAGE_SUBTREE_CAP + 1);
     },
+    'pages: "Mentioned in pages" (the most named item)': async (db, c) =>
+        PageItemMentionRepository.pagesNaming(db, c, await visibleProjects(c, db), w.mentionedItemId, MENTIONING_PAGES_MAX),
+    'refs: work items (100 ids)': async (db, c) => WorkItemRepository.refsByIds(db, c, await visibleProjects(c, db), w.namedItemIds),
     "pages: a tree's Deleted list": (db, c) => PageRepository.listDeletedRoots(db, c, w.projectId),
     "time: a person's week": (db, c) => TimeEntryRepository.listForPerson(db, c, w.heavyUserId, dateOnlyValue(w.timeWeek), dateOnlyValue(addDays(w.timeWeek, 6))),
     "time: a day's total and the running timer": async (db, c) => {
@@ -372,6 +381,7 @@ async function loadWorld(tenantId: string, heavyUserId: string): Promise<PerfWor
         teamId: big.teamId,
         ...(await blocksOf(tenantId, small.id)),
         ...(await pagesOf(tenantId, small.id)),
+        ...(await referencesOf(tenantId)),
         timeWeek: addDays(weekStartOf(new Date().toISOString().slice(0, 10)), -14),
         timeItemId: timed!.workItemId!,
     };
@@ -403,6 +413,14 @@ async function pagesOf(tenantId: string, projectId: string): Promise<Pick<PerfWo
         )
         SELECT "id" FROM down ORDER BY level DESC, "id" LIMIT 1`;
     return { pageParentId: parent.id, pageLeafId: leaf!.id };
+}
+
+/** A26a: the item the most pages name, and a chips' batch of items. */
+async function referencesOf(tenantId: string): Promise<Pick<PerfWorld, 'mentionedItemId' | 'namedItemIds'>> {
+    const hot = await mostNamedItem(tenantId);
+    if (!hot) throw new Error('pm-perf: no page names a work item (run the seed again)');
+    const items = await prisma.pageItemMention.findMany({ where: { tenantId }, distinct: ['workItemId'], orderBy: { workItemId: 'asc' }, select: { workItemId: true }, take: WORK_ITEM_REFS_MAX });
+    return { mentionedItemId: hot.id, namedItemIds: items.map((i) => i.workItemId) };
 }
 
 const shape: Shape = shapeOf(process.env.PM_PERF_SHAPE ?? '10k');
@@ -509,7 +527,8 @@ describe(`the PM module's plan checks (${process.env.PM_PERF_SHAPE ?? '10k'})`, 
             const plans = await capturePlans(() => (q.locks ? runInPmContext : runInPmReadContext)(ctx, (db) => run(db, ctx)));
             const verdict = judgePlans(plans, q.indexes);
             expect(verdict.statements).toBeGreaterThan(0);
-            expect(verdict.seqScans).toEqual([]);
+            const small = shape.name === '10k' ? (q.smallAt10k?.tables ?? []) : [];
+            expect(verdict.seqScans.filter((t) => !small.includes(t))).toEqual([]);
             expect(verdict.missingIndexes).toEqual([]);
             expect(conditionMisses(plans, q.conditions ?? [])).toEqual([]);
             const budget = bufferBudgetAt(q, shape.name);
