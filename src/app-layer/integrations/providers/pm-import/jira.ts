@@ -19,24 +19,21 @@ import { z } from 'zod';
 
 import { IntegrationAuthError } from '@/app-layer/integrations/http-resilience';
 
-import { ATLASSIAN_API_ORIGIN, downloadFromSource, importRequest } from './provider-http';
+import { ATLASSIAN_API_ORIGIN, downloadFromSource, importRequest, ImportScopeTooLargeError, ImportUnreadableError } from './provider-http';
 import type { JiraCatalogue, JiraCatalogueStatus, JiraStatusCategory } from '@/lib/pm/import/jira-mapping';
 
 /** The answer was not the shape this module reads. */
-export class JiraUnreadableError extends Error {
-    constructor(readonly what: string) {
-        super(`Jira's answer could not be read (${what}).`);
+export class JiraUnreadableError extends ImportUnreadableError {
+    constructor(what: string) {
+        super('Jira', what);
         this.name = 'JiraUnreadableError';
     }
 }
 
 /** A catalogue read past its bound: refused with the count, never cut. */
-export class JiraScopeTooLargeError extends Error {
-    constructor(
-        readonly what: string,
-        readonly count: number,
-    ) {
-        super(`The Jira project has more ${what} than an import reads.`);
+export class JiraScopeTooLargeError extends ImportScopeTooLargeError {
+    constructor(what: string, count: number) {
+        super('Jira project', what, count);
         this.name = 'JiraScopeTooLargeError';
     }
 }
