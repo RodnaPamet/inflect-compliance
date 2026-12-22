@@ -246,6 +246,15 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/workload',
         'pm/workload/cell',
         'pm/workload/members',
+        // A37c: webhooks and their delivery log.
+        'pm/webhook-deliveries/[deliveryId]',
+        'pm/webhook-deliveries/[deliveryId]/send-again',
+        'pm/webhooks/[webhookId]/deliveries',
+        'pm/webhooks/[webhookId]',
+        'pm/webhooks/[webhookId]/secret',
+        'pm/webhooks/[webhookId]/send-again',
+        'pm/webhooks/[webhookId]/test',
+        'pm/webhooks',
         // A37b: the public API, for API keys only.
         'pm/v1/cycles',
         'pm/v1/labels',
@@ -330,8 +339,8 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         actions.map((action) => `${domain}.${action}`),
     ),
     roleLayer: PM_ROLE_LAYER,
-    jobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance', 'pm-cycle-rollover', 'pm-work-item-recurrence', 'pm-intake-snooze-wake', 'pm-intake-purge', 'pm-intake-email-fetch', 'pm-work-item-due', 'pm-notification-digest', 'pm-notification-purge', 'pm-page-purge', 'pm-page-sortkey-rebalance', 'pm-page-version-compaction', 'pm-search-index-rebuild', 'pm-goal-purge', 'pm-timesheet-reminder', 'pm-calendar-sync-dispatch', 'pm-calendar-sync-connection', 'pm-calendar-teardown', 'pm-file-check', 'pm-file-thumbnail', 'pm-file-sweep', 'pm-attachment-purge', 'pm-automation-event-dispatch', 'pm-automation-rule-chain-dispatch', 'pm-automation-sweep', 'pm-automation-purge', 'pm-api-idempotency-purge'],
-    nightlyJobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance', 'pm-cycle-rollover', 'pm-work-item-recurrence', 'pm-intake-snooze-wake', 'pm-intake-purge', 'pm-work-item-due', 'pm-notification-digest', 'pm-notification-purge', 'pm-page-purge', 'pm-page-sortkey-rebalance', 'pm-page-version-compaction', 'pm-search-index-rebuild', 'pm-goal-purge', 'pm-timesheet-reminder', 'pm-attachment-purge', 'pm-automation-purge', 'pm-api-idempotency-purge'],
+    jobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance', 'pm-cycle-rollover', 'pm-work-item-recurrence', 'pm-intake-snooze-wake', 'pm-intake-purge', 'pm-intake-email-fetch', 'pm-work-item-due', 'pm-notification-digest', 'pm-notification-purge', 'pm-page-purge', 'pm-page-sortkey-rebalance', 'pm-page-version-compaction', 'pm-search-index-rebuild', 'pm-goal-purge', 'pm-timesheet-reminder', 'pm-calendar-sync-dispatch', 'pm-calendar-sync-connection', 'pm-calendar-teardown', 'pm-file-check', 'pm-file-thumbnail', 'pm-file-sweep', 'pm-attachment-purge', 'pm-automation-event-dispatch', 'pm-automation-rule-chain-dispatch', 'pm-automation-sweep', 'pm-automation-purge', 'pm-api-idempotency-purge', 'pm-webhook-delivery', 'pm-webhook-upkeep'],
+    nightlyJobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance', 'pm-cycle-rollover', 'pm-work-item-recurrence', 'pm-intake-snooze-wake', 'pm-intake-purge', 'pm-work-item-due', 'pm-notification-digest', 'pm-notification-purge', 'pm-page-purge', 'pm-page-sortkey-rebalance', 'pm-page-version-compaction', 'pm-search-index-rebuild', 'pm-goal-purge', 'pm-timesheet-reminder', 'pm-attachment-purge', 'pm-automation-purge', 'pm-api-idempotency-purge', 'pm-webhook-upkeep'],
     // A person reads the due reminder (A12c) and the digest (A12e), so they come at Islestone's hours: the reminder when
     // Platform's own task reminder does, the digest once the reminders have rung, and Monday's
     // timesheet reminder (A20d) at 09:20.
