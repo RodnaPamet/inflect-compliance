@@ -22616,7 +22616,8 @@
       "ERP_ALLOCATION_REVERSED": "Сторнирано съпоставяне на открити позиции",
       "ERP_DISPUTE_RAISED": "Оспорена открита позиция",
       "ERP_DISPUTE_RESOLVED": "Разрешен спор по открита позиция",
-      "ERP_DUE_REMINDERS_QUEUED": "Подготвени напомняния за падеж"
+      "ERP_DUE_REMINDERS_QUEUED": "Подготвени напомняния за падеж",
+      "ERP_DUE_REMINDERS_WITHDRAWN": "Оттеглени напомняния за падеж"
     },
     "entity": {
       "access_review": "Преглед на достъпа",

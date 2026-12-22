@@ -22616,7 +22616,8 @@
       "ERP_ALLOCATION_REVERSED": "Open item match reversed",
       "ERP_DISPUTE_RAISED": "Open item disputed",
       "ERP_DISPUTE_RESOLVED": "Open item dispute resolved",
-      "ERP_DUE_REMINDERS_QUEUED": "Due reminders queued"
+      "ERP_DUE_REMINDERS_QUEUED": "Due reminders queued",
+      "ERP_DUE_REMINDERS_WITHDRAWN": "Due reminders withdrawn"
     },
     "entity": {
       "access_review": "Access review",
