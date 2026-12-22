@@ -3634,8 +3634,25 @@ each one careless edit from being undone:
   pairing and the journal are.
 - **It has its own connection, so it has its own rung.** Do not move the two tools
   onto the grant endpoint: the rung is per connection, and a tenant at AUTOMATIC
-  for grants would be at AUTOMATIC for disables. `endpointBindingRefusal` refuses
-  a token whose connection is configured for a different endpoint.
+  for grants would be at AUTOMATIC for disables.
+- **Both outbound endpoints admit only a token Inflect issued for that connection
+  and that endpoint** (`src/lib/integrations/outbound-endpoint.ts`,
+  `authenticateGrantCaller`). The credential sits in the connection's secret, a
+  field a form can write, so the stored value alone proves nothing:
+  `mintMcpServerToken` (OWNER, "Issue token" on the connection's external-write
+  page) also stores a SHA-256 over the endpoint path and the secret in
+  `IntegrationConnection.outboundTokenHash`, and a caller is admitted only on
+  that digest. That usecase is the column's ONE writer
+  (`tests/guards/outbound-token-hash-single-writer.test.ts`), and no form,
+  import or save reaches it. A typed value is `token_not_issued`; a token for
+  the other endpoint is `wrong_endpoint`. The write tools also ask the rung
+  (`outboundWriteRefusal`) and act only at PROPOSE_ONLY or AUTOMATIC.
+- **What an owner decided about a server ends when the connection calls another
+  one.** The rung, pins, parameter sets and prior-state pairings are keyed by
+  the connection and name no address, so a save that changes the address sets
+  the rung to DISABLED and removes the rest in its own transaction
+  (`resetExternalWriteForNewAddress`), and the dispatch and the reconcile refuse
+  a journal row whose `endpointUrl` is not the connection's current one.
 - **The request opens rows and sends nothing.** DISABLED reads nothing; DRY_RUN
   `recordIntent`; PROPOSE_ONLY `createAgentProposal` (EXTERNAL_WRITE, prior state
   in the payload, `agentId` null); AUTOMATIC `openAutomaticExternalWrite` under

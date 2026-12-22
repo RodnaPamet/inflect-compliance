@@ -8440,6 +8440,7 @@
       "connectionName": "Connection Name",
       "namePlaceholder": "e.g. Acme GitHub Org",
       "nameInvalidCharacters": "A connection name can't contain control characters or broken characters. Remove them and save again.",
+      "credentialHostChanged": "This address points the connection at a different host, so its stored credential was not used. Edit the connection, type the credential again with the new address, and save.",
       "configuration": "Configuration",
       "secrets": "Secrets",
       "hide": "Hide",
@@ -9937,6 +9938,19 @@
         "TOO_LITTLE_INTENTS": "This step has recorded {count} dry-run intents and needs at least {required}. A week with nothing recorded is an agent that never tried, not a quiet week.",
         "TOO_LITTLE_APPROVALS": "This step has {count} approved proposals and needs at least {required} before it can widen.",
         "DWELL": "This step has been held {days} of {required} days. {left} more to go, so what it recorded can be read before a wider step acts on it."
+      },
+      "outboundToken": {
+        "title": "Token for Inflect's endpoint",
+        "notIssued": "This connection calls one of Inflect's own endpoints, which accepts only a token Inflect issued for it. This connection has none, so every call it makes is refused. Issue one to make it work; a value typed in the connection form is not accepted.",
+        "issued": "Inflect has issued this connection's token for the endpoint it calls. Issuing a new one ends the old one at once.",
+        "justIssued": "A new token is in place. The old one stopped working.",
+        "issue": "Issue token",
+        "replace": "Issue a new token",
+        "error": "The token could not be issued. Try again.",
+        "refusal": {
+          "oauth_configured": "This connection is set up for OAuth, so it would never send a token issued here. Clear its OAuth fields first.",
+          "not_own_endpoint": "This connection's address is not an endpoint of this Inflect deployment, so a token issued here would mean nothing to it. Correct the address first."
+        }
       }
     },
     "aiFeatures": {

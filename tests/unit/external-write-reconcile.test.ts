@@ -90,6 +90,7 @@ const row = (over: Record<string, unknown> = {}) => ({
     connectionId: CONN,
     toolName: WRITE,
     advertisedToolName: GRANT,
+    endpointUrl: 'https://mcp.example.test/endpoint',
     argumentsJson: JSON.stringify({ targetId: 'subj-1', accessPackageId: 'pkg-1' }),
     priorStateJson: JSON.stringify(readResult([])),
     ...over,
@@ -248,6 +249,13 @@ describe('the reconcile pass promotes on positive evidence only', () => {
             () =>
                 mockTx.integrationConnection.findMany.mockResolvedValue([
                     connectionRow({ configJson: {} }),
+                ]),
+        ],
+        [
+            'the connection now calls a different address',
+            () =>
+                mockTx.integrationConnection.findMany.mockResolvedValue([
+                    connectionRow({ configJson: { url: 'https://mcp.other.example.test/endpoint' } }),
                 ]),
         ],
         ['the pairing was withdrawn', () => getPriorStateReadMock.mockResolvedValue(null)],
