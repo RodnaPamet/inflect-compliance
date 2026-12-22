@@ -147,7 +147,7 @@ describe('naming something while writing', () => {
     function mount() {
         const doc = new Y.Doc();
         const provider = { awareness: new Awareness(doc) } as unknown as HocuspocusProvider;
-        fresh(<PageEditor pageId="pg-1" doc={doc} provider={provider} editable />);
+        fresh(<PageEditor pageId="pg-1" comments={{}} doc={doc} provider={provider} editable />);
         return doc;
     }
     const type = (el: HTMLElement, text: string) => act(() => void editorOf(el).chain().focus('end').insertContent(text).run());
