@@ -26,7 +26,8 @@ export const ERP_OUTLET_REF = /^[A-Za-z0-9._:/-]{1,60}$/;
 /** An e-shop's НАП number, as typed. */
 export const ERP_SHOP_ID = /^[A-Za-z0-9-]{1,40}$/;
 
-const STEPS: Readonly<Record<'CONFIRM' | 'CANCEL', readonly ErpSalesOrderStatusCode[]>> = {
+const STEPS: Readonly<Record<'EDIT' | 'CONFIRM' | 'CANCEL', readonly ErpSalesOrderStatusCode[]>> = {
+    EDIT: ['DRAFT'],
     CONFIRM: ['DRAFT'],
     CANCEL: ['DRAFT', 'CONFIRMED'],
 };
@@ -60,6 +61,22 @@ export function salesLineFigures(line: SalesLineProgress, reserved: bigint) {
         outstandingQuantity: formatQuantity(outstanding),
         reservedQuantity: formatQuantity(reserved),
         unreservedQuantity: formatQuantity(outstanding - reserved),
+    };
+}
+
+export interface SalesLineReturns {
+    readonly dispatchedQuantity: string;
+    readonly deliveredQuantity: string;
+    readonly returnedQuantity: string;
+    readonly undeliveredQuantity: string;
+}
+
+/** What may still come back: from the customer, of what was delivered; undelivered, of what nobody confirmed. */
+export function salesLineReturnable(line: SalesLineReturns): { fromCustomer: bigint; undelivered: bigint } {
+    const delivered = quantityOf(line.deliveredQuantity);
+    return {
+        fromCustomer: delivered - quantityOf(line.returnedQuantity),
+        undelivered: quantityOf(line.dispatchedQuantity) - delivered - quantityOf(line.undeliveredQuantity),
     };
 }
 

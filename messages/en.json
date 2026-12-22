@@ -341,7 +341,8 @@
       "crmMarketing": "Marketing",
       "aiFeatures": "AI features",
       "erpLedger": "General ledger",
-      "erpJournals": "Journals"
+      "erpJournals": "Journals",
+      "erpSalesOrders": "Sales orders"
     },
     "sections": {
       "accessReviews": "Access reviews",
@@ -21916,6 +21917,7 @@
       "ERP_OUTLET_CREATED": "Outlet added",
       "ERP_OUTLET_UPDATED": "Outlet changed",
       "ERP_SALES_ORDER_DRAFTED": "Sales order drafted",
+      "ERP_SALES_ORDER_EDITED": "Sales order edited",
       "ERP_SALES_ORDER_CONFIRMED": "Sales order confirmed",
       "ERP_SALES_ORDER_CANCELLED": "Sales order cancelled",
       "ERP_DELIVERY_OUTCOME_RECORDED": "Delivery outcome recorded"
@@ -28431,7 +28433,8 @@
         "home": "Overview",
         "accounting": "Accounting",
         "ledger": "Ledger",
-        "journals": "Journals"
+        "journals": "Journals",
+        "salesOrders": "Sales orders"
       },
       "overview": {
         "title": "ERP",
@@ -28693,6 +28696,346 @@
         "cancel": "Cancel",
         "failed": "The journal could not be saved.",
         "accountsTruncated": "Only the first accounts of the chart are listed."
+      },
+      "salesOrders": {
+        "title": "Sales orders",
+        "description": "What customers ordered and where the goods are. Newest first.",
+        "forbidden": "You need access to stock to read sales orders.",
+        "newAction": "Sales order",
+        "resourceSingular": "sales order",
+        "resourcePlural": "sales orders",
+        "emptyTitle": "No sales orders yet",
+        "emptyDesc": "An order appears here as soon as it is written.",
+        "emptyMatchingTitle": "No matching sales orders",
+        "emptyMatchingDesc": "Try a different status.",
+        "showMore": "Show more",
+        "loadFailed": "This could not be read. Try again.",
+        "sendFailed": "This could not be saved. Try again: sending it twice records it once.",
+        "dismiss": "Cancel",
+        "notShown": "Not found",
+        "lineText": "{line}. {item}",
+        "stockNote": "Sending goods moves stock. An invoice does not, and sending goods does not issue one.",
+        "changedMeanwhile": "Somebody changed this order while the dialog was open, so nothing was saved. Look at it as it is now and do it again.",
+        "filters": {
+          "status": "Status",
+          "statusDesc": "How far the order has gone"
+        },
+        "status": {
+          "DRAFT": "Draft",
+          "CONFIRMED": "Confirmed",
+          "PARTIALLY_DISPATCHED": "Partly sent",
+          "DISPATCHED": "Sent",
+          "CANCELLED": "Cancelled"
+        },
+        "col": {
+          "order": "Order",
+          "status": "Status",
+          "net": "Net"
+        },
+        "field": {
+          "customer": "Customer",
+          "warehouse": "Warehouse",
+          "orderedDay": "Ordered on",
+          "customerOrderRef": "Customer’s order number",
+          "outlet": "Outlet",
+          "item": "Item",
+          "quantity": "Quantity",
+          "unit": "Unit",
+          "unitPrice": "Unit price without VAT",
+          "vatPercent": "VAT rate, %",
+          "confirmedAt": "Confirmed",
+          "cancelled": "Cancelled"
+        },
+        "sheet": {
+          "title": "Order {order}",
+          "loading": "Reading the order…",
+          "incomplete": "This order holds or sent goods in more places than fit here. The dialogs show the first of them."
+        },
+        "act": {
+          "edit": "Edit",
+          "confirm": "Confirm",
+          "reserve": "Reserve",
+          "dispatch": "Send goods",
+          "release": "Release",
+          "returnFromCustomer": "Customer return",
+          "returnUndelivered": "Undelivered return",
+          "cancel": "Cancel order"
+        },
+        "done": {
+          "edit": "Order changed.",
+          "confirm": "Order confirmed.",
+          "reserve": "Goods reserved.",
+          "dispatch": "Goods sent.",
+          "release": "Goods released.",
+          "returnFromCustomer": "Customer return recorded.",
+          "returnUndelivered": "Undelivered return recorded.",
+          "cancel": "Order cancelled.",
+          "outcome": "Delivery result recorded."
+        },
+        "lines": {
+          "title": "Lines",
+          "agreed": "{quantity} {unit} at {price} {currency}, VAT {rate}%",
+          "inUnit": "Quantities in {unit}",
+          "ordered": "Ordered",
+          "reserved": "Reserved",
+          "dispatched": "Sent",
+          "delivered": "Delivered",
+          "returned": "Returned",
+          "undelivered": "Undelivered",
+          "toSend": "Still to send",
+          "notReserved": "{quantity} not reserved"
+        },
+        "total": {
+          "net": "Net",
+          "vatAt": "VAT {rate}%",
+          "gross": "Total with VAT"
+        },
+        "movements": {
+          "title": "Goods moved",
+          "nothing": "No goods have moved for this order.",
+          "incomplete": "Only the newest movements are shown.",
+          "when": "Movement {number}, {day}",
+          "reversed": "Reversed by a correction",
+          "waiting": "Nobody has recorded whether this was delivered.",
+          "outcome": {
+            "DELIVERED": "Delivered on {day}",
+            "UNDELIVERED": "Came back undelivered on {day}"
+          },
+          "kind": {
+            "OPENING": "Opening stock",
+            "RECEIPT": "Goods received",
+            "RESERVATION": "Goods reserved",
+            "RELEASE": "Goods released",
+            "DISPATCH": "Goods sent",
+            "CUSTOMER_RETURN": "Customer return",
+            "UNDELIVERED_RETURN": "Undelivered return",
+            "SUPPLIER_RETURN": "Return to supplier",
+            "TRANSFER_OUT": "Transfer sent",
+            "TRANSFER_IN": "Transfer received",
+            "RELOCATION": "Moved to another bin",
+            "CORRECTION": "Correction"
+          }
+        },
+        "invoices": {
+          "title": "Invoice requests",
+          "notYours": "You need access to accounting to read these.",
+          "nothing": "No invoice has been requested for this order.",
+          "status": {
+            "ROUTED": "Requested",
+            "EXTERNAL_CONFIRMED": "Confirmed by the outside books",
+            "HELD_FOR_REVIEW": "Held for review",
+            "REVIEWED": "Reviewed"
+          },
+          "issuer": {
+            "EXTERNAL_HANDOFF": "Issued in outside books",
+            "NATIVE_ERP": "Issued here"
+          }
+        },
+        "cancelCode": {
+          "CUSTOMER_CANCELLED": "The customer cancelled",
+          "NOT_IN_STOCK": "Not in stock",
+          "DUPLICATE": "Duplicate order",
+          "ENTERED_IN_ERROR": "Entered by mistake",
+          "OTHER": "Another cause"
+        },
+        "outcomeKind": {
+          "DELIVERED": "Delivered",
+          "UNDELIVERED": "Not delivered"
+        },
+        "confirm": {
+          "title": "Confirm order {order}",
+          "description": "Agree the order with the customer.",
+          "submit": "Confirm order",
+          "effect": "A confirmed order can no longer be edited. Goods can then be reserved and sent."
+        },
+        "cancel": {
+          "title": "Cancel order {order}",
+          "description": "A cancelled order stays in the list and cannot be opened again.",
+          "submit": "Cancel order",
+          "keep": "Keep order",
+          "code": "Why",
+          "needCode": "Choose why the order is cancelled.",
+          "releaseFirst": "Goods are reserved for this order. Release them before cancelling it."
+        },
+        "place": {
+          "bin": "Bin {code}",
+          "lot": "Lot {code}",
+          "serial": "Serial number {code}",
+          "expiry": "Expires {day}",
+          "quantity": "Quantity, {unit}",
+          "most": "At most {quantity} {unit}"
+        },
+        "need": {
+          "INVALID": "Line {line}: enter a quantity above zero.",
+          "TOO_MUCH": "Line {line}: that is more than there is.",
+          "NOTHING": "Choose at least one line."
+        },
+        "reserve": {
+          "title": "Reserve goods for {order}",
+          "description": "Hold goods in the warehouse for this order. Nothing leaves yet.",
+          "submit": "Reserve goods",
+          "unreserved": "{quantity} {unit} still without stock",
+          "lot": "Lot",
+          "lotDesc": "Leave empty to take the soonest expiry first.",
+          "serials": "Serial numbers",
+          "serialsDesc": "One per line. Leave empty to take any.",
+          "short": "There was not enough stock for every line. What is missing is shown on each line; reserve again when goods arrive."
+        },
+        "dispatch": {
+          "title": "Send goods for {order}",
+          "description": "Tick what leaves the warehouse. Send part of it if that is what goes today.",
+          "submit": "Send goods",
+          "documentRef": "Waybill or delivery note",
+          "documentRefDesc": "The number the parcel travels under.",
+          "day": "Sent on"
+        },
+        "release": {
+          "title": "Release goods held for {order}",
+          "description": "Goods let go stay in the warehouse and are free for other orders.",
+          "submit": "Release goods"
+        },
+        "return": {
+          "needBin": "Choose the bin the goods go into.",
+          "bin": "Into bin",
+          "binDesc": "A quarantine bin keeps the goods from being sold until somebody has looked at them.",
+          "quarantineBin": "{code}, quarantine",
+          "documentRef": "Document number",
+          "day": "Came back on",
+          "CUSTOMER": {
+            "title": "Customer return for {order}",
+            "description": "Goods the customer received and is giving back.",
+            "submit": "Record customer return",
+            "notThis": "A parcel that never reached the customer is an undelivered return, not this one. This does not issue a credit note."
+          },
+          "UNDELIVERED": {
+            "title": "Undelivered return for {order}",
+            "description": "A parcel that never reached the customer and is back in the warehouse.",
+            "submit": "Record undelivered return",
+            "notThis": "Goods the customer received and gives back are a customer return, not this one."
+          }
+        },
+        "outcome": {
+          "action": "Record result",
+          "title": "What became of movement {number}",
+          "description": "Say whether the parcel was handed over, and on which day.",
+          "submit": "Record result",
+          "what": "Result of the delivery",
+          "needOutcome": "Choose what became of the parcel.",
+          "day": "On",
+          "dayDesc": "The day it was handed over or came back. It decides the month the delivery belongs to.",
+          "once": "This is recorded once and cannot be changed.",
+          "desc": {
+            "DELIVERED": "The customer has the goods.",
+            "UNDELIVERED": "It never reached the customer. Take the goods in with “Undelivered return”."
+          }
+        },
+        "form": {
+          "newTitle": "New sales order",
+          "editTitle": "Edit order {order}",
+          "description": "The order starts as a draft. The totals are worked out when it is saved.",
+          "editDescription": "Only a draft can be edited. The totals are worked out again when it is saved.",
+          "saveNew": "Create order",
+          "saveEdit": "Save changes",
+          "chooseCustomer": "Choose a customer",
+          "searchCustomers": "Search customers…",
+          "chooseWarehouse": "Choose a warehouse",
+          "customerOrderRefDesc": "The number the customer gave the order, if any.",
+          "outletDesc": "The shop or e-shop that made the sale.",
+          "withoutOutlet": "No outlet",
+          "addLine": "Add line",
+          "lineHeading": "Line {line}",
+          "removeLine": "Remove line {line}",
+          "chooseItem": "Choose an item",
+          "searchItems": "Search items…",
+          "chooseItemFirst": "Choose an item first",
+          "unitPriceDesc": "Leave empty to take the list price.",
+          "vatPercentDesc": "Leave empty to take the item’s rate.",
+          "need": {
+            "customer": "Choose a customer.",
+            "warehouse": "Choose a warehouse.",
+            "orderedDay": "Choose the day of the order.",
+            "lines": "Add at least one line.",
+            "item": "Line {line}: choose an item.",
+            "quantity": "Line {line}: enter a quantity above zero.",
+            "unitPrice": "Line {line}: enter a price, or leave it empty.",
+            "vatPercent": "Line {line}: enter a rate from 0 to 100, or leave it empty."
+          }
+        },
+        "deliveries": {
+          "title": "Deliveries by month",
+          "description": "What an e-shop in the alternative regime delivered, by the day each order was handed over.",
+          "notFiled": "Nothing is filed from here. This is a list to read and check when somebody prepares the month.",
+          "month": "Month",
+          "loading": "Reading the month…",
+          "nothing": "None in this month.",
+          "notStarted": "The outlet’s alternative regime has not started yet.",
+          "tooLarge": "This month has more deliveries than can be shown at once.",
+          "emptyTitle": "No e-shop in the alternative regime",
+          "emptyDesc": "Give an outlet its shop number and the day its regime started.",
+          "days": "From {from} to {to}, shop {shop}",
+          "awaiting": "{count, plural, one {# parcel sent by the end of the month has no result recorded. It is in none of these lists.} other {# parcels sent by the end of the month have no result recorded. They are in none of these lists.}}",
+          "ordered": "Ordered {day}, movement {number}",
+          "price": "{price} {currency} without VAT, VAT {rate}%",
+          "ofOrdered": "{quantity} of {ordered} {unit}",
+          "delivered": {
+            "title": "Delivered orders ({count})",
+            "description": "Handed over to the customer in this month, whenever they were ordered or sent."
+          },
+          "customerReturns": {
+            "title": "Customer returns ({count})",
+            "description": "Goods customers received and gave back in this month. They are not taken from the deliveries above."
+          },
+          "undelivered": {
+            "title": "Undelivered orders ({count})",
+            "description": "Parcels that came back without reaching the customer. They were never delivered."
+          }
+        },
+        "outlets": {
+          "title": "Outlets",
+          "description": "Where you sell: shops, stands and e-shops, with the dates of an e-shop’s alternative regime.",
+          "forbidden": "You need to manage stock settings to change outlets.",
+          "newAction": "Outlet",
+          "newTitle": "New outlet",
+          "editTitle": "Edit outlet {outlet}",
+          "formDescription": "A sales order may name the outlet that made the sale.",
+          "saveNew": "Create outlet",
+          "saved": "Outlet saved.",
+          "label": "Shown as",
+          "ref": "Reference",
+          "refDesc": "Latin letters, digits and dashes. It cannot be changed later.",
+          "refFixed": "An outlet keeps its reference.",
+          "shopId": "E-shop number",
+          "shopIdDesc": "The number the revenue agency gave the e-shop. Once saved it stays.",
+          "shopIdFixed": "An outlet keeps its number. Another shop is another outlet.",
+          "regime": "Alternative regime",
+          "regimeFrom": "Regime from",
+          "regimeFromDesc": "First day of the alternative regime.",
+          "regimeTo": "Regime to",
+          "regimeToDesc": "Leave empty while it runs.",
+          "fromTo": "{from} to {to}",
+          "since": "Since {from}",
+          "use": "Use",
+          "useOption": {
+            "ACTIVE": "Offered on new orders",
+            "ARCHIVED": "Archived, kept on old orders only"
+          },
+          "status": {
+            "ACTIVE": "In use",
+            "ARCHIVED": "Archived"
+          },
+          "changedMeanwhile": "Somebody changed this outlet while the form was open, so nothing was saved. Open it again.",
+          "resourceSingular": "outlet",
+          "resourcePlural": "outlets",
+          "emptyTitle": "No outlets yet",
+          "emptyDesc": "Add the shop or e-shop your orders come from.",
+          "need": {
+            "label": "Enter what the outlet is called.",
+            "ref": "Enter a reference in Latin letters, digits and dashes.",
+            "shopId": "A shop number is Latin letters, digits and dashes.",
+            "shopForRegime": "The alternative regime needs the e-shop’s number.",
+            "regimeOrder": "The regime ends on or after the day it starts."
+          }
+        }
       }
     },
     "org": {

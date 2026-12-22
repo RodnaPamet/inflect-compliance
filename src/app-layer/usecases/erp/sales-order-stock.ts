@@ -59,7 +59,7 @@ import {
 } from './stock-journal';
 import { cleanOccurredAt, cleanStockReference } from './stock-movements';
 import { openReservedByLineInTx, readSalesOrderInTx, salesOrderViewInTx, type ErpSalesOrderView, type SalesOrderLine, type SalesOrderRow } from './sales-orders';
-import { assertErpInventory, erpFingerprint, isErpRecordId } from './policy';
+import { assertErpInventory, erpFingerprint, erpStaleVersion } from './policy';
 
 const ZERO = BigInt(0);
 
@@ -89,7 +89,7 @@ async function actOnOrder(
     const occurredAt = cleanOccurredAt(act.occurredAt, new Date());
     const commandHash = erpFingerprint({ act: `SALES_ORDER_${act.kind}`, orderId, documentRef, occurredAt: act.occurredAt ?? null, ...act.asked });
     return runStockTx(ctx, async (db) => {
-        // What an order says never changes, so its items and warehouse may be read before the locks.
+        // Which items and warehouse to lock is read first; an order says one thing from its confirmation on.
         const said = await readSalesOrderInTx(db, ctx, orderId);
         const itemIds = said.lines.map((l) => l.itemId);
         await lockStockInTx(db, ctx, { warehouseIds: [said.order.warehouseId], itemIds });
@@ -103,6 +103,8 @@ async function actOnOrder(
         if (!ERP_SALES_ORDER_OPEN.includes(order.status)) {
             throw new ConflictError('No stock moves for this sales order now.', { reason: 'ERP_SALES_ORDER_NOT_OPEN', status: order.status });
         }
+        // A draft edited and confirmed between the two reads: the locks taken were for other goods.
+        if (order.revision !== said.order.revision) throw erpStaleVersion('sales order', await salesOrderViewInTx(db, ctx, orderId));
         const hand: OrderInHand = { order, lines: new Map(lines.map((l) => [l.id, l])), items: await readStockItemsInTx(db, ctx, itemIds), occurredAt };
         const { movement, replayed } = await postStockMovementInTx(db, ctx, {
             kind: act.kind, warehouseId: order.warehouseId, occurredAt, sourceKind: 'SALES_ORDER', sourceId: order.id,

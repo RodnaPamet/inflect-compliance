@@ -56,6 +56,8 @@ model ErpSalesOrder {
   orderedDay        DateTime            @db.Date
   currency          String
   status            ErpSalesOrderStatus @default(DRAFT)
+  /// Moves with every edit of the draft; only its lines are the order's.
+  revision          Int                 @default(1)
   lineCount         Int
   /// The sum of its lines, in minor units, without VAT.
   netMinor          Int
@@ -91,6 +93,8 @@ model ErpSalesOrderLine {
   id                  String  @id @default(cuid())
   tenantId            String
   orderId             String
+  /// The order revision it was written with.
+  revision            Int     @default(1)
   lineNo              Int
   itemId              String
   /// The item's code as it read when the line was written.
@@ -115,7 +119,7 @@ model ErpSalesOrderLine {
   order  ErpSalesOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade)
 
   @@unique([tenantId, id])
-  @@unique([tenantId, orderId, lineNo])
+  @@unique([tenantId, orderId, revision, lineNo])
   @@index([tenantId, itemId])
   @@schema("public")
 }

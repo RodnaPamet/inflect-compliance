@@ -66,6 +66,7 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.crmFinance',
     'parentLabels.erpLedger',
     'parentLabels.erpJournals',
+    'parentLabels.erpSalesOrders',
     'parentLabels.crmMarketing',
     'parentLabels.externalTools',
     'parentLabels.framework',
@@ -339,6 +340,9 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     // trial balance, a journal from the journal list.
     '/erp/ledger/accounts/[accountId]': { href: '/erp/ledger', labelKey: 'parentLabels.erpLedger' },
     '/erp/journals/[journalId]': { href: '/erp/journals', labelKey: 'parentLabels.erpJournals' },
+    // P25.3d2: the month's deliveries and the outlets open from the orders.
+    '/erp/sales-orders/deliveries': { href: '/erp/sales-orders', labelKey: 'parentLabels.erpSalesOrders' },
+    '/erp/sales-orders/outlets': { href: '/erp/sales-orders', labelKey: 'parentLabels.erpSalesOrders' },
 
     // Frameworks — a subpage of Internal Audit (frameworks are the
     // standards an audit is conducted against; not a top-level section).

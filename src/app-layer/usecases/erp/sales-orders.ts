@@ -9,10 +9,12 @@
  *   invoice the way any native order does: finance routes it (`bindErpSource`,
  *   `NATIVE_ORDER`) naming the order's label, and the read here shows those
  *   requests. An invoice in turn moves no stock.
- * - What it says is written once (trigger). A wrong draft is cancelled and
- *   written again, so there is one content to confirm, ship and invoice.
+ * - Only a draft changes. An edit writes the whole order again as its next
+ *   `revision` with new lines (trigger); the earlier lines stay and are
+ *   nobody's, so every read of an order's lines names the current revision.
+ *   A confirmed order says one thing to ship and to invoice.
  * - How much of a line went out is the triggers', never a write here.
- * - Drafting, confirming and cancelling take `erp_accounting.accounting_manage`
+ * - Drafting, editing, confirming and cancelling take `erp_accounting.accounting_manage`
  *   as a person, the key ERP's sales documents take: an order is a price
  *   agreed with a customer. Reads take `erp_inventory.view` and carry the
  *   selling price, never what the goods cost.
@@ -37,6 +39,7 @@ import {
     salesStepAllowed,
     type ErpSalesOrderStatusCode,
 } from '@/lib/erp/sales-orders';
+import { salesOrderAffordances, salesOrderDeskInTx, salesOrderListLabelsInTx } from './sales-order-desk';
 import { runStockTx } from './stock-journal';
 import { cleanStockReference } from './stock-movements';
 import { readOutletInTx } from './outlets';
@@ -79,7 +82,7 @@ export interface ErpSalesOrderInput {
 
 const orderSelect = {
     id: true, orderNumber: true, customerId: true, warehouseId: true, customerOrderRef: true, outletId: true, outletRef: true,
-    outletShopId: true, orderedDay: true, currency: true, status: true, lineCount: true, netMinor: true, confirmedByUserId: true,
+    outletShopId: true, orderedDay: true, currency: true, status: true, revision: true, lineCount: true, netMinor: true, confirmedByUserId: true,
     confirmedAt: true, cancelCode: true, cancelledByUserId: true, cancelledAt: true, createdByUserId: true, version: true, createdAt: true,
 } satisfies Prisma.ErpSalesOrderSelect;
 export type SalesOrderRow = Prisma.ErpSalesOrderGetPayload<{ select: typeof orderSelect }>;
@@ -108,14 +111,14 @@ export type SalesOrderLine = ReturnType<typeof plainLine>;
 
 // ─── Reading ──────────────────────────────────────────────────────────────
 
-/** An order and its lines, or a 404. */
+/** An order and the lines of its current revision, or a 404. */
 export async function readSalesOrderInTx(db: PrismaTx, ctx: RequestContext, orderId: string): Promise<{ order: SalesOrderRow; lines: SalesOrderLine[] }> {
     const order = isErpRecordId(orderId)
         ? await db.erpSalesOrder.findFirst({ where: { id: orderId, tenantId: ctx.tenantId }, select: orderSelect })
         : null;
     if (!order) throw notFound('Sales order not found.');
     const lines = await db.erpSalesOrderLine.findMany({
-        where: { tenantId: ctx.tenantId, orderId: order.id }, orderBy: { lineNo: 'asc' }, take: ERP_SALES_LINES_MAX, select: lineSelect,
+        where: { tenantId: ctx.tenantId, orderId: order.id, revision: order.revision }, orderBy: { lineNo: 'asc' }, take: ERP_SALES_LINES_MAX, select: lineSelect,
     });
     return { order, lines: lines.map(plainLine) };
 }
@@ -163,7 +166,7 @@ async function orderMovementsInTx(db: PrismaTx, ctx: RequestContext, orderId: st
         items: rows.slice(0, ORDER_MOVEMENTS_MAX).map(({ reversedBy, occurredAt, ...m }) => {
             const outcome = outcomes.get(m.id);
             return {
-                ...m, occurredAt: occurredAt.toISOString(), reversedByMovementId: reversedBy[0]?.id ?? null,
+                ...m, occurredAt: occurredAt.toISOString(), reversedByMovementId: reversedBy.at(0)?.id ?? null,
                 outcome: outcome ? { ...outcome, outcomeDay: dateAsDay(outcome.outcomeDay) } : null,
             };
         }),
@@ -173,7 +176,9 @@ async function orderMovementsInTx(db: PrismaTx, ctx: RequestContext, orderId: st
 /**
  * One order with its movements and, for somebody who reads the books, the
  * invoice requests that name it. `invoiceRequests` null is "not yours to
- * read", never "none".
+ * read", never "none". `desk` is what a screen needs to act: who and where the
+ * ids are, what is held in which lot, and what is still out; `can` is what
+ * this person may do to the order as it stands.
  */
 export async function getErpSalesOrder(ctx: RequestContext, orderId: string) {
     await assertErpInventory(ctx, 'view', 'ErpSalesOrder', orderId);
@@ -186,7 +191,10 @@ export async function getErpSalesOrder(ctx: RequestContext, orderId: string) {
                 select: { id: true, issuer: true, sourceRevision: true, status: true, currency: true, grossMinor: true },
             })
             : null;
-        return { order, movements: await orderMovementsInTx(db, ctx, orderId), invoiceRequests };
+        return {
+            order, movements: await orderMovementsInTx(db, ctx, orderId), invoiceRequests,
+            desk: await salesOrderDeskInTx(db, ctx, order), can: salesOrderAffordances(ctx, order),
+        };
     });
 }
 
@@ -204,18 +212,24 @@ export interface ErpSalesOrderListQuery {
 export async function listErpSalesOrders(ctx: RequestContext, query: ErpSalesOrderListQuery = {}) {
     await assertErpInventory(ctx, 'view', 'ErpSalesOrder');
     const take = erpPageSize(query.limit);
-    const rows = await runInTenantContext(ctx, (db) => db.erpSalesOrder.findMany({
-        where: {
-            tenantId: ctx.tenantId, status: query.status, customerId: query.customerId, warehouseId: query.warehouseId,
-            outletId: query.outletId, customerOrderRef: query.customerOrderRef,
-        },
-        orderBy: { orderNumber: 'desc' },
-        take: take + 1,
-        ...(query.cursor && isErpRecordId(query.cursor) ? { cursor: { id: query.cursor }, skip: 1 } : {}),
-        select: orderSelect,
-    }));
-    const page = rows.slice(0, take);
-    return { items: page.map(salesOrderSummary), nextCursor: rows.length > take ? page[page.length - 1].id : null };
+    return runInTenantContext(ctx, async (db) => {
+        const rows = await db.erpSalesOrder.findMany({
+            where: {
+                tenantId: ctx.tenantId, status: query.status, customerId: query.customerId, warehouseId: query.warehouseId,
+                outletId: query.outletId, customerOrderRef: query.customerOrderRef,
+            },
+            orderBy: { orderNumber: 'desc' },
+            take: take + 1,
+            ...(query.cursor && isErpRecordId(query.cursor) ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+            select: orderSelect,
+        });
+        const page = rows.slice(0, take);
+        const labels = await salesOrderListLabelsInTx(db, ctx, page);
+        return {
+            items: page.map((row) => ({ ...salesOrderSummary(row), ...labels(row) })),
+            nextCursor: rows.length > take ? page[page.length - 1].id : null,
+        };
+    });
 }
 
 // ─── Writing an order ─────────────────────────────────────────────────────
@@ -289,6 +303,31 @@ async function priceLines(db: PrismaTx, ctx: RequestContext, order: CleanOrder, 
     });
 }
 
+/** The order's own columns and its lines, priced against the records as they read now. */
+async function priceOrderInTx(db: PrismaTx, ctx: RequestContext, content: CleanOrder) {
+    const customer = await db.erpCustomer.findFirst({ where: { id: content.customerId, tenantId: ctx.tenantId, status: 'ACTIVE' }, select: { currency: true } });
+    if (!customer) throw badRequest('Choose a customer in use.', fieldInvalid('customerId'));
+    const warehouse = await db.erpWarehouse.findFirst({ where: { id: content.warehouseId, tenantId: ctx.tenantId, status: { not: 'ARCHIVED' } }, select: { id: true } });
+    if (!warehouse) throw badRequest('Choose a warehouse that is not archived.', fieldInvalid('warehouseId'));
+    const outlet = content.outletId === null ? null : await readOutletInTx(db, ctx, content.outletId);
+    if (outlet && outlet.status !== 'ACTIVE') throw badRequest('Choose an outlet in use.', fieldInvalid('outletId'));
+    const currency = content.currency ?? customer.currency;
+    const lines = await priceLines(db, ctx, content, currency);
+    const { netMinor, grossMinor } = purchaseTotals(lines);
+    if (grossMinor > ERP_MAX_MINOR) throw badRequest('The order comes to more than an order can hold.', { reason: 'ERP_SALES_ORDER_TOO_LARGE' });
+    const columns = {
+        customerId: content.customerId, warehouseId: content.warehouseId, customerOrderRef: content.customerOrderRef,
+        outletId: outlet?.id ?? null, outletRef: outlet?.outletRef ?? null, outletShopId: outlet?.shopId ?? null,
+        orderedDay: dayAsDate(content.orderedDay), currency, lineCount: lines.length, netMinor,
+    };
+    return { columns, lines };
+}
+
+/** The lines of one revision, written once: the only place an order's lines are written. */
+async function writeLinesInTx(db: PrismaTx, ctx: RequestContext, orderId: string, revision: number, lines: Awaited<ReturnType<typeof priceOrderInTx>>['lines']): Promise<void> {
+    await db.erpSalesOrderLine.createMany({ data: lines.map((l) => ({ tenantId: ctx.tenantId, orderId, revision, ...l })) });
+}
+
 /** Draft an order. The same command answers with the order it wrote. */
 export async function createErpSalesOrder(ctx: RequestContext, input: ErpSalesOrderInput & { commandId: string }) {
     await assertErpPerson(ctx, 'accounting_manage', 'ErpSalesOrder');
@@ -305,63 +344,77 @@ export async function createErpSalesOrder(ctx: RequestContext, input: ErpSalesOr
             }
             return { order: await salesOrderViewInTx(db, ctx, prior.id), replayed: true };
         }
-        const customer = await db.erpCustomer.findFirst({ where: { id: content.customerId, tenantId: ctx.tenantId, status: 'ACTIVE' }, select: { currency: true } });
-        if (!customer) throw badRequest('Choose a customer in use.', fieldInvalid('customerId'));
-        const warehouse = await db.erpWarehouse.findFirst({ where: { id: content.warehouseId, tenantId: ctx.tenantId, status: { not: 'ARCHIVED' } }, select: { id: true } });
-        if (!warehouse) throw badRequest('Choose a warehouse that is not archived.', fieldInvalid('warehouseId'));
-        const outlet = content.outletId === null ? null : await readOutletInTx(db, ctx, content.outletId);
-        if (outlet && outlet.status !== 'ACTIVE') throw badRequest('Choose an outlet in use.', fieldInvalid('outletId'));
-        const currency = content.currency ?? customer.currency;
-        const lines = await priceLines(db, ctx, content, currency);
-        const { netMinor, grossMinor } = purchaseTotals(lines);
-        if (grossMinor > ERP_MAX_MINOR) throw badRequest('The order comes to more than an order can hold.', { reason: 'ERP_SALES_ORDER_TOO_LARGE' });
-
+        const { columns, lines } = await priceOrderInTx(db, ctx, content);
         const last = await db.erpSalesOrder.aggregate({ where: { tenantId: ctx.tenantId }, _max: { orderNumber: true } });
         const orderNumber = (last._max.orderNumber ?? 0) + 1;
         const row = await db.erpSalesOrder.create({
-            data: {
-                tenantId: ctx.tenantId, orderNumber, customerId: content.customerId, warehouseId: content.warehouseId,
-                customerOrderRef: content.customerOrderRef, outletId: outlet?.id ?? null, outletRef: outlet?.outletRef ?? null,
-                outletShopId: outlet?.shopId ?? null, orderedDay: dayAsDate(content.orderedDay), currency, lineCount: lines.length, netMinor,
-                createdByUserId: ctx.userId, commandId, commandHash,
-            },
+            data: { tenantId: ctx.tenantId, orderNumber, ...columns, createdByUserId: ctx.userId, commandId, commandHash },
             select: { id: true },
         });
-        await db.erpSalesOrderLine.createMany({ data: lines.map((l) => ({ tenantId: ctx.tenantId, orderId: row.id, ...l })) });
+        await writeLinesInTx(db, ctx, row.id, 1, lines);
         await logEvent(db, ctx, {
             action: 'ERP_SALES_ORDER_DRAFTED', entityType: 'ErpSalesOrder', entityId: row.id,
             detailsJson: {
-                category: 'custom', event: 'erp_sales_order_drafted', orderNumber, customerId: content.customerId, warehouseId: content.warehouseId,
-                outletId: outlet?.id ?? null, currency, netMinor, lineCount: lines.length,
+                category: 'custom', event: 'erp_sales_order_drafted', orderNumber, customerId: columns.customerId, warehouseId: columns.warehouseId,
+                outletId: columns.outletId, currency: columns.currency, netMinor: columns.netMinor, lineCount: columns.lineCount,
             },
         });
         return { order: await salesOrderViewInTx(db, ctx, row.id), replayed: false };
     });
 }
 
-/** Move an order one step from the version it was read at, or refuse it as stale. */
-async function takeStep(
-    db: PrismaTx, ctx: RequestContext, orderId: string, expectedVersion: number, step: Parameters<typeof salesStepAllowed>[0],
-    data: Prisma.ErpSalesOrderUncheckedUpdateManyInput,
-): Promise<SalesOrderRow> {
+type SalesStep = Parameters<typeof salesStepAllowed>[0];
+
+/** The order as it stands, ready for a step: refused as stale, or because that step is not its next. */
+async function readForStep(db: PrismaTx, ctx: RequestContext, orderId: string, expectedVersion: number, step: SalesStep): Promise<SalesOrderRow> {
     const { order } = await readSalesOrderInTx(db, ctx, orderId);
     if (order.version !== expectedVersion) throw erpStaleVersion('sales order', await salesOrderViewInTx(db, ctx, orderId));
     if (!salesStepAllowed(step, order.status)) {
         throw new ConflictError('The sales order cannot take that step now.', { reason: 'ERP_SALES_ORDER_STATE', status: order.status });
     }
+    return order;
+}
+
+/** Write the step, only from the version it was read at. */
+async function moveOrder(db: PrismaTx, ctx: RequestContext, order: SalesOrderRow, data: Prisma.ErpSalesOrderUncheckedUpdateManyInput): Promise<void> {
     const moved = await db.erpSalesOrder.updateMany({
         where: { id: order.id, tenantId: ctx.tenantId, version: order.version, status: order.status },
         data: { ...data, version: { increment: 1 } },
     });
-    if (moved.count !== 1) throw erpStaleVersion('sales order', await salesOrderViewInTx(db, ctx, orderId));
-    return order;
+    if (moved.count !== 1) throw erpStaleVersion('sales order', await salesOrderViewInTx(db, ctx, order.id));
+}
+
+/**
+ * Write a draft again, whole, naming the version it was read at: its next
+ * revision, priced as the records read now. A confirmed order is not edited.
+ */
+export async function updateErpSalesOrder(ctx: RequestContext, orderId: string, input: ErpSalesOrderInput & { expectedVersion: number }): Promise<ErpSalesOrderView> {
+    await assertErpPerson(ctx, 'accounting_manage', 'ErpSalesOrder', orderId);
+    const content = cleanOrder(input);
+    return runInTenantContext(ctx, async (db) => {
+        const before = await readForStep(db, ctx, orderId, input.expectedVersion, 'EDIT');
+        const { columns, lines } = await priceOrderInTx(db, ctx, content);
+        const revision = before.revision + 1;
+        await moveOrder(db, ctx, before, { ...columns, revision });
+        await writeLinesInTx(db, ctx, orderId, revision, lines);
+        await logEvent(db, ctx, {
+            action: 'ERP_SALES_ORDER_EDITED', entityType: 'ErpSalesOrder', entityId: orderId,
+            detailsJson: {
+                category: 'custom', event: 'erp_sales_order_edited', orderNumber: before.orderNumber, revision, customerId: columns.customerId,
+                warehouseId: columns.warehouseId, outletId: columns.outletId, currency: columns.currency, netMinorBefore: before.netMinor,
+                netMinor: columns.netMinor, lineCount: columns.lineCount,
+            },
+        });
+        return salesOrderViewInTx(db, ctx, orderId);
+    });
 }
 
 /** Confirm a draft: from here on its stock may be reserved and sent. */
 export async function confirmErpSalesOrder(ctx: RequestContext, orderId: string, input: { expectedVersion: number }): Promise<ErpSalesOrderView> {
     await assertErpPerson(ctx, 'accounting_manage', 'ErpSalesOrder', orderId);
     return runInTenantContext(ctx, async (db) => {
-        const order = await takeStep(db, ctx, orderId, input.expectedVersion, 'CONFIRM', {
+        const order = await readForStep(db, ctx, orderId, input.expectedVersion, 'CONFIRM');
+        await moveOrder(db, ctx, order, {
             status: 'CONFIRMED', confirmedByUserId: ctx.userId, confirmedAt: new Date(),
         });
         await logEvent(db, ctx, {
@@ -380,7 +433,8 @@ export async function cancelErpSalesOrder(ctx: RequestContext, orderId: string, 
     await assertErpPerson(ctx, 'accounting_manage', 'ErpSalesOrder', orderId);
     if (!(ERP_SALES_CANCEL_CODES as readonly string[]).includes(input.cancelCode)) throw badRequest('A cancellation gives one of the listed reasons.', fieldInvalid('cancelCode'));
     return runStockTx(ctx, async (db) => {
-        const order = await takeStep(db, ctx, orderId, input.expectedVersion, 'CANCEL', {
+        const order = await readForStep(db, ctx, orderId, input.expectedVersion, 'CANCEL');
+        await moveOrder(db, ctx, order, {
             status: 'CANCELLED', cancelCode: input.cancelCode, cancelledByUserId: ctx.userId, cancelledAt: new Date(),
         });
         await logEvent(db, ctx, {

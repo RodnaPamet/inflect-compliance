@@ -735,7 +735,12 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // confirmation (the step dialog's discard arm is destructive, not primary)
 // and "Draft the reversal" in the reversal dialog. The journal page's header
 // steps (Post, Discard, Reverse) are secondary; each opens its dialog.
-const MAX_PRIMARY_COUNT = 241;
+//
+// 2026-12-22 — Inflect Business P25.3d2 ERP sales order screens: 241 -> 244.
+// Three surfaces, one primary each: "Sales order" on the list's header,
+// "Outlet" on the outlets page's, and the confirm button of `ActDialog`, the
+// one frame all eight of an order's dialogs and the outlet form share.
+const MAX_PRIMARY_COUNT = 244;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

@@ -36,37 +36,37 @@ export const ErpDeliveryAttributionQuery = z.object({ month: z.string().regex(/^
 
 // ─── Sales orders ─────────────────────────────────────────────────────────
 
-export const ErpSalesOrderCreateBody = z
-    .object({
-        commandId,
-        customerId: id,
-        warehouseId: id,
-        /** The buyer's own order number, or a CRM order's. */
-        customerOrderRef: reference,
-        outletId: id.nullable().optional(),
-        orderedDay: day,
-        /** The customer's currency when absent. */
-        currency: z.string().length(3).nullable().optional(),
-        lines: z
-            .array(
-                z
-                    .object({
-                        itemId: id,
-                        quantity: decimal,
-                        /** The item's own unit when absent. */
-                        unitId: id.nullable().optional(),
-                        /** The item's list price when absent. */
-                        unitPrice: decimal.nullable().optional(),
-                        /** The item's rate when absent. */
-                        vatRateBp: z.number().int().min(0).max(10_000).nullable().optional(),
-                    })
-                    .strict(),
-            )
-            .min(1)
-            .max(ERP_SALES_LINES_MAX),
-    })
-    .strict();
+/** What an order says, written whole: by a draft and by every edit of one. */
+const orderContent = {
+    customerId: id,
+    warehouseId: id,
+    /** The buyer's own order number, or a CRM order's. */
+    customerOrderRef: reference,
+    outletId: id.nullable().optional(),
+    orderedDay: day,
+    /** The customer's currency when absent. */
+    currency: z.string().length(3).nullable().optional(),
+    lines: z
+        .array(
+            z
+                .object({
+                    itemId: id,
+                    quantity: decimal,
+                    /** The item's own unit when absent. */
+                    unitId: id.nullable().optional(),
+                    /** The item's list price when absent. */
+                    unitPrice: decimal.nullable().optional(),
+                    /** The item's rate when absent. */
+                    vatRateBp: z.number().int().min(0).max(10_000).nullable().optional(),
+                })
+                .strict(),
+        )
+        .min(1)
+        .max(ERP_SALES_LINES_MAX),
+};
 
+export const ErpSalesOrderCreateBody = z.object({ commandId, ...orderContent }).strict();
+export const ErpSalesOrderUpdateBody = z.object({ expectedVersion: version, ...orderContent }).strict();
 export const ErpSalesOrderConfirmBody = z.object({ expectedVersion: version }).strict();
 export const ErpSalesOrderCancelBody = z.object({ expectedVersion: version, cancelCode: z.enum(ERP_SALES_CANCEL_CODES) }).strict();
 

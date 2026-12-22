@@ -7,7 +7,7 @@ import { ErpDeliveryOutcomeKind, ErpSalesOrderStatus } from '@prisma/client';
 import { quantityOf } from '@/lib/erp/quantity';
 import {
     ERP_DELIVERY_OUTCOMES, ERP_OUTLET_REF, ERP_SALES_ORDER_OPEN, ERP_SALES_ORDER_STATUSES, ERP_SHOP_ID, byExpiry, regimeDaysInMonth,
-    salesLineFigures, salesLineOutstanding, salesOrderLabel, salesStepAllowed, takeReserved, type HeldReservation,
+    salesLineFigures, salesLineOutstanding, salesLineReturnable, salesOrderLabel, salesStepAllowed, takeReserved, type HeldReservation,
 } from '@/lib/erp/sales-orders';
 
 const q = quantityOf;
@@ -30,6 +30,10 @@ describe('an order', () => {
         expect(ERP_SALES_ORDER_STATUSES.filter((s) => !ERP_SALES_ORDER_OPEN.includes(s))).toEqual(['DRAFT', 'CANCELLED']);
     });
 
+    it('is rewritten only while it is a draft', () => {
+        expect(ERP_SALES_ORDER_STATUSES.filter((s) => salesStepAllowed('EDIT', s))).toEqual(['DRAFT']);
+    });
+
     it('is named by its number', () => {
         expect([salesOrderLabel(7), salesOrderLabel(12345)]).toEqual(['ES-0007', 'ES-12345']);
     });
@@ -40,6 +44,20 @@ describe('what a line still has to send', () => {
         const line = (dispatchedQuantity: string, undeliveredQuantity: string) => ({ baseQuantity: '6', dispatchedQuantity, undeliveredQuantity });
         expect([line('0', '0'), line('6', '0'), line('6', '2'), line('8', '2')].map((l) => salesLineOutstanding(l))).toEqual([q('6'), q('0'), q('2'), q('0')]);
         expect(salesLineFigures(line('1.5', '0'), q('0.000001'))).toEqual({ outstandingQuantity: '4.5', reservedQuantity: '0.000001', unreservedQuantity: '4.499999' });
+    });
+});
+
+describe('what of a line may still come back', () => {
+    const line = (dispatched: string, delivered: string, returned: string, undelivered: string) =>
+        salesLineReturnable({ dispatchedQuantity: dispatched, deliveredQuantity: delivered, returnedQuantity: returned, undeliveredQuantity: undelivered });
+
+    it('is from the customer what was delivered, and undelivered what nobody confirmed', () => {
+        expect(line('10', '6', '1', '3')).toEqual({ fromCustomer: q('5'), undelivered: q('1') });
+    });
+
+    it('is nothing before anything went out, and nothing once all of it is accounted for', () => {
+        expect(line('0', '0', '0', '0')).toEqual({ fromCustomer: q('0'), undelivered: q('0') });
+        expect(line('4', '3', '3', '1')).toEqual({ fromCustomer: q('0'), undelivered: q('0') });
     });
 });
 
