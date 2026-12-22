@@ -165,6 +165,15 @@ export class AutomationUsageRepository {
         return 'workspace';
     }
 
+    /** Claim the hour's one bell about a limit reached (its decision 622): `true` once per hour and count, so a flood of refusals tells people once. */
+    static async claimLimitBell(db: PrismaTx, ctx: Ctx, refusedBy: 'rule' | 'workspace', ruleId: string, hourStart: Date, at: Date): Promise<boolean> {
+        const { count } = await db.tenantAutomationUsage.updateMany({
+            where: { tenantId: ctx.tenantId, scope: refusedBy === 'rule' ? `rule:${ruleId}` : 'workspace', hourStart, limitBellAt: null },
+            data: { limitBellAt: at },
+        });
+        return count > 0;
+    }
+
     private static async take(db: PrismaTx, ctx: Ctx, scope: string, hourStart: Date, limit: number): Promise<boolean> {
         const taken = await db.$executeRaw`
             INSERT INTO "pm"."TenantAutomationUsage" AS held ("tenantId", "scope", "hourStart", "executionCount")

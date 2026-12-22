@@ -12,8 +12,9 @@ import type { AutomationActionConfig, AutomationActionTypeName } from './action-
 /** A key of the module (`PmKey` of the gate, named here so this file stays client-safe). */
 export type AutomationKey = { [D in PmPermissionDomain]: readonly [D, keyof PmPermissionSet[D] & string] }[PmPermissionDomain];
 
-/** Each action's own keys. */
+/** Each action's own keys. A notice asks none: who it reaches is decided by what each of them may read. */
 export const AUTOMATION_ACTION_KEYS: Readonly<Record<AutomationActionTypeName, readonly AutomationKey[]>> = {
+    NOTIFY: [],
     SET_FIELD: [['pm_work_items', 'edit']],
     ASSIGN: [['pm_work_items', 'assign']],
     ADD_COMMENT: [['pm_work_items', 'comment']],

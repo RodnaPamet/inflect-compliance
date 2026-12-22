@@ -57,10 +57,6 @@ const DELIVERIES = 'src/app-layer/notifications/pm/deliveries.ts';
  * a row that holds it, and a bell is read by every part of the product.
  */
 const AWAITING: readonly string[] = [
-    'PM_AUTOMATION_AUTHOR_LEFT',
-    'PM_AUTOMATION_LIMIT_REACHED',
-    'PM_AUTOMATION_NOTICE',
-    'PM_AUTOMATION_RULE_HELD',
     'PM_CHAT_CHANNEL_REMOVED',
     'PM_CHAT_CONNECTION_STOPPED',
     'PM_CHECKLIST_RECORD_COMPLETED',

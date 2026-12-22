@@ -4,10 +4,12 @@
  * same licensor), in the workspace's language: an item is yours (or several,
  * assigned in one action), an item waits on you, you were mentioned, your
  * review is asked or an item was returned, your timesheet was returned (A20a),
- * you were mentioned on a page (A26a), and the daily digest.
+ * you were mentioned on a page (A26a), an automation rule told you something
+ * (A35c), and the daily digest.
  *
  * They name an item's key, title and type, a page's title, a due date, a review
- * step, who did it, and a bell's own sentence: never a description's, a page's, a comment's, a review
+ * step, who did it, a bell's own sentence, and the words an automation rule was
+ * given to say: never a description's, a page's, a comment's, a review
  * response's or a returned timesheet's text, which are encrypted at rest while
  * an email is not (Islestone's decision 130). Each
  * links into the app with an absolute link its sender built.
@@ -42,7 +44,7 @@ function act(subject: string, heading: string, greeting: string, lede: string, l
 }
 
 /** The acts these emails tell a member of. */
-const ACTS: readonly EmailNotificationType[] = ['PM_WORK_ITEM_ASSIGNED', 'PM_WORK_ITEM_WAITING_ON', 'PM_WORK_ITEM_MENTIONED', 'PM_WORK_ITEM_REVIEW_REQUESTED', 'PM_WORK_ITEM_REVIEW_RETURNED', 'PM_TIMESHEET_RETURNED', 'PM_PAGE_MENTIONED'];
+const ACTS: readonly EmailNotificationType[] = ['PM_WORK_ITEM_ASSIGNED', 'PM_WORK_ITEM_WAITING_ON', 'PM_WORK_ITEM_MENTIONED', 'PM_WORK_ITEM_REVIEW_REQUESTED', 'PM_WORK_ITEM_REVIEW_RETURNED', 'PM_TIMESHEET_RETURNED', 'PM_PAGE_MENTIONED', 'PM_AUTOMATION_NOTICE'];
 
 /** The email to a member for `type`, or null when the type is not one of these. */
 export async function buildNoticeEmail(type: EmailNotificationType, fields: ModuleEmailFields, locale: Locale): Promise<ModuleEmailContent | null> {
@@ -57,6 +59,11 @@ export async function buildNoticeEmail(type: EmailNotificationType, fields: Modu
         const week = t('timesheet.week', { date: dateText(locale, field(fields, 'week')) });
         const said = act(t(`${kind}.subject`), t(`${kind}.heading`), greeting, t(`${kind}.line`, { who: who ?? t('mentioned.somebody') }), [week], href, t('timesheet.open'));
         return { ...said, subject: oneLine(`${said.subject}: ${week}`) };
+    }
+    if (type === 'PM_AUTOMATION_NOTICE') {
+        const rule = field(fields, 'rule');
+        const open = { item: 'openItem', page: 'pageMentioned.open' }[text(fields, 'opens') ?? ''] ?? 'openMyWork';
+        return act(t('automation.subject', { rule }), t('automation.heading'), greeting, t('automation.line', { rule }), [field(fields, 'words')], href, t(open));
     }
     if (type === 'PM_WORK_ITEM_ASSIGNED') {
         const items = lines(fields, 'items').flatMap((i) => i.label ?? []);
