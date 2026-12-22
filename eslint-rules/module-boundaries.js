@@ -166,6 +166,7 @@ const PLATFORM_APP_LAYER = [
     { path: 'src/app-layer/execute', reason: 'executeInTenant / executeInLegacy: context plus tenant binding.' },
     { path: 'src/app-layer/request-context-kind', reason: 'Which kind of principal a context carries.' },
     { path: 'src/app-layer/policies/common', reason: 'assertCanRead / assertCanWrite / assertCanAdmin, the shared policy floor.' },
+    { path: 'src/app-layer/policies/person-only.policies', reason: "Platform's refusal of an API key or an agent where only the signed-in person may act (`NOT_A_PERSON`); a module's inbox is a person's, as Platform's bell is." },
     { path: 'src/app-layer/usecases/member-removal-hooks', reason: "The member-removal hook's interface a module implements (P8). Its registry imports the module's declared hook through a SEAM." },
     { path: 'src/app-layer/events/audit', reason: 'logEvent, the one writer of the hash-chained audit trail.' },
     { path: 'src/app-layer/events/webhook-headers', reason: 'The canonical outbound webhook headers (Epic E.2).' },
