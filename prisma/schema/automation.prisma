@@ -727,6 +727,13 @@ model AiDecisionLog {
   /// onto a different proposal. NO foreign key, for the reason `agentId` has
   /// none: this table survives a tenant purge and is never DML'd by it.
   agentProposalId String?
+  /// Did this assistant turn read data that is a person's own (a module's
+  /// record, or an earlier turn that may have)? Written at insert and frozen by
+  /// the immutability trigger. While it is not FALSE the summary is shown only
+  /// to whoever asked. NULL on a run's rows, which are judged by their run
+  /// (`WorkflowRun.readPersonalData`), and on every row written before
+  /// migration 20261222150000: "not recorded", never "no".
+  readPersonalData Boolean?
   createdAt       DateTime       @default(now())
 
   tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)

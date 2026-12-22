@@ -486,6 +486,8 @@ function adapterFor(
             // distinction the column was added to keep (#3864).
             reachesBusinessSystem: connection.reachesBusinessSystem,
         },
+        // Work IQ answers with the mail and files of the member the run is for.
+        ...(send.kind === 'mcp' && send.workIq ? { personalSource: true as const } : {}),
         resourceScope: EXTERNAL_TOOL_RESOURCE_SCOPE,
         authorize: {
             keys: [EXTERNAL_TOOL_PERMISSION],

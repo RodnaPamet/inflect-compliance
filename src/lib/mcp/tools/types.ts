@@ -213,6 +213,17 @@ export interface McpReadTool<TArgs = unknown> {
      * given tool is a write or whether its connection will take one.
      */
     externalConnection?: ExternalConnectionFacts;
+    /**
+     * Every result of this tool is a person's own data (`personal-reads.ts`).
+     * Set for a Work IQ tool; a module's tools are known by their names and set
+     * nothing.
+     */
+    personalSource?: true;
+    /**
+     * For a tool that returns a person's own data only sometimes: does THIS
+     * result hold any? Asked before the result is released.
+     */
+    personalResult?: (ctx: RequestContext, result: unknown) => Promise<boolean>;
     /** Domain sections that fall away when the principal cannot see them. */
     redact?: readonly McpRedactionRule[];
     /** Rows that fall away when the principal cannot see their domain. */

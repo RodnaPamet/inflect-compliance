@@ -3142,6 +3142,36 @@ AI_ADMIN and AUDITOR hold it. Three rules in it are easy to undo:
   Pages and the views menu read `oversightReadsFor`. Do not copy the rule into a
   page.
 
+**Text written from a person's own records is shown to that person only**
+(`services/personal-run-text.ts`, `lib/mcp/personal-reads.ts`). A module's
+record can be one person's alone, and Work IQ answers with one member's mail
+and files, so a key to the run page or the decision log is standing over the
+record, not over what the run read. Rules that are easy to undo:
+
+- **The read funnel marks the run before it releases the result.** Any module
+  read tool (by name), any Work IQ tool and a `list_tasks` that returned a
+  module's task call `recordPersonalRead`, which sets
+  `WorkflowRun.readPersonalData` (written `false` at creation, one-way by
+  trigger). A run this worker no longer holds cannot be marked, so the call is
+  refused (`PERSONAL_READ_NOT_RECORDED`). An assistant turn's row carries
+  `AiDecisionLog.readPersonalData`, written at insert and frozen; a turn with
+  history in a workspace holding a module is marked too.
+- **Every reader of run text asks `runsWithheldFrom`**: the decision log, the
+  run list, page and step feed, the ad-hoc answer, code files and proposing one
+  as Evidence. The reader is the person who started the run, in their own
+  session, or the very key that started it; an OWNER is not. A withheld text is
+  null beside a flag that says so, never shown empty, and the Agent 365 export
+  sends placeholders. A new reader of run text asks it too.
+- **A row that does not say is not "no".** NULL is "not recorded": a run is
+  judged by its step ledger, an assistant turn from 2026-12-13 on is its
+  asker's, and an earlier row is shown, because nothing it could read existed.
+- **Such a run remembers nothing** (`PERSONAL_SOURCE` in `rememberRefusal`, both
+  engines): an agent's memories reach everybody it runs for, and the final
+  answer can repeat what a tool returned.
+- **`get_tenant_context` never returns a module's audit rows**, to anybody: a row
+  cannot say whether its record is private. An entity its map does not name
+  needs `admin.view`.
+
 **A Flue run's declared input reaches the model as data**
 (`src/lib/agentic/flue/run-message.ts`): the definition's `requiredInput` keys
 and nothing else, read from the sealed context under verification, neutralised,
@@ -3958,7 +3988,8 @@ Rules that are each one careless edit from being undone:
 - **A code file is served under the run page's gate, and never as markup.**
   `GET …/agent-runs/:id/code-files/:artefactId` (`admin.view` or
   `admin.agent_registry_view`, then `mayReadAgentActivity` in
-  `usecases/agent-run-code.ts`) shows inline only PNG, JPEG, GIF and WebP
+  `usecases/agent-run-code.ts`, then the run's own readers, `RUN_TEXT_WITHHELD`)
+  shows inline only PNG, JPEG, GIF and WebP
   whose magic bytes match their name (`code-file-kind.ts`); everything else,
   SVG included, is an `octet-stream` attachment, and every answer carries
   `nosniff` and a `sandbox` CSP. Do not add SVG or HTML to the inline list:

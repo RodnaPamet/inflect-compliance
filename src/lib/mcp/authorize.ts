@@ -151,6 +151,7 @@ import type { RequestContext } from '@/app-layer/types';
 import type { McpReadTool } from './tools/types';
 import type { CodeExecutionBinding } from '@/lib/agentic/code-execution/binding-types';
 import type { MemoryRecallBinding } from '@/lib/agentic/memory/recall-binding-types';
+import type { PersonalReads } from './personal-reads';
 import type { AgentPrincipal } from '@/lib/agentic/agent-authority';
 
 import { enforceMcpCapability } from './auth';
@@ -267,6 +268,12 @@ export interface McpInvocation {
      * `withheld`, so the run records why the tool its profile names is absent.
      */
     memoryRecall?: MemoryRecallBinding;
+    /**
+     * Whether anything this invocation read is a person's own data (a module's
+     * record, or a member's mail and files through Work IQ), written by the read
+     * funnel. `buildMcpInvocation` always supplies it; see `personal-reads.ts`.
+     */
+    personalReads?: PersonalReads;
     /**
      * The RFC 8693 audience the presented token was minted for, or `null` when
      * the caller presented the long-lived API key itself.

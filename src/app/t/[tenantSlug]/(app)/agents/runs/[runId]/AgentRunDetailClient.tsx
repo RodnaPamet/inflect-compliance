@@ -79,6 +79,8 @@ export interface RunHeader {
     startedAt: string;
     completedAt: string | null;
     summary: string | null;
+    /** This reader is not the person the run ran for, and its text may repeat that person's own records. */
+    textWithheld?: boolean;
     errorMessage: string | null;
     /**
      * WHAT CAUSED THIS RUN — the `AutomationExecution` id of the rule firing
@@ -664,6 +666,14 @@ export function AgentRunDetailClient({
                         )}
                     </div>
                 )}
+                {run.textWithheld && (
+                    <p
+                        className={cn(cardVariants({ density: 'comfortable' }), 'text-sm text-content-muted')}
+                        data-testid="run-text-withheld"
+                    >
+                        {t('runs.detail.textWithheld')}
+                    </p>
+                )}
                 {run.summary && (
                     <p className={cn(cardVariants({ density: 'comfortable' }), 'text-sm text-content-default')}>
                         {run.summary}
@@ -952,7 +962,11 @@ export function AgentRunDetailClient({
                                         {formatDateTime(s.at)}
                                     </span>
                                 </div>
-                                {s.kind === 'TOOL_CALL' && s.tool === RUN_CODE_STEP_TOOL ? (
+                                {s.textWithheld ? (
+                                    <p className="text-xs text-content-subtle" data-testid={`step-${s.seq}-withheld`}>
+                                        {t('runs.detail.stepTextWithheld')}
+                                    </p>
+                                ) : s.kind === 'TOOL_CALL' && s.tool === RUN_CODE_STEP_TOOL ? (
                                     // A PROGRAM (code execution, Step 5): its
                                     // code, output and files, read from the
                                     // step and shown as text, a chart inline.

@@ -138,6 +138,12 @@ export interface LogAiDecisionInput {
      * content share it, so it cannot say which of them a decision was about.
      */
     agentProposalId?: string | null;
+    /**
+     * An assistant turn's answer to "did this read a person's own data?"
+     * (`lib/mcp/personal-reads.ts`), which decides who may read the summary.
+     * A run's rows leave it out: their run holds the answer.
+     */
+    readPersonalData?: boolean | null;
 }
 
 /**
@@ -181,6 +187,7 @@ export async function logAiDecision(
             // and the append-only trigger keeps it from being re-attributed.
             agentId: ctx.agentId ?? null,
             agentProposalId: input.agentProposalId ?? null,
+            readPersonalData: input.readPersonalData ?? null,
         },
         select: { id: true },
     });

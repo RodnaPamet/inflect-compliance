@@ -607,6 +607,7 @@ export async function buildMcpInvocation(
         // not be re-read once a run is moving.
         offeredTools: [...MCP_TOOL_NAMES, ...externalTools.map((t) => t.name)],
         externalTools,
+        personalReads: { runId: options.runId ?? null, seen: false },
         audience: options.audience ?? null,
         autonomyCeiling,
         policyCard: inForce

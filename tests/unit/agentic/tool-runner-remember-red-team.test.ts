@@ -45,6 +45,7 @@ jest.mock('@/app-layer/ai/guard', () => {
     };
 });
 jest.mock('@/app-layer/services/agent-memory-people', () => ({ membersByEmail: jest.fn(async () => new Map()) }));
+jest.mock('@/app-layer/services/personal-run-text', () => ({ runsWithPersonalData: jest.fn(async () => new Set()) }));
 jest.mock('@/lib/agentic/drivers/step-recorder', () => ({ recordStep: jest.fn(async () => undefined) }));
 jest.mock('@/lib/agentic/tool-runner/model-decision', () => ({ recordToolRunnerDecision: jest.fn(async () => undefined) }));
 jest.mock('@/lib/agentic/tool-runner/client', () => ({ lastRequestShape: () => null }));
