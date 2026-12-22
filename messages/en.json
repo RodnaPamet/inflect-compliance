@@ -21326,6 +21326,14 @@
       "PM_FILE_QUARANTINED_OWNERS": "A file was quarantined",
       "PM_FILE_UNCHECKED": "A file could not be checked",
       "PM_FILE_UNCHECKED_OWNERS": "A file could not be checked",
+      "PM_AUTOMATION_NOTICE": "Automation notice",
+      "PM_AUTOMATION_RULE_HELD_FAILURES": "Automation rule on hold",
+      "PM_AUTOMATION_RULE_HELD_PROJECT": "Automation rule on hold",
+      "PM_AUTOMATION_RULE_HELD_SETTING": "Automation rule on hold",
+      "PM_AUTOMATION_LIMIT_RULE": "Automation limit reached",
+      "PM_AUTOMATION_LIMIT_WORKSPACE": "Automation limit reached",
+      "PM_AUTOMATION_AUTHOR_LEFT_MORE": "Automation rules to review",
+      "PM_AUTOMATION_AUTHOR_LEFT": "Automation rules to review",
       "TASK_ASSIGNED": "You were assigned a task",
       "CONTROL_ASSIGNED": "You were assigned a control",
       "RISK_ASSIGNED": "You were assigned a risk",
@@ -23769,6 +23777,14 @@
       "PM_FILE_QUARANTINED_OWNERS": "A file a former member attached to {label} was quarantined by the malware check. It cannot be downloaded.",
       "PM_FILE_UNCHECKED": "A file you attached to {label} could not be checked for malware. It is held and cannot be downloaded.",
       "PM_FILE_UNCHECKED_OWNERS": "A file a former member attached to {label} could not be checked for malware. It is held and cannot be downloaded.",
+      "PM_AUTOMATION_NOTICE": "{words} (rule \"{rule}\")",
+      "PM_AUTOMATION_RULE_HELD_FAILURES": "The rule \"{rule}\" is on hold: it failed ten times in a row.",
+      "PM_AUTOMATION_RULE_HELD_PROJECT": "The rule \"{rule}\" is on hold: its project is archived or deleted.",
+      "PM_AUTOMATION_RULE_HELD_SETTING": "The rule \"{rule}\" is on hold: something it names is gone.",
+      "PM_AUTOMATION_LIMIT_RULE": "The rule \"{rule}\" reached its limit for this hour. Until the next hour it does nothing.",
+      "PM_AUTOMATION_LIMIT_WORKSPACE": "Automation rules reached the workspace limit for this hour. Until the next hour they do nothing.",
+      "PM_AUTOMATION_AUTHOR_LEFT_MORE": "The person who made the rules {rules} and {count} more left this workspace. The rules keep running.",
+      "PM_AUTOMATION_AUTHOR_LEFT": "The person who made the rules {rules} left this workspace. The rules keep running.",
       "pmSomebody": "Someone",
       "pmDetail": {
         "commented": "new comment",
@@ -32238,6 +32254,11 @@
             "line": "{who} mentioned you on a page:",
             "open": "Open the page"
           },
+          "automation": {
+            "subject": "Automation: {rule}",
+            "heading": "Automation notice",
+            "line": "The automation rule \"{rule}\" sent you this notice:"
+          },
           "timesheet": {
             "week": "Week of {date}",
             "open": "Open your week",
@@ -32305,7 +32326,11 @@
           "PM_TIME_OFF_CHANGED_BY_OTHER": "Your time off changed by somebody else",
           "PM_CALENDAR_CHANGE_NOT_APPLIED": "Calendar changes not applied",
           "PM_FILE_QUARANTINED": "Files quarantined",
-          "PM_FILE_UNCHECKED": "Files that could not be checked"
+          "PM_FILE_UNCHECKED": "Files that could not be checked",
+          "PM_AUTOMATION_NOTICE": "Notices from automation rules",
+          "PM_AUTOMATION_RULE_HELD": "Automation rules put on hold",
+          "PM_AUTOMATION_LIMIT_REACHED": "Automation limits reached",
+          "PM_AUTOMATION_AUTHOR_LEFT": "Automation rules whose maker left"
         },
         "preferences": {
           "title": "Notification preferences",
