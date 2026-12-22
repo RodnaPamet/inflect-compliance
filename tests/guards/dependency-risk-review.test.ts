@@ -212,6 +212,11 @@ const REVIEWED: Record<string, { major: number }> = {
     // Reviewed 2026-12-22 (Islestone module A31b): it decodes a person's image,
     // in the worker alone. Before, only `next`'s optional dependency.
     sharp: { major: 0 },
+    // Reviewed 2026-12-22 (Islestone module A31c): the browser's upload client,
+    // and the PDF preview's library, which parses a person's file there alone.
+    '@uppy/core': { major: 6 },
+    '@uppy/tus': { major: 6 },
+    'pdfjs-dist': { major: 6 },
 };
 
 /** Major of a caret/tilde/plain semver range (`^8.0.7` → 8). */
