@@ -300,6 +300,12 @@ export async function startEmployment(
                 if (e.endedOn && actualStartOn > dateAsDay(e.endedOn)) {
                     throw new ConflictError('The employment ends before that day.', { reason: 'ERP_HR_AFTER_END' });
                 }
+                // Payroll reads no day before the start, so leave taken then would leave the balance and be paid nowhere.
+                const early = await db.erpAbsence.findFirst({
+                    where: { tenantId: ctx.tenantId, employmentId: e.id, absenceKind: 'PAID_LEAVE', absenceStatus: { in: ['REQUESTED', 'APPROVED'] }, startsOn: { lt: dayAsDate(actualStartOn) } },
+                    select: { id: true },
+                });
+                if (early) throw new ConflictError('Paid leave is recorded before that day. Settle it first.', { reason: 'ERP_HR_LEAVE_BEFORE_START' });
                 await refuseApprovedMonthsInTx(db, ctx.tenantId, e.bookId, actualStartOn);
                 return { data: { status: 'ACTIVE', actualStartOn: dayAsDate(actualStartOn) }, action: 'ERP_EMPLOYMENT_STARTED', details: { actualStartOn } };
             });
