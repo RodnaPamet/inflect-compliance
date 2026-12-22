@@ -39,9 +39,11 @@ import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemReposito
 import { MILESTONE_NAME_MAX } from '@/app-layer/schemas/pm/milestone.schemas';
 import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
+import { watchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import type { MilestoneData, MilestoneProgress, ViewMilestone } from '@/lib/pm/work-items/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
+import { ringWatchers } from './bells';
 import { cycleToday } from './cycle';
 import { assertFieldWrite } from './field-set';
 import { getWorkItem } from './work-item';
@@ -293,6 +295,7 @@ export async function setWorkItemMilestone(ctx: RequestContext, id: string, inpu
             detailsJson: { category: 'custom', event: 'milestone_changed', fromMilestoneId: item.milestoneId, toMilestoneId: to?.id ?? null },
             metadata: { fromMilestoneId: item.milestoneId, toMilestoneId: to?.id ?? null },
         });
+        ringWatchers(db, ctx, id, 'updated', to ? watchPhrase('milestone', { name: to.name }) : watchPhrase('milestoneCleared'));
     });
     return getWorkItem(ctx, id);
 }
