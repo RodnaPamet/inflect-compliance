@@ -582,6 +582,12 @@ model Tenant {
   pmCalendarSettings        TenantCalendarSettings?
   pmCalendarConnections     CalendarConnection[]
   pmCalendarSyncedEvents    CalendarSyncedEvent[]
+  // A31: files and attachments.
+  pmStoredFiles             StoredFile[]
+  pmAttachments             Attachment[]
+  pmFileUploads             FileUpload[]
+  pmFileUsage               TenantFileUsage?
+  pmFileSettings            TenantFileSettings?
   // A12d: mentions.
   pmMentions                Mention[]
   // A12e: each member's notification preferences.

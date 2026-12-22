@@ -370,6 +370,7 @@ export const MODULE_ACTIVITY_ENTITIES: readonly string[] = [
     'WorkItemTemplateLabel', 'ProjectTemplate', 'WorkItemRecurrence', 'WorkItemTypeField', 'ProjectIntake',
     'IntakeNotifyMember', 'IntakeForm', 'IntakeRequest', 'WorkingCalendar', 'WorkingCalendarHoliday',
     'Dashboard', 'DashboardWidget', 'TenantCalendarSettings', 'CalendarConnection', 'CalendarSyncedEvent',
+    'StoredFile', 'Attachment', 'FileUpload', 'TenantFileUsage', 'TenantFileSettings', 'StoredFileRemoval',
     'Goal', 'Initiative', 'IntakeFollowUp', 'IntakeBlockedSender', 'IntakeInboundEmail',
     'PmNotificationPreference', 'RecipientList', 'RecipientListMember', 'Page', 'PageContent',
     'PageVersion', 'PageWatcher', 'PageItemMention', 'WorkItemReviewRound', 'WorkItemReviewStep',
