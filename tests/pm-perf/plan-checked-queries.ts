@@ -271,6 +271,8 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
 export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'CalendarSyncRepository.connectedOfAssignees':
         "Not a list read: the items one change named, by primary key (at most 500), joined to their assignees' calendar connections (A18a).",
+    'FileRepository.parentIsLive':
+        "Not a list read: the one item an upload names, and its comment, by primary key, before the file is attached (A31a).",
     'WorkItemRepository.keysOf':
         "Not a list read: the keys of at most two items by primary key, an intake request's accepted item and merge target (A8).",
     'WorkItemRepository.keyTitlesByIds':

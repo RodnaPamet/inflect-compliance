@@ -803,6 +803,43 @@ holds text and plain numbers, no dates and no number formats.
 `npm audit --omit=dev --audit-level=moderate` and `npm run license:check` are
 as they were before it.
 
+## Review — 2026-12-22 — files in the PM module
+
+Reviewed on ground (b), they parse untrusted input: every byte is a person's
+upload, and every header the browser's (Islestone module A31a; the packages and
+exact versions Islestone pins, its decisions 453 and 454, adopted by decisions
+826 and 828).
+
+### `file-type` — `22.3.0` (exact)
+
+| Aspect | Finding |
+|--------|---------|
+| **Purpose** | Reads a file's type from its first 4,100 bytes. The type the browser names is never read. |
+| **Usage** | One file, `src/lib/pm/files/detect.ts`, in the file check, which the worker runs. Loaded by a dynamic import: ESM only. |
+| **Classification** | `dependencies` ✓: the worker runs it. |
+| **Licence** | MIT, as are the ones it brings: `strtok3` 10.10.1, `token-types` 6.2.1, `uint8array-extras` 1.6.0, `@tokenizer/inflate` 0.6.1, `@tokenizer/token` 1.0.0, `@borewit/text-codec` 0.2.3. `ieee754` is BSD-3-Clause. None has an install script. |
+| **Input** | At most 4,100 bytes, never the whole file, so an archive built to expand has nothing to expand. A wrong answer changes only the type a download carries: nothing is served as a page, whatever its type. |
+| **Decision** | **Adopt**, exact. |
+
+### `@tus/server` — `2.4.7`, `@tus/file-store` — `2.1.2` (both exact)
+
+| Aspect | Finding |
+|--------|---------|
+| **Purpose** | The tus protocol (uploads in chunks that resume) and its store on the staging volume. |
+| **Usage** | One file, `src/lib/pm/files/tus.ts`, behind the two upload routes. Loaded by a dynamic import: ESM only. |
+| **Classification** | `dependencies` ✓: the routes run them. |
+| **Licence** | MIT, as are `@tus/utils` 0.7.3, `srvx` 0.11.22 and `lodash.throttle`. `@redis/client` 5.12.5 and `ioredis` (both MIT, over `cluster-key-slot`, Apache-2.0) come with the server's and the store's optional Redis lockers and configstore, which nothing here loads. |
+| **Input** | A request reaches it only after the route has found the person, their permission and the upload's row, reserved the size and refused a deferred length. The upload's id is the row's, never the request's, so no path is built from what a person sent. |
+| **Decision** | **Adopt**, exact. |
+
+### Summary — 2026-12-22, files
+
+| Package | Classification | Version | Decision |
+|---------|----------------|---------|----------|
+| `file-type` | `dependencies` ✓ | `22.3.0` exact | Adopt; parses untrusted input |
+| `@tus/server` | `dependencies` ✓ | `2.4.7` exact | Adopt; parses untrusted input |
+| `@tus/file-store` | `dependencies` ✓ | `2.1.2` exact | Adopt |
+
 ## Re-running this review
 
 When auditing the next batch of dependencies, copy the per-package

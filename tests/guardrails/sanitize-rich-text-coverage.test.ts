@@ -258,6 +258,10 @@ const RICH_TEXT_COVERAGE: Readonly<
     PmComment: { usecases: ['src/lib/pm/item-text-sanitize.ts'], sanitizer: 'sanitizePlainText' },
     // A7c1 — an item template's description passes the same door through itemTextFromInput.
     WorkItemTemplate: { usecases: ['src/lib/pm/item-text-sanitize.ts'], sanitizer: 'sanitizePlainText' },
+    // A31a — a file's name: `cleanFileName` before an upload's row is written; the stored file copies that row's.
+    // (`allowReason` is written from A32 on.)
+    FileUpload: { usecases: ['src/app-layer/usecases/pm/file-upload.ts'], sanitizer: 'sanitizePlainText' },
+    StoredFile: { usecases: ['src/app-layer/usecases/pm/file-upload.ts'], sanitizer: 'sanitizePlainText' },
     // A9b — a public form's request passes the same cleanTitle, cleanText and
     // storedAnswersOf, and its requester's name cleanRequesterName (requester-name.ts).
     // A9c — an emailed request passes the same cleanTitle and cleanText, a
