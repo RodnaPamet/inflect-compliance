@@ -328,7 +328,15 @@ the ordering + exclusion list.
 **Auth tier** (covered separately by `src/lib/rate-limit/authRateLimit.ts`).
 Tiered per-endpoint policy at the Edge: 10/min for sign-in callbacks,
 30/min for session probes, 60/min for csrf/providers. Keyed `(IP,
-ua-hash)` because it runs pre-authentication.
+ua-hash)` because it runs pre-authentication, behind an IP-only ceiling
+of ten times each number asked first, because the user agent is the
+caller's own text. For the same reason every anonymous edge surface
+(`trust`, `apitrust`, `devreport`, `vendorassess`, …) is a FIXED scope
+keyed by IP: never put a slug, an id, a link token or a presented bearer
+in one, which would open a fresh budget per value and write it to the
+429 log line. Both edge limiters' stores are bounded
+(`src/lib/rate-limit/window-counters.ts`): swept on a caller's turn, no
+timer, a hard cap with eviction.
 
 429 responses carry `Retry-After` + `X-RateLimit-*`; the mutation- and read-tier 429s also carry `x-request-id`. The auth-tier 429 does NOT — `middleware()` returns it early (src/middleware.ts, the `/api/auth/` block) before the request-id header is stamped on the response.
 Body never contains IP/userId/tenantSlug. Bypass via

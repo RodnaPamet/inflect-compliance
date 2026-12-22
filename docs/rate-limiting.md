@@ -10,7 +10,7 @@ spray attack does not consume the read budget for legitimate users.
 
 | Tier | Preset | Budget | Applied at | Key shape |
 |------|--------|--------|------------|-----------|
-| **Auth** | tiered (10/30/60 per min) | 10/min for sign-in callbacks; 30/min for session probes; 60/min for `/csrf` and `/providers` | Edge middleware | `(IP, ua-hash)` |
+| **Auth** | tiered (10/30/60 per min) | 10/min for sign-in callbacks; 30/min for session probes; 60/min for `/csrf` and `/providers` | Edge middleware | `(IP, ua-hash)`, behind a per-`(IP)` ceiling of ten times each number — see *Bucketing* below |
 | **Mutation** | `API_MUTATION_LIMIT` | 60 per minute | Node route handlers via `withApiErrorHandling` | `(IP, userId)` |
 | **Read** | `API_READ_LIMIT` | 120 per minute | Edge middleware | `(IP, userId, tenantSlug)` for a browser session; **`(IP, key-digest)` plus a shared `(IP)` bucket for an `iflk_` API-key request** — see *API-key callers* below |
 | **MCP** (`/api/mcp` only, in place of the mutation tier) | `MCP_PER_KEY_LIMIT` + `MCP_IP_CEILING_LIMIT` | 60 JSON-RPC messages per minute per key; 600 requests per minute per IP | Node route handler | `(apiKeyId)` after authentication; `(IP)` before it — see *The MCP endpoint* below |
@@ -82,10 +82,11 @@ budget and enforcement module under its own bucket namespace:
 
 | Path | Scope key | Bucket |
 |------|-----------|--------|
-| `/trust/<slug>` | `trust:<slug>` | IP + slug |
-| `/api/trust/**` | `apitrust:<slug>`, `apitrust:download` | IP + slug |
-| `/api/t/<slug>/devices/report` | `devreport:<token prefix>` | IP + device token |
-| `/vendor-assessment/**`, `/api/vendor-assessment/**` | `vendorassess:<id>` | IP + assessment id |
+| `/trust/<slug>` | `trust` | IP |
+| `/api/trust/**` | `apitrust`, `apitrust-download` | IP |
+| `/api/t/<slug>/devices/report` | `devreport` | IP |
+| `/vendor-assessment/**`, `/api/vendor-assessment/**` | `vendorassess` | IP |
+| `/crm-booking/<token>` | `crmbookingpage` | IP |
 | `GET`/`HEAD` on `/api/security/csp-report`, `/api/csp-report` | `cspreport` | IP |
 
 None of these are matched by `isApiReadRateLimited`, which stays scoped to
@@ -104,12 +105,14 @@ Two things in that table are easy to get wrong:
   `PLATFORM_ADMIN_API_KEY`; 120/min bounds what an unauthenticated caller can
   spend of ours per IP, having previously been able to spend an unbounded
   amount.
-- **Keying by the presented credential is a fairness decision, not a security
-  one.** `devreport:` keys by the device bearer token because those tokens
-  are issued, so many devices behind one NAT get independent buckets. The
-  CSP-report GET keys by IP alone for the opposite reason: there the
-  credential is the thing an attacker varies, so keying by it would hand
-  every guess a fresh budget.
+- **Every scope is a fixed word.** Nothing has been verified at this point, so
+  the slug, the id, the link token and the presented bearer are text the caller
+  typed. A key that carried one would open a fresh budget for each value sent,
+  and the limiter logs its scope on a refusal, so it would also write that value
+  to the logs. A device report is limited again in its handler, by the mutation
+  tier's 60 per minute for each address.
+  `tests/unit/edge-rate-limit-key-choice.test.ts` holds each surface to one
+  budget for one address while that text changes on every request.
 
 ## API-key callers
 
@@ -127,8 +130,8 @@ Two buckets are charged, and the second is the load-bearing one:
 
 | Bucket | Key | What it is for |
 | --- | --- | --- |
-| per-key | `apikey:<fnv1a32(token)>` | Fairness. Many partner keys behind one NAT get independent budgets, exactly as each device does on the posture-report path. |
-| per-IP | `apikey-ip` | Containment. **The credential is the thing an attacker varies** — a random `iflk_` per request yields a fresh per-key bucket every time, so that meter alone bounds nothing for an unauthenticated flood. |
+| per-key | `apikey:<fnv1a32(token)>` | Fairness. Many partner keys behind one NAT get independent budgets. |
+| per-IP | `apikey-ip` | Containment, and asked first, so a request over its address budget opens no per-key bucket. **The credential is the thing an attacker varies** — a random `iflk_` per request yields a fresh per-key bucket every time, so that meter alone bounds nothing for an unauthenticated flood. |
 
 The containment bucket matters more since the edge stopped refusing these
 outright: each request now reaches the App Router and costs one
@@ -197,8 +200,16 @@ Two consequences:
   service to coworkers.
 
 The auth tier keys by `(IP, ua-hash)` because it runs pre-authentication
-(no `userId` available yet); the mutation tier keys by `(IP, userId)`
+(no `userId` available yet), and the user agent keeps colleagues behind one
+address apart. The user agent is also whatever the caller sends, so an address
+ceiling is asked before it: ten clients' worth of the endpoint's budget (100,
+300 or 600 per minute), keyed by the address alone. The mutation tier keys by `(IP, userId)`
 because it runs in-handler after the wrapper has resolved the user.
+
+The auth and read tiers keep their in-process counters in
+`src/lib/rate-limit/window-counters.ts`. A counter is dropped once its window
+has passed, on a later request's turn (there is no timer), and each store holds
+at most 20,000 live counters, letting the least recently used one go first.
 
 ## 429 response shape
 
