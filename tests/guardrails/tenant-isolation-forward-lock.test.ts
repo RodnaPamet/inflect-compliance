@@ -457,6 +457,7 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     AutomationEvent: 'tests/integration/pm-automation-events.test.ts',
     PmAutomationExecution: 'tests/integration/pm-automation-engine.test.ts',
     AutomationCreatedWorkItem: 'tests/integration/pm-automation-engine.test.ts',
+    AutomationReviewStepAddition: 'tests/integration/pm-automation-actions.test.ts',
     TenantAutomationSettings: 'tests/integration/pm-automation-engine.test.ts',
     TenantAutomationUsage: 'tests/integration/pm-automation-engine.test.ts',
     // PM A21a — capacity and time off.

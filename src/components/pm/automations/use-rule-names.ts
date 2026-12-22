@@ -1,28 +1,35 @@
 'use client';
 
 /**
- * Names by id for whatever a rule names (Islestone module A35e; Islestone's
- * `use-rule-names.ts`, sub-phase 5.1b, same licensor): projects, teams, states,
+ * Names by id for whatever a rule names (Islestone modules A35e and A36b; Islestone's
+ * `use-rule-names.ts`, sub-phases 5.1b and 5.1d, same licensor): projects, teams, states,
  * labels, types, cycles, milestones and goals from the page's view
- * configuration, people from the roster, recipient lists from their route, and
- * rules from the rules read. An id none of them holds reads "something no longer
+ * configuration, people from the roster, recipient lists from their route,
+ * rules from the rules read, and webhooks from theirs for a viewer who manages
+ * them (`webhooks`; nobody else may read them). An id none of them holds reads "something no longer
  * there" (`rule-words.ts`), never an id.
  */
 import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 
 import { useAllUsableRecipientLists } from '@/components/pm/recipient-lists/use-recipient-lists';
+import { useWebhooks } from '@/components/pm/webhooks/use-webhooks';
 import { memberLabel, useMembers, useWorkConfig } from '@/components/pm/work-items/data/use-work-config';
 import type { AutomationRuleData } from '@/lib/pm/automation/types';
 
 import type { RuleNames } from './rule-words';
 
-export function useRuleNames(rules: readonly AutomationRuleData[]): RuleNames {
+/** The key, among the page's `heldKeys`, that lets its viewer read webhooks and point a rule at one. */
+export const MANAGES_WEBHOOKS = 'pm_integrations.manage';
+
+export function useRuleNames(rules: readonly AutomationRuleData[], webhooks: boolean): RuleNames {
     const tCycle = useTranslations('modules.pm.workItems.cycle');
     const config = useWorkConfig();
     const { byId: members } = useMembers();
     const { data: lists } = useAllUsableRecipientLists(rules.some((r) => r.actionType === 'NOTIFY'));
+    const { data: hooks } = useWebhooks(webhooks && rules.some((r) => r.actionType === 'WEBHOOK'));
     return useMemo(() => {
+        const hookById = new Map((hooks?.webhooks ?? []).map((w) => [w.id, w.name]));
         const listById = new Map((lists ?? []).map((l) => [l.id, l.name]));
         const ruleById = new Map(rules.map((r) => [r.id, r.name]));
         const goalById = new Map((config.goals ?? []).map((g) => [g.id, g.title]));
@@ -46,6 +53,7 @@ export function useRuleNames(rules: readonly AutomationRuleData[]): RuleNames {
             person: (id) => memberLabel(members.get(id)) ?? undefined,
             list: (id) => listById.get(id),
             rule: (id) => ruleById.get(id),
+            webhook: (id) => hookById.get(id),
         };
-    }, [config, members, lists, rules, tCycle]);
+    }, [config, members, lists, rules, hooks, tCycle]);
 }
