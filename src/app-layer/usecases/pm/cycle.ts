@@ -287,6 +287,26 @@ export async function createCycle(ctx: RequestContext, input: CreateCycleInput):
     });
 }
 
+/**
+ * A cycle an import makes from a Jira sprint (A39d; Islestone's decision 726),
+ * in the import's transaction: a one-off cycle's rules, audited with
+ * `via: 'import'`. A refusal throws and the import stops: its dry run chose
+ * only sprints that passed.
+ */
+export async function createImportedCycleInTx(db: PrismaTx, ctx: RequestContext, input: { teamId: string; name: string | null; startsOn: string; endsOn: string }, importId: string): Promise<CycleRow> {
+    await assertCanManageCycles(ctx);
+    const startsOn = fromDayKey(input.startsOn);
+    const endsOn = fromDayKey(input.endsOn);
+    assertSpan(startsOn, endsOn);
+    if (endsOn.getTime() < cycleToday().getTime()) throw badRequest('A new cycle must end today or later.', { reason: 'CYCLE_ENDED' });
+    await CycleRepository.lockTeamCycles(db, input.teamId);
+    await assertNoOverlap(db, ctx, input.teamId, startsOn, endsOn);
+    const number = await CycleRepository.nextNumber(db, ctx, input.teamId);
+    const cycle = await CycleRepository.create(db, ctx, { teamId: input.teamId, number, name: cleanName(input.name), startsOn, endsOn, fromSchedule: false });
+    await auditCycle(db, ctx, 'CYCLE_CREATED', cycle, 'created', { fromSchedule: false, via: 'import', importId });
+    return cycle;
+}
+
 export interface UpdateCycleInput {
     name?: string | null;
     startsOn?: string;

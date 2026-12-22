@@ -39,6 +39,7 @@ import type { FileCheck } from '@prisma/client';
 
 import { logEvent } from '@/app-layer/events/audit';
 import { FileRepository, type FileUploadRow, type StoredFileRow } from '@/app-layer/repositories/pm/FileRepository';
+import { ImportedEntityRepository } from '@/app-layer/repositories/pm/ImportRepository';
 import type { RequestContext } from '@/app-layer/types';
 import { internal } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
@@ -176,7 +177,7 @@ async function storeAndPromote(ctx: RequestContext, { file }: Claimed, bytes: Bu
         if (answer.check === 'CLEAN') {
             for (const attachment of attachments) await auditAttached(db, ctx, attachment, file);
             const own = attachments.find((a) => a.parent === 'WORK_ITEM' && a.deletedAt === null);
-            if (own?.workItemId) ringAttached(db, ctx, own.workItemId, file.uploadedByUserId, now);
+            if (own?.workItemId && !(await ImportedEntityRepository.isImported(db, ctx, 'ATTACHMENT', own.id))) ringAttached(db, ctx, own.workItemId, file.uploadedByUserId, now);
             return true;
         }
         await FileRepository.markUploadsHeld(db, ctx, file.id, answer.check);

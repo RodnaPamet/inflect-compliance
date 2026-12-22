@@ -1115,6 +1115,8 @@ export interface JobPayloadMap {
     'pm-import-watchdog': { tenantId: string };
     /** Islestone module A39a: delete one workspace's staged copies past their 30 days. */
     'pm-import-staged-purge': { tenantId: string };
+    /** Islestone module A39d: remove one workspace's import sources unused for 30 days, their credentials destroyed. */
+    'pm-import-source-expiry': { tenantId: string };
     /** Inflect Business P05.3: send due module task reminders. */
     'task-reminder-dispatch': TaskReminderDispatchPayload;
     /** Inflect Business P05.3: re-derive waiting task reminders. */
@@ -2556,6 +2558,13 @@ export const JOB_DEFAULTS: Record<JobName, {
     },
     'pm-import-staged-purge': {
         // Retried: a retry deletes only what is still due.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-import-source-expiry': {
+        // Retried: a retry removes only what is still unused.
         attempts: 3,
         backoff: { type: 'exponential', delay: 60_000 },
         removeOnComplete: 100,
