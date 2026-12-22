@@ -35,15 +35,19 @@ jest.mock('@/lib/auth/sso-enforcement', () => ({
     ...jest.requireActual('@/lib/auth/sso-enforcement'),
     workspaceRequiringSso: jest.fn(async () => null),
 }));
+const mockCookies: Record<string, string> = {};
 jest.mock('next/headers', () => ({
-    cookies: async () => ({ get: () => undefined, getAll: () => [] }),
+    cookies: async () => ({
+        get: (name: string) => (mockCookies[name] ? { value: mockCookies[name] } : undefined),
+        getAll: () => [],
+    }),
     headers: async () => new Headers(),
 }));
 
 import { authOptions } from '@/auth';
 import prisma from '@/lib/prisma';
 import { claimAccountForVerifiedEmail } from '@/lib/auth/oauth-email-trust';
-import { redeemPendingInvitesByEmail } from '@/app-layer/usecases/tenant-invites';
+import { redeemInvite, redeemPendingInvitesByEmail } from '@/app-layer/usecases/tenant-invites';
 import { edgeLogger } from '@/lib/observability/edge-logger';
 import { hashEmailForLog } from '@/lib/auth/security-events';
 
@@ -116,6 +120,21 @@ describe('a returning sign-in', () => {
         expect(p.account.create).not.toHaveBeenCalled();
         expect(claimAccountForVerifiedEmail).toHaveBeenCalledWith(
             expect.objectContaining({ userId: 'existing-user', keep: { provider: 'google', providerAccountId: 'google-sub-1' } }),
+        );
+    });
+
+    // A claim withdraws the record of what was joined until then, so what this
+    // sign-in accepts has to come after it.
+    it('claims the account before it redeems the invitation it came with', async () => {
+        mockCookies.inflect_invite_token = 'tok';
+        try {
+            await expect(oauth('google', { email_verified: true }, 'existing-user')).resolves.toBe(true);
+        } finally {
+            delete mockCookies.inflect_invite_token;
+        }
+        expect(redeemInvite).toHaveBeenCalledWith(expect.objectContaining({ token: 'tok', userId: 'existing-user' }));
+        expect((claimAccountForVerifiedEmail as jest.Mock).mock.invocationCallOrder[0]).toBeLessThan(
+            (redeemInvite as jest.Mock).mock.invocationCallOrder[0],
         );
     });
 

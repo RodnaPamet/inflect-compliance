@@ -107,6 +107,10 @@ export const MEMBERSHIP_RECORD_ACTIONS: Readonly<Record<string, string>> = Objec
     // usecases/org-members.ts — an audit firm partner leaving takes no client
     // with them (Infleqt Audit 1H): their Owner row in each client is deleted.
     FIRM_CLIENT_OWNERSHIP_HANDED_OVER: 'org-members.ts: removeOrgMember handover (firm-client-team.ts)',
+    // usecases/firm-client-team.ts and org-members.ts — an audit firm's staff
+    // member put on a client, and taken off it or gone with the firm.
+    FIRM_STAFF_ASSIGNED: 'firm-client-team.ts: assignStaffToClient',
+    FIRM_STAFF_UNASSIGNED: 'firm-client-team.ts: unassignStaffFromClient; org-members.ts: removeOrgMember',
     // usecases/tenant-lifecycle.ts — `createTenantWithOwner`.
     TENANT_MEMBERSHIP_GRANTED: 'tenant-lifecycle.ts: createTenantWithOwner (also an OWN_ACTION row)',
 });
@@ -125,6 +129,8 @@ export const TARGET_RECORD_ACTIONS: Readonly<Record<string, string>> = Object.fr
     SCIM_USER_DEACTIVATED: 'scim-users.ts: scimPatchUser / scimPutUser / scimDeleteUser deactivation',
     // usecases/org-members.ts — `emitOrgMembershipAudit`, one row per tenant.
     ORG_ADMIN_DEPROVISIONED: 'org-members.ts: removeOrgMember / changeOrgMemberRole fan-in (org-provisioning.ts)',
+    // usecases/firm-client-team.ts and org-members.ts — the assignment is deleted.
+    FIRM_STAFF_UNASSIGNED: 'firm-client-team.ts: unassignStaffFromClient; org-members.ts: removeOrgMember',
     // usecases/access-review.ts — the close's execution row. A REVOKE
     // deactivates and a MODIFY changes the role; either way the subject held a
     // membership in the campaign's tenant.

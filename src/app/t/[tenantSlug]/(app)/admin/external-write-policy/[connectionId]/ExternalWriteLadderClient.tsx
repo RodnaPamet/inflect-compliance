@@ -151,9 +151,9 @@ export function ExternalWriteLadderClient({ connectionId }: { connectionId: stri
     );
 
     /**
-     * Issue the token the connection presents to Inflect's own endpoint. The
-     * answer carries it once and nothing here reads it: it is stored on the
-     * connection and sent from there, so nobody has to hold a copy.
+     * Issue the token the connection presents to Inflect's own endpoint. It is
+     * stored on the connection and sent from there, and the answer does not
+     * carry it, so nobody has to hold a copy.
      */
     const issueToken = useCallback(async () => {
         setSaving(true);

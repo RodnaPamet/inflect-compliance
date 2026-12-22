@@ -38,9 +38,11 @@
  *     OWNER-tier on the members page (#3727, #4130): a campaign never
  *     promotes to OWNER, never sets a custom role, lowers an OWNER or
  *     changes an AI admin's role only when the closer holds
- *     `admin.owner_management`, and never executes a verdict its subject
- *     recorded on themselves. Each such refusal is named and writes an
- *     audit row (`src/lib/access-review/member-decision-rules.ts`).
+ *     `admin.owner_management`, never executes a verdict its subject
+ *     recorded on themselves, and gives nobody a permission the closer
+ *     does not hold (nor, at submission, the person recording it). Each
+ *     such refusal is named and writes an audit row
+ *     (`src/lib/access-review/member-decision-rules.ts`).
  *   - updateAccessReviewSettings → assertCanAdmin: the reviewer and the
  *     due date of an open campaign, and nothing else (#4130).
  *   - regenerateAccessReviewEvidence → assertCanAdmin: the evidence PDF of
@@ -52,9 +54,17 @@ import { latestSignInByUser } from '@/lib/security/session-tracker';
 import { RequestContext } from '../types';
 import { AccessReviewRepository } from '../repositories/AccessReviewRepository';
 import { assertCanAdmin, assertCanRead } from '../policies/common';
+import { assertMayGrantBuiltInRole, grantBeyondHolder } from '../policies/role-grant.policies';
 import { logEvent } from '../events/audit';
-import { runInTenantContext } from '@/lib/db-context';
+import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { lockTenantOwners } from './tenant-owner-lock';
+import { lockAuditorIndependence } from './auditor-independence';
+import {
+    clearStandingInTx,
+    reportAuditorsOfEndedMembersInTx,
+    standingClearedDetails,
+    type HeldStanding,
+} from './membership-standing';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { AppError, badRequest, forbidden, notFound, ConflictError } from '@/lib/errors/types';
 import { ZodError } from 'zod';
@@ -66,6 +76,7 @@ import {
     mayCarryCustomRole,
     unassignableRoleMessage,
 } from '@/lib/roles';
+import { getPermissionsForRole, permissionsForMembership } from '@/lib/permissions';
 import {
     MEMBER_DECISION_REFUSAL,
     MEMBER_DECISION_REFUSAL_MESSAGE,
@@ -318,8 +329,9 @@ export async function createAccessReview(
  * The reasons a member campaign refuses a decision or a close BY NAME. Each
  * refusal writes an audit row as well as the error, because each is an attempt
  * at something OWNER-tier (a promotion to OWNER, a custom-role grant, an
- * OWNER's demotion, an AI admin's role change) or at deciding one's own access
- * (#4130) that the product refused.
+ * OWNER's demotion, an AI admin's role change), at deciding one's own access
+ * (#4130) or at giving somebody a permission one does not hold, that the
+ * product refused.
  */
 const NAMED_CAMPAIGN_REFUSALS: ReadonlySet<string> = new Set([
     ...Object.values(MEMBER_DECISION_REFUSAL),
@@ -540,6 +552,9 @@ export async function submitDecision(
                 'This decision has already been recorded. Re-recording is not supported in this phase.',
             );
         }
+        if (parsed.decision === 'MODIFY' && decision.membershipId) {
+            await assertModifyWithinOwnAuthorityInTx(db, ctx, decision.membershipId, parsed.modifiedToRole);
+        }
 
         const now = new Date();
         const updateCount = await AccessReviewRepository.updateDecision(
@@ -612,6 +627,25 @@ export async function submitDecision(
         // A named refusal thrown inside the transaction (#4130's own-row rule)
         // is audited after it rolls back, in a transaction of its own.
     }).catch((err: unknown) => recordDecisionSubmissionRefusal(ctx, decisionId, err));
+}
+
+/**
+ * A MODIFY puts a built-in role in force and clears a custom role, so the
+ * person recording it holds whatever that adds to what the member can do now.
+ * A membership that has gone since the snapshot is never written, so there is
+ * nothing to judge.
+ */
+async function assertModifyWithinOwnAuthorityInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    membershipId: string,
+    toRole: Role,
+): Promise<void> {
+    const membership = await db.tenantMembership.findFirst({
+        where: { id: membershipId, tenantId: ctx.tenantId },
+        select: { role: true, customRole: { select: { permissionsJson: true, baseRole: true } } },
+    });
+    if (membership) assertMayGrantBuiltInRole(ctx, toRole, permissionsForMembership(membership));
 }
 
 // ─── revokeDecision ───────────────────────────────────────────────────
@@ -835,7 +869,10 @@ export async function closeAccessReview(
     // Phase 1 — execute decisions + flip status. All inside one
     // tenant context so RLS is in effect for every statement.
     const phase1 = await runInTenantContext(ctx, async (db) => {
-        // The tenant's owner lock, first (#5388): the live-OWNER count below
+        // The auditor-independence lock first: a REVOKE may end the membership
+        // of somebody who owns an auditor agent.
+        await lockAuditorIndependence(db, ctx);
+        // Then the tenant's owner lock (#5388): the live-OWNER count below
         // must read the committed result of any concurrent owner change, and
         // taking it before any row keeps the lock order the trigger and the
         // member usecases use, so a close never deadlocks with them.
@@ -1004,6 +1041,29 @@ export async function closeAccessReview(
             );
         }
 
+        // 3c. A MODIFY gives nobody a permission the closer does not hold,
+        //     whoever recorded it. Judged on what the member can do NOW, since
+        //     that is what the write changes.
+        const givesMoreThanTheCloserHolds = modifies.filter(
+            (d) =>
+                d.membership !== null &&
+                d.modifiedToRole !== null &&
+                grantBeyondHolder(
+                    ctx,
+                    getPermissionsForRole(d.modifiedToRole),
+                    permissionsForMembership(d.membership),
+                ).length > 0,
+        );
+        if (givesMoreThanTheCloserHolds.length > 0) {
+            throw closeRefusal(
+                'forbidden',
+                MEMBER_DECISION_REFUSAL.MODIFY_EXCEEDS_HOLDER,
+                MEMBER_DECISION_REFUSAL_MESSAGE.CUSTOM_ROLE_GRANT_EXCEEDS_HOLDER,
+                givesMoreThanTheCloserHolds.map((d) => d.id),
+                'Ask an OWNER or ADMIN who holds them to close it, or revoke those decisions and record them again.',
+            );
+        }
+
         // 4. A REVOKE cannot execute on a legacy membership that holds a role
         //    which carries no custom role and still carries one (#3720): the
         //    CHECK refuses every UPDATE of that row except the clear. Named
@@ -1079,6 +1139,7 @@ export async function closeAccessReview(
         }
 
         const executions: DecisionExecutionResult[] = [];
+        const ended: HeldStanding[] = [];
         const now = new Date();
 
         for (const d of decisions) {
@@ -1087,6 +1148,8 @@ export async function closeAccessReview(
 
             let outcome: ExecutionOutcome;
             const auditMutation: Record<string, unknown> = {};
+            // What a REVOKE cleared with the membership, for its audit row.
+            let cleared: HeldStanding[] = [];
 
             if (!d.membership) {
                 outcome = 'SKIPPED_STALE';
@@ -1101,6 +1164,8 @@ export async function closeAccessReview(
                             deactivatedAt: now,
                         },
                     });
+                    cleared = await clearStandingInTx(db, { tenantId: ctx.tenantId, userId: d.membership.userId });
+                    ended.push(...cleared);
                     outcome = 'EXECUTED';
                     auditMutation.fromStatus = d.membership.status;
                     auditMutation.toStatus = 'DEACTIVATED';
@@ -1176,6 +1241,7 @@ export async function closeAccessReview(
                     // resolves `targetUserId` while the person exists.
                     summary: `Closeout executed ${d.decision} → ${outcome}`,
                     targetUserId: d.subjectUserId,
+                    ...standingClearedDetails(cleared[0]),
                     after: {
                         accessReviewId,
                         decision: d.decision,
@@ -1193,6 +1259,8 @@ export async function closeAccessReview(
                 outcome,
             });
         }
+
+        await reportAuditorsOfEndedMembersInTx(db, ctx, ended);
 
         // Flip the campaign status. evidenceFileRecordId is set in
         // phase 2 so a PDF failure doesn't prevent the close.

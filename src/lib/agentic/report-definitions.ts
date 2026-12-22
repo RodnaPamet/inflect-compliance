@@ -60,6 +60,14 @@ const AGENT_ROW_EXCLUSIONS = [
     'the placeholder entry that holds proposals made before the register existed, which is never a real agent',
 ] as const;
 
+/** The edges the three counts of agents by means of payment share. */
+const SPENDING_RAIL_INCLUSIONS = [
+    'limits awaiting review, reviewed limits, and those a kill asked to be suspended',
+    'an agent with limits on several means of payment, counted once under each — so these ' +
+        'counts can add up to more than the agents with declared spending authority',
+] as const;
+const SPENDING_RAIL_EXCLUSIONS = [...AGENT_ROW_EXCLUSIONS, 'withdrawn limits'] as const;
+
 function agentPopulation(qualifier: string): string {
     return `the agents in this workspace’s register${qualifier ? ` ${qualifier}` : ''}`;
 }
@@ -957,6 +965,70 @@ export const METRIC_DEFINITIONS = {
             'unassigned workpapers',
             'any figure at all when no review concluded — a workspace whose internal audit ' +
                 'concluded nothing and one that never disagreed both have zero disagreements',
+        ],
+    },
+
+    // ── Spending authority (Agent Pay 3.2) ──────────────────────────
+    // The report also emits the two spending figures of the inventory, under
+    // their own ids: one figure, one definition, wherever it is read.
+    'spending.agents_on_agent_pay_token': {
+        id: 'spending.agents_on_agent_pay_token',
+        label: 'Agents that may pay with a Mastercard Agent Pay token',
+        population: agentPopulation('with a limit on a Mastercard Agent Pay token that has not been withdrawn'),
+        moment: 'AS_OF_GENERATION',
+        includes: SPENDING_RAIL_INCLUSIONS,
+        excludes: SPENDING_RAIL_EXCLUSIONS,
+    },
+    'spending.agents_on_ap4m': {
+        id: 'spending.agents_on_ap4m',
+        label: 'Agents that may pay through Agent Pay for Machines',
+        population: agentPopulation('with a limit on Agent Pay for Machines that has not been withdrawn'),
+        moment: 'AS_OF_GENERATION',
+        includes: SPENDING_RAIL_INCLUSIONS,
+        excludes: SPENDING_RAIL_EXCLUSIONS,
+    },
+    'spending.agents_on_other_rail': {
+        id: 'spending.agents_on_other_rail',
+        label: 'Agents that may pay some other way',
+        population: agentPopulation('with a limit on any other means of payment that has not been withdrawn'),
+        moment: 'AS_OF_GENERATION',
+        includes: SPENDING_RAIL_INCLUSIONS,
+        excludes: SPENDING_RAIL_EXCLUSIONS,
+    },
+    'spending.agents_widened_while_active': {
+        id: 'spending.agents_widened_while_active',
+        label: 'Agents whose spending authority was declared or widened while they were active',
+        population: agentPopulation(
+            'with an open finding that a limit was declared or widened while the agent was ' +
+                'active and has not been reviewed since',
+        ),
+        moment: 'AS_OF_GENERATION',
+        includes: ['an agent with such a finding on several means of payment, counted once'],
+        excludes: [
+            ...AGENT_ROW_EXCLUSIONS,
+            'findings closed since, which a second person’s review or a withdrawal does',
+        ],
+    },
+    'spending.agents_paying_undeclared': {
+        id: 'spending.agents_paying_undeclared',
+        label: 'Agents whose code can pay and whose limit nobody has reviewed',
+        population: agentPopulation(
+            'with an open finding that a scan found a payment client in the agent’s code ' +
+                'and no declared limit',
+        ),
+        moment: 'AS_OF_GENERATION',
+        includes: [
+            'an agent whose limit was declared after the scan and is still awaiting review — ' +
+                'the finding stays open until a second person reviews it',
+        ],
+        excludes: [
+            ...AGENT_ROW_EXCLUSIONS,
+            'any count of none that no scan supports: none is stated only when every trusted ' +
+                'scanner that reads agent code read it in full, and looked for payment clients, ' +
+                'in its latest scan of the reporting window',
+            'agents nobody registered, and code no scanner reads',
+            'payment clients a scan of the code cannot recognise, so none found is not proof ' +
+                'that no agent can pay',
         ],
     },
 

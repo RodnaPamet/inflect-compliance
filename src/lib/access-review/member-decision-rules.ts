@@ -21,6 +21,11 @@
  *      membership is managed in its own pane (deploy 2), never moved into a
  *      product role. A REVOKE of one is allowed; a MODIFY is refused. The same
  *      holds for a Client (Infleqt Audit 2a), let in by the audit firm.
+ *   7. A MODIFY gives nobody a permission that the person recording it, or the
+ *      person closing the campaign, does not hold themselves: it puts a
+ *      built-in role in force and clears a custom role, as the members page
+ *      does (`assertMayGrantBuiltInRole`). A MODIFY that only takes access away
+ *      is anybody's who may decide the row.
  *   5. Nobody decides the row whose subject is themselves — not the assigned
  *      reviewer, not an ADMIN, not an OWNER (#4130). A reviewer certifying
  *      their own access is the segregation-of-duties failure an access review
@@ -30,12 +35,13 @@
  *      known to be the decider's (`usecases/access-review-own-account.ts`).
  *
  * Each is refused at submission where the decision alone shows it (1, 3, 5 —
- * recording, and discarding, a verdict on one's own row), and at close for
+ * recording, and discarding, a verdict on one's own row — and 7), and at close for
  * every stored decision — an open campaign decided before the rule is
  * refused, never applied and never dropped.
  *
  * No server imports, so a client component can hold it.
  */
+import { CUSTOM_ROLE_GRANT_EXCEEDS_HOLDER } from '@/lib/custom-role-grant-refusal';
 
 /** The named reasons, carried in `error.details.reason` and the refusal's audit row. */
 export const MEMBER_DECISION_REFUSAL = {
@@ -46,6 +52,7 @@ export const MEMBER_DECISION_REFUSAL = {
     DECIDER_IS_SUBJECT: 'CAMPAIGN_SUBJECT_MAY_NOT_DECIDE_OWN_ACCESS',
     EXTERNAL_AUDITOR_HAS_ITS_OWN_PANE: 'EXTERNAL_AUDITOR_MEMBERSHIP_HAS_ITS_OWN_PANE',
     CLIENT_STAYS_CLIENT: 'CLIENT_MEMBERSHIP_STAYS_CLIENT',
+    MODIFY_EXCEEDS_HOLDER: CUSTOM_ROLE_GRANT_EXCEEDS_HOLDER,
 } as const;
 
 export type MemberDecisionRefusal = (typeof MEMBER_DECISION_REFUSAL)[keyof typeof MEMBER_DECISION_REFUSAL];
@@ -65,4 +72,6 @@ export const MEMBER_DECISION_REFUSAL_MESSAGE: Readonly<Record<MemberDecisionRefu
         'A Client’s role is never changed by a campaign or on the members page: revoke the access instead.',
     CAMPAIGN_SUBJECT_MAY_NOT_DECIDE_OWN_ACCESS:
         'Nobody records, changes or discards the decision on their own access: somebody else — the campaign’s reviewer, or another OWNER or ADMIN — decides that row.',
+    CUSTOM_ROLE_GRANT_EXCEEDS_HOLDER:
+        'A campaign MODIFY gives nobody a permission the person recording or closing it does not hold themselves.',
 };

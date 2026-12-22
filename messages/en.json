@@ -6331,6 +6331,7 @@
       "deleteConfirmLabel": "Delete role",
       "deletedSuccess": "Deleted \"{name}\". {count, plural, one {# member went} other {# members went}} back to the role on their own membership.",
       "grantRefused": "You cannot give a role permissions you do not hold yourself: {permissions}.",
+      "deleteGrantRefused": "Deleting this role would give its members permissions you do not hold yourself: {permissions}. Ask someone who holds them to delete it.",
       "exceedsHeldNotice": "This role grants permissions you do not hold yourself: {permissions}. It cannot be saved while it keeps them. Remove them, or ask someone who holds them to make the change.",
       "notHeldHint": "Permissions you do not hold yourself are greyed out: you cannot give them to a role.",
       "permissionLabel": "{resource}: {action}",
@@ -6600,16 +6601,18 @@
       "failedRevokeSessions": "Failed to revoke sessions",
       "revocationFailed": "Revocation failed",
       "revokeAllConfirmTitle": "Revoke every member's sessions?",
-      "revokeAllConfirmBody": "Every active member of this workspace is signed out on every device. A session belongs to the person, not the workspace, so this also signs them out of every other workspace they belong to. Deactivated members are not affected. You stay signed in here, and your other sessions are signed out.",
+      "revokeAllConfirmBody": "Every active member of this workspace is signed out on every device. A session belongs to the person, not the workspace, so this also signs them out of every other workspace they belong to. Somebody who has not joined this workspace themselves and also works for another organization loses only the sessions opened for this workspace. To end their access here, deactivate them on the Members & Roles page. Deactivated members are not affected. You stay signed in here, and your other sessions are signed out.",
       "revokeAllConfirmLabel": "Revoke all sessions",
       "allRevoked": "Sessions revoked for {count} active members. You are still signed in here.",
       "allRevokedIncludingYou": "Sessions revoked for {count} active members, you included. You will be taken to the sign-in page.",
+      "allRevokedSomeHereOnly": "{count, plural, one {# of them lost only the sessions opened for this workspace and may still be signed in. To end their access here, deactivate them on the Members & Roles page.} other {# of them lost only the sessions opened for this workspace and may still be signed in. To end their access here, deactivate them on the Members & Roles page.}}",
       "failedRevoke": "Failed to revoke",
       "bulkRevocationFailed": "Bulk revocation failed",
       "revokeUserConfirmTitle": "Revoke the sessions of {name}?",
-      "revokeUserConfirmBody": "{name} is signed out on every device. A session belongs to the person, not the workspace, so this also signs them out of every other workspace they belong to.",
+      "revokeUserConfirmBody": "{name} is signed out on every device. A session belongs to the person, not the workspace, so this also signs them out of every other workspace they belong to. Somebody who has not joined this workspace themselves and also works for another organization loses only the sessions opened for this workspace. To end their access here, deactivate them on the Members & Roles page.",
       "revokeUserConfirmLabel": "Revoke sessions",
       "userSessionsRevoked": "Sessions revoked for {name}.",
+      "userSessionsRevokedHereOnly": "{name} is signed out of the sessions opened for this workspace. Their other sessions stay open, because they have not joined this workspace themselves. To end their access here, deactivate them on the Members & Roles page.",
       "failedRevokeUser": "Failed to revoke user sessions",
       "userRevocationFailed": "User revocation failed",
       "agentEnforcement": {
@@ -7742,7 +7745,7 @@
       "receiptsEmpty": "Receipts appear here once a mediator in front of your agents is set up to send them to this workspace. Without one, nothing is sent.",
       "policyLabel": "Policy: {policy} · ",
       "signatureVerified": "Signature verified",
-      "signatureVerifiedTooltip": "The signature checks out, and the receipt is linked to the audit trail.",
+      "signatureVerifiedTooltip": "The mediator's signature checks out, and the receipt is linked to the audit trail. The signature alone does not show that the action was taken in this workspace.",
       "unverified": "Unverified",
       "unverifiedTooltip": "The signature is missing or does not check out. The receipt is kept and flagged, but it is not linked to the audit trail.",
       "export": "Export",
@@ -13601,7 +13604,9 @@
         "UNKNOWN": "This figure is unavailable and the reason was not recorded.",
         "NO_PROPOSALS_RECORDED": "No agent has ever proposed a change here, so the content guard has had nothing to look at.",
         "NO_MONTHLY_BUDGET_CONFIGURED": "No monthly token budget is set for this workspace, so agent runs are not refused on spend. An absent budget means unlimited, never zero.",
-        "NO_CONCLUDED_WORKPAPER_REVIEWS": "Internal audit has concluded no review of a sampled auditor workpaper in this window. This is not 100% agreement."
+        "NO_CONCLUDED_WORKPAPER_REVIEWS": "Internal audit has concluded no review of a sampled auditor workpaper in this window. This is not 100% agreement.",
+        "NO_PAYMENT_DISCOVERY_SCAN": "No trusted scanner reads agent code here, so nobody has looked. This is not a count of none.",
+        "PAYMENT_DISCOVERY_INCOMPLETE": "No such agent was found, but a scanner meant to look fell short in this window. This is not a count of none."
       },
       "tabsAria": "Report views",
       "tabPack": "Assessor pack",
@@ -13880,6 +13885,19 @@
       },
       "workpaperReviewHeading": "Internal audit’s re-performance of the auditor",
       "workpaperReviewScope": "Internal audit re-performs {percent}% of the auditor agent’s workpapers. The agreement and disagreement rates count concluded reviews only: an unreviewed, indeterminate or unassigned workpaper is shown beside them and never counted as agreement.",
+      "spendingHeading": "Agents with spending authority",
+      "spendingDiscovery": {
+        "COMPLETE": "Every trusted scanner that reads agent code read it in full in its latest scan of the last {days} days and looked for payment clients.",
+        "NOT_RUN": "No trusted scanner reads agent code here, so nobody has looked for an agent that can pay without a declared limit. The counts below are what the register declares, not proof that no other agent can pay.",
+        "INCOMPLETE": "A scanner meant to look for undeclared payment fell short in the last {days} days. The counts below are what the register declares and what was found, not proof that no other agent can pay. The exported pack names each gap."
+      },
+      "spendingReviewed": "reviewed {at}",
+      "spendingAwaitingReview": "awaiting review by a second person",
+      "spendingOpenFindings": "{count, plural, one {# open finding} other {# open findings}}",
+      "spendingFinding": {
+        "PAYS_WITHOUT_DECLARATION": "{agent}: its code can pay and nobody has reviewed a declared limit",
+        "DECLARED_OR_WIDENED_WHILE_ACTIVE": "{agent}: a limit was declared or widened while the agent was active"
+      },
       "tabBehaviour": "Behaviour anomalies",
       "behaviourHeading": "Behaviour anomalies",
       "behaviourScope": "Every agent-day the nightly fingerprint judged unlike the agent’s own baseline in the last {days} days (since {since}, UTC). Finding at z {finding}; latch threshold at z {latch}. Counts only, never content.",
@@ -17096,7 +17114,8 @@
       "AI_ADMIN_SUBJECT_NEEDS_OWNER_CLOSER": "This review revokes or changes an AI admin's access, which only an Owner can do, as on the members page. Ask an Owner to close it.",
       "CAMPAIGN_SUBJECT_MAY_NOT_DECIDE_OWN_ACCESS": "You can't decide on your own access. The review's reviewer, or another Owner or Admin, decides that row.",
       "EXTERNAL_AUDITOR_MEMBERSHIP_HAS_ITS_OWN_PANE": "An External auditor's role is never changed in a review. Revoke their access instead.",
-      "CLIENT_MEMBERSHIP_STAYS_CLIENT": "A Client's role is never changed in a review. Revoke their access instead."
+      "CLIENT_MEMBERSHIP_STAYS_CLIENT": "A Client's role is never changed in a review. Revoke their access instead.",
+      "CUSTOM_ROLE_GRANT_EXCEEDS_HOLDER": "You can't give a member permissions you don't have yourself. An Owner or Admin who has them records this decision or closes the review."
     },
     "resource": {
       "agentOne": "agent",
@@ -21422,6 +21441,8 @@
       "SCIM_TOKEN_REVOKED": "SCIM token revoked",
       "SCIM_USER_CREATED": "SCIM user created",
       "SCIM_USER_DEACTIVATED": "SCIM user deactivated",
+      "SCIM_USER_INVITED": "SCIM user invited",
+      "SCIM_USER_INVITE_WITHDRAWN": "SCIM invitation withdrawn",
       "SCIM_USER_REACTIVATED": "SCIM user reactivated",
       "SCIM_USER_UPDATED": "SCIM user updated",
       "SECURITY_SETTINGS_UPDATED": "Security settings updated",
@@ -23555,6 +23576,38 @@
         "population": "reviews that disagreed, divided by reviews that agreed or disagreed, over the same reviews as the agreement rate for the workpapers relied on",
         "includes": "a value between 0 and 1, the complement of the agreement rate over the same denominator",
         "excludes": "workpapers not drawn, drawn but unreviewed, indeterminate and unassigned, as for the agreement rate; any figure at all when no review concluded"
+      }
+    },
+    "spending": {
+      "agents_on_agent_pay_token": {
+        "label": "Agents that may pay with a Mastercard Agent Pay token",
+        "population": "the agents in this workspace’s register with a limit on a Mastercard Agent Pay token that has not been withdrawn",
+        "includes": "limits awaiting review, reviewed limits, and those a kill asked to be suspended; an agent with limits on several means of payment, counted once under each — so these counts can add up to more than the agents with declared spending authority",
+        "excludes": "deleted agents; the placeholder entry that holds proposals made before the register existed, which is never a real agent; withdrawn limits"
+      },
+      "agents_on_ap4m": {
+        "label": "Agents that may pay through Agent Pay for Machines",
+        "population": "the agents in this workspace’s register with a limit on Agent Pay for Machines that has not been withdrawn",
+        "includes": "limits awaiting review, reviewed limits, and those a kill asked to be suspended; an agent with limits on several means of payment, counted once under each — so these counts can add up to more than the agents with declared spending authority",
+        "excludes": "deleted agents; the placeholder entry that holds proposals made before the register existed, which is never a real agent; withdrawn limits"
+      },
+      "agents_on_other_rail": {
+        "label": "Agents that may pay some other way",
+        "population": "the agents in this workspace’s register with a limit on any other means of payment that has not been withdrawn",
+        "includes": "limits awaiting review, reviewed limits, and those a kill asked to be suspended; an agent with limits on several means of payment, counted once under each — so these counts can add up to more than the agents with declared spending authority",
+        "excludes": "deleted agents; the placeholder entry that holds proposals made before the register existed, which is never a real agent; withdrawn limits"
+      },
+      "agents_widened_while_active": {
+        "label": "Agents whose spending authority was declared or widened while they were active",
+        "population": "the agents in this workspace’s register with an open finding that a limit was declared or widened while the agent was active and has not been reviewed since",
+        "includes": "an agent with such a finding on several means of payment, counted once",
+        "excludes": "deleted agents; the placeholder entry that holds proposals made before the register existed, which is never a real agent; findings closed since, which a second person’s review or a withdrawal does"
+      },
+      "agents_paying_undeclared": {
+        "label": "Agents whose code can pay and whose limit nobody has reviewed",
+        "population": "the agents in this workspace’s register with an open finding that a scan found a payment client in the agent’s code and no declared limit",
+        "includes": "an agent whose limit was declared after the scan and is still awaiting review — the finding stays open until a second person reviews it",
+        "excludes": "deleted agents; the placeholder entry that holds proposals made before the register existed, which is never a real agent; any count of none that no scan supports: none is stated only when every trusted scanner that reads agent code read it in full, and looked for payment clients, in its latest scan of the reporting window; agents nobody registered, and code no scanner reads; payment clients a scan of the code cannot recognise, so none found is not proof that no agent can pay"
       }
     },
     "thirdparty": {
