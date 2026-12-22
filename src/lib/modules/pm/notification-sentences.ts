@@ -62,6 +62,7 @@ export const PM_BELLS = sentences({
     PM_TIMESHEET_RETURNED: { type: 'PM_TIMESHEET_RETURNED', title: 'Timesheet returned', body: '{who} returned your timesheet for the week of {week}. Open it to see why.' },
     PM_TIMESHEET_REOPENED: { type: 'PM_TIMESHEET_RETURNED', title: 'Timesheet reopened', body: '{who} reopened your approved timesheet for the week of {week}. Open it to see why.' },
     PM_TIMESHEET_APPROVED: { type: 'PM_TIMESHEET_APPROVED', title: 'Timesheet approved', body: '{who} approved your timesheet for the week of {week}.' },
+    PM_TIMESHEET_REMINDER: { type: 'PM_TIMESHEET_REMINDER', title: 'Timesheet to submit', body: 'You recorded time in the week of {week}. Submit your timesheet for it.' },
 });
 
 export type PmBellKind = keyof typeof PM_BELLS;

@@ -228,6 +228,7 @@ describe('owners', () => {
             'jobs.pm-notification-purge',
             'jobs.pm-page-purge',
             'jobs.pm-page-sortkey-rebalance',
+            'jobs.pm-timesheet-reminder',
             'jobs.pm-work-item-due',
             'jobs.pm-work-item-purge',
             'jobs.pm-work-item-recurrence',

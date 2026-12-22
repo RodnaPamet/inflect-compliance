@@ -28,13 +28,16 @@ export const ProjectBillableDefaultSchema = z
     })
     .strict();
 
-export const TimeTotalsQuerySchema = z
-    .object({
-        from: DateOnly,
-        to: DateOnly,
-        projectId: Id.optional(),
-        userId: Id.optional(),
-        billable: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
-        groupBy: z.enum(TIME_TOTALS_GROUPS).default('project'),
-    })
-    .strict();
+/** The filter Time totals and the export share. */
+const totalsFilter = {
+    from: DateOnly,
+    to: DateOnly,
+    projectId: Id.optional(),
+    userId: Id.optional(),
+    billable: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
+};
+
+export const TimeTotalsQuerySchema = z.object({ ...totalsFilter, groupBy: z.enum(TIME_TOTALS_GROUPS).default('project') }).strict();
+
+/** The export (A20d): the same filter, always as CSV. */
+export const TimeExportQuerySchema = z.object(totalsFilter).strict();
