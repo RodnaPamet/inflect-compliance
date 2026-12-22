@@ -9,7 +9,8 @@
  * to A2's sections; Project templates joined with A7c3b, Intake with A8b,
  * Working calendars with A14c, Recipient lists with A12g2, Time tracking with
  * A20c, Workload with A21c, Calendar sync with A18c, Files with A31c, Webhooks
- * with A37d.
+ * with A37d, Equipment library
+ * with A34c.
  */
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
@@ -21,7 +22,7 @@ import { useTenantHref } from '@/lib/tenant-context-provider';
 
 import { PM_SETTINGS_PAGES, type PmSettingsAffordances, useAllProjectTemplates, useLabels, useProjects, useTeams, useWorkItemTypes } from './settings-data';
 
-const SECTIONS = ['teams', 'workItemTypes', 'labels', 'projects', 'projectTemplates', 'intake', 'recipientLists', 'workingCalendars', 'calendarSync', 'timeTracking', 'workload', 'files', 'webhooks', 'import'] as const;
+const SECTIONS = ['teams', 'workItemTypes', 'labels', 'projects', 'projectTemplates', 'intake', 'recipientLists', 'workingCalendars', 'calendarSync', 'timeTracking', 'workload', 'files', 'webhooks', 'import', 'electricalEquipment'] as const;
 type SectionKey = (typeof SECTIONS)[number];
 
 const SECTION_PATH: Record<SectionKey, string> = {
@@ -39,6 +40,7 @@ const SECTION_PATH: Record<SectionKey, string> = {
     files: PM_SETTINGS_PAGES.files,
     webhooks: PM_SETTINGS_PAGES.webhooks,
     import: PM_SETTINGS_PAGES.import,
+    electricalEquipment: PM_SETTINGS_PAGES.electricalEquipment,
 };
 
 export function SettingsOverview({ affordances, back }: { affordances: PmSettingsAffordances; back?: PageHeaderBack }) {
@@ -73,6 +75,8 @@ export function SettingsOverview({ affordances, back }: { affordances: PmSetting
         webhooks: undefined,
         // The imports run are read under pm_admin.manage, on the page itself.
         import: undefined,
+        // Counted on its own page.
+        electricalEquipment: undefined,
     };
     const readOnly = !affordances.manageWorkConfig && !affordances.createProject;
 
