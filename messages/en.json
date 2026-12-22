@@ -29456,7 +29456,9 @@
         },
         "activity": {
           "commented": "commented",
-          "stateChangedFromTo": "moved this from {from} to {to}"
+          "stateChangedFromTo": "moved this from {from} to {to}",
+          "automation": "Automation: {name}",
+          "automationRuleGone": "a removed rule"
         },
         "relation": {
           "blocks": "Blocks",
