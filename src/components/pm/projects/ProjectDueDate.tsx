@@ -19,6 +19,7 @@ import { DatePicker } from '@/components/ui/date-picker/date-picker';
 import { parseYMD, toYMD } from '@/components/ui/date-picker/date-utils';
 import { FormField } from '@/components/ui/form-field';
 import { useToast } from '@/components/ui/hooks';
+import { formatDate } from '@inflect/ui/lib/format-date';
 
 export function ProjectDueDate({ projectId, projectName, dueDate, canEdit }: { projectId: string; projectName: string; dueDate: string | null; canEdit: boolean }) {
     const tDue = useTranslations('modules.pm.workItems.projects.dueDate');
@@ -43,7 +44,7 @@ export function ProjectDueDate({ projectId, projectName, dueDate, canEdit }: { p
 
     return (
         <span className="inline-flex items-center gap-tight text-sm" data-testid="pm-project-due-date">
-            <span className={shown ? 'tabular-nums' : 'text-content-muted'}>{shown ? tDue('label', { date: shown }) : tDue('none')}</span>
+            <span className={shown ? 'tabular-nums' : 'text-content-muted'}>{shown ? tDue('label', { date: formatDate(shown) }) : tDue('none')}</span>
             {canEdit && (
                 <Button
                     id="pm-project-due-date-change"

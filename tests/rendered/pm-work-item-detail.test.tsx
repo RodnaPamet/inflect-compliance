@@ -171,6 +171,16 @@ describe('the PM work-item detail', () => {
         expect(body.getByRole('group', { name: 'Properties' })).toBeInTheDocument();
     });
 
+    it('adds a watcher from a button that says so, offering only people who do not watch yet', async () => {
+        renderSheet();
+        const watchers = within(screen.getByRole('region', { name: 'Watchers' }));
+        expect(watchers.queryByRole('combobox', { name: 'Unassigned' })).toBeNull();
+        await userEvent.setup().click(watchers.getByRole('combobox', { name: 'Add a watcher' }));
+        const offered = (await screen.findAllByRole('option')).map((o) => o.textContent);
+        expect(offered.join()).toContain('Bob Stone');
+        expect(offered.join()).not.toMatch(/Ana Petrova|Unassigned/);
+    });
+
     it('saves a title edit naming the version read', async () => {
         renderSheet();
         fetchMock.mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify({ ...ITEM, title: 'Fix the footer links', version: 5 }) });
