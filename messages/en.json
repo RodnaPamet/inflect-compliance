@@ -7560,7 +7560,7 @@
         "latched": "Breaker latched",
         "whyHeading": "Why",
         "whyAria": "The features that drove the anomaly",
-        "whyLine": "{observed} against a baseline mean of {mean} (σ {sd}, z {z})",
+        "whyLine": "{observed} against a usual {median} a day (spread {spread}, z {z})",
         "whyUnreadable": "The features that drove this anomaly could not be read.",
         "moreAnomalies": "{count, plural, one {# earlier anomaly is} other {# earlier anomalies are}} listed on Agent reports → Behaviour anomalies.",
         "noAnomalies": "No anomalies yet",
