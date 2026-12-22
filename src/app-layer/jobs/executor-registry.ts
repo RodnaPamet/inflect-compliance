@@ -1446,8 +1446,17 @@ executorRegistry.register('pm-webhook-upkeep', async (payload) => {
     const { tenantId } = payload;
     const { runPmWebhookUpkeep } = await import('@/lib/modules/pm/jobs');
     const r = await runPmWebhookUpkeep({ tenantId });
-    const done = r.leasesTakenBack + r.requeued + r.held + r.purged;
+    const done = r.leasesTakenBack + r.requeued + r.held;
     return makeResult('pm-webhook-upkeep', startedAt, startMs, done, done, 0, { tenantId, ...r });
+});
+
+executorRegistry.register('pm-webhook-purge', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmWebhookPurge } = await import('@/lib/modules/pm/jobs');
+    const { purged } = await runPmWebhookPurge({ tenantId });
+    return makeResult('pm-webhook-purge', startedAt, startMs, purged, purged, 0, { tenantId, purged });
 });
 
 executorRegistry.register('module-outbox-dispatch', async (payload) => {

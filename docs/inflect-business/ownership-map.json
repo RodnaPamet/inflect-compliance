@@ -1299,7 +1299,11 @@
     },
     "pm-webhook-upkeep": {
       "owner": "PM",
-      "note": "Islestone module A37c: one workspace's webhook upkeep: lapsed attempts, due deliveries, due holds, and the log past 30 days."
+      "note": "Islestone module A37c: one workspace's webhook upkeep each quarter of an hour: lapsed attempts, due deliveries and due holds."
+    },
+    "pm-webhook-purge": {
+      "owner": "PM",
+      "note": "Islestone module A37d: deletes one workspace's webhook deliveries past the log's 30 days."
     },
     "pm-automation-event-dispatch": {
       "owner": "PM",

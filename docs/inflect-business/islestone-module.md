@@ -4966,9 +4966,8 @@ As built (A37c, webhooks on the server):
   no redirect followed, ten seconds, nothing of the answer kept. Eight over about
   22 hours, four in flight a webhook. Only failing for 3 days and 20 deliveries
   puts a webhook on hold, a refused address at once; a person turns it on again.
-- **The upkeep** (`pm-webhook-upkeep`) runs at night: lapsed attempts, lost jobs,
-  due holds, the 30 days. Islestone's runs every quarter of an hour, which it
-  takes here with A35's quarter-hourly list.
+- **The upkeep** (`pm-webhook-upkeep`): lapsed attempts, lost jobs, due holds
+  (its hours, and the log's 30 days: as built, A37d).
 - **What feeds it**: A35's automation outbox (as built, A37d).
 - **Left out**: a rule's "Call webhook" (A36).
 
@@ -4987,6 +4986,12 @@ As built (A37d, what feeds the webhooks, their upkeep, the bell and the pages):
   a new event does not compile until it has a public one. The checklist records'
   six (started, result recorded, section signed off, moved, completed, cancelled)
   are recorded since this part, for rules and webhooks alike.
+- **The upkeep runs every quarter of an hour** (`quarterHourlyJobs`, behind no
+  switch; Islestone's every five minutes), and the log's 30 days are a job of
+  their own at night (`pm-webhook-purge`), as in Islestone.
+- **A webhook put on hold rings those who manage webhooks**
+  (`PM_WEBHOOK_HELD`, in the app only): its name, its host and why, never its
+  path, once a hold, with a link to its delivery log.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
