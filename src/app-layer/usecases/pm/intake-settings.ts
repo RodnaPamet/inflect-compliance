@@ -11,8 +11,10 @@
  * the address the first time (`<token>@<PM_INTAKE_EMAIL_DOMAIN>`), only while
  * inbound email is open on the deployment; generating a new address retires
  * the old one for good (audited `INTAKE_ADDRESS_ROTATED`, never with the
- * address). A recipient list rung beside the notify list (Islestone's 2.7e)
- * is not ported yet.
+ * address).
+ *
+ * A project may also name one recipient list, the workspace's or its own
+ * (A12g; Islestone's 2.7e, decision 142), rung beside the notify list.
  */
 import { logEvent } from '@/app-layer/events/audit';
 import { assertCanManageIntake } from '@/app-layer/policies/pm/intake';
@@ -21,6 +23,7 @@ import { IntakeEmailRepository } from '@/app-layer/repositories/pm/IntakeEmailRe
 import { IntakeRepository } from '@/app-layer/repositories/pm/IntakeRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
+import { RecipientListRepository } from '@/app-layer/repositories/pm/RecipientListRepository';
 import type { RequestContext } from '@/app-layer/types';
 import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
@@ -42,14 +45,15 @@ export async function listProjectIntakeSettings(ctx: RequestContext): Promise<Pr
             IntakeEmailRepository.listProjectEmails(db, ctx, ids),
         ]);
         const emailBy = new Map(emails.map((e) => [e.projectId, e]));
-        const enabled = new Map(intakes.map((i) => [i.projectId, i.enabled]));
+        const intakeBy = new Map(intakes.map((i) => [i.projectId, i]));
         const pendingBy = new Map(pending.map((p) => [p.projectId, p._count._all]));
         return projects.map((p) => ({
             projectId: p.id,
             projectName: p.name,
             keyPrefix: p.keyPrefix,
-            enabled: enabled.get(p.id) ?? false,
+            enabled: intakeBy.get(p.id)?.enabled ?? false,
             notifyUserIds: notify.filter((n) => n.projectId === p.id).map((n) => n.userId),
+            recipientListId: intakeBy.get(p.id)?.recipientListId ?? null,
             pendingCount: pendingBy.get(p.id) ?? 0,
             ...emailView(emailBy.get(p.id)),
         }));
@@ -64,6 +68,8 @@ export interface SetProjectIntakeInput {
     enabled: boolean;
     /** The whole notify list; absent leaves it as it is (or seeds it, see above). */
     notifyUserIds?: string[];
+    /** The recipient list rung beside it (A12g); null takes it off, absent leaves it. */
+    recipientListId?: string | null;
     /** Whether the project's email address takes mail (A9c); absent leaves it. */
     emailEnabled?: boolean;
 }
@@ -90,8 +96,18 @@ export async function setProjectIntake(ctx: RequestContext, projectId: string, i
             notify = (await PmMemberRepository.lockActiveUserIds(db, ctx, [ctx.userId])).has(ctx.userId) ? [ctx.userId] : [];
         }
 
+        const listBefore = before?.recipientListId ?? null;
+        const listAfter = input.recipientListId === undefined ? listBefore : input.recipientListId;
+        if (listAfter !== null && listAfter !== listBefore) {
+            const list = await RecipientListRepository.getById(db, ctx, listAfter);
+            if (!list || list.archivedAt || (list.projectId !== null && list.projectId !== project.id)) {
+                throw badRequest('Choose a live recipient list of the workspace or of this project.');
+            }
+        }
+
         const after = await IntakeRepository.upsertProjectIntake(db, ctx, project.id, input.enabled);
         if (notify !== current) await IntakeRepository.replaceNotifyMembers(db, ctx, project.id, notify);
+        if (listAfter !== listBefore) await IntakeRepository.setRecipientList(db, ctx, project.id, listAfter);
         const mailboxBefore = await IntakeEmailRepository.getProjectEmail(db, ctx, project.id);
         let mailbox: { emailEnabled: boolean; emailToken: string | null } | null = mailboxBefore;
         if (input.emailEnabled !== undefined && input.emailEnabled !== (mailboxBefore?.emailEnabled ?? false)) {
@@ -105,6 +121,7 @@ export async function setProjectIntake(ctx: RequestContext, projectId: string, i
         const changed: string[] = [];
         if ((before?.enabled ?? false) !== after.enabled) changed.push('enabled');
         if ([...notify].sort().join() !== [...current].sort().join()) changed.push('notifyList');
+        if (listAfter !== listBefore) changed.push('recipientListId');
         if ((mailboxBefore?.emailEnabled ?? false) !== (mailbox?.emailEnabled ?? false)) changed.push('emailEnabled');
         if (changed.length > 0) {
             await logEvent(db, ctx, {
@@ -113,7 +130,7 @@ export async function setProjectIntake(ctx: RequestContext, projectId: string, i
                 entityId: project.id,
                 details: `Changed the intake of project ${project.keyPrefix}`,
                 detailsJson: { category: 'entity_lifecycle', entityName: 'ProjectIntake', operation: before ? 'updated' : 'created', changedFields: changed, summary: 'PROJECT_INTAKE_UPDATED' },
-                metadata: { projectId: project.id, enabled: after.enabled, notifyCount: notify.length, emailEnabled: mailbox?.emailEnabled ?? false },
+                metadata: { projectId: project.id, enabled: after.enabled, notifyCount: notify.length, recipientListId: listAfter, emailEnabled: mailbox?.emailEnabled ?? false },
             });
         }
         const [pending] = await IntakeRepository.countPendingByProject(db, ctx, v, [project.id]);
@@ -123,6 +140,7 @@ export async function setProjectIntake(ctx: RequestContext, projectId: string, i
             keyPrefix: project.keyPrefix,
             enabled: after.enabled,
             notifyUserIds: notify,
+            recipientListId: listAfter,
             pendingCount: pending?._count._all ?? 0,
             ...emailView(mailbox),
         };
