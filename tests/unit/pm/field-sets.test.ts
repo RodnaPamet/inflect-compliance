@@ -94,7 +94,7 @@ describe('gaps and hidden values', () => {
     const set = resolveFieldSet([builtIn('q', 'dueDate', 'REQUIRED'), builtIn('q', 'waitingOn', 'REQUIRED'), builtIn('q', 'priority', 'HIDDEN')], 'q');
 
     it("a write's member names its field; one no rule covers names none", () => {
-        expect(['description', 'assigneeId', 'waitingOnUserId', 'priority', 'labelIds', 'startDate', 'dueDate', 'cycleId', 'milestoneId', 'answerCommentId', 'estimate'].map(fieldOfMember)).toEqual([...CONFIGURABLE_BUILT_IN_FIELDS]);
+        expect(['description', 'assigneeId', 'waitingOnUserId', 'priority', 'labelIds', 'startDate', 'dueDate', 'cycleId', 'milestoneId', 'answerCommentId', 'goalId', 'estimate'].map(fieldOfMember)).toEqual([...CONFIGURABLE_BUILT_IN_FIELDS]);
         expect(['title', 'typeId', 'projectId', 'stateId', 'customFields'].map(fieldOfMember)).toEqual([undefined, undefined, undefined, undefined, undefined]);
     });
 
@@ -126,6 +126,7 @@ describe('properties', () => {
             dueDate: fc.option(fc.constant('2030-01-02'), { nil: null }),
             cycleId: fc.option(fc.constant('c1'), { nil: null }),
             milestoneId: fc.option(fc.constant('m1'), { nil: null }),
+            goalId: fc.option(fc.constant('g1'), { nil: null }),
             estimate: fc.option(fc.constantFrom(0, 3), { nil: null }),
         },
         { requiredKeys: [] },

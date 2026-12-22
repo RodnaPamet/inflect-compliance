@@ -42,7 +42,7 @@ import { useWorkConfig } from './data/use-work-config';
 import { useWorkItemMutations } from './data/use-work-item-mutations';
 import { CustomFieldInput } from './fields/CustomFieldInput';
 import { EstimateInput } from './fields/EstimateInput';
-import { AssigneePicker, CyclePicker, LabelsPicker, MilestonePicker, PriorityPicker, StatePicker, TypePicker, WaitingOnPicker } from './pickers';
+import { AssigneePicker, CyclePicker, GoalPicker, LabelsPicker, MilestonePicker, PriorityPicker, StatePicker, TypePicker, WaitingOnPicker } from './pickers';
 
 export interface NewWorkItemInitial {
     projectId?: string;
@@ -72,6 +72,8 @@ interface FormState {
     customFields: Record<string, CustomFieldValueData | null>;
     cycleId: string | null;
     milestoneId: string | null;
+    /** The item's own goal (A16c). */
+    goalId: string | null;
     /** Whom the item waits on (A10a), offered while the chosen state is open. */
     waitingOnUserId: string | null;
     /** The estimate in the project's team's unit (A19b): points, or minutes for hours. */
@@ -126,6 +128,7 @@ export function NewWorkItemModal({
             customFields: {},
             cycleId: initial?.cycleId && config.cycleById.get(initial.cycleId)?.teamId === teamId ? initial.cycleId : null,
             milestoneId: initial?.milestoneId && config.milestoneById.get(initial.milestoneId)?.projectId === projectId ? initial.milestoneId : null,
+            goalId: null,
             waitingOnUserId: null,
             estimate: null,
             templateId: null,
@@ -258,6 +261,7 @@ export function NewWorkItemModal({
                 dueDate: form.dueDate,
                 cycleId: form.cycleId,
                 milestoneId: form.milestoneId,
+                goalId: form.goalId,
                 estimate: form.estimate,
                 // The server adds the template's own field values.
                 customFields: { ...template?.customFields, ...form.customFields },
@@ -287,6 +291,7 @@ export function NewWorkItemModal({
             ...(Object.keys(customFields).length ? { customFields } : {}),
             ...(form.cycleId ? { cycleId: form.cycleId } : {}),
             ...(form.milestoneId ? { milestoneId: form.milestoneId } : {}),
+            ...(form.goalId ? { goalId: form.goalId } : {}),
             ...(form.waitingOnUserId && !stateClosed ? { waitingOnUserId: form.waitingOnUserId } : {}),
             ...(form.estimate !== null && estimateUnit && offered('estimate') ? { [estimateColumnOf(estimateUnit)]: form.estimate } : {}),
             ...(initial?.parentId ? { parentId: initial.parentId } : {}),
@@ -423,6 +428,11 @@ export function NewWorkItemModal({
                                 {(config.milestonesOfProject(form.projectId).length > 0 || isRequired('milestone')) && offered('milestone') && (
                                     <FormField label={t('fields.milestone')} required={isRequired('milestone')}>
                                         <MilestonePicker id="pm-work-item-milestone-input" projectId={form.projectId} value={form.milestoneId} onChange={(v) => set('milestoneId', v)} />
+                                    </FormField>
+                                )}
+                                {((config.goals?.length ?? 0) > 0 || isRequired('goal')) && offered('goal') && (
+                                    <FormField label={t('fields.goal')} required={isRequired('goal')}>
+                                        <GoalPicker id="pm-work-item-goal-input" value={form.goalId} onChange={(v) => set('goalId', v)} />
                                     </FormField>
                                 )}
                                 {estimateUnit && offered('estimate') && (
