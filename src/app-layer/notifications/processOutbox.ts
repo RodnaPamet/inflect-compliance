@@ -17,6 +17,7 @@ import type { GrantedModuleId } from '@/lib/modules/gate';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { rebaseAppLinks } from '@/lib/edition/workspace-email-links';
 import type { ProductEdition } from '@/lib/edition/edition';
+import { clearsBodyOnceSent } from '@/lib/modules/email-templates';
 
 export interface ProcessOutboxOptions {
     /** Max emails to process in one run. Default: 50 */
@@ -211,6 +212,10 @@ export async function processOutbox(
             // Incrementing BEFORE the send is the correct meaning of the
             // field: it counts attempts made, and after this point an attempt
             // HAS been made whether or not we live to record the outcome.
+            //
+            // Asked before the claim: nothing may throw between a send and the
+            // write that records it, or a sent email is sent again.
+            const clearsBody = await clearsBodyOnceSent(row.type);
             const claimAt = new Date();
             const claim = await prisma.notificationOutbox.updateMany({
                 where: {
@@ -245,16 +250,19 @@ export async function processOutbox(
                 subject: row.subject,
                 text: rebaseAppLinks(row.bodyText, edition),
                 html: row.bodyHtml ? rebaseAppLinks(row.bodyHtml, edition) : undefined,
+                ...(row.replyTo ? { replyTo: row.replyTo } : {}),
                 // The workspace's sender and compliance BCC — the same
                 // definition the digest and scheduled reports use.
                 ...tenantEmailEnvelope(settings),
             });
 
             // Predicated on PENDING so this cannot resurrect a row that some
-            // other actor has since moved to FAILED or SENT.
+            // other actor has since moved to FAILED or SENT. A module's email
+            // whose body holds what somebody wrote keeps none of it once it
+            // has left (Islestone module A38a).
             await prisma.notificationOutbox.updateMany({
                 where: { id: row.id, status: 'PENDING' },
-                data: { status: 'SENT', sentAt: new Date() },
+                data: { status: 'SENT', sentAt: new Date(), ...(clearsBody ? { bodyText: '', bodyHtml: null } : {}) },
             });
 
             sent++;
