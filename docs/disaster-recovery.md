@@ -3,7 +3,8 @@
 Production is a **single GCP VM** (`inflect-compliance`, `europe-west1-b`,
 project `hazel-design-419410`) running Docker Compose. The DR posture is
 simple to state: **one database dump a night, copied off the VM**, plus a
-human-driven restore.
+human-driven restore. A [continuous backup](#continuous-backup-off-by-default) of
+the database and the uploaded files is built, and is **off**.
 
 > **Honest scope.** This is NOT warm standby, NOT a read replica, NOT
 > active-active, and NOT cross-region in the failover sense. It buys: *if the
@@ -23,7 +24,7 @@ human-driven restore.
 
 | | |
 |---|---|
-| **RPO (data loss)** | **24h for the database.** `inflect-db-backup.timer` on the VM dumps it at 02:15 UTC every night. There is no PITR: `archive_mode=off`, so there is no WAL chain to roll forward. **Evidence files and the encryption key have no recovery point.** |
+| **RPO (data loss)** | **24h for the database.** `inflect-db-backup.timer` on the VM dumps it at 02:15 UTC every night. While continuous backup is off there is no PITR: nothing copies the database's change log, so there is no chain to roll forward. **Evidence files have no recovery point while it is off, and the encryption key has none either way.** |
 | **RTO (time to restore)** | **~2–4h, an estimate, never performed under incident conditions.** |
 | **What is stored** | Two objects a night: `inflect/YYYY/MM/DD/inflect-<UTC>.dump` (`pg_dump -Fc`) and `inflect-<UTC>.globals.sql` beside it. The second holds the database roles, which `pg_dump` leaves out; without it every grant to `app_user` fails. |
 | **Where** | `gs://inflect-db-backups-hazel`, private, `eu` multi-region, 30-day retention. It survives loss of the VM, its disk and `europe-west1-b`. |
@@ -75,6 +76,102 @@ default (`db_dr_region = ""` → zero DR resources) even in intent. There is no
 RDS, no S3 and no cross-region copy in the recovery path. Do not plan against
 it; see [#2226](https://github.com/RodnaPamet/inflect-compliance/issues/2226).
 
+## Continuous backup (off by default)
+
+The switch is in the repository and **has not been turned on**. Until it is,
+nothing of it exists on the VM: no process, no timer, no setting, no cost.
+`deploy/continuous-backup/` holds all of it.
+
+| | Off (today) | On |
+|---|---|---|
+| **Database** | The 02:15 UTC dump | Every change, about 2 minutes behind; restorable to any second since the oldest whole copy kept |
+| **Uploaded files** | No copy | Copied every 5 minutes |
+| **Encryption key** | No copy | No copy: nothing here reads or stores it |
+| **Nightly dump** | Runs | Runs, unchanged. It is the second, independent way back |
+
+**How it works when on.** `pg_receivewal` streams the database's change log
+from a replication slot to a spool directory. Every 30 seconds the finished
+segments go to the bucket, and each leaves the VM only once the bucket reports
+the same size and hash. A quiet database still finishes a segment every minute.
+A whole copy of the database is taken at switch-on and weekly, and changes are
+replayed onto it. Everything goes under
+`gs://inflect-db-backups-hazel/continuous/<database id>/`, with the nightly
+dump's key, which can add and read but not delete or overwrite. The bucket's
+own 30-day expiry removes old objects; because of it, a fresh full copy of the
+uploaded files starts every 14 days.
+
+**No restart.** Turning it on or off changes two Postgres settings by a reload,
+`archive_timeout` and `max_slot_wal_keep_size`. No service of the product is
+restarted.
+
+**What it costs when on.** On a quiet database, about 1,440 segments a day of
+some 75 KB each: about 3 GB in the bucket over 30 days, plus four or five weekly copies
+of the database and up to three copies of the uploaded files. On the VM, about
+23 GB of extra disk writes a day (each segment is 16 MB before compression),
+part of one core for the upload commands, and up to 256 MB of memory for the
+receiver. These are estimates from a rehearsal, not measurements of production.
+The `VM check` check `backup-sizes` prints production's own sizes.
+
+**It cannot fill the disk.** If the bucket is out of reach, the spool stops at 2
+GB and Postgres then keeps at most 4 GB of log for it. Past that Postgres
+gives the slot up, the chain has a gap, and running `continuous-backup-on`
+again starts it afresh. A restore refuses a time that lies past a gap.
+
+### Turning it on
+
+Each is a run of the `VM apply` workflow from `main`, and waits for the owner's
+approval.
+
+1. `continuous-backup-preflight` only reads. It checks the database's settings,
+   disk, memory, the bucket key, the bucket's expiry rule and the alert path.
+2. `continuous-backup-on` runs the same preflight, turns it on, and does not
+   report success until the first changes, a whole copy of the database and
+   every uploaded file are in the bucket and the alert metric was accepted. If
+   any step fails it turns everything off again.
+3. The `VM check` check `continuous-backup` shows whether it is on, and how old
+   the newest change, whole copy and file copy are.
+4. After 20 minutes, run the `Restore drill` workflow with `mode: continuous`.
+   It restores the database as it was 15 minutes earlier into a throwaway
+   container and makes the nightly drill's checks, and checks that every
+   uploaded file the copy lists is in the bucket. Until that passes, continuous
+   backup is on but not proved.
+
+`continuous-backup-off` stops and removes all of it from the VM, slot and
+settings included. What is in the bucket stays until it expires. It is safe to
+run at any time, also when a switch-on was cut short.
+
+### When it stops working
+
+A watch runs every minute. It asks the bucket how old its newest change is, and
+reports 0 as one more `docker/container_health` series, named
+`inflect-continuous-backup`, when that is over 10 minutes, the slot is missing
+or lost, more than 1 GB waits, the uploaded files were last copied over 30
+minutes ago, or the whole copy is over 8 days old. The container-health policy
+e-mails when a series stays below 1 for 5 minutes, so a stop reaches a person
+about 15 minutes after it starts. The sender reports the same fault if the watch
+itself stops. If both stop at once, nothing reports it; the `continuous-backup`
+check does show it.
+
+### What is not proved
+
+The rehearsal (`deploy/continuous-backup/rehearse.sh`, about a minute, also run
+in CI) uses real Postgres 16 and the shipped scripts, and compares each restore
+row for row. It stands in for the rest. So these are **not** proved, because
+none of them has run on production:
+
+- the real bucket and key: that the key may add under `continuous/`. `on` finds
+  out, and undoes itself if not;
+- the receiver in its real container, and the units under real systemd;
+- the alert e-mail;
+- the `continuous` drill mode end to end. Only its refusal while continuous
+  backup is off has been run;
+- how long a real restore takes. In the rehearsal each segment took about 0.05
+  seconds to check, so a week of them, the most a restore needs, is about 8
+  minutes before Postgres replays them.
+
+An uploaded file changed in place under the same name is not copied again until
+the next 14-day copy. The product writes each upload once, under a new name.
+
 ## What this does NOT protect against
 
 - **Loss of `DATA_ENCRYPTION_KEY`.** The only copy this repository knows of is
@@ -82,14 +179,15 @@ it; see [#2226](https://github.com/RodnaPamet/inflect-compliance/issues/2226).
   **a restored database without that key has unreadable encrypted columns**
   (`docs/slos.md`, SLO 7). Losing the disk loses both unless the key is also
   kept somewhere else.
-- **Loss of uploaded evidence files.** They are on a Docker volume on the same
-  disk (`STORAGE_PROVIDER=local`). There is no object store and the dump does
-  not hold them. A restored database lists files that are not there.
-- **Up to 24 hours of writes.** Everything written after the last dump is lost
-  with the database. There is no WAL archive to replay and no replica. The ways
-  to shrink that window are in [the DR ladder](#the-dr-ladder); none is built.
+- **Loss of uploaded evidence files**, while continuous backup is off. They are
+  on a Docker volume on the same disk (`STORAGE_PROVIDER=local`). There is no
+  object store and the dump does not hold them. A restored database lists files
+  that are not there.
+- **Up to 24 hours of writes**, while continuous backup is off. Everything
+  written after the last dump is lost with the database. There is no replica.
 - **Loss of the GCP project.** The bucket is in the same project as the VM, so
-  a project-level loss or compromise reaches both.
+  a project-level loss or compromise reaches both. Continuous backup writes to
+  the same bucket, so this holds with it on too.
 - **Redis state.** The dump does not hold it. After a rebuild the queue is
   empty: jobs that were waiting are gone, and scheduled ones are registered
   again when the worker starts.
@@ -163,6 +261,49 @@ compose() { docker compose --project-directory /opt/inflect --env-file /opt/infl
    customer data, and drop the `damaged` database once the incident review no
    longer needs it.
 
+## Runbook: restore the database to a chosen minute
+
+> It works only for a time when continuous backup was on. Never run on
+> production. It needs SSH to the VM through IAP and the incident lead's
+> approval: it loses every write after the chosen time.
+
+Use it when the moment of the damage is known, such as a bad deploy or a
+mistaken bulk delete. Times are UTC. Run it on the VM, as root, in the same
+shell as the runbook above, whose first block sets `WORK`, `PG` and `compose`.
+
+1. **Stop everything that writes, and keep what is there**: step 1 above. Leave
+   continuous backup on; it goes on copying.
+
+2. **Restore that minute into a throwaway container.** It takes no traffic and
+   has no network, so a wrong guess costs only time: run it again with another
+   `--at`. It refuses rather than restore some other time.
+
+   ```bash
+   curl -fsSLO https://raw.githubusercontent.com/RodnaPamet/inflect-compliance/main/deploy/continuous-backup/restore-to-time.sh
+   bash restore-to-time.sh --at '2026-12-22 10:14:00'
+   docker exec -it time-restore-pg psql -U postgres inflect_compliance   # look before going on
+   ```
+
+   For a time in the last few minutes, wait until the `continuous-backup` check
+   shows a newer change in the bucket.
+
+3. **Take a dump and the roles out of it, and remove the container.**
+
+   ```bash
+   docker exec time-restore-pg pg_dump -U postgres -Fc inflect_compliance > db.dump
+   docker exec time-restore-pg pg_dumpall -U postgres --globals-only > globals.sql
+   docker rm -f -v time-restore-pg
+   ```
+
+4. **Restore it beside the damaged database, swap the names and verify**: steps 3
+   to 5 above. Continuous backup carries on through it, because the database
+   cluster is the same one.
+
+Uploaded files stay on their volume, so nothing is done to them. If some were
+lost too, step 2 with `--files-to <empty directory>` downloads every copied
+file; copy the missing ones into the `app-uploads` volume, keeping their paths
+and the owner of the files beside them.
+
 ## Runbook: the VM, its disk or its zone is lost
 
 > Written for an on-call engineer doing this for the first time. It needs a
@@ -222,8 +363,14 @@ stay lost.
 4. Start `postgres` alone, then restore the newest dump with the runbook above.
    The backup key was on the lost disk, so download the two objects on the
    operator's machine and copy them over.
-5. Start the rest, and go on from step 5. Evidence files are gone; the records
-   that name them remain.
+
+   **If continuous backup was on**, restore a minute instead of the dump. Sign
+   in on the new VM with a Google account that can read the bucket (`gcloud auth
+   login`), then follow the runbook above from its step 2, with the time just
+   before the loss, `--image ghcr.io/rodnapamet/postgres-pgvector:16-alpine` and
+   `--files-to <empty directory>`. Copy the files into the `app-uploads` volume.
+5. Start the rest, and go on from step 5. If continuous backup was off, the
+   evidence files are gone; the records that name them remain.
 
 ### 2. Create a disk from it in another zone
 
@@ -351,7 +498,9 @@ changes nothing, and the stack from step 4 keeps running.
 - **Backups.** The nightly dump runs from a timer and a key on the VM. Check
   that both came with the disk (`systemctl list-timers inflect-db-backup.timer`),
   or install them again from `RodnaPamet/agri-saas`, `deploy/backup/`.
-  Production has no backup until then.
+  Production has no backup until then. If continuous backup was on, run
+  `continuous-backup-on` again: a rebuilt database is a new chain, kept apart from
+  the old one.
 - **The drill.** `deploy/restore-drill/vm.sh` reaches the VM by name and zone
   (`VM_NAME`, `VM_ZONE`). Point it at the new VM, run the preflight, then the
   drill.
@@ -374,8 +523,9 @@ These block raising the customer SLA above "RTO 4h"; decide explicitly:
 
 - **Where is a second copy of `DATA_ENCRYPTION_KEY` kept?** With none, losing
   the VM's disk makes every encrypted column in every backup unreadable.
-- **Where is a second copy of the evidence files kept?** Nothing copies them off
-  the VM's disk today.
+- **When is continuous backup turned on?** Until it is, nothing copies the
+  evidence files off the VM's disk. The owner decided on 2026-12-22 to turn it
+  on with the first customer.
 - **Which region for a region loss?** The dumps are in the `eu` multi-region,
   and `docs/sub-processors.md` names `europe-west1` as the hosting region. A
   restore outside the EU moves tenant data out of the EU. A restore to another
@@ -393,9 +543,10 @@ These block raising the customer SLA above "RTO 4h"; decide explicitly:
 
 1. **Nightly database dump off the VM** *(today)* — RPO 24 hours for the
    database, RTO 2–4 hours, never timed end to end. Cold.
-2. **Evidence files and the encryption key off the VM's disk, and Postgres WAL
-   archiving** — the first makes a lost disk recoverable, the second brings the
-   database's recovery point to minutes (`docs/slos.md`, SLO 6).
+2. **[Continuous backup](#continuous-backup-off-by-default)** *(built, off)* —
+   RPO about 2 minutes for the database and 5 for the evidence files
+   (`docs/slos.md`, SLO 6). A lost disk is recoverable only with a copy of the
+   encryption key too.
 3. **A standby database in another zone or region**, fed by continuous WAL
    replication — RPO seconds. It needs a second machine.
 4. **Active-active** — not on the roadmap. <!-- docs-accuracy-allow: DR ladder tail listing higher rungs we have deliberately not built -->

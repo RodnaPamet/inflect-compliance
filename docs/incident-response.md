@@ -285,13 +285,18 @@ sudo docker stats --no-stream
 
 ### When the database cannot be recovered on the VM
 
-There is no point-in-time recovery. `archive_mode` is off and there is no WAL
-archive or replica. If Postgres cannot be brought back on the VM, the only
-recovery is the newest nightly dump, which loses every write since it was taken
-(up to 24 hours). Follow
-[`docs/disaster-recovery.md`](disaster-recovery.md). The dump holds the database
-alone: the uploads and env files stay as they are on the VM's disk, so protect
-that disk.
+There is no replica. Run the `VM check` check `continuous-backup` first: it says
+whether continuous backup is on.
+
+- **Off** (the default). If Postgres cannot be brought back on the VM, the only
+  recovery is the newest nightly dump, which loses every write since it was
+  taken (up to 24 hours).
+- **On.** The database can be restored to a chosen minute, up to about 2 minutes
+  before the failure.
+
+Follow [`docs/disaster-recovery.md`](disaster-recovery.md), which has a runbook
+for each. The dump holds the database alone: the uploads and env files stay as
+they are on the VM's disk, so protect that disk.
 
 Before you restore, snapshot the current disk (step 5 of the common first
 steps). It holds the writes the restore will not have.

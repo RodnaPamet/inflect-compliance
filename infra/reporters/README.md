@@ -42,6 +42,11 @@ the same day or the two silently diverge again.
 | `work-overdue-reporter.sh` | `jobs/work_overdue`, `jobs/work_abandoned` | 5m | **deployed** 2026-10-15, policies `9571974332933407186` (overdue) and `work-abandoned.json` (abandoned) |
 | `assistant-health-reporter.sh` | `ai/assistant_refusal_pct`, `ai/assistant_refusals`, `ai/assistant_turns`, `ai/assistant_proposal_volume` | 10m | **NOT deployed** — script, units and both policies are in the repo; see the procedure below (#3856) |
 
+While continuous backup is on, its watch adds one more `docker/container_health`
+series, `inflect-continuous-backup`: 1 when the bucket is up to date, 0 on a fault.
+It is installed and removed by its own switch, not from this directory
+(`deploy/continuous-backup/`, off by default).
+
 ### The identity row said "not yet applied" until 2026-10-15, and was wrong
 
 Corrected on evidence, not on recollection: `custom.googleapis.com/identity/write_unsettled`
