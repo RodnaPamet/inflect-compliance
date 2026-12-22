@@ -66,4 +66,15 @@
     @media (pointer: coarse) {
         .pm-page-text [data-type='details'] > button { width: 2.75rem; min-height: 2.75rem; }
     }
+
+    /* The print view (A27c): the app prints tables on landscape paper, a text on portrait. */
+    .pm-page-print { page: pm-page-text; }
+    .pm-page-print .pm-page-text { min-height: 0; padding: 0; }
+    .pm-page-print [data-type='details'] > button { display: none; }
+    @media print {
+        .pm-page-print :is(h1, h2, h3) { break-after: avoid; }
+        .pm-page-print :is(tr, .pm-page-embed, [data-callout]) { break-inside: avoid; }
+    }
 }
+
+@page pm-page-text { size: A4 portrait; margin: 18mm 16mm; }
