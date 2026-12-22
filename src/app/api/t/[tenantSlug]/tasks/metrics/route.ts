@@ -14,7 +14,7 @@ import { assertCanReadTasks } from '@/app-layer/policies/task.policies';
  * Read-gated on `tasks.view` at the route, which matters because the
  * aggregate is served from `cachedAggregationRead`: a gate that lived only
  * inside the compute closure would be skipped entirely on a cache hit.
- * The scope names the task row scope (P05.1a): a module's tasks are counted
+ * The row scope is the reader's own (P05.1a): a module's tasks are counted
  * only for somebody who may read them, so that person's aggregate is theirs.
  */
 export const GET = withApiErrorHandling(
@@ -22,7 +22,8 @@ export const GET = withApiErrorHandling(
         'tasks.view',
         async (_req: NextRequest, _routeArgs, ctx) => {
             const metrics = await cachedAggregationRead({
-                scopeKey: `${ctx.tenantId}:${taskRowScopeKey(ctx)}`,
+                scopeKey: ctx.tenantId,
+                rowScope: taskRowScopeKey(ctx),
                 aggregation: 'tasks-metrics',
                 dependsOn: AGGREGATIONS['tasks-metrics'].dependsOn,
                 ttlSeconds: AGGREGATIONS['tasks-metrics'].ttlSeconds,

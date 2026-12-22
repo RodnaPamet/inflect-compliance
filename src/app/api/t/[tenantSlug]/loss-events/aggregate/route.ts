@@ -13,6 +13,7 @@ import { jsonResponse } from '@/lib/api-response';
 import { getLossEventAggregate } from '@/app-layer/usecases/loss-event';
 import { cachedAggregationRead } from '@/lib/cache/aggregation-cache';
 import { AGGREGATIONS } from '@/lib/cache/aggregation-registry';
+import { SHARED_ROW_SCOPE } from '@/lib/cache/list-cache';
 import { assertCanRead } from '@/app-layer/policies/common';
 
 export const GET = withApiErrorHandling(
@@ -23,6 +24,7 @@ export const GET = withApiErrorHandling(
         const riskId = url.searchParams.get('riskId') ?? undefined;
         const aggregate = await cachedAggregationRead({
             scopeKey: ctx.tenantId,
+            rowScope: SHARED_ROW_SCOPE,
             aggregation: 'loss-events-aggregate',
             dependsOn: AGGREGATIONS['loss-events-aggregate'].dependsOn,
             ttlSeconds: AGGREGATIONS['loss-events-aggregate'].ttlSeconds,
