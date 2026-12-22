@@ -189,6 +189,7 @@ page	notifications	-	ADMIT	ADMIT	ADMIT
 page	onboarding	-	ADMIT	ADMIT	REFUSE
 page	pm	-	REFUSE	REFUSE	REFUSE
 page	pm/[probe]	-	REFUSE	REFUSE	REFUSE
+page	pm/analytics	-	REFUSE	REFUSE	REFUSE
 page	pm/cycles	-	REFUSE	REFUSE	REFUSE
 page	pm/cycles/[cycleId]	-	REFUSE	REFUSE	REFUSE
 page	pm/forms	-	REFUSE	REFUSE	REFUSE
