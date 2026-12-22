@@ -3,8 +3,8 @@
  * Islestone's `page.policies.ts`, sub-phase 4.1a, same licensor; its owner
  * decisions 339 and 342), on the module's keys (the module map, section 5):
  * `pm_pages.view` reads pages in the trees one can see, `.create` makes them,
- * `.edit` renames, moves and reorders them (from A25 the body), `.comment` is
- * A26's, `.delete` deletes and restores them and reads the Deleted list. The
+ * `.edit` renames, moves and reorders them (from A25 the body), `.comment`
+ * comments, replies and resolves (A26b), `.delete` deletes and restores them and reads the Deleted list. The
  * module's Owners, Admins and Members hold all, its Viewers `view`, a Guest
  * nothing.
  *
@@ -26,6 +26,7 @@ export type PageViewer = Pick<RequestContext, 'appPermissions'>;
 export const mayReadPages = (ctx: PageViewer) => holdsPmKey(ctx, 'pm_pages', 'view');
 export const mayCreatePages = (ctx: PageViewer) => mayReadPages(ctx) && holdsPmKey(ctx, 'pm_pages', 'create');
 export const mayEditPages = (ctx: PageViewer) => mayReadPages(ctx) && holdsPmKey(ctx, 'pm_pages', 'edit');
+export const mayCommentOnPages = (ctx: PageViewer) => mayReadPages(ctx) && holdsPmKey(ctx, 'pm_pages', 'comment');
 export const mayDeletePages = (ctx: PageViewer) => mayReadPages(ctx) && holdsPmKey(ctx, 'pm_pages', 'delete');
 
 /** What the caller may do in a tree, or on a page of it: nothing but reading in an archived project's tree. */
@@ -45,5 +46,7 @@ export const assertCanReadPages = (ctx: RequestContext, id = '-') => assertPm(ct
 export const assertCanCreatePages = (ctx: RequestContext, id = '-') => assertPm(ctx, ['pm_pages', 'create'], 'Page', id);
 /** The module gate and `pm_pages.edit`, a refusal audited. */
 export const assertCanEditPages = (ctx: RequestContext, id = '-') => assertPm(ctx, ['pm_pages', 'edit'], 'Page', id);
+/** The module gate and `pm_pages.comment`, a refusal audited. */
+export const assertCanCommentOnPages = (ctx: RequestContext, id = '-') => assertPm(ctx, ['pm_pages', 'comment'], 'Page', id);
 /** The module gate and `pm_pages.delete`, a refusal audited. */
 export const assertCanDeletePages = (ctx: RequestContext, id = '-') => assertPm(ctx, ['pm_pages', 'delete'], 'Page', id);

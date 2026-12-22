@@ -184,6 +184,8 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
         maxBuffers: 350,
         maxBuffers100k: 2000,
     },
+    // A26b, Islestone's entry and budgets: the busy page's comments at the panel's bound (`scripts/pm-seed-scale/page-comments.ts`).
+    { name: "pages: a page's comments", methods: ['PageCommentRepository.listForPage'], indexes: ['PmComment_tenantId_pageId_createdAt_idx'], maxBuffers: 400, maxBuffers100k: 450 },
     { name: 'refs: work items (100 ids)', methods: ['WorkItemRepository.refsByIds'], indexes: ['WorkItem_pkey|WorkItem_id_tenantId_key'], maxBuffers: 290, maxBuffers100k: 290 },
     // A19c and A19d: time, Islestone's entries and budgets.
     { name: "time: a person's week", methods: ['TimeEntryRepository.listForPerson'], indexes: ['TimeEntry_tenantId_userId_workDate_idx'], maxBuffers: 300, maxBuffers100k: 900 },
@@ -296,6 +298,9 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'PageRepository.getAny': 'Not a list read: one page by primary key, the gate of every page read and write (A24).',
     'PageRepository.lockForWrite': 'Not a list read: the given pages by primary key, locked in id order (A24).',
     'PageRepository.recordProjectScopeNotices': "Not a list read: the ids of one project's live pages on `Page_live_project_tree`, at most 2,000, when the project is archived, deleted or restored, for its change notices (A25).",
+    'PageCommentRepository.get': 'one comment by primary key, narrowed to its page (a write reads the row it changed, A26b)',
+    'PageCommentRepository.lock': 'one comment by primary key, narrowed to its page, locked FOR UPDATE (a reply locks its root; an edit, a delete or a resolution the comment, A26b)',
+    'PageCommentRepository.liveReplyIds': "one root's live replies on PmComment_tenantId_parentCommentId_idx, at most PAGE_COMMENT_REPLIES_MAX (A26b)",
     'PageRepository.refsByIds': "Not a list read: the titles of the page ids a chips' batch, an item's links or a page of bells names (at most 100), by primary key; at 10k the planner reads the 31 disk pages of `Page` instead, which is cheaper (A26a).",
     'PageRepository.siblingKeys': 'Not a list read: at most two named siblings by primary key, a placement (A24).',
     'PageRepository.neighbourKey': "Not a list read: one row, the nearest live sibling key of one parent, on `Page_live_project_tree` or `Page_live_workspace_tree` (A24).",
