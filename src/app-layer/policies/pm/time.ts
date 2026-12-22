@@ -20,6 +20,7 @@
 import { isPersonContext } from '@/app-layer/request-context-kind';
 import type { RequestContext } from '@/app-layer/types';
 import { assertPm, holdsPmKey, refusePm } from '@/app-layer/usecases/pm/policy';
+import type { TimeAffordances } from '@/lib/pm/time/timesheets';
 
 export type TimeViewer = Pick<RequestContext, 'appPermissions'>;
 
@@ -64,6 +65,9 @@ export const mayManageRates = (ctx: TimeViewer) => holdsPmKey(ctx, 'pm_time', 'r
 export const assertCanManageRates = (ctx: RequestContext) => assertPm(ctx, ['pm_time', 'rates'], 'BillableRate');
 /** The module gate and `pm_time.view`, a refusal audited (Time totals). */
 export const assertCanViewTime = (ctx: RequestContext) => assertPm(ctx, ['pm_time', 'view'], 'TimeEntry');
+
+/** Which of the time pages a person is offered (A20c): asked on the server, passed to the tabs. */
+export const timeAffordances = (ctx: TimeViewer): TimeAffordances => ({ track: mayTrackTime(ctx), approve: mayApproveTime(ctx), view: mayViewTime(ctx) });
 
 /** Read the time tracking settings: whoever sees time. Every role that may change them holds the key. */
 export const assertCanReadTimeSettings = (ctx: RequestContext) => assertPm(ctx, ['pm_time', 'view'], 'TenantTimeSettings', ctx.tenantId);

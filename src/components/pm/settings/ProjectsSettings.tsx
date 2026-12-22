@@ -8,13 +8,15 @@
  * is `ProjectCreateDialog`, shared with the Projects page.
  *
  * Islestone module A4b: Islestone's `ProjectsSettings.tsx`, same licensor,
- * cut to A2's project (no rates yet). A5c adds each
+ * cut to A2's project. A5c adds each
  * project's custom fields (`CustomFieldsManager`, offered on
  * `manageCustomFields`); A7c3b "Save as template" (offered on
  * `manageProjectTemplates`, asked on the server), its open items when asked;
  * A14c the due date: its column, and "Change due date" on `editProject`;
  * A16d the initiative a project serves: its column for a reader of goals, and
- * "Change initiative" on `linkProject`.
+ * "Change initiative" on `linkProject`; A20c "Time", the project's billable
+ * default and rates, for a person who may see rates (`rates`, asked on the
+ * server).
  */
 import { Plus } from 'lucide-react';
 import dynamic from 'next/dynamic';
@@ -46,6 +48,7 @@ import { TypedConfirmModal } from './TypedConfirmModal';
 
 // Loaded when a person who may define fields opens them (A5c).
 const CustomFieldsManager = dynamic(() => import('@/components/pm/work-items/fields/CustomFieldsManager').then((m) => m.CustomFieldsManager), { ssr: false });
+const ProjectTimeDialog = dynamic(() => import('@/components/pm/time/ProjectTimeDialog').then((m) => m.ProjectTimeDialog), { ssr: false });
 
 const NO_GOALS = { view: false, linkProject: false };
 
@@ -53,12 +56,15 @@ export function ProjectsSettings({
     affordances,
     templates,
     goals = NO_GOALS,
+    rates = false,
     back,
 }: {
     affordances: PmSettingsAffordances;
     templates: TemplateAffordances;
     /** A project's initiative (A16d): shown with `view`, changed with `linkProject`, asked on the server. */
     goals?: Pick<GoalAffordances, 'view' | 'linkProject'>;
+    /** "Time" (A20c): the project's billable default and rates, asked on the server. */
+    rates?: boolean;
     back?: PageHeaderBack;
 }) {
     const t = useTranslations('modules.pm.settings');
@@ -71,6 +77,7 @@ export function ProjectsSettings({
     const [renaming, setRenaming] = useState<SettingsProject | null>(null);
     const [archiving, setArchiving] = useState<SettingsProject | null>(null);
     const [fieldsOf, setFieldsOf] = useState<SettingsProject | null>(null);
+    const [timeOf, setTimeOf] = useState<SettingsProject | null>(null);
     const [savingAsTemplate, setSavingAsTemplate] = useState<SettingsProject | null>(null);
     const [templateName, setTemplateName] = useState('');
     const [includeItems, setIncludeItems] = useState(false);
@@ -93,7 +100,7 @@ export function ProjectsSettings({
                 toast.error(refusalText(err, t('common.failed')));
             }
         };
-        const showActions = affordances.editProject || affordances.archiveProject || affordances.manageCustomFields || templates.manageProjectTemplates || goals.linkProject;
+        const showActions = affordances.editProject || affordances.archiveProject || affordances.manageCustomFields || templates.manageProjectTemplates || goals.linkProject || rates;
         return createColumns<SettingsProject>([
             {
                 id: 'name',
@@ -173,6 +180,7 @@ export function ProjectsSettings({
                                               onClick={() => setFieldsOf(project)}
                                           />
                                       )}
+                                      {rates && <Button variant="ghost" size="sm" text={t('projects.time')} aria-label={t('projects.timeNamed', { name: project.name })} onClick={() => setTimeOf(project)} />}
                                       {templates.manageProjectTemplates && (
                                           <Button
                                               variant="ghost"
@@ -211,7 +219,7 @@ export function ProjectsSettings({
                   ]
                 : []),
         ]);
-    }, [t, tenantHref, teamName, initiativeName, affordances, templates, goals, send, revalidate, toast]);
+    }, [t, tenantHref, teamName, initiativeName, affordances, templates, goals, rates, send, revalidate, toast]);
 
     const saveAsTemplate = async (): Promise<string | null> => {
         const project = savingAsTemplate;
@@ -306,6 +314,7 @@ export function ProjectsSettings({
                 'data-testid': 'pm-settings-projects-table',
             }}
         >
+            {timeOf && <ProjectTimeDialog projectId={timeOf.id} projectName={timeOf.name} onClose={() => setTimeOf(null)} />}
             <ProjectCreateDialog
                 open={creating}
                 onOpenChange={setCreating}
