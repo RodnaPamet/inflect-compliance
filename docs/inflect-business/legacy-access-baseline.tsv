@@ -1258,9 +1258,14 @@ api	pm/pages/[pageId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/collaboration-token	POST	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/content	GET	REFUSE	REFUSE	REFUSE
+api	pm/pages/[pageId]/mentions	GET	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/move	POST	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/restore	POST	REFUSE	REFUSE	REFUSE
+api	pm/pages/[pageId]/watch	GET	REFUSE	REFUSE	REFUSE
+api	pm/pages/[pageId]/watch	PUT	REFUSE	REFUSE	REFUSE
+api	pm/pages/[pageId]/watch	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/pages/deleted	GET	REFUSE	REFUSE	REFUSE
+api	pm/pages/refs	GET	REFUSE	REFUSE	REFUSE
 api	pm/pages/search	GET	REFUSE	REFUSE	REFUSE
 api	pm/project-templates	GET	REFUSE	REFUSE	REFUSE
 api	pm/project-templates	POST	REFUSE	REFUSE	REFUSE
@@ -1387,6 +1392,7 @@ api	pm/work-items/[workItemId]/links	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/links/[linkId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/milestone	PUT	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/move	POST	REFUSE	REFUSE	REFUSE
+api	pm/work-items/[workItemId]/pages	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/recurrence	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/recurrence	PUT	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/recurrence	DELETE	REFUSE	REFUSE	REFUSE
@@ -1420,6 +1426,7 @@ api	pm/work-items/bulk/state	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-items/by-key/[key]	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-items/calendar	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-items/deleted	GET	REFUSE	REFUSE	REFUSE
+api	pm/work-items/refs	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-items/timeline	GET	REFUSE	REFUSE	REFUSE
 api	pm/working-calendar	GET	REFUSE	REFUSE	REFUSE
 api	pm/working-calendar	PUT	REFUSE	REFUSE	REFUSE
