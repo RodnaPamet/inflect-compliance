@@ -1,7 +1,7 @@
 /**
- * The rule builder's draft (Islestone module A35e; Islestone's
- * `lib/automation/rule-draft.ts`, sub-phase 5.1b, same licensor, without its
- * schedules, review steps, webhooks and chat channels, which are later areas):
+ * The rule builder's draft (Islestone modules A35e and A36b; Islestone's
+ * `lib/automation/rule-draft.ts`, sub-phases 5.1b and 5.1d, same licensor,
+ * without its chat channels, which are a later area, and its schedules (A36c)):
  * what the form holds, read from a saved rule and turned back into the body the
  * routes take. Pure and client-safe; the server parses the body against its own
  * schemas, so nothing here is trusted.
@@ -16,9 +16,10 @@ import {
     type AutomationActionConfig,
     type AutomationActionTypeName,
     type NotifyRole,
+    type REVIEW_STEP_MODES,
     type WORK_ITEM_PRIORITIES,
 } from './action-config';
-import { actionKeysFor, AUTOMATION_READ_KEYS, conditionKeysFor, type AutomationKey } from './action-keys';
+import { actionKeysFor, AUTOMATION_READ_KEYS, conditionKeysFor, saveKeysFor, type AutomationKey } from './action-keys';
 import { isKnownAutomationEvent, type AutomationEventName } from './events';
 import { isFilterGroup, type FilterCondition, type FilterOperator } from './filters';
 import { triggerHasItem } from './trigger-item';
@@ -83,6 +84,8 @@ export interface RuleDraft {
     };
     assign: { kind: 'member' | 'creator' | 'nobody'; userId: string };
     comment: { body: string };
+    reviewStep: { name: string; mode: (typeof REVIEW_STEP_MODES)[number]; dueInWorkingDays: string; memberIds: string[]; recipientListIds: string[] };
+    webhook: { webhookId: string };
     nextRuleId: string;
     elseRuleId: string;
     nextRuleDelayMinutes: string;
@@ -106,6 +109,8 @@ export function emptyDraft(): RuleDraft {
         setField: { field: 'state', stateId: '', priority: 'MEDIUM', date: { mode: 'offset', date: '', offsetDays: '0' }, add: [], remove: [], targetId: '', fieldId: '', fieldValue: null },
         assign: { kind: 'member', userId: '' },
         comment: { body: '' },
+        reviewStep: { name: '', mode: 'ALL', dueInWorkingDays: '3', memberIds: [], recipientListIds: [] },
+        webhook: { webhookId: '' },
         nextRuleId: '',
         elseRuleId: '',
         nextRuleDelayMinutes: '0',
@@ -207,6 +212,14 @@ function applyAction(d: RuleDraft, action: AutomationActionConfig): void {
         case 'ADD_COMMENT':
             d.comment = { body: action.config.body };
             return;
+        case 'ADD_REVIEW_STEP': {
+            const { name, mode, dueInWorkingDays, memberIds, recipientListIds } = action.config;
+            d.reviewStep = { name, mode, dueInWorkingDays: String(dueInWorkingDays), memberIds: [...memberIds], recipientListIds: [...recipientListIds] };
+            return;
+        }
+        case 'WEBHOOK':
+            d.webhook = { webhookId: action.config.webhookId };
+            return;
     }
 }
 
@@ -285,6 +298,10 @@ export function actionConfigOf(d: RuleDraft): unknown {
             return { assignee: d.assign.kind === 'member' ? { kind: 'member', userId: d.assign.userId } : { kind: d.assign.kind } };
         case 'ADD_COMMENT':
             return { body: d.comment.body.trim() };
+        case 'ADD_REVIEW_STEP':
+            return { ...d.reviewStep, name: d.reviewStep.name.trim(), dueInWorkingDays: intOr(d.reviewStep.dueInWorkingDays, 0) };
+        case 'WEBHOOK':
+            return { webhookId: d.webhook.webhookId };
     }
 }
 
@@ -299,12 +316,13 @@ export const keyName = ([domain, action]: AutomationKey): string => `${domain}.$
 /**
  * The keys the rule's action acts with, and those the saver lacks (its owner
  * decision 617): the save asks the action's keys, the reads every execution
- * makes and those its conditions name, so all three are asked here.
+ * makes and those its conditions name, so all three are asked here, and of
+ * whoever points a rule at a webhook the right to manage webhooks.
  */
 export function draftKeys(d: RuleDraft, held: readonly string[]): { needs: string[]; missing: string[] } {
     const action = draftAction(d);
     const needs = action ? actionKeysFor(action).map(keyName) : [];
-    const asked = [...needs, ...[...AUTOMATION_READ_KEYS, ...conditionKeysFor(usedConditions(d))].map(keyName)];
+    const asked = [...(action ? saveKeysFor(action).map(keyName) : []), ...[...AUTOMATION_READ_KEYS, ...conditionKeysFor(usedConditions(d))].map(keyName)];
     return { needs, missing: [...new Set(asked)].filter((k) => !held.includes(k)) };
 }
 

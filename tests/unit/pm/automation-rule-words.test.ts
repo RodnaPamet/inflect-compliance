@@ -7,7 +7,7 @@
  */
 import { conditionCount, actionWords, fieldKind, filterWords, keyWords, statusKey, triggerWords, type RuleNames } from '@/components/pm/automations/rule-words';
 import { AUTOMATION_ACTION_TYPES } from '@/lib/pm/automation/action-config';
-import { AUTOMATION_ACTION_KEYS, AUTOMATION_READ_KEYS, conditionKeysFor } from '@/lib/pm/automation/action-keys';
+import { AUTOMATION_ACTION_KEYS, AUTOMATION_READ_KEYS, conditionKeysFor, WEBHOOK_SAVE_KEY } from '@/lib/pm/automation/action-keys';
 import { AUTOMATION_EVENT_FIELDS } from '@/lib/pm/automation/event-fields';
 import { AUTOMATION_EVENT_NAMES } from '@/lib/pm/automation/events';
 import { FILTER_OPERATORS } from '@/lib/pm/automation/filters';
@@ -20,9 +20,9 @@ import en from '../../../messages/en.json';
 const words = (locale: 'en' | 'bg') => pmIntlMock(() => locale).useTranslations('modules.pm.automations');
 const t = words('en');
 
-const KNOWN: Record<string, string> = { p1: 'Bridge', s1: 'Done', u1: 'Ana', l1: 'Site team', la: 'urgent', lb: 'later', g1: 'Launch', m1: 'Handover', c1: 'Week 3', tm: 'Civil', ty: 'Task', r2: 'Next one' };
+const KNOWN: Record<string, string> = { p1: 'Bridge', s1: 'Done', u1: 'Ana', l1: 'Site team', la: 'urgent', lb: 'later', g1: 'Launch', m1: 'Handover', c1: 'Week 3', tm: 'Civil', ty: 'Task', r2: 'Next one', w1: 'Site log' };
 const nameOf = (id: string): string | undefined => KNOWN[id];
-const NAMES: RuleNames = { project: nameOf, team: nameOf, type: nameOf, state: nameOf, label: nameOf, cycle: nameOf, milestone: nameOf, goal: nameOf, person: nameOf, list: nameOf, rule: nameOf };
+const NAMES: RuleNames = { project: nameOf, team: nameOf, type: nameOf, state: nameOf, label: nameOf, cycle: nameOf, milestone: nameOf, goal: nameOf, person: nameOf, list: nameOf, rule: nameOf, webhook: nameOf };
 
 describe('the trigger and its filter', () => {
     it('names the event, and an unknown one as it is', () => {
@@ -69,6 +69,9 @@ describe('the action', () => {
         [{ actionType: 'ASSIGN', actionConfig: { assignee: { kind: 'creator' } } }, "Assign to the item's creator"],
         [{ actionType: 'ASSIGN', actionConfig: { assignee: { kind: 'nobody' } } }, 'Unassign'],
         [{ actionType: 'ADD_COMMENT', actionConfig: { body: 'Hello' } }, 'Add a comment'],
+        [{ actionType: 'ADD_REVIEW_STEP', actionConfig: { name: 'Safety', mode: 'ALL', dueInWorkingDays: 1, memberIds: ['u1'], recipientListIds: ['l1'] } }, 'Add the review step "Safety" for Ana, Site team, due in 1 working day'],
+        [{ actionType: 'WEBHOOK', actionConfig: { webhookId: 'w1' } }, 'Call the webhook Site log'],
+        [{ actionType: 'WEBHOOK', actionConfig: { webhookId: 'unread' } }, 'Call a webhook'],
         [{ actionType: 'ASSIGN', actionConfig: { nonsense: true } }, 'An action that cannot be read'],
     ])('%j reads "%s"', (rule, sentence) => {
         expect(actionWords(t, rule, NAMES)).toBe(sentence);
@@ -96,7 +99,7 @@ describe('the copy is whole', () => {
         const kind = fieldKind(f);
         return Array.isArray(kind) ? (kind as readonly string[]) : [];
     });
-    const keys = [...AUTOMATION_READ_KEYS, ...Object.values(AUTOMATION_ACTION_KEYS).flat(), ...conditionKeysFor({ goalId: ['any'] })].map((k) => keyName(k).replace('.', '_'));
+    const keys = [...AUTOMATION_READ_KEYS, ...Object.values(AUTOMATION_ACTION_KEYS).flat(), WEBHOOK_SAVE_KEY, ...conditionKeysFor({ goalId: ['any'] })].map((k) => keyName(k).replace('.', '_'));
 
     it.each([['en', en.modules.pm.automations] as const, ['bg', bg.modules.pm.automations] as const])('%s has words for every event, field, value, operator, action, field to set and key', (_locale, tree) => {
         expect(missing(tree.events, AUTOMATION_EVENT_NAMES)).toEqual([]);

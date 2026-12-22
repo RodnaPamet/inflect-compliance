@@ -16,22 +16,7 @@
 export type ReviewStepModeValue = 'ALL' | 'ANY';
 export type ReviewOutcomeValue = 'SIGNED_OFF' | 'RETURNED';
 
-/** Bounds the usecases and the request schemas share. */
-export const REVIEW_LIMITS = {
-    /** Steps in one round. */
-    maxSteps: 10,
-    /** Members named on one step. */
-    maxMembersPerStep: 25,
-    /** Recipient lists named on one step (A13e). */
-    maxListsPerStep: 5,
-    /** A step's name. */
-    stepNameMax: 120,
-    /** The working days a step is due after it opens. */
-    minDueInWorkingDays: 1,
-    maxDueInWorkingDays: 60,
-    /** A response's text (Islestone's decision 157). */
-    responseTextMax: 4000,
-} as const;
+export { REVIEW_LIMITS } from './review-limits';
 
 /** One reviewer as the rules see them. */
 export interface ReviewerState {

@@ -29,7 +29,7 @@ import { formatDateTime } from '@inflect/ui/lib/format-date';
 import { AutomationsTabs, RuleStatusBadge, useOpenInAddress } from './automation-parts';
 import { actionWords, statusKey, triggerWords } from './rule-words';
 import { useAutomationRules } from './use-automations';
-import { useRuleNames } from './use-rule-names';
+import { MANAGES_WEBHOOKS, useRuleNames } from './use-rule-names';
 
 const RuleSheet = dynamic(() => import('./RuleSheet').then((m) => m.RuleSheet), { ssr: false });
 const RuleBuilderModal = dynamic(() => import('./builder/RuleBuilderModal').then((m) => m.RuleBuilderModal), { ssr: false });
@@ -84,7 +84,7 @@ function RulesList({ affordances, configured, filterDefs }: Omit<RulesViewProps,
     const { state, search } = useFilters();
     const { data, error, isLoading } = useAutomationRules();
     const rules = useMemo(() => data?.rules ?? [], [data]);
-    const names = useRuleNames(rules);
+    const names = useRuleNames(rules, affordances.heldKeys.includes(MANAGES_WEBHOOKS));
     const [openRuleId, setOpenRule] = useOpenInAddress('rule');
     const [builder, setBuilder] = useState<BuilderTarget | null>(null);
     const [library, setLibrary] = useState(false);

@@ -22707,6 +22707,7 @@
       "pm_automation_execution": "Project automation run",
       "automation_event": "Change waiting for automation rules",
       "automation_created_work_item": "Work item made by an automation rule",
+      "automation_review_step_addition": "Review step added by an automation rule",
       "tenant_automation_settings": "Automation limits",
       "tenant_automation_usage": "Automation runs in an hour"
     }
@@ -33345,7 +33346,9 @@
           "CREATE_WORK_ITEM": "Create work item",
           "SET_FIELD": "Set field",
           "ASSIGN": "Assign",
-          "ADD_COMMENT": "Add comment"
+          "ADD_COMMENT": "Add comment",
+          "ADD_REVIEW_STEP": "Add review step",
+          "WEBHOOK": "Call webhook"
         },
         "col": {
           "name": "Name",
@@ -33380,7 +33383,10 @@
           "assignTo": "Assign to {name}",
           "assignCreator": "Assign to the item's creator",
           "unassign": "Unassign",
-          "addComment": "Add a comment"
+          "addComment": "Add a comment",
+          "addReviewStep": "Add the review step \"{name}\" for {who}, due in {days, plural, one {# working day} other {# working days}}",
+          "callWebhook": "Call the webhook {name}",
+          "callAWebhook": "Call a webhook"
         },
         "operators": {
           "eq": "is",
@@ -33521,7 +33527,8 @@
           "pm_work_items_edit": "change work items",
           "pm_work_items_assign": "assign work items",
           "pm_work_items_comment": "comment on work items",
-          "pm_work_items_create": "create work items"
+          "pm_work_items_create": "create work items",
+          "pm_integrations_manage": "manage webhooks"
         },
         "hold": {
           "REPEATED_FAILURES": "It failed ten times in a row. Turn it on again once its cause is fixed.",
@@ -33754,7 +33761,7 @@
           "conditionsHint": "Conditions on the item as it is when the rule runs, in the work-item list's filters. None: every item.",
           "then": "Then",
           "action": "Action",
-          "actionsWithoutItem": "This trigger names no work item: only Notify (people and lists) and Create work item act on it.",
+          "actionsWithoutItem": "This trigger names no work item: only Notify (people and lists), Call webhook and Create work item act on it.",
           "pickAction": "Choose an action…",
           "words": "Words",
           "placeholdersHint": "{key}, {title} and {state} are replaced with the item's.",
@@ -33832,7 +33839,7 @@
             "triggerNeedsWorkspace": "This trigger is heard by a workspace rule only: choose another, or no project.",
             "action": "The action's required fields.",
             "conditionsNeedItem": "This trigger names no work item: remove the conditions.",
-            "actionNeedsItem": "This trigger names no work item: choose Notify or Create work item.",
+            "actionNeedsItem": "This trigger names no work item: choose Notify, Call webhook or Create work item.",
             "rolesNeedItem": "This trigger names no work item: notify people or lists, not roles.",
             "createElsewhere": "A project's rule creates items in its own project only."
           },
@@ -33841,7 +33848,21 @@
           "failed": "Could not save the rule.",
           "cancel": "Cancel",
           "save": "Save",
-          "create": "Create"
+          "create": "Create",
+          "reviewStepHint": "Added after the steps the item's review has, once a round. A step added while a round is open waits for the steps before it. Automation never responds to one.",
+          "reviewStepName": "Step name",
+          "reviewStepMode": "Who must sign off",
+          "reviewStepModes": {
+            "ALL": "Everyone asked",
+            "ANY": "Any one of them"
+          },
+          "reviewStepDue": "Due in working days",
+          "reviewStepDueHint": "{min} to {max} working days after the step opens.",
+          "reviewStepPeople": "Reviewers",
+          "webhook": "Webhook",
+          "pickWebhook": "Choose a webhook…",
+          "webhookHint": "A webhook from Settings, Webhooks: the workspace's, or this rule's project's. Its retries, signing and delivery log are the webhook's.",
+          "webhookNeedsKey": "Only someone who manages webhooks can point a rule at one."
         }
       },
       "workload": {

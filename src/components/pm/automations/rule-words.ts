@@ -1,6 +1,6 @@
 /**
- * A rule's configuration in words (Islestone module A35e; Islestone's
- * `rule-words.ts`, sub-phase 5.1b, same licensor): the trigger, its filter, the
+ * A rule's configuration in words (Islestone modules A35e and A36b; Islestone's
+ * `rule-words.ts`, sub-phases 5.1b and 5.1d, same licensor): the trigger, its filter, the
  * conditions and the action, as a person reads them. Pure: the translator (of
  * `modules.pm.automations`) and the names come in, so a unit test reads every
  * sentence. Beyond Islestone, a filter's condition names its field and its value
@@ -14,7 +14,7 @@ import type { AutomationRuleData } from '@/lib/pm/automation/types';
 export type Translate = (key: string, values?: Record<string, string | number>) => string;
 
 /** What a rule may name by id. */
-export type NamedRecord = 'project' | 'team' | 'state' | 'label' | 'type' | 'cycle' | 'milestone' | 'goal' | 'person' | 'list' | 'rule';
+export type NamedRecord = 'project' | 'team' | 'state' | 'label' | 'type' | 'cycle' | 'milestone' | 'goal' | 'person' | 'list' | 'rule' | 'webhook';
 /** Names by id, for whatever the rule names; an unknown id has none. */
 export type RuleNames = Readonly<Record<NamedRecord, (id: string) => string | undefined>>;
 
@@ -128,6 +128,16 @@ export function actionWords(t: Translate, rule: Pick<AutomationRuleData, 'action
         }
         case 'ADD_COMMENT':
             return t('words.addComment');
+        case 'ADD_REVIEW_STEP': {
+            const { name, dueInWorkingDays, memberIds, recipientListIds } = action.config;
+            const who = [...memberIds.map((id) => nameOf('person', id)), ...recipientListIds.map((id) => nameOf('list', id))];
+            return t('words.addReviewStep', { name, who: who.join(', '), days: dueInWorkingDays });
+        }
+        case 'WEBHOOK': {
+            // Its name is for those who manage webhooks; to the rest it is "a webhook", which is not to say it is gone.
+            const name = names.webhook(action.config.webhookId);
+            return name ? t('words.callWebhook', { name }) : t('words.callAWebhook');
+        }
     }
 }
 

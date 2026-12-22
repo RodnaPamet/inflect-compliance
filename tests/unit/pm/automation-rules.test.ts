@@ -36,7 +36,7 @@ describe('what a request may carry', () => {
     it('a rule is made on, off or as a draft, never archived or held, and with no field it does not know', () => {
         expect(parses(CreateAutomationRuleSchema, rule)).toBe(true);
         expect(['DRAFT', 'ENABLED', 'DISABLED'].every((status) => parses(CreateAutomationRuleSchema, { ...rule, status }))).toBe(true);
-        for (const over of [{ status: 'ARCHIVED' }, { heldAt: null }, { actionType: 'WEBHOOK' }, { nextRuleDelayMinutes: 10_081 }, { timeoutMinutes: 0 }, { conditions: { title: ['x'] } }]) {
+        for (const over of [{ status: 'ARCHIVED' }, { heldAt: null }, { actionType: 'NO_SUCH_ACTION' }, { nextRuleDelayMinutes: 10_081 }, { timeoutMinutes: 0 }, { conditions: { title: ['x'] } }]) {
             expect([over, parses(CreateAutomationRuleSchema, { ...rule, ...over })]).toEqual([over, false]);
         }
     });
