@@ -5,7 +5,7 @@
  *
  * A usecase says what happened, inside its transaction and next to its audit
  * entry (`ringAssigned`, `ringWaitingOn`, `ringDue`, `ringMentioned`, `ringReview…`,
- * `ringWatchers`, `ringPageMentioned`, `ringPageCommented`, `ringIntakeReceived`, `ringIntakeWoken`, `ringTimesheet…`, `ringTimeOffChanged`, `ringCalendarChangeNotApplied`, `ringFileHeld`, `ringRuleHeld`, `ringLimitReached`). Nothing is written there: the
+ * `ringWatchers`, `ringPageMentioned`, `ringPageCommented`, `ringIntakeReceived`, `ringIntakeWoken`, `ringTimesheet…`, `ringTimeOffChanged`, `ringCalendarChangeNotApplied`, `ringFileHeld`, `ringRuleHeld`, `ringLimitReached`, `ringWebhookHeld`). Nothing is written there: the
  * bells of one transaction are gathered and written together after it
  * commits, in a transaction of their own, so a rolled-back change rings
  * nobody and a bell that fails never undoes the change (`deferAfterCommit`
@@ -28,6 +28,8 @@
  * their bells, to whoever takes that type at once (`mailPmNotices`); a choice
  * of the digest leaves the bell to it.
  */
+import type { WebhookHold } from '@prisma/client';
+
 import { epochDayToDate, todayIn } from '@/app-layer/domain/pm/schedule/calendar';
 import { bellKeys, type NoticeAbout } from '@/app-layer/domain/pm/bell-key';
 import { dueWindowOn, type DueWindow, type ReviewDueWindow } from '@/app-layer/domain/pm/work-item-due';
@@ -783,4 +785,32 @@ export async function sendAutomationNotice(db: PrismaTx, ctx: RequestContext, no
         if (await mailAutomationNotice(db, ctx, { executionId, rule, words }, to, { link, opens })) mailed += 1;
     }
     return { notified: count, mailed };
+}
+
+// ─── Webhooks ─────────────────────────────────────────────────────────────
+
+/** At most this many of those who manage webhooks hear about one (Islestone's `WEBHOOK_MANAGERS_NOTIFIED`). */
+const WEBHOOK_MANAGERS_TOLD = 50;
+
+const WEBHOOK_HELD_KINDS = {
+    REPEATED_FAILURES: 'PM_WEBHOOK_HELD_FAILURES',
+    PROJECT_ARCHIVED: 'PM_WEBHOOK_HELD_PROJECT',
+    URL_REFUSED: 'PM_WEBHOOK_HELD_URL',
+} as const satisfies Record<WebhookHold, PmBellKind>;
+
+/**
+ * A webhook was put on hold (A37d; Islestone's decision 656): why, in the bell
+ * alone, to those who manage webhooks, since nobody owns one. Once per hold and
+ * person. Its name and host, never the rest of its address.
+ */
+export function ringWebhookHeld(db: PrismaTx, ctx: RequestContext, webhook: { id: string; name: string; urlHost: string }, reason: WebhookHold, heldAt: Date): void {
+    deferAfterCommit(db, ctx.tenantId, () =>
+        runInPmContext(ctx, async (after) => {
+            const told = await PmMemberRepository.holdersOf(after, ctx, (p) => p.pm_integrations.manage, WEBHOOK_MANAGERS_TOLD);
+            if (told.length === 0) return;
+            const linkUrl = tenantPageLink(await resolveTenantSlugForLinks(after, ctx), `/admin/pm/webhooks/${encodeURIComponent(webhook.id)}`);
+            const params = { webhook: webhook.name, host: webhook.urlHost };
+            await writePmBells(after, ctx.tenantId, told.map((userId) => ({ kind: WEBHOOK_HELD_KINDS[reason], userId, params, linkUrl, dedupeKey: bellKeys.webhookHeld(ctx.tenantId, webhook.id, heldAt, userId) })));
+        }).then(() => undefined),
+    );
 }
