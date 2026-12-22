@@ -1244,6 +1244,9 @@ api	pm/labels/[labelId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/labels/[labelId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/members	GET	REFUSE	REFUSE	REFUSE
 api	pm/members/[userId]/billable-rates	PUT	REFUSE	REFUSE	REFUSE
+api	pm/members/[userId]/capacity	GET	REFUSE	REFUSE	REFUSE
+api	pm/members/[userId]/capacity	PUT	REFUSE	REFUSE	REFUSE
+api	pm/members/[userId]/capacity/[capacityId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/notification-preferences	GET	REFUSE	REFUSE	REFUSE
 api	pm/notification-preferences	PUT	REFUSE	REFUSE	REFUSE
 api	pm/pages	GET	REFUSE	REFUSE	REFUSE
@@ -1328,6 +1331,9 @@ api	pm/time-entries/[timeEntryId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/time-entries/timer	GET	REFUSE	REFUSE	REFUSE
 api	pm/time-entries/timer	POST	REFUSE	REFUSE	REFUSE
 api	pm/time-entries/timer/stop	POST	REFUSE	REFUSE	REFUSE
+api	pm/time-off	GET	REFUSE	REFUSE	REFUSE
+api	pm/time-off/days	PUT	REFUSE	REFUSE	REFUSE
+api	pm/time-off/days/remove	POST	REFUSE	REFUSE	REFUSE
 api	pm/time-settings	GET	REFUSE	REFUSE	REFUSE
 api	pm/time-settings	PUT	REFUSE	REFUSE	REFUSE
 api	pm/time-totals	GET	REFUSE	REFUSE	REFUSE
@@ -1417,6 +1423,9 @@ api	pm/working-calendar	GET	REFUSE	REFUSE	REFUSE
 api	pm/working-calendar	PUT	REFUSE	REFUSE	REFUSE
 api	pm/working-calendar/holidays	POST	REFUSE	REFUSE	REFUSE
 api	pm/working-calendar/holidays/[holidayId]	DELETE	REFUSE	REFUSE	REFUSE
+api	pm/workload-settings	GET	REFUSE	REFUSE	REFUSE
+api	pm/workload-settings	PUT	REFUSE	REFUSE	REFUSE
+api	pm/workload/members	GET	REFUSE	REFUSE	REFUSE
 api	policies	GET	ADMIT	ADMIT	REFUSE
 api	policies	POST	ADMIT	ADMIT	REFUSE
 api	policies/[id]	GET	ADMIT	ADMIT	REFUSE

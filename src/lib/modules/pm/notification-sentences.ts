@@ -12,7 +12,7 @@
  *
  * A bell names the item's key and title, a state, a date, a cycle, a milestone
  * or a review step: never a description's, a comment's, a response's or a returned timesheet's text, which are encrypted
- * at rest while a notification row is not.
+ * at rest while a notification row is not. Nor a time off's type.
  *
  * Client-safe.
  */
@@ -63,6 +63,11 @@ export const PM_BELLS = sentences({
     PM_TIMESHEET_REOPENED: { type: 'PM_TIMESHEET_RETURNED', title: 'Timesheet reopened', body: '{who} reopened your approved timesheet for the week of {week}. Open it to see why.' },
     PM_TIMESHEET_APPROVED: { type: 'PM_TIMESHEET_APPROVED', title: 'Timesheet approved', body: '{who} approved your timesheet for the week of {week}.' },
     PM_TIMESHEET_REMINDER: { type: 'PM_TIMESHEET_REMINDER', title: 'Timesheet to submit', body: 'You recorded time in the week of {week}. Submit your timesheet for it.' },
+    // Time off another person changed (A21a): who and the dates, NEVER its type, which is health data. The many-date words come first: the few-date ones would read them too.
+    PM_TIME_OFF_SET_MANY: { type: 'PM_TIME_OFF_CHANGED_BY_OTHER', title: 'Time off changed for you', body: '{who} recorded time off for you on {count} dates from {from} to {to}.' },
+    PM_TIME_OFF_SET: { type: 'PM_TIME_OFF_CHANGED_BY_OTHER', title: 'Time off changed for you', body: '{who} recorded time off for you on {days}.' },
+    PM_TIME_OFF_REMOVED_MANY: { type: 'PM_TIME_OFF_CHANGED_BY_OTHER', title: 'Time off changed for you', body: '{who} removed your time off on {count} dates from {from} to {to}.' },
+    PM_TIME_OFF_REMOVED: { type: 'PM_TIME_OFF_CHANGED_BY_OTHER', title: 'Time off changed for you', body: '{who} removed your time off on {days}.' },
 });
 
 export type PmBellKind = keyof typeof PM_BELLS;
