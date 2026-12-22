@@ -44,6 +44,7 @@ import { runInPmContext } from '@/lib/pm/db-context';
 import { pageReferences, projectState, type ProjectionDrops } from '@/lib/pm/pages/projection';
 import { PAGE_SCHEMA_REVISION } from '@/lib/pm/pages/schema';
 
+import { recordPageEdited } from './automation-events';
 import { recordPageMentionsInTx, type PageMentionInput } from './page-mention';
 import { resolveRequesters, writePlannedVersions, type StoredPageVersion } from './page-version-store';
 
@@ -167,6 +168,7 @@ export async function storePageContent(input: {
                 metadata: editor.ctx ? undefined : { editorUserId: editor.userId },
             });
         }
+        await recordPageEdited(db, sys, input.pageId, editors, at);
         return true;
     });
     return { stored, projected: projection.ok, drops: projection.drops, versions: stored ? versions : [] };

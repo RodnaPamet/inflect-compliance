@@ -17,7 +17,8 @@
  *      (`WORK_ITEM_CYCLE_CHANGED`, reason `rollover`); no bell and no mail.
  *   4. one counts-only `CYCLE_COMPLETED` entry per closed cycle.
  *
- * The module has no automation events yet, so the port drops Islestone's.
+ * Each move and each closed cycle is an automation event (A35a), made as the
+ * workspace's system user, so what a rule does about it starts at depth 0.
  */
 import { cycleLabel, dayKey, nextCycleAfter } from '@/app-layer/domain/pm/cycle';
 import { logEvent } from '@/app-layer/events/audit';
@@ -28,6 +29,7 @@ import type { PrismaTx } from '@/lib/db-context';
 import { todayClock } from '@/lib/pm/clock';
 import { runInPmContext } from '@/lib/pm/db-context';
 
+import { recordAutomationEvent, recordWorkItemEvent } from './automation-events';
 import { cycleTimeZone, dayIn, fillScheduleInTx } from './cycle';
 import { keyOf } from './work-item-shared';
 
@@ -101,6 +103,7 @@ async function rolloverTeamInTx(db: PrismaTx, ctx: RequestContext, teamId: strin
                 ...(rollover === 'NEXT_CYCLE' && !next ? { noNextCycle: true } : {}),
             },
         });
+        recordAutomationEvent(db, ctx, { event: 'CYCLE_COMPLETED', entityId: cycle.id, stableKey: `${cycle.id}:completed`, data: { projectId: null, teamId } });
     }
     return { created, closed, moved };
 }
@@ -125,6 +128,7 @@ async function moveUnfinishedInTx(db: PrismaTx, ctx: RequestContext, from: Cycle
                 detailsJson: { category: 'custom', event: 'cycle_changed', fromCycleId: from.id, toCycleId: to?.id ?? null, reason: 'rollover' },
                 metadata: { fromCycleId: from.id, toCycleId: to?.id ?? null, reason: 'rollover' },
             });
+            recordWorkItemEvent(db, ctx, 'WORK_ITEM_CYCLE_CHANGED', r, { fromCycleId: from.id, toCycleId: to?.id ?? null });
         }
         if (count < page.length) return moved;
     }

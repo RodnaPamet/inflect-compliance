@@ -1,0 +1,73 @@
+/**
+ * The automation outbox (Islestone module A35a; the module map, decision 811):
+ * the only reader and writer of `pm."AutomationEvent"`. Every query names the
+ * workspace on top of row-level security.
+ */
+import { Prisma } from '@prisma/client';
+
+import type { RequestContext } from '@/app-layer/types';
+import type { PrismaTx } from '@/lib/db-context';
+
+type Ctx = Pick<RequestContext, 'tenantId'>;
+
+/** One event as the recorder gathers it. Ids, enum values, names and counts only. */
+export interface NewAutomationEvent {
+    event: string;
+    entityType: string;
+    entityId: string;
+    projectId: string | null;
+    /** NULL for a work item's versioned write: the statement makes it of the item's id and the version the transaction leaves it at. */
+    stableKey: string | null;
+    actorUserId: string | null;
+    actorType: string;
+    data: Readonly<Record<string, unknown>>;
+    rootExecutionId: string | null;
+    sourceExecutionId: string | null;
+    depth: number;
+}
+
+export class AutomationEventRepository {
+    /**
+     * Write the transaction's events, in one statement at its end, and only
+     * those a rule that is On and not on hold listens to: the workspace's own
+     * rules, and the project's for an event of that project (decision 616). A
+     * workspace with no rules writes nothing. Answers the rows' ids, in the
+     * order the events were gathered.
+     *
+     * A work item's event carries the version the transaction leaves the item
+     * at, read here under the row's own write lock, so two writes that raced
+     * never share a key. A second event of one name for one item in one
+     * transaction is numbered.
+     */
+    static async insertHeard(db: PrismaTx, ctx: Ctx, events: readonly NewAutomationEvent[]): Promise<string[]> {
+        if (events.length === 0) return [];
+        const rows = JSON.stringify(events.map((e, ordinal) => ({ ...e, ordinal })));
+        const written = await db.$queryRaw<Array<{ id: string; ordinal: number }>>(Prisma.sql`
+            WITH gathered AS (
+                SELECT x.*, gen_random_uuid()::text AS "id",
+                       row_number() OVER (PARTITION BY x."event", x."entityId" ORDER BY x."ordinal") AS "nth"
+                  FROM jsonb_to_recordset(${rows}::jsonb) AS x(
+                       "ordinal" int, "event" text, "entityType" text, "entityId" text, "projectId" text, "stableKey" text,
+                       "actorUserId" text, "actorType" text, "data" jsonb, "rootExecutionId" text, "sourceExecutionId" text, "depth" int)
+                 WHERE EXISTS (
+                       SELECT 1 FROM "pm"."PmAutomationRule" r
+                        WHERE r."tenantId" = ${ctx.tenantId} AND r."triggerEvent" = x."event"
+                          AND r."status" = 'ENABLED' AND r."heldAt" IS NULL
+                          AND (r."projectId" IS NULL OR r."projectId" = x."projectId"))
+            ), written AS (
+                INSERT INTO "pm"."AutomationEvent"
+                       ("id", "tenantId", "event", "entityType", "entityId", "projectId", "stableKey", "actorUserId", "actorType",
+                        "dataJson", "rootExecutionId", "sourceExecutionId", "depth")
+                SELECT g."id", ${ctx.tenantId}, g."event", g."entityType", g."entityId", g."projectId",
+                       COALESCE(g."stableKey", g."entityId" || ':v' || w."version" || CASE WHEN g."nth" > 1 THEN ':' || g."nth" ELSE '' END),
+                       g."actorUserId", g."actorType",
+                       CASE WHEN w."id" IS NULL THEN g."data" ELSE g."data" || jsonb_build_object('version', w."version") END,
+                       g."rootExecutionId", g."sourceExecutionId", g."depth"
+                  FROM gathered g
+                  LEFT JOIN "pm"."WorkItem" w ON g."entityType" = 'WorkItem' AND w."id" = g."entityId" AND w."tenantId" = ${ctx.tenantId}
+                RETURNING "id"
+            )
+            SELECT g."id", g."ordinal" FROM gathered g JOIN written ON written."id" = g."id" ORDER BY g."ordinal"`);
+        return written.map((r) => r.id);
+    }
+}
