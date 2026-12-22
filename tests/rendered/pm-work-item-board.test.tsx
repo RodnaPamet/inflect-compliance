@@ -1,0 +1,246 @@
+/**
+ * The PM module's board (Islestone module A3c), rendered.
+ *
+ *   1. A project's board has one column per state, in category order, each
+ *      reading the list with its own state.
+ *   2. A keyboard move picks a card up, steps it to the next column with
+ *      every step announced, drops it, and sends the move route the new
+ *      state with the version read; the card keeps focus.
+ *   3. A reader who may not edit gets no Move menu, and Space says so.
+ *   4. Lanes by priority group the cards under a heading per value.
+ *   5. The list's Board toggle shows the board and remembers it per view.
+ *   6. The board has no axe violations.
+ */
+import * as React from 'react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { SWRConfig } from 'swr';
+
+jest.mock('next-intl', () => {
+    const en = jest.requireActual('../../messages/en.json') as Record<string, unknown>;
+    const resolve = (ns: string, key: string): unknown =>
+        `${ns}.${key}`.split('.').reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined), en);
+    const cache = new Map<string, (key: string, params?: Record<string, unknown>) => string>();
+    const make = (ns: string) => {
+        const hit = cache.get(ns);
+        if (hit) return hit;
+        const t = (key: string, params?: Record<string, unknown>) => {
+            let v = resolve(ns, key);
+            if (typeof v !== 'string') return key;
+            if (params) for (const [p, val] of Object.entries(params)) v = (v as string).replace(new RegExp('\\{' + p + '\\}', 'g'), String(val));
+            return v as string;
+        };
+        cache.set(ns, t);
+        return t;
+    };
+    return { useTranslations: (ns: string) => make(ns), useLocale: () => 'en' };
+});
+
+let mockSearch = '';
+jest.mock('next/navigation', () => ({
+    useParams: () => ({ tenantSlug: 'acme' }),
+    useRouter: () => ({ push: jest.fn(), replace: jest.fn(), refresh: jest.fn(), back: jest.fn(), forward: jest.fn(), prefetch: jest.fn() }),
+    usePathname: () => '/t/acme/pm/projects/WEB',
+    useSearchParams: () => new URLSearchParams(mockSearch),
+}));
+
+jest.mock('@/lib/tenant-context-provider', () => ({
+    ...jest.requireActual('@/lib/tenant-context-provider'),
+    useTenantContext: () => ({ tenantSlug: 'acme' }),
+    useTenantHref: () => (path: string) => `/t/acme${path}`,
+    useTenantApiUrl: () => (path: string) => `/api/t/acme${path}`,
+}));
+
+jest.mock('@/lib/hooks/use-tenant-swr', () => ({
+    useTenantSWR: (path: string | null) => {
+        if (path === '/pm/members') return { data: [{ id: 'u-ana', name: 'Ana Petrova', email: 'ana@example.test', image: null }], error: undefined, isLoading: false, mutate: jest.fn() };
+        return { data: undefined, error: undefined, isLoading: false, mutate: jest.fn() };
+    },
+}));
+
+const mockApiGet = jest.fn();
+jest.mock('@/lib/api-client', () => ({
+    ...jest.requireActual('@/lib/api-client'),
+    apiGet: (...args: unknown[]) => mockApiGet(...args),
+}));
+
+jest.mock('@/components/ui/tooltip', () => ({
+    __esModule: true,
+    Tooltip: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+    TooltipProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+    InfoTooltip: ({ content }: { content: string }) => <span>{content}</span>,
+    DynamicTooltipWrapper: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}));
+
+import { axe } from 'jest-axe';
+
+import { stateColumns } from '@/components/pm/work-items/board/board-model';
+import { WorkItemBoard } from '@/components/pm/work-items/board/WorkItemBoard';
+import { WorkConfigProvider } from '@/components/pm/work-items/data/use-work-config';
+import { WorkItemsView } from '@/components/pm/work-items/WorkItemsView';
+import type { WorkItemAffordances, WorkItemRow, WorkItemViewConfig } from '@/lib/pm/work-items/types';
+
+const CONFIG: WorkItemViewConfig = {
+    projects: [{ id: 'p-web', teamId: 't-core', name: 'Website', keyPrefix: 'WEB', archived: false }],
+    teams: [{ id: 't-core', name: 'Core' }],
+    states: [
+        { id: 's-done', teamId: 't-core', name: 'Done', category: 'DONE', isDefault: true },
+        { id: 's-todo', teamId: 't-core', name: 'Todo', category: 'UNSTARTED', isDefault: true },
+        { id: 's-doing', teamId: 't-core', name: 'In progress', category: 'STARTED', isDefault: true },
+    ],
+    types: [{ id: 'ty-task', name: 'Task', icon: null, color: null }],
+    labels: [],
+};
+const ALL: WorkItemAffordances = { create: true, edit: true, assign: true, comment: true, delete: true };
+const READ: WorkItemAffordances = { create: false, edit: false, assign: false, comment: false, delete: false };
+
+function item(over: Partial<WorkItemRow>): WorkItemRow {
+    return {
+        id: 'w-1',
+        key: 'WEB-1',
+        number: 1,
+        title: 'Fix the footer',
+        projectId: 'p-web',
+        teamId: 't-core',
+        typeId: 'ty-task',
+        stateId: 's-todo',
+        stateCategory: 'UNSTARTED',
+        priority: 'HIGH',
+        assigneeId: null,
+        createdByUserId: 'u-ana',
+        parentId: null,
+        sortKey: 'a0',
+        startDate: null,
+        dueDate: null,
+        version: 1,
+        labelIds: [],
+        createdAt: '2026-12-18T10:00:00.000Z',
+        updatedAt: '2026-12-18T10:00:00.000Z',
+        ...over,
+    };
+}
+
+const ROWS = [item({}), item({ id: 'w-2', key: 'WEB-2', title: 'Write the brief', priority: 'NONE', sortKey: 'a1' })];
+
+/** Each column's read answers with the rows in its state. */
+function answerColumns(rows: WorkItemRow[]) {
+    mockApiGet.mockImplementation(async (url: string) => {
+        const stateId = new URL(url, 'http://x').searchParams.get('stateId');
+        return { items: stateId ? rows.filter((r) => r.stateId === stateId) : rows, pageInfo: { hasNextPage: false } };
+    });
+}
+
+function renderBoard(opts: { affordances?: WorkItemAffordances; laneBy?: 'none' | 'priority' } = {}) {
+    const can = opts.affordances ?? ALL;
+    return render(
+        <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+            <WorkConfigProvider config={CONFIG} affordances={can}>
+                <WorkItemBoard
+                    scope={{ projectId: 'p-web' }}
+                    columns={stateColumns(CONFIG.states)}
+                    laneBy={opts.laneBy ?? 'none'}
+                    onOpen={jest.fn()}
+                    canEdit={can.edit}
+                    canAssign={can.assign}
+                />
+            </WorkConfigProvider>
+        </SWRConfig>,
+    );
+}
+
+const column = (name: string) => screen.getByRole('region', { name });
+const card = (key: string, title: string) => screen.getByRole('button', { name: `${key}: ${title}` });
+const announcements = () => screen.getByRole('status', { name: 'Board announcements' });
+
+const fetchMock = jest.fn();
+beforeEach(() => {
+    mockSearch = '';
+    mockApiGet.mockReset();
+    fetchMock.mockReset();
+    global.fetch = fetchMock as unknown as typeof fetch;
+    window.localStorage.clear();
+    answerColumns(ROWS);
+});
+
+describe('the PM board', () => {
+    it('lays out one column per state, in category order, each reading its own state', async () => {
+        renderBoard();
+        await screen.findByText('Fix the footer');
+        const names = within(screen.getByRole('region', { name: 'Board' }))
+            .getAllByRole('region')
+            .map((r) => r.getAttribute('aria-label'));
+        expect(names).toEqual(['Todo', 'In progress', 'Done']);
+        expect(within(column('Todo')).getByText('Write the brief')).toBeInTheDocument();
+        const reads = mockApiGet.mock.calls.map((c) => c[0] as string);
+        expect(reads).toContain('/api/t/acme/pm/work-items?projectId=p-web&stateId=s-todo&order=manual&limit=50');
+        expect(reads).toContain('/api/t/acme/pm/work-items?projectId=p-web&stateId=s-doing&order=manual&limit=50');
+    });
+
+    it('moves a card to the next column by keyboard, announcing each step, and sends the version read', async () => {
+        renderBoard();
+        await screen.findByText('Fix the footer');
+        fetchMock.mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify(item({ stateId: 's-doing', stateCategory: 'STARTED', version: 2 })) });
+        const c = card('WEB-1', 'Fix the footer');
+        c.focus();
+        fireEvent.keyDown(c, { key: ' ' });
+        expect(announcements()).toHaveTextContent('Picked up WEB-1. Todo, position 1 of 2.');
+        fireEvent.keyDown(card('WEB-1', 'Fix the footer'), { key: 'ArrowRight' });
+        expect(announcements()).toHaveTextContent('In progress, position 1 of 1.');
+        await act(async () => {
+            fireEvent.keyDown(card('WEB-1', 'Fix the footer'), { key: ' ' });
+        });
+        await waitFor(() => expect(within(column('In progress')).getByText('Fix the footer')).toBeInTheDocument());
+        expect(announcements()).toHaveTextContent('Dropped WEB-1 in In progress at position 1.');
+        const [url, init] = fetchMock.mock.calls[0]! as [string, RequestInit];
+        expect(url).toBe('/api/t/acme/pm/work-items/w-1/move');
+        expect(init.method).toBe('POST');
+        expect(JSON.parse(init.body as string)).toEqual({ stateId: 's-doing' });
+        expect((init.headers as Record<string, string>)['If-Match']).toBe('"1"');
+        expect(card('WEB-1', 'Fix the footer')).toHaveFocus();
+    });
+
+    it('gives a reader no Move menu, and Space says the card cannot move', async () => {
+        renderBoard({ affordances: READ });
+        await screen.findByText('Fix the footer');
+        expect(screen.queryByRole('button', { name: 'Move WEB-1 to another column' })).toBeNull();
+        const c = card('WEB-1', 'Fix the footer');
+        c.focus();
+        fireEvent.keyDown(c, { key: ' ' });
+        expect(announcements()).toHaveTextContent('You cannot move work items.');
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('groups the cards into lanes by priority, under a heading per value', async () => {
+        renderBoard({ laneBy: 'priority' });
+        await screen.findByText('Fix the footer');
+        expect(screen.getByRole('heading', { name: 'High' })).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'No priority' })).toBeInTheDocument();
+    });
+
+    it('has no axe violations', async () => {
+        const { container } = renderBoard();
+        await screen.findByText('Write the brief');
+        expect(await axe(container)).toHaveNoViolations();
+    });
+});
+
+describe("the list's Board toggle", () => {
+    it('shows the board and remembers it for the view', async () => {
+        const view = () => (
+            <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+                <WorkConfigProvider config={CONFIG} affordances={ALL}>
+                    <WorkItemsView scope={{ projectId: 'p-web', teamId: 't-core' }} title="Website" viewKey="project:p-web" serverFilters={{}} />
+                </WorkConfigProvider>
+            </SWRConfig>
+        );
+        const { unmount } = render(view());
+        await screen.findByTestId('pm-work-items-table');
+        await act(async () => {
+            fireEvent.click(screen.getByRole('radio', { name: 'Board' }));
+        });
+        expect(await screen.findByTestId('pm-work-item-board')).toBeInTheDocument();
+        expect(screen.queryByTestId('pm-work-items-table')).toBeNull();
+        unmount();
+        render(view());
+        expect(await screen.findByTestId('pm-work-item-board')).toBeInTheDocument();
+    });
+});

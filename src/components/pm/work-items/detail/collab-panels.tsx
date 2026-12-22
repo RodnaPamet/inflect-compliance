@@ -1,0 +1,293 @@
+'use client';
+
+/**
+ * A PM work item's collaboration panels (Islestone module A3; Islestone's
+ * `collab-panels.tsx`, same licensor, cut to A2's surfaces): comments,
+ * watchers, relations, links and the Activity. Each reads its own key and
+ * writes through `useWorkItemCollab`; what a reader may do with a comment is
+ * the server's answer on the comment (`affordances`), never restated here.
+ * Text is shown as written (its item-text editor and mention chips arrive
+ * with A12).
+ */
+import { Heading } from '@inflect/ui/components/ui/typography';
+import { useTranslations } from 'next-intl';
+import { useState } from 'react';
+
+import { Button } from '@/components/ui/button';
+import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
+import { Input } from '@/components/ui/input';
+import { ShadedRow } from '@/components/ui/shaded-row';
+import { Textarea } from '@/components/ui/textarea';
+import { formatDateTime } from '@inflect/ui/lib/format-date';
+import { itemTextPlainText, type ItemTextDocument } from '@/lib/pm/item-text';
+import { useCurrentUserId } from '@/lib/tenant-context-provider';
+import type { RelationRow } from '@/lib/pm/work-items/types';
+
+import { memberLabel, useMembers, useWorkConfig } from '../data/use-work-config';
+import { useWorkItemActivity, useWorkItemCollab, useWorkItemComments, useWorkItemLinks, useWorkItemRelations, useWorkItemWatchers } from '../data/use-work-item-collab';
+import { AssigneePicker } from '../pickers';
+import { WorkItemPicker } from '../WorkItemPicker';
+
+function useMemberName() {
+    const tName = useTranslations('modules.pm.workItems');
+    const { byId } = useMembers();
+    return (userId: string | null) => (userId ? (memberLabel(byId.get(userId)) ?? tName('detail.formerMember')) : tName('detail.system'));
+}
+
+function TextBody({ doc }: { doc: ItemTextDocument | null }) {
+    if (!doc) return null;
+    return <p className="whitespace-pre-wrap break-words text-sm text-content-default">{itemTextPlainText(doc)}</p>;
+}
+
+// ─── Comments ─────────────────────────────────────────────────────────────
+
+export function CommentsPanel({ workItemId, canComment }: { workItemId: string; canComment: boolean }) {
+    const tComments = useTranslations('modules.pm.workItems');
+    const nameOf = useMemberName();
+    const { data, error } = useWorkItemComments(workItemId);
+    const collab = useWorkItemCollab(workItemId);
+    const [draft, setDraft] = useState('');
+    const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+    const post = async () => {
+        if (!draft.trim()) return;
+        if (await collab.addComment(draft)) setDraft('');
+    };
+    return (
+        <section aria-labelledby={`comments-${workItemId}`} className="space-y-default">
+            <Heading level={3} as="h2" id={`comments-${workItemId}`}>
+                {tComments('detail.comments')}
+            </Heading>
+            {canComment && (
+                <div className="space-y-tight">
+                    <Textarea id={`comment-input-${workItemId}`} aria-label={tComments('detail.commentPlaceholder')} placeholder={tComments('detail.commentPlaceholder')} value={draft} onChange={(e) => setDraft(e.target.value)} rows={3} maxLength={20_000} />
+                    <Button id={`comment-post-${workItemId}`} variant="secondary" size="sm" text={tComments('detail.postComment')} disabled={!draft.trim()} onClick={() => void post()} />
+                </div>
+            )}
+            {error && <p role="alert">{tComments('detail.loadFailed')}</p>}
+            {data && data.items.length === 0 && <p className="text-sm text-content-muted">{tComments('detail.noComments')}</p>}
+            <ol className="space-y-default" aria-label={tComments('detail.comments')}>
+                {(data?.items ?? []).map((c) => (
+                    <ShadedRow as="li" key={c.id} className="space-y-tight">
+                        <p className="text-xs text-content-muted">
+                            <span className="font-medium text-content-default">{nameOf(c.authorUserId)}</span> · {formatDateTime(c.createdAt)}
+                            {c.editedAt && <> · {tComments('detail.edited')}</>}
+                        </p>
+                        {editing?.id === c.id ? (
+                            <div className="space-y-tight">
+                                <Textarea aria-label={tComments('detail.editComment')} value={editing.text} onChange={(e) => setEditing({ id: c.id, text: e.target.value })} rows={3} maxLength={20_000} />
+                                <div className="flex gap-tight">
+                                    <Button
+                                        variant="secondary"
+                                        size="sm"
+                                        text={tComments('detail.save')}
+                                        disabled={!editing.text.trim()}
+                                        onClick={async () => {
+                                            if (await collab.editComment(c.id, editing.text)) setEditing(null);
+                                        }}
+                                    />
+                                    <Button variant="ghost" size="sm" text={tComments('detail.cancel')} onClick={() => setEditing(null)} />
+                                </div>
+                            </div>
+                        ) : (
+                            <TextBody doc={c.body} />
+                        )}
+                        {editing?.id !== c.id && (c.affordances?.edit || c.affordances?.delete) && (
+                            <div className="flex gap-tight">
+                                {c.affordances?.edit && (
+                                    <Button variant="ghost" size="sm" text={tComments('detail.edit')} onClick={() => setEditing({ id: c.id, text: c.body ? itemTextPlainText(c.body) : '' })} />
+                                )}
+                                {c.affordances?.delete && <Button variant="ghost" size="sm" text={tComments('detail.delete')} onClick={() => collab.deleteComment(c.id)} />}
+                            </div>
+                        )}
+                    </ShadedRow>
+                ))}
+            </ol>
+        </section>
+    );
+}
+
+// ─── Activity ─────────────────────────────────────────────────────────────
+
+export function ActivityPanel({ workItemId }: { workItemId: string }) {
+    const tActivity = useTranslations('modules.pm.workItems');
+    const tAction = useTranslations('auditCodes.action');
+    const nameOf = useMemberName();
+    const config = useWorkConfig();
+    const { data, error } = useWorkItemActivity(workItemId);
+    const stateName = (id: unknown) => (typeof id === 'string' ? config.stateById.get(id)?.name : undefined);
+    return (
+        <section aria-labelledby={`activity-${workItemId}`} className="space-y-default">
+            <Heading level={3} as="h2" id={`activity-${workItemId}`}>
+                {tActivity('detail.activity')}
+            </Heading>
+            {error && <p role="alert">{tActivity('detail.loadFailed')}</p>}
+            <ol className="space-y-tight" aria-label={tActivity('detail.activity')}>
+                {(data?.items ?? []).map((e) => {
+                    let phrase: string;
+                    if (e.kind === 'comment') phrase = tActivity('activity.commented');
+                    else {
+                        const details = (e.detailsJson ?? {}) as { fromStateId?: unknown; toStateId?: unknown };
+                        const from = stateName(details.fromStateId);
+                        const to = stateName(details.toStateId);
+                        phrase = e.action === 'WORK_ITEM_STATE_CHANGED' && from && to ? tActivity('activity.stateChangedFromTo', { from, to }) : tAction(e.action);
+                    }
+                    return (
+                        <li key={`${e.kind}-${e.id}`} className="text-sm text-content-default">
+                            <span className="font-medium">{nameOf(e.actorUserId)}</span> {phrase}
+                            <span className="text-content-muted"> · {formatDateTime(e.createdAt)}</span>
+                            {e.kind === 'comment' && e.comment.body && <div className="mt-1 text-content-muted"><TextBody doc={e.comment.body} /></div>}
+                        </li>
+                    );
+                })}
+            </ol>
+        </section>
+    );
+}
+
+// ─── Relations ────────────────────────────────────────────────────────────
+
+const RELATION_CHOICES = ['BLOCKS', 'BLOCKED_BY', 'RELATES', 'DUPLICATES'] as const;
+type RelationChoice = (typeof RELATION_CHOICES)[number];
+
+export function relationLabelKey(row: RelationRow, direction: 'outgoing' | 'incoming'): string {
+    if (row.type === 'RELATES') return 'relation.relatesTo';
+    if (row.type === 'BLOCKS') return direction === 'outgoing' ? 'relation.blocks' : 'relation.blockedBy';
+    return direction === 'outgoing' ? 'relation.duplicates' : 'relation.duplicatedBy';
+}
+
+export function RelationsPanel({ workItemId, canEdit }: { workItemId: string; canEdit: boolean }) {
+    const tRelations = useTranslations('modules.pm.workItems');
+    const { data } = useWorkItemRelations(workItemId);
+    const collab = useWorkItemCollab(workItemId);
+    const [choice, setChoice] = useState<RelationChoice>('BLOCKS');
+    const [other, setOther] = useState<{ id: string; label: string } | null>(null);
+    const choiceOptions: ComboboxOption[] = RELATION_CHOICES.map((c) => ({ value: c, label: tRelations(`relation.choice.${c}`) }));
+    const rows = [...(data?.outgoing ?? []).map((r) => ({ row: r, direction: 'outgoing' as const })), ...(data?.incoming ?? []).map((r) => ({ row: r, direction: 'incoming' as const }))];
+    const add = async () => {
+        if (!other) return;
+        const ok = choice === 'BLOCKED_BY' ? await collab.addBlockedBy(other.id) : await collab.addRelation(choice, other.id);
+        if (ok) setOther(null);
+    };
+    return (
+        <section aria-labelledby={`relations-${workItemId}`} className="space-y-default">
+            <Heading level={3} as="h2" id={`relations-${workItemId}`}>
+                {tRelations('detail.relations')}
+            </Heading>
+            <ul className="space-y-tight" aria-label={tRelations('detail.relations')}>
+                {rows.map(({ row, direction }) => (
+                    <li key={row.id} className="flex items-center justify-between gap-tight text-sm">
+                        <span>
+                            <span className="text-content-muted">{tRelations(relationLabelKey(row, direction))}</span> {row.item.hidden ? tRelations('detail.hiddenItem') : `${row.item.key} ${row.item.title}`}
+                        </span>
+                        {canEdit && (
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                text={tRelations('detail.remove')}
+                                aria-label={tRelations('detail.removeRelation', { key: row.item.hidden ? '' : row.item.key })}
+                                onClick={() => collab.removeRelation(row.id)}
+                            />
+                        )}
+                    </li>
+                ))}
+            </ul>
+            {data && rows.length === 0 && <p className="text-sm text-content-muted">{tRelations('detail.noRelations')}</p>}
+            {canEdit && (
+                <div className="flex flex-wrap items-center gap-tight">
+                    <Combobox
+                        selected={choiceOptions.find((o) => o.value === choice) ?? null}
+                        setSelected={(o) => o && setChoice(o.value as RelationChoice)}
+                        options={choiceOptions}
+                        hideSearch
+                        caret
+                        buttonProps={{ 'aria-label': tRelations('detail.relationType') }}
+                    />
+                    <WorkItemPicker excludeId={workItemId} value={other} onChange={setOther} label={tRelations('detail.relatedItem')} />
+                    <Button variant="secondary" text={tRelations('detail.addRelation')} disabled={!other} onClick={() => void add()} />
+                </div>
+            )}
+        </section>
+    );
+}
+
+// ─── Links ────────────────────────────────────────────────────────────────
+
+export function LinksPanel({ workItemId, canEdit }: { workItemId: string; canEdit: boolean }) {
+    const tLinks = useTranslations('modules.pm.workItems');
+    const { data } = useWorkItemLinks(workItemId);
+    const collab = useWorkItemCollab(workItemId);
+    const [location, setLocation] = useState('');
+    const [title, setTitle] = useState('');
+    const add = async () => {
+        const url = location.trim();
+        if (!url) return;
+        if (await collab.addLink(url, title.trim() || null)) {
+            setLocation('');
+            setTitle('');
+        }
+    };
+    return (
+        <section aria-labelledby={`links-${workItemId}`} className="space-y-default">
+            <Heading level={3} as="h2" id={`links-${workItemId}`}>
+                {tLinks('detail.links')}
+            </Heading>
+            <ul className="space-y-tight" aria-label={tLinks('detail.links')}>
+                {(data ?? []).map((l) => (
+                    <li key={l.id} className="flex items-center justify-between gap-tight text-sm">
+                        <a href={l.location} target="_blank" rel="noopener noreferrer nofollow" className="truncate text-content-emphasis hover:underline">
+                            {l.title || l.location}
+                        </a>
+                        {canEdit && <Button variant="ghost" size="sm" text={tLinks('detail.remove')} aria-label={tLinks('detail.removeLink', { title: l.title || l.location })} onClick={() => collab.removeLink(l.id)} />}
+                    </li>
+                ))}
+            </ul>
+            {data && data.length === 0 && <p className="text-sm text-content-muted">{tLinks('detail.noLinks')}</p>}
+            {canEdit && (
+                <div className="flex flex-wrap items-center gap-tight">
+                    <Input aria-label={tLinks('detail.linkUrl')} placeholder={tLinks('detail.linkUrlPlaceholder')} value={location} onChange={(e) => setLocation(e.target.value)} maxLength={2_000} />
+                    <Input aria-label={tLinks('detail.linkTitle')} placeholder={tLinks('detail.linkTitle')} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={500} />
+                    <Button variant="secondary" text={tLinks('detail.addLink')} disabled={!location.trim()} onClick={() => void add()} />
+                </div>
+            )}
+        </section>
+    );
+}
+
+// ─── Watchers ─────────────────────────────────────────────────────────────
+
+export function WatchersPanel({ workItemId, canEdit }: { workItemId: string; canEdit: boolean }) {
+    const tWatchers = useTranslations('modules.pm.workItems');
+    const me = useCurrentUserId();
+    const nameOf = useMemberName();
+    const { data } = useWorkItemWatchers(workItemId);
+    const collab = useWorkItemCollab(workItemId);
+    const watching = (data ?? []).some((w) => w.userId === me);
+    return (
+        <section aria-labelledby={`watchers-${workItemId}`} className="space-y-default">
+            <div className="flex items-center justify-between gap-tight">
+                <Heading level={3} as="h2" id={`watchers-${workItemId}`}>
+                    {tWatchers('detail.watchers')}
+                </Heading>
+                <Button
+                    id={`watch-toggle-${workItemId}`}
+                    variant="secondary"
+                    size="sm"
+                    text={watching ? tWatchers('detail.unwatch') : tWatchers('detail.watch')}
+                    onClick={() => (watching ? collab.removeWatcher(me, true) : void collab.watch(me, true))}
+                />
+            </div>
+            <ul className="space-y-tight" aria-label={tWatchers('detail.watchers')}>
+                {(data ?? []).map((w) => (
+                    <li key={w.userId} className="flex items-center justify-between gap-tight text-sm">
+                        <span>{nameOf(w.userId)}</span>
+                        {canEdit && w.userId !== me && (
+                            <Button variant="ghost" size="sm" text={tWatchers('detail.remove')} aria-label={tWatchers('detail.removeWatcher', { name: nameOf(w.userId) })} onClick={() => collab.removeWatcher(w.userId, false)} />
+                        )}
+                    </li>
+                ))}
+            </ul>
+            {data && data.length === 0 && <p className="text-sm text-content-muted">{tWatchers('detail.noWatchers')}</p>}
+            {canEdit && <AssigneePicker label={tWatchers('detail.addWatcher')} value={null} onChange={(userId) => userId && void collab.watch(userId, false)} />}
+        </section>
+    );
+}

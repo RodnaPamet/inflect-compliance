@@ -365,6 +365,13 @@ import CrmRuleTemplatesPage from '@/app/t/[tenantSlug]/(app)/admin/crm/rule-temp
 import { RuleTemplatesClient } from '@/app/t/[tenantSlug]/(app)/admin/crm/rule-templates/RuleTemplatesClient';
 import AgentBuilderPage from '@/app/t/[tenantSlug]/(app)/admin/agent-builder/page';
 import { AgentBuilderClient } from '@/app/t/[tenantSlug]/(app)/admin/agent-builder/AgentBuilderClient';
+import PmSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/page';
+import PmTeamsSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/teams/page';
+import PmTeamWorkflowSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/teams/[teamId]/page';
+import PmTypesSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/work-item-types/page';
+import PmLabelsSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/labels/page';
+import PmProjectsSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/projects/page';
+import { pmPermissionsForRole } from '@/lib/modules/pm/contract/roles';
 import ReconciliationPage from '@/app/t/[tenantSlug]/(app)/admin/integrations/[connectionId]/reconciliation/page';
 import { ReconciliationQueueClient } from '@/app/t/[tenantSlug]/(app)/admin/integrations/[connectionId]/reconciliation/ReconciliationQueueClient';
 import { getPermissionsForRole } from '@/lib/permissions';
@@ -418,6 +425,12 @@ const PAGES: Record<string, unknown> = {
     '/admin/external-auditors': ExternalAuditorsPage,
     '/admin/mcp': McpPage,
     '/admin/personnel': PersonnelPage,
+    '/admin/pm': PmSettingsPage,
+    '/admin/pm/teams': PmTeamsSettingsPage,
+    '/admin/pm/teams/[teamId]': PmTeamWorkflowSettingsPage,
+    '/admin/pm/work-item-types': PmTypesSettingsPage,
+    '/admin/pm/labels': PmLabelsSettingsPage,
+    '/admin/pm/projects': PmProjectsSettingsPage,
     '/admin/privacy': PrivacyPage,
     '/admin/rbac': RbacPage,
     '/admin/risk-matrix': RiskMatrixPage,
@@ -437,7 +450,7 @@ async function render(
 ): Promise<Element> {
     // A built-in membership: its own role is the role the edge reads (#4581 B).
     currentCtx = makeRequestContext(role, { tenantSlug: 'acme', membershipRole: role as RequestContext['role'] });
-    const params = Promise.resolve({ tenantSlug: 'acme', assessmentId: 'a-1', templateId: 't-1', connectionId: 'c-1' });
+    const params = Promise.resolve({ tenantSlug: 'acme', assessmentId: 'a-1', templateId: 't-1', connectionId: 'c-1', teamId: 'team-1' });
     // Next hands every page `searchParams`; the personnel page reads it, and
     // the audit log reads its cursor from it.
     return (PAGES[route] as PageFn)({ params, searchParams: Promise.resolve(searchParams ?? {}) });
@@ -631,6 +644,51 @@ describe('audit log — paged, so an entry older than one page can be reached', 
     test('a failed read is an error, never an empty log', async () => {
         reads.listAuditLogPage.mockRejectedValueOnce(new Error('database unavailable'));
         await expect(render('/admin/audit-log', 'ADMIN')).rejects.toThrow('database unavailable');
+    });
+});
+
+describe("the PM module's settings — its own Admins' (Islestone module A4a, decision 822)", () => {
+    const PM_PAGES = ['/admin/pm', '/admin/pm/teams', '/admin/pm/teams/[teamId]', '/admin/pm/work-item-types', '/admin/pm/labels', '/admin/pm/projects'] as const;
+    /** A built-in membership holding `moduleRole` in the PM module. */
+    const withPmRole = (role: string, moduleRole: 'ADMIN' | 'MEMBER' | null) =>
+        makeRequestContext(role, {
+            tenantSlug: 'acme',
+            membershipRole: role as RequestContext['role'],
+            appPermissions: { ...getPermissionsForRole(role as never), ...pmPermissionsForRole(moduleRole) },
+        });
+    const renderAs = (route: (typeof PM_PAGES)[number], ctx: RequestContext) => {
+        currentCtx = ctx;
+        return (PAGES[route] as PageFn)({
+            params: Promise.resolve({ tenantSlug: 'acme', teamId: 'team-1' }),
+            searchParams: Promise.resolve({}),
+        });
+    };
+
+    test.each(PM_PAGES.flatMap((route) => ['READER', 'EDITOR', 'AUDITOR'].map((role) => [route, role] as const)))(
+        '%s: a %s membership holding the module\'s ADMIN role gets the page, with the writes it may make',
+        async (route, role) => {
+            const el = await renderAs(route, withPmRole(role, 'ADMIN'));
+            expect(el.type).not.toBe(ForbiddenPage);
+            expect(el.props.affordances).toEqual({ manageWorkConfig: true, createProject: true, editProject: true, archiveProject: true });
+            expect(readsStarted()).toEqual([]);
+        },
+    );
+
+    test.each(PM_PAGES.flatMap((route) => ['OWNER', 'ADMIN'].map((role) => [route, role] as const)))(
+        "%s: an inflect %s whose module role is MEMBER is refused: the module's role decides, never inflect's",
+        async (route, role) => {
+            expectAdminForbidden(await renderAs(route, withPmRole(role, 'MEMBER')));
+        },
+    );
+
+    test.each(PM_PAGES)('%s: a confined membership is refused even holding the key', async (route) => {
+        expectAdminForbidden(await renderAs(route, withPmRole('CLIENT', 'ADMIN')));
+        expectAdminForbidden(await renderAs(route, withPmRole('EXTERNAL_AUDITOR', 'ADMIN')));
+    });
+
+    test("a team's workflow page names the team in the URL", async () => {
+        const el = await renderAs('/admin/pm/teams/[teamId]', withPmRole('READER', 'ADMIN'));
+        expect(el.props.teamId).toBe('team-1');
     });
 });
 

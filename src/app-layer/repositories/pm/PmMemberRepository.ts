@@ -20,6 +20,9 @@ import type { RequestContext } from '@/app-layer/types';
 /** The module roles a work item may name: every role that sees the projects. */
 const NAMEABLE_ROLES: ReadonlySet<string> = new Set(['OWNER', 'ADMIN', 'MEMBER', 'VIEWER']);
 
+/** At most this many members a picker reads (Islestone's `MEMBERSHIP_SCAN_CAP`). */
+const NAMEABLE_TAKE = 5000;
+
 export class PmMemberRepository {
     /** Of `userIds`, the ACTIVE members holding a nameable module role, each membership locked `FOR KEY SHARE`. */
     static async lockActiveUserIds(db: PrismaTx, ctx: RequestContext, userIds: readonly string[]): Promise<Set<string>> {
@@ -48,5 +51,36 @@ export class PmMemberRepository {
             if (role !== null && NAMEABLE_ROLES.has(role)) out.add(row.userId);
         }
         return out;
+    }
+
+    /**
+     * The members a picker offers (Islestone's `GET /users/assignable`): the
+     * ACTIVE members holding a nameable module role, oldest first, with what a
+     * picker shows. Bounded; a workspace past the bound offers its first.
+     */
+    static async listNameable(db: PrismaTx, ctx: RequestContext) {
+        const memberships = await db.tenantMembership.findMany({
+            where: { tenantId: ctx.tenantId, status: 'ACTIVE' },
+            orderBy: { createdAt: 'asc' },
+            take: NAMEABLE_TAKE,
+            select: {
+                userId: true,
+                role: true,
+                customRole: { select: { baseRole: true } },
+                user: { select: { id: true, name: true, email: true, image: true } },
+            },
+        });
+        if (memberships.length === 0) return [];
+        const stored = await db.tenantModuleRole.findMany({
+            where: { tenantId: ctx.tenantId, module: 'PM', userId: { in: memberships.map((m) => m.userId) } },
+            select: { userId: true, role: true },
+        });
+        const pmRoleOf = new Map(stored.map((r) => [r.userId, r.role]));
+        return memberships
+            .filter((m) => {
+                const role = resolvePmRole(pmRoleOf.get(m.userId) ?? null, m.customRole?.baseRole ?? m.role);
+                return role !== null && NAMEABLE_ROLES.has(role);
+            })
+            .map((m) => m.user);
     }
 }
