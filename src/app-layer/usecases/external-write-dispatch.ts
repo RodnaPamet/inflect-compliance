@@ -16,13 +16,17 @@
  *   2. Is the ROW's own rung still permitted by the connection's current one?
  *      No → FAILED. (A narrowing from AUTOMATIC to PROPOSE_ONLY is invisible to
  *      step 1 and is precisely about the rows opened without a human.)
- *   3. Is there still a prior-state pairing? No → FAILED.
- *   4. The DRIFT CHECK, which asks a different question per rung — below.
- *   5. The tool's own SEND PRECONDITION, at every rung, where one is declared
+ *   3. Is the agent behind the row stopped? A platform or workspace kill holds
+ *      every row; an agent kill, or an agent that is not ACTIVE, holds a row no
+ *      person approved → FAILED (`agentStopRefusalAtSend`). Asked again right
+ *      before the claim.
+ *   4. Is there still a prior-state pairing? No → FAILED.
+ *   5. The DRIFT CHECK, which asks a different question per rung — below.
+ *   6. The tool's own SEND PRECONDITION, at every rung, where one is declared
  *      (`SEND_PRECONDITIONS`; #3671's disable: the agent is still contained).
- *   6. Only then, send.
+ *   7. Only then, send.
  *
- * Steps 1-5 send nothing, and each records WHY on the row a human can read.
+ * Steps 1-6 send nothing, and each records WHY on the row a human can read.
  *
  * ## Why drift is a refusal and not a warning — AND WHY IT IS TWO CHECKS
  *
@@ -80,6 +84,7 @@ import {
     SERVICE_PRINCIPAL_TARGET_FIELD,
 } from '@/lib/agentic/service-principal-disable';
 
+import { agentStopRefusalAtSend } from './external-write-agent-stop';
 import { settleWrite } from './external-write-journal';
 import { getPriorStateRead } from './external-prior-state-read';
 import {
@@ -465,6 +470,19 @@ export async function runExternalWriteDispatch(input: {
             continue;
         }
 
+        // ── THE AGENT MAY HAVE BEEN STOPPED SINCE THE ROW WAS OPENED ─────────
+        //
+        // Asked here, before the credential is opened or the far end is read,
+        // and again right before the claim: the prior-state read in between is
+        // a call to somebody else's server, and a switch pulled while it was
+        // answering must still count. A state that cannot be read throws, and
+        // the row stays PENDING and unsent.
+        const stoppedNow = await agentStopRefusalAtSend(ctx, row);
+        if (stoppedNow) {
+            await refuse(stoppedNow.detail);
+            continue;
+        }
+
         const url = ((connection.configJson ?? {}) as { url?: unknown }).url;
         if (typeof url !== 'string' || !url.trim()) {
             await refuse('The connection has no URL configured.');
@@ -579,6 +597,12 @@ export async function runExternalWriteDispatch(input: {
                 await refuse(refusal);
                 continue;
             }
+        }
+
+        const stoppedSince = await agentStopRefusalAtSend(ctx, row);
+        if (stoppedSince) {
+            await refuse(stoppedSince.detail);
+            continue;
         }
 
         // ── CLAIM, THEN SEND (#5256) ────────────────────────────────────────

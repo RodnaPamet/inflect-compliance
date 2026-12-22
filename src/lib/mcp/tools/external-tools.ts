@@ -959,7 +959,7 @@ async function dispatchWrite(
                     {
                         type: 'text',
                         text:
-                            `NOT SENT — the journalled write could not be claimed for sending. Journal `
+                            `NOT SENT — the journalled write was held back or could not be claimed. Journal `
                             + `reference ${journalId}. Do not report this as a completed change. Nothing was sent.`,
                     },
                 ],

@@ -48,7 +48,6 @@ import {
     coerceStoredMode,
     type ExternalWriteMode,
 } from '@/lib/integrations/external-write-ladder';
-import { resolveKillState } from '@/lib/agentic/kill-switch';
 import {
     A2A_SEND_TOOL,
     A2A_SEND_TOOL_DEFINITION,
@@ -85,6 +84,7 @@ import {
     settleWrite,
     type SettledOutcome,
 } from './external-write-journal';
+import { agentStopRefusalAtSend } from './external-write-agent-stop';
 import { automaticBoundRefusalAtSend, openAutomaticExternalWrite } from './external-write-automatic';
 import { createAgentProposal } from './agent-proposals';
 
@@ -396,8 +396,13 @@ export async function sendA2aJournalRow(
 
     // The agent's own stops, at every scope. An agent killed after it queued a
     // task must not have the task leave on its behalf.
-    const agentKill = await resolveKillState(ctx.tenantId, row.agentId);
-    if (agentKill) return settle('FAILED', `A ${agentKill.scope} kill switch is in force, so the task was not sent.`, 'AGENT_KILLED');
+    // Nor may an unattended task leave for an agent that is not ACTIVE any more.
+    const stopped = await agentStopRefusalAtSend(
+        ctx,
+        { agentId: row.agentId, mode: row.mode, advertisedToolName: row.toolName },
+        { agentKillHoldsApproved: true },
+    );
+    if (stopped) return settle('FAILED', stopped.detail, stopped.code);
 
     // R14 at the send: a row whose run an inbound principal started — a peer OR
     // a host consumer — never leaves. Unreachable through the tool, which
