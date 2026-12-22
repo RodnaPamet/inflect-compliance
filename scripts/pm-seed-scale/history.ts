@@ -84,10 +84,24 @@ export function weekWeight(w: number, monday: Date): number {
     return growth * slow * holiday;
 }
 
-/** An instant in the year before `anchor`, by the weekly weights (weekdays mostly, office hours). */
+/**
+ * Where the record's 52 weeks begin: the Monday 52 weeks before the week the
+ * seed runs in, so a seeded week is a calendar week and its quiet days are
+ * Saturday and Sunday whatever day the seed runs on. Counted from the anchor
+ * itself, a seed run on a Tuesday was quiet on Sundays and Mondays and busy on
+ * Saturdays, and the forecast's calibration (A23a) moved between 79 and 91 %
+ * with the weekday; on whole weeks it holds at 86 to 87 % on each of them.
+ */
+function yearStartOf(anchor: Date): number {
+    const day = Math.floor(anchor.getTime() / DAY_MS);
+    const monday = day - ((day + 3) % 7); // 1 January 1970 was a Thursday
+    return (monday - 52 * 7) * DAY_MS;
+}
+
+/** An instant in the 52 weeks before `anchor`'s, by the weekly weights (weekdays mostly, office hours). */
 function closingInstant(rng: Rng, anchor: Date, weeks: ReadonlyArray<readonly [number, number]>): number {
     const w = rng.weighted(weeks);
-    const yearStart = anchor.getTime() - 52 * 7 * DAY_MS;
+    const yearStart = yearStartOf(anchor);
     const weekday = rng.weighted([[0, 1], [1, 1], [2, 1], [3, 1], [4, 1], [5, 0.12], [6, 0.08]] as const);
     return yearStart + (w * 7 + weekday) * DAY_MS + rng.int(8 * HOUR_MS, 18 * HOUR_MS) + rng.int(0, 999);
 }
@@ -234,7 +248,7 @@ export async function seedHistory(tenantId: string, slug: string, anchor: Date):
         else if (s.category !== 'CANCELLED') own[s.category as Exclude<OpenCategory, 'REVIEW'>] ??= s.id;
         states.set(s.teamId, own);
     }
-    const yearStart = anchor.getTime() - 52 * 7 * DAY_MS;
+    const yearStart = yearStartOf(anchor);
     const weeks = Array.from({ length: 52 }, (_, w) => [w, weekWeight(w, new Date(yearStart + w * 7 * DAY_MS))] as const);
     const ctx = {
         tenantId,
