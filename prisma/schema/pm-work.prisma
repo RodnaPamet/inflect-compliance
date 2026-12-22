@@ -408,6 +408,9 @@ model WorkItem {
   @@index([tenantId, milestoneId, stateCategory])
   /// A16: the items naming a goal directly (a goal's progress). The project
   /// path's index is partial and only in SQL (`WorkItem_progress_project_path`).
+  /// So is A22a's `WorkItem_tenantId_id_covering`, a workspace's items by id
+  /// with `INCLUDE ("projectId", "teamId")`, which Prisma cannot declare (its
+  /// entry in `prisma/fresh-db-schema-drift.expected.sql` says why).
   @@index([tenantId, goalId, stateCategory])
   /// A7d: a rule's occurrences (the series mark, the job's check).
   @@index([tenantId, recurrenceId])
