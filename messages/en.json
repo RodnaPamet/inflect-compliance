@@ -13867,7 +13867,7 @@
           "HIGHER": "Higher is better.",
           "LOWER": "Lower is better."
         },
-        "noFloor": "No floor yet: recorded, and held against nothing.",
+        "floorUnset": "No floor yet: recorded, and held against nothing.",
         "floor": {
           "AT_LEAST": "Floor: at least {bound}.",
           "AT_MOST": "Ceiling: at most {bound}."

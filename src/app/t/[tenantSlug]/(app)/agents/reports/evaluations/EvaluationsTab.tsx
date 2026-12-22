@@ -102,7 +102,7 @@ function FigureCard({ figure, runs }: { figure: RagFigureView; runs: ReadonlyMap
             <p className="text-xs text-content-default" data-testid={`evaluations-floor-${figure.id}`}>
                 {t(`reports.evaluations.better.${figure.better}`)}{' '}
                 {figure.floor === null
-                    ? t('reports.evaluations.noFloor')
+                    ? t('reports.evaluations.floorUnset')
                     : t(`reports.evaluations.floor.${figure.floor.direction}`, { bound: format(figure.floor.bound) })}
             </p>
             {trend !== null && (
