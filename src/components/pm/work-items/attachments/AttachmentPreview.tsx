@@ -13,8 +13,9 @@ import dynamic from 'next/dynamic';
 import { Component, useState, type ReactNode } from 'react';
 
 import { Modal } from '@/components/ui/modal';
-import { fileReadPath, type AttachmentData } from '@/lib/pm/files/attachments';
-import { useTenantApiUrl } from '@/lib/tenant-context-provider';
+import type { AttachmentData } from '@/lib/pm/files/attachments';
+
+import { useFileUrls } from '../data/file-paths';
 
 const PdfPages = dynamic(() => import('./PdfPages').then((m) => m.PdfPages), { ssr: false });
 
@@ -37,10 +38,10 @@ class PreviewBoundary extends Component<{ onFail: () => void; children: ReactNod
 
 export function AttachmentPreview({ attachment, onClose }: { attachment: AttachmentData; onClose: () => void }) {
     const tPreview = useTranslations('modules.pm.workItems.attachments');
-    const apiUrl = useTenantApiUrl();
+    const urls = useFileUrls();
     const [failed, setFailed] = useState(false);
     const fail = () => setFailed(true);
-    const url = apiUrl(fileReadPath(attachment.id, 'preview'));
+    const url = urls.read(attachment.id, 'preview');
     return (
         <Modal showModal setShowModal={(v) => !(typeof v === 'function' ? v(true) : v) && onClose()} title={attachment.fileName} size="xl">
             <Modal.Header title={attachment.fileName} />
@@ -60,7 +61,7 @@ export function AttachmentPreview({ attachment, onClose }: { attachment: Attachm
                     </PreviewBoundary>
                 )}
                 <p className="mt-2 text-right">
-                    <a href={apiUrl(fileReadPath(attachment.id, 'download'))} className="text-sm text-content-emphasis underline">
+                    <a href={urls.read(attachment.id, 'download')} className="text-sm text-content-emphasis underline">
                         {tPreview('download')}
                     </a>
                 </p>
