@@ -9,6 +9,7 @@
  * initiative that is missing or deleted, is a 404.
  */
 import { getTenantCtx } from '@/app-layer/context';
+import { mayViewAnalytics } from '@/app-layer/policies/pm/analytics';
 import { goalAffordances } from '@/app-layer/policies/pm/goal';
 import { assertCanReadWorkConfig, mayCreateProject, mayReadWorkConfig } from '@/app-layer/policies/pm/work-config';
 import type { RequestContext } from '@/app-layer/types';
@@ -60,11 +61,11 @@ export async function initiativesPageContext(
     });
 }
 
-export async function goalPageContext(tenantSlug: string, goalId: string): Promise<{ detail: GoalDetail; goalOptions: ViewGoal[]; affordances: RoadmapAffordances }> {
+export async function goalPageContext(tenantSlug: string, goalId: string): Promise<{ detail: GoalDetail; goalOptions: ViewGoal[]; affordances: RoadmapAffordances; forecast: boolean }> {
     return orNotFound(async () => {
         const ctx = await getTenantCtx({ tenantSlug });
         const detail = await getGoal(ctx, goalId);
-        return { detail, goalOptions: (await listViewGoals(ctx)).goals, affordances: affordancesOf(ctx) };
+        return { detail, goalOptions: (await listViewGoals(ctx)).goals, affordances: affordancesOf(ctx), forecast: mayViewAnalytics(ctx) };
     });
 }
 
@@ -79,6 +80,8 @@ export async function initiativePageContext(
     affordances: RoadmapAffordances;
     /** Whether the module's settings may be offered (`pm_admin.view`). */
     settings: boolean;
+    /** Whether the page shows its forecast (A23c; `mayViewAnalytics`). */
+    forecast: boolean;
 }> {
     return orNotFound(async () => {
         const ctx = await getTenantCtx({ tenantSlug });
@@ -93,6 +96,7 @@ export async function initiativePageContext(
             teams: readsProjects ? (await listTeams(ctx)).map((t) => ({ id: t.id, name: t.name })) : [],
             affordances: affordancesOf(ctx),
             settings: holdsPmKey(ctx, 'pm_admin', 'view'),
+            forecast: mayViewAnalytics(ctx),
         };
     });
 }
