@@ -41,6 +41,7 @@ import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import type { CommentAnchor, PageCommentData, PageCommentsData } from '@/lib/pm/pages/comments';
+import type { PageKindValue } from '@/lib/pm/pages/types';
 
 import { ringPageCommented, ringPageMentioned } from './bells';
 import { itemTextFromInput, itemTextFromStored, tokenAllowance, type ItemText, type ItemTextInput } from './item-text';
@@ -83,12 +84,12 @@ function commentNotFound(): never {
 }
 
 /** The page, readable and writable for a comment: a deleted or invisible one is a 404, an archived project's a 409. */
-async function loadCommentablePage(db: PrismaTx, ctx: RequestContext, pageId: string): Promise<PageRef> {
+async function loadCommentablePage(db: PrismaTx, ctx: RequestContext, pageId: string): Promise<PageRef & { kind: PageKindValue }> {
     const { page, scope } = await loadReadablePage(db, ctx, await visibleProjects(ctx, db), pageId);
     if (scope.kind === 'project' && scope.archived) {
         throw new ConflictError('The project is archived. Unarchive it to comment on its pages.', { reason: 'PROJECT_ARCHIVED' });
     }
-    return { id: page.id, projectId: page.projectId, title: page.title };
+    return { id: page.id, projectId: page.projectId, title: page.title, kind: page.kind };
 }
 
 const people = (n: number): string => (n === 1 ? 'a person' : `${n} people`);
@@ -192,6 +193,8 @@ export async function addPageComment(ctx: RequestContext, pageId: string, input:
         const page = await loadCommentablePage(db, ctx, pageId);
         if (parentCommentId) await lockRootFor(db, ctx, page, parentCommentId);
         const anchor = parentCommentId ? null : (input.anchor ?? null);
+        // An anchor is a place in a text page's document (A29a).
+        if (anchor && page.kind !== 'TEXT') throw badRequest('A comment on a canvas is on the whole canvas.', { reason: 'ANCHOR_NOT_TEXT' });
         const row = await PageCommentRepository.create(db, ctx, { pageId: page.id, parentCommentId, body: text.plainText, bodyJson: text.json, anchor });
         await logEvent(db, ctx, {
             action: 'PAGE_COMMENT_ADDED',

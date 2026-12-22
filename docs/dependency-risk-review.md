@@ -386,7 +386,14 @@ No new advisory is introduced and no package is removed from the image.
 
 ## Review — 2026-09-29 — the canvas SDK
 
-### `tldraw` — `^3.15.6`
+### `tldraw` — `3.15.6`, exact
+
+**Update, 2026-12-22.** The range `^3.15.6` this review adopted is now exactly
+`3.15.6` (Islestone module, owner decision 828). The module's canvas schema
+(`src/lib/pm/canvas/schema.ts`) mirrors the records that version writes, and
+Islestone re-reads the licence and the trademark policy at every version, a patch
+included. `tests/guards/tldraw-pinned.test.ts` holds it; the rest of this review
+stands as written.
 
 Reviewed on adoption (#2960), under ground **(d)**: the licence binds the
 version range. Also the first entry here to carry an audit exemption.
