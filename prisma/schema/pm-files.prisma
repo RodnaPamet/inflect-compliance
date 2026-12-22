@@ -65,12 +65,14 @@ enum AttachmentParent {
   @@schema("pm")
 }
 
-/// How a file stands on its parent: LISTED among its attachments, or GENERATED,
-/// a checklist record's PDF, which the module made itself (A32f) and nobody
-/// removes.
+/// How a file stands on its parent: LISTED among its attachments; EMBEDDED, an
+/// image inside a page's text or on a canvas (A32h), kept with the content and
+/// never listed; or GENERATED, a checklist record's PDF, which the module made
+/// itself (A32f) and nobody removes.
 enum AttachmentPlacement {
   LISTED
   GENERATED
+  EMBEDDED
 
   @@schema("pm")
 }
@@ -169,7 +171,8 @@ model Attachment {
   /// CHECKLIST_RECORD: the completed record this is the PDF of (A32f). One live
   /// GENERATED file a record (a partial unique index, in SQL).
   checklistRecordId String?
-  /// Only a checklist record's file is GENERATED, and it is always so (CHECK).
+  /// Only a checklist record's file is GENERATED, and it is always so; only a
+  /// page's own is EMBEDDED (CHECK).
   placement         AttachmentPlacement @default(LISTED)
   /// An actor stamp, no FK.
   createdByUserId   String

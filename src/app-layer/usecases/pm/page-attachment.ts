@@ -5,6 +5,10 @@
  *
  *   - A page's own files: whoever edits pages attaches and removes them,
  *     whoever reads the page reads them.
+ *   - The images in its text, or on it when it is a canvas (A32h, `EMBEDDED`): put
+ *     there by whoever edits pages, drawn for whoever reads the page, never listed
+ *     and never removed by a person, because the content and its versions name
+ *     them. The content's store drops an image that names any other file.
  *   - Its comments' files follow the comment: the author attaches them while
  *     writing and removes them, and the comment's delete takes them.
  *   - The routes are the page's own (`/pm/pages/:pageId/…`), so each carries a
@@ -56,12 +60,20 @@ export async function startPageUpload(ctx: RequestContext, input: StartPageUploa
     await assertUploadable(input.byteCount);
     return runInPmContext(ctx, async (db) => {
         const page = await loadWritablePage(db, ctx, input.pageId);
-        return startUploadInTx(db, ctx, { parent: input.target === 'COMMENT' ? 'COMMENT' : 'PAGE', place: onPage(page.id), fileName: input.fileName, byteCount: input.byteCount }, now);
+        return startUploadInTx(
+            db,
+            ctx,
+            { parent: input.target === 'COMMENT' ? 'COMMENT' : 'PAGE', place: onPage(page.id), ...(input.target === 'EMBEDDED' ? { placement: 'EMBEDDED' as const } : {}), fileName: input.fileName, byteCount: input.byteCount },
+            now,
+        );
     });
 }
 
-/** A page's own files, and where the reader may attach. */
-export async function listPageAttachments(ctx: RequestContext, pageId: string): Promise<PageAttachmentsData> {
+/** An image whose preview copy is not made within this long could not be read: it is answered without one, and the browser stops waiting. */
+export const PREVIEW_COPY_WAIT_MS = 10 * 60_000;
+
+/** A page's own files, the images its content may draw, and where the reader may attach. */
+export async function listPageAttachments(ctx: RequestContext, pageId: string, now: Date = new Date()): Promise<PageAttachmentsData> {
     await assertCanReadPages(ctx, pageId);
     return runInPmReadContext(ctx, async (db) => {
         const page = await loadPage(db, ctx, pageId);
@@ -69,7 +81,17 @@ export async function listPageAttachments(ctx: RequestContext, pageId: string): 
         const names = await uploadersOf(db, ctx, rows);
         const mayChange = mayChangePageFiles(ctx, page);
         const open = await attachingIsOpen(db, ctx);
-        return { attachments: rows.map((r) => attachmentDataOf(ctx, r, names, mayChange)), viewer: { attach: open && mayChange, attachToComment: open && mayAttachToPageComment(ctx, page) } };
+        return {
+            attachments: rows.filter((r) => r.placement === 'LISTED').map((r) => attachmentDataOf(ctx, r, names, mayChange)),
+            embedded: rows
+                .filter((r) => r.placement === 'EMBEDDED')
+                .map((r) => {
+                    const image = attachmentDataOf(ctx, r, names, false);
+                    const waiting = image.thumbnail || now.getTime() - r.createdAt.getTime() < PREVIEW_COPY_WAIT_MS;
+                    return waiting ? image : { ...image, preview: null };
+                }),
+            viewer: { attach: open && mayChange, attachToComment: open && mayAttachToPageComment(ctx, page) },
+        };
     });
 }
 
@@ -80,6 +102,7 @@ export async function removePageAttachment(ctx: RequestContext, pageId: string, 
         const page = await loadWritablePage(db, ctx, pageId);
         const row = await FileRepository.lockAttachment(db, ctx, attachmentId);
         if (!row || row.pageId !== page.id || row.parent !== 'PAGE') throw notFound('File not found');
+        if (row.placement === 'EMBEDDED') throw new ConflictError('An image in the page is removed from the page itself, not from its files.', { reason: 'ATTACHMENT_EMBEDDED' });
         return removeInTx(db, ctx, row);
     });
 }
