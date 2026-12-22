@@ -518,6 +518,7 @@
   "Audit stream URL rejected: {0}": "URL адресът за поток на одитни записи е отхвърлен: {0}",
   "Automation rule not found": "Правилото за автоматизация не е намерено",
   "Automation rule not found, or it has been archived": "Правилото за автоматизация не е намерено или е архивирано",
+  "Automation rules are changed by the signed-in person, never by an API key, an agent or another rule.": "Правилата за автоматизация се променят от влезлия в системата човек, никога от API ключ, агент или друго правило.",
   "Avatar must be a WebP image.": "Аватарът трябва да е изображение във формат WebP.",
   "Avatar upload was empty.": "Каченият аватар е празен.",
   "BIA not found": "Анализът на въздействието върху дейността не е намерен",
