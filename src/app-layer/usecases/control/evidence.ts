@@ -232,6 +232,8 @@ async function linkFileRecord(ctx: RequestContext, controlId: string, data: { fi
             throw badRequest('FILE_NOT_STORED', 'This file is not stored, so it cannot be evidence.');
         }
 
+        if (!(await FileRepository.holdForAttach(db, ctx.tenantId, [file.id]))) throw notFound('File not found');
+
         // Live holders only: an archived record is out of the library's active
         // view, so the file gets a record of its own rather than reviving one.
         const holders = { tenantId: ctx.tenantId, fileRecordId: file.id, deletedAt: null, isArchived: false };

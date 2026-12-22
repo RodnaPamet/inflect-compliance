@@ -1639,6 +1639,20 @@ that had run an agent could be purged); it now admits exactly the FK action's
 write, from a nested trigger with every other column unchanged.
 `tests/integration/tenant-purge-retained-set-null-admitted.test.ts` exercises
 every such FK against its table's real triggers, from the live catalogue.
+Once a tenant's rows commit, never inside the transaction, the purge deletes its
+stored files by the prefix `tenants/<tenantId>/` on every provider in reach
+(`services/tenant-stored-files.ts`), and tries again the next day for any the
+provider refused. Every tombstone is selected every day, so the first run also
+deletes what workspaces purged before this left behind (owner decision,
+2026-12-22).
+**A stored file's bytes go only through `services/stored-file-release.ts`**, when
+nothing holds the `FileRecord` any more: one record can back many, because
+identical uploads share it. Holders are every foreign key onto it, read from the
+live catalogue, plus `PLAIN_FILE_REFERENCES`; a new reference without a foreign
+key is listed there or `tests/guards/stored-file-references.test.ts` fails. The
+claim is made in the transaction that removes the holder and the bytes go after
+the commit. Code that points a record at an existing file calls
+`FileRepository.holdForAttach` first, in its own transaction.
 An agent's memories (`AgentMemory`) are deleted by no person in two places only,
 both through `AgentMemoryRepository` (agent memory, Step 8, owner decision
 D-MEM-10): the `data-lifecycle` job's `purgeRetiredAgentMemories` (a row past

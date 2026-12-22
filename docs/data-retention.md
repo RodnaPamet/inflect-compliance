@@ -685,6 +685,17 @@ Prisma's own default-`Restrict` rule by
 still held down when `data-lifecycle` reaches it is skipped with a warning and
 counted, instead of aborting the purge for every tenant (#5509).
 
+**Stored bytes go only with their last holder.** One `FileRecord` can back
+several records, because an upload of identical bytes reuses it. So purging a
+record that names a file (an evidence row, by the sweep or by an admin; a client
+request item; a request template) deletes the file's bytes only when nothing
+else in the workspace holds that file, and a soft-deleted holder still holds it.
+`services/stored-file-release.ts` decides that inside the purge's transaction,
+marks the file `DELETED`, and deletes the bytes after the commit. Each file
+deleted that way has its own `DATA_PURGED` audit row. A file whose bytes could
+not be deleted stays marked, and the daily `data-lifecycle` run tries it again
+(`finishFileReleases`).
+
 ### Legacy access snapshots — a tenant setting, 90 days by default
 
 `data-lifecycle` also runs `purgeLegacyAccessSnapshotsOlderThan`
@@ -750,8 +761,9 @@ them by cascade. What a campaign references that the purge DOES remove is
 detached by a column-scoped `SET NULL`, never cascaded: the membership
 (`AccessReviewDecision.membershipId`), the directory account
 (`AccessReviewConnectedDecision.connectedAccountId`) and the evidence PDF's
-`FileRecord` row (`AccessReview.evidenceFileRecordId`; the purge deletes rows,
-not stored objects). The frozen snapshot columns carry what those pointed at.
+`FileRecord` row (`AccessReview.evidenceFileRecordId`), whose PDF goes with
+the workspace's other stored files (below). The frozen snapshot columns carry
+what those pointed at.
 The retained rows name people by global `User` id — reviewer, decider,
 subject — exactly as `AuditLog` does; the purge deletes no `User`, and erasing
 a person is the DSAR path's job (`docs/dsar.md`), not the purge's.
@@ -779,6 +791,22 @@ and, for the append-only tables, a trigger change.
 for every retained model: it closes the purge's deleted set over every cascade
 relation in the schema and fails, with no allowlist, if a retained table is
 reachable.
+
+**A purged workspace's stored files go with it.** Once a tenant's rows have
+committed, and never inside that transaction, the purge deletes every object
+under the tenant's own prefix, `tenants/<tenantId>/`, on every storage provider
+the deployment can reach (`services/tenant-stored-files.ts`). It works by prefix
+because the rows that named the files are gone, and because some objects
+(exports, report runs, import staging) never had a `FileRecord`. A purge that
+rolls back deletes no file. An object the provider refuses to delete is logged,
+counted in the job's result (`storage.failed`) and tried again the next day: the
+tombstone is selected every day and the prefix needs no row. A workspace purged
+before this existed is still selected, so the first run deletes the files it left
+behind too (owner decision, 2026-12-22). No retained table
+needs a stored file, so nothing under the prefix is kept. A person's avatar
+(`avatars/<userId>`) belongs to the person, not the workspace, and stays. What
+a delete means on a versioned or locked bucket is in
+[docs/cloud-storage.md](cloud-storage.md#deleting-stored-files).
 
 **What remains at Anthropic after a purge** (Step 5c of
 `docs/claude-managed-agents-design.md`, #4166). A tenant that connected its own

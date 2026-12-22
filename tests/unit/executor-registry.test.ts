@@ -153,6 +153,8 @@ jest.mock('@/app-layer/jobs/data-lifecycle', () => ({
         { model: 'AgentMemory:EXPIRED', scanned: 0, purged: 0, blocked: 0, dryRun: false },
         { model: 'AgentMemory:REPLACED', scanned: 0, purged: 0, blocked: 0, dryRun: false },
     ]),
+    // Stored files whose bytes a request could not delete.
+    finishFileReleases: jest.fn(async () => ({ deleted: 0, held: 0, failed: 0 })),
     purgeTrustCenterAgentVisitsOlderThan: jest.fn(async () => (
         { model: 'TrustCenterAgentVisitDay', scanned: 0, purged: 0, blocked: 0, dryRun: false }
     )),
@@ -546,6 +548,16 @@ describe('executorRegistry.execute — result-passthrough executors (mocked deps
         });
         expect(result.success).toBe(true);
         expect(result.jobName).toBe(name);
+    });
+
+    it('data-lifecycle finishes the stored-file deletions left owed, and not on a dry run', async () => {
+        const { finishFileReleases } = jest.requireMock('@/app-layer/jobs/data-lifecycle') as { finishFileReleases: jest.Mock };
+        finishFileReleases.mockClear();
+        await reg.execute('data-lifecycle', { tenantId: 't1', dryRun: true });
+        expect(finishFileReleases).not.toHaveBeenCalled();
+        const result = await reg.execute('data-lifecycle', { tenantId: 't1' });
+        expect(finishFileReleases).toHaveBeenCalledWith({ tenantId: 't1' });
+        expect(result.details).toMatchObject({ fileReleases: { deleted: 0, held: 0, failed: 0 } });
     });
 
     // #5299 — a sweep that hit errors used to report success, so the job

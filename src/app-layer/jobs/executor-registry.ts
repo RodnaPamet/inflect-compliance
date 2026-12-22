@@ -528,6 +528,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         purgeIdentityArtefactsOlderThan,
         purgeLegacyAccessSnapshotsOlderThan,
         purgeRetiredAgentMemories,
+        finishFileReleases,
         purgeTrustCenterAgentVisitsOlderThan,
         runRetentionSweep,
     } = await import('./data-lifecycle');
@@ -578,6 +579,10 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         tenantId: payload.tenantId,
         dryRun: payload.dryRun,
     });
+
+    // Stored files claimed for deletion whose bytes are still there. Before
+    // the tenant purge, which takes the rows that name them.
+    const fileReleases = payload.dryRun ? null : await finishFileReleases({ tenantId: payload.tenantId });
 
     // Step 5c (#4166) — what Inflect created in customers' Anthropic
     // workspaces. The OPEN clean-ups (a removed connection, a DSAR erasure)
@@ -665,6 +670,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         {
             purgeResults, evidencePurge, identityPurge, legacySnapshotPurge, agentMemoryPurge,
             agentVisitPurge, retentionResults, tenantPurge, managedAgentsCleanup, codeSandboxes, workIqTokensExpired, workIqToolListsExpired,
+            fileReleases,
         },
     );
 });
