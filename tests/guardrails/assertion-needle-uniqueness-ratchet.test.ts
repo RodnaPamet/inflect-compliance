@@ -695,7 +695,12 @@ const HIGH_MULTIPLICITY = 5;
 // in the body of `computeReadiness` instead of anywhere in the file. Measured.
 // 1090 -> 1087 on 2026-12-22. The two integration sign-in suites name the calls the
 // callbacks make instead of the old cookie, which stood in each file many times. Measured.
-const AMBIGUOUS_NEEDLE_BASELINE = 1087;
+// 1087 -> 1085 (2026-12-24, Islestone module A9c): -2. A third startup check in
+// `src/instrumentation.ts` (inbound email's credentials) gave a bare
+// `/process\.exit\(1\)/` its fifth match there. The two tests that say the
+// process exits when REDIS_URL is unset now read that check's own block; with
+// the exit removed from it, both failed, which neither did before.
+const AMBIGUOUS_NEEDLE_BASELINE = 1085;
 
 // 1303 (2026-09-21, #2246 batch 7 merge): +1, and a RISE here is a finding, so
 // here is the finding. It is the measured COST of fixing a prose-satisfied
