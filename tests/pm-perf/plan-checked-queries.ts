@@ -385,8 +385,7 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     },
     // ── The checklist records (A33b): Islestone's entries of the same names (its owner decision 528), its 10k budgets
     // unchanged. The records list reads `ChecklistRecord`, which is not guarded (a workspace holds hundreds), then its
-    // counts. A record's read is without its files until they join (A31b): the entry gains `evidenceOf` and Islestone's
-    // `Attachment` index then. A record's own rows do not grow with the workspace, so the 100k budgets stay near the 10k
+    // counts. A record's read has its evidence with it (A32d). A record's own rows do not grow with the workspace, so the 100k budgets stay near the 10k
     // ones; the nightly 100k run measures them.
     {
         name: 'checklist records: the list and its counts',
@@ -396,11 +395,11 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
         maxBuffers100k: 700,
     },
     {
-        name: 'checklist record: its results (300 checks)',
-        methods: ['ChecklistRecordRepository.results'],
-        indexes: ['CheckResult_tenantId_recordId_idx|CheckResult_recordId_checkId_key'],
-        maxBuffers: 300,
-        maxBuffers100k: 600,
+        name: 'checklist record: its results and evidence (300 checks)',
+        methods: ['ChecklistRecordRepository.results', 'ChecklistRecordRepository.evidenceOf', 'FileRepository.listCheckResultAttachments'],
+        indexes: ['CheckResult_tenantId_recordId_idx|CheckResult_recordId_checkId_key', 'Attachment_tenantId_checkResultId_idx'],
+        maxBuffers: 700,
+        maxBuffers100k: 1000,
     },
     {
         name: 'checklist records: against an item, and "Opened from"',
@@ -420,6 +419,9 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
         "Not a list read: the items one change named, by primary key (at most 500), joined to their assignees' calendar connections (A18a).",
     'FileRepository.attachment': 'Not a list read: one attachment by primary key (a read, a download or a removal re-reads it, A31b).',
     'FileRepository.lockAttachment': 'Not a list read: one attachment by primary key, locked FOR UPDATE (a removal, A31b).',
+    'ChecklistRecordRepository.recordOfResult': "Not a list read: one check result's record by primary key (an evidence file's read, its bell and its re-check, A32d).",
+    'ChecklistRecordRepository.liveResultOf': "Not a list read: one check's result on one record, on CheckResult_recordId_checkId_key (A32d).",
+    'ChecklistRecordRepository.evidenceTarget': "Not a list read: one check result by primary key, joined to its record, check, section and project by theirs, its record's sign-offs on their own index (whether its evidence may change, A32d).",
     'FileRepository.placeOfFile': "Not a list read: one stored file's first live attachment on Attachment_tenantId_storedFileId_idx, else its upload (a held file's bell, A31b).",
     'FileRepository.attachmentsOfFile': "Not a list read: one stored file's attachments on Attachment_tenantId_storedFileId_idx, at most FILE_SWEEP_PAGE (a check's outcome, A31a).",
     'FileRepository.countOwn': "Not a list read: one item's or page's live attachments on Attachment_tenantId_workItemId_createdAt_idx or Attachment_tenantId_pageId_createdAt_idx and its uploads on their way, counted when an upload starts (A31a).",
