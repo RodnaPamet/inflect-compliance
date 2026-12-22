@@ -1326,6 +1326,10 @@
       "owner": "PM",
       "note": "Islestone module A31b: makes one available image's thumbnail and its stripped preview copy. Nothing while PM_FILES is closed."
     },
+    "pm-file-recheck": {
+      "owner": "PM",
+      "note": "Islestone module A32b: scans one held file again, as the person who asked. Nothing while PM_FILES is closed."
+    },
     "pm-file-sweep": {
       "owner": "PM",
       "note": "Islestone module A31a: queues one workspace's due file checks, ends its abandoned uploads and deletes its removed files' bytes. Nothing while PM_FILES is closed."
