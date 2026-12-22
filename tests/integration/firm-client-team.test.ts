@@ -32,6 +32,7 @@ import {
     unassignStaffFromClient,
 } from '@/app-layer/usecases/firm-client-team';
 import { changeOrgMemberRole, removeOrgMember } from '@/app-layer/usecases/org-members';
+import { readErasureWorkspaces } from '@/app-layer/jobs/dsar-erasure-workspaces';
 import type { OrgContext } from '@/app-layer/types';
 
 const prisma: PrismaClient = prismaTestClient();
@@ -218,6 +219,13 @@ describe('taking staff off', () => {
         await assignStaffToClient(partner, clients.globex, USERS.bob);
         await removeOrgMember(partner, { userId: USERS.bob });
         expect(await membership(clients.globex, USERS.bob)).toBeNull();
+    });
+
+    it('an erasure finds both clients a staff member was on, and leaves nothing undecided', async () => {
+        // The operator's command refuses while any membership row is undecided.
+        const found = await readErasureWorkspaces(prisma, USERS.bob);
+        expect(found.tenantIds).toEqual(expect.arrayContaining([clients.acme, clients.globex]));
+        expect(found.undecided).toEqual([]);
     });
 
     it('promotion to the firm’s administrators replaces the assignments with the admin fan-out', async () => {
