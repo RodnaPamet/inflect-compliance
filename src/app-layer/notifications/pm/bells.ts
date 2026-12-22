@@ -1,0 +1,79 @@
+/**
+ * The one writer of the PM module's bells (Islestone module A12b; Islestone's
+ * `notifications/{assignment,watcher,intake}.ts`, same licensor, on
+ * Platform's own notification table and bell).
+ *
+ * A row is Platform's `Notification`, tagged `sourceModule: PM`, so the bell
+ * and the notifications page show it only while the workspace holds the
+ * module. In the order every Platform bell is written:
+ *
+ *   1. the workspace's in-app mute list is asked first (`isInAppTypeEnabled`):
+ *      a muted type writes no row, so it reaches neither the list, nor the
+ *      badge, nor the open tabs;
+ *   2. `createMany({ skipDuplicates })` on the row's `dedupeKey`: a retry of
+ *      the same event collapses with no exception;
+ *   3. each inserted row is read back for its id and pushed to the person's
+ *      open tabs over Platform's notification bus, after the commit.
+ *
+ * Who is rung is decided by the caller (`usecases/pm/bells.ts`), which reads
+ * the recipients in the same transaction. Never import this elsewhere, and
+ * never write a `PM_` type any other way
+ * (`tests/guards/pm-notification-types-writers.test.ts`).
+ */
+import { insertedNotificationIds } from '@/app-layer/notifications/inserted-ids';
+import { isInAppTypeEnabled } from '@/app-layer/notifications/settings';
+import type { PrismaTx } from '@/lib/db-context';
+import { PM_BELLS, type PmBellKind } from '@/lib/modules/pm/notification-sentences';
+import { publishNotificationEvent } from '@/lib/notifications/notification-bus';
+import { fillSentence } from '@/lib/notifications/sentence-template';
+import { deferAfterCommit } from '@/lib/pm/live/collector';
+
+/** One bell for one person: the placeholders of its sentence, its page and its key. */
+export interface PmBell {
+    kind: PmBellKind;
+    userId: string;
+    params: Readonly<Record<string, string>>;
+    linkUrl: string | null;
+    dedupeKey: string;
+}
+
+/** Write the bells of one transaction. Answers how many rows were new. */
+export async function writePmBells(db: PrismaTx, tenantId: string, bells: readonly PmBell[]): Promise<number> {
+    const enabled = new Map<PmBellKind, boolean>();
+    for (const kind of new Set(bells.map((b) => b.kind))) {
+        // guardrail-allow: n+1 — one read of the mute list per kind of bell (at most the kinds of one event).
+        enabled.set(kind, await isInAppTypeEnabled(db, tenantId, PM_BELLS[kind].type));
+    }
+    const rows = bells
+        .filter((b) => enabled.get(b.kind))
+        .map((b) => ({
+            tenantId,
+            userId: b.userId,
+            type: PM_BELLS[b.kind].type,
+            title: fillSentence(PM_BELLS[b.kind].title, b.params),
+            message: fillSentence(PM_BELLS[b.kind].body, b.params),
+            linkUrl: b.linkUrl,
+            dedupeKey: b.dedupeKey,
+            sourceModule: 'PM' as const,
+        }));
+    if (rows.length === 0) return 0;
+    const { count } = await db.notification.createMany({ data: rows, skipDuplicates: true });
+    if (count === 0) return 0;
+    const inserted = await insertedNotificationIds(db, tenantId, rows.map((r) => r.dedupeKey));
+    deferAfterCommit(db, tenantId, () => {
+        for (const row of rows) {
+            const written = inserted.get(row.dedupeKey);
+            if (!written) continue;
+            publishNotificationEvent(tenantId, row.userId, {
+                id: written.id,
+                type: row.type,
+                title: row.title,
+                message: row.message,
+                read: false,
+                linkUrl: row.linkUrl,
+                createdAt: written.createdAt.toISOString(),
+            });
+        }
+    });
+    return count;
+}

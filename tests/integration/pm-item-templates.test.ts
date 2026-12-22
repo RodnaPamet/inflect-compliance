@@ -124,6 +124,8 @@ describeFn('the PM item templates', () => {
         await prisma.workItem.updateMany({ where: { tenantId: { in: [A, B] } }, data: { assigneeId: null, milestoneId: null } });
         await prisma.customFieldValue.deleteMany({ where: { tenantId: { in: [A, B] } } });
         await prisma.workItemTemplate.updateMany({ where: { tenantId: { in: [A, B] } }, data: { assigneeId: null } });
+        // The bells the writes above rang (A12b).
+        await prisma.notification.deleteMany({ where: { tenantId: { in: [A, B] } } });
         await prisma.tenantMembership.deleteMany({ where: { tenantId: { in: [A, B] } } });
         await prisma.tenant.deleteMany({ where: { id: { in: [A, B] } } });
         await deleteOrgAuditRowsForOrganizations(prisma, [orgId]);
