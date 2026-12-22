@@ -102,7 +102,7 @@ function ResultNotice({ rows }: { rows: readonly SalaryPaymentRow[] }) {
     const t = useHrT();
     const counts = registrationResult(rows);
     return (
-        <InlineNotice variant={counts.excluded > 0 ? 'warning' : 'success'} id="erp-salary-payments-result" title={t('erp.salaryPayments.result.title', { count: counts.created })}>
+        <InlineNotice variant={counts.excluded > 0 ? 'warning' : 'success'} id="erp-salary-payments-result" title={counts.created > 0 ? t('erp.salaryPayments.result.title', { count: counts.created }) : t('erp.salaryPayments.result.nothing')}>
             {counts.created > 0 && <p>{t('erp.salaryPayments.result.next')}</p>}
             {counts.existing > 0 && <p>{t('erp.salaryPayments.result.existing', { count: counts.existing })}</p>}
             {counts.excluded > 0 && <p>{t('erp.salaryPayments.result.excluded', { count: counts.excluded })}</p>}

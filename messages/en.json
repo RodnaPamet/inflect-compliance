@@ -37163,7 +37163,7 @@
             "hint": "Hours are for people with summarised working time."
           },
           "interrupted": {
-            "label": "Was the leave interrupted?",
+            "label": "Was the insurance interrupted?",
             "from": "Interrupted from",
             "KEEP": "Not stated",
             "KEEP_BEFORE": "As on the last certificate",
@@ -37171,7 +37171,7 @@
             "NO": "No"
           },
           "paid": {
-            "label": "Paid leave in place of the sick note?",
+            "label": "Was paid leave used in the same period?",
             "KEEP": "Not stated",
             "KEEP_BEFORE": "As on the last certificate",
             "YES": "Yes",
@@ -37590,8 +37590,8 @@
           "serviceEvidence": "Say where the proof is kept.",
           "insuredThatDay": "Say whether the person was insured on the first day.",
           "probationIs": "Say what the term of the contract is.",
-          "interruptedFrom": "Enter the day the leave was interrupted.",
-          "paidLeave": "Say whether paid leave is used.",
+          "interruptedFrom": "Enter the day the insurance was interrupted.",
+          "paidLeave": "Enter the days of the paid leave and its order.",
           "instruction": "Enter the order from NSSI.",
           "address": "Enter the address.",
           "municipality": "Enter the municipality.",
@@ -37667,7 +37667,8 @@
           "twiceLine": "{name}, {amount}: {count, plural, one {# similar amount} other {# similar amounts}}. Pay this one too."
         },
         "result": {
-          "title": "{count, plural, =0 {Nothing new was asked for} one {# payment was asked for} other {# payments were asked for}}",
+          "nothing": "Nothing new was asked for",
+          "title": "{count, plural, one {# payment was asked for} other {# payments were asked for}}",
           "next": "Another person approves them in payments.",
           "existing": "{count, plural, one {# was already asked for.} other {# were already asked for.}}",
           "excluded": "{count, plural, one {# was not asked for. The list says why.} other {# were not asked for. The list says why.}}"
