@@ -238,6 +238,7 @@ model Tenant {
   agentProfileProvisions               AgentProfileProvision[]
   managedAgentsCleanups                ManagedAgentsCleanup[]
   agentSpendingAuthorities             AgentSpendingAuthority[]
+  agentSigningDirectories              AgentSigningDirectory[]
   peerAgentMessages                    PeerAgentMessage[]
   peerAgentKillSwitches                PeerAgentKillSwitch[]
   peerAgentReplyDeliveries             PeerAgentReplyDelivery[]

@@ -33,7 +33,7 @@ Purple hexagon: the Phase 0 decision. Blue: a phase not yet on `main`; it turns 
 flowchart LR
   P0{{"Phase 0 · access and the PCI line<br/>D-L1-8, D-L1-9, D-L1-10<br/>no card data, ever<br/>what Mastercard opens"}}:::gate
   P1["Phase 1 · on the register<br/>declared spending authority<br/>four-eyes widening<br/>kill and recert reach it"]:::done
-  P2["Phase 2 · discover<br/>payment-capable code<br/>KYA key directory checked"]:::todo
+  P2["Phase 2 · discover<br/>payment-capable code<br/>KYA key directory checked"]:::done
   P3["Phase 3 · evidence<br/>per-agent artefacts<br/>governance pack report"]:::done
   ACC["Mastercard API access<br/>gated; AP4M is a pilot"]:::gate
   P4["Phase 4 · read and suspend<br/>customer-owned connection<br/>external write ladder"]:::todo
@@ -410,13 +410,27 @@ agentic IAM rule that a later break is a finding.
       was on absence, not evidence, and it is not built. A person who removed
       the client closes the finding; a later scan reopens it only if it sees
       the client again. A narrowing, for the owner to confirm.
-- [ ] 2.4 *Blocked on* [`web-bot-auth.md`](./web-bot-auth.md) *Phase 3.1–3.2,
-      whose verifier and cached directory reader are not built.* Know Your Agent cross-check: the register records the agent's Web
+- [x] 2.4 Know Your Agent cross-check: the register records the agent's Web
       Bot Auth key directory URL; Inflect fetches and validates it with
       [`web-bot-auth.md`](./web-bot-auth.md) Phase 3's verifier pieces
       (`safeFetch`, cached, capped) and records whether it is valid and which
       key ids it holds. An invalid or unreachable directory on an agent with
       spending authority is a finding, `AGENT_SIGNING_DIRECTORY_INVALID`.
+      *Built 2026-12-22: one record per agent (`AgentSigningDirectory`), set,
+      checked and cleared by a register manager on the agent's Spending
+      authority card, read when it is recorded, on request, and every day at
+      06:19 UTC. VALID means the site answered at the standard path with the
+      directory media type, inside the reader's limits, and listed at least
+      one usable Ed25519 key. It does not mean that the directory's own
+      response signature was checked, that the keys are this agent's, or that
+      the agent signs with them. A definitive failure opens the finding at
+      once; no answer, or a 5xx, only after two failed daily checks. It closes
+      on a later valid read, or when a person withdraws the agent's last live
+      envelope; clearing or changing the address, or an envelope that expires,
+      holds it. A spending agent with no directory recorded raises nothing and
+      reads "not recorded". Deviation, stated: each check reads the directory
+      afresh (once per address in a daily run) rather than through the
+      reader's cache, because a cached answer is not a check.*
 - [x] 2.5 Fixtures: synthetic repositories that pay through each recognised
       library, one that imports and never calls, and one that hides the
       import behind a variable. Their expected facts are an evaluation
@@ -427,15 +441,19 @@ agentic IAM rule that a later break is a finding.
       both were removed with the in-repo scanner by scanent #26, which carries
       the reader.*
 
-**Where Phase 2 stands (2026-11-12).** 2.1, 2.2, 2.3 and 2.5 are built; 2.4
-waits for Web Bot Auth Phase 3's verifier. `/4` widens what the ingest
+**Where Phase 2 stands (2026-12-22).** All of it is built: 2.1, 2.2, 2.3 and
+2.5 on 2026-11-12, and 2.4 on 2026-12-22, once Web Bot Auth Phase 3's directory
+reader existed. `/4` widens what the ingest
 accepts, so the scanner DPIA carries an amendment for it, which the owner
 signed on 2026-11-12; the scanner ships `/4` once that pull request merges.
 Phase 3 did not wait for 2.4: 3.3 was built on 2026-11-20 with the pack section
-of 1.4, and 3.1 and 3.2 on 2026-12-21, so 2.4 is what is left before this
-framework is complete. See
-`docs/implementation-notes/2026-11-12-agent-pay-discover.md` and
-`docs/implementation-notes/2026-12-21-agent-spending-authority-evidence.md`.
+of 1.4, and 3.1 and 3.2 on 2026-12-21, so with 2.4 Phases 1 to 3 are built and
+this framework is complete; Phase 4 waits for Mastercard's API access. The
+monthly evidence of 3.1 and the governance pack's report 7 do not carry the
+directory's state. See
+`docs/implementation-notes/2026-11-12-agent-pay-discover.md`,
+`docs/implementation-notes/2026-12-21-agent-spending-authority-evidence.md` and
+`docs/implementation-notes/2026-12-22-agent-signing-directory.md`.
 
 **Prompt.**
 ```text
@@ -547,7 +565,7 @@ credentials, never payment credentials).
 | The PCI line | card-number shapes refused by the harness contract and every writer; ordinary numbers accepted | CI |
 | Register rules | four eyes on widening; activation refusal; kill opens the suspension task; two-tenant isolation | CI |
 | Discovery | synthetic repositories per recognised library, including the evasions | scanner fixture record (G11), gates Phase 2 |
-| Key directory | valid, invalid and unreachable directories through the web-bot-auth verifier | CI |
+| Key directory | valid, invalid and unreachable directories through the web-bot-auth directory reader, and what each does to the finding | CI |
 | Mastercard contract | sandbox contract tests for read and suspend, recorded per API version | Phase 4 record |
 
 ## Updating the master

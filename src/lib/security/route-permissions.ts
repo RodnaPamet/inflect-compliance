@@ -920,6 +920,18 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'spending authority: the envelope a cardholder consented to, which a ' +
             'second person reviews before the agent may go into service.',
     },
+    // Agent Pay 2.4 (#5333). Where the agent publishes its signing keys.
+    // Recording it is a statement about the agent on the register, so it takes
+    // the register key; reading it is reading the inventory, and is stated with
+    // the inventory reads below.
+    {
+        path: new RegExp(`^${T}\\/admin\\/agents\\/[^/]+\\/signing-directory$`),
+        methods: ['PUT', 'POST', 'DELETE'],
+        permission: 'admin.agent_registry',
+        note:
+            "Record, check now or clear an agent's signing key directory: the " +
+            'site whose published keys a merchant checks its signed requests against.',
+    },
 
     // Agent profiles (Step 1a of docs/claude-agent-sdk-design.md, #4143). The
     // same key as the catch-all below, stated on its own because which key it
@@ -966,6 +978,16 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         note:
             "Read one agent's register row. The view key or the register key; " +
             'amending and retiring the agent stay on the register key below.',
+    },
+    {
+        path: new RegExp(`^${T}\\/admin\\/agents\\/[^/]+\\/signing-directory$`),
+        methods: ['GET'],
+        permission: ['admin.agent_registry_view', 'admin.agent_registry'],
+        mode: 'any',
+        note:
+            "Read where an agent publishes its signing keys and what Inflect's last " +
+            'read of it found. The view key or the register key; recording, checking ' +
+            'and clearing it are the register key, above.',
     },
     {
         path: new RegExp(`^${T}\\/admin\\/agents\\/harness-scans$`),

@@ -252,7 +252,7 @@ export const ACTIVITY_DOMAIN_ENTITIES = {
         'AgentRuleScan', 'AgentRuleScanItem',
         // The probe runs and their two key registers (step 8a): the same rule.
         'AgentProberKey', 'ProbeApproverKey', 'ProbeRun', 'ProbeRunTarget', 'ProbeRunOutcome',
-        'AgentOwnershipTransfer', 'AgentSpendingAuthority', 'OpenShellSandboxLease',
+        'AgentOwnershipTransfer', 'AgentSpendingAuthority', 'AgentSigningDirectory', 'OpenShellSandboxLease',
         'PeerAgent', 'PeerAgentMessage', 'PeerAgentReplyDelivery', 'PeerAgentKillSwitch',
         'PeerAgentInboundCredential', 'PeerInvitation', 'TenantA2aSigningKey',
         // The workspace key's stored card signatures (post-quantum step 6, #6091).

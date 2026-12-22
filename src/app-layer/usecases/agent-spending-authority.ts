@@ -84,6 +84,7 @@ import { TaskRepository } from '../repositories/TaskRepository';
 import { FindingRepository } from '../repositories/FindingRepository';
 import { logEvent } from '../events/audit';
 import { buildTenantSystemJobContext } from '../context-system';
+import { closeSigningDirectoryFindingAfterWithdrawalInTx } from './agent-signing-directory';
 import { createTask } from './task';
 import type { RequestContext } from '../types';
 
@@ -672,6 +673,9 @@ export async function withdrawAgentSpendingAuthority(
         // Withdrawal ends the authority, reviewed or not, so it ends the
         // finding about unreviewed authority too.
         await closeWidenedOnActiveFinding(db, ctx, row, 'Closed: the spending authority was withdrawn');
+        // And the one about its signing key directory, when it was the last
+        // live envelope (2.4).
+        await closeSigningDirectoryFindingAfterWithdrawalInTx(db, ctx, agentId, new Date());
         return toView(row);
     });
 }
@@ -766,6 +770,7 @@ export async function withdrawSpendingAuthorityForRecertificationInTx(
             prior,
             `Closed: the spending authority was withdrawn by access review ${req.accessReviewId}`,
         );
+        await closeSigningDirectoryFindingAfterWithdrawalInTx(db, ctx, req.agentId, now);
         executionResult = 'ENVELOPE_WITHDRAWN';
     }
 

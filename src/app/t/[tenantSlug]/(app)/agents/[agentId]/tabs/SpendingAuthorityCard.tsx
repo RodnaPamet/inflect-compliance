@@ -52,6 +52,7 @@ import {
     type SpendingRail,
 } from '@/lib/agentic/spending-authority';
 
+import { SigningDirectorySection } from './SigningDirectorySection';
 import type { AgentTabProps } from './types';
 import { ShadedRow } from '@/components/ui/shaded-row';
 
@@ -452,6 +453,14 @@ export function SpendingAuthorityCard({
                     ))}
                 </ul>
             )}
+
+            <SigningDirectorySection
+                agentId={agentId}
+                refreshToken={refreshToken}
+                onChanged={onChanged}
+                canManageRegistry={canManageRegistry}
+                nameOf={nameOf}
+            />
 
             {form && (
                 <SpendingEnvelopeModal
