@@ -66,6 +66,7 @@ import { CONDUCTOR_DASH, CONDUCTOR_WEIGHT, conductorPath, type Point } from '@/l
 import { lineStyleOf, symbolTerminals } from '@/lib/pm/electrical/multi-line';
 import { arrayLayoutSize, defaultArrayLayoutProps, drawnModuleBoxes, STRING_FILL_COLOURS } from '@/lib/pm/electrical/layout';
 
+import { LinkedItemKey } from './LinkedItem';
 import { ElectricalSymbolGlyph } from './symbols';
 
 /** The conductor tool's id (the palette's "Conductor" button selects it). */
@@ -90,6 +91,8 @@ export interface MeasuredLine {
  * render has none of the page's providers, so the shapes read them from here.
  */
 export interface ElectricalWords {
+    /** The title "Create work items" proposes for a symbol (A34f). */
+    itemTitle: (props: ElectricalShapeProps) => string;
     /** What a screen reader hears for a selected symbol, beside its designation. */
     symbol: (symbol: ElectricalSymbolId) => string;
     conductor: string;
@@ -102,6 +105,7 @@ export interface ElectricalWords {
 }
 
 const SILENT: ElectricalWords = {
+    itemTitle: () => '',
     symbol: () => '',
     conductor: '',
     titleBlock: '',
@@ -379,6 +383,7 @@ export function createElectricalTldraw(tl: ElectricalTldrawRuntime, parts: Elect
                 <tl.SVGContainer style={{ color: 'var(--color-text-1)', overflow: 'visible' }}>
                     <ElectricalSymbolGlyph props={shape.props} lineStyle={drawingLineStyle(this.editor)} />
                     <Designation x={0} y={-4} text={shape.props.designation} />
+                    {shape.props.workItemId && <LinkedItemKey workItemId={shape.props.workItemId} y={electricalSize(shape.props).h + 13} />}
                 </tl.SVGContainer>
             );
         }
