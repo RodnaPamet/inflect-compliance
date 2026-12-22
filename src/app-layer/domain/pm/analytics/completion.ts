@@ -58,6 +58,8 @@ export interface SpanRow {
     deleted: boolean;
     /** A completion row whose recorded project is in the history's scope (and visible). */
     inScope: boolean;
+    /** An import's insert row (A39a): never a completion. */
+    arrival?: boolean;
 }
 
 /** A completion and the instants between which it counted: from `from` (inclusive) to `to` (exclusive; null: still now). */
@@ -80,7 +82,7 @@ export function completionSpans(rows: readonly SpanRow[]): CompletionSpan[] {
     let last: SpanRow | null = null;
     let open: { completedAt: Date; inScope: boolean; from: Date } | null = null;
     for (const r of rows) {
-        if (r.stateCategory === 'DONE' && r.fromStateCategory !== 'DONE') last = r;
+        if (!r.arrival && r.stateCategory === 'DONE' && r.fromStateCategory !== 'DONE') last = r;
         const counted = last !== null && r.stateCategory === 'DONE' && !r.deleted;
         if (counted && !open) open = { completedAt: last!.at, inScope: last!.inScope, from: r.at };
         else if (!counted && open) {

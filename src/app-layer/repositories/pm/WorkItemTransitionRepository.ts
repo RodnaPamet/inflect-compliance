@@ -14,8 +14,9 @@
  * test against them (`tests/integration/pm-analytics-record.test.ts`). A
  * completion is spelled exactly as the partial index
  * `WorkItemTransition_completions` is declared, a creation as
- * `WorkItemTransition_creations` is. The reads of an import's rows arrive
- * with their area (A39).
+ * `WorkItemTransition_creations` is, each with `"importId" IS NULL`: an insert
+ * row an import wrote (A39a) is the item's arrival, never a creation, a
+ * completion or an entry into Started, in every read here.
  */
 import { Prisma, type WorkflowStateCategory } from '@prisma/client';
 
@@ -122,7 +123,7 @@ function completionsCte(ctx: Ctx, s: RecordScope, from: Date, to: Date, asOf: Da
         SELECT c."id", c."workItemId", c."at", c."teamId", c."projectId"
           FROM "pm"."WorkItemTransition" c
          WHERE c."tenantId" = ${t}
-           AND c."stateCategory" = 'DONE' AND c."fromStateCategory" IS DISTINCT FROM 'DONE'
+           AND c."stateCategory" = 'DONE' AND c."fromStateCategory" IS DISTINCT FROM 'DONE' AND c."importId" IS NULL
            AND c."at" >= ${ts(from)} AND c."at" < ${ts(to)} AND c."at" <= ${ts(asOf)}
            AND ${scopeSql(ctx, 'c', s)}
            ${itemSql('c', s)}
@@ -144,8 +145,8 @@ export interface CompletionDurationRow {
     teamId: string;
     completedAt: Date;
     startedAt: Date | null;
-    /** The first recorded row. */
-    createdAt: Date;
+    /** The first recorded row; null when it is an import's arrival (A39a). */
+    createdAt: Date | null;
 }
 
 export interface AgeRow {
@@ -230,8 +231,8 @@ export class WorkItemTransitionRepository {
             WITH done AS (${completionsCte(ctx, s, window.from, window.to, window.asOf)})
             SELECT d."workItemId", d."teamId", d."at" AS "completedAt",
                    (SELECT min(st."at") FROM "pm"."WorkItemTransition" st
-                     WHERE st."tenantId" = ${t} AND st."workItemId" = d."workItemId" AND st."stateCategory" = 'STARTED' AND st."at" <= d."at") AS "startedAt",
-                   (SELECT f."at" FROM "pm"."WorkItemTransition" f
+                     WHERE st."tenantId" = ${t} AND st."workItemId" = d."workItemId" AND st."stateCategory" = 'STARTED' AND st."importId" IS NULL AND st."at" <= d."at") AS "startedAt",
+                   (SELECT CASE WHEN f."importId" IS NULL THEN f."at" END FROM "pm"."WorkItemTransition" f
                      WHERE f."tenantId" = ${t} AND f."workItemId" = d."workItemId"
                      ORDER BY f."at", f."id" LIMIT 1) AS "createdAt"
               FROM done d
@@ -250,7 +251,7 @@ export class WorkItemTransitionRepository {
             WITH done AS (${completionsCte(ctx, s, window.from, window.to, window.asOf)})
             SELECT (SELECT count(*) FROM done)::int AS "done",
                    (SELECT count(*) FROM "pm"."WorkItemTransition" c
-                     WHERE c."tenantId" = ${t} AND c."fromStateCategory" IS NULL
+                     WHERE c."tenantId" = ${t} AND c."fromStateCategory" IS NULL AND c."importId" IS NULL
                        AND c."at" >= ${ts(window.from)} AND c."at" < ${ts(window.to)} AND c."at" <= ${ts(window.asOf)}
                        AND ${scopeSql(ctx, 'c', s)}
                        ${itemSql('c', s)}
@@ -314,7 +315,7 @@ export class WorkItemTransitionRepository {
                            WHEN t."deleted" OR t."stateCategory" = 'CANCELLED' OR NOT COALESCE((${scopeSql(ctx, 't', s)}), false) THEN 'OUT'
                            WHEN t."stateCategory" = 'DONE' THEN
                                CASE WHEN ${since} IS NOT NULL
-                                     AND COALESCE(max(CASE WHEN t."stateCategory" = 'DONE' AND t."fromStateCategory" IS DISTINCT FROM 'DONE' THEN t."at" END) OVER w, '-infinity'::timestamp) < ${since}
+                                     AND COALESCE(max(CASE WHEN t."stateCategory" = 'DONE' AND t."fromStateCategory" IS DISTINCT FROM 'DONE' AND t."importId" IS NULL THEN t."at" END) OVER w, '-infinity'::timestamp) < ${since}
                                     THEN 'DONE_BEFORE' ELSE 'DONE' END
                            ELSE t."stateCategory"::text
                        END AS "bucket",
@@ -485,7 +486,7 @@ export class WorkItemTransitionRepository {
               FROM (
                 SELECT w."id", w."teamId", w."number", w."title", p."keyPrefix",
                        (SELECT min(st."at") FROM "pm"."WorkItemTransition" st
-                         WHERE st."tenantId" = ${t} AND st."workItemId" = w."id" AND st."stateCategory" = 'STARTED') AS "startedAt"
+                         WHERE st."tenantId" = ${t} AND st."workItemId" = w."id" AND st."stateCategory" = 'STARTED' AND st."importId" IS NULL) AS "startedAt"
                   FROM "pm"."WorkItem" w
                   JOIN "pm"."Project" p ON p."id" = w."projectId" AND p."tenantId" = ${t} AND p."deletedAt" IS NULL
                        AND (${s.includeArchived}::boolean OR p."archivedAt" IS NULL)
@@ -545,7 +546,7 @@ export class WorkItemTransitionRepository {
                 SELECT c."workItemId", min(c."at") AS "firstAt"
                   FROM "pm"."WorkItemTransition" c
                  WHERE c."tenantId" = ${t}
-                   AND c."stateCategory" = 'DONE' AND c."fromStateCategory" IS DISTINCT FROM 'DONE'
+                   AND c."stateCategory" = 'DONE' AND c."fromStateCategory" IS DISTINCT FROM 'DONE' AND c."importId" IS NULL
                    AND c."at" >= ${ts(window.from)} AND c."at" <= ${ts(window.asOf)}
                    AND ${scopeSql(ctx, 'c', s)}
                    ${itemSql('c', s)}
@@ -553,7 +554,8 @@ export class WorkItemTransitionRepository {
                  LIMIT ${take}
             )
             SELECT r."workItemId", r."id" AS "seq", r."at", r."stateCategory", r."fromStateCategory", r."deleted",
-                   (r."stateCategory" = 'DONE' AND r."fromStateCategory" IS DISTINCT FROM 'DONE' AND COALESCE((${scopeSql(ctx, 'r', s)}), false)) AS "inScope"
+                   (r."importId" IS NOT NULL) AS "arrival",
+                   (r."stateCategory" = 'DONE' AND r."fromStateCategory" IS DISTINCT FROM 'DONE' AND r."importId" IS NULL AND COALESCE((${scopeSql(ctx, 'r', s)}), false)) AS "inScope"
               FROM c
               CROSS JOIN LATERAL (
                     SELECT x.*

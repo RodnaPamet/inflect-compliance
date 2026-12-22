@@ -120,6 +120,14 @@ if (process.env.NODE_ENV === 'production') {
             process.exit(1);
         }
 
+        // The worker reads the files imports wait on (Islestone module A39a).
+        const { checkProductionPmImports } = await import('../src/lib/security/startup-pm-imports-check');
+        const pmImports = checkProductionPmImports(process.env);
+        if (!pmImports.ok) {
+            log.fatal('[startup] FATAL: ' + pmImports.reason);
+            process.exit(1);
+        }
+
         // The worker rebuilds the PM module's search vectors (Islestone module
         // A11a): refuse a database without their configuration, only while a
         // workspace holds the module.

@@ -603,6 +603,11 @@ model Tenant {
   pmWebhooks                Webhook[]
   pmWebhookDeliveries       WebhookDelivery[]
   pmWebhookDeliveryAttempts WebhookDeliveryAttempt[]
+  // A39: imports.
+  pmImports                 WorkImport[]
+  pmImportStagedEntities    ImportStagedEntity[]
+  pmImportedEntities        ImportedEntity[]
+  pmImportPersonMatches     ImportPersonMatch[]
   // A12d: mentions.
   pmMentions                Mention[]
   // A12e: each member's notification preferences.

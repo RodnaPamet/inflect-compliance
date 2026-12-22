@@ -36,6 +36,7 @@ import { hashForLookup } from '@/lib/security/encryption';
 
 import { ensureAttachments, ensureEvidence, verifyAttachments } from './attachments';
 import { ensureChecklists, verifyChecklists } from './checklists';
+import { ensureImports, verifyImports } from './imports';
 import { ensurePageComments, verifyPageComments } from './page-comments';
 import { ensurePages, verifyPages } from './pages';
 import { ensurePageReferences, verifyPageReferences } from './references';
@@ -114,6 +115,7 @@ export async function verifyShape(shape: Shape): Promise<string[]> {
         problems.push(...(await verifyPageComments(tenant.id, slug)));
         problems.push(...(await verifyAttachments(tenant.id, slug)));
         problems.push(...(await verifyChecklists(tenant.id, slug)));
+        problems.push(...(await verifyImports(tenant.id, slug, shape.projects.length)));
     }
     return problems;
 }
@@ -134,6 +136,7 @@ async function main(): Promise<void> {
             await ensureAttachments(tenantId, slug, writers);
             await ensureChecklists(tenantId, slug, writers);
             await ensureEvidence(tenantId, slug, writers);
+            await ensureImports(tenantId, slug, shape.projects.length, writers[0]!);
         }
     }
     const problems = await verifyShape(shape);

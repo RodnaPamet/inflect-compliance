@@ -24,6 +24,7 @@ const HOLDS_NO_FILE_RECORD: Readonly<Record<string, string>> = {
     'Attachment.storedFileId': "names the PM module's StoredFile, by foreign key",
     'FileUpload.storedFileId': "names the PM module's StoredFile, by foreign key",
     'StoredFileRemoval.storageKey': "the key of a PM StoredFile whose bytes are still to be deleted",
+    'WorkImport.csvFileId': 'names a file on the staging volume, deleted once the check has read it',
 };
 
 const models = parseSchemaModels();
