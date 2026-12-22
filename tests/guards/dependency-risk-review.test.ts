@@ -184,6 +184,12 @@ const REVIEWED: Record<string, { major: number }> = {
     // tests/guards/pm-svar-core-only.test.ts; this entry keeps it in
     // `dependencies` and makes a move of major a reviewed change.
     '@svar-ui/react-gantt': { major: 2 },
+    // Reviewed 2026-12-22 for the PM page editor (Islestone module A25): every
+    // byte an editor sends is a Yjs update, so these two parse untrusted input
+    // on the server. pm-tiptap-through-react.test.ts holds the exact pins.
+    yjs: { major: 13 },
+    'y-protocols': { major: 1 },
+    '@tiptap/y-tiptap': { major: 3 },
 };
 
 /** Major of a caret/tilde/plain semver range (`^8.0.7` → 8). */
