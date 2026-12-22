@@ -1202,6 +1202,7 @@ api	pm/calendar-sync-settings	GET	REFUSE	REFUSE	REFUSE
 api	pm/calendar-sync-settings	PUT	REFUSE	REFUSE	REFUSE
 api	pm/calendar-sync/connect	POST	REFUSE	REFUSE	REFUSE
 api	pm/calendar-sync/connections	GET	REFUSE	REFUSE	REFUSE
+api	pm/calendar-sync/connections	POST	REFUSE	REFUSE	REFUSE
 api	pm/calendar-sync/connections	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/change-notices	GET	REFUSE	REFUSE	REFUSE
 api	pm/cycles	GET	REFUSE	REFUSE	REFUSE
