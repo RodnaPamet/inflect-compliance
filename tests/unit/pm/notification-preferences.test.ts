@@ -141,6 +141,9 @@ describe("a bell's key", () => {
         expect(about(bellKeys.automationNotice('t', 'ruleWords', 'cycle-1', 'run-1', 'u'))).toEqual({ about: 'ruleWords', id: 'cycle-1' });
         expect(about('t:PM_AUTOMATION_NOTICE:item-1:elsewhere:run-1:u')).toBeNull();
         expect(about('PM_WEBHOOK_HELD', bellKeys.webhookHeld('t', 'hook-1', new Date(0), 'u'))).toEqual({ about: 'webhook', id: 'hook-1' });
+        // A page's file (A32a).
+        expect(about('PM_FILE_QUARANTINED', bellKeys.fileHeldOnPage('t', 'PM_FILE_QUARANTINED', 'page-1', 'file-1', 'u'))).toEqual({ about: 'page', id: 'page-1' });
+        expect(about('PM_FILE_UNCHECKED', bellKeys.fileHeldOnPage('t', 'PM_FILE_UNCHECKED', 'page-1', 'file-1', 'u'))).toEqual({ about: 'page', id: 'page-1' });
     });
 
     it('says nothing for a row with no key, or of a type the module does not write', () => {

@@ -6,6 +6,7 @@
  */
 import { z } from 'zod';
 
+import { COMMENT_UPLOADS_MAX } from '@/lib/pm/files/attachments';
 import { COMMENT_ANCHOR_MAX, COMMENT_ANCHOR_PATTERN } from '@/lib/pm/pages/comments';
 import { PAGE_KINDS, PAGE_TITLE_MAX } from '@/lib/pm/pages/types';
 import { PAGE_VERSION_NAME_MAX } from '@/lib/pm/pages/versions';
@@ -78,6 +79,8 @@ export const CreatePageCommentSchema = z
         body: itemTextInputSchema(20_000),
         parentCommentId: Id.nullish(),
         anchor: z.object({ from: AnchorHalf, to: AnchorHalf }).strict().nullish(),
+        /** The author's own finished uploads for this comment (A32a). */
+        uploadIds: z.array(Id).max(COMMENT_UPLOADS_MAX).optional(),
     })
     .strict()
     .refine((b) => !(b.parentCommentId && b.anchor), 'A reply takes no anchor.');
