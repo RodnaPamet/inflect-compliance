@@ -7848,6 +7848,13 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   tenant purge keeps the ten tables. Their write-once triggers admit a re-wrap
   under a new master key as well as to the workspace's. The brakes are
   `src/lib/erp/hr/brakes.ts`.
+- **ERP's issuer routing** (P14.3, `usecases/erp/routing.ts`, trigger
+  `erp_routed_source_guard`). A source revision is bound once to the issuer in
+  force on its day, and a settled binding is final with ONE exception: a held
+  EXTERNAL_HANDOFF source a reviewer CONFIRMED takes its document's reference
+  afterwards, once, naming the version read, and stays REVIEWED
+  (`takesReferenceAfterReview`; a voided or native one never). It counts as
+  issued outside for the second-approver rule either way.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,
