@@ -4969,12 +4969,24 @@ As built (A34e, electrical design in the browser: Islestone's sub-phases 4.6a, 4
   electrical design alone (`CanvasPageItems.electrical`).
 - **A table's CSV is recorded** before it is made (`PAGE_EXPORTED`, format `csv`, which
   table), as a drawing's export is here since A30c. Islestone records neither.
-- **Not here yet.** Linking a symbol to an item and making items from symbols and
-  tables; the print view; the documentation pack; and the underlay (a photo under the
-  array layouts), which waits for images on canvases.
 - **Tests.** `tests/rendered/pm-electrical-{panel,layout,checks,tables,design,design-settings}.test.tsx`,
   the page views in `tests/integration/pm-canvas-kind.test.ts` and the CSV in
   `tests/integration/pm-canvas-export.test.ts`.
+
+As built (A34f, work items from an electrical design: the rest of Islestone's sub-phase
+4.6d but its print view; its decision 409):
+- **A symbol names one work item** (`workItemId` on the shape, an item mention since
+  A34d), linked and unlinked in the inspector by whoever may place items on the canvas.
+  Its key stands under the symbol for a reader who may see the item, and in no exported
+  drawing. Linked symbols and item shapes share one cap in the editor, 500.
+- **"Create work items"** takes unlinked symbols as it takes shapes, and links each to
+  its item where a shape becomes one. The Tables view offers it for ticked strings and
+  lines. A line has no shape: the request names it by its key (`line`, 400
+  `LINE_NOT_ELECTRICAL` on a whiteboard) and its item gets a shape of its own.
+- **Not here yet.** The print view, the documentation pack (4.6g), and the underlay (a
+  photo under the array layouts), which waits for images on canvases.
+- **Tests.** `tests/rendered/pm-electrical-{panel,tables,design}.test.tsx`,
+  `tests/integration/pm-canvas-work-items.test.ts`.
 
 As built (A35a, the automation events and their outbox; A35 is Islestone's 5.1a
 and 5.1b in five parts: a, this; b, the engine; c, the "Notify" action and the
