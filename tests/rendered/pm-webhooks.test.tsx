@@ -178,7 +178,7 @@ describe('the PM webhooks', () => {
         expect(within(held).getByTestId('pm-webhook-hold')).toHaveTextContent('4 events were not sent while on hold.');
         // On hold it is turned on again, and no test is offered.
         expect(within(held).getByRole('button', { name: 'Turn on Held' })).toBeInTheDocument();
-        expect(within(held).queryByRole('button', { name: 'Send a test to Held' })).toBeNull();
+        expect(within(held).queryByRole('button', { name: 'Send test: Held' })).toBeNull();
         expect(await axe(container)).toHaveNoViolations();
     });
 
@@ -240,11 +240,11 @@ describe('the PM webhooks', () => {
             'POST /pm/webhooks/w1/secret': { webhook: hook(), signingSecret: SECRET },
         });
         show(<WebhooksSettings canManage />);
-        fireEvent.click(await screen.findByRole('button', { name: 'Send a test to Orders' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Send test: Orders' }));
         expect(await screen.findByText('A test is on its way to Orders. See its delivery log.')).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Turn off Orders' }));
         await waitFor(() => expect(sent('PATCH').map((c) => [c.ifMatch, c.body])).toEqual([['"3"', { status: 'DISABLED' }]]));
-        fireEvent.click(screen.getByRole('button', { name: 'Replace the signing secret of Orders' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Replace secret: Orders' }));
         const dialog = await screen.findByRole('dialog');
         expect(dialog).toHaveTextContent('For 24 hours requests are signed with the new secret and the old one together');
         fireEvent.click(within(dialog).getByRole('button', { name: 'Replace secret' }));

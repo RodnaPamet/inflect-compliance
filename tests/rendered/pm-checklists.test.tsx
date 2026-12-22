@@ -146,7 +146,7 @@ describe('the checklist editor', () => {
         answers({ ...reads(), 'PUT /checklists/cl-1': { checklist: saved, versionSaved: true } });
         const { container } = page(<ChecklistEditor initial={CHECKLIST} project={null} canManage types={[]} />);
         expect(await screen.findByRole('textbox', { name: 'Check 1' })).toHaveValue('Gate locked');
-        fireEvent.click(screen.getByRole('button', { name: 'Move check 1 down' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Move down: check 1' }));
         expect(screen.getByRole('status')).toHaveTextContent('Check "Gate locked" moved to position 2 of 2.');
         expect(screen.getByRole('textbox', { name: 'Check 1' })).toHaveValue('Lights on');
         fireEvent.click(screen.getByRole('button', { name: 'Save as a new version' }));

@@ -203,9 +203,9 @@ describe("a type's review steps", () => {
     it('moves a step down with the whole set in the new order', async () => {
         const { calls } = routes(data(), { [`PUT ${PATH}`]: { body: data() } });
         show(<WorkItemTypeReviewStepsSettings typeId="ty-feature" affordances={ALL} />);
-        expect(await screen.findByRole('button', { name: 'Move the review step Peer review down' })).toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'Move the review step Peer review up' })).toBeNull();
-        fireEvent.click(screen.getByRole('button', { name: 'Move the review step Peer review down' }));
+        expect(await screen.findByRole('button', { name: 'Move down: review step Peer review' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Move up: review step Peer review' })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Move down: review step Peer review' }));
         await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
         expect((calls.find((c) => c.method === 'PUT')!.body as { steps: Array<{ name: string }> }).steps.map((s) => s.name)).toEqual(['Legal', 'Peer review']);
     });
