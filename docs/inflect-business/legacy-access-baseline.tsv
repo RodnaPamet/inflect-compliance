@@ -1212,6 +1212,13 @@ api	pm/calendar-sync/connections	GET	REFUSE	REFUSE	REFUSE
 api	pm/calendar-sync/connections	POST	REFUSE	REFUSE	REFUSE
 api	pm/calendar-sync/connections	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/change-notices	GET	REFUSE	REFUSE	REFUSE
+api	pm/checklists	GET	REFUSE	REFUSE	REFUSE
+api	pm/checklists	POST	REFUSE	REFUSE	REFUSE
+api	pm/checklists/[checklistId]	GET	REFUSE	REFUSE	REFUSE
+api	pm/checklists/[checklistId]	PUT	REFUSE	REFUSE	REFUSE
+api	pm/checklists/[checklistId]/archive	POST	REFUSE	REFUSE	REFUSE
+api	pm/checklists/[checklistId]/versions	GET	REFUSE	REFUSE	REFUSE
+api	pm/checklists/[checklistId]/versions/[number]	GET	REFUSE	REFUSE	REFUSE
 api	pm/cycles	GET	REFUSE	REFUSE	REFUSE
 api	pm/cycles	POST	REFUSE	REFUSE	REFUSE
 api	pm/cycles/[cycleId]	GET	REFUSE	REFUSE	REFUSE
@@ -1321,6 +1328,10 @@ api	pm/projects/[projectId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/archive	POST	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/billable-default	PUT	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/billable-rates	PUT	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/checklists	GET	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/checklists	POST	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/checklists/[checklistId]	PUT	REFUSE	REFUSE	REFUSE
+api	pm/projects/[projectId]/checklists/[checklistId]/archive	POST	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/custom-fields	GET	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/custom-fields	POST	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]/custom-fields/[fieldId]	PATCH	REFUSE	REFUSE	REFUSE
