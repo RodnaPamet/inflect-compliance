@@ -372,6 +372,8 @@ model WorkItem {
   timeEntries       TimeEntry[]
   /// A12d: who its description and its comments mention.
   mentions          Mention[]
+  /// A26a: the pages whose text names it.
+  pageMentions      PageItemMention[]
   /// A13: its review rounds and everyone asked to review it.
   reviewRounds      WorkItemReviewRound[]
   reviewers         WorkItemReviewer[]
@@ -535,25 +537,28 @@ model PmComment {
   @@schema("pm")
 }
 
-/// Who a comment, or an item's description (`commentId` NULL), mentions
-/// (A12d; Islestone's decisions 127 to 130). The rows are the authority, not
+/// Who a comment, an item's description or a page's body (`commentId` NULL)
+/// mentions (A12d, A26a; Islestone's decisions 127 to 130 and 354). Exactly one
+/// of the item and the page is set (CHECK). The rows are the authority, not
 /// the text: a mention reads as a person only where its source has a row,
 /// written by a person's own edit after the server checked who may be
-/// mentioned. One row per source and person (two partial uniques in the
-/// migration). The item, the comment and the membership cascade, so a removed
+/// mentioned. One row per source and person (partial uniques in the
+/// migrations). The item, the page, the comment and the membership cascade, so a removed
 /// member's mentions go and read as text. `mentionedById` is an actor stamp,
 /// a plain column with no FK.
 model Mention {
   id              String   @id @default(cuid())
   tenantId        String
-  workItemId      String
+  workItemId      String?
+  pageId          String?
   commentId       String?
   mentionedUserId String
   mentionedById   String
   createdAt       DateTime @default(now())
 
   tenant   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  workItem WorkItem         @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  workItem WorkItem?        @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  page     Page?            @relation(fields: [pageId, tenantId], references: [id, tenantId], onDelete: Cascade)
   comment  PmComment?       @relation(fields: [commentId, workItemId, tenantId], references: [id, workItemId, tenantId], onDelete: Cascade)
   member   TenantMembership @relation("PmMentionMember", fields: [tenantId, mentionedUserId], references: [tenantId, userId], onDelete: Cascade)
 
@@ -561,6 +566,7 @@ model Mention {
   /// membership's cascade.
   @@index([tenantId, mentionedUserId, createdAt])
   @@index([tenantId, workItemId])
+  @@index([tenantId, pageId])
   @@index([tenantId, commentId])
   @@schema("pm")
 }
@@ -584,8 +590,9 @@ model WorkItemWatcher {
 }
 
 /// A reference from a work item to something that is not a work item: a URL,
-/// pull request or commit (a page from A26). `type` is one of the module's
-/// link types, validated in the usecase; `location` is the URL.
+/// pull request, commit or page (A26a). `type` is one of the module's link
+/// types, validated in the usecase; `location` is the URL, or a page's id, whose
+/// title is read under the reader's visibility and never stored here.
 model WorkItemLink {
   id              String   @id @default(cuid())
   tenantId        String

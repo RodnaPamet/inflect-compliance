@@ -555,6 +555,8 @@ model Tenant {
   // A24: pages and their content.
   pmPages        Page[]
   pmPageContents PageContent[]
+  pmPageWatchers     PageWatcher[]
+  pmPageItemMentions PageItemMention[]
   // A16: goals and initiatives.
   pmGoals        Goal[]
   pmInitiatives  Initiative[]
@@ -1269,6 +1271,7 @@ model TenantMembership {
   pmIntakeNotify      IntakeNotifyMember[] @relation("PmIntakeNotifyMembership")
   // A12d: the PM comments and descriptions that mention this member.
   pmMentions          Mention[]            @relation("PmMentionMember")
+  pmWatchedPages      PageWatcher[]        @relation("PmPageWatcherMember")
   // A12e: this member's choices of what the PM module tells them.
   pmNotificationPreferences PmNotificationPreference[] @relation("PmNotificationPreferenceMember")
   // A21a: this member's hours a week and time off in the PM module.
