@@ -1142,7 +1142,7 @@ sub-phases it brings and its rough size.
 | A14 (built) | Scheduling engine and working calendars | 3.1a | M |
 | A15 (built) | Timeline and date changes (SVAR) | 3.1b–c | L |
 | A16 (built) | Goals, initiatives, roadmap | 3.2 | L |
-| A17 | Calendar view | 3.3a | M |
+| A17 (built) | Calendar view | 3.3a | M |
 | A18 | Calendar sync and read-back (off in production) | 3.3b–c | M |
 | A19 (built) | Estimates, time entries, timers | 3.4a–b | L |
 | A20 | Timesheets, rates, totals, export | 3.4c–d | L |
@@ -3307,6 +3307,44 @@ two parts: a, this; b, the browser):
   with its budgets, and its bound of 8 statements on the module's tables.
 - **Left out**: the calendars of outside services (Islestone's 3.3b and 3.3c)
   are A18.
+
+As built (A17b, the calendar in the browser):
+- **A fourth layout, "Calendar"**, beside List, Board and Timeline on every page
+  of work items: the workspace's list, a project's, a cycle's and a milestone's.
+  The same filters, one read of the month's 42 days, no list read while it
+  shows. The layout and what it shows are remembered per view, and a saved view
+  may hold the `CALENDAR` layout with `calendar.showCycles` and
+  `showMilestones`.
+- **The month**: items on their due dates, three to a day and "+N more", closed
+  ones struck through; cycle bands; diamonds for milestones and project due
+  dates, linking to their pages; non-working days and holidays shaded. A
+  selected day opens a table of everything due on it, the way a phone and a
+  screen reader read a full day. A line above counts what is shown and what has
+  no due date, and names what the reader may not see; while a month is being read
+  it says so, and no day is said to have nothing due.
+- **Moving an item has one path, the timeline's** (Islestone's decision 241): a
+  chip dropped on another day, or "Move to date…" beside it and in the day's
+  table, opens A15b's "Change dates" over the item's project's timeline, the
+  start moved by as many days as the due date
+  (`timeline/ChangeDatesFromProject.tsx`). Nothing is written before the
+  confirmation, and a project over the timeline's 5,000 items is not changed
+  without a preview. Which chips move is the timeline's `editableRows`.
+- **One cache**: a write in any view moves the chip in the calendars on screen
+  (`work-item-cache.ts`), and a change of dates shows in both the calendar and
+  the timeline before it is sent.
+- **The grid is Islestone's, not the compliance calendar's.** Islestone's began
+  as a copy of `src/app/t/[tenantSlug]/(app)/calendar/_components/CalendarMonth.tsx`,
+  which draws the compliance page's events as dots that link away; work items
+  are opened and moved, and need chips, bands, shading and drop targets. The
+  two share the week start, the date formats and the keyboard's behaviour, and
+  the compliance calendar is unchanged
+  (`docs/calendar-surface-do-not-touch.md`).
+- Differences from Islestone: the calendar opens on the reader's own month
+  (Islestone's takes the month in UTC, near midnight on the first another one);
+  its small text is 12 px; the weekday names follow the reader's language.
+- **Left out**: outside calendars and their events (A18), live updates (A28), the
+  `?layout=` link, as for the timeline, and the workload's "Move dates" (A21),
+  which will open the same dialog. Islestone's browser walk is not ported.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
