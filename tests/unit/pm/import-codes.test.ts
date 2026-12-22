@@ -1,6 +1,6 @@
 /**
  * Every code an import answers with has a sentence in both languages
- * (Islestone modules A39b and A39d): the ones the sources' readers, their
+ * (Islestone modules A39b, A39d and A40a): the ones the sources' readers, their
  * plans and their runs write, read from their own sources, and no sentence for a code nobody writes.
  */
 import { readFileSync } from 'node:fs';
@@ -15,8 +15,8 @@ const PM = 'src/app-layer/usecases/pm';
 const SOURCES = [
     'src/lib/pm/import/csv-file.ts',
     'src/lib/pm/import/csv-mapping.ts',
-    ...['import-csv-source', 'import-csv-plan', 'import-chain', 'import-run', 'work-import', 'import-jira-plan', 'import-jira-run', 'import-source'].map((f) => `${PM}/${f}.ts`),
-    // The writers a Jira import calls, whose refusals its own check may not foresee.
+    ...['import-csv-source', 'import-csv-plan', 'import-chain', 'import-run', 'work-import', 'import-issue-plan', 'import-issue-run', 'import-jira-plan', 'import-jira-run', 'import-linear-plan', 'import-linear-run', 'import-source'].map((f) => `${PM}/${f}.ts`),
+    // The writers a tracker's import calls, whose refusals its own check may not foresee.
     ...['file-upload', 'cycle', 'work-item-relations'].map((f) => `${PM}/${f}.ts`),
 ];
 const source = SOURCES.map((f) => readFileSync(join(__dirname, '../../..', f), 'utf8')).join('\n');
