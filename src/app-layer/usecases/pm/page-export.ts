@@ -9,7 +9,8 @@
  *   - `printPage` (`pm_pages.view`): the title and the validated document the
  *     print view draws, which names things by id only.
  *   - `recordCanvasExport` (`pm_pages.view`): a canvas's drawing, whole or the
- *     selection, as PNG or SVG (A30c; Islestone's decision 384). The browser makes
+ *     selection, as PNG or SVG (A30c; Islestone's decision 384), or one of an
+ *     electrical design's tables as CSV (A34e; Islestone records none). The browser makes
  *     the file from what the reader already sees; this records it first and
  *     answers its name, so nothing unrecorded is handed out.
  *
@@ -56,6 +57,7 @@ const EXPORTED_AS = {
     print: 'Opened the page to print',
     png: 'Exported the canvas as a PNG image',
     svg: 'Exported the canvas as an SVG image',
+    csv: "Exported one of the drawing's tables as CSV",
 } as const;
 
 function recordExport(db: PrismaTx, ctx: RequestContext, pageId: string, format: keyof typeof EXPORTED_AS, more: Record<string, string> = {}): Promise<void> {
@@ -100,6 +102,7 @@ export async function recordCanvasExport(ctx: RequestContext, pageId: string, { 
     return runInPmContext(ctx, async (db) => {
         const { page } = await loadReadablePage(db, ctx, await visibleProjects(ctx, db), pageId);
         if (page.kind !== 'CANVAS') throw badRequest('Only a canvas is exported as an image.', { reason: 'NOT_A_CANVAS' });
+        if (format === 'csv' && page.canvasKind !== 'ELECTRICAL_DESIGN') throw badRequest('Only an electrical design has tables.', { reason: 'NOT_AN_ELECTRICAL_DESIGN' });
         await recordExport(db, ctx, page.id, format, { scope });
         return { filename: canvasFilename(page.title, format) };
     });

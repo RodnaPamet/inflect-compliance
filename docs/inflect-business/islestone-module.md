@@ -1166,7 +1166,7 @@ sub-phases it brings and its rough size.
 | A31 (built, in three parts; file names in search are left) | Files: storage, the file check, uploads, attachments on items and comments | 4.4a–b | L |
 | A32 (five parts are built; images inside a page or a canvas, the filed PDF and file names in search are left) | Attachments on pages and canvases, allow and re-check, a check's evidence | 4.4c | M |
 | A33 (built; files on a result came with A32, the filed PDF and the emails are left) | Checklists, records, sign-offs, PDFs | 4.5 | L |
-| A34 (in parts; the core, the equipment library and the canvas's shapes are built) | Electrical design | 4.6 | L |
+| A34 (in parts; the core, the equipment library, the canvas's shapes and the editor's tools are built) | Electrical design | 4.6 | L |
 | A35 (built, in five parts) | Automation engine | 5.1a–b | L |
 | A36 | Automation triggers, actions and builder | 5.1c–d | L |
 | A37 (built) | Public API v1, idempotent requests, webhooks, project-restricted keys | 5.2 | L |
@@ -4936,11 +4936,38 @@ sub-phases 4.6a, 4.6d, 4.6e, 4.6f and 4.6h, the parts its shapes need):
   conductors as it does shapes by connectors.
 - **A symbol's work item** is an item mention of the page, as an item's shape is. A
   title block's designer is never in the page's text, so it is not in the search.
-- **Nothing offers it on a page yet**: the kind's choice, the palette, the inspector, the
-  checks, the tables and Settings, Electrical design are the next part.
 - **Tests.** `tests/integration/pm-canvas-kind.test.ts`,
   `tests/unit/pm/canvas/electrical-kind.test.ts`,
   `tests/rendered/pm-electrical-symbols.test.tsx`.
+
+As built (A34e, electrical design in the browser: Islestone's sub-phases 4.6a, 4.6c,
+4.6d, 4.6e, 4.6g and 4.6h):
+- **Settings, Electrical design** (`/admin/pm/electrical-design`, `pm_admin.view`): one
+  switch, off by default, changed under `pm_admin.manage` on the version it was read at.
+  Off, nothing is offered and nothing drawn before changes.
+- **"New canvas" asks its kind** where the setting is on (`CanvasKindChoice.tsx`, loaded
+  when the dialog opens): a whiteboard, an electrical design, or the solar single-line
+  diagram, an electrical design whose address asks for the starter
+  (`?starter=solar-sld`). The editor draws it once, on an empty canvas, as the person's
+  own edit, and takes it out of the address.
+- **A panel beside the canvas** (`electrical/ElectricalPanel.tsx`), never over it, so
+  tldraw's watermark stays clear. Symbols: the line style, the plan with its scale, the
+  palette and the selected shape's values, with its library entry. Checks: the fixed
+  notice, the design basis and each result with its figures and the standard it follows.
+  Tables: the string table and the bill of materials. All of it is computed in the
+  browser from the drawing (`electrical-checks-editor.ts`) and never stored; a shape
+  with a warning is marked on the canvas. A reader has the panel and changes nothing.
+- **What reaches the browser.** `CanvasEditor.tsx` stays the one door to tldraw and hands
+  its runtime to `ElectricalDesign.tsx`, which is loaded with `next/dynamic` beside an
+  electrical design alone (`CanvasPageItems.electrical`).
+- **A table's CSV is recorded** before it is made (`PAGE_EXPORTED`, format `csv`, which
+  table), as a drawing's export is here since A30c. Islestone records neither.
+- **Not here yet.** Linking a symbol to an item and making items from symbols and
+  tables; the print view; the documentation pack; and the underlay (a photo under the
+  array layouts), which waits for images on canvases.
+- **Tests.** `tests/rendered/pm-electrical-{panel,layout,checks,tables,design,design-settings}.test.tsx`,
+  the page views in `tests/integration/pm-canvas-kind.test.ts` and the CSV in
+  `tests/integration/pm-canvas-export.test.ts`.
 
 As built (A35a, the automation events and their outbox; A35 is Islestone's 5.1a
 and 5.1b in five parts: a, this; b, the engine; c, the "Notify" action and the

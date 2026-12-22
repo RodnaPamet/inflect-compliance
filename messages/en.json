@@ -30018,6 +30018,11 @@
             "body": "The storage used, the limits for one file and for the workspace, and whether files can be attached.",
             "open": "Manage files"
           },
+          "electricalDesign": {
+            "title": "Electrical design",
+            "body": "Whether members can make electrical design canvases, with their symbols, conductors and inspector.",
+            "open": "Open electrical design settings"
+          },
           "electricalEquipment": {
             "title": "Equipment library",
             "body": "Datasheet values of the modules, inverters, batteries and other equipment you install, typed once for your electrical designs.",
@@ -30174,6 +30179,7 @@
           "timeTracking": "Time tracking",
           "workload": "Workload",
           "files": "Files",
+          "electricalDesign": "Electrical design",
           "electricalEquipment": "Equipment library",
           "import": "Import",
           "webhooks": "Webhooks"
@@ -30689,6 +30695,19 @@
             "done": "{created, plural, one {# entry added} other {# entries added}}, {updated, plural, one {# replaced} other {# replaced}}.",
             "failed": "The list was not imported."
           }
+        },
+        "electricalDesign": {
+          "title": "Electrical design",
+          "description": "Electrical design canvases: single-line diagrams of solar and other low-voltage installations.",
+          "readOnly": "Only an admin can change this setting.",
+          "loadFailed": "The setting could not be loaded.",
+          "failed": "The setting was not saved.",
+          "turnedOn": "Electrical design is on.",
+          "turnedOff": "Electrical design is off.",
+          "switchHeading": "Electrical design",
+          "enabled": "Offer electrical design",
+          "enabledHelp": "\"New canvas\" offers Electrical design and the Solar single-line diagram, and an electrical design canvas shows its symbols palette and inspector.",
+          "offKeeps": "Turning it off makes nothing disappear: electrical design canvases already made still open and keep every symbol and conductor."
         }
       },
       "views": {
@@ -31552,7 +31571,22 @@
           "createCanvas": "Create canvas",
           "canvasCreated": "Canvas created",
           "renamed": "Page renamed",
-          "failed": "That did not work. Try again."
+          "failed": "That did not work. Try again.",
+          "canvasKinds": {
+            "label": "Canvas kind",
+            "whiteboard": {
+              "label": "Whiteboard",
+              "hint": "Stickies, shapes, connectors, freehand drawing and work items."
+            },
+            "electricalDesign": {
+              "label": "Electrical design",
+              "hint": "Electrical symbols, conductors, text, frames and work items."
+            },
+            "solar": {
+              "label": "Solar single-line diagram",
+              "hint": "An electrical design that starts with a grid connection point, a bidirectional meter, a distribution board, one inverter and one string, connected."
+            }
+          }
         },
         "move": {
           "title": "Move {title}",
@@ -33969,6 +34003,53 @@
         "pausedTooltip": "Changes from others appear when the connection returns"
       },
       "electrical": {
+        "panel": {
+          "label": "Electrical design",
+          "paletteHeading": "Symbols",
+          "conductorTool": "Conductor",
+          "conductorHint": "Drag from one terminal to another to draw a conductor; an end dropped on a terminal is joined to it.",
+          "view": "Show the symbols, the checks or the tables",
+          "viewSymbols": "Symbols",
+          "viewChecks": "Checks",
+          "viewTables": "Tables",
+          "titleBlock": "Title block"
+        },
+        "inspector": {
+          "heading": "Inspector",
+          "nothingSelected": "Select a symbol, a conductor or an array layout to see its values.",
+          "selectOne": "Select one symbol, conductor or array layout to see its values.",
+          "conductor": "Conductor",
+          "designation": "Designation",
+          "designationHint": "How the drawing names it, such as INV1 or W3.",
+          "turn": "Turn a quarter",
+          "route": "Route",
+          "system": "System",
+          "neededForChecks": "Needed for checks",
+          "missingForChecks": "{count, plural, one {# value the checks need is not filled in.} other {# values the checks need are not filled in.}}",
+          "notSet": "Not set",
+          "outOfRange": "Between {min} and {max} {unit}.",
+          "wholeNumber": "A whole number.",
+          "notANumber": "A number, such as 12.5.",
+          "titleBlock": "Title block",
+          "arrayLayout": "Array layout"
+        },
+        "equipment": {
+          "heading": "Equipment library",
+          "copiedFrom": "Values copied from {name}.",
+          "gone": "The library entry these values came from has been removed. The values stay as they are.",
+          "loadFailed": "The library entry could not be read.",
+          "loading": "Reading the library entry…",
+          "differs": "{count, plural, one {# value differs from the library entry.} other {# values differ from the library entry.}}",
+          "update": "Update from library",
+          "pick": "From the library",
+          "pickOther": "Pick another from the library",
+          "pickHint": "Copies the entry's values onto this symbol.",
+          "empty": "The library holds none yet",
+          "choose": "Choose equipment",
+          "search": "Search manufacturers and models…",
+          "noMatch": "No equipment matches.",
+          "failed": "The entry could not be read. Try again."
+        },
         "symbols": {
           "pv-module": "PV module",
           "pv-string": "PV string",
@@ -34005,6 +34086,18 @@
           "ev-charger": "EV charger",
           "earth-electrode": "Earth electrode",
           "earthing-terminal": "Main earthing terminal"
+        },
+        "groups": {
+          "generator": "PV generator",
+          "dcSide": "DC side",
+          "conversion": "Conversion",
+          "storage": "Storage",
+          "acSide": "AC side",
+          "metering": "Metering",
+          "grid": "Grid",
+          "mediumVoltage": "Medium voltage",
+          "earthing": "Earthing",
+          "other": "Other sources and loads"
         },
         "fields": {
           "pmaxWp": "Maximum power (STC)",
@@ -34054,7 +34147,68 @@
           "ratedPowerKva": "Rated apparent power",
           "ratedPowerKw": "Rated power",
           "dataPorts": "Data ports",
-          "maxDcAcRatio": "Maximum DC/AC ratio"
+          "maxDcAcRatio": "Maximum DC/AC ratio",
+          "manufacturer": "Manufacturer",
+          "model": "Model",
+          "location": "Location",
+          "modulesInSeries": "Modules in series",
+          "stringsInParallel": "Strings in parallel",
+          "azimuthDeg": "Azimuth",
+          "tiltDeg": "Tilt",
+          "system": "System",
+          "ratedVoltageV": "Rated voltage",
+          "fuseClass": "Fuse class",
+          "poles": "Poles",
+          "curve": "Tripping curve",
+          "breakingCapacityKa": "Breaking capacity",
+          "rcdType": "RCD type",
+          "residualCurrentMa": "Rated residual current",
+          "spdType": "SPD type",
+          "maxContinuousVoltageV": "Maximum continuous voltage (Uc)",
+          "nominalDischargeKa": "Nominal discharge current (In)",
+          "maxDischargeKa": "Maximum discharge current (Imax)",
+          "changeoverKind": "Changeover",
+          "coilVoltageV": "Coil voltage",
+          "modulesInParallel": "Modules in parallel",
+          "ways": "Ways",
+          "busbarRatingA": "Busbar rating",
+          "taps": "Taps",
+          "meterRole": "Meter role",
+          "ctPrimaryA": "CT primary current",
+          "ctSecondaryA": "CT secondary current",
+          "earthingSystem": "Earthing system",
+          "networkOperator": "Network operator",
+          "maxExportKw": "Maximum export power",
+          "prospectiveShortCircuitKa": "Prospective short-circuit current",
+          "electrodeKind": "Electrode kind",
+          "resistanceOhm": "Earth resistance",
+          "connections": "Connections",
+          "lightningProtection": "Lightning protection",
+          "cores": "Cores",
+          "crossSectionMm2": "Cross-section",
+          "material": "Conductor material",
+          "lengthM": "Length",
+          "cableType": "Cable type",
+          "installationMethod": "Installation method",
+          "columnGapMm": "Gap between columns",
+          "rowGapMm": "Gap between rows",
+          "ratedVoltageKv": "Rated voltage",
+          "networkVoltageKv": "Network voltage",
+          "mvWindingVoltageKv": "MV winding voltage",
+          "lvWindingVoltageV": "LV winding voltage",
+          "vectorGroup": "Vector group",
+          "impedancePct": "Short-circuit impedance",
+          "transformerInsulation": "Insulation",
+          "switchgearInsulation": "Insulation",
+          "interruptingMedium": "Interrupting medium",
+          "ringSwitches": "Ring switches",
+          "transformerFeeders": "Transformer feeders",
+          "feederProtection": "Feeder protection",
+          "metering": "Metering unit",
+          "incomingFeeders": "Incoming feeders",
+          "outgoingFeeders": "Outgoing feeders",
+          "protectionFunctions": "Protection functions",
+          "auxiliarySupplyV": "Auxiliary supply voltage"
         },
         "units": {
           "V": "V",
@@ -34065,17 +34219,46 @@
           "kWh": "kWh",
           "kVA": "kVA",
           "mm": "mm",
-          "pctPerK": "%/K"
+          "pctPerK": "%/K",
+          "kV": "kV",
+          "kA": "kA",
+          "mA": "mA",
+          "m": "m",
+          "mm2": "mm²",
+          "deg": "°",
+          "ohm": "Ω",
+          "degC": "°C",
+          "pct": "%"
         },
         "options": {
-          "inverterKind": {
-            "string": "String",
-            "central": "Central",
-            "micro": "Micro"
+          "system": {
+            "DC": "DC",
+            "AC1": "AC single-phase",
+            "AC3": "AC three-phase",
+            "PE": "Protective earth",
+            "DATA": "Data",
+            "MV": "Medium voltage"
+          },
+          "acSystem": {
+            "AC1": "Single-phase",
+            "AC3": "Three-phase"
           },
           "acConnection": {
             "AC1": "Single-phase",
             "AC3": "Three-phase"
+          },
+          "route": {
+            "straight": "Straight",
+            "orthogonal": "Right angles"
+          },
+          "changeoverKind": {
+            "manual": "Manual",
+            "automatic": "Automatic"
+          },
+          "inverterKind": {
+            "string": "String",
+            "central": "Central",
+            "micro": "Micro"
           },
           "requiredRcdType": {
             "none": "None"
@@ -34084,27 +34267,358 @@
             "leadAcid": "Lead-acid",
             "other": "Other"
           },
-          "acSystem": {
-            "AC1": "Single-phase",
-            "AC3": "Three-phase"
+          "meterRole": {
+            "generation": "Generation",
+            "bidirectional": "Bidirectional (import and export)",
+            "operator": "Network operator's"
+          },
+          "electrodeKind": {
+            "rod": "Rod",
+            "tape": "Tape",
+            "foundation": "Foundation"
+          },
+          "lightningProtection": {
+            "yes": "Yes",
+            "no": "No"
+          },
+          "material": {
+            "Cu": "Copper",
+            "Al": "Aluminium"
+          },
+          "orientation": {
+            "portrait": "Portrait",
+            "landscape": "Landscape"
+          },
+          "transformerInsulation": {
+            "liquid": "Liquid-immersed",
+            "dry": "Dry-type"
+          },
+          "switchgearInsulation": {
+            "air": "Air-insulated",
+            "gas": "Gas-insulated",
+            "solid": "Solid-insulated"
+          },
+          "interruptingMedium": {
+            "vacuum": "Vacuum",
+            "gas": "Gas"
+          },
+          "feederProtection": {
+            "breaker": "Circuit breaker",
+            "fuse": "Fuse-switch"
+          },
+          "metering": {
+            "yes": "Yes",
+            "no": "No"
           }
         },
-        "inspector": {
+        "designBasis": {
+          "heading": "Design basis",
+          "hint": "The site's temperatures and the voltage drop you allow. The checks read them from here; a check that needs one left empty is \"Not checked\".",
+          "minDesignTempC": "Lowest design temperature",
+          "minDesignTempCHint": "The coldest the modules will be: the site's lowest air temperature.",
+          "maxCellTempC": "Highest cell temperature",
+          "maxCellTempCHint": "The hottest a module's cells will be in sun.",
+          "voltageDropLimitDcPct": "Voltage drop limit, DC",
+          "voltageDropLimitDcPctHint": "The most a DC conductor may drop, as a share of its circuit's voltage.",
+          "voltageDropLimitAcPct": "Voltage drop limit, AC",
+          "voltageDropLimitAcPctHint": "The most an AC conductor may drop, as a share of its circuit's voltage."
+        },
+        "checks": {
+          "heading": "Electrical checks",
+          "notice": "These checks are arithmetic on the values in this drawing, to help you spot common mistakes. They are not a design verification and do not show compliance with any standard or with your network operator's requirements. A qualified designer must check the design before it is built.",
+          "counts": "{warning, plural, one {# warning} other {# warnings}}, {notChecked} not checked, {withinLimits} within limits",
+          "empty": "Nothing to check yet: place symbols and join them with conductors.",
+          "status": {
+            "warning": "Warning",
+            "notChecked": "Not checked",
+            "withinLimits": "Within limits"
+          },
+          "groups": {
+            "warning": "Warnings",
+            "notChecked": "Not checked",
+            "withinLimits": "Within limits"
+          },
+          "show": "Show on the canvas",
+          "showLabel": "Show {title} on the canvas",
+          "inputs": "From",
+          "computed": "Computed",
+          "limits": "Limit",
+          "needs": "Needs: {list}",
+          "terminal": "Terminal {terminal}",
+          "about": "About: {names}",
           "conductor": "Conductor",
-          "arrayLayout": "Array layout"
+          "basis": {
+            "drawing": "From the drawing's connections",
+            "manufacturer": "Against the manufacturer's limit",
+            "standard": "Rule after {reference}"
+          },
+          "part": {
+            "breaker": "a breaker on the inverter's AC circuit",
+            "strings": "strings on its DC circuit"
+          },
+          "values": {
+            "vocMax": "Highest string voltage (Voc,max)",
+            "vmpHot": "Lowest working voltage (Vmp, hottest cell)",
+            "vmpCold": "Highest working voltage (Vmp, coldest cell)",
+            "designCurrent": "Design short-circuit current",
+            "operatingCurrent": "Operating current",
+            "reverseCurrent": "Reverse current into one string",
+            "strings": "Strings in parallel",
+            "ratio": "DC/AC ratio",
+            "arrayPower": "Array power (STC)",
+            "voltageDrop": "Voltage drop",
+            "current": "Current",
+            "voltage": "Circuit voltage",
+            "conductorSystem": "Conductor's system",
+            "terminalSystem": "Terminal's system",
+            "startCore": "Terminal at the first end",
+            "endCore": "Terminal at the second end"
+          },
+          "check": {
+            "unconnectedSymbol": {
+              "title": "Symbol not connected",
+              "explain": "No conductor reaches any of its terminals."
+            },
+            "unconnectedTerminal": {
+              "title": "Terminal not connected",
+              "explain": "A terminal this symbol needs joined has no conductor."
+            },
+            "looseConductorEnd": {
+              "title": "Conductor with a loose end",
+              "reason": {
+                "start": "Its first end is not on a terminal.",
+                "end": "Its second end is not on a terminal.",
+                "bothEnds": "Neither end is on a terminal."
+              }
+            },
+            "systemMismatch": {
+              "title": "Conductor on the wrong kind of terminal",
+              "reason": {
+                "dcAc": "A DC conductor meets an AC terminal, or an AC conductor a DC one.",
+                "earth": "A protective earth conductor meets a live terminal, or a live conductor an earth terminal.",
+                "data": "A data conductor meets a power terminal, or a power conductor a data one.",
+                "threePhase": "A three-phase conductor meets a single-phase terminal.",
+                "voltageLevel": "A medium-voltage conductor meets a low-voltage terminal, or a low-voltage conductor a medium-voltage one."
+              }
+            },
+            "outputsJoined": {
+              "title": "Outputs joined directly",
+              "explain": "Two outputs meet without a combiner box, a busbar or a board between them."
+            },
+            "stringOnTwoInputs": {
+              "title": "String on two inputs",
+              "explain": "One string reaches two MPPT inputs."
+            },
+            "polarityReversed": {
+              "title": "Polarity reversed",
+              "explain": "This conductor joins a + terminal to a − terminal."
+            },
+            "phaseToNeutral": {
+              "title": "Phase to neutral",
+              "explain": "This conductor joins a phase terminal to a neutral terminal."
+            },
+            "mixedStringsOnInput": {
+              "title": "Different strings on one input",
+              "reason": {
+                "model": "The strings on this MPPT input are of different modules.",
+                "length": "The strings on this MPPT input have different numbers of modules.",
+                "orientation": "The strings on this MPPT input face different ways. Some inverters allow it; check the datasheet."
+              }
+            },
+            "stringVoltageInverter": {
+              "title": "String voltage against the inverter's maximum",
+              "formula": "Voc,max = Ns × Voc × (1 + βVoc × (Tmin − 25 °C)) ≤ the maximum DC input voltage",
+              "reason": {
+                "optimiser": "Optimisers set this input's string voltage, so it is not checked here."
+              }
+            },
+            "stringVoltageModule": {
+              "title": "String voltage against the module's maximum system voltage",
+              "formula": "Voc,max = Ns × Voc × (1 + βVoc × (Tmin − 25 °C)) ≤ the maximum system voltage"
+            },
+            "mpptWindow": {
+              "title": "String voltage in the MPPT window",
+              "formula": "Ns × Vmp × (1 + βVoc × (Tcell,max − 25 °C)) ≥ the MPPT minimum (and the start voltage); Ns × Vmp × (1 + βVoc × (Tmin − 25 °C)) ≤ the MPPT maximum. The Voc coefficient stands in for Vmp's."
+            },
+            "mpptShortCircuitCurrent": {
+              "title": "Short-circuit current on an MPPT input",
+              "formula": "1.25 × Σ (Np × Isc) ≤ the input's maximum short-circuit current"
+            },
+            "mpptOperatingCurrent": {
+              "title": "Operating current on an MPPT input",
+              "formula": "Σ (Np × Imp) ≤ the input's maximum current"
+            },
+            "dcAcRatio": {
+              "title": "DC/AC ratio",
+              "formula": "Σ (Ns × Np × Pmax) ÷ the rated AC power ≤ the ratio the manufacturer allows"
+            },
+            "stringFuses": {
+              "title": "String fuses",
+              "formula": "Fuses are needed where 1.25 × (Σ (Np × Isc) − Isc) exceeds the module's maximum series fuse; a fuse's rating is at most that",
+              "reason": {
+                "notNeeded": "No string can be fed a reverse current above its module's rating.",
+                "fusesNeeded": "A string here can be fed a reverse current above its module's rating, and no fuse is drawn on its branch.",
+                "fuseRating": "A string fuse is rated above the module's maximum series fuse.",
+                "fused": "Each string that needs one has a fuse within the module's rating."
+              }
+            },
+            "voltageDrop": {
+              "title": "Voltage drop",
+              "formula": "DC and single-phase: ΔU = 2 × L × I × ρ ÷ S; three-phase: ΔU = √3 × L × I × ρ ÷ S (power factor 1); ρ 0.0225 Ω·mm²/m copper, 0.036 aluminium; as a share of the circuit's voltage",
+              "reason": {
+                "looseEnd": "The conductor has a loose end.",
+                "loop": "The circuit closes on itself, so the current cannot be told.",
+                "noSource": "What feeds this conductor cannot be told from the drawing (a load circuit, or no grid connection or input on the other side).",
+                "optimiser": "Optimisers set this circuit's current.",
+                "mediumVoltage": "A medium-voltage conductor: these checks do not judge voltage drop on the medium-voltage side."
+              }
+            },
+            "breakerInverter": {
+              "title": "Breaker against the inverter's current",
+              "formula": "The inverter's maximum AC current ≤ the breaker's rated current (Ib ≤ In)"
+            },
+            "rcdType": {
+              "title": "RCD type",
+              "formula": "The RCD on the inverter's AC circuit is of the type its manufacturer asks for (B covers A)",
+              "reason": {
+                "noneRequired": "The inverter's manufacturer asks for no RCD type.",
+                "noRcd": "The inverter's manufacturer asks for an RCD type, and none is drawn on its AC circuit."
+              }
+            },
+            "spdVoltage": {
+              "title": "DC surge protective device voltage",
+              "formula": "The SPD's Ucpv ≥ the highest Voc,max of the strings on its circuit"
+            },
+            "combinerVoltage": {
+              "title": "Combiner box's rated voltage",
+              "formula": "Voc,max = Ns × Voc × (1 + βVoc × (Tmin − 25 °C)), the highest on its DC circuit, ≤ the combiner box's rated DC voltage",
+              "reason": {
+                "optimiser": "Optimisers set the string voltage on this circuit, so it is not checked here."
+              }
+            },
+            "combinerCurrent": {
+              "title": "Combiner box's rated current",
+              "formula": "1.25 × Σ (Np × Isc) of the strings feeding it ≤ the combiner box's rated current",
+              "reason": {
+                "optimiser": "Optimisers set the current on this circuit, so it is not checked here."
+              }
+            }
+          }
         },
         "titleBlock": {
-          "heading": "Title block",
+          "hint": "The drawing's title block, shown on the canvas, its export and its print view.",
           "project": "Project",
           "site": "Site",
           "designer": "Designer",
           "revision": "Revision",
-          "date": "Date"
+          "date": "Date",
+          "heading": "Title block"
+        },
+        "tables": {
+          "loading": "Reading the drawing…",
+          "downloadCsv": "Download CSV",
+          "show": "Show",
+          "showLabel": "Show {name} on the canvas",
+          "none": "None",
+          "notComputed": "Not computed",
+          "strings": {
+            "heading": "String table",
+            "empty": "No PV strings, arrays or modules on the drawing yet.",
+            "modules": "{ns} in series × {np} in parallel",
+            "vmpRange": "Working voltage (hottest to coldest)",
+            "mppt": "MPPT {n}",
+            "pvInput": "PV input",
+            "columns": {
+              "designation": "String",
+              "inputs": "Input",
+              "module": "Module",
+              "modulesInSeries": "Modules in series",
+              "stringsInParallel": "Strings in parallel",
+              "azimuthDeg": "Azimuth (°)",
+              "tiltDeg": "Tilt (°)",
+              "layouts": "Array layouts",
+              "placedModules": "Modules placed",
+              "vocMaxV": "Voc,max (V)",
+              "vmpHotV": "Vmp, hottest cell (V)",
+              "vmpColdV": "Vmp, coldest cell (V)",
+              "iscA": "Isc (A)",
+              "fuses": "String fuses",
+              "cables": "Cables",
+              "measuredVocV": "Voc measured (V)",
+              "measuredIscA": "Isc measured (A)",
+              "insulationResistanceMohm": "Insulation resistance (MΩ)"
+            },
+            "layout": "{name}: {count, plural, one {# module} other {# modules}}",
+            "unnamedLayout": "Unnamed array layout",
+            "placed": "{placed} of {expected} modules placed on array layouts",
+            "placedNoExpected": "{placed, plural, one {# module placed on array layouts} other {# modules placed on array layouts}}"
+          },
+          "bill": {
+            "heading": "Bill of materials",
+            "empty": "Nothing on the drawing to count yet.",
+            "margin": "Conductor margin",
+            "marginHint": "Added to the drawn lengths, which are then rounded up to whole metres.",
+            "cable": "Cable, {system}",
+            "pieces": "pcs",
+            "unspecified": "Not specified",
+            "uncounted": "{count, plural, one {# symbol has no module count and is not counted} other {# symbols have no module count and are not counted}}",
+            "unmeasured": "{count, plural, one {# conductor has no length and is not counted} other {# conductors have no length and are not counted}}",
+            "columns": {
+              "item": "Item",
+              "description": "Description",
+              "quantity": "Quantity",
+              "unit": "Unit",
+              "drawnLengthM": "Drawn length (m)",
+              "note": "Note"
+            }
+          }
         },
         "layout": {
+          "hint": "A grid of modules on the plan. Its size follows the module size and the drawing's scale; without both it is drawn not to scale.",
+          "designation": "Designation",
+          "rows": "Rows",
+          "columns": "Columns",
+          "orientation": "Modules",
+          "tooMany": "An array layout holds at most {max} modules.",
+          "modules": "{count, plural, one {# module} other {# modules}}",
+          "putIn": "Put in",
+          "putInHint": "Then press each module to put it in this string.",
+          "stringsFirst": "Place a PV string or array symbol first; its modules are put in it here.",
+          "noString": "No string",
+          "unnamedString": "Unnamed string",
+          "removedString": "Removed string",
+          "module": "Row {row}, module {column}: {string}",
+          "allModules": "Put all modules in {string}",
+          "inString": "{string}: {count, plural, one {# module} other {# modules}}",
+          "inNoString": "In no string: {count, plural, one {# module} other {# modules}}",
+          "applyFacing": "Apply tilt and azimuth to its strings",
+          "applyFacingHint": "The checks read a string's own tilt and azimuth; this copies the array layout's onto the strings its modules are in.",
+          "appliedNone": "No string changed.",
+          "applied": "{count, plural, one {# string changed.} other {# strings changed.}}",
           "notToScale": "Not to scale",
           "tilt": "tilt {value}°",
           "azimuth": "azimuth {value}°"
+        },
+        "lineStyle": {
+          "heading": "Line style",
+          "singleLine": "Single-line",
+          "multiLine": "Multi-line",
+          "locked": "Remove the drawing's conductors to change its line style."
+        },
+        "plan": {
+          "heading": "Plan",
+          "arrayLayout": "Array layout",
+          "unscaled": "No scale set: array layouts are drawn not to scale.",
+          "scaleIs": "{value} canvas units are one metre.",
+          "setScale": "Set scale",
+          "setScaleHint": "Draw one line across something whose length you know, such as a roof edge, then type its length.",
+          "measured": "The line is {units} canvas units long.",
+          "length": "Its real length",
+          "lengthRefused": "That length gives a scale outside what a drawing takes.",
+          "applyScale": "Set scale",
+          "cancelMeasure": "Cancel",
+          "scale": "Scale (canvas units per metre)",
+          "scaleHint": "Set from a measured line, or typed."
         }
       },
       "import": {
