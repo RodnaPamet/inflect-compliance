@@ -1,0 +1,129 @@
+'use client';
+
+/**
+ * The command palette's results from the modules the workspace holds
+ * (Islestone module A11c; Islestone's palette, sub-phases 2.7b and 2.7f, same
+ * licensor): one group per module and kind, each row with where it matched and
+ * a line of the matched text, and a note when only the most recent texts were
+ * searched. Each module answers its own route, which gates and filters; this
+ * asks and draws.
+ *
+ * Loaded with `next/dynamic` on the first search in a workspace that holds a
+ * module with a provider, so a page of any other workspace never carries it.
+ * The query is debounced and its request aborted on every keystroke, as the
+ * palette's own search does.
+ */
+import { Command } from 'cmdk';
+import { useTranslations } from 'next-intl';
+import { useEffect, useState } from 'react';
+
+import type { GrantedModuleId } from '@/lib/modules/gate';
+import { MODULE_SEARCH_PROVIDERS, moduleSearchPath, type ModuleSearchAnswer, type ModuleSearchHit } from '@/lib/search/module-search';
+
+import { __SEARCH_TUNING__ } from './use-entity-search';
+
+/** A hit found in a text, not in its title or key: the row says where. */
+const TEXT_SOURCES: ReadonlySet<string> = new Set(['description', 'comment', 'body']);
+
+export interface ModuleSearchStatus {
+    loading: boolean;
+    failed: boolean;
+}
+
+interface ModuleSearchResultsProps {
+    tenantSlug: string;
+    /** The trimmed query, at least the palette's minimum. */
+    query: string;
+    modules: readonly GrantedModuleId[];
+    onSelect: (href: string) => void;
+    /** Told when a search starts and ends, so the palette's empty line never claims "no results" early. */
+    onStatus: (status: ModuleSearchStatus) => void;
+}
+
+type Answered = Array<{ module: GrantedModuleId; answer: ModuleSearchAnswer }>;
+
+async function ask(tenantSlug: string, module: GrantedModuleId, query: string, signal: AbortSignal): Promise<ModuleSearchAnswer> {
+    const provider = MODULE_SEARCH_PROVIDERS[module];
+    if (!provider) return { hits: [], meta: {} };
+    const res = await fetch(`/api/t/${encodeURIComponent(tenantSlug)}/${moduleSearchPath(provider)}?q=${encodeURIComponent(query)}`, { signal, credentials: 'same-origin' });
+    // A person without the module's key is refused by its route: they are shown nothing from it, not a failure.
+    if (res.status === 403 || res.status === 404) return { hits: [], meta: {} };
+    if (!res.ok) throw new Error(`module search answered ${res.status}`);
+    return (await res.json()) as ModuleSearchAnswer;
+}
+
+/** The hits of one answer by kind, in the order each kind first appears (the API ranks). */
+function byKind(hits: readonly ModuleSearchHit[]): Array<[string, ModuleSearchHit[]]> {
+    const groups = new Map<string, ModuleSearchHit[]>();
+    for (const hit of hits) groups.set(hit.type, [...(groups.get(hit.type) ?? []), hit]);
+    return [...groups];
+}
+
+export default function ModuleSearchResults({ tenantSlug, query, modules, onSelect, onStatus }: ModuleSearchResultsProps) {
+    const t = useTranslations('commandPalette');
+    const [answered, setAnswered] = useState<Answered | null>(null);
+    const asked = modules.join(',');
+
+    useEffect(() => {
+        const controller = new AbortController();
+        onStatus({ loading: true, failed: false });
+        const timer = setTimeout(async () => {
+            const held = asked.split(',') as GrantedModuleId[];
+            const results = await Promise.allSettled(held.map((module) => ask(tenantSlug, module, query, controller.signal)));
+            if (controller.signal.aborted) return;
+            setAnswered(results.flatMap((r, i) => (r.status === 'fulfilled' ? [{ module: held[i]!, answer: r.value }] : [])));
+            onStatus({ loading: false, failed: results.some((r) => r.status === 'rejected') });
+        }, __SEARCH_TUNING__.DEBOUNCE_MS);
+        return () => {
+            clearTimeout(timer);
+            controller.abort();
+        };
+    }, [asked, onStatus, query, tenantSlug]);
+
+    // Unmounting (the query was cleared) leaves nothing pending.
+    useEffect(() => () => onStatus({ loading: false, failed: false }), [onStatus]);
+
+    if (!answered) return null;
+    return (
+        <>
+            {answered.map(({ module, answer }) => (
+                <div key={module} data-testid={`command-palette-module-${module}`}>
+                    {byKind(answer.hits).map(([kind, hits]) => (
+                        <Command.Group
+                            key={kind}
+                            heading={t(`moduleKinds.${module}.${kind}`)}
+                            className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-content-subtle"
+                        >
+                            {hits.map((hit) => (
+                                <Command.Item
+                                    key={hit.id}
+                                    value={`${module}:${kind}:${hit.id}`}
+                                    onSelect={() => onSelect(hit.href)}
+                                    className="flex cursor-pointer items-start gap-compact rounded-md px-2 py-2 text-sm text-content-default data-[selected=true]:bg-bg-muted data-[selected=true]:text-content-emphasis"
+                                    data-testid={`command-palette-result-${module}-${kind}`}
+                                    data-href={hit.href}
+                                >
+                                    <span className="min-w-0 flex-1 break-words">
+                                        {hit.title}
+                                        {TEXT_SOURCES.has(hit.matchedIn) && (
+                                            <span className="block text-xs text-content-muted">
+                                                {t(`matchedIn.${hit.matchedIn}`)}
+                                                {hit.snippet ? `: ${hit.snippet}` : ''}
+                                            </span>
+                                        )}
+                                    </span>
+                                    {hit.subtitle && <span className="shrink-0 text-xs text-content-muted">{hit.subtitle}</span>}
+                                </Command.Item>
+                            ))}
+                        </Command.Group>
+                    ))}
+                    {answer.meta.contentMatchesBounded && answer.hits.length > 0 && (
+                        <p role="note" className="px-2 py-1.5 text-xs text-content-muted">
+                            {t('recentMatches')}
+                        </p>
+                    )}
+                </div>
+            ))}
+        </>
+    );
+}

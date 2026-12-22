@@ -216,6 +216,7 @@ page	pm/roadmap/goals	-	REFUSE	REFUSE	REFUSE
 page	pm/roadmap/goals/[goalId]	-	REFUSE	REFUSE	REFUSE
 page	pm/roadmap/initiatives	-	REFUSE	REFUSE	REFUSE
 page	pm/roadmap/initiatives/[initiativeId]	-	REFUSE	REFUSE	REFUSE
+page	pm/search	-	REFUSE	REFUSE	REFUSE
 page	pm/time	-	REFUSE	REFUSE	REFUSE
 page	pm/time/timesheets	-	REFUSE	REFUSE	REFUSE
 page	pm/time/totals	-	REFUSE	REFUSE	REFUSE
