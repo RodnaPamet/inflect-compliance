@@ -70,9 +70,9 @@ describe('PR-C SSE notification streaming wiring', () => {
 
     describe('2. SSE routes and the stream they share', () => {
         // Two routes since #4643: the session's (org chrome) and the open
-        // workspace's. Both resolve who is listening and hand the stream to
-        // `notificationStreamResponse`, which holds what used to be inline in
-        // the first route — so the stream properties are asserted there, once.
+        // workspace's. Both resolve who is listening and hand the request to
+        // `streamMyNotifications`, which decides who may listen and builds the
+        // one stream — so the stream properties are asserted there, once.
         const PATH_SESSION_ROUTE = 'src/app/api/notifications/stream/route.ts';
         const PATH_WORKSPACE_ROUTE = 'src/app/api/t/[tenantSlug]/notifications/stream/route.ts';
         const PATH_SSE = 'src/lib/notifications/notification-sse.ts';
@@ -83,18 +83,18 @@ describe('PR-C SSE notification streaming wiring', () => {
             expect(existsSync(path.join(ROOT, PATH_SSE))).toBe(true);
         });
 
-        it('the session route uses Node runtime + force-dynamic, and hands its signal to the shared stream', () => {
+        it('the session route uses Node runtime + force-dynamic, and hands the request to the shared stream', () => {
             const s = read(PATH_SESSION_ROUTE);
             expect(s).toMatch(/export const runtime = ['"]nodejs['"]/);
             expect(s).toMatch(/export const dynamic = ['"]force-dynamic['"]/);
-            expect(s).toMatch(/return notificationStreamResponse\(ctx, req\.signal\)/);
+            expect(s).toMatch(/streamMyNotifications\(ctx, req\)/);
         });
 
-        it('the workspace route uses Node runtime + force-dynamic, and hands its signal to the shared stream', () => {
+        it('the workspace route uses Node runtime + force-dynamic, and hands the request to the shared stream', () => {
             const s = read(PATH_WORKSPACE_ROUTE);
             expect(s).toMatch(/export const runtime = ['"]nodejs['"]/);
             expect(s).toMatch(/export const dynamic = ['"]force-dynamic['"]/);
-            expect(s).toMatch(/return notificationStreamResponse\(ctx, req\.signal\)/);
+            expect(s).toMatch(/streamMyNotifications\(ctx, req\)/);
         });
 
         it('the stream returns Content-Type: text/event-stream with no-cache + X-Accel-Buffering', () => {

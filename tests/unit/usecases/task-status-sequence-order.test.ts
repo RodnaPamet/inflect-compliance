@@ -72,7 +72,10 @@ jest.mock('@/lib/db-context', () => {
             findMany: jest.fn(async () => mockDbRows.watchers),
         },
         tenantMembership: {
-            findMany: jest.fn().mockResolvedValue([]),
+            // Everybody asked about is an ACTIVE member.
+            findMany: jest.fn(async ({ where }: { where: { userId: { in: string[] } } }) =>
+                where.userId.in.map((userId) => ({ userId })),
+            ),
             findFirst: jest.fn().mockResolvedValue(null),
         },
     };

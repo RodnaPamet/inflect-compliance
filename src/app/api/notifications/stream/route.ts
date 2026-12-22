@@ -16,7 +16,8 @@
  *     the WebSocket-specific upgrade dance.
  *   - SSE has automatic reconnect built into the browser
  *     EventSource API. The client picks back up after a network
- *     blip without bespoke retry logic.
+ *     blip, and after the stream ends at its lifetime, without
+ *     bespoke retry logic.
  *
  * Heartbeat:
  *   The browser, proxies, and load balancers all close idle
@@ -33,7 +34,8 @@
 
 import { NextRequest } from 'next/server';
 import { getLegacyCtx } from '@/app-layer/context';
-import { notificationStreamResponse } from '@/lib/notifications/notification-sse';
+import { streamMyNotifications } from '@/app-layer/usecases/notification';
+import { withApiErrorHandling } from '@/lib/errors/api';
 
 // Use Node runtime (not Edge) so the long-lived ReadableStream
 // + setInterval heartbeat stay on the same process as the
@@ -48,12 +50,10 @@ export const dynamic = 'force-dynamic';
  * The session's own workspace — the bell in the org chrome, which has no open
  * workspace. Inside a workspace the bell uses
  * `/api/t/:slug/notifications/stream` instead (#4643). The stream itself is
- * `notificationStreamResponse`, shared by both.
+ * `streamMyNotifications`, shared by both.
  */
-export async function GET(req: NextRequest): Promise<Response> {
-    // Auth: same `getLegacyCtx` guard the REST list route uses.
-    // Throws on unauthenticated; middleware-level guards already
-    // handle the 401 surface for the route prefix.
+export const GET = withApiErrorHandling(async (req: NextRequest) => {
+    // The same `getLegacyCtx` guard the REST list route uses.
     const ctx = await getLegacyCtx(req);
-    return notificationStreamResponse(ctx, req.signal);
-}
+    return streamMyNotifications(ctx, req);
+});
