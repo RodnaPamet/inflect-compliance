@@ -20,7 +20,7 @@ export const GET = withApiErrorHandling(
             purpose: 'link',
             cookieName: CHAT_LINK_STATE_COOKIE,
             permission: 'pm_work_items.view',
-            page: '/pm/inbox/linked-accounts',
+            page: (slug) => `/t/${slug}/pm/inbox/linked-accounts`,
             complete: (ctx, request, code, sealed) => completeSlackLink(ctx, { code, oidcNonce: sealed.oidcNonce ?? '', redirectUri: slackRedirectUri(request, SLACK_IDENTITY_CALLBACK_PATH) }),
         }),
     ),
