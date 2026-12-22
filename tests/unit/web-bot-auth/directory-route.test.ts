@@ -17,7 +17,7 @@ jest.mock('@/lib/security/rate-limit-middleware', () => ({
     enforceRateLimit: (req: unknown, scope: unknown) => mockEnforce(req, scope),
 }));
 
-import { createHash } from 'node:crypto';
+import { createHash, generateKeyPairSync } from 'node:crypto';
 
 import { NextRequest } from 'next/server';
 
@@ -132,7 +132,8 @@ describe('the configured directory', () => {
         const res = await route.GET(request());
         const body = await res.text();
         const parsed = JSON.parse(body) as { keys: object[] };
-        const edited = JSON.stringify({ keys: [...parsed.keys, webBotAuthKeyFromSeed(PREVIOUS)!.publicJwk] });
+        const added = generateKeyPairSync('ed25519').publicKey.export({ format: 'jwk' });
+        const edited = JSON.stringify({ keys: [...parsed.keys, added] });
         const headers = {
             signatureInput: res.headers.get('signature-input')!,
             signature: res.headers.get('signature')!,

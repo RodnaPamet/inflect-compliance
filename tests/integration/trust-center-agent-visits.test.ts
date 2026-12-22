@@ -48,8 +48,8 @@ describeFn('signed-agent visits to a trust center', () => {
 
     afterAll(async () => {
         await prisma.trustCenter.deleteMany({ where: { tenantId: { in: TENANTS } } });
-        for (const id of TENANTS) await deleteAuditRowsForTenants(prisma, id).catch(() => {});
-        await prisma.tenant.deleteMany({ where: { id: { in: TENANTS } } }).catch(() => {});
+        await deleteAuditRowsForTenants(prisma, TENANTS);
+        await prisma.tenant.deleteMany({ where: { id: { in: TENANTS } } });
         await prisma.$disconnect();
     });
 
