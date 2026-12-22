@@ -30,9 +30,12 @@
  *
  * A timer's act takes the person's timer lock first; then every write takes
  * the week's advisory lock (`timesheet:<workspace>:<person>:<Monday>`, both
- * weeks in date order for a move) before it reads a total; A20's submit and
- * approval take the same one. The week's freeze, a project's billable default
- * and rates are A20's, so a new entry is billable only when the person says so.
+ * weeks in date order for a move) before it reads a total; the timesheet's acts
+ * (`./timesheet.ts`, A20a) take the same one, so a submit and an approval see a
+ * settled week. A write into a submitted or approved week is refused by the
+ * trigger `time_entry_week_frozen` (decision 270), answered 409
+ * `TIMESHEET_FROZEN`. A project's billable default is A20b's, so a new entry is
+ * billable only when the person says so.
  */
 import { logEvent } from '@/app-layer/events/audit';
 import { fromEpochDay, isKnownTimeZone, todayIn } from '@/app-layer/domain/pm/schedule/calendar';
@@ -93,19 +96,33 @@ function timerOff(): ConflictError {
     return new ConflictError('Your timer is not on.', { reason: 'TIMER_OFF' });
 }
 
+/**
+ * Run a write of an entry. The trigger `time_entry_week_frozen` refuses one into
+ * a SUBMITTED or APPROVED week (decision 270), raising `TIMESHEET_FROZEN:`; no
+ * usecase reads the timesheet first, so its refusal becomes a 409 here.
+ */
+async function freezeAware<T>(write: Promise<T>): Promise<T> {
+    try {
+        return await write;
+    } catch (err) {
+        if (!(err instanceof Error) || !err.message.includes('TIMESHEET_FROZEN:')) throw err;
+        throw new ConflictError('This week is submitted or approved: its time changes once it is taken back or returned.', { reason: 'TIMESHEET_FROZEN' });
+    }
+}
+
 function isUniqueViolation(err: unknown): boolean {
     return typeof err === 'object' && err !== null && (err as { code?: unknown }).code === 'P2002';
 }
 
 // ─── Locks ──────────────────────────────────────────────────────────
 
-/** The week's lock key: A20's submit and approval take the same one. */
+/** The week's lock key: the timesheet's acts (A20a) take the same one. */
 export function timeWeekLockKey(tenantId: string, userId: string, weekStart: string): string {
     return `timesheet:${tenantId}:${userId}:${weekStart}`;
 }
 
 /** Lock the person's weeks holding `dates`, each once, in date order. */
-async function lockWeeks(db: PrismaTx, ctx: RequestContext, userId: string, dates: readonly string[]): Promise<void> {
+export async function lockWeeks(db: PrismaTx, ctx: RequestContext, userId: string, dates: readonly string[]): Promise<void> {
     const weeks = [...new Set(dates.map(weekStartOf))].sort();
     for (const week of weeks) {
         // guardrail-allow: n+1 — at most two weeks (an entry moved from one to another), in date order.
@@ -120,7 +137,7 @@ async function lockTimer(db: PrismaTx, ctx: RequestContext, userId: string): Pro
 
 // ─── Shapes ─────────────────────────────────────────────────────────
 
-function toEntryData(row: TimeEntryRow): TimeEntryData {
+export function toEntryData(row: TimeEntryRow): TimeEntryData {
     return {
         id: row.id,
         userId: row.userId,
@@ -137,7 +154,7 @@ function toEntryData(row: TimeEntryRow): TimeEntryData {
     };
 }
 
-function itemOf(row: WorkItemGateRow): TimeEntryItem {
+export function itemOf(row: WorkItemGateRow): TimeEntryItem {
     return {
         kind: 'visible',
         id: row.id,
@@ -149,7 +166,7 @@ function itemOf(row: WorkItemGateRow): TimeEntryItem {
 }
 
 /** What an entry's item reads as: visible, or deleted (purged or soft-deleted), or out of the reader's sight. */
-function itemFor(workItemId: string | null, items: ReadonlyMap<string, TimeEntryItem>, v: ProjectVisibility): TimeEntryItem {
+export function itemFor(workItemId: string | null, items: ReadonlyMap<string, TimeEntryItem>, v: ProjectVisibility): TimeEntryItem {
     if (!workItemId) return { kind: 'deleted' };
     return items.get(workItemId) ?? (v.kind === 'ALL' ? { kind: 'deleted' } : { kind: 'hidden' });
 }
@@ -216,7 +233,7 @@ export async function addTimeEntry(ctx: RequestContext, input: CreateTimeEntryIn
         await lockWeeks(db, ctx, ctx.userId, [input.workDate]);
         const item = await loadWritableItem(db, ctx, v, input.workItemId);
         await assertDayHolds(db, ctx, ctx.userId, input.workDate, input.minutes);
-        const created = await TimeEntryRepository.create(db, ctx, {
+        const created = await freezeAware(TimeEntryRepository.create(db, ctx, {
             userId: ctx.userId,
             workItemId: item.id,
             projectId: item.projectId,
@@ -226,7 +243,7 @@ export async function addTimeEntry(ctx: RequestContext, input: CreateTimeEntryIn
             source: 'MANUAL',
             billable: input.billable ?? false,
             description,
-        });
+        }));
         await auditEntry(db, ctx, 'TIME_ENTRY_CREATED', created, `Added ${formatDuration(input.minutes)} on ${keyOf(item)} for ${input.workDate}`);
         return toEntryData(created);
     });
@@ -283,7 +300,7 @@ export async function updateTimeEntry(ctx: RequestContext, id: string, input: Up
         }
         if (expectedVersion !== undefined && expectedVersion !== before.version) throw versionConflict(before);
         if (changed.length === 0) return toEntryData(before);
-        const count = await TimeEntryRepository.updateVersioned(db, ctx, id, ctx.userId, before.version, patch);
+        const count = await freezeAware(TimeEntryRepository.updateVersioned(db, ctx, id, ctx.userId, before.version, patch));
         const after = await TimeEntryRepository.get(db, ctx, id);
         if (!after) entryNotFound();
         if (count === 0) throw versionConflict(after);
@@ -309,7 +326,7 @@ export async function deleteTimeEntry(ctx: RequestContext, id: string): Promise<
         // A timer stopped meanwhile is an entry with minutes now: the audit names what is deleted.
         const before = read.minutes === null ? await TimeEntryRepository.get(db, ctx, id) : read;
         if (!before) entryNotFound();
-        const count = await TimeEntryRepository.delete(db, ctx, id, ctx.userId);
+        const count = await freezeAware(TimeEntryRepository.delete(db, ctx, id, ctx.userId));
         if (count === 0) entryNotFound();
         await auditEntry(
             db,
@@ -351,13 +368,13 @@ async function stopRunningInTx(
         minutes = Math.min(minutes, Math.max(0, TIME_LIMITS.minutesMax - used));
     }
     if (minutes === 0) {
-        await TimeEntryRepository.delete(db, ctx, running.id, running.userId);
+        await freezeAware(TimeEntryRepository.delete(db, ctx, running.id, running.userId));
         const details = counted === 0 ? 'Discarded a timer that ran under 30 seconds' : 'Discarded a timer whose day already holds 24 hours';
         await auditEntry(db, ctx, 'TIME_ENTRY_DELETED', running, details, { metadata: { discarded: true, reason: opts.reason } });
         return null;
     }
     if (opts.reason !== 'member_removed') await assertDayHolds(db, ctx, running.userId, workDate, minutes, running.id);
-    const count = await TimeEntryRepository.finishTimer(db, ctx, running.id, running.userId, minutes);
+    const count = await freezeAware(TimeEntryRepository.finishTimer(db, ctx, running.id, running.userId, minutes));
     const finished = count === 0 ? null : await TimeEntryRepository.get(db, ctx, running.id);
     if (!finished) throw timerOff();
     await auditEntry(db, ctx, 'TIME_ENTRY_UPDATED', finished, `Stopped a timer at ${formatDuration(minutes)}`, {
@@ -390,7 +407,7 @@ export async function startTimer(ctx: RequestContext, input: StartTimerInput): P
         if (running) await stopRunningInTx(db, ctx, running, { now, reason: 'replaced' });
         let created: TimeEntryRow;
         try {
-            created = await TimeEntryRepository.create(db, ctx, {
+            created = await freezeAware(TimeEntryRepository.create(db, ctx, {
                 userId: ctx.userId,
                 workItemId: item.id,
                 projectId: item.projectId,
@@ -400,7 +417,7 @@ export async function startTimer(ctx: RequestContext, input: StartTimerInput): P
                 source: 'TIMER',
                 billable: false,
                 description: null,
-            });
+            }));
         } catch (err) {
             if (isUniqueViolation(err)) throw timerOn();
             throw err;
