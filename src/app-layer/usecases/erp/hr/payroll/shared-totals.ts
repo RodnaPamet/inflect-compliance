@@ -14,7 +14,7 @@ import type { PayrollLiability } from '@/lib/erp/payroll/types';
 import { assertErp } from '../../policy';
 import { slipAmounts } from './calculation';
 import { assertPayrollRead } from './gate';
-import { PAY_RUN_SHARED_TOTALS_MIN, readPayRunInTx, readRunContentInTx, readSlipsInTx, recordPayRead } from './run-records';
+import { paysTooFew, readPayRunInTx, readRunContentInTx, readSlipsInTx, recordPayRead } from './run-records';
 import { readPayrollBookInTx, requireMonth } from './setup';
 
 const RUNS_A_MONTH = 100;
@@ -73,7 +73,7 @@ export async function readApprovedPayrollTotals(ctx: RequestContext, input: { re
         return {
             periodCode,
             runs: runs.map((r) => {
-                const few = r.peopleCount - r.isolatedCount < PAY_RUN_SHARED_TOTALS_MIN;
+                const few = paysTooFew(r);
                 return {
                     runId: r.id, runKind: r.runKind, withheld: few ? 'TOO_FEW_PEOPLE' : null,
                     liabilities: few ? null : r.obligations.map((o) => ({ ...o, dueOn: o.dueOn === null ? null : dateAsDay(o.dueOn) })),

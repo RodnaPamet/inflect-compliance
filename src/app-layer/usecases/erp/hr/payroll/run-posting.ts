@@ -17,7 +17,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { ConflictError } from '@/lib/errors/types';
 import { dateAsDay } from '@/lib/erp/books';
 import { minorAsText } from '@/lib/erp/ledger';
-import { planPayrollJournal, type PayrollJournalLine } from '@/lib/erp/payroll/posting';
+import { PAY_RUN_DOCUMENT_TYPE, planPayrollJournal, type PayrollJournalLine } from '@/lib/erp/payroll/posting';
 import { postErpSourceEvent } from '../../journals';
 import { assertErpPerson } from '../../policy';
 import { actorId } from '../records';
@@ -25,8 +25,6 @@ import { holdsHrKey } from '../policy';
 import { asPayrollRefusal, assertPayrollApprove, assertPayrollPrepare, lockPayrollInTx } from './gate';
 import { pinnedPostingMapInTx, postingMapMissing, type PostingMapInUse } from './posting-maps';
 import { readPayRunInTx, readRunContentInTx, type PayRunRow } from './run-records';
-
-export const PAY_RUN_DOCUMENT_TYPE = 'PAY_RUN';
 
 export interface PayRunPostingReceipt {
     readonly id: string;

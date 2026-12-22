@@ -23,6 +23,9 @@ import { PAY_RUN_PEOPLE_MAX } from './inputs';
 
 /** Below this, a run's totals say what one person earns to whoever knows the other's pay. */
 export const PAY_RUN_SHARED_TOTALS_MIN = 3;
+/** Whether a run pays too few people for its totals to be shown without the pay key. */
+export const paysTooFew = (run: { readonly peopleCount: number; readonly isolatedCount: number }) =>
+    run.peopleCount - run.isolatedCount < PAY_RUN_SHARED_TOTALS_MIN;
 
 export const payRunSelect = {
     id: true, bookId: true, periodCode: true, runKind: true, runNumber: true, sequence: true, originalRunId: true, runStatus: true,
