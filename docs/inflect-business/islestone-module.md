@@ -3728,6 +3728,25 @@ As built (A22a, the flow measures on the server; A22 is Islestone's 3.6a and
 - **Left out**: arrivals and the importer's rows (A39), and the reads only
   forecasting asks (A23).
 
+As built (A22b, time waiting on the server; Islestone's 3.6b):
+- **The read** (`GET /pm/analytics/waiting`, `pm_analytics.view`; its decisions
+  76, 317, 329, 332 and 335 to 337): how long work waited on each person in the
+  window, from the record's runs of one name in waiting on and from the review
+  rows (a reviewer waits from the step's opening to their response, their
+  withdrawal or the step's end), in working time on the item's own calendar.
+- **Who sees what**: every person their own row; everyone's rows and the totals
+  only with `pm_analytics.people`, absent otherwise. A removed member's waits
+  are one anonymous row. An API key, an agent or a job gets the window alone,
+  and nothing is read for it. Nothing is audited.
+- **The share** counts Unstarted and Started time, never Backlog (its decision
+  336), and an instant two people were waited on once.
+- **Bounds**: 20,000 items and 50,000 reviewers asked, over which the read is a
+  422 with the count.
+- **Migration** `20270108100000_pm_review_step_ended_index`: one index on the
+  review steps' end.
+- Rows recorded before A10a brought waiting on hold NULL and count as waiting on
+  nobody, as Islestone's do.
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 
