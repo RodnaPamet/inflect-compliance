@@ -1,6 +1,6 @@
 /**
  * Canvas records as tldraw 3.15.6 writes them, one per shape kind, a binding,
- * the document and the page (Islestone module A29a; Islestone's
+ * the document and the page (Islestone module A29a, A30a; Islestone's
  * `tests/fixtures/canvas/records.ts`, sub-phase 4.2b, same licensor). Each is
  * valid under tldraw's own validators (`@tldraw/tlschema`) and under the canvas
  * schema (`tests/unit/pm/canvas/schema.test.ts` asserts both), so the two
@@ -61,6 +61,11 @@ export const LINE = {
         points: { a1: { id: 'a1', index: 'a1', x: 0, y: 0 }, a2: { id: 'a2', index: 'a2', x: 100, y: 0 } },
     },
 };
+/** A work item's shape (A30a): the module's own kind, an item's id and a size. */
+export const WORK_ITEM = {
+    ...base, id: 'shape:item1', typeName: 'shape', type: 'workItem', x: 600, y: 20, index: 'a8',
+    props: { workItemId: 'cmitem1', w: 240, h: 96 },
+};
 export const BINDING_START = {
     id: 'binding:b1', typeName: 'binding', type: 'arrow', fromId: 'shape:arrow1', toId: 'shape:note1',
     props: { terminal: 'start', normalizedAnchor: { x: 0.5, y: 0.5 }, isExact: false, isPrecise: false, snap: 'none' }, meta: {},
@@ -101,5 +106,5 @@ export const LISTS_PLAIN_TEXT = 'Plan\n- First\n  1. One\n    - Deep\n  2. Two\n
 /** A sticky whose text holds lists. */
 export const LISTS_NOTE = { ...NOTE, id: 'shape:lists1', x: 800, y: 300, index: 'a9', props: { ...NOTE.props, richText: LISTS_RICH_TEXT } };
 
-export const SHAPES = [TEXT, NOTE, GEO, FRAME, ARROW, DRAW, LINE] as const;
+export const SHAPES = [TEXT, NOTE, GEO, FRAME, ARROW, DRAW, LINE, WORK_ITEM] as const;
 export const ALL_RECORDS = [DOCUMENT, PAGE, ...SHAPES, BINDING_START, BINDING_END] as const;
