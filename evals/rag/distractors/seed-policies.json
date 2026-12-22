@@ -1,0 +1,48 @@
+{
+  "distractors": "seed-policies-near-misses",
+  "version": "1",
+  "set": "seed-policies",
+  "corpus": "seed",
+  "documents": [
+    {
+      "sourceKey": "distractor-visitor-wifi",
+      "title": "Visitor Wi-Fi guide",
+      "text": "Guests connect to the visitor Wi-Fi with a voucher printed at reception. Each voucher works for one device and one day.\n\nAfter five wrong voucher codes the captive portal pauses the device for fifteen minutes. The guest then tries again or asks reception for a new voucher. The pause applies to the visitor network only: it has no link to staff accounts, and nobody's password is changed by it.\n\nThe visitor network reaches the internet and nothing inside the company. Printers, file shares and business applications are not available on it.",
+      "nearMissFor": [
+        "am-brute-force"
+      ]
+    },
+    {
+      "sourceKey": "distractor-badge-return",
+      "title": "Building badges and parking permits",
+      "text": "Reception issues one building badge and, on request, one parking permit to every member of staff.\n\nOn their last working day a person hands the badge, the parking permit and the locker key back to reception, which deletes the badge from the turnstile system within two working days. Someone who moves to another floor keeps the same badge and is given a new locker.\n\nA lost badge is reported to reception by telephone. A replacement costs ten euro and is ready the next working day.",
+      "nearMissFor": [
+        "am-leavers"
+      ]
+    },
+    {
+      "sourceKey": "distractor-service-desk-priorities",
+      "title": "Service desk ticket priorities",
+      "text": "The service desk sorts requests for help into five priorities so that callers know when to expect a reply. The priorities describe waiting time for ordinary support and say nothing about security.\n\nPriority 1 (Urgent): a whole office cannot work; first reply within fifteen minutes. Priority 2 (High): a team cannot work; within one hour. Priority 3 (Normal): one person cannot work; within four hours. Priority 4 (Low): a workaround exists; within one working day. Priority 5 (Planned): a request for something new; within five working days.\n\nThe service desk may change a priority after speaking to the caller.",
+      "nearMissFor": [
+        "im-severity-levels"
+      ]
+    },
+    {
+      "sourceKey": "distractor-fire-drills",
+      "title": "Fire drills and evacuation",
+      "text": "Every office practises leaving the building once a quarter. Two of the four drills each year are held without notice, and one is held in the evening for the late shift.\n\nFloor wardens time the evacuation, count people at the assembly point and note any blocked route. The facilities team reviews the times after each drill and repairs doors, signs and alarms that did not work.\n\nFire drills concern the building only. They do not exercise computer systems, backups or suppliers.",
+      "nearMissFor": [
+        "im-plan-testing"
+      ]
+    },
+    {
+      "sourceKey": "distractor-fleet-points",
+      "title": "Company car rules",
+      "text": "Drivers of a company car keep it clean, serviced and insured, and pay their own parking and speeding fines.\n\nEach fine adds one point to the driver's record with the fleet office. At three points the driver takes an online road-safety course; at five points the car goes back to the pool for six months. Points expire after two years.\n\nThe points scheme is about driving only and is run by the fleet office. An accident is reported to the insurer on the same day.",
+      "nearMissFor": [
+        "is-disciplinary-process"
+      ]
+    }
+  ]
+}

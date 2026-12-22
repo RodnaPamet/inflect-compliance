@@ -5,7 +5,11 @@
  * migrate to useTenantSWR (Epic 69 shape) so the rule can lift. */
 
 import { formatDate } from '@inflect/ui/lib/format-date';
-import { buildConnectionBody, isConnectionNameCharacterRefusal } from '@/lib/integrations/config-form-values';
+import {
+    buildConnectionBody,
+    isConnectionNameCharacterRefusal,
+    isStoredCredentialHostRefusal,
+} from '@/lib/integrations/config-form-values';
 import { LABELLED_CHECKS } from '@/lib/integrations/check-labels';
 import { LABELLED_PROVIDERS } from '@/lib/integrations/provider-labels';
 import { providerFieldTextKey, providerTextKey } from '@/lib/integrations/provider-text';
@@ -369,6 +373,8 @@ export default function AdminIntegrationsPage() {
                     // The name's characters were refused (#5317): said beside
                     // the field, in our words, not as the server's code.
                     setNameError(t('integrations.nameInvalidCharacters'));
+                } else if (isStoredCredentialHostRefusal(err)) {
+                    setMessage({ type: 'error', text: t('integrations.credentialHostChanged') });
                 } else {
                     setMessage({ type: 'error', text: apiErrorMessage(err, t('integrations.saveFailed')) });
                 }
@@ -487,7 +493,9 @@ export default function AdminIntegrationsPage() {
                 type: data.valid ? 'success' : 'error',
                 text: data.valid
                     ? (isLive ? t('integrations.testVerified') : t('integrations.testShapeOnly'))
-                    : t('integrations.testFailed', { error: apiErrorMessage(data, t('integrations.unknownError')) }),
+                    : isStoredCredentialHostRefusal(data)
+                        ? t('integrations.credentialHostChanged')
+                        : t('integrations.testFailed', { error: apiErrorMessage(data, t('integrations.unknownError')) }),
             });
             await fetchConnections();
         } catch {

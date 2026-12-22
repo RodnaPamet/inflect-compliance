@@ -20,6 +20,7 @@ import type { HarnessEstateHealthView } from '@/lib/agentic/harness-estate-healt
 import type { ThirdPartyAppInventoryView } from '@/lib/agentic/third-party-app-read-model';
 import type { AgentRuleInventoryView } from '@/lib/agentic/agent-rule-read-model';
 import type { ApproverKeysView, ProberKeysView, ProbeRunDetailView, ProbeRunInventoryView } from '@/lib/agentic/probe-run-read-model';
+import type { RagHistoryView } from '@/lib/ai/evals/rag-history-view';
 import type { BehaviourReportView } from './behaviour/BehaviourTab';
 
 import { AgentsViewsMenu } from '../AgentsViewsMenu';
@@ -54,6 +55,11 @@ const ProbesTab = dynamic(() => import('./probes/ProbesTab').then((m) => m.Probe
 
 /** Loaded on demand for the same reason: the behaviour view is not the default tab either. */
 const BehaviourTab = dynamic(() => import('./behaviour/BehaviourTab').then((m) => m.BehaviourTab), {
+    loading: () => <SkeletonCard lines={4} />,
+});
+
+/** Loaded on demand for the same reason, and for its chart: the evaluations view is not the default tab either. */
+const EvaluationsTab = dynamic(() => import('./evaluations/EvaluationsTab').then((m) => m.EvaluationsTab), {
     loading: () => <SkeletonCard lines={4} />,
 });
 
@@ -187,6 +193,11 @@ interface ReportsCommonProps {
      * defect report waiting to be filed against a working permission model.
      */
     canExport: boolean;
+    /**
+     * `mayReadRagEvaluationHistory`: the platform evaluation's figures are the
+     * operator's workspaces' to read (Ragas 3.3). Absent is false.
+     */
+    canReadEvaluations?: boolean;
 }
 
 /** The assessor pack — the default tab, and the shape every caller before #3687 passes. */
@@ -228,10 +239,28 @@ export type ProbesTabProps = ReportsCommonProps & {
 /** The behaviour-fingerprint anomalies (Morpheus 1.3), read by `listAgentBehaviourAnomalies` under the register key. */
 export type BehaviourTabProps = ReportsCommonProps & { tab: 'behaviour'; behaviour: BehaviourReportView };
 
+/** The committed Ragas records' figures (Ragas 3.3), read by `getRagEvaluationHistory` for an operator's workspace. */
+export type EvaluationsTabProps = ReportsCommonProps & { tab: 'evaluations'; evaluations: RagHistoryView };
+
 export function ReportsClient(
-    props: PackTabProps | HarnessTabProps | IntegrationsTabProps | AgentSurfaceTabProps | ProbesTabProps | BehaviourTabProps,
+    props:
+        | PackTabProps
+        | HarnessTabProps
+        | IntegrationsTabProps
+        | AgentSurfaceTabProps
+        | ProbesTabProps
+        | BehaviourTabProps
+        | EvaluationsTabProps,
 ) {
-    const { tenantSlug, canReviewProposals, canCompose, canInvestigate, canExport, canSetOrphanPass = false } = props;
+    const {
+        tenantSlug,
+        canReviewProposals,
+        canCompose,
+        canInvestigate,
+        canExport,
+        canSetOrphanPass = false,
+        canReadEvaluations = false,
+    } = props;
     const t = useTranslations('agents');
     const tenantHref = useTenantHref();
     const tab =
@@ -239,7 +268,8 @@ export function ReportsClient(
         props.tab === 'integrations' ||
         props.tab === 'agent-surface' ||
         props.tab === 'probes' ||
-        props.tab === 'behaviour'
+        props.tab === 'behaviour' ||
+        props.tab === 'evaluations'
             ? props.tab
             : 'pack';
 
@@ -327,11 +357,25 @@ export function ReportsClient(
                                   },
                               ]
                             : []),
+                        // The operator's workspaces only (Ragas 3.3): anybody
+                        // else would be answered with the pack.
+                        ...(canReadEvaluations
+                            ? [
+                                  {
+                                      value: 'evaluations',
+                                      label: t('reports.tabEvaluations'),
+                                      href: tenantHref('/agents/reports?tab=evaluations'),
+                                      id: 'reports-tab-evaluations',
+                                  },
+                              ]
+                            : []),
                     ]}
                 />
             </div>
             {props.tab === 'behaviour' ? (
                 <BehaviourTab view={props.behaviour} />
+            ) : props.tab === 'evaluations' ? (
+                <EvaluationsTab view={props.evaluations} />
             ) : props.tab === 'integrations' ? (
                 <IntegrationsTab view={props.integrations} />
             ) : props.tab === 'agent-surface' ? (
