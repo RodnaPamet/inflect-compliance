@@ -1144,7 +1144,7 @@ sub-phases it brings and its rough size.
 | A16 | Goals, initiatives, roadmap | 3.2 | L |
 | A17 | Calendar view | 3.3a | M |
 | A18 | Calendar sync and read-back (off in production) | 3.3b–c | M |
-| A19 | Estimates, time entries, timers | 3.4a–b | L |
+| A19 (built) | Estimates, time entries, timers | 3.4a–b | L |
 | A20 | Timesheets, rates, totals, export | 3.4c–d | L |
 | A21 | Capacity, time off, workload, ways to rebalance | 3.5 | L |
 | A22 | Analytics and time waiting | 3.6a–b | L |
@@ -1659,8 +1659,8 @@ As built (A6b, the burn-up and the rollover):
   `getCycleBurnUp`): one point a day from the cycle's start to the earlier of
   its end and today, each the items in scope, started (or done) and done at
   the day's end in `NOTIFICATIONS_TZ`, computed on every read by the pure
-  `domain/pm/burn-up.ts` (Islestone's, cut to items: no points or hours until
-  estimates land) from the transition record (`WorkItemTransitionRepository`,
+  `domain/pm/burn-up.ts` (Islestone's, cut to items; points and hours came with
+  A19a) from the transition record (`WorkItemTransitionRepository`,
   the only SQL against it: the items ever in the cycle, at most 5,000 and
   `truncated` past them, then their rows up to now). Only items of projects
   the caller can see count, as in the cycle's counts; an upcoming cycle has no
@@ -2344,8 +2344,8 @@ bells):
     bulk writes, an accepted intake request.
   - Watchers: a comment, a state change by any path (a bulk act, a board drop,
     a marked duplicate and a marked answer included), the assignee, whom it
-    waits on, new dates, the parent, the project, the cycle, the milestone,
-    and an answer marked or cleared. A title or description edit rings nobody.
+    waits on, new dates, the parent, the project, the cycle, the milestone, the
+    estimate (since A19d3), and an answer marked or cleared. A title or description edit rings nobody.
   - Intake: a new request rings the project's notify list, but not its sender;
     a request that comes back from a snooze rings whoever snoozed it. Both only
     while the person may read intake.
@@ -2488,9 +2488,9 @@ entries on the server; d, timers and time in the browser):
   both columns; its rows from before say NULL.
 - **As Islestone, no more**: no sort, filter, board lane or total over an
   item's sub-items exists for estimates there, and none is added here.
-- **Left out**: telling the watchers of a change (A12), the automation event
-  (A35), the public API's fields (A37), and estimates in the scale seed (A21,
-  which reads them).
+- **Left out**: the automation event (A35), the public API's fields (A37), and
+  estimates in the scale seed (A21, which reads them). The watchers hear a
+  change since A19d3.
 
 As built (A19b, estimates in the browser):
 - **The field** (`fields/EstimateInput.tsx`, Islestone's): a text input in the
@@ -2603,6 +2603,17 @@ As built (A19d2, time in the browser):
 - **Tests**: `tests/rendered/pm-time.test.tsx` (both languages, axe),
   `tests/unit/pm/time-week-grid.test.ts`, and the page's read in
   `tests/integration/pm-time-entries.test.ts`.
+
+As built (A19d3, what the earlier parts left for estimates and time):
+- **An estimate's bell**: an item's watchers hear a new or cleared estimate, as
+  in Islestone, worded in the reader's language ("estimate 2h 30m" reads
+  "оценка 2 ч 30 мин"). A12b's writer rings it; A19a had left it for A12.
+- **The audit log's words**: the `TimeEntry` entity had no label, so the audit
+  log named it by its code. It has one in both languages now, and the guard that
+  holds the labels (`bulgarian-ui-chrome-sources`) knows the helper that writes
+  A19c's three `TIME_ENTRY_*` codes.
+- **Already done**: the burn-up's points and hours (A6b) and the templates'
+  estimates (A7) came with A19a and A19b. Neither left anything for time.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.

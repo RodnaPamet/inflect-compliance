@@ -22638,7 +22638,8 @@
       "intake_request": "Заявка за прием",
       "working_calendar": "Работен календар",
       "working_calendar_holiday": "Почивен ден в работен календар",
-      "audit_evidence_request_relation": "Свързани заявки за доказателства"
+      "audit_evidence_request_relation": "Свързани заявки за доказателства",
+      "time_entry": "Запис за време"
     }
   },
   "workspaceText": {
@@ -23445,7 +23446,13 @@
         "cycleCleared": "изваден от цикъла си",
         "cycle": "цикъл {name}",
         "milestoneCleared": "изваден от етапа си",
-        "milestone": "етап {name}"
+        "milestone": "етап {name}",
+        "estimateCleared": "оценката е премахната",
+        "estimatePoint": "оценка 1 точка",
+        "estimatePoints": "оценка {points} точки",
+        "estimateHoursMinutes": "оценка {hours} ч {minutes} мин",
+        "estimateHours": "оценка {hours} ч",
+        "estimateMinutes": "оценка {minutes} мин"
       },
       "TASK_ASSIGNED": "{label} вече е ваша отговорност.",
       "CONTROL_ASSIGNED": "{label} вече е ваша отговорност.",
