@@ -25,7 +25,6 @@ const TAG = `trw-${randomUUID().slice(0, 8)}`;
 const TENANT = `t-${TAG}`;
 
 let reviewerId: string;
-let secondReviewerId: string;
 let actorId: string;
 let ctxActor: ReturnType<typeof makeRequestContext>;
 let ctxReviewer: ReturnType<typeof makeRequestContext>;
@@ -33,6 +32,8 @@ let ctxReviewer: ReturnType<typeof makeRequestContext>;
  *  editor escaping sign-off; ctxActor is an OWNER (canAdmin), who is
  *  deliberately allowed to override. */
 let ctxEditor: ReturnType<typeof makeRequestContext>;
+/** Somebody else who could review: a review handed over names this member. */
+let secondReviewerId: string;
 
 async function makeUser(label: string): Promise<string> {
     const email = `${TAG}-${label}@example.test`;
@@ -48,10 +49,10 @@ describeFn('task reviewer gate + watcher fan-out (integration)', () => {
         await db.tenant.upsert({ where: { id: TENANT }, update: {}, create: { id: TENANT, name: `t ${TAG}`, slug: TENANT } });
         actorId = await makeUser('actor');
         reviewerId = await makeUser('reviewer');
-        secondReviewerId = await makeUser('second-reviewer');
         ctxActor = makeRequestContext('OWNER', { tenantId: TENANT, tenantSlug: TENANT, userId: actorId });
         ctxReviewer = makeRequestContext('OWNER', { tenantId: TENANT, tenantSlug: TENANT, userId: reviewerId });
         ctxEditor = makeRequestContext('EDITOR', { tenantId: TENANT, tenantSlug: TENANT, userId: actorId });
+        secondReviewerId = await makeUser('second-reviewer');
     });
 
     afterAll(async () => {
@@ -60,7 +61,8 @@ describeFn('task reviewer gate + watcher fan-out (integration)', () => {
                 await db.$executeRawUnsafe(`DELETE FROM "${t}" WHERE "tenantId" = $1`, TENANT);
             }
             await db.$executeRawUnsafe(`DELETE FROM "TenantMembership" WHERE "tenantId" = $1`, TENANT);
-            await db.$executeRawUnsafe(`DELETE FROM "User" WHERE "id" = ANY($1)`, [actorId, reviewerId, secondReviewerId]);
+            await db.$executeRawUnsafe(`DELETE FROM "User" WHERE "id" = ANY($1)`, [actorId, reviewerId]);
+            await db.user.deleteMany({ where: { id: secondReviewerId } });
             await db.$executeRawUnsafe(`DELETE FROM "Tenant" WHERE "id" = $1`, TENANT);
         } catch (e) { void e; }
         await db.$disconnect().catch(() => {});
