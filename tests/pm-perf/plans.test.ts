@@ -246,6 +246,9 @@ const RUNNERS: Record<string, Runner> = {
         await TimeEntryRepository.itemTotals(db, c, w.timeItemId, w.heavyUserId);
         return TimeEntryRepository.itemPage(db, c, w.timeItemId, { limit: 50 });
     },
+    "time: a week's sums": (db, c) => TimeEntryRepository.weekSums(db, c, w.heavyUserId, dateOnlyValue(w.timeWeek), dateOnlyValue(addDays(w.timeWeek, 6))),
+    // Fifty weeks of the member with the most entries: more than any page of real people holds.
+    "time: a page of weeks' sums": (db, c) => TimeEntryRepository.sumsForWeeks(db, c, Array.from({ length: 50 }, (_, i) => ({ userId: w.heavyUserId, weekStart: dateOnlyValue(addDays(w.timeWeek, -7 * i)) }))),
 };
 
 /** The rows the runners name, read through the owning client from the seed's fixed names. */

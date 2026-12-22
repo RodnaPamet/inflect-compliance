@@ -5,7 +5,7 @@
  *
  * A usecase says what happened, inside its transaction and next to its audit
  * entry (`ringAssigned`, `ringWaitingOn`, `ringDue`, `ringMentioned`, `ringReview…`,
- * `ringWatchers`, `ringIntakeReceived`, `ringIntakeWoken`). Nothing is written there: the
+ * `ringWatchers`, `ringIntakeReceived`, `ringIntakeWoken`, `ringTimesheet…`). Nothing is written there: the
  * bells of one transaction are gathered and written together after it
  * commits, in a transaction of their own, so a rolled-back change rings
  * nobody and a bell that fails never undoes the change (`deferAfterCommit`
@@ -34,7 +34,7 @@ import { dueWindowOn, type DueWindow, type ReviewDueWindow } from '@/app-layer/d
 import { formatKey } from '@/app-layer/domain/pm/work-item-key';
 import { isClosedCategory } from '@/app-layer/domain/pm/workflow-state';
 import { writePmBells, type PmBell } from '@/app-layer/notifications/pm/bells';
-import { mailPmNotices, type PmMailNotice } from '@/app-layer/notifications/pm/mail';
+import { mailPmNotices, mailTimesheetReturned, type PmMailNotice } from '@/app-layer/notifications/pm/mail';
 import { resolveListRecipients } from '@/app-layer/notifications/pm/recipient-list';
 import { resolveTenantSlugForLinks, tenantPageLink } from '@/app-layer/notifications/tenant-link';
 import { resolveProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
@@ -42,6 +42,7 @@ import { IntakeRepository } from '@/app-layer/repositories/pm/IntakeRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
 import type { DueReviewRow } from '@/app-layer/repositories/pm/ReviewRepository';
+import { TimesheetRepository } from '@/app-layer/repositories/pm/TimesheetRepository';
 import { WorkItemRepository, type DueReminderRow } from '@/app-layer/repositories/pm/WorkItemRepository';
 import { WorkItemWatcherRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
 import { isPersonContext } from '@/app-layer/request-context-kind';
@@ -54,6 +55,7 @@ import { todayClock } from '@/lib/pm/clock';
 import { runInPmContext } from '@/lib/pm/db-context';
 import { intakePath } from '@/lib/pm/intake/paths';
 import { deferAfterCommit } from '@/lib/pm/live/collector';
+import { TIMESHEET_LIMITS } from '@/lib/pm/time/timesheets';
 
 // ─── Work items ───────────────────────────────────────────────────────────
 
@@ -395,6 +397,76 @@ export function ringIntakeWoken(db: PrismaTx, ctx: RequestContext, woken: Readon
                 });
             }
             await writePmBells(after, ctx.tenantId, bells);
+        }).then(() => undefined),
+    );
+}
+
+// ─── Timesheets ───────────────────────────────────────────────────────────
+
+/** A person's week as its bells name it: its row, the row's version after the act, its Monday and its person. */
+export interface TimesheetBellWeek {
+    id: string;
+    version: number;
+    /** `YYYY-MM-DD`. */
+    weekStart: string;
+    userId: string;
+}
+
+/**
+ * A week was submitted (A20a; Islestone's decision 269): the people of the
+ * settings' recipient list who may approve weeks now, or with no list everybody
+ * who may, at most 50. Never the week's own person.
+ */
+export function ringTimesheetSubmitted(db: PrismaTx, ctx: RequestContext, week: TimesheetBellWeek): void {
+    deferAfterCommit(db, ctx.tenantId, () =>
+        runInPmContext(ctx, async (after) => {
+            const listId = (await TimesheetRepository.settings(after, ctx))?.approvalRecipientListId;
+            const approvers = listId
+                ? (await resolveListRecipients(after, ctx, { listIds: [listId], projectId: null, may: (p) => p.pm_time.approve })).userIds
+                : await PmMemberRepository.holdersOf(after, ctx, (p) => p.pm_time.approve, TIMESHEET_LIMITS.approversNotified + 1);
+            const told = approvers.filter((id) => id !== week.userId && id !== ctx.userId);
+            if (told.length === 0) return;
+            const who = (await PmMemberRepository.contactsOf(after, ctx, [week.userId])).get(week.userId)?.name ?? SOMEBODY;
+            const linkUrl = tenantPageLink(await resolveTenantSlugForLinks(after, ctx), '/pm/time/timesheets');
+            await writePmBells(
+                after,
+                ctx.tenantId,
+                (listId ? told : told.slice(0, TIMESHEET_LIMITS.approversNotified)).map((userId) => ({
+                    kind: 'PM_TIMESHEET_SUBMITTED' as const,
+                    userId,
+                    params: { who, week: week.weekStart },
+                    linkUrl,
+                    dedupeKey: bellKeys.timesheet(ctx.tenantId, 'PM_TIMESHEET_SUBMITTED', week.id, week.version, userId),
+                })),
+            );
+        }).then(() => undefined),
+    );
+}
+
+/** What a decision tells the week's person, by outcome. A reopening is a return of an approved week. */
+const TIMESHEET_KINDS = { approved: 'PM_TIMESHEET_APPROVED', returned: 'PM_TIMESHEET_RETURNED', reopened: 'PM_TIMESHEET_REOPENED' } as const satisfies Record<string, PmBellKind>;
+
+/**
+ * A week was decided: its person, while they still record time here, with an
+ * email at once for a return or a reopening unless they chose otherwise
+ * (Islestone's decision 276). Never the explanation: it is on the page.
+ */
+export function ringTimesheetDecided(db: PrismaTx, ctx: RequestContext, week: TimesheetBellWeek, outcome: keyof typeof TIMESHEET_KINDS): void {
+    deferAfterCommit(db, ctx.tenantId, () =>
+        runInPmContext(ctx, async (after) => {
+            const { userId, weekStart } = week;
+            const reachable = await PmMemberRepository.activeUserIdsWho(after, ctx, [userId], (p) => p.pm_time.track);
+            if (!reachable.has(userId)) return;
+            const contacts = await PmMemberRepository.contactsOf(after, ctx, [userId, ctx.userId]);
+            const by = contacts.get(ctx.userId)?.name ?? null;
+            const linkUrl = tenantPageLink(await resolveTenantSlugForLinks(after, ctx), `/pm/time?week=${weekStart}`);
+            const type = outcome === 'approved' ? 'PM_TIMESHEET_APPROVED' : 'PM_TIMESHEET_RETURNED';
+            const { deliveryOf } = await writePmBells(after, ctx.tenantId, [
+                { kind: TIMESHEET_KINDS[outcome], userId, params: { who: by ?? SOMEBODY, week: weekStart }, linkUrl, dedupeKey: bellKeys.timesheet(ctx.tenantId, type, week.id, week.version, userId) },
+            ]);
+            const to = contacts.get(userId);
+            if (outcome === 'approved' || !to || linkUrl === null || deliveryOf(userId, type).email !== 'IMMEDIATE') return;
+            await mailTimesheetReturned(after, ctx, week, to, { who: by, reopened: outcome === 'reopened', path: linkUrl });
         }).then(() => undefined),
     );
 }
