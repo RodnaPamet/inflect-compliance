@@ -22,23 +22,24 @@ import type { StoredPageContentData } from '@/lib/pm/pages/types';
 import { PAGE_PATHS } from '../use-pages';
 import { drawableContent } from './drawable-content';
 import { drawnPageExtensions } from './page-extensions';
+import { ReferenceProvider } from './references';
 import './page-text.css';
 
 export default function StoredPageText({ pageId }: { pageId: string }) {
     const t = useTranslations('modules.pm.pages.editor');
     const tPages = useTranslations('modules.pm.pages');
     const { data, error, mutate } = useTenantSWR<StoredPageContentData>(PAGE_PATHS.content(pageId));
-    const content = data?.content ?? null;
-    const drawable = useMemo(() => (content ? drawableContent(content) : null), [content]);
+    const drawable = useMemo(() => (data?.content ? drawableContent(data.content) : null), [data?.content]);
     if (error && !data) return <ErrorState title={t('storedFailed')} onRetry={() => void mutate()} />;
     if (!data) return <Skeleton className="h-64 w-full" />;
     // Something was stored that cannot be shown: never told as an empty page.
     if (!data.content && data.contentUpdatedAt) return <ErrorState title={t('storedFailed')} onRetry={() => void mutate()} />;
     if (!drawable) return <p className="text-sm text-content-muted">{tPages('noContent')}</p>;
-    return <Shown key={data.contentUpdatedAt ?? ''} content={drawable.content} notice={drawable.leftOut ? t('leftOut') : null} label={t('storedAria')} />;
+    return <Shown key={data.contentUpdatedAt ?? ''} pageId={pageId} content={drawable.content} leftOut={drawable.leftOut} label={t('storedAria')} />;
 }
 
-function Shown({ content, notice, label }: { content: Record<string, unknown>; notice: string | null; label: string }) {
+function Shown({ pageId, content, leftOut, label }: { pageId: string; content: Record<string, unknown>; leftOut: boolean; label: string }) {
+    const t = useTranslations('modules.pm.pages.editor');
     const extensions = useMemo(() => drawnPageExtensions(), []);
     const editor = useEditor({
         extensions,
@@ -49,8 +50,10 @@ function Shown({ content, notice, label }: { content: Record<string, unknown>; n
     });
     return (
         <Card elevation="inset" density="none">
-            {notice && <InlineNotice variant="warning">{notice}</InlineNotice>}
-            <EditorContent editor={editor} />
+            {leftOut && <InlineNotice variant="warning">{t('leftOut')}</InlineNotice>}
+            <ReferenceProvider editor={editor} pageId={pageId}>
+                <EditorContent editor={editor} />
+            </ReferenceProvider>
         </Card>
     );
 }
