@@ -671,11 +671,9 @@ As built (P9, decisions 812 and 842):
   `EmailNotificationType` values, each prefixed `PM_` (decision 842), each enum
   in its own migration (`20261218200000_notification_type_pm`,
   `20261218200100_email_notification_type_pm`), declared after `GENERAL` and
-  after `CLIENT_REQUEST_DIGEST`. Nothing writes them yet: A12 does, and
-  `tests/guards/pm-notification-types-not-written.test.ts` refuses any file
-  outside the module's own directories that names one. The admin settings page
-  lists the curated in-app types (`listInAppNotificationTypes`), so the new
-  values show nowhere until A12. The two signed-off pins in
+  after `CLIENT_REQUEST_DIGEST`. No file outside the module's own directories
+  may name one, and nothing wrote them before A12; since A12b
+  `tests/guards/pm-notification-types-writers.test.ts` holds who may. The two signed-off pins in
   `tests/guardrails/enum-member-order-matches-migrations.test.ts` grow by the
   appended values; no existing member moved.
 - **Read and done.** `Notification.readAt` and `archivedAt`
@@ -2032,7 +2030,8 @@ As built (A9a, the module email seam and the requester emails):
   (`modules.pm.emails.intake.*`): confirm the address, accepted, declined (the
   reason and the explanation) and merged. They name the form and the request's
   short reference, never the request's text, and link nowhere into the app.
-- `tests/guards/pm-notification-types-not-written.test.ts` now reads the
+- The guard over the module's notification types (since A12b
+  `tests/guards/pm-notification-types-writers.test.ts`) now reads the
   module's tree as ported (`src/app-layer/<layer>/pm/`, `src/lib/pm/`,
   `src/components/pm/`, the module's pages and routes).
 
@@ -2326,6 +2325,65 @@ retention):
   items that wait on the reader, `waitingOnId=me` (the server reads the
   caller, as `watching=me` does; `me` joins ids and `none`). A waiting-on
   write reads those lists again, since the browser cannot place the row.
+
+As built (A12b, the module's bells; Islestone's assignment, watcher and intake
+bells):
+- **On Platform's bell.** A row is Platform's `Notification`, tagged
+  `sourceModule: PM`, so the bell and `/notifications` show it only while the
+  workspace holds the module. One writer
+  (`src/app-layer/notifications/pm/bells.ts`) asks the workspace's in-app mute
+  list first, inserts on the row's `dedupeKey` with `skipDuplicates`, reads the
+  new ids back and pushes them over Platform's notification bus after the
+  commit. No table, column or migration.
+- **Who hears** (`src/app-layer/usecases/pm/bells.ts`). A usecase says what
+  happened beside its audit entry; the bells of one transaction are gathered
+  and written after it commits, in a transaction of their own, so a refused
+  write rings nobody and a failed bell undoes nothing.
+  - Assigned: the assignee. Waiting on: the person named. Created, single and
+    bulk writes, an accepted intake request.
+  - Watchers: a comment, a state change by any path (a bulk act, a board drop,
+    a marked duplicate and a marked answer included), the assignee, whom it
+    waits on, new dates, the parent, the project, the cycle, the milestone,
+    and an answer marked or cleared. A title or description edit rings nobody.
+  - Intake: a new request rings the project's notify list, but not its sender;
+    a request that comes back from a snooze rings whoever snoozed it. Both only
+    while the person may read intake.
+  - Each person is checked when the bell is written: an active member whose
+    role in the module sees the item's project, on a live item of a live,
+    unarchived project. Never the person who did it. Islestone rang a person
+    who assigned an item to themselves; this does not. A repeat's nightly copy
+    does ring the owner it is assigned to, since a job made it.
+- **Dedupe.** Assigned and waiting on: once a day per item and person. A
+  comment by its id. Every other change by the item's version, so the same
+  move made a second time rings again (Islestone's key had no version and rang
+  a repeated move once ever). A request once, a wake once a day.
+- **What a bell says.** The item's key and title, a state, a date, a cycle or a
+  milestone; never a description's or a comment's text, which are encrypted at
+  rest while a notification row is not. The row stores English and the reader's
+  side words it back, a day (`2026-12-24` in the row) as that reader's dates are
+  written: the module's sentences are its own
+  (`src/lib/modules/pm/notification-sentences.ts`), reached by Platform's reader
+  through one registry (`src/lib/modules/notification-sentences.ts`, a seam in
+  `eslint-rules/module-boundaries.js`). The template helpers moved to
+  `src/lib/notifications/sentence-template.ts`.
+- **Switching off.** Admin, Notifications lists the module's bells that are
+  written today, for a workspace that holds the module, beside the agentic ones.
+- **Guard.** `tests/guards/pm-notification-types-writers.test.ts` replaces the
+  one that held the types unwritten: no file outside the module names one, one
+  file writes them, and each type either has a sentence or is on the list that
+  waits for its area (16 of 21 wait).
+- **Links** go to `/t/<slug>/pm/work-items/<KEY>`; a moved item's old key still
+  opens it. The item's id is in the row's `dedupeKey`: Platform's table has no
+  `workItemId`, which Islestone's Inbox and digest used to re-check that a
+  person may still see the item.
+- **Not here.** The reminder that an item is due (`PM_WORK_ITEM_DUE`), the
+  emails for an assignment and for waiting on (they need each person's own
+  choice, A12d), mentions, preferences, the digest, the Inbox page, recipient
+  lists and retention. A request sent through a public form
+  (A9b) rings once its sender's address is confirmed, as one sent in the app does.
+- **Tests.** `tests/integration/pm-bells.test.ts` (who is rung by each write,
+  as `app_user`), `tests/unit/pm/notification-sentences.test.ts` (both
+  catalogues, every phrase read back in Bulgarian).
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.

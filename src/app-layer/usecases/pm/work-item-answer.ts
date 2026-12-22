@@ -20,8 +20,8 @@
  * as a comment's edit and delete do, so a comment is never marked while it is
  * being deleted.
  *
- * Telling the watchers that the item was answered arrives with notifications
- * (A12), the automation event with A35.
+ * The watchers hear that the item was answered, and that an answer was
+ * cleared (A12b). The automation event arrives with A35.
  */
 import { logEvent } from '@/app-layer/events/audit';
 import { planAnswerMark } from '@/app-layer/domain/pm/work-item-answer';
@@ -34,8 +34,10 @@ import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemReposito
 import { isPersonContext } from '@/app-layer/request-context-kind';
 import type { RequestContext } from '@/app-layer/types';
 import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/types';
+import { watchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { runInPmContext } from '@/lib/pm/db-context';
 
+import { ringWatchers } from './bells';
 import { assertFieldWrite } from './field-set';
 import { applyStateAudit, readWorkItem } from './work-item';
 import { keyOf, loadWritableItem, throwWriteConflict } from './work-item-shared';
@@ -87,6 +89,7 @@ export async function markWorkItemAnswer(ctx: RequestContext, id: string, input:
             metadata: { commentId: comment.id, fromCommentId: item.answerCommentId, ...(move ? { toStateId: move.to.id } : {}) },
         });
         if (move) await applyStateAudit(db, ctx, item, move.from, move.to);
+        ringWatchers(db, ctx, id, 'answered', watchPhrase('answered'));
         return readWorkItem(db, ctx, v, id);
     });
 }
@@ -109,6 +112,7 @@ export async function clearWorkItemAnswer(ctx: RequestContext, id: string, expec
             detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['answerCommentId'] },
             metadata: { fromCommentId: item.answerCommentId },
         });
+        ringWatchers(db, ctx, id, 'updated', watchPhrase('answerCleared'));
         return readWorkItem(db, ctx, v, id);
     });
 }

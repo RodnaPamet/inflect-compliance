@@ -5,7 +5,7 @@
  * `IntakeSettings.tsx`, same licensor, without the project's email address and
  * blocked senders (A9c) and the recipient list (A12)):
  * per project, whether it takes requests, its notify list (the members a new
- * request rings, once the bells arrive with A12) and its forms (create, edit,
+ * request rings) and its forms (create, edit,
  * publish, archive, through the builder). The writes are offered only when
  * the server's affordances say so (`intakeAffordances().manage`); a component
  * never checks a role. A published public form (A9b2) offers its link to

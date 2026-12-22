@@ -9,12 +9,13 @@
  * - The wake (`pm-intake-snooze-wake`): snoozed requests whose day has come
  *   go back to new, in batches, each by a conditional update (still snoozed,
  *   still due), with one counts-only `INTAKE_REQUESTS_WOKEN` entry per batch.
- *   The bell to whoever snoozed each one is A12's.
+ *   Whoever snoozed each one is rung (A12b).
  * - The purge (`pm-intake-purge`): decided requests whose decision is older
  *   than the window (90 days; spam 7) are hard-deleted in batches, with one
  *   counts-only `INTAKE_REQUESTS_PURGED` entry per batch. The work item an
  *   accepted request became is untouched.
  */
+import { dayKey } from '@/app-layer/domain/pm/cycle';
 import { INTAKE_PURGE_DAYS, INTAKE_SPAM_PURGE_DAYS } from '@/app-layer/domain/pm/intake';
 import { logEvent } from '@/app-layer/events/audit';
 import { IntakeRepository, INTAKE_JOB_BATCH } from '@/app-layer/repositories/pm/IntakeRepository';
@@ -22,6 +23,7 @@ import type { RequestContext } from '@/app-layer/types';
 import { todayClock } from '@/lib/pm/clock';
 import { runInPmContext } from '@/lib/pm/db-context';
 
+import { ringIntakeWoken } from './bells';
 import { cycleTimeZone, dayIn } from './cycle';
 
 const MS_PER_DAY = 86_400_000;
@@ -48,6 +50,7 @@ export async function wakeSnoozedRequests(ctx: RequestContext, now: Date = new D
                     detailsJson: { category: 'status_change', entityName: 'IntakeRequest', fromStatus: 'SNOOZED', toStatus: 'PENDING', reason: 'snooze_ended' },
                     metadata: { count: done.length, requestIds: done.map((d) => d.id) },
                 });
+                ringIntakeWoken(db, ctx, done, dayKey(today));
             }
             return { woken: done.length, more: due.length === INTAKE_JOB_BATCH };
         });

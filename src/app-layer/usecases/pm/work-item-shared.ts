@@ -1,7 +1,7 @@
 /**
  * What every PM work-item usecase shares (Islestone module A2; Islestone's
- * `work-item-shared.ts`, same licensor; the notification emitters arrive
- * with A12): the response shape, the write gate (the live, visible item in a
+ * `work-item-shared.ts`, same licensor; the notification emitters are
+ * `./bells.ts`): the response shape, the write gate (the live, visible item in a
  * writable project), and the 404-versus-409 re-read after a versioned write.
  */
 import type { RequestContext } from '@/app-layer/types';
