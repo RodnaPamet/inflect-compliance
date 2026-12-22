@@ -114,6 +114,10 @@ const EXCLUSIONS: Record<string, string> = {
         "A PM module project milestone's due date (Islestone module A7a, `pm` schema). Like a work item's, it belongs to the module's own surfaces (the milestone's page, its \"late\" flag, and later the module's calendar and timeline views), not to the GRC product's compliance calendar.",
     'Project.dueDate':
         "A PM module project's due date (Islestone module A14, `pm` schema): a deadline for the module's own schedule and nothing else (Islestone's decision 188), shown on the project and later in the module's timeline and calendar views, not in the GRC product's compliance calendar.",
+    'Goal.dueDate':
+        "A PM module goal's due date (Islestone module A16a, `pm` schema): a target for the module's own planning, shown on the goal, its lists and the roadmap (A16d, A16e). Like a project's, it does not belong to the GRC product's compliance calendar.",
+    'Initiative.dueDate':
+        "A PM module initiative's due date (Islestone module A16a, `pm` schema), shown on the initiative, its lists and the roadmap (A16d, A16e), for the reason `Goal.dueDate` is excluded.",
     'CrmBooking.holdExpiresAt':
         'How long a held time waits for the customer\'s confirmation (Inflect Business P08.3b), a bound like `AgentOwnershipTransfer.expiresAt` on how long a standing offer may wait, not an obligation with an owner. Lapsing IS the designed outcome: the time is freed for somebody else. The meeting itself, once confirmed, is on the host\'s own calendar, which is where it belongs.',
     'TrustCenterAccessRequest.expiresAt':
