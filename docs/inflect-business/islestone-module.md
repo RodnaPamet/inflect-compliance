@@ -1152,7 +1152,7 @@ sub-phases it brings and its rough size.
 | A24 (built) | Pages and the tree | 4.1a | M |
 | A25 (built) | The collaboration server, the editor, the `collab` service and Caddy route | 4.1b | L, SIGNIFICANT |
 | A26 (built) | Page mentions, embeds, links, comments | 4.1c–d | L |
-| A27 | Page versions, export, page search (item rich text came with A12d) | 4.1e–g | L |
+| A27 (built but for page search, which waits for A11) | Page versions, export, page search (item rich text came with A12d) | 4.1e–g | L |
 | A28 | Live views and presence | 4.3b–c | M |
 | A29 | Canvas: the kind, schema, binding, editing | 4.2a–b | L |
 | A30 | Work items on the canvas, tidy up, versions, export | 4.2c–d | L |
@@ -3199,6 +3199,28 @@ As built (A27b, page versions in the browser):
 - **Not here.** Live refresh of the list (A28): it re-reads after its own writes
   and on focus. Canvases (A29).
 - **Tests.** `tests/rendered/pm-page-versions.test.tsx`.
+
+As built (A27c, a page's export and print view; A27 is complete but for page
+search, which waits for A11):
+- **"Download Markdown"** (`GET /pm/pages/:id/export?format=md`, `pm_pages.view`):
+  the title and the stored text, for every reader, with the headers of the time
+  export (A20d). It is the compare's own Markdown, so what the reader may not see
+  reads "No access" there too; links are absolute.
+- **"Print"** (`/pm/pages/:id/print`, in a new tab): the stored text drawn as
+  everywhere else, every toggle open, on portrait paper and always in the light
+  theme. The browser's own dialog prints it or saves it as PDF. No PDF is made on
+  the server (Islestone's decision 365).
+- **Each is recorded** as `PAGE_EXPORTED` with its format, in the transaction that
+  read the page, never the title or the text. The links prefetch nothing, since
+  opening the print view is recorded.
+- **Where it differs.** Islestone's print view has a layout of its own without the
+  app's shell; here it stands under the shell, whose chrome does not print, as the
+  Statement of Applicability's does. The download header carries ASCII only
+  (`lib/http/content-disposition.ts`), so a title in another alphabet downloads as
+  `page.md`; Islestone sent the name in full.
+- **Tests.** "a page read out" in `tests/integration/pm-page-versions-collab.test.ts`,
+  `tests/unit/pm/page-export-filename.test.ts`,
+  `tests/rendered/pm-page-print.test.tsx`.
 
 As built (A19a, estimates on the server; A19 is Islestone's 3.4a and 3.4b in
 four parts: a, estimates on the server; b, estimates in the browser; c, time

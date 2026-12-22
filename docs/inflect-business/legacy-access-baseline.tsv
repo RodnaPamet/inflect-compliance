@@ -201,6 +201,7 @@ page	pm/inbox/notification-preferences	-	REFUSE	REFUSE	REFUSE
 page	pm/intake	-	REFUSE	REFUSE	REFUSE
 page	pm/pages	-	REFUSE	REFUSE	REFUSE
 page	pm/pages/[pageId]	-	REFUSE	REFUSE	REFUSE
+page	pm/pages/[pageId]/print	-	REFUSE	REFUSE	REFUSE
 page	pm/pages/[pageId]/versions	-	REFUSE	REFUSE	REFUSE
 page	pm/projects	-	REFUSE	REFUSE	REFUSE
 page	pm/projects/[projectKey]	-	REFUSE	REFUSE	REFUSE
@@ -1274,6 +1275,7 @@ api	pm/pages/[pageId]/comments/[commentId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/comments/[commentId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/comments/[commentId]/resolution	PUT	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/content	GET	REFUSE	REFUSE	REFUSE
+api	pm/pages/[pageId]/export	GET	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/mentions	GET	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/move	POST	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/restore	POST	REFUSE	REFUSE	REFUSE
