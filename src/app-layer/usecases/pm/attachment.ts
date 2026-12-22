@@ -20,7 +20,7 @@
 import type { Readable } from 'node:stream';
 
 import { logEvent } from '@/app-layer/events/audit';
-import { mayAttachToComment, mayChangeItemFiles, mayRemoveCommentFile } from '@/app-layer/policies/pm/file';
+import { mayAllowFiles, mayAttachToComment, mayChangeItemFiles, mayRemoveCommentFile } from '@/app-layer/policies/pm/file';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanCommentOnWorkItems, assertCanEditWorkItems, assertCanReadWorkItems } from '@/app-layer/policies/pm/work-item';
 import { FileRepository, placeOf, type AttachmentReadRow, type FilePlace } from '@/app-layer/repositories/pm/FileRepository';
@@ -45,6 +45,9 @@ import { loadVisibleItem, loadWritableItem } from './work-item-shared';
 
 // ─── What a reader sees ───────────────────────────────────────────────────
 
+/** A key and an agent act for nobody here: neither allows a file nor asks for a re-check (`assertActingAsPerson`). */
+const isPerson = (ctx: RequestContext) => !ctx.apiKeyId && !ctx.agentId;
+
 function stateOf(file: AttachmentReadRow['storedFile']): AttachmentData['state'] {
     const refusal = servableRefusal(file);
     if (refusal === null) return 'available';
@@ -52,22 +55,25 @@ function stateOf(file: AttachmentReadRow['storedFile']): AttachmentData['state']
     return file.check === 'QUARANTINED' ? 'quarantined' : 'unchecked';
 }
 
-export function attachmentDataOf(row: AttachmentReadRow, names: ReadonlyMap<string, { name: string | null }>, removable: boolean): AttachmentData {
+export function attachmentDataOf(ctx: RequestContext, row: AttachmentReadRow, names: ReadonlyMap<string, { name: string | null }>, removable: boolean): AttachmentData {
     const file = row.storedFile;
     const state = stateOf(file);
     const available = state === 'available';
+    const held = state === 'quarantined' || state === 'unchecked';
     return {
         id: row.id,
         fileName: file.fileName,
         byteCount: Number(file.byteCount),
         state,
-        preview: available ? previewKindOf(file.contentType) : null,
+        preview: available && file.check === 'CLEAN' ? previewKindOf(file.contentType) : null,
         thumbnail: available && file.thumbnailKey !== null,
         imageWidth: file.imageWidth,
         imageHeight: file.imageHeight,
         createdAt: row.createdAt.toISOString(),
         createdBy: { id: row.createdByUserId, name: names.get(row.createdByUserId)?.name ?? null },
         removable,
+        allowable: held && isPerson(ctx) && mayAllowFiles(ctx),
+        recheckable: held && isPerson(ctx),
     };
 }
 
@@ -85,7 +91,7 @@ export async function listWorkItemAttachments(ctx: RequestContext, workItemId: s
         const names = await uploadersOf(db, ctx, rows);
         const mayChange = mayChangeItemFiles(ctx, item);
         const open = await attachingIsOpen(db, ctx);
-        return { attachments: rows.map((r) => attachmentDataOf(r, names, mayChange)), viewer: { attach: open && mayChange, attachToComment: open && mayAttachToComment(ctx, item) } };
+        return { attachments: rows.map((r) => attachmentDataOf(ctx, r, names, mayChange)), viewer: { attach: open && mayChange, attachToComment: open && mayAttachToComment(ctx, item) } };
     });
 }
 
@@ -104,7 +110,7 @@ export async function commentAttachmentsInTx<C extends { id: string; authorUserI
     const names = await uploadersOf(db, ctx, rows);
     for (const comment of comments) {
         const removable = mayRemove(comment);
-        const own = rows.filter((r) => r.commentId === comment.id).map((r) => attachmentDataOf(r, names, removable));
+        const own = rows.filter((r) => r.commentId === comment.id).map((r) => attachmentDataOf(ctx, r, names, removable));
         if (own.length > 0) out.set(comment.id, own);
     }
     return out;
@@ -231,7 +237,8 @@ export async function readAttachmentFile(ctx: RequestContext, attachmentId: stri
     assertServable(file);
     if (as === 'download') return downloadOf(ctx, row, file);
 
-    const kind = previewKindOf(file.contentType);
+    // An allowed file was not found clean: it is downloaded only (A32b).
+    const kind = file.check === 'CLEAN' ? previewKindOf(file.contentType) : null;
     if (kind === null || (kind === 'pdf' && as === 'thumbnail')) throw notFound('This file has no preview.');
     if (kind === 'pdf') return { kind: 'stream', body: streamOf(ctx, file, file.storageKey), contentType: 'application/pdf', byteCount: Number(file.byteCount), fileName: file.fileName, disposition: 'inline' };
     const key = as === 'thumbnail' ? file.thumbnailKey : file.previewKey;
