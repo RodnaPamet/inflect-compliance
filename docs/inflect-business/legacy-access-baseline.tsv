@@ -190,6 +190,7 @@ page	pm/cycles	-	REFUSE	REFUSE	REFUSE
 page	pm/cycles/[cycleId]	-	REFUSE	REFUSE	REFUSE
 page	pm/forms	-	REFUSE	REFUSE	REFUSE
 page	pm/forms/[formId]	-	REFUSE	REFUSE	REFUSE
+page	pm/inbox/notification-preferences	-	REFUSE	REFUSE	REFUSE
 page	pm/intake	-	REFUSE	REFUSE	REFUSE
 page	pm/pages	-	REFUSE	REFUSE	REFUSE
 page	pm/pages/[pageId]	-	REFUSE	REFUSE	REFUSE

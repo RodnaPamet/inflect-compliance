@@ -87,6 +87,10 @@ const MIGRATED_PAGES = [
     // A19d: My time (components in src/components/pm/time/).
     'pm/time/page.tsx',
     'pm/time/loading.tsx',
+    // A12e, A12f: the Inbox and the person's own notification preferences
+    // (components in src/components/pm/inbox/).
+    'pm/inbox/notification-preferences/page.tsx',
+    'pm/inbox/notification-preferences/loading.tsx',
     // A24: the page trees and a page (components in src/components/pm/pages/).
     'pm/pages/page.tsx',
     'pm/pages/loading.tsx',
