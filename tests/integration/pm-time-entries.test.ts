@@ -20,6 +20,7 @@
  *   - entries staying with their project on a move, kept on an item's purge,
  *     holding their deleted project from the purge, and kept when their
  *     person leaves the workspace;
+ *   - the week My time's page opens on (A19d2);
  *   - two-workspace isolation.
  *
  * Islestone's `tests/integration/time-entries.test.ts` (3.4b; its owner
@@ -28,6 +29,14 @@
  */
 import { PrismaClient, type Role } from '@prisma/client';
 import { randomUUID } from 'crypto';
+
+jest.mock('@/app-layer/context', () => ({ ...jest.requireActual('@/app-layer/context'), getTenantCtx: async () => mockCtx }));
+jest.mock('next/navigation', () => ({
+    ...jest.requireActual('next/navigation'),
+    notFound: () => {
+        throw new Error('NEXT_NOT_FOUND');
+    },
+}));
 
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { prismaTestClient } from '../helpers/db';
@@ -52,12 +61,18 @@ import { purgeWorkspaceWorkItems, WORK_ITEM_PURGE_DAYS } from '@/app-layer/useca
 import { createWorkItemType } from '@/app-layer/usecases/pm/work-item-type';
 import { listWorkflowStates } from '@/app-layer/usecases/pm/workflow-state';
 import { removeTenantMember } from '@/app-layer/usecases/tenant-admin';
+import { env } from '@/env';
 import { verifyAuditChain } from '@/lib/audit';
 import { runInTenantContext } from '@/lib/db-context';
 import type { RequestContext } from '@/app-layer/types';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
+import { myTimePageContext } from '@/lib/pm/server/time-pages.server';
+import { weekStartOf } from '@/lib/pm/time/week';
 import { hashForLookup } from '@/lib/security/encryption';
+
+/** Whoever opens a page of the browser. */
+let mockCtx: RequestContext;
 
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
 const prisma: PrismaClient = prismaTestClient();
@@ -520,6 +535,21 @@ describeFn('time entries', () => {
             const membershipId = (await prisma.tenantMembership.findFirstOrThrow({ where: { tenantId: A, userId: packed.userId } })).id;
             await removeTenantMember(owner, { membershipId });
             expect((await prisma.timeEntry.findUniqueOrThrow({ where: { id: timer.entry.id } })).minutes).toBe(30);
+        });
+    });
+
+    describe("My time's page (A19d2)", () => {
+        it("opens on the asked day's week, or this one for none, a bad one or several; whoever records no time gets the 404 page", async () => {
+            mockCtx = member;
+            const { today, weekStart } = await myTimePageContext(A, undefined);
+            expect(today).toBe(new Intl.DateTimeFormat('en-CA', { timeZone: env.NOTIFICATIONS_TZ }).format(new Date()));
+            expect(weekStart).toBe(weekStartOf(today));
+            expect(await myTimePageContext(A, day(17))).toEqual({ today, weekStart: day(14) });
+            for (const bad of ['2051-02-30', 'last', '', [day(17), day(24)]]) expect(await myTimePageContext(A, bad)).toEqual({ today, weekStart });
+            for (const [key, role] of [['viewer', 'VIEWER'], ['viewer', 'GUEST']] as const) {
+                mockCtx = as(key, role, 'READER');
+                expect(await reasonOf(myTimePageContext(A, undefined))).toContain('NEXT_NOT_FOUND');
+            }
         });
     });
 
