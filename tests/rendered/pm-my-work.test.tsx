@@ -1,7 +1,7 @@
 /**
  * My Work, the PM module's home (Islestone module A3d), rendered.
  *
- *   1. Five sections, each reading the list with its own filter for the
+ *   1. Six sections ("To review" since A13d), each reading the list with its own filter for the
  *      signed-in person, closed categories left out unless chosen.
  *   2. Each section shows its rows, its count and its own empty state.
  *   3. "Due soon" names the server's window.
@@ -124,16 +124,21 @@ function renderMyWork(opts: { affordances?: WorkItemAffordances; search?: string
 /** What waits on Ana, assigned to somebody else (A12a). */
 const WAITING: WorkItemRow = { ...MINE, id: 'w-2', key: 'WEB-2', number: 2, title: 'Approve the copy', assigneeId: 'u-bo', waitingOnUserId: 'u-ana' };
 let mockWaiting = false;
+/** What an open review step asks Ana about (A13d). */
+const REVIEWING: WorkItemRow = { ...MINE, id: 'w-3', key: 'WEB-3', number: 3, title: 'Check the contract', assigneeId: 'u-bo', review: { state: 'open', roundNumber: 1, step: { name: 'Legal', dueOn: '2026-12-28', pendingCount: 2 } } };
+let mockReviewing = false;
 
 beforeEach(() => {
     mockApiGet.mockReset();
     mockWaiting = false;
-    // Only the "Assigned to me" read finds the item, and "Waiting on me" when a test says so.
+    mockReviewing = false;
+    // Only the "Assigned to me" read finds the item, and "Waiting on me" or "To review" when a test says so.
     mockApiGet.mockImplementation(async (url: string) => {
         const q = new URL(url, 'http://x').searchParams;
         const assigned = q.get('assigneeId') === 'u-ana' && !q.get('due');
         const waiting = q.get('waitingOnId') === 'me' && mockWaiting;
-        return { items: assigned ? [MINE] : waiting ? [WAITING] : [], pageInfo: { hasNextPage: false } };
+        const reviewing = q.get('reviewerId') === 'me' && mockReviewing;
+        return { items: assigned ? [MINE] : waiting ? [WAITING] : reviewing ? [REVIEWING] : [], pageInfo: { hasNextPage: false } };
     });
 });
 
@@ -146,6 +151,7 @@ describe('My Work', () => {
         const reads = mockApiGet.mock.calls.map((c) => c[0] as string);
         expect(reads).toEqual(
             expect.arrayContaining([
+                `/api/t/acme/pm/work-items?stateCategory=${OPEN}&reviewerId=me&order=manual&limit=25`,
                 `/api/t/acme/pm/work-items?stateCategory=${OPEN}&assigneeId=u-ana&order=manual&limit=25`,
                 `/api/t/acme/pm/work-items?stateCategory=${OPEN}&waitingOnId=me&order=manual&limit=25`,
                 `/api/t/acme/pm/work-items?stateCategory=${OPEN}&createdById=u-ana&order=manual&limit=25`,
@@ -174,24 +180,37 @@ describe('My Work', () => {
         expect(within(screen.getByTestId('pm-my-work-dueSoon')).getByText('Your open items that are overdue or due within 7 days.')).toBeInTheDocument();
     });
 
-    it('shows the six columns only: the ones the column gear hides stay with the list, which has the gear', async () => {
+    it('shows its own columns only (the review one since A13d): the others the column gear hides stay with the list, which has the gear', async () => {
         renderMyWork();
         const assigned = within(screen.getByTestId('pm-my-work-assigned'));
         await assigned.findByText('Fix the footer');
-        expect(assigned.getAllByRole('columnheader').map((h) => h.textContent).filter(Boolean)).toEqual(['Key', 'Title', 'State', 'Priority', 'Assignee', 'Due']);
+        expect(assigned.getAllByRole('columnheader').map((h) => h.textContent).filter(Boolean)).toEqual(['Key', 'Title', 'State', 'Priority', 'Assignee', 'Due', 'Review']);
     });
 
-    it("shows what waits on the person, second, with its own empty state (A12a, decision 849)", async () => {
+    it("shows what waits on the person, after what is assigned, with its own empty state (A12a, decision 849)", async () => {
         mockWaiting = true;
         const { unmount } = renderMyWork();
         const waiting = screen.getByTestId('pm-my-work-waitingOn');
         expect(await within(waiting).findByText('Approve the copy')).toBeInTheDocument();
         expect(within(waiting).getByRole('heading', { name: 'Waiting on me' })).toBeInTheDocument();
-        expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Assigned to me', 'Waiting on me', 'Created by me', 'Watching', 'Due soon']);
+        expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['To review', 'Assigned to me', 'Waiting on me', 'Created by me', 'Watching', 'Due soon']);
         unmount();
         mockWaiting = false;
         renderMyWork();
         expect(await within(screen.getByTestId('pm-my-work-waitingOn')).findByText('Nothing open waits on you and matches these filters.')).toBeInTheDocument();
+    });
+
+    it('shows what asks the person to review, first, with where the review stands (A13d)', async () => {
+        mockReviewing = true;
+        const { unmount } = renderMyWork();
+        const section = screen.getByTestId('pm-my-work-toReview');
+        expect(await within(section).findByText('Check the contract')).toBeInTheDocument();
+        expect(within(section).getByRole('heading', { name: 'To review' })).toBeInTheDocument();
+        expect(within(section).getByText(/Legal/)).toBeInTheDocument();
+        unmount();
+        mockReviewing = false;
+        renderMyWork();
+        expect(await within(screen.getByTestId('pm-my-work-toReview')).findByText('No open review step asks you, among the items that match these filters.')).toBeInTheDocument();
     });
 
     it('offers the create trigger only from the server affordances', async () => {
