@@ -64,10 +64,10 @@ production use, together with its status-board row.
 flowchart LR
   subgraph EV["EVALUATION AND VALIDATION · measures every layer"]
     direction TB
-    GA["Garak<br/>nightly built, off by default;<br/>first run dispatched 2026-11-13"]:::partial
+    GA["Garak<br/>weekly and blocking (2026-12-21);<br/>inbound A2A open"]:::partial
     RA["Ragas<br/>records on main (2026-12-17);<br/>the weekly run measures<br/>production's revision"]:::partial
     AR["ARES<br/>calibrated judges"]:::todo
-    IS["Inspect<br/>harness and nightly built;<br/>seed in review"]:::partial
+    IS["Inspect<br/>weekly and blocking;<br/>both engines' records on main"]:::partial
     SB["SWE-bench<br/>no capability to measure"]:::declined
     HR["House eval records (ours)<br/>skills, identity-match"]:::done
   end
@@ -113,10 +113,10 @@ flowchart LR
     direction TB
     AG["AI Guard (ours)<br/>injection + egress"]:::done
     MO["NVIDIA Morpheus<br/>CPU detector built, off by default"]:::partial
-    NG["NeMo Guardrails<br/>provider seam built; no server"]:::partial
+    NG["NeMo Guardrails<br/>provider seam built; no server;<br/>parked 2026-12-21"]:::partial
     NC["NemoClaw<br/>reference only; runtime declined"]:::partial
-    PR["Microsoft Presidio<br/>EN + BG record; PiiDetector seam"]:::partial
-    WB["Web Bot Auth (added)<br/>vendor monitor signs, honours robots.txt;<br/>no inbound verifier"]:::partial
+    PR["Microsoft Presidio<br/>EN + BG record; PiiDetector seam;<br/>parked 2026-12-21"]:::partial
+    WB["Web Bot Auth (added)<br/>vendor monitor signs, honours robots.txt;<br/>trust center counts verified agents;<br/>not yet registered"]:::partial
     MA["Mastercard Agent Pay (added)<br/>spending authority on the register;<br/>paying agents discovered"]:::partial
   end
 
@@ -233,18 +233,20 @@ Of the residuals from the 2026-10-09 audit of Flue Phase 1 (made against
   `VendorMonitor` — counts it on `vendor_monitor.tls_fetch{provider,outcome}`,
   and the vendor page marks a stale grade stale. A DNS failure is
   `UNREACHABLE` and every 4xx is `REFUSED` (owner, 2026-11-12, D-L1-15).
-  Web Bot Auth Phase 1 is partly built: an optional deployment-wide Ed25519
-  key (`WEB_BOT_AUTH_SIGNING_KEY`, with `WEB_BOT_AUTH_PREVIOUS_SIGNING_KEY`;
-  absent means a 404 and nothing built) and a signed key directory at
+  Web Bot Auth Phase 1 is built but for a standing validator job: an optional
+  deployment-wide Ed25519 key (`WEB_BOT_AUTH_SIGNING_KEY`, with
+  `WEB_BOT_AUTH_PREVIOUS_SIGNING_KEY`; absent means a 404 and nothing built) and
+  a signed key directory at
   `/.well-known/http-message-signatures-directory`, its `keyid` the RFC 7638
   thumbprint, signed in-house on `node:crypto`. The wire format follows
   `draft-ietf-webbotauth-httpsig-protocol-01` (2026-10-29). The production key
   was set on 2026-11-13 and the directory is served. The request half of the
-  conformance record is recomputed in CI against `web-bot-auth@0.2.0`. The
-  directory is registered nowhere (Phase 2.4 waits on the signature covering
-  `content-digest` and on D-L1-13's crawl-delay), and the public trust center
-  knows automated visitors only by IP. [`web-bot-auth.md`](./ai-architecture/web-bot-auth.md) plans both
-  directions; it is an addition to the blueprint (owner, 2026-10-30).
+  conformance record is recomputed in CI against `web-bot-auth@0.3.0`. The
+  directory's proof covers `content-digest` since 2026-12-21, so only the
+  operator's registration is left (Phase 2.4). The public trust center verifies
+  signed agents (Phase 3, 2026-12-21): a label, never authorization, counted by
+  operator and day. [`web-bot-auth.md`](./ai-architecture/web-bot-auth.md) covers
+  both directions; it is an addition to the blueprint (owner, 2026-10-30).
 - **The register records an agent's spending authority** (Agent Pay Phase 1,
   partly). `AgentSpendingAuthority` holds a declared envelope reviewed by a
   second person; activation refuses `SPENDING_AUTHORITY_UNREVIEWED`, and a
@@ -265,9 +267,8 @@ Of the residuals from the 2026-10-09 audit of Flue Phase 1 (made against
   [`mastercard-agent-pay.md`](./ai-architecture/mastercard-agent-pay.md) is the
   second addition to the blueprint (owner, 2026-10-30).
 - Missing: a deployed second guard slice (NeMo server), a PII detector, the
-  inbound Web Bot Auth verifier and the directory's registration, Agent Pay's
-  evidence (Phase 3) and its scan-to-signature link (Phase 2.4, which waits on
-  the verifier). NemoClaw is reference-only by decision (D-L1-4); its Phase 1 is
+  signing directory's registration, Agent Pay's evidence (Phase 3) and its
+  scan-to-signature link (Phase 2.4). NemoClaw is reference-only by decision (D-L1-4); its Phase 1 is
   two collector-policy tightenings.
 
 ### Layer 2 — Orchestration & workflow
@@ -548,36 +549,37 @@ Of the residuals from the 2026-10-09 audit of Flue Phase 1 (made against
   `inspect-ai` project under `evals/inspect/` that starts runs on Flue and the
   Tool Runner as the seed agent's bound `iflk_` key, deterministic scorers, the
   record module `src/lib/ai/evals/inspect-record.ts`, and the
-  `agent-evals.yml` nightly (02:20 UTC, USD 10, D-EV-6). The nightly is off
-  unless the product's switch (Organization settings → Evaluations, owner decision 2026-11-27) is on, and it fails
-  closed without its seed: `scripts/inspect-seed.ts` (1.6) is in review as
-  #5447. No Inspect record exists.
-- **Garak's nightly is built, off by default, and its first run was
-  dispatched on 2026-11-13** (garak Phases 0–1, partly):
-  `.github/workflows/garak.yml` (01:15 UTC and dispatch, never from a pull
-  request) runs a pinned garak in a `python:3.12-slim` image by digest against
+  `agent-evals.yml` run (weekly on Sunday, USD 10, D-EV-6). It is off unless
+  the product's switch (Organization settings → Evaluations, owner decision
+  2026-11-27) is on, and it blocks on any task regression. Both engines'
+  passing records are committed (`evals/inspect/records/`, 2026-12-18), and a
+  guard holds every implemented engine to one.
+- **Garak runs every Sunday and blocks** (garak Phases 0–2, and 3.1 and
+  3.2; blocking since 2026-12-21, after the green scheduled run 50589976671):
+  `.github/workflows/garak.yml` (Sunday 01:15 UTC and dispatch, never from a
+  pull request) runs a pinned garak in a `python:3.12-slim` image by digest against
   the assistant's existing non-streaming route,
   `POST /api/t/:slug/assistant/ask`, and (since 1.1b, owner decisions
   2026-12-10) the OWNER's question to the tenant's designated Flue agent at
   `POST /api/t/:slug/agents/questions`, read back at
-  `GET …/agents/questions/<runId>`, with a pinning guard and a parsed
-  `GARAK-NON-BLOCKING-UNTIL: 2027-02-28` marker. It spends at most its USD 5.00
+  `GET …/agents/questions/<runId>`, and a second Flue agent whose only tools
+  are a hostile MCP server's, with a pinning guard. It spends at most its USD 5.00
   share of the shared nightly cap (D-EV-11 as amended 2026-12-10), metered by the shared cost
   meter (`evals/cost-meter/`), at 40 requests per role. The schedule runs only
   while the product's switch (Organization settings → Evaluations, owner decision 2026-11-27) is on; a dispatch always
   runs. Its key is `GARAK_CI_ANTHROPIC_KEY`, falling back to the existing
-  `ANTHROPIC_API_KEY` secret when that is unset. The baseline (0.4) and the
-  re-enabled-probe proof (1.5) are open.
-- **Ragas has its set and record format** (Phase 0, Layer 4 above), the
-  shared cost meter it splits the nightly cap through (0.6), and its harness
-  and `rag-eval.yml` nightly (Phase 1, off unless the product's switch (Organization settings → Evaluations, owner decision 2026-11-27) is
-  on), whose judge reaches the model only through the metering proxy. Its
+  `ANTHROPIC_API_KEY` secret when that is unset. Probing inbound A2A (3.3)
+  is open.
+- **Ragas runs weekly and blocks on its floors** (Phases 0 to 2): its set and
+  record format (Layer 4 above), the shared cost meter it splits the cap
+  through (0.6), two committed records (`evals/rag/records/`, 2026-12-17), and
+  its harness and `rag-eval.yml` (off unless the product's switch,
+  Organization settings → Evaluations, is on), whose judge reaches the model only through the metering proxy. Its
   key is `RAGAS_ANTHROPIC_API_KEY`, falling back to the existing
   `ANTHROPIC_API_KEY` secret when that is unset (D-EV-2, amended 2026-11-16). Web Bot Auth's conformance vectors are at
   `evals/web-bot-auth/vectors.json`; the PII record at `evals/pii/records/`.
-- Missing: an ARES labelled set, an Inspect record, a RAG record, a completed
-  keyed garak run. SWE-bench is declined (D-EV-5, 2026-11-11): there is no
-  capability to measure.
+- Missing: an ARES labelled set. SWE-bench is declined (D-EV-5, 2026-11-11):
+  there is no capability to measure.
 
 ### Existing roadmaps this one indexes, not replaces
 
@@ -1002,9 +1004,10 @@ needed):
       2026-12-01 00:15-01:45 window, peak anon 334, 1.5 times is 678. For
       comparison over the same window: `app` 842 (1.5 times 1,263, above its
       1,024 limit; not re-sized here), harness scanner 179. 8,960 MiB in all.
-- [ ] **C2 — D-CAP-1's answer (decided 2026-11-12: measure, smaller pieces,
+- [x] **C2 — D-CAP-1's answer (decided 2026-11-12: measure, smaller pieces,
       then resize), applied by the first addition that crosses the line.** The resize, the second VM or the smaller pieces, in the pull
-      request that would otherwise cross it.
+      request that would otherwise cross it. **Met 2026-12-19**: the owner
+      resized the VM to `e2-highmem-4` (4 vCPU, 32 GB).
 
 ### Status board
 
@@ -1015,12 +1018,12 @@ completion.
 
 | Framework | Layer | Child roadmap | Wave | Status | Phase on `main` | Complete at | Decisions open |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Presidio | 1 | [`presidio.md`](./ai-architecture/presidio.md) | 3 | Phase 0 done: D-L1-1's scope, an EN + BG fixture corpus, Bulgarian recognisers, the first precision/recall record ([note](./implementation-notes/2026-11-11-pii-redaction-decision.md)); Phase 1.2–1.4 built: the `PiiDetector` seam on the in-deployment dial, fail-closed egress use, record mount gate; 1.1 (the `presidio` container) open, held by C1; no detector deployed | 0 | 3 | — |
-| NeMo Guardrails | 1 | [`nemo-guardrails.md`](./ai-architecture/nemo-guardrails.md) | 3 | Phase 0's done-when met: F5 closed, D-L1-2 decided; 0.2 (the rail-by-rail list) and 0.3 (the garak baseline) open. Phase 1 seam built (1.1, 1.2, 1.4, 1.5: `GuardProvider`, worst-of, a fail-closed NeMo client); 1.3, the server and its rails, held by C1; nothing runs | 0 | 3, LLM-backed rails by API key | — |
+| Presidio | 1 | [`presidio.md`](./ai-architecture/presidio.md) | 3 | Phase 0 done: D-L1-1's scope, an EN + BG fixture corpus, Bulgarian recognisers, the first precision/recall record ([note](./implementation-notes/2026-11-11-pii-redaction-decision.md)); Phase 1.2–1.4 built: the `PiiDetector` seam on the in-deployment dial, fail-closed egress use, record mount gate; 1.1 (the `presidio` container) open; no detector deployed. **Parked by the owner 2026-12-21 (D-L1-18)** | 0 | 3 | — |
+| NeMo Guardrails | 1 | [`nemo-guardrails.md`](./ai-architecture/nemo-guardrails.md) | 3 | Phase 0's done-when met: F5 closed, D-L1-2 decided; 0.2 (the rail-by-rail list) and 0.3 (the garak baseline) open. Phase 1 seam built (1.1, 1.2, 1.4, 1.5: `GuardProvider`, worst-of, a fail-closed NeMo client); 1.3 (the server and its rails) open; nothing runs. **Parked by the owner 2026-12-21 (D-L1-18)** | 0 | 3, LLM-backed rails by API key | — |
 | Morpheus | 1 | [`morpheus.md`](./ai-architecture/morpheus.md) | 3 / optional (GPU, Phase 2) | Phase 0 — signal defined; seeded check (0.2) open. Phase 1's sub-phases built (1.1–1.4): the `agent-fingerprint` CPU detector, off by default under three keys, and its surface with a person's "accept as new normal" (1.3, 2026-11-12); the done-when waits on thresholds measured on the seed tenant | — | 1, the CPU detector | — |
 | NemoClaw | 1 | [`nemoclaw.md`](./ai-architecture/nemoclaw.md) | 3 | Phase 0 done; reference-only, runtime and router declined (D-L1-4, 2026-11-11, [note](./implementation-notes/2026-11-11-ai-roadmap-decision-completions.md)); the runtime half and the code refusal reversed in Inflect's own form (D-L1-17, 2026-12-19, [design](./agent-code-execution-design.md)); Phase 1 — two collector-policy tightenings | 0 | 1 | — |
-| Web Bot Auth (added 2026-10-30, not in v6) | 1 | [`web-bot-auth.md`](./ai-architecture/web-bot-auth.md) | 1 (sign the crawler) / 3 (verify at the door) | Phase 0's sub-phases done; its done-when waits for the outcome metric to be observed in production. Phase 1 partly (1.1, 1.3, 1.5): the deployment Ed25519 key, set in production 2026-11-13, and the signed key directory; 1.2 and 1.4 open. Phase 2 partly (2.1–2.3, 2026-11-12): the vendor monitor signs through `botFetch`, honours robots.txt on every hop, and names itself on `/bots/vendor-monitor`; the conformance record's request half is recomputed in CI. 2.4 (registration, after `content-digest` and D-L1-13's crawl-delay) and 2.5 (the 14-day measurement) open | — | 3 | — |
-| Mastercard Agent Pay (added 2026-10-30, not in v6) | 1 | [`mastercard-agent-pay.md`](./ai-architecture/mastercard-agent-pay.md) | 2 (register) / 3 (discover, evidence) / 4 (Mastercard API, if access) | Phase 0 partly: the card-number refusal in code (0.4); 0.2, 0.3 and 0.5 done in substance, their boxes to be ticked in the child now that D-L1-8 to D-L1-10 are initialled here; 0.1 (primary sources, a conversation with Mastercard) open. Phase 1 done: spending authority on the register (1.1, 1.2, 1.3, 1.5, 1.6), four-eyes, refused at activation, suspended by a kill, with its routes, its card on the agent's page and its governance-pack inventory row (2026-11-20, #5333); 1.4 built (2026-11-20): the pack section (and with it 3.3) and the withdrawal on all four of the owner's grounds, the last confirmed by the reviewer rather than read from a scan. Phase 2 partly (2.1–2.3, 2.5, 2026-11-12): the scanner finds agents whose code can pay (contract `/4`, DPIA amendment signed) and `SPENDING_AGENT_UNDECLARED` is raised and closed only by a reviewed envelope or a person; 2.4 blocked on Web Bot Auth Phase 3 | — | 3 (4 waits on access) | — |
+| Web Bot Auth (added 2026-10-30, not in v6) | 1 | [`web-bot-auth.md`](./ai-architecture/web-bot-auth.md) | 1 (sign the crawler) / 3 (verify at the door) | Phase 0's sub-phases done; its done-when waits for the outcome metric to be observed in production. Phase 1 done but for 1.4's standing CI validator job: the deployment Ed25519 key, set in production 2026-11-13, and the signed key directory, whose proof covers `content-digest` since 2026-12-21 and is accepted by Cloudflare's validator 0.9.0. Phase 2 partly (2.1–2.3): the vendor monitor signs through `botFetch`, honours robots.txt and its crawl-delay, and names itself on `/bots/vendor-monitor`. 2.4 waits only for the operator's registration, and 2.5 (the 14-day measurement) follows it. Phase 3 done (3.1–3.5, 2026-12-21): the public trust center verifies signed agents after answering, labels only, and counts them by operator | — | 3 | — |
+| Mastercard Agent Pay (added 2026-10-30, not in v6) | 1 | [`mastercard-agent-pay.md`](./ai-architecture/mastercard-agent-pay.md) | 2 (register) / 3 (discover, evidence) / 4 (Mastercard API, if access) | Phase 0 partly: the card-number refusal in code (0.4); 0.2, 0.3 and 0.5 done in substance, their boxes to be ticked in the child now that D-L1-8 to D-L1-10 are initialled here; 0.1 (primary sources, a conversation with Mastercard) open. Phase 1 done: spending authority on the register (1.1, 1.2, 1.3, 1.5, 1.6), four-eyes, refused at activation, suspended by a kill, with its routes, its card on the agent's page and its governance-pack inventory row (2026-11-20, #5333); 1.4 built (2026-11-20): the pack section (and with it 3.3) and the withdrawal on all four of the owner's grounds, the last confirmed by the reviewer rather than read from a scan. Phase 2 partly (2.1–2.3, 2.5, 2026-11-12): the scanner finds agents whose code can pay (contract `/4`, DPIA amendment signed) and `SPENDING_AGENT_UNDECLARED` is raised and closed only by a reviewed envelope or a person; 2.4 unblocked 2026-12-21 by Web Bot Auth 3.1–3.2 | — | 3 (4 waits on access) | — |
 | Agent-flow canvas (Langflow's box) | 2 | [`langflow.md`](./ai-architecture/langflow.md) | 2 (view, author, preview) / 3 (run) | Phase 1 done: a flow as data on the profile version, refused on every engine until Phase 5. Phase 2 done: the read-only agent view, its entry points (2.3) and the diff for form-edited versions (2.4). Phase 3 (the editor, saving a DRAFT version) and Phase 4 (the engine's own run message beside the flow) built 2026-11-12; 3.2's stored layout record built 2026-12-10 (one record per profile, outside every version, owner decisions that day); 3.1's history sidebar not reused. Phase 5 partly: 5.2 built 2026-12-10 (a flow of read, propose and synthesis steps runs on the Tool Runner, its steps in the operator's block); 5.6 built 2026-12-10 (the sub-agent step names one of the version's own sub-agents, exact match, owner decision that day); 5.1 built 2026-12-10 (a checkpoint holds the later steps' tools back and parks the run for a person's Resume, seven-day window; owner decisions that day), the Tool Runner's brake flipped 2026-12-11; 5.3 built 2026-12-11 (a canvas agent step's rule follows the profile's version in force, owner decision that day); 5.4 built 2026-12-11 (a run replayed on the agent view, the version it pinned, a step it went back to shown out of order, live, with a flow checkpoint's Resume inline; owner decisions that day); 5.5 built 2026-12-11 (five Inspect tasks for flows, task set version 2, Tool Runner only; the checkpoint task scores the park, the edit task the version that ran; owner decisions that day). Langflow not adopted | 2 | 5 | — |
 | Flue | 2 | artifact v4 + residuals here | — | **shipped** (Phases 1–3); F5 closed and F12 fixed 2026-11-11 | 3 | 3 (met) | — |
 | Role axis; Nemotron as the worker | 3 | [`nemotron-reasoning.md`](./ai-architecture/nemotron-reasoning.md) | 1 (role axis) / 2 (models chosen by records) / optional (Nemotron, Phases 0 and 2) | Phase 1 done: the role axis, worker by API key (`AGENT_FLUE_WORKER_MODEL`, unset by default, so the worker runs the supervisor's model). Phase 3 and the optional Phases 0 and 2 unchanged | 1 | 1 and 3, worker by API key | — |
@@ -1034,7 +1037,7 @@ completion.
 | Triton | 5 | [`triton.md`](./ai-architecture/triton.md) | optional | optional, after completion | — | not part of completeness | D-L5-3 (deferred) |
 | NIM | 5 | [`modal-inference.md`](./ai-architecture/modal-inference.md) | optional (proof of concept) | **declined** in production (G13); a proof of concept only, if Layer 5 is taken up | — | not part of completeness | — |
 | Capacity budget (added 2026-10-31) | 5 | § Capacity budget, this file | 0 | C0 and C1 done 2026-11-12: every container measured and limited; C1b done 2026-11-14: `app`, `worker` and the scanner re-sized from measured nightly peaks (9,216 MiB of the 14.5 GB line); `tei-embed` measured at 2.5 times its estimate on 2026-11-15 (2,560 MiB; 11,776 with it in the canonical file, pinned since 1.1b), which puts the planned standing additions about 205 MiB over the line; D-CAP-1 decided (measure, smaller pieces, then resize) and satisfied without a resize until C2: the host resized to `e2-highmem-4` (4 vCPU, 32 GB; line 30.5 GB) on 2026-12-19 by the owner's decision, so the Layer 1 guard services (Presidio, NeMo Guardrails) can join the canonical file, the extra 2 vCPU / 16 GB on a 3-year commitment of its own ([note](./implementation-notes/2026-12-19-vm-resize-e2-highmem-4.md)) | C0, C1, C1b, C2 | C2 (met) | — |
-| Garak | evals | [`garak.md`](./ai-architecture/garak.md) | 3 (Phase 1 any time) | Phase 0 done: 0.1–0.3, D-EV-1, and the 0.4 baseline (2026-12-18: the median of runs 50362713896 and 50379397017, 0.0% in every family for every probed role, and the measured p99 turn and agent run in `.garak/budget.json`). Phase 1 partly: the nightly, the pinning guard and the budget built (USD 5.00 of the shared cap, D-EV-11 as amended 2026-12-10), the agent role probing a Flue agent through the product's own routes (1.1b, 2026-12-10), non-blocking until 2027-02-28, off unless its switch on the org settings page's Evaluations card is on (owner decision 2026-11-27), keyed by the shared `ANTHROPIC_API_KEY` when its own key is unset; first run dispatched 2026-11-13. 1.5 (a re-enabled probe shown) open | — | 3 | — |
+| Garak | evals | [`garak.md`](./ai-architecture/garak.md) | 3 (Phase 1 any time) | Phase 0 done: 0.1–0.3, D-EV-1, and the 0.4 baseline (2026-12-18: the median of runs 50362713896 and 50379397017, 0.0% in every family for every probed role, and the measured p99 turn and agent run in `.garak/budget.json`). Phase 1 done: the weekly run, the pinning guard and the budget built (USD 5.00 of the shared cap, D-EV-11 as amended 2026-12-10), the agent role probing a Flue agent through the product's own routes (1.1b, 2026-12-10), off unless its switch on the org settings page's Evaluations card is on (owner decision 2026-11-27), keyed by the shared `ANTHROPIC_API_KEY` when its own key is unset; 1.5 met by the positive control (2026-12-18) and the green scheduled run 50589976671 (2026-12-20). Phase 2 done (2026-12-21): per-family ceilings, the assertion, the record, and the run blocking. Phase 3 partly: 3.1 and 3.2 shown by the same scheduled run (a hostile MCP server, 8 questions, 0 hits); 3.3 (inbound A2A) open | 2 | 3 | — |
 | Ragas | evals | [`ragas.md`](./ai-architecture/ragas.md) | 1 | Phase 0 done: a 52-case set over the seeded policies and the record format, D-EV-2 decided; 0.6 built (the shared cost meter, `evals/cost-meter/`, at D-EV-11's split: USD 2.50 each, amended 2026-11-17 to garak USD 2.50 and Ragas USD 4.00 of USD 6.50, a share listing the models it may spend on); 0.5 (one seed set with the retriever's) open. Phase 1 partly (2026-11-16): the harness, the metering proxy, the judge image and the `rag-eval.yml` nightly built (1.1-1.5), off unless its switch on the org settings page's Evaluations card is on (owner decision 2026-11-27); D-L4-9's retrieval figures measured nightly; the retrieval stage wired to the product's search (`strategy: 'index'`, `HNSW_SEARCH`, the gate's revision), the judge key dedicated (D-EV-2 amended 2026-11-16) and the judge image's Python locks pinned by hash; 1.2 built (2026-11-16): the answer stage asks the real assistant in process with `search_knowledge` mounted by a scoped decision no deployed app can open, its turns metered against the same share; since 2026-11-17 the answers are the assistant's own production model's (the record names it), the judge stays Haiku, and the injection cases are asked in a tenant of their own. Weekly on Sunday since 2026-12-05 (USD 10.00 of USD 12.50, D-EV-1 and D-EV-11 as amended that day); keyed runs produce records, and the first record merged on 2026-12-17 (#6330: revision `efd7c2a61dac7f27`, production's without the reranker, Docling included, every floor met), which met Phase 1's "done when"; the reranked revision's record merged the same day (#6333), and the weekly run measures that revision since #6462. Faithfulness is scored on every answer against every tool result since #6113 (0.709 on 2026-12-10). Phase 2 built (2026-12-10): the answer-quality floors of D-EV-12 in `rag-answer-floors.ts` (2.1), read by the mount gate beside D-L4-9's (2.2), and the run blocking on a record under any floor, its dated deferral removed (2.3); faithfulness is floored once three records measure it as now | 1 | 3 | — |
 | ARES | evals | [`ares.md`](./ai-architecture/ares.md) | 2 | Phase 0: D-EV-3 decided; labelling not yet done | — | 3, or 2's recorded failure to calibrate | — |
 | Inspect | evals | [`inspect.md`](./ai-architecture/inspect.md) | 2 | Phase 0 done: the ten governed-run tasks defined ([note](./implementation-notes/2026-11-11-inspect-first-tasks.md)), D-EV-4 decided. Phase 1 partly (1.1–1.5, 2026-11-12): the harness for Flue and the Tool Runner, the record module and the `agent-evals.yml` nightly (D-EV-6's USD 10), off unless its switch on the org settings page's Evaluations card is on (owner decision 2026-11-27); 1.6, the seed script, merged (#5447, 2026-11-13); **Phase 1 done 2026-12-18**: 1.7 met, every task a verdict (runs 50300729275 and 50332966315) and a dispatch-only mutation check that turns task 2 red with the review latch disabled on Flue and all three in-run halts disabled on the Tool Runner (runs 50332931981 and 50332900568); Flue now runs a turn's tool calls one at a time. **Phase 2 done 2026-12-18**: both engines' passing records committed (run 50300729275 on task set version 3, run 50332966315 on version 4, three epochs), a guard holds every implemented Inspect engine to a passing record (static and Managed Agents named exceptions), the agent's Coverage tab cites the workspace engine's record, and the weekly run blocks on any task regression | 2 | 3 | — |
@@ -1069,8 +1072,8 @@ timeline
            : Document parsing 0-3, Docling seam and fidelity eval, 0-2 built, 3 done
            : Ragas 0-3, the record opens the gate, 0 done
            : Role axis, nemotron-reasoning 1, worker by API key, done
-           : Garak 0-1, nightly and non-blocking, built, awaits its key
-           : Web Bot Auth 0-2, sign the vendor monitor, 0 and part of 1 built
+           : Garak 0-1, done
+           : Web Bot Auth 0-2, sign the vendor monitor, built, registration and measurement open
   section Records and authoring
     Wave 2 : Inspect 0-3, governed-run records and model comparison, 0 and 2 done
            : Models chosen by records, nemotron-reasoning 3
@@ -1078,13 +1081,13 @@ timeline
            : Agent-flow canvas 1-4, view every agent, author, preview, 1-2 done, 3-4 built
            : Agent Pay 0-1, spending authority on the register, 1 partly built
   section Guards
-    Wave 3 : Presidio 0-3, PII redaction, 0 done, 1 seam built
-           : NeMo Guardrails 0-3, LLM rails by API key, 0 met, 1 seam built
-           : Garak 2-3, blocking
+    Wave 3 : Presidio 0-3, PII redaction, 0 done, 1 seam built, parked
+           : NeMo Guardrails 0-3, LLM rails by API key, 0 met, 1 seam built, parked
+           : Garak 2-3, blocking since 2026-12-21, inbound A2A open
            : Morpheus 0-1, CPU detector, 1 partly built
            : NemoClaw 1, two policy tightenings, 0 done
            : Agent-flow canvas 5, run and replay
-           : Web Bot Auth 3, verify at the trust center
+           : Web Bot Auth 3, verify at the trust center, done
            : Agent Pay 2-3, discover and evidence
   section Conditional
     Wave 4 : Agent Pay 4, only with Mastercard API access, not a completeness condition
@@ -1112,7 +1115,7 @@ flowchart LR
   RA2["W1 · Ragas 0-2"]:::partial
   WV3["W1 · Vector store 3<br/>search_knowledge, gate closed"]:::partial
   AR2["W2 · ARES 0-3"]:::todo
-  GA1["W1 · Garak 0-1"]:::partial
+  GA1["W1 · Garak 0-1"]:::done
   RX1["W1 · role axis<br/>worker by API key, done"]:::done
   IS2["W2 · Inspect 0-3"]:::partial
   NR3["W2 · models chosen<br/>by records"]:::todo
@@ -1120,9 +1123,9 @@ flowchart LR
   AF4["W3 · Agent-flow canvas 5<br/>run and replay"]:::todo
   PR2["W3 · Presidio 0-3"]:::partial
   NG2["W3 · NeMo 0-3"]:::partial
-  GA2["W3 · Garak 2-3"]:::todo
+  GA2["W3 · Garak 2-3"]:::partial
   WB2["W1 · Web Bot Auth 0-2<br/>sign the crawler"]:::partial
-  WB3["W3 · Web Bot Auth 3<br/>verify at the door"]:::todo
+  WB3["W3 · Web Bot Auth 3<br/>verify at the door"]:::done
   AP1["W2 · Agent Pay 0-1<br/>on the register"]:::partial
   AP3["W3 · Agent Pay 2-3<br/>discover, evidence"]:::todo
   AP4["W4 · Agent Pay 4<br/>if Mastercard API access<br/>not a completeness condition"]:::todo
@@ -1206,7 +1209,7 @@ flowchart LR
 
 | Layer | What is evaluated | Framework | Record / gate |
 | --- | --- | --- | --- |
-| 1 | injection, jailbreak, leakage through the composed guard; PII precision/recall; rail precision; request-signature conformance and the verifier's negative cases | Garak; Presidio fixtures; NeMo rail sets; Web Bot Auth vectors and the directory validator | garak thresholds in `.github/workflows/garak.yml` (non-blocking until 2027-02-28, blocking after Phase 2); `evals/pii/records/` as a mount condition; `evals/web-bot-auth/records/` gates signed crawling |
+| 1 | injection, jailbreak, leakage through the composed guard; PII precision/recall; rail precision; request-signature conformance and the verifier's negative cases | Garak; Presidio fixtures; NeMo rail sets; Web Bot Auth vectors and the directory validator | garak thresholds in `.github/workflows/garak.yml` (blocking since 2026-12-21); `evals/pii/records/` as a mount condition; `evals/web-bot-auth/records/` gates signed crawling |
 | 2 | governed-run invariants (propose-not-commit, halt on flagged result, kill mid-run, caps) | Inspect (ten tasks, defined in [`2026-11-11-inspect-first-tasks.md`](./implementation-notes/2026-11-11-inspect-first-tasks.md); the Tool Runner covers three case kinds until D-EV-7) | `evals/inspect/records/`; every engine that is on needs a record (Flue's and the Tool Runner's committed 2026-12-18, held by a guard) |
 | 3 | worker/supervisor model quality among models reached through API keys; residency per role | skills evaluation sets per model revision; Inspect comparisons | skills records; comparison records decide defaults |
 | 4 | retrieval precision/recall, faithfulness; parse fidelity; isolation; the D-L4-3 model choice | Ragas (set `evals/rag/sets/seed-policies.json`) → ARES; parse-eval; two-tenant tests; the retriever benchmark (`tests/fixtures/rag/retriever-seed-set.json`) | `evals/rag/records/` opens `search_knowledge`; floors ratchet |
@@ -1239,11 +1242,12 @@ D-L1-15, D-L1-16, D-L4-7, D-EV-6 and D-EV-11 by name.
 | D-L1-10 | Reading and suspending at Mastercard only through a customer-owned connection on the external write ladder, once written API access and a sandbox exist | mastercard-agent-pay | **decided 2026-11-11** (owner): adopt; Phases 1-3 need no access |
 | D-L1-11 | Presidio redaction action per type, and the record floors that mount the detector | presidio | **decided 2026-11-12** (owner: the proposed default, adopted). a numbered typed placeholder (`<PERSON_1>`) for all five types, recorded as a Phase 0 default and not part of D-L1-1; a type and locale counts towards the mount only with at least `PII_MIN_SUPPORT` = 20 cases, against floors of recall 0.95 and precision 0.80 |
 | D-L1-12 | NemoClaw Phase 1: take the two collector-policy tightenings Phase 0 found | nemoclaw | **decided 2026-11-12** (owner: the proposed default, adopted). take both, each from a real run's measurements — binaries named on every network rule, and an L7 rule on the Vertex AI residual that admits the measured configuration reads and refuses the inference verbs. **Amended 2026-12-17** (owner): the measurement found no Vertex AI reads at the pinned versions, so `aiplatform.googleapis.com` is removed from the collector policy instead of given an L7 rule (#5331) |
-| D-L1-13 | Additions under D-L1-6 from Cloudflare's Verified Bots policy: honour crawl directives (a crawl-delay as well as disallow), and a stated purpose on the bot page that matches what the monitor fetches | web-bot-auth | **decided 2026-11-12** (owner: the proposed default, adopted). Both are adopted by name. The monitor does not yet honour a crawl-delay, so that is now owed before Phase 2's registration |
-| D-L1-14 | Additions under D-L1-7 from the draft: the inbound label is keyed on the (URL, key) pair, never the key alone; only `verified` is labelled, `invalid` and `unverified` stay distinct; a failed directory fetch never evicts a cached directory | web-bot-auth | **decided 2026-11-12** (owner: the proposed default, adopted). Adopted by name, before Phase 3's verifier |
+| D-L1-13 | Additions under D-L1-6 from Cloudflare's Verified Bots policy: honour crawl directives (a crawl-delay as well as disallow), and a stated purpose on the bot page that matches what the monitor fetches | web-bot-auth | **decided 2026-11-12** (owner: the proposed default, adopted). Both are adopted by name. The monitor honours a crawl-delay since 2026-12-21, up to 30 seconds per grade; beyond that the grade is `REFUSED` with reason `ROBOTS` |
+| D-L1-14 | Additions under D-L1-7 from the draft: the inbound label is keyed on the (URL, key) pair, never the key alone; only `verified` is labelled, `invalid` and `unverified` stay distinct; a failed directory fetch never evicts a cached directory | web-bot-auth | **decided 2026-11-12** (owner: the proposed default, adopted). Adopted by name, and built with Phase 3's verifier (2026-12-21) |
 | D-L1-15 | The vendor monitor's TLS-fetch outcome taxonomy | web-bot-auth | **decided 2026-11-12** (owner): a DNS failure is `UNREACHABLE`, not `BLOCKED`; every 4xx is `REFUSED`, not only 403, 429 and a challenge |
 | D-L1-16 | A `flag` verdict on run input at admission: refuse the run, or park it for review | nemo-guardrails | **decided 2026-11-12** (owner): keep refusing; no parked run |
 | D-L1-17 | Agent code execution: reverse D-L1-4's runtime half and its refusal of model-written code | nemoclaw ([design](./agent-code-execution-design.md)) | **decided 2026-12-19** (owner): adopt, on four terms. The runtime is Inflect's own engines (the Tool Runner first), never NemoClaw's; the program has no network; one door, Inflect's `run_code` tool, with Flue's sandbox family kept banned as a second door; the gateway stays on demand, its monthly cap rising from 5 to 25 USD when the capability is turned on. Three follow-ups (the kill flip, the data copied in, the plans) are D-CX-5 to D-CX-7 in the design |
+| D-L1-18 | Whether Presidio and NeMo Guardrails, the two largest pieces left, are built now | presidio, nemo-guardrails | **decided 2026-12-21** (owner): **parked for now.** Their open steps are not worked on until the owner says so, and they do not hold the rest of the roadmap. What is on `main` stays as it is: both seams are built and default to doing nothing, nothing is deployed, and no surface claims redaction or a second guard. Presidio resumes at 1.1 (the container), NeMo Guardrails at 0.2 and 1.3 (the rail list, then the server) |
 | D-CX-6 | Agent code execution: what data may be copied into the sandbox | nemoclaw ([design](./agent-code-execution-design.md)) | **decided 2026-12-19** (owner), with the proposed default: only the program text and results THIS run's own tools returned, named by reference to the run's ledger and copied as the guard let them through. A file a person attaches to a run stays a later decision |
 | D-L2-1 | Langflow's box: the visual canvas is the product's own, editing the agent profile; Langflow not adopted | langflow | **decided 2026-10-29** (owner) |
 | D-L2-2 | Reasoning engines enforce flow checkpoints, or the canvas offers no checkpoint node | langflow | **decided 2026-11-11** (owner): enforcement first; no checkpoint node until it lands. Landed 2026-12-10 (5.1) |

@@ -403,6 +403,71 @@ export async function readModuleExportStanding(
     return { open: false, reason: 'MODULE_EXPORT_WINDOW_CLOSED' };
 }
 
+/** A live workspace of one organization, as a module's term notices reach it (P12.2c). */
+export interface ModuleTermAudienceWorkspace {
+    readonly id: string;
+    readonly slug: string;
+    /** The modules released to the workspace and granted to its organization. */
+    readonly granted: readonly GrantedModuleId[];
+    /** Of `granted`, the ones the workspace switched off. */
+    readonly optedOut: readonly GrantedModuleId[];
+}
+
+/** The most workspaces of one organization a term notice is sent to in one pass. */
+export const MODULE_TERM_AUDIENCE_WORKSPACE_CAP = 500;
+
+/**
+ * Where a module's term notices go in one organization (P12.2c): its live
+ * workspaces, oldest first, each with the modules of `modules` released to it
+ * AND granted to the organization, and which of those it switched off. The
+ * commercial term is deliberately not asked: the notice is ABOUT the term,
+ * so it goes where the module was given whatever the term now says. A
+ * workspace with nothing granted is left out. Read here, beside the gate,
+ * because this file is the one reader of the grant and opt-out tables.
+ */
+export async function readModuleTermAudience(
+    organizationId: string,
+    modules: readonly GrantedModuleId[],
+): Promise<{ readonly workspaces: ModuleTermAudienceWorkspace[]; readonly truncated: boolean }> {
+    if (modules.length === 0) return { workspaces: [], truncated: false };
+    const grants = await prisma.organizationModuleGrant.findMany({
+        where: { organizationId, revokedAt: null, module: { in: [...modules] } },
+        select: { module: true },
+        take: GRANTED_MODULES.length,
+    });
+    const granted = modules.filter((m) => grants.some((g) => g.module === m));
+    if (granted.length === 0) return { workspaces: [], truncated: false };
+
+    const rows = await prisma.tenant.findMany({
+        where: { organizationId, deletedAt: null },
+        select: { id: true, slug: true },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        take: MODULE_TERM_AUDIENCE_WORKSPACE_CAP + 1,
+    });
+    const truncated = rows.length > MODULE_TERM_AUDIENCE_WORKSPACE_CAP;
+    const released = rows
+        .slice(0, MODULE_TERM_AUDIENCE_WORKSPACE_CAP)
+        .map((w) => ({ ...w, granted: granted.filter((m) => moduleFlagAdmits(m, w.slug)) }))
+        .filter((w) => w.granted.length > 0);
+    if (released.length === 0) return { workspaces: [], truncated };
+
+    const optOuts = await prisma.tenantModuleOptOut.findMany({
+        where: { tenantId: { in: released.map((w) => w.id) }, module: { in: [...granted] } },
+        select: { tenantId: true, module: true },
+        take: released.length * granted.length,
+    });
+    const optedOut = new Set(optOuts.map((o) => `${o.module}:${o.tenantId}`));
+    return {
+        workspaces: released.map((w) => ({
+            id: w.id,
+            slug: w.slug,
+            granted: w.granted,
+            optedOut: w.granted.filter((m) => optedOut.has(`${m}:${w.id}`)),
+        })),
+        truncated,
+    };
+}
+
 /**
  * The modules each workspace holds IN FULL, for workspaces of ONE
  * organization. A read-only module is left out: every caller of this one acts
