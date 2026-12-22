@@ -265,6 +265,11 @@ const RICH_TEXT_COVERAGE: Readonly<
     // through sanitizePlainText in reviseCrmCampaign before the template check.
     CrmCampaignRevision: { usecases: ['src/app-layer/usecases/crm/campaign-revisions.ts'], sanitizer: 'sanitizePlainText' },
     CrmQuoteDecision: { usecases: ['src/app-layer/usecases/crm/quote-values.ts'], sanitizer: 'sanitizePlainText' },
+    // P17 — the filer's names and addresses are one-line text, each through
+    // sanitizePlainText in cleanLine; the numbers beside them are digits only.
+    ErpTaxFilerProfile: { usecases: ['src/app-layer/usecases/erp/tax-rules.ts'], sanitizer: 'sanitizePlainText' },
+    // P17 — why the ledger and the return differ, in the signer's own words.
+    ErpTaxBridgeSignoff: { usecases: ['src/app-layer/usecases/erp/tax-packages.ts'], sanitizer: 'sanitizePlainText' },
     // P06.3a — a presentation's recipient and note go through `quoteText` too.
     CrmQuotePresentation: { usecases: ['src/app-layer/usecases/crm/quote-values.ts'], sanitizer: 'sanitizePlainText' },
     // P06.3b — a finance queue step's note goes through `quoteText` too.
@@ -322,6 +327,10 @@ const RICH_TEXT_COVERAGE: Readonly<
  * text — sanitisation does not apply. Each carries a written reason.
  */
 const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
+    ErpTaxPackageFile:
+        'taxFileBase64 is the exact bytes of a VAT or VIES file as the server built it (Inflect Business P17), ' +
+        'base64 of windows-1251 text whose SHA-256 the package names. Nobody supplies it, and a sanitiser ' +
+        'would change the bytes that were approved. It is served only as a file download, never as markup.',
     CrmImportRow:
         'stagedCells is a CSV row exactly as received (Inflect Business P03.3), a JSON array of strings ' +
         'kept so the row can be planned again and sent back in the reject list. Sanitising it would change ' +

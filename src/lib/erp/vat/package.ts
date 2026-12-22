@@ -37,11 +37,16 @@ export interface PackageFinding {
 }
 
 /** What the period holds besides the entries it reports. */
+/** A sale ERP held, a sale another system issues, and a bill nobody approved. */
+export type OutsideKind = 'SALE_HELD' | 'SALE_ISSUED_ELSEWHERE' | 'BILL_NOT_APPROVED';
+
 export interface PeriodCounts {
     readonly unresolved: readonly { readonly kind: string; readonly id: string; readonly why: 'NO_DECISION' | 'SOURCE_CHANGED' }[];
     readonly held: readonly string[];
     readonly blocked: readonly { readonly id: string; readonly why: string }[];
     readonly excluded: readonly string[];
+    /** Documents ERP knows of and did not issue or approve: a person looks at each. */
+    readonly outside: readonly { readonly kind: OutsideKind; readonly id: string; readonly documentNumber: string | null }[];
 }
 
 export interface PackageInput {
@@ -56,6 +61,8 @@ export interface PackageInput {
     readonly counts: PeriodCounts;
     readonly ledger: readonly LedgerVatFact[];
     readonly reportedElsewhere: readonly string[];
+    /** Entries of other periods that name one of this period's document numbers. */
+    readonly sameNumberElsewhere?: readonly TaxEntryFacts[];
     /** The year's provisional coefficient, or null when none is recorded. */
     readonly coefficientBp: number | null;
     /** Partial credit was claimed in this calendar year. */
@@ -128,6 +135,28 @@ function hasPartial(entries: readonly TaxEntryFacts[]): boolean {
     return entries.some((e) => e.lines.some((l) => l.deduction === 'PARTIAL'));
 }
 
+const signOf = (e: TaxEntryFacts): '+' | '-' => (e.lines.some((l) => l.baseMinor < 0 || l.vatMinor < 0) ? '-' : '+');
+
+/** What makes two entries one document: the issuer's number for a purchase, the taxpayer's own for a sale. */
+function documentKeyOf(entry: TaxEntryFacts, sign = signOf(entry)): string {
+    const party = entry.counterparty.vatNumber ?? entry.counterparty.companyNumber ?? entry.counterparty.legalName;
+    return [entry.register, entry.documentCode, entry.documentNumber, entry.register === 'PURCHASES' ? party : '', sign].join('\u0001');
+}
+const dayKeyOf = (e: TaxEntryFacts, sign = signOf(e)) => `${documentKeyOf(e, sign)}\u0001${e.documentDay}`;
+
+/**
+ * Of the entries sharing a number, those that report one of the period's own
+ * documents (same number, day and issuer) a second time. A document annulled
+ * later is entered again with the opposite sign, and such a pair cancels out.
+ */
+function sameDocumentElsewhere(input: PackageInput): TaxEntryFacts[] {
+    const elsewhere = input.sameNumberElsewhere ?? [];
+    const times = new Map<string, number>();
+    for (const e of [...input.entries, ...elsewhere]) times.set(dayKeyOf(e), (times.get(dayKeyOf(e)) ?? 0) + 1);
+    const own = new Set(input.entries.map((e) => dayKeyOf(e)));
+    return elsewhere.filter((e) => own.has(dayKeyOf(e)) && (times.get(dayKeyOf(e)) ?? 0) - (times.get(dayKeyOf(e, signOf(e) === '-' ? '+' : '-')) ?? 0) > 1);
+}
+
 function factFindings(input: PackageInput, registers: Registers, vies: ViesStatement, boxes: ReturnBoxes): PackageFinding[] {
     const out: PackageFinding[] = [];
     const block = (code: string, subject: string | null = null, detail: string | null = null) => out.push({ code, severity: 'BLOCKER', subject, detail });
@@ -135,17 +164,18 @@ function factFindings(input: PackageInput, registers: Registers, vies: ViesState
     for (const id of input.counts.held) block('ENTRY_HELD', id);
     for (const b of input.counts.blocked) block('ENTRY_BLOCKED', b.id, b.why);
 
+    for (const o of input.counts.outside) out.push({ code: o.kind, severity: 'WARNING', subject: o.id, detail: o.documentNumber });
+
     const seen = new Map<string, string>();
+    // One document is reported once, whichever month: a second claim in a later one is the same tax twice.
+    const elsewhere = new Map(sameDocumentElsewhere(input).map((e) => [dayKeyOf(e), e.id]));
     for (const entry of sortEntries(input.entries)) {
         for (const line of entry.lines) {
             const at = { taxPointDay: entry.taxPointDay, documentCode: entry.documentCode, register: entry.register, vatNumber: entry.counterparty.vatNumber };
             for (const problem of taxLineProblems(input.ruleset, line, at)) block(problem, entry.id, line.taxCode);
         }
-        const party = entry.counterparty.vatNumber ?? entry.counterparty.companyNumber ?? entry.counterparty.legalName;
-        const sign = entry.lines.some((l) => l.baseMinor < 0 || l.vatMinor < 0) ? '-' : '+';
-        const issuer = entry.register === 'PURCHASES' ? party : '';
-        const key = [entry.register, entry.documentCode, entry.documentNumber, issuer, sign].join('\u0001');
-        const first = seen.get(key);
+        const key = documentKeyOf(entry);
+        const first = seen.get(key) ?? elsewhere.get(dayKeyOf(entry));
         if (first) block('DUPLICATE_DOCUMENT', entry.id, first);
         else seen.set(key, entry.id);
         const odd = [...unencodable(entry.counterparty.legalName), ...unencodable(entry.subject), ...unencodable(entry.documentNumber)];
@@ -206,9 +236,9 @@ export function packageInputHash(input: PackageInput): string {
         entries: sortEntries(input.entries),
         unresolved: [...input.counts.unresolved].map((u) => `${u.kind}:${u.id}:${u.why}`).sort(),
         held: [...input.counts.held].sort(), blocked: [...input.counts.blocked].map((b) => `${b.id}:${b.why}`).sort(),
-        excluded: [...input.counts.excluded].sort(),
+        excluded: [...input.counts.excluded].sort(), outside: input.counts.outside.map((o) => `${o.kind}:${o.id}`).sort(),
         ledger: [...input.ledger].sort((a, b) => (a.journalId < b.journalId ? -1 : 1)),
-        reportedElsewhere: [...input.reportedElsewhere].sort(),
+        reportedElsewhere: [...input.reportedElsewhere].sort(), sameDocumentElsewhere: sameDocumentElsewhere(input).map((e) => e.id).sort(),
         coefficientBp: input.coefficientBp, yearHasPartialCredit: input.yearHasPartialCredit, settlement: input.settlement,
     });
 }
@@ -226,8 +256,13 @@ export function buildPackage(input: PackageInput): BuiltPackage {
     const findings = factFindings(input, registers, vies, boxes);
     let files: PackageFile[] = [];
     try {
-        files = renderFiles(input, registers, boxes, vies);
-        findings.push(...readBack(input, files));
+        // A month with nothing to state has no VIES file: none is due, so there is none to check.
+        // Nor is a file written with a stand-in for a character the code page cannot hold.
+        const writable = !findings.some((f) => f.code === 'TEXT_NOT_ENCODABLE');
+        if (writable && (input.service !== 'VIES_RETURN' || vies.rows.length > 0)) {
+            files = renderFiles(input, registers, boxes, vies);
+            findings.push(...readBack(input, files));
+        }
     } catch (err) {
         if (!(err instanceof TaxFieldError)) throw err;
         findings.push({ code: 'FIELD_TOO_LONG', severity: 'BLOCKER', subject: null, detail: err.fieldCode });

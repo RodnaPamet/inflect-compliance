@@ -8,6 +8,8 @@
  * handed off only through the portal (direct submission stays off, U17) and
  * only under an authority live today for the service and the taxpayer; an
  * expired or revoked authority blocks the handoff, here and in the database;
+ * a VAT or VIES filing also needs its approved package and НАП's decision,
+ * and is never waved away while it is due (P17);
  * nothing is deleted; another workspace sees nothing.
  */
 import { PrismaClient, Role } from '@prisma/client';
@@ -19,7 +21,10 @@ import { hashForLookup } from '@/lib/security/encryption';
 import { resolveTenantContext } from '@/lib/tenant-context';
 import { runInTenantContext } from '@/lib/db-context';
 import type { RequestContext } from '@/app-layer/types';
-import { createErpBook } from '@/app-layer/usecases/erp/books';
+import { createErpBook, decideErpAccountingPolicy, draftErpAccountingPolicy, openErpFiscalPeriod } from '@/app-layer/usecases/erp/books';
+import { decideErpTaxSource } from '@/app-layer/usecases/erp/tax-entries';
+import { saveErpTaxFiler } from '@/app-layer/usecases/erp/tax-rules';
+import { FILER } from '../helpers/erp-tax-fixture';
 import {
     activateNapAuthority,
     createErpFiling,
@@ -126,6 +131,8 @@ afterAll(async () => {
     await deleteAuditRowsForTenants(prisma, TENANTS);
     await prisma.erpFilingObligation.deleteMany(inTenants);
     await prisma.erpNapAuthority.deleteMany(inTenants);
+    await prisma.erpTaxEntry.deleteMany(inTenants);
+    await prisma.erpTaxFilerProfile.deleteMany(inTenants);
     await prisma.erpAccountingPolicy.deleteMany(inTenants);
     await prisma.erpFiscalPeriod.deleteMany(inTenants);
     await prisma.erpBook.deleteMany(inTenants);
@@ -143,7 +150,7 @@ function authorityInput(over: Partial<Parameters<typeof requestNapAuthority>[1]>
     return {
         taxpayerId: TAXPAYER,
         representativeRef: 'MANDATE-2026/17',
-        services: ['VAT_RETURN' as const, 'SAF_T' as const],
+        services: ['VAT_RETURN' as const, 'SAF_T' as const, 'SOCIAL_INSURANCE_DECLARATION' as const],
         secretRef: 'vault://hsm-1/nap/signer',
         delegationEvidenceRef: 'DOC-2026-0042',
         validFrom: dayOffset(-1),
@@ -268,17 +275,19 @@ describe('the filing register', () => {
         expect(await reasonOf(handOffErpFiling(owner, vat.id, { authorityId: live.id, expectedVersion: 1 }, tooLate)))
             .toBe('ERP_NAP_AUTHORITY_EXPIRED');
 
-        const handed = await handOffErpFiling(owner, vat.id, { authorityId: live.id, expectedVersion: 1 });
+        const social = await createErpFiling(owner, { bookId, service: 'SOCIAL_INSURANCE_DECLARATION', periodLabel: '2026-11', deadline: '2026-12-25' });
+        const handed = await handOffErpFiling(owner, social.id, { authorityId: live.id, expectedVersion: 1 });
         expect(handed).toMatchObject({ status: 'HANDED_OFF', authorityId: live.id, handedOffByUserId: user.owner, version: 2 });
-        const replay = await handOffErpFiling(owner, vat.id, { authorityId: live.id, expectedVersion: 1 });
-        expect(replay).toMatchObject({ id: vat.id, replayed: true });
-        expect(await reasonOf(recordErpFilingOutcome(owner, vat.id, { outcome: 'FILED', filedOn: '2026-12-10', expectedVersion: 2 })))
+        const replay = await handOffErpFiling(owner, social.id, { authorityId: live.id, expectedVersion: 1 });
+        expect(replay).toMatchObject({ id: social.id, replayed: true });
+        expect(await reasonOf(recordErpFilingOutcome(owner, social.id, { outcome: 'FILED', filedOn: '2026-12-10', expectedVersion: 2 })))
             .toBe('ERP_FIELD_INVALID');
-        const filed = await recordErpFilingOutcome(owner, vat.id, { outcome: 'FILED', filingReference: 'НАП-2026-000123', filedOn: '2026-12-10', expectedVersion: 2 });
+        const filed = await recordErpFilingOutcome(owner, social.id, { outcome: 'FILED', filingReference: 'НАП-2026-000123', filedOn: '2026-12-10', expectedVersion: 2 });
         expect(filed).toMatchObject({ status: 'FILED', filingReference: 'НАП-2026-000123', filedOn: '2026-12-10', version: 3 });
-        expect(await reasonOf(recordErpFilingOutcome(owner, vies.id, { outcome: 'FILED', filingReference: 'X-1', filedOn: '2026-12-10', expectedVersion: 1 })))
+        const open = await createErpFiling(owner, { bookId, service: 'SOCIAL_INSURANCE_DECLARATION', periodLabel: '2026-12', deadline: '2027-01-25' });
+        expect(await reasonOf(recordErpFilingOutcome(owner, open.id, { outcome: 'FILED', filingReference: 'X-1', filedOn: '2026-12-10', expectedVersion: 1 })))
             .toBe('ERP_FILING_STATE');
-        const waived = await recordErpFilingOutcome(owner, vies.id, { outcome: 'NOT_REQUIRED', expectedVersion: 1 });
+        const waived = await recordErpFilingOutcome(owner, open.id, { outcome: 'NOT_REQUIRED', expectedVersion: 1 });
         expect(waived.status).toBe('NOT_REQUIRED');
 
         // A revoked authority blocks every handoff from that moment.
@@ -297,10 +306,68 @@ describe('the filing register', () => {
         await expect(prisma.erpNapAuthority.update({ where: { id: live.id }, data: { status: 'ACTIVE' } })).rejects.toThrow(/ERP_NAP_AUTHORITY_FIXED/);
         await expect(prisma.erpNapAuthority.update({ where: { id: pending.authority.id }, data: { validTo: new Date(Date.now() + 360 * DAY) } }))
             .rejects.toThrow(/ERP_NAP_AUTHORITY_FIXED/);
-        await expect(prisma.erpFilingObligation.update({ where: { id: vat.id }, data: { status: 'OPEN' } })).rejects.toThrow(/ERP_FILING_FIXED/);
+        await expect(prisma.erpFilingObligation.update({ where: { id: social.id }, data: { status: 'OPEN' } })).rejects.toThrow(/ERP_FILING_FIXED/);
         await expect(prisma.erpFilingObligation.update({ where: { id: saft.id }, data: { periodLabel: '2026-10' } })).rejects.toThrow(/ERP_FILING_FIXED/);
         await expect(runInTenantContext(owner, (db) => db.erpFilingObligation.deleteMany({ where: { id: vat.id } }))).rejects.toThrow(/permission denied/);
         await expect(runInTenantContext(owner, (db) => db.erpNapAuthority.deleteMany({ where: { id: live.id } }))).rejects.toThrow(/permission denied/);
+    });
+
+    it('hands a VAT or VIES return off only with its approved package, and only НАП\'s decision closes it', async () => {
+        const owner = await ctxOf(T1, user.owner);
+        const bookId = await bookOf();
+        const live = await activeAuthority({ services: ['VAT_RETURN', 'VIES_RETURN'] });
+        for (const service of ['VAT_RETURN', 'VIES_RETURN'] as const) {
+            const filing = await createErpFiling(owner, { bookId, service, periodLabel: '2026-11', deadline: '2026-12-14' });
+            expect(await reasonOf(handOffErpFiling(owner, filing.id, { authorityId: live.id, expectedVersion: 1 }))).toBe('ERP_FILING_NEEDS_APPROVED_PACKAGE');
+            expect(await prisma.erpFilingObligation.findUniqueOrThrow({ where: { id: filing.id } })).toMatchObject({ status: 'OPEN', version: 1, authorityId: null });
+
+            // A return handed off before packages existed is not closed by its number either.
+            await prisma.erpFilingObligation.update({
+                where: { id: filing.id }, data: { status: 'HANDED_OFF', authorityId: live.id, handedOffAt: new Date(), handedOffByUserId: user.owner, version: 2 },
+            });
+            const filed = { outcome: 'FILED' as const, filingReference: '22001-1', filedOn: '2026-12-10', expectedVersion: 2 };
+            expect(await reasonOf(recordErpFilingOutcome(owner, filing.id, filed))).toBe('ERP_FILING_NEEDS_PROCESSING_DECISION');
+            await expect(prisma.erpFilingObligation.update({
+                where: { id: filing.id },
+                data: { status: 'FILED', filingReference: '22001-1', filedOn: new Date('2026-12-10'), recordedByUserId: user.owner, version: 3 },
+            })).rejects.toThrow(/ERP_FILING_NEEDS_PROCESSING_DECISION/);
+        }
+    });
+
+    it('marks a VAT or VIES return not required only where none is due', async () => {
+        const owner = await ctxOf(T1, user.owner);
+        const waive = async (bookId: string, service: 'VAT_RETURN' | 'VIES_RETURN', periodLabel = '2026-11') => {
+            const filing = await createErpFiling(owner, { bookId, service, periodLabel, deadline: '2027-01-14' });
+            return recordErpFilingOutcome(owner, filing.id, { outcome: 'NOT_REQUIRED', expectedVersion: 1 });
+        };
+        // Not registered for VAT: neither return is due.
+        const plain = await bookOf();
+        expect(await waive(plain, 'VAT_RETURN')).toMatchObject({ status: 'NOT_REQUIRED', version: 2 });
+        expect(await waive(plain, 'VIES_RETURN')).toMatchObject({ status: 'NOT_REQUIRED', version: 2 });
+
+        const registered = (await createErpBook(owner, {
+            code: 'FVAT', entityLabel: 'Registered entity', taxpayerId: TAXPAYER, vatNumber: `BG${TAXPAYER}`, openingPeriod: '2026-11',
+        })).id;
+        const draft = await draftErpAccountingPolicy(await ctxOf(T1, user.clerk), registered, {
+            effectiveFrom: '2026-11-01', vatStatus: 'REGISTERED', documentSeries: [{ documentKind: 'INVOICE', prefix: '', nextNumber: 1 }],
+        });
+        await decideErpAccountingPolicy(owner, draft.id, { decision: 'APPROVE', contentHash: draft.contentHash });
+        expect(await reasonOf(waive(registered, 'VAT_RETURN'))).toBe('ERP_FILING_REQUIRED');
+        const clerk = await ctxOf(T1, user.clerk);
+        await saveErpTaxFiler(clerk, { bookId: registered, expectedRevision: 0, filer: FILER });
+        // A month with no supply for VIES has no statement.
+        expect(await waive(registered, 'VIES_RETURN')).toMatchObject({ status: 'NOT_REQUIRED', version: 2 });
+
+        // A service to a German company belongs in the statement, so it is due.
+        await openErpFiscalPeriod(clerk, registered, { periodCode: '2026-12' });
+        await decideErpTaxSource(clerk, {
+            bookId: registered, commandId: `f-${SUITE}`, sourceKind: 'MANUAL', decision: 'INCLUDE', evidenceCodes: ['CONTRACT'], supportRef: 'C-1',
+            manual: {
+                register: 'SALES', documentCode: '01', documentNumber: '0000000001', documentDay: '2026-12-01', taxPointDay: '2026-12-01',
+                counterparty: { vatNumber: 'DE123456789', legalName: 'Kunde GmbH', countryCode: 'DE' }, lines: [{ taxCode: 'OUT_EU_SERVICE', baseMinor: 10000, vatMinor: 0 }],
+            },
+        });
+        expect(await reasonOf(waive(registered, 'VIES_RETURN', '2026-12'))).toBe('ERP_FILING_REQUIRED');
     });
 
     it('keeps another workspace out, and a workspace without ERP', async () => {

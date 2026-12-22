@@ -27,7 +27,7 @@ const bill = (lines: TaxLine[], over: Partial<TaxEntryFacts> = {}) => entry(line
 function input(entries: TaxEntryFacts[], over: Partial<PackageInput> = {}): PackageInput {
     return {
         service: 'VAT_RETURN', ruleset: BG_VAT_RULESET, bookId: 'b1', periodCode: '2026-03', currency: 'EUR', filer: FILER, filerRevision: 1, entries,
-        counts: { unresolved: [], held: [], blocked: [], excluded: [] }, ledger: [], reportedElsewhere: [], coefficientBp: null, yearHasPartialCredit: false,
+        counts: { unresolved: [], held: [], blocked: [], excluded: [], outside: [] }, ledger: [], reportedElsewhere: [], coefficientBp: null, yearHasPartialCredit: false,
         settlement: DEFAULT_SETTLEMENT, ...over,
     };
 }
