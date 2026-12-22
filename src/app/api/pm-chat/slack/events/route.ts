@@ -1,9 +1,9 @@
 /**
  * Where Slack delivers its events (Islestone module A38b; Islestone's
  * `chat/slack/events` route, sub-phase 5.4a, same licensor): `url_verification`
- * is answered with its challenge, the app taken out of a Slack workspace and its
- * token revoked are queued, and anything else is answered 200 and dropped, so
- * Slack does not repeat it.
+ * is answered with its challenge, the app taken out of a Slack workspace, its
+ * token revoked and a posted link to a work item (A38c) are queued, and anything
+ * else is answered 200 and dropped, so Slack does not repeat it.
  *
  * Public at the edge (`PUBLIC_API_REGEXES`): `acceptSlackRequest` is the
  * credential check, Slack's signature over the raw body, before anything is
