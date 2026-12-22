@@ -1169,7 +1169,7 @@ sub-phases it brings and its rough size.
 | A34 | Electrical design | 4.6 | L |
 | A35 (in five parts; four are built) | Automation engine | 5.1a–b | L |
 | A36 | Automation triggers, actions and builder | 5.1c–d | L |
-| A37 (in three parts; the first two are built, and the third's server) | Public API v1, idempotent requests, webhooks, project-restricted keys | 5.2 | L |
+| A37 (built) | Public API v1, idempotent requests, webhooks, project-restricted keys | 5.2 | L |
 | A38 | Slack and comment by email | 5.4 | L |
 | A39 | Importers: framework, CSV, Jira | 5.5a–b | L |
 | A40 | Linear importer (new) | 5.5c | M |
@@ -4994,6 +4994,16 @@ As built (A37d, what feeds the webhooks, their upkeep, the bell and the pages):
 - **A webhook put on hold rings those who manage webhooks**
   (`PM_WEBHOOK_HELD`, in the app only): its name, its host and why, never its
   path, once a hold, with a link to its delivery log.
+- **The pages**: Settings, Webhooks (`/admin/pm/webhooks`), and a webhook's
+  delivery log under it, in English and Bulgarian. Without
+  `pm_integrations.manage` they say so and read nothing. A project's webhook is
+  made there too, by choosing the project, as in Islestone. The signing secret is
+  shown once and kept nowhere. The log is read again every 15 seconds while it is
+  shown: no change notice carries a delivery.
+- **Beside Islestone's**: "Send test" is offered on the log as well, and "Send
+  again every failed delivery" of an empty window says so.
+- The events' sentences are `modules.pm.automations.events`, for the rules'
+  pages (A35) too.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.

@@ -57,6 +57,16 @@ export const WEBHOOK_TEST_EVENT_NAME = 'WEBHOOK_TEST';
 /** The events a webhook may choose, in the catalogue's order. */
 export const WEBHOOK_EVENT_NAMES = Object.keys(WEBHOOK_PUBLIC_EVENT_NAMES) as readonly WebhookEventName[];
 
+/** The chooser's groups: the public names by the word before the dot, in the catalogue's order. */
+export function webhookEventGroups(): Array<{ group: string; events: WebhookEventName[] }> {
+    const groups = new Map<string, WebhookEventName[]>();
+    for (const name of WEBHOOK_EVENT_NAMES) {
+        const group = WEBHOOK_PUBLIC_EVENT_NAMES[name].split('.')[0]!;
+        groups.set(group, [...(groups.get(group) ?? []), name]);
+    }
+    return [...groups].map(([group, events]) => ({ group, events }));
+}
+
 export function isWebhookEvent(name: string): name is WebhookEventName {
     return Object.prototype.hasOwnProperty.call(WEBHOOK_PUBLIC_EVENT_NAMES, name);
 }
