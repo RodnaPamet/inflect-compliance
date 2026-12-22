@@ -24,6 +24,7 @@ import { useToast, useToastWithUndo } from '@/components/ui/hooks';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { apiGet } from '@/lib/api-client';
 import { pmSend } from '@/lib/pm/data/api-client';
+import type { TimeExportFormat } from '@/lib/pm/time/export';
 import type { TimeSettingsData, TimesheetData, TimesheetDetailData, TimesheetListData, TimesheetListRow, TimesheetWeekData } from '@/lib/pm/time/timesheets';
 import type { BillableRateData, BillableRatesData, TimeTotalsData, TimeTotalsFilter, TimeTotalsGroupBy } from '@/lib/pm/time/totals';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
@@ -53,8 +54,8 @@ export const TIMESHEET_PATHS = {
     act: (id: string, act: 'approve' | 'reopen' | 'return' | 'withdraw') => `/pm/timesheets/${encodeURIComponent(id)}/${act}`,
     settings: '/pm/time-settings',
     totals: (filter: TimeTotalsFilter, groupBy: TimeTotalsGroupBy) => `/pm/time-totals?${totalsQuery(filter)}&groupBy=${groupBy}`,
-    /** The entries behind the filter as CSV: a download, never read through the cache. */
-    export: (filter: TimeTotalsFilter) => `/pm/time-totals/export?${totalsQuery(filter)}`,
+    /** The entries behind the filter as a file: a download, never read through the cache. */
+    export: (filter: TimeTotalsFilter, format: TimeExportFormat) => `/pm/time-totals/export?${totalsQuery(filter)}&format=${format}`,
     rates: '/pm/billable-rates',
     rate: (id: string) => `/pm/billable-rates/${encodeURIComponent(id)}`,
     ratesOf: (scope: RateScope) =>
