@@ -535,6 +535,7 @@ const reader = (kind: EditionReaderKind, reason: string) => ({ kind, reason });
 export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind; reason: string }>> = {
     'src/app-layer/ai/risk-assessment/feature-gate.ts': reader('NARROWS', 'AI features are refused in the audit edition'),
     'src/app-layer/context.ts': reader('GATE', 'getClientCtx; the other builders apply the rule'),
+    'src/app-layer/notifications/processOutbox.ts': reader('BEHAVIOUR', "An audit firm's workspace email links to the audit domain (Infleqt Audit 5a)"),
     'src/app-layer/notifications/settings.ts': reader('BEHAVIOUR', 'Default sender name and address'),
     'src/app-layer/types.ts': reader('RULE', 'Carries the edition on the organization context'),
     'src/app-layer/usecases/a2a-agent-card.ts': reader('DOOR', 'a2a'),
