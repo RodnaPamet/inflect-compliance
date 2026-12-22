@@ -6,12 +6,13 @@
  * breadcrumb (its tree, then its ancestors), the header with its title and,
  * where the server offered them, "New subpage", "Rename", "Move…" and "Delete"
  * (through the undo toast), its body and the page's subpages. The body is the
- * collaborative editor (A25; `./editor/PageBodySlot.tsx`). Watching and
- * comments (A26), versions, export and print (A27) join the header and the
- * page with their areas.
+ * collaborative editor (A25; `./editor/PageBodySlot.tsx`). Whoever may read
+ * the page may watch it (A26c). Comments (A26d), versions, export and print
+ * (A27) join the header and the page with their areas.
  */
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
+import dynamic from 'next/dynamic';
 import { useMemo, useState } from 'react';
 
 import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
@@ -26,6 +27,8 @@ import { PageTitleDialog, type PageTitleDialogTarget } from './PageTitleDialog';
 import { PageTreeList } from './PageTree';
 import { treeKeyOf } from './PageTreeView';
 import { usePage, usePageWrites } from './use-pages';
+
+const PageWatchButton = dynamic(() => import('./PageWatchButton').then((m) => m.PageWatchButton), { ssr: false });
 
 export function PageView({
     initialDetail,
@@ -65,20 +68,19 @@ export function PageView({
             title={page.title}
             meta={scope.kind === 'project' && scope.archived ? <span className="text-xs text-content-muted">{t('archived')}</span> : undefined}
             actions={
-                affordances.create || affordances.edit || affordances.delete ? (
-                    <span className="flex flex-wrap gap-tight">
-                        {affordances.create && detail.subpageFits && (
-                            <Button variant="secondary" text={t('tree.newSubpage')} onClick={() => setTitleTarget({ mode: 'create', tree, parentId: page.id })} />
-                        )}
-                        {affordances.edit && (
-                            <>
-                                <Button variant="secondary" text={t('tree.rename')} onClick={() => setTitleTarget({ mode: 'rename', page })} />
-                                <Button variant="secondary" text={t('tree.move')} onClick={() => setMoving(page)} />
-                            </>
-                        )}
-                        {affordances.delete && <Button variant="secondary" text={t('tree.delete')} onClick={() => writes.remove(page, () => router.push(treeHref))} />}
-                    </span>
-                ) : undefined
+                <span className="flex flex-wrap gap-tight">
+                    <PageWatchButton pageId={page.id} />
+                    {affordances.create && detail.subpageFits && (
+                        <Button variant="secondary" text={t('tree.newSubpage')} onClick={() => setTitleTarget({ mode: 'create', tree, parentId: page.id })} />
+                    )}
+                    {affordances.edit && (
+                        <>
+                            <Button variant="secondary" text={t('tree.rename')} onClick={() => setTitleTarget({ mode: 'rename', page })} />
+                            <Button variant="secondary" text={t('tree.move')} onClick={() => setMoving(page)} />
+                        </>
+                    )}
+                    {affordances.delete && <Button variant="secondary" text={t('tree.delete')} onClick={() => writes.remove(page, () => router.push(treeHref))} />}
+                </span>
             }
         >
             <section aria-labelledby="pm-page-body-heading" className="space-y-default">

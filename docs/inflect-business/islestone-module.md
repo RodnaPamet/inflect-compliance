@@ -1151,7 +1151,7 @@ sub-phases it brings and its rough size.
 | A23 | Forecasting and dashboards | 3.6c–d | L |
 | A24 (built) | Pages and the tree | 4.1a | M |
 | A25 (built) | The collaboration server, the editor, the `collab` service and Caddy route | 4.1b | L, SIGNIFICANT |
-| A26 (in three parts) | Page mentions, embeds, links, comments | 4.1c–d | L |
+| A26 (in four parts) | Page mentions, embeds, links, comments | 4.1c–d | L |
 | A27 | Page versions, export, page search (item rich text came with A12d) | 4.1e–g | L |
 | A28 | Live views and presence | 4.3b–c | M |
 | A29 | Canvas: the kind, schema, binding, editing | 4.2a–b | L |
@@ -3042,8 +3042,8 @@ As built (A25c, the editor in the browser; A25 is complete):
   the service started beside the app in the end-to-end jobs.
 
 As built (A26a, mentions, embeds and links on the server; A26 is Islestone's
-4.1c and 4.1d in three parts: a, this; b, comments on a page on the server; c,
-the browser):
+4.1c and 4.1d in four parts: a, this; b, comments on a page on the server; c,
+mentions, embeds and links in the browser; d, comments in the browser):
 - **The schema names things by id only** (revision 2): a person mention (item
   text's own node), a work-item chip, a work-item embed and a page link. A node
   without a well-formed id is dropped and counted. What a reader sees is asked
@@ -3104,6 +3104,24 @@ decisions 355, 356 and 364):
 - **Not here.** Files on a comment (A32), its search text (A27), automation
   events (A35).
 - **Tests.** `tests/integration/pm-page-comments.test.ts`.
+
+As built (A26c, mentions, embeds and links in the browser):
+- **What a page names is drawn as the reader may see it now**, in the live
+  editor and in a stored page alike (`editor/references.tsx`): the ids of the
+  document are read together, a hundred at a time, and an item or a page the
+  reader may not see reads "No access", never its title or id. A person is a
+  chip only once the page has recorded the mention, so one just typed is plain
+  text until the next store.
+- **Naming something**: `@` lists the people (the item text's own list, now
+  `PersonPickList.tsx`); the slash menu gains "Work item" (an embed), "Mention
+  work item", "Link to page" and "Mention person".
+- **Around it**: a page's header has "Watch"; an item's Links tab shows a linked
+  page by its title, offers "Link a page", and lists "Mentioned in pages".
+- **Not here.** Islestone's "Create work item" from the slash menu and the
+  toolbar, and a typed key (`WEB-12`) turning into a chip; a written mention
+  works through the menu.
+- **Tests.** `tests/rendered/pm-page-references.test.tsx`, and a case in
+  `pm-work-item-detail.test.tsx`.
 
 As built (A19a, estimates on the server; A19 is Islestone's 3.4a and 3.4b in
 four parts: a, estimates on the server; b, estimates in the browser; c, time
