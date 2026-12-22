@@ -199,6 +199,9 @@ page	pm	-	REFUSE	REFUSE	REFUSE
 page	pm/[probe]	-	REFUSE	REFUSE	REFUSE
 page	pm/analytics	-	REFUSE	REFUSE	REFUSE
 page	pm/analytics/dashboards/[dashboardId]	-	REFUSE	REFUSE	REFUSE
+page	pm/automations	-	REFUSE	REFUSE	REFUSE
+page	pm/automations/analytics	-	REFUSE	REFUSE	REFUSE
+page	pm/automations/executions	-	REFUSE	REFUSE	REFUSE
 page	pm/checklists	-	REFUSE	REFUSE	REFUSE
 page	pm/checklists/[checklistId]	-	REFUSE	REFUSE	REFUSE
 page	pm/checklists/new	-	REFUSE	REFUSE	REFUSE
