@@ -1143,7 +1143,7 @@ sub-phases it brings and its rough size.
 | A15 (built) | Timeline and date changes (SVAR) | 3.1b–c | L |
 | A16 (built) | Goals, initiatives, roadmap | 3.2 | L |
 | A17 (built) | Calendar view | 3.3a | M |
-| A18 | Calendar sync and read-back (off in production) | 3.3b–c | M |
+| A18 (built) | Calendar sync and read-back (off in production) | 3.3b–c | M |
 | A19 (built) | Estimates, time entries, timers | 3.4a–b | L |
 | A20 (built) | Timesheets, rates, totals, export | 3.4c–d | L |
 | A21 (built) | Capacity, time off, workload, ways to rebalance | 3.5 | L |
@@ -3909,6 +3909,21 @@ As built (A18b, the read-back, on the server):
 - Difference from Islestone: the bell is shown in the Inbox to whoever may see
   work items, without asking for the item again (it names the item's key, or the
   milestone's name).
+
+As built (A18c, calendar sync in the browser):
+- **The person's section** stands under their notification preferences
+  (`/pm/inbox/notification-preferences`), shown and loaded only where the
+  deployment opened calendar sync and they hold `pm_work_items.view`. It says
+  what leaves the workspace, offers Google and Outlook where the server does,
+  and holds Disconnect behind the undo toast; "Resync" and "Recreate" are sent
+  at once. A connect comes back to it with an outcome from a closed list
+  (`?calendar=`).
+- **The workspace's switch** is `/admin/pm/calendar-sync`: how many calendars are
+  connected, never whose. The page opens with `pm_admin.view`; the switch is
+  read and changed under `pm_integrations.manage`. Closed, both the page and its
+  card on the settings overview stay and say it is not available, as Islestone's do.
+- **Microsoft 365** has no buttons here: the page says whether Platform's consent
+  is given and links to Admin, Integrations for whoever may open it.
 
 As built (A21a, capacity and time off on the server; A21 is Islestone's 3.5 in
 three parts: a, this; b, the workload read and the ways to rebalance on the
