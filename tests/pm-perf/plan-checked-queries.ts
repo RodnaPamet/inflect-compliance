@@ -144,6 +144,8 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     // with that index or without it (both measured, 2026-12-22): the index was not added. The check asks the label
     // with an assignee, which must come from an index; the label alone is written down in the module map (A22a).
     { name: 'analytics: counts now and a filter on current values', methods: ['WorkItemRepository.countsByCategory', 'WorkItemRepository.idsMatchingCurrentValues'], indexes: ['WorkItemLabel_tenantId_labelId_workItemId_idx'], maxBuffers: 950, maxBuffers100k: 62000 },
+    // A22b, Islestone's entry and budgets: time waiting over a project's twelve weeks.
+    { name: 'analytics: waits over a project', methods: ['WorkItemTransitionRepository.waitSpans'], indexes: ['WorkItemTransition_tenantId_projectId_at_idx', 'WorkItemTransition_tenantId_workItemId_at_idx'], maxBuffers: 27000, maxBuffers100k: 540000 },
     // A14: the calendars the timeline reads, one team's and every team's (Islestone's entry and budget).
     {
         name: 'timeline: working calendars',
