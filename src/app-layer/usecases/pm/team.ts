@@ -1,11 +1,13 @@
 /**
  * The PM module's teams (Islestone module A2; Islestone's `team.ts`, same
- * licensor; the estimate unit arrives with A17). Creating a team seeds its
+ * licensor). Creating a team seeds its
  * workflow in the same transaction (Backlog; Todo, the default; In progress;
  * In review; Done; Cancelled), so a team always has one default state and at
  * least one DONE and one CANCELLED. Deleting a team is refused while it has
  * projects.
  */
+import type { EstimateUnit } from '@prisma/client';
+
 import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
 import { keysBetween } from '@/app-layer/domain/pm/fractional-index';
@@ -63,24 +65,35 @@ export async function createTeam(ctx: RequestContext, input: { name: string }) {
     });
 }
 
-/** Rename a team. Audited `TEAM_UPDATED` naming the field. */
-export async function updateTeam(ctx: RequestContext, teamId: string, input: { name?: string }) {
+/**
+ * Rename a team and/or set its estimate unit (A19a; Islestone's decision 257):
+ * `POINTS`, `HOURS`, or `null` (the team stops estimating). Changing the unit
+ * moves no value: its items keep both columns, and only the current unit's is
+ * shown, written and counted. Audited `TEAM_UPDATED` naming the fields that
+ * changed (the unit's old and new values, which are not text).
+ */
+export async function updateTeam(ctx: RequestContext, teamId: string, input: { name?: string; estimateUnit?: EstimateUnit | null }) {
     await assertCanManageWorkConfig(ctx);
     const name = input.name !== undefined ? sanitizePlainText(input.name).trim() : undefined;
     if (name === '') throw badRequest('A team needs a name.');
     return runInPmContext(ctx, async (db) => {
         const before = await TeamRepository.getById(db, ctx, teamId);
         if (!before) throw notFound('Team not found');
-        if (name === undefined || name === before.name) return before;
-        if (await TeamRepository.nameTaken(db, ctx, name, teamId)) throw teamNameTaken(name);
-        const result = await TeamRepository.update(db, ctx, teamId, { name });
+        const data: { name?: string; estimateUnit?: EstimateUnit | null } = {};
+        if (name !== undefined && name !== before.name) data.name = name;
+        if (input.estimateUnit !== undefined && input.estimateUnit !== before.estimateUnit) data.estimateUnit = input.estimateUnit;
+        const changedFields = Object.keys(data);
+        if (changedFields.length === 0) return before;
+        if (data.name !== undefined && (await TeamRepository.nameTaken(db, ctx, data.name, teamId))) throw teamNameTaken(data.name);
+        const result = await TeamRepository.update(db, ctx, teamId, data);
         if (result.count === 0) throw notFound('Team not found');
         await logEvent(db, ctx, {
             action: 'TEAM_UPDATED',
             entityType: 'Team',
             entityId: teamId,
-            details: `Renamed team to ${name}`,
-            detailsJson: { category: 'entity_lifecycle', entityName: 'Team', operation: 'updated', changedFields: ['name'] },
+            details: data.name !== undefined ? `Renamed team to ${data.name}` : `Changed how team ${before.name} estimates`,
+            detailsJson: { category: 'entity_lifecycle', entityName: 'Team', operation: 'updated', changedFields },
+            ...(data.estimateUnit !== undefined ? { metadata: { fromEstimateUnit: before.estimateUnit, toEstimateUnit: data.estimateUnit } } : {}),
         });
         return TeamRepository.getById(db, ctx, teamId);
     });

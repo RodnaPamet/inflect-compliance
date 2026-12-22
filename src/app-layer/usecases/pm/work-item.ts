@@ -4,7 +4,7 @@
  * create, update, state, assign, delete, restore and sub-items. Moves,
  * reorders, relations, labels on an item and the bulk verbs are A2b2;
  * comments, watchers, links, the Activity and the jobs A2c. Every later
- * area's branch (goals, estimates, reviews, search, mentions, bells,
+ * area's branch (goals, reviews, search, mentions, bells,
  * automation and calendar sync) arrives with its area. The field-set checks
  * (A10b) are `field-set.ts`'s, asked here by every create, update, assign and
  * waiting-on write.
@@ -16,7 +16,7 @@
  */
 import { randomUUID } from 'node:crypto';
 
-import type { WorkflowStateCategory, WorkItemPriority } from '@prisma/client';
+import type { EstimateUnit, WorkflowStateCategory, WorkItemPriority } from '@prisma/client';
 
 import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
@@ -67,6 +67,7 @@ import {
 } from '@/lib/pm/pagination';
 import { dateChangePhrase, watchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { CUSTOM_FIELD_TYPE_SPECS, fieldIdOfOrder } from '@/lib/pm/work-items/custom-fields';
+import { countedEstimate, estimateColumnOf } from '@/lib/pm/work-items/estimate';
 import { requirementOf, type FieldKey, type FieldValues } from '@/lib/pm/work-items/field-sets';
 import { DEFAULT_SORT_DIRECTION, isListSort, LIST_SORTS, type SortDirection } from '@/lib/pm/work-items/list-sorts';
 import { sanitizePlainText } from '@/lib/security/sanitize';
@@ -78,7 +79,8 @@ import { resolveListCustomFields } from './list-custom-fields';
 import { assertCycleTakesItems, currentCycleIdsInTx } from './cycle';
 import { assertMilestoneOfProject } from './milestone';
 import { writeInitialCustomFieldValues } from './custom-field';
-import { assertFieldWrite, checkCreate, checkTypeChange, checkWrite, loadFieldSet, type LoadedFieldSet } from './field-set';
+import { assertFieldWrite, checkCreate, checkTypeChange, checkWrite, ESTIMATE_UNIT_IF_RULED, loadFieldSet, type LoadedFieldSet } from './field-set';
+import { estimateWriteFor } from './work-item-estimate';
 import { loadUsableTemplate, peopleNamedBy, templateSource, templateUseContextInTx } from './work-item-template';
 import { inProjectSequenceQueue } from './project-sequence-queue';
 import { lockWorkItemGraph } from './work-item-graph-lock';
@@ -378,6 +380,13 @@ export interface CreateWorkItemInput {
     milestoneId?: string | null;
     /** The active member the item waits on (A10a); refused into a closed state. */
     waitingOnUserId?: string | null;
+    /**
+     * The estimate (A19a) in the column of the project's team's unit: the
+     * other column is 400 `ESTIMATE_UNIT`, any value on a team that does not
+     * estimate 409 `ESTIMATES_OFF`.
+     */
+    estimatePoints?: number | null;
+    estimateMinutes?: number | null;
     startDate?: string | null;
     dueDate?: string | null;
     /** Values of the project's live fields, keyed by field id (A7c1). */
@@ -406,8 +415,25 @@ function overridesOf(input: CreateWorkItemInput): TemplateOverrides {
     if (input.assigneeId !== undefined) out.assigneeId = input.assigneeId;
     if (input.dueDate !== undefined) out.dueDate = input.dueDate;
     if (input.milestoneId !== undefined) out.milestoneId = input.milestoneId;
+    if (input.estimatePoints !== undefined) out.estimatePoints = input.estimatePoints;
+    if (input.estimateMinutes !== undefined) out.estimateMinutes = input.estimateMinutes;
     if (input.customFields !== undefined) out.customFields = input.customFields;
     return out;
+}
+
+/**
+ * The estimate a create names, checked against the team's unit (A19a): the
+ * value in the unit's column, `null` when it names none, `undefined` when it
+ * does not name the estimate.
+ */
+function requestedEstimate(input: Pick<CreateWorkItemInput, 'estimatePoints' | 'estimateMinutes'>, unit: EstimateUnit | null): number | null | undefined {
+    if (input.estimatePoints === undefined && input.estimateMinutes === undefined) return undefined;
+    const points = input.estimatePoints ?? null;
+    const minutes = input.estimateMinutes ?? null;
+    if (points !== null && minutes !== null) throw badRequest('Give the estimate in one unit.', { reason: 'ESTIMATE_UNIT' });
+    if (points === null && minutes === null) return null;
+    const patch = estimateWriteFor(unit, points ?? minutes, points !== null ? 'POINTS' : 'HOURS');
+    return countedEstimate(unit, patch);
 }
 
 /** Does the create request name `key` itself (rather than take it from a template)? */
@@ -432,13 +458,15 @@ function requestNames(input: CreateWorkItemInput, key: FieldKey): boolean {
             return input.cycleId !== undefined;
         case 'milestone':
             return input.milestoneId !== undefined;
+        case 'estimate':
+            return input.estimatePoints !== undefined || input.estimateMinutes !== undefined;
         default:
             return true;
     }
 }
 
-/** An existing item's values as the field set reads them (a type change checks them all). */
-function itemFieldValues(row: NonNullable<Awaited<ReturnType<typeof WorkItemRepository.getById>>>): FieldValues {
+/** An existing item's values as the field set reads them (a type change checks them all), the estimate under its team's unit. */
+function itemFieldValues(row: NonNullable<Awaited<ReturnType<typeof WorkItemRepository.getById>>>, estimateUnit: EstimateUnit | null): FieldValues {
     const dto = toWorkItemDto(row);
     return {
         description: row.description,
@@ -451,6 +479,7 @@ function itemFieldValues(row: NonNullable<Awaited<ReturnType<typeof WorkItemRepo
         cycleId: dto.cycleId,
         milestoneId: dto.milestoneId,
         answerCommentId: dto.answerCommentId,
+        estimate: countedEstimate(estimateUnit, row),
         customFields: customFieldsOf(row.customFieldValues),
     };
 }
@@ -458,8 +487,9 @@ function itemFieldValues(row: NonNullable<Awaited<ReturnType<typeof WorkItemRepo
 /**
  * A create's values as the field set reads them. The description is its item
  * text's projection: a document holding text is present, an empty one is not.
+ * `estimate` is already the unit's value (A19a).
  */
-function createValues(plan: CreateWorkItemInput, description: ItemText | null): FieldValues {
+function createValues(plan: CreateWorkItemInput, description: ItemText | null, estimate: number | null): FieldValues {
     return {
         description: description?.plainText ?? null,
         assigneeId: plan.assigneeId ?? null,
@@ -470,6 +500,7 @@ function createValues(plan: CreateWorkItemInput, description: ItemText | null): 
         dueDate: plan.dueDate ?? null,
         cycleId: plan.cycleId ?? null,
         milestoneId: plan.milestoneId ?? null,
+        estimate,
         customFields: plan.customFields ?? {},
     };
 }
@@ -519,6 +550,12 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     const project = await ProjectRepository.getVisible(db, ctx, v, input.projectId);
     if (!project) throw notFound('Project not found');
     assertProjectWritable(project);
+    // The team's estimate unit (A19a): it decides the column and refuses a
+    // value in the other one. Read only when the create names an estimate (a
+    // template's context brings its own read).
+    const namesEstimate = input.estimatePoints !== undefined || input.estimateMinutes !== undefined;
+    let estimateUnit: EstimateUnit | null | undefined = namesEstimate ? ((await TeamRepository.estimateUnitOf(db, ctx, project.teamId)) ?? null) : undefined;
+    const asked = requestedEstimate(input, estimateUnit ?? null);
 
     // A template is projected into the create (the ONE projection,
     // `templateToCreateInput`), then the create runs as any other.
@@ -528,6 +565,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
         const template = await loadUsableTemplate(db, ctx, project.id, input.templateId);
         const source = templateSource(template);
         const use = await templateUseContextInTx(db, ctx, project, peopleNamedBy(source));
+        if (estimateUnit === undefined) estimateUnit = use.estimateUnit;
         fromTemplate = templateToCreateInput(source, overridesOf(input), use);
         plan = {
             ...input,
@@ -539,9 +577,13 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
             assigneeId: fromTemplate.assigneeId,
             dueDate: fromTemplate.dueDate,
             milestoneId: fromTemplate.milestoneId,
+            estimatePoints: fromTemplate.estimatePoints,
+            estimateMinutes: fromTemplate.estimateMinutes,
             customFields: fromTemplate.customFields,
         };
     }
+    // The projection keeps only the unit's column; a request's value was checked above.
+    let estimate = asked !== undefined ? asked : countedEstimate(estimateUnit, plan);
     const title = sanitizePlainText(plan.title ?? '').trim();
     if (!title) throw badRequest('A work item needs a title.');
     if (!plan.typeId) throw badRequest('A work item needs a type.', { reason: 'TYPE_REQUIRED' });
@@ -563,8 +605,8 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     // The type's field set (A10b; Islestone's decisions 109 to 111): a hidden
     // value a template or a source brought is skipped and named; one the
     // request named is refused; an open item fills every required field.
-    const fieldSet = await loadFieldSet(db, ctx, type.id, project.id);
-    const checked = checkCreate(fieldSet, createValues(plan, descriptionText), {
+    const fieldSet = await loadFieldSet(db, ctx, type.id, project.id, estimateUnit !== undefined ? estimateUnit : ESTIMATE_UNIT_IF_RULED);
+    const checked = checkCreate(fieldSet, createValues(plan, descriptionText, estimate), {
         open: !isClosedCategory(state.category),
         projected: (key) =>
             opts.projected === 'all' || (opts.projected === 'customFields' && key.startsWith('cf:')) || (fromTemplate !== null && !requestNames(input, key)),
@@ -584,6 +626,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
             milestoneId: kept.milestoneId ?? null,
             customFields: kept.customFields ?? {},
         };
+        estimate = kept.estimate ?? null;
     }
     if (plan.waitingOnUserId && isClosedCategory(state.category)) throw refuseWaitingOnClosed();
     assertStartNotAfterDue(plan.startDate, plan.dueDate);
@@ -629,6 +672,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
         cycleId: plan.cycleId ?? null,
         milestoneId: plan.milestoneId ?? null,
         waitingOnUserId: plan.waitingOnUserId ?? null,
+        ...(estimate !== null && estimateUnit ? { [estimateColumnOf(estimateUnit)]: estimate } : {}),
         recurrenceId: opts.recurrence?.recurrenceId ?? null,
         occurrenceOn: parseDateOnly(opts.recurrence?.occurrenceOn ?? null),
     });
@@ -651,6 +695,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
             cycleId: row.cycleId,
             milestoneId: row.milestoneId,
             ...(row.waitingOnUserId ? { waitingOnUserId: row.waitingOnUserId } : {}),
+            ...(estimate !== null && estimateUnit ? { estimateUnit, estimate } : {}),
             ...(customFieldIds.length ? { customFieldIds } : {}),
             ...(fromTemplate ? { templateId: input.templateId, ...(fromTemplate.skipped.length ? { templateSkipped: fromTemplate.skipped } : {}) } : {}),
             ...(checked.skipped.length ? { fieldSetSkipped: checked.skipped } : {}),
@@ -699,6 +744,9 @@ export async function insertTemplateItemInTx(
         labelIds?: readonly string[];
         dueDate?: string | null;
         milestoneId: string | null;
+        /** A starter item's estimate (A19a), already projected to its team's unit's column. */
+        estimatePoints?: number | null;
+        estimateMinutes?: number | null;
         templateId: string | null;
         projectTemplateId?: string;
     },
@@ -710,7 +758,7 @@ export async function insertTemplateItemInTx(
     const title = sanitizePlainText(sub.title).trim();
     if (!title) throw badRequest('A template item needs a title.');
     let descriptionText = itemTextFromInput(sub.description, { field: 'description', mentions: NO_MENTIONS });
-    const loaded = fieldSet ?? (await loadFieldSet(db, ctx, sub.typeId, project.id));
+    const loaded = fieldSet ?? (await loadFieldSet(db, ctx, sub.typeId, project.id, ESTIMATE_UNIT_IF_RULED));
     const checked = checkCreate(
         loaded,
         {
@@ -723,6 +771,7 @@ export async function insertTemplateItemInTx(
             dueDate: sub.dueDate ?? null,
             cycleId: null,
             milestoneId: sub.milestoneId,
+            estimate: sub.estimatePoints ?? sub.estimateMinutes ?? null,
             customFields: {},
         },
         { open: !isClosedCategory(state.category), projected: () => true, subject: { kind: 'templateItem', title } },
@@ -734,6 +783,8 @@ export async function insertTemplateItemInTx(
         labelIds: checked.values.labelIds ?? [],
         dueDate: (checked.values.dueDate as string | null | undefined) ?? null,
         milestoneId: checked.values.milestoneId ?? null,
+        // A hidden estimate is skipped (`hidden:estimate`).
+        ...(checked.values.estimate == null ? { estimatePoints: null, estimateMinutes: null } : {}),
     };
     const number = await ProjectRepository.claimNumber(db, ctx, project.id);
     const sortKey = await sortKeyForPosition(db, ctx, project.id, undefined);
@@ -759,6 +810,8 @@ export async function insertTemplateItemInTx(
         cancelledAt: effects.cancelledAt ?? null,
         cycleId: null,
         milestoneId: sub.milestoneId,
+        estimatePoints: sub.estimatePoints ?? null,
+        estimateMinutes: sub.estimateMinutes ?? null,
     });
     if (sub.labelIds && sub.labelIds.length > 0) await LabelRepository.attach(db, ctx, row.id, [...sub.labelIds]);
     const key = formatKey(project.keyPrefix, number);
@@ -850,14 +903,16 @@ export async function updateWorkItem(ctx: RequestContext, id: string, input: Upd
         if (patch.priority !== undefined) named.priority = patch.priority;
         if (patch.startDate !== undefined) named.startDate = patch.startDate;
         if (patch.dueDate !== undefined) named.dueDate = patch.dueDate;
-        const fieldSet = await loadFieldSet(db, ctx, patch.typeId ?? before.typeId, before.projectId);
+        // Only a change of type asks the estimate's rule (A19a): the write names no estimate.
+        const estimateUnit = patch.typeId ? ((await TeamRepository.estimateUnitOf(db, ctx, before.teamId)) ?? null) : null;
+        const fieldSet = await loadFieldSet(db, ctx, patch.typeId ?? before.typeId, before.projectId, estimateUnit);
         checkWrite(fieldSet, named, { open });
         if (patch.startDate !== undefined || patch.dueDate !== undefined) {
             assertStartNotAfterDue(patch.startDate !== undefined ? patch.startDate : before.startDate, patch.dueDate !== undefined ? patch.dueDate : before.dueDate);
         }
         if (patch.typeId) {
             const current = await WorkItemRepository.getById(db, ctx, v, id);
-            if (current) checkTypeChange(fieldSet, { ...itemFieldValues(current), ...named }, { open });
+            if (current) checkTypeChange(fieldSet, { ...itemFieldValues(current, estimateUnit), ...named }, { open });
         }
         const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, patch);
         if (count === 0) await throwWriteConflict(db, ctx, v, id);

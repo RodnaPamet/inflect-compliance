@@ -132,6 +132,9 @@ async function makeOccurrenceInTx(db: PrismaTx, owner: RequestContext, rule: Rec
         labelIds: source.labelIds,
         assigneeId: source.assigneeId,
         dueInDays: null,
+        // The estimate (A19a; Islestone's decision 258): the copy keeps the one the team counts now.
+        estimatePoints: source.estimatePoints,
+        estimateMinutes: source.estimateMinutes,
         milestoneId: source.milestoneId,
         customFields: source.customFields ?? {},
         subItems: subRows.slice(0, TEMPLATE_LIMITS.subItems).map((s) => ({ title: s.title })),
@@ -165,6 +168,8 @@ async function makeOccurrenceInTx(db: PrismaTx, owner: RequestContext, rule: Rec
             dueDate: projected.dueDate,
             startDate,
             milestoneId: projected.milestoneId,
+            estimatePoints: projected.estimatePoints,
+            estimateMinutes: projected.estimateMinutes,
             waitingOnUserId: waitingActive ? waiting : null,
             customFields: projected.customFields,
         },

@@ -1,8 +1,7 @@
 /**
  * The shapes the PM module's work-item views read from its API (Islestone
  * module A3; Islestone's `src/lib/work-items/types.ts`, same licensor, cut to
- * what A1 and A2 built: no cycles, milestones, custom fields, reviews,
- * estimates or goals yet). Client-safe on purpose: the list, the board and the
+ * what has landed: no reviews or goals yet). Client-safe on purpose: the list, the board and the
  * detail import these, and so does the server usecase that builds the view
  * configuration, so the two cannot drift. The row mirrors `toWorkItemDto`
  * (`src/app-layer/usecases/pm/work-item-shared.ts`) after JSON: dates are
@@ -13,6 +12,7 @@ import type { WorkflowStateCategory, WorkItemPriority } from '@prisma/client';
 
 import type { ItemTextDocument } from '@/lib/pm/item-text';
 import type { CustomFieldType, CustomFieldValueData } from '@/lib/pm/work-items/custom-fields';
+import type { EstimateUnitValue } from '@/lib/pm/work-items/estimate';
 import type { FieldSetEntry } from '@/lib/pm/work-items/field-sets';
 import type { PmSavedViewConfig } from '@/lib/pm/work-items/saved-view';
 
@@ -50,6 +50,13 @@ export interface WorkItemRow {
     occurrenceOn?: string | null;
     /** The item has a repeat set on it (A7d). */
     repeats?: boolean;
+    /**
+     * The estimate's two columns (A19a): only the one of the item's team's
+     * current unit is shown and counted (`countedEstimate` in `estimate.ts`,
+     * with `config.teams`); the other is kept. Absent on a row built before A19a.
+     */
+    estimatePoints?: number | null;
+    estimateMinutes?: number | null;
     sortKey: string;
     startDate: string | null;
     dueDate: string | null;
@@ -134,7 +141,8 @@ export interface ViewCustomField {
 /** What every work-item view renders with: small sets, read once on the server. */
 export interface WorkItemViewConfig {
     projects: ViewProject[];
-    teams: Array<{ id: string; name: string }>;
+    /** Each team with its estimate unit (A19a; `null`: the team does not estimate). */
+    teams: Array<{ id: string; name: string; estimateUnit?: EstimateUnitValue | null }>;
     /** Every team's live states, in each team's workflow order. */
     states: ViewState[];
     types: ViewType[];
@@ -244,6 +252,9 @@ export interface WorkItemTemplateData {
     labelIds: string[];
     assigneeId: string | null;
     dueInDays: number | null;
+    /** The new item's estimate (A19a), in the unit its project's team used when it was saved. */
+    estimatePoints?: number | null;
+    estimateMinutes?: number | null;
     /** Field id → the value as a create takes it. */
     customFields: Record<string, unknown>;
     subItems: Array<{ title: string }>;
@@ -263,12 +274,21 @@ export interface BurnUpPointData {
     scope: number;
     started: number;
     completed: number;
+    /** In-scope items with no estimate in the counted unit (A19a); absent for the items measure. */
+    unestimated?: number;
 }
+
+/** What a burn-up counts (A19a): items always; points or hours when the cycle's team estimates in them. */
+export type BurnUpMeasureName = 'items' | 'points' | 'hours';
 
 /** `GET /pm/cycles/:id/burn-up`: no points before the cycle starts; `truncated` past the item cap. */
 export interface BurnUpData {
     points: BurnUpPointData[];
     truncated: boolean;
+    /** What the points count; hours as minutes. */
+    measure: BurnUpMeasureName;
+    /** The measures this cycle offers: `items`, and its team's estimate unit's. */
+    measures: BurnUpMeasureName[];
 }
 
 /** A team's cycle settings (`GET /pm/teams/:id/cycle-schedule`); `saved` false: never saved, the defaults. */
