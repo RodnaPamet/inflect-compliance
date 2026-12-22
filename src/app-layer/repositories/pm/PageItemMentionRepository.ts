@@ -1,8 +1,8 @@
 /**
- * The work items a PM page's body names (Islestone module A26a; Islestone's
- * `PageItemMentionRepository`, sub-phase 4.1c, same licensor; its ADR 0006
- * "Item mention", owner decision 353): the projection behind an item's
- * "Mentioned in pages". Written only by the collaboration server's store path
+ * The work items a PM page's body names (Islestone module A26a, A30a; Islestone's
+ * `PageItemMentionRepository`, sub-phases 4.1c and 4.2c, same licensor; its ADR
+ * 0006 "Item mention", owner decisions 353 and 392): the projection behind an
+ * item's "Mentioned in pages and canvases". Written only by the collaboration server's store path
  * from the validated content (`replaceForPage`); read by
  * `GET /pm/work-items/:id/pages` (`pagesNaming`). Every query filters by
  * `tenantId`.
@@ -56,7 +56,7 @@ export class PageItemMentionRepository {
             },
             orderBy: [{ firstSeenAt: 'desc' }, { pageId: 'asc' }],
             take,
-            select: { firstSeenAt: true, page: { select: { id: true, title: true, projectId: true } } },
+            select: { firstSeenAt: true, page: { select: { id: true, title: true, projectId: true, kind: true } } },
         });
     }
 }
