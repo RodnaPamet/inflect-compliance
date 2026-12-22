@@ -22178,6 +22178,7 @@
       "CHECKLIST_RECORD_MOVED": "Checklist record moved to a newer version",
       "CHECKLIST_RECORD_COMPLETED": "Checklist record completed",
       "CHECKLIST_RECORD_CANCELLED": "Checklist record cancelled",
+      "CHECKLIST_RECORD_PDF_EXPORTED": "Checklist record exported as a PDF",
       "DASHBOARD_CREATED": "Dashboard saved",
       "DASHBOARD_UPDATED": "Dashboard changed",
       "DASHBOARD_WIDGETS_SET": "Dashboard's widgets changed",
@@ -31312,6 +31313,7 @@
           "headerLine": "{project} · version {number} · {status} · started by {name}, {when}",
           "openChecklist": "Open the checklist",
           "contentHash": "Content hash {hash}",
+          "downloadPdf": "Download the PDF",
           "supersedes": "Replaces an earlier checklist record",
           "against": "Carried out against",
           "itemHidden": "a work item you cannot see",
@@ -31461,6 +31463,47 @@
           "line": "{status} · {recorded} of {checks} checks · started {when}",
           "none": "No checklist records against this item",
           "hidden": "{count, plural, one {# more in a project you cannot see} other {# more in projects you cannot see}}"
+        },
+        "pdf": {
+          "heading": "Checklist record",
+          "about": "About this record",
+          "checklist": "Checklist",
+          "version": "Version {number}",
+          "recordName": "Name",
+          "project": "Project",
+          "workItem": "Carried out against",
+          "workItemGone": "A work item that was deleted or is not visible",
+          "started": "Started",
+          "completed": "Completed",
+          "byOn": "{name}, {when}",
+          "contentHash": "Content hash (SHA-256)",
+          "times": "Times",
+          "timesUtc": "in UTC",
+          "link": "Open the checklist record",
+          "counts": {
+            "checks": "Checks",
+            "passed": "Passed",
+            "failed": "Failed",
+            "notApplicable": "Not applicable",
+            "itemsOpened": "Work items opened"
+          },
+          "sectionTitle": "{position}. {title}",
+          "signedBy": "Signed off by {name}, {when}",
+          "resultsHash": "Results hash {hash}",
+          "checkTitle": "{position}. {title}",
+          "remark": "Remark",
+          "recordedBy": "Recorded by {name}, {when}",
+          "workItemOfResult": "Work item",
+          "openedHere": "opened from this check",
+          "removedTitle": "Removed in later versions",
+          "removedIntro": "These results were recorded on an earlier version of the checklist, on checks a later version no longer has. They are kept and do not count.",
+          "removedIn": "removed in version {number}",
+          "formerMember": "Former member",
+          "value": {
+            "PASSED": "Passed",
+            "FAILED": "Failed",
+            "NOT_APPLICABLE": "Not applicable"
+          }
         }
       },
       "pages": {
