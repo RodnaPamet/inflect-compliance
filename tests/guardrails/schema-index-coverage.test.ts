@@ -467,6 +467,12 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
         fields: ['tenantId', 'receivedAt'],
         justification: "CommentEmailRepository.countInboundSince counts the workspace's replies of the last day on every delivery, and purgeableInboundPage reads those past 30 days (equality on tenantId, a range on receivedAt).",
     },
+    // ── The PM module's Slack (Islestone module A38b) ──
+    {
+        model: 'ChatIdentity',
+        fields: ['tenantId', 'connectionId', 'linkedAt'],
+        justification: "ChatRepository.identitiesOfConnection pages one connection's linked accounts, oldest first (equality on tenantId and connectionId, ORDER BY linkedAt and id, take 51).",
+    },
     // ── The PM module's work items (Islestone module A2b) ──────────
     // Each shape is plan-checked nightly on the 10k seed (tests/pm-perf/plan-checked-queries.ts).
     {
@@ -1104,6 +1110,9 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         "repositories/pm/CalendarSyncRepository.ts reads a member's own connections (equality on tenantId and userId, ORDER BY provider, "
         + 'take 2) and those of the people a change names (userId IN), served by the unique [tenantId, userId, provider], and a '
         + "workspace's by state (ORDER BY id, take 5,000), served by [tenantId, state] (A18a).",
+    ChatConnection:
+        "repositories/pm/ChatRepository.ts reads a workspace's connections, five at most (equality on tenantId, ORDER BY createdAt, take 10), "
+        + 'served by [tenantId, state]; the receiver finds one by its Slack team through the unique [provider, providerWorkspaceId] (A38b).',
     CalendarSyncedEvent:
         "repositories/pm/CalendarSyncRepository.ts reads one connection's rows (equality on tenantId and connectionId, ORDER BY id, "
         + 'take 5,000), served by [tenantId, connectionId, state]; a run holds at most about 1,200 (A18a).',
