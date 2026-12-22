@@ -25,6 +25,7 @@ import type { PrismaTx } from '@/lib/db-context';
 import { InternalError } from '@/lib/errors/types';
 import { recordNotice, rowNotices, type RowIntent, type RowResolver } from '@/lib/pm/live/collector';
 import type { ChangeNotice, PageNoticeOp } from '@/lib/pm/live/notice-schema';
+import { NOTICE_BATCH_MAX } from '@/lib/pm/live/publish';
 
 import { escapeLike } from './WorkItemRepository';
 
@@ -121,6 +122,22 @@ export class PageRepository {
     /** Any page of the workspace, deleted included. */
     static async getAny(db: PrismaTx, ctx: Ctx, id: string): Promise<PageRow | null> {
         return db.page.findFirst({ where: { id, tenantId: ctx.tenantId }, select: pageSelect });
+    }
+
+    /**
+     * `scope` notices for a project's live pages, at most 2,000 (A25;
+     * Islestone's decision 360): its archive, delete or restore changes what a
+     * person may do on each, so an open editor's access is read again at once.
+     * Recorded in the transaction that changes the project, published after it.
+     */
+    static async recordProjectScopeNotices(db: PrismaTx, ctx: Ctx, projectId: string): Promise<void> {
+        const pages = await db.page.findMany({
+            where: { tenantId: ctx.tenantId, projectId, deletedAt: null },
+            orderBy: { id: 'asc' },
+            take: NOTICE_BATCH_MAX,
+            select: { id: true },
+        });
+        recordNotice(db, ctx.tenantId, ...pageNotices('scope', pages.map((p) => p.id)));
     }
 
     /** Lock pages for a write, in id order; returns the ids locked. */
