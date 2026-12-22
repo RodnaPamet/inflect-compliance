@@ -17,7 +17,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
     owner: 'PM product lead',
     root: 'pm',
     home: 'pm',
-    pages: ['pm', 'pm/cycles', 'pm/cycles/[cycleId]', 'pm/forms', 'pm/forms/[formId]', 'pm/intake', 'pm/projects', 'pm/projects/[projectKey]', 'pm/projects/[projectKey]/intake', 'pm/projects/[projectKey]/milestones', 'pm/projects/[projectKey]/milestones/[milestoneId]', 'pm/views', 'pm/work-items', 'pm/work-items/[workItemKey]'],
+    pages: ['pm', 'pm/cycles', 'pm/cycles/[cycleId]', 'pm/forms', 'pm/forms/[formId]', 'pm/intake', 'pm/pages', 'pm/pages/[pageId]', 'pm/projects', 'pm/projects/[projectKey]', 'pm/projects/[projectKey]/intake', 'pm/projects/[projectKey]/milestones', 'pm/projects/[projectKey]/milestones/[milestoneId]', 'pm/projects/[projectKey]/pages', 'pm/views', 'pm/work-items', 'pm/work-items/[workItemKey]'],
     apis: [
         'pm/access',
         'pm/change-notices',
@@ -138,6 +138,8 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         { href: 'pm/views', labelKey: 'pm.nav.views', permission: 'pm_views.view' },
         { href: 'pm/intake', labelKey: 'pm.nav.intake', permission: 'pm_intake.view' },
         { href: 'pm/forms', labelKey: 'pm.nav.forms', permission: 'pm_projects.view' },
+        // `pm/pages` (A24) joins with the editor (A25), as Islestone's sidebar
+        // entry did: until then a page holds a title and no content.
     ],
     // Every key of the module's domains (P4): they come from a person's role
     // in the module (`roleLayer`), never from an inflect role.
