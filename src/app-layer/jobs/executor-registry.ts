@@ -1420,6 +1420,29 @@ executorRegistry.register('pm-checklist-record-pdf', async (payload) => {
     return makeResult('pm-checklist-record-pdf', startedAt, startMs, 1, outcome === 'FILED' ? 1 : 0, 0, { tenantId, recordId, status: outcome }, { status: 'PASSED' });
 });
 
+// Islestone module A34j: an electrical design's documentation pack, drawn and filed on its canvas as the person who asked.
+executorRegistry.register('pm-electrical-pack-pdf', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, pageId, requestedByUserId } = payload;
+    const { runPmElectricalPackPdf } = await import('@/lib/modules/pm/jobs');
+    const outcome = (await runPmElectricalPackPdf({ tenantId, pageId, requestedByUserId }))?.outcome ?? 'CLOSED';
+    // Files nothing when the canvas went, was archived or is no longer an
+    // electrical design, or files closed: there is no pack to draw. Somebody
+    // who may no longer ask, and a missing store, are errors, not retried.
+    const failed = outcome === 'REFUSED' || outcome === 'NO_STORAGE';
+    return makeResult(
+        'pm-electrical-pack-pdf',
+        startedAt,
+        startMs,
+        1,
+        outcome === 'FILED' ? 1 : 0,
+        failed ? 1 : 0,
+        { tenantId, pageId, status: outcome },
+        failed ? { status: 'ERROR', errorMessage: `documentation pack PDF: ${outcome}`, noRetry: true } : { status: 'PASSED' },
+    );
+});
+
 executorRegistry.register('pm-file-sweep', async (payload) => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();
