@@ -29,6 +29,7 @@ import {
     type CsvMapping,
     type ImportPriority,
 } from '@/lib/pm/import/csv-mapping';
+import type { ItemTextDocument } from '@/lib/pm/item-text';
 import { parseEstimate } from '@/lib/pm/work-items/estimate';
 import { isClosedCategory, type FieldValues } from '@/lib/pm/work-items/field-sets';
 
@@ -51,6 +52,8 @@ export const CSV_ROW_REFUSALS = [
     'DUPLICATE_ROW',
     'IMPORT_CSV_ROW_TOO_WIDE',
     'IMPORT_CSV_CELL_TOO_LONG',
+    // A Jira row's (A39d): an issue a JQL filter brought from another project.
+    'OUTSIDE_PROJECT',
 ] as const;
 export type CsvRowRefusal = (typeof CSV_ROW_REFUSALS)[number];
 
@@ -100,16 +103,31 @@ export interface PlannedComment {
     /** The comment's identity: the row's, the comment's hash and its occurrence. */
     sourceEntityId: string;
     text: string;
+    /** The comment as an item-text document (Jira's, converted); a CSV comment is text alone. */
+    doc?: ItemTextDocument | null;
     authorName: string | null;
     /** The member the author was matched to; null writes it as the workspace's system user (decision 729). */
     authorUserId: string | null;
     at: Date | null;
 }
 
+/** One change the source recorded on the item before the import (decision 730): kept as data on it. */
+export interface PlannedChange {
+    at: Date;
+    who: string | null;
+    /** The member the person was matched to; null for nobody. */
+    whoUserId: string | null;
+    field: string;
+    from: string | null;
+    to: string | null;
+}
+
 /** A row's values, as the create takes them. */
 export interface PlannedItem {
     title: string;
     description: string | null;
+    /** The description as an item-text document (Jira's, converted): used instead of `description`. */
+    descriptionDoc?: ItemTextDocument | null;
     typeId: string;
     stateId: string;
     category: WorkflowStateCategory;
@@ -124,8 +142,15 @@ export interface PlannedItem {
     estimate: number | null;
     createdAt: Date | null;
     completedAt: Date | null;
+    /** When the item entered its started state, where the source says so (Jira); else its creation. */
+    startedAt?: Date | null;
     customFields: Record<string, unknown>;
     comments: PlannedComment[];
+    /** The source's sprint whose cycle the item goes into, and the version whose milestone it takes (Jira). */
+    cycleRef?: string | null;
+    milestoneRef?: string | null;
+    /** What the source recorded before the import (Jira); written for a created item only. */
+    changes?: PlannedChange[];
     /** The hash an import again compares (the fields it updates, decision 732). */
     contentHash: string;
 }

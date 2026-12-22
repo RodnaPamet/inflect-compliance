@@ -81,11 +81,12 @@ function dto(over: Partial<WorkImportDto> = {}): WorkImportDto {
         previousImportId: null,
         project: null,
         undoConfirmation: null,
+        jira: null,
         viewer: { ...NONE, setMapping: true, setPeople: true, dryRun: true, import: true, cancel: true },
         ...over,
     };
 }
-const ITEM: WorkImportListItem = { id: 'imp1', sourceKind: 'CSV', status: 'COMPLETED', fileName: 'pumps.csv', createdAt: '2026-12-17T09:00:00.000Z', completedAt: '2026-12-17T09:05:00.000Z', startedBy: { id: 'u-ada', name: 'Ada' }, created: 2, refused: 1 };
+const ITEM: WorkImportListItem = { id: 'imp1', sourceKind: 'CSV', status: 'COMPLETED', fileName: 'pumps.csv', jira: null, createdAt: '2026-12-17T09:00:00.000Z', completedAt: '2026-12-17T09:05:00.000Z', startedBy: { id: 'u-ada', name: 'Ada' }, created: 2, refused: 1 };
 const COMPLETED = dto({
     status: 'COMPLETED',
     version: 9,

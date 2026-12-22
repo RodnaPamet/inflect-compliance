@@ -158,7 +158,8 @@ export async function register() {
                 process.exit(1);
             }
 
-            // Imports opened without the staging directory (Islestone module A39a).
+            // Imports opened without the staging directory (Islestone module
+            // A39a), or Jira without the module's files (A39d).
             const { checkProductionPmImports } = await import('@/lib/security/startup-pm-imports-check');
             const pmImports = checkProductionPmImports(process.env);
             if (!pmImports.ok) {
