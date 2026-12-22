@@ -12,6 +12,8 @@
  *   4. tldraw speaks the product's language; its menu offers neither a language
  *      nor a colour scheme; a changed theme keeps the same editor.
  *
+ * Its work items are `pm-canvas-items.test.tsx`.
+ *
  * jsdom draws nothing: this is the wiring, not the look (`tldraw-jsdom.ts`).
  */
 import { installTldrawJsdomShims } from '../helpers/tldraw-jsdom';
@@ -20,6 +22,12 @@ installTldrawJsdomShims();
 
 let mockLocale = 'en';
 jest.mock('next-intl', () => ({ useTranslations: () => (key: string) => key, useLocale: () => mockLocale }));
+jest.mock('@/lib/tenant-context-provider', () => ({
+    ...jest.requireActual('@/lib/tenant-context-provider'),
+    useTenantApiUrl: () => (p: string) => `/api/t/acme${p}`,
+    useTenantHref: () => (p: string) => `/t/acme${p}`,
+    useTenantContext: () => ({ tenantSlug: 'acme', userId: 'u-ana' }),
+}));
 /** The editor tldraw mounted last, taken as it hands it to the component. */
 let mockMounted: Editor | null = null;
 jest.mock('tldraw', () => {
@@ -43,7 +51,6 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
-import type { HocuspocusProvider } from '@hocuspocus/provider';
 import { allDefaultFontFaces, type Editor, type TldrawProps } from 'tldraw';
 import * as Y from 'yjs';
 
@@ -53,48 +60,18 @@ import { CANVAS_RECORDS_MAP } from '@/lib/pm/canvas/schema';
 import type { CanvasBindingStatus } from '@/lib/pm/canvas/yjs-binding';
 
 import { DOCUMENT, GEO, NOTE, PAGE } from '../fixtures/pm-canvas/records';
+import { canvasDocumentOf, canvasRecordsOf, fakeCanvasProvider } from '../helpers/pm-canvas-document';
 
 const VENDOR = '/vendor/tldraw/3.15.6/';
 
-type Handler = () => void;
-function fakeProvider() {
-    const states = new Map<number, Record<string, unknown>>();
-    const handlers = new Set<Handler>();
-    const awareness = {
-        clientID: 1,
-        getStates: () => states,
-        on: (_event: string, handler: Handler) => void handlers.add(handler),
-        off: (_event: string, handler: Handler) => void handlers.delete(handler),
-    };
-    const setAwarenessField = jest.fn();
-    return {
-        provider: { awareness, setAwarenessField } as unknown as HocuspocusProvider,
-        setAwarenessField,
-        peer: (clientId: number, state: Record<string, unknown>) => {
-            states.set(clientId, state);
-            for (const handler of handlers) handler();
-        },
-    };
-}
-
-/** A document that holds `records`, as another person's client wrote it. */
-function documentOf(records: ReadonlyArray<{ id: string }>): Y.Doc {
-    const doc = new Y.Doc();
-    doc.transact(() => {
-        for (const record of records) doc.getMap(CANVAS_RECORDS_MAP).set(record.id, record);
-    });
-    return doc;
-}
-const recordsOf = (doc: Y.Doc) => [...doc.getMap<{ id: string; type?: string; props?: Record<string, unknown> }>(CANVAS_RECORDS_MAP).values()];
-
 type Over = Partial<React.ComponentProps<typeof CanvasEditor>>;
 async function mount(doc: Y.Doc, over: Over = {}) {
-    const { provider, ...awareness } = fakeProvider();
+    const { provider, ...awareness } = fakeCanvasProvider();
     const statuses: CanvasBindingStatus[] = [];
     const onStatus = (status: CanvasBindingStatus) => void statuses.push(status);
     const ui = (more: Over = {}) => (
         <div style={{ width: 1200, height: 800 }}>
-            <CanvasEditor theme="light" doc={doc} provider={provider} userId="u-ana" editable variant="editor" onStatus={onStatus} {...over} {...more} />
+            <CanvasEditor pageId="cv-1" theme="light" doc={doc} provider={provider} userId="u-ana" editable variant="editor" onStatus={onStatus} {...over} {...more} />
         </div>
     );
     const view = render(ui());
@@ -162,12 +139,12 @@ describe('the canvas editor', () => {
     });
 
     it("writes what the person draws to the document and draws what another person writes", async () => {
-        const doc = documentOf([DOCUMENT, PAGE, GEO]);
+        const doc = canvasDocumentOf([DOCUMENT, PAGE, GEO]);
         const { editor, setAwarenessField, peer } = await mount(doc);
         expect(editor.getShape(GEO.id as never)).toBeDefined();
         expect(editor.getIsReadonly()).toBe(false);
         await act(async () => void editor.createShape({ type: 'note', x: 10, y: 10 }));
-        expect(recordsOf(doc).filter((r) => r.type === 'note')).toHaveLength(1);
+        expect(canvasRecordsOf(doc).filter((r) => r.type === 'note')).toHaveLength(1);
         await act(async () => doc.getMap(CANVAS_RECORDS_MAP).set(NOTE.id, NOTE));
         expect(editor.getShape(NOTE.id as never)).toBeDefined();
         // Only the person's own change is theirs to undo.
@@ -178,7 +155,7 @@ describe('the canvas editor', () => {
         await waitFor(() => expect(setAwarenessField).toHaveBeenLastCalledWith('canvas', expect.objectContaining({ selected: [GEO.id] })));
         await act(async () => peer(2, { user: { id: 'u-ben', name: 'Ben', color: '#123456' }, canvas: { cursor: { x: 5, y: 6 }, selected: [] } }));
         expect(editor.getCollaborators().map((c) => c.userName)).toEqual(['Ben']);
-        expect(recordsOf(doc).filter((r) => !/^(?:document|page|shape):/.test(r.id))).toEqual([]);
+        expect(canvasRecordsOf(doc).filter((r) => !/^(?:document|page|shape):/.test(r.id))).toEqual([]);
     });
 
     it('opens where the drawing is, wherever that is, and never enlarged', async () => {
@@ -190,7 +167,7 @@ describe('the canvas editor', () => {
     });
 
     it('is read-only without the right to edit, and follows it', async () => {
-        const doc = documentOf([DOCUMENT, PAGE, GEO]);
+        const doc = canvasDocumentOf([DOCUMENT, PAGE, GEO]);
         const { editor, statuses, again } = await mount(doc, { editable: false });
         expect(editor.getIsReadonly()).toBe(true);
         expect(statuses.at(-1)?.mode).toBe('readOnly');
@@ -200,7 +177,7 @@ describe('the canvas editor', () => {
     });
 
     it('takes from another canvas only what this one holds, and counts the rest', async () => {
-        const doc = documentOf([DOCUMENT, PAGE]);
+        const doc = canvasDocumentOf([DOCUMENT, PAGE]);
         const { editor, statuses } = await mount(doc);
         const asset = { id: 'asset:1', typeName: 'asset', type: 'image', meta: {}, props: { w: 10, h: 10, name: 'x', isAnimated: false, mimeType: 'image/png', src: 'https://elsewhere.example/x.png', fileSize: 1 } };
         const image = { ...GEO, id: 'shape:img', type: 'image', props: { w: 10, h: 10, playing: true, url: '', assetId: 'asset:1', crop: null, flipX: false, flipY: false, altText: '' } };
@@ -218,7 +195,7 @@ describe('the canvas editor', () => {
     });
 
     it('makes a pasted address a text shape, a link only when the rule takes it, and fetches nothing', async () => {
-        const doc = documentOf([DOCUMENT, PAGE]);
+        const doc = canvasDocumentOf([DOCUMENT, PAGE]);
         const { editor } = await mount(doc);
         await act(async () => {
             await editor.putExternalContent({ type: 'url', url: 'https://example.com/plan', point: { x: 0, y: 0 } });
@@ -226,7 +203,7 @@ describe('the canvas editor', () => {
             await editor.putExternalContent({ type: 'embed', url: 'https://www.youtube.com/watch?v=x', embed: {} as never });
             await editor.putExternalContent({ type: 'svg-text', text: '<svg xmlns="http://www.w3.org/2000/svg"/>' });
         });
-        const texts = recordsOf(doc).filter((r) => r.type === 'text').map((r) => JSON.stringify(r.props!.richText));
+        const texts = canvasRecordsOf(doc).filter((r) => r.type === 'text').map((r) => JSON.stringify(r.props!.richText));
         expect(texts).toHaveLength(2);
         expect(texts.filter((text) => text.includes('"type":"link"'))).toEqual([expect.stringContaining('https://example.com/plan')]);
         expect(editor.getCurrentPageShapes().map((s) => s.type)).toEqual(['text', 'text']);
@@ -245,7 +222,7 @@ describe('the canvas editor', () => {
     });
 
     it('the preview has no tools and cannot be changed', async () => {
-        const doc = documentOf([DOCUMENT, PAGE, GEO]);
+        const doc = canvasDocumentOf([DOCUMENT, PAGE, GEO]);
         const { editor, setAwarenessField } = await mount(doc, { variant: 'preview', editable: false });
         expect(document.querySelectorAll('[data-testid^="tools."]')).toHaveLength(0);
         expect(editor.getIsReadonly()).toBe(true);

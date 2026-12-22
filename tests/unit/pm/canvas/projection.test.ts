@@ -1,6 +1,6 @@
 /**
  * The canvas projection, its text alternative and the operation set (Islestone
- * module A29a; Islestone's `tests/unit/canvas/projection.test.ts`, sub-phase
+ * module A29a, A30a; Islestone's `tests/unit/canvas/projection.test.ts`, sub-phase
  * 4.2b, same licensor; its decisions 387 to 389): what the store path derives
  * from a canvas's document, and the private port's checked, all-or-nothing
  * changes.
@@ -11,8 +11,8 @@ import { applyCanvasOperations, CanvasOperationsSchema } from '@/lib/pm/canvas/o
 import { projectCanvasDoc } from '@/lib/pm/canvas/projection';
 import { canvasTextDocument, storedDocumentOf } from '@/lib/pm/canvas/text-document';
 import { pageToMarkdown } from '@/lib/pm/pages/markdown';
-import { CANVAS_LIMITS, CANVAS_META_MAP, CANVAS_META_REVISION, CANVAS_RECORDS_MAP, CANVAS_SCHEMA_REVISION } from '@/lib/pm/canvas/schema';
-import { ALL_RECORDS, ARROW, BINDING_END, BINDING_START, DOCUMENT, FRAME, GEO, LISTS_NOTE, LISTS_PLAIN_TEXT, NOTE, PAGE, richText, TEXT } from '../../../fixtures/pm-canvas/records';
+import { CANVAS_LIMITS, CANVAS_META_MAP, CANVAS_META_REVISION, CANVAS_RECORDS_MAP, CANVAS_SCHEMA_REVISION, type CanvasContent } from '@/lib/pm/canvas/schema';
+import { ALL_RECORDS, ARROW, BINDING_END, BINDING_START, DOCUMENT, FRAME, GEO, LISTS_NOTE, LISTS_PLAIN_TEXT, NOTE, PAGE, richText, TEXT, WORK_ITEM } from '../../../fixtures/pm-canvas/records';
 
 function docWith(records: ReadonlyArray<Record<string, unknown>>, extra: Record<string, unknown> = {}): Y.Doc {
     const doc = new Y.Doc();
@@ -69,6 +69,17 @@ describe('projectCanvasDoc', () => {
         expect(past.over).toEqual({ cap: 'shapes', count: CANVAS_LIMITS.shapes + 1, limit: CANVAS_LIMITS.shapes });
     });
 
+    it('names the work items its shapes hold, once each, and caps those shapes on their own (A30a, decision 389)', () => {
+        const item = (n: number, workItemId: string) => ({ ...WORK_ITEM, id: `shape:i${n}`, props: { ...WORK_ITEM.props, workItemId } });
+        const projection = projectCanvasDoc(docWith([DOCUMENT, PAGE, TEXT, item(1, 'cmb'), item(2, 'cma'), item(3, 'cmb')]));
+        expect(projection.workItemIds).toEqual(['cma', 'cmb']);
+        expect(projection.counts).toEqual({ shapes: 4, bindings: 0, workItemShapes: 3 });
+        const limit = CANVAS_LIMITS.workItemShapes;
+        const many = Array.from({ length: limit }, (_, i) => item(i, 'cma'));
+        expect(projectCanvasDoc(docWith([DOCUMENT, PAGE, ...many])).over).toBeNull();
+        expect(projectCanvasDoc(docWith([DOCUMENT, PAGE, ...many, item(limit, 'cma')])).over).toEqual({ cap: 'workItemShapes', count: limit + 1, limit });
+    });
+
     it('reads the meta the binding wrote', () => {
         const doc = docWith([DOCUMENT, PAGE]);
         doc.getMap(CANVAS_META_MAP).set(CANVAS_META_REVISION, CANVAS_SCHEMA_REVISION);
@@ -80,12 +91,21 @@ describe('projectCanvasDoc', () => {
 describe('the text alternative', () => {
     const LABELS = { tones: { info: 'Info', success: 'Success', warning: 'Warning', danger: 'Danger' }, noAccess: 'No access', unknownPerson: 'Unknown person' };
     const NO_REFS = { item: () => null, page: () => null, person: () => null };
+    const contentOf = (records: ReadonlyArray<Record<string, unknown>>): CanvasContent => projectCanvasDoc(docWith([DOCUMENT, PAGE, ...records])).content;
+    const markdownOf = (records: ReadonlyArray<Record<string, unknown>>, refs: Parameters<typeof pageToMarkdown>[1] = NO_REFS) => pageToMarkdown(canvasTextDocument(contentOf(records)), refs, LABELS, 'Plan');
 
     it("reads a stored canvas as a list of its shapes' texts in reading order, each shape one item", () => {
         const stored = JSON.stringify(projectCanvasDoc(docWith([DOCUMENT, PAGE, ARROW, LISTS_NOTE, TEXT])).content);
         const list = storedDocumentOf('CANVAS', stored) as { content: Array<{ type: string; content: unknown[] }> };
         expect(list.content.map((b) => [b.type, b.content.length])).toEqual([['bulletList', 3]]);
-        expect(pageToMarkdown(canvasTextDocument(['One\ntwo', '<b>&']), NO_REFS, LABELS, 'Plan')).toBe('# Plan\n\n- One\\\n  two\n- \\<b\\>\\&\n');
+        const written = [{ ...TEXT, props: { ...TEXT.props, richText: { type: 'doc', content: ['One', 'two'].map((text) => ({ type: 'paragraph', content: [{ type: 'text', text }] })) } } }, { ...NOTE, props: { ...NOTE.props, richText: richText('<b>&') } }];
+        expect(markdownOf(written)).toBe('# Plan\n\n- One\\\n  two\n- \\<b\\>\\&\n');
+    });
+
+    it("names a work item's shape as each reader may see the item, in its place (A30a)", () => {
+        const drawn = [TEXT, WORK_ITEM, FRAME];
+        expect(markdownOf(drawn, { ...NO_REFS, item: (id: string) => (id === 'cmitem1' ? { key: 'WEB-7', title: 'Write the brief', href: 'https://app.test/WEB-7' } : null) } as never)).toContain('WEB-7');
+        expect(markdownOf(drawn)).toBe('# Plan\n\n- Hello\n- No access\n- Plan\n');
     });
 
     it('is an empty document for an empty canvas, nothing for one never stored, and a text page is its own', () => {

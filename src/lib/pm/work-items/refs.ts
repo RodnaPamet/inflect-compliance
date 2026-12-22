@@ -4,6 +4,7 @@
  * decision 353): the refs read's answer and an item's "Mentioned in pages".
  * Client-safe shapes and limits.
  */
+import type { PageKindValue } from '../pages/types';
 import type { ReviewSummary, WorkflowStateCategory } from './types';
 
 /** At most this many ids in one refs read (`GET /pm/work-items/refs?ids=`). */
@@ -37,6 +38,8 @@ export interface MentioningPage {
     id: string;
     title: string;
     projectId: string | null;
+    /** A text page, or a canvas (A30a). */
+    kind: PageKindValue;
     /** When the page first named the item (ISO). */
     firstSeenAt: string;
 }

@@ -8,19 +8,22 @@
  *
  * Every asset goes, every shape of another kind goes with all it holds, and a
  * binding goes when an end of it went. The properties of what stays are still
- * the schema's to judge (`yjs-binding.ts`). Client-safe and pure.
+ * the schema's to judge (`yjs-binding.ts`), but a work item shape's (A30a) are
+ * read here: another canvas may name a shape of its own the same, and tldraw
+ * would refuse the whole paste over it. Client-safe and pure.
  */
-import { CANVAS_SHAPE_TYPES } from './schema';
+import { CANVAS_SHAPE_TYPES, isWorkItemShapeProps, WORK_ITEM_SHAPE_TYPE } from './schema';
 
 /** The parts of tldraw's clipboard content (`TLContent`) this reads. */
 export interface CopiedCanvasContent {
-    shapes: ReadonlyArray<{ id: string; type: string; parentId: string }>;
+    shapes: ReadonlyArray<{ id: string; type: string; parentId: string; props?: unknown }>;
     bindings?: ReadonlyArray<{ type: string; fromId: string; toId: string }>;
     rootShapeIds: readonly string[];
     assets: readonly unknown[];
 }
 
 const HELD: ReadonlySet<string> = new Set(CANVAS_SHAPE_TYPES);
+const holdsShape = (shape: CopiedCanvasContent['shapes'][number]) => HELD.has(shape.type) && (shape.type !== WORK_ITEM_SHAPE_TYPE || isWorkItemShapeProps(shape.props));
 
 /** The content with only what a canvas holds, and how many shapes were left out. */
 export function keepCanvasShapes<T extends CopiedCanvasContent>(content: T): { content: T; dropped: number } {
@@ -31,7 +34,7 @@ export function keepCanvasShapes<T extends CopiedCanvasContent>(content: T): { c
         if (known !== undefined) return known;
         const shape = byId.get(id)!;
         // A shape that names itself above itself belongs nowhere.
-        const keep = HELD.has(shape.type) && !below.includes(id) && (!byId.has(shape.parentId) || keeps(shape.parentId, [...below, id]));
+        const keep = holdsShape(shape) && !below.includes(id) && (!byId.has(shape.parentId) || keeps(shape.parentId, [...below, id]));
         kept.set(id, keep);
         return keep;
     };
