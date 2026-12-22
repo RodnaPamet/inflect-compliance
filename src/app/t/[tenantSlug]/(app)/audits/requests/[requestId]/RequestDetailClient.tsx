@@ -65,7 +65,7 @@ export function RequestDetailClient({ tenantSlug, requestId }: { tenantSlug: str
     const [optimistic, setOptimistic] = useState<EvidenceRequestRow | null>(null);
     const push = useGuardedPush();
     const r = optimistic ?? data;
-    // Related requests are the audit firm's (4Uo): in an audit firm's client workspace only.
+    // In an audit firm's client workspace only: the Related tab (4Uo), and the notice on a draft's discussion.
     const auditEdition = useStoredEdition() === 'AUDIT';
     // The submission this person's decision is made on, and the tab it is shown in.
     const submission = useReadSubmission(r);
@@ -344,7 +344,19 @@ export function RequestDetailClient({ tenantSlug, requestId }: { tenantSlug: str
                                 key: 'discussion',
                                 label: tp('tabs.discussion'),
                                 content: (
-                                    <LazyCommentThread targetType="EVIDENCE_REQUEST" targetId={r.id} idPrefix="evidence-request-comments" />
+                                    <div className="space-y-default">
+                                        {/* Comments are for both sides, and a draft is the firm's alone until it is opened. */}
+                                        {auditEdition && r.status === 'DRAFT' && (
+                                            <InlineNotice
+                                                variant="info"
+                                                title={t('evidenceRequests.draftDiscussion.title')}
+                                                id="evidence-request-draft-discussion"
+                                            >
+                                                {t('evidenceRequests.draftDiscussion.body')}
+                                            </InlineNotice>
+                                        )}
+                                        <LazyCommentThread targetType="EVIDENCE_REQUEST" targetId={r.id} idPrefix="evidence-request-comments" />
+                                    </div>
                                 ),
                             },
                             {

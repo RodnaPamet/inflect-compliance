@@ -5158,6 +5158,10 @@
         "back": "Back",
         "opened": "{count, plural, one {# request sent.} other {# requests sent.}}"
       },
+      "draftDiscussion": {
+        "title": "The client will see this discussion",
+        "body": "The client reads every comment here once the request is opened, also those written while it is a draft. Keep what is only for your firm under Notes, which the client never sees."
+      },
       "resubmitted": {
         "title": "This request was submitted again",
         "body": "The response changed after you opened this page. Read what was submitted now before you accept or return it.",
