@@ -137,6 +137,8 @@ model WorkItemReviewStep {
   @@index([tenantId, roundId, workItemId])
   /// The reminder job: open steps by due day.
   @@index([tenantId, status, dueOn])
+  /// A22b: time waiting's steps, those that ended in or after a window.
+  @@index([tenantId, endedAt])
   @@schema("pm")
 }
 

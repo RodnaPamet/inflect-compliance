@@ -24,6 +24,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/analytics/durations',
         'pm/analytics/flow',
         'pm/analytics/throughput',
+        'pm/analytics/waiting',
         'pm/billable-rates',
         'pm/billable-rates/[rateId]',
         'pm/billable-rates/workspace',
