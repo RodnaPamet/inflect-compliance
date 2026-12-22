@@ -3079,6 +3079,44 @@ day is full; f, the tombstone of a purged project; g, the export as Excel):
 - **Left out**: Islestone's business metric of decisions, as A19c left out the
   timer's. The links in the bells lead to pages that part c adds.
 
+As built (A20b, billable rates and time totals on the server; Islestone's 3.4d
+without its export):
+- **Who sees money** (Islestone's decision 274): `pm_time.rates` only, the
+  module's Owners and Admins, in every read and write of a rate. Anybody else
+  gets an audited 403 `PM_TIME_RATES_REQUIRED` from the rate routes, and `null`
+  in place of each amount in the totals, their own time included. No role's
+  answer is trimmed in the browser. `pm-policies.test.ts` asks each of the four
+  roles; `pm-billable-rates.test.ts` reads each role's answers.
+- **Rates** (`BillableRate`; decisions 272 and 273): the workspace's, a
+  project's or a member's, whole minor units an hour, from a date until the
+  next, or "no rate from this date". The most specific wins: project, member,
+  workspace. A date's rate is replaced by setting it again; only one whose date
+  has not come is removed. One currency a workspace, chosen before the first
+  rate and fixed while one exists (409 `CURRENCY_IN_USE`). Audited
+  `BILLABLE_RATE_SET` and `_REMOVED` with the level, scope and date, never the
+  amount: Islestone's names it, but here an Auditor reads the audit log and may
+  see no rate.
+- **An approval fixes the rates**: it stamps each billable entry of the week
+  with its rate and the level it came from; reopening clears them. The freeze's
+  trigger admits exactly those two columns and nothing beside them. The write
+  seam guard names `timesheet.ts` as the second writer, for the stamp alone.
+- **Totals** (`GET /pm/time-totals`, `pm_time.view`): finished time over at most
+  366 days by project, person, item or week, within the projects the reader
+  sees. An amount is rounded per entry, so an answer is the sum of its rows.
+  Billable time without a rate is counted apart. More than 2,000 groups is 422
+  `TIME_TOTALS_TOO_LARGE`, never a cut answer.
+- **A project's billable default** (decision 271) is
+  `Project.timeBillableByDefault`, set by a rates holder; a new entry or timer
+  that does not say takes it.
+- **Differences from Islestone**: the totals' index holds its columns as keys,
+  not as `INCLUDE`, because the platform's drift check admits no covering
+  index. A save that names the currency asks `pm_time.rates` even when the
+  currency is the same. A person who left keeps their name in the totals, read
+  from `User` (`module-shared-tables.json`).
+- **Left out**: Islestone's project tombstone. A deleted project somebody
+  recorded time in is still kept whole (A19c), so its totals keep its name. The
+  export is part d.
+
 As built (A15a, the timeline's read and the change of dates on the server; A15
 is Islestone's 3.1b and 3.1c, in two parts: a, this; b, the browser):
 - **The read** (`GET /pm/work-items/timeline`, `pm_work_items.view`;
