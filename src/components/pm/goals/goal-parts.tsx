@@ -35,12 +35,13 @@ const HEALTH_TONE: Record<HealthValue, string> = {
     COMPLETED: 'text-content-emphasis',
 };
 
-/** Goals | Initiatives (decision 222): links, the current one marked. */
+/** Roadmap | Goals | Initiatives (decision 222): links, the current one marked. */
 export function RoadmapTabs() {
     const tTabs = useTranslations('modules.pm.roadmap');
     const tenantHref = useTenantHref();
     const pathname = usePathname();
     const tabs = [
+        { key: 'roadmap', href: tenantHref(ROADMAP_PAGES.roadmap) },
         { key: 'goals', href: tenantHref(ROADMAP_PAGES.goals) },
         { key: 'initiatives', href: tenantHref(ROADMAP_PAGES.initiatives) },
     ] as const;
