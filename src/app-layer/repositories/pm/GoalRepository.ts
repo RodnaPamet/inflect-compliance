@@ -209,6 +209,26 @@ export class GoalRepository {
         return rows.map((r) => ({ id: r.id, depth: Number(r.depth), deletedAt: r.deletedAt }));
     }
 
+    /**
+     * The LIVE goals at or below the given goals (the `goalId` filter, decision
+     * 220): the walk stops at a deleted goal. At most `limit` ids.
+     */
+    static async liveSubtreeIds(db: PrismaTx, ctx: Ctx, ids: readonly string[], limit: number): Promise<string[]> {
+        if (ids.length === 0) return [];
+        const rows = await db.$queryRaw<Array<{ id: string }>>`
+            WITH RECURSIVE down AS (
+                SELECT g."id", 0 AS depth, ARRAY[g."id"] AS path
+                  FROM pm."Goal" g
+                 WHERE g."tenantId" = ${ctx.tenantId} AND g."id" = ANY(${[...ids]}::text[]) AND g."deletedAt" IS NULL
+                UNION ALL
+                SELECT c."id", d.depth + 1, d.path || c."id"
+                  FROM pm."Goal" c JOIN down d ON c."parentId" = d."id"
+                 WHERE c."tenantId" = ${ctx.tenantId} AND c."deletedAt" IS NULL AND d.depth < ${GOAL_WALK_DEPTH} AND NOT c."id" = ANY(d.path)
+            )
+            SELECT DISTINCT "id" FROM down LIMIT ${limit}`;
+        return rows.map((r) => r.id);
+    }
+
     static async create(
         db: PrismaTx,
         ctx: Pick<RequestContext, 'tenantId' | 'userId'>,
