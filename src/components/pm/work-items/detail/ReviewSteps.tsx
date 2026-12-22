@@ -52,10 +52,12 @@ function roundLine(round: ReviewRoundData, nameOf: NameOf, t: (key: string, valu
 
 export interface ReviewStepsProps {
     workItemId: string;
+    /** The item's project: whose recipient lists a step may name beside the workspace's. */
+    projectId: string;
     viewerId: string;
 }
 
-export function ReviewSteps({ workItemId, viewerId }: ReviewStepsProps) {
+export function ReviewSteps({ workItemId, projectId, viewerId }: ReviewStepsProps) {
     const tReview = useTranslations('modules.pm.workItems.review');
     const { data: review, error } = useWorkItemReview(workItemId);
     const writes = useReviewWrites(workItemId);
@@ -164,6 +166,8 @@ export function ReviewSteps({ workItemId, viewerId }: ReviewStepsProps) {
             )}
             {editing && (
                 <StepEditorDialog
+                    projectId={projectId}
+                    namedLists={(editing.index !== null && pending[editing.index]?.lists) || []}
                     initial={editing.index !== null && pending[editing.index] ? draftOf(pending[editing.index]!) : null}
                     onClose={() => setEditing(null)}
                     onSave={(draft) => {

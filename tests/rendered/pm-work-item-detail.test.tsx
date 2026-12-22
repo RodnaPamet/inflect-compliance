@@ -348,8 +348,8 @@ describe('the PM work-item detail', () => {
     });
 
     it('names the open review step\'s reviewers as whom the item waits on, with no picker, and shows the steps (A13d)', async () => {
-        const reviewer = { userId: 'u-bob', outcome: null, respondedAt: null, responseText: null, itemVersionAt: null, withdrawnAt: null, withdrawnReason: null };
-        const step = { id: 'st-1', position: 1, name: 'Peer review', mode: 'ALL', dueInWorkingDays: 3, status: 'OPEN', openedAt: '2026-12-18T10:00:00.000Z', dueOn: '2026-12-23', endedAt: null, skippedByUserId: null, skipReason: null, reviewers: [reviewer], pendingUserIds: ['u-bob'], noReviewersLeft: false };
+        const reviewer = { userId: 'u-bob', outcome: null, respondedAt: null, responseText: null, itemVersionAt: null, withdrawnAt: null, withdrawnReason: null, viaRecipientListId: null };
+        const step = { id: 'st-1', position: 1, name: 'Peer review', mode: 'ALL', dueInWorkingDays: 3, status: 'OPEN', openedAt: '2026-12-18T10:00:00.000Z', dueOn: '2026-12-23', endedAt: null, skippedByUserId: null, skipReason: null, reviewers: [reviewer], pendingUserIds: ['u-bob'], noReviewersLeft: false, lists: [] };
         const round = { id: 'r-1', number: 1, status: 'OPEN', version: 2, startedAt: '2026-12-18T10:00:00.000Z', startedByUserId: 'u-ana', endedAt: null, endedByUserId: null, endReason: null, steps: [step] };
         mockReads['/pm/work-items/w-1/review'] = { workItemId: 'w-1', itemVersion: 4, rounds: [round], waitingOnReviewerIds: ['u-bob'], viewer: { editSteps: false, send: false, withdraw: false, skip: false, respondStepId: null } };
         try {
