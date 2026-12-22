@@ -228,6 +228,7 @@ describe('owners', () => {
             'routes.org-page:erp',
             'routes.org-page:pm',
             'routes.page:admin/crm',
+            'routes.page:admin/erp',
             'routes.page:crm',
             'routes.page:erp',
             'routes.page:pm',

@@ -51,7 +51,7 @@
       "kinds": [
         "read"
       ],
-      "reason": "A cash box is kept by an active member (P21.1), and a payment batch is submitted to, approved by and released on the word of active members (P21.2): ERP reads the membership when a custodian is named and when a batch is submitted, decided and released, and never writes it. As a service, ERP would call the identity service's member lookup."
+      "reason": "The page that asks for a second approver (P16.H) shows how many ACTIVE members hold a role that can approve accounting, because the choice cannot be undone. As a service, ERP would call the identity service's member lookup."
     },
     "Vendor": {
       "kinds": [

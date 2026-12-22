@@ -746,7 +746,10 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // match" in the match-by-hand dialog, and the step dialog's confirm, its one
 // commit. The match sheet's "Approve", "Reject", "Unmatch" and the two
 // unmatch decisions are secondary; each opens its dialog.
-const MAX_PRIMARY_COUNT = 251;
+//
+// 2026-12-22 (251 → 252): ERP's correction approval (P16.H). "Turn on" is the
+// page's one act; the confirmation it opens is the shared dialog's own button.
+const MAX_PRIMARY_COUNT = 252;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

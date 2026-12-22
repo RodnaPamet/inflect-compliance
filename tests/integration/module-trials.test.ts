@@ -154,7 +154,7 @@ describe('the organization’s module plans', () => {
             billingMode: 'SAAS',
             paidCheckout: 'OFF',
             canStartTrials: true,
-            trial: { trialDays: 14, graceDays: 7 },
+            trial: { trialDays: 30, graceDays: 7 },
             granted: ['CRM', 'ERP'],
         });
         expect(plans.offers.map((o) => [o.offer, o.modules, o.subscription, o.trialRefusal])).toEqual([
@@ -208,8 +208,8 @@ describe('an owner’s trial', () => {
         const first = clicks.find((c) => !c.duplicate)!;
         expect(first).toMatchObject({ offer: 'CRM', subscription: { status: 'TRIALING', provider: 'SANDBOX', seats: null } });
         const trialEnds = new Date(first.subscription!.trialEndsAt!).getTime();
-        expect(trialEnds).toBeGreaterThanOrEqual(before + 14 * DAY);
-        expect(trialEnds).toBeLessThanOrEqual(Date.now() + 14 * DAY);
+        expect(trialEnds).toBeGreaterThanOrEqual(before + 30 * DAY);
+        expect(trialEnds).toBeLessThanOrEqual(Date.now() + 30 * DAY);
         expect(await readHeldModulesById(TRY)).toContain('CRM');
         expect(await readHeldModulesById(TRY)).not.toContain('ERP');
 

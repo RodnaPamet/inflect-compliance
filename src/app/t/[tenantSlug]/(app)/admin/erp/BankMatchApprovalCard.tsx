@@ -65,7 +65,7 @@ export function BankMatchApprovalCard({ initial }: { initial: BankMatchApproval 
     return (
         <Card className="space-y-default" id="erp-bank-match-approval">
             <div className="space-y-tight">
-                <Heading level={3} id="erp-bank-match-approval-heading">
+                <Heading level={2} id="erp-bank-match-approval-heading">
                     {t('erp.bankWork.approvalRule.heading')}
                 </Heading>
                 <p className="text-sm text-content-muted">{t('erp.bankWork.approvalRule.body')}</p>
