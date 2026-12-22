@@ -71,6 +71,8 @@ const RULE: AutomationRuleData = {
     triggerEvent: 'COMMENT_ADDED',
     triggerFilter: null,
     conditions: null,
+    scheduleConfig: null,
+    nextFireAt: null,
     actionType: 'NOTIFY',
     actionConfig: { words: 'New comment', roles: ['ASSIGNEE'], userIds: ['u-ada'], recipientListIds: [] },
     nextRuleId: null,

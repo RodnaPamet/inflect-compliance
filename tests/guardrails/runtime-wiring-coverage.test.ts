@@ -153,6 +153,7 @@ const ON_DEMAND_JOBS: Readonly<Record<string, string>> = {
     'pm-automation-rule-chain-dispatch': "enqueued when an execution ends and its rule names a Next or an Otherwise rule (enqueueChainedRule)",
     'pm-automation-execution-run': 'enqueued when a person runs an automation rule again or on a work item (runAutomationRuleByHand)',
     'pm-automation-sweep': 'enqueued every quarter of an hour by module-quarter-hour-dispatch, once per live workspace holding PM',
+    'pm-automation-date-sweep': 'enqueued nightly by module-maintenance-dispatch for 00:20 in NOTIFICATIONS_TZ, once per live workspace holding PM',
     'pm-automation-purge': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
     'pm-api-idempotency-purge': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
     'pm-webhook-delivery': 'enqueued when a delivery is made, for its next attempt, and by pm-webhook-upkeep',

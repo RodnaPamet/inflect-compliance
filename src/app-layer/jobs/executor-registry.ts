@@ -1430,8 +1430,19 @@ executorRegistry.register('pm-automation-sweep', async (payload) => {
     const { tenantId } = payload;
     const { runPmAutomationSweep } = await import('@/lib/modules/pm/jobs');
     const r = await runPmAutomationSweep({ tenantId });
-    const done = r.timedOut + r.neverStarted + r.queued;
-    return makeResult('pm-automation-sweep', startedAt, startMs, done + r.notQueued, done, r.notQueued, { tenantId, ...r });
+    const done = r.recurringFired + r.recurringSkipped + r.timedOut + r.neverStarted + r.queued;
+    const failed = r.recurringFailed + r.notQueued;
+    return makeResult('pm-automation-sweep', startedAt, startMs, done + failed, done, failed, { tenantId, ...r });
+});
+
+// Islestone module A36a: a workspace's rules on a date, as the day begins (`nightlyJobTimes`).
+executorRegistry.register('pm-automation-date-sweep', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmAutomationDateSweep } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmAutomationDateSweep({ tenantId });
+    return makeResult('pm-automation-date-sweep', startedAt, startMs, r.rules, r.rules - r.failed, r.failed, { tenantId, ...r }, r.failed > 0 ? { status: 'ERROR', errorMessage: `automation date sweep: ${r.failed} of ${r.rules} rules not fired` } : { status: 'PASSED' });
 });
 
 executorRegistry.register('pm-automation-purge', async (payload) => {
