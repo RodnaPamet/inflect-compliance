@@ -2,17 +2,18 @@
 
 /**
  * The PM milestone pages' reads and writes (Islestone module A7b; Islestone's
- * `components/milestones/use-milestones.ts`, same licensor, without the live
- * refresh, which arrives with the module's live views): a project's
+ * `components/milestones/use-milestones.ts`, same licensor): a project's
  * milestones with their progress, read through `use-tenant-swr.ts` at the
  * route's own path; writes through `pmSend`, then the list is read again.
  * Deleting a milestone goes through the undo toast: it leaves the list at
- * once and the DELETE is sent when the window closes.
+ * once and the DELETE is sent when the window closes. A change notice of one
+ * of the project's milestones reads the list again (A28b).
  */
 import { useTranslations } from 'next-intl';
 import { useCallback, useMemo } from 'react';
 import { useSWRConfig } from 'swr';
 
+import { useLiveRevalidate } from '@/components/pm/live/live-updates';
 import { useToast, useToastWithUndo } from '@/components/ui/hooks';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { ApiClientError, pmSend } from '@/lib/pm/data/api-client';
@@ -24,9 +25,13 @@ export const MILESTONE_PATHS = {
     one: (projectId: string, id: string) => `/pm/projects/${encodeURIComponent(projectId)}/milestones/${encodeURIComponent(id)}`,
 } as const;
 
-/** A project's milestones. */
+const MILESTONE_KINDS = ['milestone'] as const;
+
+/** A project's milestones, read again when one of them changes. */
 export function useMilestones(projectId: string, fallback?: MilestoneData[]) {
-    return useTenantSWR<MilestoneData[]>(MILESTONE_PATHS.list(projectId), fallback ? { fallbackData: fallback } : {});
+    const path = MILESTONE_PATHS.list(projectId);
+    useLiveRevalidate(MILESTONE_KINDS, (notice) => (notice.kind === 'milestone' && notice.projectId === projectId ? [`${path}$`] : null));
+    return useTenantSWR<MilestoneData[]>(path, fallback ? { fallbackData: fallback } : {});
 }
 
 /** The refusal a person reads: the server's sentence, or `fallback`. */

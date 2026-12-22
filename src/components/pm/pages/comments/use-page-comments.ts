@@ -2,14 +2,15 @@
 
 /**
  * A page's comments: the read and the writes (Islestone module A26d;
- * Islestone's `use-page-comments.ts`, sub-phase 4.1d, same licensor, without
- * the live refresh, which arrives with the module's live views, A28). Every
+ * Islestone's `use-page-comments.ts`, sub-phase 4.1d, same licensor). Every
  * write goes through `pmSend`, then the comments are read again. A delete goes
- * through the undo toast: hidden at once, sent when its window closes.
+ * through the undo toast: hidden at once, sent when its window closes. A
+ * comment somebody else writes, changes or resolves reads them again (A28b).
  */
 import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 
+import { useLiveRevalidate } from '@/components/pm/live/live-updates';
 import { useToast, useToastWithUndo } from '@/components/ui/hooks';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { pmSend } from '@/lib/pm/data/api-client';
@@ -25,9 +26,13 @@ export interface NewPageComment {
     anchor?: CommentAnchor;
 }
 
+const COMMENT_KINDS = ['page'] as const;
+
 export function usePageComments(pageId: string) {
+    const path = PAGE_PATHS.comments(pageId);
+    useLiveRevalidate(COMMENT_KINDS, (notice) => (notice.kind === 'page' && notice.op === 'comments' && notice.pageId === pageId ? [`${path}$`] : null));
     const apiUrl = useTenantApiUrl();
-    const { data, error, mutate } = useTenantSWR<PageCommentsData>(PAGE_PATHS.comments(pageId));
+    const { data, error, mutate } = useTenantSWR<PageCommentsData>(path);
     const triggerUndo = useToastWithUndo();
     const toast = useToast();
     const t = useTranslations('modules.pm.pages.comments');

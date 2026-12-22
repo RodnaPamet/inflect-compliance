@@ -6,12 +6,14 @@
  * (`GET /pm/views`, one scope: a project, or the workspace's Work items page;
  * every scope for the Views page) and their writes, each followed by a fresh
  * read. A delete goes through the undo toast: the view leaves the menu at
- * once and the DELETE is sent from inside the toast's action.
+ * once and the DELETE is sent from inside the toast's action. A change notice
+ * of a view the reader may see reads the list again (A28b).
  */
 import { useTranslations } from 'next-intl';
 import { useCallback, useMemo } from 'react';
 import { useSWRConfig } from 'swr';
 
+import { useLiveRevalidate } from '@/components/pm/live/live-updates';
 import { useToast, useToastWithUndo } from '@/components/ui/hooks';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { ApiClientError, pmSend } from '@/lib/pm/data/api-client';
@@ -36,8 +38,11 @@ export interface SavedViewInput {
     config: SavedViewData['config'];
 }
 
+const SAVED_VIEW_KINDS = ['savedView'] as const;
+
 export function useSavedViews(projectId: string | null | undefined, enabled = true) {
     const path = savedViewsPath(projectId);
+    useLiveRevalidate(enabled ? SAVED_VIEW_KINDS : [], () => [`${path}$`]);
     const { data, error, isLoading, mutate } = useTenantSWR<SavedViewsList>(enabled ? path : null);
     const { mutate: mutateKey } = useSWRConfig();
     const apiUrl = useTenantApiUrl();
