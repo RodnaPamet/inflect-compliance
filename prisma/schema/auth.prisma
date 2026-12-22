@@ -568,6 +568,8 @@ model Tenant {
   pmReviewRounds            WorkItemReviewRound[]
   pmReviewSteps             WorkItemReviewStep[]
   pmReviewers               WorkItemReviewer[]
+  pmTypeReviewSteps         WorkItemTypeReviewStep[]
+  pmTypeReviewStepReviewers WorkItemTypeReviewStepReviewer[]
 
   @@index([organizationId])
   /// Per-region operational scans (e.g. "list every EU tenant").
@@ -1258,6 +1260,8 @@ model TenantMembership {
   pmNotificationPreferences PmNotificationPreference[] @relation("PmNotificationPreferenceMember")
   // A12g: the PM recipient lists this member is on.
   pmRecipientLists          RecipientListMember[]      @relation("PmRecipientListMembership")
+  // A13b: the PM types' default review steps that name this member.
+  pmTypeReviewSteps   WorkItemTypeReviewStepReviewer[] @relation("PmTypeReviewStepMember")
 
   @@unique([tenantId, userId])
   /// #2356 batch 3 — the composite an FK from a tenant-scoped child

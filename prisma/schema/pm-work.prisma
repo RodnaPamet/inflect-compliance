@@ -205,6 +205,9 @@ model WorkItemType {
   /// Fractional index; `COLLATE "C"` in SQL.
   sortKey    String
   archivedAt DateTime?
+  /// A13b: an item of this type moves to Done only once its newest review
+  /// round with steps has completed (`assertReviewAllowsDone`).
+  reviewRequiredForDone Boolean @default(false)
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
@@ -214,6 +217,8 @@ model WorkItemType {
   templates WorkItemTemplate[]
   /// A10b: which fields the type requires or hides.
   fields    WorkItemTypeField[]
+  /// A13b: the review steps a new item of the type starts with.
+  reviewSteps WorkItemTypeReviewStep[]
 
   @@unique([tenantId, name])
   @@unique([id, tenantId])

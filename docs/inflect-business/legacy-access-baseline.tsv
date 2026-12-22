@@ -1299,6 +1299,8 @@ api	pm/work-item-types	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-item-types/[typeId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/work-item-types/[typeId]/fields	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-item-types/[typeId]/fields	PUT	REFUSE	REFUSE	REFUSE
+api	pm/work-item-types/[typeId]/review-steps	GET	REFUSE	REFUSE	REFUSE
+api	pm/work-item-types/[typeId]/review-steps	PUT	REFUSE	REFUSE	REFUSE
 api	pm/work-item-types/question-preset	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-items	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-items	POST	REFUSE	REFUSE	REFUSE
