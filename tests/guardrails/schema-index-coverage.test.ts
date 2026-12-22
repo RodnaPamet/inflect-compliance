@@ -962,6 +962,10 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     MemberCapacity:
         "repositories/pm/WorkloadRepository.ts reads a person's capacity rows, newest first, take 200, and those of the named people "
         + '(equality on tenantId, userId one or IN, ORDER BY userId, effectiveFrom), served by the unique [tenantId, userId, effectiveFrom] (A21a).',
+    Dashboard:
+        "repositories/pm/DashboardRepository.ts lists a person's own dashboards and every shared one (equality on tenantId, the "
+        + "person's own or SHARED, ORDER BY name, id, take 201) and counts a person's (equality on tenantId and createdByUserId), "
+        + 'served by [tenantId, createdByUserId] and [tenantId, visibility]; a workspace holds tens of dashboards (A23b).',
     WorkingCalendar:
         "repositories/pm/WorkingCalendarRepository.ts lists the workspace's calendars (equality on tenantId, ORDER BY teamId, id, take "
         + '1,000), one per team and one for the workspace, served by [tenantId, teamId] (A14).',
