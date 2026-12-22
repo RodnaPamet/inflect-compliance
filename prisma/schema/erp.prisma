@@ -502,6 +502,8 @@ model ErpRoutedSource {
   createdAt           DateTime         @default(now())
   updatedAt           DateTime         @updatedAt
 
+  salesDocuments      ErpSalesDocument[]
+
   @@unique([tenantId, sourceKind, sourceRef, sourceRevision])
   @@unique([tenantId, eventId])
   @@index([tenantId, bookId, status])

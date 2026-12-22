@@ -1,0 +1,92 @@
+// Inflect Business P16: the documents an ERP book issues and receives.
+//
+// Sales invoices and their notes (P16.1). Statutory accounting records (U21):
+// the tenant purge retains every table in this file, so their foreign keys are
+// to the Tenant tombstone, to retained ERP rows and to each other; the book,
+// the customer and people are named by plain ids.
+
+/// One sales document an ERP book issued, or held: an invoice (an advance
+/// invoice too) bound to one routed source revision, or a debit or credit note
+/// relating to an issued invoice. What it says is frozen when it is written:
+/// the tax point, the buyer, the lines and the totals never change (trigger).
+/// Invoices and notes share one gapless number sequence per book; a number,
+/// once given, stays with its document, voided or not.
+model ErpSalesDocument {
+  id                  String                 @id @default(cuid())
+  tenantId            String
+  /// Plain id of the book (no key: the book's relations are not this file's).
+  bookId              String
+  kind                ErpSalesDocumentKind
+  status              ErpSalesDocumentStatus
+  /// An advance invoice (авансово плащане): its tax point is the payment day.
+  advance             Boolean                @default(false)
+  /// The routed source revision an invoice issues. Null on a note.
+  routedSourceId      String?
+  /// The issued invoice a note corrects. Null on an invoice.
+  relatesToDocumentId String?
+  /// A note's closed reason code.
+  noteReason          String?
+  /// The series prefix in force when it was numbered.
+  seriesPrefix        String?
+  /// Sequential per book, shared by invoices and notes. Null while held.
+  number              Int?
+  /// The prefix and the number as ten characters.
+  documentNumber      String?
+  /// The tax point (данъчно събитие).
+  taxPointDay         DateTime               @db.Date
+  /// The day it was issued: the tax point or up to five days after it.
+  issueDay            DateTime               @db.Date
+  /// When payment is due; a credit note has none.
+  dueDay              DateTime?              @db.Date
+  currency            String
+  /// Plain id of the ERP customer it is issued to.
+  customerId          String
+  /// The seller as the book named itself when it was written.
+  sellerJson          Json
+  /// The buyer as the customer record read when it was written.
+  buyerJson           Json
+  /// `[{ label, netMinor, vatRateBp }]`, frozen.
+  linesJson           Json
+  /// Totals as magnitudes in minor units; the kind gives the sign.
+  netMinor            Int
+  vatMinor            Int
+  grossMinor          Int
+  vatRegistered       Boolean
+  /// How the buyer pays, and what that means for a fiscal receipt (Наредба
+  /// Н-18). A receipt itself is never this document's: no receipt id here.
+  paymentChannel      ErpPaymentChannel
+  fiscalTreatment     ErpFiscalTreatment
+  /// The shop or outlet the sale was made at, when classified.
+  outletRef           String?
+  /// Why it is held, when HELD (a closed code).
+  holdCode            String?
+  /// SHA-256 of the canonical frozen content.
+  contentHash         String
+  /// The rendered document: revision 1, never re-rendered differently.
+  artifactRevision    Int                    @default(1)
+  artifactSha256      String?
+  /// The command that wrote it, unique per workspace, and what it asked for.
+  commandId           String
+  commandHash         String
+  /// Why it was voided (a closed code), by whom and when.
+  voidCode            String?
+  voidedByUserId      String?
+  voidedAt            DateTime?
+  /// The posted journal of its effect (P16.3), set once.
+  journalId           String?
+  createdByUserId     String
+  issuedAt            DateTime?
+  version             Int                    @default(1)
+  createdAt           DateTime               @default(now())
+
+  tenant        Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  routedSource  ErpRoutedSource?   @relation(fields: [routedSourceId], references: [id], onDelete: NoAction)
+  relatesTo     ErpSalesDocument?  @relation("ErpSalesNote", fields: [relatesToDocumentId], references: [id], onDelete: NoAction)
+  notes         ErpSalesDocument[] @relation("ErpSalesNote")
+
+  @@unique([tenantId, commandId])
+  @@index([tenantId, bookId, status, issueDay])
+  @@index([routedSourceId])
+  @@index([relatesToDocumentId])
+  @@schema("public")
+}

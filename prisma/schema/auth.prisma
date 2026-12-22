@@ -447,6 +447,7 @@ model Tenant {
   erpJournalLines               ErpJournalLine[]
   erpSourceEvents               ErpSourceEvent[]
   erpOpenItems                  ErpOpenItem[]
+  erpSalesDocuments             ErpSalesDocument[]
   crmPeople                     CrmPerson[]
   crmAccountPeople              CrmAccountPerson[]
   crmIdentifiers                CrmIdentifier[]
