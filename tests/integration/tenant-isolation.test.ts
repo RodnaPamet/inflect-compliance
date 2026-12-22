@@ -32,8 +32,8 @@ jest.mock('@/lib/prisma', () => {
     ];
 
     const memberships = [
-        { id: 'mem-a', tenantId: 'tenant-a', userId: 'user-1', role: 'EDITOR', createdAt: new Date('2024-01-01') },
-        { id: 'mem-b', tenantId: 'tenant-b', userId: 'user-2', role: 'ADMIN', createdAt: new Date('2024-01-01') },
+        { id: 'mem-a', tenantId: 'tenant-a', userId: 'user-1', role: 'EDITOR', status: 'ACTIVE', createdAt: new Date('2024-01-01') },
+        { id: 'mem-b', tenantId: 'tenant-b', userId: 'user-2', role: 'ADMIN', status: 'ACTIVE', createdAt: new Date('2024-01-01') },
     ];
 
     return {
