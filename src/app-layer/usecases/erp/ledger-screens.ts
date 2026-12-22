@@ -88,8 +88,10 @@ export function mayReadErpBank(ctx: RequestContext): boolean {
 export interface ErpBankAffordances {
     /** Connect an account, import and decide its lines, keep mapping profiles, read, pause or revoke a feed. */
     manage: boolean;
-    /** Connect a feed under a consent, and accept a gap. */
+    /** Connect a feed under a consent, accept a gap, and correct what was taken for one transaction. */
     approve: boolean;
+    /** Take a closed account back into use. */
+    reopen: boolean;
 }
 
 /**
@@ -97,6 +99,10 @@ export interface ErpBankAffordances {
  * A person's acts only, on a book that is open or an account that is in use.
  */
 export function erpBankAffordances(ctx: RequestContext, subject: { status: string } | null): ErpBankAffordances {
-    const live = subject !== null && (subject.status === 'OPEN' || subject.status === 'ACTIVE') && isErpPerson(ctx) && mayReadErpBank(ctx);
-    return { manage: live && holdsErpKey(ctx, 'accounting_manage'), approve: live && holdsErpKey(ctx, 'accounting_approve') };
+    const person = isErpPerson(ctx) && mayReadErpBank(ctx);
+    const live = person && (subject?.status === 'OPEN' || subject?.status === 'ACTIVE');
+    return {
+        manage: live && holdsErpKey(ctx, 'accounting_manage'), approve: live && holdsErpKey(ctx, 'accounting_approve'),
+        reopen: person && subject?.status === 'CLOSED' && holdsErpKey(ctx, 'accounting_manage'),
+    };
 }

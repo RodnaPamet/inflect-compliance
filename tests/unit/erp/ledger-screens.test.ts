@@ -76,16 +76,22 @@ describe('erpBankAffordances', () => {
     });
 
     it('offers managing to an accountant and approving to an approver, on an open book or a live account', () => {
-        expect(erpBankAffordances(withBank(accountant()), { status: 'OPEN' })).toEqual({ manage: true, approve: false });
-        expect(erpBankAffordances(withBank(approver()), { status: 'ACTIVE' })).toEqual({ manage: true, approve: true });
-        expect(erpBankAffordances(withBank(ctxWith({ accounting_approve: true })), { status: 'ACTIVE' })).toEqual({ manage: false, approve: true });
+        expect(erpBankAffordances(withBank(accountant()), { status: 'OPEN' })).toEqual({ manage: true, approve: false, reopen: false });
+        expect(erpBankAffordances(withBank(approver()), { status: 'ACTIVE' })).toEqual({ manage: true, approve: true, reopen: false });
+        expect(erpBankAffordances(withBank(ctxWith({ accounting_approve: true })), { status: 'ACTIVE' })).toEqual({ manage: false, approve: true, reopen: false });
     });
 
-    it('offers nothing without the bank key, to an API key, or on a closed account, an archived book or no book', () => {
-        const nothing = { manage: false, approve: false };
+    it('offers only to open a closed account again, and that to an accountant', () => {
+        const closed = { status: 'CLOSED' };
+        expect(erpBankAffordances(withBank(accountant()), closed)).toEqual({ manage: false, approve: false, reopen: true });
+        expect(erpBankAffordances(withBank(ctxWith({ accounting_approve: true })), closed)).toMatchObject({ reopen: false });
+        expect(erpBankAffordances(withBank(viaKey()), closed)).toMatchObject({ reopen: false });
+    });
+
+    it('offers nothing without the bank key, to an API key, or on an archived book or no book', () => {
+        const nothing = { manage: false, approve: false, reopen: false };
         expect(erpBankAffordances(approver(), { status: 'ACTIVE' })).toEqual(nothing);
         expect(erpBankAffordances(withBank(viaKey()), { status: 'ACTIVE' })).toEqual(nothing);
-        expect(erpBankAffordances(withBank(approver()), { status: 'CLOSED' })).toEqual(nothing);
         expect(erpBankAffordances(withBank(approver()), { status: 'ARCHIVED' })).toEqual(nothing);
         expect(erpBankAffordances(withBank(approver()), null)).toEqual(nothing);
     });

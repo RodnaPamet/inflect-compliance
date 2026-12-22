@@ -143,6 +143,7 @@ model ErpBankStatementLine {
   currency              String
   /// The bank's own id for the transaction, when it gives one.
   externalTransactionId String?
+  /// The reference the payer gave (encrypted: it may name a person).
   paymentReference      String?
   /// The balance the bank printed after the line, when it does.
   balanceAfterMinor     Int?
@@ -163,7 +164,8 @@ model ErpBankStatementLine {
   /// Plain id of the movement it may be, while in review.
   candidateMovementId   String?
   movementId            String?
-  /// What a person decided for a REVIEW line (`SAME` or `DISTINCT`), once.
+  /// What a person decided for a REVIEW line (`SAME` or `DISTINCT`), once; a
+  /// mistaken `SAME` is corrected to `DISTINCT`.
   identityDecision      String?
   decidedByUserId       String?
   decidedAt             DateTime?
@@ -197,7 +199,13 @@ model ErpBankMovement {
   signedMinor           Int
   currency              String
   externalTransactionId String?
+  /// The first line's reference (encrypted there and here).
   paymentReference      String?
+  /// Plain id of the transaction this one repeats: it was counted twice and
+  /// a person said so. Out of every list, match and total while set.
+  duplicateOfMovementId String?
+  duplicateByUserId     String?
+  duplicateAt           DateTime?
   createdAt             DateTime @default(now())
 
   tenant  Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -207,6 +215,7 @@ model ErpBankMovement {
 
   @@unique([tenantId, firstLineId])
   @@index([bankAccountId])
+  @@index([duplicateOfMovementId])
   @@index([tenantId, bankAccountId, bookingDay])
   @@index([tenantId, bookId, bookingDay])
   @@schema("public")

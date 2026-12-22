@@ -44,6 +44,8 @@ interface Props {
     serverFilters: Record<string, string>;
     /** The reader may propose a match; decided on the server. */
     mayPropose: boolean;
+    /** May say that one transaction repeats another. */
+    mayCorrect: boolean;
     initialTransactionId: string | null;
 }
 
@@ -67,7 +69,7 @@ export function BankTransactionsClient(props: Props) {
     );
 }
 
-function TransactionsInner({ books, initialBookId, initialAccounts, initial, initialPath, mayPropose, initialTransactionId }: Props) {
+function TransactionsInner({ books, initialBookId, initialAccounts, initial, initialPath, mayPropose, mayCorrect, initialTransactionId }: Props) {
     const t = useTranslations('modules');
     const locale = useLocale();
     const tenantHref = useTenantHref();
@@ -216,6 +218,7 @@ function TransactionsInner({ books, initialBookId, initialAccounts, initial, ini
                     row={list.items.find((m) => m.id === openId) ?? null}
                     accounts={accounts}
                     mayPropose={mayPropose}
+                    mayCorrect={mayCorrect}
                     onClose={() => open(null)}
                     onProposed={list.reload}
                 />

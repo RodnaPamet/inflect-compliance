@@ -20,3 +20,8 @@ export function mayReadErpBank(ctx: RequestContext): boolean {
 export function mayProposeErpBankMatch(ctx: RequestContext): boolean {
     return mayReadErpBank(ctx) && isErpPerson(ctx) && holdsErpKey(ctx, 'accounting_manage');
 }
+
+/** Whether the reader may say one transaction repeats another, or take that back. */
+export function mayCorrectErpBankTransaction(ctx: RequestContext): boolean {
+    return mayReadErpBank(ctx) && isErpPerson(ctx) && holdsErpKey(ctx, 'accounting_approve');
+}

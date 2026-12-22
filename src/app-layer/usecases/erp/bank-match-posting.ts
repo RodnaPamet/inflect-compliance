@@ -39,15 +39,12 @@ import {
     type ErpJournalLineInput,
 } from './journals';
 import { ERP_BANK_ALLOCATION_SOURCE } from './open-items';
+import { lockErpBook } from './bank-accounts';
 import { matchView, readBankMatch, type ErpBankMatchRow } from './bank-matches';
 import { assertErpBankPerson, erpFingerprint, erpStaleVersion, recordErpDenial } from './policy';
 
 function audit(event: string, details: Record<string, unknown>): Record<string, unknown> {
     return { category: 'custom', event, ...details };
-}
-
-async function lockBook(db: PrismaTx, bookId: string): Promise<void> {
-    await db.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `erp-book:${bookId}`);
 }
 
 /** The database's refusal as the caller's error, else the error itself. */
@@ -169,9 +166,12 @@ async function settleMatch(db: PrismaTx, ctx: RequestContext, k: ErpBankMatchRow
         await releaseItems(db, ctx, paidIn.map((i) => i.id));
         const back = made.get(k.movements.length + returned.position) as Item;
         allocations += await allocate(db, ctx, k.bookId, entryDay, `bank-return:${k.id}`, paidIn.map((a) => ({ a, b: back, amountMinor: Math.abs(a.signedMinor) })));
-        await db.erpBankMatch.updateMany({
+        const sentBack = await db.erpBankMatch.updateMany({
             where: { id: first.id, tenantId: ctx.tenantId, matchStatus: 'APPROVED', version: first.version }, data: { matchStatus: 'RETURNED', returnedByMatchId: k.id, version: first.version + 1 },
         });
+        // Undone, or asked to be, since it was read: taking it back here too
+        // would take its cash out of the books twice.
+        if (sentBack.count !== 1) throw new ConflictError('Only an approved match is returned.', { reason: 'ERP_BANK_RETURN_STATE' });
         await logEvent(db, ctx, { action: 'ERP_BANK_MATCH_RETURNED', entityType: 'ErpBankMatch', entityId: first.id, detailsJson: audit('erp_bank_match_returned', { bookId: k.bookId, returnedByMatchId: k.id }) });
     }
     const moved = await db.erpBankMatch.updateMany({
@@ -231,6 +231,9 @@ export async function requestErpBankUnmatch(ctx: RequestContext, matchId: string
     if (!(BANK_UNMATCH_CODES as readonly string[]).includes(input.unmatchCode)) throw badRequest('Unknown unmatch code.', { reason: 'ERP_FIELD_INVALID', field: 'unmatchCode' });
     if (!isCalendarDay(input.unmatchDay)) throw badRequest('A day is YYYY-MM-DD.', { reason: 'ERP_FIELD_INVALID', field: 'unmatchDay' });
     return runInTenantContext(ctx, async (db) => {
+        // The book's lock first, so a return being approved and this request
+        // take turns and never both act on the match.
+        await lockErpBook(db, (await readBankMatch(db, ctx, matchId)).bookId);
         const k = await readBankMatch(db, ctx, matchId);
         if (k.matchStatus === 'UNMATCH_REQUESTED' && k.version === input.expectedVersion + 1 && k.unmatchRequestedByUserId === ctx.userId && k.unmatchCode === input.unmatchCode) {
             return { match: await matchView(db, ctx, k), replayed: true };
@@ -265,7 +268,7 @@ export async function decideErpBankUnmatch(ctx: RequestContext, matchId: string,
     const before = await runInTenantContext(ctx, (db) => readBankMatch(db, ctx, matchId));
     if (before.unmatchRequestedByUserId === ctx.userId && before.matchStatus === 'UNMATCH_REQUESTED') await refuseSelf(ctx, matchId);
     return runInTenantContext(ctx, async (db) => {
-        await lockBook(db, before.bookId);
+        await lockErpBook(db, before.bookId);
         const k = await readBankMatch(db, ctx, matchId);
         if (input.decision === 'APPROVE' && k.matchStatus === 'UNMATCHED' && k.version === input.expectedVersion + 1 && k.unmatchedByUserId === ctx.userId) {
             return { match: await matchView(db, ctx, k), replayed: true };

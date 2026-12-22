@@ -21888,6 +21888,10 @@
       "ERP_BANK_PROFILE_ARCHIVED": "Statement mapping profile archived",
       "ERP_BANK_STATEMENT_IMPORTED": "Bank statement imported",
       "ERP_BANK_LINE_DECIDED": "Bank statement line decided",
+      "ERP_BANK_ACCOUNT_REOPENED": "Bank account reopened",
+      "ERP_BANK_LINE_SEPARATED": "Bank statement line counted on its own",
+      "ERP_BANK_DUPLICATE_MARKED": "Bank transaction marked as a duplicate",
+      "ERP_BANK_DUPLICATE_CLEARED": "Duplicate mark removed from a bank transaction",
       "ERP_BANK_FEED_CONNECTED": "Bank feed connected",
       "ERP_BANK_FEED_READ": "Bank feed read",
       "ERP_BANK_FEED_PAUSED": "Bank feed paused",
@@ -28789,7 +28793,11 @@
             "lineParty": "Choose whose money is kept on account.",
             "lineAmount": "Enter an amount above zero on each line.",
             "balance": "The difference must be zero."
-          }
+          },
+          "repeatTitle": "Counted twice?",
+          "repeatLead": "Another statement tells of a transaction of the same amount near this day. If this one repeats it, say so and it is counted once.",
+          "repeatThis": "It repeats this one",
+          "repeatFailed": "The transaction could not be marked."
         },
         "matches": {
           "forbidden": "Bank matches are open to people with accounting and bank access.",
@@ -28958,7 +28966,7 @@
           "unmatchedCount": "{count, plural, one {# transaction} other {# transactions}}",
           "lastRead": "Last read {when}",
           "kpiUnmatched": "Unmatched transactions",
-          "kpiUnmatchedDesc": "{count, plural, one {on # account} other {on # accounts}}",
+          "kpiUnmatchedDesc": "On {count, plural, one {# account} other {# accounts}}",
           "kpiMatches": "Matches to approve",
           "kpiUnmatches": "Unmatches to approve",
           "kpiCustomers": "Overdue from customers",
@@ -28990,8 +28998,7 @@
           "identifierDesc": "Stored encrypted. Only the last four characters are shown afterwards.",
           "ledgerAccount": "Ledger account",
           "ledgerAccountDesc": "A bank account in the chart of accounts. Each one takes one bank account.",
-          "noLedgerAccounts": "This book has no ledger account for a bank. Add one to the chart of accounts first.",
-          "noFreeLedgerAccounts": "No ledger account for a bank is free in this currency. Each one takes one bank account.",
+          "ledgerAccountsTakenHint": "No ledger account for a bank is free in this currency. Each one takes one bank account.",
           "ledgerAccountsFailed": "The ledger accounts could not be read. Close this and try again.",
           "need": {
             "label": "Name the bank account.",
@@ -29000,7 +29007,8 @@
             "ledgerAccount": "Choose the ledger account."
           },
           "failed": "The bank account could not be connected.",
-          "confirm": "Connect bank account"
+          "confirm": "Connect bank account",
+          "ledgerAccountsMissingHint": "This book has no ledger account for a bank. Add one to the chart of accounts first."
         },
         "account": {
           "loadingAria": "Reading the bank account",
@@ -29012,7 +29020,7 @@
           "tabStatements": "Statements",
           "tabReview": "To decide",
           "tabFeed": "Feed",
-          "closed": "This bank account is closed. What it holds can be read and takes no change.",
+          "closed": "This bank account is closed. What it holds can be read and takes no change until it is reopened.",
           "loadFailed": "This could not be read. Try again.",
           "reading": "Reading…",
           "showMore": "Show more",
@@ -29104,7 +29112,9 @@
           },
           "rollBackHere": "Roll back here",
           "checkpointSingular": "checkpoint",
-          "checkpointPlural": "checkpoints"
+          "checkpointPlural": "checkpoints",
+          "reopen": "Reopen account",
+          "reopenFailed": "The account could not be reopened."
         },
         "import": {
           "title": "Import a statement",
@@ -29114,7 +29124,6 @@
           "chosen": "Chosen: {name}",
           "profile": "Mapping profile",
           "profileDesc": "How this bank writes its file.",
-          "noProfiles": "No profiles yet. Create one for this bank.",
           "newProfile": "New profile",
           "editProfile": "Edit profile",
           "periodFrom": "First day",
@@ -29136,7 +29145,8 @@
           },
           "failed": "The file could not be sent. Try again.",
           "check": "Check the file",
-          "confirm": "Import statement"
+          "confirm": "Import statement",
+          "profilesHint": "No profiles yet. Create one for this bank."
         },
         "column": {
           "bookingDay": "Booking day",
@@ -29198,14 +29208,13 @@
           "confirm": "Save profile"
         },
         "review": {
-          "lead": "Each line below may be a transaction this account already has. It is not counted until somebody decides, and a decision is final.",
+          "lead": "Each line below may be a transaction this account already has. It is not counted until somebody decides.",
           "why": {
             "POSSIBLE_DUPLICATE": "The amount matches a transaction already held on the same or a near day, and no reference tells them apart",
             "ID_REUSED": "The bank used this reference before, for something that does not agree"
           },
           "onStatement": "On the statement",
           "alreadyHeld": "Already held",
-          "noCandidate": "The transaction it was compared with is no longer available.",
           "reference": "Reference",
           "bankId": "Bank's own reference",
           "narrative": "Description",
@@ -29214,7 +29223,13 @@
           "truncated": "The first {count} lines are shown. The rest follow once these are decided.",
           "failed": "The decision could not be recorded.",
           "emptyTitle": "Nothing to decide",
-          "emptyDesc": "Lines appear here when an import cannot tell them apart from a transaction already held."
+          "emptyDesc": "Lines appear here when an import cannot tell them apart from a transaction already held.",
+          "candidateGoneHint": "The transaction it was compared with is no longer available.",
+          "moreAlike": "{count, plural, one {# more transaction of this amount looks alike} other {# more transactions of this amount look alike}}. The nearest by date are shown.",
+          "distinctFromAll": "Different from all of these",
+          "takenTitle": "Taken for a transaction already held",
+          "takenLead": "Each of these was counted once, together with the transaction beside it. An approver can count one on its own if that was a mistake.",
+          "apart": "Count on its own"
         },
         "feed": {
           "lead": "A bank feed reads statements under a consent somebody gives at the bank. It only reads: a feed can never pay or move money.",

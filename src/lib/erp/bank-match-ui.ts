@@ -24,6 +24,8 @@ export interface BankSuggestionsAnswer {
     bookCurrency: string | null;
     itemsTruncated: boolean;
     suggestions: BankSuggestionWire[];
+    /** Transactions of the account it may repeat, told by other statements. */
+    mayRepeat: Array<Omit<BankMovementCore, 'remaining'>>;
 }
 export type BankMatchesPage = Wire<Awaited<ReturnType<typeof listErpBankMatches>>>;
 export type BankMatchRow = BankMatchesPage['items'][number];

@@ -41,8 +41,8 @@ import {
     type MatchMovement,
     type MatchSuggestion,
 } from '@/lib/erp/bank-matching';
-import { readBankBook } from './bank-accounts';
-import { movementSelect, movementViews, type ErpBankMovementRow } from './bank-statements';
+import { isUnique, readBankBook } from './bank-accounts';
+import { movementSelect, movementViews, readMayRepeat, type ErpBankMovementRow } from './bank-statements';
 import { dueDaysOf } from './open-items';
 import {
     assertErpBank,
@@ -160,7 +160,7 @@ async function readKnownAccounts(db: PrismaTx, ctx: RequestContext, bookId: stri
     const rows = await db.$queryRawUnsafe<Array<{ party: string; hash: string }>>(
         `SELECT DISTINCT coalesce(t."customerId", t."supplierId") AS "party", l."payerIdentifierHash" AS "hash"
            FROM "ErpBankStatementLine" l
-           JOIN "ErpBankMovement" m ON m."firstLineId" = l."id" AND m."tenantId" = l."tenantId"
+           JOIN "ErpBankMovement" m ON m."firstLineId" = l."id" AND m."tenantId" = l."tenantId" AND m."duplicateOfMovementId" IS NULL
            JOIN "ErpBankMatchMovement" mm ON mm."movementId" = m."id"
            JOIN "ErpBankMatch" k ON k."id" = mm."matchId" AND k."matchStatus" = 'APPROVED'
            JOIN "ErpBankMatchTarget" t ON t."matchId" = k."id" AND t."targetKind" IN ('OPEN_ITEM', 'ON_ACCOUNT')
@@ -180,15 +180,15 @@ async function readMatchContext(db: PrismaTx, ctx: RequestContext, bookId: strin
         readKnownAccounts(db, ctx, bookId, hashes),
         db.erpBankAccount.findMany({ where: { tenantId: ctx.tenantId, bookId }, select: { bankIdentifierHash: true }, take: 200 }),
         opposite.length === 0 ? [] : db.erpBankMovement.findMany({
-            where: { tenantId: ctx.tenantId, bookId, signedMinor: { in: opposite } }, select: movementSelect, orderBy: [{ bookingDay: 'desc' }, { id: 'asc' }], take: 500,
+            where: { tenantId: ctx.tenantId, bookId, signedMinor: { in: opposite }, duplicateOfMovementId: null }, select: movementSelect, orderBy: [{ bookingDay: 'desc' }, { id: 'asc' }], take: 500,
         }),
         opposite.length === 0 ? [] : db.erpBankMatch.findMany({
             where: { tenantId: ctx.tenantId, bookId, matchStatus: 'APPROVED', movements: { some: { takenMinor: { in: opposite } } }, targets: { every: { targetKind: { in: ['OPEN_ITEM', 'ON_ACCOUNT'] } } } },
-            select: { id: true, movements: { select: { takenMinor: true, rate: true, movement: { select: movementSelect } }, take: 2 } },
+            select: { id: true, targets: { select: { signedMinor: true }, take: ERP_MATCH_PARTS_MAX }, movements: { select: { takenMinor: true, rate: true, movement: { select: movementSelect } }, take: 2 } },
             orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], take: 200,
         }),
     ]);
-    const single = paid.filter((p) => p.movements.length === 1 && p.movements[0].rate === '1');
+    const single = paid.filter((p) => p.movements.length === 1 && p.movements[0].rate === '1' && p.targets.every((t) => Math.sign(t.signedMinor) === Math.sign(p.movements[0].takenMinor)));
     const paidLines = await withRemaining(db, ctx, single.map((p) => p.movements[0].movement));
     return {
         items, knownAccounts, ownAccountHashes: new Set(own.map((a) => a.bankIdentifierHash)),
@@ -200,10 +200,29 @@ async function readMatchContext(db: PrismaTx, ctx: RequestContext, bookId: strin
     };
 }
 
-/** The currency the book keeps on a day, from its period; null when none is open for it yet. */
+/** The currency the book keeps on a day, from its period; null when it has none yet. */
 async function bookCurrencyOn(db: PrismaTx, ctx: RequestContext, bookId: string, day: string): Promise<string | null> {
     const period = await db.erpFiscalPeriod.findFirst({ where: { tenantId: ctx.tenantId, bookId, periodCode: periodOfDay(day) }, select: { currency: true } });
     return period?.currency ?? null;
+}
+
+/**
+ * The day a match posts on and the book's currency then. A named day must be
+ * in an open period. Not named, it is the latest day of what is matched, or,
+ * where that period is closed, the first day of the next open one: a payment
+ * found late is still matched, and the reviewer sees the day.
+ */
+async function postingDay(db: PrismaTx, ctx: RequestContext, bookId: string, latest: string, named?: string): Promise<{ entryDay: string; currency: string }> {
+    const day = named ?? latest;
+    const periodCode = periodOfDay(day);
+    const period = await db.erpFiscalPeriod.findFirst({ where: { tenantId: ctx.tenantId, bookId, periodCode }, select: { currency: true, status: true } });
+    if (!period) throw new ConflictError('No period is open for that day.', { reason: 'ERP_PERIOD_NOT_OPEN', periodCode });
+    if (period.status === 'OPEN') return { entryDay: day, currency: period.currency };
+    const next = named !== undefined ? null : await db.erpFiscalPeriod.findFirst({
+        where: { tenantId: ctx.tenantId, bookId, status: 'OPEN', startsOn: { gt: dayAsDate(latest) } }, select: { startsOn: true, currency: true }, orderBy: { startsOn: 'asc' },
+    });
+    if (!next) throw new ConflictError('The period is closed.', { reason: 'ERP_PERIOD_CLOSED', periodCode });
+    return { entryDay: dateAsDay(next.startsOn), currency: next.currency };
 }
 
 // ─── Suggestions ──────────────────────────────────────────────────────────
@@ -231,6 +250,14 @@ export async function readBankMovement(db: PrismaTx, ctx: RequestContext, moveme
     return row;
 }
 
+/** Refuse a transaction a person said is another one, seen twice. */
+function refuseDuplicate(m: Pick<ErpBankMovementRow, 'id' | 'duplicateOfMovementId'>): void {
+    if (!m.duplicateOfMovementId) return;
+    throw new ConflictError('This transaction was marked as a second sighting of another one. Match that one.', {
+        reason: 'ERP_BANK_MOVEMENT_DUPLICATE', movementId: m.id, duplicateOfMovementId: m.duplicateOfMovementId,
+    });
+}
+
 function matchingPaused(): never {
     throw new ConflictError('Automatic matching is paused. Transactions can still be matched by hand.', { reason: 'ERP_BANK_MATCHING_PAUSED' });
 }
@@ -241,6 +268,7 @@ export async function suggestErpBankMatches(ctx: RequestContext, movementId: str
     if (!ERP_BANK_MATCHING_ACTIVE) matchingPaused();
     return runInTenantContext(ctx, async (db) => {
         const [movement] = await withRemaining(db, ctx, [await readBankMovement(db, ctx, movementId)]);
+        refuseDuplicate(movement);
         const [view] = await movementViews(db, ctx, [movement]);
         const day = dateAsDay(movement.bookingDay);
         const bookCurrency = await bookCurrencyOn(db, ctx, movement.bookId, day);
@@ -253,6 +281,8 @@ export async function suggestErpBankMatches(ctx: RequestContext, movementId: str
             /** More is open than one ranking reads: what is offered may not be all there is. */
             itemsTruncated: items.length > ERP_MATCH_ITEMS_MAX,
             suggestions: suggestions.map((s) => suggestionView(s, byId)),
+            /** Transactions it may be told twice by, for an approver to say so. */
+            mayRepeat: await readMayRepeat(db, ctx, movement),
         };
     });
 }
@@ -279,6 +309,7 @@ export async function listErpBankMovements(ctx: RequestContext, bookId: string, 
         const ids = await db.$queryRawUnsafe<Array<{ id: string }>>(
             `SELECT m."id" FROM "ErpBankMovement" m
               WHERE m."tenantId" = $1 AND m."bookId" = $2 AND ($3::text IS NULL OR m."bankAccountId" = $3)
+                AND m."duplicateOfMovementId" IS NULL
                 AND ($4::date IS NULL OR (m."bookingDay", m."id") < ($4::date, $5::text))
                 AND ($6 OR m."signedMinor" <> coalesce((
                     SELECT sum(mm."takenMinor") FROM "ErpBankMatchMovement" mm JOIN "ErpBankMatch" k ON k."id" = mm."matchId"
@@ -524,7 +555,7 @@ async function readReturned(db: PrismaTx, ctx: RequestContext, bookId: string, m
     const paid = original.movements;
     const parties = new Set(original.targets.map((t) => `${t.customerId ?? t.supplierId}|${t.accountId}`));
     if (paid.length !== 1 || paid[0].rate !== '1' || paid[0].movement.bankAccountId !== movement.bankAccountId || paid[0].takenMinor !== -movement.takenMinor || movement.takenMinor !== movement.signedMinor
-        || parties.size !== 1 || original.targets.some((t) => t.targetKind !== 'OPEN_ITEM' && t.targetKind !== 'ON_ACCOUNT')) {
+        || parties.size !== 1 || original.targets.some((t) => (t.targetKind !== 'OPEN_ITEM' && t.targetKind !== 'ON_ACCOUNT') || Math.sign(t.signedMinor) !== Math.sign(paid[0].takenMinor))) {
         throw new ConflictError('That payment is not this one sent back whole. Match it to an open item or an account instead.', { reason: 'ERP_BANK_RETURN_NOT_WHOLE' });
     }
     return original;
@@ -539,6 +570,16 @@ export interface MatchProposer {
  * command answers with the match it made.
  */
 export async function proposeErpBankMatch(ctx: RequestContext, bookId: string, input: ErpBankMatchInput, by: MatchProposer = { source: 'PERSON' }) {
+    try {
+        return await proposeMatch(ctx, bookId, input, by);
+    } catch (err) {
+        // The same command twice at once: the other one's match answers both.
+        if (!isUnique(err)) throw err;
+        return proposeMatch(ctx, bookId, input, by);
+    }
+}
+
+async function proposeMatch(ctx: RequestContext, bookId: string, input: ErpBankMatchInput, by: MatchProposer) {
     await assertErpBankPerson(ctx, 'accounting_manage', 'ErpBook', bookId);
     if (by.source === 'AGENT' && !ERP_BANK_MATCHING_ACTIVE) matchingPaused();
     const commandId = assertErpCommandId(input.commandId);
@@ -563,6 +604,7 @@ export async function proposeErpBankMatch(ctx: RequestContext, bookId: string, i
         const ids = input.movements.map((m) => m.movementId);
         const found = await db.erpBankMovement.findMany({ where: { tenantId: ctx.tenantId, bookId, id: { in: ids.filter(isErpRecordId) } }, select: movementSelect, take: ids.length });
         if (found.length !== ids.length) throw notFound('Bank transaction not found.');
+        for (const m of found) refuseDuplicate(m);
         const byId = new Map((await withRemaining(db, ctx, found)).map((m) => [m.id, m]));
         const items = new Map((await readOpenBankItems(db, ctx, bookId, named)).map((i) => [i.id, i]));
 
@@ -571,10 +613,8 @@ export async function proposeErpBankMatch(ctx: RequestContext, bookId: string, i
         const latest = [
             ...found.map((m) => dateAsDay(m.bookingDay)), ...[...items.values()].map((i) => i.entryDay), ...(returned ? [dateAsDay(returned.entryDay)] : []),
         ].sort().pop() as string;
-        const entryDay = input.entryDay ?? latest;
-        if (entryDay < latest) invalid('entryDay', 'A match posts on or after the days of what it matches.', 'ERP_BANK_ENTRY_DAY');
-        const currency = await bookCurrencyOn(db, ctx, bookId, entryDay);
-        if (!currency) throw new ConflictError('No period is open for that day.', { reason: 'ERP_PERIOD_NOT_OPEN', periodCode: periodOfDay(entryDay) });
+        if (input.entryDay !== undefined && input.entryDay < latest) invalid('entryDay', 'A match posts on or after the days of what it matches.', 'ERP_BANK_ENTRY_DAY');
+        const { entryDay, currency } = await postingDay(db, ctx, bookId, latest, input.entryDay);
 
         const movements = input.movements.map((m, i) => {
             const row = byId.get(m.movementId) as OpenMovement;
@@ -700,12 +740,12 @@ export async function readErpBankMatchProposalTarget(ctx: RequestContext, input:
         const book = await db.erpBook.findFirstOrThrow({ where: { id: input.bookId, tenantId: ctx.tenantId }, select: { id: true, entityLabel: true } });
         const [movement] = await withRemaining(db, ctx, [await readBankMovement(db, ctx, input.movementId)]);
         if (movement.bookId !== book.id) throw notFound('Bank transaction not found.');
+        refuseDuplicate(movement);
         const items = new Map((await readOpenBankItems(db, ctx, book.id, ids)).map((i) => [i.id, i]));
         if (items.size !== ids.length) throw notFound('Open item not found.');
 
         const latest = [dateAsDay(movement.bookingDay), ...[...items.values()].map((i) => i.entryDay)].sort().pop() as string;
-        const currency = await bookCurrencyOn(db, ctx, book.id, latest);
-        if (!currency) throw new ConflictError('No period is open for that day.', { reason: 'ERP_PERIOD_NOT_OPEN', periodCode: periodOfDay(latest) });
+        const { currency } = await postingDay(db, ctx, book.id, latest);
         if (movement.currency !== currency) invalid('movementId', 'A transaction in another currency needs its rate, which a person enters.', 'ERP_BANK_RATE_REQUIRED');
 
         let total = 0;

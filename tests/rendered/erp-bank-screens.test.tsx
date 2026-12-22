@@ -178,9 +178,9 @@ const GAPPED: Partial<BankFeedWire> = {
     can: { read: false, pause: true, resume: false, revoke: true, settleGap: true },
 };
 
-const MANAGE = { manage: true, approve: false };
-const APPROVE = { manage: true, approve: true };
-const NOTHING = { manage: false, approve: false };
+const MANAGE = { manage: true, approve: false, reopen: false };
+const APPROVE = { manage: true, approve: true, reopen: false };
+const NOTHING = { manage: false, approve: false, reopen: false };
 
 function respond(status: number, body: unknown) {
     return Promise.resolve({ ok: status < 400, status, headers: new Headers(), json: () => Promise.resolve(body), text: () => Promise.resolve(JSON.stringify(body)) } as Response);
@@ -216,7 +216,7 @@ interface AccountProps {
     view?: BankReconciliationWire;
     feed?: BankFeedWire | null;
     feedsActive?: boolean;
-    can?: { manage: boolean; approve: boolean };
+    can?: { manage: boolean; approve: boolean; reopen: boolean };
 }
 function renderAccount({ view = reconciliation(), feed = null, feedsActive = true, can = APPROVE }: AccountProps = {}) {
     return render(<BankAccountClient initialReconciliation={view} initialStatements={STATEMENTS} initialFeed={feed} feedsActive={feedsActive} can={can} />);
@@ -471,26 +471,51 @@ describe('importing a statement', () => {
 
 describe('lines to decide', () => {
     const side = { bookingDay: '2026-03-20', valueDay: '2026-03-20', amount: '350.00', currency: 'EUR', externalId: null, reference: null, narrative: 'Payment', payer: 'Beta Ltd', payerAccountTail: '9999' };
-    const line = (id: string, candidate: boolean) => ({ ...side, id, statementId: 's2', reviewCode: 'POSSIBLE_DUPLICATE', candidateMovementId: 'm1', balanceAfter: null, candidate: candidate ? { ...side, id: 'm1', source: 'FEED', payer: 'Beta' } : null });
-    const store = () => mockSwrStore.set(bankReviewPath('ba1'), { bankAccountId: 'ba1', truncated: false, items: [line('rl1', true), line('rl2', false)] });
+    const heldAs = (id: string) => ({ ...side, id, source: 'FEED', payer: 'Beta' });
+    const line = (id: string, candidates: string[]) => ({ ...side, id, statementId: 's2', reviewCode: 'POSSIBLE_DUPLICATE', candidateMovementId: 'm1', balanceAfter: null, candidates: candidates.map(heldAs), moreCandidates: 0 });
+    const store = (over: Record<string, unknown> = {}) => mockSwrStore.set(bankReviewPath('ba1'), {
+        bankAccountId: 'ba1', truncated: false, items: [line('rl1', ['m1', 'm2']), line('rl2', [])], takenAsSame: [], duplicates: [], ...over,
+    });
 
-    it('names the transaction when it is the same one, and only the line when it is not', async () => {
-        store();
+    it('names the one of several it is, or everything it was compared with', async () => {
+        store({ items: [{ ...line('rl1', ['m1', 'm2']), moreCandidates: 3 }, line('rl2', [])] });
         renderAccount({ can: MANAGE });
         await openTab(/^To decide/);
         expect(screen.getAllByText('On the statement')).toHaveLength(2);
-        expect(screen.getAllByText('Already held')).toHaveLength(1);
+        expect(screen.getAllByText(/more transactions of this amount look alike/)).toHaveLength(1);
+        expect(screen.getAllByText('Already held')).toHaveLength(2);
         fetchMock.mockReturnValueOnce(respond(200, { line: {}, replayed: false }));
-        await click(need('erp-bank-review-same-rl1'));
+        await click(need('erp-bank-review-same-rl1-2'));
         expect(sentTo(0)).toBe('/api/t/acme/erp/bank-lines/rl1/decision');
-        expect(sentBody(0)).toEqual({ decision: 'SAME', movementId: 'm1' });
+        expect(sentBody(0)).toEqual({ decision: 'SAME', movementId: 'm2' });
         expect(mockMutate).toHaveBeenCalledWith(bankReviewPath('ba1'));
+        fetchMock.mockReturnValueOnce(respond(409, refusal('ERP_BANK_LINE_LOOK_ALIKE', 'This line also looks like another transaction.')));
+        await click(need('erp-bank-review-distinct-rl1'));
+        expect(sentBody(1)).toEqual({ decision: 'DISTINCT', seenMovementIds: ['m1', 'm2'] });
+        expect(screen.getByText('This line also looks like another transaction.')).toBeTruthy();
         // With no transaction to point at, it can only be a different one.
         expect(el('erp-bank-review-same-rl2')).toBeNull();
-        fetchMock.mockReturnValueOnce(respond(409, refusal('ERP_BANK_LINE_DECIDED', 'This line was already decided.')));
+        fetchMock.mockReturnValueOnce(respond(200, { line: {}, replayed: false }));
         await click(need('erp-bank-review-distinct-rl2'));
-        expect(sentBody(1)).toEqual({ decision: 'DISTINCT' });
-        expect(screen.getByText('This line was already decided.')).toBeTruthy();
+        expect(sentBody(2)).toEqual({ decision: 'DISTINCT', seenMovementIds: [] });
+    });
+
+    it('lets an approver take back what was taken for one transaction, and nobody else', async () => {
+        const taken = { items: [], takenAsSame: [{ ...line('rl3', []), of: heldAs('m1') }], duplicates: [{ ...heldAs('m5'), of: heldAs('m1') }] };
+        store(taken);
+        const { unmount } = renderAccount({ can: MANAGE });
+        await openTab(/^To decide/);
+        expect(need('erp-bank-review-corrections')).toBeTruthy();
+        expect(el('erp-bank-review-apart-rl3')).toBeNull();
+        unmount();
+        renderAccount({ can: APPROVE });
+        await openTab(/^To decide/);
+        fetchMock.mockReturnValue(respond(200, {}));
+        await click(need('erp-bank-review-apart-rl3'));
+        expect(sentTo(0)).toBe('/api/t/acme/erp/bank-lines/rl3/separate');
+        await click(need('erp-bank-review-apart-m5'));
+        expect(sentTo(1)).toBe('/api/t/acme/erp/bank-movements/m5/duplicate');
+        expect(sentBody(1)).toEqual({ duplicateOfMovementId: null });
     });
 
     it('offers no decision to a reader', async () => {
@@ -657,5 +682,14 @@ describe('the words', () => {
         const en = read('en');
         for (const outcome of ['CAUGHT_UP', 'MORE_TO_READ', 'GAP', 'FAILED', 'UNREADABLE', 'ACCOUNT_MISMATCH', 'CONSENT_EXPIRED', 'REVOKED', 'INTERRUPTED']) expect(en.has(`bank.feed.outcome.${outcome}`)).toBe(true);
         for (const failure of ['UNAVAILABLE', 'TIMEOUT', 'REFUSED', 'GRANT_REVOKED', 'CURSOR_EXPIRED']) expect(en.has(`bank.feed.failure.${failure}`)).toBe(true);
+    });
+
+    it('is opened again by an accountant, naming the version on screen', async () => {
+        renderAccount({ view: reconciliation({ account: { ...ACCOUNT, status: 'CLOSED', version: 4 } as never }), can: { ...NOTHING, reopen: true } });
+        fetchMock.mockReturnValueOnce(respond(409, refusal('ERP_STALE_VERSION', 'The bank account changed. Reload it.')));
+        await click(need('erp-bank-account-reopen'));
+        expect(sentTo(0)).toBe('/api/t/acme/erp/bank-accounts/ba1');
+        expect(sentBody(0)).toEqual({ expectedVersion: 4, reopen: true });
+        expect(need('erp-bank-account-reopen-error').textContent).toContain('The bank account changed. Reload it.');
     });
 });

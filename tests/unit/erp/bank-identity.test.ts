@@ -3,10 +3,13 @@
  * cash": the same receipt read twice is one movement, two real receipts of one
  * amount are two, and what cannot be told apart waits for a person.
  */
-import { identifyLines, referencesDiffer, repeatedIds, statementGaps, type LineFacts, type MovementFacts } from '@/lib/erp/bank-identity';
+import { identifyLines, referencesDiffer, repeatedIds, statementGaps, statementOrigin, type LineFacts, type MovementFacts } from '@/lib/erp/bank-identity';
 
-const line = (over: Partial<LineFacts> = {}): LineFacts => ({ bookingDay: '2026-02-05', signedMinor: 30000, externalId: null, reference: null, source: 'FEED', ...over });
-const held = (id: string, over: Partial<LineFacts> = {}): MovementFacts => ({ ...line({ source: 'FILE', ...over }), id });
+const line = (over: Partial<LineFacts> = {}): LineFacts => ({ bookingDay: '2026-02-05', signedMinor: 30000, externalId: null, reference: null, origin: 'FEED:f', ...over });
+const held = (id: string, over: Partial<LineFacts> = {}, ...more: Array<Partial<LineFacts>>): MovementFacts => ({
+    id, signedMinor: over.signedMinor ?? 30000, sightings: [over, ...more].map((s) => line({ origin: 'FILE:m', ...s })),
+});
+const review = (candidateMovementId: string) => ({ state: 'REVIEW', code: 'POSSIBLE_DUPLICATE', candidateMovementId });
 
 test('the bank\'s own id settles it, once, and only with the same amount and day', () => {
     const known = [held('m1', { externalId: 'TX-1' })];
@@ -15,30 +18,47 @@ test('the bank\'s own id settles it, once, and only with the same amount and day
     expect(identifyLines([line({ externalId: 'TX-1', bookingDay: '2026-02-06' })], known)).toMatchObject([{ code: 'ID_REUSED' }]);
 });
 
-test('two receipts of one amount and day with different references are two', () => {
-    expect(identifyLines([line({ reference: 'INV-8' })], [held('m1', { reference: 'INV-7' })])).toEqual([{ state: 'NEW' }]);
-    expect(identifyLines([line({ externalId: 'B', source: 'FILE' })], [held('m1', { externalId: 'A' })])).toEqual([{ state: 'NEW' }]);
+test('one origin tells two receipts of one amount and day apart; two origins do not', () => {
+    const file = { origin: 'FILE:m' };
+    expect(identifyLines([line({ reference: 'INV-8', ...file })], [held('m1', { reference: 'INV-7' })])).toEqual([{ state: 'NEW' }]);
+    expect(identifyLines([line({ externalId: 'B', ...file })], [held('m1', { externalId: 'A' })])).toEqual([{ state: 'NEW' }]);
+    // The feed's words or numbers for it are not the file's: a person says.
+    expect(identifyLines([line({ reference: 'Payment INV-1001' })], [held('m1', { reference: 'INV-1001' })])).toEqual([review('m1')]);
+    expect(identifyLines([line({ externalId: 'B' })], [held('m1', { externalId: 'A' })])).toEqual([review('m1')]);
+    // Two mappings are two origins.
+    expect(identifyLines([line({ reference: 'INV-8', origin: 'FILE:n' })], [held('m1', { reference: 'INV-7' })])).toEqual([review('m1')]);
+});
+
+test('every telling of a movement counts, not only the first', () => {
+    // A file told of it first; the feed has since named it T-1.
+    const both = held('m1', {}, { origin: 'FEED:f', externalId: 'T-1', bookingDay: '2026-02-04' });
+    expect(identifyLines([line({ externalId: 'T-2' })], [both])).toEqual([{ state: 'NEW' }]);
+    expect(identifyLines([line({ externalId: 'T-1', bookingDay: '2026-02-04' })], [both])).toEqual([{ state: 'SAME', movementId: 'm1' }]);
 });
 
 test('an equal or missing reference is never enough: a person says', () => {
-    const review = (candidateMovementId: string) => [{ state: 'REVIEW', code: 'POSSIBLE_DUPLICATE', candidateMovementId }];
-    expect(identifyLines([line({ reference: 'inv 7' })], [held('m1', { reference: 'INV-7' })])).toEqual(review('m1'));
-    expect(identifyLines([line()], [held('m1', { reference: 'INV-7' })])).toEqual(review('m1'));
-    expect(identifyLines([line({ externalId: 'F-9' })], [held('m1', { externalId: 'A' })])).toEqual(review('m1'));
+    expect(identifyLines([line({ reference: 'inv 7' })], [held('m1', { reference: 'INV-7' })])).toEqual([review('m1')]);
+    expect(identifyLines([line()], [held('m1', { reference: 'INV-7' })])).toEqual([review('m1')]);
     // The candidate with the same reference is offered before the first one.
-    expect(identifyLines([line({ reference: 'INV-7' })], [held('m0'), held('m1', { reference: 'INV-7' })])).toEqual(review('m1'));
+    expect(identifyLines([line({ reference: 'INV-7' })], [held('m0'), held('m1', { reference: 'INV-7' })])).toEqual([review('m1')]);
 });
 
-test('a file and a feed may book it days apart; one source does not', () => {
-    expect(identifyLines([line({ bookingDay: '2026-02-08' })], [held('m1')])).toMatchObject([{ state: 'REVIEW' }]);
+test('two origins may book it days apart; one origin means two, unless it names one payment', () => {
+    expect(identifyLines([line({ bookingDay: '2026-02-08' })], [held('m1')])).toEqual([review('m1')]);
     expect(identifyLines([line({ bookingDay: '2026-02-09' })], [held('m1')])).toEqual([{ state: 'NEW' }]);
-    expect(identifyLines([line({ bookingDay: '2026-02-06', source: 'FILE' })], [held('m1')])).toEqual([{ state: 'NEW' }]);
+    expect(identifyLines([line({ bookingDay: '2026-02-06', origin: 'FILE:m' })], [held('m1')])).toEqual([{ state: 'NEW' }]);
+    expect(identifyLines([line({ bookingDay: '2026-02-06', origin: 'FILE:m', reference: 'INV-7' })], [held('m1', { reference: 'INV-7' })])).toEqual([review('m1')]);
 });
 
-test('two alike lines of one statement never claim one movement', () => {
-    expect(identifyLines([line(), line()], [held('m1')])).toEqual([{ state: 'REVIEW', code: 'POSSIBLE_DUPLICATE', candidateMovementId: 'm1' }, { state: 'NEW' }]);
+test('two alike lines of one statement both wait while a person has not said which it is', () => {
+    expect(identifyLines([line(), line()], [held('m1')])).toEqual([review('m1'), review('m1')]);
     // The line the bank names takes its movement before a look-alike can.
     expect(identifyLines([line(), line({ externalId: 'TX-1' })], [held('m1', { externalId: 'TX-1' })])).toEqual([{ state: 'NEW' }, { state: 'SAME', movementId: 'm1' }]);
+});
+
+test('an origin is the mapping of a file, or a feed connection', () => {
+    expect(statementOrigin({ mappingHash: 'h', feedConnectionId: null })).not.toBe(statementOrigin({ mappingHash: 'g', feedConnectionId: null }));
+    expect(statementOrigin({ mappingHash: null, feedConnectionId: 'h' })).not.toBe(statementOrigin({ mappingHash: 'h', feedConnectionId: null }));
 });
 
 test('references compare by letters and digits; a missing one names nothing', () => {
@@ -60,4 +80,8 @@ test('gaps are where balances do not follow; an overlap is not one', () => {
     ]);
     // A statement over days already covered neither breaks nor shortens the chain.
     expect(statementGaps([s('a', '2026-01-01', '2026-01-31', 1000, 1300), s('x', '2026-01-10', '2026-01-20', 1100, 1200), s('b', '2026-02-01', '2026-02-28', 1300, 1)])).toEqual([]);
+    // Beginning on the day the last one ended, it may carry that day again, and nothing else.
+    const jan = { ...s('a', '2026-01-01', '2026-01-31', 1000, 1300), lastDayMinor: 200 };
+    expect(statementGaps([jan, s('b', '2026-01-31', '2026-02-28', 1100, 1400)])).toEqual([]);
+    expect(statementGaps([jan, s('b', '2026-01-31', '2026-02-28', 9000, 9100)])).toMatchObject([{ differenceMinor: 7700 }]);
 });

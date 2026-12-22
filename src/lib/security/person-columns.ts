@@ -101,7 +101,8 @@ export const PERSON_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     // P20.1 — the other party of a bank transaction as the bank names it, and
     // its account (a person's as often as a company's), with the line as
     // received. Listed voluntarily: none is named like a name.
-    ErpBankStatementLine: ['bankNarrative', 'payerText', 'payerIdentifier', 'payerIdentifierHash', 'payerIdentifierTail', 'originalLineText'],
+    ErpBankStatementLine: ['bankNarrative', 'payerText', 'payerIdentifier', 'payerIdentifierHash', 'payerIdentifierTail', 'paymentReference', 'originalLineText'],
+    ErpBankMovement: ['paymentReference'],
     ErpBankAccount: ['bankIdentifier', 'bankIdentifierHash', 'bankIdentifierTail'],
     CrmPerson: ['fullName', 'nameKey', 'emailAddress', 'emailHash', 'phoneNumber', 'phoneHash'],
     CrmLead: [

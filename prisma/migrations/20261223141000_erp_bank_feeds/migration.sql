@@ -126,7 +126,7 @@ BEGIN
     END IF;
     -- A key-rotation sweep re-wrapping the token's ciphertext.
     IF (to_jsonb(NEW) - 'feedGrantToken') = (to_jsonb(OLD) - 'feedGrantToken')
-       AND OLD."feedGrantToken" ~ '^v[12]:' AND NEW."feedGrantToken" ~ '^v2:' THEN
+       AND OLD."feedGrantToken" ~ '^v[12]:' AND NEW."feedGrantToken" ~ '^v[12]:' THEN
         RETURN NEW;
     END IF;
     IF OLD."revokedAt" IS NOT NULL THEN

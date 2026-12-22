@@ -54,6 +54,7 @@ export function TransactionSheet({
     row,
     accounts,
     mayPropose,
+    mayCorrect,
     onClose,
     onProposed,
 }: {
@@ -63,8 +64,10 @@ export function TransactionSheet({
     row: BankMovementRow | null;
     accounts: ReadonlyArray<{ id: string; name: string }>;
     mayPropose: boolean;
+    /** May say that this transaction repeats another. */
+    mayCorrect: boolean;
     onClose: () => void;
-    /** A match was proposed: the list reads itself again. */
+    /** Something of the transaction changed: the list reads itself again. */
     onProposed: () => void;
 }) {
     const t = useTranslations('modules');
@@ -79,6 +82,7 @@ export function TransactionSheet({
     const [proposedId, setProposedId] = useState<string | null>(null);
     const [sending, setSending] = useState<number | null>(null);
     const [error, setError] = useState<string | null>(null);
+    const [marking, setMarking] = useState<string | null>(null);
     const [rate, setRate] = useState('');
     const [hand, setHand] = useState<HandForm | null>(null);
     // One command per match proposed from this opening, kept across retries: a
@@ -89,6 +93,8 @@ export function TransactionSheet({
     const settled = movement !== null && isZeroAmount(movement.remaining);
     const foreign = movement !== null && bookCurrency !== null && movement.currency !== bookCurrency;
     const mayAct = mayPropose && !settled;
+    // Nothing of it is matched: one that is, is unmatched first.
+    const untouched = movement !== null && movement.remaining === movement.amount;
 
     const onAccountOf = (kind: 'CUSTOMER' | 'SUPPLIER') => mayAct && suggestions.some((s) => s.onAccount && s.items[0]?.counterpartyKind === kind);
     const receivable = useTenantSWR<{ items: Array<PartyAccountChoice & { restricted: boolean }> }>(
@@ -124,6 +130,20 @@ export function TransactionSheet({
             return;
         }
         proposed(result.body.match.id);
+    }
+
+    /** Say this repeats another transaction: it leaves the list, counted nowhere. */
+    async function markRepeat(ofId: string) {
+        setMarking(ofId);
+        setError(null);
+        const result = await erpSend(apiUrl(`/erp/bank-movements/${transactionId}/duplicate`), { duplicateOfMovementId: ofId }, t('erp.bankWork.transactions.repeatFailed'));
+        setMarking(null);
+        if (!result.ok) {
+            setError(result.message);
+            return;
+        }
+        onProposed();
+        onClose();
     }
 
     function proposed(matchId: string) {
@@ -225,6 +245,31 @@ export function TransactionSheet({
                                     <p className="text-xs text-content-muted">{t('erp.bankWork.transactions.secondPerson')}</p>
                                 </div>
                             )}
+                        </section>
+                    )}
+                    {mayCorrect && !waitingId && untouched && (read.data?.mayRepeat.length ?? 0) > 0 && (
+                        <section className="space-y-compact" id="erp-bank-transaction-repeats">
+                            <Heading level={2}>{t('erp.bankWork.transactions.repeatTitle')}</Heading>
+                            <p className="text-sm text-content-muted">{t('erp.bankWork.transactions.repeatLead')}</p>
+                            <ul className="space-y-compact">
+                                {read.data?.mayRepeat.map((other) => (
+                                    <ShadedRow key={other.id} as="li" className="flex flex-wrap items-center justify-between gap-compact text-sm">
+                                        <span className="min-w-0 break-words">
+                                            {[formatDate(other.bookingDay), other.payer, other.reference ?? other.externalId ?? other.narrative].filter(Boolean).join(' · ')}
+                                        </span>
+                                        <Button
+                                            variant="secondary"
+                                            size="sm"
+                                            onClick={() => void markRepeat(other.id)}
+                                            loading={marking === other.id}
+                                            disabled={marking !== null}
+                                            id={`erp-bank-transaction-repeats-${other.id}`}
+                                        >
+                                            {t('erp.bankWork.transactions.repeatThis')}
+                                        </Button>
+                                    </ShadedRow>
+                                ))}
+                            </ul>
                         </section>
                     )}
                 </div>

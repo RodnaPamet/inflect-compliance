@@ -2,7 +2,7 @@ import { getTranslations } from 'next-intl/server';
 import { getTenantCtx } from '@/app-layer/context';
 import { listErpBankAccounts } from '@/app-layer/usecases/erp/bank-accounts';
 import { listErpBankMovements } from '@/app-layer/usecases/erp/bank-matches';
-import { mayProposeErpBankMatch, mayReadErpBank } from '@/app-layer/usecases/erp/bank-match-screens';
+import { mayCorrectErpBankTransaction, mayProposeErpBankMatch, mayReadErpBank } from '@/app-layer/usecases/erp/bank-match-screens';
 import { listErpBooks } from '@/app-layer/usecases/erp/books';
 import { isErpRecordId } from '@/app-layer/usecases/erp/policy';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
@@ -56,6 +56,7 @@ export default async function ErpBankTransactionsPage({
             initialPath={book ? bankMovementsPath(book.id, { bankAccountId: account?.id, state }) : null}
             serverFilters={serverFilters}
             mayPropose={mayProposeErpBankMatch(ctx)}
+            mayCorrect={mayCorrectErpBankTransaction(ctx)}
             initialTransactionId={isErpRecordId(openId) ? openId : null}
         />
     );

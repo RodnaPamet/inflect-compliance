@@ -42,7 +42,7 @@ const IN_BOOKS = `
       FROM "ErpBankMovement" m
       LEFT JOIN "ErpBankMatchMovement" mm ON mm."movementId" = m."id" AND mm."tenantId" = m."tenantId"
       LEFT JOIN "ErpBankMatch" k ON k."id" = mm."matchId"
-     WHERE m."tenantId" = $1 AND m."bankAccountId" = $2 AND m."bookingDay" <= $3::date
+     WHERE m."tenantId" = $1 AND m."bankAccountId" = $2 AND m."bookingDay" <= $3::date AND m."duplicateOfMovementId" IS NULL
      GROUP BY m."id"`;
 
 /** The ledger's side: posted lines on the account in the account's currency, those of bank matches apart. */
@@ -115,7 +115,7 @@ async function reconcileAccount(db: PrismaTx, ctx: RequestContext, account: ErpB
     ]);
     const facts = {
         bankClosingMinor: statement?.closingMinor ?? null, firstOpeningMinor: first?.openingMinor ?? 0, movementsMinor: Number(sums[0]?.moved ?? 0), inBooksMinor: Number(sums[0]?.inBooks ?? 0),
-        ledgerMinor: ledger.ledgerMinor, ledgerOpeningMinor: ledger.ledgerOpeningMinor, linesInReview: review,
+        ledgerMinor: ledger.ledgerMinor, ledgerOpeningMinor: ledger.ledgerOpeningMinor, linesInReview: review, otherCurrencyLines: ledger.foreignLines,
     };
     const r = reconcile(facts);
     const outstandingCount = Number(sums[0]?.open ?? 0);

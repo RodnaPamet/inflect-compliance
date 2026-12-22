@@ -5,7 +5,7 @@
 import { reconcile, type ReconcileFacts } from '@/lib/erp/bank-reconcile';
 
 const facts = (over: Partial<ReconcileFacts> = {}): ReconcileFacts => ({
-    bankClosingMinor: 130000, firstOpeningMinor: 100000, movementsMinor: 30000, inBooksMinor: 30000, ledgerMinor: 130000, ledgerOpeningMinor: 100000, linesInReview: 0, ...over,
+    bankClosingMinor: 130000, firstOpeningMinor: 100000, movementsMinor: 30000, inBooksMinor: 30000, ledgerMinor: 130000, ledgerOpeningMinor: 100000, linesInReview: 0, otherCurrencyLines: 0, ...over,
 });
 
 test('equal on both sides is reconciled', () => {
@@ -27,6 +27,7 @@ test('two items that cancel are still named, never called reconciled', () => {
 test.each([
     ['a different start', { ledgerOpeningMinor: 99000, ledgerMinor: 129000 }, { startingDifferenceMinor: 1000 }],
     ['money no statement shows', { bankClosingMinor: 130250 }, { unexplainedMinor: 250 }],
+    ['a ledger line in another currency', { otherCurrencyLines: 1 }, { differenceMinor: 0 }],
     ['a line nobody has decided', { linesInReview: 1 }, { differenceMinor: 0 }],
 ])('%s is not reconciled', (_n, over, want) => expect(reconcile(facts(over))).toMatchObject({ state: 'NOT_RECONCILED', ...want }));
 

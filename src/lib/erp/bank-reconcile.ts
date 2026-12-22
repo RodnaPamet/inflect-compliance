@@ -34,6 +34,8 @@ export interface ReconcileFacts {
     readonly ledgerOpeningMinor: number;
     /** Lines no transaction could be told for: a person has yet to decide them. */
     readonly linesInReview: number;
+    /** Ledger lines on the account in another currency: no figure here holds them. */
+    readonly otherCurrencyLines: number;
 }
 
 export interface Reconciliation {
@@ -57,7 +59,7 @@ export function reconcile(f: ReconcileFacts): Reconciliation {
     const startingDifferenceMinor = f.firstOpeningMinor - f.ledgerOpeningMinor;
     const unmatchedMinor = f.movementsMinor - f.inBooksMinor;
     const unexplainedMinor = f.bankClosingMinor - f.firstOpeningMinor - f.movementsMinor;
-    const clean = startingDifferenceMinor === 0 && unexplainedMinor === 0 && f.linesInReview === 0;
+    const clean = startingDifferenceMinor === 0 && unexplainedMinor === 0 && f.linesInReview === 0 && f.otherCurrencyLines === 0;
     const state: BankReconcileState = !clean ? 'NOT_RECONCILED' : unmatchedMinor === 0 && onlyInBooksMinor === 0 && differenceMinor === 0 ? 'RECONCILED' : 'RECONCILED_WITH_ITEMS';
     return { state, differenceMinor, startingDifferenceMinor, unmatchedMinor, onlyInBooksMinor, unexplainedMinor };
 }

@@ -7,7 +7,8 @@
  * it and a statement's closing balance has one ledger balance to agree with.
  * Its IBAN (checked) or local number is encrypted and matched by a keyed
  * hash; reads show its last four characters. What the account is never
- * changes: closing it is final, and connecting it again is a new record.
+ * changes. A closed account that holds statements is reopened, never connected
+ * a second time: a second record would count what the first already holds.
  *
  * A mapping profile is configuration: which column of ONE bank's file is
  * what. A statement keeps the hash of the mapping it was read under.
@@ -63,7 +64,7 @@ function cleanLabel(field: string, raw: unknown): string {
     return text;
 }
 
-function isUnique(err: unknown): boolean {
+export function isUnique(err: unknown): boolean {
     return typeof err === 'object' && err !== null && (err as { code?: unknown }).code === 'P2002';
 }
 
@@ -95,6 +96,11 @@ export async function readBankAccount(db: PrismaTx, ctx: RequestContext, bankAcc
 /** The account's lock: imports, feed pages and identity decisions take turns. */
 export async function lockBankAccount(db: PrismaTx, bankAccountId: string): Promise<void> {
     await db.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `erp-bank:${bankAccountId}`);
+}
+
+/** The book's lock, which every posting takes. Take the account's first where both are needed. */
+export async function lockErpBook(db: PrismaTx, bookId: string): Promise<void> {
+    await db.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `erp-book:${bookId}`);
 }
 
 export function assertBankAccountActive(account: { accountStatus: string }): void {
@@ -164,6 +170,13 @@ export async function createErpBankAccount(ctx: RequestContext, bookId: string, 
             if (ledger.kind !== 'POSTING' || ledger.controlKind !== 'BANK' || (ledger.currency !== null && ledger.currency !== currency)) {
                 throw new ConflictError('Name a bank control account of this book, kept in the account\'s currency.', { reason: 'ERP_BANK_LEDGER_ACCOUNT', field: 'ledgerAccountCode' });
             }
+            const closed = await db.erpBankAccount.findFirst({
+                where: { tenantId: ctx.tenantId, bookId, bankIdentifierHash: bankIdentifierHash(identifier), currency, accountStatus: 'CLOSED', statements: { some: {} } },
+                select: { id: true }, orderBy: [{ closedAt: 'desc' }, { id: 'asc' }],
+            });
+            if (closed) {
+                throw new ConflictError('This account was connected before and holds statements. Reopen it, so nothing it holds is counted twice.', { reason: 'ERP_BANK_ACCOUNT_CLOSED_HOLDS_STATEMENTS', bankAccountId: closed.id });
+            }
             const row = await db.erpBankAccount.create({
                 data: {
                     tenantId: ctx.tenantId, bookId, accountLabel, identifierKind: input.identifierKind, bankIdentifier: identifier,
@@ -192,20 +205,25 @@ export async function createErpBankAccount(ctx: RequestContext, bookId: string, 
 export interface ErpBankAccountChange {
     expectedVersion: number;
     label?: string;
-    /** Closing is final. */
+    /** Take it out of use. What it holds stays, and it can be reopened. */
     close?: boolean;
+    /** Put a closed account back in use, with the statements it holds. */
+    reopen?: boolean;
 }
 
-/** Rename a bank account, or close it for good. What it is never changes. */
+/** Rename a bank account, close it, or reopen a closed one. What it is never changes. */
 export async function updateErpBankAccount(ctx: RequestContext, bankAccountId: string, input: ErpBankAccountChange) {
     await assertErpBankPerson(ctx, 'accounting_manage', 'ErpBankAccount', bankAccountId);
     const accountLabel = input.label === undefined ? undefined : cleanLabel('label', input.label);
-    if (accountLabel === undefined && input.close !== true) invalid('label', 'Name what changes.');
+    const reopen = input.reopen === true;
+    if (accountLabel === undefined && input.close !== true && !reopen) invalid('label', 'Name what changes.');
+    if (reopen && (input.close === true || accountLabel !== undefined)) invalid('reopen', 'Reopen an account on its own.');
     return runInTenantContext(ctx, async (db) => {
         await lockBankAccount(db, bankAccountId);
         const row = await readBankAccount(db, ctx, bankAccountId);
-        assertBankAccountActive(row);
+        if (!reopen) assertBankAccountActive(row);
         if (row.version !== input.expectedVersion) throw erpStaleVersion('bank account', await viewOf(db, ctx, row));
+        if (reopen) return reopenInTx(db, ctx, row);
         await db.erpBankAccount.updateMany({
             where: { id: row.id, tenantId: ctx.tenantId, version: row.version },
             data: {
@@ -220,6 +238,20 @@ export async function updateErpBankAccount(ctx: RequestContext, bankAccountId: s
         });
         return viewOf(db, ctx, await readBankAccount(db, ctx, row.id));
     });
+}
+
+async function reopenInTx(db: PrismaTx, ctx: RequestContext, row: ErpBankAccountRow) {
+    if (row.accountStatus !== 'CLOSED') throw new ConflictError('This bank account is in use.', { reason: 'ERP_BANK_ACCOUNT_OPEN' });
+    const book = await readBankBook(db, ctx, row.bookId);
+    if (book.status !== 'OPEN') throw new ConflictError('This book is archived.', { reason: 'ERP_BOOK_ARCHIVED' });
+    await db.erpBankAccount.updateMany({
+        where: { id: row.id, tenantId: ctx.tenantId, version: row.version }, data: { accountStatus: 'ACTIVE', closedAt: null, closedByUserId: null, version: row.version + 1 },
+    }).catch((err: unknown) => {
+        if (!isUnique(err)) throw err;
+        throw new ConflictError('That bank account or ledger account is already connected.', { reason: 'ERP_BANK_ACCOUNT_EXISTS' });
+    });
+    await logEvent(db, ctx, { action: 'ERP_BANK_ACCOUNT_REOPENED', entityType: 'ErpBankAccount', entityId: row.id, detailsJson: audit('erp_bank_account_reopened', { bookId: row.bookId }) });
+    return viewOf(db, ctx, await readBankAccount(db, ctx, row.id));
 }
 
 /** The book's bank accounts, live first. */

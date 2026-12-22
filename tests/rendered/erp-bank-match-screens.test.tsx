@@ -244,7 +244,7 @@ describe('the transaction list', () => {
     ];
     const props = {
         books: [BOOK], initialBookId: 'b1', initialAccounts: ACCOUNTS, initial: { bookId: 'b1', matchingActive: true, items: rows, nextCursor: null },
-        initialPath: bankMovementsPath('b1', {}), serverFilters: {}, mayPropose: true, initialTransactionId: null,
+        initialPath: bankMovementsPath('b1', {}), serverFilters: {}, mayPropose: true, mayCorrect: false, initialTransactionId: null,
     };
 
     it('shows how sure the best suggestion is, and links a match that already waits', () => {
@@ -270,11 +270,11 @@ describe('the transaction list', () => {
 });
 
 describe('one transaction and its suggestions', () => {
-    const open = (over: { row?: BankMovementRow; mayPropose?: boolean; suggestions?: BankSuggestionWire[]; onProposed?: () => void } = {}) => {
+    const open = (over: { row?: BankMovementRow; mayPropose?: boolean; mayCorrect?: boolean; mayRepeat?: BankMovementRow[]; suggestions?: BankSuggestionWire[]; onProposed?: () => void } = {}) => {
         const row = over.row ?? movement('m1');
-        mockSwrStore.set(bankSuggestionsPath('m1'), { movement: row, bookCurrency: 'EUR', itemsTruncated: false, suggestions: over.suggestions ?? [suggestion()] });
+        mockSwrStore.set(bankSuggestionsPath('m1'), { movement: row, bookCurrency: 'EUR', itemsTruncated: false, suggestions: over.suggestions ?? [suggestion()], mayRepeat: over.mayRepeat ?? [] });
         render(
-            <TransactionSheet transactionId="m1" bookId="b1" row={row} accounts={ACCOUNTS} mayPropose={over.mayPropose ?? true} onClose={jest.fn()} onProposed={over.onProposed ?? jest.fn()} />,
+            <TransactionSheet transactionId="m1" bookId="b1" row={row} accounts={ACCOUNTS} mayPropose={over.mayPropose ?? true} mayCorrect={over.mayCorrect ?? false} onClose={jest.fn()} onProposed={over.onProposed ?? jest.fn()} />,
         );
     };
 
@@ -340,10 +340,27 @@ describe('one transaction and its suggestions', () => {
         expect(sentBody()).toMatchObject({ movements: [{ movementId: 'm1', rate: '0.92' }, { movementId: 'm2', rate: '0.92' }], targets: [] });
     });
 
+    it('lets an approver say it repeats another transaction, and then leaves it', async () => {
+        const onProposed = jest.fn();
+        open({ mayCorrect: true, mayRepeat: [movement('m9')], onProposed });
+        expect(screen.getByText('Counted twice?')).toBeTruthy();
+        fetchMock.mockReturnValueOnce(respond(200, { replayed: false }));
+        await click(byId('erp-bank-transaction-repeats-m9'));
+        expect(fetchMock.mock.calls[0][0]).toBe('/api/t/acme/erp/bank-movements/m1/duplicate');
+        expect(sentBody()).toEqual({ duplicateOfMovementId: 'm9' });
+        expect(onProposed).toHaveBeenCalled();
+    });
+
+    it.each([['not an approver', { mayCorrect: false }], ['part of it is matched', { mayCorrect: true, row: movement('m1', { remaining: '1.00' }) }]])(
+        'does not offer it: %s', (_why, over) => {
+            open({ ...over, mayRepeat: [movement('m9')] });
+            expect(byId('erp-bank-transaction-repeats')).toBeNull();
+        });
+
     it('still lets a person match by hand while suggestions are not available', () => {
         const row = movement('m1');
         mockSwrErrors.add(bankSuggestionsPath('m1'));
-        render(<TransactionSheet transactionId="m1" bookId="b1" row={row} accounts={ACCOUNTS} mayPropose onClose={jest.fn()} onProposed={jest.fn()} />);
+        render(<TransactionSheet transactionId="m1" bookId="b1" row={row} accounts={ACCOUNTS} mayPropose mayCorrect={false} onClose={jest.fn()} onProposed={jest.fn()} />);
         expect(byId('erp-bank-suggestions-none')).not.toBeNull();
         expect(byId('erp-bank-match-by-hand')).not.toBeNull();
     });
@@ -355,14 +372,14 @@ describe('a match made by hand', () => {
             id, counterpartyId: party, documentRef: ref, entryDay: '2026-03-01', dueDay: '2026-03-20', currency: 'EUR', owed,
         });
         const account = (code: string, label: string, over = {}) => ({ code, label, restricted: false, requiredDimensions: [], ...over });
-        mockSwrStore.set(bankSuggestionsPath('m1'), { movement: row, bookCurrency: 'EUR', itemsTruncated: false, suggestions });
+        mockSwrStore.set(bankSuggestionsPath('m1'), { movement: row, bookCurrency: 'EUR', itemsTruncated: false, suggestions, mayRepeat: [] });
         mockSwrStore.set('/erp/books/b1', { periods: [{ periodCode: '2026-03', currency: 'EUR' }] });
         mockSwrStore.set('/erp/books/b1/open-items?counterparty=CUSTOMER', { items: [{ ...item('oi1', 'c1', '103.00', 'INV-7'), counterparty: 'CUSTOMER' }] });
         mockSwrStore.set('/erp/books/b1/open-items?counterparty=SUPPLIER', { items: [{ ...item('oi2', 's1', '30.00', 'BILL-2'), counterparty: 'SUPPLIER' }] });
         mockSwrStore.set('/erp/books/b1/accounts?kind=POSTING&controlKind=NONE', { items: [account('629', 'Bank fees'), account('604', 'Payroll', { restricted: true })] });
         mockSwrStore.set('/erp/books/b1/accounts?kind=POSTING&controlKind=RECEIVABLE', { items: [account('411', 'Customers')] });
         mockSwrStore.set('/erp/books/b1/accounts?kind=POSTING&controlKind=PAYABLE', { items: [account('401', 'Suppliers')] });
-        render(<TransactionSheet transactionId="m1" bookId="b1" row={row} accounts={ACCOUNTS} mayPropose onClose={jest.fn()} onProposed={jest.fn()} />);
+        render(<TransactionSheet transactionId="m1" bookId="b1" row={row} accounts={ACCOUNTS} mayPropose mayCorrect={false} onClose={jest.fn()} onProposed={jest.fn()} />);
         if (suggestions.length === 0) await click(byId('erp-bank-match-by-hand'));
     };
     const proposeButton = () => byId('erp-bank-hand-propose') as HTMLButtonElement;

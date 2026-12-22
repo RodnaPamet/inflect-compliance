@@ -131,7 +131,7 @@ test('the same days through a file: the bank\'s ids match, and a look-alike wait
     });
     expect(file.counts).toEqual({ new: 1, same: 1, review: 1 });
     expect(await movements()).toBe(4);
-    expect((await listErpBankReviewLines(clerk, b.bankAccountId)).items).toMatchObject([{ amount: '-2.50', candidate: { externalId: 'T-2' } }]);
+    expect((await listErpBankReviewLines(clerk, b.bankAccountId)).items).toMatchObject([{ amount: '-2.50', candidates: [{ externalId: 'T-2' }] }]);
 });
 
 test('a page that does not follow leaves a gap: the feed stops until a person settles it', async () => {

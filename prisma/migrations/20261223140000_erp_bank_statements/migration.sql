@@ -114,6 +114,9 @@ CREATE TABLE "ErpBankMovement" (
     "currency" TEXT NOT NULL,
     "externalTransactionId" TEXT,
     "paymentReference" TEXT,
+    "duplicateOfMovementId" TEXT,
+    "duplicateByUserId" TEXT,
+    "duplicateAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "ErpBankMovement_pkey" PRIMARY KEY ("id")
@@ -157,6 +160,9 @@ CREATE UNIQUE INDEX "ErpBankStatementLine_statementId_lineNo_key" ON "ErpBankSta
 
 -- CreateIndex
 CREATE INDEX "ErpBankMovement_bankAccountId_idx" ON "ErpBankMovement"("bankAccountId");
+
+-- CreateIndex
+CREATE INDEX "ErpBankMovement_duplicateOfMovementId_idx" ON "ErpBankMovement"("duplicateOfMovementId");
 
 -- CreateIndex
 CREATE INDEX "ErpBankMovement_tenantId_bankAccountId_bookingDay_idx" ON "ErpBankMovement"("tenantId", "bankAccountId", "bookingDay");
@@ -247,7 +253,6 @@ ALTER TABLE "ErpBankStatementLine" ADD CONSTRAINT "ErpBankStatementLine_shape"
        AND "signedMinor" BETWEEN -2000000000 AND 2000000000 AND "signedMinor" <> 0
        AND "currency" ~ '^[A-Z]{3}$'
        AND ("externalTransactionId" IS NULL OR char_length("externalTransactionId") BETWEEN 1 AND 120)
-       AND ("paymentReference" IS NULL OR char_length("paymentReference") BETWEEN 1 AND 200)
        AND (("payerIdentifierHash" IS NULL) = ("payerIdentifierTail" IS NULL))
        AND "lineState" IN ('NEW', 'SAME', 'REVIEW')
        AND (("lineState" = 'REVIEW') = ("reviewCode" IS NOT NULL))
@@ -264,9 +269,11 @@ ALTER TABLE "ErpBankMovement" ADD CONSTRAINT "ErpBankMovement_shape"
        AND "signedMinor" BETWEEN -2000000000 AND 2000000000 AND "signedMinor" <> 0
        AND "currency" ~ '^[A-Z]{3}$'
        AND ("externalTransactionId" IS NULL OR char_length("externalTransactionId") BETWEEN 1 AND 120)
-       AND ("paymentReference" IS NULL OR char_length("paymentReference") BETWEEN 1 AND 200));
+       AND (("duplicateOfMovementId" IS NULL) = ("duplicateByUserId" IS NULL))
+       AND (("duplicateOfMovementId" IS NULL) = ("duplicateAt" IS NULL))
+       AND ("duplicateOfMovementId" IS NULL OR "duplicateOfMovementId" <> "id"));
 
--- ─── A bank account: what it is never changes; closed once ─────────────────
+-- ─── A bank account: what it is never changes; closed, and opened again ────
 CREATE OR REPLACE FUNCTION erp_bank_account_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
@@ -285,16 +292,17 @@ BEGIN
     END IF;
     -- A key-rotation sweep re-wrapping the identifier's ciphertext.
     IF (to_jsonb(NEW) - 'bankIdentifier') = (to_jsonb(OLD) - 'bankIdentifier')
-       AND OLD."bankIdentifier" ~ '^v[12]:' AND NEW."bankIdentifier" ~ '^v2:' THEN
+       AND OLD."bankIdentifier" ~ '^v[12]:' AND NEW."bankIdentifier" ~ '^v[12]:' THEN
         RETURN NEW;
     END IF;
-    IF OLD."accountStatus" = 'CLOSED' THEN
-        RAISE EXCEPTION 'ERP_BANK_ACCOUNT_FIXED: a closed bank account never changes';
+    -- Opened again under its own statements, never as a second account.
+    IF OLD."accountStatus" = 'CLOSED' AND (NEW."accountStatus" <> 'ACTIVE' OR NEW."accountLabel" <> OLD."accountLabel") THEN
+        RAISE EXCEPTION 'ERP_BANK_ACCOUNT_FIXED: a closed bank account is only opened again';
     END IF;
     IF (to_jsonb(NEW) - 'accountLabel' - 'accountStatus' - 'closedAt' - 'closedByUserId' - 'version')
        IS DISTINCT FROM (to_jsonb(OLD) - 'accountLabel' - 'accountStatus' - 'closedAt' - 'closedByUserId' - 'version')
        OR NEW."version" <> OLD."version" + 1 THEN
-        RAISE EXCEPTION 'ERP_BANK_ACCOUNT_FIXED: only the label changes, or the account is closed';
+        RAISE EXCEPTION 'ERP_BANK_ACCOUNT_FIXED: only the label changes, or the account is closed or opened again';
     END IF;
     RETURN NEW;
 END;
@@ -343,6 +351,9 @@ CREATE CONSTRAINT TRIGGER erp_bank_statement_sums AFTER INSERT ON "ErpBankStatem
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION erp_bank_statement_sums();
 
 -- ─── A line: written with its statement; a REVIEW line is decided once ─────
+-- A mistaken SAME hides a real transaction, so it is corrected to DISTINCT,
+-- which gives the line a movement of its own; a mistaken DISTINCT is corrected
+-- by marking the movement as a duplicate.
 CREATE OR REPLACE FUNCTION erp_bank_statement_line_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE
@@ -359,19 +370,23 @@ BEGIN
             RAISE EXCEPTION 'ERP_BANK_LINE_FIXED: a line in review begins undecided';
         END IF;
     ELSE
-        IF (to_jsonb(NEW) - 'bankNarrative' - 'payerText' - 'payerIdentifier' - 'originalLineText')
-               = (to_jsonb(OLD) - 'bankNarrative' - 'payerText' - 'payerIdentifier' - 'originalLineText')
+        IF (to_jsonb(NEW) - 'bankNarrative' - 'payerText' - 'payerIdentifier' - 'originalLineText' - 'paymentReference')
+               = (to_jsonb(OLD) - 'bankNarrative' - 'payerText' - 'payerIdentifier' - 'originalLineText' - 'paymentReference')
+           AND (NEW."paymentReference" IS NOT DISTINCT FROM OLD."paymentReference"
+                OR (OLD."paymentReference" ~ '^v[12]:' AND NEW."paymentReference" ~ '^v[12]:'))
            AND (NEW."bankNarrative" IS NOT DISTINCT FROM OLD."bankNarrative"
-                OR (OLD."bankNarrative" ~ '^v[12]:' AND NEW."bankNarrative" ~ '^v2:'))
+                OR (OLD."bankNarrative" ~ '^v[12]:' AND NEW."bankNarrative" ~ '^v[12]:'))
            AND (NEW."payerText" IS NOT DISTINCT FROM OLD."payerText"
-                OR (OLD."payerText" ~ '^v[12]:' AND NEW."payerText" ~ '^v2:'))
+                OR (OLD."payerText" ~ '^v[12]:' AND NEW."payerText" ~ '^v[12]:'))
            AND (NEW."payerIdentifier" IS NOT DISTINCT FROM OLD."payerIdentifier"
-                OR (OLD."payerIdentifier" ~ '^v[12]:' AND NEW."payerIdentifier" ~ '^v2:'))
+                OR (OLD."payerIdentifier" ~ '^v[12]:' AND NEW."payerIdentifier" ~ '^v[12]:'))
            AND (NEW."originalLineText" IS NOT DISTINCT FROM OLD."originalLineText"
-                OR (OLD."originalLineText" ~ '^v[12]:' AND NEW."originalLineText" ~ '^v2:')) THEN
+                OR (OLD."originalLineText" ~ '^v[12]:' AND NEW."originalLineText" ~ '^v[12]:')) THEN
             RETURN NEW;
         END IF;
-        IF OLD."lineState" <> 'REVIEW' OR OLD."identityDecision" IS NOT NULL OR NEW."identityDecision" IS NULL
+        IF OLD."lineState" <> 'REVIEW' OR NEW."identityDecision" IS NULL
+           OR (OLD."identityDecision" IS NOT NULL
+               AND NOT (OLD."identityDecision" = 'SAME' AND NEW."identityDecision" = 'DISTINCT' AND NEW."movementId" <> OLD."movementId"))
            OR (to_jsonb(NEW) - 'identityDecision' - 'movementId' - 'decidedByUserId' - 'decidedAt')
               IS DISTINCT FROM (to_jsonb(OLD) - 'identityDecision' - 'movementId' - 'decidedByUserId' - 'decidedAt') THEN
             RAISE EXCEPTION 'ERP_BANK_LINE_FIXED: a statement line never changes; one in review is decided once';
@@ -391,12 +406,40 @@ DROP TRIGGER IF EXISTS erp_bank_statement_line_guard ON "ErpBankStatementLine";
 CREATE TRIGGER erp_bank_statement_line_guard BEFORE INSERT OR UPDATE ON "ErpBankStatementLine"
     FOR EACH ROW EXECUTE FUNCTION erp_bank_statement_line_guard();
 
--- ─── A movement: written once ──────────────────────────────────────────────
+-- ─── A movement: written once; a repeated one is marked as such ────────────
+-- A mark names a transaction of the same account and amount that stands on
+-- its own, and which no statement carries beside it: a statement's closing
+-- balance counts both of its lines.
 CREATE OR REPLACE FUNCTION erp_bank_movement_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
     IF TG_OP = 'UPDATE' THEN
-        RAISE EXCEPTION 'ERP_BANK_MOVEMENT_FIXED: a bank movement never changes';
+        IF (to_jsonb(NEW) - 'paymentReference') = (to_jsonb(OLD) - 'paymentReference')
+           AND OLD."paymentReference" ~ '^v[12]:' AND NEW."paymentReference" ~ '^v[12]:' THEN
+            RETURN NEW;
+        END IF;
+        IF (to_jsonb(NEW) - 'duplicateOfMovementId' - 'duplicateByUserId' - 'duplicateAt')
+           IS DISTINCT FROM (to_jsonb(OLD) - 'duplicateOfMovementId' - 'duplicateByUserId' - 'duplicateAt')
+           OR (OLD."duplicateOfMovementId" IS NULL) = (NEW."duplicateOfMovementId" IS NULL) THEN
+            RAISE EXCEPTION 'ERP_BANK_MOVEMENT_FIXED: a bank movement never changes; it is only marked as a duplicate, or the mark is taken off';
+        END IF;
+        PERFORM pg_advisory_xact_lock(hashtext('erp-bank:' || NEW."bankAccountId"));
+        IF NEW."duplicateOfMovementId" IS NOT NULL THEN
+            IF NOT EXISTS (
+                SELECT 1 FROM "ErpBankMovement" o
+                 WHERE o."id" = NEW."duplicateOfMovementId" AND o."tenantId" = NEW."tenantId" AND o."bankAccountId" = NEW."bankAccountId"
+                   AND o."signedMinor" = NEW."signedMinor" AND o."currency" = NEW."currency" AND o."duplicateOfMovementId" IS NULL)
+               OR EXISTS (SELECT 1 FROM "ErpBankMovement" d WHERE d."duplicateOfMovementId" = NEW."id")
+               OR EXISTS (
+                SELECT 1 FROM "ErpBankStatementLine" a JOIN "ErpBankStatementLine" b ON b."statementId" = a."statementId"
+                 WHERE a."movementId" = NEW."id" AND b."movementId" = NEW."duplicateOfMovementId") THEN
+                RAISE EXCEPTION 'ERP_BANK_MOVEMENT_FIXED: a duplicate repeats one transaction of its account and amount, never one its own statement also carries';
+            END IF;
+        END IF;
+        RETURN NEW;
+    END IF;
+    IF NEW."duplicateOfMovementId" IS NOT NULL THEN
+        RAISE EXCEPTION 'ERP_BANK_MOVEMENT_FIXED: a movement begins as a transaction of its own';
     END IF;
     IF NOT EXISTS (
         SELECT 1 FROM "ErpBankAccount" a
@@ -415,9 +458,9 @@ CREATE TRIGGER erp_bank_movement_guard BEFORE INSERT OR UPDATE ON "ErpBankMoveme
 DO $$
 BEGIN
     IF EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'app_user') THEN
-        GRANT SELECT, INSERT, UPDATE ON "ErpBankAccount", "ErpBankStatementProfile", "ErpBankStatementLine" TO app_user;
-        GRANT SELECT, INSERT ON "ErpBankStatement", "ErpBankMovement" TO app_user;
-        REVOKE UPDATE ON "ErpBankStatement", "ErpBankMovement" FROM app_user;
+        GRANT SELECT, INSERT, UPDATE ON "ErpBankAccount", "ErpBankStatementProfile", "ErpBankStatementLine", "ErpBankMovement" TO app_user;
+        GRANT SELECT, INSERT ON "ErpBankStatement" TO app_user;
+        REVOKE UPDATE ON "ErpBankStatement" FROM app_user;
         REVOKE DELETE ON "ErpBankAccount", "ErpBankStatementProfile", "ErpBankStatement", "ErpBankStatementLine", "ErpBankMovement" FROM app_user;
     END IF;
 END

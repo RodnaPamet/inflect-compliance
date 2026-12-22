@@ -171,7 +171,7 @@ export function ImportStatementModal({
                         <div className="space-y-tight">
                             <FormField
                                 label={t('erp.bank.import.profile')}
-                                description={profiles.data && live.length === 0 ? t('erp.bank.import.noProfiles') : t('erp.bank.import.profileDesc')}
+                                description={profiles.data && live.length === 0 ? t('erp.bank.import.profilesHint') : t('erp.bank.import.profileDesc')}
                                 required
                             >
                                 <Combobox

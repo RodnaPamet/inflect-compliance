@@ -1054,11 +1054,13 @@ api	erp/bank-feeds/[feedId]/read	POST	REFUSE	REFUSE	REFUSE
 api	erp/bank-feeds/[feedId]/revoke	POST	REFUSE	REFUSE	REFUSE
 api	erp/bank-feeds/[feedId]/settle	POST	REFUSE	REFUSE	REFUSE
 api	erp/bank-lines/[lineId]/decision	POST	REFUSE	REFUSE	REFUSE
+api	erp/bank-lines/[lineId]/separate	POST	REFUSE	REFUSE	REFUSE
 api	erp/bank-matches/[matchId]	GET	REFUSE	REFUSE	REFUSE
 api	erp/bank-matches/[matchId]/approve	POST	REFUSE	REFUSE	REFUSE
 api	erp/bank-matches/[matchId]/reject	POST	REFUSE	REFUSE	REFUSE
 api	erp/bank-matches/[matchId]/unmatch	POST	REFUSE	REFUSE	REFUSE
 api	erp/bank-matches/[matchId]/unmatch-decision	POST	REFUSE	REFUSE	REFUSE
+api	erp/bank-movements/[movementId]/duplicate	POST	REFUSE	REFUSE	REFUSE
 api	erp/bank-movements/[movementId]/suggestions	GET	REFUSE	REFUSE	REFUSE
 api	erp/bank-profiles/[profileId]	PATCH	REFUSE	REFUSE	REFUSE
 api	erp/bank-statements/[statementId]	GET	REFUSE	REFUSE	REFUSE

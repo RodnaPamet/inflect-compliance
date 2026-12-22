@@ -34,7 +34,7 @@ export const ErpBankAccountBody = z
     .strict();
 
 export const ErpBankAccountChangeBody = z
-    .object({ expectedVersion: version, label: label.optional(), close: z.literal(true).optional() })
+    .object({ expectedVersion: version, label: label.optional(), close: z.literal(true).optional(), reopen: z.literal(true).optional() })
     .strict();
 
 export const ErpBankAccountsQuery = z
@@ -80,7 +80,17 @@ export const ErpBankStatementQuery = z
     .object({ limit: z.coerce.number().int().min(1).max(100).optional(), afterLine: z.coerce.number().int().min(0).max(5000).optional() })
     .strict();
 
-export const ErpBankLineDecisionBody = z.object({ decision: z.enum(['SAME', 'DISTINCT']), movementId: id.optional() }).strict();
+export const ErpBankLineDecisionBody = z
+    .object({
+        decision: z.enum(['SAME', 'DISTINCT']),
+        movementId: id.optional(),
+        /** For DISTINCT: the look-alike transactions the person compared it with. */
+        seenMovementIds: z.array(id).max(1000).optional(),
+    })
+    .strict();
+
+/** The transaction it repeats, or null to count it on its own again. */
+export const ErpBankDuplicateBody = z.object({ duplicateOfMovementId: id.nullable() }).strict();
 
 export const ErpBankFeedBody = z.object({ provider: z.enum(['SYNTHETIC']), consentReference: z.string().min(1).max(120), consentExpiresOn: day }).strict();
 

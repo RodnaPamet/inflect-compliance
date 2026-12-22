@@ -178,7 +178,7 @@ BEGIN
         RETURN NEW;
     END IF;
     -- A key-rotation sweep re-wrapping the note's ciphertext.
-    IF (to_jsonb(NEW) - 'matchNote') = (to_jsonb(OLD) - 'matchNote') AND OLD."matchNote" ~ '^v[12]:' AND NEW."matchNote" ~ '^v2:' THEN
+    IF (to_jsonb(NEW) - 'matchNote') = (to_jsonb(OLD) - 'matchNote') AND OLD."matchNote" ~ '^v[12]:' AND NEW."matchNote" ~ '^v[12]:' THEN
         RETURN NEW;
     END IF;
     IF (SELECT jsonb_object_agg(k, v) FROM jsonb_each(to_jsonb(NEW)) AS e(k, v) WHERE k = ANY (frozen))
@@ -213,6 +213,11 @@ BEGIN
          LIMIT 1;
         IF over_id IS NOT NULL THEN
             RAISE EXCEPTION 'ERP_BANK_MOVEMENT_EXCEEDED: the transaction does not hold that much';
+        END IF;
+        IF EXISTS (
+            SELECT 1 FROM "ErpBankMatchMovement" mm JOIN "ErpBankMovement" m ON m."id" = mm."movementId"
+             WHERE mm."matchId" = NEW."id" AND m."duplicateOfMovementId" IS NOT NULL) THEN
+            RAISE EXCEPTION 'ERP_BANK_MOVEMENT_DUPLICATE: a transaction marked as a duplicate pays nothing';
         END IF;
     END IF;
     RETURN NEW;
@@ -275,6 +280,26 @@ CREATE TRIGGER erp_bank_match_movement_guard BEFORE INSERT OR UPDATE ON "ErpBank
 DROP TRIGGER IF EXISTS erp_bank_match_target_guard ON "ErpBankMatchTarget";
 CREATE TRIGGER erp_bank_match_target_guard BEFORE INSERT OR UPDATE ON "ErpBankMatchTarget"
     FOR EACH ROW EXECUTE FUNCTION erp_bank_match_part_guard();
+
+-- A transaction in the books, or proposed for them, is not a duplicate: its
+-- match is undone or rejected first. Taken under the book's lock, as an
+-- approval is, so the two never both win.
+CREATE OR REPLACE FUNCTION erp_bank_movement_duplicate_unmatched() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM pg_advisory_xact_lock(hashtext('erp-book:' || NEW."bookId"));
+    IF EXISTS (
+        SELECT 1 FROM "ErpBankMatchMovement" mm JOIN "ErpBankMatch" k ON k."id" = mm."matchId"
+         WHERE mm."movementId" = NEW."id" AND k."matchStatus" IN ('PROPOSED', 'APPROVED', 'UNMATCH_REQUESTED', 'RETURNED')) THEN
+        RAISE EXCEPTION 'ERP_BANK_MOVEMENT_MATCHED: a matched transaction is unmatched before it is marked as a duplicate';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS erp_bank_movement_duplicate_unmatched ON "ErpBankMovement";
+CREATE TRIGGER erp_bank_movement_duplicate_unmatched BEFORE UPDATE OF "duplicateOfMovementId" ON "ErpBankMovement"
+    FOR EACH ROW WHEN (NEW."duplicateOfMovementId" IS NOT NULL AND OLD."duplicateOfMovementId" IS NULL)
+    EXECUTE FUNCTION erp_bank_movement_duplicate_unmatched();
 
 DO $$
 BEGIN

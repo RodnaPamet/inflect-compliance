@@ -109,7 +109,7 @@ test('an overlapping statement keeps its lines; each real transaction is held on
     expect(await movements()).toBe(held + 3);
 
     const review = await listErpBankReviewLines(clerk, b.bankAccountId);
-    expect(review.items.map((i) => [i.reference, i.candidate?.reference])).toEqual([['INV-2', 'INV-2'], ['INV-3', 'INV-3']]);
+    expect(review.items.map((i) => [i.reference, i.candidates.map((m) => m.reference)])).toEqual([['INV-2', ['INV-2']], ['INV-3', ['INV-3']]]);
     const [one, two] = review.items;
     expect(await decideErpBankLine(clerk, one.id, { decision: 'SAME' })).toMatchObject({ replayed: false, line: { decision: 'SAME', movementId: one.candidateMovementId } });
     expect(await decideErpBankLine(clerk, one.id, { decision: 'SAME' })).toMatchObject({ replayed: true });
@@ -147,7 +147,7 @@ test('statements list newest first and name the gap between balances that do not
     expect(next.items.map((s) => s.id)).not.toContain(page.items[0].id);
 });
 
-test('bank accounts: one ledger account each, a checked IBAN, closed for good', async () => {
+test('bank accounts: one ledger account each, a checked IBAN, closed and opened again', async () => {
     const clerk = await w.ctxOf(w.T1, 'clerk');
     const base = { label: 'Another', identifierKind: 'LOCAL' as const, identifier: '12345678', currency: 'EUR', ledgerAccountCode: '505' };
     const make = (over: Partial<Omit<typeof base, 'identifierKind'>> & { identifierKind?: 'IBAN' | 'LOCAL' }) => createErpBankAccount(clerk, b.bookId, { ...base, ...over });

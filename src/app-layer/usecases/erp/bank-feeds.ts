@@ -47,7 +47,7 @@ import {
 } from '@/lib/erp/bank-feed/contract';
 import { bankFeedAdapterFor } from '@/lib/erp/bank-feed/resolve';
 import { assertBankAccountActive, bankIdentifierHash, lockBankAccount, readBankAccount, readBankBook } from './bank-accounts';
-import { recordStatementInTx } from './bank-statements';
+import { ERP_BANK_STATEMENT_TX_TIMEOUT_MS, recordStatementInTx } from './bank-statements';
 import { assertErpBank, assertErpBankPerson, erpFingerprint, erpStaleVersion, isErpRecordId } from './policy';
 
 /** Pages one read takes at most; more waits for the next. */
@@ -263,9 +263,11 @@ async function commitPage(ctx: RequestContext, read: FeedRow, from: string | nul
         }, {
             statementKey: `feed:${now.id}:${sequence}`, commandHash: erpFingerprint({ feed: now.id, sequence, after: from }), feedConnectionId: now.id,
         });
-        // Balances are the evidence. A page over days already read (the read
-        // began again) is settled line by line, so only a later one can gap.
-        const follows = last === null || recorded.replayed || page.openingMinor === last.closingMinor || page.fromDay <= dateAsDay(last.throughDay);
+        // Balances are the evidence, also for a page read before: a gap that
+        // was rolled back is still a gap when the bank answers the same again.
+        // Only a read from the start goes over days already read, and it is
+        // settled line by line.
+        const follows = last === null || page.openingMinor === last.closingMinor || (from === null && page.fromDay <= dateAsDay(last.throughDay));
         const checkpoint = await db.erpBankFeedCheckpoint.create({
             data: {
                 tenantId: ctx.tenantId, connectionId: now.id, sequence, cursorAfter: answer.nextCursor, statementId: recorded.statement.id,
@@ -286,7 +288,7 @@ async function commitPage(ctx: RequestContext, read: FeedRow, from: string | nul
             });
         }
         return { state: 'KEPT' as const, replayed: recorded.replayed, verified: follows, counts: recorded.counts };
-    });
+    }, { timeout: ERP_BANK_STATEMENT_TX_TIMEOUT_MS });
 }
 
 /** Record how a read ended. Only a read with every page verified moves the last successful refresh. */

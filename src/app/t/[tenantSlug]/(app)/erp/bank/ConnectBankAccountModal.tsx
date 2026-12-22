@@ -71,8 +71,8 @@ export function ConnectBankAccountModal({
         : !accounts.data || (accountOptions?.length ?? 0) > 0
           ? 'ledgerAccountDesc'
           : accounts.data.items.length === 0
-            ? 'noLedgerAccounts'
-            : 'noFreeLedgerAccounts';
+            ? 'ledgerAccountsMissingHint'
+            : 'ledgerAccountsTakenHint';
     const kindOptions: ComboboxOption[] = KINDS.map((k) => ({ value: k, label: t(`erp.bank.connect.kind_${k}`) }));
     const change = (patch: Partial<typeof BLANK>) => {
         setForm((f) => ({ ...f, ...patch }));
