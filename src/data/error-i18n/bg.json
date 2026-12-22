@@ -735,6 +735,7 @@
   "Invalid confirmation": "Невалидно потвърждение",
   "Invalid control IDs: {0}": "Невалидни идентификатори на контроли: {0}",
   "Invalid cron expression \"{0}\".": "Невалиден cron израз „{0}“.",
+  "Invalid cursor": "Невалиден указател към страница",
   "Invalid cursor.": "Невалиден курсор.",
   "Invalid days parameter; must be a positive integer": "Невалиден параметър за дни; трябва да е положително цяло число",
   "Invalid decision at: {0}": "Невалидно решение при: {0}",
