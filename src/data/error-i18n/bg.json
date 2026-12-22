@@ -1497,6 +1497,8 @@
   "These work items already have that relation.": "Тези работни елементи вече имат тази връзка.",
   "This AI system has not been classified against the EU AI Act yet. Classify it before generating conformity artifacts.": "Тази система с ИИ все още не е класифицирана по Акта за ИИ на ЕС. Класифицирайте я, преди да създавате артефакти за съответствие.",
   "This OWNER_DEPARTED kill names an agent that is no longer in the register, so no ownership transfer of it can complete and the kill stays in force.": "Този авариен стоп поради напуснал отговорник посочва агент, който вече не е в регистъра, така че прехвърляне на собствеността му не може да бъде приключено и стопът остава в сила.",
+  "This Word document is damaged and cannot be read.": "Документът на Word е повреден и не може да бъде прочетен.",
+  "This Word document is too large to convert into a policy. Split it into smaller documents.": "Документът на Word е твърде голям, за да бъде преобразуван в политика. Разделете го на по-малки документи.",
   "This access is already revoked.": "Този достъп вече е оттеглен.",
   "This access was revoked. To give access back, remove the member on the Members page and invite them again.": "Този достъп е оттеглен. За да го върнете, премахнете члена на страницата „Членове“ и го поканете отново.",
   "This accounting connection is disabled.": "Тази връзка със счетоводство е изключена.",
