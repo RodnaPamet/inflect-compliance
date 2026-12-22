@@ -1080,6 +1080,8 @@ export const env = createEnv({
         // while PM_IMPORTS is open. Production refuses it without PM_FILES=1
         // (the check above): attachments go through the files' store and check.
         PM_IMPORT_JIRA: z.enum(['0', '1']).optional(),
+        // Linear beside them (Islestone module A40a), on the same terms.
+        PM_IMPORT_LINEAR: z.enum(['0', '1']).optional(),
         // The deployment's ceilings: a workspace may lower its own limits,
         // never raise them past these. Unset: 100 MB a file (clamd's own
         // stream limit, so never set it higher than that) and 10 GB a workspace.
@@ -1311,6 +1313,7 @@ export const env = createEnv({
         PM_FILE_UPLOAD_STAGING_PATH: process.env.PM_FILE_UPLOAD_STAGING_PATH,
         PM_IMPORTS: process.env.PM_IMPORTS,
         PM_IMPORT_JIRA: process.env.PM_IMPORT_JIRA,
+        PM_IMPORT_LINEAR: process.env.PM_IMPORT_LINEAR,
         PM_FILE_MAX_BYTES: process.env.PM_FILE_MAX_BYTES,
         PM_FILE_WORKSPACE_MAX_BYTES: process.env.PM_FILE_WORKSPACE_MAX_BYTES,
         NVD_API_KEY: process.env.NVD_API_KEY,
