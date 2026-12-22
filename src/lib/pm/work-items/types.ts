@@ -322,7 +322,7 @@ export interface SavedViewData {
     visibility: 'PERSONAL' | 'SHARED';
     projectId: string | null;
     project: { keyPrefix: string; name: string } | null;
-    layout: 'LIST' | 'BOARD';
+    layout: 'LIST' | 'BOARD' | 'TIMELINE';
     config: PmSavedViewConfig;
     createdByUserId: string;
     mine: boolean;
