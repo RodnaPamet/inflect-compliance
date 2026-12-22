@@ -88,6 +88,7 @@ jest.mock('next/dynamic', () => () => {
 });
 
 import { AgentFlowEditor, type AgentFlowEditorProps } from '@/components/processes/agent-flow/AgentFlowEditor';
+import type { AgentFlowHistoryEntry } from '@/components/processes/agent-flow/AgentFlowHistory';
 import type { AgentFlow } from '@/lib/agentic/agent-flow';
 
 const FLOW: AgentFlow = {
@@ -134,6 +135,22 @@ function props(over: Partial<AgentFlowEditorProps> = {}): AgentFlowEditorProps {
             { name: 'list_risks', offered: false, reason: 'PROFILE_TOOL_NOT_GRANTED' },
         ],
         savedLayout: {},
+        history: [version(2, 'DRAFT')],
+        askedVersionMissing: false,
+        ...over,
+    };
+}
+
+/** One row of `getAgentProfile`'s versions, as the page passes it to the history. */
+function version(n: number, status: string, over: Partial<AgentFlowHistoryEntry> = {}): AgentFlowHistoryEntry {
+    return {
+        id: `id-v${n}`,
+        version: n,
+        status,
+        author: { label: 'Ana Petrova', isViewer: true },
+        createdAt: `2026-12-0${n}T09:00:00.000Z`,
+        decidedBy: null,
+        decidedAt: null,
         ...over,
     };
 }
@@ -322,7 +339,14 @@ describe('the one write', () => {
             ...FLOW,
             nodes: [{ ...FLOW.nodes[0], label: 'Read & the posture' }, FLOW.nodes[1]],
         };
-        rerender(<AgentFlowEditor {...props({ opened: { ...props().opened, version: 3, flow: written } })} />);
+        rerender(
+            <AgentFlowEditor
+                {...props({
+                    opened: { ...props().opened, version: 3, flow: written },
+                    history: [version(3, 'DRAFT'), version(2, 'RETIRED')],
+                })}
+            />,
+        );
         expect(screen.getByTestId('agent-flow-save')).toHaveProperty('disabled', true);
         expect(screen.getByTestId('agent-flow-submit')).toBeTruthy();
         expect(screen.queryByTestId('agent-flow-compiled-stale')).toBeNull();
@@ -396,7 +420,111 @@ describe('the approver’s diff (Phase 4.3)', () => {
         const edges = Object.fromEntries((probe.last?.edges ?? []).map((e) => [`${e.from}->${e.to}`, e.change]));
         expect(edges).toEqual({ 'read-9->read-1': 'removed', 'read-1->synthesis-1': 'added' });
         expect(screen.queryByTestId('agent-flow-palette')).toBeNull();
+        const list = screen.getByTestId('agent-flow-diff');
+        expect(within(list).getByRole('heading').textContent).toBe('Changes from version 1 to version 2');
         expect(screen.getByTestId('agent-flow-diff-read-9').textContent).toMatch(/Step removed/);
+    });
+});
+
+describe('the version history (Phase 3.1)', () => {
+    const NEWEST: AgentFlow = {
+        ...FLOW,
+        nodes: [{ ...FLOW.nodes[0], label: 'Read the newest way' }, FLOW.nodes[1]],
+    };
+    const OLD: AgentFlow = {
+        nodes: [
+            { key: 'read-1', kind: 'read', label: 'Read posture', tool: 'get_compliance_posture' },
+            { key: 'read-9', kind: 'read', label: 'Read risks', tool: 'list_risks' },
+        ],
+        edges: [{ from: 'read-9', to: 'read-1' }],
+    };
+    const HISTORY = [
+        version(3, 'DRAFT'),
+        version(2, 'APPROVED', {
+            decidedBy: { label: 'Boris Ivanov', isViewer: false },
+            decidedAt: '2026-12-05T10:00:00.000Z',
+        }),
+        version(1, 'RETIRED', { author: { label: null, isViewer: false } }),
+    ];
+    const newest = (over: Partial<AgentFlowEditorProps> = {}) =>
+        props({
+            opened: { ...props().opened, version: 3, flow: NEWEST },
+            inForce: { version: 2, flow: FLOW },
+            history: HISTORY,
+            ...over,
+        });
+    const reading = (over: Partial<AgentFlowEditorProps> = {}) =>
+        newest({ opened: { ...props().opened, version: 1, status: 'RETIRED', flow: OLD }, ...over });
+
+    it('lists every version with its status, who wrote and decided it, and which one is in force', () => {
+        render(<AgentFlowEditor {...newest()} />);
+        const panel = screen.getByRole('navigation', { name: 'Version history' });
+        const rows = within(panel).getAllByRole('listitem');
+        expect(rows).toHaveLength(3);
+        expect(rows[0].textContent).toMatch(/Version 3.*Draft.*Written by you/);
+        expect(rows[1].textContent).toMatch(/Version 2.*In force.*Decided by Boris Ivanov/);
+        expect(rows[2].textContent).toMatch(/Version 1.*Retired.*Written by a former member/);
+        // The one on screen is marked, to the eye and to a screen reader.
+        expect(within(rows[0]).getByRole('link').getAttribute('aria-current')).toBe('page');
+        expect(within(rows[1]).getByRole('link').getAttribute('aria-current')).toBeNull();
+    });
+
+    it('a row opens its version on this page by id; the newest is the page itself, which edits', () => {
+        render(<AgentFlowEditor {...newest()} />);
+        const href = (n: number) =>
+            within(screen.getByTestId(`agent-flow-history-${n}`)).getByRole('link').getAttribute('href');
+        expect(href(3)).toBe('/t/acme/processes/agents/agent-1/flow');
+        expect(href(2)).toBe('/t/acme/processes/agents/agent-1/flow?version=id-v2');
+        expect(href(1)).toBe('/t/acme/processes/agents/agent-1/flow?version=id-v1');
+    });
+
+    it('an older version opens read-only on its changes from the one in force, with nothing to write with', () => {
+        render(<AgentFlowEditor {...reading()} />);
+        expect(probe.last?.readOnly).toBe(true);
+        const change = Object.fromEntries((probe.last?.nodes ?? []).map((n) => [n.key, n.change]));
+        expect(change).toEqual({ 'read-1': '', 'read-9': 'added', 'synthesis-1': 'removed' });
+        expect(within(screen.getByTestId('agent-flow-diff')).getByRole('heading').textContent).toBe(
+            'Changes from version 2 to version 1',
+        );
+        for (const id of ['agent-flow-save', 'agent-flow-submit', 'agent-flow-palette', 'agent-flow-inspector'])
+            expect(screen.queryByTestId(id)).toBeNull();
+        expect(document.getElementById('agent-flow-open-newest')?.getAttribute('href')).toBe(
+            '/t/acme/processes/agents/agent-1/flow',
+        );
+
+        // Its own flow, without the marks, is still read-only.
+        fireEvent.click(screen.getByTestId('agent-flow-toggle-diff'));
+        expect(probe.last?.nodes.map((n) => [n.key, n.change])).toEqual([
+            ['read-1', ''],
+            ['read-9', ''],
+        ]);
+        expect(probe.last?.readOnly).toBe(true);
+        expect(screen.queryByTestId('agent-flow-palette')).toBeNull();
+    });
+
+    it('a retired or rejected version says no run receives its message, never that it waits for one', () => {
+        const { rerender } = render(<AgentFlowEditor {...reading()} />);
+        expect(screen.getByTestId('agent-flow-compiled-run-as').textContent).toMatch(/is retired, so no new run/);
+        rerender(<AgentFlowEditor {...reading({ opened: { ...props().opened, version: 1, status: 'REJECTED', flow: OLD } })} />);
+        expect(screen.getByTestId('agent-flow-compiled-run-as').textContent).toMatch(/was rejected, so no run/);
+    });
+
+    it('reading an older version keeps the unsaved changes to the newest', () => {
+        const { rerender } = render(<AgentFlowEditor {...newest()} />);
+        fireEvent.click(screen.getByTestId('agent-flow-add-synthesis'));
+        rerender(<AgentFlowEditor {...reading()} />);
+        expect(screen.getByTestId('agent-flow-viewing').textContent).toMatch(/unsaved changes to version 3 are kept/);
+        // The message shown is the version's own, not a stale preview of the draft.
+        expect(screen.queryByTestId('agent-flow-compiled-stale')).toBeNull();
+        rerender(<AgentFlowEditor {...newest()} />);
+        expect(probe.last?.nodes.map((n) => n.key)).toEqual(['read-1', 'synthesis-1', 'synthesis-2']);
+        expect(screen.getByTestId('agent-flow-save')).toHaveProperty('disabled', false);
+    });
+
+    it('a version this agent does not have is said, and the newest is opened', () => {
+        render(<AgentFlowEditor {...newest({ askedVersionMissing: true })} />);
+        expect(screen.getByTestId('agent-flow-version-missing').textContent).toMatch(/version 3, the newest, is open/);
+        expect(screen.getByTestId('agent-flow-save')).toBeTruthy();
     });
 });
 

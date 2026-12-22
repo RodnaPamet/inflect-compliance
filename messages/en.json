@@ -20579,6 +20579,15 @@
       "edgeAdded": "Connection added",
       "edgeRemoved": "Connection removed"
     },
+    "history": {
+      "olderNotListed": "Older versions are not listed here.",
+      "openNewest": "Open version {version}, the newest",
+      "viewing": "You are reading version {version}. Only the newest version can be edited here.",
+      "showAlone": "Show version {version} on its own",
+      "noFlow": "It has no drawn flow.",
+      "draftKept": "Your unsaved changes to version {version} are kept.",
+      "missing": "The version you asked for is not one of this agent’s, so version {version}, the newest, is open."
+    },
     "selectStep": "Select a step to edit it.",
     "advisoryOrder": "Connections are dashed: the engine reads the order as guidance and may deviate. The tools, propose steps and subagents a step names are enforced.",
     "removeStep": "Remove step",
@@ -20648,7 +20657,9 @@
       "runAs": {
         "RUN": "Version {version} is in force; a run receives this message.",
         "TEST_RUN": "Version {version} is under review; a Test run receives this message.",
-        "NONE": "Version {version} has no run until it is submitted or approved; this is the message it would send."
+        "NONE": "Version {version} has no run until it is submitted or approved; this is the message it would send.",
+        "REJECTED": "Version {version} was rejected, so no run receives this message.",
+        "RETIRED": "Version {version} is retired, so no new run receives this message."
       },
       "readOnly": "The run is offered read tools only.",
       "operatorBlockTitle": "The operator's block, in the system prompt",
