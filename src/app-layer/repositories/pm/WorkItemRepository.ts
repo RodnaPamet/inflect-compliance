@@ -561,6 +561,15 @@ export class WorkItemRepository {
         });
     }
 
+    /** The live items among `ids` the caller sees, archived projects included (A19c: the items a week's time names). */
+    static async findVisibleByIds(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, ids: readonly string[]): Promise<WorkItemGateRow[]> {
+        return db.workItem.findMany({
+            where: { tenantId: ctx.tenantId, id: { in: [...ids] }, deletedAt: null, AND: [projectVisibilityWhere(v, { includeArchived: true })] },
+            take: ids.length,
+            select: workItemGateSelect,
+        });
+    }
+
     /** A DELETED item whatever its project's state, for restore (which must tell a deleted project from no such item). */
     static async findDeletedForRestore(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, id: string): Promise<WorkItemGateRow | null> {
         return db.workItem.findFirst({
@@ -986,9 +995,14 @@ export class WorkItemRepository {
         return result.count;
     }
 
-    /** Projects deleted before `before`, a batch at a time. */
+    /** Projects deleted before `before` that hold no time (A19c), a batch at a time. */
     static async purgeableProjectIds(db: PrismaTx, ctx: RequestContext, before: Date, take: number) {
-        const rows = await db.project.findMany({ where: { tenantId: ctx.tenantId, deletedAt: { lt: before } }, orderBy: { id: 'asc' }, take, select: { id: true } });
+        const rows = await db.project.findMany({
+            where: { tenantId: ctx.tenantId, deletedAt: { lt: before }, timeEntries: { none: {} } },
+            orderBy: { id: 'asc' },
+            take,
+            select: { id: true },
+        });
         return rows.map((r) => r.id);
     }
 
