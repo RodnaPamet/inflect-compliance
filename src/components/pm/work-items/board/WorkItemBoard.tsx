@@ -27,6 +27,7 @@ import { Combobox } from '@/components/ui/combobox';
 import { useToast } from '@/components/ui/hooks';
 import { InitialsAvatar } from '@/components/ui/initials-avatar';
 import { VirtualizedList, type VirtualizedListHandle } from '@/components/ui/virtualized-list';
+import { formatDate } from '@inflect/ui/lib/format-date';
 import type { WorkItemRow } from '@/lib/pm/work-items/types';
 
 import { PriorityBadge } from '../badges';
@@ -139,7 +140,7 @@ function BoardCard(props: CardProps) {
                             <button
                                 type="button"
                                 aria-label={tCard('board.moveTo', { key: row.key })}
-                                className="rounded-sm px-1 text-content-muted hover:text-content-emphasis focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                                className="flex min-h-6 min-w-6 items-start justify-center rounded-sm text-content-muted hover:text-content-emphasis focus-visible:ring-2 focus-visible:ring-[var(--ring)] pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                             >
                                 <MoreHorizontal className="size-4" aria-hidden />
                             </button>
@@ -147,9 +148,9 @@ function BoardCard(props: CardProps) {
                     />
                 )}
             </div>
-            <div className="mt-1 flex items-center gap-tight">
+            <div className="mt-1 flex flex-wrap items-center gap-tight">
                 <PriorityBadge priority={row.priority} />
-                {row.dueDate && <span className="text-xs text-content-muted">{tCard('board.due', { date: row.dueDate })}</span>}
+                {row.dueDate && <span className="whitespace-nowrap text-xs text-content-muted">{tCard('board.due', { date: formatDate(row.dueDate) })}</span>}
                 {assigneeName && (
                     <span className="ml-auto">
                         <span className="sr-only">{tCard('board.assignedTo', { name: assigneeName })}</span>
@@ -560,7 +561,8 @@ export function WorkItemBoard({ scope, columns, laneBy, onOpen, onCreate, canEdi
                                                     <Heading level={3} as="h2">
                                                         {name}{' '}
                                                         <span className="font-normal text-content-muted">
-                                                            {state?.hasMore ? tBoard('board.countMore', { count: state.items.length }) : (state?.items.length ?? 0)}
+                                                            {/* No count until the column's first answer: a 0 would say it is empty. */}
+                                                            {state && !state.isLoading && (state.hasMore ? tBoard('board.countMore', { count: state.items.length }) : state.items.length)}
                                                         </span>
                                                     </Heading>
                                                     {onCreate && (

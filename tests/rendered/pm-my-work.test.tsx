@@ -167,6 +167,13 @@ describe('My Work', () => {
         expect(within(screen.getByTestId('pm-my-work-dueSoon')).getByText('Your open items that are overdue or due within 7 days.')).toBeInTheDocument();
     });
 
+    it('shows the six columns only: the ones the column gear hides stay with the list, which has the gear', async () => {
+        renderMyWork();
+        const assigned = within(screen.getByTestId('pm-my-work-assigned'));
+        await assigned.findByText('Fix the footer');
+        expect(assigned.getAllByRole('columnheader').map((h) => h.textContent).filter(Boolean)).toEqual(['Key', 'Title', 'State', 'Priority', 'Assignee', 'Due']);
+    });
+
     it('offers the create trigger only from the server affordances', async () => {
         const { unmount } = renderMyWork({ affordances: ALL });
         await within(screen.getByTestId('pm-my-work-assigned')).findByText('Fix the footer');

@@ -30,6 +30,7 @@ import { useToast } from '@/components/ui/hooks';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { createColumns } from '@/components/ui/table';
+import { formatDate } from '@inflect/ui/lib/format-date';
 import { TEMPLATE_LIMITS } from '@/lib/pm/work-items/templates';
 import type { TemplateAffordances } from '@/lib/pm/work-items/types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
@@ -84,7 +85,7 @@ export function ProjectsSettings({ affordances, templates, back }: { affordances
             },
             { id: 'key', header: t('projects.col.key'), cell: ({ row }) => <span className="font-mono text-xs">{row.original.keyPrefix}</span> },
             { id: 'team', header: t('projects.col.team'), cell: ({ row }) => teamName.get(row.original.teamId) ?? '' },
-            { id: 'dueDate', header: t('projects.col.dueDate'), cell: ({ row }) => <span className="tabular-nums">{row.original.dueDate ?? ''}</span> },
+            { id: 'dueDate', header: t('projects.col.dueDate'), cell: ({ row }) => <span className="tabular-nums">{formatDate(row.original.dueDate, '')}</span> },
             { id: 'status', header: t('projects.col.status'), cell: ({ row }) => (row.original.archivedAt ? t('common.archived') : t('common.active')) },
             ...(showActions
                 ? [
@@ -260,7 +261,7 @@ export function ProjectsSettings({ affordances, templates, back }: { affordances
                 onSubmit={saveAsTemplate}
             >
                 <FormField label={t('projectTemplates.name')} required>
-                    <Input id="pm-template-name-input" value={templateName} onChange={(e) => setTemplateName(e.target.value)} maxLength={TEMPLATE_LIMITS.nameLength} autoFocus />
+                    <Input id="pm-template-name-input" value={templateName} onChange={(e) => setTemplateName(e.target.value)} maxLength={TEMPLATE_LIMITS.nameLength} />
                 </FormField>
                 <FormField label={t('projects.includeItems')} description={t('projects.includeItemsHint')}>
                     <Switch id="pm-template-include-items" checked={includeItems} onCheckedChange={setIncludeItems} aria-label={t('projects.includeItems')} />
@@ -274,7 +275,7 @@ export function ProjectsSettings({ affordances, templates, back }: { affordances
                 onSubmit={rename}
             >
                 <FormField label={t('common.name')} required>
-                    <Input id="pm-project-rename-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} autoFocus />
+                    <Input id="pm-project-rename-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} />
                 </FormField>
             </SettingsFormModal>
             <SettingsFormModal
