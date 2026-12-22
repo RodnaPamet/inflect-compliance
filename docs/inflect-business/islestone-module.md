@@ -2570,6 +2570,49 @@ item-text part of its 4.1g, decisions 131, 340 and 368):
   jsdom), with the description's draft in `pm-work-item-detail.test.tsx` and the
   template forms in `pm-item-templates.test.tsx`.
 
+As built (A12e1, each person's notification choices, the emails and the daily
+digest, on the server; Islestone's 2.7c and 2.7d, its decisions 132 and 133):
+- **`PmNotificationPreference`** (migration
+  `20261229100000_pm_notification_preferences`;
+  `prisma/schema/pm-notifications.prisma`): one row a member and type, the bell
+  on or off and the email `OFF`, `IMMEDIATE` or `DAILY`. No row is the type's
+  default (`src/lib/modules/pm/notification-preferences.ts`, one table for the
+  writers, the page and the CHECKs). The row goes with the membership.
+- **The workspace is the ceiling.** `TenantNotificationSettings`: a type the
+  workspace mutes writes no bell whatever a person chose, and a workspace whose
+  emails are off sends none. The route's answer names both, so the page can say
+  why a choice has no effect.
+- **A person's own choice, a person's own hand**: `GET` and `PUT
+  /pm/notification-preferences`, key `pm.view`; a key or an agent is refused
+  (403 `NOT_A_PERSON`). Audited as `PM_NOTIFICATION_PREFERENCES_UPDATED`.
+- **The bell writer asks once a batch**, two reads however many people and
+  types (`notifications/pm/deliveries.ts`), and leaves out a bell its person
+  switched off.
+- **Immediate emails**, for an assignment, "waiting on" and a mention, through
+  Platform's outbox (`notifications/pm/mail.ts`, `enqueueEmail` with
+  `sourceModules: ['PM']`) and the module email seam (A9a). They are written
+  with the bells, after the commit; Islestone enqueues an assignment's email
+  inside the transaction. A bulk assign is one email a person that lists the
+  items. The words are in the workspace's language, not the reader's: the
+  outbox stores the finished email.
+- **The daily digest** (`pm-notification-digest`, 08:10 of the workspace's day
+  through `nightlyJobTimes`; `usecases/pm/notification-digest.ts`): what each
+  person chose as Daily since the last day and is still unread, and their items
+  overdue, due today and due in the next three days. It asks again what the
+  person may still see: an item deleted or moved out of reach since is left
+  out. At most 50 lines a section, with the count of the rest. Nothing to say,
+  no email; one a person a day by the outbox's dedupe key.
+- **Which item a bell is about** is read from its `dedupeKey`
+  (`domain/pm/bell-key.ts`, the one place the keys are written and read): the
+  row has no item column, and none was added.
+- **The module email payload** (`src/lib/modules/email-templates.ts`) may carry
+  lists of lines, for the digest and the bulk assign.
+- **Not here.** The page (A12e2), the Inbox (A12f), the reply address in a
+  mention's email (Islestone's 5.4d), the types of areas not ported yet.
+- **Tests.** `tests/unit/pm/notification-preferences.test.ts`,
+  `tests/unit/pm/pm-emails.test.ts` and
+  `tests/integration/pm-notification-preferences.test.ts` (as `app_user`).
+
 As built (A24a, pages and their tree, on the server):
 - **`Page` and `PageContent`** (migration `20261226100000_pm_pages`;
   `prisma/schema/pm-pages.prisma`; Islestone's decisions 341 to 344 and 346).

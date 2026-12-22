@@ -70,7 +70,7 @@ describe('moduleOfJobName', () => {
         // Islestone A2d: PM's purge and sort-key rebalance, enqueued per
         // workspace by Platform's nightly module-maintenance-dispatch; A6b
         // its cycle rollover, A7d its repeats, A8 its intake's wake and purge,
-        // A12c its due reminders and A24 its pages' purge and rebalance,
+        // A12c its due reminders, A12e its daily digest and A24 its pages' purge and rebalance,
         // enqueued the same way. A9c's email fetch is enqueued by the inbound
         // webhook.
         expect(moduleJobs).toEqual([
@@ -81,6 +81,7 @@ describe('moduleOfJobName', () => {
             'pm-intake-snooze-wake',
             'pm-intake-purge',
             'pm-work-item-due',
+            'pm-notification-digest',
             'pm-intake-email-fetch',
             'pm-page-purge',
             'pm-page-sortkey-rebalance',
