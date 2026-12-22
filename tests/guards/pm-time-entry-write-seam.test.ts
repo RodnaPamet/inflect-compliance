@@ -7,7 +7,8 @@
  *      `TimeEntry` table: no other file under `src/` names it in SQL or uses
  *      its Prisma delegate.
  *   2. The repository's writing methods are called only from the writing
- *      usecases, `WRITERS` (A20's timesheets join them).
+ *      usecases, `WRITERS`: the entries themselves, and the timesheets, which
+ *      only stamp and clear an approved week's rates (A20b).
  *   3. Every exported write of `time-entry.ts` asks `assertCanRecordTime` (the
  *      `pm_time.track` key and a person: never an API key, an agent or a job),
  *      except the member removal's stop of a timer, which only the module's
@@ -23,7 +24,7 @@ import ts from 'typescript';
 import { repoFiles, repoRelative } from '../helpers/repo-files';
 
 const SEAM = 'src/app-layer/repositories/pm/TimeEntryRepository.ts';
-const WRITERS = ['src/app-layer/usecases/pm/time-entry.ts'];
+const WRITERS = ['src/app-layer/usecases/pm/time-entry.ts', 'src/app-layer/usecases/pm/timesheet.ts'];
 const TABLE = /"TimeEntry"|\.timeEntry\b/;
 const WRITE_CALL = /\.timeEntry\s*\.\s*(create|createMany|createManyAndReturn|update|updateMany|updateManyAndReturn|upsert|delete|deleteMany)\s*\(|\b(?:UPDATE|INSERT\s+INTO|DELETE\s+FROM)\s+(?:"?pm"?\.)?"TimeEntry"/;
 
@@ -92,8 +93,12 @@ describe('time entries: one seam, a person only', () => {
     });
 
     it('its writing methods are called only by the writing usecases', () => {
-        expect(writingMethods(sources)).toEqual(['create', 'delete', 'finishTimer', 'updateVersioned']);
+        expect(writingMethods(sources)).toEqual(['clearFrozenRates', 'create', 'delete', 'finishTimer', 'stampFrozenRates', 'updateVersioned']);
         expect(strayWrites(sources)).toEqual([]);
+        // The timesheets write no entry: they stamp the rates of an approved week and clear them (decision 273).
+        const timesheet = sources.find((s) => s.rel === WRITERS[1])!;
+        const called = [...timesheet.text.matchAll(/\bTimeEntryRepository\s*\.\s*(\w+)/g)].map((m) => m[1]!).filter((m) => writingMethods(sources).includes(m));
+        expect([...new Set(called)].sort()).toEqual(['clearFrozenRates', 'stampFrozenRates']);
     });
 
     it("every exported write asks for a person recording their own time, but the removal's stop", () => {

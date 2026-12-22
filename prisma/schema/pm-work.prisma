@@ -118,6 +118,9 @@ model Project {
   /// composite FK to `Initiative(id, tenantId)`, `ON DELETE SET NULL
   /// ("initiativeId")` in SQL: only the purge deletes an initiative.
   initiativeId    String?
+  /// A20b: new time entries on the project are billable unless the person
+  /// unticks one (Islestone's decision 271). Written with `pm_time.rates`.
+  timeBillableByDefault Boolean @default(false)
   version         Int       @default(1)
   archivedAt      DateTime?
   deletedAt       DateTime?
@@ -152,6 +155,8 @@ model Project {
   pages               Page[]
   /// A19c: the time recorded in the project.
   timeEntries         TimeEntry[]
+  /// A20b: the project's billable rates.
+  billableRates       BillableRate[]
   initiative          Initiative?   @relation(fields: [initiativeId, tenantId], references: [id, tenantId], onDelete: SetNull, onUpdate: NoAction)
 
   @@unique([id, tenantId])
