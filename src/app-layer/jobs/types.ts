@@ -477,7 +477,8 @@ export interface RuleChainDispatchPayload {
 export interface AgentInvokeDispatchPayload {
     tenantId: string;
     /**
-     * The rule's author, whose permissions the run executes under.
+     * The person the rule acts as (`automation/acting-person.ts`), whose
+     * permissions the run executes under.
      *
      * Nullable because `AutomationRule.createdByUserId` is — a rule can outlive
      * the account that wrote it. There is then no authority to inherit, and the

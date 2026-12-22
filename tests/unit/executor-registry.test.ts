@@ -98,6 +98,11 @@ jest.mock('@/app-layer/usecases/managed-agents-cleanup', () => ({
     retryOpenManagedAgentsCleanups: jest.fn(async () => ({ attempted: 0, done: 0, abandoned: 0, open: 0 })),
     reconcileLostSessionDeletes: jest.fn(async () => ({ checked: 0, lost: 0, deleted: 0, failed: 0, retried: 0, retriedDeleted: 0, retriedLeft: 0 })),
 }));
+// data-lifecycle seals webhook rules stored before their address was encrypted;
+// the sweep has its own integration test.
+jest.mock('@/app-layer/automation/webhook-backfill', () => ({
+    sealWebhookRules: jest.fn().mockResolvedValue({ scanned: 0, sealed: 0, skipped: 0, failedTenants: 0 }),
+}));
 // Agent 365 Step 5a: data-lifecycle sweeps expired Work IQ tokens; the sweep is
 // proved against a real schema in tests/integration/agent-365-work-iq-token.test.ts.
 jest.mock('@/app-layer/usecases/agent-365-work-iq', () => ({
