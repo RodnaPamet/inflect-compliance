@@ -1,8 +1,9 @@
 /**
  * Client-safe shapes and limits of the PM module's pages (Islestone module
  * A24; Islestone's `src/lib/pages/types.ts`, sub-phase 4.1a, same licensor).
- * The routes answer these; the pages and the data hook read them. Never a
- * page's content: the body is A25's, read through its own projections.
+ * The routes answer these; the pages and the data hook read them. A page's
+ * content is only in `StoredPageContentData` (A25): the collaborative editor
+ * reads the body from the collaboration server, never from a page read.
  */
 
 /** A page title's length (Islestone's decision 343; CHECK `Page_title_length`). */
@@ -104,4 +105,22 @@ export type PageTreeKey = { kind: 'workspace' } | { kind: 'project'; projectId: 
 export interface PageTreeOption {
     key: PageTreeKey;
     label: string;
+}
+
+/** What the token route answers the editor's provider (A25). */
+export interface CollaborationToken {
+    token: string;
+    /** The document's name on the collaboration server. */
+    documentName: string;
+    /** `read`: the editor shows the page and sends no change. */
+    access: 'write' | 'read';
+    expiresInMs: number;
+    refreshInMs: number;
+}
+
+/** A page's stored content, shown read-only when the editor cannot be reached (A25). */
+export interface StoredPageContentData {
+    /** The validated document (ProseMirror JSON), or null while nothing was ever stored. */
+    content: Record<string, unknown> | null;
+    contentUpdatedAt: string | null;
 }
