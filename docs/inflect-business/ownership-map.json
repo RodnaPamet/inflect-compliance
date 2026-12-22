@@ -1330,6 +1330,10 @@
       "owner": "PM",
       "note": "Islestone module A12c: reminds one workspace's people of the work items due in seven days, tomorrow and today, at 08:00 in NOTIFICATIONS_TZ."
     },
+    "pm-timesheet-reminder": {
+      "owner": "PM",
+      "note": "Islestone module A20d: on a Monday, reminds one workspace's people of last week's time they have not submitted, at 09:20 in NOTIFICATIONS_TZ."
+    },
     "pm-goal-purge": {
       "owner": "PM",
       "note": "Islestone module A16: removes one workspace's goals and initiatives deleted more than 30 days ago; the projects and items that named them stay."

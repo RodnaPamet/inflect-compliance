@@ -1145,7 +1145,7 @@ sub-phases it brings and its rough size.
 | A17 (built) | Calendar view | 3.3a | M |
 | A18 | Calendar sync and read-back (off in production) | 3.3b–c | M |
 | A19 (built) | Estimates, time entries, timers | 3.4a–b | L |
-| A20 | Timesheets, rates, totals, export | 3.4c–d | L |
+| A20 (built) | Timesheets, rates, totals, export | 3.4c–d | L |
 | A21 | Capacity, time off, workload, ways to rebalance | 3.5 | L |
 | A22 | Analytics and time waiting | 3.6a–b | L |
 | A23 | Forecasting and dashboards | 3.6c–d | L |
@@ -1337,8 +1337,8 @@ As built (A2d, the purge and the rebalance):
   of them as a parent locked in id order, a surviving child detached first;
   then each project deleted more than 30 days ago with all its items. One
   counts-only `WORK_ITEM_PURGED` a run. Since A19c a deleted project somebody
-  recorded time in is kept, items and all, until it holds no time; A20 replaces
-  that with Islestone's tombstone (its decision 281).
+  recorded time in is kept, items and all, until it holds no time; Islestone
+  leaves a tombstone instead (its decision 281), not ported yet.
 - **The rebalance** (`pm-work-item-sortkey-rebalance`): each project holding a
   key past `SORT_KEY_REBALANCE_LENGTH` (asked one project at a time, an
   index-only probe each), its whole order read first, deleted rows included,
@@ -2967,8 +2967,8 @@ As built (A19c, time entries on the server; Islestone's 3.4b without its timer):
 - **What outlives what**: an entry keeps its project when its item moves, reads
   "Deleted item" once its item is deleted or purged, and stays when its person
   leaves the workspace. A deleted project with time is kept from the purge, as
-  in Islestone's 3.4b; the tombstone that replaced this came with its 3.4c, so
-  with A20 here. Erasing a person stops on their entries, as on the other
+  in Islestone's 3.4b; the tombstone that later replaced this there is not
+  ported (A20b). Erasing a person stops on their entries, as on the other
   records they authored in the module (`User` is a RESTRICT key).
 - **Plans and seed**: three plan checks with Islestone's budgets, and half a
   year of time in the scale seed.
@@ -3114,8 +3114,7 @@ without its export):
   currency is the same. A person who left keeps their name in the totals, read
   from `User` (`module-shared-tables.json`).
 - **Left out**: Islestone's project tombstone. A deleted project somebody
-  recorded time in is still kept whole (A19c), so its totals keep its name. The
-  export is part d.
+  recorded time in is still kept whole (A19c), so its totals keep its name.
 
 As built (A20c, timesheets, totals and rates in the browser):
 - **The Time entry** has tabs (`TimeTabs`): My time, Timesheets for
@@ -3142,6 +3141,27 @@ As built (A20c, timesheets, totals and rates in the browser):
   every comma, which would have set a Bulgarian reader's rate a hundred times
   too high.
 - **Tests**: `tests/rendered/pm-timesheets.test.tsx` (both languages, axe).
+
+As built (A20d, the export and the Monday reminder):
+- **The export** (`GET /pm/time-totals/export`, `pm_time.view`; Islestone's
+  decision 275): the entries behind Time totals' filter as CSV, one row each,
+  through the platform's CSV writer, which makes a cell that starts like a
+  formula harmless. The headings and yes or no are in the exporter's language.
+  Rates and amounts are columns only for `pm_time.rates`; a description only on
+  the reader's own entries or for `pm_time.approve`. At most 50,000 rows, else
+  422 `TIME_EXPORT_TOO_LARGE`; the page then says so in place of its Export
+  button. Audited `TIME_EXPORTED` with the filter and the count.
+- **The reminder** (`pm-timesheet-reminder`, 09:20 in `NOTIFICATIONS_TZ`; its
+  decision 276): while weeks need approval, whoever may record time, recorded
+  some last week and has not submitted it gets one `PM_TIMESHEET_REMINDER`, a
+  returned or withdrawn week included. It has its row on the notification
+  preferences page, no email by default. A module's nightly job has an hour but
+  no weekday, so it is enqueued every morning and reads nothing except on a
+  Monday.
+- **Left out**: the Excel file Islestone also offers, whose writer
+  (`write-excel-file`) this repository does not have; and the extra rate limit
+  Islestone puts on the export, since the platform's limits here are the read
+  tier's 120 a minute for every read.
 
 As built (A15a, the timeline's read and the change of dates on the server; A15
 is Islestone's 3.1b and 3.1c, in two parts: a, this; b, the browser):
