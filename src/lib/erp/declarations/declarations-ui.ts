@@ -11,7 +11,7 @@ import type { AttemptView } from '@/app-layer/usecases/erp/hr/declarations/attem
 import type { DeadlineState } from '@/lib/erp/hr/wire';
 import {
     ATTEMPT_SERVICES, DECLARATION_KINDS, OPEN_ATTEMPTS,
-    type AttemptService, type AttemptStatus, type DeclarationFindingCode, type DeclarationKind, type DeclarationOutcome, type DeclarationStatus, type FiledResult,
+    type AttemptService, type AttemptStatus, type DeclarationDiscardCode, type DeclarationFindingCode, type DeclarationKind, type DeclarationOutcome, type DeclarationStatus, type FiledResult,
 } from './contract';
 
 export const DECLARATIONS_PATH = '/erp/hr/declarations';
@@ -110,7 +110,7 @@ export function askedFor(findings: DeclarationDetail['findings']): { readonly ba
 
 /** One finding once, with everybody it names. */
 export function groupFindings(findings: DeclarationDetail['findings'], severity: 'BLOCKER' | 'WARNING') {
-    const groups = new Map<DeclarationFindingCode, { code: DeclarationFindingCode; people: NonNullable<DeclarationDetail['findings'][number]['person']>[]; liabilities: string[] }>();
+    const groups = new Map<DeclarationFindingCode, { code: DeclarationFindingCode; people: NonNullable<DeclarationDetail['findings'][number]['person']>[]; liabilities: NonNullable<DeclarationDetail['findings'][number]['liability']>[] }>();
     for (const f of findings) {
         if (f.severity !== severity) continue;
         const group = groups.get(f.code) ?? { code: f.code, people: [], liabilities: [] };
@@ -120,6 +120,13 @@ export function groupFindings(findings: DeclarationDetail['findings'], severity:
     }
     return [...groups.values()];
 }
+
+/** Why one is put aside, at each point of its life: the reasons that can be true there. */
+export const DISCARD_CODES_AT: Readonly<Record<Exclude<DeclarationStatus, 'DISCARDED'>, readonly DeclarationDiscardCode[]>> = {
+    DRAFT: ['PREPARED_IN_ERROR', 'SOURCE_CHANGED'],
+    PENDING_APPROVAL: ['PREPARED_IN_ERROR', 'SOURCE_CHANGED', 'RESULT_REFUSED'],
+    APPROVED: ['PREPARED_IN_ERROR', 'SOURCE_CHANGED', 'NOT_SUBMITTED'],
+};
 
 // ─── Filings ──────────────────────────────────────────────────────────────
 
@@ -145,11 +152,11 @@ export function outcomesOf(attempt: Pick<AttemptView, 'status' | 'service'>, rec
 }
 
 /** Each form's filings, the newest first; the newest is the one that takes a step. */
-export function attemptsByForm(attempts: readonly AttemptView[]): Array<{ readonly service: AttemptService; readonly attempts: AttemptView[] }> {
+export function attemptsByForm<T extends AttemptView>(attempts: readonly T[]): Array<{ readonly service: AttemptService; readonly attempts: T[] }> {
     return ATTEMPT_SERVICES.map((service) => ({ service, attempts: attempts.filter((a) => a.service === service).sort((a, b) => b.attemptNo - a.attemptNo) })).filter((g) => g.attempts.length > 0);
 }
 /** What is handed off together: the newest filing of every form that waits for it. */
-export const readyToHandOff = (attempts: readonly AttemptView[]): AttemptView[] => attemptsByForm(attempts).flatMap((g) => (g.attempts[0].status === 'READY' ? [g.attempts[0]] : []));
+export const readyToHandOff = <T extends AttemptView>(attempts: readonly T[]): T[] => attemptsByForm(attempts).flatMap((g) => (g.attempts[0].status === 'READY' ? [g.attempts[0]] : []));
 
 /** How the answer reached whoever records it. The server holds the same list. */
 export const DECLARATION_ANSWER_SOURCES = ['PORTAL', 'EMAIL_NOTICE', 'PAPER'] as const;
@@ -177,6 +184,12 @@ export function recordAnswersProblem(recordIds: readonly string[], answers: Reco
     if (refused.length === 0 || refused.length === given.length) return 'oneEachWay';
     return refused.some((a) => codesIn(a.codes).length === 0 || codesIn(a.codes).length > MAX_RESULT_CODES) ? 'recordCodes' : null;
 }
+
+// ─── A month ──────────────────────────────────────────────────────────────
+
+/** Whoever still needs something comes first; the order of the rest is the server's. */
+const PERSON_ORDER: Readonly<Record<MonthReconciliation['people'][number]['state'], number>> = { REFUSED: 0, CHANGED_SINCE: 1, NOT_ACCEPTED: 2, ACCEPTED: 3 };
+export const peopleInOrder = (people: MonthReconciliation['people']): MonthReconciliation['people'] => [...people].sort((a, b) => PERSON_ORDER[a.state] - PERSON_ORDER[b.state]);
 
 // ─── Payments ─────────────────────────────────────────────────────────────
 

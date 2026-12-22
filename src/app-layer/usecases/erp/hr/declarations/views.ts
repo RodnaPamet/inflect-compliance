@@ -13,7 +13,7 @@ import { dateAsDay } from '@/lib/erp/books';
 import { ERP_DECLARATION_DISPATCH_ACTIVE, ERP_DECLARATION_PREPARE_ACTIVE } from '@/lib/erp/declarations/brakes';
 import {
     D6_LIABILITY, DECLARATION_KINDS, FIELDS_OF_KIND, ZERO_D6,
-    type ColumnCode, type D1Record, type D6Amounts, type D6Column, type DeclarationFinding, type DeclarationKind, type DeclarationOutcome, type DeclarationStatus, type FiledResult,
+    type ColumnCode, type D1Record, type D6Amounts, type D6Column, type DeclarationFinding, type DeclarationFindingCode, type DeclarationKind, type DeclarationOutcome, type DeclarationStatus, type FiledResult,
     type IncreaseBasis, type PaymentCode, type RecordCode,
 } from '@/lib/erp/declarations/contract';
 import { acceptedColumns, acceptedRecords, sumD6 } from '@/lib/erp/declarations/plan';
@@ -126,7 +126,7 @@ export interface DeclarationDetail extends DeclarationSummary {
     readonly permissionReference: string | null;
     readonly discardCode: string | null;
     readonly disputed: boolean;
-    readonly findings: ReadonlyArray<{ readonly code: string; readonly severity: 'BLOCKER' | 'WARNING'; readonly liability: PayrollLiability | null; readonly person: PersonRef | null }>;
+    readonly findings: ReadonlyArray<{ readonly code: DeclarationFindingCode; readonly severity: 'BLOCKER' | 'WARNING'; readonly liability: PayrollLiability | null; readonly person: PersonRef | null }>;
     readonly records: ReadonlyArray<PersonRef & {
         readonly id: string; readonly code: RecordCode; readonly result: FiledResult; readonly resultCodes: readonly string[]; readonly acceptedReference: string | null;
     }>;
@@ -135,7 +135,7 @@ export interface DeclarationDetail extends DeclarationSummary {
         readonly amounts: ReadonlyArray<{ readonly liability: PayrollLiability; readonly amount: string }>;
         readonly result: FiledResult; readonly resultCodes: readonly string[]; readonly acceptedReference: string | null;
     }>;
-    readonly attempts: readonly AttemptView[];
+    readonly attempts: ReadonlyArray<AttemptView & { readonly ownerName: string | null }>;
     /** False while handing filings off is switched off for everybody. */
     readonly dispatchActive: boolean;
     readonly can: {
@@ -169,9 +169,10 @@ export async function readDeclaration(ctx: RequestContext, declarationId: string
         const filed = last.some((v) => v.status !== 'NOT_SENT');
         const unsettled = d.declarationStatus === 'APPROVED' && d.settledOutcome === null;
         const forms = (d.recordCount > 0 ? 1 : 0) + (d.columnCount > 0 ? 1 : 0);
+        const names = await memberNamesInTx(db, ctx.tenantId, [...actors([d]), ...views.map((v) => v.ownerUserId)]);
         await recordRead(db, ctx, 'ErpDeclaration', d.id, 'erp_declaration_read');
         return {
-            ...summaryOf(d, await memberNamesInTx(db, ctx.tenantId, actors([d])), await numberedInTx(db, ctx.tenantId, [d])),
+            ...summaryOf(d, names, await numberedInTx(db, ctx.tenantId, [d])),
             book: { code: book.code, name: book.name }, contentHash: d.contentHash, rulesCode: d.rulesCode, sourceRunIds: d.sourceRunIds, increaseBasis: d.increaseBasis as IncreaseBasis | null,
             permissionReference: d.permissionReference, discardCode: d.discardCode, disputed: inDoubt,
             findings: findings.map((f) => ({ code: f.code, severity: f.severity, liability: f.liability ?? null, person: f.employmentId ? person(f.employmentId) : null })),
@@ -185,7 +186,7 @@ export async function readDeclaration(ctx: RequestContext, declarationId: string
                     result: c.columnResult as FiledResult, resultCodes: c.resultCodes, acceptedReference: c.acceptedReference,
                 };
             }),
-            attempts: views, dispatchActive: ERP_DECLARATION_DISPATCH_ACTIVE,
+            attempts: views.map((v) => ({ ...v, ownerName: names.get(v.ownerUserId) ?? null })), dispatchActive: ERP_DECLARATION_DISPATCH_ACTIVE,
             can: {
                 submit: prepares && d.declarationStatus === 'DRAFT' && d.blockerCount === 0,
                 approve: approves && !made && d.declarationStatus === 'PENDING_APPROVAL' && !inDoubt,
