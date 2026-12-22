@@ -111,6 +111,11 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     'CalendarSyncedEvent.contentHash':
         'A SHA-256 of what was pushed into the member\'s own calendar, compared to skip an unchanged event ' +
         '(Islestone module A18a); the title itself is not kept here.',
+    'StoredFile.contentType':
+        "The media type the file check read from a file's first bytes (Islestone module A31a), such as image/png: one of the detector's own names, never " +
+        "the browser's or the person's.",
+    'Attachment.commentId': "A comment's id (Islestone module A31a), never its text.",
+    'FileUpload.commentId': "A comment's id (Islestone module A31a), never its text.",
     'CrmQuoteRevision.contentHash':
         'The hex SHA-256 of a quote revision\'s canonical content (Inflect Business P06.1), never the ' +
         'content: an identifier, frozen by the revision trigger. It must be plaintext because every read ' +

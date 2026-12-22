@@ -1046,6 +1046,24 @@ describe('deploy compose — docling is a nightly, private parser that holds not
     });
 });
 
+describe('deploy compose — PM_FILES=1 in the env file stops no process', () => {
+    it('gives every service that reads `.env.prod` the same staging path', () => {
+        // `src/env.ts` refuses PM_FILES=1 without a staging path in ANY process
+        // that loads it, so one service left out would crash-loop on the day the
+        // operator opens the switch.
+        const services = (yaml.load(read(CANONICAL)) as { services: Record<string, { env_file?: unknown; environment?: Record<string, unknown> }> }).services;
+        const paths = Object.entries(services)
+            .filter(([, service]) => service.env_file !== undefined)
+            .map(([name, service]) => [name, service.environment?.PM_FILE_UPLOAD_STAGING_PATH]);
+        expect(Object.fromEntries(paths)).toEqual({
+            app: '/data/uploads/pm-staging',
+            worker: '/data/uploads/pm-staging',
+            'a2a-grpc': '/data/uploads/pm-staging',
+            collab: '/data/uploads/pm-staging',
+        });
+    });
+});
+
 describe('deploy compose — collab runs once, is reached through Caddy only, and stops in time to store', () => {
     type CollabService = {
         image?: string;

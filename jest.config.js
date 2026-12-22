@@ -88,11 +88,17 @@
 // pdfkit. TEST-HARNESS break only: plain Node 24 loads pdfkit through native
 // `require(esm)`, and `pdfkit` is in `serverExternalPackages`, so production
 // requires it exactly that way.
+//
+// The upload cluster (2026-12, Islestone module A31a). `file-type` with the
+// tokenizers it reads through, and `@tus/server` with its file store and its
+// request adapter (`srvx`), are ESM only. The product loads both by a dynamic
+// import; compiled for Jest that is a `require`.
 const ESM_TRANSFORM_ALLOW_LIST =
     'jose|preact|preact-render-to-string|marked' +
     '|sanitize-html|htmlparser2|domhandler|domutils|dom-serializer|domelementtype|entities' +
     '|@tanstack/(?:react-table|table-core)' +
-    '|fontkit|brotli|dfa|unicode-properties|unicode-trie|linebreak|@noble/(?:ciphers|hashes)';
+    '|fontkit|brotli|dfa|unicode-properties|unicode-trie|linebreak|@noble/(?:ciphers|hashes)' +
+    '|file-type|strtok3|token-types|uint8array-extras|@tokenizer/inflate|@borewit/text-codec|@tus/(?:server|file-store|utils)|srvx';
 
 /**
  * Where the `@svar-ui/*` packages are installed, for the jsdom project's

@@ -6,7 +6,10 @@
  * workspace still holds PM before it runs one; each runs as the workspace's
  * system user, which holds the module's system role.
  */
+import type { AttachmentPurgeOutcome } from '@/app-layer/usecases/pm/attachment-purge';
 import type { RolloverOutcome } from '@/app-layer/usecases/pm/cycle-rollover';
+import type { FileCheckOutcome } from '@/app-layer/usecases/pm/file-check';
+import type { FileSweepOutcome } from '@/app-layer/usecases/pm/file-sweep';
 import type { TeardownOutcome } from '@/app-layer/usecases/pm/calendar-sync-run';
 import type { ProcessOutcome } from '@/app-layer/usecases/pm/intake-email';
 import type { GoalPurgeOutcome } from '@/app-layer/usecases/pm/goal-purge';
@@ -155,4 +158,37 @@ export async function runPmCalendarSyncConnection(payload: { tenantId: string; c
 export async function runPmCalendarTeardown(payload: { tenantId: string; connectionId: string }): Promise<{ outcome: TeardownOutcome; deleted: number; remaining: number }> {
     const { runCalendarTeardown } = await import('@/app-layer/usecases/pm/calendar-sync-run');
     return runCalendarTeardown(payload);
+}
+
+/**
+ * Check one uploaded file (`pm-file-check`, A31a). A check holds its file in
+ * memory once, so one process runs at most `FILE_CHECK_CONCURRENCY` of them;
+ * `null` when `PM_FILES` closed since it was queued.
+ */
+export async function runPmFileCheck(payload: { tenantId: string; uploadId: string }): Promise<{ outcome: FileCheckOutcome } | null> {
+    const { isPmFilesOpen } = await import('@/lib/pm/files/config');
+    if (!isPmFilesOpen()) return null;
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { checkUpload } = await import('@/app-layer/usecases/pm/file-check');
+    const { queueFileCheck } = await import('@/app-layer/usecases/pm/file-upload');
+    const { fileCheckSlot } = await import('@/lib/pm/files/check-slots');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-file-check' });
+    const { outcome } = await fileCheckSlot(() => checkUpload(ctx, payload.uploadId, { scheduleRetry: (delay) => queueFileCheck(payload.tenantId, payload.uploadId, delay) }));
+    return { outcome };
+}
+
+/** Every quarter of an hour, queue one workspace's due checks, end its abandoned uploads and delete its removed files' bytes (`pm-file-sweep`, A31a). */
+export async function runPmFileSweep(payload: { tenantId: string }): Promise<FileSweepOutcome> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { sweepWorkspaceFiles } = await import('@/app-layer/usecases/pm/file-sweep');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-file-sweep' });
+    return sweepWorkspaceFiles(ctx);
+}
+
+/** Purge one workspace's attachments removed or held past the window, and the files nothing names (`pm-attachment-purge`, A31a). */
+export async function runPmAttachmentPurge(payload: { tenantId: string }): Promise<AttachmentPurgeOutcome> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { purgeWorkspaceAttachments } = await import('@/app-layer/usecases/pm/attachment-purge');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-attachment-purge' });
+    return purgeWorkspaceAttachments(ctx);
 }
