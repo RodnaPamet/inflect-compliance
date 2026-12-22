@@ -32,6 +32,10 @@ export function planProps(over: Partial<ElectricalPanelProps['plan']> = {}): Ele
         measuredUnits: null,
         onSetScaleFromLine: jest.fn(() => true),
         onCancelMeasure: jest.fn(),
+        underlays: 0,
+        underlaysLocked: true,
+        onLockUnderlays: jest.fn(),
+        onAddUnderlay: null,
         ...over,
     };
 }
