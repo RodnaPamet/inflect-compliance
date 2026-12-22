@@ -4,7 +4,7 @@
  * The canvas editor: the one file of the module that loads tldraw (Islestone
  * module A29b; Islestone's `components/canvas/CanvasEditor.tsx`, sub-phases
  * 4.2a and 4.2b, same licensor; its ADR 0016, owner decisions 379 to 390).
- * Reached only through `next/dynamic` (`CanvasBody.tsx`;
+ * Reached only through `next/dynamic` (`CanvasFrame.tsx`;
  * `tests/guards/pm-canvas-editor-single-seam.test.ts`).
  *
  * Its store is bound to the canvas's collaboration document when it mounts
@@ -30,7 +30,10 @@
  *     may see it now. The bar above the canvas adds items, makes them from
  *     shapes and makes a connector a dependency; a pasted key or item address
  *     becomes a shape too.
- *   - `preview` (decision 391): no interface, read-only, the camera fitted.
+ *   - `preview` (decision 391): no interface, read-only, the camera fitted. A
+ *     version (A30b, Islestone's 4.2d, decision 395) is one over its records with
+ *     no provider, and a compare draws an outline round each shape the newer
+ *     version added, moved or changed (`overlay`).
  *   - The person's tldraw preferences live in memory: the language is the
  *     product's and the colour scheme its theme, so tldraw's menus for those
  *     two are not offered. Nothing goes to localStorage or IndexedDB.
@@ -44,7 +47,7 @@ import 'tldraw/tldraw.css';
 import type { HocuspocusProvider } from '@hocuspocus/provider';
 import { useLocale, useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
     ArrowToolbarItem,
     atom,
@@ -103,7 +106,9 @@ import {
     ToggleToolLockItem,
     ToggleWrapModeItem,
     toRichText,
+    useEditor,
     useTldrawUser,
+    useValue,
     type VecLike,
     ViewSubmenu,
 } from 'tldraw';
@@ -114,6 +119,7 @@ import { TLDRAW_TRANSLATIONS, tldrawLocaleFor } from '@/components/processes/tld
 import { useTimelineWrites } from '@/components/pm/work-items/data/use-timeline-writes';
 import { WorkConfigProvider } from '@/components/pm/work-items/data/use-work-config';
 import { useToast } from '@/components/ui/hooks';
+import type { DiffClass } from '@/lib/pm/canvas/diff';
 import { keepCanvasShapes } from '@/lib/pm/canvas/paste';
 import { CANVAS_PRESENCE_SELECTED_MAX, canvasPeers } from '@/lib/pm/canvas/presence';
 import {
@@ -229,7 +235,35 @@ function CanvasMainMenu() {
         </DefaultMainMenu>
     );
 }
-const TLDRAW_COMPONENTS: TLComponents = { Toolbar: CanvasToolbar, MainMenu: CanvasMainMenu };
+
+/** A compare's classes by shape id, for the outlines tldraw draws among the shapes (its components are fixed at the mount). */
+const DiffOverlay = createContext<ReadonlyMap<string, DiffClass> | null>(null);
+const DIFF_STROKE: Partial<Record<DiffClass, string>> = { added: 'var(--content-success)', moved: 'var(--content-info)', modified: 'var(--content-warning)' };
+/** Space between a shape and its outline, in canvas units. */
+const DIFF_GAP = 6;
+function DiffOutlines() {
+    const overlay = useContext(DiffOverlay);
+    const editor = useEditor();
+    const outlines = useValue(
+        'canvas diff outlines',
+        () =>
+            [...(overlay ?? [])].flatMap(([id, cls]) => {
+                const stroke = DIFF_STROKE[cls];
+                const box = stroke && editor.getShapePageBounds(id as TLShapeId);
+                return box ? [{ id, cls, stroke, x: box.x - DIFF_GAP, y: box.y - DIFF_GAP, width: box.w + 2 * DIFF_GAP, height: box.h + 2 * DIFF_GAP }] : [];
+            }),
+        [editor, overlay],
+    );
+    if (outlines.length === 0) return null;
+    return (
+        <svg aria-hidden="true" style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none' }}>
+            {outlines.map(({ id, cls, ...box }) => (
+                <rect key={id} {...box} rx={8} fill="none" strokeWidth={3} data-diff={cls} />
+            ))}
+        </svg>
+    );
+}
+const TLDRAW_COMPONENTS: TLComponents = { Toolbar: CanvasToolbar, MainMenu: CanvasMainMenu, OnTheCanvas: DiffOutlines };
 
 const VENDOR = `/vendor/tldraw/${TLDRAW_VENDORED_VERSION}`;
 /**
@@ -501,8 +535,8 @@ export interface CanvasEditorProps {
     theme: 'light' | 'dark';
     /** The canvas's collaboration document, already synced (`usePageCollaboration`). */
     doc: Y.Doc;
-    /** Its provider: the awareness carries presence. */
-    provider: HocuspocusProvider;
+    /** Its provider: the awareness carries presence. Null for a version's records, which nobody shares. */
+    provider: HocuspocusProvider | null;
     /** The person, so tldraw leaves their own other tabs out of the collaborators. */
     userId: string;
     /** May the person change the canvas now (their access, the connection, the width)? */
@@ -511,6 +545,8 @@ export interface CanvasEditorProps {
     variant: 'editor' | 'preview';
     /** What the canvas offers with work items; without it the cards are drawn and nothing is offered. */
     items?: CanvasPageItems;
+    /** A compare: what the newer version did to each shape, outlined on it. */
+    overlay?: ReadonlyMap<string, DiffClass>;
     onStatus: (status: CanvasBindingStatus) => void;
 }
 
@@ -520,7 +556,9 @@ export default function CanvasEditor(props: CanvasEditorProps) {
     const [itemIds, setItemIds] = useState<string[]>([]);
     const editor = (
         <CanvasItemsProvider ids={itemIds}>
-            <CanvasSurface {...props} onItemIds={setItemIds} />
+            <DiffOverlay.Provider value={props.overlay ?? null}>
+                <CanvasSurface {...props} onItemIds={setItemIds} />
+            </DiffOverlay.Provider>
         </CanvasItemsProvider>
     );
     const create = props.items?.create;
@@ -670,8 +708,8 @@ function CanvasSurface({ pageId, theme, doc, provider, userId, editable, variant
         });
         bindingRef.current = binding;
         setMode(binding.status().mode);
-        const stopOwn = variant === 'editor' ? shareOwnPresence(editor, provider) : () => undefined;
-        const stopPeers = showPeers(editor, provider);
+        const stopOwn = variant === 'editor' && provider ? shareOwnPresence(editor, provider) : undefined;
+        const stopPeers = provider ? showPeers(editor, provider) : undefined;
         // The items the canvas names (one read of them all) and how many shapes hold one (the cap's room).
         let held = '';
         const stopItems = react('canvas work items', () => {
@@ -703,8 +741,8 @@ function CanvasSurface({ pageId, theme, doc, provider, userId, editable, variant
         return () => {
             stopItems();
             stopSelection();
-            stopOwn();
-            stopPeers();
+            stopOwn?.();
+            stopPeers?.();
             binding.destroy();
             bindingRef.current = null;
             editorRef.current = null;
