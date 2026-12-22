@@ -1,8 +1,10 @@
 # API Rate Limiting
 
 Inflect Compliance has **three distinct rate-limit tiers**, each scoped
-to a different traffic class, and `/api/mcp` replaces the mutation tier
-with a pair of budgets of its own (see *The MCP endpoint*). None of them share a budget — a runaway
+to a different traffic class, `/api/mcp` replaces the mutation tier
+with a pair of budgets of its own (see *The MCP endpoint*), and inbound
+provider webhooks have a ceiling of their own (see *Inbound webhooks*). None of
+them share a budget — a runaway
 script that exhausts the read tier can still log in, and a credential
 spray attack does not consume the read budget for legitimate users.
 
@@ -14,6 +16,7 @@ spray attack does not consume the read budget for legitimate users.
 | **Mutation** | `API_MUTATION_LIMIT` | 60 per minute | Node route handlers via `withApiErrorHandling` | `(IP, userId)` |
 | **Read** | `API_READ_LIMIT` | 120 per minute | Edge middleware | `(IP, userId, tenantSlug)` for a browser session; **`(IP, key-digest)` plus a shared `(IP)` bucket for an `iflk_` API-key request** — see *API-key callers* below |
 | **MCP** (`/api/mcp` only, in place of the mutation tier) | `MCP_PER_KEY_LIMIT` + `MCP_IP_CEILING_LIMIT` | 60 JSON-RPC messages per minute per key; 600 requests per minute per IP | Node route handler | `(apiKeyId)` after authentication; `(IP)` before it — see *The MCP endpoint* below |
+| **Webhook** (inbound provider webhooks, which the mutation tier does not wrap) | `WEBHOOK_INBOUND_LIMIT` | 600 per minute per IP | Node route handler, before the body is read | `(scope, IP)` — see *Inbound webhooks* below |
 
 All numbers are sized for normal interactive use — a real user filling
 forms or paginating lists is well below every threshold. Scripts and
@@ -29,6 +32,7 @@ budget.
 | Mutation | `src/lib/security/rate-limit.ts` (`API_MUTATION_LIMIT`) | `src/lib/security/rate-limit-middleware.ts::withRateLimit` | in-process Map (Node runtime) |
 | Read | `src/lib/security/rate-limit.ts` (`API_READ_LIMIT`) | `src/lib/rate-limit/apiReadRateLimit.ts` | Upstash + memory fallback |
 | MCP | `src/lib/security/rate-limit.ts` (`MCP_PER_KEY_LIMIT`, `MCP_IP_CEILING_LIMIT`) | `src/app/api/mcp/route.ts` via `enforceApiKeyRateLimit` and `withApiErrorHandling` | in-process Map (Node runtime) |
+| Webhook | `src/lib/security/rate-limit.ts` (`WEBHOOK_INBOUND_LIMIT`) | `src/lib/security/webhook-admission.ts` | in-process Map (Node runtime) |
 
 The **read** tier was added as part of GAP-17 closure. Pre-GAP-17 the
 codebase had only auth + mutation tiers; tenant-scoped GETs were
@@ -186,6 +190,25 @@ Three details are deliberate:
   JSON, an empty batch (answered with one Invalid Request error), or a batch
   larger than 60. A refused batch's 429 reports the units actually left in
   `X-RateLimit-Remaining`.
+
+## Inbound webhooks
+
+A webhook route is not wrapped by `withApiErrorHandling`
+(`src/lib/errors/route-exemptions.ts`), so the default mutation limit does not
+reach it. It asks `src/lib/security/webhook-admission.ts` instead, before
+anything of the delivery is read:
+
+| Route | Scope |
+|-------|-------|
+| `/api/integrations/webhooks/<provider>` | `integration-webhook` |
+
+`WEBHOOK_INBOUND_LIMIT` is a containment ceiling, not a per-customer budget: a
+provider delivers for all of its customers from a few addresses. A 429 carries
+the usual headers, and a provider that retries on one redelivers later.
+
+The Stripe and antivirus webhooks carry no per-address ceiling, because each has
+one configured sender that delivers in bursts. They read the body under the same
+size cap (`WEBHOOK_MAX_BODY_BYTES`, answered 413) before verifying it.
 
 ## Bucketing
 
