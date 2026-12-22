@@ -178,24 +178,31 @@ export class AutomationExecutionRepository {
         return hit !== null;
     }
 
-    /** RUNNING executions begun before `before`, with their rule's timeout, the oldest first (the watchdog). */
+    /**
+     * RUNNING executions begun before `before`, with their rule's timeout, the oldest first (the watchdog).
+     *
+     * Raw, as `pendingSince` is, for the status written as a literal (A41a): Prisma sends an enum as
+     * `CAST($1::text AS …)`, which PostgreSQL does not fold while planning, so it cannot tell that the
+     * partial index on the status answers, and reads every execution the workspace keeps.
+     */
     static async runningSince(db: PrismaTx, ctx: Ctx, before: Date, take: number) {
-        return db.pmAutomationExecution.findMany({
-            where: { tenantId: ctx.tenantId, status: 'RUNNING', startedAt: { lt: before } },
-            orderBy: [{ startedAt: 'asc' }, { id: 'asc' }],
-            take,
-            select: { id: true, startedAt: true, triggeredBy: true, rule: { select: { timeoutMinutes: true } } },
-        });
+        return db.$queryRaw<Array<{ id: string; startedAt: Date; triggeredBy: AutomationExecutionCause; timeoutMinutes: number | null }>>`
+            SELECT e."id", e."startedAt", e."triggeredBy", r."timeoutMinutes"
+              FROM "pm"."PmAutomationExecution" e
+              JOIN "pm"."PmAutomationRule" r ON r."id" = e."ruleId" AND r."tenantId" = e."tenantId"
+             WHERE e."tenantId" = ${ctx.tenantId} AND e."status" = 'RUNNING' AND e."startedAt" < ${before}
+             ORDER BY e."startedAt", e."id"
+             LIMIT ${take}`;
     }
 
     /** PENDING executions made before `before` that nobody claimed (the watchdog). */
     static async pendingSince(db: PrismaTx, ctx: Ctx, before: Date, take: number) {
-        return db.pmAutomationExecution.findMany({
-            where: { tenantId: ctx.tenantId, status: 'PENDING', createdAt: { lt: before } },
-            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-            take,
-            select: { id: true, triggeredBy: true },
-        });
+        return db.$queryRaw<Array<{ id: string; triggeredBy: AutomationExecutionCause }>>`
+            SELECT e."id", e."triggeredBy"
+              FROM "pm"."PmAutomationExecution" e
+             WHERE e."tenantId" = ${ctx.tenantId} AND e."status" = 'PENDING' AND e."createdAt" < ${before}
+             ORDER BY e."createdAt", e."id"
+             LIMIT ${take}`;
     }
 
     /** Delete one page of executions made before `before` (its decision 628). Answers how many went. */

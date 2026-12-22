@@ -66,7 +66,7 @@ export const REVIEWER_PENDING_TAKE = 2_000;
  * than one may name. A step is decided from these rows, so the bound is above
  * what a step can hold, never a page of it.
  */
-const STEP_REVIEWERS_TAKE = REVIEW_LIMITS.maxListsPerStep * RECIPIENT_LIST_MEMBERS_MAX + 500;
+export const STEP_REVIEWERS_TAKE = REVIEW_LIMITS.maxListsPerStep * RECIPIENT_LIST_MEMBERS_MAX + 500;
 
 const reviewerSelect = {
     id: true,
@@ -194,11 +194,11 @@ export class ReviewRepository {
                 workItemId: true,
                 number: true,
                 status: true,
-                _count: { select: { steps: true } },
-                steps: { where: { status: 'OPEN' }, select: { name: true }, take: 1 },
+                // Rows, not `_count`, as the list reads them (A41a).
+                steps: { select: { status: true, name: true }, orderBy: { position: 'asc' }, take: REVIEW_LIMITS.maxSteps * 2 },
             },
         });
-        return rows.map((r) => ({ workItemId: r.workItemId, number: r.number, status: r.status, stepCount: r._count.steps, openStepName: r.steps[0]?.name ?? null }));
+        return rows.map((r) => ({ workItemId: r.workItemId, number: r.number, status: r.status, stepCount: r.steps.length, openStepName: r.steps.find((s) => s.status === 'OPEN')?.name ?? null }));
     }
 
     /**
