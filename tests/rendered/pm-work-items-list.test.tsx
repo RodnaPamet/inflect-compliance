@@ -49,6 +49,7 @@ jest.mock('next/navigation', () => ({
 jest.mock('@/lib/tenant-context-provider', () => ({
     ...jest.requireActual('@/lib/tenant-context-provider'),
     useTenantContext: () => ({ tenantSlug: 'acme' }),
+    useCurrentUserId: () => 'u-ana',
     useTenantHref: () => (path: string) => `/t/acme${path}`,
     useTenantApiUrl: () => (path: string) => `/api/t/acme${path}`,
 }));
