@@ -40,6 +40,7 @@ import { runInPmContext } from '@/lib/pm/db-context';
 import { ringWatchers } from './bells';
 import { assertFieldWrite } from './field-set';
 import { applyStateAudit, readWorkItem } from './work-item';
+import { assertReviewAllowsDone } from './work-item-review-defaults';
 import { endOpenRoundsOnClose } from './work-item-review-engine';
 import { keyOf, loadWritableItem, throwWriteConflict } from './work-item-shared';
 
@@ -75,6 +76,8 @@ export async function markWorkItemAnswer(ctx: RequestContext, id: string, input:
         if (move) {
             const err = checkWorkflowStateTransition(move.from, move.to);
             if (err) throw badRequest(formatStateTransitionError(err), { reason: err.kind });
+            // The type may require its review to finish before Done (A13b): the mark is refused whole.
+            await assertReviewAllowsDone(db, ctx, [{ item, fromCategory: move.from.category, toCategory: move.to.category }]);
         }
         const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, {
             answerCommentId: comment.id,

@@ -86,3 +86,35 @@ export function afterStepEnds(
     if (next) return { kind: 'OPEN_NEXT', stepId: next.id };
     return { kind: 'ROUND_COMPLETED' };
 }
+
+// ─── The Done check (A13b; Islestone's owner decision 149) ─────────────────
+
+export type ReviewRoundStatusValue = 'PLANNED' | 'OPEN' | 'COMPLETED' | 'RETURNED' | 'WITHDRAWN';
+
+/** One round as the Done check sees it. */
+export interface DoneCheckRound {
+    number: number;
+    status: ReviewRoundStatusValue;
+    stepCount: number;
+    /** The name of its OPEN step, if any. */
+    openStepName: string | null;
+}
+
+/** The round that holds an item from Done. */
+export interface ReviewHold {
+    roundNumber: number;
+    status: Exclude<ReviewRoundStatusValue, 'COMPLETED'>;
+    openStepName: string | null;
+}
+
+/**
+ * What holds an item of a type whose review must finish before Done: its
+ * newest round with steps, unless that round completed; null when nothing
+ * does (no round, or none with steps: there is no review to finish).
+ */
+export function reviewHoldsDone(rounds: readonly DoneCheckRound[]): ReviewHold | null {
+    let newest: DoneCheckRound | null = null;
+    for (const r of rounds) if (r.stepCount > 0 && (!newest || r.number > newest.number)) newest = r;
+    if (!newest || newest.status === 'COMPLETED') return null;
+    return { roundNumber: newest.number, status: newest.status, openStepName: newest.status === 'OPEN' ? newest.openStepName : null };
+}
