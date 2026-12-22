@@ -1,6 +1,6 @@
 import type { NextRequest } from 'next/server';
-import NextAuth from 'next-auth';
 import { authOptions } from '@/auth';
+import { handleNextAuthRequest } from '@/lib/auth/next-auth-host-route';
 import {
     enforceRateLimit,
     isRateLimitBypassed,
@@ -21,7 +21,11 @@ export const dynamic = 'force-dynamic';
 // We pre-resolve the Promise here and pass the sync object to the v4
 // handler. This is the canonical Next 15 + v4 compat pattern and
 // preserves the LOGIN_LIMIT rate-limit wrap on POST.
-const handler = NextAuth(authOptions);
+//
+// Infleqt Audit 5a: the handler is `handleNextAuthRequest`, v4's own route
+// handler with the origin chosen per request, so a sign-in started on a
+// configured audit host comes back to that host (see
+// `src/lib/auth/next-auth-host-route.ts`).
 
 type RouteContext = { params: Promise<{ nextauth: string[] }> };
 
@@ -29,7 +33,7 @@ type RouteContext = { params: Promise<{ nextauth: string[] }> };
 // brute-forceable surface, so no rate limit.
 export async function GET(req: NextRequest, ctx: RouteContext) {
     const params = await ctx.params;
-    return handler(req, { params });
+    return handleNextAuthRequest(req, params.nextauth, authOptions);
 }
 
 /**
@@ -59,5 +63,5 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
     }
 
     const params = await ctx.params;
-    return handler(req, { params });
+    return handleNextAuthRequest(req, params.nextauth, authOptions);
 }

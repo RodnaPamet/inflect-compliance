@@ -12,7 +12,7 @@ import {
 import { ssoLog, generateSsoRequestId, redactSsoUrl } from '@/lib/security/sso-logging';
 import { isCrossSiteStart, prepareSsoFlow } from '@/lib/auth/sso-flow';
 import { withApiErrorHandling } from '@/lib/errors/api';
-import { publicBaseUrl } from '@/lib/http/public-base-url';
+import { signInBaseUrl } from '@/lib/auth/sign-in-origin';
 import {
     badRequest,
     notFound,
@@ -46,7 +46,7 @@ export const GET = withApiErrorHandling(async (req: NextRequest) => {
         ssoLog('warn', 'Cross-site SSO start refused', {
             requestId, stage: 'start', providerType: 'OIDC',
         });
-        const loginUrl = new URL('/login', publicBaseUrl(req));
+        const loginUrl = new URL('/login', signInBaseUrl(req));
         loginUrl.searchParams.set('error', 'sso_start_refused');
         // Reopen the sign-in page's SSO form on this workspace, so the
         // person continues with one click from a page that is ours.
@@ -137,7 +137,7 @@ export const GET = withApiErrorHandling(async (req: NextRequest) => {
     }));
 
     // ── Build callback URL ──
-    const baseUrl = publicBaseUrl(req);
+    const baseUrl = signInBaseUrl(req);
     const callbackUrl = `${baseUrl}/api/auth/sso/oidc/callback`;
 
     // ── Redirect to IdP ──

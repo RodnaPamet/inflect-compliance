@@ -31,7 +31,14 @@
   (`SIGN_UP_BY_INVITATION_ONLY`), and an invitation's account still registers.
   Verification and password-reset emails asked for on that host carry its name
   and link to it. The host picks wording only; what a signed-in person reaches
-  is the organization's edition. DNS and the proxy for the domain are 5a.
+  is the organization's edition.
+- **Sign-in on the audit domain** (5a, #6246). A sign-in started on a
+  configured audit host ends on it, by every method: NextAuth answers on the
+  host the request came in on when that host is EXACTLY one of
+  `AUDIT_EDITION_HOSTS` (`handleNextAuthRequest`, `signInOrigin`), so Google
+  and Microsoft are sent back to it, and a workspace's SSO round trip runs on
+  it (`signInBaseUrl`). Any other host keeps `NEXTAUTH_URL` / `APP_URL`. Each
+  host keeps its own session cookie.
 - **No AI** (0d). Every AI route is outside the edition, the app shows no
   assistant to such a workspace, and the AI feature gate refuses it
   (`AI_NOT_IN_EDITION`) whatever its own AI switches say.
@@ -453,6 +460,10 @@ only the requests asked of their company and a dashboard of them.
 | 165 | (4Up) The text is found literally, never as a pattern, ignoring case unless "Match case" is set. A preview shows every request and its result before anything changes. |
 | 166 | (4Up) Nobody is told, as for an edit of one request: each change is audited on its request, and the client sees the new wording when they open it. |
 | 167 | (4Up) Find and replace is the audit edition's only, as copy forward and related requests are. |
+| 180 | (5a) `audit.infleqt.io` points at the existing VM and is served by the same web server and app as Inflect Compliance. The owner adds the DNS record. (168 to 179 are left to 4UH.) |
+| 181 | (5a) Every sign-in method works on both domains: a sign-in started on one ends on it, and each host keeps its own session. The Google and Microsoft app registrations list both callback addresses. |
+| 182 | (5a) Infleqt Audit email goes out from `noreply@infleqt.io`, set once the mail relay has verified `infleqt.io`. |
+| 183 | (5a) Every email about an audit firm's workspace links to `audit.infleqt.io`. |
 
 ## Rules every step obeys
 
