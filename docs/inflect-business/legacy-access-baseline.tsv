@@ -1329,6 +1329,7 @@ api	pm/work-items/[workItemId]	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/activity	GET	REFUSE	REFUSE	REFUSE
+api	pm/work-items/[workItemId]/ancestry	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/answer	PUT	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/answer	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/assign	POST	REFUSE	REFUSE	REFUSE
@@ -1339,6 +1340,7 @@ api	pm/work-items/[workItemId]/comments/[commentId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/custom-fields/[fieldId]	PUT	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/cycle	PUT	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/estimate	PUT	REFUSE	REFUSE	REFUSE
+api	pm/work-items/[workItemId]/goal	PUT	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/labels	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/labels	PUT	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/labels/[labelId]	DELETE	REFUSE	REFUSE	REFUSE
