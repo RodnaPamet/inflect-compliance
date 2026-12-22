@@ -125,10 +125,9 @@ export interface McpRowRedactionRule {
     path: string;
     /**
      * The permission key this row requires, or `null` to keep it unconditionally.
-     * Returning `null` for an unrecognised row is deliberate: the feed carries
-     * entity kinds with no domain of their own (memberships, settings), and
-     * dropping everything unrecognised would empty the feed rather than filter
-     * it. Rows that DO name a governed domain must map to its key.
+     * `null` is a decision about a row that is known to need no key; a row the
+     * rule does not recognise takes a key (`UNLISTED_ACTIVITY_KEY` in
+     * `dashboard-redaction.ts`), never `null`.
      *
      * An ARRAY means "any one of these" (#5384): a domain whose read is a
      * disjunction — the agent inventory is the view key OR the register key

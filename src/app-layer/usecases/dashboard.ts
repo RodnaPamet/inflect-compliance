@@ -304,6 +304,69 @@ export async function getDashboardData(ctx: RequestContext) {
     });
 }
 
+/** The task engine's record tables: a row of one belongs to its task's module, if it has one. */
+const TASK_ENGINE_ENTITIES = ['Task', 'TaskComment', 'TaskLink', 'TaskWatcher', 'TaskReminder'] as const;
+type TaskEngineEntity = (typeof TASK_ENGINE_ENTITIES)[number];
+/** The table a row is about, in any spelling the trail holds (`Task`, `TASK`), or `undefined`. */
+const taskEngineEntityOf = (entity: string): TaskEngineEntity | undefined =>
+    TASK_ENGINE_ENTITIES.find((e) => e.toLowerCase() === entity.replace(/_/g, '').toLowerCase());
+
+/**
+ * `getDashboardData` for an agent's grounding tool: the audit rows, less every
+ * row about a task that is not shown to be the legacy product's.
+ *
+ * A module's task can be on a record that is one person's alone, and its audit
+ * row does not reliably say so: an update carries only the fields that changed,
+ * and a comment or link names its task by id. So the task engine is asked, under
+ * the caller's own context, which of the rows' records belong to no module; the
+ * rest are left out. A record that is gone cannot answer, and is left out too.
+ */
+export async function getAgentTenantContext(ctx: RequestContext) {
+    const data = await getDashboardData(ctx);
+    const rows = data.recentActivity;
+    const idsOf = (entity: TaskEngineEntity): string[] =>
+        [...new Set(rows.filter((r) => taskEngineEntityOf(r.entity) === entity).map((r) => r.entityId))];
+    const ids = Object.fromEntries(TASK_ENGINE_ENTITIES.map((e) => [e, idsOf(e)])) as Record<TaskEngineEntity, string[]>;
+    if (TASK_ENGINE_ENTITIES.every((e) => ids[e].length === 0)) return data;
+
+    const tenantId = ctx.tenantId;
+    const child = (list: string[]) => ({
+        where: { tenantId, id: { in: list }, task: { sourceModule: null } },
+        select: { id: true },
+        take: list.length,
+    });
+    const none: Array<{ id: string }> = [];
+    const [tasks, comments, links, watchers] = await runInTenantContext(ctx, (db) =>
+        Promise.all([
+            ids.Task.length
+                ? db.task.findMany({
+                      where: { tenantId, id: { in: ids.Task }, sourceModule: null },
+                      select: { id: true },
+                      take: ids.Task.length,
+                  })
+                : none,
+            ids.TaskComment.length ? db.taskComment.findMany(child(ids.TaskComment)) : none,
+            ids.TaskLink.length ? db.taskLink.findMany(child(ids.TaskLink)) : none,
+            ids.TaskWatcher.length ? db.taskWatcher.findMany(child(ids.TaskWatcher)) : none,
+        ]),
+    );
+    const legacy: Record<TaskEngineEntity, Set<string>> = {
+        Task: new Set(tasks.map((r) => r.id)),
+        TaskComment: new Set(comments.map((r) => r.id)),
+        TaskLink: new Set(links.map((r) => r.id)),
+        TaskWatcher: new Set(watchers.map((r) => r.id)),
+        // Written for module tasks only (its `sourceModule` is NOT NULL).
+        TaskReminder: new Set(),
+    };
+    return {
+        ...data,
+        recentActivity: rows.filter((r) => {
+            const entity = taskEngineEntityOf(r.entity);
+            return entity === undefined || legacy[entity].has(r.entityId);
+        }),
+    };
+}
+
 /**
  * Executive Dashboard — aggregated KPI payload.
  *
