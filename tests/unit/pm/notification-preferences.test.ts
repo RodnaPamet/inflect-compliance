@@ -61,6 +61,7 @@ describe('the PM notification preferences', () => {
             PM_AUTOMATION_LIMIT_REACHED: 'OFF',
             PM_AUTOMATION_AUTHOR_LEFT: 'OFF',
             PM_WEBHOOK_HELD: 'OFF',
+            PM_CHAT_CONNECTION_STOPPED: 'OFF',
             PM_IMPORT_COMPLETED: 'OFF',
             PM_IMPORT_FAILED: 'OFF',
         });
@@ -139,6 +140,7 @@ describe("a bell's key", () => {
         expect(about('PM_AUTOMATION_LIMIT_REACHED', bellKeys.limitReached('t', 'workspace', `${DAY}T10`, 'u'))).toEqual({ about: 'automationRules', id: 'workspace' });
         expect(about('PM_AUTOMATION_AUTHOR_LEFT', bellKeys.ruleAuthorLeft('t', 'left-1', 'u'))).toEqual({ about: 'automationRules', id: 'left-1' });
         expect(about('PM_WEBHOOK_HELD', bellKeys.webhookHeld('t', 'hook-1', new Date(0), 'u'))).toEqual({ about: 'webhook', id: 'hook-1' });
+        expect(about('PM_CHAT_CONNECTION_STOPPED', bellKeys.chatConnectionStopped('t', 'chat-1', new Date(0), 'u'))).toEqual({ about: 'chatConnection', id: 'chat-1' });
         expect(about('PM_WORK_ITEM_COMMENTED', bellKeys.commented('t', 'item-1', 'comment-1', 'u'))).toEqual({ about: 'workItem', id: 'item-1' });
         expect(about('PM_EMAIL_COMMENT_NOT_POSTED', bellKeys.commentNotPosted('t', 'reply-1', 'u'))).toEqual({ about: 'ownReply', id: 'reply-1' });
         // A page's file (A32a).
