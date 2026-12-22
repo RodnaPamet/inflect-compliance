@@ -5,20 +5,24 @@
  * The canvas owns geometry and nothing else, so what is read is the store and
  * the two callbacks: one shape per step and one dashed arrow per connection, a
  * move reported as a layout change and as nothing more, a step that cannot be
- * deleted from the canvas, and a read-only diff view.
+ * deleted from the canvas, and a read-only diff view. Beside the store, each
+ * connection carries a button that says why it is dashed.
  */
 import { installTldrawJsdomShims } from '../helpers/tldraw-jsdom';
 
 installTldrawJsdomShims();
 
+// A key keeps its parameters, so a test reads which steps a sentence names.
 jest.mock('next-intl', () => ({
-    useTranslations: () => (key: string) => key,
+    useTranslations: () => (key: string, params?: Record<string, unknown>) =>
+        params ? `${key} ${Object.values(params).join(' | ')}` : key,
     useLocale: () => 'en',
 }));
 
 import type * as React from 'react';
-import { act, render } from '@testing-library/react';
-import type { Editor } from 'tldraw';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { Box, type Editor } from 'tldraw';
 
 import { AgentFlowCanvas, stepShapeId, type AgentFlowCanvasProps } from '@/components/processes/agent-flow/AgentFlowCanvas';
 import { AGENT_FLOW_NODE_SHAPE_TYPE } from '@/components/processes/agent-flow/AgentFlowNodeShapeUtil';
@@ -144,6 +148,84 @@ describe('the agent-flow canvas on a live editor', () => {
     });
 });
 
+describe('each connection says why it is dashed (Phase 4.2)', () => {
+    /** jsdom lays nothing out, so tldraw's viewport is 1x1: give it the canvas's size. */
+    const sized = (editor: Editor) =>
+        act(() => {
+            editor.updateViewportScreenBounds(new Box(0, 0, 800, 600));
+            editor.setCamera({ x: 0, y: 0, z: 1 });
+        });
+    const NAME = 'connection.label Read posture | Answer';
+
+    it('a button on the arrow names the two steps and explains, on focus, that the order is guidance', async () => {
+        sized(await mount());
+        const button = screen.getByRole('button', { name: NAME });
+        // Halfway along the arrow: from the first box's right edge (220) to the second's left (400).
+        const at = screen.getByTestId('agent-flow-connection-read-1-synthesis-1');
+        expect(parseFloat(at.style.left)).toBeCloseTo(310, 0);
+        expect(parseFloat(at.style.top)).toBeCloseTo(36, 0);
+        act(() => button.focus());
+        expect((await screen.findByRole('tooltip')).textContent).toContain('connection.advisory');
+    });
+
+    it('a connection that leaves a checkpoint says what the checkpoint enforces', async () => {
+        sized(
+            await mount({
+                nodes: [
+                    { key: 'checkpoint-1', kind: 'checkpoint', label: 'Wait', detail: '', problems: [], change: '' },
+                    BASE.nodes[1],
+                ],
+                edges: [{ from: 'checkpoint-1', to: 'synthesis-1', change: '' }],
+                layout: { 'checkpoint-1': { x: 0, y: 0 }, 'synthesis-1': { x: 400, y: 0 } },
+            }),
+        );
+        act(() => screen.getByRole('button', { name: 'connection.label Wait | Answer' }).focus());
+        expect((await screen.findByRole('tooltip')).textContent).toContain('connection.checkpoint');
+    });
+
+    it('is there in the read-only view, and follows the canvas; one out of view is not a hidden stop for Tab', async () => {
+        const editor = await mount({ readOnly: true });
+        sized(editor);
+        expect(screen.getByRole('button', { name: NAME })).toBeTruthy();
+        act(() => {
+            editor.setCamera({ x: 100, y: 50, z: 1 });
+        });
+        expect(parseFloat(screen.getByTestId('agent-flow-connection-read-1-synthesis-1').style.left)).toBeCloseTo(410, 0);
+        act(() => {
+            editor.setCamera({ x: -5000, y: 0, z: 1 });
+        });
+        expect(screen.queryByRole('button', { name: NAME })).toBeNull();
+    });
+
+    // tldraw takes Tab to move between shapes while one is selected, except from a real button.
+    it('Tab leaves the button while a step is selected', async () => {
+        const user = userEvent.setup();
+        const editor = await mount();
+        sized(editor);
+        await act(async () => {
+            // tldraw listens for keys only while it has the focus, which selecting a step gives it.
+            editor.focus();
+            editor.select(stepShapeId('read-1'));
+        });
+        const button = screen.getByRole('button', { name: NAME });
+        act(() => button.focus());
+        await user.tab();
+        expect(document.activeElement).not.toBe(button);
+        expect(editor.getOnlySelectedShapeId()).toBe(stepShapeId('read-1'));
+    });
+
+    it('asking for the explanation selects nothing and moves nothing', async () => {
+        const onMove = jest.fn();
+        const onSelect = jest.fn();
+        const editor = await mount({ onMove, onSelect });
+        sized(editor);
+        fireEvent.click(screen.getByRole('button', { name: NAME }));
+        expect(editor.getSelectedShapeIds()).toEqual([]);
+        expect(onMove).not.toHaveBeenCalled();
+        expect(onSelect).not.toHaveBeenCalled();
+    });
+});
+
 describe('a run replayed on its drawn flow, on a live editor (Phase 5.4)', () => {
     it('marks the steps the run reached, the one it went back to, and recedes the rest', async () => {
         const flow: AgentFlow = {
@@ -175,7 +257,7 @@ describe('a run replayed on its drawn flow, on a live editor (Phase 5.4)', () =>
         const props = (key: string) => (editor!.getShape(stepShapeId(key)) as unknown as Shape).props;
         expect(props('propose-1').replay).toBe('reached');
         expect(props('read-1').replay).toBe('deviation');
-        expect(props('read-1').replayNote).toBe('replay.noteDeviation');
+        expect(props('read-1').replayNote).toBe('replay.noteDeviation 2 | 1');
         expect(props('read-2').replay).toBe('unreached');
         // A synthesis makes no call and is never marked.
         expect(props('synthesis-1').replay).toBe('');

@@ -23,15 +23,17 @@
  * Every connection is a dashed arrow: a reasoning engine reads a flow's order as
  * a specification and may deviate (the table in § The decision). Steps are
  * solid, because what they name — a tool, a propose step, a subagent — is
- * enforced by the funnel.
+ * enforced by the funnel. Each connection explains itself on its midpoint
+ * (`AgentFlowConnections`).
  */
 import 'tldraw/tldraw.css';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createShapeId, type Editor, type TLComponents, type TLShapeId, Tldraw } from 'tldraw';
 
 import { AGENT_FLOW_NODE_H, AGENT_FLOW_NODE_W, type FlowLayout } from '@/lib/processes/agent-flow/agent-flow-document';
 
+import { AgentFlowConnections, AgentFlowConnectionsContext, type AgentFlowConnection } from './AgentFlowConnections';
 import { AGENT_FLOW_NODE_SHAPE_TYPE, AgentFlowNodeShapeUtil, type AgentFlowNodeShape } from './AgentFlowNodeShapeUtil';
 import { TLDRAW_ASSET_URLS } from '../tldraw/asset-urls';
 import { TldrawReaderLanguage, TLDRAW_READER_OVERRIDES } from '../tldraw/reader-language';
@@ -40,7 +42,13 @@ import { TldrawReaderLanguage, TLDRAW_READER_OVERRIDES } from '../tldraw/reader-
 const SHAPE_UTILS = [AgentFlowNodeShapeUtil];
 const OPTIONS = { maxPages: 1 } as const;
 /** No toolbar, no style panel: the inspector is where a flow is changed. */
-const COMPONENTS: TLComponents = { Toolbar: null, StylePanel: null, PageMenu: null, ActionsMenu: null };
+const COMPONENTS: TLComponents = {
+    Toolbar: null,
+    StylePanel: null,
+    PageMenu: null,
+    ActionsMenu: null,
+    InFrontOfTheCanvas: AgentFlowConnections,
+};
 
 /** One step, its text already resolved. */
 export interface AgentFlowCanvasNode {
@@ -223,18 +231,32 @@ export function AgentFlowCanvas({ nodes, edges, layout, onMove, onSelect, readOn
         });
     }, [editor]);
 
+    const connections = useMemo((): AgentFlowConnection[] => {
+        const byKey = new Map(nodes.map((n) => [n.key, n]));
+        return edges.map((e) => ({
+            shapeId: edgeShapeId(e),
+            from: e.from,
+            to: e.to,
+            fromLabel: byKey.get(e.from)?.label ?? e.from,
+            toLabel: byKey.get(e.to)?.label ?? e.to,
+            leavesCheckpoint: byKey.get(e.from)?.kind === 'checkpoint',
+        }));
+    }, [nodes, edges]);
+
     return (
         <div className="h-full w-full" data-tldraw-agent-flow="true" data-process-canvas="true">
-            <Tldraw
-                shapeUtils={SHAPE_UTILS}
-                onMount={handleMount}
-                options={OPTIONS}
-                components={COMPONENTS}
-                assetUrls={TLDRAW_ASSET_URLS}
-                overrides={TLDRAW_READER_OVERRIDES}
-            >
-                <TldrawReaderLanguage />
-            </Tldraw>
+            <AgentFlowConnectionsContext.Provider value={connections}>
+                <Tldraw
+                    shapeUtils={SHAPE_UTILS}
+                    onMount={handleMount}
+                    options={OPTIONS}
+                    components={COMPONENTS}
+                    assetUrls={TLDRAW_ASSET_URLS}
+                    overrides={TLDRAW_READER_OVERRIDES}
+                >
+                    <TldrawReaderLanguage />
+                </Tldraw>
+            </AgentFlowConnectionsContext.Provider>
         </div>
     );
 }

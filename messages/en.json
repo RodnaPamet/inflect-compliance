@@ -20588,6 +20588,11 @@
       "draftKept": "Your unsaved changes to version {version} are kept.",
       "missing": "The version you asked for is not one of this agent’s, so version {version}, the newest, is open."
     },
+    "connection": {
+      "label": "Connection from {from} to {to}",
+      "advisory": "Dashed because the order is guidance: the engine reads it in the instructions and may deviate. What each step names, its tool or its sub-agent, is enforced.",
+      "checkpoint": "The arrow itself is guidance. The checkpoint it leaves is enforced: the tools of the steps after it are held back until a person approves."
+    },
     "selectStep": "Select a step to edit it.",
     "advisoryOrder": "Connections are dashed: the engine reads the order as guidance and may deviate. The tools, propose steps and subagents a step names are enforced.",
     "removeStep": "Remove step",
