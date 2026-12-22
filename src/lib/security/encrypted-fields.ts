@@ -865,6 +865,8 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     PageContent: ['yjsState', 'contentJson', 'plainText'],
     // PM A19c — what a person wrote about the time they recorded.
     TimeEntry: ['description'],
+    // PM A13a — what a reviewer wrote when they signed off or returned a work item.
+    WorkItemReviewer: ['responseText'],
 } as const;
 
 /** Set of model names with at least one encrypted field. Fast-path check. */

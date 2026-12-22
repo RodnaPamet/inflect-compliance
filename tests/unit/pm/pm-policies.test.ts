@@ -77,6 +77,10 @@ const TESTED_CASE_BY_CASE: ReadonlySet<string> = new Set<string>([
     'comment.ts commentAffordances',
     'comment.ts isMarkedAnswer',
     'recipient-list.ts assertCanManageListsOf',
+    'review.ts reviewStandingBasis',
+    'review.ts isOwnWork',
+    'review.ts mayRespondToReview',
+    'review.ts reviewAffordances',
     'saved-view.ts maySaveSavedView',
     'saved-view.ts mayChangeSavedView',
     'saved-view.ts savedViewDeleteBasis',
@@ -205,6 +209,66 @@ describe("the PM module's saved-view rules", () => {
         expect(savedViewDeleteBasis(OWNER, theirs('SHARED'))).toBe('moderation');
         expect(savedViewDeleteBasis(OWNER, theirs('PERSONAL'))).toBeNull();
         expect(savedViewDeleteBasis(ctxOf('MEMBER'), theirs('SHARED'))).toBeNull();
+    });
+});
+
+describe("the PM module's review rules (A13a)", () => {
+    const { isOwnWork, mayRespondToReview, reviewAffordances, reviewStandingBasis } = jest.requireActual('@/app-layer/policies/pm/review') as typeof import('@/app-layer/policies/pm/review');
+    const item = (assigneeId: string | null = 'u-mia') => ({ assigneeId, closed: false, projectArchived: false });
+    const round = (status: string, over: Partial<{ startedByUserId: string | null; stepCount: number; openStep: { id: string; namesViewer: boolean } | null }> = {}) => ({
+        status,
+        startedByUserId: 'u-sender',
+        stepCount: 2,
+        openStep: null,
+        ...over,
+    });
+    const MEMBER = ctxOf('MEMBER');
+    const VIEWER = ctxOf('VIEWER');
+
+    it('the assignee, the sender or an admin may skip, and each only with the edit key; nobody else', () => {
+        expect(reviewStandingBasis(MEMBER, item('u-1'), round('OPEN'))).toBe('assignee');
+        expect(reviewStandingBasis(MEMBER, item(), round('OPEN', { startedByUserId: 'u-1' }))).toBe('sender');
+        expect(reviewStandingBasis(ctxOf('ADMIN'), item(), round('OPEN'))).toBe('admin');
+        expect(reviewStandingBasis(MEMBER, item(), round('OPEN'))).toBeNull();
+        expect(reviewStandingBasis(MEMBER, item(null), null)).toBeNull();
+        expect(reviewStandingBasis(VIEWER, item('u-1'), round('OPEN'))).toBeNull();
+        expect(reviewAffordances(MEMBER, item('u-1'), round('OPEN')).skip).toBe(true);
+        expect(reviewAffordances(MEMBER, item(), round('OPEN')).skip).toBe(false);
+    });
+
+    it('a named person answers for themselves, a Viewer included; never the assignee, a key, or a person with no role', () => {
+        expect(isOwnWork('u-1', item('u-1'))).toBe(true);
+        expect(isOwnWork('u-1', item(null))).toBe(false);
+        expect(mayRespondToReview(VIEWER, item(), true)).toBe(true);
+        expect(mayRespondToReview(VIEWER, item(), false)).toBe(false);
+        expect(mayRespondToReview(OWNER, item('u-1'), true)).toBe(false);
+        expect(mayRespondToReview({ ...OWNER, apiKeyId: 'k-1' }, item(), true)).toBe(false);
+        expect(mayRespondToReview(NOBODY, item(), true)).toBe(false);
+        expect(reviewAffordances(VIEWER, item(), round('OPEN', { openStep: { id: 'st-1', namesViewer: true } })).respondStepId).toBe('st-1');
+        expect(reviewAffordances(VIEWER, item(), round('OPEN', { openStep: { id: 'st-1', namesViewer: false } })).respondStepId).toBeNull();
+        expect(reviewAffordances(MEMBER, item('u-1'), round('OPEN', { openStep: { id: 'st-1', namesViewer: true } })).respondStepId).toBeNull();
+    });
+
+    it('anyone who edits plans steps, with a live round, none, or a new one after one ended', () => {
+        for (const r of [null, round('PLANNED'), round('OPEN'), round('COMPLETED'), round('RETURNED'), round('WITHDRAWN')]) {
+            expect(reviewAffordances(MEMBER, item(), r).editSteps).toBe(true);
+            expect(reviewAffordances(VIEWER, item(), r).editSteps).toBe(false);
+        }
+    });
+
+    it('sends a planned round with steps on an open item only, and withdraws an open one', () => {
+        expect(reviewAffordances(MEMBER, item(), round('PLANNED')).send).toBe(true);
+        expect(reviewAffordances(MEMBER, item(), round('PLANNED', { stepCount: 0 })).send).toBe(false);
+        expect(reviewAffordances(MEMBER, { ...item(), closed: true }, round('PLANNED')).send).toBe(false);
+        expect(reviewAffordances(MEMBER, item(), round('OPEN')).withdraw).toBe(true);
+        expect(reviewAffordances(MEMBER, item(), round('PLANNED')).withdraw).toBe(false);
+    });
+
+    it('offers nothing to a person with no role, or on an archived project', () => {
+        const opened = round('OPEN', { startedByUserId: 'u-1', openStep: { id: 'st-1', namesViewer: true } });
+        const nothing = { editSteps: false, send: false, withdraw: false, skip: false, respondStepId: null };
+        expect(reviewAffordances(NOBODY, item(), opened)).toEqual(nothing);
+        expect(reviewAffordances(OWNER, { ...item(), projectArchived: true }, opened)).toEqual(nothing);
     });
 });
 
