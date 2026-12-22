@@ -1153,7 +1153,7 @@ sub-phases it brings and its rough size.
 | A25 (built) | The collaboration server, the editor, the `collab` service and Caddy route | 4.1b | L, SIGNIFICANT |
 | A26 (built) | Page mentions, embeds, links, comments | 4.1c–d | L |
 | A27 (built but for page search, which waits for A11) | Page versions, export, page search (item rich text came with A12d) | 4.1e–g | L |
-| A28 | Live views and presence | 4.3b–c | M |
+| A28 (built) | Live views and presence | 4.3b–c | M |
 | A29 | Canvas: the kind, schema, binding, editing | 4.2a–b | L |
 | A30 | Work items on the canvas, tidy up, versions, export | 4.2c–d | L |
 | A31 | Files: storage, the file check, uploads, attachments on items and comments | 4.4a–b | L |
@@ -2992,8 +2992,8 @@ As built (A25b, the collaboration server and its container):
 - `deploy/check-drift.sh` compares whole files, so the new service is watched
   without a change to it. Islestone admits one origin, its `APP_URL`; here
   each of `APP_URL`, `AUTH_URL` and `NEXTAUTH_URL` that is set is one. Its
-  client claims come with mentions (A26), presence rooms with A28, canvases
-  with A29.
+  client claims came with mentions (A26), presence rooms with A28c; canvases
+  come with A29.
 
 As built (A25c, the editor in the browser; A25 is complete):
 - **A page is written** (`components/pm/pages/editor/`): the shared schema with
@@ -3031,7 +3031,7 @@ As built (A25c, the editor in the browser; A25 is complete):
 - The slash menu is on ProseMirror's own state, as the item text's `@` is:
   `@tiptap/suggestion` is not carried.
 - **Left out, with their areas**: mentions, chips, embeds, page links, "Create
-  work item" and comments (A26), versions and export (A27), "Here now" (A28),
+  work item" and comments (A26), versions and export (A27), "Here now" (A28c),
   images (A32), and Islestone's end-to-end test of two browsers, which needs
   the service started beside the app in the end-to-end jobs.
 
@@ -3262,6 +3262,37 @@ As built (A28b, the views that follow it; Islestone's decisions 429 to 431):
 - **Tests.** `tests/rendered/pm-live-views.test.tsx`,
   `tests/unit/pm/live/live-place.test.ts` (what is placed equals what a new read
   would show, over drawn lists), `tests/unit/pm/live/live-work-items.test.ts`.
+
+As built (A28c, presence; Islestone's decisions 433 to 436 and 438; A28 is
+complete):
+- **"Here now"** on an item (page and sheet) and beside a page's title: the other
+  people who have it open, up to five, then "+N". On an item each is said to be
+  viewing, editing the description or writing a comment; an idle one (tab hidden
+  for 2 minutes) is dimmed and said to be away. The reader is never shown to
+  themselves. The code loads on demand, so no route's first load carries it.
+- **An item's room** is a document of the collaboration server,
+  `<tenantId>/item/<workItemId>`, on the tab's one socket. It is read-only and is
+  never loaded, stored or audited: presence lives in the server's memory while the
+  connection is open and nowhere else. The server sets who the person is and keeps
+  `doing` and `idle` of what the browser sends; content closes the connection
+  (`presence-only`).
+- **Who may join**: `POST /pm/work-items/:id/presence-token`
+  (`pm_work_items.view`, a signed-in person only: an API key or an agent is refused
+  403, and a Guest holds no such key). The token is its own kind (`i1`), read only
+  and lives a minute; a page's token never opens a room, nor the other way round.
+  The room asks again at each refresh (45 seconds) and at once when the item or its
+  project is deleted or the person's access changes.
+- **A page** needs no room: its row reads the page's own awareness, and says only
+  who, since the carets show where.
+- **The caps** count pages and rooms together, 30 a person in a workspace. The
+  connection gauge now says which kind.
+- **Without the collaboration server** nobody is shown and nothing else changes;
+  the tab keeps trying its one socket, as an open page already does.
+- **Left out**: a canvas's people (A29), and Islestone's end-to-end tests of two
+  browsers, which need the collaboration server in the end-to-end jobs.
+- **Tests.** `tests/integration/pm-presence.test.ts`,
+  `tests/rendered/pm-here-now.test.tsx`, `tests/unit/pm/collab/presence.test.ts`,
+  and the token, limit, page body and item detail suites.
 
 As built (A19a, estimates on the server; A19 is Islestone's 3.4a and 3.4b in
 four parts: a, estimates on the server; b, estimates in the browser; c, time
