@@ -48,6 +48,8 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/notification-preferences',
         'pm/pages',
         'pm/pages/[pageId]',
+        'pm/pages/[pageId]/collaboration-token',
+        'pm/pages/[pageId]/content',
         'pm/pages/[pageId]/move',
         'pm/pages/[pageId]/restore',
         'pm/pages/deleted',
