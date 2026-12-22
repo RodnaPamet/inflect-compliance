@@ -4784,8 +4784,9 @@ notices about rules; d, making and managing rules, their runs and their limits):
   write transactions carry the one statement that finds that out. The row is
   deleted once it is handled (b), so the outbox is empty but for what is waiting.
 - **Thirty events** on work items, comments, review rounds, cycles, intake
-  requests and pages. The checklists' six wait for A33, the date triggers' and
-  recurring rules' four for A36; Islestone's source-control names are reserved.
+  requests and pages, and since A37d six on checklist records. The date
+  triggers' and recurring rules' four wait for A36; Islestone's source-control
+  names are reserved.
   A payload holds ids, enum values, field names and counts, never a title, a text
   or a value.
 - **Who recorded it** is stamped by the recorder, never given by the usecase: the
@@ -4953,7 +4954,7 @@ As built (A37b, the public API v1 and idempotent requests):
 - **Left out**: the fields of estimates, goals, reviews and time, as in
   Islestone's v1. Webhooks are A37c.
 
-As built (A37c, webhooks on the server; their feed and their page are left):
+As built (A37c, webhooks on the server):
 - **A webhook** is the workspace's or one project's: a name, an https address the
   Platform's outbound guard allows, and the events it listens to. At most 25 a
   workspace, under `pm_integrations.manage`, changed by a signed-in person alone.
@@ -4970,14 +4971,24 @@ As built (A37c, webhooks on the server; their feed and their page are left):
 - **The upkeep** (`pm-webhook-upkeep`) runs at night: lapsed attempts, lost jobs,
   due holds, the 30 days. Islestone's runs every quarter of an hour, which it
   takes here with A35's quarter-hourly list.
-- **What feeds it**: nothing yet. `queueWebhookDeliveriesForEvent` takes a row of
-  A35's automation outbox. A35 needs three things: the outbox also keeps an event
-  that a live webhook listens to, not only one a rule does; its dispatch calls
-  this function once an event, before the row is deleted; and
-  `WEBHOOK_PUBLIC_EVENT_NAMES` is typed over A35's event names, so the two stay
-  equal. Until then "Send test" and "Send again" are what sends.
-- **Left out**: the settings page in both languages, the bell of a hold, a
-  checklist's events (A33) and a rule's "Call webhook" (A36).
+- **What feeds it**: A35's automation outbox (as built, A37d).
+- **Left out**: a rule's "Call webhook" (A36).
+
+As built (A37d, what feeds the webhooks, their upkeep, the bell and the pages):
+- **The outbox keeps an event a webhook listens to**, not only one a rule does: a
+  webhook that is On, the workspace's or the event's own project's. One on hold
+  is kept for too, because it counts what it misses. A workspace with neither
+  still writes nothing.
+- **Webhooks first, then rules.** `handleAutomationEvent` queues the deliveries
+  before it runs a rule, so a rule that cannot be run costs a webhook nothing
+  (Islestone runs the rules first). Handled again, an event is still one delivery
+  a webhook, by the delivery's own key, and a webhook on hold counts it once.
+  An event nobody handled for a day is given up for both.
+- **Who did it**: a change a rule made is sent as an automation's, not a job's.
+- **Thirty-six events**, `WEBHOOK_PUBLIC_EVENT_NAMES` typed over A35's names, so
+  a new event does not compile until it has a public one. The checklist records'
+  six (started, result recorded, section signed off, moved, completed, cancelled)
+  are recorded since this part, for rules and webhooks alike.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
