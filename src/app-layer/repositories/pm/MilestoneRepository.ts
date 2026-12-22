@@ -103,6 +103,19 @@ export class MilestoneRepository {
         return hit !== null;
     }
 
+    /** The project's milestone of exactly this name, if any (an import reuses it, A39d). */
+    static async idByName(db: PrismaTx, ctx: Ctx, projectId: string, name: string): Promise<string | null> {
+        const hit = await db.milestone.findFirst({ where: { tenantId: ctx.tenantId, projectId, name }, select: { id: true } });
+        return hit?.id ?? null;
+    }
+
+    /** Which of these milestones the project still holds (an import's records of the ones it made or met, A39d). */
+    static async heldIds(db: PrismaTx, ctx: Ctx, projectId: string, ids: readonly string[]): Promise<Set<string>> {
+        if (ids.length === 0) return new Set();
+        const rows = await db.milestone.findMany({ where: { tenantId: ctx.tenantId, projectId, id: { in: [...ids] } }, take: ids.length, select: { id: true } });
+        return new Set(rows.map((r) => r.id));
+    }
+
     static async lastSortKey(db: PrismaTx, ctx: Ctx, projectId: string): Promise<string | null> {
         const last = await db.milestone.findFirst({
             where: { tenantId: ctx.tenantId, projectId },
