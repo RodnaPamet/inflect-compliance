@@ -84,6 +84,7 @@ const TESTED_CASE_BY_CASE: ReadonlySet<string> = new Set<string>([
     'saved-view.ts maySaveSavedView',
     'saved-view.ts mayChangeSavedView',
     'saved-view.ts savedViewDeleteBasis',
+    'goal.ts assertCanSetHealth',
 ]);
 /** Exports the generic rules do not read (no `may`, `assertCan` or `Affordances` name), with why. */
 const NOT_A_RULE: Readonly<Record<string, string>> = {
@@ -269,6 +270,28 @@ describe("the PM module's review rules (A13a)", () => {
         const nothing = { editSteps: false, send: false, withdraw: false, skip: false, respondStepId: null };
         expect(reviewAffordances(NOBODY, item(), opened)).toEqual(nothing);
         expect(reviewAffordances(OWNER, { ...item(), projectArchived: true }, opened)).toEqual(nothing);
+    });
+});
+
+describe("the PM module's goal rules", () => {
+    const { assertCanSetHealth, goalAffordances, maySetHealth } = jest.requireActual('@/app-layer/policies/pm/goal') as typeof import('@/app-layer/policies/pm/goal');
+
+    it('a Viewer reads goals and changes nothing; a Member manages them and links projects and items', () => {
+        expect(goalAffordances(ctxOf('VIEWER'))).toEqual({ view: true, manage: false, setHealth: false, linkProject: false, setItemGoal: false });
+        expect(goalAffordances(ctxOf('MEMBER'))).toEqual({ view: true, manage: true, setHealth: true, linkProject: true, setItemGoal: true });
+        expect(goalAffordances(ctxOf('GUEST'))).toEqual({ view: false, manage: false, setHealth: false, linkProject: false, setItemGoal: false });
+    });
+
+    it('health is set by a person holding the key; an API key, an agent and a job are refused, audited', async () => {
+        await expect(assertCanSetHealth(OWNER, 'Goal', 'g-1')).resolves.toBeUndefined();
+        for (const extra of [{ apiKeyId: 'k-1' }, { agentId: 'a-1' }, { actorType: 'JOB' as const }]) {
+            const actor = { ...OWNER, ...extra };
+            mockAudit.mockClear();
+            expect(maySetHealth(actor)).toBe(false);
+            await expect(assertCanSetHealth(actor, 'Goal', 'g-1')).rejects.toMatchObject({ status: 403, details: { reason: 'NOT_A_PERSON' } });
+            expect(mockAudit).toHaveBeenCalledTimes(1);
+        }
+        await expect(assertCanSetHealth(ctxOf('VIEWER'), 'Initiative', 'i-1')).rejects.toMatchObject({ status: 403 });
     });
 });
 
