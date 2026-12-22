@@ -1,6 +1,6 @@
 /**
  * The idempotency keys of the PM module's bells (Islestone module A12b to
- * A12e). A key does two things: two writes of the same event collapse on it,
+ * A12e, A31b). A key does two things: two writes of the same event collapse on it,
  * and, since Platform's notification row has no column for a module's record
  * (owner decision 812), it is where a row says WHAT it is about. The daily
  * digest and the Inbox read that back to ask again whether the person may
@@ -49,6 +49,8 @@ export const bellKeys = {
     timeOffChanged: (tenantId: string, userId: string, change: 'set' | 'removed', requestId: string) => `${tenantId}:PM_TIME_OFF_CHANGED_BY_OTHER:${userId}:${change}:${requestId}`,
     /** A day moved in the person's own calendar and not applied (A18b): once per event and day it was moved to. */
     calendarChange: (tenantId: string, clientEventId: string, userId: string, movedTo: string) => `${tenantId}:PM_CALENDAR_CHANGE_NOT_APPLIED:${clientEventId}:${userId}:${movedTo}`,
+    /** A file the malware check holds (A31b): once per file and person, whatever happens to its item. */
+    fileHeld: (tenantId: string, type: 'PM_FILE_QUARANTINED' | 'PM_FILE_UNCHECKED', itemId: string, storedFileId: string, userId: string) => `${tenantId}:${type}:${itemId}:${storedFileId}:${userId}`,
     intakeWoken: (tenantId: string, requestId: string, userId: string, day: string) => `${tenantId}:PM_INTAKE_REQUEST_WOKEN:${requestId}:${userId}:${day}`,
 };
 
