@@ -30582,8 +30582,51 @@
             "moreDue": "And {count} more",
             "bellsHeading": "Notifications",
             "moreBells": "And {count} more",
-            "why": "You receive this because your notification preferences send these once a day."
+            "why": "You receive this because your notification preferences send these once a day.",
+            "change": "Change your notification preferences"
           }
+        }
+      },
+      "inbox": {
+        "types": {
+          "PM_WORK_ITEM_ASSIGNED": "Assigned to you",
+          "PM_WORK_ITEM_WAITING_ON": "Waiting on you",
+          "PM_WORK_ITEM_MENTIONED": "Mentioned you",
+          "PM_WORK_ITEM_WATCH_UPDATE": "Watched work items",
+          "PM_WORK_ITEM_DUE": "Due dates",
+          "PM_INTAKE_REQUEST_RECEIVED": "New intake requests",
+          "PM_INTAKE_REQUEST_WOKEN": "Snoozed intake requests back"
+        },
+        "preferences": {
+          "title": "Notification preferences",
+          "description": "Choose, for each kind of notification, whether it rings the bell and whether you get an email at once or in the daily digest.",
+          "loadingAria": "Loading your notification preferences",
+          "tableLabel": "Your notification preferences",
+          "col": {
+            "type": "Notification",
+            "inApp": "In the bell",
+            "email": "Email"
+          },
+          "email": {
+            "OFF": "Off",
+            "IMMEDIATE": "At once",
+            "DAILY": "Daily digest"
+          },
+          "inAppFor": "{type}: in the bell",
+          "emailFor": "{type}: email",
+          "defaultMark": "Default",
+          "reset": "Use the default",
+          "resetFor": "{type}: use the default",
+          "cap": {
+            "WORKSPACE_MUTED": "Turned off for the whole workspace by an admin.",
+            "WORKSPACE_EMAIL_OFF": "Email is turned off for the whole workspace by an admin.",
+            "BELL_OFF": "The daily digest lists this kind from your notifications, so it needs the bell on."
+          },
+          "digestHelp": "The daily digest arrives at 08:10 with your work items due soon and the unread notifications of the last day that you chose to receive daily. It never quotes descriptions or comments.",
+          "immediateHelp": "Email at once is offered for work assigned to you, work waiting on you and mentions.",
+          "saved": "Preferences saved",
+          "failed": "Your preferences could not be saved. Try again.",
+          "loadFailed": "Your preferences could not be loaded. Try again."
         }
       }
     }
