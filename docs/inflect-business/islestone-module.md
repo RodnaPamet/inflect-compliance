@@ -3698,6 +3698,36 @@ Islestone's 3.5b and 3.5c):
 - The property tests draw from fixed seeds (`pm-seeded-random.ts`): this
   repository does not declare Islestone's `fast-check`.
 
+As built (A22a, the flow measures on the server; A22 is Islestone's 3.6a and
+3.6b, in three parts: a, this; b, time waiting on the server; c, the page):
+- **The reads** (`GET /pm/analytics/counts`, `/throughput`, `/durations` and
+  `/flow`, each behind `pm_analytics.view`; Islestone's decisions 310 to 316,
+  330 and 331): open and started items now with the items completed and created
+  in the window; completions per day, week or month; cycle time, lead time and
+  the age of started items; and cumulative flow, with the burn-up of any scope.
+  Computed on every read from `WorkItemTransition`, stored, cached and audited
+  nowhere. No measure is grouped by a person.
+- **What counts**: a completion is an entry into a completed state with no later
+  row back out of it. Status filters are set aside and named in the answer
+  (`setAside`); project, team, initiative, cycle and milestone are judged on
+  each row as recorded; every other filter, inflect's own `ids` included, on
+  the item's values now. An item counts only while its recorded project is
+  visible to the reader.
+- **Bounds**: 366 days (400 `ANALYTICS_RANGE`), 50,000 completions, 20,000
+  items in a flow and 50,000 items under a filter (422 `ANALYTICS_TOO_LARGE`
+  with the count), never a cut answer.
+- **No migration**: A6a brought the record with `fromStateCategory`,
+  `waitingOnUserId` and the two partial indexes.
+- **A cycle's burn-up** is the same sweep now (`domain/pm/analytics/flow.ts`),
+  its days cut in the zone of its team's working calendar (decision 316), no
+  longer in `NOTIFICATIONS_TZ` whatever the team's calendar says.
+- **Plan checks**: Islestone's six entries and budgets. A label filter over a
+  whole workspace reads the table on this seed, with Islestone's covering index
+  (`WorkItem_tenantId_id_covering`) or without it, so the index was not added
+  and the check asks a label with an assignee.
+- **Left out**: arrivals and the importer's rows (A39), and the reads only
+  forecasting asks (A23).
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 
