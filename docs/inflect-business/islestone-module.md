@@ -1154,7 +1154,7 @@ sub-phases it brings and its rough size.
 | A26 (built) | Page mentions, embeds, links, comments | 4.1c–d | L |
 | A27 (built but for page search, which waits for A11) | Page versions, export, page search (item rich text came with A12d) | 4.1e–g | L |
 | A28 (built) | Live views and presence | 4.3b–c | M |
-| A29 | Canvas: the kind, schema, binding, editing | 4.2a–b | L |
+| A29 (built) | Canvas: the kind, schema, binding, editing | 4.2a–b | L |
 | A30 | Work items on the canvas, tidy up, versions, export | 4.2c–d | L |
 | A31 | Files: storage, the file check, uploads, attachments on items and comments | 4.4a–b | L |
 | A32 | Attachments on pages and canvases, allow and re-check | 4.4c | M |
@@ -2883,7 +2883,7 @@ As built (A24a, pages and their tree, on the server):
   A27.
 - **Left for their areas**: the project archive, delete and restore notices for
   open pages (A25); mentions, watchers, comments and the comment key's use
-  (A26); versions and export (A27); canvases (A29); files on pages (A32);
+  (A26); versions and export (A27); canvases (A29, built); files on pages (A32);
   automation events (A35).
 - The scale seed has Islestone's page trees (a page per ten items and ten a
   project in the workspace's tree, up to five deep, some deleted), and the tree
@@ -2994,8 +2994,8 @@ As built (A25b, the collaboration server and its container):
 - `deploy/check-drift.sh` compares whole files, so the new service is watched
   without a change to it. Islestone admits one origin, its `APP_URL`; here
   each of `APP_URL`, `AUTH_URL` and `NEXTAUTH_URL` that is set is one. Its
-  client claims came with mentions (A26), presence rooms with A28c; canvases
-  come with A29.
+  client claims came with mentions (A26), presence rooms with A28c, canvases
+  with A29.
 
 As built (A25c, the editor in the browser; A25 is complete):
 - **A page is written** (`components/pm/pages/editor/`): the shared schema with
@@ -3290,8 +3290,8 @@ complete):
   connection gauge now says which kind.
 - **Without the collaboration server** nobody is shown and nothing else changes;
   the tab keeps trying its one socket, as an open page already does.
-- **Left out**: a canvas's people (A29), and Islestone's end-to-end tests of two
-  browsers, which need the collaboration server in the end-to-end jobs.
+- **Left out**: Islestone's end-to-end tests of two browsers, which need the
+  collaboration server in the end-to-end jobs.
 - **Tests.** `tests/integration/pm-presence.test.ts`,
   `tests/rendered/pm-here-now.test.tsx`, `tests/unit/pm/collab/presence.test.ts`,
   and the token, limit, page body and item detail suites.
@@ -3334,7 +3334,56 @@ decisions 375 to 397):
   the canvas as a whole; one on a piece of text is a 400 `ANCHOR_NOT_TEXT`. The
   schema stands at revision 1; A30's work item shape is revision 2.
 - **Tests.** `tests/unit/pm/canvas/`, `tests/integration/pm-canvas-collab.test.ts`
-  (the collaboration server running).
+  (the collaboration server running), `tests/guards/tldraw-pinned.test.ts`.
+
+As built (A29b, the canvas in the browser; A29 is complete):
+- **Creating one**: "Canvas" beside "Page" on a tree's own page, with its own
+  dialog. A canvas may hold subpages; a subpage made from a page's menu is a
+  text page, as in Islestone.
+- **The editor** (`src/components/pm/canvas/CanvasEditor.tsx`, the module's one
+  door to tldraw, `tests/guards/pm-canvas-editor-single-seam.test.ts`) is this
+  repository's tldraw 3.15.6, loaded with `next/dynamic` after the document has
+  synced, so no route's first load holds it. Its watermark is shown as tldraw
+  shows it, no licence key is passed, and nothing of the product's is drawn over
+  the canvas. Eleven tools; no image, embed, bookmark, group or second page, and
+  no action that would make one.
+- **Together**: each person's changes are theirs to undo; pointers and selections
+  of others are drawn, never written. Offline, writing goes on in the tab.
+- **Read-only** for a reader, below `md` (a preview fitted to the content,
+  decision 391), while reconnecting, and when a newer version saved the canvas.
+  Each is said, as are a passed cap with its numbers and the changes a canvas
+  did not take.
+- **Its words are always there to read**: tldraw's own keyboard path (Tab between
+  shapes, each announced; the shortcuts dialog), "Download Markdown" and "Print"
+  for every reader, the text as last stored while the collaboration server cannot
+  be reached, and the live document's when the editor fails to load.
+- **In both languages**, tldraw's menus included (the process canvas's
+  translation). tldraw's language and colour menus are left out: both follow the
+  product, and a changed theme no longer mounts the editor again, which in
+  Islestone lost the undo history.
+- **Nothing is fetched from another host.** Fonts are the process canvas's; the
+  icon sprite and the message file are vendored beside them
+  (`public/vendor/tldraw/3.15.6/`, with tldraw's licence). tldraw loads its
+  embeds' icons even where none can be made: switched off (Islestone pointed them
+  at files it does not serve). Shapes copied from another tldraw canvas lose what
+  this one does not hold before they are put on it (`src/lib/pm/canvas/paste.ts`);
+  Islestone takes them back out after, so an image among them could be drawn, and
+  its address asked, first.
+  One request is left: tldraw's own licence check asks `cdn.tldraw.com` for a
+  small image in production. Islestone's CSP refused it; this product's
+  `connect-src` admits any `https:` address, and the process canvas makes the same
+  request, so it is the owner's to decide.
+- **Corrected on the way**: Islestone's tool list named the shape tool `geo`,
+  which is not its name on tldraw's toolbar, so Rectangle and Ellipse were not
+  offered; they are here.
+- **"Here now"** beside a canvas's title is the page's (A28c), read from the
+  canvas's own awareness.
+- **Not here.** A canvas's versions, work items on it and "Tidy up" (A30).
+  tldraw's menu exports SVG and PNG in the browser,
+  as Islestone's did before its 4.2d; neither is recorded (A30).
+- **Tests.** `tests/rendered/pm-canvas-body.test.tsx`, `pm-canvas-editor.test.tsx`
+  (a real tldraw), `pm-pages.test.tsx`, `tests/unit/pm/canvas/paste.test.ts`. No
+  browser walk was made.
 
 As built (A19a, estimates on the server; A19 is Islestone's 3.4a and 3.4b in
 four parts: a, estimates on the server; b, estimates in the browser; c, time

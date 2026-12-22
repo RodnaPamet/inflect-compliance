@@ -11,7 +11,9 @@
  *      is then opened; a deleted page is restored from the Deleted list.
  *   5. A page's breadcrumb, its actions and its body's place; a rename sends
  *      the version it was based on; no subpage is offered past ten levels.
- *   6. A move names the tree and the parent found by its title, and a refusal
+ *   6. A canvas (A29b) is created from the tree in its own words; its page has
+ *      the canvas's body, no versions and comments on the whole of it.
+ *   7. A move names the tree and the parent found by its title, and a refusal
  *      is shown in the dialog.
  */
 import * as React from 'react';
@@ -89,7 +91,7 @@ jest.mock('@/lib/api-client', () => ({
 }));
 
 // The body is A25's: `pm-page-body.test.tsx`.
-jest.mock('@/components/pm/pages/editor/PageBodySlot', () => ({ PageBodySlot: ({ pageId }: { pageId: string }) => <div data-testid="body" data-page={pageId} /> }));
+jest.mock('@/components/pm/pages/editor/PageBodySlot', () => ({ PageBodySlot: ({ pageId, kind }: { pageId: string; kind: string }) => <div data-testid="body" data-page={pageId} data-kind={kind} /> }));
 
 import { PageTreeView } from '@/components/pm/pages/PageTreeView';
 import { PageView } from '@/components/pm/pages/PageView';
@@ -192,7 +194,7 @@ describe('a PM page tree', () => {
         mockReads[TOP_READ] = TOP;
         mockReads[`${PAGES}?projectId=p-1`] = TOP;
         const { unmount } = show(<PageTreeView scope={WORKSPACE} initialChildren={TOP} affordances={READ} trees={TREES} />);
-        expect(screen.queryByRole('button', { name: 'Page' })).toBeNull();
+        expect(screen.queryByRole('button', { name: /^(Page|Canvas)$/ })).toBeNull();
         expect(screen.queryByRole('button', { name: /^(Rename|Move|Delete|New subpage) / })).toBeNull();
         expect(screen.queryByRole('heading', { name: 'Deleted pages' })).toBeNull();
         unmount();
@@ -243,6 +245,18 @@ describe('a PM page tree', () => {
         expect(sent()[1]).toMatchObject({ url: PAGES, method: 'POST', body: { projectId: null, parentId: null } });
     });
 
+    it('creates a canvas in its own words and opens it', async () => {
+        mockReads[TOP_READ] = TOP;
+        fetchMock.mockResolvedValue(answer({ ...node('pg-8', 'Board'), kind: 'CANVAS' }, 201));
+        show(<PageTreeView scope={WORKSPACE} initialChildren={TOP} affordances={ALL} trees={TREES} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Canvas' }));
+        const dialog = await screen.findByRole('dialog', { name: 'New canvas' });
+        fireEvent.change(within(dialog).getByLabelText(/Title/), { target: { value: 'Board' } });
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Create canvas' }));
+        await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/t/acme/pm/pages/pg-8'));
+        expect(sent()[0]).toMatchObject({ url: PAGES, method: 'POST', body: { projectId: null, parentId: null, kind: 'CANVAS', title: 'Board' } });
+    });
+
     it('reads the Deleted list when it is opened and restores a page from it', async () => {
         const gone: DeletedPageData = { id: 'pg-7', projectId: null, parentId: null, title: 'Old plan', deletedAt: at, deletedByUserId: 'u-ada', deletionId: 'd-1', groupSize: 3 };
         mockReads[TOP_READ] = TOP;
@@ -275,6 +289,16 @@ describe('a PM page', () => {
         fireEvent.click(within(dialog).getByRole('button', { name: 'Rename page' }));
         await waitFor(() => expect(sent()).toHaveLength(1));
         expect(sent()[0]).toEqual({ url: ONE, method: 'PATCH', body: { title: 'Aims' }, ifMatch: '"4"' });
+    });
+
+    it("a canvas has the canvas's body and no versions, with its text still to download or print", async () => {
+        const canvas: PageDetail = { ...DETAIL, page: { ...DETAIL.page, kind: 'CANVAS' } };
+        mockReads[ONE] = canvas;
+        show(<PageView initialDetail={canvas} trees={TREES} />);
+        expect(screen.getByTestId('body')).toHaveAttribute('data-kind', 'CANVAS');
+        expect(screen.queryByRole('link', { name: 'Versions' })).toBeNull();
+        expect(screen.getByRole('link', { name: 'Download Markdown' })).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Print (opens in a new tab)' })).toBeInTheDocument();
     });
 
     it('stays on the page when a subpage is created under it', async () => {
