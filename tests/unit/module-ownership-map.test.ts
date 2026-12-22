@@ -219,6 +219,7 @@ describe('owners', () => {
             'jobs.crm-mail-reply-send',
             'jobs.crm-marketing-optout-push',
             'jobs.crm-marketing-sink-events',
+            'jobs.pm-api-idempotency-purge',
             'jobs.pm-attachment-purge',
             'jobs.pm-automation-event-dispatch',
             'jobs.pm-automation-purge',
