@@ -23,14 +23,18 @@ import {
     ALL_RECORDS,
     ARROW,
     BINDING_START,
+    ELECTRICAL_RECORDS,
+    EVERY_SHAPE,
     FRAME,
     GEO,
     LISTS_NOTE,
     LISTS_PLAIN_TEXT,
     LISTS_RICH_TEXT,
+    MULTI_LINE_RECORDS,
     NOTE,
     richText,
     SHAPES,
+    TERMINAL_START,
     TEXT,
     WORK_ITEM,
 } from '../../../fixtures/pm-canvas/records';
@@ -54,17 +58,20 @@ const tiptapCheck = (doc: unknown) => tiptapSchema.nodeFromJSON(doc).check();
 const tlValidate = (record: { typeName: string }) => (tl.types as unknown as Record<string, { validate(r: unknown): unknown }>)[record.typeName]!.validate(record);
 
 describe('the canvas schema', () => {
-    it.each(ALL_RECORDS.map((r) => [r.id, r] as const))('%s is valid under tldraw and under the module', (_id, record) => {
+    /** Every fixture once: an electrical design's records repeat the document, the page and what both kinds hold. */
+    const every = [...new Set<(typeof ALL_RECORDS | typeof ELECTRICAL_RECORDS | typeof MULTI_LINE_RECORDS)[number]>([...ALL_RECORDS, ...ELECTRICAL_RECORDS, ...MULTI_LINE_RECORDS])];
+
+    it.each(every.map((r) => [r.id, r] as const))('%s is valid under tldraw and under the module', (_id, record) => {
         expect(() => tlValidate(record)).not.toThrow();
         expect(parseCanvasRecord(record)).toMatchObject({ ok: true });
     });
 
     it('holds a fixture for every shape kind it knows', () => {
-        expect(SHAPES.map((s) => s.type).sort()).toEqual([...CANVAS_SHAPE_TYPES].sort());
+        expect([...new Set<string>(EVERY_SHAPE.map((s) => s.type))].sort()).toEqual([...CANVAS_SHAPE_TYPES].sort());
     });
 
     it('names each kind tldraw validates with the same props (an extra prop is refused by both)', () => {
-        for (const shape of SHAPES) {
+        for (const shape of [...EVERY_SHAPE, TERMINAL_START]) {
             const extra = { ...shape, props: { ...shape.props, extra: 1 } };
             expect(() => tlValidate(extra)).toThrow();
             expect(parseCanvasRecord(extra)).toEqual({ ok: false, reason: 'invalid' });
