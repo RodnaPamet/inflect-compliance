@@ -46,7 +46,7 @@ curl http://localhost:3000/api/health | jq .
 | Variable | Required | Notes |
 |----------|----------|-------|
 | `POSTGRES_PASSWORD` | ✅ | Docker Compose DB password |
-| `AUTH_SECRET` | ✅ | ≥16 chars, `openssl rand -base64 32` |
+| `AUTH_SECRET` | ✅ | ≥16 chars, `openssl rand -base64 32`. **Production startup exits 1 while it still holds a value published in an `.env*.example` template** (`src/env.ts`, and `src/instrumentation.ts` in the web process). The same refusal covers `JWT_SECRET` and the password inside `REDIS_URL`, `DATABASE_URL`, `DIRECT_DATABASE_URL` and `DATABASE_READ_URL`. The message names the variable and never prints the value. Replacing it has a cost: see [key rotation caveats](encryption-data-protection.md#key-rotation-caveats). |
 | `JWT_SECRET` | ✅ | ≥16 chars, `openssl rand -base64 32` |
 | `NEXTAUTH_URL` | ✅ | Canonical URL (e.g. `https://app.example.com`) |
 | `AUTH_URL` | ✅ | Same as NEXTAUTH_URL |
