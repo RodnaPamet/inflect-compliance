@@ -407,6 +407,9 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     IntakeInboundEmail: 'tests/integration/pm-intake-email.test.ts',
     EmailCommentAddress: 'tests/integration/pm-comment-email.test.ts',
     InboundCommentEmail: 'tests/integration/pm-comment-email.test.ts',
+    // PM A38b — Slack: the connections and the members' own Slack users.
+    ChatConnection: 'tests/integration/pm-chat.test.ts',
+    ChatIdentity: 'tests/integration/pm-chat.test.ts',
     // PM A24 — pages and their content.
     Page: 'tests/integration/pm-pages.test.ts',
     PageContent: 'tests/integration/pm-pages.test.ts',
