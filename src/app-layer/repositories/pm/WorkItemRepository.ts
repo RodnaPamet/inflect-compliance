@@ -695,6 +695,20 @@ export class WorkItemRepository {
         return result.count;
     }
 
+    /**
+     * What a bell says about each item, read after the write it is about has
+     * committed (A12b): live items of live, unarchived projects, as a job
+     * sees them, since the reader checks each recipient itself.
+     */
+    static async listForFanOut(db: PrismaTx, ctx: RequestContext, ids: readonly string[]) {
+        if (ids.length === 0) return [];
+        return db.workItem.findMany({
+            where: { tenantId: ctx.tenantId, id: { in: [...ids] }, deletedAt: null, AND: [JOB_PROJECT_VISIBILITY_WHERE] },
+            take: ids.length,
+            select: { id: true, number: true, title: true, version: true, project: { select: { keyPrefix: true } } },
+        });
+    }
+
     /** The gate rows of items the caller locked, archived projects' included (a move reads them before writing). */
     static async listByIds(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, ids: LockedWorkItemIds) {
         const list = [...ids];

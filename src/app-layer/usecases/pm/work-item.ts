@@ -65,12 +65,14 @@ import {
     type SortCursor,
     type SortSpec,
 } from '@/lib/pm/pagination';
+import { dateChangePhrase, watchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { CUSTOM_FIELD_TYPE_SPECS, fieldIdOfOrder } from '@/lib/pm/work-items/custom-fields';
 import { requirementOf, type FieldKey, type FieldValues } from '@/lib/pm/work-items/field-sets';
 import { DEFAULT_SORT_DIRECTION, isListSort, LIST_SORTS, type SortDirection } from '@/lib/pm/work-items/list-sorts';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { isTenantSystemUserId } from '@/lib/tenant-system-user';
 
+import { ringAssigned, ringWaitingOn, ringWatchers } from './bells';
 import { itemTextFromInput, itemTextFromStored, NO_MENTIONS, type ItemText, type ItemTextInput } from './item-text';
 import { resolveListCustomFields } from './list-custom-fields';
 import { assertCycleTakesItems, currentCycleIdsInTx } from './cycle';
@@ -85,6 +87,7 @@ import {
     assertProjectWritable,
     assertStartNotAfterDue,
     customFieldsOf,
+    dateOnly,
     keyOf,
     loadWritableItem,
     parseDateOnly,
@@ -474,7 +477,7 @@ function createValues(plan: CreateWorkItemInput, description: ItemText | null): 
 /**
  * The creator of an item whose type shows the answer watches it (A10c;
  * Islestone's decision 117), so the asker hears when it is answered (the
- * notice itself arrives with A12). Never the workspace's system user, who
+ * watchers' bell, A12b). Never the workspace's system user, who
  * holds no membership. The creator's membership is read `FOR KEY SHARE` after
  * the item's own row: a removal of the creator in flight is waited for and the
  * watch skipped.
@@ -655,6 +658,8 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
             ...opts.metadata,
         },
     });
+    ringAssigned(db, ctx, row.id, row.assigneeId, opts.recurrence !== undefined);
+    ringWaitingOn(db, ctx, row.id, row.waitingOnUserId);
     // The template's sub-items, in its order, in this transaction, each
     // checked by the same type's field set.
     const subSkipped = new Set<string>();
@@ -864,13 +869,17 @@ export async function updateWorkItem(ctx: RequestContext, id: string, input: Upd
             detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields },
             metadata: { changedFields },
         });
+        // The watchers hear of new dates only: a title or description edit rings nobody.
+        const moved = (from: Date | null, to: Date | null | undefined) => (to === undefined || dateOnly(from) === dateOnly(to) ? undefined : dateOnly(to));
+        const dates = dateChangePhrase({ dueDate: moved(before.dueDate, patch.dueDate), startDate: moved(before.startDate, patch.startDate) });
+        if (dates) ringWatchers(db, ctx, id, 'updated', dates);
         return readWorkItem(db, ctx, v, id);
     });
 }
 
 // ─── State ────────────────────────────────────────────────────────────────
 
-/** The state change's audit entry (inside the transaction). */
+/** The state change's audit entry and its watchers' bell (inside the transaction; the bell is written after it). */
 export async function applyStateAudit(
     db: PrismaTx,
     ctx: RequestContext,
@@ -886,6 +895,7 @@ export async function applyStateAudit(
         detailsJson: { category: 'custom', event: 'state_changed', fromStateId: from.id, toStateId: to.id, fromCategory: from.category, toCategory: to.category },
         metadata: { fromStateId: from.id, toStateId: to.id },
     });
+    ringWatchers(db, ctx, item.id, 'state_changed', watchPhrase('state', { from: from.name, to: to.name }));
 }
 
 /** Move an item to another state of its team, with the lifecycle timestamps the move writes. */
@@ -930,6 +940,8 @@ export async function assignWorkItem(ctx: RequestContext, id: string, input: { a
             detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['assigneeId'] },
             metadata: { fromAssigneeId: item.assigneeId, toAssigneeId: input.assigneeId },
         });
+        ringAssigned(db, ctx, id, input.assigneeId);
+        ringWatchers(db, ctx, id, 'assigned', watchPhrase(input.assigneeId ? 'assigneeChanged' : 'assigneeCleared'));
         return readWorkItem(db, ctx, v, id);
     });
 }
@@ -941,8 +953,8 @@ export async function assignWorkItem(ctx: RequestContext, id: string, input: { a
  * 2.4b, its ADR 0002 §14 and owner decisions 103 to 105). A single-field
  * change: `If-Match` is optional and the version increases. It never makes
  * the person accountable (ADR 0003 §1) and never makes them a watcher.
- * Naming a person on a closed item is refused. The bell to the person named,
- * the due reminder and the watchers' activity arrive with notifications (A12).
+ * Naming a person on a closed item is refused. The person named and the
+ * item's watchers are rung (A12b); the due reminder is a later part of A12.
  */
 export async function setWorkItemWaitingOn(ctx: RequestContext, id: string, input: { userId: string | null }, expectedVersion?: number) {
     await assertCanEditWorkItems(ctx, id);
@@ -968,6 +980,8 @@ export async function setWorkItemWaitingOn(ctx: RequestContext, id: string, inpu
             detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['waitingOnUserId'] },
             metadata: { fromUserId: item.waitingOnUserId, toUserId: input.userId },
         });
+        ringWaitingOn(db, ctx, id, input.userId);
+        ringWatchers(db, ctx, id, 'updated', watchPhrase(input.userId ? 'waitingOnChanged' : 'waitingOnCleared'));
         return readWorkItem(db, ctx, v, id);
     });
 }

@@ -10,6 +10,8 @@ import {
 } from '@/app-layer/notifications/settings';
 import { jsonResponse } from '@/lib/api-response';
 import { listInAppNotificationTypes } from '@/app-layer/notifications/agentic';
+import { moduleInAppNotificationTypes } from '@/lib/modules/notification-sentences';
+import { readHeldModulesById } from '@/lib/server/module-grants.server';
 import { UpdateNotificationSettingsSchema } from '@/app-layer/schemas/notification-settings.schemas';
 
 /**
@@ -39,8 +41,11 @@ export const GET = withApiErrorHandling(
         // emitter's own copy and joined to this tenant's mute list. The client
         // renders whatever this lists, so a future agentic type reaches the
         // preference page without a client-side edit — and a type the emitter
-        // stopped sending disappears from it by the same route.
-        const inAppTypes = listInAppNotificationTypes().map((info) => ({
+        // stopped sending disappears from it by the same route. A module's bells
+        // (Islestone module A12b) are listed while the WORKSPACE holds the
+        // module, whoever the administrator is: the mute list is the workspace's.
+        const held = await readHeldModulesById(ctx.tenantId);
+        const inAppTypes = [...listInAppNotificationTypes(), ...moduleInAppNotificationTypes(held)].map((info) => ({
             ...info,
             muted: settings.mutedInAppTypes.includes(info.type),
         }));
