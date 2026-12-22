@@ -212,6 +212,23 @@ export class PmMemberRepository {
         return (await PmMemberRepository.roster(db, ctx)).map((m) => m.user);
     }
 
+    /**
+     * The nameable members (ACTIVE, never a guest) whose sign-in address hashes to
+     * one of `hashes`: an import's suggestions for the people a file names (A39a;
+     * Islestone's decision 728: an exact address only, never a name).
+     */
+    static async nameableByEmailHashes(db: PrismaTx, ctx: RequestContext, hashes: readonly string[]): Promise<Map<string, string>> {
+        const unique = [...new Set(hashes)];
+        if (unique.length === 0) return new Map();
+        const rows = await db.tenantMembership.findMany({
+            where: { tenantId: ctx.tenantId, status: 'ACTIVE', user: { emailHash: { in: unique } } },
+            take: unique.length,
+            select: { userId: true, user: { select: { emailHash: true } } },
+        });
+        const nameable = await nameableAmong(db, ctx, rows.map((r) => r.userId), false);
+        return new Map(rows.flatMap((r) => (r.user.emailHash && nameable.has(r.userId) ? [[r.user.emailHash, r.userId] as const] : [])));
+    }
+
     /** The same members, each with their resolved role in the module (the public API's roster, A37b). */
     static async roster(db: PrismaTx, ctx: RequestContext) {
         const memberships = await db.tenantMembership.findMany({
