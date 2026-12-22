@@ -22092,6 +22092,8 @@
       "TIME_ENTRY_CREATED": "Time entry added",
       "TIME_ENTRY_UPDATED": "Time entry changed",
       "TIME_ENTRY_DELETED": "Time entry deleted",
+      "BILLABLE_RATE_SET": "Billable rate set",
+      "BILLABLE_RATE_REMOVED": "Billable rate removed",
       "TIMESHEET_SUBMITTED": "Timesheet submitted",
       "TIMESHEET_WITHDRAWN": "Timesheet taken back",
       "TIMESHEET_APPROVED": "Timesheet approved",
@@ -22677,6 +22679,7 @@
       "working_calendar_holiday": "Working calendar holiday",
       "audit_evidence_request_relation": "Related evidence requests",
       "time_entry": "Time entry",
+      "billable_rate": "Billable rate",
       "timesheet": "Timesheet",
       "tenant_time_settings": "Time tracking settings",
       "mention": "Mention"
