@@ -95,6 +95,10 @@ const MIGRATED_PAGES = [
     'admin/pm/time-tracking/page.tsx',
     // A31c: the storage used, the limits and the switch.
     'admin/pm/files/page.tsx',
+    // A37d: the webhooks and one webhook's delivery log.
+    'admin/pm/webhooks/page.tsx',
+    'admin/pm/webhooks/[webhookId]/page.tsx',
+    'admin/pm/webhooks/[webhookId]/loading.tsx',
     // A18c: calendar sync's switch.
     'admin/pm/calendar-sync/page.tsx',
     // A12e, A12f: the Inbox and the person's own notification preferences
