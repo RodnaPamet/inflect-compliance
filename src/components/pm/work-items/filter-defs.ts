@@ -7,7 +7,7 @@
  * loaded rows: with cursor pages the loaded rows are a subset, and an option
  * list built from them would shrink as pages load.
  */
-import { CalendarDays, CircleDot, Flag, Folder, Goal, Hourglass, Layers, ListChecks, Milestone, Repeat, Shapes, Tag, UserCheck } from 'lucide-react';
+import { CalendarDays, CircleDot, ClipboardCheck, Flag, Folder, Goal, Hourglass, Layers, ListChecks, Milestone, Repeat, Shapes, Tag, UserCheck } from 'lucide-react';
 
 import { createFilterDefs, type FilterDefInput } from '@/components/ui/filter';
 import { customFieldFilterKey, NO_VALUE } from '@/lib/pm/work-items/custom-fields';
@@ -17,7 +17,7 @@ import type { WorkConfigIndex } from './data/use-work-config';
 import { PRIORITY_ORDER } from './presentation';
 
 /** Every key the list reads from the URL. */
-export const WORK_ITEM_FILTER_KEYS = ['stateCategory', 'stateId', 'priority', 'typeId', 'labelId', 'assigneeId', 'projectId', 'cycleId', 'milestoneId', 'waitingOnId', 'goalId', 'initiativeId', 'due'] as const;
+export const WORK_ITEM_FILTER_KEYS = ['stateCategory', 'stateId', 'priority', 'typeId', 'labelId', 'assigneeId', 'projectId', 'cycleId', 'milestoneId', 'waitingOnId', 'reviewerId', 'goalId', 'initiativeId', 'due'] as const;
 export type WorkItemFilterKey = (typeof WORK_ITEM_FILTER_KEYS)[number];
 
 type Translate = (key: string, values?: Record<string, string | number>) => string;
@@ -79,6 +79,13 @@ export function workItemFilterDefsInput(config: WorkConfigIndex, members: readon
         icon: Hourglass,
         multiple: true,
         options: [{ value: 'none', label: t('filters.waitingOnNobody') }, ...members.map((m) => ({ value: m.id, label: m.name?.trim() || m.email }))],
+    };
+    // A13d: items whose open review step still asks a person.
+    defs.reviewerId = {
+        label: t('filters.reviewer'),
+        icon: ClipboardCheck,
+        multiple: true,
+        options: members.map((m) => ({ value: m.id, label: m.name?.trim() || m.email })),
     };
     if (!scope.projectId) {
         defs.projectId = { label: t('filters.project'), icon: Folder, multiple: true, options: config.projects.map((p) => ({ value: p.id, label: p.name })) };

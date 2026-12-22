@@ -120,6 +120,7 @@ const RUNNERS: Record<string, Runner> = {
     'list: project, label filter': (db, c) => list({ projectId: w.projectId, labelId: w.labelId })(db, c),
     'list: the Deleted view': async (db, c) => WorkItemRepository.listDeleted(db, c, await visibleProjects(c, db)),
     'board: one column (by state)': (db, c) => list({ projectId: w.bigProjectId, stateId: w.stateId })(db, c),
+    'my work: to review': (db, c) => list({ reviewerId: 'me' })(db, c),
     'my work: assigned': (db, c) => list({ assigneeId: w.heavyUserId, stateCategory: open })(db, c),
     'my work: created': (db, c) => list({ createdById: w.heavyUserId, stateCategory: open })(db, c),
     'my work: due soon': (db, c) => list({ assigneeId: w.heavyUserId, due: 'soon' })(db, c),
