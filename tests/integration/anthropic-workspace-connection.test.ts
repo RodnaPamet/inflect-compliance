@@ -142,26 +142,27 @@ describe('the host cannot be changed by configuration', () => {
     });
 
     it('a Test pointing the STORED key at another host is refused, and sends nothing', async () => {
-        // `apiHost` is an origin field, so the redirect check refuses before
-        // the provider is even asked.
+        // The Test runs the save's own validators first, so the host is refused
+        // before the provider is even asked.
         await expect(
             testConnectionCredentials(ctxA(), {
                 connectionId,
                 provider: PROVIDER,
                 configJson: { workspaceId: WS, apiHost: 'evil.example.com' },
             }),
-        ).rejects.toThrow(/points this connection at a different host/);
+        ).rejects.toThrow(/not a recognised Anthropic host/);
         expect(mockSafeFetch).not.toHaveBeenCalled();
     });
 
-    it('a Test that re-enters a key WITH another host is refused by the provider, and sends nothing', async () => {
-        const r = await testConnectionCredentials(ctxA(), {
-            connectionId,
-            provider: PROVIDER,
-            configJson: { workspaceId: WS, apiHost: 'evil.example.com' },
-            secrets: { apiKey: KEY },
-        });
-        expect(r.valid).toBe(false);
+    it('a Test that re-enters a key WITH another host is refused as a save is, and sends nothing', async () => {
+        await expect(
+            testConnectionCredentials(ctxA(), {
+                connectionId,
+                provider: PROVIDER,
+                configJson: { workspaceId: WS, apiHost: 'evil.example.com' },
+                secrets: { apiKey: KEY },
+            }),
+        ).rejects.toThrow(/not a recognised Anthropic host/);
         expect(mockSafeFetch).not.toHaveBeenCalled();
     });
 });

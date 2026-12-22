@@ -64,6 +64,16 @@
  * is TIE-AWARE when the probe states each hit's distance (owner decision
  * 2026-11-16, D-L4-9 amended (f)): see `recallAgainstExact`.
  *
+ * ‾‾‾ THE DISTRACTOR PASS ‾‾‾
+ *
+ * `distractorPass` (Ragas Phase 3) is a SECOND, small set of answers in the
+ * same run: some of the set's task questions, asked again in a tenant that also
+ * holds documents written to mislead them (`evals/rag/distractors/`), each with
+ * Ragas's raw noise sensitivity. It is its own member because it is about
+ * another corpus: nothing in `cases` moves for it, and a record without one
+ * says exactly what it said before. Its figures are recorded and held against
+ * NO floor; `null` is "not measured", never a clean result.
+ *
  * ‾‾‾ SEED ONLY ‾‾‾
  *
  * `corpus` is the literal `'seed'`: a record over a customer tenant is not
@@ -310,6 +320,44 @@ const ProbeCorpus = z
     .refine((c) => c.tableChunks >= c.tenantChunks, { message: 'the shared index holds at least the tenant’s chunks', path: ['tableChunks'] });
 export type RagProbeCorpus = z.infer<typeof ProbeCorpus>;
 
+/** The key every distractor document's chunks carry, so a retrieved one can be counted. */
+export const DISTRACTOR_KEY_PREFIX = 'distractor-';
+
+/**
+ * The distractor pass: the questions asked with misleading documents in the
+ * corpus. `mode` is Ragas's own: `irrelevant` scores the share of the answer's
+ * statements that the ground truth does not support and that rest only on
+ * passages unrelated to it, so LOWER is better. `asked` states the population,
+ * so an unanswered case cannot be left out silently.
+ */
+const DistractorPass = z
+    .object({
+        /** `sha256:` over the canonical JSON of the distractor documents (`rag-distractors.ts`). */
+        distractorsHash: z.string().regex(SHA256),
+        mode: z.literal('irrelevant'),
+        /** The pass's own status: the budget may stop it after the record itself is COMPLETE. */
+        status: z.enum(RAG_RECORD_STATUSES),
+        asked: z.array(z.string().regex(CASE_ID)).min(1).max(MAX_RAG_CASES),
+        cases: z
+            .array(
+                z
+                    .object({
+                        caseId: z.string().regex(CASE_ID),
+                        answer: z.string().max(MAX_TEXT),
+                        retrieved: z.array(ChunkRef).max(MAX_K),
+                        noiseSensitivity: MetricValue,
+                        /** The harness writes ONE entry: the metric's raw judge texts, as a JSON list, clipped. */
+                        judgeOutputs: z
+                            .array(z.object({ metric: z.literal('noiseSensitivity'), output: z.string().max(MAX_TEXT) }).strict())
+                            .max(4),
+                    })
+                    .strict(),
+            )
+            .max(MAX_RAG_CASES),
+    })
+    .strict();
+export type RagDistractorPass = z.infer<typeof DistractorPass>;
+
 const RecordCaseSchema = z
     .object({
         caseId: z.string().regex(CASE_ID),
@@ -412,6 +460,18 @@ export const RagEvaluationRecordSchema = z
          * stored. Absent, the floor figures say nothing about scale.
          */
         probeCorpus: ProbeCorpus.optional(),
+        /**
+         * Added in Ragas Phase 3, OPTIONAL for the same reason: the answers
+         * given with distractor documents in the corpus. Absent: not measured.
+         */
+        distractorPass: DistractorPass.optional(),
+        /**
+         * Added in Ragas Phase 3, OPTIONAL: `sha256:` over the text of the seed
+         * policies the answers were drawn from (`seedCorpusHash`,
+         * scripts/rag-eval/rerun.ts). It says when the corpus has moved since;
+         * the mount gate does not read it.
+         */
+        corpusHash: z.string().regex(SHA256).optional(),
         cases: z.array(RecordCaseSchema).max(MAX_RAG_CASES),
     })
     .strict();
@@ -616,6 +676,55 @@ export function probeCorpusFigures(corpus: RagProbeCorpus): ProbeCorpusFigures {
     return { ...corpus, tableToTenantMultiple: corpus.tenantChunks === 0 ? null : corpus.tableChunks / corpus.tenantChunks };
 }
 
+/** The distractor pass's figures, RECOMPUTED from its raw per-case values. Held against no floor. */
+export interface DistractorPassFigures {
+    status: RagRecordStatus;
+    asked: number;
+    /** Asked, and not answered: always empty on a COMPLETE pass. */
+    unanswered: string[];
+    /** Ragas noise sensitivity (`irrelevant`): LOWER is better, `null` when no case scored. */
+    noiseSensitivity: MetricAggregate;
+    /**
+     * Answered cases whose retrieved passages held a distractor. Beside the
+     * mean on purpose: where none was retrieved, the figure says nothing about
+     * how an answer treats one.
+     */
+    distractorRetrieved: { cases: number; of: number };
+}
+
+/** Check a pass against the set (task cases only, each asked and answered once) and recompute its figures. */
+function checkDistractorPass(pass: RagDistractorPass, set: RagEvaluationSet): RagCheck<{ figures: DistractorPassFigures }> {
+    const refuse = (reason: RagEvaluationRefusal, id: string) => ({ ok: false as const, reason, detail: `distractor pass: ${id}` });
+    const tasks = new Set(set.cases.filter((c) => c.kind === 'task').map((c) => c.id));
+    const asked = new Set<string>();
+    for (const id of pass.asked) {
+        if (!tasks.has(id)) return refuse('UNKNOWN_CASE', id);
+        if (asked.has(id)) return refuse('DUPLICATE_CASE', id);
+        asked.add(id);
+    }
+    const answered = new Set<string>();
+    for (const c of pass.cases) {
+        if (!asked.has(c.caseId)) return refuse('UNKNOWN_CASE', c.caseId);
+        if (answered.has(c.caseId)) return refuse('DUPLICATE_CASE', c.caseId);
+        answered.add(c.caseId);
+    }
+    const unanswered = pass.asked.filter((id) => !answered.has(id));
+    if (pass.status === 'COMPLETE' && unanswered.length > 0) return refuse('UNANSWERED_CASE', unanswered[0]);
+    return {
+        ok: true,
+        figures: {
+            status: pass.status,
+            asked: pass.asked.length,
+            unanswered,
+            noiseSensitivity: aggregateMetric(pass.cases.map((c) => c.noiseSensitivity)),
+            distractorRetrieved: {
+                cases: pass.cases.filter((c) => c.retrieved.some((r) => r.sourceKey.startsWith(DISTRACTOR_KEY_PREFIX))).length,
+                of: pass.cases.length,
+            },
+        },
+    };
+}
+
 /**
  * A retriever revision's stable id: the first 16 hex characters of the
  * SHA-256 of its canonical JSON. A record is committed as
@@ -665,6 +774,8 @@ export function checkRagEvaluationRecord(
     aggregates: RagAggregates;
     retrievalFloors: RetrievalFloorFigures;
     probeCorpus: ProbeCorpusFigures | null;
+    /** `null`: this record did not measure noise sensitivity. Never read by a floor. */
+    distractorPass: DistractorPassFigures | null;
     unanswered: string[];
     floor: FloorEligibility;
 }> {
@@ -707,6 +818,13 @@ export function checkRagEvaluationRecord(
         if (!setIds.has(c.caseId)) return { ok: false, reason: 'UNKNOWN_CASE', detail: c.caseId };
         if (byCase.has(c.caseId)) return { ok: false, reason: 'DUPLICATE_CASE', detail: c.caseId };
         byCase.set(c.caseId, c);
+    }
+
+    let distractorPass: DistractorPassFigures | null = null;
+    if (record.distractorPass) {
+        const pass = checkDistractorPass(record.distractorPass, set);
+        if (!pass.ok) return pass;
+        distractorPass = pass.figures;
     }
 
     const aggregates = {} as RagAggregates;
@@ -766,6 +884,7 @@ export function checkRagEvaluationRecord(
         aggregates,
         retrievalFloors: retrievalFloorFigures(record.cases),
         probeCorpus: record.probeCorpus ? probeCorpusFigures(record.probeCorpus) : null,
+        distractorPass,
         unanswered,
         floor: floorEligibility(record),
     };
