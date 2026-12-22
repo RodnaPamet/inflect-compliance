@@ -233,7 +233,7 @@ export function ElectricalTables({ tables, billSettings, editable, recordExport,
                             setChosen(new Set());
                         }}
                     />
-                    {rows.length > room && <p className="text-xs text-content-error">{tTables('noRoom', { room })}</p>}
+                    {rows.length > room && <p className="text-xs text-content-error">{tTables('roomLeft', { room })}</p>}
                 </div>
             )}
         </div>

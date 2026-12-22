@@ -137,7 +137,7 @@ describeFn('"Create work items" from a canvas', () => {
                 { priority: 'HIGH', assigneeId: users.owner },
             ),
         );
-        expect(items.map((i) => [i.shapeId, i.key, i.title])).toEqual([
+        expect(items.map((i) => ['shapeId' in i && i.shapeId, i.key, i.title])).toEqual([
             ['shape:a', 'CAN-1', 'Write the brief'],
             ['shape:b', 'CAN-2', 'Book the room'],
             ['shape:c', 'CAN-3', 'Send the invites'],
