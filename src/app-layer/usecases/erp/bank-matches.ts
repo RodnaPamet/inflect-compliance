@@ -657,6 +657,89 @@ export async function proposeErpBankMatch(ctx: RequestContext, bookId: string, i
     });
 }
 
+/** What an agent's proposal names: one transaction and the open items it paid. */
+export interface ErpBankMatchProposalInput {
+    bookId: string;
+    movementId: string;
+    /** Signed as cash, decimal text: money in is positive. */
+    openItems: ReadonlyArray<{ openItemId: string; amount: string }>;
+}
+
+/**
+ * An agent's bank match proposal as the review queue stores it (P20.2b).
+ * Everybody who may read the books reads that queue, and the bank is a
+ * restricted key, so nothing the bank said is here: no payer, bank text,
+ * payment reference, account number or bank transaction id. The reviewer sees
+ * the invoices, whom they are with and the amounts.
+ */
+export interface ErpBankMatchProposal {
+    book: { id: string; name: string };
+    movementId: string;
+    total: string;
+    currency: string;
+    openItems: Array<{ openItemId: string; documentRef: string | null; counterparty: string; amount: string }>;
+}
+
+/**
+ * Read what an agent's proposal names, as the caller may see it, and return
+ * what the queue stores. Writes nothing. The amounts must be exactly what the
+ * transaction still holds unmatched: a fee, a difference or money kept on
+ * account is for a person to enter. `proposeErpBankMatch` checks all of it
+ * again when the proposal is approved.
+ */
+export async function readErpBankMatchProposalTarget(ctx: RequestContext, input: ErpBankMatchProposalInput): Promise<ErpBankMatchProposal> {
+    await assertErpBank(ctx, 'accounting_manage', 'ErpBankMovement', input.movementId);
+    if (!ERP_BANK_MATCHING_ACTIVE) matchingPaused();
+    const ids = input.openItems.map((i) => i.openItemId);
+    if (new Set(ids).size !== ids.length) invalid('openItems', 'Name each open item once.');
+    return runInTenantContext(ctx, async (db) => {
+        const { status } = await readBankBook(db, ctx, input.bookId);
+        if (status !== 'OPEN') throw new ConflictError('This book is archived.', { reason: 'ERP_BOOK_ARCHIVED' });
+        const book = await db.erpBook.findFirstOrThrow({ where: { id: input.bookId, tenantId: ctx.tenantId }, select: { id: true, entityLabel: true } });
+        const [movement] = await withRemaining(db, ctx, [await readBankMovement(db, ctx, input.movementId)]);
+        if (movement.bookId !== book.id) throw notFound('Bank transaction not found.');
+        const items = new Map((await readOpenBankItems(db, ctx, book.id, ids)).map((i) => [i.id, i]));
+        if (items.size !== ids.length) throw notFound('Open item not found.');
+
+        const latest = [dateAsDay(movement.bookingDay), ...[...items.values()].map((i) => i.entryDay)].sort().pop() as string;
+        const currency = await bookCurrencyOn(db, ctx, book.id, latest);
+        if (!currency) throw new ConflictError('No period is open for that day.', { reason: 'ERP_PERIOD_NOT_OPEN', periodCode: periodOfDay(latest) });
+        if (movement.currency !== currency) invalid('movementId', 'A transaction in another currency needs its rate, which a person enters.', 'ERP_BANK_RATE_REQUIRED');
+
+        let total = 0;
+        const openItems = input.openItems.map((named, i) => {
+            const item = items.get(named.openItemId) as OpenBankItem;
+            const signedMinor = parseSignedMinor(named.amount);
+            if (signedMinor === null || signedMinor === 0) invalid(`openItems.${i}.amount`, 'An amount is signed decimal text with at most two decimals.', 'ERP_AMOUNT_PRECISION');
+            if (item.currency !== currency) throw new ConflictError('That open item is kept in another currency than the book uses on this day.', { reason: 'ERP_BANK_ITEM_CURRENCY', openItemId: item.id });
+            if (Math.sign(signedMinor) !== Math.sign(item.openMinor) || Math.abs(signedMinor) > Math.abs(item.openMinor)) {
+                throw new ConflictError('That is more than is left open on an item.', { reason: 'ERP_ALLOCATION_EXCEEDS', openItemId: item.id, open: minorAsText(item.openMinor) });
+            }
+            total += signedMinor;
+            return { openItemId: item.id, documentRef: item.documentRef, counterparty: item.counterpartyName, amount: minorAsText(signedMinor) };
+        });
+        if (movement.remainingMinor === 0) throw new ConflictError('The transaction does not hold that much unmatched.', { reason: 'ERP_BANK_MOVEMENT_EXCEEDED', movementId: movement.id, remaining: minorAsText(0) });
+        if (total !== movement.remainingMinor) {
+            throw new ConflictError('What the money paid does not add up to the transactions.', {
+                reason: 'ERP_BANK_MATCH_UNBALANCED', transactions: minorAsText(movement.remainingMinor), paid: minorAsText(total), difference: minorAsText(movement.remainingMinor - total),
+            });
+        }
+        return { book: { id: book.id, name: book.entityLabel }, movementId: movement.id, total: minorAsText(total), currency, openItems };
+    });
+}
+
+/**
+ * Whether a waiting proposal still holds, asked as its approver before the
+ * queue records the approval: they are a person who may match, the brake is
+ * off, and the transaction and the items are as they were proposed.
+ */
+export async function assertErpBankMatchProposalHolds(ctx: RequestContext, stored: ErpBankMatchProposal): Promise<void> {
+    await assertErpBankPerson(ctx, 'accounting_manage', 'ErpBankMovement', stored.movementId);
+    await readErpBankMatchProposalTarget(ctx, {
+        bookId: stored.book.id, movementId: stored.movementId, openItems: stored.openItems.map((i) => ({ openItemId: i.openItemId, amount: i.amount })),
+    });
+}
+
 /** The evidence behind a match, as the server reads it. */
 async function reasonsFor(
     db: PrismaTx,

@@ -14216,7 +14216,11 @@
         "EVIDENCE": "Evidence file"
       },
       "moduleAction": {
-        "CRM_task": "CRM follow-up task"
+        "CRM_task": "CRM follow-up task",
+        "ERP_bank_match": "Bank match"
+      },
+      "approvalNote": {
+        "ERP_bank_match": "Approving posts nothing and settles no invoice. It only suggests this bank match in the books, in your name. A different person who may approve in the books then decides it."
       },
       "field": {
         "title": "Title",
@@ -14287,7 +14291,12 @@
         "fileName": "File name",
         "byteSize": "Size (bytes)",
         "sha256": "SHA-256",
-        "controlIds": "Controls"
+        "controlIds": "Controls",
+        "book": "Book",
+        "movementId": "Bank transaction",
+        "openItems": "Open items paid",
+        "total": "Total",
+        "currency": "Currency"
       },
       "guard": {
         "flaggedBadge": "Guard flagged",
@@ -16440,6 +16449,12 @@
       "salesBrief": {
         "title": "Sales brief",
         "description": "A short brief of the sales figures for a period, each explained by the records behind it."
+      }
+    },
+    "ERP": {
+      "bankMatching": {
+        "title": "Bank matching",
+        "description": "Reads the unmatched bank transactions of a book and proposes which open items the clear ones paid. A person decides every match."
       }
     }
   },

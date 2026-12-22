@@ -27,7 +27,7 @@
 import type { PermissionSet } from '@/lib/permissions';
 import { hasPermission, type PermissionKey } from '@/lib/security/permission-key';
 import type { PROPOSAL_KINDS } from '@/lib/agentic/proposal-labels';
-import { moduleProposalEntry } from '@/lib/agentic/module-proposal-catalogue';
+import { moduleProposalEntry, moduleProposalKeys } from '@/lib/agentic/module-proposal-catalogue';
 import { mayReadAgentActivity } from '@/lib/agent-inventory-read';
 
 /** A proposal's operation. A row with none is a CREATE, as the approve usecase reads it. */
@@ -80,7 +80,7 @@ export function viewerMayApproveProposal(
     if (!viewer.permissions.canWrite) return false;
     if (kind === 'MODULE') {
         const entry = moduleProposalEntry(moduleRef?.sourceModule, moduleRef?.moduleAction);
-        return entry !== null && hasPermission(viewer.appPermissions, entry.permissionKey);
+        return entry !== null && moduleProposalKeys(entry).every((key) => hasPermission(viewer.appPermissions, key));
     }
     const key = approvePermissionFor(kind, operation);
     if (key !== null && !hasPermission(viewer.appPermissions, key)) return false;

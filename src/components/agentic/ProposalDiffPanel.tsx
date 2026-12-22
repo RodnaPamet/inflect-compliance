@@ -219,6 +219,15 @@ export function ProposalDiffPanel({
                 </>
             )}
 
+            {reviewable && diff.approvalNote && (
+                <p
+                    data-testid={`proposal-approval-note-${proposalId}`}
+                    className="rounded border border-border-subtle bg-bg-subtle p-3 text-sm text-content-default"
+                >
+                    {t(`proposals.approvalNote.${diff.approvalNote}`)}
+                </p>
+            )}
+
             <div
                 data-testid={`proposal-actions-${proposalId}`}
                 className="flex items-center justify-end gap-tight border-t border-border-subtle pt-default"
