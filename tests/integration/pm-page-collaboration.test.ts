@@ -218,7 +218,7 @@ describeFn('collaboration on a PM page: tokens, access and the store', () => {
             expect(await authorizeCollaboration(claims('nina', p.id))).toMatchObject({ ok: true, access: 'write' });
             await role('VIEWER');
             expect(await authorizeCollaboration(claims('nina', p.id))).toMatchObject({ ok: true, access: 'read' });
-            expect(await authorizeServerWrite({ tenantId: A, userId: n.userId, pageId: p.id })).toBe(false);
+            expect(await authorizeServerWrite({ tenantId: A, userId: n.userId, pageId: p.id })).toBeNull();
             await role('GUEST');
             expect(await authorizeCollaboration(claims('nina', p.id))).toEqual({ ok: false, reason: 'MEMBERSHIP' });
             await role('MEMBER');
@@ -237,7 +237,7 @@ describeFn('collaboration on a PM page: tokens, access and the store', () => {
             await prisma.organizationModuleGrant.deleteMany(grant);
             try {
                 expect(await authorizeCollaboration(claims('max', p.id))).toMatchObject({ ok: false });
-                expect(await authorizeServerWrite({ tenantId: A, userId: people.max!.userId, pageId: p.id })).toBe(false);
+                expect(await authorizeServerWrite({ tenantId: A, userId: people.max!.userId, pageId: p.id })).toBeNull();
                 expect((await storePageContent({ tenantId: A, pageId: p.id, state: stateOf('after'), auditFor: [people.max!.userId] })).stored).toBe(false);
                 await expect(loadPageContentState(A, p.id)).rejects.toThrow('Page not found');
             } finally {
@@ -257,9 +257,9 @@ describeFn('collaboration on a PM page: tokens, access and the store', () => {
             const p = await page('Its project', projectId);
             await setProjectArchived(as('olive'), projectId, true);
             expect(await authorizeCollaboration(claims('max', p.id))).toMatchObject({ ok: true, access: 'read' });
-            expect(await authorizeServerWrite({ tenantId: A, userId: people.max!.userId, pageId: p.id })).toBe(false);
+            expect(await authorizeServerWrite({ tenantId: A, userId: people.max!.userId, pageId: p.id })).toBeNull();
             await setProjectArchived(as('olive'), projectId, false);
-            expect(await authorizeServerWrite({ tenantId: A, userId: people.max!.userId, pageId: p.id })).toBe(true);
+            expect(await authorizeServerWrite({ tenantId: A, userId: people.max!.userId, pageId: p.id })).toMatchObject({ userId: people.max!.userId, tenantId: A });
             await deleteProject(as('olive'), projectId);
             expect(await authorizeCollaboration(claims('max', p.id))).toEqual(refused);
             await restoreProject(as('olive'), projectId);
@@ -281,7 +281,7 @@ describeFn('collaboration on a PM page: tokens, access and the store', () => {
             const at = new Date('2026-12-20T10:00:00Z');
             const { max, olive } = people as Record<string, Person>;
             const out = await storePageContent({ tenantId: A, pageId: p.id, state, auditFor: [max!.userId, olive!.userId, max!.userId], now: at });
-            expect(out).toEqual({ stored: true, projected: true, drops: { nodes: 0, marks: 0, attributes: 0, links: 0 } });
+            expect(out).toEqual({ stored: true, projected: true, drops: { nodes: 0, marks: 0, attributes: 0, links: 0 }, versions: [] });
 
             const row = await raw(p.id);
             const plain = ['secret plan', Buffer.from(state).toString('base64')];
