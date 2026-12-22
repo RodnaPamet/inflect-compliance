@@ -25,9 +25,9 @@ export function AttachmentsPanel({ workItemId }: { workItemId: string }) {
     const { data, error, mutate } = useWorkItemAttachments(workItemId);
     const collab = useWorkItemCollab(workItemId);
     const cache = useWorkItemCache();
-    const uploads = useUploads({ workItemId, parent: 'WORK_ITEM' }, () => {
+    const uploads = useUploads({ workItemId, parent: 'WORK_ITEM' }, (clearDone) => {
         // Attached by now: the list shows it in place of its finished row, and other lists count it.
-        void mutate().then(() => uploads.clearDone());
+        void mutate().then(clearDone);
         cache.revalidateLists();
     });
     const mayAttach = data?.viewer.attach === true;
