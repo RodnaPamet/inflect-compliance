@@ -187,3 +187,256 @@ describe('a contract changed after time was counted under it', () => {
         expect((await readLeaveBalance(s.hr, e.id)).taken).toBe(0);
     });
 });
+
+let serial = 0;
+/** A made-up ЕГН with a right check digit. */
+function egnOf(n: number): string {
+    const base = `880214${String(n).padStart(3, '0')}`;
+    return Array.from({ length: 10 }, (_, c) => `${base}${c}`).find(isValidEgn) ?? '';
+}
+async function hireInput(s: Scene, terms: Partial<ContractTermsInput> = {}): Promise<EmploymentCreateInput> {
+    serial += 1;
+    return {
+        bookId: s.ws.bookId, employeeId: await s.ws.addEmployee(`Hire ${serial}`), profile: 'PRIVATE_SECTOR_LABOUR_CONTRACT', createKey: `create-${randomUUID()}`,
+        contract: { ...FIXTURE_TERMS, signedOn: TODAY, effectiveFrom: TODAY, baseSalary: '1850.00', ...terms },
+        statutory: { statutoryName: `Синтетична Персона ${serial}`, identifierKind: 'EGN', personalIdentifier: egnOf(serial) },
+    };
+}
+const hire = async (s: Scene, terms: Partial<ContractTermsInput> = {}) => createEmployment(s.payroll, await hireInput(s, terms));
+
+type EventView = Awaited<ReturnType<typeof prepareSubmission>>;
+type Step = Parameters<typeof stepSubmission>[2] extends infer I ? (I extends unknown ? Omit<I, 'expectedVersion'> : never) : never;
+const last = (e: EventView) => e.submissions[e.submissions.length - 1];
+const step = (ctx: RequestContext, e: EventView, input: Step) =>
+    stepSubmission(ctx, last(e).id, { ...input, expectedVersion: last(e).version } as Parameters<typeof stepSubmission>[2]);
+const protocol = (n: number | string, on = TODAY) => ({ protocolReference: `PR-H3-${n}`, protocolOn: on, protocolSha256: 'a1'.repeat(32) });
+
+/** The stages of an ordinary record, each handed to the caller once it is reached. */
+async function file(s: Scene, eventId: string, authorityId: string, reached: (stage: string, e: EventView) => Promise<void> = async () => undefined, until = 'RECEIVED'): Promise<EventView> {
+    let e = await prepareSubmission(s.hr, eventId);
+    const acts: Array<[string, () => Promise<EventView>]> = [
+        ['VALIDATED', () => step(s.hr, e, { step: 'VALIDATE' })],
+        ['APPROVED', () => approveSubmission(s.second, last(e).id, { expectedVersion: last(e).version })],
+        ['READY', () => step(s.hr, e, { step: 'HAND_OFF', authorityId })],
+        ['RECEIVED', () => step(s.hr, e, { step: 'RECEIPT', portalReference: `IN-${randomUUID().slice(0, 8)}`, receivedOn: TODAY })],
+    ];
+    await reached('DRAFT', e);
+    for (const [stage, act] of acts) {
+        e = await act();
+        expect(last(e).status).toBe(stage);
+        await reached(stage, e);
+        if (stage === until) break;
+    }
+    return e;
+}
+
+describe('the release gate of a hire', () => {
+    it('opens no path to work before the accepted protocol and the employee copy are both held', async () => {
+        const s = await scene('gate');
+        const authorityId = await s.ws.addAuthority();
+        const made = await hire(s);
+        const seen: Record<string, Record<string, string>> = {};
+        const blocked = async (stage: string) => {
+            const now = await getEmployment(s.hr, made.id);
+            const sql = async (p: Promise<unknown>) => (await reasonOf(p)).startsWith('accepted') ? 'accepted' : 'refused';
+            const tried = {
+                start: await reasonOf(startEmployment(s.hr, made.id, { actualStartOn: TODAY, expectedVersion: now.version })),
+                worked: await reasonOf(recordShift(s.hr, shift(made.id, TODAY, { startMinute: 0, endMinute: 60, breakMinutes: 0 }))),
+                planned: await reasonOf(recordShift(s.hr, shift(made.id, todayPlus(8), { shiftKind: 'PLANNED' }))),
+                leave: await reasonOf(recordAbsence(s.hr, leaveOf(made.id, todayPlus(8), todayPlus(8)))),
+                sickness: await reasonOf(recordAbsence(s.hr, { ...leaveOf(made.id, TODAY, TODAY), absenceKind: 'SICKNESS' })),
+                terminate: await reasonOf(terminateEmployment(s.hr, made.id, { occurredOn: TODAY, effectiveOn: TODAY, terminationGround: 'MUTUAL_AGREEMENT', expectedVersion: now.version })),
+                // The database holds the same line for a writer that skips the usecase.
+                statusBySql: await sql(prisma.erpEmployment.update({ where: { id: made.id }, data: { status: 'ACTIVE', actualStartOn: asDate(TODAY), version: { increment: 1 } } })),
+            };
+            expect(now.startBlocker).not.toBeNull();
+            seen[stage] = tried;
+        };
+        await blocked('SIGNED');
+        let e = await file(s, made.events[0].id, authorityId, (stage) => blocked(stage));
+        e = await step(s.hr, e, { step: 'AWAIT_EVIDENCE' });
+        await blocked('AWAITING_EVIDENCE');
+        e = await step(s.hr, e, { step: 'ACCEPTED', ...protocol('gate') });
+        await blocked('ACCEPTED');
+        expect(Object.keys(seen)).toEqual(['SIGNED', 'DRAFT', 'VALIDATED', 'APPROVED', 'READY', 'RECEIVED', 'AWAITING_EVIDENCE', 'ACCEPTED']);
+        for (const [stage, tried] of Object.entries(seen)) {
+            expect({ stage, start: tried.start, passed: Object.entries(tried).filter(([, r]) => r === 'accepted' || r.startsWith('no reason')) }).toEqual({ stage, start: 'ERP_HR_START_BLOCKED', passed: [] });
+        }
+        await step(s.hr, e, { step: 'EMPLOYEE_COPY', employeeCopyOn: TODAY });
+        const ready = await getEmployment(s.hr, made.id);
+        expect([ready.status, ready.startBlocker]).toEqual(['READY_TO_START', null]);
+        expect((await startEmployment(s.hr, made.id, { actualStartOn: TODAY, expectedVersion: ready.version })).status).toBe('ACTIVE');
+        const read = await runInTenantContext(s.hr, (db) => registeredHiresInTx(db, s.ws.tenantId, [made.id]));
+        expect([...read]).toEqual([made.id]);
+    });
+
+    it('keeps every settled record as it was through a remediation and a correction', async () => {
+        const s = await scene('keep');
+        const authorityId = await s.ws.addAuthority();
+        const made = await hire(s, { effectiveFrom: todayPlus(6) });
+        const rowOf = (id: string) => prisma.$queryRawUnsafe<Array<{ row: string }>>('SELECT to_jsonb(t)::text AS row FROM "ErpEmploymentSubmission" t WHERE "id" = $1', id).then((r) => r[0].row);
+        const eventId = made.events[0].id;
+
+        const refused = await step(s.hr, await file(s, eventId, authorityId), { step: 'REJECTED', ...protocol('keep-1'), outcomeCode: 'CONTRACT_DATA_INVALID', refusalDetail: 'Synthetic refusal' });
+        const first = last(refused);
+        const firstRow = await rowOf(first.id);
+        // The answer to a refusal counts from its protocol.
+        const clock = days(todayPlus(3), todayPlus(12)).find(isWorkingDay);
+        expect(first.remediateBy).toBe(clock);
+
+        const corrected = await change(s.hr, made.id, { signedOn: TODAY, effectiveFrom: todayPlus(6), positionTitle: 'Senior accountant' }, made.contracts[0].id);
+        const answered = await file(s, eventId, authorityId);
+        expect([last(answered).submissionKind, last(answered).submitBy, last(answered).correctsAttempt]).toEqual(['REMEDIATION', clock, 1]);
+        const accepted = await step(s.hr, answered, { step: 'ACCEPTED', ...protocol('keep-2') });
+        const second = last(accepted);
+        const secondRow = await rowOf(second.id);
+        expect(await rowOf(first.id)).toBe(firstRow);
+
+        const live = corrected.contracts.find((c) => !c.corrected);
+        await change(s.hr, made.id, { signedOn: TODAY, effectiveFrom: todayPlus(6), positionTitle: 'Chief accountant' }, live?.id);
+        const third = await step(s.hr, await file(s, eventId, authorityId), { step: 'REJECTED', ...protocol('keep-3'), outcomeCode: 'OTHER' });
+        expect(last(third).submissionKind).toBe('CORRECTION');
+        // A refused correction leaves the accepted record standing.
+        expect((await getEmployment(s.hr, made.id)).startBlocker).toBe('NO_EMPLOYEE_COPY');
+        expect([await rowOf(first.id), await rowOf(second.id)]).toEqual([firstRow, secondRow]);
+        // What was filed first still reads as it was filed.
+        const payload = JSON.stringify(await readSubmissionPayload(s.payroll, first.id));
+        expect(payload).toContain('Accountant');
+        expect(payload).not.toContain('Senior accountant');
+    });
+
+    it('takes no acceptance on the protocol that refused the record before it', async () => {
+        const s = await scene('same-protocol');
+        const authorityId = await s.ws.addAuthority();
+        const made = await hire(s, { effectiveFrom: todayPlus(6) });
+        await step(s.hr, await file(s, made.events[0].id, authorityId), { step: 'REJECTED', ...protocol('twice'), outcomeCode: 'OTHER' });
+        const answered = await file(s, made.events[0].id, authorityId);
+        expect(await reasonOf(step(s.hr, answered, { step: 'ACCEPTED', ...protocol('twice') }))).toBe('ERP_HR_PROTOCOL_USED');
+        expect(await reasonOf(step(s.hr, answered, { step: 'ACCEPTED', ...protocol('once') }))).toBe('accepted');
+    });
+
+    it('starts no directory action and touches no account when a termination is recorded', async () => {
+        const s = await scene('leaver');
+        const accountUserId = await s.ws.addMember('leaver', Role.EDITOR);
+        const e = await employ(s, MONDAY, { accountUserId });
+        const t = { tenantId: s.ws.tenantId };
+        const around = async () => ({
+            journal: await prisma.identityWriteJournal.count({ where: t }),
+            passes: await prisma.integrationExecution.count({ where: t }),
+            automations: await prisma.automationExecution.count({ where: t }),
+            outbox: await prisma.moduleOutboxEvent.count({ where: t }),
+            mail: await prisma.notificationOutbox.count({ where: t }),
+            membership: await prisma.tenantMembership.findFirstOrThrow({ where: { ...t, userId: accountUserId } }),
+            user: await prisma.user.findUniqueOrThrow({ where: { id: accountUserId } }),
+            directory: await prisma.employee.findMany({ where: t, take: 10 }),
+        });
+        const before = await around();
+        const now = await getEmployment(s.hr, e.id);
+        await terminateEmployment(s.hr, e.id, { occurredOn: TODAY, effectiveOn: TODAY, terminationGround: 'MUTUAL_AGREEMENT', expectedVersion: now.version });
+        const ended = await endEmployment(s.hr, e.id, { expectedVersion: (await getEmployment(s.hr, e.id)).version });
+        expect(ended.status).toBe('ENDED');
+        expect(await around()).toEqual(before);
+        expect((await listHrSteps(s.hr, e.id)).map((x) => x.step)).toEqual(expect.arrayContaining(['REGISTER_RECORD', 'ACCESS_REVIEW']));
+    });
+});
+
+describe('the register rules', () => {
+    it('takes a missed first record only after an escalation, and files under a live mandate of the right service only', async () => {
+        const s = await scene('mandate');
+        const made = await hire(s, { signedOn: '2026-12-01', effectiveFrom: todayPlus(6) });
+        const [event] = made.events;
+        expect(event.submitBy).toBe('2026-12-04');
+        expect(await reasonOf(prepareSubmission(s.hr, event.id))).toBe('ERP_HR_ESCALATION_REQUIRED');
+        await escalateEmploymentEvent(s.hr, event.id, { escalationReference: 'GIT-2026-1', expectedVersion: event.version });
+        const live = await s.ws.addAuthority();
+        const dead = await prisma.erpNapAuthority.findUniqueOrThrow({ where: { id: live } });
+        const variant = async (over: object, until: object = {}) => {
+            const { id: _id, version: _v, createdAt: _c, updatedAt: _u, ...rest } = dead;
+            const made2 = await prisma.erpNapAuthority.create({
+                data: { ...rest, status: 'REQUESTED', activatedAt: null, activatedByUserId: null, activationCodeHash: 'b'.repeat(64), activationCodeExpiresAt: new Date(Date.now() + 60_000), ...over } as never,
+            });
+            await prisma.erpNapAuthority.update({ where: { id: made2.id }, data: { status: 'ACTIVE', activationCodeHash: null, activationCodeExpiresAt: null, activatedByUserId: dead.activatedByUserId, activatedAt: new Date(), version: 2, ...until } });
+            return made2.id;
+        };
+        const e = await file(s, event.id, live, undefined, 'APPROVED');
+        const under = (authorityId: string) => reasonOf(step(s.hr, e, { step: 'HAND_OFF', authorityId }));
+        expect({
+            absent: await under(randomUUID()),
+            expired: await under(await variant({ validFrom: asDate(todayPlus(-30)), validTo: asDate(todayPlus(-1)) })),
+            notYet: await under(await variant({ validFrom: asDate(todayPlus(2)) })),
+            service: await under(await variant({ services: ['VAT_RETURN'] })),
+        }).toEqual({
+            absent: 'no reason (404): Authority not found.', expired: 'ERP_NAP_AUTHORITY_EXPIRED',
+            notYet: 'ERP_NAP_AUTHORITY_NOT_YET_VALID', service: 'ERP_NAP_AUTHORITY_SERVICE',
+        });
+        expect(await under(live)).toBe('accepted');
+    });
+
+    it('takes one step when several people take it at once, and one of two different ones', async () => {
+        const s = await scene('two-step');
+        const authorityId = await s.ws.addAuthority();
+        const made = await hire(s, { effectiveFrom: todayPlus(6) });
+        const prepared = await Promise.all(Array.from({ length: 10 }, (_, i) => reasonOf(prepareSubmission(i % 2 ? s.hr : s.payroll, made.events[0].id))));
+        expect(count(prepared).accepted).toBe(1);
+        const [event] = (await getEmployment(s.hr, made.id)).events;
+        expect(event.submissions).toHaveLength(1);
+        let e = await step(s.hr, event, { step: 'VALIDATE' });
+        const approvals = await Promise.all(Array.from({ length: 10 }, () => reasonOf(approveSubmission(s.second, last(e).id, { expectedVersion: last(e).version }))));
+        expect(approvals.filter((r) => r.startsWith('no reason'))).toEqual([]);
+        e = await step(s.hr, (await getEmployment(s.hr, made.id)).events[0], { step: 'HAND_OFF', authorityId });
+        const both = await Promise.all([
+            reasonOf(step(s.hr, e, { step: 'RECEIPT', portalReference: 'IN-1', receivedOn: TODAY })),
+            reasonOf(step(s.second, e, { step: 'UNKNOWN' })),
+            reasonOf(step(s.payroll, e, { step: 'CANCEL', outcomeCode: 'NOT_SENT' })),
+        ]);
+        expect(count(both)).toEqual({ accepted: 1, ERP_STALE_VERSION: 2 });
+        const row = await prisma.erpEmploymentSubmission.findUniqueOrThrow({ where: { id: last(e).id } });
+        expect(row.version).toBe(5);
+    });
+
+    it('blocks another record while a result is unknown, and settles it one way', async () => {
+        const s = await scene('unknown');
+        const authorityId = await s.ws.addAuthority();
+        const made = await hire(s, { effectiveFrom: todayPlus(6) });
+        const handed = await file(s, made.events[0].id, authorityId, undefined, 'READY');
+        const lost = await step(s.hr, handed, { step: 'UNKNOWN' });
+        expect(await reasonOf(prepareSubmission(s.hr, made.events[0].id))).toBe('ERP_HR_RECORD_UNDER_WAY');
+        expect(await reasonOf(step(s.hr, lost, { step: 'CANCEL', outcomeCode: 'PREPARED_WRONG' }))).toBe('ERP_HR_CANCEL_CODE');
+        expect(await reasonOf(step(s.hr, lost, { step: 'ACCEPTED', ...protocol('unknown') }))).toBe('ERP_HR_SUBMISSION_STEP');
+        expect(await reasonOf(cancelEmployment(s.hr, made.id, { expectedVersion: (await getEmployment(s.hr, made.id)).version }))).toBe('ERP_HR_RECORD_UNDER_WAY');
+        const found = await step(s.hr, lost, { step: 'RECEIPT', portalReference: 'IN-FOUND', receivedOn: TODAY });
+        expect(last(found).status).toBe('RECEIVED');
+        expect(await prisma.erpEmploymentSubmission.count({ where: { employmentId: made.id } })).toBe(1);
+    });
+});
+
+describe('withdrawing an employment and its events', () => {
+    it('withdraws every open event with the employment, or nothing while a record is under way', async () => {
+        const s = await scene('withdraw');
+        const authorityId = await s.ws.addAuthority();
+        const made = await hire(s, { effectiveFrom: todayPlus(6) });
+        await change(s.hr, made.id, { signedOn: TODAY, effectiveFrom: todayPlus(20), dailyMinutes: 360 });
+        const refused = await step(s.hr, await file(s, made.events[0].id, authorityId), { step: 'REJECTED', ...protocol('wd'), outcomeCode: 'OTHER' });
+        const again = await prepareSubmission(s.hr, refused.id);
+        const cancel = async () => cancelEmployment(s.hr, made.id, { expectedVersion: (await getEmployment(s.hr, made.id)).version });
+        const events = () => prisma.erpEmploymentEvent.findMany({ where: { employmentId: made.id }, orderBy: { eventKind: 'asc' }, select: { eventKind: true, status: true }, take: 10 });
+        const openSteps = async () => (await listHrSteps(s.hr, made.id)).filter((x) => !x.done).length;
+        expect(await openSteps()).toBeGreaterThan(0);
+        expect(await reasonOf(cancel())).toBe('ERP_HR_RECORD_UNDER_WAY');
+        expect((await events()).map((x) => x.status)).toEqual(['OPEN', 'OPEN']);
+        await step(s.hr, again, { step: 'CANCEL', outcomeCode: 'PREPARED_WRONG' });
+        expect((await cancel()).status).toBe('CANCELLED');
+        expect((await events()).map((x) => x.status)).toEqual(['CANCELLED', 'CANCELLED']);
+        expect(await openSteps()).toBe(0);
+        // Nothing left: the same act alone changes nothing and does not fail.
+        const audits = () => prisma.auditLog.count({ where: { tenantId: s.ws.tenantId, action: 'ERP_EMPLOYMENT_EVENT_CANCELLED' } });
+        expect(await audits()).toBe(2);
+        await runInTenantContext(s.hr, async (db) => {
+            await lockEmploymentInTx(db, s.ws.tenantId, made.id);
+            await cancelOpenEventsInTx(db, s.hr, made.id);
+        });
+        expect(await audits()).toBe(2);
+        // The refused record is evidence and stays.
+        expect(await prisma.erpEmploymentSubmission.count({ where: { employmentId: made.id, status: 'REJECTED' } })).toBe(1);
+    });
+});
