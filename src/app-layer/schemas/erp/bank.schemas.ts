@@ -136,3 +136,7 @@ export const ErpBankMatchApproveBody = z.object({ expectedVersion: version }).st
 export const ErpBankUnmatchBody = z.object({ expectedVersion: version, unmatchCode: z.enum(BANK_UNMATCH_CODES), unmatchDay: day }).strict();
 
 export const ErpBankUnmatchDecisionBody = z.object({ expectedVersion: version, decision: z.enum(['APPROVE', 'DECLINE']) }).strict();
+
+export const ErpBankReconciliationQuery = z.object({ statementId: id.optional(), closingRate: z.string().min(1).max(20).optional() }).strict();
+
+export const ErpBankOverviewQuery = z.object({ asOfDay: day.optional() }).strict();

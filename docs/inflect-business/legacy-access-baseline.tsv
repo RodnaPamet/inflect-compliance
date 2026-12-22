@@ -1040,6 +1040,7 @@ api	erp/accounts/[accountId]/ledger	GET	REFUSE	REFUSE	REFUSE
 api	erp/allocations/[allocationId]/reverse	POST	REFUSE	REFUSE	REFUSE
 api	erp/bank-accounts/[bankAccountId]	PATCH	REFUSE	REFUSE	REFUSE
 api	erp/bank-accounts/[bankAccountId]/feed	POST	REFUSE	REFUSE	REFUSE
+api	erp/bank-accounts/[bankAccountId]/reconciliation	GET	REFUSE	REFUSE	REFUSE
 api	erp/bank-accounts/[bankAccountId]/review-lines	GET	REFUSE	REFUSE	REFUSE
 api	erp/bank-accounts/[bankAccountId]/statements	GET	REFUSE	REFUSE	REFUSE
 api	erp/bank-accounts/[bankAccountId]/statements	POST	REFUSE	REFUSE	REFUSE
@@ -1070,6 +1071,7 @@ api	erp/books/[bookId]/bank-feeds	GET	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/bank-matches	GET	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/bank-matches	POST	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/bank-movements	GET	REFUSE	REFUSE	REFUSE
+api	erp/books/[bookId]/bank-overview	GET	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/bank-profiles	GET	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/bank-profiles	POST	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/dimension-values	GET	REFUSE	REFUSE	REFUSE
