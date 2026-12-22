@@ -11,6 +11,9 @@ import {
     CANVAS_LIMITS,
     CANVAS_LIST_DEPTH,
     CANVAS_SHAPE_TYPES,
+    canvasAttachmentIdOf,
+    canvasRecordForDoc,
+    canvasRecordForStore,
     isAllowedCanvasUrl,
     parseCanvasRecord,
     richTextPlainText,
@@ -27,6 +30,8 @@ import {
     EVERY_SHAPE,
     FRAME,
     GEO,
+    IMAGE,
+    IMAGE_ASSET,
     LISTS_NOTE,
     LISTS_PLAIN_TEXT,
     LISTS_RICH_TEXT,
@@ -62,7 +67,7 @@ describe('the canvas schema', () => {
     const every = [...new Set<(typeof ALL_RECORDS | typeof ELECTRICAL_RECORDS | typeof MULTI_LINE_RECORDS)[number]>([...ALL_RECORDS, ...ELECTRICAL_RECORDS, ...MULTI_LINE_RECORDS])];
 
     it.each(every.map((r) => [r.id, r] as const))('%s is valid under tldraw and under the module', (_id, record) => {
-        expect(() => tlValidate(record)).not.toThrow();
+        expect(() => tlValidate(canvasRecordForStore(record))).not.toThrow();
         expect(parseCanvasRecord(record)).toMatchObject({ ok: true });
     });
 
@@ -78,6 +83,20 @@ describe('the canvas schema', () => {
         }
     });
 
+    it("names an image's file by its id alone (A32h): no address, no data URI, no file name, and the two forms of it are one another's", () => {
+        const asset = (props: Record<string, unknown>) => ({ ...IMAGE_ASSET, props: { ...IMAGE_ASSET.props, ...props } });
+        const image = (props: Record<string, unknown>) => ({ ...IMAGE, props: { ...IMAGE.props, ...props } });
+        const refused = [
+            asset({ src: 'https://elsewhere.example/x.png' }), asset({ src: 'data:image/png;base64,AA==' }), asset({ src: 'asset:att_1' }), asset({ src: 'islestone-file:../x' }), asset({ src: null }),
+            asset({ name: 'pump.png' }), asset({ mimeType: 'image/svg+xml' }), image({ assetId: null }), image({ url: 'https://elsewhere.example/' }),
+        ];
+        expect(refused.map(parseCanvasRecord).filter((r) => r.ok)).toEqual([]);
+        expect(canvasRecordForStore(IMAGE_ASSET)).toEqual(asset({ src: 'asset:att_1' }));
+        expect(canvasRecordForDoc(canvasRecordForStore(IMAGE_ASSET))).toEqual(IMAGE_ASSET);
+        expect(canvasRecordForStore(IMAGE)).toBe(IMAGE);
+        expect(canvasAttachmentIdOf(IMAGE_ASSET.props.src)).toBe('att_1');
+    });
+
     it("holds a work item's shape with its id and size alone (A30a, decision 392): no title, no address, no odd id", () => {
         const withProps = (props: Record<string, unknown>) => ({ ...WORK_ITEM, props: { ...WORK_ITEM.props, ...props } });
         const refused = [{ title: 'Write the brief' }, { workItemId: '' }, { workItemId: '../x' }, { workItemId: 'x'.repeat(65) }, { w: 0 }, { h: -1 }];
@@ -86,9 +105,9 @@ describe('the canvas schema', () => {
     });
 
     it('refuses record types and shape kinds it does not hold', () => {
-        expect(parseCanvasRecord({ ...GEO, type: 'image' })).toEqual({ ok: false, reason: 'type' });
+        expect(parseCanvasRecord({ ...GEO, type: 'video' })).toEqual({ ok: false, reason: 'type' });
         expect(parseCanvasRecord({ ...GEO, type: 'embed' })).toEqual({ ok: false, reason: 'type' });
-        expect(parseCanvasRecord({ id: 'asset:a', typeName: 'asset', type: 'image' })).toEqual({ ok: false, reason: 'type' });
+        expect(parseCanvasRecord({ ...IMAGE_ASSET, type: 'bookmark' })).toEqual({ ok: false, reason: 'type' });
         expect(parseCanvasRecord({ id: 'instance_presence:x', typeName: 'instance_presence' })).toEqual({ ok: false, reason: 'type' });
         expect(parseCanvasRecord({ ...BINDING_START, type: 'custom' })).toEqual({ ok: false, reason: 'type' });
         expect(parseCanvasRecord(null)).toEqual({ ok: false, reason: 'invalid' });
@@ -190,7 +209,7 @@ describe('the canvas schema', () => {
 
     it('reads each shape kind\'s text', () => {
         const texts = Object.fromEntries(SHAPES.map((s) => [s.type, shapeText(parseCanvasRecord(s).ok ? (s as unknown as CanvasShapeRecord) : (null as never))]));
-        expect(texts).toEqual({ text: 'Hello', note: 'A sticky', geo: 'Box', frame: 'Plan', arrow: ARROW.props.text, draw: '', line: '', workItem: '' });
+        expect(texts).toEqual({ text: 'Hello', note: 'A sticky', geo: 'Box', frame: 'Plan', arrow: ARROW.props.text, draw: '', line: '', workItem: '', image: '' });
     });
 
     it('reads tldraw 3.15.6\'s serialised store schema and spells it one way', () => {
