@@ -578,8 +578,9 @@ this deployment.
    and recreate `app` and `worker`. A production process refuses to start with the
    switch when one of the four is missing. Then, in the app, Event Subscriptions,
    save the address again.
-5. In the workspace: Settings, Chat, "Connect Slack". Each member then links their
-   own account in their notification preferences.
+5. In the workspace: Admin, Islestone settings, Chat, "Connect Slack". Each member
+   then links their own account under Linked accounts, which their notification
+   preferences lead to.
 
 **Before closing it**, disconnect Slack in each workspace: that is what takes the app
 out of the customer's Slack and destroys its token here. Closed again, every Slack
