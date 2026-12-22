@@ -3284,6 +3284,30 @@ As built (A16e, the roadmap):
 - **Left out**: the forecast on the roadmap and both pages (A23); the shared
   read-only roadmap link (Islestone's 8.4).
 
+As built (A17a, the calendar's read on the server; A17 is Islestone's 3.3a, in
+two parts: a, this; b, the browser):
+- **The read** (`GET /pm/work-items/calendar?from=&to=`, `pm_work_items.view`;
+  `getWorkItemCalendar`): the items due in the window that the list's own
+  filters select, by the list's own `where`, closed ones included and those
+  without a due date counted. The window is at most 62 days (400
+  `CALENDAR_RANGE`) and 2,000 items (422 `CALENDAR_TOO_LARGE` with the count),
+  never a cut grid. Dates are date-only. Nothing is written or audited.
+- **Around them**: the cycles in the window (`pm_cycles.view`; at most 200), the
+  milestones (at most 500) and the project due dates (`pm_projects.view`). A
+  reader without a key finds the source named in `omitted`, a reached bound in
+  `truncated`, never a silent gap.
+- **The working calendar** is the one team's when the filters name one team,
+  project, cycle or milestone, else the workspace's, and today is in its zone.
+- `src/lib/pm/work-items/calendar.ts` is the client-safe half: the shapes, the
+  days a move of the due date gives (`moveDueTo`: the start moves by as many
+  days), and how a write lands in a calendar already read.
+- The refusal of a long window says "at most 62 days, its first and last day
+  included"; Islestone's sentence says one day more than its check allows.
+- **Plans**: Islestone's two plan checks (the workspace's month and a project's)
+  with its budgets, and its bound of 8 statements on the module's tables.
+- **Left out**: the calendars of outside services (Islestone's 3.3b and 3.3c)
+  are A18.
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 
