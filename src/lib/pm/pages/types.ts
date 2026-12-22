@@ -125,6 +125,16 @@ export interface StoredPageContentData {
     contentUpdatedAt: string | null;
 }
 
+/** A page to print (A27c): its title and its stored document. */
+export interface PagePrintData extends StoredPageContentData {
+    id: string;
+    title: string;
+}
+
+/** Nothing stored, or empty paragraphs alone. */
+export const isBlankDocument = (content: Record<string, unknown> | null): boolean =>
+    ((content?.content ?? []) as Array<{ type?: string; content?: unknown[] }>).every((block) => block.type === 'paragraph' && !block.content?.length);
+
 /** At most this many ids in one page refs read (`GET /pm/pages/refs?ids=`, A26a). */
 export const PAGE_REFS_MAX = 100;
 

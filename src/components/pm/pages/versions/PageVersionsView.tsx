@@ -23,6 +23,7 @@ import { FormField } from '@/components/ui/form-field';
 import { useToast } from '@/components/ui/hooks';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
+import { isBlankDocument } from '@/lib/pm/pages/types';
 import { CURRENT_VERSION_ID, PAGE_VERSION_NAME_MAX, type PageVersionData, type PageVersionsData } from '@/lib/pm/pages/versions';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 import { Heading } from '@inflect/ui/components/ui/typography';
@@ -36,10 +37,6 @@ const DrawnPage = dynamic(() => import('../editor/DrawnPage'), { ssr: false, loa
 const PageVersionDiff = dynamic(() => import('./PageVersionDiff'), { ssr: false, loading: () => <Skeleton className="h-24 w-full" /> });
 
 const ORIGIN_KEY = { AUTOMATIC: 'automatic', SAVED: 'saved', BEFORE_RESTORE: 'beforeRestore' } as const;
-
-/** Nothing stored, or empty paragraphs alone. */
-const isBlank = (content: Record<string, unknown> | null): boolean =>
-    ((content?.content ?? []) as Array<{ type?: string; content?: unknown[] }>).every((block) => block.type === 'paragraph' && !block.content?.length);
 
 function SaveVersionDialog({ open, onClose, onSave }: { open: boolean; onClose: () => void; onSave: (name: string | null) => Promise<void> }) {
     const tSave = useTranslations('modules.pm.pages.versions.saveForm');
@@ -179,7 +176,7 @@ export function PageVersionsView({ initial, back }: { initial: PageVersionsData;
                             </p>
                         ) : !content.data ? (
                             <Skeleton className="h-40 w-full" />
-                        ) : isBlank(content.data.content) ? (
+                        ) : isBlankDocument(content.data.content) ? (
                             <p className="text-sm text-content-muted">{t('empty')}</p>
                         ) : (
                             <Card elevation="inset" density="none">

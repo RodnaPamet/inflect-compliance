@@ -16,18 +16,23 @@
  *     automatic version, with its page and with its workspace; isolated between
  *     two workspaces as `app_user`, which may not update it;
  *   - the compaction: automatic versions thinned, saved ones kept, counted once,
- *     nothing left for a second run.
+ *     nothing left for a second run;
+ *   - a page read out (A27c): the Markdown file and its headers, the print
+ *     view's document, both recorded as `PAGE_EXPORTED` without the title or the
+ *     text, what the reader may not see as "No access".
  *
  * Islestone's `tests/integration/page-versions.test.ts` (sub-phase 4.1e, same
  * licensor; its owner decisions 348 to 350 and 361).
  */
 import type { PrismaClient, Role } from '@prisma/client';
 import { randomUUID } from 'crypto';
+import { NextRequest } from 'next/server';
 import * as Y from 'yjs';
 
 import { createPage, deletePage } from '@/app-layer/usecases/pm/page';
 import { mintCollaborationToken } from '@/app-layer/usecases/pm/page-collaboration';
 import { storePageContent } from '@/app-layer/usecases/pm/page-content-store';
+import { exportPageMarkdown, printPage } from '@/app-layer/usecases/pm/page-export';
 import { pageTextLabels, resolvePageReferences } from '@/app-layer/usecases/pm/page-references';
 import { compactWorkspacePageVersions } from '@/app-layer/usecases/pm/page-version-compaction';
 import { getPageVersionContent, listPageVersions, restorePageVersion, savePageVersion } from '@/app-layer/usecases/pm/page-version';
@@ -50,6 +55,9 @@ import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
 import { connectClient, paragraphs, typeParagraph, waitFor, type CollabClient } from '../helpers/pm-collab-client';
 import { DB_AVAILABLE } from './db-helper';
+
+let mockCtx: ReturnType<typeof makeRequestContext>;
+jest.mock('@/app-layer/context', () => ({ ...jest.requireActual('@/app-layer/context'), getTenantCtx: async () => mockCtx }));
 
 // The app's client of the private port, pointed at the one this suite starts
 // (`COLLAB_INTERNAL_URL` is read once, when `@/env` loads).
@@ -394,6 +402,55 @@ describeFn("a PM page's versions", () => {
             const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'workItemMention', attrs: { id: item.id } }, { type: 'personMention', attrs: { id: id('mia') } }, { type: 'pageLink', attrs: { id: p.id } }] }] };
             const across = await runInPmContext(as('otto'), (db) => resolvePageReferences(db, as('otto'), doc));
             expect([across.item(item.id), across.person(id('mia')), across.page(p.id)]).toEqual([null, null, null]);
+        });
+    });
+
+    describe('a page read out', () => {
+        const call = async (name: string, pageId: string, query: string) => {
+            mockCtx = as(name);
+            const { GET } = await import('@/app/api/t/[tenantSlug]/pm/pages/[pageId]/export/route');
+            return GET(new NextRequest(`http://localhost/api/t/${A}/pm/pages/${pageId}/export${query}`), { params: Promise.resolve({ tenantSlug: A, pageId }) } as never);
+        };
+
+        it('is a Markdown file under its title, and the print view its document, each recorded without what it says', async () => {
+            const hidden = await page('Hidden plan');
+            const p = await page('Résumé: "Q3" plan');
+            await store(p.id, stateOf('The text', { type: 'paragraph', content: [{ type: 'pageLink', attrs: { id: hidden.id } }] }), { now: new Date('2027-01-01T00:00:00Z') });
+            await deletePage(as('olive'), hidden.id);
+
+            const res = await call('vic', p.id, '?format=md');
+            expect(res.status).toBe(200);
+            expect(Object.fromEntries(['content-type', 'content-disposition', 'cache-control', 'x-content-type-options'].map((h) => [h, res.headers.get(h)]))).toEqual({
+                'content-type': 'text/markdown; charset=utf-8',
+                'content-disposition': 'attachment; filename="Resume Q3 plan.md"',
+                'cache-control': 'no-store',
+                'x-content-type-options': 'nosniff',
+            });
+            expect(await res.text()).toBe('# Résumé: "Q3" plan\n\nThe text\n\nNo access\n');
+
+            const printed = await printPage(as('vic'), p.id);
+            expect(printed).toMatchObject({ id: p.id, title: 'Résumé: "Q3" plan', contentUpdatedAt: '2027-01-01T00:00:00.000Z' });
+            // The document names the page it links by id alone.
+            expect(JSON.stringify(printed.content)).toContain(hidden.id);
+            expect(JSON.stringify(printed)).not.toContain('Hidden plan');
+
+            const entries = await auditOf('PAGE_EXPORTED', p.id);
+            expect(entries.map((e) => [e.userId, e.metadataJson])).toEqual([
+                [id('vic'), expect.objectContaining({ format: 'md' })],
+                [id('vic'), expect.objectContaining({ format: 'print' })],
+            ]);
+            expect(JSON.stringify(entries)).not.toMatch(/Q3|The text/);
+        });
+
+        it('of a page never stored is its title alone; another format, page or workspace is refused, and nothing is recorded', async () => {
+            const p = await page('Bare');
+            expect((await exportPageMarkdown(as('max'), p.id, 'en')).body).toBe('# Bare\n');
+            expect((await printPage(as('max'), p.id)).content).toBeNull();
+            const recorded = await auditOf('PAGE_EXPORTED');
+            expect([(await call('max', p.id, '')).status, (await call('max', p.id, '?format=pdf')).status, (await call('max', 'nope', '?format=md')).status]).toEqual([400, 400, 404]);
+            await expect(exportPageMarkdown(as('otto'), p.id, 'en')).rejects.toMatchObject({ status: 404 });
+            await expect(printPage(as('otto'), p.id)).rejects.toMatchObject({ status: 404 });
+            expect(await auditOf('PAGE_EXPORTED')).toHaveLength(recorded.length);
         });
     });
 

@@ -374,6 +374,7 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     // A24: a project's pages are reached from its page, a page from the pages.
     '/pm/projects/[projectKey]/pages': { href: '/pm/projects/[projectKey]', labelKey: 'parentLabels.pmProject' },
     '/pm/pages/[pageId]': { href: '/pm/pages', labelKey: 'parentLabels.pmPages' },
+    '/pm/pages/[pageId]/print': { href: '/pm/pages/[pageId]', labelKey: 'parentLabels.pmPage' },
     '/pm/pages/[pageId]/versions': { href: '/pm/pages/[pageId]', labelKey: 'parentLabels.pmPage' },
     // A16d, A16e: the goals and the initiatives are reached from the roadmap's tabs, each from its list.
     '/pm/roadmap/goals': { href: '/pm/roadmap', labelKey: 'parentLabels.pmRoadmap' },
