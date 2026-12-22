@@ -1138,7 +1138,7 @@ sub-phases it brings and its rough size.
 | A10 (built) | Waiting on, field sets, questions | 2.4b | M |
 | A11 | Search: titles, keys, descriptions and comments, the bound on content matches; the configuration `pm.pm_bg_en`, its fixtures and the conditional startup and readiness checks, after the image with the dictionary is published and production's Postgres runs it (decision 841) | 2.7b, 2.7f | L |
 | A12 (built) | Inbox, preferences, digest, retention on Platform notifications; mentions; recipient lists; My Work's "Waiting on me" (decision 849) | 2.7a (that section), 2.7c–e | L |
-| A13 (in four parts) | Reviews | 2.8 | L |
+| A13 (a to d built; e, recipient lists as reviewers, left) | Reviews | 2.8 | L |
 | A14 (built) | Scheduling engine and working calendars | 3.1a | M |
 | A15 (built) | Timeline and date changes (SVAR) | 3.1b–c | L |
 | A16 | Goals, initiatives, roadmap | 3.2 | L |
@@ -2352,7 +2352,7 @@ its ADR 0009 and decisions 148 to 165):
 - **Bells.** Review requested, a step left with nobody (the same type and
   switch), returned, and completed; a watcher hears each response unless one of
   these told them. 11 of the module's 21 bell types still wait for their area.
-- **Not here.** A step that names a recipient list (A12g, with the lists); the
+- **Not here.** A step that names a recipient list (A13e, over A12g's lists); the
   automation events (A35); the time a step waited, for analytics (A22).
 - **Tests.** `tests/integration/pm-review-record.test.ts` (the database's own
   rules, as `app_user`), `pm-review-api.test.ts`, `pm-review-history.test.ts`;
@@ -2434,6 +2434,23 @@ As built (A13d3, the review steps on the work-item page; Islestone's 2.8b):
   the review tables).
 - **Tests.** `tests/rendered/pm-review-steps.test.tsx`, `pm-work-item-detail.test.tsx`.
 
+As built (A13d4, a type's review steps in settings, and the calendars' words;
+Islestone's 2.8c, its decisions 149 and 159):
+- **Settings → Work item types → Review steps**
+  (`/admin/pm/work-item-types/[typeId]/review-steps`, behind `pm_admin.view`):
+  the steps every new item of the type starts with, in order, with whom each
+  names, and "Review must finish before Done". Each write replaces the whole
+  set; a removal waits for the undo window. The writes are offered on
+  `manageWorkConfig`, asked on the server. The types list links to it and says
+  which types hold Done; a type's fields page links to it too.
+- **The working calendars' sentences** now say that review steps count on them.
+  The timeline says nothing of reviews, as in Islestone.
+- **Tests.** `tests/rendered/pm-type-review-steps.test.tsx`.
+- **Left of A13: A13e**, a recipient list named on a step, on an item and on a
+  type's defaults (Islestone's 2.8a and 2.8c; its decisions 158 and 159). It
+  waited for the lists, which A12g has built; it needs their join tables, the
+  copy of a list's people when a step opens, and the two editors' list field.
+
 As built (A14a, the scheduling engine; A14 is Islestone's 3.1a in three parts:
 a, the engine; b, working calendars and a project's due date on the server;
 c, their pages):
@@ -2505,8 +2522,8 @@ As built (A14c, the calendars' pages and a project's due date in the browser):
   project create dialog, and as a column of the Projects list and of
   settings → Projects, which changes it too.
 - **Copy**: Islestone's says the schedule and review steps count on the
-  calendars and that the schedule shows what misses a due date; neither exists
-  here yet, so the sentences leave them out until A13 and A15 add them.
+  calendars and that the schedule shows what misses a due date; neither existed
+  here then, so the sentences left them out until A13d4 and A15 added them.
 - Tests: Islestone's rendered tests of both, the pages' gate, and the
   registries. Islestone's end-to-end test (`working-calendars.spec.ts`) is not
   ported: the module has no end-to-end tests here yet.
@@ -3066,7 +3083,7 @@ is Islestone's 3.1b and 3.1c, in two parts: a, this; b, the browser):
   the change adds or clears. Pure and client-safe, for the dialog of A15b; an
   integration test posts what it plans.
 - **Settings → Working calendars** says the schedule counts on the calendars
-  again (A14c left it out); review steps still wait for A13, and "the schedule
+  again (A14c left it out); review steps came with A13d4, and "the schedule
   shows what misses it" on a project's due date came with A15b.
 - **Plans and seed**: a plan check of the read with Islestone's budgets, one of
   the walk of what an item pushes (Islestone exempts it), its bound of 8
