@@ -42,14 +42,17 @@ interface ModuleSearchResultsProps {
 
 type Answered = Array<{ module: GrantedModuleId; answer: ModuleSearchAnswer }>;
 
-async function ask(tenantSlug: string, module: GrantedModuleId, query: string, signal: AbortSignal): Promise<ModuleSearchAnswer> {
-    const provider = MODULE_SEARCH_PROVIDERS[module];
-    if (!provider) return { hits: [], meta: {} };
+async function ask(tenantSlug: string, provider: string, query: string, signal: AbortSignal): Promise<ModuleSearchAnswer> {
     const res = await fetch(`/api/t/${encodeURIComponent(tenantSlug)}/${moduleSearchPath(provider)}?q=${encodeURIComponent(query)}`, { signal, credentials: 'same-origin' });
-    // A person without the module's key is refused by its route: they are shown nothing from it, not a failure.
+    // A person without the provider's key is refused by its route: they are shown nothing from it, not a failure.
     if (res.status === 403 || res.status === 404) return { hits: [], meta: {} };
     if (!res.ok) throw new Error(`module search answered ${res.status}`);
     return (await res.json()) as ModuleSearchAnswer;
+}
+
+/** One module's answers as one: the hits in the providers' order, and the note when any of them asks for it. */
+function together(answers: readonly ModuleSearchAnswer[]): ModuleSearchAnswer {
+    return { hits: answers.flatMap((a) => a.hits), meta: { contentMatchesBounded: answers.some((a) => a.meta.contentMatchesBounded && a.hits.length > 0) } };
 }
 
 /** The hits of one answer by kind, in the order each kind first appears (the API ranks). */
@@ -69,9 +72,11 @@ export default function ModuleSearchResults({ tenantSlug, query, modules, onSele
         onStatus({ loading: true, failed: false });
         const timer = setTimeout(async () => {
             const held = asked.split(',') as GrantedModuleId[];
-            const results = await Promise.allSettled(held.map((module) => ask(tenantSlug, module, query, controller.signal)));
+            const asks = held.flatMap((module) => (MODULE_SEARCH_PROVIDERS[module] ?? []).map((provider) => ({ module, provider })));
+            const results = await Promise.allSettled(asks.map(({ provider }) => ask(tenantSlug, provider, query, controller.signal)));
             if (controller.signal.aborted) return;
-            setAnswered(results.flatMap((r, i) => (r.status === 'fulfilled' ? [{ module: held[i]!, answer: r.value }] : [])));
+            const answers = results.flatMap((r, i) => (r.status === 'fulfilled' ? [{ module: asks[i]!.module, answer: r.value }] : []));
+            setAnswered(held.map((module) => ({ module, answer: together(answers.filter((a) => a.module === module).map((a) => a.answer)) })));
             onStatus({ loading: false, failed: results.some((r) => r.status === 'rejected') });
         }, __SEARCH_TUNING__.DEBOUNCE_MS);
         return () => {
@@ -117,7 +122,7 @@ export default function ModuleSearchResults({ tenantSlug, query, modules, onSele
                             ))}
                         </Command.Group>
                     ))}
-                    {answer.meta.contentMatchesBounded && answer.hits.length > 0 && (
+                    {answer.meta.contentMatchesBounded && (
                         <p role="note" className="px-2 py-1.5 text-xs text-content-muted">
                             {t('recentMatches')}
                         </p>
