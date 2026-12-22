@@ -280,9 +280,13 @@ describe('an executor that computes a refusal must report one', () => {
             // could not be fired is an error, so the job is tried again.
             // 120 since `notes-index`, which carries its outcome as `status` and
             // reports ERROR for a run that could not cover the notes.
-            callSites: 120,
+            // 122 since `erp-crm-request-answer` and `crm-invoice-issued` (ERP
+            // answers a CRM invoice request), which refuse nothing: an answer
+            // already applied, one for no entry of the workspace and one a
+            // person must settle are named in `outcome`.
+            callSites: 122,
             carryingASignal: 25,
-            withoutASignal: 95,
+            withoutASignal: 97,
         });
     });
 

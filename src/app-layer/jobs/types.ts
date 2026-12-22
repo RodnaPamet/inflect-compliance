@@ -24,6 +24,7 @@
 
 import type { GrantedModuleId, ModuleJobRefusal } from '@/lib/modules/gate';
 import type { ModuleEventJobPayload } from '@/app-layer/automation/module-outbox';
+import type { CrmInvoiceIssued } from '@/lib/modules/crm/contract/invoice-issued';
 
 // ─── Unified Job Run Result ───
 
@@ -1146,6 +1147,10 @@ export interface JobPayloadMap {
     'crm-marketing-sink-events': ModuleEventJobPayload;
     /** Inflect Business P11.3a: CRM sweeps one workspace's enabled rules. */
     'crm-automation-sweep': CrmAutomationSweepPayload;
+    /** CRM records the invoice an issuing module answered its request with (crm-invoice-issued/1). */
+    'crm-invoice-issued': CrmInvoiceIssued;
+    /** ERP answers a CRM invoice request with the invoice it issued. */
+    'erp-crm-request-answer': ModuleEventJobPayload;
     /** Inflect Business P11.3a: enqueue each module's automation sweep per workspace. */
     'module-automation-sweep-dispatch': ModuleAutomationSweepDispatchPayload;
     'sync-pull': SyncPullPayload;
@@ -2724,6 +2729,22 @@ export const JOB_DEFAULTS: Record<JobName, {
         // rule, deal and idle period, so a second sweep creates nothing twice.
         attempts: 3,
         backoff: { type: 'exponential', delay: 10000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'crm-invoice-issued': {
+        // Retried: the invoice is linked once per issuer's document, under
+        // the intent's lock, so a retry links nothing twice.
+        attempts: 5,
+        backoff: { type: 'exponential', delay: 5000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'erp-crm-request-answer': {
+        // Retried: the event is consumed with the hand-over, and the same
+        // answer handed over twice is applied once.
+        attempts: 5,
+        backoff: { type: 'exponential', delay: 5000 },
         removeOnComplete: 100,
         removeOnFail: 500,
     },

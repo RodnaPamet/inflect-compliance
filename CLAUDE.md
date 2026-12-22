@@ -6483,6 +6483,12 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   (trigger), its note encrypted and in no audit row. Nothing issues an
   invoice, sends a message or posts to a ledger, and the presentation brake
   does not stop the handoff (recovery routes errors to finance).
+  ERP's answer (`usecases/crm/invoice-issued.ts`, job `crm-invoice-issued`)
+  marks an intent nobody took LINKED with issuer `ERP`, once per ERP document
+  (command id `erp-issued/<documentId>`, asked under the row lock); one handed
+  off or linked goes IN_REVIEW (`ISSUED_BY_ERP`), other figures HOLD it, and a
+  void is a VOIDED fact. It never overwrites a reference or replays an answer
+  missed while CRM was not held.
   The screens (P06.3c) are `crm/quotes/[quoteId]`, reached from the deal
   sheet's quote list (a quote opens from its deal, never from the rail):
   the offer (buyer, seller, the stored lines and totals per tax rate, the
@@ -7855,6 +7861,10 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   afterwards, once, naming the version read, and stays REVIEWED
   (`takesReferenceAfterReview`; a voided or native one never). It counts as
   issued outside for the second-approver rule either way.
+  Issuing or voiding the invoice of a `CRM_INVOICE_REQUEST` appends ERP's own
+  event in the same transaction, whose job (`erp-crm-request-answer`) hands CRM
+  a copy in CRM's contract `crm-invoice-issued/1`; ERP never asks whether CRM
+  is held.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

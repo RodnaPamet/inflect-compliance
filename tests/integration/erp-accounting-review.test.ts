@@ -520,7 +520,7 @@ describe('the purge keeps every statutory record', () => {
 // ─── The boundaries ───
 
 describe('the boundaries', () => {
-    it('adds no second app, reads no CRM code, calls out nowhere and makes no video', () => {
+    it('adds no second app, reads no CRM code but its published contracts, calls out nowhere and makes no video', () => {
         const files = repoRelativeFiles();
         expect(files.filter((f) => /(^|\/)next\.config\.(js|mjs|ts|cjs)$/.test(f))).toEqual(['next.config.js']);
         const P14 = /^(src\/lib\/erp\/|src\/app-layer\/usecases\/erp\/|src\/app-layer\/schemas\/erp\/|src\/app\/api\/t\/\[tenantSlug\]\/erp\/)/;
@@ -531,7 +531,8 @@ describe('the boundaries', () => {
             const src = fs.readFileSync(path.join(REPO_ROOT, f), 'utf8');
             // A screen may call its own API: CRM's rule (crm-sales-review).
             const browserSide = src.includes("'use client'") || /-ui\.ts$/.test(f);
-            if (/from '@\/[^']*\bcrm\b/i.test(src)) findings.push(`crm ${f}`);
+            // D8: a module answers another through the contract the other publishes, and nothing else of it.
+            if (/from '@\/(?!lib\/modules\/crm\/contract\/)[^']*\bcrm\b/i.test(src)) findings.push(`crm ${f}`);
             if (/(organizationModuleGrant|tenantModuleOptOut)\.(create|createMany|update|updateMany|upsert|delete|deleteMany)\b/.test(src)) findings.push(`grant ${f}`);
             if (!browserSide && /\bfetch\(/.test(src)) findings.push(`fetch ${f}`);
             if (/https?:\/\/[a-z0-9.-]+/i.test(src)) findings.push(`url ${f}`);

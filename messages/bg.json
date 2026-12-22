@@ -22255,6 +22255,8 @@
       "CRM_INVOICE_BALANCE_MISMATCH": "Счетоводството посочи друга сума по фактурата",
       "CRM_INVOICE_FACT_RECORDED": "Записан е факт за фактура",
       "CRM_INVOICE_FACT_RETRACTED": "Оттеглен е факт за фактура",
+      "CRM_INVOICE_ERP_ISSUED_NOT_APPLIED": "Издадената фактура не можа да бъде отбелязана по записа за фактуриране",
+      "CRM_INVOICE_ERP_VOID_NOT_APPLIED": "Анулирана е фактура, която чака преглед от финансите",
       "CRM_CHANNEL_CONNECTION_CREATED": "Свързана е пощенска кутия или календар",
       "CRM_CHANNEL_CONNECTION_UPDATED": "Променена е връзка с пощенска кутия или календар",
       "CRM_CHANNEL_CONNECTION_REVOKED": "Оттеглена е връзка с пощенска кутия или календар",
@@ -27290,7 +27292,8 @@
             "BUYER_DETAILS": "Данни на купувача",
             "DUPLICATE": "Дубликат",
             "CUSTOMER_CHANGE": "Промяна от клиента",
-            "OTHER": "Друга причина"
+            "OTHER": "Друга причина",
+            "ERP_FIGURES_DIFFER": "ERP издаде фактура с други суми"
           },
           "offerHint": "Предайте приетата редакция и записания ѝ PDF на финансите за фактуриране.",
           "offer": "Предай на финансите",
@@ -27374,15 +27377,19 @@
           "BUYER_DETAILS": "Данни на купувача",
           "DUPLICATE": "Дубликат",
           "CUSTOMER_CHANGE": "Промяна от клиента",
-          "OTHER": "Друга причина"
+          "OTHER": "Друга причина",
+          "ERP_FIGURES_DIFFER": "ERP издаде фактура с други суми"
         },
+        "automatic": "Inflect (автоматично)",
         "reviewReason": {
           "REFERENCE_DIFFERS": "Различен номер от добавената фактура",
-          "REFERENCE_ON_ANOTHER_INTENT": "Номерът вече е на друг запис"
+          "REFERENCE_ON_ANOTHER_INTENT": "Номерът вече е на друг запис",
+          "ISSUED_BY_ERP": "ERP издаде фактура по тази заявка"
         },
         "decisionReason": {
           "PRIOR_REFERENCE_WRONG": "Предишният номер е грешен",
           "DISTINCT_INVOICES": "Различни фактури от различни издатели",
+          "ERP_INVOICE_STANDS": "Важи фактурата от ERP",
           "ENTERED_IN_ERROR": "Въведен по грешка",
           "DUPLICATE": "Дублиран",
           "OTHER": "Друго"
@@ -27573,7 +27580,8 @@
           "title": "Фактура",
           "issuer": {
             "MANUAL": "Ръчно, във вашата система за фактуриране",
-            "CONNECTION": "През счетоводна връзка"
+            "CONNECTION": "През счетоводна връзка",
+            "ERP": "От ERP в това работно пространство"
           },
           "issuerOpen": "Още не е избран: определя се при предаването на офертата",
           "handedOff": "В {reference}, {when}",

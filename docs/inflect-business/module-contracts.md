@@ -429,7 +429,12 @@ intent or snapshot with tenant, source, event id, revision, content digest and
 the fields the receiver needs. The receiver deduplicates on tenant, source and
 event, refuses changed content under an old key, and answers with a status
 and a reference only. No module imports another's repositories, use cases or
-private tables. Platform services (identity, storage, notifications, jobs,
+private tables. The first pair is CRM's invoice request to ERP
+(`crm-invoice-request/1`, bound by `src/app-layer/usecases/erp/routing.ts`) and ERP's
+answer (`crm-invoice-issued/1`, `src/lib/modules/crm/contract/invoice-issued.ts`):
+the request's `sourceRef` is CRM's invoice intent id, and the answer names it
+back with the document's number, day, currency and gross, and whether it was
+voided since. Platform services (identity, storage, notifications, jobs,
 search, automation, tasks, the audit log) are shared, and each must check the
 source module's grant before returning a row.
 
@@ -734,6 +739,14 @@ was queued.
     revision. A change to what an event carries raises its version; a new
     event is a new contract. Rows written before contracts were recorded name
     none and are published as before.
+  - *Across modules, by value.* An event names a consumer of its own module
+    only, so one module tells another in two steps: its own job consumes its
+    own event, copies what the other module's published contract asks for, and
+    enqueues that module's job with the copy. The registry runs the second
+    job only while the workspace holds the receiving module, and never replays
+    one it left unrun. ERP answers a CRM invoice request this way
+    (`erp-crm-request-answer`, then `crm-invoice-issued`): neither side reads
+    the other's rows, and ERP's issue commits whatever CRM does.
   - *Policy revision.* Every event records `MODULE_POLICY_REVISION`, the
     revision of the module access rules its writer enforced, and so does every
     worker decision the registry logs. A dispatcher or worker running older

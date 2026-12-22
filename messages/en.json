@@ -22255,6 +22255,8 @@
       "CRM_INVOICE_BALANCE_MISMATCH": "CRM invoice balance answered another amount",
       "CRM_INVOICE_FACT_RECORDED": "CRM invoice fact recorded",
       "CRM_INVOICE_FACT_RETRACTED": "CRM invoice fact retracted",
+      "CRM_INVOICE_ERP_ISSUED_NOT_APPLIED": "ERP issued an invoice that the CRM entry could not take",
+      "CRM_INVOICE_ERP_VOID_NOT_APPLIED": "ERP voided an invoice that waits in review in CRM",
       "CRM_CHANNEL_CONNECTION_CREATED": "CRM mailbox or calendar connected",
       "CRM_CHANNEL_CONNECTION_UPDATED": "CRM mailbox or calendar connection changed",
       "CRM_CHANNEL_CONNECTION_REVOKED": "CRM mailbox or calendar connection revoked",
@@ -27290,7 +27292,8 @@
             "BUYER_DETAILS": "Buyer details",
             "DUPLICATE": "Duplicate",
             "CUSTOMER_CHANGE": "Customer’s change",
-            "OTHER": "Other reason"
+            "OTHER": "Other reason",
+            "ERP_FIGURES_DIFFER": "ERP issued other figures"
           },
           "offerHint": "Hand the accepted revision and its stored PDF to finance for invoicing.",
           "offer": "Offer to finance",
@@ -27374,15 +27377,19 @@
           "BUYER_DETAILS": "Buyer details",
           "DUPLICATE": "Duplicate",
           "CUSTOMER_CHANGE": "Customer change",
-          "OTHER": "Another reason"
+          "OTHER": "Another reason",
+          "ERP_FIGURES_DIFFER": "ERP issued other figures"
         },
+        "automatic": "Inflect (automatic)",
         "reviewReason": {
           "REFERENCE_DIFFERS": "A different number from the invoice attached",
-          "REFERENCE_ON_ANOTHER_INTENT": "The number is already on another entry"
+          "REFERENCE_ON_ANOTHER_INTENT": "The number is already on another entry",
+          "ISSUED_BY_ERP": "ERP issued an invoice for this request"
         },
         "decisionReason": {
           "PRIOR_REFERENCE_WRONG": "The earlier number was wrong",
           "DISTINCT_INVOICES": "Different invoices from different issuers",
+          "ERP_INVOICE_STANDS": "ERP’s invoice is the one",
           "ENTERED_IN_ERROR": "Entered in error",
           "DUPLICATE": "A duplicate",
           "OTHER": "Other"
@@ -27573,7 +27580,8 @@
           "title": "Invoice",
           "issuer": {
             "MANUAL": "By hand, in your own invoicing system",
-            "CONNECTION": "Through an accounting connection"
+            "CONNECTION": "Through an accounting connection",
+            "ERP": "By ERP, in this workspace"
           },
           "issuerOpen": "Not chosen yet: it is fixed when the quote is handed off",
           "handedOff": "In {reference}, {when}",

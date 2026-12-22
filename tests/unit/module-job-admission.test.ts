@@ -66,7 +66,8 @@ describe('moduleOfJobName', () => {
         // P08.2: its mailbox synchronisation and its reply outbox; P09.2a2:
         // campaign dispatch and the opt-out push to the marketing sink;
         // P09.3a: recording what the sink reported about its messages;
-        // P11.3a: the sweep of its automation rules.
+        // P11.3a: the sweep of its automation rules. ERP's first job answers a
+        // CRM invoice request, and CRM's records that answer.
         // Islestone A2d: PM's purge and sort-key rebalance, enqueued per
         // workspace by Platform's nightly module-maintenance-dispatch; A6b
         // its cycle rollover, A7d its repeats, A8 its intake's wake and purge,
@@ -122,6 +123,8 @@ describe('moduleOfJobName', () => {
             'crm-marketing-optout-push',
             'crm-marketing-sink-events',
             'crm-automation-sweep',
+            'erp-crm-request-answer',
+            'crm-invoice-issued',
         ]);
     });
 });
