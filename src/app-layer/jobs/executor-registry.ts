@@ -1146,7 +1146,7 @@ executorRegistry.register('pm-work-item-due', async (payload) => {
     const { tenantId } = payload;
     const { runPmWorkItemDue } = await import('@/lib/modules/pm/jobs');
     const r = await runPmWorkItemDue({ tenantId });
-    return makeResult('pm-work-item-due', startedAt, startMs, r.items, r.reminders, 0, { tenantId, items: r.items, reminders: r.reminders });
+    return makeResult('pm-work-item-due', startedAt, startMs, r.items + r.reviewers, r.reminders + r.reviewReminders, 0, { tenantId, ...r });
 });
 
 // Islestone module A12e: the PM daily digest of one workspace, after the due reminders (`nightlyJobTimes`).
