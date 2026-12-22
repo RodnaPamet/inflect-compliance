@@ -4656,7 +4656,8 @@ that are each one careless edit from being undone:
     "Edited" is derived from it. Changing a persona's text or settings raises its
     `version` (a unit test pins each `key@version` to its hash).
   - **`AGENT_PERSONAS_ACTIVE` (`personas/brake.ts`) is a plain literal** both
-    functions ask first; false until Step 5 releases it in a change of its own.
+    functions ask first; `true` since the red team passed, and reverting that
+    one change is the rollback.
   - **Each persona has an evaluation set** (`evals/personas/sets/`), tied to its
     version and text, in the skills' format; a record comes only from
     `npm run skills:evaluate -- --personas`. What a persona may CALL never rests
