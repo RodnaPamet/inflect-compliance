@@ -12,8 +12,8 @@
  *     increases) under `pm_work_items.edit`; naming a goal also asks
  *     `pm_goals.view` (clearing needs only the edit key). The goal must be
  *     live (404 `GOAL_NOT_FOUND`) and unarchived (409 `GOAL_ARCHIVED`), read
- *     `FOR KEY SHARE` so a purge cannot remove it under the write. A closed
- *     item may be given or cleared a goal, as its milestone may.
+ *     `FOR KEY SHARE` so a purge cannot remove it under the write; the
+ *     type's field set must not hide it (400 `FIELD_HIDDEN`). A closed item may be given or cleared a goal, as its milestone may.
  *   - Audited `WORK_ITEM_GOAL_CHANGED` (the old and new goal ids); the
  *     watchers hear it as they hear a milestone change. The transition record
  *     does not watch it.
@@ -28,6 +28,7 @@ import { watchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { runInPmContext } from '@/lib/pm/db-context';
 
 import { ringWatchers } from './bells';
+import { assertFieldWrite } from './field-set';
 import { lockLinkableGoal } from './goal-shared';
 import { getWorkItem } from './work-item';
 import { keyOf, loadWritableItem, throwWriteConflict } from './work-item-shared';
@@ -43,6 +44,7 @@ export async function setWorkItemGoal(ctx: RequestContext, id: string, input: { 
         await WorkItemRepository.lockForWrite(db, ctx, [id]);
         const item = await loadWritableItem(db, ctx, v, id);
         if (item.goalId === input.goalId) return;
+        await assertFieldWrite(db, ctx, item, { goalId: input.goalId });
         const to = input.goalId ? await lockLinkableGoal(db, ctx, input.goalId) : null;
         const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, { goalId: to?.id ?? null });
         if (count === 0) await throwWriteConflict(db, ctx, v, id);

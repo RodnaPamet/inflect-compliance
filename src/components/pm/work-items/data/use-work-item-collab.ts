@@ -14,6 +14,7 @@ import { useMemo } from 'react';
 import { useToast, useToastWithUndo } from '@/components/ui/hooks';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { pmSend } from '@/lib/pm/data/api-client';
+import type { WorkItemAncestry } from '@/lib/pm/goals/types';
 import type { ItemTextDocument } from '@/lib/pm/item-text';
 import type { RecipientListWatchersResult } from '@/lib/pm/recipient-lists/types';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
@@ -32,11 +33,17 @@ export const itemPaths = (id: string) => {
         links: `${base}/links`,
         activity: `${base}/activity`,
         labels: `${base}/labels`,
+        ancestry: `${base}/ancestry`,
     };
 };
 
 export function useWorkItem(id: string | null) {
     return useTenantSWR<WorkItemDetailData>(id ? itemPaths(id).item : null);
+}
+
+/** Why the item exists (A16c): the breadcrumb's one read. */
+export function useWorkItemAncestry(id: string | null) {
+    return useTenantSWR<WorkItemAncestry>(id ? itemPaths(id).ancestry : null);
 }
 
 export function useWorkItemComments(id: string) {

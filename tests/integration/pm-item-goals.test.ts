@@ -46,6 +46,7 @@ import { setWorkItemGoal } from '@/app-layer/usecases/pm/work-item-goal';
 import { moveWorkItemToProject } from '@/app-layer/usecases/pm/work-item-moves';
 import { getWorkItemTimeline } from '@/app-layer/usecases/pm/work-item-timeline';
 import { listWorkItemTypes } from '@/app-layer/usecases/pm/work-item-type';
+import { getPmWorkItemViewConfig } from '@/app-layer/usecases/pm/work-item-views';
 
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
 const prisma: PrismaClient = prismaTestClient();
@@ -256,6 +257,33 @@ describeFn("a PM work item's own goal", () => {
             expect(await reason(listWorkItems(noView, { initiativeId: 'x' }))).toBe('PM_GOALS_VIEW_REQUIRED');
             expect(await reason(getWorkItemTimeline(noView, { goalId: g.id }))).toBe('PM_GOALS_VIEW_REQUIRED');
         });
+    });
+
+    it('the view configuration names the live, unarchived goals and initiatives, and none without pm_goals.view', async () => {
+        const top = await createGoal(member(), { title: 'Offered goal' });
+        const child = await createGoal(member(), { title: 'Offered child', parentId: top.id });
+        const archived = await createGoal(member(), { title: 'Archived, not offered', status: 'COMPLETED' });
+        await setGoalArchived(member(), archived.id, true);
+        const gone = await createGoal(member(), { title: 'Deleted, not offered' });
+        await deleteGoal(member(), gone.id);
+        await createGoal(as('ownerB', 'OWNER', B), { title: 'Elsewhere, not offered' });
+        const initiative = await createInitiative(member(), { name: 'Offered initiative', goalId: child.id });
+        const goneInitiative = await createInitiative(member(), { name: 'Deleted initiative' });
+        await deleteInitiative(member(), goneInitiative.id);
+
+        const config = await getPmWorkItemViewConfig(viewer());
+        const goals = config.goals ?? [];
+        const initiatives = config.initiatives ?? [];
+        expect(goals.filter((g) => g.title.startsWith('Offered')).sort((a, b) => a.title.localeCompare(b.title))).toEqual([
+            { id: child.id, parentId: top.id, title: 'Offered child' },
+            { id: top.id, parentId: null, title: 'Offered goal' },
+        ]);
+        expect(goals.some((g) => g.title.includes('not offered'))).toBe(false);
+        expect(initiatives).toContainEqual({ id: initiative.id, goalId: child.id, name: 'Offered initiative' });
+        expect(initiatives.some((i) => i.id === goneInitiative.id)).toBe(false);
+
+        const without = await getPmWorkItemViewConfig(blind('member', 'MEMBER'));
+        expect([without.goals, without.initiatives]).toEqual([[], []]);
     });
 
     describe('the ancestry', () => {
