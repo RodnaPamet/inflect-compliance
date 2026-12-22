@@ -17,11 +17,9 @@ export interface PmAutomationMark {
 }
 
 /** What a change made from outside the app carries (`RequestContext.pmVia`): the channel, and the rows it came through, ids only. */
-export interface PmViaMark {
-    readonly via: 'email';
-    readonly emailCommentAddressId: string;
-    readonly inboundCommentEmailId: string;
-}
+export type PmViaMark =
+    | { readonly via: 'email'; readonly emailCommentAddressId: string; readonly inboundCommentEmailId: string }
+    | { readonly via: 'slack'; readonly chatConnectionId: string; readonly chatIdentityId: string };
 
 export interface RequestContext {
     /** Unique request identifier for log correlation */
