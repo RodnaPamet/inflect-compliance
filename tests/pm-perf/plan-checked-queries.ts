@@ -415,6 +415,8 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'AutomationEventRepository.insertHeard':
         "Not a list read: one insert at the end of a transaction, of what it said happened, kept where a rule of the workspace listens "
         + '(`PmAutomationRule_tenantId_triggerEvent_status_idx`), each named item read by primary key for its version (A35a).',
+    'WorkItemRepository.automationSnapshot':
+        "Not a list read: the one item an automation rule's action writes to, by primary key, with its state and project (A35b).",
     'FileRepository.parentIsLive':
         "Not a list read: the one item an upload names, and its comment, by primary key, before the file is attached (A31a).",
     'WorkItemRepository.keysOf':
