@@ -223,7 +223,7 @@ function ModuleGrid({ id, props, editable, strings, onAssign }: Pick<ArrayLayout
                                         tabIndex={index === shown ? 0 : -1}
                                         aria-label={tGrid('module', { row: row + 1, column: column + 1, string: nameOf(stringId) })}
                                         aria-disabled={!editable}
-                                        className="h-5 w-4 rounded-sm border border-border-default focus-visible:outline focus-visible:outline-2"
+                                        className="h-5 w-4 rounded-sm border border-border-strong focus-visible:outline focus-visible:outline-2"
                                         style={stringId === null ? undefined : { background: stringFill(position + 1) }}
                                         data-module={index}
                                         data-string={stringId ?? ''}
