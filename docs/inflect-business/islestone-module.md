@@ -3176,7 +3176,7 @@ A12d):
 - **Corrected on the way**: an edit that only deletes text leaves the Yjs state
   vector as it was, which Islestone read as "nothing changed", so the page's time
   did not move. The store now also asks whether somebody edited.
-- **Left out**: canvases (A29).
+- **Left out**: a canvas's versions (A30).
 - **Tests.** `tests/integration/pm-page-versions-collab.test.ts` (the collaboration
   server and its private port running), `tests/unit/pm/page-version.test.ts`,
   `page-markdown.test.ts`, `tests/guards/pm-page-version-write-seam.test.ts`.
@@ -3196,7 +3196,7 @@ As built (A27b, page versions in the browser):
   like any version. It shares the policies' `VersionDiff` chunk; that component
   itself takes every version's text at once. It and Tiptap load on demand.
 - **Not here.** The list is not live, as in Islestone: it re-reads after its own
-  writes and on focus. Canvases (A29).
+  writes and on focus. A canvas's versions (A30).
 - **Tests.** `tests/rendered/pm-page-versions.test.tsx`.
 
 As built (A27c, a page's export and print view; A27 is complete but for page
@@ -3295,6 +3295,46 @@ complete):
 - **Tests.** `tests/integration/pm-presence.test.ts`,
   `tests/rendered/pm-here-now.test.tsx`, `tests/unit/pm/collab/presence.test.ts`,
   and the token, limit, page body and item detail suites.
+
+As built (A29a, a canvas on the server; A29 is Islestone's 4.2a and 4.2b, its
+decisions 375 to 397):
+- **A canvas is a page of another kind** (`Page.kind`, `TEXT` or `CANVAS`,
+  migration `20270117100000_pm_page_kind`): the tree, its visibility, move,
+  delete and restore are a page's. The kind is chosen at creation and a trigger
+  (`page_kind_immutable`) refuses a change, since the stored state is read by it.
+- **The schema** (`src/lib/pm/canvas/schema.ts`, the one place the browser and
+  the collaboration server share): Islestone's own Zod allowlist over the records
+  tldraw 3.15.6 writes, with no tldraw code in it, so the server and the worker
+  hold none. Text, sticky, shape, frame, connector, freehand and line; every
+  property by name; text as paragraphs, lists three deep and links that pass the
+  pages' rule. No image, video, embed or bookmark and no asset record, so a
+  canvas asks no other host for anything. At most 2,000 shapes, 4,000 connector
+  ends and 2,000 characters in a shape (decision 389).
+- **The server decides what is kept** (`src/lib/pm/collab/server.ts`,
+  `canvas-content-store.ts`): a record the schema refuses is left out of the
+  stored projection and counted. Past a cap nothing is stored, the editors are
+  told which (`canvas-full`, with the count and the limit) and closed, and the
+  document takes no more. A page's own limits (a 4 MB state, a 1 MB message)
+  hold as well.
+- **What is stored**: the validated records as JSON beside the Yjs state, both
+  encrypted, and the shapes' words in reading order as the page's plain text.
+  Everything that reads a stored page (the stored view, the export, the print
+  view) reads a canvas as a list with one item a shape (`text-document.ts`);
+  Islestone answers the text alone.
+- **Changes from the server** go through the private port as named operations
+  (add, set properties, remove), at most 500 records, applied whole or refused
+  with a 422. No usecase sends one yet: A30's restore and the agents' approved
+  proposals will.
+- **Presence** holds who, idle, a pointer and at most 40 selected shapes, set or
+  checked by the server (decision 390).
+- **Corrected on the way**, as A27a did for a page: a change that only deletes
+  shapes moves the page's time too.
+- **Not here.** Versions: saving or restoring one on a canvas answers 409
+  `CANVAS_NOT_EDITABLE_YET` and the list is empty until A30. Comments stand on
+  the canvas as a whole; one on a piece of text is a 400 `ANCHOR_NOT_TEXT`. The
+  schema stands at revision 1; A30's work item shape is revision 2.
+- **Tests.** `tests/unit/pm/canvas/`, `tests/integration/pm-canvas-collab.test.ts`
+  (the collaboration server running).
 
 As built (A19a, estimates on the server; A19 is Islestone's 3.4a and 3.4b in
 four parts: a, estimates on the server; b, estimates in the browser; c, time
