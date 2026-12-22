@@ -11,6 +11,9 @@
  *      a link only when the rule takes it.
  *   4. tldraw speaks the product's language; its menu offers neither a language
  *      nor a colour scheme; a changed theme keeps the same editor.
+ *   5. An electrical design (A34d) has select, hand, text and Frame, draws its
+ *      symbols and conductors in the reader's language, and refuses what a
+ *      whiteboard holds; a whiteboard refuses a symbol.
  *
  * Its work items are `pm-canvas-items.test.tsx`.
  *
@@ -59,7 +62,7 @@ import { TLDRAW_ICONS } from '@/components/pm/canvas/tldraw-icons';
 import { CANVAS_RECORDS_MAP } from '@/lib/pm/canvas/schema';
 import type { CanvasBindingStatus } from '@/lib/pm/canvas/yjs-binding';
 
-import { DOCUMENT, GEO, NOTE, PAGE } from '../fixtures/pm-canvas/records';
+import { ARRAY_LAYOUT, CONDUCTOR, DOCUMENT, GEO, INVERTER, NOTE, PAGE, PV_STRING, TERMINAL_END, TERMINAL_START, TITLE_BLOCK } from '../fixtures/pm-canvas/records';
 import { canvasDocumentOf, canvasRecordsOf, fakeCanvasProvider } from '../helpers/pm-canvas-document';
 
 const VENDOR = '/vendor/tldraw/3.15.6/';
@@ -71,7 +74,7 @@ async function mount(doc: Y.Doc, over: Over = {}) {
     const onStatus = (status: CanvasBindingStatus) => void statuses.push(status);
     const ui = (more: Over = {}) => (
         <div style={{ width: 1200, height: 800 }}>
-            <CanvasEditor pageId="cv-1" theme="light" doc={doc} provider={provider} userId="u-ana" editable variant="editor" onStatus={onStatus} {...over} {...more} />
+            <CanvasEditor pageId="cv-1" kind="whiteboard" theme="light" doc={doc} provider={provider} userId="u-ana" editable variant="editor" onStatus={onStatus} {...over} {...more} />
         </div>
     );
     const view = render(ui());
@@ -164,6 +167,36 @@ describe('the canvas editor', () => {
         expect(editor.getViewportPageBounds().collides(editor.getCurrentPageBounds()!)).toBe(true);
         expect(editor.getZoomLevel()).toBe(1);
         size.mockRestore();
+    });
+
+    it("is an electrical design by the canvas's kind: its own tools, its shapes drawn and bound, and nothing of a whiteboard (A34d)", async () => {
+        const doc = canvasDocumentOf([DOCUMENT, PAGE, PV_STRING, INVERTER, CONDUCTOR, TERMINAL_START, TERMINAL_END, TITLE_BLOCK, ARRAY_LAYOUT, NOTE]);
+        const { editor, statuses } = await mount(doc, { kind: 'electricalDesign' });
+        await waitFor(() => expect(screen.getByTestId('tools.select')).toBeInTheDocument());
+        const offered = [...new Set([...document.querySelectorAll('[data-testid^="tools."]')].map((el) => el.getAttribute('data-testid')!.replace(/^tools\.(?:more\.)?/, '')))];
+        expect(['select', 'hand', 'text', 'frame'].filter((tool) => !offered.includes(tool))).toEqual([]);
+        expect(['note', 'rectangle', 'ellipse', 'arrow', 'draw', 'line'].filter((tool) => offered.includes(tool))).toEqual([]);
+        expect(editor.getShape(NOTE.id as never)).toBeUndefined();
+        expect(statuses.at(-1)).toMatchObject({ mode: 'editing', refused: 1 });
+        expect(editor.getBindingsFromShape(CONDUCTOR.id as never, 'islestone-terminal' as never)).toHaveLength(2);
+        const drawn = [PV_STRING, INVERTER, CONDUCTOR, TITLE_BLOCK, ARRAY_LAYOUT].map((r) => editor.getShape(r.id as never)!);
+        expect(drawn.map((s) => editor.getShapeUtil(s).getAriaDescriptor(s))).toEqual(['symbols.pv-string PV1', 'symbols.inverter INV1', 'inspector.conductor W1', expect.stringContaining('titleBlock.heading'), 'inspector.arrayLayout Roof A']);
+        await act(async () => void editor.createShape({ type: 'note', x: 10, y: 10 }));
+        expect(canvasRecordsOf(doc).filter((r) => r.type === 'note')).toHaveLength(1);
+
+        // Its conductor follows the symbol it is bound to, and the document with it.
+        const start = () => (canvasRecordsOf(doc).find((r) => r.id === CONDUCTOR.id) as unknown as typeof CONDUCTOR);
+        const at = start().x + start().props.start.x;
+        await act(async () => void editor.updateShape({ id: PV_STRING.id as never, type: PV_STRING.type as never, x: PV_STRING.x + 40 }));
+        expect(start().x + start().props.start.x).toBe(at + 40);
+    });
+
+    it('refuses a symbol on a whiteboard, whoever drew it (A34d)', async () => {
+        const doc = canvasDocumentOf([DOCUMENT, PAGE, GEO, INVERTER]);
+        const { editor } = await mount(doc);
+        expect(editor.getShape(INVERTER.id as never)).toBeUndefined();
+        await act(async () => void editor.createShape({ type: PV_STRING.type as never, x: 0, y: 0 }));
+        expect(canvasRecordsOf(doc).filter((r) => r.type === PV_STRING.type).map((r) => r.id)).toEqual([INVERTER.id]);
     });
 
     it('is read-only without the right to edit, and follows it', async () => {
