@@ -842,6 +842,13 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ErpStockCorrection:
         'usecases/erp/stock-corrections.ts pages corrections (equality on tenantId, optional warehouseId/status, correctionNumber ' +
         'below a cursor, DESC, take + 1), served by the unique [tenantId, correctionNumber] and [tenantId, warehouseId, status, correctionNumber].',
+    ErpBillMatch:
+        'usecases/erp/bill-matches.ts::listErpBillMatches pages a workspace\'s matches (equality on tenantId, live, optional state, ' +
+        'billId or purchaseOrderId, ORDER BY createdAt, id, take 101), served by [tenantId, live, state, createdAt] and ' +
+        '[tenantId, purchaseOrderId, createdAt]; a bill\'s latest is a findFirst over the unique [tenantId, billId, revision].',
+    ErpBillMatchLine:
+        'usecases/erp/bill-matches.ts reads one match\'s lines (equality on tenantId and matchId, ORDER BY lineNo, take 100), served ' +
+        'by the unique [tenantId, matchId, purchaseOrderLineId].',
     ErpAccountingPolicy:
         'usecases/erp/books.ts reads one book\'s policy revisions (equality on tenantId and bookId, optionally status, ' +
         'ORDER BY revision or effectiveFrom, take 500), served by [tenantId, bookId, status] and the unique [bookId, revision].',

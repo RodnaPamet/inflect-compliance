@@ -28,6 +28,7 @@ import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { dateAsDay, isCalendarDay } from '@/lib/erp/books';
+import { ERP_BILL_MATCH_HOLDS } from '@/lib/erp/bill-match';
 import { isRateText, normaliseAccountCode } from '@/lib/erp/ledger';
 import {
     billPostingPlan,
@@ -238,6 +239,23 @@ export async function postErpSalesDocument(ctx: RequestContext, documentId: stri
 
 // ─── Supplier bills ───────────────────────────────────────────────────────
 
+/**
+ * A bill matched to a purchase order posts only while no difference waits for
+ * a second person (P25.3b, bill-matches.ts). Asked under the book's lock, which
+ * a match takes too; the database holds the same. A bill nobody matched is not
+ * about an order, and posts.
+ */
+async function assertNoMatchHolds(db: PrismaTx, ctx: RequestContext, billId: string): Promise<void> {
+    const held = await db.erpBillMatch.findFirst({
+        where: { tenantId: ctx.tenantId, billId, live: true, state: { in: [...ERP_BILL_MATCH_HOLDS] } }, select: { id: true, state: true },
+    });
+    if (held) {
+        throw new ConflictError('The bill differs from its purchase order. A second person accepts the match before it is posted.', {
+            reason: 'ERP_BILL_MATCH_HOLDS', matchId: held.id, state: held.state,
+        });
+    }
+}
+
 export async function postErpSupplierBill(ctx: RequestContext, billId: string, input: ErpBillPostingInput) {
     await assertErpPerson(ctx, 'accounting_manage', 'ErpSupplierBill', billId);
     if (!isErpRecordId(billId)) throw notFound('Supplier bill not found.');
@@ -281,6 +299,7 @@ export async function postErpSupplierBill(ctx: RequestContext, billId: string, i
     const stillApproved = async (db: PrismaTx) => {
         const now = await db.erpSupplierBill.findFirst({ where: { id: bill.id, tenantId: ctx.tenantId }, select: { status: true } });
         if (now?.status !== 'APPROVED') throw new ConflictError('Only an approved bill is posted.', { reason: 'ERP_BILL_STATE' });
+        await assertNoMatchHolds(db, ctx, bill.id);
     };
     const effects = await postPlan(
         ctx, bill.bookId,

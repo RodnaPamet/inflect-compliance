@@ -21898,7 +21898,10 @@
       "ERP_STOCK_CORRECTION_REJECTED": "Отхвърлена корекция на стока",
       "ERP_STOCK_HANDED_BACK": "Наличностите на склад са предадени обратно",
       "ERP_PURCHASE_ORDER_DELIVERY_RECEIVED": "Приета доставка по поръчка към доставчик",
-      "ERP_PURCHASE_ORDER_SENT_BACK": "Стока по поръчка върната на доставчика"
+      "ERP_PURCHASE_ORDER_SENT_BACK": "Стока по поръчка върната на доставчика",
+      "ERP_BILL_MATCH_PROPOSED": "Фактура от доставчик съпоставена с поръчката",
+      "ERP_BILL_MATCH_ACCEPTED": "Съпоставката на фактура е приета от втори човек",
+      "ERP_BILL_MATCH_DISPUTED": "Съпоставката на фактура е оспорена"
     },
     "entity": {
       "access_review": "Преглед на достъпа",
@@ -22394,12 +22397,17 @@
       "erp_stock_serial": "Сериен номер",
       "erp_stock_balance": "Наличност",
       "erp_stock_reservation": "Резервация на стока",
-      "erp_cost_event": "Разход по движение на стока"
+      "erp_cost_event": "Разход по движение на стока",
+      "erp_bill_match": "Съпоставка на фактура",
+      "erp_bill_match_line": "Ред от съпоставка на фактура"
     }
   },
   "workspaceText": {
     "erpPurchaseApproval": {
       "title": "Одобрете поръчка към доставчик {order}"
+    },
+    "erpBillMatchReview": {
+      "title": "Прегледайте фактурата на доставчика по поръчка {order}"
     },
     "nis2GapTask": {
       "title": "Отговорете на въпросите от оценката на пропуските по NIS2 за {group} ({count})",

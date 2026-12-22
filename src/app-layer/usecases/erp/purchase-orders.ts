@@ -395,7 +395,7 @@ export async function updateErpPurchaseOrder(ctx: RequestContext, orderId: strin
 // ─── Submission and the second person ─────────────────────────────────────
 
 /** Whether a member may approve purchase orders now: active, and holding the key. */
-async function mayApprove(db: PrismaTx, ctx: RequestContext, userId: string): Promise<boolean> {
+export async function mayApprovePurchasesInTx(db: PrismaTx, ctx: RequestContext, userId: string): Promise<boolean> {
     const member = await db.tenantMembership.findFirst({
         where: { tenantId: ctx.tenantId, userId, status: 'ACTIVE' },
         select: { role: true, restrictedAccess: true, customRole: { select: { permissionsJson: true, baseRole: true } } },
@@ -413,7 +413,7 @@ export async function submitErpPurchaseOrder(ctx: RequestContext, orderId: strin
     const view = await runInTenantContext(ctx, async (db) => {
         const { order, lines } = await readForStep(db, ctx, orderId, input.expectedVersion, 'SUBMIT');
         if (!isErpRecordId(approverUserId) || approverUserId === ctx.userId || approverUserId === order.createdByUserId
-            || !(await mayApprove(db, ctx, approverUserId))) {
+            || !(await mayApprovePurchasesInTx(db, ctx, approverUserId))) {
             throw badRequest('Choose an approver who may approve purchase orders and neither wrote nor submits this one.', {
                 reason: 'ERP_PURCHASE_APPROVER_INELIGIBLE', field: 'approverUserId',
             });
@@ -452,10 +452,10 @@ export async function submitErpPurchaseOrder(ctx: RequestContext, orderId: strin
  * hand already; the order's own state is what decides, so that is left as it
  * is, and a change beside this one is read once more.
  */
-async function settleApprovalTask(db: PrismaTx, ctx: RequestContext, order: OrderRow, status: 'CLOSED' | 'CANCELED'): Promise<void> {
-    if (!order.approvalTaskId) return;
+export async function settlePurchaseTaskInTx(db: PrismaTx, ctx: RequestContext, taskId: string | null, status: 'CLOSED' | 'CANCELED'): Promise<void> {
+    if (!taskId) return;
     const change = { status, completedAt: status === 'CLOSED' ? new Date() : null };
-    const task = await readModuleTaskInTx(db, ctx, 'ERP', order.approvalTaskId);
+    const task = await readModuleTaskInTx(db, ctx, 'ERP', taskId);
     if (task.status === 'CLOSED' || task.status === 'CANCELED') return;
     if (await changeModuleTaskInTx(db, ctx, 'ERP', task.id, task.version, change)) return;
     const again = await readModuleTaskInTx(db, ctx, 'ERP', task.id);
@@ -482,7 +482,7 @@ export async function approveErpPurchaseOrder(ctx: RequestContext, orderId: stri
             throw new ConflictError('The stored purchase order does not check out.', { reason: 'ERP_PURCHASE_ORDER_ALTERED' });
         }
         await moveOrder(db, ctx, order, { status: 'APPROVED', approvedByUserId: ctx.userId, approvedAt: new Date() });
-        await settleApprovalTask(db, ctx, order, 'CLOSED');
+        await settlePurchaseTaskInTx(db, ctx, order.approvalTaskId, 'CLOSED');
         await logEvent(db, ctx, {
             action: 'ERP_PURCHASE_ORDER_APPROVED', entityType: 'ErpPurchaseOrder', entityId: order.id,
             detailsJson: audit('erp_purchase_order_approved', {
@@ -506,7 +506,7 @@ export async function returnErpPurchaseOrder(ctx: RequestContext, orderId: strin
             status: 'DRAFT', submittedByUserId: null, submittedAt: null,
             decisionCode: input.decisionCode, returnedByUserId: ctx.userId, returnedAt: new Date(),
         });
-        await settleApprovalTask(db, ctx, order, 'CLOSED');
+        await settlePurchaseTaskInTx(db, ctx, order.approvalTaskId, 'CLOSED');
         await logEvent(db, ctx, {
             action: 'ERP_PURCHASE_ORDER_RETURNED', entityType: 'ErpPurchaseOrder', entityId: order.id,
             detailsJson: audit('erp_purchase_order_returned', {
@@ -529,7 +529,7 @@ export async function cancelErpPurchaseOrder(ctx: RequestContext, orderId: strin
     const view = await runInTenantContext(ctx, async (db) => {
         const { order } = await readForStep(db, ctx, orderId, input.expectedVersion, 'CANCEL');
         await moveOrder(db, ctx, order, { status: 'CANCELLED', cancelCode: input.cancelCode, endedByUserId: ctx.userId, endedAt: new Date() });
-        if (order.status === 'SUBMITTED') await settleApprovalTask(db, ctx, order, 'CANCELED');
+        if (order.status === 'SUBMITTED') await settlePurchaseTaskInTx(db, ctx, order.approvalTaskId, 'CANCELED');
         await logEvent(db, ctx, {
             action: 'ERP_PURCHASE_ORDER_CANCELLED', entityType: 'ErpPurchaseOrder', entityId: order.id,
             detailsJson: audit('erp_purchase_order_cancelled', { orderNumber: order.orderNumber, fromStatus: order.status, cancelCode: input.cancelCode }),

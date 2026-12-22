@@ -4389,3 +4389,16 @@ enum ErpCostEventState {
 
   @@schema("public")
 }
+
+/// Where a supplier bill's match to its purchase order stands (P25.3b). The
+/// first three are what the figures say; ACCEPTED and DISPUTED are a person's.
+/// A bill whose match is BLOCKED or DISPUTED does not post.
+enum ErpBillMatchState {
+  MATCHED
+  WITHIN_TOLERANCE
+  BLOCKED
+  ACCEPTED
+  DISPUTED
+
+  @@schema("public")
+}

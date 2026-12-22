@@ -471,6 +471,8 @@ model Tenant {
   erpStockActivations           ErpStockActivation[]
   erpStockCorrections           ErpStockCorrection[]
   erpCostEvents                 ErpCostEvent[]
+  erpBillMatches                ErpBillMatch[]
+  erpBillMatchLines             ErpBillMatchLine[]
   crmPeople                     CrmPerson[]
   crmAccountPeople              CrmAccountPerson[]
   crmIdentifiers                CrmIdentifier[]

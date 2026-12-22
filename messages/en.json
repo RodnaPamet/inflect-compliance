@@ -21898,7 +21898,10 @@
       "ERP_STOCK_CORRECTION_REJECTED": "Stock correction rejected",
       "ERP_STOCK_HANDED_BACK": "Warehouse stock handed back",
       "ERP_PURCHASE_ORDER_DELIVERY_RECEIVED": "Delivery received on a purchase order",
-      "ERP_PURCHASE_ORDER_SENT_BACK": "Goods of a purchase order sent back to the supplier"
+      "ERP_PURCHASE_ORDER_SENT_BACK": "Goods of a purchase order sent back to the supplier",
+      "ERP_BILL_MATCH_PROPOSED": "Supplier bill matched to its purchase order",
+      "ERP_BILL_MATCH_ACCEPTED": "Bill match accepted by a second person",
+      "ERP_BILL_MATCH_DISPUTED": "Bill match disputed"
     },
     "entity": {
       "access_review": "Access review",
@@ -22394,12 +22397,17 @@
       "erp_stock_serial": "Serial number",
       "erp_stock_balance": "Stock balance",
       "erp_stock_reservation": "Stock reservation",
-      "erp_cost_event": "Cost event"
+      "erp_cost_event": "Cost event",
+      "erp_bill_match": "Bill match",
+      "erp_bill_match_line": "Bill match line"
     }
   },
   "workspaceText": {
     "erpPurchaseApproval": {
       "title": "Approve purchase order {order}"
+    },
+    "erpBillMatchReview": {
+      "title": "Review the supplier bill for purchase order {order}"
     },
     "nis2GapTask": {
       "title": "Answer the NIS2 gap assessment questions for {group} ({count})",

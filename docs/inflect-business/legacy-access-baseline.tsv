@@ -1124,6 +1124,10 @@ api	erp/nap-authorities/[authorityId]/revoke	POST	REFUSE	REFUSE	REFUSE
 api	erp/open-items/[openItemId]/disputes	POST	REFUSE	REFUSE	REFUSE
 api	erp/periods/[periodId]/close	POST	REFUSE	REFUSE	REFUSE
 api	erp/policies/[policyId]/decision	POST	REFUSE	REFUSE	REFUSE
+api	erp/purchasing/bill-matches	GET	REFUSE	REFUSE	REFUSE
+api	erp/purchasing/bill-matches	POST	REFUSE	REFUSE	REFUSE
+api	erp/purchasing/bill-matches/[matchId]	GET	REFUSE	REFUSE	REFUSE
+api	erp/purchasing/bill-matches/[matchId]/decision	POST	REFUSE	REFUSE	REFUSE
 api	erp/purchasing/orders	GET	REFUSE	REFUSE	REFUSE
 api	erp/purchasing/orders	POST	REFUSE	REFUSE	REFUSE
 api	erp/purchasing/orders/[orderId]	GET	REFUSE	REFUSE	REFUSE

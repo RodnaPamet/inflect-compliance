@@ -153,3 +153,83 @@ model ErpPurchaseOrderLine {
   @@index([tenantId, itemId])
   @@schema("public")
 }
+
+/// A supplier's bill matched to one purchase order (P25.3b): what it asks for
+/// against what was ordered, received and billed before. One is in force per
+/// bill (partial unique); the ones it replaced stay. While it is BLOCKED or
+/// DISPUTED its bill does not post (triggers on ErpSupplierBill and
+/// ErpSourceEvent). An accounting record (U21): retained by the tenant purge,
+/// so everything it names but its lines is a plain id.
+model ErpBillMatch {
+  id                   String            @id @default(cuid())
+  tenantId             String
+  billId               String
+  purchaseOrderId      String
+  /// 1, 2, … for the bill's matches in turn.
+  revision             Int
+  live                 Boolean           @default(true)
+  state                ErpBillMatchState
+  /// What waits for a second person: QUANTITY, PRICE, AMOUNT, PRIOR_DISPUTE.
+  flags                String[]
+  currency             String
+  /// What the bill asks for without VAT, and how much of it its lines name.
+  billNetMinor         Int
+  matchedNetMinor      Int
+  lineCount            Int
+  /// The workspace's tolerances as they stood; version 0 is no policy, all zero.
+  quantityToleranceBp  Int
+  priceToleranceBp     Int
+  amountToleranceMinor Int
+  policyVersion        Int
+  /// The reviewer's task, a plain id.
+  reviewTaskId         String?
+  proposedByUserId     String
+  /// The second person's decision: who, when, and a closed code.
+  reviewedByUserId     String?
+  reviewedAt           DateTime?
+  reviewCode           String?
+  commandId            String
+  commandHash          String
+  version              Int               @default(1)
+  createdAt            DateTime          @default(now())
+
+  tenant Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  lines  ErpBillMatchLine[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, billId, revision])
+  @@unique([tenantId, commandId])
+  @@index([tenantId, live, state, createdAt])
+  @@index([tenantId, purchaseOrderId, createdAt])
+  @@schema("public")
+}
+
+/// What a match says about one order line, written once (trigger). The
+/// quantities are in the item's base unit, but for the text the bill printed.
+model ErpBillMatchLine {
+  id                    String   @id @default(cuid())
+  tenantId              String
+  matchId               String
+  lineNo                Int
+  /// Plain id of the order's line.
+  purchaseOrderLineId   String
+  unitCode              String
+  billedQuantityText    String
+  billedQuantity        Decimal  @db.Decimal(20, 6)
+  billedNetMinor        Int
+  /// What the billed quantity costs at the ordered price.
+  expectedNetMinor      Int
+  orderedQuantity       Decimal  @db.Decimal(20, 6)
+  /// Received, less what went back, when it was matched.
+  receivedQuantity      Decimal  @db.Decimal(20, 6)
+  /// On other bills' matches in force, when it was matched.
+  alreadyBilledQuantity Decimal  @db.Decimal(20, 6)
+  flags                 String[]
+
+  tenant Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  match  ErpBillMatch @relation(fields: [tenantId, matchId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, matchId, purchaseOrderLineId])
+  @@index([tenantId, purchaseOrderLineId])
+  @@schema("public")
+}
