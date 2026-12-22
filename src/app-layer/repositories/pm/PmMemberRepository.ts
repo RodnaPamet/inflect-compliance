@@ -98,6 +98,18 @@ export class PmMemberRepository {
         return new Map(members.map((m) => [m.userId, { name: m.user.name?.trim() || null, email: m.user.email }]));
     }
 
+    /** Of `userIds`, those who hold a membership in the workspace, of any status, with their name (A22b: whom work waited on; a person with none is a former member). */
+    static async partiesOf(db: PrismaTx, ctx: RequestContext, userIds: readonly string[]): Promise<Map<string, { name: string | null; active: boolean }>> {
+        const unique = [...new Set(userIds)];
+        if (unique.length === 0) return new Map();
+        const members = await db.tenantMembership.findMany({
+            where: { tenantId: ctx.tenantId, userId: { in: unique } },
+            take: unique.length,
+            select: { userId: true, status: true, user: { select: { name: true } } },
+        });
+        return new Map(members.map((m) => [m.userId, { name: m.user.name?.trim() || null, active: m.status === 'ACTIVE' }]));
+    }
+
     /**
      * One page of the ACTIVE members holding a role in the module, by user id,
      * with that role, its keys and where to write to them (the daily digest,
