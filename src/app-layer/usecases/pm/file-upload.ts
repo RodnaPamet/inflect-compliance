@@ -99,6 +99,7 @@ async function reserveInTx(db: PrismaTx, ctx: RequestContext, input: NewUpload, 
         parent: input.parent,
         ...input.place,
         commentId: null,
+        placement: 'LISTED',
         uploadedByUserId: ctx.userId,
         fileName: cleanFileName(input.fileName),
         byteCount: input.byteCount,
@@ -135,7 +136,8 @@ export async function startUploadInTx(db: PrismaTx, ctx: RequestContext, input: 
 }
 
 /** The one id an audit entry names a file's place by. */
-export function placeIds(row: PlaceColumns): { workItemId: string | null } | { pageId: string } | { checkResultId: string } {
+export function placeIds(row: PlaceColumns): { workItemId: string | null } | { pageId: string } | { checkResultId: string } | { checklistRecordId: string } {
+    if (row.checklistRecordId !== null) return { checklistRecordId: row.checklistRecordId };
     if (row.checkResultId !== null) return { checkResultId: row.checkResultId };
     return row.pageId === null ? { workItemId: row.workItemId } : { pageId: row.pageId };
 }
@@ -183,6 +185,7 @@ export async function attachFileInTx(db: PrismaTx, ctx: RequestContext, file: Pi
         parent: parent.parent,
         ...placeOf(parent),
         commentId: parent.commentId,
+        placement: parent.placement,
         storedFileId: file.id,
         createdByUserId: file.uploadedByUserId,
     });

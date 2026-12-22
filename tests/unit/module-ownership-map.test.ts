@@ -229,6 +229,7 @@ describe('owners', () => {
             'jobs.pm-calendar-sync-connection',
             'jobs.pm-calendar-sync-dispatch',
             'jobs.pm-calendar-teardown',
+            'jobs.pm-checklist-record-pdf',
             'jobs.pm-cycle-rollover',
             'jobs.pm-file-check',
             'jobs.pm-file-recheck',
