@@ -17,8 +17,8 @@
  * span, so a count is O(log h), not O(days).
  *
  * Client-safe: no server import, no clock, no `@/env`. The scheduling engine
- * (`engine.ts`), the working calendars' usecase and their settings page read
- * the same functions; review steps (A13) and the timeline (A15) will.
+ * (`engine.ts`), the working calendars' usecase, their settings page and the
+ * timeline (A15) read the same functions; review steps (A13) will.
  */
 
 /** Days since 1970-01-01: a civil date. */

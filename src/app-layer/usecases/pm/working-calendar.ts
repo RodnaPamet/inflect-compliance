@@ -19,9 +19,8 @@
  *     weekdays), `WORKING_CALENDAR_HOLIDAYS_CHANGED` (the dates added and
  *     removed, never re-listing names), `WORKING_CALENDAR_REMOVED`.
  *
- * `resolveWorkingCalendars` is the one read of calendars for arithmetic. Its
- * callers arrive with their areas: review steps' due days and reminders
- * (A13) and the timeline (A15).
+ * `resolveWorkingCalendars` is the one read of calendars for arithmetic: the
+ * timeline's (A15), and review steps' due days and reminders once A13 lands.
  */
 import { logEvent } from '@/app-layer/events/audit';
 import {
