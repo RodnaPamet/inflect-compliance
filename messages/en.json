@@ -22692,7 +22692,8 @@
       "intake_request": "Intake request",
       "working_calendar": "Working calendar",
       "working_calendar_holiday": "Working calendar holiday",
-      "audit_evidence_request_relation": "Related evidence requests"
+      "audit_evidence_request_relation": "Related evidence requests",
+      "time_entry": "Time entry"
     }
   },
   "workspaceText": {
@@ -23499,7 +23500,13 @@
         "cycleCleared": "cycle cleared",
         "cycle": "cycle {name}",
         "milestoneCleared": "milestone cleared",
-        "milestone": "milestone {name}"
+        "milestone": "milestone {name}",
+        "estimateCleared": "estimate cleared",
+        "estimatePoint": "estimate 1 point",
+        "estimatePoints": "estimate {points} points",
+        "estimateHoursMinutes": "estimate {hours}h {minutes}m",
+        "estimateHours": "estimate {hours}h",
+        "estimateMinutes": "estimate {minutes}m"
       },
       "TASK_ASSIGNED": "{label} is now yours.",
       "CONTROL_ASSIGNED": "{label} is now yours.",
