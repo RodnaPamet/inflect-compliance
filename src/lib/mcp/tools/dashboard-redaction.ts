@@ -372,7 +372,7 @@ export const MODULE_ACTIVITY_ENTITIES: readonly string[] = [
     'PmNotificationPreference', 'RecipientList', 'RecipientListMember', 'Page', 'PageContent',
     'WorkItemReviewRound', 'WorkItemReviewStep', 'WorkItemReviewStepList', 'WorkItemReviewer',
     'WorkItemTypeReviewStep', 'WorkItemTypeReviewStepReviewer', 'TimeEntry', 'Timesheet',
-    'TenantTimeSettings', 'BillableRate', 'Mention',
+    'TenantTimeSettings', 'BillableRate', 'Mention', 'TenantWorkloadSettings', 'MemberCapacity', 'TimeOff',
     // Platform rows that carry a module's event, or what a rule matched, whole.
     'ModuleOutboxEvent', 'AutomationExecution',
 ];
