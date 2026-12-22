@@ -1,6 +1,6 @@
 /**
- * The PM module's time entries (Islestone module A19c), against a real
- * database, as `app_user`:
+ * The PM module's time entries and timer (Islestone modules A19c and A19d),
+ * against a real database, as `app_user`:
  *
  *   - the catalogue: one running timer per person per workspace, the CHECKs,
  *     the item's link clearing only its own column, row-level security with
@@ -11,6 +11,9 @@
  *     audited;
  *   - changing and deleting one's own entries only; a delete for good, the
  *     audit keeping its date and minutes;
+ *   - the timer: one per person, its day in the browser's zone, a second start
+ *     recording the first, 12 hours at most, under 30 seconds discarded, a
+ *     race of two starts, a full day, and its stop when its person is removed;
  *   - a person only: an API key, an agent and a job refused with an audited
  *     403;
  *   - the week and an item's time, and who sees what;
@@ -20,8 +23,8 @@
  *   - two-workspace isolation.
  *
  * Islestone's `tests/integration/time-entries.test.ts` (3.4b; its owner
- * decisions 260 to 267, 277 and 278), same licensor, without the timer, on
- * the module's tables, keys and contexts.
+ * decisions 260 to 267, 277 and 278), same licensor, on the module's tables,
+ * keys and contexts.
  */
 import { PrismaClient, type Role } from '@prisma/client';
 import { randomUUID } from 'crypto';
@@ -33,7 +36,16 @@ import { DB_AVAILABLE } from './db-helper';
 import { buildTenantSystemJobContext } from '@/app-layer/context-system';
 import { createProject, deleteProject, setProjectArchived } from '@/app-layer/usecases/pm/project';
 import { createTeam } from '@/app-layer/usecases/pm/team';
-import { addTimeEntry, deleteTimeEntry, getTimeWeek, getWorkItemTime, updateTimeEntry } from '@/app-layer/usecases/pm/time-entry';
+import {
+    addTimeEntry,
+    deleteTimeEntry,
+    getRunningTimer,
+    getTimeWeek,
+    getWorkItemTime,
+    startTimer,
+    stopTimer,
+    updateTimeEntry,
+} from '@/app-layer/usecases/pm/time-entry';
 import { createWorkItem, deleteWorkItem, setWorkItemState } from '@/app-layer/usecases/pm/work-item';
 import { moveWorkItemToProject } from '@/app-layer/usecases/pm/work-item-moves';
 import { purgeWorkspaceWorkItems, WORK_ITEM_PURGE_DAYS } from '@/app-layer/usecases/pm/work-item-purge';
@@ -42,6 +54,7 @@ import { listWorkflowStates } from '@/app-layer/usecases/pm/workflow-state';
 import { removeTenantMember } from '@/app-layer/usecases/tenant-admin';
 import { verifyAuditChain } from '@/lib/audit';
 import { runInTenantContext } from '@/lib/db-context';
+import type { RequestContext } from '@/app-layer/types';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
 import { hashForLookup } from '@/lib/security/encryption';
@@ -110,6 +123,7 @@ describeFn('time entries', () => {
             ['member', 'EDITOR', A],
             ['other', 'EDITOR', A],
             ['leaver', 'EDITOR', A],
+            ['packed', 'EDITOR', A],
             ['viewer', 'READER', A],
             ['ownerB', 'OWNER', B],
         ] as Array<[string, Role, string]>) {
@@ -186,10 +200,7 @@ describeFn('time entries', () => {
             await expect(create({ minutes: 10, source: 'MANUAL', version: 0 })).rejects.toThrow(/TimeEntry_version_positive/);
             const running = await create({ minutes: null, source: 'TIMER', timerStartedAt: new Date() });
             await expect(create({ minutes: null, source: 'TIMER', timerStartedAt: new Date() })).rejects.toThrow(/Unique constraint/);
-            // Until the timer's own acts (A19d) a running one is discarded or left, never edited.
-            expect(await reasonOf(updateTimeEntry(member, running.id, { minutes: 5 }))).toBe('TIMER_ON');
-            await deleteTimeEntry(member, running.id);
-            expect(await prisma.timeEntry.count({ where: { id: running.id } })).toBe(0);
+            await prisma.timeEntry.delete({ where: { id: running.id } });
         });
     });
 
@@ -275,6 +286,106 @@ describeFn('time entries', () => {
             const audit = await prisma.auditLog.findFirstOrThrow({ where: { tenantId: A, action: 'TIME_ENTRY_DELETED', entityId: entry.id } });
             expect(audit.metadataJson).toMatchObject({ workDate: day(5), minutes: 25 });
             expect(await reasonOf(deleteTimeEntry(member, entry.id))).toBe('404 Time entry not found');
+        });
+    });
+
+    describe('the timer', () => {
+        const backdate = async (ctx: RequestContext, minutesAgo: number) => {
+            const moved = await prisma.timeEntry.updateMany({
+                where: { tenantId: A, userId: ctx.userId, minutes: null },
+                data: { timerStartedAt: new Date(Date.now() - minutesAgo * 60_000) },
+            });
+            expect(moved.count).toBe(1);
+        };
+
+        it("starts on today in the browser's zone, and a second start stops and records the first", async () => {
+            const a = await item('timer a');
+            const b = await item('timer b', otherProjectId);
+            expect((await getRunningTimer(member)).timer).toBeNull();
+            const started = await startTimer(member, { workItemId: a, timeZone: 'Pacific/Kiritimati' });
+            expect(started).toMatchObject({ entry: { minutes: null, source: 'TIMER', workItemId: a, billable: false, description: null }, item: { kind: 'visible', id: a, title: 'timer a' }, stoppedCounting: false });
+            const kiritimati = new Intl.DateTimeFormat('en-CA', { timeZone: 'Pacific/Kiritimati', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+            expect(started.entry.workDate).toBe(kiritimati);
+            // It is no entry yet: it cannot be changed, and it counts in no total and in no item's list.
+            expect(await reasonOf(updateTimeEntry(member, started.entry.id, { minutes: 5 }))).toBe('TIMER_ON');
+            expect(await getWorkItemTime(owner, a)).toMatchObject({ totalMinutes: 0, entries: [] });
+            const week = await getTimeWeek(member, { week: kiritimati });
+            expect(week.entries.find((e) => e.id === started.entry.id)?.minutes).toBeNull();
+            await backdate(member, 42);
+            const next = await startTimer(member, { workItemId: b, timeZone: 'Pacific/Kiritimati' });
+            expect(next.entry.projectId).toBe(otherProjectId);
+            expect((await prisma.timeEntry.findUniqueOrThrow({ where: { id: started.entry.id } })).minutes).toBe(42);
+            const audits = await prisma.auditLog.findMany({ where: { tenantId: A, entityId: started.entry.id, action: { startsWith: 'TIME_ENTRY_' } }, orderBy: { createdAt: 'asc' } });
+            expect(audits.map((x) => [x.action, (x.metadataJson as { timer?: boolean; reason?: string }).timer, (x.metadataJson as { reason?: string }).reason])).toEqual([
+                ['TIME_ENTRY_CREATED', true, undefined],
+                ['TIME_ENTRY_UPDATED', true, 'replaced'],
+            ]);
+            expect((await getRunningTimer(member)).timer?.entry.id).toBe(next.entry.id);
+            // Nobody else's timer is in their own read.
+            expect((await getRunningTimer(other)).timer).toBeNull();
+            expect(await reasonOf(startTimer(member, { workItemId: b, timeZone: 'Not/AZone' }))).toBe('TIME_ZONE_UNKNOWN');
+            // Deleting a running timer discards it.
+            await deleteTimeEntry(member, next.entry.id);
+            expect((await getRunningTimer(member)).timer).toBeNull();
+        });
+
+        it('stops at 12 hours, takes fewer minutes, refuses more, and discards under 30 seconds', async () => {
+            const id = await item('timer cap');
+            await startTimer(other, { workItemId: id, timeZone: 'UTC' });
+            await backdate(other, 20 * 60);
+            expect((await getRunningTimer(other)).timer?.stoppedCounting).toBe(true);
+            expect(await stopTimer(other)).toMatchObject({ entry: { minutes: 720, source: 'TIMER', version: 2 }, discarded: false });
+
+            await startTimer(other, { workItemId: id, timeZone: 'UTC' });
+            await backdate(other, 90);
+            expect(await reasonOf(stopTimer(other, { minutes: 91 }))).toBe('TIMER_MINUTES');
+            const stopped = await stopTimer(other, { minutes: 60 });
+            expect(stopped.entry?.minutes).toBe(60);
+            // A stopped timer is an entry like any other.
+            expect((await updateTimeEntry(other, stopped.entry!.id, { minutes: 55, description: 'less' }, 2)).minutes).toBe(55);
+
+            const quick = await startTimer(other, { workItemId: id, timeZone: 'UTC' });
+            expect(await stopTimer(other)).toEqual({ entry: null, discarded: true });
+            expect(await prisma.timeEntry.count({ where: { id: quick.entry.id } })).toBe(0);
+            expect(await reasonOf(stopTimer(other))).toBe('TIMER_OFF');
+        });
+
+        it('leaves one timer when two starts race on two devices', async () => {
+            const id = await item('race');
+            const results = await Promise.allSettled([startTimer(owner, { workItemId: id, timeZone: 'UTC' }), startTimer(owner, { workItemId: id, timeZone: 'UTC' })]);
+            expect(results.filter((r) => r.status === 'fulfilled').length).toBeGreaterThanOrEqual(1);
+            expect(await prisma.timeEntry.count({ where: { tenantId: A, userId: owner.userId, minutes: null } })).toBe(1);
+            await stopTimer(owner);
+        });
+
+        it('refuses a stop, and a start that would stop one, whose day would hold more than 24 hours', async () => {
+            const id = await item('timer on a full day');
+            const today = new Date().toISOString().slice(0, 10);
+            await startTimer(owner, { workItemId: id, timeZone: 'UTC' });
+            // Its day is moved off today, so a run across midnight reads one day.
+            await prisma.timeEntry.updateMany({ where: { tenantId: A, userId: owner.userId, minutes: null }, data: { workDate: at(300) } });
+            await backdate(owner, 60);
+            await addTimeEntry(owner, { workItemId: id, workDate: day(300), minutes: 1_400 });
+            expect(await reasonOf(stopTimer(owner))).toBe('DAY_FULL');
+            expect(await reasonOf(startTimer(owner, { workItemId: id, timeZone: 'UTC' }))).toBe('DAY_FULL');
+            expect((await stopTimer(owner, { minutes: 40 })).entry).toMatchObject({ minutes: 40, workDate: day(300) });
+            expect((await getTimeWeek(owner, { week: today })).entries.every((e) => e.minutes !== null)).toBe(true);
+        });
+
+        it('refuses a machine, a Viewer, a deleted item and an archived project, and names an item that is gone', async () => {
+            const id = await item('timer refusals');
+            const input = { workItemId: id, timeZone: 'UTC' };
+            expect(await reasonOf(startTimer({ ...member, apiKeyId: 'key_1' }, input))).toBe('NOT_A_PERSON');
+            expect(await reasonOf(stopTimer({ ...member, agentId: 'agent_1' }))).toBe('NOT_A_PERSON');
+            expect(await reasonOf(startTimer(viewer, input))).toBe('PM_TIME_TRACK_REQUIRED');
+            expect(await reasonOf(getRunningTimer(viewer))).toBe('PM_TIME_TRACK_REQUIRED');
+            await startTimer(member, input);
+            await deleteWorkItem(owner, id);
+            expect(await reasonOf(startTimer(member, input))).toBe('404 Work item not found');
+            // The refused start left the timer on, and its item reads as deleted; it still stops.
+            expect((await getRunningTimer(member)).timer?.item).toEqual({ kind: 'deleted' });
+            await backdate(member, 5);
+            expect((await stopTimer(member)).entry?.minutes).toBe(5);
         });
     });
 
@@ -386,12 +497,29 @@ describeFn('time entries', () => {
             expect(await prisma.project.count({ where: { id: kept } })).toBe(0);
         });
 
-        it("keeps a removed member's entries, which an approver still reads", async () => {
+        it("keeps a removed member's entries, which an approver still reads, and stops and records their timer", async () => {
             const leaver = as('leaver', 'MEMBER', 'EDITOR');
-            await addTimeEntry(leaver, { workItemId: await item('leaver'), workDate: day(50), minutes: 15 });
+            const id = await item('leaver');
+            await addTimeEntry(leaver, { workItemId: id, workDate: day(50), minutes: 15 });
+            const timer = await startTimer(leaver, { workItemId: id, timeZone: 'UTC' });
+            await prisma.timeEntry.update({ where: { id: timer.entry.id }, data: { timerStartedAt: new Date(Date.now() - 25 * 60_000) } });
             const membershipId = (await prisma.tenantMembership.findFirstOrThrow({ where: { tenantId: A, userId: leaver.userId } })).id;
             await removeTenantMember(owner, { membershipId });
             expect((await getTimeWeek(owner, { week: day(50), userId: leaver.userId })).totalMinutes).toBe(15);
+            expect((await prisma.timeEntry.findUniqueOrThrow({ where: { id: timer.entry.id } })).minutes).toBe(25);
+            const audit = await prisma.auditLog.findFirstOrThrow({ where: { tenantId: A, action: 'TIME_ENTRY_UPDATED', entityId: timer.entry.id } });
+            expect(audit).toMatchObject({ userId: owner.userId, metadataJson: { minutes: 25, reason: 'member_removed' } });
+        });
+
+        it("records only what a removed member's day still holds, and never fails the removal", async () => {
+            const packed = as('packed', 'MEMBER', 'EDITOR');
+            const id = await item('packed');
+            const timer = await startTimer(packed, { workItemId: id, timeZone: 'UTC' });
+            await prisma.timeEntry.update({ where: { id: timer.entry.id }, data: { workDate: at(55), timerStartedAt: new Date(Date.now() - 60 * 60_000) } });
+            await addTimeEntry(packed, { workItemId: id, workDate: day(55), minutes: 1_410 });
+            const membershipId = (await prisma.tenantMembership.findFirstOrThrow({ where: { tenantId: A, userId: packed.userId } })).id;
+            await removeTenantMember(owner, { membershipId });
+            expect((await prisma.timeEntry.findUniqueOrThrow({ where: { id: timer.entry.id } })).minutes).toBe(30);
         });
     });
 
