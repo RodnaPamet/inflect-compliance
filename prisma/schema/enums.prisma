@@ -4293,3 +4293,12 @@ enum ErpFiscalTreatment {
 
   @@schema("public")
 }
+
+/// A supplier bill is CAPTURED, then APPROVED or REJECTED once.
+enum ErpSupplierBillStatus {
+  CAPTURED
+  APPROVED
+  REJECTED
+
+  @@schema("public")
+}

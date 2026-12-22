@@ -22507,7 +22507,11 @@
       "ERP_SOURCE_REVIEWED": "Held source reviewed",
       "ERP_SALES_DOCUMENT_ISSUED": "Sales document issued",
       "ERP_SALES_DOCUMENT_HELD": "Sales document held",
-      "ERP_SALES_DOCUMENT_VOIDED": "Sales document voided"
+      "ERP_SALES_DOCUMENT_VOIDED": "Sales document voided",
+      "ERP_SUPPLIER_BILL_CAPTURED": "Supplier bill captured",
+      "ERP_SUPPLIER_BILL_SEEN_AGAIN": "Supplier bill uploaded again",
+      "ERP_SUPPLIER_BILL_APPROVED": "Supplier bill approved",
+      "ERP_SUPPLIER_BILL_REJECTED": "Supplier bill rejected"
     },
     "entity": {
       "access_review": "Access review",
@@ -23035,6 +23039,7 @@
       "erp_issuer_route": "Issuer authority",
       "erp_routed_source": "Routed source",
       "erp_sales_document": "Sales document",
+      "erp_supplier_bill": "Supplier bill",
       "time_entry": "Time entry",
       "billable_rate": "Billable rate",
       "timesheet": "Timesheet",

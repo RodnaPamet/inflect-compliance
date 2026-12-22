@@ -22507,7 +22507,11 @@
       "ERP_SOURCE_REVIEWED": "Задържаният източник е прегледан",
       "ERP_SALES_DOCUMENT_ISSUED": "Издаден документ за продажба",
       "ERP_SALES_DOCUMENT_HELD": "Задържан документ за продажба",
-      "ERP_SALES_DOCUMENT_VOIDED": "Анулиран документ за продажба"
+      "ERP_SALES_DOCUMENT_VOIDED": "Анулиран документ за продажба",
+      "ERP_SUPPLIER_BILL_CAPTURED": "Входяща фактура приета",
+      "ERP_SUPPLIER_BILL_SEEN_AGAIN": "Входяща фактура качена отново",
+      "ERP_SUPPLIER_BILL_APPROVED": "Входяща фактура одобрена",
+      "ERP_SUPPLIER_BILL_REJECTED": "Входяща фактура отхвърлена"
     },
     "entity": {
       "access_review": "Преглед на достъпа",
@@ -23035,6 +23039,7 @@
       "erp_issuer_route": "Правомощие на издател",
       "erp_routed_source": "Насочен източник",
       "erp_sales_document": "Документ за продажба",
+      "erp_supplier_bill": "Входяща фактура",
       "time_entry": "Запис за време",
       "billable_rate": "Ставка за фактуриране",
       "timesheet": "Отчет за работното време",

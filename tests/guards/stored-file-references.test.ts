@@ -16,6 +16,7 @@ const NAMES_A_FILE = /(?:^f|F)ile(?:Record)?Ids?$|(?:^p|P)athKeys?$|(?:^s|S)tora
 
 /** Columns that match and hold no `FileRecord`. */
 const HOLDS_NO_FILE_RECORD: Readonly<Record<string, string>> = {
+    'ErpSupplierBill.fileStorageKey': 'the file the bill already holds by `fileRecordId`, kept to find it once the purge has removed the FileRecord',
     'FileRecord.pathKey': "the file's own key",
     'Nis2ExternalAssessmentChunk.fileId': 'names the assessment file row, which holds the FileRecord by foreign key',
     'ReportRun.outputPath': 'names a generated report that has no FileRecord',
@@ -65,7 +66,7 @@ describe('columns that name a stored file', () => {
 });
 
 describe('a purged workspace keeps no record that names one of its files', () => {
-    it('only an access review does, and its foreign key goes to NULL with the file record', () => {
+    it('only an access review, whose foreign key goes to NULL, and an ERP supplier bill, whose original is kept outside the purged prefix', () => {
         const retained = models.filter((m) => TENANT_PURGE_RETAINED.has(m.tableName));
         expect(retained.length).toBeGreaterThan(0);
         const naming = retained.flatMap((m) =>
@@ -73,6 +74,6 @@ describe('a purged workspace keeps no record that names one of its files', () =>
                 // `tenantId` rides along in every composite key.
                 .filter((f) => f.name !== 'tenantId')
                 .map((f) => `${m.name}.${f.name}`));
-        expect(naming).toEqual(['AccessReview.evidenceFileRecordId']);
+        expect(naming.sort()).toEqual(['AccessReview.evidenceFileRecordId', 'ErpSupplierBill.fileRecordId', 'ErpSupplierBill.fileStorageKey']);
     });
 });

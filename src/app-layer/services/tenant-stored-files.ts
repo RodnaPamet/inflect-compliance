@@ -5,7 +5,9 @@
  * `tenants/<tenantId>/` (`buildTenantObjectKey`), and several kinds have no
  * `FileRecord` at all (generated exports, report runs, import snapshots). The
  * rows that named the others are gone by the time this runs. A person's avatar
- * is under `avatars/<userId>` and stays theirs.
+ * is under `avatars/<userId>` and stays theirs. The originals of the supplier
+ * bills in an ERP book are under `statutory/<tenantId>/`
+ * (`buildStatutoryObjectKey`) and stay with the retained books.
  *
  * The caller runs it AFTER its transaction commits, so a purge that rolls back
  * deletes no file, and never inside one, so no lock waits on the network. It
