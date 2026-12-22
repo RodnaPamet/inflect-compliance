@@ -67,7 +67,7 @@ async function visibleOf<T extends Keyed>(db: PrismaTx, ctx: RequestContext, row
     const pages = mayReadPages(ctx) ? await PageRepository.refsByIds(db, ctx, v, idsAbout('page')) : [];
     const records = mayReadChecklists(ctx) ? await ChecklistRecordRepository.refsByIds(db, ctx, v, idsAbout('checklistRecord')) : [];
     const seen = { workItem: new Set(items.map((i) => i.id)), page: new Set(pages.map((p) => p.id)), checklistRecord: new Set(records.map((r) => r.id)) };
-    const reads = { intakeRequest: mayReadIntake(ctx), timesheet: mayApproveTime(ctx), ownWeek: mayTrackTime(ctx), ownTimeOff: mayViewWorkload(ctx), ownCalendar: mayConnectCalendar(ctx), automationRules: mayManageAutomations(ctx), ruleWords: true, webhook: mayManageWebhooks(ctx), import: mayImport(ctx) };
+    const reads = { intakeRequest: mayReadIntake(ctx), timesheet: mayApproveTime(ctx), ownWeek: mayTrackTime(ctx), ownTimeOff: mayViewWorkload(ctx), ownCalendar: mayConnectCalendar(ctx), ownReply: mayReadWorkItems(ctx), automationRules: mayManageAutomations(ctx), ruleWords: true, webhook: mayManageWebhooks(ctx), import: mayImport(ctx) };
     return named.filter(({ subject }) => subject !== null && (subject.about === 'workItem' || subject.about === 'page' || subject.about === 'checklistRecord' ? seen[subject.about].has(subject.id) : reads[subject.about])).map(({ row }) => row);
 }
 
