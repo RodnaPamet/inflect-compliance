@@ -81,6 +81,16 @@ export class MilestoneRepository {
     }
 
     /** The named milestones (a calendar's `milestoneId` filter, A17), at most as many as named. */
+    /** Milestones of live, unarchived projects due on a day of the window, the latest first; one project's for its own rule (A36a). */
+    static async dueForAutomation(db: PrismaTx, ctx: Ctx, window: { from: Date; to: Date }, projectId: string | null, take: number) {
+        return db.milestone.findMany({
+            where: { tenantId: ctx.tenantId, dueDate: { gte: window.from, lte: window.to }, ...(projectId ? { projectId } : {}), project: { deletedAt: null, archivedAt: null } },
+            orderBy: [{ dueDate: 'desc' }, { id: 'asc' }],
+            take,
+            select: { id: true, projectId: true, dueDate: true },
+        });
+    }
+
     static async byIds(db: PrismaTx, ctx: Ctx, ids: readonly string[]): Promise<MilestoneRow[]> {
         if (ids.length === 0) return [];
         return db.milestone.findMany({

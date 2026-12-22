@@ -100,6 +100,13 @@ export class AutomationExecutionRepository {
         return made?.id ?? null;
     }
 
+    /** The keys among `keys` that have an execution: what a sweep need not fire again (A36a). */
+    static async ranKeys(db: PrismaTx, ctx: Ctx, keys: readonly string[]): Promise<Set<string>> {
+        if (keys.length === 0) return new Set();
+        const rows = await db.pmAutomationExecution.findMany({ where: { tenantId: ctx.tenantId, idempotencyKey: { in: [...keys] } }, take: keys.length, select: { idempotencyKey: true } });
+        return new Set(rows.map((r) => r.idempotencyKey));
+    }
+
     static async getById(db: PrismaTx, ctx: Ctx, id: string): Promise<SourceExecution | null> {
         return db.pmAutomationExecution.findFirst({ where: { id, tenantId: ctx.tenantId }, select: executionSelect });
     }

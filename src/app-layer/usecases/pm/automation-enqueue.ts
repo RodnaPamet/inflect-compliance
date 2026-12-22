@@ -9,6 +9,7 @@
  * of the same transaction's work queues nothing twice; the sweep's adds its
  * quarter hour, since a finished job keeps its id.
  */
+import type { WaitingAutomationEvent } from '@/app-layer/repositories/pm/AutomationEventRepository';
 import { logger } from '@/lib/observability/logger';
 
 const asError = (err: unknown) => (err instanceof Error ? err : new Error(String(err)));
@@ -17,17 +18,18 @@ function eventJobId(eventId: string, bucket: number | undefined): string {
     return bucket === undefined ? `pm-automation-event-${eventId}` : `pm-automation-event-${eventId}-${bucket}`;
 }
 
-/** Queue the handling of recorded events. Never throws. */
-export async function enqueueAutomationEvents(tenantId: string, eventIds: readonly string[], bucket?: number): Promise<number> {
+/** Queue the handling of recorded events, each at its time if it waits for one. Never throws. */
+export async function enqueueAutomationEvents(tenantId: string, events: readonly WaitingAutomationEvent[], bucket?: number): Promise<number> {
     let queued = 0;
     try {
         const { enqueue } = await import('@/app-layer/jobs/queue');
-        for (const eventId of eventIds) {
-            await enqueue('pm-automation-event-dispatch', { tenantId, eventId }, { jobId: eventJobId(eventId, bucket) });
+        for (const { id: eventId, dueAt } of events) {
+            const delay = dueAt ? dueAt.getTime() - Date.now() : 0;
+            await enqueue('pm-automation-event-dispatch', { tenantId, eventId }, { jobId: eventJobId(eventId, bucket), ...(delay > 0 ? { delay } : {}) });
             queued += 1;
         }
     } catch (err) {
-        logger.warn('automation events could not be queued; the sweep will queue them', { component: 'pm-automation', waiting: eventIds.length - queued, err: asError(err) });
+        logger.warn('automation events could not be queued; the sweep will queue them', { component: 'pm-automation', waiting: events.length - queued, err: asError(err) });
     }
     return queued;
 }

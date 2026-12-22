@@ -81,6 +81,8 @@ export function draftFromTemplate(template: AutomationTemplate, texts: { name: s
         triggerEvent: template.triggerEvent,
         triggerFilter: template.filter.length > 0 ? { logic: 'AND', conditions: template.filter } : null,
         conditions: template.conditions,
+        scheduleConfig: null,
+        nextFireAt: null,
         actionType,
         actionConfig: config,
         nextRuleId: null,

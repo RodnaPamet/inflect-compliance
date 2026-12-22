@@ -167,7 +167,15 @@ export function noticeAbout(run: Pick<ActionRun, 'event'>, item: Pick<ItemSnapsh
     }
     if (entityType === 'Page') return { what: 'page', id, path: `/pm/pages/${encodeURIComponent(id)}`, projectId, may: (p) => p.pm_pages.view };
     const may: AutomationNotice['about']['may'] =
-        entityType === 'IntakeRequest' ? (p) => p.pm_intake.view : entityType === 'Cycle' ? (p) => p.pm_cycles.view : ofChecklist ? (p) => p.pm_checklists.view : (p) => p.pm_work_items.view;
+        entityType === 'IntakeRequest'
+            ? (p) => p.pm_intake.view
+            : entityType === 'Cycle'
+              ? (p) => p.pm_cycles.view
+              : ofChecklist
+                ? (p) => p.pm_checklists.view
+                : entityType === 'Milestone' || entityType === 'PmAutomationRule'
+                  ? (p) => p.pm_projects.view
+                  : (p) => p.pm_work_items.view;
     return { what: 'ruleWords', id, path: null, projectId, may };
 }
 

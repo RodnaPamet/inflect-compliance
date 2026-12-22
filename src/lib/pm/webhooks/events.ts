@@ -5,9 +5,13 @@
  * The keys are the automation event catalogue's (A35), all of them and no
  * other, by type: a new event has to be named here. A delivery's `type` is the
  * public name beside it: a workflow state is a status in public. `webhook.test`
- * is "Send test"'s: never chosen, never an event's. Client-safe.
+ * is "Send test"'s: never chosen, never an event's.
+ *
+ * A date trigger and a recurring rule's time (A36a) have a public name and
+ * cannot be chosen: each is one rule's own, so a webhook hears it only from a
+ * rule that calls it (Islestone's decisions 659 and 744). Client-safe.
  */
-import type { AutomationEventName } from '@/lib/pm/automation/events';
+import { isRuleScopedAutomationEvent, type AutomationEventName, type RuleScopedAutomationEventName } from '@/lib/pm/automation/events';
 
 export const WEBHOOK_PUBLIC_EVENT_NAMES = {
     WORK_ITEM_CREATED: 'work_item.created',
@@ -46,16 +50,23 @@ export const WEBHOOK_PUBLIC_EVENT_NAMES = {
     PAGE_RESTORED: 'page.restored',
     PAGE_EDITED: 'page.edited',
     PAGE_COMMENT_ADDED: 'page_comment.added',
+    WORK_ITEM_DUE: 'work_item.due',
+    CYCLE_STARTED: 'cycle.started',
+    MILESTONE_DUE: 'milestone.due',
+    RULE_SCHEDULE_FIRED: 'automation_rule.schedule_fired',
 } as const satisfies Record<AutomationEventName, string>;
 
-export type WebhookEventName = keyof typeof WEBHOOK_PUBLIC_EVENT_NAMES;
+export type WebhookEventName = Exclude<AutomationEventName, RuleScopedAutomationEventName>;
+
+/** Is it in the table at all? */
+const isNamed = (name: string): name is AutomationEventName => Object.prototype.hasOwnProperty.call(WEBHOOK_PUBLIC_EVENT_NAMES, name);
 
 /** "Send test"'s event: its public name, and the one a delivery row stores. */
 export const WEBHOOK_TEST_EVENT = 'webhook.test';
 export const WEBHOOK_TEST_EVENT_NAME = 'WEBHOOK_TEST';
 
 /** The events a webhook may choose, in the catalogue's order. */
-export const WEBHOOK_EVENT_NAMES = Object.keys(WEBHOOK_PUBLIC_EVENT_NAMES) as readonly WebhookEventName[];
+export const WEBHOOK_EVENT_NAMES: readonly WebhookEventName[] = Object.keys(WEBHOOK_PUBLIC_EVENT_NAMES).filter(isWebhookEvent);
 
 /** The chooser's groups: the public names by the word before the dot, in the catalogue's order. */
 export function webhookEventGroups(): Array<{ group: string; events: WebhookEventName[] }> {
@@ -67,12 +78,13 @@ export function webhookEventGroups(): Array<{ group: string; events: WebhookEven
     return [...groups].map(([group, events]) => ({ group, events }));
 }
 
+/** May a webhook listen to it? */
 export function isWebhookEvent(name: string): name is WebhookEventName {
-    return Object.prototype.hasOwnProperty.call(WEBHOOK_PUBLIC_EVENT_NAMES, name);
+    return isNamed(name) && !isRuleScopedAutomationEvent(name);
 }
 
 /** A stored event name's public name; the name itself for one the catalogue no longer has. */
 export function publicEventName(name: string): string {
     if (name === WEBHOOK_TEST_EVENT_NAME) return WEBHOOK_TEST_EVENT;
-    return isWebhookEvent(name) ? WEBHOOK_PUBLIC_EVENT_NAMES[name] : name.toLowerCase();
+    return isNamed(name) ? WEBHOOK_PUBLIC_EVENT_NAMES[name] : name.toLowerCase();
 }

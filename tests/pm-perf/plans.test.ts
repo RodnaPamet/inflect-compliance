@@ -31,6 +31,7 @@ import { projectPrefix, shapeOf, type Shape } from '../../scripts/pm-seed-scale/
 import { verifyShape } from '../../scripts/pm-seed-scale/seed';
 
 import { conditionMisses, judgePlans, type CapturedPlan, type PlanVerdict } from './plan-capture';
+import { epochDayToDate, toEpochDay } from '@/app-layer/domain/pm/schedule/calendar';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { AttachmentSearchVectorRepository } from '@/app-layer/repositories/pm/AttachmentSearchVectorRepository';
 import { FileRepository, onItem, onPage } from '@/app-layer/repositories/pm/FileRepository';
@@ -312,6 +313,12 @@ const RUNNERS: Record<string, Runner> = {
     },
     'job: the purge sweep': (db, c) => WorkItemRepository.purgeableIds(db, c, new Date(Date.now() - 30 * 86_400_000), 500),
     'job: due reminders': (db, c) => WorkItemRepository.dueCandidates(db, c, dueDatesRemindedOn(new Date(new Date().toISOString().slice(0, 10))), null, 500),
+    'job: automation rules on a due date': async (db, c) => {
+        const today = toEpochDay(new Date());
+        const window = { from: epochDayToDate(today - 1), to: epochDayToDate(today) };
+        await WorkItemRepository.dueForAutomation(db, c, window, w.projectId, 2_001);
+        return WorkItemRepository.dueForAutomation(db, c, window, null, 2_001);
+    },
     'job: the daily digest': (db, c) => WorkItemRepository.digestDueItems(db, c, [w.heavyUserId], new Date(Date.now() + 3 * 86_400_000), 200),
     'job: a purged project': (db, c) => WorkItemRepository.projectItemIds(db, c, w.projectId, 500),
     'job: the sort-key rebalance': async (db, c) => {

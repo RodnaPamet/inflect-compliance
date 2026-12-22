@@ -16,17 +16,20 @@ jest.mock('@/lib/db-context', () => ({
 }));
 
 import type { RequestContext } from '@/app-layer/types';
-import { recordAutomationEvent, recordPageEvent, recordWorkItemEvent } from '@/app-layer/usecases/pm/automation-events';
+import { recordAutomationEvent, recordPageEvent, recordRuleEvent, recordWorkItemEvent } from '@/app-layer/usecases/pm/automation-events';
 import type { AutomationEventDataMap } from '@/lib/pm/automation/event-contracts';
 import { AUTOMATION_EVENT_FIELDS } from '@/lib/pm/automation/event-fields';
-import { AUTOMATION_EVENT_NAMES, AUTOMATION_EVENTS, eventHasItem, isKnownAutomationEvent, isReservedAutomationEvent } from '@/lib/pm/automation/events';
+import { AUTOMATION_EVENT_NAMES, AUTOMATION_EVENTS, eventHasItem, isKnownAutomationEvent, isReservedAutomationEvent, isRuleScopedAutomationEvent } from '@/lib/pm/automation/events';
+import { DATE_TRIGGERS, RECURRING_TRIGGER, scheduleKindFor } from '@/lib/pm/automation/schedule';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
+import { isWebhookEvent } from '@/lib/pm/webhooks/events';
 
 const item = { projectId: 'p', teamId: 't', version: 2 };
 const review = { projectId: 'p', workItemId: 'w', roundNumber: 1 };
 const intake = { projectId: 'p', channel: 'EMAIL', status: 'PENDING', formId: null, workItemId: null, declineReason: null } as const;
 const checklist = { projectId: 'p', checklistId: 'cl', workItemId: null };
 const page = { projectId: null, kind: 'TEXT' } as const;
+const onDate = { date: '2027-02-01', offsetDays: -1, fireDay: '2027-01-31' };
 /** One payload of every contract; a field missing or extra here is a type error. */
 const EXAMPLES: AutomationEventDataMap = {
     WORK_ITEM_CREATED: { ...item, typeId: 'ty', stateId: 's', stateCategory: 'BACKLOG', priority: 'NONE', assigneeId: null, parentId: null },
@@ -65,6 +68,10 @@ const EXAMPLES: AutomationEventDataMap = {
     PAGE_RESTORED: page,
     PAGE_EDITED: { ...page, editorUserId: 'u' },
     PAGE_COMMENT_ADDED: { ...page, commentId: 'c', authorUserId: 'u' },
+    WORK_ITEM_DUE: { ...item, ...onDate },
+    CYCLE_STARTED: { projectId: null, teamId: 't', ...onDate },
+    MILESTONE_DUE: { projectId: 'p', ...onDate },
+    RULE_SCHEDULE_FIRED: { projectId: null, scheduledFor: '2027-02-01T07:00:00.000Z' },
 };
 
 const ctx = { tenantId: 't1', userId: 'u1', requestId: 'r1' } as unknown as RequestContext;
@@ -82,8 +89,8 @@ describe('the catalogue', () => {
     });
 
     it('knows its names and nothing else, not even an inherited one', () => {
-        expect(['WORK_ITEM_CREATED', 'WORK_ITEM_DUE', 'constructor', 'toString', ''].map(isKnownAutomationEvent)).toEqual([true, false, false, false, false]);
-        expect(['WORK_ITEM_CREATED', 'WORK_ITEM_DUE', 'PULL_REQUEST_MERGED', 'constructor'].map(isReservedAutomationEvent)).toEqual([false, true, true, false]);
+        expect(['WORK_ITEM_CREATED', 'WORK_ITEM_DUE', 'PULL_REQUEST_MERGED', 'constructor', 'toString', ''].map(isKnownAutomationEvent)).toEqual([true, true, false, false, false, false]);
+        expect(['WORK_ITEM_CREATED', 'WORK_ITEM_DUE', 'PULL_REQUEST_MERGED', 'constructor'].map(isReservedAutomationEvent)).toEqual([false, false, true, false]);
     });
 
     it('says which events have a work item to act on', () => {
@@ -92,7 +99,16 @@ describe('the catalogue', () => {
             'IntakeRequest',
             'IntakeRequest',
             ...Array<string>(7).fill('Page'),
+            'Cycle',
+            'Milestone',
+            'PmAutomationRule',
         ]);
+    });
+
+    it("knows a rule's own events, the ones a schedule drives, and offers no webhook them", () => {
+        expect(AUTOMATION_EVENT_NAMES.filter(isRuleScopedAutomationEvent)).toEqual([...DATE_TRIGGERS, RECURRING_TRIGGER]);
+        expect(AUTOMATION_EVENT_NAMES.filter((n) => scheduleKindFor(n) !== null)).toEqual(AUTOMATION_EVENT_NAMES.filter(isRuleScopedAutomationEvent));
+        expect(AUTOMATION_EVENT_NAMES.filter((n) => !isWebhookEvent(n))).toEqual(AUTOMATION_EVENT_NAMES.filter(isRuleScopedAutomationEvent));
     });
 });
 
@@ -117,6 +133,14 @@ describe('the recorder', () => {
             { event: 'WORK_ITEM_DELETED', entityType: 'WorkItem', entityId: 'w1', projectId: 'p1', stableKey: 'w1:deleted:d1', actorUserId: 'sys_t1', actorType: 'JOB', data: { projectId: 'p1', teamId: 'team1', deletionId: 'd1' }, ...none },
             { event: 'PAGE_RENAMED', entityType: 'Page', entityId: 'pg', projectId: null, stableKey: 'pg:v2', actorUserId: 'u1', actorType: 'USER', data: { projectId: null, kind: 'CANVAS' }, ...none },
         ]);
+    });
+
+    it("names the rule a date or a schedule fires for, and the time it waits for", async () => {
+        const at = new Date('2027-02-01T09:00:00Z');
+        await runInPmContext(job, async (db) => {
+            recordRuleEvent(db, job, 'r1', { event: 'RULE_SCHEDULE_FIRED', entityId: 'r1', stableKey: 's', data: { projectId: null, scheduledFor: 's' } }, at);
+        });
+        expect(written()[0]).toMatchObject([{ event: 'RULE_SCHEDULE_FIRED', entityType: 'PmAutomationRule', targetRuleId: 'r1', dueAt: at, actorType: 'JOB', depth: 0 }]);
     });
 
     it('a change that fails records nothing, and an outbox that fails fails the change', async () => {

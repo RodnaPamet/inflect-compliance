@@ -16,7 +16,7 @@ import { FieldGroup } from '@/components/ui/field-group';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { AUTOMATION_EVENT_FIELDS } from '@/lib/pm/automation/event-fields';
-import { AUTOMATION_EVENT_NAMES, type AutomationEventName } from '@/lib/pm/automation/events';
+import { AUTOMATION_EVENT_NAMES, isRuleScopedAutomationEvent, type AutomationEventName } from '@/lib/pm/automation/events';
 import { FILTER_OPERATORS, type FilterOperator } from '@/lib/pm/automation/filters';
 import type { FilterRow, RuleDraft } from '@/lib/pm/automation/rule-draft';
 import { Heading } from '@inflect/ui/components/ui/typography';
@@ -29,9 +29,10 @@ const FILTER_ROWS_MAX = 50;
 export function TriggerFields({ draft, setDraft, opts }: { draft: RuleDraft; setDraft: (next: RuleDraft) => void; opts: BuilderOptions }) {
     const t = useTranslations('modules.pm.automations');
     const { projectId, triggerEvent, filterRows } = draft;
-    // A cycle is a team's, so only the workspace's rules hear one end; a rule that names it already still shows it.
+    // A cycle is a team's, so only the workspace's rules hear one end; a rule that names it already still shows it. Triggers
+    // that need a schedule are not offered until the form can set one (A36c).
     const events = useMemo<Option[]>(
-        () => AUTOMATION_EVENT_NAMES.filter((e) => e !== 'CYCLE_COMPLETED' || !projectId || triggerEvent === e).map((e) => ({ value: e, label: t(`events.${e}`) })),
+        () => AUTOMATION_EVENT_NAMES.filter((e) => triggerEvent === e || !(isRuleScopedAutomationEvent(e) || (e === 'CYCLE_COMPLETED' && projectId))).map((e) => ({ value: e, label: t(`events.${e}`) })),
         [t, projectId, triggerEvent],
     );
     const fields = useMemo<Option[]>(() => (triggerEvent ? AUTOMATION_EVENT_FIELDS[triggerEvent].map((f) => ({ value: f, label: t(`fields.${f}`) })) : []), [triggerEvent, t]);

@@ -157,8 +157,9 @@ describe('the audit stamp', () => {
 
 describe('what is queued', () => {
     it('has ids without colons, a delay only when there is one, and never throws into its caller', async () => {
-        expect(await enqueueAutomationEvents('t', ['e1', 'e2'])).toBe(2);
-        await enqueueAutomationEvents('t', ['e1'], 7);
+        const event = (id: string, dueAt: Date | null = null) => ({ id, dueAt });
+        expect(await enqueueAutomationEvents('t', [event('e1'), event('e2', new Date(0))])).toBe(2);
+        await enqueueAutomationEvents('t', [event('e1')], 7);
         await enqueueChainedRule('t', 'r', 'x', 'next', 0);
         await enqueueChainedRule('t', 'r', 'x', 'otherwise', 2);
         expect(mockEnqueue.mock.calls.map(([, , opts]) => opts)).toEqual([
@@ -169,14 +170,14 @@ describe('what is queued', () => {
             { jobId: 'pm-automation-chain-x-otherwise', delay: 120_000 },
         ]);
         mockEnqueue.mockRejectedValue(new Error('no queue'));
-        expect(await enqueueAutomationEvents('t', ['e1'])).toBe(0);
+        expect(await enqueueAutomationEvents('t', [event('e1')])).toBe(0);
         await expect(enqueueChainedRule('t', 'r', 'x', 'next', 0)).resolves.toBeUndefined();
     });
 });
 
 describe('whom a "Notify" may tell', () => {
-    type Keys = { pm_work_items?: boolean; pm_checklists?: boolean; pm_pages?: boolean; pm_intake?: boolean; pm_cycles?: boolean };
-    const holder = (keys: Keys) => Object.fromEntries(['pm_work_items', 'pm_checklists', 'pm_pages', 'pm_intake', 'pm_cycles'].map((d) => [d, { view: keys[d as keyof Keys] === true }])) as never;
+    type Keys = { pm_work_items?: boolean; pm_checklists?: boolean; pm_pages?: boolean; pm_intake?: boolean; pm_cycles?: boolean; pm_projects?: boolean };
+    const holder = (keys: Keys) => Object.fromEntries(['pm_work_items', 'pm_checklists', 'pm_pages', 'pm_intake', 'pm_cycles', 'pm_projects'].map((d) => [d, { view: keys[d as keyof Keys] === true }])) as never;
     const about = (entityType: string, withItem: boolean) =>
         noticeAbout({ event: { entityType, entityId: 'e1', projectId: 'p1' } } as never, withItem ? { id: 'i1', key: 'WEB-1', projectId: 'p1' } : null);
     /** `[event's entity, has an item, holds every key named and no other, may be told]` */
@@ -192,6 +193,9 @@ describe('whom a "Notify" may tell', () => {
         ['Page', false, { pm_work_items: true }, false],
         ['IntakeRequest', false, { pm_intake: true }, true],
         ['Cycle', false, { pm_cycles: true }, true],
+        ['Milestone', false, { pm_projects: true }, true],
+        ['PmAutomationRule', false, { pm_projects: true }, true],
+        ['PmAutomationRule', false, { pm_work_items: true }, false],
     ];
     it("asks each person for the key of what the event is about, a checklist's for checklists", () => {
         expect(cases.filter(([entityType, withItem, keys, expected]) => about(entityType, withItem).may(holder(keys)) !== expected)).toEqual([]);

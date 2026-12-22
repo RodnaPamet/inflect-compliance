@@ -1,12 +1,13 @@
 /**
- * The automation engine (Islestone modules A35b to A35d; Islestone's
+ * The automation engine (Islestone modules A35b to A35d and A36a; Islestone's
  * `automation/engine.ts`, sub-phase 5.1a, same licensor; its ADR 0019 and
  * owner decisions 612, 617, 619, 621 to 623 and 626).
  *
  * Three entry points, each a job's body:
  *
  *   - `handleAutomationEvent`: one recorded event, first to the workspace's
- *     webhooks that listen to it (A37c), then against its rules;
+ *     webhooks that listen to it (A37c), then against its rules; one a rule's
+ *     own date or schedule made (A36a) against that rule alone;
  *   - `runChainedRule`: a rule's Next rule after a success, or its Otherwise
  *     rule after its conditions failed, on the same event;
  *   - `runExecutionByHand`: a rule a person ran, whose execution their request
@@ -48,9 +49,10 @@ import { AppError } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
 import { parseActionConfig, type AutomationActionConfig } from '@/lib/pm/automation/action-config';
 import { actionKeysFor, AUTOMATION_READ_KEYS, conditionKeysFor } from '@/lib/pm/automation/action-keys';
-import { AUTOMATION_EVENTS, type AutomationEventName } from '@/lib/pm/automation/events';
+import { AUTOMATION_EVENTS, isRuleScopedAutomationEvent, type AutomationEventName } from '@/lib/pm/automation/events';
 import { matchesFilter } from '@/lib/pm/automation/filters';
 import { recordAutomationExecution } from '@/lib/pm/automation/metrics';
+import { RECURRING_TRIGGER } from '@/lib/pm/automation/schedule';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 
 import { runRuleAction, needsItem, readItemSnapshot, refused, type ActionResult } from './automation-actions';
@@ -107,8 +109,14 @@ const recordOf = (value: unknown): Record<string, unknown> => (value && typeof v
 
 function eventOfRow(row: ClaimedAutomationEvent): RunEvent {
     const { event, entityType, entityId, projectId, actorUserId, actorType } = row;
-    return { event, entityType, entityId, projectId, actorUserId, actorType, at: row.createdAt.toISOString(), data: recordOf(row.dataJson) };
+    const data = recordOf(row.dataJson);
+    // A recurring rule's time is the one it was to fire at, however late its sweep came.
+    const at = event === RECURRING_TRIGGER && typeof data.scheduledFor === 'string' ? data.scheduledFor : row.createdAt.toISOString();
+    return { event, entityType, entityId, projectId, actorUserId, actorType, at, data };
 }
+
+/** What a rule matched against this event is run by. */
+const causeOf = (event: string): AutomationExecutionCause => (event === RECURRING_TRIGGER ? 'RECURRING' : isRuleScopedAutomationEvent(event) ? 'SCHEDULE' : 'EVENT');
 
 /** The event an execution's row keeps. */
 export const runEventOf = (payload: unknown): RunEvent => {
@@ -139,8 +147,11 @@ export type EventHandling = { outcome: 'handled'; matched: number; runs: RunOutc
  * however often the event is handled. Then the rules, matched by their trigger
  * filter (a mismatch writes nothing), the first 100 run and the rest recorded.
  * Then the event is deleted. One held by another worker, or handled already, is
- * `gone`. An event nobody handled for a day is given up: acting on it then
- * would surprise people.
+ * `gone`. An event nobody handled for a day, counted from its time when it
+ * waited for one, is given up: acting on it then would surprise people.
+ *
+ * What a rule's own date or schedule made (A36a) is nobody else's: no webhook
+ * hears it, and it runs that rule while it is still On and on that trigger.
  */
 export async function handleAutomationEvent(tenantId: string, eventId: string, now: () => Date = () => new Date()): Promise<EventHandling> {
     const engine = await automationEngineContext(tenantId);
@@ -148,14 +159,14 @@ export async function handleAutomationEvent(tenantId: string, eventId: string, n
     const begun = now();
     const row = await runInPmContext(engine, (db) => AutomationEventRepository.claim(db, engine, eventId, begun, new Date(begun.getTime() + LEASE_MS)));
     if (!row) return { outcome: 'gone' };
-    const reason = begun.getTime() - row.createdAt.getTime() > AUTOMATION_EVENT_MAX_AGE_MS ? 'EVENT_TOO_OLD' : row.attempts > AUTOMATION_EVENT_ATTEMPTS ? 'HANDLING_FAILED' : null;
+    const reason = begun.getTime() - (row.dueAt ?? row.createdAt).getTime() > AUTOMATION_EVENT_MAX_AGE_MS ? 'EVENT_TOO_OLD' : row.attempts > AUTOMATION_EVENT_ATTEMPTS ? 'HANDLING_FAILED' : null;
     if (reason) {
         await runInPmContext(engine, (db) => AutomationEventRepository.release(db, engine, eventId, { at: begun, reason }));
         logger.error('an automation event was given up', { component: 'pm-automation', eventId, event: row.event, reason });
         return { outcome: 'given_up', reason };
     }
     try {
-        await queueWebhookDeliveriesForEvent(engine, webhookEventOf(row), begun, { again: row.attempts > 1 });
+        if (!row.targetRuleId) await queueWebhookDeliveriesForEvent(engine, webhookEventOf(row), begun, { again: row.attempts > 1 });
         const { matched, runs } = await runListeningRules(engine, row, now);
         await runInPmContext(engine, (db) => AutomationEventRepository.handled(db, engine, eventId));
         return { outcome: 'handled', matched, runs };
@@ -167,7 +178,7 @@ export async function handleAutomationEvent(tenantId: string, eventId: string, n
 
 async function runListeningRules(engine: RequestContext, row: ClaimedAutomationEvent, now: () => Date): Promise<{ matched: number; runs: RunOutcome[] }> {
     const event = eventOfRow(row);
-    const listening = await runInPmReadContext(engine, (db) => AutomationRuleRepository.listForEvent(db, engine, event.event, event.projectId, AUTOMATION_FANOUT_READ + 1));
+    const listening = await runInPmReadContext(engine, (db) => AutomationRuleRepository.listForEvent(db, engine, event.event, event.projectId, AUTOMATION_FANOUT_READ + 1, row.targetRuleId));
     if (listening.length > AUTOMATION_FANOUT_READ) logger.warn('an automation event has more rules than are read', { component: 'pm-automation', event: event.event, read: AUTOMATION_FANOUT_READ });
     const matching = listening.slice(0, AUTOMATION_FANOUT_READ).filter((rule) => matchesFilter(event.data, rule.triggerFilterJson));
     const runs: RunOutcome[] = [];
@@ -176,7 +187,7 @@ async function runListeningRules(engine: RequestContext, row: ClaimedAutomationE
             depth: row.depth,
             rootExecutionId: row.rootExecutionId,
             sourceExecutionId: row.sourceExecutionId,
-            triggeredBy: 'EVENT',
+            triggeredBy: causeOf(row.event),
             idempotencyKey: `${rule.id}:${row.stableKey}`,
         };
         // guardrail-allow: n+1 — one rule at a time, at most 100 run and 400 more recorded: each its own row, limits and action.

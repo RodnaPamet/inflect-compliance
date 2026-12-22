@@ -31,7 +31,7 @@ import { AUTOMATION_EVENT_NAMES, RESERVED_AUTOMATION_EVENTS } from '@/lib/pm/aut
 import { repoFiles, repoRelative } from '../helpers/repo-files';
 
 /** The recorders, and the two functions that write an entry and its event for their callers. */
-const RECORDER = /^record(?:Automation|WorkItem|Page|Checklist)Event$|^recordPageEdited$/;
+const RECORDER = /^record(?:Automation|WorkItem|Page|Checklist|Rule)Event$|^recordPageEdited$/;
 const RECORDING_HELPERS = new Set(['applyStateAudit', 'auditLabels', 'auditTriage']);
 
 /** Which event an audited change is. */

@@ -1,6 +1,6 @@
 /**
- * The automation routes' request shapes (Islestone module A35d; Islestone's
- * `schemas/automation.schemas.ts`, sub-phases 5.1a and 5.1b, same licensor).
+ * The automation routes' request shapes (Islestone modules A35d and A36a; Islestone's
+ * `schemas/automation.schemas.ts`, sub-phases 5.1a, 5.1b and 5.1d, same licensor).
  * Bounds only: the usecase says which trigger, filter field, action and
  * following rule a rule may name.
  */
@@ -8,6 +8,7 @@ import { z } from 'zod';
 
 import { AUTOMATION_ACTION_TYPES } from '@/lib/pm/automation/action-config';
 import { FILTER_OPERATORS, type FilterGroup } from '@/lib/pm/automation/filters';
+import { ScheduleConfigSchema } from '@/lib/pm/automation/schedule';
 import { AUTOMATION_EXECUTION_STATUSES, SAVABLE_RULE_STATUSES } from '@/lib/pm/automation/types';
 import { SavedViewFiltersSchema } from '@/lib/pm/work-items/saved-view';
 
@@ -34,6 +35,8 @@ const ruleFields = {
     triggerFilter: TriggerFilterSchema.nullable().optional(),
     /** Over the item as it is, in the list's own filter grammar (its decision 619). */
     conditions: SavedViewFiltersSchema.nullable().optional(),
+    /** When a trigger on a date or a recurring one fires; no other trigger takes one. */
+    scheduleConfig: ScheduleConfigSchema.nullable().optional(),
     nextRuleId: Id.nullable().optional(),
     elseRuleId: Id.nullable().optional(),
     nextRuleDelayMinutes: z.number().int().min(0).max(10_080).optional(),
