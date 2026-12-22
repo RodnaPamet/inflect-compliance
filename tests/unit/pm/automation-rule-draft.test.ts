@@ -85,7 +85,8 @@ describe('a saved rule through the form', () => {
     });
 
     it.each<[AutomationRuleData['actionType'], unknown]>([
-        ['NOTIFY', { words: 'Hi {key}', userIds: ['u1'], recipientListIds: ['l1'], roles: ['ASSIGNEE', 'WATCHERS'] }],
+        ['NOTIFY', { words: 'Hi {key}', userIds: ['u1'], recipientListIds: ['l1'], roles: ['ASSIGNEE', 'WATCHERS'], chatChannelIds: [] }],
+        ['NOTIFY', { words: 'New: {key}', userIds: [], recipientListIds: [], roles: [], chatChannelIds: ['c1', 'c2'] }],
         ['CREATE_WORK_ITEM', { projectId: 'p1', typeId: 't1', title: 'Follow up {key}', priority: 'HIGH', labelIds: ['a'], dueInDays: 2, asSubItem: true }],
         ['CREATE_WORK_ITEM', { projectId: 'p1', templateId: 'tpl1' }],
         ['SET_FIELD', { field: 'state', stateId: 's1' }],
@@ -153,11 +154,11 @@ describe("the form's own checks", () => {
 
     it('refuses conditions, item actions and item roles on a trigger with no item', () => {
         expect(draftProblems(named({ triggerEvent: 'CYCLE_COMPLETED', conditions: { priority: ['HIGH'] }, actionType: 'ASSIGN', assign: { kind: 'creator', userId: '' } }))).toEqual(['conditionsNeedItem', 'actionNeedsItem']);
-        expect(draftProblems(named({ triggerEvent: 'CYCLE_COMPLETED', notify: { words: 'Done', userIds: [], recipientListIds: [], roles: ['ASSIGNEE'] } }))).toEqual(['rolesNeedItem']);
+        expect(draftProblems(named({ triggerEvent: 'CYCLE_COMPLETED', notify: { words: 'Done', userIds: [], recipientListIds: [], roles: ['ASSIGNEE'], chatChannelIds: [] } }))).toEqual(['rolesNeedItem']);
     });
 
     it("refuses on a project's rule what only the workspace's may have", () => {
-        const people = { words: 'Done', userIds: ['u1'], recipientListIds: [], roles: [] };
+        const people = { words: 'Done', userIds: ['u1'], recipientListIds: [], roles: [], chatChannelIds: [] };
         expect(draftProblems(named({ projectId: 'p1', triggerEvent: 'CYCLE_COMPLETED', notify: people }))).toEqual(['triggerNeedsWorkspace']);
         expect(draftProblems(named({ projectId: 'p1', triggerEvent: 'CYCLE_STARTED', notify: people }))).toEqual(['triggerNeedsWorkspace']);
         const elsewhere = { ...emptyDraft().createItem, projectId: 'p2', typeId: 't1', title: 'Next' };
@@ -206,7 +207,10 @@ describe('the template library', () => {
     it.each(cases)('%s: %s makes a rule the server takes, on a trigger the engine hears', (locale, id, template) => {
         const t = pmIntlMock(() => locale).useTranslations('modules.pm.automations.templates.items');
         const text = t(`${id}.text`, TEXT_PLACEHOLDERS);
-        const draft = draftFromTemplate(template, { name: t(`${id}.name`), description: t(`${id}.description`), text });
+        const made = draftFromTemplate(template, { name: t(`${id}.name`), description: t(`${id}.description`), text });
+        // The two that post to a Slack channel ask for one first; the words are the template's own already.
+        expect([draftProblems(made), made.notify.words]).toEqual(template.asksChannel ? [['chatChannel'], text] : [[], made.notify.words]);
+        const draft: RuleDraft = template.asksChannel ? { ...made, notify: { ...made.notify, chatChannelIds: ['c1'] } } : made;
         expect(draftProblems(draft)).toEqual([]);
         const body = draftToBody(draft, { includeProject: true });
         expect(CreateAutomationRuleSchema.safeParse(body).success).toBe(true);
