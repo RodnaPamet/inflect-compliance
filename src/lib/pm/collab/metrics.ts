@@ -6,13 +6,15 @@
  *   pm.collab.refusals            refused upgrades, connections, messages and stores, by reason
  *   pm.collab.store.duration      one store of a page, by outcome (ms)
  *   pm.collab.store.state_bytes   the stored state's size, by outcome
- *   pm.collab.connections.open    open connections in this process
+ *   pm.collab.connections.open    open connections in this process, by kind (a page, an item's presence room)
  *
  * Never a workspace, page or person id as an attribute. Server-only.
  */
 import { metrics, type Counter, type Histogram } from '@opentelemetry/api';
 
 import { bindObservable } from '@/lib/observability/observable-registry';
+
+import type { ConnectionKind } from './limits';
 
 const meter = () => metrics.getMeter('inflect-compliance');
 
@@ -48,11 +50,11 @@ export function recordCollabStore(attrs: { outcome: 'stored' | 'unchanged' | 're
     }
 }
 
-let openConnections: (() => number) | null = null;
+let openConnections: (() => Record<ConnectionKind, number>) | null = null;
 let gaugeRegistered = false;
 
 /** Report the server's open connections; the source is read at collection only. Idempotent. */
-export function startCollabConnectionsReporting(source: () => number): void {
+export function startCollabConnectionsReporting(source: () => Record<ConnectionKind, number>): void {
     openConnections = source;
     if (gaugeRegistered) return;
     gaugeRegistered = true;
@@ -60,7 +62,8 @@ export function startCollabConnectionsReporting(source: () => number): void {
         meter()
             .createObservableGauge('pm.collab.connections.open', { description: 'Open PM collaboration connections in this process', unit: '1' })
             .addCallback((result) => {
-                if (openConnections) result.observe(openConnections());
+                if (!openConnections) return;
+                for (const [kind, open] of Object.entries(openConnections())) result.observe(open, { kind });
             });
     });
 }
