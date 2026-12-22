@@ -29002,7 +29002,9 @@
           "milestone": "Етап",
           "noMilestone": "Без етап",
           "waitingOn": "Изчаква",
-          "waitingOnNobody": "Не изчаква никого"
+          "waitingOnNobody": "Не изчаква никого",
+          "goal": "Цел",
+          "initiative": "Инициатива"
         },
         "col": {
           "key": "Ключ",
@@ -29075,6 +29077,7 @@
           "startDate": "Начална дата",
           "cycle": "Цикъл",
           "milestone": "Етап",
+          "goal": "Цел",
           "template": "Шаблон",
           "repeat": "Повторение",
           "waitingOn": "Изчаква",
@@ -29274,6 +29277,16 @@
         "milestone": {
           "none": "Без етап"
         },
+        "goal": {
+          "none": "Без цел",
+          "unavailable": "Цел, която вече не се предлага (архивирана)"
+        },
+        "ancestry": {
+          "label": "Защо съществува тази задача",
+          "archived": "архивирана",
+          "hidden": "{count, plural, one {# скрито ниво} other {# скрити нива}}",
+          "alsoServes": "Обслужва и:"
+        },
         "templates": {
           "open": "Шаблони",
           "title": "Шаблони на задачи за {project}",
@@ -29412,6 +29425,7 @@
             "cycle": "Цикъл",
             "milestone": "Етап",
             "answer": "Отговор",
+            "goal": "Цел",
             "estimate": "Оценка"
           },
           "requirement": {
@@ -30521,6 +30535,7 @@
           "labels": "Етикети",
           "cycle": "Цикъл",
           "milestone": "Етап",
+          "goal": "Цел",
           "dueDate": "Срок",
           "startDate": "Начална дата",
           "estimate": "Оценка"

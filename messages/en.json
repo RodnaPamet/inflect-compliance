@@ -29002,7 +29002,9 @@
           "milestone": "Milestone",
           "noMilestone": "No milestone",
           "waitingOn": "Waiting on",
-          "waitingOnNobody": "Waiting on nobody"
+          "waitingOnNobody": "Waiting on nobody",
+          "goal": "Goal",
+          "initiative": "Initiative"
         },
         "col": {
           "key": "Key",
@@ -29075,6 +29077,7 @@
           "startDate": "Start date",
           "cycle": "Cycle",
           "milestone": "Milestone",
+          "goal": "Goal",
           "template": "Template",
           "repeat": "Repeat",
           "waitingOn": "Waiting on",
@@ -29274,6 +29277,16 @@
         "milestone": {
           "none": "No milestone"
         },
+        "goal": {
+          "none": "No goal",
+          "unavailable": "A goal no longer offered (archived)"
+        },
+        "ancestry": {
+          "label": "Why this item exists",
+          "archived": "archived",
+          "hidden": "{count, plural, one {# level hidden} other {# levels hidden}}",
+          "alsoServes": "Also serves:"
+        },
         "templates": {
           "open": "Templates",
           "title": "Item templates for {project}",
@@ -29412,6 +29425,7 @@
             "cycle": "Cycle",
             "milestone": "Milestone",
             "answer": "Answer",
+            "goal": "Goal",
             "estimate": "Estimate"
           },
           "requirement": {
@@ -30521,6 +30535,7 @@
           "labels": "Labels",
           "cycle": "Cycle",
           "milestone": "Milestone",
+          "goal": "Goal",
           "dueDate": "Due date",
           "startDate": "Start date",
           "estimate": "Estimate"

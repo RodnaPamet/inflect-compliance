@@ -3140,6 +3140,30 @@ As built (A16b, an item's own goal on the server):
   views and the breadcrumb (A16c, together: a type may only require a field its
   forms offer).
 
+As built (A16c, an item's goal in the browser, with the field sets):
+- **The goal joins the field sets** (`builtInField` accepts `goal`; migration
+  `20261231110000` widens the CHECK): a type may require or hide it, asked by a
+  create, a completing move, a repeat, an accepted request and
+  `PUT /pm/work-items/:id/goal`. A hidden goal on a create nobody typed (a
+  repeat) is dropped, as the other hidden fields are.
+- The Goal picker is in the detail, the New item dialog and, when the type
+  requires a goal, the intake accept dialog. It offers the view configuration's live, unarchived goals, children
+  indented under their parents; a goal archived since shows as no longer
+  offered. The picker is disabled without `pm_work_items.edit` and
+  `pm_goals.view` (`affordances.nameGoals`).
+- The detail's Goal row shows once the workspace has a goal, the item names one
+  or its type requires one, as the module's cycle and milestone rows do;
+  Islestone always shows it.
+- The list, the board and the timeline filter by Goal and Initiative, offered
+  while there is one to choose, and a saved view stores both keys.
+- The breadcrumb above the title says why the item exists: goals, initiative,
+  project, parents, then "Also serves" when the item's own goal is not on that
+  path. Hidden levels are counted.
+- Islestone has no goal column on the list and no goal lanes on the board, so
+  neither is here.
+- **Left out**: the goal and initiative pages, and a link from the breadcrumb to
+  them (A16d); the roadmap (A16e).
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 
