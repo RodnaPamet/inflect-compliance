@@ -448,7 +448,9 @@ accepts, so the scanner DPIA carries an amendment for it, which the owner
 signed on 2026-11-12; the scanner ships `/4` once that pull request merges.
 Phase 3 did not wait for 2.4: 3.3 was built on 2026-11-20 with the pack section
 of 1.4, and 3.1 and 3.2 on 2026-12-21, so with 2.4 Phases 1 to 3 are built and
-this framework is complete; Phase 4 waits for Mastercard's API access. The
+this framework is complete by the master roadmap's definition (Phase 3). Two
+things stay open outside it: 0.1's questions to Mastercard, and Phase 4, which
+waits for Mastercard's API access. The
 monthly evidence of 3.1 and the governance pack's report 7 do not carry the
 directory's state. See
 `docs/implementation-notes/2026-11-12-agent-pay-discover.md`,
