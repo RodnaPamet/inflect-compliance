@@ -167,6 +167,9 @@ export function splitListQuery(params: URLSearchParams): { rest: Record<string, 
     return { rest, customFields };
 }
 
+/** The calendar view's window (A17): two dates, both inclusive; the usecase bounds its length. */
+export const CalendarWindowSchema = z.object({ from: DateOnly, to: DateOnly }).strict();
+
 export const PageQuerySchema = z
     .object({
         limit: z.coerce.number().int().min(1).max(100).optional(),
