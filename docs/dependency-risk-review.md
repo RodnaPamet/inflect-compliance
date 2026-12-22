@@ -781,6 +781,27 @@ them. A caret's name and colour are the server's, never the other browser's.
 `npm audit --omit=dev --audit-level=moderate` reports 0 findings after the
 install, and `npm run license:check` passes.
 
+## Review — 2026-12-22 — the PM time export as Excel
+
+### `write-excel-file` — `4.1.1` (exact)
+
+| Aspect | Finding |
+|--------|---------|
+| **Purpose** | Writes the PM module's time export as an `.xlsx` workbook (Islestone module A20g; its owner decision 275), at the version Islestone pins. |
+| **Usage** | One file, `src/lib/pm/time/export-xlsx.ts`, through the package's Node entry: server only, never in a browser chunk. |
+| **Classification** | `dependencies` ✓: the export route runs it. |
+| **Licence** | MIT. Its one dependency, `fflate`, is MIT and was in the tree already (`0.8.3`). ExcelJS was turned down in Islestone because packages under it declare no licence. |
+| **Input** | It reads nothing: it writes cells from the caller's own time entries. A text cell is a string, never a formula, and carries the CSV writer's prefix; the package drops the characters XML forbids and escapes the rest. |
+| **Load** | 50,000 rows, the most an export holds, take about 4 seconds and 250 MB. |
+| **Decision** | **Adopt**, exact (decision 828). |
+
+The platform has a writer of its own, `src/lib/xlsx/write-xlsx.ts` (jszip, no
+dependency), for the exports of evidence requests and the NIS2 assessment. It
+holds text and plain numbers, no dates and no number formats.
+
+`npm audit --omit=dev --audit-level=moderate` and `npm run license:check` are
+as they were before it.
+
 ## Re-running this review
 
 When auditing the next batch of dependencies, copy the per-package
