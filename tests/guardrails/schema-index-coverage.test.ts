@@ -1025,6 +1025,13 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ApiIdempotentRequest:
         "repositories/pm/ApiIdempotencyRepository.ts reads one row by its unique [tenantId, apiKeyId, idempotencyKeyHash], and the nightly purge reads a "
         + "workspace's rows past their expiry (equality on tenantId, a range and ORDER BY on expiresAt, take 5,000), served by [tenantId, expiresAt] (A37b).",
+    Webhook:
+        "repositories/pm/WebhookRepository.ts lists a workspace's webhooks (equality on tenantId, deletedAt null, ORDER BY name in memory of at most 25 live "
+        + 'ones), those that listen to an event and those due a hold, all served by [tenantId, deletedAt, status] (A37c).',
+    WebhookDelivery:
+        "repositories/pm/WebhookRepository.ts pages one webhook's log (equality on tenantId and webhookId, ORDER BY createdAt DESC, id), served by "
+        + '[tenantId, webhookId, createdAt DESC, id], and by status by [tenantId, webhookId, status, createdAt]; the upkeep reads the waiting '
+        + 'and the claimed ones by two partial indexes (tenantId, nextAttemptAt; tenantId, leaseUntil) and the purge by [tenantId, createdAt] (A37c).',
     StoredFile:
         "repositories/pm/FileRepository.ts lists a workspace's held files past their days (equality on tenantId, an IN on check, a range on checkedAt, "
         + 'ORDER BY id, take 500), served by [tenantId, check, nextCheckAt], as are the PENDING files due (raw); held files are few (A31a).',
