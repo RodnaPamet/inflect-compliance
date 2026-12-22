@@ -1,13 +1,13 @@
 /**
  * The PM module's emails to its members (Islestone module A12e; Islestone's
- * `email/{work-item-assigned,work-item-waiting-on,work-item-mentioned,notification-digest}.tsx`,
+ * `email/{work-item-assigned,work-item-waiting-on,work-item-mentioned,work-item-review,notification-digest}.tsx`,
  * same licensor), in the workspace's language: an item is yours (or several,
- * assigned in one action), an item waits on you, you were mentioned, and the
- * daily digest.
+ * assigned in one action), an item waits on you, you were mentioned, your
+ * review is asked or an item was returned, and the daily digest.
  *
- * They name an item's key, title and type, a due date, who did it, and a
- * bell's own sentence: never a description's or a comment's text, which are
- * encrypted at rest while an email is not (Islestone's decision 130). Each
+ * They name an item's key, title and type, a due date, a review step, who did
+ * it, and a bell's own sentence: never a description's, a comment's or a
+ * review response's text, which are encrypted at rest while an email is not (Islestone's decision 130). Each
  * links into the app with an absolute link its sender built.
  */
 import type { EmailNotificationType } from '@prisma/client';
@@ -39,9 +39,12 @@ function act(subject: string, heading: string, greeting: string, lede: string, l
     };
 }
 
+/** The acts these emails tell a member of. */
+const ACTS: readonly EmailNotificationType[] = ['PM_WORK_ITEM_ASSIGNED', 'PM_WORK_ITEM_WAITING_ON', 'PM_WORK_ITEM_MENTIONED', 'PM_WORK_ITEM_REVIEW_REQUESTED', 'PM_WORK_ITEM_REVIEW_RETURNED'];
+
 /** The email to a member for `type`, or null when the type is not one of these. */
 export async function buildNoticeEmail(type: EmailNotificationType, fields: ModuleEmailFields, locale: Locale): Promise<ModuleEmailContent | null> {
-    if (type !== 'PM_WORK_ITEM_ASSIGNED' && type !== 'PM_WORK_ITEM_WAITING_ON' && type !== 'PM_WORK_ITEM_MENTIONED' && type !== 'PM_NOTIFICATION_DIGEST') return null;
+    if (type !== 'PM_NOTIFICATION_DIGEST' && !ACTS.includes(type)) return null;
     const t = await workspaceTranslator(locale, 'modules.pm.emails.notice');
     const greeting = t('greeting', { name: field(fields, 'name') });
     if (type === 'PM_NOTIFICATION_DIGEST') return digest(fields, greeting, t, locale);
@@ -64,6 +67,14 @@ export async function buildNoticeEmail(type: EmailNotificationType, fields: Modu
             const where = field(fields, 'where') === 'comment' ? 'mentioned.comment' : 'mentioned.description';
             return act(t('mentioned.subject', { label }), t('mentioned.heading'), greeting, t(where, { who: who ?? t('mentioned.somebody') }), [label], href, t('openItem'));
         }
+        case 'PM_WORK_ITEM_REVIEW_REQUESTED':
+        case 'PM_WORK_ITEM_REVIEW_RETURNED': {
+            const copy = type === 'PM_WORK_ITEM_REVIEW_REQUESTED' ? 'reviewRequested' : 'reviewReturned';
+            const step = field(fields, 'step');
+            return act(t(`${copy}.subject`, { label }), t(`${copy}.heading`), greeting, who ? t(`${copy}.line`, { who, step }) : t(`${copy}.lineNobody`, { step }), [label], href, t('openItem'));
+        }
+        default:
+            return null;
     }
 }
 

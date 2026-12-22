@@ -40,12 +40,18 @@ const rules = <T extends NotificationType>(m: Record<T, PreferenceRule>): Readon
  * a type adds its line (`tests/unit/pm/notification-preferences.test.ts`
  * holds the list equal to the sentences'). Islestone's defaults: the bell on
  * for all; email at once for what is asked of the person, in the digest for
- * due dates and watched items, none for intake.
+ * due dates and watched items, none for intake. Of a review (its owner decision
+ * 161): a request and a return at once, the reminders in the digest, a
+ * completion in the bell only.
  */
 export const PREFERENCE_RULES = rules({
     PM_WORK_ITEM_ASSIGNED: { default: { inApp: true, email: 'IMMEDIATE' }, immediate: true, digest: 'bells', about: 'workItem' },
     PM_WORK_ITEM_WAITING_ON: { default: { inApp: true, email: 'IMMEDIATE' }, immediate: true, digest: 'bells', about: 'workItem' },
     PM_WORK_ITEM_MENTIONED: { default: { inApp: true, email: 'IMMEDIATE' }, immediate: true, digest: 'bells', about: 'workItem' },
+    PM_WORK_ITEM_REVIEW_REQUESTED: { default: { inApp: true, email: 'IMMEDIATE' }, immediate: true, digest: 'bells', about: 'workItem' },
+    PM_WORK_ITEM_REVIEW_RETURNED: { default: { inApp: true, email: 'IMMEDIATE' }, immediate: true, digest: 'bells', about: 'workItem' },
+    PM_WORK_ITEM_REVIEW_COMPLETED: { default: { inApp: true, email: 'OFF' }, immediate: false, digest: 'bells', about: 'workItem' },
+    PM_WORK_ITEM_REVIEW_DUE: { default: { inApp: true, email: 'DAILY' }, immediate: false, digest: 'bells', about: 'workItem' },
     PM_WORK_ITEM_WATCH_UPDATE: { default: { inApp: true, email: 'DAILY' }, immediate: false, digest: 'bells', about: 'workItem' },
     PM_WORK_ITEM_DUE: { default: { inApp: true, email: 'DAILY' }, immediate: false, digest: 'items', about: 'workItem' },
     PM_INTAKE_REQUEST_RECEIVED: { default: { inApp: true, email: 'OFF' }, immediate: false, digest: 'bells', about: 'intakeRequest' },
