@@ -1316,6 +1316,13 @@ api	pm/calendar-sync/connections	GET	REFUSE	REFUSE	REFUSE
 api	pm/calendar-sync/connections	POST	REFUSE	REFUSE	REFUSE
 api	pm/calendar-sync/connections	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/change-notices	GET	REFUSE	REFUSE	REFUSE
+api	pm/chat/accounts	GET	REFUSE	REFUSE	REFUSE
+api	pm/chat/accounts/[identityId]	DELETE	REFUSE	REFUSE	REFUSE
+api	pm/chat/accounts/link	POST	REFUSE	REFUSE	REFUSE
+api	pm/chat/connections	GET	REFUSE	REFUSE	REFUSE
+api	pm/chat/connections	POST	REFUSE	REFUSE	REFUSE
+api	pm/chat/connections/[connectionId]	DELETE	REFUSE	REFUSE	REFUSE
+api	pm/chat/connections/[connectionId]/accounts	GET	REFUSE	REFUSE	REFUSE
 api	pm/checklist-records	GET	REFUSE	REFUSE	REFUSE
 api	pm/checklist-records	POST	REFUSE	REFUSE	REFUSE
 api	pm/checklist-records/[recordId]	GET	REFUSE	REFUSE	REFUSE
@@ -2117,6 +2124,9 @@ flat	org/invite/[token]	GET	UNGATED	UNGATED	UNGATED
 flat	org/invite/[token]	POST	UNGATED	UNGATED	UNGATED
 flat	org/invite/[token]/start-signin	GET	UNGATED	UNGATED	UNGATED
 flat	pm-calendar/callback	GET	REFUSE	REFUSE	REFUSE
+flat	pm-chat/slack/callback	GET	REFUSE	REFUSE	REFUSE
+flat	pm-chat/slack/events	POST	REFUSE	REFUSE	REFUSE
+flat	pm-chat/slack/identity-callback	GET	REFUSE	REFUSE	REFUSE
 flat	pm-email/resend	POST	REFUSE	REFUSE	REFUSE
 flat	pm-intake/confirm	POST	REFUSE	REFUSE	REFUSE
 flat	pm-intake/forms/[publicId]	POST	REFUSE	REFUSE	REFUSE
