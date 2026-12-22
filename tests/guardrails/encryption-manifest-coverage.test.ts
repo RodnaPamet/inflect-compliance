@@ -53,7 +53,11 @@
  *   - Seeded from the current schema so this lands GREEN with zero
  *     behaviour change; it bites only on NEW unclassified columns.
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { parseSchemaModels } from '../helpers/prisma-schema-models';
+import { REPO_ROOT, repoFiles } from '../helpers/repo-files';
 import { TENANT_SCOPED_MODELS } from '@/lib/db/rls-middleware';
 import { ENCRYPTED_FIELDS } from '@/lib/security/encrypted-fields';
 
@@ -345,6 +349,8 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'FK — the PmComment marked as the item\'s answer (Islestone module A10c), not content: the comment\'s own text is encrypted by the manifest (heuristic matched "comment" / "answer").',
     'PmComment.parentCommentId':
         'FK — the root PmComment a page comment replies to (Islestone module A26b), not content: the text of both is encrypted by the manifest (heuristic matched "comment").',
+    'SearchVector.commentId':
+        'FK — the PmComment a search vector was built from, NULL for the item\'s description (Islestone module A11a), not content: the vector itself is `lexemes`, recorded in PLAINTEXT_DERIVATIVES (heuristic matched "comment").',
     'Mention.commentId':
         'FK — the PmComment a mention stands in, NULL for the item\'s description (Islestone module A12d), not content: the comment\'s own text is encrypted by the manifest (heuristic matched "comment").',
     'TreatmentMilestone.treatmentPlanId':
@@ -454,6 +460,36 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'Accepted inbound-questionnaire answer (security-posture disclosure); candidate for encryption, deferred.',
 };
 
+/**
+ * Deliberate PLAINTEXT DERIVATIVES of encrypted fields (Islestone module A11;
+ * Islestone's owner decision 124): columns that hold, readably, what an
+ * encrypted field says (a search vector is the text's stemmed words with
+ * positions). Kept apart from `NOT_SENSITIVE`, whose columns hold nothing
+ * sensitive: these hold something sensitive ON PURPOSE, by a decision the
+ * entry cites. Every `Unsupported("tsvector")` column of a tenant-scoped model
+ * must be here, naming its document and its encrypted sources.
+ */
+const PLAINTEXT_DERIVATIVES: Readonly<Record<string, { doc: string; decision: string; sources: readonly string[] }>> = {
+    'SearchVector.lexemes': {
+        doc: 'docs/encryption-data-protection.md',
+        decision: "Islestone's decision 124: the stemmed words of a PM work item's description and comments, with positions, are readable in the database and its backups, so they can be searched.",
+        sources: ['WorkItem.description', 'PmComment.body'],
+    },
+};
+
+/** Every `Unsupported("tsvector")` column of a tenant-scoped model, read from the schema's text (the parser drops an unsupported type's name). */
+function tsvectorColumns(): string[] {
+    const models = new Set(TENANT_SCOPED_MODELS);
+    const out: string[] = [];
+    for (const abs of repoFiles({ under: 'prisma/schema', extensions: ['.prisma'] })) {
+        for (const m of readFileSync(abs, 'utf8').matchAll(/^model\s+(\w+)\s*\{([\s\S]*?)^\}/gm)) {
+            if (!models.has(m[1]!)) continue;
+            for (const f of m[2]!.matchAll(/^\s+(\w+)\s+Unsupported\("tsvector"\)/gm)) out.push(`${m[1]}.${f[1]}`);
+        }
+    }
+    return out.sort();
+}
+
 /** `Model.field` → true if the field is in the encryption manifest. */
 function isEncrypted(model: string, field: string): boolean {
     const list = (ENCRYPTED_FIELDS as Record<string, readonly string[]>)[model];
@@ -538,6 +574,23 @@ describe('encryption-manifest coverage — no sensitive column ships plaintext b
             .filter(([, reason]) => reason.trim().length < 12)
             .map(([key]) => key);
         expect(tooShort).toEqual([]);
+    });
+});
+
+describe('encryption-manifest coverage — plaintext derivatives of encrypted fields', () => {
+    it('every tsvector column is a classified plaintext derivative, and no entry is stale', () => {
+        // A new one is readable in the database and its backups: it needs a
+        // decision, a paragraph in the document it names and an entry here.
+        expect(tsvectorColumns()).toEqual(Object.keys(PLAINTEXT_DERIVATIVES).sort());
+    });
+
+    it('every entry is written up in the document it cites, and its sources are encrypted fields', () => {
+        const entries = Object.entries(PLAINTEXT_DERIVATIVES);
+        expect(entries.filter(([key, e]) => !readFileSync(join(REPO_ROOT, e.doc), 'utf8').includes(key)).map(([key]) => key)).toEqual([]);
+        const sources = entries.flatMap(([, e]) => e.sources);
+        expect(sources.length).toBeGreaterThan(0);
+        expect(sources.filter((s) => !isEncrypted(s.split('.')[0]!, s.split('.')[1]!))).toEqual([]);
+        expect(entries.filter(([key]) => NOT_SENSITIVE[key] !== undefined)).toEqual([]);
     });
 });
 

@@ -375,6 +375,7 @@
     "pm-page-purge": {"owner": "PM", "note": "Islestone module A24: removes one workspace's pages deleted more than 30 days ago, with the pages deleted with them."},
     "pm-page-sortkey-rebalance": {"owner": "PM", "note": "Islestone module A24: rewrites one workspace's long page sort keys, keeping their order."},
     "pm-page-version-compaction": {"owner": "PM", "note": "Islestone module A27a: thins one workspace's automatic page versions by age, keeping the saved and before-restore ones."},
+    "pm-search-index-rebuild": {"owner": "PM", "note": "Islestone module A11a: writes one workspace's missing and outdated search vectors each night, or every one when a module Admin asks."},
     "pm-work-item-recurrence": {"owner": "PM", "note": "Islestone module A7d: makes one workspace's repeats' due occurrences, each as its rule's owner re-resolved, or holds the rule with its reason."},
     "crm-deal-stage-changed": {"owner": "CRM", "note": "P04.1: applies a deal-stage event from the CRM outbox (a won deal makes a prospect a customer)."},
     "crm-channel-sync": {"owner": "CRM", "note": "P08.2: reads one team mailbox into the CRM inbox, as a manager's request from the CRM outbox asks."},
