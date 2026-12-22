@@ -410,6 +410,8 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     WorkingCalendarHoliday: 'tests/integration/pm-working-calendars.test.ts',
     // PM A19c — time entries.
     TimeEntry: 'tests/integration/pm-time-entries.test.ts',
+    // PM A12d — who a comment or a description mentions.
+    Mention: 'tests/integration/pm-mentions.test.ts',
 };
 
 /**
