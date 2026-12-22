@@ -1199,6 +1199,27 @@ executorRegistry.register('pm-comment-email-purge', async (payload) => {
     return makeResult('pm-comment-email-purge', startedAt, startMs, purged, purged, 0, { tenantId, ...r });
 });
 
+// Islestone module A38b: a Slack connection Slack stopped, enqueued by the signed receiver; a disconnected one taken down.
+executorRegistry.register('pm-chat-event', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, connectionId } = payload;
+    const { runPmChatEvent } = await import('@/lib/modules/pm/jobs');
+    const outcome = await runPmChatEvent(payload);
+    const stopped = outcome === 'stopped' ? 1 : 0;
+    return makeResult('pm-chat-event', startedAt, startMs, 1, stopped, 1 - stopped, { tenantId, connectionId, outcome });
+});
+
+executorRegistry.register('pm-chat-teardown', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, connectionId } = payload;
+    const { runPmChatTeardown } = await import('@/lib/modules/pm/jobs');
+    const outcome = await runPmChatTeardown({ tenantId, connectionId });
+    const removed = outcome === 'removed' ? 1 : 0;
+    return makeResult('pm-chat-teardown', startedAt, startMs, 1, removed, 1 - removed, { tenantId, connectionId, outcome });
+});
+
 // Islestone module A24: the PM pages' purge and sort-key rebalance for one workspace.
 executorRegistry.register('pm-page-purge', async (payload) => {
     const startedAt = new Date().toISOString();
