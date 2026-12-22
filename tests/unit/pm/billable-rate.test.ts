@@ -154,6 +154,12 @@ describe('money (decision 273)', () => {
         expect(parseMoney('12.345', 'EUR')).toBeNull();
         expect(parseMoney('12.5', 'JPY')).toBeNull();
         expect(parseMoney('-1', 'EUR')).toBeNull();
+        // A Bulgarian reader's decimal mark is the comma: never a hundred times the rate they typed.
+        for (const [text, minor] of [['120,50', 12_050], ['120,5', 12_050], ['1.234,50', 123_450], ['1 234,50', 123_450], ['1\u00a0234,50', 123_450], ['1,234', 123_400], ['1,234,567', 123_456_700]] as const) {
+            expect([text, parseMoney(text, 'EUR')]).toEqual([text, minor]);
+        }
+        for (const text of ['1,23.5', '1.234.567', '12,345.6,7', '1,2,3', ',5', '']) expect([text, parseMoney(text, 'EUR')]).toEqual([text, null]);
+        expect(parseMoney('12,5', 'JPY')).toBeNull();
         expect(parseMoney('30000000', 'EUR')).toBeNull();
         fc.assert(
             fc.property(fc.integer({ min: 0, max: 2_000_000_000 }), fc.constantFrom('EUR', 'JPY', 'KWD', 'BGN'), (minor, currency) => {

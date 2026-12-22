@@ -78,6 +78,7 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.pmGoals',
     'parentLabels.pmInbox',
     'parentLabels.pmInitiatives',
+    'parentLabels.pmTime',
     'parentLabels.pmMilestones',
     'parentLabels.pmPages',
     'parentLabels.pmProject',
@@ -268,6 +269,7 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/admin/pm/project-templates': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/pm/intake': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/pm/recipient-lists': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
+    '/admin/pm/time-tracking': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/pm/working-calendars': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/pm/working-calendars/[teamId]': { href: '/admin/pm/working-calendars', labelKey: 'parentLabels.pmWorkingCalendars' },
     '/admin/mcp': { href: '/admin', labelKey: 'sections.admin' },
@@ -356,6 +358,9 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     // A6c: a cycle is reached from the Cycles page.
     '/pm/cycles/[cycleId]': { href: '/pm/cycles', labelKey: 'parentLabels.pmCycles' },
     '/pm/forms/[formId]': { href: '/pm/forms', labelKey: 'parentLabels.pmForms' },
+    // A20c: Timesheets and Time totals are tabs of the Time entry.
+    '/pm/time/timesheets': { href: '/pm/time', labelKey: 'parentLabels.pmTime' },
+    '/pm/time/totals': { href: '/pm/time', labelKey: 'parentLabels.pmTime' },
     '/pm/inbox/notification-preferences': { href: '/pm/inbox', labelKey: 'parentLabels.pmInbox' },
     // A7b: a project's milestones are reached from its page, a milestone from them.
     '/pm/projects/[projectKey]/milestones': { href: '/pm/projects/[projectKey]', labelKey: 'parentLabels.pmProject' },
