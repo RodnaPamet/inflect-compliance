@@ -31,6 +31,7 @@ import { verifyShape } from '../../scripts/pm-seed-scale/seed';
 
 import { conditionMisses, judgePlans, type CapturedPlan, type PlanVerdict } from './plan-capture';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { DashboardRepository } from '@/app-layer/repositories/pm/DashboardRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { ProjectRepository, withTeam } from '@/app-layer/repositories/pm/ProjectRepository';
 import { ReviewRepository } from '@/app-layer/repositories/pm/ReviewRepository';
@@ -278,6 +279,7 @@ const RUNNERS: Record<string, Runner> = {
         const asOf = new Date();
         return WorkItemTransitionRepository.completionSpanRows(db, c, await recordScope(db, c, { projectIds: [w.projectId] }), { from: new Date(asOf.getTime() - 64 * 7 * DAY_MS), asOf }, 20_001);
     },
+    "dashboards: a person's list": async (db, c) => DashboardRepository.list(db, c),
     'timeline: working calendars': async (db, c) => {
         await resolveWorkingCalendars(db, c, [w.teamId]);
         return resolveWorkingCalendars(db, c);
