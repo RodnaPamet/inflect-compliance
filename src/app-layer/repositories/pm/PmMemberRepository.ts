@@ -23,6 +23,20 @@ const NAMEABLE_ROLES: ReadonlySet<string> = new Set(['OWNER', 'ADMIN', 'MEMBER',
 /** At most this many members a picker reads (Islestone's `MEMBERSHIP_SCAN_CAP`). */
 const NAMEABLE_TAKE = 5000;
 
+/** A person of the Workload page (A21). */
+export interface WorkloadPersonRecord {
+    userId: string;
+    name: string | null;
+    active: boolean;
+}
+
+/** Whom a workload read is about: every ACTIVE member, or these; the DEACTIVATED among `holders`; `anyStatus` whatever their status. */
+export interface WorkloadPeopleQuery {
+    active: 'all' | readonly string[];
+    holders?: readonly string[];
+    anyStatus?: readonly string[];
+}
+
 export class PmMemberRepository {
     /** Of `userIds`, the ACTIVE members holding a nameable module role, each membership locked `FOR KEY SHARE`. */
     static async lockActiveUserIds(db: PrismaTx, ctx: RequestContext, userIds: readonly string[]): Promise<Set<string>> {
@@ -111,6 +125,41 @@ export class PmMemberRepository {
                 return [{ userId: m.userId, name: m.user.name?.trim() || null, email: m.user.email, role, permissions: pmPermissionsForRole(role) }];
             }),
         };
+    }
+
+    /**
+     * The people of the Workload page (A21; Islestone's
+     * `WorkloadRepository.people`): members holding a role in the module that
+     * sees its projects, never a Guest. The DEACTIVATED among `holders` still
+     * hold open work, which shows as over and can be handed on. Oldest
+     * membership first, at most `take`; the caller reads one past its limit and
+     * refuses above.
+     */
+    static async workloadPeople(db: PrismaTx, ctx: RequestContext, query: WorkloadPeopleQuery, take: number): Promise<WorkloadPersonRecord[]> {
+        const or: Prisma.TenantMembershipWhereInput[] = [];
+        if (query.active === 'all') or.push({ status: 'ACTIVE' });
+        else if (query.active.length > 0) or.push({ status: 'ACTIVE', userId: { in: [...query.active] } });
+        if (query.holders?.length) or.push({ status: 'DEACTIVATED', userId: { in: [...query.holders] } });
+        if (query.anyStatus?.length) or.push({ userId: { in: [...query.anyStatus] } });
+        if (or.length === 0) return [];
+        const members = await db.tenantMembership.findMany({
+            where: { tenantId: ctx.tenantId, OR: or },
+            orderBy: [{ createdAt: 'asc' }, { userId: 'asc' }],
+            take: NAMEABLE_TAKE,
+            select: { userId: true, status: true, role: true, customRole: { select: { baseRole: true } }, user: { select: { name: true } } },
+        });
+        const stored = members.length === 0 ? [] : await db.tenantModuleRole.findMany({
+            where: { tenantId: ctx.tenantId, module: 'PM', userId: { in: members.map((m) => m.userId) } },
+            select: { userId: true, role: true },
+        });
+        const pmRoleOf = new Map(stored.map((r) => [r.userId, r.role]));
+        return members
+            .filter((m) => {
+                const role = resolvePmRole(pmRoleOf.get(m.userId) ?? null, m.customRole?.baseRole ?? m.role);
+                return role !== null && NAMEABLE_ROLES.has(role);
+            })
+            .slice(0, take)
+            .map((m) => ({ userId: m.userId, name: m.user.name?.trim() || null, active: m.status === 'ACTIVE' }));
     }
 
     /**
