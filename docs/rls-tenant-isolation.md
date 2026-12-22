@@ -132,6 +132,31 @@ Three shapes beyond the Class-A default. Pick based on the column shape:
 | **C — nullable tenant** | `tenantId String?` (e.g. webhook ingest) | **Single** permissive policy with both `USING (tenantId IS NULL OR ...)` and strict `WITH CHECK (tenantId = ...)`. Splitting leaks via permissive-OR. Add the model name to `SINGLE_POLICY_EXCEPTIONS` in `tests/guardrails/rls-coverage.test.ts`. |
 | **E — ownership-chained** | No `tenantId` column; scoped via parent FK | **Single** permissive policy with `USING (EXISTS parent matches)` and `WITH CHECK (EXISTS both parents match for junctions)`. Do NOT use a split policy — the `FOR ALL USING` will double as WITH CHECK for INSERT and admit cross-tenant parent pairs. |
 
+### The PM search functions: a named exception
+
+Full-text and trigram operators are not `LEAKPROOF`, so under row-level
+security Postgres applies the policy first and never searches their GIN
+indexes: a search would read the whole workspace. The PM module's searches
+(Islestone module A11; Islestone's owner decision 245) are therefore
+`SECURITY DEFINER` functions in the schema `pm`, owned by `app_search_definer`:
+
+- The role is `NOLOGIN`, `BYPASSRLS`, has no members, and may read only the
+  columns the functions name: never a description or a comment's text.
+- Inside a function no policy applies, so **the body is the isolation**. Each
+  one reads the workspace from `app.tenant_id` (never an argument) and the
+  held modules from `app.held_modules`, returns nothing when either is missing,
+  and filters every table by the workspace, `deletedAt`, archived projects and
+  the caller's visible projects.
+- They return ids and ranks only. The rows a person sees are then read by id
+  under row-level security, as everything else is.
+- `app_user` alone may execute them, each from one repository.
+
+`tests/guards/pm-search-definer-functions.test.ts` pins each body's hash and
+checks it for each of these, and `tests/integration/pm-search-definer.test.ts`
+holds the same against the catalogue. A new search function joins
+`SEARCH_DEFINER_FUNCTIONS` in `tests/helpers/pm-search-definer.ts`. No other
+code may take this route.
+
 ## Adding a new bypass reason
 
 Rare. Ask first: is this really a bypass, or a missing `ctx` plumbing?

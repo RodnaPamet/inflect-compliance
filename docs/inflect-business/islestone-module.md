@@ -2321,6 +2321,50 @@ As built (A10c2, questions in the browser):
   templates offer "Add a Question template" once a type shows the answer, due
   in five days, saved through the ordinary template route.
 
+As built (A11a, the search configuration, the vectors and their upkeep; A11 is
+Islestone's 2.7b and 2.7f in three parts: this one, the search read, the page and
+the quick-open):
+- **The database must have the dictionary first** (decision 841). Migration
+  `20270116100000_pm_search_configuration` creates `pm.bulgarian_hunspell` and
+  `pm.pm_bg_en`, and stops before changing anything on a server without the
+  dictionary's files, naming the step (`VM apply`, `postgres-refresh`;
+  `docs/deployment.md`). It then stems Islestone's fixtures and stops on any
+  other answer. Startup in production and `/api/readyz` ask the same fixtures,
+  only while a live workspace holds the module. Production's Postgres has run
+  the image with the dictionary since 19 December 2026 (`VM apply`,
+  `postgres-refresh`, run 50489676247, digest `sha256:0c313b0a9a59…`, the build
+  of 18 December from the commit after P7).
+- **What is stored in plain text**: `SearchVector.lexemes`, the word stems of a
+  work item's description and of a comment, with their places (Islestone's
+  decision 124). The texts stay encrypted. It is recorded beside the manifest,
+  in `docs/encryption-data-protection.md`.
+- **One seam**: `SearchVectorRepository.replaceForSource` and `removeForSource`,
+  in the transaction that writes the text. A guard fails a usecase that writes a
+  description or a comment without it. A cleared description and a deleted comment
+  drop their row; a deleted item keeps its rows, which no search returns, so a
+  restore needs nothing; a purge takes them; a rotated key leaves them alone.
+- **Existing rows**: `pm-search-index-rebuild` writes each night the vectors that
+  are missing or of an older revision (`SEARCH_VECTOR_REVISION`), and all of
+  them when a module Admin asks (`POST .../pm/search-index/rebuild`,
+  `pm_admin.manage`, no button yet), run as that admin. It does not find a text
+  that changed without its vector. Only an image from before search can do that,
+  so after a release is taken back that far, the next one raises the revision,
+  and every workspace's vectors are written again the night after.
+- **Five search functions** in `pm`, run as `app_search_definer` (`BYPASSRLS`, no
+  login, `SELECT` on the columns they read), because row-level security would keep
+  the indexes unused. Each takes the workspace from `app.tenant_id`, filters
+  deleted rows, archived projects and visibility itself, and returns ids only.
+  Beyond Islestone's, each also asks `app.held_modules` for PM, which the
+  `module_visibility` policy asks of every other read
+  (`docs/rls-tenant-isolation.md`).
+- **The list's `q`** finds stemmed titles, descriptions and comments beside keys
+  and title text, in the timeline, the calendar and the analytics too, and says
+  `contentMatchesBounded` when more than the 2,000 most recent texts matched. A
+  read that holds archived or deleted items keeps the plain title match for them,
+  which the functions leave out; Islestone's drops them there.
+- **Left out**: attachments' names (A32), and intake requests, templates and page
+  versions, which Islestone does not index.
+
 As built (A13a, reviews on the server; A13 is Islestone's 2.8 in four parts: this
 one, a type's default steps with the Done check, the reminders, the browser;
 its ADR 0009 and decisions 148 to 165):
