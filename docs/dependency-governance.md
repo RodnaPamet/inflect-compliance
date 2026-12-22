@@ -69,6 +69,15 @@ them.
 
 So the baseline holds what exists and the rule binds what comes next.
 
+The connection pooler left the baseline on 2026-12-22. `edoburu/pgbouncer` is a
+community image with no maintained line tag to follow, so `:latest` said nothing
+about which release a machine held: `docker compose up -d` keeps the image it
+already has. Every Compose file now names one release and its digest, and
+Dependabot's `docker-compose` entry proposes the next release for all of them in
+one pull request. Merging that pull request changes the repository only; the
+production VM moves through `VM apply` → `apply`, because the `image:` line
+changed, and `VM check` → `containers` prints the release that is running.
+
 ### What the baseline key is, and what that buys
 
 The baseline is keyed on the **repository** — everything before the final tag —

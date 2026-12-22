@@ -260,6 +260,35 @@ updates:
     labels:
       - dependencies
       - automated
+
+  # ── The connection pooler's image ──
+  # Every Compose file pins edoburu/pgbouncer by release and digest, so nothing
+  # moves it on its own. Weekly, one pull request for all of them. The other
+  # images are not allowed here: docs/dependency-governance.md follows their tags
+  # on purpose. Merging a bump changes the repo's files only; `VM apply` moves
+  # the VM.
+  - package-ecosystem: docker-compose
+    directories:
+      - /
+      - /deploy
+    schedule:
+      interval: weekly
+      day: monday
+      time: "08:00"
+      timezone: Europe/Sofia
+    open-pull-requests-limit: 1
+    allow:
+      - dependency-name: "edoburu/pgbouncer"
+    groups:
+      pooler:
+        patterns:
+          - "edoburu/pgbouncer"
+    reviewers:
+      - h0mele55
+    labels:
+      - dependencies
+      - automated
+
   # ── npm, docs site (weekly) ──
   # site/ holds the two docs sites (Starlight + Astro) with their own lockfile,
   # kept apart from the application's tree (docs/docs-site.md). Starlight is

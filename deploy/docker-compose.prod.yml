@@ -150,7 +150,10 @@ services:
     # Request path. Single-threaded, so it can never use more than one core;
     # the cap states that rather than restricting it.
     cpus: 1.0
-    image: edoburu/pgbouncer:latest
+    # Release and digest, like every other reference to this image (Dependabot
+    # proposes the next one). A moved line reaches the VM through `apply`,
+    # which recreates this container.
+    image: edoburu/pgbouncer:v1.26.2-p0@sha256:001ba8507c02529935f25116d7ca678b95a1112c7b1d8b682f6d986b8c76f28c
     restart: unless-stopped
     depends_on:
       postgres:
