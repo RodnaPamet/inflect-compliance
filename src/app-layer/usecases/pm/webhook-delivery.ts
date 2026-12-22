@@ -7,8 +7,8 @@
  *     webhooks that are On and listen to it, of its scope (a project's hears
  *     only its project's), one row each on a deterministic id, so an event
  *     handled twice queues nothing twice. A held webhook's is counted, not
- *     queued. The event is a row of the automation outbox (the module map, A35),
- *     whose handler calls this.
+ *     queued. The event is a row of the automation outbox (A35), whose handler
+ *     (`handleAutomationEvent`) calls this.
  *   - **What it says**: the event's ids, enum values and field names, and for one
  *     about a work item the item's key, title, status and project, read once an
  *     event and stored only in the encrypted payload.
@@ -149,8 +149,12 @@ export interface WebhookQueueResult {
     heldCounted: number;
 }
 
-/** Queue one committed event's deliveries. `ctx` is the workspace's system context. */
-export async function queueWebhookDeliveriesForEvent(ctx: RequestContext, event: WebhookSourceEvent, now: Date = new Date()): Promise<WebhookQueueResult> {
+/**
+ * Queue one committed event's deliveries. `ctx` is the workspace's system
+ * context. `again`: the event was begun before, so a webhook on hold has
+ * counted it; a delivery's own key already makes it one.
+ */
+export async function queueWebhookDeliveriesForEvent(ctx: RequestContext, event: WebhookSourceEvent, now: Date = new Date(), { again = false }: { again?: boolean } = {}): Promise<WebhookQueueResult> {
     if (!isWebhookEvent(event.event)) return { queued: 0, heldCounted: 0 };
     const out = await runInPmContext(ctx, async (db) => {
         const listening = await WebhookRepository.listListening(db, ctx.tenantId, event.event, event.projectId);
@@ -163,7 +167,7 @@ export async function queueWebhookDeliveriesForEvent(ctx: RequestContext, event:
             if (w.heldAt || projectGone) held.push(w.id);
             else live.push(w);
         }
-        await WebhookRepository.countHeldEvents(db, ctx.tenantId, held);
+        if (!again) await WebhookRepository.countHeldEvents(db, ctx.tenantId, held);
         if (live.length === 0) return { inserted: [], heldCounted: held.length };
         const itemId = itemIdOf(event);
         const workItem = itemId ? await readItemNames(db, ctx, itemId) : undefined;
