@@ -155,6 +155,9 @@ jest.mock('@/app-layer/jobs/data-lifecycle', () => ({
     ]),
     // Stored files whose bytes a request could not delete.
     finishFileReleases: jest.fn(async () => ({ deleted: 0, held: 0, failed: 0 })),
+    purgeTrustCenterAgentVisitsOlderThan: jest.fn(async () => (
+        { model: 'TrustCenterAgentVisitDay', scanned: 0, purged: 0, blocked: 0, dryRun: false }
+    )),
     runRetentionSweep: jest.fn(async () => [{ scanned: 0, expired: 0 }]),
 }));
 jest.mock('@/app-layer/jobs/policyReviewReminder', () => ({

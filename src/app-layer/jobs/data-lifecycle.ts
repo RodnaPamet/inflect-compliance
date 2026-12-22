@@ -7,6 +7,7 @@
  *   3. runRetentionSweep — cross-model sweep that marks expired records
  *   4. purgeRetiredAgentMemories — agent memories expired or replaced (Step 8)
  *   5. finishFileReleases — stored files claimed for deletion whose bytes remain
+ *   6. purgeTrustCenterAgentVisitsOlderThan — signed-agent visit counts past a year
  *
  * All operations are:
  *   - Tenant-scoped (never cross-tenant in one pass)
@@ -149,6 +150,13 @@ export interface PurgeExpiredEvidenceOptions extends PurgeOptions {
  *     "forever" was the answer before this.
  */
 export const DEFAULT_IDENTITY_ARTEFACT_RETENTION_DAYS = 730;
+
+/**
+ * Default: a trust center's signed-agent visit counts older than this go. The
+ * rows name operators and never people, so this bounds growth, not exposure: a
+ * year keeps every month comparable with the same month before it.
+ */
+export const DEFAULT_TRUST_CENTER_AGENT_VISIT_RETENTION_DAYS = 365;
 
 export interface PurgeResult {
     model: string;
@@ -1045,6 +1053,38 @@ export async function purgeRetiredAgentMemories(options: PurgeOptions = {}): Pro
             { model: 'AgentMemory:EXPIRED', scanned: expiredScanned, purged: expiredPurged, blocked: 0, dryRun },
             { model: 'AgentMemory:REPLACED', scanned: replacedScanned, purged: replacedPurged, blocked: 0, dryRun },
         ];
+    }, { tenantId: options.tenantId });
+}
+
+/** Signed-agent visit counts (`TrustCenterAgentVisitDay`) past their year. */
+export async function purgeTrustCenterAgentVisitsOlderThan(
+    options: PurgeOptions & { retentionDays?: number } = {},
+): Promise<PurgeResult> {
+    return runJob('purge-trust-center-agent-visits', async () => {
+        const now = options.now ?? new Date();
+        const retentionDays = options.retentionDays ?? DEFAULT_TRUST_CENTER_AGENT_VISIT_RETENTION_DAYS;
+        const dryRun = options.dryRun ?? false;
+        const db = options.db ?? defaultPrisma;
+        const cutoff = new Date(now.getTime() - retentionDays * 86_400_000);
+        // Compared as a DATE: the cutoff's own day is kept whole.
+        const where = { ...(options.tenantId ? { tenantId: options.tenantId } : {}), day: { lt: cutoff } };
+
+        const byTenant = await db.trustCenterAgentVisitDay.groupBy({
+            by: ['tenantId'],
+            where,
+            _count: { _all: true },
+        });
+        const scanned = byTenant.reduce((n, g) => n + g._count._all, 0);
+        let purged = 0;
+        if (!dryRun) {
+            for (const g of byTenant) {
+                const { count } = await db.trustCenterAgentVisitDay.deleteMany({ where: { ...where, tenantId: g.tenantId } });
+                purged += count;
+                await writePurgeAttestation(db, g.tenantId, 'TrustCenterAgentVisitDay', count, retentionDays, cutoff);
+            }
+        }
+        // `blocked` is 0: nothing references the table.
+        return { model: 'TrustCenterAgentVisitDay', scanned, purged, blocked: 0, dryRun };
     }, { tenantId: options.tenantId });
 }
 

@@ -10,7 +10,7 @@ import { createPrivateKey, sign } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { signedDirectoryResponse } from '@/lib/web-bot-auth/directory';
+import { contentDigest, signedDirectoryResponse } from '@/lib/web-bot-auth/directory';
 import { ed25519JwkThumbprint, webBotAuthKeyFromSeed } from '@/lib/web-bot-auth/key';
 import { joinMembers, signMember } from '@/lib/web-bot-auth/message-signature';
 import { checkWebBotAuthSeed, PUBLISHED_TEST_SEEDS_HEX } from '@/lib/web-bot-auth/seed';
@@ -37,6 +37,17 @@ interface Vectors {
         authority: string;
         now: number;
         body: string;
+        contentDigest: string;
+        signatureInput: string;
+        signature: string;
+    }[];
+    directoryResponses: {
+        source: string;
+        authority: string;
+        now: number;
+        keyid: string;
+        body: string;
+        contentDigest: string;
         signatureInput: string;
         signature: string;
     }[];
@@ -95,6 +106,7 @@ describe('the served directory', () => {
             : { current: keyOf(v.currentSeedHex) };
         const s = signedDirectoryResponse(keys, v.authority, v.now);
         expect(s.body).toBe(v.body);
+        expect(s.headers['Content-Digest']).toBe(v.contentDigest);
         expect(s.headers['Signature-Input']).toBe(v.signatureInput);
         expect(s.headers.Signature).toBe(v.signature);
     });
@@ -115,6 +127,13 @@ describe('the served directory', () => {
         const v = vectors.directories[0];
         const verdict = verifyDirectoryResponse({ ...v, now: v.now + 3600 });
         expect(verdict.verifiedKeyids).toEqual([]);
+    });
+});
+
+describe('a directory response Cloudflare publishes as valid', () => {
+    it.each(vectors.directoryResponses)('$source: the digest reproduces and the test verifier accepts it', (v) => {
+        expect(contentDigest(v.body)).toBe(v.contentDigest);
+        expect(verifyDirectoryResponse(v)).toEqual({ verifiedKeyids: [v.keyid], failures: [] });
     });
 });
 
