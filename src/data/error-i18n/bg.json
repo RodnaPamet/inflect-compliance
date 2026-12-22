@@ -755,6 +755,7 @@
   "Each work item appears once.": "Всеки работен елемент се посочва веднъж.",
   "Edge references {0} control(s) that do not belong to this tenant": "Връзката сочи към {0} контрола, които не принадлежат на това работно пространство",
   "Either tenantId or tenantSlug is required.": "Необходимо е tenantId или tenantSlug.",
+  "Electrical design is off in this workspace.": "Електрическото проектиране е изключено в това работно пространство.",
   "Employee not found.": "Служителят не е намерен.",
   "Empty label": "Празен етикет",
   "Enforcing agent registration also requires the agent register permission — the setting decides whether the register is load-bearing, so it is not separable from being able to read it.": "Задължителната регистрация на агенти изисква и правото за регистъра на агентите — настройката решава дали регистърът е определящ, така че не може да се отдели от възможността да бъде прочетен.",

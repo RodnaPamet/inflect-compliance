@@ -228,7 +228,7 @@ describe('the compare', () => {
     ];
     const diff = (fromId: string, toId: string) => {
         answer();
-        return mount(<PageVersionDiff pageId="pg-1" options={OPTIONS} fromId={fromId} toId={toId} onChange={jest.fn()} />);
+        return mount(<PageVersionDiff pageId="pg-1" canvasKind={null} options={OPTIONS} fromId={fromId} toId={toId} onChange={jest.fn()} />);
     };
 
     it('opens on the chosen version against Current', async () => {

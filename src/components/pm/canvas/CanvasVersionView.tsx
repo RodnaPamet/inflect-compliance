@@ -22,6 +22,7 @@ import * as Y from 'yjs';
 
 import { useTheme } from '@/components/theme/ThemeProvider';
 import { computeCanvasDiff, hasCanvasChanges, type DiffClass } from '@/lib/pm/canvas/diff';
+import { canvasKindOf, type CanvasPageKind } from '@/lib/pm/canvas/kind';
 import { CANVAS_RECORDS_MAP, type CanvasRecord } from '@/lib/pm/canvas/schema';
 import { useTenantContext } from '@/lib/tenant-context-provider';
 
@@ -32,11 +33,13 @@ const ignoreStatus = () => undefined;
 
 export function CanvasVersionPreview({
     pageId,
+    canvasKind,
     records,
     label,
     overlay,
 }: {
     pageId: string;
+    canvasKind: CanvasPageKind | null;
     records: readonly CanvasRecord[];
     /** The region's name: which version this is. */
     label: string;
@@ -59,6 +62,7 @@ export function CanvasVersionPreview({
             height="h-[55vh] min-h-[20rem]"
             fallback={<p className="text-sm text-content-muted">{tPreview('previewFailed')}</p>}
             pageId={pageId}
+            kind={canvasKindOf(canvasKind)}
             theme={theme}
             doc={doc}
             provider={null}
@@ -71,13 +75,13 @@ export function CanvasVersionPreview({
     );
 }
 
-export function CanvasVersionChanges({ pageId, base, next, toLabel, none }: { pageId: string; base: readonly CanvasRecord[]; next: readonly CanvasRecord[]; toLabel: string; none: string }) {
+export function CanvasVersionChanges({ pageId, canvasKind, base, next, toLabel, none }: { pageId: string; canvasKind: CanvasPageKind | null; base: readonly CanvasRecord[]; next: readonly CanvasRecord[]; toLabel: string; none: string }) {
     const t = useTranslations('modules.pm.pages.versions.canvas');
     const diff = useMemo(() => computeCanvasDiff(base, next), [base, next]);
     if (!hasCanvasChanges(diff)) return <p className="p-default text-sm text-content-muted">{none}</p>;
     return (
         <div className="grid gap-default p-default lg:grid-cols-[1fr_minmax(16rem,22rem)]">
-            <CanvasVersionPreview pageId={pageId} records={next} label={t('compareDrawing', { version: toLabel })} overlay={diff.shapes} />
+            <CanvasVersionPreview pageId={pageId} canvasKind={canvasKind} records={next} label={t('compareDrawing', { version: toLabel })} overlay={diff.shapes} />
             <CanvasDiffList diff={diff} base={base} next={next} />
         </div>
     );
