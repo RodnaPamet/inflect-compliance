@@ -67,6 +67,8 @@ describe("the actions' configurations", () => {
         ['ADD_COMMENT', { body: 'Hello {key}' }],
         ['CREATE_WORK_ITEM', { projectId: 'p', templateId: 't' }],
         ['CREATE_WORK_ITEM', { projectId: 'p', typeId: 't', title: 'x' }],
+        ['NOTIFY', { words: '{key} is ready', roles: ['WATCHERS'] }],
+        ['NOTIFY', { words: 'x', userIds: ['u'], recipientListIds: ['l'] }],
     ];
     const refuses: Array<[string, unknown]> = [
         // A person's judgement and a person's act are no rule's to set.
@@ -78,13 +80,16 @@ describe("the actions' configurations", () => {
         ['ASSIGN', { assignee: { kind: 'member' } }],
         ['ADD_COMMENT', { body: '  ' }],
         ['CREATE_WORK_ITEM', { projectId: 'p', title: 'x' }],
-        ['NOTIFY', { message: 'x' }],
+        ['NOTIFY', { words: 'x' }],
+        ['NOTIFY', { words: 'x'.repeat(281), userIds: ['u'] }],
+        ['NOTIFY', { words: 'x', roles: ['REPORTER'] }],
+        ['NOTIFY', { words: 'x', userIds: ['u'], chatChannelIds: ['c'] }],
         ['CREATE_TASK', { title: 'x' }],
     ];
     it('take what they say and refuse the rest', () => {
         expect(parses.filter(([type, raw]) => parseActionConfig(type, raw)?.actionType !== type)).toEqual([]);
         expect(refuses.filter(([type, raw]) => parseActionConfig(type, raw) !== null)).toEqual([]);
-        expect(parses.filter(([type, raw]) => !needsItem(parseActionConfig(type, raw)!)).map(([type]) => type)).toEqual(['CREATE_WORK_ITEM', 'CREATE_WORK_ITEM']);
+        expect(parses.filter(([type, raw]) => !needsItem(parseActionConfig(type, raw)!)).map(([type]) => type)).toEqual(['CREATE_WORK_ITEM', 'CREATE_WORK_ITEM', 'NOTIFY', 'NOTIFY']);
     });
 });
 
@@ -96,6 +101,7 @@ describe('the keys a rule holds', () => {
         expect(keys('SET_FIELD', { field: 'goal', goalId: null })).toEqual(['pm_work_items.edit']);
         expect(keys('ASSIGN', { assignee: { kind: 'creator' } })).toEqual(['pm_work_items.assign']);
         expect(keys('ADD_COMMENT', { body: 'x' })).toEqual(['pm_work_items.comment']);
+        expect(keys('NOTIFY', { words: 'x', userIds: ['u'] })).toEqual([]);
         expect(keys('CREATE_WORK_ITEM', { projectId: 'p', templateId: 't' })).toEqual(['pm_work_items.create', 'pm_projects.view']);
         expect([conditionKeysFor(null), conditionKeysFor({ assigneeId: ['u'], goalId: [] })]).toEqual([[], []]);
         expect([conditionKeysFor({ goalId: ['g'] }), conditionKeysFor({ initiativeId: ['i'] })]).toEqual([[['pm_goals', 'view']], [['pm_goals', 'view']]]);

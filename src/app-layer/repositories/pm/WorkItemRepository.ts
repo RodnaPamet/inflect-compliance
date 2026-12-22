@@ -1174,6 +1174,7 @@ export class WorkItemRepository {
                 version: true,
                 projectId: true,
                 assigneeId: true,
+                waitingOnUserId: true,
                 createdByUserId: true,
                 state: { select: { name: true } },
                 project: { select: { keyPrefix: true, archivedAt: true } },

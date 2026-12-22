@@ -208,6 +208,7 @@ const SIGNED_OFF: ReadonlyArray<{
             'PM_PAGE_MENTIONED',
             'PM_CHECKLIST_SIGN_OFF_REQUESTED',
             'PM_CHECKLIST_RECORD_COMPLETED',
+            'PM_AUTOMATION_NOTICE',
         ],
         migrationOrder: [
             'TASK_ASSIGNED',
@@ -248,6 +249,7 @@ const SIGNED_OFF: ReadonlyArray<{
             'PM_PAGE_MENTIONED',
             'PM_CHECKLIST_SIGN_OFF_REQUESTED',
             'PM_CHECKLIST_RECORD_COMPLETED',
+            'PM_AUTOMATION_NOTICE',
         ],
     },
     {
@@ -330,6 +332,10 @@ const SIGNED_OFF: ReadonlyArray<{
             'PM_FILE_UNCHECKED',
             'PM_CHECKLIST_SIGN_OFF_REQUESTED',
             'PM_CHECKLIST_RECORD_COMPLETED',
+            'PM_AUTOMATION_NOTICE',
+            'PM_AUTOMATION_RULE_HELD',
+            'PM_AUTOMATION_LIMIT_REACHED',
+            'PM_AUTOMATION_AUTHOR_LEFT',
         ],
         migrationOrder: [
             'EVIDENCE_DUE_SOON',
@@ -383,6 +389,10 @@ const SIGNED_OFF: ReadonlyArray<{
             'PM_FILE_UNCHECKED',
             'PM_CHECKLIST_SIGN_OFF_REQUESTED',
             'PM_CHECKLIST_RECORD_COMPLETED',
+            'PM_AUTOMATION_NOTICE',
+            'PM_AUTOMATION_RULE_HELD',
+            'PM_AUTOMATION_LIMIT_REACHED',
+            'PM_AUTOMATION_AUTHOR_LEFT',
         ],
     },
 ];

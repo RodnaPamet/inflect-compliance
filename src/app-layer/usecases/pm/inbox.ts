@@ -10,7 +10,8 @@
  * again on every read: a deleted item or page, one in a project out of the
  * caller's reach, a request once they no longer read intake, a submitted
  * timesheet once they no longer approve weeks, and one's own once they no longer
- * record time are left out.
+ * record time are left out. A rule's notice is asked as the item or the page it is
+ * about, and what is told about rules is for whoever still manages them (A35c).
  * A page can therefore be shorter than its limit; the cursor goes on from the
  * last row read, not the last one shown.
  *
@@ -20,6 +21,7 @@
  */
 import { bellSubject } from '@/app-layer/domain/pm/bell-key';
 import { assertActingAsPerson } from '@/app-layer/policies/person-only.policies';
+import { mayManageAutomations } from '@/app-layer/policies/pm/automation';
 import { mayConnectCalendar } from '@/app-layer/policies/pm/calendar-sync';
 import { mayReadIntake } from '@/app-layer/policies/pm/intake';
 import { mayReadPages } from '@/app-layer/policies/pm/page';
@@ -59,7 +61,7 @@ async function visibleOf<T extends Keyed>(db: PrismaTx, ctx: RequestContext, row
     const items = itemIds.length > 0 ? await WorkItemRepository.findVisibleByIds(db, ctx, v, itemIds) : [];
     const pages = mayReadPages(ctx) ? await PageRepository.refsByIds(db, ctx, v, idsAbout('page')) : [];
     const seen = { workItem: new Set(items.map((i) => i.id)), page: new Set(pages.map((p) => p.id)) };
-    const reads = { intakeRequest: mayReadIntake(ctx), timesheet: mayApproveTime(ctx), ownWeek: mayTrackTime(ctx), ownTimeOff: mayViewWorkload(ctx), ownCalendar: mayConnectCalendar(ctx) };
+    const reads = { intakeRequest: mayReadIntake(ctx), timesheet: mayApproveTime(ctx), ownWeek: mayTrackTime(ctx), ownTimeOff: mayViewWorkload(ctx), ownCalendar: mayConnectCalendar(ctx), automationRules: mayManageAutomations(ctx), ruleWords: true };
     return named.filter(({ subject }) => subject !== null && (subject.about === 'workItem' || subject.about === 'page' ? seen[subject.about].has(subject.id) : reads[subject.about])).map(({ row }) => row);
 }
 

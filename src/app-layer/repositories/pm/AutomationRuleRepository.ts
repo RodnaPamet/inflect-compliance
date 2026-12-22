@@ -63,6 +63,17 @@ export class AutomationRuleRepository {
         });
     }
 
+    /** The names of the live rules a person made, the oldest first, at most `take` (its decision 631). */
+    static async liveNamesMadeBy(db: PrismaTx, ctx: Ctx, userId: string, take: number): Promise<string[]> {
+        const rows = await db.pmAutomationRule.findMany({
+            where: { tenantId: ctx.tenantId, createdByUserId: userId, deletedAt: null },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take,
+            select: { name: true },
+        });
+        return rows.map((r) => r.name);
+    }
+
     /** After an execution (its decision 623): a success ends the row of failures, a failure adds one. Answers the count. */
     static async recordOutcome(db: PrismaTx, ctx: Ctx, id: string, failed: boolean, at: Date): Promise<number> {
         const rows = await db.$queryRaw<Array<{ failures: number }>>`
