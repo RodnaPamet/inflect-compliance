@@ -127,7 +127,8 @@ function EventCard({ event, access, onOpen, onReread }: { event: EmploymentEvent
                 <div className="flex flex-wrap gap-tight">
                     {event.can.prepare && (
                         <Button variant="secondary" size="sm" onClick={() => void prepare()} disabled={preparing} loading={preparing} id={`erp-hr-prepare-${event.id}`}>
-                            {t('erp.hr.register.prepare')}
+                            {/* On an event already registered the next record corrects the accepted one. */}
+                            {t(event.status === 'REGISTERED' ? 'erp.hr.register.prepareCorrection' : 'erp.hr.register.prepare')}
                         </Button>
                     )}
                     {event.can.escalate && (
