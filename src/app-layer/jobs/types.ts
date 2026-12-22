@@ -1066,6 +1066,8 @@ export interface JobPayloadMap {
     'pm-page-purge': { tenantId: string };
     /** Islestone module A24: rewrite a workspace's long PM page sort keys. */
     'pm-page-sortkey-rebalance': { tenantId: string };
+    /** Islestone module A16: purge a workspace's PM goals and initiatives deleted past the window. */
+    'pm-goal-purge': { tenantId: string };
     /** Inflect Business P05.3: send due module task reminders. */
     'task-reminder-dispatch': TaskReminderDispatchPayload;
     /** Inflect Business P05.3: re-derive waiting task reminders. */
@@ -2319,6 +2321,14 @@ export const JOB_DEFAULTS: Record<JobName, {
     'pm-page-sortkey-rebalance': {
         // Retried: one sibling group a transaction, keeping its order, so a
         // retry rewrites only the groups still holding a long key.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-goal-purge': {
+        // Retried: each pass deletes a page of rows deleted before the window,
+        // in its own transaction, so a retry deletes only what is left.
         attempts: 3,
         backoff: { type: 'exponential', delay: 60_000 },
         removeOnComplete: 100,

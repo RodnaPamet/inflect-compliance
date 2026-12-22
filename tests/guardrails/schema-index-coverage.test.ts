@@ -902,6 +902,14 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         + 'indexes Page_live_project_tree and Page_live_workspace_tree of its migration; a delete group by [tenantId, deletionId]. '
         + 'The title search reads one workspace\'s live pages, at most 50 returned, until the search areas bring its indexes. Each '
         + 'list is plan-checked nightly on the 10k seed (A24).',
+    Goal:
+        "repositories/pm/GoalRepository.ts lists the workspace's goals (equality on tenantId, ORDER BY id, take 2,000, sorted in "
+        + 'memory by status, due date and title), a goal\'s live children by [tenantId, parentId], a delete group by '
+        + '[tenantId, deletionId] and a member\'s goals on removal by [tenantId, leadUserId]; a workspace holds tens (A16).',
+    Initiative:
+        "repositories/pm/InitiativeRepository.ts lists the workspace's initiatives (equality on tenantId, ORDER BY id, take 2,000, "
+        + 'sorted in memory), a goal\'s by [tenantId, goalId], a delete group by [tenantId, deletionId] and a member\'s on '
+        + 'removal by [tenantId, leadUserId]; a workspace holds tens (A16).',
     WorkingCalendar:
         "repositories/pm/WorkingCalendarRepository.ts lists the workspace's calendars (equality on tenantId, ORDER BY teamId, id, take "
         + '1,000), one per team and one for the workspace, served by [tenantId, teamId] (A14).',

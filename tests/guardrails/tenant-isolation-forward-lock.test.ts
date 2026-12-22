@@ -408,6 +408,9 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // PM A24 — pages and their content.
     Page: 'tests/integration/pm-pages.test.ts',
     PageContent: 'tests/integration/pm-pages.test.ts',
+    // PM A16 — goals and initiatives.
+    Goal: 'tests/integration/pm-goals.test.ts',
+    Initiative: 'tests/integration/pm-goals.test.ts',
     // PM A14 — the working calendars and their holidays.
     WorkingCalendar: 'tests/integration/pm-working-calendars.test.ts',
     WorkingCalendarHoliday: 'tests/integration/pm-working-calendars.test.ts',
