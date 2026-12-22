@@ -51,11 +51,8 @@ const READER = 'src/app-layer/repositories/pm/PmInboxRepository.ts';
 /** The one read of the workspace's mute list and of members' choices. */
 const DELIVERIES = 'src/app-layer/notifications/pm/deliveries.ts';
 
-/** The bell types whose area is not ported yet: nothing writes them, so they have no sentence. */
-const AWAITING: readonly string[] = [
-    'PM_FILE_QUARANTINED',
-    'PM_FILE_UNCHECKED',
-];
+/** The bell types whose area is not ported yet: nothing writes them, so they have no sentence. None since A31b. */
+const AWAITING: readonly string[] = [];
 
 const sources = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] })
     .map(repoRelative)
