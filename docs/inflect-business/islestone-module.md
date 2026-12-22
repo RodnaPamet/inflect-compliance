@@ -1149,7 +1149,7 @@ sub-phases it brings and its rough size.
 | A21 | Capacity, time off, workload, ways to rebalance | 3.5 | L |
 | A22 | Analytics and time waiting | 3.6a–b | L |
 | A23 | Forecasting and dashboards | 3.6c–d | L |
-| A24 | Pages and the tree | 4.1a | M |
+| A24 (built) | Pages and the tree | 4.1a | M |
 | A25 | The collaboration server, the editor, the `collab` service and Caddy route | 4.1b | L, SIGNIFICANT |
 | A26 | Page mentions, embeds, links, comments | 4.1c–d | L |
 | A27 | Page versions, export, page search, item rich text | 4.1e–g | L |
@@ -2433,6 +2433,30 @@ As built (A24a, pages and their tree, on the server):
   reads its six plan checks, five at its budgets. The subtree walk's is 300
   buffers, not 100: this seed's deepest page is under a page of 49, and the
   walk reads about three buffers a page (148 measured).
+
+As built (A24b, the page trees and a page in the browser):
+- **Two trees, one component** (`PageTreeView`, `PageTreeList`):
+  `/pm/pages` is the workspace's tree, `/pm/projects/[projectKey]/pages` a
+  project's, linked from the project page's header for a reader of pages. A
+  parent's children are read when it is opened, 200 at a time with "Load
+  more". A row offers New subpage, Rename, Move…, Up, Down and Delete only
+  where the server offered the write (`pageAffordances`), so a viewer and an
+  archived project see none. Delete goes through the undo toast; whoever may
+  delete opens the tree's Deleted list and restores a group from it.
+- **A page** (`/pm/pages/[pageId]`; `PageView`): one address whatever tree it
+  is in, so a move breaks no link. Its breadcrumb is its tree and its
+  ancestors; its body's place says it has no content yet, until A25 puts the
+  editor there; its subpages follow. A subpage created here leaves the reader
+  on the page; a page created from a tree is opened, as in Islestone.
+- **Move…** (`MovePageDialog`) names the tree (the workspace's or a live,
+  unarchived project's) and a parent found by its title; the server's refusal
+  is shown in the dialog.
+- **No rail entry yet**: Islestone held its sidebar's "Pages" back until the
+  editor (its 4.1b), and so does the module, so `pm/pages` joins the rail with
+  A25. The workspace's pages are a sub-page of the module's home until then.
+- **Reads are read again after the reader's own writes only.** The server
+  records its `page` and `pageTree` notices; another person's change shows
+  when the module's live views (A28) read them.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
