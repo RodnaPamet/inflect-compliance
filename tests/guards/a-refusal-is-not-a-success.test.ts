@@ -221,9 +221,12 @@ describe('an executor that computes a refusal must report one', () => {
             // refuses nothing: on another day than Monday, or where weeks need
             // no approval, there is nobody to remind, a reminder already
             // written is not counted, and a failure throws.
-            callSites: 90,
+            // 91 since `pm-page-version-compaction` (Islestone module A27a),
+            // which refuses nothing: a page with nothing to thin is not
+            // counted, and a failure throws.
+            callSites: 91,
             carryingASignal: 15,
-            withoutASignal: 75,
+            withoutASignal: 76,
         });
     });
 

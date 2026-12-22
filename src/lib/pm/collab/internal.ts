@@ -1,7 +1,7 @@
 /**
  * The collaboration server's private port: the app's server-side writes of a
- * PM page's content (Islestone module A25; Islestone's
- * `src/lib/collab/internal.ts`, sub-phase 4.1b, same licensor; its ADR 0005
+ * PM page's content (Islestone module A25, A27a; Islestone's
+ * `src/lib/collab/internal.ts`, sub-phases 4.1b and 4.1e, same licensor; its ADR 0005
  * §6.6 and owner decision 361).
  *
  * The app never writes `PageContent` itself: it calls
@@ -9,10 +9,13 @@
  * port, which applies the change through a direct connection as the acting
  * person and stores it, so live editors see it at once and the next store
  * keeps it. When the server cannot be reached the call answers 503 and
- * nothing changes. Its first caller is a version's restore (A27).
+ * nothing changes. Its callers are a version's save and restore
+ * (`usecases/pm/page-version.ts`, A27a).
  *
  *   body       {"tenantId","pageId","actorUserId","change":{"kind":"replace","contentJson":{…}}}
- *   answer     200 {"applied":true}
+ *              {…,"change":{"kind":"saveVersion","name":"…"|null}}
+ *              {…,"change":{"kind":"restoreVersion","versionId":"…"}}
+ *   answer     200 with what the kind answers (`PageChangeAnswerSchema`)
  *   headers    x-inflect-pm-collab-timestamp: <ms>
  *              x-inflect-pm-collab-signature: base64url(HMAC-SHA256(deriveSubkey('inflect-pm-collab-internal-v1'), `<ms>.<body>`))
  *
@@ -24,6 +27,7 @@ import { z } from 'zod';
 
 import { env } from '@/env';
 import { AppError } from '@/lib/errors/types';
+import { PAGE_VERSION_NAME_MAX } from '@/lib/pm/pages/versions';
 import { deriveSubkey } from '@/lib/security/encryption';
 
 const PURPOSE = 'inflect-pm-collab-internal-v1';
@@ -43,9 +47,31 @@ export const PageChangeSchema = z.object({
     actorUserId: Id,
     change: z.discriminatedUnion('kind', [
         z.object({ kind: z.literal('replace'), contentJson: z.record(z.string(), z.unknown()) }).strict(),
+        // Record a saved version of the live content, with the person's name for it.
+        z.object({ kind: z.literal('saveVersion'), name: z.string().min(1).max(PAGE_VERSION_NAME_MAX).nullable() }).strict(),
+        // Record a before-restore version, then replace the live content with the version's.
+        z.object({ kind: z.literal('restoreVersion'), versionId: Id }).strict(),
     ]),
 }).strict();
 export type PageChange = z.infer<typeof PageChangeSchema>;
+
+const VersionRef = z.object({ id: Id, number: z.number().int().positive() }).strict();
+
+/**
+ * What the private port answers: `replace` its `applied`; a save the version
+ * it stored; a restore the version it restored to and, once stored, the
+ * before-restore version (`stored: false`: in the live document, recorded by
+ * the next store).
+ */
+export const PageChangeAnswerSchema = z
+    .object({
+        applied: z.boolean().optional(),
+        stored: z.boolean().optional(),
+        version: VersionRef.nullable().optional(),
+        beforeRestoreVersion: VersionRef.nullable().optional(),
+    })
+    .strict();
+export type PageChangeAnswer = z.infer<typeof PageChangeAnswerSchema>;
 
 function mac(timestamp: string, body: string): Buffer {
     return createHmac('sha256', deriveSubkey(PURPOSE)).update(`${timestamp}.${body}`).digest();
@@ -77,24 +103,25 @@ export class CollaborationUnavailableError extends AppError {
     }
 }
 
-/** The collaboration server refused the content (it does not project over the page schema): nothing was changed. */
+/** The collaboration server refused the change (content that does not project, or a version the page does not hold): nothing was changed. */
 export class CollaborationRefusedError extends AppError {
-    constructor() {
+    constructor(readonly refusal: 'content' | 'not_found' = 'content') {
         super('The page editor service refused the change; nothing was changed.', 'COLLABORATION_REFUSED', 409);
     }
 }
 
 /**
  * Apply a change to a page's content through the collaboration server, as
- * `change.actorUserId`. Resolves when it has applied and stored it; throws
- * `CollaborationRefusedError` (409) when the content does not project, and
+ * `change.actorUserId`. Resolves with the server's answer when it has applied
+ * it; throws `CollaborationRefusedError` (409) when the content does not
+ * project or the page holds no such version, and
  * `CollaborationUnavailableError` (503) for anything else that is not a 200.
  */
 export async function applyPageChange(
     change: PageChange,
     fetchImpl: typeof fetch = fetch,
     base: string | undefined = env.COLLAB_INTERNAL_URL,
-): Promise<void> {
+): Promise<PageChangeAnswer> {
     if (!base) throw new CollaborationUnavailableError();
     const body = JSON.stringify(PageChangeSchema.parse(change));
     let res: Response;
@@ -108,7 +135,11 @@ export async function applyPageChange(
     } catch {
         throw new CollaborationUnavailableError();
     }
-    if (res.status === 400) throw new CollaborationRefusedError();
+    if (res.status === 400) throw new CollaborationRefusedError('content');
+    if (res.status === 404) throw new CollaborationRefusedError('not_found');
     // A signature, or the person no longer editing: unavailable to the caller, a reason in the server's metric.
     if (!res.ok) throw new CollaborationUnavailableError();
+    const answer = PageChangeAnswerSchema.safeParse(await res.json().catch(() => null));
+    if (!answer.success) throw new CollaborationUnavailableError();
+    return answer.data;
 }

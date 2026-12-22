@@ -13,8 +13,9 @@
 //  grants, and row-level security with the module-visibility policy.
 //
 //  Its watchers and the work items its text names are A26a's (migration
-//  `20270109100000_pm_page_mentions`). A page's kind (text or canvas, A29),
-//  its versions (A27) and attachments (A32) join with their areas.
+//  `20270109100000_pm_page_mentions`). Its versions are A27a's (migration
+//  `20270113100000_pm_page_versions`). A page's kind (text or canvas, A29) and
+//  its attachments (A32) join with their areas.
 // ─────────────────────────────────────────────────────────────────
 
 /// A page (Islestone's ADR 0006 "Page"; never Doc, Document, Wiki, Note or
@@ -61,6 +62,8 @@ model Page {
   itemMentions PageItemMention[]
   /// A26b.
   comments     PmComment[]
+  /// A27a.
+  versions     PageVersion[]
 
   @@unique([id, tenantId])
   /// Target for the comments and mentions that must match a page's tree (A26).
@@ -100,6 +103,11 @@ model PageContent {
   schemaRevision Int      @default(0)
   /// The decoded state's size in bytes, for the cap; 0 while empty.
   stateBytes     Int      @default(0)
+  /// The store path's own notes for the page's versions (A27a): when the
+  /// editing session began, and who has edited since the newest version (at
+  /// most 100 user ids).
+  editingSince   DateTime?
+  contributorIds String[] @default([])
   updatedAt      DateTime @updatedAt
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -108,6 +116,60 @@ model PageContent {
   /// The one-to-one relation's target.
   @@unique([pageId, tenantId])
   @@index([tenantId])
+  @@schema("pm")
+}
+
+/// How a page version was made (A27a; Islestone's decision 349): by the store
+/// path itself, by a person who saved it, or before a restore.
+enum PageVersionOrigin {
+  AUTOMATIC
+  SAVED
+  BEFORE_RESTORE
+
+  @@schema("pm")
+}
+
+/// A page as it was at one moment (A27a; Islestone's ADR 0006 "Page version",
+/// its owner decisions 348 and 349): the validated document, never a Yjs
+/// state. Made by the collaboration server's store path alone, in the store's
+/// transaction: by itself when an editing session has gone quiet (ten minutes
+/// without a store) and at most once an hour while one goes on, when a person
+/// saves one, and before every restore.
+///
+/// Write-once (the trigger `page_version_write_once`): the only change is the
+/// key rotations' re-wrap of `contentJson`; the only deletes are of an
+/// AUTOMATIC version (`pm-page-version-compaction`) and with its page or its
+/// workspace.
+model PageVersion {
+  id              String            @id @default(cuid())
+  tenantId        String
+  pageId          String
+  /// Per page, from 1, in the order versions are made; never used again.
+  number          Int
+  origin          PageVersionOrigin
+  /// A saved version's name: plaintext like a page's title, sanitised, 1 to
+  /// 120 characters (CHECK); NULL for the others and for a save without one.
+  name            String?
+  /// The page's validated ProseMirror JSON at that moment, ENCRYPTED (manifest).
+  contentJson     String
+  /// The page schema's revision the content was projected with.
+  schemaRevision  Int
+  /// Who saved or restored; NULL exactly for an automatic version (CHECK). An
+  /// actor stamp, like an audit row's user id: a plain column, no FK.
+  createdByUserId String?
+  /// Who edited the page since the version before it (user ids, at most 100).
+  contributorIds  String[]          @default([])
+  /// When the page held this content: for a session that went quiet, the time
+  /// of its last store.
+  createdAt       DateTime          @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  page   Page   @relation(fields: [pageId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  /// A page's versions in order: the list, the newest, the next number.
+  @@unique([tenantId, pageId, number])
+  /// The compaction's sweep of old automatic versions.
+  @@index([tenantId, origin, createdAt])
   @@schema("pm")
 }
 
