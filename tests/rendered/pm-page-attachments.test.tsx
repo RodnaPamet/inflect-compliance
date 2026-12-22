@@ -146,7 +146,7 @@ const comment = (attachments: AttachmentData[]) => ({
 });
 const comments = (attachments: AttachmentData[] | null) => ({ comments: attachments ? [comment(attachments)] : [], truncated: false, mayComment: true });
 const DETAIL: PageDetail = {
-    page: { id: 'pg-1', projectId: null, parentId: null, kind: 'TEXT', title: 'Spec', version: 1, createdByUserId: 'u-bob', createdAt: at, updatedAt: at, childCount: 0, affordances: undefined } as unknown as PageDetail['page'],
+    page: { id: 'pg-1', projectId: null, parentId: null, kind: 'TEXT', canvasKind: null, title: 'Spec', version: 1, createdByUserId: 'u-bob', createdAt: at, updatedAt: at, childCount: 0, affordances: undefined } as unknown as PageDetail['page'],
     scope: { kind: 'workspace' } as PageDetail['scope'],
     ancestors: [],
     level: 1,
