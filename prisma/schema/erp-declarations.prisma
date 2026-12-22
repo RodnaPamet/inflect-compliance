@@ -1,0 +1,332 @@
+// ─────────────────────────────────────────────────────────────────────
+// ERP's payroll declarations (Inflect Business P24). НАП's declarations 1
+// (one record per insured person) and 6 (one column per kind of payment),
+// every attempt to file them and what came back. Nothing here is sent: a
+// person files in the portal and records the answer.
+//
+// What a person earns or is, is encrypted, and every hash over it is keyed.
+// People, authorities and payments are plain ids. Kept as long as the payroll
+// it declares (U21).
+// ─────────────────────────────────────────────────────────────────────
+
+/// What declarations need about one employment that payroll does not hold.
+model ErpInsuredPersonDetail {
+  id              String   @id @default(cuid())
+  tenantId        String
+  employmentId    String
+  /// `DECLARATION` or `BENEFIT`.
+  detailKind      String
+  /// Encrypted JSON: a `DeclarationNameParts` or a `BenefitDetails`.
+  insuredDetails  String
+  /// Keyed digest of the details.
+  detailHash      String
+  version         Int      @default(1)
+  updatedByUserId String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  employment ErpEmployment @relation(fields: [employmentId], references: [id], onDelete: Cascade)
+  tenant     Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([employmentId, detailKind])
+  @@index([tenantId, employmentId])
+  @@schema("public")
+}
+
+/// What declarations need about one employer that payroll does not hold.
+model ErpDeclarationEmployerDetail {
+  id              String   @id @default(cuid())
+  tenantId        String
+  bookId          String
+  /// The row of the minimum insurable income table for the main activity.
+  activityRow     String
+  version         Int      @default(1)
+  updatedByUserId String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  book   ErpBook @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([bookId])
+  @@index([tenantId])
+  @@schema("public")
+}
+
+/// One filing act: a book, a kind and a month. Its content is written once.
+model ErpDeclaration {
+  id                  String    @id @default(cuid())
+  tenantId            String
+  bookId              String
+  /// `CONTRIBUTIONS`: declaration 1 and its declaration 6, by service month.
+  /// `TAX`: declaration 6 alone, by the month the tax was withheld.
+  declarationKind     String
+  /// `YYYY-MM`.
+  periodLabel         String
+  sequence            Int
+  /// `DRAFT`, `PENDING_APPROVAL`, `APPROVED` or `DISCARDED`.
+  declarationStatus   String
+  /// Once every attempt is settled: `ACCEPTED`, `PARTLY_ACCEPTED` or `REJECTED`.
+  settledOutcome      String?
+  settledAt           DateTime?
+  dueOn               DateTime  @db.Date
+  /// Keyed digest of everything it was prepared from.
+  sourceHash          String
+  /// Keyed digest of its records and columns.
+  contentHash         String
+  rulesCode           String
+  rulesHash           String
+  /// The pay runs it was prepared from, in order.
+  sourceRunIds        String[]
+  /// The people whose figures its totals cover.
+  peopleCount         Int
+  recordCount         Int
+  columnCount         Int
+  /// Codes and employment ids only.
+  findingsJson        Json
+  blockerCount        Int
+  /// The warning codes present, sorted, and those the approver accepted.
+  warningCodes        String[]
+  acceptedWarnings    String[]
+  /// `PAY_FOR_MONTH` or `ADDITIONAL_INCOME`: what an increase after the 25th is.
+  increaseBasis       String?
+  /// The authority's permission for a correction after its last free day.
+  permissionReference String?
+  preparedByUserId    String
+  submittedByUserId   String?
+  submittedAt         DateTime?
+  decidedByUserId     String?
+  decidedAt           DateTime?
+  discardCode         String?
+  commandId           String
+  commandHash         String
+  version             Int       @default(1)
+  createdAt           DateTime  @default(now())
+
+  book        ErpBook                   @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  tenant      Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  records     ErpDeclarationRecord[]
+  columns     ErpDeclarationColumn[]
+  liabilities ErpDeclarationLiability[]
+  attempts    ErpDeclarationAttempt[]
+
+  // One unsettled declaration per book, kind and month: a partial unique in the migration.
+  @@unique([tenantId, commandId])
+  @@unique([bookId, declarationKind, periodLabel, sequence])
+  @@index([tenantId, bookId, periodLabel])
+  @@schema("public")
+}
+
+/// One declaration 1 record. Written once, but for its result.
+model ErpDeclarationRecord {
+  id                String    @id @default(cuid())
+  tenantId          String
+  declarationId     String
+  employmentId      String
+  recordPosition    Int
+  /// `INITIAL`, `CORRECTION` (a whole new record) or `DELETION`.
+  recordCode        String
+  /// Encrypted JSON: a `D1Record`.
+  recordPayload     String
+  /// Keyed digests of the record, and of the fields that say whose it is.
+  recordHash        String
+  recordKeyHash     String
+  /// `PENDING`, `ACCEPTED` or `REJECTED`.
+  recordResult      String    @default("PENDING")
+  resultCodes       String[]
+  /// The incoming number it was accepted under. Never rewritten.
+  acceptedReference String?
+  resultAt          DateTime?
+  createdAt         DateTime  @default(now())
+
+  declaration ErpDeclaration @relation(fields: [declarationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  employment  ErpEmployment  @relation(fields: [employmentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  tenant      Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([declarationId, recordPosition])
+  @@unique([declarationId, employmentId, recordCode])
+  @@index([tenantId, employmentId])
+  @@schema("public")
+}
+
+/// One declaration 6 column. Written once, but for its result.
+model ErpDeclarationColumn {
+  id                String    @id @default(cuid())
+  tenantId          String
+  declarationId     String
+  columnPosition    Int
+  /// `REGULAR` or `CORRECTION` (the full corrected amounts of an earlier column).
+  columnCode        String
+  /// The form's own code: `5`, `6` or `8`.
+  paymentCode       String
+  columnMonth       String
+  /// The form's date of payment.
+  columnDay         DateTime  @db.Date
+  /// Encrypted JSON: a `D6Amounts`.
+  columnPayload     String
+  columnHash        String
+  columnResult      String    @default("PENDING")
+  resultCodes       String[]
+  acceptedReference String?
+  resultAt          DateTime?
+  createdAt         DateTime  @default(now())
+
+  declaration ErpDeclaration @relation(fields: [declarationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  tenant      Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([declarationId, columnPosition])
+  @@index([tenantId, declarationId])
+  @@schema("public")
+}
+
+/// What the period owes under one liability by this declaration: the whole, not
+/// the change. Written once, at approval.
+model ErpDeclarationLiability {
+  id            String              @id @default(cuid())
+  tenantId      String
+  declarationId String
+  liability     ErpPayrollLiability
+  amountMinor   Int
+  dueOn         DateTime            @db.Date
+  createdAt     DateTime            @default(now())
+
+  declaration ErpDeclaration @relation(fields: [declarationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  tenant      Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([declarationId, liability])
+  @@index([tenantId])
+  @@schema("public")
+}
+
+/// A period's filing in doubt: nothing more is filed or paid for it until an
+/// authorized reviewer closes this. Opened and closed once.
+model ErpDeclarationDispute {
+  id              String    @id @default(cuid())
+  tenantId        String
+  bookId          String
+  declarationKind String
+  periodLabel     String
+  /// `RESULT_REFUSED`, `RESULT_UNCLEAR`, `FIGURES_DIFFER` or `PAID_TWICE`.
+  openCode        String
+  openedByUserId  String
+  openedAt        DateTime  @default(now())
+  /// `RECONCILED`, `CORRECTION_NEEDED` or `OPENED_IN_ERROR`.
+  closeCode       String?
+  /// Encrypted: what the reviewer compared and found.
+  disputeNote     String?
+  closedByUserId  String?
+  closedAt        DateTime?
+  version         Int       @default(1)
+
+  book   ErpBook @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  // One open per book, kind and month: a partial unique in the migration.
+  @@index([tenantId, bookId, periodLabel])
+  @@schema("public")
+}
+
+/// One try at one service, committed before anything leaves.
+model ErpDeclarationAttempt {
+  id                 String    @id @default(cuid())
+  tenantId           String
+  bookId             String
+  /// `NAP_D1`, `NAP_D6`, `NOI_ANNEX_9` or `NOI_ANNEX_10`.
+  attemptService     String
+  /// The declaration a НАП attempt files; null for НОИ's.
+  declarationId      String?
+  /// The certificate a НОИ attempt files; null for НАП's.
+  certificateId      String?
+  attemptNo          Int
+  /// `READY`, `DISPATCHING`, `UNKNOWN`, `RECEIVED`, `ACCEPTED`,
+  /// `PARTLY_ACCEPTED`, `REJECTED` or `NOT_SENT`.
+  attemptStatus      String
+  /// What was approved and is filed.
+  contentHash        String
+  adapterCode        String
+  attemptChannel     String
+  ownerUserId        String
+  /// Plain id: НАП's authority, or НОИ's mandate.
+  authorityId        String
+  dispatchedAt       DateTime?
+  dispatchedByUserId String?
+  incomingNumber     String?
+  receivedAt         DateTime?
+  settledAt          DateTime?
+  /// By when what was refused is filed again.
+  refileDueDay       DateTime? @db.Date
+  replacesAttemptId  String?
+  commandId          String
+  commandHash        String
+  version            Int       @default(1)
+  createdByUserId    String
+  createdAt          DateTime  @default(now())
+
+  book        ErpBook                      @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  declaration ErpDeclaration?              @relation(fields: [declarationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  tenant      Tenant                       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  events      ErpDeclarationAttemptEvent[]
+  protocols   ErpDeclarationProtocol[]
+
+  @@unique([tenantId, commandId])
+  @@unique([declarationId, attemptService, attemptNo])
+  @@unique([certificateId, attemptService, attemptNo])
+  @@index([tenantId, bookId, attemptStatus])
+  @@index([tenantId, authorityId])
+  @@index([tenantId, incomingNumber])
+  @@schema("public")
+}
+
+/// One step of an attempt and what it rests on. Written once.
+model ErpDeclarationAttemptEvent {
+  id               String   @id @default(cuid())
+  tenantId         String
+  attemptId        String
+  attemptVersion   Int
+  eventKind        String
+  fromStatus       String?
+  toStatus         String
+  occurredAt       DateTime
+  /// `INFLECT`, `PORTAL`, `EMAIL_NOTICE` or `PAPER`.
+  acquisition      String
+  incomingNumber   String?
+  signedSha256     String?
+  /// SHA-256 of the notice, whether or not its bytes are kept.
+  noticeSha256     String?
+  outcomeCodes     String[]
+  ownerUserId      String
+  recordedByUserId String
+  commandId        String
+  commandHash      String
+  createdAt        DateTime @default(now())
+
+  attempt ErpDeclarationAttempt @relation(fields: [attemptId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  tenant  Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, commandId])
+  @@unique([attemptId, attemptVersion])
+  @@index([tenantId, attemptId])
+  @@schema("public")
+}
+
+/// What the authority returned, as it came. Written once; encrypted.
+model ErpDeclarationProtocol {
+  id                String   @id @default(cuid())
+  tenantId          String
+  attemptId         String
+  protocolSha256    String
+  /// `application/pdf`, `application/xml`, `text/plain` or `text/html`.
+  protocolMediaType String
+  byteLength        Int
+  /// Encrypted base64.
+  protocolBase64    String
+  recordedByUserId  String
+  createdAt         DateTime @default(now())
+
+  attempt ErpDeclarationAttempt @relation(fields: [attemptId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  tenant  Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, protocolSha256])
+  @@index([tenantId, attemptId])
+  @@schema("public")
+}

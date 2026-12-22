@@ -65,6 +65,8 @@ model ErpEmployment {
   payComponents    ErpPayComponent[]
   payslips         ErpPayslip[]
   payInstructions  ErpSalaryInstruction[]
+  insuredDetails   ErpInsuredPersonDetail[]
+  declared         ErpDeclarationRecord[]
 
   @@unique([tenantId, employmentNumber])
   @@unique([tenantId, createKey])

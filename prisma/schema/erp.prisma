@@ -289,6 +289,10 @@ model ErpBook {
   payrollProfiles    ErpPayrollEmployerProfile[]
   payrollPostingMaps ErpPayrollPostingMap[]
   payRuns            ErpPayRun[]
+  declarations        ErpDeclaration[]
+  declarationAttempts ErpDeclarationAttempt[]
+  declarationDisputes ErpDeclarationDispute[]
+  declarationDetail   ErpDeclarationEmployerDetail?
   tenant   Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, code])
