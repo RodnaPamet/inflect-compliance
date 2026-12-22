@@ -1086,6 +1086,7 @@
   "Only a FINDING or EVIDENCE_REQUEST can be turned into a finding": "Само констатация или заявка за доказателства може да бъде превърната в констатация",
   "Only a MODULE proposal names a module action.": "Само предложение от модул посочва действие на модул.",
   "Only a SOC 1 or SOC 2 report lists client-side controls.": "Само доклад SOC 1 или SOC 2 изброява контроли от страна на клиента.",
+  "Only a canvas is exported as an image.": "Само платно се изнася като изображение.",
   "Only a check finance recorded, on the entry’s invoice and still counting, can be corrected.": "Коригира се само проверка, въведена от финансите, за фактурата на записа и все още валидна.",
   "Only a client manager can add people to an evidence request.": "Само мениджър от страна на клиента може да добавя хора към заявка за доказателства.",
   "Only a closed campaign has evidence to produce. Close the campaign first.": "Само приключена кампания има доказателства за създаване. Първо приключете кампанията.",
