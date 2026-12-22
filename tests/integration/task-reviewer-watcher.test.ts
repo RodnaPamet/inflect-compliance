@@ -14,6 +14,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { randomUUID } from 'crypto';
 import { DB_URL, DB_AVAILABLE } from './db-helper';
 import { hashForLookup } from '@/lib/security/encryption';
+import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
 import { makeRequestContext } from '../helpers/make-context';
 import { createTask, setTaskStatus, bulkSetTaskStatus, updateTask, assignTask, addTaskWatcher, addTaskComment } from '@/app-layer/usecases/task';
 import { TENANT_TX_OPTIONS } from '@/lib/db/concurrency-limits';
@@ -33,7 +34,7 @@ let ctxReviewer: ReturnType<typeof makeRequestContext>;
  *  deliberately allowed to override. */
 let ctxEditor: ReturnType<typeof makeRequestContext>;
 /** Somebody else who could review: a review handed over names this member. */
-let secondReviewerId: string;
+let secondReviewerId = '';
 
 async function makeUser(label: string): Promise<string> {
     const email = `${TAG}-${label}@example.test`;
@@ -57,6 +58,7 @@ describeFn('task reviewer gate + watcher fan-out (integration)', () => {
 
     afterAll(async () => {
         try {
+            await deleteAuditRowsForTenants(db, [TENANT]);
             for (const t of ['Notification', 'TaskWatcher', 'TaskComment', 'Task']) {
                 await db.$executeRawUnsafe(`DELETE FROM "${t}" WHERE "tenantId" = $1`, TENANT);
             }
