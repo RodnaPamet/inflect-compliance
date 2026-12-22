@@ -135,6 +135,8 @@ test('a salary typed by hand is not asked for twice without saying so', async ()
     const typed = await prisma.erpPaymentObligation.findFirstOrThrow({ where: { tenantId: s.tenantId, sourceKey: 'TYPED-SALARY' } });
     expect(await register('typed')).toMatchObject({ outcome: 'EXCLUDED', code: 'POSSIBLE_DUPLICATE', obligationId: null, duplicates: [typed.id] });
     expect(await viewOf('typed')).toMatchObject({ state: 'EXCLUDED', code: 'POSSIBLE_DUPLICATE' });
+    // Saying it is not the same salary registers it, so the act stays offered.
+    expect((await readSalaryPayments(s.clerk, runId)).can.register).toBe(true);
     expect(await register('typed', { acknowledgedDuplicates: [typed.id] })).toMatchObject({ outcome: 'CREATED' });
 });
 

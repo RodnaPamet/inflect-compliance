@@ -91,7 +91,7 @@ describe('a sick note, handed over to accepted', () => {
         expect(done).toMatchObject({ result: 'ACCEPTED', can: { discard: false } });
         expect(done.acceptedReference).toMatch(/^SYN-IN-/);
         const after = await readBenefitDocument(shop.preparer, d.id, NOW);
-        expect(after).toMatchObject({ state: 'ACCEPTED', next: { code: null, why: 'NOTHING_CHANGED' }, can: { prepare: false } });
+        expect(after).toMatchObject({ state: 'ACCEPTED', next: { code: null, why: 'NOTHING_CHANGED' }, can: { prepare: false, restate: true } });
         expect(await reasonOf(shop.prepare(after))).toBe('ERP_BENEFIT_NOTHING_TO_FILE');
 
         // The account goes to НОИ once: the next note's certificate leaves it out.
@@ -122,6 +122,22 @@ describe('a sick note, handed over to accepted', () => {
         await saveBenefitDetails(shop.preparer, bare.id, { ...LIVES, expectedVersion: null, account: null });
         await prisma.erpEmployeeStatutoryRecord.updateMany({ where: { employeeId: bare.employeeId }, data: { bankIban: IBAN, version: { increment: 1 } } });
         expect((await readBenefitDocument(shop.preparer, d.id, NOW)).problems).toContain('ACCOUNT_NOT_DECLARED');
+    });
+
+    it('offers preparing when all that is missing is said while preparing', async () => {
+        const person = await shop.person('Synthetic Worker Unpaid');
+        const details = application();
+        const day = new Date(`${details.startsOn}T00:00:00Z`);
+        const leave = await prisma.erpAbsence.create({
+            data: { tenantId: shop.ws.tenantId, employmentId: person.id, absenceKind: 'UNPAID_LEAVE', startsOn: day, endsOn: day, workingDays: 1, requestedByUserId: shop.preparer.userId },
+        });
+        await prisma.erpAbsence.update({
+            where: { id: leave.id }, data: { absenceStatus: 'APPROVED', decidedByUserId: shop.approver.userId, decidedAt: NOW, version: { increment: 1 } },
+        });
+        const d = await shop.paper(person, { details });
+        expect(await readBenefitDocument(shop.preparer, d.id, NOW)).toMatchObject({ problems: ['INSURED_THAT_DAY_NOT_STATED'], can: { prepare: true } });
+        expect(await reasonOf(shop.prepare(d))).toBe('ERP_BENEFIT_CERTIFICATE_BLOCKED');
+        expect(await shop.prepare(d, { insuredThatDay: false })).toMatchObject({ status: 'DRAFT' });
     });
 });
 
