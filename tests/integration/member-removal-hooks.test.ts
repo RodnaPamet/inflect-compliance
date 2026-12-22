@@ -21,6 +21,7 @@ jest.mock('@/app-layer/usecases/member-removal-hooks', () => {
         ...actual,
         runMemberRemovalHooks: (db: unknown, ctx: unknown, member: unknown) =>
             actual.runMemberRemovalHooks(db, ctx, member, probe.hook ? [probe.hook] : []),
+        runAfterMemberRemoved: (ctx: unknown, member: unknown) => actual.runAfterMemberRemoved(ctx, member, probe.hook ? [probe.hook] : []),
     };
 });
 
@@ -113,5 +114,19 @@ describeFn('member removal and module hooks (real DB)', () => {
         expect(await assigned('a')).toBe(0);
         expect(await assigned('b')).toBe(1);
         expect(await prisma.auditLog.count({ where: { tenantId: T, action: 'MEMBER_REMOVED', entityId: memberships.a } })).toBe(1);
+    });
+
+    it("what a module tells others comes after the commit, and its failure leaves the member removed (A35c)", async () => {
+        let left = -1;
+        probe.hook = {
+            ...clearingHook,
+            afterCommit: async (_ctx, m) => {
+                left = await prisma.tenantMembership.count({ where: { id: m.membershipId } });
+                throw new Error('nobody could be told');
+            },
+        };
+        await expect(removeTenantMember(admin(), { membershipId: memberships.b })).resolves.toMatchObject({ userId: users.b });
+        expect(left).toBe(0);
+        expect(await prisma.tenantMembership.count({ where: { id: memberships.b } })).toBe(0);
     });
 });

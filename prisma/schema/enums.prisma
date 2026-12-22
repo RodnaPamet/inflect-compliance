@@ -1043,6 +1043,11 @@ enum NotificationType {
   // A33b, readers-first: a sign-off asked of a person, and a completed record.
   PM_CHECKLIST_SIGN_OFF_REQUESTED
   PM_CHECKLIST_RECORD_COMPLETED
+  // A35c: a rule's own notice, and three about rules, to those who manage them.
+  PM_AUTOMATION_NOTICE
+  PM_AUTOMATION_RULE_HELD
+  PM_AUTOMATION_LIMIT_REACHED
+  PM_AUTOMATION_AUTHOR_LEFT
 
   @@schema("public")
 }
@@ -1147,6 +1152,8 @@ enum EmailNotificationType {
   // A33b, readers-first.
   PM_CHECKLIST_SIGN_OFF_REQUESTED
   PM_CHECKLIST_RECORD_COMPLETED
+  // A35c: a rule's own notice, to whoever takes it at once.
+  PM_AUTOMATION_NOTICE
 
   @@schema("public")
 }

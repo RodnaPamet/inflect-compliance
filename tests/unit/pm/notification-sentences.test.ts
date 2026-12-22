@@ -111,6 +111,14 @@ describe('what the module stores reads back', () => {
         PM_FILE_QUARANTINED_OWNERS: { label: LABEL },
         PM_FILE_UNCHECKED: { label: LABEL },
         PM_FILE_UNCHECKED_OWNERS: { label: LABEL },
+        PM_AUTOMATION_NOTICE: { rule: 'Tell: "Legal"', words: `${LABEL}: ready, "at last"` },
+        PM_AUTOMATION_RULE_HELD_FAILURES: { rule: 'Tell: "Legal"' },
+        PM_AUTOMATION_RULE_HELD_PROJECT: { rule: 'Tell Legal' },
+        PM_AUTOMATION_RULE_HELD_SETTING: { rule: 'Tell Legal' },
+        PM_AUTOMATION_LIMIT_RULE: { rule: 'Tell Legal' },
+        PM_AUTOMATION_LIMIT_WORKSPACE: {},
+        PM_AUTOMATION_AUTHOR_LEFT: { rules: '"Tell Legal", "Cut and paste"' },
+        PM_AUTOMATION_AUTHOR_LEFT_MORE: { rules: '"One", "Two", "Three"', count: '4' },
     };
 
     it.each(Object.entries(PARAMS))('%s', (kind, params) => {

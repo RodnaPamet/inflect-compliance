@@ -26,8 +26,10 @@ export interface PreferenceChoice {
  * What a bell is about, a page's body or a comment on it both `page` (A26a). A submitted timesheet is somebody else's week, for
  * whoever approves weeks; `ownWeek` is the reader's own (A20a), and so is
  * `ownTimeOff` (A21a), and `ownCalendar` an event in the calendar they connected (A18b).
+ * `automationRules` is for whoever manages rules, and `ruleWords` a rule's notice
+ * about neither an item nor a page: its own words, to whom it was sent (A35c).
  */
-export type BellAbout = 'workItem' | 'page' | 'intakeRequest' | 'timesheet' | 'ownWeek' | 'ownTimeOff' | 'ownCalendar';
+export type BellAbout = 'workItem' | 'page' | 'intakeRequest' | 'timesheet' | 'ownWeek' | 'ownTimeOff' | 'ownCalendar' | 'automationRules' | 'ruleWords';
 
 interface PreferenceRule {
     /** What a member with no row of their own gets. */
@@ -38,8 +40,8 @@ interface PreferenceRule {
     readonly inAppOnly?: true;
     /** What the digest lists for a DAILY choice: the type's unread bells, or the work items themselves. */
     readonly digest: 'bells' | 'items';
-    /** What its bell is about, which decides who may still read it (`bellSubject`). */
-    readonly about: BellAbout;
+    /** What its bell is about, which decides who may still read it (`bellSubject`); null where each bell's key says it. */
+    readonly about: BellAbout | null;
 }
 
 const rules = <T extends NotificationType>(m: Record<T, PreferenceRule>): Readonly<Record<T, PreferenceRule>> => m;
@@ -54,7 +56,9 @@ const rules = <T extends NotificationType>(m: Record<T, PreferenceRule>): Readon
  * completion in the bell only. A returned timesheet is mailed
  * at once, the other timesheet bells are not (its owner decision 276). Time off
  * another person changed is told in the bell alone (its owner decision 300), and
- * so is a file the malware check holds (its owner decisions 462 and 463).
+ * so is a file the malware check holds (its owner decisions 462 and 463). An automation
+ * rule's notice is in the digest unless they choose otherwise (its owner decision 638),
+ * and what is told about the rules themselves in the bell alone.
  */
 export const PREFERENCE_RULES = rules({
     PM_WORK_ITEM_ASSIGNED: { default: { inApp: true, email: 'IMMEDIATE' }, immediate: true, digest: 'bells', about: 'workItem' },
@@ -78,6 +82,10 @@ export const PREFERENCE_RULES = rules({
     PM_CALENDAR_CHANGE_NOT_APPLIED: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'ownCalendar' },
     PM_FILE_QUARANTINED: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'workItem' },
     PM_FILE_UNCHECKED: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'workItem' },
+    PM_AUTOMATION_NOTICE: { default: { inApp: true, email: 'DAILY' }, immediate: true, digest: 'bells', about: null },
+    PM_AUTOMATION_RULE_HELD: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'automationRules' },
+    PM_AUTOMATION_LIMIT_REACHED: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'automationRules' },
+    PM_AUTOMATION_AUTHOR_LEFT: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'automationRules' },
 });
 
 export type PreferenceType = keyof typeof PREFERENCE_RULES;

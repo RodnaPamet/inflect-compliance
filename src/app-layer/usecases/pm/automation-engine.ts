@@ -1,5 +1,5 @@
 /**
- * The automation engine (Islestone module A35b; Islestone's
+ * The automation engine (Islestone module A35b, A35c; Islestone's
  * `automation/engine.ts`, sub-phase 5.1a, same licensor; its ADR 0019 and
  * owner decisions 612, 617, 619, 621 to 623 and 626).
  *
@@ -24,6 +24,9 @@
  *   5. the action, with its own keys alone (`automation-context.ts`);
  *   6. ten failures in a row put the rule on hold (`REPEATED_FAILURES`), and
  *      something it names being gone does at once (`SETTING_GONE`).
+ *
+ * A hold, and an hour's first refusal by a limit, are told to those who manage
+ * rules, after the commit (`bells.ts`).
  *
  * A refused action is a FAILED row and is not tried again (its decision 623).
  * The engine's own failures (the database) are thrown to the job: the event
@@ -51,6 +54,7 @@ import { runRuleAction, needsItem, readItemSnapshot, refused, type ActionResult 
 import { conditionsOf, itemMeetsConditions } from './automation-conditions';
 import { automationContext, automationEngineContext } from './automation-context';
 import { enqueueChainedRule, type ChainBranch } from './automation-enqueue';
+import { ringLimitReached, ringRuleHeld } from './bells';
 import { pmGate } from './policy';
 
 /** The deepest execution that runs: 0 is what a person's or a job's own change starts. */
@@ -225,8 +229,10 @@ async function runRule(engine: RequestContext, rule: EngineRule, event: RunEvent
         const id = await AutomationExecutionRepository.insertOnce(db, engine, row, at);
         if (!id) return { id, refusal: null };
         const hourStart = new Date(Math.floor(at.getTime() / HOUR_MS) * HOUR_MS);
-        if (await AutomationUsageRepository.count(db, engine, rule.id, hourStart, await AutomationUsageRepository.limits(db, engine))) {
+        const refusedBy = await AutomationUsageRepository.count(db, engine, rule.id, hourStart, await AutomationUsageRepository.limits(db, engine));
+        if (refusedBy) {
             await AutomationExecutionRepository.endPending(db, engine, id, 'SKIPPED', 'LIMIT_REACHED', at);
+            if (await AutomationUsageRepository.claimLimitBell(db, engine, refusedBy, rule.id, hourStart, at)) ringLimitReached(db, engine, refusedBy === 'rule' ? rule : null, hourStart);
             return { id, refusal: 'LIMIT_REACHED' };
         }
         await AutomationExecutionRepository.claim(db, engine, id, at);
@@ -259,7 +265,11 @@ async function act(engine: RequestContext, rule: EngineRule, event: RunEvent, li
             if (item.archived && needsItem(action)) return { status: 'SKIPPED', code: 'PROJECT_ARCHIVED' };
             if (conditions && !(await itemMeetsConditions(ctx, item.id, conditions))) return { status: 'SKIPPED', code: 'CONDITIONS_NOT_MET' };
         }
-        const result = await runRuleAction(ctx, { ruleId: rule.id, action, entityId: event.entityId, at: new Date(event.at) }, item);
+        const result = await runRuleAction(
+            ctx,
+            { ruleId: rule.id, ruleName: rule.name, executionId, action, event: { ...event, at: new Date(event.at) } },
+            item,
+        );
         return result.status === 'FAILED' && result.hold ? { ...result, ruleHold: result.hold } : result;
     } catch (err) {
         // A condition that names something gone, or that the list refuses.
@@ -301,6 +311,7 @@ async function settle(engine: RequestContext, rule: EngineRule, lineage: Lineage
                 detailsJson: { category: 'status_change', entityName: 'PmAutomationRule', fromStatus: 'ENABLED', toStatus: 'held', reason: hold },
                 metadata: { holdReason: hold, executionId },
             });
+            ringRuleHeld(db, engine, rule, hold);
         }
         return true;
     });

@@ -308,7 +308,7 @@ describeFn('the PM notification preferences', () => {
         });
 
         it('an API key’s assignment names nobody', async () => {
-            await newItem('By key', { assigneeId: users.ana }, { ...owner(), apiKeyId: 'key-1' } as never);
+            await newItem('By key', { assigneeId: users.ana }, { ...owner(), apiKeyId: 'key-1', apiKeyModuleLimits: { PM: { projectIds: null } } } as never);
             expect((await prisma.notificationOutbox.findFirst({ where: { tenantId: A } }))!.bodyText).toContain('You were assigned a work item:');
         });
     });

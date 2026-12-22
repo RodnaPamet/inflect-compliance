@@ -10,8 +10,9 @@
  * "waiting on", a mention, a review asked of them and an item returned. A DAILY choice leaves the bell to the digest.
  * Several items assigned to one person by one action are one email.
  *
- * A returned timesheet (A20a) is the person's own, and a page's mention (A26a)
- * is about no item, so each goes one by one.
+ * A returned timesheet (A20a) is the person's own, a page's mention (A26a) is
+ * about no item, and an automation rule's notice (A35c) says the rule's words, so
+ * each goes one by one.
  *
  * Every row names the module (`sourceModules`), so the outbox sends it only
  * while the workspace still holds it.
@@ -138,4 +139,25 @@ export async function mailPageMentioned(db: PrismaTx, ctx: RequestContext, page:
         sourceModules: ['PM'],
         requestId: ctx.requestId,
     });
+}
+
+/** An automation rule's notice to one person at once (A35c; Islestone's decision 624): the rule's name and the words it was given, and where to look. */
+export async function mailAutomationNotice(
+    db: PrismaTx,
+    ctx: RequestContext,
+    notice: { executionId: string; rule: string; words: string },
+    to: MailContact,
+    { link, opens }: { link: string; opens: 'item' | 'page' | null },
+): Promise<boolean> {
+    return Boolean(
+        await enqueueEmail(db, {
+            tenantId: ctx.tenantId,
+            type: 'PM_AUTOMATION_NOTICE',
+            toEmail: to.email,
+            entityId: `automation:${notice.executionId}`,
+            payload: { module: 'PM', fields: { name: to.name || to.email, rule: notice.rule, words: notice.words, opens, link } },
+            sourceModules: ['PM'],
+            requestId: ctx.requestId,
+        }),
+    );
 }
