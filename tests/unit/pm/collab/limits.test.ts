@@ -71,6 +71,20 @@ describe('the collaboration limits', () => {
         expect(reg.size).toBe(629);
     });
 
+    it('counts pages and presence rooms together against the caps, and apart by kind', () => {
+        const reg = new ConnectionRegistry();
+        for (let i = 0; i < 20; i++) reg.add(`p${i}`, 't1', 'u1', 'page');
+        for (let i = 0; i < 10; i++) reg.add(`i${i}`, 't1', 'u1', 'item');
+        expect(reg.refusal('t1', 'u1')).toBe('PERSON_CONNECTIONS');
+        expect([reg.count('page'), reg.count('item')]).toEqual([20, 10]);
+        reg.remove('i0');
+        reg.remove('i0');
+        expect([reg.count('page'), reg.count('item')]).toEqual([20, 9]);
+        expect(reg.refusal('t1', 'u1')).toBeNull();
+        reg.add('p0', 't1', 'u1', 'item');
+        expect([reg.count('page'), reg.count('item')]).toEqual([20, 9]);
+    });
+
     it('writes one PAGE_EDITED per person per page per ten minutes; a failed store releases the mark', () => {
         const w = new AuditWindow();
         expect(w.takeDue('p1', ['u1', 'u2'], 0)).toEqual(['u1', 'u2']);

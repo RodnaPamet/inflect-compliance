@@ -16,7 +16,7 @@ import { Heading } from '@inflect/ui/components/ui/typography';
 import { useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
@@ -54,7 +54,18 @@ export interface CommentsAnswerProps {
     onMark: (commentId: string) => void;
 }
 
-export function CommentsPanel({ workItemId, canComment, answer }: { workItemId: string; canComment: boolean; answer: CommentsAnswerProps }) {
+export function CommentsPanel({
+    workItemId,
+    canComment,
+    answer,
+    onWriting,
+}: {
+    workItemId: string;
+    canComment: boolean;
+    answer: CommentsAnswerProps;
+    /** Whether the person has a comment begun, or one open for editing: "Here now" says it, never the text (A28c). */
+    onWriting?: (writing: boolean) => void;
+}) {
     const tComments = useTranslations('modules.pm.workItems');
     const nameOf = useMemberName();
     const { data, error } = useWorkItemComments(workItemId);
@@ -62,6 +73,11 @@ export function CommentsPanel({ workItemId, canComment, answer }: { workItemId: 
     const [writing, setWriting] = useState(false);
     const [draft, setDraft] = useState<ItemTextDocument | null>(null);
     const [editing, setEditing] = useState<{ id: string; text: ItemTextDocument | null } | null>(null);
+    const begun = says(draft) || editing !== null;
+    useEffect(() => {
+        onWriting?.(begun);
+        return () => onWriting?.(false);
+    }, [onWriting, begun]);
     const post = async () => {
         if (!says(draft) || !(await collab.addComment(draft))) return;
         setDraft(null);
