@@ -122,6 +122,8 @@ export interface DeclarationDetail extends DeclarationSummary {
         readonly result: FiledResult; readonly resultCodes: readonly string[]; readonly acceptedReference: string | null;
     }>;
     readonly attempts: readonly AttemptView[];
+    /** False while handing filings off is switched off for everybody. */
+    readonly dispatchActive: boolean;
     readonly can: {
         readonly submit: boolean; readonly approve: boolean; readonly discard: boolean; readonly prepareAttempt: boolean; readonly handOff: boolean; readonly record: boolean; readonly prepareAgain: boolean;
     };
@@ -169,7 +171,7 @@ export async function readDeclaration(ctx: RequestContext, declarationId: string
                     result: c.columnResult as FiledResult, resultCodes: c.resultCodes, acceptedReference: c.acceptedReference,
                 };
             }),
-            attempts: views,
+            attempts: views, dispatchActive: ERP_DECLARATION_DISPATCH_ACTIVE,
             can: {
                 submit: prepares && d.declarationStatus === 'DRAFT' && d.blockerCount === 0,
                 approve: approves && !made && d.declarationStatus === 'PENDING_APPROVAL' && !inDoubt,
