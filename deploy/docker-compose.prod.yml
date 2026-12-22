@@ -248,7 +248,10 @@ services:
     # request path, which a quota alone does not do.
     cpus: 1.0
     cpu_shares: 512
-    image: clamav/clamav:1.4
+    # Pinned by digest at 1.4.7 (owner decision 826 of the Islestone module map:
+    # one ClamAV, used by the GRC product and by the PM module's file check). The
+    # signatures still update themselves (freshclam, into clamav-defs).
+    image: clamav/clamav:1.4.7@sha256:918b668d446b43590ab99ed418b987b38dd8785a938a8d6e15f6836961458a83
     restart: unless-stopped
     volumes:
       - clamav-defs:/var/lib/clamav
@@ -613,6 +616,10 @@ services:
       # reaches the collaboration server's private port. Set beside the
       # `collab` service; unset or unreachable, that write answers 503.
       COLLAB_INTERNAL_URL: http://collab:1235
+      # Islestone module A31a — where a PM upload's chunks wait for their check:
+      # written by `app`, read by `worker`, so the same path in both, on the
+      # volume both mount. Read only while `.env.prod` sets PM_FILES=1.
+      PM_FILE_UPLOAD_STAGING_PATH: /data/uploads/pm-staging
       # Step 6d — where the LOCAL_ONLY adjudication model lives. A
       # DEPLOYMENT value, never a tenant one: `src/env.ts` records that no
       # tenant setting reaches it, for the same SSRF reason the Jev host is
@@ -699,6 +706,10 @@ services:
       NODE_OPTIONS: "--max-old-space-size=576"
       # As `app`: the PM collaboration server's private port (Islestone module A25).
       COLLAB_INTERNAL_URL: http://collab:1235
+      # Islestone module A31a — where a PM upload's chunks wait for their check:
+      # written by `app`, read by `worker`, so the same path in both, on the
+      # volume both mount. Read only while `.env.prod` sets PM_FILES=1.
+      PM_FILE_UPLOAD_STAGING_PATH: /data/uploads/pm-staging
       # Step 6d — where the LOCAL_ONLY adjudication model lives. A
       # DEPLOYMENT value, never a tenant one: `src/env.ts` records that no
       # tenant setting reaches it, for the same SSRF reason the Jev host is
@@ -810,6 +821,9 @@ services:
       # events it would over HTTP, and this process is a web-role bus
       # (scripts/a2a-grpc.ts installs it as 'web').
       AUTOMATION_WEB_EVENTS_ENABLED: "1"
+      # As `app`. It takes no upload; but with PM_FILES=1 in `.env.prod` a
+      # process that is not told the path refuses to start.
+      PM_FILE_UPLOAD_STAGING_PATH: /data/uploads/pm-staging
     volumes:
       # As `app`: a run started here may write evidence the app then serves.
       - app-uploads:/data/uploads
@@ -878,6 +892,9 @@ services:
       # `COLLAB_INTERNAL_URL` name.
       COLLAB_PORT: "1234"
       COLLAB_INTERNAL_PORT: "1235"
+      # As `a2a-grpc`: named so the process starts with PM_FILES=1. Nothing is
+      # written there from here, so the volume is not mounted.
+      PM_FILE_UPLOAD_STAGING_PATH: /data/uploads/pm-staging
     volumes:
       # Prisma 7 resolves its config at runtime; same reason as `app`.
       - ./prisma.config.ts:/app/prisma.config.ts:ro

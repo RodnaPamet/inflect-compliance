@@ -230,9 +230,14 @@ describe('an executor that computes a refusal must report one', () => {
             // provider's refusal as an error that is not retried; the others
             // refuse nothing: a teardown throttled by the provider is counted
             // in `remaining` and queued again, and a failure throws.
-            callSites: 95,
-            carryingASignal: 16,
-            withoutASignal: 79,
+            // 98 since `pm-file-check`, `pm-file-sweep` and `pm-attachment-purge`
+            // (Islestone module A31a). The check carries lost bytes and a missing
+            // store as an error that is not retried; the other two refuse
+            // nothing: an object the store would not delete is counted failed
+            // and kept for the next pass, and a failure throws.
+            callSites: 98,
+            carryingASignal: 17,
+            withoutASignal: 81,
         });
     });
 

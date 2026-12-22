@@ -1073,6 +1073,12 @@ export interface JobPayloadMap {
     'pm-calendar-sync-connection': { tenantId: string; connectionId: string };
     /** Islestone module A18a: remove what was pushed to a calendar being disconnected, then its token and its rows. */
     'pm-calendar-teardown': { tenantId: string; connectionId: string };
+    /** Islestone module A31a: detect, scan and store one finished upload. */
+    'pm-file-check': { tenantId: string; uploadId: string };
+    /** Islestone module A31a: queue a workspace's due file checks, end its abandoned uploads and delete its removed files' bytes. */
+    'pm-file-sweep': { tenantId: string };
+    /** Islestone module A31a: purge a workspace's attachments removed or held past the window, and the files nothing names. */
+    'pm-attachment-purge': { tenantId: string };
     /** Inflect Business P05.3: send due module task reminders. */
     'task-reminder-dispatch': TaskReminderDispatchPayload;
     /** Inflect Business P05.3: re-derive waiting task reminders. */
@@ -2363,6 +2369,30 @@ export const JOB_DEFAULTS: Record<JobName, {
         // Retried: an event's row goes only after the event did, so a retry
         // removes what is left. After the last attempt the dispatcher queues it again.
         attempts: 5,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-file-check': {
+        // ONE attempt: a check that got no answer writes when its next one is
+        // due and queues it with that delay, and the quarter-hour sweep queues
+        // whatever stopped half way once its lease lapses.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-file-sweep': {
+        // ONE attempt: the next quarter of an hour takes what this one left.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-attachment-purge': {
+        // Retried: a page a transaction, deleting only what is past the window,
+        // so a retry finds only what is left.
+        attempts: 3,
         backoff: { type: 'exponential', delay: 60_000 },
         removeOnComplete: 100,
         removeOnFail: 500,
