@@ -352,7 +352,9 @@
       "pmPages": "Pages",
       "pmForms": "Forms",
       "aiFeatures": "AI features",
-      "pmInbox": "Inbox"
+      "pmInbox": "Inbox",
+      "pmGoals": "Goals",
+      "pmInitiatives": "Initiatives"
     },
     "sections": {
       "accessReviews": "Access reviews",
@@ -28804,7 +28806,8 @@
         "cycles": "Cycles",
         "forms": "Forms",
         "intake": "Intake",
-        "inbox": "Inbox"
+        "inbox": "Inbox",
+        "roadmap": "Roadmap"
       },
       "home": {
         "title": "Islestone",
@@ -29911,7 +29914,8 @@
             "key": "Key",
             "team": "Team",
             "dueDate": "Due date",
-            "status": "Status"
+            "status": "Status",
+            "initiative": "Initiative"
           },
           "created": "Project {name} created",
           "archiveTitle": "Archive {name}?",
@@ -29941,7 +29945,15 @@
           "editDueDate": "Change due date",
           "editDueDateNamed": "Change the due date of {name}",
           "editDueDateTitle": "Due date of {name}",
-          "dueDateSaved": "Due date of {name} saved"
+          "dueDateSaved": "Due date of {name} saved",
+          "initiative": "Initiative",
+          "initiativeHint": "The initiative the project serves. Its items and milestones do not move.",
+          "noInitiative": "No initiative",
+          "initiativeUnavailable": "An initiative no longer offered",
+          "changeInitiative": "Change initiative",
+          "changeInitiativeNamed": "Change the initiative of {name}",
+          "changeInitiativeTitle": "Initiative of {name}",
+          "initiativeSaved": "Initiative of {name} saved"
         },
         "projectTemplates": {
           "title": "Project templates",
@@ -30981,6 +30993,208 @@
         "archived": "Archived {name}. It notifies nobody until it is restored.",
         "restored": "Restored {name}.",
         "archivedLists": "{count, plural, one {# archived list} other {# archived lists}}"
+      },
+      "roadmap": {
+        "tabsLabel": "Roadmap pages",
+        "tabs": {
+          "goals": "Goals",
+          "initiatives": "Initiatives"
+        },
+        "status": {
+          "PLANNED": "Planned",
+          "STARTED": "Started",
+          "COMPLETED": "Completed",
+          "CANCELLED": "Cancelled"
+        },
+        "health": {
+          "label": "Health",
+          "ON_TRACK": "On track",
+          "AT_RISK": "At risk",
+          "OFF_TRACK": "Off track",
+          "COMPLETED": "Completed",
+          "none": "No health set"
+        },
+        "statusIs": "Status: {status}",
+        "healthIs": "Health: {health}",
+        "lead": "Lead",
+        "noLead": "No lead",
+        "dueDate": "Due date",
+        "noDueDate": "No due date",
+        "dueOn": "Due {date}",
+        "late": "Late",
+        "archived": "Archived",
+        "progress": {
+          "done": "{done} of {scope} done",
+          "noItems": "No items",
+          "tooMany": "Too many projects to count ({count})",
+          "aria": "{name}: {percent}% done"
+        },
+        "healthControl": {
+          "label": "Health of {name}",
+          "setBy": "Set by {name}, {when}",
+          "setByUnknown": "Set {when}",
+          "notSet": "Nobody has set a health yet.",
+          "readOnly": "Health is read-only while this is archived.",
+          "saved": "Health set to {health}.",
+          "history": "Health history",
+          "historyEmpty": "No health has been set yet.",
+          "historyRow": "{when}: {from} → {to}",
+          "historyBy": "by {name}",
+          "someone": "someone"
+        },
+        "filters": {
+          "status": "Status",
+          "health": "Health",
+          "lead": "Lead",
+          "archived": "Archived",
+          "showArchived": "Show archived",
+          "goal": "Goal"
+        },
+        "description": "Description",
+        "noDescription": "No description",
+        "failed": "This could not be saved. Try again.",
+        "undo": "Undo",
+        "restore": "Restore",
+        "restoreNamed": "Restore {name}",
+        "restored": "{name} restored.",
+        "deletedView": "Deleted",
+        "edit": "Edit",
+        "archive": "Archive",
+        "unarchive": "Unarchive",
+        "delete": "Delete",
+        "form": {
+          "title": "Title",
+          "name": "Name",
+          "description": "Description",
+          "status": "Status",
+          "dueDate": "Due date",
+          "dueDateHint": "Optional. Shown on its page; it does not move any work item's dates.",
+          "lead": "Lead",
+          "leadHint": "Optional. The member this answers to; it makes nobody accountable for work items.",
+          "noLead": "No lead",
+          "parent": "Parent goal",
+          "noParent": "No parent goal",
+          "goal": "Goal",
+          "noGoal": "No goal",
+          "titleRequired": "A goal needs a title.",
+          "nameRequired": "An initiative needs a name.",
+          "save": "Save"
+        },
+        "actions": "Actions"
+      },
+      "goals": {
+        "title": "Goals",
+        "description": "Outcomes the workspace wants, with their progress and a health set by a person.",
+        "new": "Goal",
+        "empty": "No goals match these filters",
+        "loadFailed": "The goals could not be loaded.",
+        "loadingAria": "Loading goals",
+        "goalLoadingAria": "Loading the goal",
+        "col": {
+          "title": "Goal",
+          "status": "Status",
+          "lead": "Lead",
+          "dueDate": "Due date",
+          "health": "Health",
+          "progress": "Progress"
+        },
+        "deleted": {
+          "title": "Deleted goals",
+          "description": "Deleted goals stay here for 30 days, then they are purged. Restoring one brings back the goals and initiatives deleted with it.",
+          "empty": "No deleted goals",
+          "deletedAt": "Deleted",
+          "back": "Back to goals"
+        },
+        "deletedToast": "Goal deleted with the goals and initiatives below it.",
+        "form": {
+          "createTitle": "New goal",
+          "editTitle": "Edit goal",
+          "create": "Create goal",
+          "created": "Goal created.",
+          "saved": "Goal saved."
+        },
+        "detail": {
+          "overview": "Overview",
+          "progressHeading": "Progress",
+          "progressHint": "Items of its initiatives' projects and of the goals below it, and items naming it or a goal below it directly, each counted once.",
+          "children": "Child goals",
+          "childrenEmpty": "No child goals",
+          "addChild": "Add child goal",
+          "childTooDeep": "Goals nest at most three levels; this goal is on the third.",
+          "initiatives": "Initiatives",
+          "initiativesEmpty": "No initiatives serve this goal yet",
+          "addInitiative": "Add initiative",
+          "direct": "Items naming this goal directly",
+          "directNone": "No work item names this goal directly",
+          "directCount": "{count, plural, one {# work item names this goal directly.} other {# work items name this goal directly.}}",
+          "directLink": "Show the goal's work items"
+        },
+        "emptyNone": "No goals yet"
+      },
+      "initiatives": {
+        "title": "Initiatives",
+        "description": "Sets of projects that together serve a goal, with their progress and a health set by a person.",
+        "new": "Initiative",
+        "empty": "No initiatives match these filters",
+        "loadFailed": "The initiatives could not be loaded.",
+        "loadingAria": "Loading initiatives",
+        "initiativeLoadingAria": "Loading the initiative",
+        "col": {
+          "name": "Initiative",
+          "goal": "Goal",
+          "status": "Status",
+          "lead": "Lead",
+          "dueDate": "Due date",
+          "health": "Health",
+          "progress": "Progress"
+        },
+        "noGoal": "No goal",
+        "deleted": {
+          "title": "Deleted initiatives",
+          "description": "Deleted initiatives stay here for 30 days, then they are purged. Their projects keep the link until then.",
+          "empty": "No deleted initiatives",
+          "deletedAt": "Deleted",
+          "back": "Back to initiatives"
+        },
+        "deletedToast": "Initiative deleted. Its projects keep the link until it is purged.",
+        "form": {
+          "createTitle": "New initiative",
+          "editTitle": "Edit initiative",
+          "create": "Create initiative",
+          "created": "Initiative created.",
+          "saved": "Initiative saved."
+        },
+        "detail": {
+          "progressHeading": "Progress",
+          "progressHint": "Items of its projects, archived projects included, cancelled items left out.",
+          "projects": "Projects",
+          "projectsEmpty": "No projects are linked to this initiative yet",
+          "addProject": "Add project",
+          "createProject": "Project",
+          "linkTitle": "Add a project to {name}",
+          "linkSubmit": "Add project",
+          "linkProject": "Project",
+          "linkHint": "A project serves at most one initiative; adding it here moves it from any other.",
+          "linkNone": "Every project you can see is already linked to this initiative.",
+          "linked": "{project} added to the initiative.",
+          "unlink": "Remove",
+          "unlinkNamed": "Remove {project} from the initiative",
+          "unlinked": "{project} removed from the initiative.",
+          "col": {
+            "project": "Project",
+            "team": "Team",
+            "dueDate": "Due date",
+            "progress": "Progress",
+            "late": "Late",
+            "lateMilestones": "Late milestones",
+            "actions": "Actions"
+          },
+          "projectArchived": "archived",
+          "lateMilestones": "{count, plural, one {# late} other {# late}}",
+          "noLateMilestones": "None",
+          "goalLabel": "Serves"
+        },
+        "emptyNone": "No initiatives yet"
       }
     }
   },
