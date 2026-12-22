@@ -3073,7 +3073,8 @@ As built (A15b, the timeline in the browser):
   dates from the calendar and workload pages (A17, A21).
 
 As built (A16a, goals and initiatives on the server; A16 is Islestone's 3.2, in
-four parts: a, this; b, an item's goal; c, the goal pages; d, the roadmap):
+five parts: a, this; b, an item's goal on the server; c, in the browser, with
+the field sets; d, the goal pages; e, the roadmap):
 - **A goal** is a title, an encrypted description, a status (Planned, Started,
   Completed, Cancelled, in any order), an optional due date and an optional
   lead; goals nest at most three levels. **An initiative** is a set of projects
@@ -3108,11 +3109,36 @@ four parts: a, this; b, an item's goal; c, the goal pages; d, the roadmap):
   does and the read's own comment said; the module's left them out.
 - Tests: Islestone's goal, progress and health suites, on the module's roles,
   and its three plan checks and budgets. The seed holds no goals, as its own.
-- **Left out**: an item's goal in the browser and in every write (A16b, with
-  field sets, templates, repeats, intake, the list's filters and the
-  breadcrumb), the pages (A16c), the roadmap (A16d); forecasts (A23), search
-  (A11), automation events (A35) and the API (A37). No change notice names a
+- **Left out**: an item's goal (A16b and A16c), the pages (A16d), the roadmap
+  (A16e); forecasts (A23), search (A11), automation events (A35) and the API
+  (A37). No change notice names a
   goal: Islestone has no such kind, so an open page reads it again on focus.
+
+As built (A16b, an item's own goal on the server):
+- **An item names at most one goal of its own** (Islestone's decision 211),
+  whatever its project's initiative serves: `PUT /pm/work-items/:id/goal` with
+  `If-Match`, a create's `goalId` and an accepted request's. It asks
+  `pm_work_items.edit`, and `pm_goals.view` to name one, not to clear one; a
+  deleted goal is 404, an archived one 409. Nothing is inherited and a move to
+  another project keeps it. Audited `WORK_ITEM_GOAL_CHANGED`, and the watchers'
+  bell says it.
+- A repeat's copy takes its source's goal; one archived, deleted or that the
+  copy's owner may not read is skipped and named (`goal:archived`,
+  `goal:deleted`, `goal:unreadable`). No template carries a goal.
+- **The list's and the timeline's `goalId` and `initiativeId` filters**
+  (decision 220): a goal reaches the visible projects of its live subtree's
+  initiatives and the items naming a goal of that subtree. They ask
+  `pm_goals.view`; past 1,000 projects the answer is 422 with the count. The
+  key is asked before the list's transaction opens, so a refusal's audit entry
+  holds no second connection.
+- **Why an item exists**, `GET /pm/work-items/:id/ancestry`: its parents,
+  project, initiative and both goal chains in one statement. A reader without
+  `pm_goals.view` is told how many levels are hidden, never their names.
+- Tests: Islestone's item, filter and ancestry vectors, its random-tree check,
+  and its three plan checks and budgets.
+- **Left out**: the goal in field sets, the pickers, the filters, the saved
+  views and the breadcrumb (A16c, together: a type may only require a field its
+  forms offer).
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
