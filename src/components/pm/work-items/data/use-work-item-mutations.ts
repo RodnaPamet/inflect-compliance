@@ -28,6 +28,7 @@ import { ApiClientError, pmSend, refusalReasonOf } from '@/lib/pm/data/api-clien
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import type { ItemTextDocument } from '@/lib/pm/item-text';
 import type { CustomFieldValueData } from '@/lib/pm/work-items/custom-fields';
+import { estimateColumnOf, type EstimateUnitValue } from '@/lib/pm/work-items/estimate';
 import type { WorkItemDetailData, WorkItemRow, WorkflowStateCategory } from '@/lib/pm/work-items/types';
 
 import { enqueueItemWrite } from './item-write-queue';
@@ -60,6 +61,9 @@ export function toRow(item: WorkItemRow): WorkItemRow {
         recurrenceId: item.recurrenceId ?? null,
         occurrenceOn: item.occurrenceOn ?? null,
         repeats: item.repeats ?? false,
+        // The estimate's two columns (A19b): the list and the card read the counted one.
+        estimatePoints: item.estimatePoints ?? null,
+        estimateMinutes: item.estimateMinutes ?? null,
         sortKey: item.sortKey,
         startDate: item.startDate,
         dueDate: item.dueDate,
@@ -269,6 +273,17 @@ export function useWorkItemMutations() {
             /** Assign or clear (`If-Match`). */
             assign(item: WorkItemRow, assigneeId: string | null) {
                 return write(item, { assigneeId }, (version) => pmSend<WorkItemDetailData>('POST', url(`/${item.id}/assign`), { assigneeId }, { ifMatch: version }));
+            },
+
+            /**
+             * Set the estimate in the item's team's unit, or clear it (A19b;
+             * `PUT`, `If-Match`): `unit` is the unit the value was typed in,
+             * so a team that changed its unit meanwhile refuses it.
+             */
+            setEstimate(item: WorkItemRow, unit: EstimateUnitValue, value: number | null) {
+                return write(item, { [estimateColumnOf(unit)]: value }, (version) =>
+                    pmSend<WorkItemDetailData>('PUT', url(`/${item.id}/estimate`), { value, unit }, { ifMatch: version }),
+                );
             },
 
             /** Put the item in a cycle of its team, or take it out (A6c; `PUT`, `If-Match`). */
