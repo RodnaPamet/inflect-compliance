@@ -124,11 +124,15 @@ stock adapter (off), and the module gate.
   alone. Now only people who buy, approve, run the stockroom's set-up or read
   the books, and plain readers such as the built-in auditor, are shown
   them.
-- **For the owner: back-dated movements.** A movement takes the day it
-  happened. A late entry can change a month already told, and expiry is judged
-  on that day.
-- **For the owner: an outlet's regime.** Changing it after the fact changes
-  how earlier months are attributed. The change is audited.
+- **For the owner: back-dated movements.** Addressed in P25.3h, pending the
+  owner's choice. A movement takes the day it happened, so a late entry can
+  change a month already read. The month's page now names every entry recorded
+  after the month ended, and what each list held then. Expiry is still judged
+  on the day the movement happened.
+- **For the owner: an outlet's regime.** Addressed in part. Changing it after
+  the fact changes how earlier months are attributed. The change is audited
+  with the dates before and after. The month's page does not name it: the
+  outlet's row says only that something changed, not what. That needs a column.
 - Goods undone after their bill posted need a credit note. Nothing raises it.
 - A bill held as a draft journal, because it uses a restricted account, may be
   approved after its goods were undone: the journal was already written.

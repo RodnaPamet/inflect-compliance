@@ -397,6 +397,10 @@ describe('deliveries by month', () => {
     const month = {
         outlet: { id: 'o1', shopId: '1234567' }, month: '2026-12', days: { from: '2026-12-01', to: '2026-12-31' }, awaitingOutcome: 2, pricesShown: true,
         delivered: [moved('SO-0001')], customerReturns: [moved('SO-0002')], undelivered: [],
+        recordedLate: {
+            monthEndedOn: '2026-12-31', count: 0, delivered: [], customerReturns: [], undelivered: [], returnsUndone: [], dispatches: [],
+            atMonthEnd: { delivered: 1, customerReturns: 1, undelivered: 0 },
+        },
     } as unknown as DeliveryMonth;
 
     it('keeps the three lists apart, names what still waits, and says nothing is filed from here', () => {
@@ -406,6 +410,25 @@ describe('deliveries by month', () => {
         expect(within(el('erp-deliveries-undelivered')).queryByRole('link')).toBeNull();
         expect(el('erp-deliveries-awaiting')).toBeInTheDocument();
         expect(el('erp-deliveries-not-filed')).toHaveTextContent(/nothing is filed/i);
+        expect([el('erp-deliveries-late-notice'), el('erp-deliveries-late')]).toEqual([null, null]);
+    });
+
+    it('names what was recorded after the month ended, with what each list held then', () => {
+        const late = (label: string) => ({ ...moved(label), recordedAt: '2027-01-04T08:00:00.000Z', recordedDay: '2027-01-04' });
+        const seen = {
+            ...month,
+            recordedLate: { ...month.recordedLate, count: 3, delivered: [late('SO-0001')], dispatches: [late('SO-0001')], returnsUndone: [late('SO-0009')], atMonthEnd: { delivered: 0, customerReturns: 2, undelivered: 0 } },
+        } as unknown as DeliveryMonth;
+        render(<DeliveriesClient outlets={[OUTLET]} thisMonth="2027-01" initialOutletId="o1" initialMonth="2026-12" initial={seen} canManageOutlets={false} />);
+        expect(el('erp-deliveries-late-notice')).toHaveTextContent('December 2026');
+        const said = within(el('erp-deliveries-late-effect')).getAllByRole('listitem').map((li) => li.textContent);
+        expect(said).toEqual(['Delivered orders: 0 when the month ended, 1 now.', 'Customer returns: 2 when the month ended, 1 now.']);
+        expect(el('erp-deliveries-late-delivered')).toHaveTextContent(/SO-0001.*Recorded .*2027/);
+        expect(el('erp-deliveries-late-returnsUndone')).toHaveTextContent('SO-0009');
+        expect(el('erp-deliveries-late-customerReturns')).toBeNull();
+        // The month's own lists are as they were.
+        expect(within(el('erp-deliveries-delivered')).getAllByRole('link')).toHaveLength(1);
+        expect(el('erp-deliveries-delivered')).not.toHaveTextContent('Recorded');
     });
 
     it('keeps the VAT rate and says the prices are not shown, for somebody who reads none', () => {

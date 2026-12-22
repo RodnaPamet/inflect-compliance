@@ -7039,6 +7039,8 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `src/lib/erp/quantity.ts`, and one that does not convert exactly is
   refused. A warehouse is written by one system at a time; an ERP window
   opens, and a movement is corrected or undone, only as a two-person act.
+  A month's deliveries read names again, in `recordedLate`, what was written
+  down after the month ended in Sofia; it moves no figure.
   Keys are `erp_inventory.*`: `view`, `warehouse` (moves stock), `purchasing`,
   `sales` (writes, confirms, cancels and closes sales orders: OWNER, ADMIN and
   EDITOR, a person, in no API-key scope), `manage` and `approve` (OWNER and

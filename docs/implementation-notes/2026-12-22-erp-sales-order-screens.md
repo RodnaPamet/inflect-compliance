@@ -68,6 +68,14 @@ erp/sales-orders/outlets      outlets: e-shop number, dates in the alternative r
   typed.
 - **The order opens as a sheet, not a page**, so the list and its filter stay.
 
+## Late entries on the month's page (P25.3h)
+
+When something was recorded after the month ended, a notice above the lists
+says how many entries, and a section below them names each one with its day and
+the day it was recorded. For each list that changed it says what the list held
+when the month ended and what it holds now. Without late entries neither is
+shown.
+
 ## Known gaps
 
 - The closing step above.

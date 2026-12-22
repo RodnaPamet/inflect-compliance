@@ -5,6 +5,7 @@
  * at the edges and whole millionths inside (`quantity.ts`).
  */
 import { formatQuantity, quantityOf } from './quantity';
+import { stockDayOf } from './stock';
 
 export const ERP_SALES_ORDER_STATUSES = ['DRAFT', 'CONFIRMED', 'PARTIALLY_DISPATCHED', 'DISPATCHED', 'CANCELLED', 'CLOSED'] as const;
 export type ErpSalesOrderStatusCode = (typeof ERP_SALES_ORDER_STATUSES)[number];
@@ -169,4 +170,13 @@ export function regimeDaysInMonth(
     const from = regime.from > month.from ? regime.from : month.from;
     const to = regime.to !== null && regime.to < month.to ? regime.to : month.to;
     return from <= to ? { from, to } : null;
+}
+
+/**
+ * Whether something was written down after a month had ended, by the day it
+ * was where the stock is kept (Europe/Sofia). Somebody who read the month
+ * when it ended did not see it.
+ */
+export function recordedAfterMonth(recordedAt: Date, monthEndsOn: string): boolean {
+    return stockDayOf(recordedAt) > monthEndsOn;
 }

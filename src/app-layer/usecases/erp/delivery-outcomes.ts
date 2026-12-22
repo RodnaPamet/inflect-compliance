@@ -15,6 +15,10 @@
  *   total is the accountant's rule.
  * - Nothing is filed, no service is called and no signing credential is asked.
  *   A dispatch with no outcome is counted, never guessed.
+ * - What was written down after the month ended is in the lists like anything
+ *   else, and is named again in `recordedLate`: a month read earlier did not
+ *   have it. Those entries change no figure, and nothing here says that the
+ *   earlier figure was sent to anybody.
  *
  * @module usecases/erp/delivery-outcomes
  */
@@ -25,7 +29,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { dateAsDay, dayAsDate, isCalendarDay, isPeriodCode, periodBounds } from '@/lib/erp/books';
 import { formatQuantity, quantityOf } from '@/lib/erp/quantity';
-import { ERP_DELIVERY_OUTCOMES, regimeDaysInMonth, salesOrderLabel, type ErpDeliveryOutcomeCode } from '@/lib/erp/sales-orders';
+import { ERP_DELIVERY_OUTCOMES, recordedAfterMonth, regimeDaysInMonth, salesOrderLabel, type ErpDeliveryOutcomeCode } from '@/lib/erp/sales-orders';
 import { stockDayOf } from '@/lib/erp/stock';
 import { runStockTx } from './stock-journal';
 import { readOutletInTx } from './outlets';
@@ -129,9 +133,15 @@ export interface AttributedMovement {
     day: string;
     lines: AttributedLine[];
 }
+/** An entry of the month that was written down after the month had ended. */
+export interface LateAttributedMovement extends AttributedMovement {
+    recordedAt: Date;
+    /** The day of `recordedAt` where the stock is kept. */
+    recordedDay: string;
+}
 
 const movementSelect = {
-    id: true, movementNumber: true, sourceId: true, occurredAt: true,
+    id: true, movementNumber: true, sourceId: true, occurredAt: true, recordedAt: true,
     lines: { select: { sourceLineId: true, onHandDelta: true }, take: 1000, orderBy: { lineNo: 'asc' as const } },
 } satisfies Prisma.ErpStockMovementSelect;
 type MovementRow = Prisma.ErpStockMovementGetPayload<{ select: typeof movementSelect }>;
@@ -204,6 +214,14 @@ async function countAwaitingInTx(db: PrismaTx, ctx: RequestContext, outletId: st
     return row?.n ?? 0;
 }
 
+/** The late ones among a month's entries, each with the moment it was written down. */
+function lateOf(rows: readonly AttributedMovement[], recorded: ReadonlyMap<string, Date>, endsOn: string): LateAttributedMovement[] {
+    return rows.flatMap((row) => {
+        const recordedAt = recorded.get(row.movementId);
+        return recordedAt && recordedAfterMonth(recordedAt, endsOn) ? [{ ...row, recordedAt, recordedDay: stockDayOf(recordedAt) }] : [];
+    });
+}
+
 /**
  * What an e-shop in the alternative regime delivered in a month, by the day
  * each delivery was handed over, with customer returns and undelivered
@@ -221,7 +239,7 @@ export async function readErpDeliveryAttribution(ctx: RequestContext, input: { m
         }
         const outcomes = whole(await db.erpDeliveryOutcome.findMany({
             where: { tenantId: ctx.tenantId, outletId: outlet.id, outcomeDay: { gte: dayAsDate(days.from), lte: dayAsDate(days.to) } },
-            orderBy: { outcomeDay: 'asc' }, take: ATTRIBUTION_MAX + 1, select: { movementId: true, outcome: true, outcomeDay: true },
+            orderBy: { outcomeDay: 'asc' }, take: ATTRIBUTION_MAX + 1, select: { movementId: true, outcome: true, outcomeDay: true, recordedAt: true },
         }));
         const dispatched = new Map((await db.erpStockMovement.findMany({
             where: { tenantId: ctx.tenantId, id: { in: outcomes.map((o) => o.movementId) } }, take: ATTRIBUTION_MAX, select: movementSelect,
@@ -233,19 +251,55 @@ export async function readErpDeliveryAttribution(ctx: RequestContext, input: { m
 
         // Sofia is two or three hours ahead of UTC: a day either side is read, and the day itself decides.
         const window = { gte: new Date(dayAsDate(days.from).getTime() - DAY_MS), lt: new Date(dayAsDate(days.to).getTime() + 2 * DAY_MS) };
+        const inDays = (movement: MovementRow) => {
+            const day = stockDayOf(movement.occurredAt);
+            return day >= days.from && day <= days.to ? [{ movement, day }] : [];
+        };
         const returns = whole(await db.erpStockMovement.findMany({
             where: { tenantId: ctx.tenantId, kind: 'CUSTOMER_RETURN', sourceKind: 'SALES_ORDER', occurredAt: window, reversedBy: { none: {} } },
             orderBy: { movementNumber: 'asc' }, take: ATTRIBUTION_MAX + 1, select: movementSelect,
-        })).flatMap((movement) => {
-            const day = stockDayOf(movement.occurredAt);
-            return day >= days.from && day <= days.to ? [{ movement, day }] : [];
-        });
+        })).flatMap(inDays);
+
+        // Midnight UTC of the last day is hours before the month ends in Sofia, so no late row is missed; `lateOf` decides.
+        const maybeLate = { gte: dayAsDate(endsOn) };
+        const lateDispatches = whole(await db.erpStockMovement.findMany({
+            where: { tenantId: ctx.tenantId, kind: 'DISPATCH', sourceKind: 'SALES_ORDER', occurredAt: window, recordedAt: maybeLate, reversedBy: { none: {} } },
+            orderBy: { movementNumber: 'asc' }, take: ATTRIBUTION_MAX + 1, select: movementSelect,
+        }));
+        // A return written down late as well was never in an earlier reading of the month, so undoing it took nothing away.
+        const undone = whole(await db.erpStockMovement.findMany({
+            where: { tenantId: ctx.tenantId, kind: 'CUSTOMER_RETURN', sourceKind: 'SALES_ORDER', occurredAt: window, reversedBy: { some: { recordedAt: maybeLate } } },
+            orderBy: { movementNumber: 'asc' }, take: ATTRIBUTION_MAX + 1,
+            select: { ...movementSelect, reversedBy: { take: 1, select: { recordedAt: true } } },
+        })).filter((m) => !recordedAfterMonth(m.recordedAt, endsOn));
+
+        const delivered = await attributedInTx(db, ctx, outlet.id, ofOutcome('DELIVERED'));
+        const customerReturns = await attributedInTx(db, ctx, outlet.id, returns);
+        const undelivered = await attributedInTx(db, ctx, outlet.id, ofOutcome('UNDELIVERED'));
+        const outcomeAt = new Map(outcomes.map((o) => [o.movementId, o.recordedAt]));
+        const movedAt = (rows: readonly MovementRow[]) => new Map(rows.map((m) => [m.id, m.recordedAt]));
+        const late = {
+            delivered: lateOf(delivered, outcomeAt, endsOn),
+            undelivered: lateOf(undelivered, outcomeAt, endsOn),
+            customerReturns: lateOf(customerReturns, movedAt(returns.map((r) => r.movement)), endsOn),
+            /** Returns the month had when it ended and has no longer. */
+            returnsUndone: lateOf(await attributedInTx(db, ctx, outlet.id, undone.flatMap(inDays)), new Map(undone.flatMap((m) => m.reversedBy.map((r) => [m.id, r.recordedAt] as const))), endsOn),
+            /** Goods sent in the month. A dispatch is in no list by itself: its result is. */
+            dispatches: lateOf(await attributedInTx(db, ctx, outlet.id, lateDispatches.flatMap(inDays)), movedAt(lateDispatches), endsOn),
+        };
 
         return {
             month: input.month, days, outlet: { id: outlet.id, outletRef: outlet.outletRef, outletLabel: outlet.outletLabel, shopId: outlet.shopId },
-            delivered: await attributedInTx(db, ctx, outlet.id, ofOutcome('DELIVERED')),
-            customerReturns: await attributedInTx(db, ctx, outlet.id, returns),
-            undelivered: await attributedInTx(db, ctx, outlet.id, ofOutcome('UNDELIVERED')),
+            delivered, customerReturns, undelivered,
+            /** What was written down after the month ended, already counted above, and what each list held when it ended. */
+            recordedLate: {
+                monthEndedOn: endsOn, count: Object.values(late).reduce((n, rows) => n + rows.length, 0), ...late,
+                atMonthEnd: {
+                    delivered: delivered.length - late.delivered.length,
+                    customerReturns: customerReturns.length - late.customerReturns.length + late.returnsUndone.length,
+                    undelivered: undelivered.length - late.undelivered.length,
+                },
+            },
             awaitingOutcome: await countAwaitingInTx(db, ctx, outlet.id, days.to),
             /** Never anything else: this read reports to nobody. */
             filed: false as const,

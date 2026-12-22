@@ -5,7 +5,8 @@
  * alternative regime handed over in a month, by the day each was handed over,
  * with what customers brought back and what never reached them as lists of
  * their own. The three are never taken from one another here, and nothing is
- * filed from this page: it is what somebody preparing the month reads.
+ * filed from this page: it is what somebody preparing the month reads. What
+ * was written down after the month ended is named again below the lists.
  */
 import { useState } from 'react';
 import Link from 'next/link';
@@ -36,6 +37,7 @@ interface Props {
 }
 
 const LISTS = ['delivered', 'customerReturns', 'undelivered'] as const;
+const LATE = [...LISTS, 'returnsUndone', 'dispatches'] as const;
 
 /** Keep the choice in the URL without a navigation, so a reload or a shared link reads the same month. */
 function writeChoice(outletId: string, month: string): void {
@@ -142,6 +144,11 @@ function MonthRead({ data }: { data: DeliveryMonth }) {
                     {t('erp.salesOrders.deliveries.awaiting', { count: data.awaitingOutcome })}
                 </InlineNotice>
             )}
+            {data.recordedLate.count > 0 && (
+                <InlineNotice variant="warning" id="erp-deliveries-late-notice">
+                    {t('erp.salesOrders.deliveries.late.notice', { count: data.recordedLate.count, month: formatMonthYear(`${data.month}-01`) })}
+                </InlineNotice>
+            )}
             {LISTS.map((list) => (
                 <section key={list} aria-labelledby={`erp-deliveries-${list}-title`} className="space-y-default" id={`erp-deliveries-${list}`}>
                     <div className="space-y-tight">
@@ -153,11 +160,46 @@ function MonthRead({ data }: { data: DeliveryMonth }) {
                     <MovementRows rows={data[list]} />
                 </section>
             ))}
+            {data.recordedLate.count > 0 && <RecordedLate data={data} />}
         </>
     );
 }
 
-function MovementRows({ rows }: { rows: DeliveryMonth['delivered'] }) {
+/** What a reading of the month when it ended did not have, and what each list held then. */
+function RecordedLate({ data }: { data: DeliveryMonth }) {
+    const t = useTranslations('modules');
+    const { recordedLate } = data;
+    const moved = LISTS.filter((list) => recordedLate.atMonthEnd[list] !== data[list].length);
+    return (
+        <section aria-labelledby="erp-deliveries-late-title" className="space-y-default" id="erp-deliveries-late">
+            <div className="space-y-tight">
+                <Heading level={2} id="erp-deliveries-late-title">
+                    {t('erp.salesOrders.deliveries.late.title', { count: recordedLate.count })}
+                </Heading>
+                <p className="text-sm text-content-muted">{t('erp.salesOrders.deliveries.late.description')}</p>
+                {moved.length > 0 && (
+                    <ul className="text-sm tabular-nums text-content-default" id="erp-deliveries-late-effect">
+                        {moved.map((list) => (
+                            <li key={list}>
+                                {t('erp.salesOrders.deliveries.late.effect', {
+                                    list: t(`erp.salesOrders.deliveries.late.list.${list}`), then: recordedLate.atMonthEnd[list], now: data[list].length,
+                                })}
+                            </li>
+                        ))}
+                    </ul>
+                )}
+            </div>
+            {LATE.filter((kind) => recordedLate[kind].length > 0).map((kind) => (
+                <div key={kind} className="space-y-tight" id={`erp-deliveries-late-${kind}`}>
+                    <p className="text-sm font-medium text-content-default">{t(`erp.salesOrders.deliveries.late.kind.${kind}`)}</p>
+                    <MovementRows rows={recordedLate[kind]} />
+                </div>
+            ))}
+        </section>
+    );
+}
+
+function MovementRows({ rows }: { rows: (DeliveryMonth['delivered'][number] & { recordedDay?: string })[] }) {
     const t = useTranslations('modules');
     const locale = useLocale();
     const href = useTenantHref();
@@ -175,6 +217,7 @@ function MovementRows({ rows }: { rows: DeliveryMonth['delivered'] }) {
                     <p className="break-words text-xs text-content-muted">
                         {t('erp.salesOrders.deliveries.ordered', { day: formatDate(m.orderedDay), number: m.movementNumber })}
                         {m.customerOrderRef && ` · ${m.customerOrderRef}`}
+                        {m.recordedDay && ` · ${t('erp.salesOrders.deliveries.late.recorded', { day: formatDate(m.recordedDay) })}`}
                     </p>
                     <ul className="space-y-tight">
                         {m.lines.map((l) => (

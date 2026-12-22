@@ -505,6 +505,125 @@ describe('the month a delivery belongs to', () => {
     });
 });
 
+describe('what was recorded after the month ended', () => {
+    // The month before this one: it has ended on any day the suite runs.
+    const month = stockDayOf(new Date(dayAsDate(`${today.slice(0, 7)}-01`).getTime() - 86_400_000)).slice(0, 7);
+    const { endsOn } = periodBounds(month);
+    /** Before midnight in Sofia on the last day of the month, summer or winter, and after it. The day in UTC is the same. */
+    const IN_TIME = `${endsOn}T20:59:00.000Z`;
+    const TOO_LATE = `${endsOn}T22:00:00.000Z`;
+    let item: StockItemRecord;
+    let w: StockWarehouse;
+    let shop: { id: string };
+    const read = (of = month) => readErpDeliveryAttribution(clerk, { month: of, outletId: shop.id });
+    type Month = Awaited<ReturnType<typeof read>>;
+    const send = (quantity: string, day: string) => sent(w, item, quantity, { orderedDay: `${month}-02`, outletId: shop.id }, `${day}T18:00:00.000Z`);
+    /** The database stamps the moment itself and keeps it: only a test moves one. */
+    const recordedAt = (table: 'ErpStockMovement' | 'ErpDeliveryOutcome', movementId: string, at: string) => prisma.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe(`SET LOCAL session_replication_role = replica`);
+        const key = table === 'ErpStockMovement' ? '"id"' : '"movementId"';
+        expect(await tx.$executeRawUnsafe(`UPDATE "${table}" SET "recordedAt" = $1::timestamptz AT TIME ZONE 'UTC' WHERE ${key} = $2`, at, movementId)).toBe(1);
+    });
+    /** Sent and handed over in the month, and all of it written down by its end. */
+    async function inTime(quantity: string) {
+        const out = await send(quantity, `${month}-10`);
+        await outcome(out.order.id, out.movement.id, 'DELIVERED', `${month}-12`);
+        await recordedAt('ErpStockMovement', out.movement.id, IN_TIME);
+        await recordedAt('ErpDeliveryOutcome', out.movement.id, IN_TIME);
+        return out;
+    }
+    const giveBack = (order: ErpSalesOrderView) => returnErpSalesOrder(clerk, order.id, {
+        lines: [{ lineId: order.lines[0].id, binId: w.quarantine, quantity: '1' }], occurredAt: `${month}-20T09:00:00.000Z`, commandId: stockCommand(),
+    });
+    const KINDS = ['delivered', 'customerReturns', 'undelivered', 'returnsUndone', 'dispatches'] as const;
+    const lateIds = (m: Month) => Object.fromEntries(KINDS.flatMap((k) => (m.recordedLate[k].length > 0 ? [[k, m.recordedLate[k].map((x) => x.movementId)]] : [])));
+
+    beforeEach(async () => {
+        item = await stock.item();
+        w = await stock.erpWarehouse((x) => [{ itemId: item.id, binId: x.a1, quantity: '100' }], new Date(`${month}-01T06:00:00.000Z`));
+        const n = randomUUID().slice(0, 8);
+        shop = await createErpOutlet(owner, { outletRef: `LATE-${n}`, outletLabel: 'Synthetic late shop', shopId: `RF${n}`, alternativeRegimeFrom: `${month}-01` });
+    });
+
+    it('turns on midnight in Sofia, not in UTC, and moves no figure', async () => {
+        const out = await inTime('2');
+        const before = await read();
+        expect(before).toMatchObject({ recordedLate: { monthEndedOn: endsOn, count: 0, delivered: [], atMonthEnd: { delivered: 1, customerReturns: 0, undelivered: 0 } } });
+        await recordedAt('ErpDeliveryOutcome', out.movement.id, TOO_LATE);
+        const after = await read();
+        expect(after.recordedLate).toMatchObject({ count: 1, atMonthEnd: { delivered: 0, customerReturns: 0, undelivered: 0 } });
+        const next = stockDayOf(new Date(TOO_LATE));
+        expect(next > endsOn).toBe(true);
+        expect(after.recordedLate.delivered).toEqual([{ ...before.delivered[0], recordedAt: new Date(TOO_LATE), recordedDay: next }]);
+        expect({ ...after, recordedLate: null }).toEqual({ ...before, recordedLate: null });
+    });
+
+    it('names a dispatch of the last day that was entered later, whatever became of it', async () => {
+        await inTime('2');
+        const out = await send('3', endsOn);
+        const waiting = await read();
+        expect(lateIds(waiting)).toEqual({ dispatches: [out.movement.id] });
+        expect(waiting.recordedLate.dispatches[0]).toMatchObject({ day: endsOn, orderId: out.order.id, lines: [{ quantity: '3' }] });
+        // By itself it is in no list: its result is what the month counts.
+        expect(waiting).toMatchObject({ awaitingOutcome: 1, recordedLate: { count: 1, atMonthEnd: { delivered: 1 } } });
+        expect(waiting.delivered).toHaveLength(1);
+        await outcome(out.order.id, out.movement.id, 'DELIVERED', endsOn);
+        const told = await read();
+        expect(lateIds(told)).toEqual({ delivered: [out.movement.id], dispatches: [out.movement.id] });
+        expect(told).toMatchObject({ awaitingOutcome: 0, recordedLate: { count: 2, atMonthEnd: { delivered: 1 } } });
+        expect(told.delivered).toHaveLength(2);
+    });
+
+    it('names a delivery in parts part by part', async () => {
+        const order = await confirmed(w, [{ itemId: item.id, quantity: '5' }], { orderedDay: `${month}-02`, outletId: shop.id });
+        await reserveErpSalesOrder(clerk, order.id, { commandId: stockCommand() });
+        const part = (quantity: string, day: string) => dispatchErpSalesOrder(clerk, order.id, {
+            lines: [{ lineId: order.lines[0].id, quantity }], occurredAt: `${month}-${day}T09:00:00.000Z`, commandId: stockCommand(),
+        });
+        const [one, two] = [await part('3', '05'), await part('2', '06')];
+        for (const x of [one, two]) await outcome(order.id, x.movement.id, 'DELIVERED', `${month}-07`);
+        await recordedAt('ErpStockMovement', one.movement.id, IN_TIME);
+        await recordedAt('ErpDeliveryOutcome', one.movement.id, IN_TIME);
+        const m = await read();
+        expect(m.delivered.map((d) => d.lines[0].quantity)).toEqual(['3', '2']);
+        expect(lateIds(m)).toEqual({ delivered: [two.movement.id], dispatches: [two.movement.id] });
+        expect(m.recordedLate.delivered[0].lines[0]).toMatchObject({ quantity: '2', orderedQuantity: '5' });
+    });
+
+    it('names a return and an undelivered order entered later, each in its own list', async () => {
+        const out = await inTime('4');
+        const back = await giveBack(out.order);
+        const lost = await send('2', `${month}-15`);
+        await recordedAt('ErpStockMovement', lost.movement.id, IN_TIME);
+        await returnUndeliveredErpSalesOrder(clerk, lost.order.id, { lines: [{ lineId: lost.order.lines[0].id, binId: w.a1, quantity: '2' }], occurredAt: `${month}-18T09:00:00.000Z`, commandId: stockCommand() });
+        await outcome(lost.order.id, lost.movement.id, 'UNDELIVERED', `${month}-18`);
+        const m = await read();
+        expect(lateIds(m)).toEqual({ customerReturns: [back.movement.id], undelivered: [lost.movement.id] });
+        expect(m.recordedLate).toMatchObject({ count: 2, atMonthEnd: { delivered: 1, customerReturns: 0, undelivered: 0 } });
+        expect([m.delivered.length, m.customerReturns.length, m.undelivered.length]).toEqual([1, 1, 1]);
+    });
+
+    it('names a return the month had and has no longer, and not one it never had', async () => {
+        const out = await inTime('4');
+        const [had, never] = [await giveBack(out.order), await giveBack(out.order)];
+        await recordedAt('ErpStockMovement', had.movement.id, IN_TIME);
+        expect([await reverse(had.movement.id), await reverse(never.movement.id)]).toEqual(['resolved', 'resolved']);
+        const m = await read();
+        expect(m.customerReturns).toEqual([]);
+        expect(lateIds(m)).toEqual({ returnsUndone: [had.movement.id] });
+        expect(m.recordedLate).toMatchObject({ count: 1, atMonthEnd: { customerReturns: 1 } });
+    });
+
+    it('is nothing while the month runs', async () => {
+        const now = await sent(w, item, '1', { outletId: shop.id });
+        await outcome(now.order.id, now.movement.id, 'DELIVERED');
+        const running = await read(today.slice(0, 7));
+        expect(running.delivered.map((d) => d.orderId)).toEqual([now.order.id]);
+        expect(running.recordedLate).toMatchObject({ count: 0, atMonthEnd: { delivered: 1 } });
+        expect((await read()).recordedLate.count).toBe(0);
+    });
+});
+
 describe('an outlet', () => {
     it('keeps its reference and its shop number, and has a regime only with a number', async () => {
         const made = await createErpOutlet(owner, { outletRef: 'SHOP-9', outletLabel: 'Shop nine' });

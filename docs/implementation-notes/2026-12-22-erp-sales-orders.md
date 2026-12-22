@@ -80,6 +80,35 @@ DRAFT -> CONFIRMED <-> PARTIALLY_DISPATCHED <-> DISPATCHED
   its label (`ES-0001`) to people who may read accounting. P16 is unchanged and
   writes no stock, which `tests/guards/erp-stock-single-writer.test.ts` holds.
 
+## What was recorded after the month ended (P25.3h)
+
+A movement or an outcome takes the day it happened, so an entry made in
+January can belong to December. The month's read always counted it, silently.
+It now names it as well. The owner has not chosen this yet: it is a commit of
+its own.
+
+| In `recordedLate` | What it did to the month |
+| --- | --- |
+| `delivered`, `undelivered` | an outcome recorded late put the order in that list |
+| `customerReturns` | a return recorded late was added |
+| `returnsUndone` | a return the month had when it ended was undone since |
+| `dispatches` | goods sent in the month and entered late; in no list by itself, because the month counts results |
+
+- **Late means a later day in Sofia than the month's last day**, by the moment
+  the database stamped. Nothing is late while the month runs.
+- **The month's figures are as before.** Late entries stay in the lists they
+  belong to. `atMonthEnd` says how many each list held when the month ended.
+- **The effect is given in entries and quantities, not in one amount.** How a
+  part of a line is valued is still the accountant's question.
+- **Nothing here says that the earlier figure was sent to anybody.** The product
+  files nothing and does not know what was filed outside it.
+- **A change of the shop's regime dates is not named.** `ErpOutlet` keeps
+  `updatedAt` and `version`, which move on any change, a new name included, and
+  it has no history. The audit row `ERP_OUTLET_UPDATED` holds the regime before
+  and after, and that is where to look. Naming it on the page needs a column.
+- **A dispatch undone after the month ended is not named.** It can only be one
+  with no result, so no list ever held it.
+
 ## Known gaps
 
 - P16 does not check that a `NATIVE_ORDER` reference names a real order, or that

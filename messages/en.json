@@ -29016,6 +29016,25 @@
           "undelivered": {
             "title": "Undelivered orders ({count})",
             "description": "Parcels that came back without reaching the customer. They were never delivered."
+          },
+          "late": {
+            "notice": "{count, plural, one {# entry for {month} was recorded after the month ended. See it at the end of the page.} other {# entries for {month} were recorded after the month ended. See them at the end of the page.}}",
+            "title": "Recorded after the month ended ({count})",
+            "description": "These entries carry a day in this month but were written down later. Somebody who read the month when it ended did not see them. Check whether a correction is needed.",
+            "effect": "{list}: {then} when the month ended, {now} now.",
+            "recorded": "Recorded {day}",
+            "list": {
+              "delivered": "Delivered orders",
+              "customerReturns": "Customer returns",
+              "undelivered": "Undelivered orders"
+            },
+            "kind": {
+              "delivered": "Delivery added to the month",
+              "customerReturns": "Customer return added to the month",
+              "undelivered": "Undelivered order added to the month",
+              "returnsUndone": "Customer return undone, no longer in the month",
+              "dispatches": "Goods sent. The month counts the result of a delivery, so this changes no list by itself"
+            }
           }
         },
         "outlets": {

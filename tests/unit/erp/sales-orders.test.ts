@@ -6,7 +6,7 @@
 import { ErpDeliveryOutcomeKind, ErpSalesOrderStatus } from '@prisma/client';
 import { quantityOf } from '@/lib/erp/quantity';
 import {
-    ERP_DELIVERY_OUTCOMES, ERP_OUTLET_REF, ERP_SALES_ORDER_OPEN, ERP_SALES_ORDER_STATUSES, ERP_SHOP_ID, ERP_SALES_ORDER_TAKES_BACK, byExpiry, regimeDaysInMonth, salesConfirmRefusal, salesConfirmRuleOf,
+    ERP_DELIVERY_OUTCOMES, ERP_OUTLET_REF, ERP_SALES_ORDER_OPEN, ERP_SALES_ORDER_STATUSES, ERP_SHOP_ID, ERP_SALES_ORDER_TAKES_BACK, byExpiry, recordedAfterMonth, regimeDaysInMonth, salesConfirmRefusal, salesConfirmRuleOf,
     salesLineFigures, salesLineOutstanding, salesLineReturnable, salesOrderLabel, salesStepAllowed, takeReserved, type HeldReservation,
 } from '@/lib/erp/sales-orders';
 
@@ -105,6 +105,18 @@ describe('the days of a month a regime covers', () => {
         ['starts after', '2027-01-01', null, null],
     ])('%s', (_name, from, to, days) => {
         expect(regimeDaysInMonth({ from, to }, december)).toEqual(days);
+    });
+});
+
+describe('recorded after the month ended', () => {
+    // Sofia is two hours ahead of UTC in winter and three in summer.
+    it.each([
+        ['the last minute of November in Sofia', '2026-11-30T21:59:59.000Z', '2026-11-30', false],
+        ['midnight in Sofia, still November in UTC', '2026-11-30T22:00:00.000Z', '2026-11-30', true],
+        ['the last minute of July in Sofia', '2026-07-31T20:59:59.000Z', '2026-07-31', false],
+        ['midnight in Sofia, still July in UTC', '2026-07-31T21:00:00.000Z', '2026-07-31', true],
+    ])('%s', (_name, at, endsOn, late) => {
+        expect(recordedAfterMonth(new Date(at), endsOn)).toBe(late);
     });
 });
 
