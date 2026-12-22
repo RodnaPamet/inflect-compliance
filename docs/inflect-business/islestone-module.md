@@ -1336,9 +1336,8 @@ As built (A2d, the purge and the rebalance):
   more than 30 days ago in batches of 500, each batch and the rows naming one
   of them as a parent locked in id order, a surviving child detached first;
   then each project deleted more than 30 days ago with all its items. One
-  counts-only `WORK_ITEM_PURGED` a run. Since A19c a deleted project somebody
-  recorded time in is kept, items and all, until it holds no time; Islestone
-  leaves a tombstone instead (its decision 281), not ported yet.
+  counts-only `WORK_ITEM_PURGED` a run. A project somebody recorded time in
+  leaves a tombstone (A20f).
 - **The rebalance** (`pm-work-item-sortkey-rebalance`): each project holding a
   key past `SORT_KEY_REBALANCE_LENGTH` (asked one project at a time, an
   index-only probe each), its whole order read first, deleted rows included,
@@ -3116,9 +3115,8 @@ As built (A19c, time entries on the server; Islestone's 3.4b without its timer):
   `pm_time.view`, only one's own to `pm_time.track` alone.
 - **What outlives what**: an entry keeps its project when its item moves, reads
   "Deleted item" once its item is deleted or purged, and stays when its person
-  leaves the workspace. A deleted project with time is kept from the purge, as
-  in Islestone's 3.4b; the tombstone that later replaced this there is not
-  ported (A20b). Erasing a person stops on their entries, as on the other
+  leaves the workspace. A purged project with time leaves a tombstone (A20f).
+  Erasing a person stops on their entries, as on the other
   records they authored in the module (`User` is a RESTRICT key).
 - **Plans and seed**: three plan checks with Islestone's budgets, and half a
   year of time in the scale seed.
@@ -3262,8 +3260,6 @@ without its export):
   index. A save that names the currency asks `pm_time.rates` even when the
   currency is the same. A person who left keeps their name in the totals, read
   from `User` (`module-shared-tables.json`).
-- **Left out**: Islestone's project tombstone. A deleted project somebody
-  recorded time in is still kept whole (A19c), so its totals keep its name.
 
 As built (A20c, timesheets, totals and rates in the browser):
 - **The Time entry** has tabs (`TimeTabs`): My time, Timesheets for
@@ -3311,6 +3307,34 @@ As built (A20d, the export and the Monday reminder):
   (`write-excel-file`) this repository does not have; and the extra rate limit
   Islestone puts on the export, since the platform's limits here are the read
   tier's 120 a minute for every read.
+
+As built (A20f, the project tombstone; Islestone's 3.4c and 3.4d, its decisions
+281 and 305):
+- **What the purge leaves.** A project deleted 30 days ago that somebody
+  recorded time in loses its items and everything it holds, as any purged
+  project does, and keeps its row, marked `Project.purgedAt`: id, name, key
+  prefix, version, and when it was made, archived and deleted and by whom. Its
+  team, due date and initiative are cleared; two CHECKs hold that only a
+  tombstone has no team and that a tombstone stays deleted (migration
+  `20270106110000_pm_project_tombstone`). Until then such a project was kept
+  whole (A19c); the first nightly purge turns each into a tombstone.
+- **How.** In one transaction the time entries' link to the project is deferred,
+  the row is deleted, so every child goes by the cascades the database declares,
+  a table added later included, and the row goes in again under the same id. The
+  project's billable rates are written back as they were, so no amount moves.
+- **Time reads as before.** Every entry keeps its project and its minutes, its
+  item reads "Deleted item", and an approved week keeps its fixed rates. The
+  week, the timesheet, Time totals and the export give the same numbers; totals
+  name the project by its key and name, marked deleted, with no team.
+- **Nothing else reads a tombstone**: it is not listed, opened, priced anew,
+  restored (404) or purged again, and it stays when its last entry goes. Its key
+  prefix is never used again. A team that only tombstones named can be deleted.
+- **The purge of a whole deleted workspace** removes tombstones and their time
+  with the rest.
+- **One difference from Islestone**: the rates go back as whole rows, so a
+  column added to them later is kept too.
+- **Tests.** `tests/integration/pm-project-tombstone.test.ts`,
+  `pm-time-entries.test.ts`, `pm-billable-rates.test.ts`.
 
 As built (A20e, a timer whose day is full): Stop is refused with `DAY_FULL` when
 the day cannot hold what the timer counted, and the timer stays on. The bar and
