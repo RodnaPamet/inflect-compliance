@@ -101,6 +101,8 @@ export const AcceptIntakeRequestSchema = z
         labelIds: z.array(Id).max(50).optional(),
         cycleId: Id.nullable().optional(),
         milestoneId: Id.nullable().optional(),
+        /** The item's own goal (A16b); naming one also asks `pm_goals.view`. */
+        goalId: Id.nullable().optional(),
         waitingOnUserId: Id.nullable().optional(),
         /** The estimate (A19a), in the column of the target project's team's unit. */
         estimatePoints: EstimatePointsSchema.nullable().optional(),
