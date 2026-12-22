@@ -755,7 +755,12 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 //
 // 2026-12-22 (243 -> 244): ERP's correction approval (P16.H). "Turn on" is the
 // page's one act; the confirmation it opens is the shared dialog's own button.
-const MAX_PRIMARY_COUNT = 244;
+//
+// 2026-12-22 (244 -> 245): CRM's lost invoice recovery (P13 follow-up). One
+// primary is earned: "Record invoice" in the recovery dialog, its one commit
+// and last action. The notice's trigger that opens it is secondary, and the
+// dialog's cancel is ghost.
+const MAX_PRIMARY_COUNT = 245;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

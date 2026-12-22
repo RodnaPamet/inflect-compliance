@@ -22178,6 +22178,7 @@
       "CRM_INVOICE_ISSUE_ATTEMPT_SETTLED": "CRM invoice issue attempt settled without an invoice",
       "CRM_INVOICE_ATTEMPT_UNRESOLVED": "CRM invoice issue attempt left unresolved",
       "CRM_INVOICE_ATTEMPT_RECONCILED": "CRM invoice issue attempt reconciled",
+      "CRM_INVOICE_ATTEMPT_RECOVERED": "Lost CRM invoice issue attempt recorded again from the accounting book",
       "CRM_INVOICE_BALANCE_RECORDED": "CRM invoice balance recorded",
       "CRM_INVOICE_BALANCE_CORRECTED": "CRM invoice balance check corrected",
       "CRM_INVOICE_BALANCE_UNREADABLE": "CRM invoice balance could not be read",
@@ -27546,6 +27547,7 @@
             "RESOLVED_NOT_ISSUED": "Reconciled: not issued"
           },
           "sentBy": "Sent {when} by {who}",
+          "recoveredBy": "Recorded again from the book {when} by {who}",
           "tagHint": "The tag this attempt carried, which the book keeps with the invoice",
           "outcome": {
             "NOT_REACHABLE": "Inflect could not reach the book.",
@@ -27563,7 +27565,8 @@
             "UNVERIFIED": "The invoice the book named could not be read back.",
             "AMOUNT_MISMATCH": "The invoice the book named reads back with other amounts.",
             "NO_ANSWER": "The attempt was never answered.",
-            "INVOICE_ALREADY_LINKED": "The invoice the book named is already attached to another entry."
+            "INVOICE_ALREADY_LINKED": "The invoice the book named is already attached to another entry.",
+            "RECOVERED_FROM_BOOK": "A database restore lost this attempt. It was recorded again from the invoice the book holds."
           },
           "invoice": "Invoice {number} · book id {id}",
           "invoiceNoNumber": "Invoice with book id {id}",
@@ -27810,6 +27813,36 @@
             "creditNote": "Credit note {reference}",
             "truncated": "Only the latest entries are shown."
           }
+        },
+        "recovery": {
+          "noticeTitle": "The accounting books hold {count, plural, one {# invoice} other {# invoices}} the restored database does not know",
+          "notice": "CRM stays held after the restore until each one is recorded on its entry.",
+          "action": "Record lost invoice",
+          "title": "Record a lost invoice",
+          "description": "The book holds an invoice Inflect issued before the database was restored. Choose the entry it belongs to: Inflect reads the invoice in the book again and records the attempt. Nothing is sent to the book.",
+          "invoice": "Invoice in the book",
+          "invoiceOption": "{number} · book id {id} · {figures} · {book}",
+          "noFigures": "no readable amount",
+          "tag": "Attempt tag:",
+          "entry": "Entry it belongs to",
+          "entryHint": "Entries with the same currency and gross. Check the buyer and the accepted quote before you choose.",
+          "entryOption": "{reference} revision {revision} · {buyer}",
+          "entrySameCustomer": "{entry} · same customer in the book",
+          "entryMissing": "No entry that can take this invoice has its currency and gross.",
+          "blocked": {
+            "HELD": "{entry} has the same figures but is held: release it first.",
+            "ATTEMPT_OPEN": "{entry} has the same figures but an attempt with an unknown outcome: reconcile it first."
+          },
+          "incomplete": "A book could not be read in full, or holds more than one list shows, so an invoice or an entry may be missing here.",
+          "need": {
+            "invoice": "Choose the invoice in the book.",
+            "entry": "Choose the entry it belongs to."
+          },
+          "stale": "Someone changed this entry meanwhile. The list has been reloaded: check it and record the invoice again.",
+          "failed": "The invoice could not be recorded. Try again.",
+          "unanswered": "No answer reached this page. Record again to read what was recorded: the same invoice is never recorded twice.",
+          "sendAgain": "Record again",
+          "confirm": "Record invoice"
         }
       },
       "bookings": {

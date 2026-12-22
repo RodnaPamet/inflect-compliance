@@ -1464,7 +1464,8 @@ model CrmInvoiceAttempt {
   attemptReference          String
   state                     CrmInvoiceAttemptState @default(DISPATCHING)
   /// Why it settled as it did: the adapter's failure code, or `UNVERIFIED`,
-  /// `NO_INVOICE_ID`, `AMOUNT_MISMATCH`… Null while DISPATCHING or ACCEPTED.
+  /// `NO_INVOICE_ID`, `AMOUNT_MISMATCH`… Null while DISPATCHING or ACCEPTED,
+  /// except an attempt recorded again from the book (`RECOVERED_FROM_BOOK`).
   outcomeCode               String?
   /// The HTTP status the book answered with, when it answered.
   answerStatus              Int?
@@ -1493,6 +1494,11 @@ model CrmInvoiceAttempt {
   bookCheckedAt             DateTime?
   resolveCommandId          String?
   resolveCommandFingerprint String?
+  /// Set when a database restore lost the attempt and finance recorded it
+  /// again from the invoice the book holds under its tag: when CRM read that
+  /// invoice. Nothing was sent; written only while CRM is held after a
+  /// restore, and settled ACCEPTED in the same transaction (triggers).
+  recoveredFromBookAt       DateTime?
 
   tenant     Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   intent     CrmInvoiceIntent        @relation(fields: [tenantId, intentId], references: [tenantId, id], onDelete: NoAction)

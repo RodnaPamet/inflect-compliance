@@ -258,6 +258,8 @@ export interface CrmInvoiceAttemptView {
     resolutionReasonCode: string | null;
     note: string | null;
     bookCheckedAt: Date | null;
+    /** When a restore lost the attempt and finance recorded it again from the book, and CRM read the invoice there; else null. */
+    recoveredFromBookAt: Date | null;
 }
 
 /** The handoff that took an intent (P07.1). */
@@ -645,6 +647,7 @@ export const attemptSelect = {
     bookCheckedAt: true,
     resolveCommandId: true,
     resolveCommandFingerprint: true,
+    recoveredFromBookAt: true,
 } as const;
 
 export type AttemptRow = Prisma.CrmInvoiceAttemptGetPayload<{ select: typeof attemptSelect }>;
@@ -674,6 +677,7 @@ export function toAttemptView(row: AttemptRow, now: Date = new Date()): CrmInvoi
         resolutionReasonCode: row.resolutionReasonCode,
         note: row.attemptNote,
         bookCheckedAt: row.bookCheckedAt,
+        recoveredFromBookAt: row.recoveredFromBookAt,
     };
 }
 

@@ -159,6 +159,24 @@ export const CrmInvoiceReconcileBody = z
     })
     .strict();
 
+/**
+ * Record again, after a database restore, the issue attempt whose invoice the
+ * book still holds: the connection, the invoice (its id in the book or its
+ * tag, one of the two) and the entry it belongs to. The figures are read from
+ * the book, never taken from the body.
+ */
+export const CrmInvoiceRecoveryBody = z
+    .object({
+        connectionId: id,
+        intentId: id,
+        expectedVersion: z.number().int().min(1),
+        externalReference: z.string().max(64).optional(),
+        attemptReference: z.string().max(64).optional(),
+        /** Or the `Idempotency-Key` header. */
+        commandId: commandKey.optional(),
+    })
+    .strict();
+
 /** Read the invoice's balance from the book that issued it (P07.3b). */
 export const CrmInvoiceBalanceRefreshBody = z
     .object({

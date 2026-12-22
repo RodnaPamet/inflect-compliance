@@ -18,6 +18,7 @@ import type {
 } from '@/app-layer/usecases/crm/invoice-handoffs';
 import type { CrmAccountingConnectionView } from '@/app-layer/usecases/crm/accounting-connections';
 import type { CrmInvoiceAttemptCandidates, CrmInvoiceIssueResult, CrmInvoiceReconcileResult } from '@/app-layer/usecases/crm/invoice-issue';
+import type { CrmLostBookInvoices } from '@/app-layer/usecases/crm/invoice-recovery';
 import type { CrmInvoiceBalanceResult, CrmInvoiceFactResult } from '@/app-layer/usecases/crm/invoice-status';
 import type {
     CrmInvoiceBalanceObservationView,
@@ -327,6 +328,7 @@ export const ATTEMPT_OUTCOME_VALUES = [
     'AMOUNT_MISMATCH',
     'NO_ANSWER',
     'INVOICE_ALREADY_LINKED',
+    'RECOVERED_FROM_BOOK',
 ] as const;
 export const ATTEMPT_RESOLUTION_VALUES = ['TAGGED_IN_BOOK', 'MATCHED_IN_BOOK', 'NOT_IN_BOOK', 'OTHER'] as const;
 export const RECONCILE_NOT_ISSUED_REASON_VALUES = ['NOT_IN_BOOK', 'OTHER'] as const;
@@ -449,6 +451,46 @@ export function reconcileBody(
         return { ok: true, body: { ...base, resolution: 'NOT_ISSUED', reasonCode: draft.reasonCode, ...(note ? { note } : {}) } };
     }
     return { ok: false, missing: 'resolution' };
+}
+
+// ─── An invoice a database restore lost the attempt of (P13 follow-up) ──────
+
+/** The lost invoices, read while CRM is held after a restore: empty otherwise, and no book is read then. */
+export const LOST_INVOICES_PATH = '/crm/finance/book-recoveries';
+export type LostInvoicesWire = Wire<CrmLostBookInvoices>;
+export type LostInvoiceWire = LostInvoicesWire['invoices'][number];
+export type LostCandidateWire = LostInvoiceWire['candidates'][number];
+
+/** What names one lost invoice in the dialog: its book and its tag, because two books may use one id. */
+export function lostInvoiceKey(invoice: Pick<LostInvoiceWire, 'connectionId' | 'attemptReference'>): string {
+    return `${invoice.connectionId} ${invoice.attemptReference}`;
+}
+
+/** The entries finance may record the invoice on as they stand. The server decides again. */
+export function recoverableCandidates(invoice: LostInvoiceWire | null): LostCandidateWire[] {
+    return (invoice?.candidates ?? []).filter((c) => c.blocked === null);
+}
+
+/** A recovery as the API takes it, naming the invoice by its id in the book, or what is missing. */
+export function recoveryBody(
+    invoice: LostInvoiceWire | null,
+    candidate: LostCandidateWire | null,
+    commandId: string,
+):
+    | { ok: true; body: { connectionId: string; intentId: string; expectedVersion: number; externalReference: string; commandId: string } }
+    | { ok: false; missing: 'invoice' | 'entry' } {
+    if (!invoice) return { ok: false, missing: 'invoice' };
+    if (!candidate || candidate.blocked !== null) return { ok: false, missing: 'entry' };
+    return {
+        ok: true,
+        body: {
+            connectionId: invoice.connectionId,
+            intentId: candidate.intentId,
+            expectedVersion: candidate.version,
+            externalReference: invoice.externalId,
+            commandId,
+        },
+    };
 }
 
 // ─── The invoice's standing (P07.3c over P07.3b) ────────────────────────────
