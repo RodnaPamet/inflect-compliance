@@ -1438,6 +1438,7 @@
   "The push URL must not carry credentials": "URL адресът за известия не трябва да съдържа идентификационни данни",
   "The question this proposal answers no longer exists": "Въпросът, на който отговаря това предложение, вече не съществува",
   "The queue changed after this handoff was previewed. Check it again before handing it off.": "Опашката се промени след прегледа на това предаване. Проверете го отново, преди да го предадете.",
+  "The quote approval limits are changed by a person, not a key.": "Лимитите за одобрение на оферти се променят от човек, а не от ключ.",
   "The quote document was not stored intact.": "Документът на офертата не е съхранен цял.",
   "The quote lines cannot be priced.": "Редовете на офертата не могат да бъдат остойностени.",
   "The receiving agent does not exist in this tenant": "Получаващият агент не съществува в това работно пространство",

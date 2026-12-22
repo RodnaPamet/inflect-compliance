@@ -5862,7 +5862,8 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   current, and any change after insert (a key-rotation re-wrap of its three
   encrypted columns apart). Within the workspace's limits
   (`CrmQuoteSettings.approvalDiscountBp`, a discount strictly ABOVE it needs
-  approval; `approvalForCustomLines`) a SUBMIT goes straight to APPROVED;
+  approval; `approvalForCustomLines`; only a person changes either, a key is
+  403 `CRM_QUOTE_LIMITS_NEED_A_PERSON`) a SUBMIT goes straight to APPROVED;
   otherwise to PENDING_APPROVAL, refused at a PRIVATE account
   (`CRM_QUOTE_APPROVAL_NEEDS_TEAM_ACCOUNT`), where only `crm.quotes_approve`
   (OWNER and ADMIN by default, no API-key scope) approves or returns, and
