@@ -1101,6 +1101,37 @@ export const EvidenceRequestRelationSchema = z
     .strict()
     .openapi('EvidenceRequestRelationRequest', { description: 'Relate another evidence request of this workspace to this one; never shown to the client.' });
 
+/** Infleqt Audit 4Up — find and replace across one audit's request titles and descriptions. */
+const EvidenceRequestReplaceShape = {
+    auditId: z.string().min(1).max(64),
+    find: z.string().min(1).max(200),
+    replacement: z.string().max(500),
+    matchCase: z.boolean(),
+    fields: z.array(z.enum(['title', 'description'])).min(1).max(2),
+};
+
+export const EvidenceRequestReplacePreviewSchema = z
+    .object(EvidenceRequestReplaceShape)
+    .strict()
+    .openapi('EvidenceRequestReplacePreviewRequest', {
+        description:
+            "Infleqt Audit only: preview replacing a text, found literally (case ignored unless matchCase), in one audit's request titles and descriptions. Lists each request it occurs in, what it becomes and why one would be left as it is. Changes nothing.",
+    });
+
+export const EvidenceRequestReplaceSchema = z
+    .object({
+        ...EvidenceRequestReplaceShape,
+        requests: z
+            .array(z.object({ id: z.string().min(1).max(64), fingerprint: z.string().regex(/^[0-9a-f]{64}$/) }).strict())
+            .min(1)
+            .max(500),
+    })
+    .strict()
+    .openapi('EvidenceRequestReplaceRequest', {
+        description:
+            'Infleqt Audit only: apply a previewed find and replace to the requests named, each with the fingerprint its preview gave. A request changed since, or one the caller may no longer edit, is reported skipped.',
+    });
+
 // ─── Task Bulk Actions ───
 
 export const BulkTaskAssignSchema = z.object({

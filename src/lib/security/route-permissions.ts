@@ -2386,6 +2386,12 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         note: "Infleqt Audit 1d: copy a prior audit's chosen requests into another audit as drafts; audit edition only.",
     },
     {
+        path: new RegExp(`^${T}\\/audits\\/evidence-requests\\/find-replace(\\/preview)?$`),
+        methods: ['POST'],
+        permission: 'audits.fieldwork',
+        note: "Infleqt Audit 4Up: preview, then apply, a find and replace across one audit's request titles and descriptions; the edit rule decides each request; audit edition only.",
+    },
+    {
         path: new RegExp(`^${T}\\/audits\\/evidence-requests\\/export$`),
         methods: ['GET'],
         permission: 'audits.view',

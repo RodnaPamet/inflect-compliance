@@ -2,7 +2,7 @@
  * A workflow that deploys to the `production` environment runs only from main,
  * and says so in its own file.
  *
- * All four hold root on the production VM: each `gcloud compute scp`s a
+ * All five hold root on the production VM: each `gcloud compute scp`s a
  * `remote.sh` out of ITS OWN CHECKOUT and runs it under `sudo`, so the files
  * that execute are the files of the dispatched ref. The boundary against a
  * MODIFIED branch is the `production` environment, whose deployment-branch
@@ -17,11 +17,11 @@
  * for an ordinary reason — a release branch, a long-lived integration branch —
  * would silently hand it root on production through any of these workflows,
  * and that change leaves no diff in this repository for a reviewer to catch.
- * `vm-apply.yml` has carried the guard since it was written; the other three
+ * `vm-apply.yml` has carried the guard since it was written; the others
  * did not, which is #5300.
  *
  * The population is derived: every workflow git lists that declares the
- * environment. A fifth one lands IN by default and fails here until somebody
+ * environment. A new one lands IN by default and fails here until somebody
  * decides about it — a production workflow triggered by a release TAG, for
  * instance, could not carry this exact condition and needs its own reasoning
  * rather than a copied line.
@@ -56,13 +56,23 @@ function productionWorkflows() {
 const ALL = workflows();
 const PRODUCTION = productionWorkflows();
 
-/** The four that hold root on the VM today. */
+/** The five that hold root on the VM today. */
 const EXPECTED = [
+    '.github/workflows/restore-drill.yml',
     '.github/workflows/scanner-vm.yml',
     '.github/workflows/vm-apply.yml',
     '.github/workflows/vm-capacity.yml',
     '.github/workflows/vm-check.yml',
 ];
+
+/**
+ * The ones that also run on a schedule. GitHub starts a scheduled run from the
+ * default branch alone, so the main-only condition still says the right thing,
+ * and the run still waits for the environment's reviewer. The restore drill is
+ * the one that needs it: a drill nobody remembers to start is how the last one
+ * lapsed (#6096).
+ */
+const SCHEDULED = ['.github/workflows/restore-drill.yml'];
 
 describe('the population this guard ranges over', () => {
     it('reads every workflow in the repository, not a subset', () => {
@@ -95,9 +105,9 @@ describe('every job that deploys to production runs only from main', () => {
         // A push- or tag-triggered production workflow would need different
         // reasoning, so assert the trigger rather than assume it.
         for (const { rel, wf } of PRODUCTION) {
-            expect({ rel, on: Object.keys(wf.on ?? {}) }).toEqual({
+            expect({ rel, on: Object.keys(wf.on ?? {}).sort() }).toEqual({
                 rel,
-                on: ['workflow_dispatch'],
+                on: [...(SCHEDULED.includes(rel) ? ['schedule'] : []), 'workflow_dispatch'],
             });
         }
     });

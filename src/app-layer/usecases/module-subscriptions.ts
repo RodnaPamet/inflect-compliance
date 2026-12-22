@@ -32,6 +32,17 @@
  *     subscriptions never disagree, and a refused or stale event stays on
  *     record beside the ones that applied.
  *
+ * ═══ A PAYMENT NOBODY CAN CONFIRM (P12.2b) ═══
+ *
+ * A `PAYMENT_UNCERTAIN` event holds the subscription (`paymentHeldSince`)
+ * until the operator reconciles it with an `OPERATOR` payment result. While
+ * held, an event that would give more is refused `PAYMENT_HELD` and logged,
+ * and nothing anybody holds now changes (`planModuleBillingEvent`). The
+ * doubt reaches the hold's modules: while one offer's payment is held, an
+ * offer sharing a module with it gives no more either (a Business trial does
+ * not reopen a held ERP), and an offer sharing none (CRM beside ERP) is not
+ * touched.
+ *
  * ═══ WHO MAY SEND ONE ═══
  *
  * The platform operator, on the platform key, with a `SANDBOX` or `OPERATOR`
@@ -69,6 +80,7 @@ import { getBillingMode } from '@/lib/billing/billing-mode';
 import { MODULE_PLAN_CHANGES_ACTIVE } from '@/lib/billing/module-plan-brake';
 import {
     MODULE_OFFERS,
+    OFFER_MODULES,
     commercialTermsOf,
     type ModuleCommercialTerm,
     type ModuleOfferId,
@@ -117,6 +129,8 @@ export interface ModuleSubscriptionView {
     readonly graceEndsAt: string | null;
     readonly endedAt: string | null;
     readonly exportUntil: string | null;
+    /** When a payment whose result is not known was reported; `null` when none is held. */
+    readonly paymentHeldSince: string | null;
     readonly lastEventAt: string;
     readonly version: number;
 }
@@ -161,6 +175,7 @@ const SUBSCRIPTION_SELECT = {
     graceEndsAt: true,
     endedAt: true,
     exportUntil: true,
+    paymentHeldSince: true,
     lastEventAt: true,
     version: true,
 } as const;
@@ -178,6 +193,7 @@ function viewOf(row: SubscriptionRow | null): ModuleSubscriptionView | null {
         graceEndsAt: row.graceEndsAt?.toISOString() ?? null,
         endedAt: row.endedAt?.toISOString() ?? null,
         exportUntil: row.exportUntil?.toISOString() ?? null,
+        paymentHeldSince: row.paymentHeldSince?.toISOString() ?? null,
         lastEventAt: row.lastEventAt.toISOString(),
         version: row.version,
     };
@@ -270,8 +286,15 @@ export async function recordModuleBillingEvent(input: ModuleBillingEventInput): 
                 where: { organizationId_offer: { organizationId: org.id, offer } },
                 select: SUBSCRIPTION_SELECT,
             });
+            const sharing = MODULE_OFFERS.filter(
+                (o) => o !== input.offer && OFFER_MODULES[o].some((m) => OFFER_MODULES[input.offer].includes(m)),
+            );
+            const heldOnSharedModule =
+                (await tx.organizationModuleSubscription.count({
+                    where: { organizationId: org.id, offer: { in: sharing as ModuleOffer[] }, paymentHeldSince: { not: null } },
+                })) > 0;
             const now = new Date();
-            const plan = planModuleBillingEvent(before, input, now);
+            const plan = planModuleBillingEvent(before, input, now, { heldOnSharedModule });
 
             let after: SubscriptionRow | null = before;
             if (plan.outcome === 'APPLIED' || plan.outcome === 'IGNORED') {
@@ -282,6 +305,7 @@ export async function recordModuleBillingEvent(input: ModuleBillingEventInput): 
                     graceEndsAt: plan.next.graceEndsAt,
                     endedAt: plan.next.endedAt,
                     exportUntil: plan.next.exportUntil,
+                    paymentHeldSince: plan.next.paymentHeldSince,
                     lastEventAt: input.occurredAt,
                 };
                 if (before === null) {
@@ -362,6 +386,8 @@ export async function recordModuleBillingEvent(input: ModuleBillingEventInput): 
                     from: before?.status ?? null,
                     to: after?.status ?? null,
                     seats: after?.seats ?? null,
+                    paymentHeld: (after?.paymentHeldSince ?? null) !== null,
+                    paymentHeldBefore: (before?.paymentHeldSince ?? null) !== null,
                     version: after?.version ?? null,
                 },
                 requestId: input.requestId ?? null,

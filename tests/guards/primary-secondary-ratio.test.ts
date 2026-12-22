@@ -712,7 +712,12 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // one commit (the dialog's last action, as modal-action-order requires). The
 // code step's "Attach as evidence" trigger and the file links are secondary,
 // and the dialog's cancel is ghost.
-const MAX_PRIMARY_COUNT = 233;
+// 2026-12-21 — Infleqt Audit 4Up, find and replace: 233 -> 234. One primary
+// is earned: the find and replace dialog's one action, which reads Preview,
+// then Replace, then Done (one button, so one count). The audit pane's "Find
+// and replace" trigger is ghost, as "Copy from a prior audit" is, and the
+// dialog's cancel is ghost.
+const MAX_PRIMARY_COUNT = 234;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

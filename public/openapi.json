@@ -3226,6 +3226,117 @@
         "additionalProperties": false,
         "description": "Give drafts of one audit a release date, all or none: each opens by itself from 08:00 on that day, as the caller, with or without the opening email. The caller must be able to open each draft now. `release: null` takes the dates off."
       },
+      "EvidenceRequestReplacePreviewRequest": {
+        "type": "object",
+        "properties": {
+          "auditId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "find": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "replacement": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "matchCase": {
+            "type": "boolean"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "title",
+                "description"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 2
+          }
+        },
+        "required": [
+          "auditId",
+          "find",
+          "replacement",
+          "matchCase",
+          "fields"
+        ],
+        "additionalProperties": false,
+        "description": "Infleqt Audit only: preview replacing a text, found literally (case ignored unless matchCase), in one audit's request titles and descriptions. Lists each request it occurs in, what it becomes and why one would be left as it is. Changes nothing."
+      },
+      "EvidenceRequestReplaceRequest": {
+        "type": "object",
+        "properties": {
+          "auditId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "find": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "replacement": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "matchCase": {
+            "type": "boolean"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "title",
+                "description"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 2
+          },
+          "requests": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "fingerprint": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                }
+              },
+              "required": [
+                "id",
+                "fingerprint"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 500
+          }
+        },
+        "required": [
+          "auditId",
+          "find",
+          "replacement",
+          "matchCase",
+          "fields",
+          "requests"
+        ],
+        "additionalProperties": false,
+        "description": "Infleqt Audit only: apply a previewed find and replace to the requests named, each with the fingerprint its preview gave. A request changed since, or one the caller may no longer edit, is reported skipped."
+      },
       "EvidenceRequestRestrictionsRequest": {
         "type": "object",
         "properties": {
@@ -29926,6 +30037,76 @@
     "/api/t/{tenantSlug}/audits/evidence-requests/export/xlsx": {
       "get": {
         "summary": "GET /api/t/{tenantSlug}/audits/evidence-requests/export/xlsx",
+        "description": "Stub entry — this route exists but its request/response schema is not yet published in the machine-readable contract. The path, method, and required path parameters are accurate; the body and success shape are not yet formally documented. See `docs/api-consumer-guide.md`. (The critical-endpoint set carries full request/response/permission/rate-limit entries.)",
+        "tags": [
+          "audits"
+        ],
+        "x-stub": true,
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "tenantSlug",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Successful response. The success schema is not yet published in the contract."
+          },
+          "default": {
+            "description": "Error — see the ErrorResponse envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/t/{tenantSlug}/audits/evidence-requests/find-replace": {
+      "post": {
+        "summary": "POST /api/t/{tenantSlug}/audits/evidence-requests/find-replace",
+        "description": "Stub entry — this route exists but its request/response schema is not yet published in the machine-readable contract. The path, method, and required path parameters are accurate; the body and success shape are not yet formally documented. See `docs/api-consumer-guide.md`. (The critical-endpoint set carries full request/response/permission/rate-limit entries.)",
+        "tags": [
+          "audits"
+        ],
+        "x-stub": true,
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "tenantSlug",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Successful response. The success schema is not yet published in the contract."
+          },
+          "default": {
+            "description": "Error — see the ErrorResponse envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/t/{tenantSlug}/audits/evidence-requests/find-replace/preview": {
+      "post": {
+        "summary": "POST /api/t/{tenantSlug}/audits/evidence-requests/find-replace/preview",
         "description": "Stub entry — this route exists but its request/response schema is not yet published in the machine-readable contract. The path, method, and required path parameters are accurate; the body and success shape are not yet formally documented. See `docs/api-consumer-guide.md`. (The critical-endpoint set carries full request/response/permission/rate-limit entries.)",
         "tags": [
           "audits"
