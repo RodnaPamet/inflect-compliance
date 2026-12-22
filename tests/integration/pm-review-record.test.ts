@@ -41,7 +41,7 @@ import { DB_AVAILABLE } from './db-helper';
 import { epochDayToDate, todayIn, workingDaysAfter } from '@/app-layer/domain/pm/schedule/calendar';
 import { createProject } from '@/app-layer/usecases/pm/project';
 import { createTeam } from '@/app-layer/usecases/pm/team';
-import { assignWorkItem, createWorkItem, deleteWorkItem, restoreWorkItem, setWorkItemState, setWorkItemWaitingOn } from '@/app-layer/usecases/pm/work-item';
+import { assignWorkItem, createWorkItem, deleteWorkItem, listWorkItems, restoreWorkItem, setWorkItemState, setWorkItemWaitingOn } from '@/app-layer/usecases/pm/work-item';
 import { markWorkItemAnswer } from '@/app-layer/usecases/pm/work-item-answer';
 import { bulkAssignWorkItems, bulkDeleteWorkItems, bulkSetWorkItemState } from '@/app-layer/usecases/pm/work-item-bulk';
 import { addComment, addWatcher } from '@/app-layer/usecases/pm/work-item-collab';
@@ -322,6 +322,19 @@ describeFn('review rounds on a work item', () => {
 
         it('refuses waiting on by hand while the round is open', async () => {
             await expect(setWorkItemWaitingOn(owner, itemId, { userId: rae.userId })).rejects.toMatchObject({ status: 409, details: { reason: 'REVIEW_ROUND_OPEN' } });
+        });
+
+        it('lists the item under reviewerId=me for a pending reviewer only, its row saying where the review stands (A13d)', async () => {
+            const forMax = await listWorkItems(max, { reviewerId: 'me' });
+            expect(forMax.items.map((i) => i.id)).toContain(itemId);
+            expect(forMax.items.find((i) => i.id === itemId)!.review).toEqual({
+                state: 'open',
+                roundNumber: 1,
+                step: { name: 'Peer review', pendingCount: 2, dueOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) },
+            });
+            expect((await listWorkItems(owner, { reviewerId: `${viewer.userId},me` })).items.map((i) => i.id)).toContain(itemId);
+            const forRae = await listWorkItems(rae, { reviewerId: 'me' });
+            expect(forRae.items.map((i) => i.id)).not.toContain(itemId);
         });
 
         it('refuses the assignee, someone not named, an API key and a Return without text', async () => {
