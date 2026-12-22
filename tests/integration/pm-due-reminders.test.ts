@@ -207,7 +207,7 @@ describeFn('the PM due reminders', () => {
         it('runs as the module’s job, for the real day', async () => {
             await newItem('Real', { assigneeId: users.ana, dueDate: dayKey(dueToday()) });
             await clear();
-            expect(await runPmWorkItemDue({ tenantId: A })).toEqual({ items: 1, reminders: 1 });
+            expect(await runPmWorkItemDue({ tenantId: A })).toEqual({ items: 1, reminders: 1, reviewers: 0, reviewReminders: 0 });
         });
     });
 
