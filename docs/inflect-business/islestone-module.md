@@ -1171,7 +1171,7 @@ sub-phases it brings and its rough size.
 | A36 | Automation triggers, actions and builder | 5.1c–d | L |
 | A37 (built) | Public API v1, idempotent requests, webhooks, project-restricted keys | 5.2 | L |
 | A38 | Slack and comment by email | 5.4 | L |
-| A39 | Importers: framework, CSV, Jira | 5.5a–b | L |
+| A39 (in four parts; the first is built) | Importers: framework, CSV, Jira | 5.5a–b | L |
 | A40 | Linear importer (new) | 5.5c | M |
 | A41 | Perf: the scale seed's module data, the remaining plan checks, latency scenarios, the Redis and memory measurement | H2 to H5 | M |
 | H | The module's hardening gate before internal workspaces use it daily: Islestone's H-gate checks that apply, the manual screen-reader pass Islestone never ran | — | M |
@@ -5098,6 +5098,37 @@ As built (A37d, what feeds the webhooks, their upkeep, the bell and the pages):
   again every failed delivery" of an empty window says so.
 - The events' sentences are `modules.pm.automations.events`, for the rules'
   pages (A35) too.
+
+As built (A39a, the importer's framework with CSV on the server; its pages are
+A39b, Jira A39c and A39d):
+- **Off everywhere** until the deployment sets `PM_IMPORTS=1`, which in production
+  also needs `PM_FILE_UPLOAD_STAGING_PATH`. Closed, every import route is a 404 and
+  no import job writes. Islestone opens imports outside production when unset.
+- **An import** (`WorkImport`) goes mapping, dry run, import, and may be stopped,
+  resumed and undone for 30 days; one of a workspace is in progress at a time.
+  Under `pm_admin.manage`, a signed-in person's; each chunk asks again whether the
+  person may write what it writes, and stops the import where not.
+- **The dry run** reads the file once, keeps each row encrypted as a staged copy
+  and writes nothing else; the import writes from the copy, a hundred items or
+  thirty seconds a transaction, so its counts are the dry run's.
+- **`ImportedEntity`** holds each source thing once, by its unique key: a repeated
+  chunk writes nothing twice, and an import again leaves the unchanged, updates what
+  nobody edited here, keeps what somebody did and restores what an undo deleted.
+- **The writes** are the module's own creates and updates, inside the chunk's
+  transaction: field sets, plain text without mentions, search vectors, change
+  notices and audit entries (`via: import`) hold; no bell, email, automation event
+  or calendar push (Islestone's decision 734). One bell tells the starter, and
+  whoever resumed it, how it ended.
+- **An arrival** is no creation and no completion in the analytics: the transition
+  row carries the import's id, and an imported item has no lead time (730).
+- **A CSV file** is at most 10 MB, not Islestone's 100: Next.js hands a route behind
+  its middleware no more than that of a longer body, and says nothing, so a body
+  shorter than its `Content-Length` is refused. A person in the file is stored as a
+  hash with the name encrypted; Islestone keeps the folded name.
+- **Undo** deletes what nobody changed as one group, restorable for 30 days, and the
+  project the import made once it is empty. Search finds an item by its old key.
+- **Left out**: `ImportSource`, a source's own history and files, which come with
+  Jira; Linear is A40.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
