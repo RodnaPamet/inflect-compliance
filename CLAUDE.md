@@ -423,7 +423,8 @@ encrypts a column that only shares a manifest field's name
 (`Policy.description`, `Cve.summary`). Both rotation sweeps walked the manifest
 alone, and a workspace rotation left such values under the key it then dropped.
 A write-once trigger on any of those columns must admit the re-wrap, to `v1:`
-as well as `v2:`.
+as well as `v2:` (older ones admit only `v2:`, so the master-key sweep seals
+under the tenant's DEK a row that refuses `v1:`).
 
 Key hierarchy: `DATA_ENCRYPTION_KEY` (master KEK) wraps a per-tenant
 DEK on `Tenant.encryptedDek`. New tenants get a DEK at creation via
@@ -496,9 +497,12 @@ Admins trigger the v1→v2 re-encryption sweep via
 `POST /api/t/{slug}/admin/key-rotation`, which enqueues the
 background job in `src/app-layer/jobs/key-rotation.ts`. The job
 re-encrypts every `v1:` ciphertext under the new primary KEK and
-re-wraps the per-tenant DEK. When every tenant reports zero `v1:`
-rows under the old key, remove `DATA_ENCRYPTION_KEY_PREVIOUS` from
-env.
+re-wraps the tenant's DEKs, the previous one too while a DEK rotation is
+open, only while the row still holds the wraps it read. Tables with no
+`tenantId` are swept by `scripts/rotate-global-pii.ts`. When every tenant,
+deleted and purged ones included (their kept records need their DEK),
+reports zero `v1:` rows under the old key and that script ran clean,
+remove `DATA_ENCRYPTION_KEY_PREVIOUS` from env.
 
 Per-tenant DEK rotation (generating a fresh DEK for a single
 compromised tenant without touching the global KEK) is implemented
@@ -509,8 +513,14 @@ atomic UPDATE moves the old wrapped DEK into
 `Tenant.previousEncryptedDek` and writes a fresh wrapped DEK to
 `Tenant.encryptedDek`; the response is 202 + a job id for the
 `tenant-dek-rotation` BullMQ sweep that re-encrypts every v2
-ciphertext under the new DEK and clears `previousEncryptedDek` on
-completion. Mid-flight reads remain correct via
+ciphertext under the new DEK. **A key is retired only once nothing is
+sealed under it**: other processes use the key they cached for up to 30
+seconds (an earlier build's, for as long as it runs), so the previous DEK
+stays for 24 hours (`tenant_previous_key_hold()`; the trigger
+`tenant_data_key_guard` refuses an earlier clear from any writer). The
+daily `data-lifecycle` job then runs the sweep again, and it clears
+`previousEncryptedDek` only after reading every value back under the new
+key alone. A second rotation is refused until then. Mid-flight reads remain correct via
 `decryptWithKeyOrPrevious` in the encryption layer — primary first,
 fall back to previous on AES-GCM auth failure. The per-tenant DEK
 fallback is locked in by
@@ -677,7 +687,11 @@ zero for tenants without streaming configured). Flush happens on
 (`X-Inflect-Signature: sha256=<hex>`), POSTed to
 `TenantSecuritySettings.auditStreamUrl`. The HMAC secret is on
 the same row (`auditStreamSecretEncrypted`), encrypted at rest via
-the Epic B field-encryption manifest. Fail-safe — the audit row is
+the Epic B field-encryption manifest. A flush reads that row in the
+tenant's OWN context (`runWithAuditContext`), never in the one its timer
+inherited, and settings it cannot read keep the batch in the buffer,
+counted as a failed delivery and logged, and are asked again with a
+back-off. Fail-safe — the audit row is
 already committed, so a broken SIEM never undoes the write.
 Privacy-aware payload — free-text `details` is dropped, only
 structured `detailsJson` ships. The Prisma audit extension's diff
@@ -3210,7 +3224,7 @@ carries tasks both ways with one pinned peer. Fifteen rules in it are easy to un
   card fresh, or every pin breaks at the next re-read, and never re-sign a
   stored signature that fails to verify: the card is refused instead.
 - **Write-once triggers on encrypted columns must admit the re-wrap.** The
-  tenant-DEK and master-KEK sweeps rewrite every manifest ciphertext with a raw
+  tenant-DEK and master-KEK sweeps rewrite every ciphertext with a raw
   UPDATE; the receipt, kill and key triggers let through ciphertext → `v2:`
   ciphertext with every other column unchanged, and nothing else. A new
   write-once table with an encrypted column needs the same exception.
