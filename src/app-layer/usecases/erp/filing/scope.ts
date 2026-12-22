@@ -17,7 +17,7 @@ import { dateAsDay, dayAsDate, isCalendarDay } from '@/lib/erp/books';
 import { contentHashOf } from '@/lib/erp/vat/hash';
 import { ERP_PACKET_SERVICES, ERP_SCOPE_DECISIONS, filingPeriodBounds, OPEN_ATTEMPT_STATUSES, OPEN_PACKET_STATUSES, type ErpPacketService, type ErpScopeDecision } from '@/lib/erp/filing/contract';
 import {
-    ERP_COMPANY_SIZES, ERP_SAFT_EXEMPT_KINDS, ERP_SCOPE_BASIS_CODES, FILING_SCOPE_RULES, positionFollowsRules, proposeFilingScope, type FilingScopeFacts, type ScopePosition,
+    ERP_COMPANY_SIZES, ERP_SAFT_EXEMPT_KINDS, ERP_SCOPE_BASIS_CODES, FILING_SCOPE_RULES, positionFollowsRules, proposeFilingScope, SCOPE_FACT_MAX_MINOR, type FilingScopeFacts, type ScopePosition,
 } from '@/lib/erp/filing/scope-rules';
 import { assertErp, assertErpCommandId, assertErpPerson, erpFingerprint, erpPageSize, erpStaleVersion, holdsErpKey, isErpPerson, isErpRecordId, recordErpDenial } from '../policy';
 import { asJson, cleanTaxRef, lockTaxBook, oneOf, readTaxBook } from '../tax-support';
@@ -25,7 +25,6 @@ import { cleanFilingPeriod, filingOnePersonAllowedInTx, scopeInForceInTx } from 
 
 export const FILING_SCOPE_RULES_HASH = contentHashOf(FILING_SCOPE_RULES);
 const MAX_YEARS = 12;
-const MAX_MINOR = 1_000_000_000_000_00;
 
 const scopeSelect = {
     id: true, bookId: true, filingService: true, revision: true, scopeDecision: true, effectiveFrom: true, effectiveTo: true, basisCode: true, scopeFactsJson: true, proofRef: true,
@@ -48,7 +47,7 @@ function auditDetails(event: string, s: ScopeRow) {
 
 const invalid = (field: string) => badRequest('A stated fact is missing or out of range.', { reason: 'ERP_FIELD_INVALID', field });
 const isYear = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 2000 && (v as number) <= 2100;
-const isMoney = (v: unknown): v is number | null => v === null || (Number.isSafeInteger(v) && (v as number) >= 0 && (v as number) <= MAX_MINOR);
+const isMoney = (v: unknown): v is number | null => v === null || (Number.isSafeInteger(v) && (v as number) >= 0 && (v as number) <= SCOPE_FACT_MAX_MINOR);
 
 /** The facts as stored: known members only, in one order, so two statements of the same facts are the same. */
 function cleanFacts(facts: FilingScopeFacts): FilingScopeFacts {
@@ -82,9 +81,9 @@ function cleanPosition(service: ErpPacketService, p: { scopeDecision: ErpScopeDe
     };
 }
 
-async function readScope(db: PrismaTx, ctx: RequestContext, scopeId: string): Promise<ScopeRow> {
-    if (!isErpRecordId(scopeId)) throw notFound('Filing decision not found.');
-    const row = await db.erpFilingScope.findFirst({ where: { id: scopeId, tenantId: ctx.tenantId }, select: scopeSelect });
+async function readScope(db: PrismaTx, ctx: RequestContext, positionId: string): Promise<ScopeRow> {
+    if (!isErpRecordId(positionId)) throw notFound('Filing decision not found.');
+    const row = await db.erpFilingScope.findFirst({ where: { id: positionId, tenantId: ctx.tenantId }, select: scopeSelect });
     if (!row) throw notFound('Filing decision not found.');
     return row;
 }
@@ -130,7 +129,7 @@ export async function proposeErpFilingScope(ctx: RequestContext, input: ErpFilin
             return { ...scopeView(before), replayed: true };
         }
         const open = await db.erpFilingScope.findFirst({ where: { tenantId: ctx.tenantId, bookId: book.id, filingService: service, scopeStatus: 'PROPOSED' }, select: { id: true } });
-        if (open) throw new ConflictError('A decision about this filing already waits for approval.', { reason: 'ERP_FILING_SCOPE_PROPOSED', scopeId: open.id });
+        if (open) throw new ConflictError('A decision about this filing already waits for approval.', { reason: 'ERP_FILING_SCOPE_PROPOSED', positionId: open.id });
         const last = await db.erpFilingScope.findFirst({ where: { tenantId: ctx.tenantId, bookId: book.id, filingService: service }, orderBy: { revision: 'desc' }, select: { revision: true } });
         const row = await db.erpFilingScope.create({
             data: {
@@ -171,12 +170,12 @@ async function refuseWhileUnderWay(db: PrismaTx, ctx: RequestContext, s: ScopeRo
 }
 
 /** Approve or decline a stated position. Whoever stated it approves it only where the owner allows one person. */
-export async function decideErpFilingScope(ctx: RequestContext, scopeId: string, input: { expectedVersion: number; outcome: 'APPROVED' | 'DECLINED' }, now = new Date()) {
-    await assertErpPerson(ctx, 'accounting_approve', 'ErpFilingScope', scopeId);
+export async function decideErpFilingScope(ctx: RequestContext, positionId: string, input: { expectedVersion: number; outcome: 'APPROVED' | 'DECLINED' }, now = new Date()) {
+    await assertErpPerson(ctx, 'accounting_approve', 'ErpFilingScope', positionId);
     const outcome = oneOf(input.outcome, ['APPROVED', 'DECLINED'] as const, 'outcome');
     const done = await runInTenantContext(ctx, async (db) => {
-        await lockTaxBook(db, (await readScope(db, ctx, scopeId)).bookId);
-        const s = await readScope(db, ctx, scopeId);
+        await lockTaxBook(db, (await readScope(db, ctx, positionId)).bookId);
+        const s = await readScope(db, ctx, positionId);
         if (s.scopeStatus === outcome && s.decidedByUserId === ctx.userId && s.version === input.expectedVersion + 1) return { ...scopeView(s), replayed: true };
         if (s.scopeStatus !== 'PROPOSED') throw new ConflictError('This was already decided.', { reason: 'ERP_FILING_SCOPE_DECIDED', scopeStatus: s.scopeStatus });
         const own = s.statedByUserId === ctx.userId;
@@ -199,7 +198,7 @@ export async function decideErpFilingScope(ctx: RequestContext, scopeId: string,
         return { ...scopeView(row), replayed: false };
     });
     if (!done) {
-        await recordErpDenial(ctx, 'ErpFilingScope', scopeId, 'ERP_FILING_SELF_APPROVAL');
+        await recordErpDenial(ctx, 'ErpFilingScope', positionId, 'ERP_FILING_SELF_APPROVAL');
         throw forbidden('Another person approves what you prepared or stated.', { reason: 'ERP_FILING_SELF_APPROVAL' });
     }
     return done;

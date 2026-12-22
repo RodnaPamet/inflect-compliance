@@ -72,7 +72,7 @@ export function checkHeader(header: SaftNode, context: RuleContext): void {
     checkComment(header, context);
     const version = header.child('AuditFileVersion');
     if (version && version.text.trim() !== '1.0.3') {
-        context.doubt(version, 'DOUBT_FILE_VERSION', `AuditFileVersion is ${quote(version.text)}; the format in force is 1.0.3.`);
+        context.error(version, 'HEADER_FILE_VERSION', `AuditFileVersion is ${quote(version.text)}; the format in force is 1.0.3.`);
     }
     const selection = header.child('SelectionCriteria');
     const period = selection && selected(selection);

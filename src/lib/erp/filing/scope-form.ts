@@ -2,13 +2,12 @@
  * The facts form behind a decision about what a company owes (Inflect
  * Business P19): what a person types, the facts the rules read, and the same
  * facts as the request carries them. Amounts are typed as decimal text and
- * only ever become cents through the ledger's own parser.
+ * only ever become cents through the rules' own reading of them.
  *
  * Client-safe and pure.
  */
-import { parseSignedMinor } from '../ledger';
 import { taxAmountInput } from '../tax-ui';
-import { FILING_SCOPE_RULES, type CitScopeFacts, type ErpCompanySize, type ErpSaftExemptKind, type FilingScopeFacts, type SaftScopeFacts, type ScopePosition } from './scope-rules';
+import { FILING_SCOPE_RULES, parseFactMinor, type CitScopeFacts, type ErpCompanySize, type ErpSaftExemptKind, type FilingScopeFacts, type SaftScopeFacts, type ScopePosition } from './scope-rules';
 
 export interface SaftYearDraft {
     readonly year: number;
@@ -48,8 +47,7 @@ export function asksTurnover(y: SaftYearDraft): boolean {
 
 const amount = (text: string): number | null | undefined => {
     if (text.trim() === '') return null;
-    const minor = parseSignedMinor(taxAmountInput(text));
-    return minor === null || minor < 0 ? undefined : minor;
+    return parseFactMinor(taxAmountInput(text)) ?? undefined;
 };
 export const isFactAmount = (text: string) => amount(text) !== undefined;
 

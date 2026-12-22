@@ -74,7 +74,7 @@ describe('the samples НАП published', () => {
         expect(codesOf(verdict).filter((code) => /^(?:SCHEMA|XML)_/.test(code))).toEqual([]);
         expect(codesOf(verdict, 'ERROR')).toEqual([
             'CODE_COMMODITY', 'CODE_IBAN', 'CODE_INVENTORY_TYPE', 'CODE_TAX', 'CODE_UNIT', 'CODE_VALUATION_METHOD',
-            'EMPTY_TEXT', 'HEADER_OWNERSHIP', 'PARTY_ID_FORM', 'SECTION_COUNT', 'SECTION_TOTAL',
+            'EMPTY_TEXT', 'HEADER_FILE_VERSION', 'HEADER_OWNERSHIP', 'PARTY_ID_FORM', 'SECTION_COUNT', 'SECTION_TOTAL',
         ]);
     });
 });

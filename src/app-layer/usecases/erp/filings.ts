@@ -490,6 +490,17 @@ async function assertScopeSaysInTx(db: PrismaTx, ctx: RequestContext, f: { bookI
     }
 }
 
+/** One number stands for one submission in the whole workspace, whichever register holds it. */
+async function assertReferenceFreeInTx(db: PrismaTx, ctx: RequestContext, filingId: string, filingReference: string) {
+    // The lock a VAT receipt and an attempt's receipt take, so one number is never given to two at once.
+    await db.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `erp-tax-incoming:${ctx.tenantId}:${filingReference}`);
+    const held = { where: { tenantId: ctx.tenantId, incomingNumber: filingReference }, select: { id: true } };
+    const used = (await db.erpFilingObligation.findFirst({ where: { tenantId: ctx.tenantId, filingReference, id: { not: filingId } }, select: { id: true } }))
+        ?? (await db.erpTaxPackage.findFirst(held))
+        ?? (await db.erpFilingAttempt.findFirst(held));
+    if (used) throw new ConflictError('Another filing has this incoming number.', { reason: 'ERP_TAX_INCOMING_NUMBER_USED' });
+}
+
 /** Record the portal's receipt for a handed-off filing, mark an open one not required, or open one again that is owed after all. */
 export async function recordErpFilingOutcome(
     ctx: RequestContext,
@@ -519,6 +530,7 @@ export async function recordErpFilingOutcome(
         if (isPacketService(f.service) && input.outcome !== 'FILED') {
             await assertScopeSaysInTx(db, ctx, { bookId: f.bookId, service: f.service, periodLabel: f.periodLabel }, input.outcome);
         }
+        if (filingReference) await assertReferenceFreeInTx(db, ctx, f.id, filingReference);
         const done = await db.erpFilingObligation.update({
             where: { id: f.id },
             data: {

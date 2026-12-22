@@ -150,7 +150,7 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
         'erp/filings/saft/readiness',
         'erp/filings/saft/units',
         'erp/filings/scope',
-        'erp/filings/scope/[scopeId]/decision',
+        'erp/filings/scope/[positionId]/decision',
         'erp/filings/scope/in-force',
         'erp/imports',
         'erp/items',

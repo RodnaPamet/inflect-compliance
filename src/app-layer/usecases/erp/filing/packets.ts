@@ -129,7 +129,7 @@ export async function prepareErpFilingPacket(
         const scope = await scopeInForceInTx(db, ctx, book.id, code, periodLabel);
         if (scope?.scopeDecision !== 'IN_SCOPE') {
             throw scope
-                ? new ConflictError('It was approved that this filing is not owed for the period.', { reason: 'ERP_FILING_OUT_OF_SCOPE', scopeId: scope.id })
+                ? new ConflictError('It was approved that this filing is not owed for the period.', { reason: 'ERP_FILING_OUT_OF_SCOPE', positionId: scope.id })
                 : new ConflictError('Nobody has approved whether this filing is owed for the period.', { reason: 'ERP_FILING_SCOPE_NOT_DECIDED' });
         }
         const rules = rulesFor(service, periodLabel);

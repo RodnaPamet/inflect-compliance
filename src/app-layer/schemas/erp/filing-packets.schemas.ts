@@ -5,12 +5,11 @@
  * a document is only ever a reference and a SHA-256.
  */
 import { z } from 'zod';
-import { parseSignedMinor } from '@/lib/erp/ledger';
 import { NOT_SENT_CODES, RECEIPT_WITHDRAWN_CODES, SIGNING_REFUSED_CODES, UNCERTAIN_CODES } from '@/lib/erp/filing/adapters';
 import {
     ERP_ATTEMPT_STATUSES, ERP_DATASET_KINDS, ERP_PACKET_SERVICES, ERP_PACKET_STATUSES, ERP_PACKET_WITHDRAW_CODES, ERP_SCOPE_DECISIONS, FILING_FIRST_YEAR, FILING_LAST_YEAR, filingYearKnown,
 } from '@/lib/erp/filing/contract';
-import { ERP_COMPANY_SIZES, ERP_SAFT_EXEMPT_KINDS } from '@/lib/erp/filing/scope-rules';
+import { ERP_COMPANY_SIZES, ERP_SAFT_EXEMPT_KINDS, parseFactMinor } from '@/lib/erp/filing/scope-rules';
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const moment = z.string().datetime({ offset: true });
@@ -29,10 +28,10 @@ const acquisition = z.enum(['PORTAL', 'EMAIL_NOTICE', 'PAPER']);
 const cursor = id.optional();
 const limit = z.coerce.number().int().min(1).max(200).optional();
 
-/** Decimal text as whole cents, never below zero. */
-const amountMinor = z.string().min(1).max(24).transform((text, issue) => {
-    const minor = parseSignedMinor(text);
-    if (minor === null || minor < 0) {
+/** A year's turnover or receipts as whole cents: a company of the first SAF-T group has more than one ledger entry may hold. */
+const factMinor = z.string().min(1).max(24).transform((text, issue) => {
+    const minor = parseFactMinor(text);
+    if (minor === null) {
         issue.addIssue({ code: 'custom', message: 'An amount is written like 1234.56.' });
         return z.NEVER;
     }
@@ -70,7 +69,7 @@ const saftFacts = z
         service: z.literal('SAF_T'), foundedYear: z.number().int().min(1850).max(FILING_LAST_YEAR).nullable(), vatRegistered: z.boolean(), exemptKind: z.enum(ERP_SAFT_EXEMPT_KINDS).nullable(),
         leftScopeOn: day.nullable(),
         years: z
-            .array(z.object({ year, size: z.enum(ERP_COMPANY_SIZES), netSales: amountMinor.nullable(), napReceipts: amountMinor.nullable() }).strict()
+            .array(z.object({ year, size: z.enum(ERP_COMPANY_SIZES), netSales: factMinor.nullable(), napReceipts: factMinor.nullable() }).strict()
                 .transform(({ netSales, napReceipts, ...y }) => ({ ...y, netSalesMinor: netSales, napReceiptsMinor: napReceipts })))
             .max(12),
     })

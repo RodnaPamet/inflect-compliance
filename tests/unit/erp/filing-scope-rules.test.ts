@@ -4,7 +4,7 @@
  * how sure the answer is, and by when a refused filing is replaced.
  */
 import {
-    FILING_SCOPE_RULES, positionFollowsRules, proposeFilingScope, rejectionCorrectionDay, saftDutyYear, type SaftScopeFacts, type ScopePosition,
+    FILING_SCOPE_RULES, parseFactMinor, positionFollowsRules, proposeFilingScope, rejectionCorrectionDay, saftDutyYear, SCOPE_FACT_MAX_MINOR, type SaftScopeFacts, type ScopePosition,
 } from '@/lib/erp/filing/scope-rules';
 
 const year = (y: number, size: 'MICRO' | 'SMALL' | 'MEDIUM' | 'LARGE', netSalesMinor: number | null = 0, napReceiptsMinor: number | null = 0) => ({ year: y, size, netSalesMinor, napReceiptsMinor });
@@ -12,6 +12,18 @@ const saft = (over: Partial<SaftScopeFacts> = {}): SaftScopeFacts => ({ service:
 /** BGN 300m of sales and BGN 3.5m of receipts at the fixed rate. */
 const SALES_LINE = 15_338_756_436;
 const RECEIPTS_LINE = 178_952_158;
+
+describe('an amount a company states', () => {
+    it('may be above the first group\'s sales line', () => {
+        expect(parseFactMinor('153387564.37')).toBe(SALES_LINE + 1);
+        expect([parseFactMinor('0'), parseFactMinor('12.5'), parseFactMinor('1000000000000')]).toEqual([0, 1250, SCOPE_FACT_MAX_MINOR]);
+        expect(SCOPE_FACT_MAX_MINOR).toBe(100_000_000_000_000);
+    });
+
+    it('is refused when it is not written plainly, or is past the limit', () => {
+        for (const text of ['', '-1', '01', '1,5', '1.234', '1e9', ' 1', '1000000000000.01', '10000000000000']) expect([text, parseFactMinor(text)]).toEqual([text, null]);
+    });
+});
 
 describe('the SAF-T groups', () => {
     it('puts a large company over either line at the end of 2023 in the first group, which НАП confirmed', () => {

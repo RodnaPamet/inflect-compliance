@@ -246,3 +246,18 @@ export function rejectionCorrectionDay(service: ErpPacketService, periodLabel: s
     }
     return inDays;
 }
+
+/** The most a stated turnover or a year's receipts may be, in cents: far above the largest company's. */
+export const SCOPE_FACT_MAX_MINOR = 1_000_000_000_000_00;
+
+/**
+ * A stated turnover or a year's receipts, written like 1234.56, as cents.
+ * Not the ledger's own reading, which stops at what one entry may hold: the
+ * first SAF-T group starts above EUR 153 million.
+ */
+export function parseFactMinor(text: string): number | null {
+    if (!/^(0|[1-9]\d{0,12})(\.\d{1,2})?$/.test(text)) return null;
+    const [whole, cents = ''] = text.split('.');
+    const minor = Number(whole) * 100 + Number(cents.padEnd(2, '0'));
+    return minor <= SCOPE_FACT_MAX_MINOR ? minor : null;
+}

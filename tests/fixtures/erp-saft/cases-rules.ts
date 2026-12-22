@@ -46,7 +46,7 @@ const IDENTITY: RuleCase[] = [
     c('the letter of another kind', 'month', set('HeaderComment', 'D'), 'HEADER_COMMENT'),
     c('the letter in Cyrillic', 'year', set('HeaderComment', 'А'), 'DOUBT_HEADER_COMMENT_CYRILLIC'),
     c('no letter at all', 'month', drop('HeaderComment')),
-    c('another version', 'month', set('AuditFileVersion', '1.0.1'), 'DOUBT_FILE_VERSION'),
+    c('another version', 'month', set('AuditFileVersion', '1.0.1'), 'HEADER_FILE_VERSION'),
     c('another prefix', 'month', all(swapText('nsSAFT:', 'n1:'), swapText('xmlns:nsSAFT', 'xmlns:n1')), 'NAMESPACE_PREFIX'),
     c('no prefix, the namespace by default', 'month', all(swapText('xmlns:nsSAFT', 'xmlns'), swapText('nsSAFT:', '')), 'NAMESPACE_PREFIX'),
     c('a byte order mark', 'month', (xml) => `\ufeff${xml}`, 'DOUBT_BYTE_ORDER_MARK'),

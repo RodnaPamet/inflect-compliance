@@ -33218,7 +33218,7 @@
           "DOUBT_EIK_LENGTH": "The company number in the file does not have nine digits. The NRA does not describe files for a branch.",
           "DOUBT_EIK_CHECK_DIGIT": "The last digit of a company number does not match the rest. Check it for a typing mistake.",
           "DOUBT_HEADER_COMMENT_CYRILLIC": "The letter for the kind of file is Cyrillic. The NRA’s examples use a Latin one.",
-          "DOUBT_FILE_VERSION": "The file states another version of the format than the one in force.",
+          "HEADER_FILE_VERSION": "The file states another version of the format than the one in force.",
           "DOUBT_SCHEMA_LOCATION": "The file names a place to load the format from. The NRA’s examples do not.",
           "DOUBT_ANALYSIS_NOT_LISTED": "An analytical code is used that the file does not list.",
           "DOUBT_PARTY_ACCOUNT_NOT_LISTED": "The account of a customer or supplier is not among the accounts in the file.",
