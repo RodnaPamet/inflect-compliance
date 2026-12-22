@@ -39,6 +39,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/checklist-records/[recordId]/complete',
         'pm/checklist-records/[recordId]/move',
         'pm/checklist-records/[recordId]/move-preview',
+        'pm/checklist-records/[recordId]/pdf',
         'pm/checklist-records/[recordId]/results/[checkId]',
         'pm/checklist-records/[recordId]/sign-offs/[sectionId]',
         'pm/checklist-records/[recordId]/sign-offs/[sectionId]/sign',
