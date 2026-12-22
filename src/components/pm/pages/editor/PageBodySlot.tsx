@@ -13,6 +13,8 @@ import { Component, type ReactNode } from 'react';
 
 import { Skeleton } from '@/components/ui/skeleton';
 
+import type { CommentBridgeSlot } from '../comments/comment-bridge';
+
 const PageBody = dynamic(() => import('./PageBody').then((m) => m.PageBody), {
     ssr: false,
     loading: () => <Skeleton className="h-64 w-full" />,
@@ -28,12 +30,12 @@ class EditorBoundary extends Component<{ fallback: ReactNode; children: ReactNod
     }
 }
 
-export function PageBodySlot({ pageId }: { pageId: string }) {
+export function PageBodySlot({ pageId, comments }: { pageId: string; comments: CommentBridgeSlot }) {
     const t = useTranslations('modules.pm.pages.editor');
     return (
         // Another page is another document: nothing of the last one is kept.
         <EditorBoundary key={pageId} fallback={<p className="text-sm text-content-muted">{t('failedToLoad')}</p>}>
-            <PageBody pageId={pageId} />
+            <PageBody pageId={pageId} comments={comments} />
         </EditorBoundary>
     );
 }
