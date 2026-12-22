@@ -1316,11 +1316,13 @@ api	pm/work-items/[workItemId]/watchers	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/watchers/[userId]	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/watchers/[userId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/work-items/bulk/assign	POST	REFUSE	REFUSE	REFUSE
+api	pm/work-items/bulk/dates	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-items/bulk/delete	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-items/bulk/due	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-items/bulk/state	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-items/by-key/[key]	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-items/deleted	GET	REFUSE	REFUSE	REFUSE
+api	pm/work-items/timeline	GET	REFUSE	REFUSE	REFUSE
 api	pm/working-calendar	GET	REFUSE	REFUSE	REFUSE
 api	pm/working-calendar	PUT	REFUSE	REFUSE	REFUSE
 api	pm/working-calendar/holidays	POST	REFUSE	REFUSE	REFUSE
