@@ -1146,7 +1146,7 @@ sub-phases it brings and its rough size.
 | A18 | Calendar sync and read-back (off in production) | 3.3b–c | M |
 | A19 (built) | Estimates, time entries, timers | 3.4a–b | L |
 | A20 (built) | Timesheets, rates, totals, export | 3.4c–d | L |
-| A21 | Capacity, time off, workload, ways to rebalance | 3.5 | L |
+| A21 (built) | Capacity, time off, workload, ways to rebalance | 3.5 | L |
 | A22 (built) | Analytics and time waiting | 3.6a–b | L |
 | A23 | Forecasting and dashboards | 3.6c–d | L |
 | A24 (built) | Pages and the tree | 4.1a | M |
@@ -3738,8 +3738,8 @@ As built (A17b, the calendar in the browser):
   (Islestone's takes the month in UTC, near midnight on the first another one);
   its small text is 12 px; the weekday names follow the reader's language.
 - **Left out**: outside calendars and their events (A18), live updates (A28), the
-  `?layout=` link, as for the timeline, and the workload's "Move dates" (A21),
-  which will open the same dialog. Islestone's browser walk is not ported.
+  `?layout=` link, as for the timeline. The workload's "Move dates" opens the
+  same dialog (A21c). Islestone's browser walk is not ported.
 
 As built (A21a, capacity and time off on the server; A21 is Islestone's 3.5 in
 three parts: a, this; b, the workload read and the ways to rebalance on the
@@ -3796,6 +3796,44 @@ Islestone's 3.5b and 3.5c):
   budget is larger than Islestone's: Postgres 16 descends the index once an id.
 - The property tests draw from fixed seeds (`pm-seeded-random.ts`): this
   repository does not declare Islestone's `fast-check`.
+
+As built (A21c, the Workload page, its settings and My Work's line; A21 is
+complete):
+- **Workload** (`/pm/workload`, `pm_workload.view`, a guest gets a 404): the
+  person's own capacity and time off, a month of dates each opened to change or
+  to add from, then everyone's weeks as a grid worked by the arrow keys. A cell
+  says its hours, how far over and the time off in words; colour only repeats
+  it. Twelve weeks at a time, never before the current one. The filters are the
+  address's, and the first read is the filtered one.
+- **A week** opens in a sheet: its items and why each is there, for a reader of
+  work items, each opening its own sheet. "Assign to …" opens the assign picker
+  with the person chosen, "Move dates to …" the timeline's "Change dates" with
+  the dates found (`ChangeDatesFromProject`, as the calendar opens it). Nothing
+  is written before the person confirms there.
+- **Settings → Workload** (`/admin/pm/workload`): the default hours, each
+  member's capacity from a Monday with the next change removable, and any
+  member's time off with its types.
+- **My Work** says the person's load this week and next in one line, hidden
+  while no counted work is theirs; it opens Workload on them.
+- **A time-off type is shown only where the server sent it** (decision 287), and
+  no page writes one to a log, an address or a title.
+- **Every work-item write reads the mounted workload reads again**
+  (`registerWorkload` in `work-item-cache.ts`), a burst of writes once.
+- **The calendar of time off shows the holidays** of the person's working calendar,
+  which Islestone counts and does not show; a week whose time off takes no hours
+  (a holiday, a weekend) does not say "Time off 0h".
+- **What differs from Islestone**: a read for another person, week or range never
+  shows the last one's answer meanwhile, because the acts under it name whom and
+  what they change; the time-off calendar reads all six weeks it draws, where
+  Islestone calls the next month's days free; a date or a change removed leaves
+  the page at once and comes back undone; hours are written and read in the
+  reader's language; an archived project is not a filter. The entry stands after
+  Analytics; Islestone has it before.
+- **Left out**: the live refresh of the grid when somebody else changes an item
+  (A28); until then the page reads again on focus.
+- **Tests**: `tests/rendered/pm-workload.test.tsx` (axe, Bulgarian),
+  `tests/unit/pm/workload/workload-model.test.ts`, and the page's context in
+  `tests/integration/pm-workload-read.test.ts`.
 
 As built (A22a, the flow measures on the server; A22 is Islestone's 3.6a and
 3.6b, in three parts: a, this; b, time waiting on the server; c, the page):

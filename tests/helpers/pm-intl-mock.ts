@@ -7,22 +7,29 @@
  * real hook's is.
  *
  *     jest.mock('next-intl', () => jest.requireActual('../helpers/pm-intl-mock').pmIntlMock());
+ *
+ * A test of the Bulgarian copy passes the locale to answer in:
+ * `pmIntlMock(() => mockLocale)`.
  */
+type Locale = 'en' | 'bg';
 type Translator = (key: string, params?: Record<string, unknown>) => string;
 
-export function pmIntlMock() {
+export function pmIntlMock(localeOf: () => Locale = () => 'en') {
     const mock = jest.requireActual('../../__mocks__/next-intl.js') as {
         createTranslator: (input: { locale: string; messages: unknown; namespace: string }) => Translator;
     } & Record<string, unknown>;
-    const messages: unknown = jest.requireActual('../../messages/en.json');
+    const messages: Record<Locale, unknown> = { en: jest.requireActual('../../messages/en.json'), bg: jest.requireActual('../../messages/bg.json') };
     const translators = new Map<string, Translator>();
     return {
         ...mock,
+        useLocale: () => localeOf(),
         useTranslations: (namespace: string) => {
-            const held = translators.get(namespace);
+            const locale = localeOf();
+            const id = `${locale}:${namespace}`;
+            const held = translators.get(id);
             if (held) return held;
-            const made = mock.createTranslator({ locale: 'en', messages, namespace });
-            translators.set(namespace, made);
+            const made = mock.createTranslator({ locale, messages: messages[locale], namespace });
+            translators.set(id, made);
             return made;
         },
     };

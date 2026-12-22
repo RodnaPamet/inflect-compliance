@@ -163,7 +163,7 @@ export const MAIN_PAGES: readonly string[] = [
     '/issues',
     '/notifications',
     // The Islestone module's home (module map, F1) and its rail's work items
-    // and projects (A3), saved views (A5c4), cycles (A6c), forms (A8c), intake (A8d), the Inbox (A12f) and the goals (A16d), rail destinations as above.
+    // and projects (A3), saved views (A5c4), cycles (A6c), forms (A8c), intake (A8d), the Inbox (A12f), the goals (A16d) and the workload (A21c), rail destinations as above.
     '/pm',
     '/pm/analytics',
     '/pm/cycles',
@@ -176,6 +176,7 @@ export const MAIN_PAGES: readonly string[] = [
     '/pm/time',
     '/pm/views',
     '/pm/work-items',
+    '/pm/workload',
     '/policies',
     '/processes',
     '/reports',
@@ -273,6 +274,7 @@ export const SUBPAGES: readonly string[] = [
     '/admin/pm/time-tracking',
     '/admin/pm/working-calendars',
     '/admin/pm/working-calendars/[teamId]',
+    '/admin/pm/workload',
     '/admin/members',
     '/admin/notifications',
     '/admin/personnel',
