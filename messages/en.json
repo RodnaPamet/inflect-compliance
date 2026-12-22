@@ -32569,6 +32569,18 @@
           }
         }
       },
+      "hereNow": {
+        "label": "Here now",
+        "viewing": "Viewing",
+        "editingDescription": "Editing the description",
+        "writingComment": "Writing a comment",
+        "personDoing": "{name}: {doing}",
+        "personAway": "{name} (away)",
+        "personDoingAway": "{name}: {doing} (away)",
+        "unnamed": "Unnamed person",
+        "more": "+{count}",
+        "moreLabel": "{count} more: {names}"
+      },
       "liveUpdates": {
         "paused": "Updates paused",
         "pausedTooltip": "Changes from others appear when the connection returns"
