@@ -48,6 +48,10 @@ export const PM_BELLS = sentences({
         title: 'Review step has no reviewers left',
         body: 'The review step "{step}" of {label} has nobody left to respond: skip it, add a reviewer or withdraw the round.',
     },
+    // The review reminder (A13c): one title, so one switch, as in Islestone; the words tell the windows apart.
+    PM_WORK_ITEM_REVIEW_DUE_TODAY: { type: 'PM_WORK_ITEM_REVIEW_DUE', title: 'Review due', body: 'Your review of {label}, step "{step}", is due today.' },
+    PM_WORK_ITEM_REVIEW_DUE_NEXT: { type: 'PM_WORK_ITEM_REVIEW_DUE', title: 'Review due', body: 'Your review of {label}, step "{step}", is due on the next working day.' },
+    PM_WORK_ITEM_REVIEW_DUE_OVERDUE: { type: 'PM_WORK_ITEM_REVIEW_DUE', title: 'Review due', body: 'Your review of {label}, step "{step}", is overdue.' },
     PM_WORK_ITEM_REVIEW_RETURNED: { type: 'PM_WORK_ITEM_REVIEW_RETURNED', title: 'Work item returned', body: '{who} returned {label} at the review step "{step}".' },
     PM_WORK_ITEM_REVIEW_COMPLETED: { type: 'PM_WORK_ITEM_REVIEW_COMPLETED', title: 'Review completed', body: 'Round {round} of the review of {label} is complete.' },
     PM_WORK_ITEM_WATCH_UPDATE: { type: 'PM_WORK_ITEM_WATCH_UPDATE', title: 'Watched work item updated', body: '{label}: {detail}' },
