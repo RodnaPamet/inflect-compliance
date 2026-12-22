@@ -11,7 +11,7 @@
  */
 import { PREFERENCE_RULES, isPreferenceType, type BellAbout } from '@/lib/modules/pm/notification-preferences';
 
-/** What a bell is about: a work item, an intake request, a person's week of time (A20a), or a person whose time off it is (A21a). */
+/** What a bell is about: a work item, a page (A26a), an intake request, a person's week of time (A20a), or a person whose time off it is (A21a). */
 export interface BellSubject {
     about: BellAbout;
     id: string;
@@ -22,6 +22,8 @@ export const bellKeys = {
     named: (tenantId: string, kind: 'PM_WORK_ITEM_ASSIGNED' | 'PM_WORK_ITEM_WAITING_ON', itemId: string, userId: string, day: string) => `${tenantId}:${kind}:${itemId}:${userId}:${day}`,
     /** Mentioned: once a day per source and person. `source` is the comment's id, or `description`. */
     mentioned: (tenantId: string, itemId: string, source: string, userId: string, day: string) => `${tenantId}:PM_WORK_ITEM_MENTIONED:${itemId}:${source}:${userId}:${day}`,
+    /** Mentioned on a page, in its text or in a comment on it: once a day per page and person (A26a). */
+    pageMentioned: (tenantId: string, pageId: string, userId: string, day: string) => `${tenantId}:PM_PAGE_MENTIONED:${pageId}:${userId}:${day}`,
     /** A watched item changed: `event` is the comment's id, or the item's version. */
     watched: (tenantId: string, itemId: string, userId: string, activity: string, event: string) => `${tenantId}:PM_WORK_ITEM_WATCH:${itemId}:${userId}:${activity}:${event}`,
     /** Due: once per window, item, person and day. */

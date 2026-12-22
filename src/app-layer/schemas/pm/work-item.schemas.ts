@@ -239,7 +239,8 @@ export const RescheduleWorkItemsSchema = z
 export const AddCommentSchema = z.object({ body: itemTextInputSchema(20_000) }).strict();
 export const EditCommentSchema = z.object({ body: itemTextInputSchema(20_000) }).strict();
 
-export const WORK_ITEM_LINK_TYPE_VALUES = ['URL', 'PULL_REQUEST', 'COMMIT'] as const;
+/** `PAGE`: `location` is a page's id (A26a). */
+export const WORK_ITEM_LINK_TYPE_VALUES = ['URL', 'PULL_REQUEST', 'COMMIT', 'PAGE'] as const;
 export const AddWorkItemLinkSchema = z
     .object({
         type: z.enum(WORK_ITEM_LINK_TYPE_VALUES),

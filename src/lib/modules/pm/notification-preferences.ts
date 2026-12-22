@@ -23,11 +23,11 @@ export interface PreferenceChoice {
 }
 
 /**
- * What a bell is about. A submitted timesheet is somebody else's week, for
+ * What a bell is about, a page's body or a comment on it both `page` (A26a). A submitted timesheet is somebody else's week, for
  * whoever approves weeks; `ownWeek` is the reader's own (A20a), and so is
  * `ownTimeOff` (A21a).
  */
-export type BellAbout = 'workItem' | 'intakeRequest' | 'timesheet' | 'ownWeek' | 'ownTimeOff';
+export type BellAbout = 'workItem' | 'page' | 'intakeRequest' | 'timesheet' | 'ownWeek' | 'ownTimeOff';
 
 interface PreferenceRule {
     /** What a member with no row of their own gets. */
@@ -65,6 +65,7 @@ export const PREFERENCE_RULES = rules({
     PM_WORK_ITEM_REVIEW_DUE: { default: { inApp: true, email: 'DAILY' }, immediate: false, digest: 'bells', about: 'workItem' },
     PM_WORK_ITEM_WATCH_UPDATE: { default: { inApp: true, email: 'DAILY' }, immediate: false, digest: 'bells', about: 'workItem' },
     PM_WORK_ITEM_DUE: { default: { inApp: true, email: 'DAILY' }, immediate: false, digest: 'items', about: 'workItem' },
+    PM_PAGE_MENTIONED: { default: { inApp: true, email: 'IMMEDIATE' }, immediate: true, digest: 'bells', about: 'page' },
     PM_INTAKE_REQUEST_RECEIVED: { default: { inApp: true, email: 'OFF' }, immediate: false, digest: 'bells', about: 'intakeRequest' },
     PM_INTAKE_REQUEST_WOKEN: { default: { inApp: true, email: 'OFF' }, immediate: false, digest: 'bells', about: 'intakeRequest' },
     PM_TIMESHEET_SUBMITTED: { default: { inApp: true, email: 'OFF' }, immediate: false, digest: 'bells', about: 'timesheet' },

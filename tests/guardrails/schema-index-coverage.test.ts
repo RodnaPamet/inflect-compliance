@@ -149,7 +149,13 @@ const R_REVERSE_RARE =
 const R_CHILD_VIA_PARENT =
     'child rows are always loaded through the parent record\'s include (the parent FK is already indexed), never by a bare scan on this FK.';
 
+const R_PRIMARY_KEY =
+    'the primary key is (tenantId, pageId, …), so the page\'s own rows and its cascade read its leading columns; the check above reads @@index and @@unique only.';
+
 const FK_INDEX_EXEMPT: Record<string, string> = {
+    // The PM module's page references (Islestone module A26a).
+    'PageWatcher.pageId': R_PRIMARY_KEY,
+    'PageItemMention.pageId': R_PRIMARY_KEY,
     'AuditLog.userId': R_ACTOR,
     'OrgAuditLog.actorUserId': R_ACTOR,
     'OrgAuditLog.targetUserId': R_ACTOR,
@@ -318,6 +324,21 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
         model: 'Mention',
         fields: ['tenantId', 'mentionedUserId', 'createdAt'],
         justification: "The membership's cascade (a removed member's mentions), and the Inbox's \"mentioned you\", newest first (A12f).",
+    },
+    {
+        model: 'Mention',
+        fields: ['tenantId', 'pageId'],
+        justification: "MentionRepository.listForPage reads whom a page's body mentions (equality on tenantId and pageId); the page's cascade (A26a).",
+    },
+    {
+        model: 'PageItemMention',
+        fields: ['tenantId', 'workItemId'],
+        justification: "PageItemMentionRepository.pagesNaming reads the pages that name one work item; the item's cascade (A26a).",
+    },
+    {
+        model: 'PageWatcher',
+        fields: ['tenantId', 'userId'],
+        justification: "The membership's cascade: a removed member's page watches (A26a). A page's own watchers read by the primary key.",
     },
     // ── The PM module's time entries (Islestone module A19c) ───────
     {
