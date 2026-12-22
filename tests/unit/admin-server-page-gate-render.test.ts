@@ -94,6 +94,7 @@ const reads = {
         template: { scopeMode: 'WORKSPACE', expiryDays: 90, areas: [] as unknown[], saved: false },
     })),
     getTrustCenter: jest.fn(async () => null),
+    getAgentVisitSummary: jest.fn(async () => ({ days: 30, totalVisits: 0, operators: [], moreOperators: 0, otherVisits: 0 })),
     listAgentCredentials: jest.fn(async () => ({ credentials: [], truncated: false })),
     getPrivacyPosture: jest.fn(async () => {
         throw new Error('not rendered in this file');
@@ -156,7 +157,11 @@ jest.mock('@/app-layer/usecases/external-auditors', () => ({
     __esModule: true,
     listExternalAuditors: () => reads.listExternalAuditors(),
 }));
-jest.mock('@/app-layer/usecases/trust-center', () => ({ __esModule: true, getTrustCenter: () => reads.getTrustCenter() }));
+jest.mock('@/app-layer/usecases/trust-center', () => ({
+    __esModule: true,
+    getTrustCenter: () => reads.getTrustCenter(),
+    getAgentVisitSummary: () => reads.getAgentVisitSummary(),
+}));
 jest.mock('@/app-layer/usecases/api-keys', () => ({
     __esModule: true,
     listAgentCredentials: () => reads.listAgentCredentials(),
