@@ -9,7 +9,10 @@
  *     by its lines), stored encrypted beside its projection; the author
  *     edits, the author or one who administers the module deletes (an
  *     administrator's delete of another person's comment is moderation,
- *     audited `COMMENT_MODERATED`); deletes are soft; the item's marked answer
+ *     audited `COMMENT_MODERATED`); deletes are soft; a person's own comment
+ *     mentions people (A12d, `./mention.ts`), each comment is listed with
+ *     those it mentions, and a deleted one mentions nobody; the item's marked
+ *     answer
  *     is neither edited nor deleted until the answer is cleared (A10c, 409
  *     `ANSWER_LOCKED`; the trigger `comment_answer_not_deleted` behind it);
  *   - watching and unwatching are mutations and are audited; watching another
@@ -19,15 +22,15 @@
  *     comments, newest first, one keyset page over `(createdAt, id)`; the
  *     entries name changed fields, never a description or a comment's text.
  *
- * Islestone's later branches (mentions, attachments, search vectors,
- * automation events, bells and the watcher fan-out, page links) wait for
- * their areas.
+ * Islestone's later branches (attachments, search vectors, automation events,
+ * page links) wait for their areas.
  */
 import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
 import { commentAffordances, commentDeleteBasis, isMarkedAnswer, mayEditComment } from '@/app-layer/policies/pm/comment';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanCommentOnWorkItems, assertCanEditWorkItems, assertCanReadWorkItems, mayEditWorkItems } from '@/app-layer/policies/pm/work-item';
+import { MentionRepository } from '@/app-layer/repositories/pm/MentionRepository';
 import { ACTIVITY_ORDER, WorkItemActivityRepository } from '@/app-layer/repositories/pm/WorkItemActivityRepository';
 import { COMMENT_ORDER, CommentRepository, WorkItemLinkRepository, WorkItemWatcherRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
@@ -40,7 +43,8 @@ import { sanitizePlainText, sanitizeUrlText } from '@/lib/security/sanitize';
 
 import { ringWatchers } from './bells';
 import { answerShownInTx } from './field-set';
-import { itemTextFromInput, itemTextFromStored, NO_MENTIONS, type ItemText, type ItemTextInput } from './item-text';
+import { itemTextFromInput, itemTextFromStored, tokenAllowance, type ItemText, type ItemTextInput } from './item-text';
+import { recordMentionsInTx, writesAsPerson } from './mention';
 import { refusePm } from './policy';
 import { keyOf, loadVisibleItem, loadWritableItem } from './work-item-shared';
 
@@ -68,22 +72,28 @@ export async function listComments(ctx: RequestContext, workItemId: string, quer
         // so the panel never restates the rule.
         const mayMark = page.items.length > 0 && mayEditWorkItems(ctx) && !item.project.archivedAt && (await answerShownInTx(db, ctx, item));
         const answer = { answerCommentId: item.answerCommentId, mayMark };
-        return { ...page, items: page.items.map(({ bodyJson, ...c }) => ({ ...c, body: itemTextFromStored(c.body, bodyJson), affordances: commentAffordances(ctx, c, answer) })) };
+        const mentions = await MentionRepository.listForComments(db, ctx, page.items.map((c) => c.id));
+        return {
+            ...page,
+            items: page.items.map(({ bodyJson, ...c }) => {
+                const mentioned = mentions.get(c.id) ?? [];
+                return { ...c, body: itemTextFromStored(c.body, bodyJson, mentioned), mentions: mentioned, affordances: commentAffordances(ctx, c, answer) };
+            }),
+        };
     });
 }
 
 /** A comment's text as item text; one that holds nothing a reader would see is refused. */
-function cleanBody(body: ItemTextInput): ItemText {
-    // Mentions arrive with their area (Islestone's 2.7d): until then a token is text.
-    const text = itemTextFromInput(body, { field: 'comment', mentions: NO_MENTIONS });
+function cleanBody(ctx: RequestContext, body: ItemTextInput): ItemText {
+    const text = itemTextFromInput(body, { field: 'comment', mentions: tokenAllowance(writesAsPerson(ctx)) });
     if (!text) throw badRequest('A comment needs some text.', { reason: 'COMMENT_EMPTY' });
     return text;
 }
 
 export async function addComment(ctx: RequestContext, workItemId: string, input: { body: ItemTextInput }) {
     await assertCanCommentOnWorkItems(ctx, workItemId);
-    const text = cleanBody(input.body);
-    const created = await runInPmContext(ctx, async (db) => {
+    const text = cleanBody(ctx, input.body);
+    const { created, mentions } = await runInPmContext(ctx, async (db) => {
         const item = await loadWritableItem(db, ctx, await visibleProjects(ctx, db), workItemId);
         const row = await CommentRepository.create(db, ctx, workItemId, { body: text.plainText, bodyJson: text.json });
         await logEvent(db, ctx, {
@@ -94,18 +104,19 @@ export async function addComment(ctx: RequestContext, workItemId: string, input:
             detailsJson: { category: 'entity_lifecycle', entityName: 'PmComment', operation: 'created' },
             metadata: { workItemId },
         });
-        ringWatchers(db, ctx, workItemId, 'commented', watchPhrase('commented'), row.id);
-        return row;
+        const { recorded, mentioned } = await recordMentionsInTx(db, ctx, { workItemId, key: keyOf(item), commentId: row.id }, text.mentionIds);
+        ringWatchers(db, ctx, workItemId, 'commented', watchPhrase('commented'), { eventId: row.id, skip: mentioned });
+        return { created: row, mentions: recorded };
     });
     const { bodyJson: _stored, ...shown } = created;
     void _stored;
-    return { ...shown, body: text.document };
+    return { ...shown, body: text.document, mentions };
 }
 
 export async function editComment(ctx: RequestContext, workItemId: string, commentId: string, input: { body: ItemTextInput }) {
     await assertCanCommentOnWorkItems(ctx, workItemId);
-    const text = cleanBody(input.body);
-    await runInPmContext(ctx, async (db) => {
+    const text = cleanBody(ctx, input.body);
+    const mentions = await runInPmContext(ctx, async (db) => {
         // The item's row first, as marking takes it: an edit and a mark of the
         // same comment follow each other.
         await WorkItemRepository.lockForWrite(db, ctx, [workItemId]);
@@ -124,8 +135,9 @@ export async function editComment(ctx: RequestContext, workItemId: string, comme
             detailsJson: { category: 'entity_lifecycle', entityName: 'PmComment', operation: 'updated', changedFields: ['body'] },
             metadata: { workItemId },
         });
+        return (await recordMentionsInTx(db, ctx, { workItemId, key: keyOf(item), commentId }, text.mentionIds)).recorded;
     });
-    return { id: commentId, edited: true, body: text.document };
+    return { id: commentId, edited: true, body: text.document, mentions };
 }
 
 export async function deleteComment(ctx: RequestContext, workItemId: string, commentId: string) {
@@ -141,6 +153,7 @@ export async function deleteComment(ctx: RequestContext, workItemId: string, com
         }
         if (isMarkedAnswer(comment, item)) throw new ConflictError("This comment is the work item's answer. Clear the answer first, then delete it.", { reason: 'ANSWER_LOCKED' });
         await CommentRepository.softDelete(db, ctx, workItemId, commentId);
+        await MentionRepository.removeForComment(db, ctx, workItemId, commentId);
         // An administrator removing someone else's comment is moderation, and the trail says so.
         const moderation = basis === 'moderation';
         await logEvent(db, ctx, {
