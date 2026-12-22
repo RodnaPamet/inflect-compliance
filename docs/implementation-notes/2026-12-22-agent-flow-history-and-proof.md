@@ -44,7 +44,7 @@ version 1, and review again at 360 px.
 | `src/components/processes/agent-flow/AgentFlowEditor.tsx` | Reading an older version; the diff against the version in force; one selection with the canvas |
 | `src/components/processes/agent-flow/AgentFlowCanvas.tsx` | Mounts the connections layer; keeps a new step in view; tells its own drawing from a person's move |
 | `src/app/t/[tenantSlug]/(app)/processes/agents/[agentId]/flow/page.tsx` | `?version=` |
-| `src/lib/processes/agent-view/agent-canvas-link.ts` | `agentFlowHref`, the one builder of that address |
+| `src/lib/processes/agent-view/agent-canvas-link.ts` | `agentFlowHref`, the address of the editor at a version |
 | `src/lib/processes/agent-flow/agent-flow-document.ts` | A save carries the version's compaction and memory |
 | `docs/user/guide/manage/agent-flow.md` | The page guide |
 

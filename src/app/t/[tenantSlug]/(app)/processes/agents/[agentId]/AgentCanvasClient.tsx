@@ -27,7 +27,6 @@ import { useAgentViewNodeText } from '@/components/processes/agent-view/agent-vi
 import type { AgentCanvasProjection } from '@/lib/agentic/agent-canvas-projection';
 import { buildAgentViewGraph } from '@/lib/processes/agent-view/agent-canvas-graph';
 import type { AgentViewDiff } from '@/lib/processes/agent-view/agent-canvas-diff';
-import { agentFlowHref } from '@/lib/processes/agent-view/agent-canvas-link';
 import { ShadedRow } from '@/components/ui/shaded-row';
 
 import { AgentRunReplay, type AgentRunReplayInput } from './AgentRunReplay';
@@ -97,7 +96,7 @@ export function AgentCanvasClient({
             actions={
                 profile.state === 'SHOWN' ? (
                     <Link
-                        href={agentFlowHref(tenantSlug, projection.agent.id)}
+                        href={`/t/${tenantSlug}/processes/agents/${projection.agent.id}/flow`}
                         id="agent-canvas-edit-flow"
                         className={buttonVariants({ variant: 'secondary', size: 'sm' })}
                     >

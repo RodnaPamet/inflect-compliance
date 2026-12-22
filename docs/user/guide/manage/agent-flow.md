@@ -67,7 +67,7 @@ An older version is never put back into force from here. To return to it, draw t
 | --- | --- | --- |
 | {{ui:agentFlow.noVersionBody}} | A flow is drawn on top of an existing version | Click **{{ui:agentFlow.openBehaviour}}** and write the first version |
 | **{{ui:agentFlow.forbiddenTitle}}** | Your role cannot edit the agent register | Ask an Owner, Admin or AI admin |
-| {{ui:agentFlow.history.noFlow}} | The version you opened was written on the Behaviour tab and draws no steps | Read it on the agent's {{ui:admin.agentDetail.tabBehaviour}} tab |
+| {{ui:agentFlow.history.withoutFlow}} | The version you opened was written on the Behaviour tab and draws no steps | Read it on the agent's {{ui:admin.agentDetail.tabBehaviour}} tab |
 | {{ui:agentFlow.history.olderNotListed}} | The list holds the newest 50 versions and the one in force | Nothing to do |
 | {{ui:agentFlow.diffSame}} | Nothing in the flow differs from the version in force | Nothing to do |
 | **{{ui:agentFlow.saveFailed}}** or **{{ui:agentFlow.submitFailed}}** | The change did not go through; a reason from the server is shown when there is one | Correct it and try again |

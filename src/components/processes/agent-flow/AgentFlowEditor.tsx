@@ -408,7 +408,7 @@ export function AgentFlowEditor(props: AgentFlowEditorProps) {
             {viewing ? (
                 <InlineNotice variant="info" data-testid="agent-flow-viewing">
                     {t('history.viewing', { version: opened.version })}
-                    {opened.flow === null ? ` ${t('history.noFlow')}` : ''}
+                    {opened.flow === null ? ` ${t('history.withoutFlow')}` : ''}
                     {changed ? ` ${t('history.draftKept', { version: newestVersion })}` : ''}
                 </InlineNotice>
             ) : (
@@ -629,7 +629,7 @@ function CompiledPanel({
 }) {
     const tPanel = useTranslations('agentFlow');
     // The omission reasons are worded once, on the agent view, for both.
-    const tCanvas = useTranslations('agentCanvas');
+    const tReason = useTranslations('agentCanvas');
     return (
         <section className="space-y-default" data-testid="agent-flow-compiled">
             <Heading level={2}>{tPanel('compiled.title')}</Heading>
@@ -682,7 +682,7 @@ function CompiledPanel({
                     {toolStates.map((s) => (
                         <li key={s.name} data-testid={`agent-flow-compiled-tool-${s.name}`}>
                             <span className="font-medium">{s.name}</span>{' '}
-                            {s.offered ? tPanel('compiled.offered') : tCanvas(`reason.${s.reason}`)}
+                            {s.offered ? tPanel('compiled.offered') : tReason(`reason.${s.reason}`)}
                         </li>
                     ))}
                 </ul>

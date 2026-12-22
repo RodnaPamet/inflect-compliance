@@ -20584,7 +20584,7 @@
       "openNewest": "Open version {version}, the newest",
       "viewing": "You are reading version {version}. Only the newest version can be edited here.",
       "showAlone": "Show version {version} on its own",
-      "noFlow": "It has no drawn flow.",
+      "withoutFlow": "It has no drawn flow.",
       "draftKept": "Your unsaved changes to version {version} are kept.",
       "missing": "The version you asked for is not one of this agent’s, so version {version}, the newest, is open."
     },
