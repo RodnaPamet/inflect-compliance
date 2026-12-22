@@ -126,6 +126,7 @@ export const PM_SETTINGS_PAGES = {
     projectTemplates: '/admin/pm/project-templates',
     intake: '/admin/pm/intake',
     recipientLists: '/admin/pm/recipient-lists',
+    timeTracking: '/admin/pm/time-tracking',
     workingCalendars: '/admin/pm/working-calendars',
     teamWorkingCalendar: (teamId: string) => `/admin/pm/working-calendars/${encodeURIComponent(teamId)}`,
 } as const;
