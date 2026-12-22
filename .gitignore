@@ -50,6 +50,8 @@ test-results/
 tests/load/results/
 tests/stress/results/
 playwright-report/
+# The PM latency run's figures (scripts/pm-perf/run.mjs)
+pm-perf-report/
 blob-report/
 # ad-hoc Playwright JSON reporter dumps (debugging)
 playwright-results*.json
