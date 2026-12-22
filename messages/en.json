@@ -28975,7 +28975,7 @@
             "none": "No due date",
             "change": "Change due date",
             "title": "Due date of {name}",
-            "hint": "A date every work item in the project should be finished by. It moves no date.",
+            "hint": "A date every work item in the project should be finished by: the schedule shows what misses it. It moves no date.",
             "field": "Due date",
             "saved": "Due date saved",
             "save": "Save",
@@ -29036,7 +29036,8 @@
         "layout": {
           "label": "Layout",
           "list": "List",
-          "board": "Board"
+          "board": "Board",
+          "timeline": "Timeline"
         },
         "lanes": {
           "choose": "Swimlanes",
@@ -29336,6 +29337,157 @@
             "hours": "{hours}h",
             "minutes": "{minutes}m"
           }
+        },
+        "timeline": {
+          "heading": "Timeline",
+          "loadFailed": "The timeline could not be loaded.",
+          "retry": "Try again",
+          "tooLarge": "Narrow the filter: {count, plural, one {# item} other {# items}} match, and a timeline shows at most {limit}.",
+          "tooLargeRelations": "Narrow the filter: these items have {count, plural, one {# blocks relation} other {# blocks relations}}, and a timeline reads at most {limit}.",
+          "cycle": "These items block each other in a loop ({keys}), so no schedule can be computed. Remove one of the blocks relations.",
+          "engineTooLarge": "Too many items to schedule. Narrow the filter.",
+          "view": "Show as",
+          "chart": "Chart",
+          "table": "Table",
+          "zoom": "Zoom",
+          "zoomLevel": {
+            "day": "Days",
+            "week": "Weeks",
+            "month": "Months",
+            "quarter": "Quarters"
+          },
+          "criticalPath": "Critical path",
+          "showNoDates": "No dates",
+          "summary": {
+            "finishes": "Finishes on {date}",
+            "critical": "{count, plural, one {# item on the critical path} other {# items on the critical path}}",
+            "late": "{count, plural, one {# late} other {# late}}",
+            "projectDue": "Due {date}",
+            "projectLate": "late by {days, plural, one {# day} other {# days}}",
+            "criticalNone": "Nothing on the critical path",
+            "lateNone": "none late",
+            "addDates": "Add dates to see the critical path."
+          },
+          "chartLabel": "Timeline chart",
+          "chartDescription": "The chart shows each item as a bar from its start date to its due date. The schedule table shows the same rows and numbers and can be read with a keyboard or a screen reader.",
+          "legend": {
+            "label": "Legend",
+            "critical": "Critical path",
+            "late": "Late",
+            "conflict": "Conflict",
+            "today": "Today",
+            "nonWorking": "Non-working day",
+            "nonWorkingSeveral": "Non-working on every calendar in view"
+          },
+          "hiddenDependencies": "{count, plural, one {# dependency to an item you cannot see is not shown.} other {# dependencies to items you cannot see are not shown.}}",
+          "omittedContext": "{count, plural, one {# item outside this view that a dependency reaches is not shown.} other {# items outside this view that dependencies reach are not shown.}}",
+          "contextGroup": "Outside this view",
+          "noDatesPanel": {
+            "heading": "No dates",
+            "description": "Items with neither a start date nor a due date are not on the chart.",
+            "empty": "Every item has a date.",
+            "count": "{count, plural, one {# item} other {# items}}",
+            "setDates": "Set dates",
+            "setDatesLabel": "Set dates for {key}"
+          },
+          "float": {
+            "days": "{days, plural, one {# day of float} other {# days of float}}",
+            "zero": "No float",
+            "late": "Late by {days, plural, one {# day} other {# days}}",
+            "none": "—"
+          },
+          "col": {
+            "key": "Key",
+            "title": "Title",
+            "start": "Start",
+            "due": "Due",
+            "earliestStart": "Earliest start",
+            "latestFinish": "Latest finish",
+            "float": "Float",
+            "critical": "Critical path",
+            "conflicts": "Conflicts",
+            "actions": "Actions"
+          },
+          "criticalYes": "Critical",
+          "cancelled": "Cancelled",
+          "outside": "Outside this view",
+          "summaryRow": "Summary of its sub-items",
+          "tableEmpty": "No items match these filters",
+          "conflict": {
+            "STARTS_BEFORE_BLOCKER_FINISHES": "Starts before its blocker finishes",
+            "MISSES_MILESTONE_DUE_DATE": "Misses its milestone's due date",
+            "MISSES_PROJECT_DUE_DATE": "Misses the project's due date",
+            "DATES_REVERSED": "Start date is after the due date",
+            "STARTS_ON_NON_WORKING_DAY": "Starts on a non-working day"
+          },
+          "resource": "item",
+          "resourcePlural": "items",
+          "change": {
+            "open": "Change dates",
+            "openLabel": "Change dates for {key}",
+            "title": "Change dates for {key}",
+            "was": "Now: {dates}",
+            "start": "Start date",
+            "due": "Due date",
+            "hiddenDate": "This type hides this date.",
+            "startAfterDue": "The start date is after the due date.",
+            "unchanged": "Choose new dates to see what they change.",
+            "cycle": "These items block each other in a loop, so no schedule can be computed.",
+            "tooLarge": "Too many items to schedule.",
+            "movedHeading": "Earliest start moves",
+            "movedLater": "{days, plural, one {# working day later} other {# working days later}}",
+            "movedEarlier": "{days, plural, one {# working day earlier} other {# working days earlier}}",
+            "criticalHeading": "Become critical",
+            "notCriticalHeading": "No longer critical",
+            "conflictsHeading": "New conflicts",
+            "pushHeading": "Items it pushes later",
+            "alsoMove": "Also move the {count, plural, one {# item} other {# items}} it pushes later",
+            "overLimit": "{count} items would move; move fewer at a time (at most {limit} at once).",
+            "fromTo": "{from} → {to}",
+            "notMovedHeading": "Not moved",
+            "notMoved": {
+              "started": "not moved: started",
+              "undated": "not moved: no dates",
+              "hidden": "not moved: its type hides the date",
+              "archived": "not moved: its project is archived",
+              "reversed": "not moved: its start date is after its due date"
+            },
+            "confirm": "Change dates",
+            "cancel": "Cancel",
+            "moving": "Moving {key} and {count, plural, one {# item} other {# items}}.",
+            "dependencyRemoved": "Dependency removed: {label}.",
+            "nothingMoves": "Nothing else on this timeline moves.",
+            "noDates": "no dates"
+          },
+          "dependency": {
+            "open": "Dependencies",
+            "openLabel": "Dependencies of {key}",
+            "addTitle": "Add dependency",
+            "question": "{from} blocks {to}?",
+            "explain": "{to} cannot start until {from} is finished.",
+            "confirm": "Add dependency",
+            "cancel": "Cancel",
+            "close": "Close",
+            "manageTitle": "Dependencies of {key}",
+            "blockedByHeading": "Blocked by",
+            "blocksHeading": "Blocks",
+            "none": "None on this timeline.",
+            "remove": "Remove",
+            "removeLabel": "Remove: {relation}",
+            "addHeading": "Add a dependency",
+            "directionLabel": "Relation",
+            "direction": {
+              "blockedBy": "{key} is blocked by",
+              "blocks": "{key} blocks"
+            },
+            "otherLabel": "Work item",
+            "otherPlaceholder": "Choose a work item",
+            "failed": "The dependency could not be added.",
+            "wrongType": "Draw a dependency from the end of one bar to the start of the next, between items you can change.",
+            "notHere": "This dependency cannot be removed here.",
+            "relation": "{from} blocks {to}"
+          },
+          "quarter": "Q{quarter}"
         }
       },
       "settings": {
@@ -29559,7 +29711,7 @@
           "includeItems": "Include open work items",
           "includeItemsHint": "Its open work items and their open sub-items become the new project's starter work items.",
           "dueDate": "Due date",
-          "dueDateHint": "Optional. A date every work item in the project should be finished by. It moves no date.",
+          "dueDateHint": "Optional. A date every work item in the project should be finished by: the schedule shows what misses it. It moves no date.",
           "editDueDate": "Change due date",
           "editDueDateNamed": "Change the due date of {name}",
           "editDueDateTitle": "Due date of {name}",
@@ -29784,7 +29936,8 @@
         },
         "layout": {
           "LIST": "List",
-          "BOARD": "Board"
+          "BOARD": "Board",
+          "TIMELINE": "Timeline"
         }
       },
       "cycles": {
