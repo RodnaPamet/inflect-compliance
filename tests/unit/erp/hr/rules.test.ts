@@ -22,6 +22,7 @@ import {
     versionInForce,
     type ContractTerms,
 } from '@/lib/erp/hr/contracts';
+import { correctionsOf } from '@/app-layer/usecases/erp/hr/register-terms';
 import { nextSubmission, startBlocker, submissionIsOpen, submissionStepAllowed, type SubmissionStatus } from '@/lib/erp/hr/submissions';
 import {
     isSalaryText,
@@ -254,5 +255,19 @@ describe('the prepared record', () => {
     it('takes a salary as plain decimal text only', () => {
         for (const ok of ['1500', '1500.5', '0.01']) expect(isSalaryText(ok)).toBe(true);
         for (const no of ['0', '0.00', '-1', '1,500', '1500.555', '1e3', '']) expect(isSalaryText(no)).toBe(false);
+    });
+});
+
+describe('the corrections of one contract version', () => {
+    const v = (id: string, correctsVersionId: string | null = null) => ({ id, correctsVersionId });
+    const versions = [v('hire'), v('raise'), v('hire-2', 'hire'), v('hire-3', 'hire-2')];
+
+    it('follow it to the one that holds last, past an amendment in between', () => {
+        expect(correctionsOf(versions, 'hire').map((x) => x.id)).toEqual(['hire', 'hire-2', 'hire-3']);
+        expect(correctionsOf(versions, 'raise').map((x) => x.id)).toEqual(['raise']);
+    });
+
+    it('are none for a version the employment does not have', () => {
+        expect(correctionsOf(versions, 'elsewhere')).toEqual([]);
     });
 });

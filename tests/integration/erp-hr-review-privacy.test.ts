@@ -496,7 +496,7 @@ describe('the planted values', () => {
             ...(await raw(`SELECT "medicalCertificateRef", "medicalNote" FROM "ErpAbsence" WHERE "tenantId" = $1 AND "absenceKind" = 'SICKNESS'`)),
         ];
         expect(cipher.length).toBeGreaterThanOrEqual(12);
-        for (const c of cipher) expect(c).toMatch(/^v[12]:/);
+        expect(cipher.filter((c) => !/^v[12]:/.test(String(c)))).toEqual([]);
     });
 });
 
