@@ -22103,6 +22103,7 @@
       "SAVED_VIEW_MODERATED": "Shared view removed by an admin",
       "CYCLE_SCHEDULE_SET": "Cycle schedule saved",
       "WORK_ITEM_CYCLE_CHANGED": "Work item's cycle changed",
+      "WORK_ITEMS_RESCHEDULED": "Work items' dates changed together",
       "WORK_ITEM_ESTIMATE_CHANGED": "Work item's estimate changed",
       "TIME_ENTRY_CREATED": "Time entry added",
       "TIME_ENTRY_UPDATED": "Time entry changed",
@@ -29377,7 +29378,7 @@
           },
           "workingCalendars": {
             "title": "Working calendars",
-            "body": "The working weekdays, holidays and time zone that working days are counted on, for the workspace and for each team.",
+            "body": "The working weekdays, holidays and time zone the schedule counts working days on, for the workspace and for each team.",
             "open": "Manage working calendars"
           }
         },
@@ -29679,7 +29680,7 @@
         },
         "workingCalendars": {
           "title": "Working calendars",
-          "description": "Working days are counted on these. A team's own calendar replaces the workspace's for its work items. Changing a calendar moves no date already set.",
+          "description": "The schedule counts working days on these. A team's own calendar replaces the workspace's for its work items. Changing a calendar moves no date already set.",
           "readOnly": "Only Islestone admins change working calendars.",
           "loadFailed": "The working calendars could not be loaded. Try again.",
           "failed": "That did not work. Try again.",
