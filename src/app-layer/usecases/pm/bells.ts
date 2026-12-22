@@ -18,7 +18,9 @@
  * an API key, an agent or a job is not the person's own act, so a repeat's
  * nightly copy does ring the owner it is assigned to. A due reminder is about
  * the date, not the act, so it reaches the actor too, and so does a review step
- * nobody is left to answer (A13a), which waits on its owners to act.
+ * nobody is left to answer (A13a), which waits on its owners to act. The morning's
+ * run reminds the same way of items due (`remindDue`) and of reviews due
+ * (`remindReviewsDue`).
  *
  * Each person's own choice, under the workspace's settings, is asked by the
  * writer (A12e). An assignment, "waiting on" and a mention are also emailed,
@@ -28,7 +30,7 @@
  */
 import { epochDayToDate, todayIn } from '@/app-layer/domain/pm/schedule/calendar';
 import { bellKeys } from '@/app-layer/domain/pm/bell-key';
-import { dueWindowOn, type DueWindow } from '@/app-layer/domain/pm/work-item-due';
+import { dueWindowOn, type DueWindow, type ReviewDueWindow } from '@/app-layer/domain/pm/work-item-due';
 import { formatKey } from '@/app-layer/domain/pm/work-item-key';
 import { isClosedCategory } from '@/app-layer/domain/pm/workflow-state';
 import { writePmBells, type PmBell } from '@/app-layer/notifications/pm/bells';
@@ -39,6 +41,7 @@ import { resolveProjectVisibility } from '@/app-layer/policies/pm/project-visibi
 import { IntakeRepository } from '@/app-layer/repositories/pm/IntakeRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
+import type { DueReviewRow } from '@/app-layer/repositories/pm/ReviewRepository';
 import { WorkItemRepository, type DueReminderRow } from '@/app-layer/repositories/pm/WorkItemRepository';
 import { WorkItemWatcherRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
 import { isPersonContext } from '@/app-layer/request-context-kind';
@@ -296,6 +299,32 @@ export async function remindDue(db: PrismaTx, ctx: RequestContext, items: readon
     const reachable = await PmMemberRepository.activeUserIds(db, ctx, items.flatMap(duePeople));
     if (reachable.size === 0) return 0;
     return (await writePmBells(db, ctx.tenantId, dueBells(ctx, items, today, reachable, await resolveTenantSlugForLinks(db, ctx)))).count;
+}
+
+/** A review step's window in words. */
+const REVIEW_DUE_KINDS: Readonly<Record<ReviewDueWindow, PmBellKind>> = {
+    TODAY: 'PM_WORK_ITEM_REVIEW_DUE_TODAY',
+    NEXT: 'PM_WORK_ITEM_REVIEW_DUE_NEXT',
+    OVERDUE: 'PM_WORK_ITEM_REVIEW_DUE_OVERDUE',
+};
+
+/**
+ * Remind the reviewers of one page still asked in a step on a window (A13c, the
+ * morning's run). A step's due day is fixed when it opens, so each window
+ * rings a person once, "overdue" included, however many mornings pass.
+ * Answers how many were new.
+ */
+export async function remindReviewsDue(db: PrismaTx, ctx: RequestContext, due: ReadonlyArray<{ row: DueReviewRow; window: ReviewDueWindow }>): Promise<number> {
+    const reachable = await PmMemberRepository.activeUserIds(db, ctx, due.map((d) => d.row.userId));
+    if (reachable.size === 0) return 0;
+    const slug = await resolveTenantSlugForLinks(db, ctx);
+    const bells = due
+        .filter((d) => reachable.has(d.row.userId))
+        .map(({ row, window }): PmBell => {
+            const { label, linkUrl } = itemWords(row.workItem, slug);
+            return { kind: REVIEW_DUE_KINDS[window], userId: row.userId, params: { label, step: row.step.name }, linkUrl, dedupeKey: `${ctx.tenantId}:PM_WORK_ITEM_REVIEW_DUE:${window}:${row.stepId}:${row.userId}` };
+        });
+    return writePmBells(db, ctx.tenantId, bells);
 }
 
 // ─── Intake ───────────────────────────────────────────────────────────────

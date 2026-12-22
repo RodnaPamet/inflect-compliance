@@ -2323,7 +2323,7 @@ As built (A10c2, questions in the browser):
   in five days, saved through the ordinary template route.
 
 As built (A13a, reviews on the server; A13 is Islestone's 2.8 in four parts: this
-one, a type's default steps with the Done check, the browser, the reminders;
+one, a type's default steps with the Done check, the reminders, the browser;
 its ADR 0009 and decisions 148 to 165):
 - **Three tables** (migration `20261230100000_pm_reviews`):
   `WorkItemReviewRound` holds ordered `WorkItemReviewStep`s, a step its
@@ -2376,6 +2376,18 @@ server; Islestone's 2.8c, its decisions 149 and 158 to 160):
 - **Not here.** A default step that names a recipient list (A12g).
 - **Tests.** `tests/integration/pm-review-defaults.test.ts`; guards
   `pm-review-done-paths` and `pm-review-defaults-copy-paths`.
+
+As built (A13c, the review reminders; Islestone's decision 161):
+- **Who and when.** The 08:00 run (`pm-work-item-due`, A12c) then reminds
+  whoever is still asked in an open step of an open round: on the day the step
+  is due, on the working day before, and once when it is overdue. The days are
+  those of the item's team's calendar, else the workspace's, in that calendar's
+  zone. The same checks as a due item: an active member who sees the project, a
+  live item, a live, unarchived project; pages of 500, one write a page.
+- **Words and switch.** `PM_WORK_ITEM_REVIEW_DUE`, "Review due", in three
+  sentences. 10 of the module's 21 bell types still wait for their area.
+- **Not here.** The daily email of due reviews (A12e).
+- **Tests.** `tests/integration/pm-review-due-reminders.test.ts`.
 
 As built (A14a, the scheduling engine; A14 is Islestone's 3.1a in three parts:
 a, the engine; b, working calendars and a project's due date on the server;
@@ -2554,7 +2566,7 @@ waited on, its decision 137):
   sentence registry names a type its sentences share). 15 of the module's 21
   bell types still wait for their area.
 - **Plan check.** `job: due reminders`, Islestone's entry and budgets.
-- **Not here.** The review steps the same Islestone job reminds (A13) and the
+- **Not here.** The review steps the same Islestone job reminds (A13c) and the
   daily email of due items (A12e).
 - **Tests.** `tests/integration/pm-due-reminders.test.ts` (as `app_user`),
   `tests/unit/module-maintenance-dispatch.test.ts` (the local time in six zones
