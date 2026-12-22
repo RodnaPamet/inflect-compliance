@@ -15,9 +15,12 @@ jest.mock('@/lib/pm/analytics/types', () => ({
     ANALYTICS_FLOW_ITEM_LIMIT: 3,
     ANALYTICS_FILTER_ITEM_LIMIT: 3,
     ANALYTICS_POINT_LIMIT: 2,
+    ANALYTICS_REVIEW_SPAN_LIMIT: 1,
 }));
 
 import { getDurations, getFlow, getThroughput } from '@/app-layer/usecases/pm/analytics';
+import { getTimeWaiting } from '@/app-layer/usecases/pm/analytics-waiting';
+import { sendWorkItemReview, setWorkItemReviewSteps } from '@/app-layer/usecases/pm/work-item-review';
 
 import { prismaTestClient } from '../helpers/db';
 import { PmAnalyticsWorld } from '../helpers/pm-analytics-world';
@@ -59,5 +62,14 @@ describeFn('the PM analytics bounds', () => {
         const owner = w.as('owner');
         await expect(getFlow(owner, { ...WINDOW, projectId: w.projectId }, NOW)).rejects.toMatchObject({ status: 422, details: { what: 'items', count: 4, limit: 3 } });
         await expect(getThroughput(owner, { ...WINDOW, assigneeId: 'none' }, NOW)).rejects.toMatchObject({ status: 422, details: { what: 'filter', count: 4, limit: 3 } });
+    });
+
+    it('refuses time waiting over more items than the bound, and over more review requests', async () => {
+        const owner = w.as('owner');
+        await expect(getTimeWaiting(owner, { ...WINDOW, projectId: w.projectId }, NOW)).rejects.toMatchObject({ status: 422, details: { what: 'items', count: 4, limit: 3 } });
+        const asked = await w.item('asked', 'UNSTARTED', w.otherProjectId);
+        await setWorkItemReviewSteps(owner, asked, { steps: [{ name: 'Review', mode: 'ALL', dueInWorkingDays: 3, memberIds: [w.users.member!, w.users.admin!], recipientListIds: [] }] });
+        await sendWorkItemReview(owner, asked);
+        await expect(getTimeWaiting(owner, { ...WINDOW, projectId: w.otherProjectId }, NOW)).rejects.toMatchObject({ status: 422, details: { reason: 'ANALYTICS_TOO_LARGE', what: 'reviews', count: 2, limit: 1 } });
     });
 });
