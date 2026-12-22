@@ -15,6 +15,7 @@ import { useToast, useToastWithUndo } from '@/components/ui/hooks';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { pmSend } from '@/lib/pm/data/api-client';
 import type { ItemTextDocument } from '@/lib/pm/item-text';
+import type { RecipientListWatchersResult } from '@/lib/pm/recipient-lists/types';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import type { ActivityPage, CommentsPage, LinkRow, RelationsData, WatcherRow, WorkItemDetailData, WorkItemRelationType } from '@/lib/pm/work-items/types';
 
@@ -148,6 +149,17 @@ export function useWorkItemCollab(id: string) {
                     if (ok && self) revalidateWatching();
                     return ok;
                 });
+            },
+            /** Copy a recipient list's people onto the watchers (A12g2); the server says who. */
+            async addRecipientList(listId: string) {
+                try {
+                    const { added, skipped } = await pmSend<RecipientListWatchersResult>('POST', apiUrl(`${paths.watchers}/recipient-list`), { listId });
+                    toast.success(skipped > 0 ? t('watchersAddedSome', { count: added.length, skipped }) : t('watchersAdded', { count: added.length }));
+                } catch (err) {
+                    fail(err);
+                }
+                await cache.revalidatePath(paths.watchers);
+                revalidateWatching();
             },
             removeWatcher(userId: string, self: boolean) {
                 removeWithUndo<WatcherRow[]>(
