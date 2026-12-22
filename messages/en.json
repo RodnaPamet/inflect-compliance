@@ -21163,6 +21163,8 @@
       "PM_WORK_ITEM_WAITING_ON_DUE_WEEK": "Waiting on you: due in one week",
       "PM_WORK_ITEM_WAITING_ON_DUE_DAY": "Waiting on you: due tomorrow",
       "PM_WORK_ITEM_WAITING_ON_DUE_TODAY": "Waiting on you: due today",
+      "PM_WORK_ITEM_MENTIONED_COMMENT": "You were mentioned",
+      "PM_WORK_ITEM_MENTIONED_DESCRIPTION": "You were mentioned",
       "PM_WORK_ITEM_WATCH_UPDATE": "Watched work item updated",
       "PM_INTAKE_REQUEST_RECEIVED": "New intake request",
       "PM_INTAKE_REQUEST_WOKEN": "Snoozed request is back",
@@ -22040,6 +22042,8 @@
       "CRM_RULE_TEMPLATE_ROLLED_BACK": "CRM rule template rolled back",
       "COMMENT_DELETED": "Comment deleted",
       "COMMENT_MODERATED": "Comment deleted by an administrator",
+      "WORK_ITEM_MENTIONED": "Mentioned in a work item",
+      "WORK_ITEM_MENTIONS_REMOVED": "Mention in a work item removed",
       "WORK_ITEM_WATCHER_ADDED": "Work item watcher added",
       "WORK_ITEM_WATCHER_REMOVED": "Work item watcher removed",
       "WORK_ITEM_LINKED": "Link added to a work item",
@@ -22596,7 +22600,8 @@
       "working_calendar": "Working calendar",
       "working_calendar_holiday": "Working calendar holiday",
       "audit_evidence_request_relation": "Related evidence requests",
-      "time_entry": "Time entry"
+      "time_entry": "Time entry",
+      "mention": "Mention"
     }
   },
   "workspaceText": {
@@ -23387,9 +23392,12 @@
       "PM_WORK_ITEM_WAITING_ON_DUE_WEEK": "{label} is waiting on you and is due in one week.",
       "PM_WORK_ITEM_WAITING_ON_DUE_DAY": "{label} is waiting on you and is due tomorrow.",
       "PM_WORK_ITEM_WAITING_ON_DUE_TODAY": "{label} is waiting on you and is due today.",
+      "PM_WORK_ITEM_MENTIONED_COMMENT": "{who} mentioned you in a comment on {label}.",
+      "PM_WORK_ITEM_MENTIONED_DESCRIPTION": "{who} mentioned you in the description of {label}.",
       "PM_WORK_ITEM_WATCH_UPDATE": "{label}: {detail}",
       "PM_INTAKE_REQUEST_RECEIVED": "{project}: \"{title}\" arrived in intake.",
       "PM_INTAKE_REQUEST_WOKEN": "{project}: \"{title}\" is back in intake.",
+      "pmSomebody": "Someone",
       "pmDetail": {
         "commented": "new comment",
         "answered": "answered",
