@@ -5,7 +5,7 @@
  *
  * A usecase says what happened, inside its transaction and next to its audit
  * entry (`ringAssigned`, `ringWaitingOn`, `ringDue`, `ringMentioned`, `ringReview…`,
- * `ringWatchers`, `ringPageMentioned`, `ringPageCommented`, `ringIntakeReceived`, `ringIntakeWoken`, `ringTimesheet…`, `ringTimeOffChanged`). Nothing is written there: the
+ * `ringWatchers`, `ringPageMentioned`, `ringPageCommented`, `ringIntakeReceived`, `ringIntakeWoken`, `ringTimesheet…`, `ringTimeOffChanged`, `ringCalendarChangeNotApplied`). Nothing is written there: the
  * bells of one transaction are gathered and written together after it
  * commits, in a transaction of their own, so a rolled-back change rings
  * nobody and a bell that fails never undoes the change (`deferAfterCommit`
@@ -606,4 +606,42 @@ export function ringTimeOffChanged(db: PrismaTx, ctx: RequestContext, userId: st
             ]);
         }).then(() => undefined),
     );
+}
+
+// ─── Calendar sync ────────────────────────────────────────────────────────
+
+/** Why a day a member moved in their calendar was not applied (A18b), each its own sentence. */
+const CALENDAR_REFUSALS = {
+    STALE: 'PM_CALENDAR_CHANGE_STALE',
+    NO_EDIT: 'PM_CALENDAR_CHANGE_NO_EDIT',
+    FIELD_HIDDEN: 'PM_CALENDAR_CHANGE_FIELD_HIDDEN',
+    ITEM_CLOSED: 'PM_CALENDAR_CHANGE_ITEM_CLOSED',
+    START_AFTER_DUE: 'PM_CALENDAR_CHANGE_START_AFTER_DUE',
+    PROJECT_ARCHIVED: 'PM_CALENDAR_CHANGE_PROJECT_ARCHIVED',
+    MILESTONE: 'PM_CALENDAR_CHANGE_MILESTONE',
+} as const satisfies Record<string, PmBellKind>;
+export type CalendarChangeRefusal = keyof typeof CALENDAR_REFUSALS;
+
+/**
+ * A day the member moved in their own calendar was not applied, and the push
+ * puts Islestone's date back (A18b; Islestone's decisions 227 and 230): the
+ * member alone, in the app alone, with the item's key or the milestone's name and
+ * why. Written with the mark that has the day pushed again. Once per event and
+ * day, not per run: a calendar is read every quarter of an hour.
+ */
+export async function ringCalendarChangeNotApplied(
+    db: PrismaTx,
+    ctx: RequestContext,
+    userId: string,
+    change: { reason: CalendarChangeRefusal; label: string; path: string; clientEventId: string; movedTo: string },
+): Promise<void> {
+    await writePmBells(db, ctx.tenantId, [
+        {
+            kind: CALENDAR_REFUSALS[change.reason],
+            userId,
+            params: { label: change.label },
+            linkUrl: tenantPageLink(await resolveTenantSlugForLinks(db, ctx), change.path),
+            dedupeKey: bellKeys.calendarChange(ctx.tenantId, change.clientEventId, userId, change.movedTo),
+        },
+    ]);
 }
