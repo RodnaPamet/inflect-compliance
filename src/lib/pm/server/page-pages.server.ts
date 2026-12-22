@@ -13,6 +13,7 @@ import { getTenantCtx } from '@/app-layer/context';
 import { canvasAffordances } from '@/app-layer/policies/pm/canvas';
 import { mayReadWorkConfig } from '@/app-layer/policies/pm/work-config';
 import type { RequestContext } from '@/app-layer/types';
+import { isElectricalDesignOn } from '@/app-layer/usecases/pm/electrical-design-settings';
 import { getPage, getPageTree } from '@/app-layer/usecases/pm/page';
 import { printPage } from '@/app-layer/usecases/pm/page-export';
 import { listPageVersions } from '@/app-layer/usecases/pm/page-version';
@@ -43,6 +44,8 @@ export interface PageTreePageData {
     children: PageChildren;
     affordances: PageAffordances;
     trees: PageTreeOption[];
+    /** "New canvas" offers an electrical design (A34e). */
+    electricalDesign: boolean;
 }
 
 /** Workspace pages (`keyPrefix` null) or a project's Pages, by its key prefix. */
@@ -50,17 +53,18 @@ export async function pageTreePageContext(tenantSlug: string, keyPrefix: string 
     return orNotFound(async () => {
         const ctx = await getTenantCtx({ tenantSlug });
         const tree = await getPageTree(ctx, keyPrefix === null ? { kind: 'workspace' } : await projectTree(ctx, keyPrefix));
-        return { ...tree, trees: await moveTrees(ctx, workspaceLabel) };
+        return { ...tree, trees: await moveTrees(ctx, workspaceLabel), electricalDesign: tree.affordances.create && (await isElectricalDesignOn(ctx)) };
     });
 }
 
-/** What a canvas offers with work items (A30a); the work configuration only where items may be made on it. */
-async function canvasItems(ctx: RequestContext, { scope }: PageDetail): Promise<CanvasPageItems> {
+/** What a canvas offers with work items (A30a), the work configuration only where items may be made on it, and an electrical design's tools (A34e). */
+async function canvasItems(ctx: RequestContext, { scope, page }: PageDetail): Promise<CanvasPageItems> {
     const affordances = canvasAffordances(ctx, { archived: scope.kind === 'project' && scope.archived });
     return {
         affordances,
         projectId: scope.kind === 'project' ? scope.projectId : null,
         create: affordances.createWorkItems ? { config: await getPmWorkItemViewConfig(ctx), affordances: workItemAffordances(ctx) } : null,
+        electrical: page.canvasKind === 'ELECTRICAL_DESIGN' && (await isElectricalDesignOn(ctx)),
     };
 }
 

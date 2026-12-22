@@ -88,9 +88,13 @@ const ALLOWED_OUTSIDE: readonly string[] = [
     'src/components/pm/canvas/CanvasEditor.tsx',
     // Names tldraw's icons; its one import of tldraw is a type, erased at build.
     'src/components/pm/canvas/tldraw-icons.ts',
-    // The electrical shapes (A34d), handed tldraw by the editor: its one import
-    // of tldraw is a type, erased at build.
+    // An electrical design's shapes (A34d), panel, checks and overlay (A34e),
+    // handed tldraw by the editor: each one's import of tldraw is a type,
+    // erased at build.
     'src/components/pm/canvas/electrical/electrical-tldraw.tsx',
+    'src/components/pm/canvas/electrical/ElectricalDesign.tsx',
+    'src/components/pm/canvas/electrical/electrical-checks-editor.ts',
+    'src/components/pm/canvas/electrical/electrical-overlay.tsx',
 ];
 
 function walk(dir: string, out: string[] = []): string[] {

@@ -13,6 +13,7 @@
  */
 import { logEvent } from '@/app-layer/events/audit';
 import { assertCanManageElectricalDesignSettings, assertCanReadElectricalDesignSettings } from '@/app-layer/policies/pm/electrical';
+import { assertCanReadPages } from '@/app-layer/policies/pm/page';
 import { ElectricalDesignSettingsRepository, type ElectricalDesignSettingsRow } from '@/app-layer/repositories/pm/ElectricalDesignSettingsRepository';
 import type { RequestContext } from '@/app-layer/types';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
@@ -27,6 +28,16 @@ function toData(row: ElectricalDesignSettingsRow | null): ElectricalDesignSettin
 export async function getElectricalDesignSettings(ctx: RequestContext): Promise<ElectricalDesignSettingsData> {
     await assertCanReadElectricalDesignSettings(ctx);
     return toData(await runInPmReadContext(ctx, (db) => ElectricalDesignSettingsRepository.get(db, ctx)));
+}
+
+/**
+ * Is electrical design offered in this workspace? What a page view asks to offer
+ * the kind and the tools: whoever reads pages may be told, without the setting's
+ * own `pm_admin.view`.
+ */
+export async function isElectricalDesignOn(ctx: RequestContext): Promise<boolean> {
+    await assertCanReadPages(ctx);
+    return runInPmReadContext(ctx, (db) => ElectricalDesignSettingsRepository.enabled(db, ctx));
 }
 
 export async function setElectricalDesignSettings(

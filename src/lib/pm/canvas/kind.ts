@@ -18,3 +18,6 @@ export type CanvasKind = (typeof CANVAS_KINDS)[number];
 export function canvasKindOf(stored: CanvasPageKind | null | undefined): CanvasKind {
     return stored === 'ELECTRICAL_DESIGN' ? 'electricalDesign' : 'whiteboard';
 }
+
+/** In a canvas's address: draw the solar single-line diagram on it while it is empty (Islestone's decision 412). */
+export const CANVAS_STARTER_PARAM = 'starter=solar-sld';

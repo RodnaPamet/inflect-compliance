@@ -12,7 +12,10 @@
  * `pmIntlMock(() => mockLocale)`.
  */
 type Locale = 'en' | 'bg';
-type Translator = (key: string, params?: Record<string, unknown>) => string;
+type Translator = ((key: string, params?: Record<string, unknown>) => string) & { /** Is there copy under this key? */ has?: (key: string) => boolean };
+
+/** What a dotted path names in the catalogue. */
+const at = (catalogue: unknown, dotted: string): unknown => dotted.split('.').reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], catalogue);
 
 export function pmIntlMock(localeOf: () => Locale = () => 'en') {
     const mock = jest.requireActual('../../__mocks__/next-intl.js') as {
@@ -29,6 +32,7 @@ export function pmIntlMock(localeOf: () => Locale = () => 'en') {
             const held = translators.get(id);
             if (held) return held;
             const made = mock.createTranslator({ locale, messages: messages[locale], namespace });
+            made.has = (key) => at(messages[locale], `${namespace}.${key}`) !== undefined;
             translators.set(id, made);
             return made;
         },
