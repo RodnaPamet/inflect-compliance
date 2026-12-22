@@ -5711,6 +5711,40 @@ As built (A39e, Jira's pages, in both languages; A39 is complete with it):
 - **Left out**: Linear (A40), and Islestone's own message for a part of the page that
   fails to load, which the app's error page covers.
 
+As built (A40a, Linear on the server; its pages are A40b):
+- **Off everywhere** until the deployment sets `PM_IMPORT_LINEAR=1` beside
+  `PM_IMPORTS=1`; in production it also needs `PM_FILES=1`, as Jira does. The two
+  sources' switches are apart: either may be open alone.
+- **A connected workspace** is an `ImportSource` of kind `LINEAR`: a personal API key,
+  encrypted, checked at Linear before it is stored, and destroyed by the same three
+  events as a Jira token. The key's last four characters are all an answer shows.
+- **An import** is of one Linear team into one project (Islestone's decision 727):
+  states by their type; cycles that end today or later; a Linear project becomes a
+  milestone, and its own milestones become labels; a grouped label reads "Group:
+  label"; sub-issues keep their parent; priorities and estimates come across. The
+  history becomes `ImportedChange`, and an issue's earlier identifiers are one entry
+  of it. Initiatives, reactions, links to other systems and trashed issues are
+  counted as not imported.
+- **Markdown** is read by `src/lib/pm/import/markdown.ts`, written here (737): it
+  builds the item text's own nodes, so no HTML of the source's is ever parsed. A file
+  a text names at `uploads.linear.app` becomes an attachment, sized during the dry run
+  and downloaded by the import, through A31's upload path.
+- **The reader** (`providers/pm-import/linear.ts`) sends queries written by hand to
+  `api.linear.app/graphql` and to nothing else but the files' host, follows no
+  redirect, waits as long as a 429 asks, and reads an answer that carries both data
+  and errors as a failure. Linear's published documentation (`graphql`, `pagination`,
+  `rate-limiting`, `file-storage-authentication`) and its published schema were read
+  on 2026-12-22; every query was checked against that schema.
+- **What both sources share** moved out of the Jira files, whose behaviour and tests
+  are unchanged: `import-issue-plan.ts`, `import-issue-run.ts`, `import-text.ts` and
+  the source's checks in `import-source.ts`. A source is an `IssueSource`: its words,
+  its page reader and its download.
+- **Beside the decisions**: Linear's "duplicate" becomes "relates", as Jira's does
+  (837); "similar", which Linear suggests by itself, is left out unless chosen; of an
+  issue with more than 1,000 comments the newest are kept.
+- **Left out**: the pages (A40b). Never run against a real Linear workspace: the tests
+  answer from a workspace written for them.
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 
