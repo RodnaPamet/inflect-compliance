@@ -5834,6 +5834,41 @@ As built (A40b, Linear's pages, in both languages; A40 is complete with it):
 - **An item's Activity** says "In Linear", and only that a field changed where Linear
   keeps no values, as of a description.
 
+As built (A41a, the seed's growing data and the plan checks over it; the latency
+run is A41b, Redis and memory A41c):
+- **The scale seed holds what grows by use**: review rounds, their steps and
+  reviewers; watchers; goals and initiatives; 200 automation rules with ten
+  executions an item (300,000 at most); ten webhooks with three deliveries an item
+  (100,000 at most) and their attempts; intake forms and requests; page versions;
+  26 weeks of timesheets a writer; the module's notices in Platform's
+  `Notification`. Each part verifies itself on every run, as the others do.
+- **26 more plan checks**, 140 in all, and the four tables that grow by themselves
+  (`PmAutomationExecution`, `WebhookDelivery`, `PageVersion`, `Notification`) are
+  guarded against a sequential scan. A check that deletes runs in a transaction
+  that is rolled back. The new budgets were measured at 10k; at 100k they are
+  estimates until the first run there.
+- **A status in an index does not help as one would think**, twice over. Equality on
+  an enum is not LEAKPROOF, so under row-level security an index that names
+  `status` second is never searched on it. And Prisma sends an enum as
+  `CAST($1::text AS …)`, which PostgreSQL does not fold while planning, so a
+  partial index `WHERE "status" = '…'` is never used by a Prisma query either. The
+  webhooks' sweep, the lapsed leases, the count before every send and the
+  automations' watchdog are therefore raw statements with the status as a literal;
+  two partial indexes were added for the watchdog (migration `20270212100000`). At
+  10k the sweep went from 17,144 pages to 6, the watchdog from 12,302 to 35.
+- **A list no longer counts reviews with Prisma's `_count`**, which joined an
+  aggregate over the workspace's whole step and reviewer tables to every page of
+  every list: a page read about 680 pages more at 10k, growing with the workspace.
+  It reads the rows of its own rounds now, about 160 to 260.
+- **Five checks are over Islestone's budgets** with reviews in the seed ("To review",
+  a project's list by updated and by created, the refs, the paperclip counts).
+  Their budgets are unchanged: `overBudget` in
+  `tests/pm-perf/plan-checked-queries.ts` says why and holds each to a figure
+  measured, until the owner decides.
+- **Left as they are, reported**: the Inbox and the notices' purge walk all of a
+  person's or a workspace's notices (`Notification` is Platform's table), and the
+  executions' log filtered on a status no execution has walks the whole log.
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 
