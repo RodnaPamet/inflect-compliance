@@ -3,10 +3,11 @@
  * Islestone's `src/collab/limits.ts`, sub-phase 4.1b, same licensor; its
  * owner decision 362 as amended by 438, whose values these are).
  *
- * One socket per tab carries every open page. Each document a socket joins is
- * its own connection (Hocuspocus authenticates each), so the message, byte
- * and awareness rates below are per document on a socket, and the connection
- * caps count the documents across a person's sockets.
+ * One socket per tab carries every open page and every item's presence room
+ * (A28c). Each document a socket joins is its own connection (Hocuspocus
+ * authenticates each), so the message, byte and awareness rates below are per
+ * document on a socket, and the connection caps count the documents across a
+ * person's sockets, pages and rooms together.
  *
  * Counted in the server's memory: there is one instance (decision 359), so
  * the counts are exact. Pure: every method takes `now`.
@@ -30,8 +31,8 @@ export const COLLAB_LIMITS = {
     awarenessBytes: 2 * 1024,
     awarenessPerSecond: 20,
     /**
-     * Open documents per person per workspace, and per workspace (Islestone's
-     * decision 438).
+     * Open documents (pages and presence rooms together) per person per
+     * workspace, and per workspace (Islestone's decision 438).
      */
     connectionsPerPerson: 30,
     connectionsPerWorkspace: 600,
@@ -116,9 +117,13 @@ export class WindowCounter {
     }
 }
 
-/** The open connections, by workspace and by person: the connection caps and the gauge. */
+/** What a connection is to: a page or an item's presence room. */
+export type ConnectionKind = 'page' | 'item';
+
+/** The open connections, by workspace and by person (the caps), and by kind (the gauge). */
 export class ConnectionRegistry {
-    private readonly byKey = new Map<string, { tenantId: string; userId: string }>();
+    private readonly byKey = new Map<string, { tenantId: string; userId: string; kind: ConnectionKind }>();
+    private readonly perKind: Record<ConnectionKind, number> = { page: 0, item: 0 };
     private readonly perTenant = new Map<string, number>();
     private readonly perPerson = new Map<string, number>();
 
@@ -129,9 +134,10 @@ export class ConnectionRegistry {
         return null;
     }
 
-    add(key: string, tenantId: string, userId: string): void {
+    add(key: string, tenantId: string, userId: string, kind: ConnectionKind = 'page'): void {
         if (this.byKey.has(key)) return;
-        this.byKey.set(key, { tenantId, userId });
+        this.byKey.set(key, { tenantId, userId, kind });
+        this.perKind[kind] += 1;
         this.perTenant.set(tenantId, (this.perTenant.get(tenantId) ?? 0) + 1);
         const person = `${tenantId}|${userId}`;
         this.perPerson.set(person, (this.perPerson.get(person) ?? 0) + 1);
@@ -141,6 +147,7 @@ export class ConnectionRegistry {
         const entry = this.byKey.get(key);
         if (!entry) return;
         this.byKey.delete(key);
+        this.perKind[entry.kind] -= 1;
         const decrement = (map: Map<string, number>, k: string) => {
             const next = (map.get(k) ?? 1) - 1;
             if (next <= 0) map.delete(k);
@@ -152,6 +159,11 @@ export class ConnectionRegistry {
 
     get size(): number {
         return this.byKey.size;
+    }
+
+    /** Open connections of one kind. */
+    count(kind: ConnectionKind): number {
+        return this.perKind[kind];
     }
 }
 

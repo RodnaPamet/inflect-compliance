@@ -2,7 +2,9 @@
  * A Node client of the PM collaboration server for the integration suites
  * (Islestone module A25; Islestone's `tests/helpers/collab-client.ts`, same
  * licensor): Hocuspocus's own provider over `ws`, which can send the `Origin`
- * header a browser sends, and a few waits the tests need.
+ * header a browser sends, and a few waits the tests need. Since A28c a client
+ * may ride a socket another holds (`openSocket`), as every provider in a browser
+ * tab rides one, and may batch its updates as the editor does (`flushDelay`).
  */
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from '@hocuspocus/provider';
 import WS from 'ws';
@@ -29,6 +31,11 @@ function wsWithOrigin(origin: string, address?: string) {
     };
 }
 
+/** A socket several clients can ride (the browser's one socket per tab). */
+export function openSocket(url: string, origin: string, address?: string): HocuspocusProviderWebsocket {
+    return new HocuspocusProviderWebsocket({ url, WebSocketPolyfill: wsWithOrigin(origin, address) });
+}
+
 export function connectClient(input: {
     url: string;
     documentName: string;
@@ -36,18 +43,23 @@ export function connectClient(input: {
     origin: string;
     /** The client's address, as Caddy names it. */
     address?: string;
+    /** Ride this socket (left open on `destroy`) instead of opening one. */
+    socket?: HocuspocusProviderWebsocket;
+    /** Batch updates and awareness, as the editor does. */
+    flushDelay?: number;
 }): CollabClient {
     const doc = new Y.Doc();
     let authFailure: string | null = null;
     let close: { code: number; reason: string } | null = null;
     let scope: 'read-write' | 'readonly' | undefined;
     const stateless: string[] = [];
-    const socket = new HocuspocusProviderWebsocket({ url: input.url, WebSocketPolyfill: wsWithOrigin(input.origin, input.address) });
+    const socket = input.socket ?? openSocket(input.url, input.origin, input.address);
     const provider = new HocuspocusProvider({
         websocketProvider: socket,
         name: input.documentName,
         document: doc,
         token: input.token,
+        ...(input.flushDelay ? { flushDelay: input.flushDelay } : {}),
         onAuthenticated: ({ scope: s }) => {
             scope = s;
         },
@@ -72,7 +84,7 @@ export function connectClient(input: {
         stateless,
         destroy: () => {
             provider.destroy();
-            socket.destroy();
+            if (!input.socket) socket.destroy();
         },
     };
 }
