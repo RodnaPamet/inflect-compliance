@@ -59,6 +59,7 @@ describe('a saved rule through the form', () => {
             triggerEvent: 'WORK_ITEM_STATE_CHANGED',
             triggerFilter: r.triggerFilter,
             conditions: { priority: ['HIGH'] },
+            scheduleConfig: null,
             actionType: 'SET_FIELD',
             actionConfig: { field: 'dueDate', value: { offsetDays: 3 } },
             nextRuleId: 'r2',
@@ -110,6 +111,39 @@ describe('a saved rule through the form', () => {
     });
 });
 
+describe('a rule on its own date or schedule', () => {
+    const timed = (over: Partial<AutomationRuleData>) => draftFromRule(rule({ projectId: null, triggerFilter: null, conditions: null, actionType: 'NOTIFY', actionConfig: { words: 'x', userIds: ['u1'], recipientListIds: [], roles: [] }, ...over }));
+
+    it.each<[AutomationRuleData['triggerEvent'], NonNullable<AutomationRuleData['scheduleConfig']>]>([
+        ['WORK_ITEM_DUE', { kind: 'DATE', offsetDays: -3 }],
+        ['MILESTONE_DUE', { kind: 'DATE', offsetDays: 0 }],
+        ['CYCLE_STARTED', { kind: 'DATE', offsetDays: 2 }],
+        ['RULE_SCHEDULE_FIRED', { kind: 'RECURRING', frequency: 'DAILY', time: '09:00' }],
+        ['RULE_SCHEDULE_FIRED', { kind: 'RECURRING', frequency: 'WORKING_DAYS', time: '16:45' }],
+        ['RULE_SCHEDULE_FIRED', { kind: 'RECURRING', frequency: 'WEEKLY', time: '08:30', weekdays: [1, 5] }],
+        ['RULE_SCHEDULE_FIRED', { kind: 'RECURRING', frequency: 'MONTHLY', time: '09:00', dayOfMonth: 28 }],
+        ['RULE_SCHEDULE_FIRED', { kind: 'RECURRING', frequency: 'MONTHLY', time: '09:00', dayOfMonth: 'LAST' }],
+    ])('%s comes back with the schedule it had: %j', (triggerEvent, scheduleConfig) => {
+        const d = timed({ triggerEvent, scheduleConfig });
+        const body = draftToBody(d, { includeProject: true });
+        expect([body.scheduleConfig, draftProblems(d)]).toEqual([scheduleConfig, []]);
+        expect(CreateAutomationRuleSchema.safeParse(body).success).toBe(true);
+    });
+
+    it('sends none for a change, whatever the form still holds', () => {
+        const d = timed({ triggerEvent: 'WORK_ITEM_DUE', scheduleConfig: { kind: 'DATE', offsetDays: -3 } });
+        expect(draftToBody({ ...d, triggerEvent: 'WORK_ITEM_CREATED' }, { includeProject: false }).scheduleConfig).toBeNull();
+    });
+
+    it('asks how many days, never reading none as "on the day", and for a day of the week', () => {
+        const due = timed({ triggerEvent: 'WORK_ITEM_DUE', scheduleConfig: { kind: 'DATE', offsetDays: -3 } });
+        const asked = ['', '0', '366', '365'].map((days) => draftProblems({ ...due, schedule: { ...due.schedule, days } }));
+        expect(asked).toEqual([['schedule'], ['schedule'], ['schedule'], []]);
+        const weekly = timed({ triggerEvent: 'RULE_SCHEDULE_FIRED', scheduleConfig: { kind: 'RECURRING', frequency: 'WEEKLY', time: '08:30', weekdays: [1] } });
+        expect(draftProblems({ ...weekly, schedule: { ...weekly.schedule, weekdays: [] } })).toEqual(['schedule']);
+    });
+});
+
 describe("the form's own checks", () => {
     const named = (over: Partial<RuleDraft>): RuleDraft => ({ ...emptyDraft(), name: 'x', ...over });
 
@@ -125,6 +159,7 @@ describe("the form's own checks", () => {
     it("refuses on a project's rule what only the workspace's may have", () => {
         const people = { words: 'Done', userIds: ['u1'], recipientListIds: [], roles: [] };
         expect(draftProblems(named({ projectId: 'p1', triggerEvent: 'CYCLE_COMPLETED', notify: people }))).toEqual(['triggerNeedsWorkspace']);
+        expect(draftProblems(named({ projectId: 'p1', triggerEvent: 'CYCLE_STARTED', notify: people }))).toEqual(['triggerNeedsWorkspace']);
         const elsewhere = { ...emptyDraft().createItem, projectId: 'p2', typeId: 't1', title: 'Next' };
         expect(draftProblems(named({ projectId: 'p1', triggerEvent: 'WORK_ITEM_CREATED', actionType: 'CREATE_WORK_ITEM', createItem: elsewhere }))).toEqual(['createElsewhere']);
         expect(draftProblems(named({ projectId: null, triggerEvent: 'WORK_ITEM_CREATED', actionType: 'CREATE_WORK_ITEM', createItem: elsewhere }))).toEqual([]);

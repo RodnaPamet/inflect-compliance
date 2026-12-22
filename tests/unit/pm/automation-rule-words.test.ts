@@ -5,7 +5,7 @@
  * them, in both languages, with every record named and never shown by its id;
  * and copy for every event, field, value, action and key the module knows.
  */
-import { conditionCount, actionWords, fieldKind, filterWords, keyWords, statusKey, triggerWords, type RuleNames } from '@/components/pm/automations/rule-words';
+import { conditionCount, actionWords, fieldKind, filterWords, keyWords, scheduleWords, statusKey, triggerWords, type RuleNames } from '@/components/pm/automations/rule-words';
 import { AUTOMATION_ACTION_TYPES } from '@/lib/pm/automation/action-config';
 import { AUTOMATION_ACTION_KEYS, AUTOMATION_READ_KEYS, conditionKeysFor, WEBHOOK_SAVE_KEY } from '@/lib/pm/automation/action-keys';
 import { AUTOMATION_EVENT_FIELDS } from '@/lib/pm/automation/event-fields';
@@ -48,6 +48,22 @@ describe('the trigger and its filter', () => {
         expect(filterWords(t, { logic: 'OR', conditions: [{ field: 'result', operator: 'eq', value: 'FAILED' }] }, NAMES)).toEqual(['1 condition in groups (set through the API)']);
         expect(filterWords(t, { no: 'filter' }, NAMES)).toEqual(['A filter that cannot be read']);
         expect(filterWords(t, null, NAMES)).toEqual([]);
+    });
+});
+
+describe('a rule on its own date or schedule', () => {
+    it.each<[Parameters<typeof scheduleWords>[1]['scheduleConfig'], string | null, string | null]>([
+        [null, null, null],
+        [{ kind: 'DATE', offsetDays: 0 }, 'On the day', 'В същия ден'],
+        [{ kind: 'DATE', offsetDays: -1 }, '1 day before', '1 ден преди това'],
+        [{ kind: 'DATE', offsetDays: 3 }, '3 days after', '3 дни след това'],
+        [{ kind: 'RECURRING', frequency: 'DAILY', time: '09:00' }, 'Every day at 09:00', 'Всеки ден в 09:00'],
+        [{ kind: 'RECURRING', frequency: 'WORKING_DAYS', time: '09:00' }, 'Every working day at 09:00', 'Всеки работен ден в 09:00'],
+        [{ kind: 'RECURRING', frequency: 'WEEKLY', time: '08:30', weekdays: [1, 3] }, 'Every Monday, Wednesday at 08:30', 'Седмично: всеки понеделник, всяка сряда в 08:30'],
+        [{ kind: 'RECURRING', frequency: 'MONTHLY', time: '09:00', dayOfMonth: 5 }, 'On day 5 of each month at 09:00', 'Всеки месец на 5 число в 09:00'],
+        [{ kind: 'RECURRING', frequency: 'MONTHLY', time: '09:00', dayOfMonth: 'LAST' }, 'On the last day of each month at 09:00', 'В последния ден от всеки месец в 09:00'],
+    ])('%j reads as a sentence in both languages', (scheduleConfig, inEnglish, inBulgarian) => {
+        expect([scheduleWords(t, { scheduleConfig }), scheduleWords(words('bg'), { scheduleConfig })]).toEqual([inEnglish, inBulgarian]);
     });
 });
 
