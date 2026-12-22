@@ -548,12 +548,26 @@ export async function returnErpPurchaseOrder(ctx: RequestContext, orderId: strin
 
 // ─── Ending an order ──────────────────────────────────────────────────────
 
-/** Cancel an order nothing has arrived on, with a reason from the list. */
+/**
+ * Whether a bill's match in force names this order. Such an order is closed,
+ * never cancelled: a closed one still takes a new match, so a bill whose goods
+ * were undone can be judged again; a cancelled one takes none.
+ */
+export async function purchaseOrderIsMatchedInTx(db: PrismaTx, ctx: RequestContext, orderId: string): Promise<boolean> {
+    return (await db.erpBillMatch.findFirst({ where: { tenantId: ctx.tenantId, purchaseOrderId: orderId, live: true }, select: { id: true } })) !== null;
+}
+
+/** Cancel an order nothing has arrived on and no bill is matched to, with a reason from the list. */
 export async function cancelErpPurchaseOrder(ctx: RequestContext, orderId: string, input: { expectedVersion: number; cancelCode: string }) {
     await assertErpInventoryPerson(ctx, 'purchasing', 'ErpPurchaseOrder', orderId);
     if (!(ERP_PURCHASE_CANCEL_CODES as readonly string[]).includes(input.cancelCode)) throw badRequest('A cancellation gives one of the listed reasons.', fieldInvalid('cancelCode'));
     const view = await runInTenantContext(ctx, async (db) => {
+        // A bill is matched under this lock too, so neither slips past the other.
+        await lockPurchaseOrderInTx(db, ctx, orderId);
         const { order } = await readForStep(db, ctx, orderId, input.expectedVersion, 'CANCEL');
+        if (await purchaseOrderIsMatchedInTx(db, ctx, order.id)) {
+            throw new ConflictError('A bill is matched to this order. Close it instead of cancelling it.', { reason: 'ERP_PURCHASE_ORDER_MATCHED' });
+        }
         await moveOrder(db, ctx, order, { status: 'CANCELLED', cancelCode: input.cancelCode, endedByUserId: ctx.userId, endedAt: new Date() });
         if (order.status === 'SUBMITTED') await settleErpTaskInTx(db, ctx, order.approvalTaskId, 'CANCELED');
         await logEvent(db, ctx, {

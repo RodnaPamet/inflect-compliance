@@ -13,9 +13,10 @@ P25.H checks P25.1 to P25.3 on the whole combined branch:
 - the inventory, warehouse, purchasing and sales order pages.
 
 The reviewer built none of it. Two later steps were being built at the same
-time and are not reviewed here: the sales order's own keys and second
-approver (P25.3e), and the rule that a supplier with an open order is
-matched first (P25.3f).
+time: the sales order's own keys and second approver (P25.3e), and the rule
+that a supplier with an open order is matched first (P25.3f). They, and the
+two owner decisions built after (P25.3g and P25.3h), have their own suites and
+were read by two further people: see "Second reading".
 
 Two suites run the review through the real usecases, route handlers and
 database triggers, with row-level security live:
@@ -65,7 +66,8 @@ The failure exercise prints both warehouse journals and the exception's id.
 
 ## Findings
 
-All were found by this review, and each has a test that failed before its fix.
+The first three were found by this review, and each has a test that failed
+before its fix.
 
 1. **A bill matched for goods that later left the order still posted.** A
    match compares the bill with what the order had received and kept that
@@ -95,7 +97,32 @@ One unit test was red for a rule that had changed under it: P25.1a made ERP's
 rows readable only with an ERP key, and `list-cache.test.ts` still expected
 holding the module to be enough. The test is corrected; the product was right.
 
-The assertions were checked by breaking the code and running the suites:
+## Second reading
+
+Two readers who built none of it then went through the four steps built beside
+or after this review (P25.3e to P25.3h) and the fix of finding 1. They found
+three more things. The first two were gaps finding 1's own fix had left.
+
+4. **A bill could be stuck for good.** A bill matched to an order whose
+   receipt was then undone does not post until it is matched again. If the
+   order had been cancelled meanwhile, it took no match, and the bill could
+   not be said to be for no order either. An order a bill is matched to is
+   now closed and never cancelled (409 `ERP_PURCHASE_ORDER_MATCHED`; migration
+   `20261223196000_erp_matched_order_not_cancelled` for any other writer). A
+   closed order still takes a match, which a second person accepts.
+
+5. **A match judged on goods that had left the order looked settled.** The
+   bill was refused only when somebody tried to post it. The list of matches,
+   the match and the order now show it as blocked from posting and say what to
+   do, from the same read the posting asks.
+
+6. **A seller without the books' view key was offered "Edit" on a draft sales
+   order**, whose form could not read its customers. It is no longer offered.
+
+## Mutation checks
+
+The assertions of the first review were checked by breaking the code and
+running the suites:
 
 | Broken on purpose | Outcome |
 | --- | --- |

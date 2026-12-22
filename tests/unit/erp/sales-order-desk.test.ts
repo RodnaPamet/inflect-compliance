@@ -18,13 +18,13 @@ import type { ErpSalesOrderView } from '@/app-layer/usecases/erp/sales-orders';
 import type { ErpSalesConfirmRule } from '@/lib/erp/sales-orders';
 import { makeRequestContext } from '../../helpers/make-context';
 
-function ctxWith(keys: { orders?: boolean; warehouse?: boolean; approve?: boolean }, overrides: Partial<RequestContext> = {}): RequestContext {
+function ctxWith(keys: { orders?: boolean; warehouse?: boolean; approve?: boolean; books?: boolean }, overrides: Partial<RequestContext> = {}): RequestContext {
     const base = makeRequestContext('EDITOR', { userId: 'u-1', tenantId: 't-1', ...overrides });
     return {
         ...base,
         appPermissions: {
             ...base.appPermissions,
-            erp_accounting: { ...base.appPermissions.erp_accounting, view: true, accounting_manage: false },
+            erp_accounting: { ...base.appPermissions.erp_accounting, view: keys.books !== false, accounting_manage: false },
             erp_inventory: { ...base.appPermissions.erp_inventory, view: true, warehouse: keys.warehouse === true, sales: keys.orders === true, approve: keys.approve === true },
         },
     };
@@ -53,6 +53,10 @@ describe('salesOrderAffordances', () => {
     it('offers a draft to whoever writes orders, and no stock act to anybody', () => {
         expect(offered(seller, order('DRAFT'))).toEqual(['cancel', 'confirm', 'edit']);
         expect(offered(keeper, order('DRAFT')).filter((a) => a !== 'recordOutcome')).toEqual([]);
+    });
+
+    it('offers no edit to a seller who may not read the customers its form picks from', () => {
+        expect(offered(ctxWith({ orders: true, books: false }), order('DRAFT'))).toEqual(['cancel', 'confirm']);
     });
 
     it('offers a confirmed order to the warehouse to hold, and to the seller to cancel or close', () => {

@@ -421,7 +421,7 @@ describe('one reorder suggestion', () => {
 
 describe('a bill and its order', () => {
     const match = (over: Record<string, unknown> = {}) => ({
-        id: 'm1', billId: 'b1', purchaseOrderId: 'o1', billNumber: 'INV-501', orderLabel: 'PO-0012', state: 'BLOCKED', live: true, posted: false, version: 1, revision: 1,
+        id: 'm1', billId: 'b1', purchaseOrderId: 'o1', billNumber: 'INV-501', orderLabel: 'PO-0012', state: 'BLOCKED', live: true, posted: false, outdated: false, version: 1, revision: 1,
         flags: ['PRICE'], currency: 'EUR', billNetMinor: 130000, matchedNetMinor: 130000, quantityToleranceBp: 0, priceToleranceBp: 100, amountToleranceMinor: 500,
         proposedByUserId: 'u-ivan', createdAt: '2026-04-10T09:00:00.000Z', reviewedAt: null, reviewedByUserId: null, reviewCode: null, dueDay: '2026-05-10',
         supplier: { legalName: 'Balkan Paper' },
@@ -457,6 +457,16 @@ describe('a bill and its order', () => {
     it('does not call an accepted or a posted bill blocked', () => {
         openMatch({ state: 'ACCEPTED' });
         expect(byId('erp-bill-match-held')).toBeNull();
+    });
+
+    it.each([
+        ['MATCHED', 'Compare the bill with the order again before it is posted.'],
+        ['ACCEPTED', 'Dispute the comparison first'],
+    ])('says that a %s bill whose goods have left the order is blocked, and what to do', (state, words) => {
+        openMatch({ state, outdated: true, flags: [] });
+        const held = byId('erp-bill-match-held') as HTMLElement;
+        expect(held.textContent).toContain('Blocked from posting');
+        expect(held.textContent).toContain(words);
     });
 
     it('accepts with a reason and the version on screen', async () => {

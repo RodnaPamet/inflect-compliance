@@ -59,9 +59,9 @@ export const REORDER_PROPOSAL_STATUS_VARIANT: Record<ErpReorderProposalStatusCod
     DISMISSED: 'neutral',
 };
 
-/** Whether a match keeps its bill out of the ledger. */
-export function matchHoldsBill(state: string): boolean {
-    return (BILL_MATCH_HOLD_VALUES as readonly string[]).includes(state);
+/** Whether a match keeps its unposted bill out of the ledger: held for a person, or judged on goods that have left the order. */
+export function matchHoldsBill(match: { state: string; outdated: boolean }): boolean {
+    return match.outdated || (BILL_MATCH_HOLD_VALUES as readonly string[]).includes(match.state);
 }
 
 // ─── What the lists read ──────────────────────────────────────────────────

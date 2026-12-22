@@ -20,6 +20,7 @@
   "A bill has 1 to 50 lines.": "Фактурата има от 1 до 50 реда.",
   "A bill is approved by a person other than its uploader.": "Фактурата се одобрява от човек, различен от качилия я.",
   "A bill is matched to an approved purchase order.": "Фактура се съпоставя с одобрена поръчка към доставчик.",
+  "A bill is matched to this order. Close it instead of cancelling it.": "С тази поръчка вече е сравнена фактура. Приключете я, вместо да я отказвате.",
   "A bill match is accepted by a person who did not propose it.": "Съпоставка на фактура се приема от човек, който не я е предложил.",
   "A bill number is 1 to 40 characters with a letter or digit.": "Номерът на фактурата е от 1 до 40 знака с поне една буква или цифра.",
   "A billed amount is not negative, with at most two decimals.": "Фактурираната сума не е отрицателна и има най-много два знака след десетичната запетая.",

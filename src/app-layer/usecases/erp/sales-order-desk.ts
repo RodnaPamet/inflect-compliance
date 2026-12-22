@@ -18,7 +18,7 @@ import { formatQuantity, quantityOf } from '@/lib/erp/quantity';
 import { ERP_SALES_ORDER_OPEN, ERP_SALES_ORDER_TAKES_BACK, salesConfirmRefusal, salesLineReturnable, salesStepAllowed, type ErpSalesConfirmRule } from '@/lib/erp/sales-orders';
 import { ERP_STOCK_WRITES_ACTIVE } from '@/lib/erp/stock-brake';
 import type { ErpSalesOrderView, SalesOrderRow } from './sales-orders';
-import { holdsErpInventoryKey, isErpPerson } from './policy';
+import { holdsErpInventoryKey, holdsErpKey, isErpPerson } from './policy';
 
 /** The most lots, serial numbers or places one order's read names; more says so. */
 const PLACES_MAX = 1000;
@@ -139,7 +139,8 @@ export function salesOrderAffordances(ctx: RequestContext, order: ErpSalesOrderV
     const some = (figure: (l: ErpSalesOrderView['lines'][number]) => bigint) => order.lines.some((l) => figure(l) > ZERO);
     const holds = some((l) => quantityOf(l.reservedQuantity));
     return {
-        edit: writes && salesStepAllowed('EDIT', order.status),
+        // Its form picks from the customers, which are read with the books' view key.
+        edit: writes && holdsErpKey(ctx, 'view') && salesStepAllowed('EDIT', order.status),
         confirm: confirms && confirmRefusal === null,
         confirmRule: salesStepAllowed('CONFIRM', order.status) ? confirmRule : null,
         confirmRefusal,

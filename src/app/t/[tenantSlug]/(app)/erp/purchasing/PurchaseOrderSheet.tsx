@@ -383,7 +383,7 @@ function OrderBills({ orderId }: { orderId: string }) {
                             <StatusBadge variant={BILL_MATCH_STATE_VARIANT[m.state]} size="sm">
                                 {t(`matchState.${m.state}`)}
                             </StatusBadge>
-                            {matchHoldsBill(m.state) && !m.posted && <span className="text-xs text-content-error">{t('matches.held')}</span>}
+                            {matchHoldsBill(m) && !m.posted && <span className="text-xs text-content-error">{t('matches.held')}</span>}
                         </span>
                     </ShadedRow>
                 ))}

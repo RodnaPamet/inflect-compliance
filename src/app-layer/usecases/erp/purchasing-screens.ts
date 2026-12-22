@@ -23,11 +23,11 @@ import { purchaseOrderLabel, purchaseStepAllowed } from '@/lib/erp/purchasing';
 import { formatQuantity, quantityOf } from '@/lib/erp/quantity';
 import { ERP_STOCK_WRITES_ACTIVE } from '@/lib/erp/stock-brake';
 import { readModuleTaskInTx } from '@/app-layer/usecases/task-module';
-import { getErpBillMatch, listErpBillMatches, type ErpBillMatchListQuery, type ErpBillMatchView } from './bill-matches';
+import { getErpBillMatch, listErpBillMatches, readOutdatedBillMatchesInTx, type ErpBillMatchListQuery, type ErpBillMatchView } from './bill-matches';
 import { readOpenOrdersInTx } from './bill-order-needs';
 import { ERP_BILLS_SOURCE_SYSTEM } from './document-posting';
 import { assertErpInventory, assertErpInventoryPerson, holdsErpInventoryKey, holdsErpKey, isErpPerson, seesPurchasePrices } from './policy';
-import { getErpPurchaseOrder, listErpPurchaseOrders, type ErpPurchaseOrderListQuery, type ErpPurchaseOrderView } from './purchase-orders';
+import { getErpPurchaseOrder, listErpPurchaseOrders, purchaseOrderIsMatchedInTx, type ErpPurchaseOrderListQuery, type ErpPurchaseOrderView } from './purchase-orders';
 import { readOpenStockWindowInTx } from './stock-activations';
 
 /** The most suppliers, warehouses and people a picker offers; the answer says when there are more. */
@@ -148,7 +148,7 @@ async function stockBlockOf(db: PrismaTx, ctx: RequestContext, warehouse: { id: 
 }
 
 /** What this reader may do with the order now, as each act would decide it. */
-function orderAffordances(ctx: RequestContext, order: ErpPurchaseOrderView, stockBlock: ErpPurchasingStockBlock | null) {
+function orderAffordances(ctx: RequestContext, order: ErpPurchaseOrderView, stockBlock: ErpPurchasingStockBlock | null, matched: boolean) {
     const person = isErpPerson(ctx);
     const buys = person && holdsErpInventoryKey(ctx, 'purchasing');
     const decides = person && holdsErpInventoryKey(ctx, 'approve');
@@ -162,7 +162,7 @@ function orderAffordances(ctx: RequestContext, order: ErpPurchaseOrderView, stoc
         submit: buys && purchaseStepAllowed('SUBMIT', order.status),
         approve: decides && !wroteIt && purchaseStepAllowed('APPROVE', order.status),
         sendBack: decides && purchaseStepAllowed('RETURN', order.status),
-        cancel: buys && !arrived && purchaseStepAllowed('CANCEL', order.status),
+        cancel: buys && !arrived && !matched && purchaseStepAllowed('CANCEL', order.status),
         close: buys && purchaseStepAllowed('CLOSE', order.status),
         receive: moves && receivable,
         returnGoods: moves && kept,
@@ -212,7 +212,7 @@ export async function getErpPurchaseOrderForDesk(ctx: RequestContext, orderId: s
                     },
                 };
             }),
-            can: orderAffordances(ctx, order, stockBlock),
+            can: orderAffordances(ctx, order, stockBlock, await purchaseOrderIsMatchedInTx(db, ctx, order.id)),
         };
     });
 }
@@ -248,6 +248,7 @@ export async function listErpBillMatchesNamed(ctx: RequestContext, query: ErpBil
     return runInTenantContext(ctx, async (db) => {
         const bills = await billsNamed(db, ctx, page.items.map((m) => m.billId));
         const posted = await postedBills(db, ctx, [...bills.values()]);
+        const outdated = await readOutdatedBillMatchesInTx(db, ctx, page.items.map((m) => m.billId));
         const orders = await db.erpPurchaseOrder.findMany({
             where: { tenantId: ctx.tenantId, id: { in: page.items.map((m) => m.purchaseOrderId) } }, take: page.items.length,
             select: { id: true, orderNumber: true },
@@ -259,6 +260,8 @@ export async function listErpBillMatchesNamed(ctx: RequestContext, query: ErpBil
                 billNumber: bills.get(m.billId)?.billNumber ?? null,
                 supplier: bills.get(m.billId)?.supplier ?? null,
                 posted: posted.has(m.billId),
+                /** Goods it was judged on have left the order since: the bill does not post until it is matched again. */
+                outdated: m.live && !posted.has(m.billId) && outdated.has(m.billId),
                 orderLabel: labelOf.get(m.purchaseOrderId) ?? null,
             })),
             nextCursor: page.nextCursor,
@@ -286,6 +289,7 @@ export async function getErpBillMatchForDesk(ctx: RequestContext, matchId: strin
     return runInTenantContext(ctx, async (db) => {
         const bill = (await billsNamed(db, ctx, [match.billId])).get(match.billId) ?? null;
         const posted = bill !== null && (await postedBills(db, ctx, [bill])).has(bill.id);
+        const outdated = match.live && !posted && (await readOutdatedBillMatchesInTx(db, ctx, [match.billId])).has(match.billId);
         const orderLines = await db.erpPurchaseOrderLine.findMany({
             where: { tenantId: ctx.tenantId, id: { in: match.lines.map((l) => l.purchaseOrderLineId) } }, take: match.lines.length,
             select: { id: true, itemId: true },
@@ -301,6 +305,7 @@ export async function getErpBillMatchForDesk(ctx: RequestContext, matchId: strin
             supplier: bill?.supplier ?? null,
             dueDay: bill?.dueDay?.toISOString().slice(0, 10) ?? null,
             posted,
+            outdated,
             lines: match.lines.map((l) => ({ ...l, item: itemOfLine.get(l.purchaseOrderLineId) ?? null })),
             can: matchAffordances(ctx, match, posted),
         };

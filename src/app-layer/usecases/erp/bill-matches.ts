@@ -167,6 +167,18 @@ export async function listErpBillMatches(ctx: RequestContext, query: ErpBillMatc
     return { items: page.map((row) => matchAmounts(row, pricesShown)), nextCursor: rows.length > take ? page[page.length - 1].id : null };
 }
 
+/**
+ * The bills among these whose match in force was judged on goods that have
+ * since left the order (P25.H): the question their posting asks, for a list.
+ */
+export async function readOutdatedBillMatchesInTx(db: PrismaTx, ctx: RequestContext, billIds: readonly string[]): Promise<Set<string>> {
+    if (billIds.length === 0) return new Set();
+    const rows = await db.$queryRawUnsafe<{ billId: string }[]>(
+        'SELECT b."billId" FROM unnest($2::text[]) AS b("billId") WHERE erp_bill_match_outdated($1, b."billId") IS NOT NULL', ctx.tenantId, [...new Set(billIds)],
+    );
+    return new Set(rows.map((r) => r.billId));
+}
+
 // ─── What both writes ask first ───────────────────────────────────────────
 
 /**

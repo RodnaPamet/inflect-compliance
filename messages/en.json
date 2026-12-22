@@ -30037,6 +30037,8 @@
           "held": "Blocked from posting",
           "heldBlocked": "This bill differs from its order by more than the tolerances allow. It cannot be posted until another person accepts it.",
           "heldDisputed": "This bill is disputed. It cannot be posted until the dispute is settled and somebody accepts it.",
+          "heldOutdated": "Goods this bill was compared with are no longer on the order. Compare the bill with the order again before it is posted.",
+          "heldOutdatedAccepted": "Goods this bill was compared with are no longer on the order. Dispute the comparison first, then compare the bill with the order again.",
           "replaced": "A later comparison of this bill replaced this one.",
           "posted": "This bill is in the ledger. The comparison no longer changes.",
           "again": "Compare again",

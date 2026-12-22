@@ -22,6 +22,9 @@ import { getErpWarehouse } from '@/app-layer/usecases/erp/warehouses';
 import { createErpOutlet } from '@/app-layer/usecases/erp/outlets';
 import { readErpDeliveryAttribution, recordErpDeliveryOutcome } from '@/app-layer/usecases/erp/delivery-outcomes';
 import { dispatchErpSalesOrder, reserveErpSalesOrder, returnErpSalesOrder, returnUndeliveredErpSalesOrder } from '@/app-layer/usecases/erp/sales-order-stock';
+import { decideErpBillMatch } from '@/app-layer/usecases/erp/bill-matches';
+import { cancelErpPurchaseOrder, closeErpPurchaseOrder } from '@/app-layer/usecases/erp/purchase-orders';
+import { getErpBillMatchForDesk, getErpPurchaseOrderForDesk, listErpBillMatchesNamed } from '@/app-layer/usecases/erp/purchasing-screens';
 import { purgeSoftDeletedTenants, TENANT_PURGE_RETAINED } from '@/app-layer/usecases/tenant-purge';
 
 jest.mock('@/lib/erp/stock-brake', () => ({ ERP_STOCK_WRITES_ACTIVE: true }));
@@ -260,6 +263,37 @@ describe('a supplier’s bill and what arrived', () => {
         expect(await r.matchBill(bill.id, order, 10, 1)).toMatchObject({ state: 'BLOCKED' });
         await r.receive(order, w.a1, '10');
         expect(await r.matchBill(bill.id, order, 10, 2)).toMatchObject({ state: 'MATCHED' });
+        await r.postBill(bill.id);
+        expect((await prisma.erpSupplierBill.findUniqueOrThrow({ where: { id: bill.id } })).journalId).not.toBeNull();
+    });
+
+    it('undone under a matched bill leaves an order that is closed and not cancelled, so the bill can still be settled', async () => {
+        const item = await r.stock.item();
+        const w = await r.stock.erpWarehouse();
+        const order = await r.purchase(w.id, [{ itemId: item.id, quantity: '10' }]);
+        const { movement } = await r.receive(order, w.a1, '10');
+        const bill = await r.bill(2500);
+        const match = await r.matchBill(bill.id, order, 10);
+        expect((await getErpBillMatchForDesk(r.clerk, match.id)).outdated).toBe(false);
+        await r.undo(movement.id);
+
+        // Both places a buyer looks say that the bill waits, before anybody tries to post it.
+        expect(await getErpBillMatchForDesk(r.clerk, match.id)).toMatchObject({ state: 'MATCHED', outdated: true, can: { rematch: true } });
+        expect((await listErpBillMatchesNamed(r.clerk, { billId: bill.id })).items).toMatchObject([{ id: match.id, outdated: true }]);
+
+        const now = await getErpPurchaseOrderForDesk(r.clerk, order.id);
+        expect(now).toMatchObject({ status: 'APPROVED', can: { cancel: false, close: true } });
+        const cancel = { expectedVersion: now.version, cancelCode: 'NOT_NEEDED' };
+        expect(await reasonOf(cancelErpPurchaseOrder(r.clerk, order.id, cancel))).toBe('ERP_PURCHASE_ORDER_MATCHED');
+        await expect(prisma.erpPurchaseOrder.update({
+            where: { id: order.id }, data: { status: 'CANCELLED', cancelCode: 'NOT_NEEDED', endedByUserId: r.clerk.userId, endedAt: new Date(), version: { increment: 1 } },
+        })).rejects.toThrow(/ERP_PURCHASE_ORDER_MATCHED/);
+
+        // Closed, it still takes a match on what is there: nothing, so a second person decides, and the bill posts.
+        await closeErpPurchaseOrder(r.clerk, order.id, { expectedVersion: now.version, closeCode: 'OTHER' });
+        const again = await r.matchBill(bill.id, order, 10, 1);
+        expect(again).toMatchObject({ state: 'BLOCKED' });
+        await decideErpBillMatch(r.owner, again.id, { expectedVersion: again.version, decision: 'ACCEPT', reviewCode: 'QUANTITY_AGREED' });
         await r.postBill(bill.id);
         expect((await prisma.erpSupplierBill.findUniqueOrThrow({ where: { id: bill.id } })).journalId).not.toBeNull();
     });

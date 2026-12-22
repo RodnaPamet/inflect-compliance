@@ -121,7 +121,7 @@ function BillMatchesInner({ desk, initialPolicy, initialWaiting, initial, initia
                             <StatusBadge variant={BILL_MATCH_STATE_VARIANT[row.original.state]} size="sm">
                                 {t(`matchState.${row.original.state}`)}
                             </StatusBadge>
-                            {matchHoldsBill(row.original.state) && !row.original.posted && (
+                            {matchHoldsBill(row.original) && !row.original.posted && (
                                 <span className="text-xs text-content-error">{t('matches.held')}</span>
                             )}
                         </span>

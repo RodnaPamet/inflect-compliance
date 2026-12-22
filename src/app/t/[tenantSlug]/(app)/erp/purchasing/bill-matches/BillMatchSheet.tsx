@@ -157,10 +157,11 @@ function MatchStanding({ match }: { match: MatchWire }) {
             </InlineNotice>
         );
     }
-    if (!matchHoldsBill(match.state)) return null;
+    if (!matchHoldsBill(match)) return null;
+    const why = match.outdated ? (match.state === 'ACCEPTED' ? 'heldOutdatedAccepted' : 'heldOutdated') : match.state === 'DISPUTED' ? 'heldDisputed' : 'heldBlocked';
     return (
         <InlineNotice variant="error" title={t('matches.held')} id="erp-bill-match-held">
-            {t(match.state === 'DISPUTED' ? 'matches.heldDisputed' : 'matches.heldBlocked')}
+            {t(`matches.${why}`)}
         </InlineNotice>
     );
 }
