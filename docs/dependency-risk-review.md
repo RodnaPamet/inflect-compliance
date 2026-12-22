@@ -755,6 +755,13 @@ because it stores encrypted pages.
 behaviour on a refused token, a rate and a close is what
 `tests/integration/pm-collab-server.test.ts` holds.
 
+### `@tiptap/extension-collaboration` and `-collaboration-caret` — `3.35.1` (exact)
+
+Tiptap's own extensions over `@tiptap/y-tiptap`: the document bound to the
+editor, and other people's carets. MIT, no dependency of their own, at the
+version the rest of Tiptap resolves to. Only the page editor's chunk loads
+them. A caret's name and colour are the server's, never the other browser's.
+
 ### Summary — 2026-12-22, collaboration
 
 | Package | Classification | Version | Decision |
@@ -767,6 +774,8 @@ behaviour on a refused token, a rate and a close is what
 | `@tiptap/extension-table-of-contents` | `dependencies` ✓ | `3.35.1` exact | Adopt |
 | `@hocuspocus/server` | `dependencies` ✓ | `4.9.0` exact | Adopt; parses untrusted input |
 | `@hocuspocus/provider` | `dependencies` ✓ | `4.9.0` exact | Adopt |
+| `@tiptap/extension-collaboration` | `dependencies` ✓ | `3.35.1` exact | Adopt |
+| `@tiptap/extension-collaboration-caret` | `dependencies` ✓ | `3.35.1` exact | Adopt |
 | `@types/ws` | `devDependencies` | `8.18.2` exact | Adopt; tests only |
 
 `npm audit --omit=dev --audit-level=moderate` reports 0 findings after the
