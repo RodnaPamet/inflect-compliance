@@ -49,7 +49,7 @@ export async function getPmWorkItemViewConfig(ctx: RequestContext, opts: { proje
         const milestones = await viewMilestonesInTx(db, ctx, projects.map((p) => p.id));
         return {
             projects: projects.map((p) => ({ id: p.id, teamId: p.teamId, name: p.name, keyPrefix: p.keyPrefix, archived: p.archivedAt !== null, dueDate: dateOnly(p.dueDate) })),
-            teams: teams.map((t) => ({ id: t.id, name: t.name })),
+            teams: teams.map((t) => ({ id: t.id, name: t.name, estimateUnit: t.estimateUnit })),
             states: states.map((s) => ({ id: s.id, teamId: s.teamId, name: s.name, category: s.category, isDefault: s.isDefault })),
             types: types.map((t) => ({ id: t.id, name: t.name, icon: t.icon, color: t.color })),
             labels: labels.map((l) => ({ id: l.id, teamId: l.teamId, name: l.name, color: l.color })),

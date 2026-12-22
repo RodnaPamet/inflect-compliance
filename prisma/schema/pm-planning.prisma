@@ -58,6 +58,9 @@ model WorkItemTemplate {
   assigneeId            String?
   /// The new item's due date, this many days after the day it is made (0 to 3650, by CHECK).
   dueInDays             Int?
+  /// A19: the new item's estimate, in the column of the unit its project's team used at the save; at most one is set.
+  estimatePoints        Int?
+  estimateMinutes       Int?
   /// Field id → value, as a value write takes it.
   customFieldValuesJson Json?
   /// The sub-items made with the item: `[{ title }]`.

@@ -340,7 +340,7 @@ describeFn('the PM cycles and the transition record', () => {
             expect(burn.points[0]).toMatchObject({ scope: 0, completed: 0 });
 
             const upcoming = await createCycle(owner, { teamId: ship.id, startsOn: day(11), endsOn: day(20) });
-            expect(await getCycleBurnUp(owner, upcoming.id)).toEqual({ points: [], truncated: false });
+            expect(await getCycleBurnUp(owner, upcoming.id)).toEqual({ points: [], truncated: false, measure: 'items', measures: ['items'] });
             expect(await reason(getCycleBurnUp(as('viewer', null), current.id))).toBe('PM_CYCLES_VIEW_REQUIRED');
 
             // An archived project's item stays behind; a deleted one too.
