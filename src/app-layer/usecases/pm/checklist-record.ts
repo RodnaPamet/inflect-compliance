@@ -21,9 +21,10 @@
  *   (`assertActingAsPerson`).
  * - **The move** onto a newer version is {@link moveChecklistRecordToVersion}'s
  *   alone, under the transaction-local marker the triggers read.
- * - **Files as evidence** join with attachments (A31b) at {@link evidenceOf}: until
- *   then no result holds one, so a Pass or a Fail of a check that asks for evidence
- *   stays incomplete, as the rule says.
+ * - **Files as evidence** are attachments of a result (A32d, `./checklist-evidence.ts`):
+ *   a check that asks for evidence is complete with an available file, a section is
+ *   signed only once none of its files is still being checked or held, and the
+ *   hashes of the available ones are part of what a sign-off and a completion hash.
  * - Audit entries name ids, numbers, values and hashes: never a remark, a reason,
  *   a title or a file name. A refusal past a route's key writes the `AUTHZ_DENIED`
  *   entry a route denial writes (`refusePm`).
@@ -138,19 +139,15 @@ interface State {
     evidence: Evidence;
 }
 
-/** A record's files by result. None yet: `Attachment` rows of a check result join here with A31b. */
-function evidenceOf(_header: Pick<ChecklistRecordHeader, 'id'>): Evidence {
-    return { counts: new Map(), hashes: new Map() };
-}
-
 async function loadState(db: PrismaTx, ctx: RequestContext, header: Pick<ChecklistRecordHeader, 'id' | 'versionId'>): Promise<State> {
-    const [sections, checks, results, signOffs] = await Promise.all([
+    const [sections, checks, results, signOffs, evidence] = await Promise.all([
         ChecklistRecordRepository.versionSections(db, ctx, header.versionId),
         ChecklistRecordRepository.versionChecks(db, ctx, header.versionId),
         ChecklistRecordRepository.results(db, ctx, header.id),
         ChecklistRecordRepository.signOffs(db, ctx, header.id, { live: true }),
+        ChecklistRecordRepository.evidenceOf(db, ctx, header.id),
     ]);
-    return { sections, checks, results, signOffs, evidence: evidenceOf(header) };
+    return { sections, checks, results, signOffs, evidence };
 }
 
 interface JudgedState {

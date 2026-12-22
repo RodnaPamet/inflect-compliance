@@ -87,6 +87,11 @@ export const PM_BELLS = sentences({
     PM_FILE_QUARANTINED_PAGE_OWNERS: { type: 'PM_FILE_QUARANTINED', title: 'A file was quarantined', body: 'A file a former member attached to a page was quarantined by the malware check. It cannot be downloaded.' },
     PM_FILE_UNCHECKED_PAGE: { type: 'PM_FILE_UNCHECKED', title: 'A file could not be checked', body: 'A file you attached to a page could not be checked for malware. It is held and cannot be downloaded.' },
     PM_FILE_UNCHECKED_PAGE_OWNERS: { type: 'PM_FILE_UNCHECKED', title: 'A file could not be checked', body: 'A file a former member attached to a page could not be checked for malware. It is held and cannot be downloaded.' },
+    // Evidence of a checklist record's result (A32d): "a checklist record", neither its name nor the check's.
+    PM_FILE_QUARANTINED_RECORD: { type: 'PM_FILE_QUARANTINED', title: 'A file was quarantined', body: 'A file you attached to a checklist record was quarantined by the malware check. It cannot be downloaded.' },
+    PM_FILE_QUARANTINED_RECORD_OWNERS: { type: 'PM_FILE_QUARANTINED', title: 'A file was quarantined', body: 'A file a former member attached to a checklist record was quarantined by the malware check. It cannot be downloaded.' },
+    PM_FILE_UNCHECKED_RECORD: { type: 'PM_FILE_UNCHECKED', title: 'A file could not be checked', body: 'A file you attached to a checklist record could not be checked for malware. It is held and cannot be downloaded.' },
+    PM_FILE_UNCHECKED_RECORD_OWNERS: { type: 'PM_FILE_UNCHECKED', title: 'A file could not be checked', body: 'A file a former member attached to a checklist record could not be checked for malware. It is held and cannot be downloaded.' },
     PM_FILE_QUARANTINED: { type: 'PM_FILE_QUARANTINED', title: 'A file was quarantined', body: 'A file you attached to {label} was quarantined by the malware check. It cannot be downloaded.' },
     PM_FILE_QUARANTINED_OWNERS: { type: 'PM_FILE_QUARANTINED', title: 'A file was quarantined', body: 'A file a former member attached to {label} was quarantined by the malware check. It cannot be downloaded.' },
     PM_FILE_UNCHECKED: { type: 'PM_FILE_UNCHECKED', title: 'A file could not be checked', body: 'A file you attached to {label} could not be checked for malware. It is held and cannot be downloaded.' },
