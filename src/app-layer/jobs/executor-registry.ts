@@ -1179,6 +1179,36 @@ executorRegistry.register('pm-intake-email-fetch', async (payload) => {
     return makeResult('pm-intake-email-fetch', startedAt, startMs, 1, stored, 1 - stored, { tenantId, inboundId, outcome });
 });
 
+// Islestone module A38a: one emailed reply, enqueued by the inbound webhook; the quarter-hourly sweep; the nightly purge.
+executorRegistry.register('pm-comment-email-fetch', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, inboundId } = payload;
+    const { runPmCommentEmailFetch } = await import('@/lib/modules/pm/jobs');
+    const outcome = await runPmCommentEmailFetch({ tenantId, inboundId });
+    const posted = outcome === 'POSTED' ? 1 : 0;
+    return makeResult('pm-comment-email-fetch', startedAt, startMs, 1, posted, 1 - posted, { tenantId, inboundId, outcome });
+});
+
+executorRegistry.register('pm-comment-email-sweep', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmCommentEmailSweep } = await import('@/lib/modules/pm/jobs');
+    const { requeued } = await runPmCommentEmailSweep({ tenantId });
+    return makeResult('pm-comment-email-sweep', startedAt, startMs, requeued, requeued, 0, { tenantId, requeued });
+});
+
+executorRegistry.register('pm-comment-email-purge', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmCommentEmailPurge } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmCommentEmailPurge({ tenantId });
+    const purged = r.replies + r.addresses;
+    return makeResult('pm-comment-email-purge', startedAt, startMs, purged, purged, 0, { tenantId, ...r });
+});
+
 // Islestone module A24: the PM pages' purge and sort-key rebalance for one workspace.
 executorRegistry.register('pm-page-purge', async (payload) => {
     const startedAt = new Date().toISOString();
