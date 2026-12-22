@@ -47,6 +47,7 @@ import {
     type CollabAccess,
     type CollabTokenClaims,
 } from '@/lib/pm/collab/token';
+import { canvasKindOf, type CanvasKind } from '@/lib/pm/canvas/kind';
 import { storedDocumentOf } from '@/lib/pm/canvas/text-document';
 import { runInPmReadContext } from '@/lib/pm/db-context';
 import type { CollaborationToken, PageScope, StoredPageContentData } from '@/lib/pm/pages/types';
@@ -151,15 +152,16 @@ export async function authorizeCollaboration(claims: CollabTokenClaims): Promise
  * an ACTIVE member of a workspace holding PM, hold `pm_pages.edit`, and the
  * page must be live in a tree they may write. Their context and the page's
  * kind (a text change is never applied to a canvas, nor a canvas's operations
- * to a text page), or `null`: a refusal, never a fallback to the system user.
+ * to a text page) with a canvas's own (A34d: what its operations and restores
+ * are checked against), or `null`: a refusal, never a fallback to the system user.
  */
-export async function authorizeServerWrite(input: { tenantId: string; userId: string; pageId: string }): Promise<{ ctx: RequestContext; kind: PageKind } | null> {
+export async function authorizeServerWrite(input: { tenantId: string; userId: string; pageId: string }): Promise<{ ctx: RequestContext; kind: PageKind; canvasKind: CanvasKind } | null> {
     const ctx = await resolveInitiatorContext({ tenantId: input.tenantId, userId: input.userId, requestId: `pm-collab-apply-${input.pageId}` });
     if (!ctx || !holdsPm(ctx) || !mayEditPages(ctx)) return null;
     try {
         return await runInPmReadContext(ctx, async (db) => {
             const { page, scope } = await loadReadablePage(db, ctx, await visibleProjects(ctx, db), input.pageId);
-            return isArchived(scope) ? null : { ctx, kind: page.kind };
+            return isArchived(scope) ? null : { ctx, kind: page.kind, canvasKind: canvasKindOf(page.canvasKind) };
         });
     } catch (err) {
         if (err instanceof AppError && err.status === 404) return null;
@@ -168,7 +170,7 @@ export async function authorizeServerWrite(input: { tenantId: string; userId: st
 }
 
 /** The version a restore puts back, read as the person restoring; `null` when the page holds no such version. */
-export function loadPageVersionForRestore(ctx: RequestContext, pageId: string, versionId: string): Promise<{ id: string; number: number; contentJson: string; state: string | null } | null> {
+export function loadPageVersionForRestore(ctx: RequestContext, pageId: string, versionId: string): Promise<{ id: string; number: number; contentJson: string; yjsState: string | null } | null> {
     return runInPmReadContext(ctx, (db) => PageVersionRepository.getForRestore(db, ctx, pageId, versionId));
 }
 
