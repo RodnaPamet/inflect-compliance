@@ -30,14 +30,15 @@ import { logEvent } from '@/app-layer/events/audit';
 import { assertCanAttach } from '@/app-layer/policies/pm/file';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanReadPages } from '@/app-layer/policies/pm/page';
+import { assertCanReadChecklists } from '@/app-layer/policies/pm/checklist';
 import { assertCanReadWorkItems } from '@/app-layer/policies/pm/work-item';
-import { FileRepository, onItem, placeOf, type FileParent, type FilePlace, type FileUploadRow, type StoredFileRow } from '@/app-layer/repositories/pm/FileRepository';
+import { FileRepository, onItem, placeOf, type FileParent, type FilePlace, type FileUploadRow, type PlaceColumns, type StoredFileRow } from '@/app-layer/repositories/pm/FileRepository';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { AppError, badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
-import { ATTACHMENTS_PER_PARENT, COMMENT_UPLOADS_MAX } from '@/lib/pm/files/attachments';
+import { ATTACHMENTS_PER_PARENT, COMMENT_UPLOADS_MAX, EVIDENCE_PER_CHECK_RESULT } from '@/lib/pm/files/attachments';
 import { fileCeilings, stagedUploadPath } from '@/lib/pm/files/config';
 import { effectiveLimits, release, reserve } from '@/lib/pm/files/limits';
 import { scannerAnswers } from '@/lib/pm/files/scanner';
@@ -72,8 +73,8 @@ export interface StartUploadInput {
     byteCount: bigint;
 }
 
-/** Whose routes an upload is reached through: the work items', or one page's (A32a). */
-export type UploadSurface = 'items' | { pageId: string };
+/** Whose routes an upload is reached through: the work items', one page's (A32a), or one check result's (A32d). */
+export type UploadSurface = 'items' | { pageId: string } | { checkResultId: string };
 
 /** A new upload: what it is for, its name and its length. */
 export interface NewUpload {
@@ -120,7 +121,7 @@ export async function startUploadInTx(db: PrismaTx, ctx: RequestContext, input: 
     const [held, cap] =
         input.parent === 'COMMENT'
             ? [await FileRepository.countCommentDrafts(db, ctx, input.place, now), COMMENT_UPLOADS_MAX]
-            : [await FileRepository.countOwn(db, ctx, input.place, now), ATTACHMENTS_PER_PARENT];
+            : [await FileRepository.countOwn(db, ctx, input.place, now), input.parent === 'CHECK_RESULT' ? EVIDENCE_PER_CHECK_RESULT : ATTACHMENTS_PER_PARENT];
     if (held > cap) throw tooMany(cap);
     await logEvent(db, ctx, {
         action: 'FILE_UPLOAD_STARTED',
@@ -134,7 +135,10 @@ export async function startUploadInTx(db: PrismaTx, ctx: RequestContext, input: 
 }
 
 /** The one id an audit entry names a file's place by. */
-export const placeIds = (row: { workItemId: string | null; pageId: string | null }): { workItemId: string | null } | { pageId: string } => (row.pageId === null ? { workItemId: row.workItemId } : { pageId: row.pageId });
+export function placeIds(row: PlaceColumns): { workItemId: string | null } | { pageId: string } | { checkResultId: string } {
+    if (row.checkResultId !== null) return { checkResultId: row.checkResultId };
+    return row.pageId === null ? { workItemId: row.workItemId } : { pageId: row.pageId };
+}
 
 /** A tus creation: the row it returns names the upload, never tus. */
 export async function startUpload(ctx: RequestContext, input: StartUploadInput, now: Date = new Date()): Promise<{ id: string }> {
@@ -147,10 +151,16 @@ export async function startUpload(ctx: RequestContext, input: StartUploadInput, 
     });
 }
 
-/** The key that reads the place: the work items', or the pages'. */
-const assertCanReach = (ctx: RequestContext, surface: UploadSurface) => (surface === 'items' ? assertCanReadWorkItems(ctx) : assertCanReadPages(ctx, surface.pageId));
+/** The key that reads the place: the work items', the pages', or the checklists'. */
+function assertCanReach(ctx: RequestContext, surface: UploadSurface): Promise<void> {
+    if (surface === 'items') return assertCanReadWorkItems(ctx);
+    return 'pageId' in surface ? assertCanReadPages(ctx, surface.pageId) : assertCanReadChecklists(ctx);
+}
 /** An upload is reached only through the routes of the place it was started for, whose keys they carry. */
-const reachedBy = (upload: Pick<FileUploadRow, 'pageId'>, surface: UploadSurface): boolean => (surface === 'items' ? upload.pageId === null : upload.pageId === surface.pageId);
+function reachedBy(upload: PlaceColumns, surface: UploadSurface): boolean {
+    if (surface === 'items') return upload.workItemId !== null;
+    return 'pageId' in surface ? upload.pageId === surface.pageId : upload.checkResultId === surface.checkResultId;
+}
 
 /** The caller's own live upload, or the one 404 for anyone else's, another place's, an expired one and a refused one. */
 export async function assertOwnUpload(ctx: RequestContext, uploadId: string, surface: UploadSurface = 'items', now: Date = new Date()): Promise<void> {
