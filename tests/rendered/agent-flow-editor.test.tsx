@@ -4,7 +4,7 @@
  *
  * The drawing is tldraw's and is replaced by a probe that reports what it was
  * given and can play a person's move of a box. What this file owns is the
- * editor around it: the palette offers the flow kinds and no checkpoint, the
+ * editor around it: the palette offers the flow kinds and no other, the
  * inspector's pickers list the agent's grants and the version's own sub-agents, the
  * server's rules show inline before save, the ONE governed write goes to the
  * existing version route carrying the flow and no position, a move writes no
@@ -67,7 +67,7 @@ type ProbeProps = {
     edges: Array<{ from: string; to: string; change: string }>;
     readOnly?: boolean;
     layout?: Record<string, { x: number; y: number }>;
-    onMove?: (key: string, at: { x: number; y: number }) => void;
+    onMove?: (moved: Record<string, { x: number; y: number }>) => void;
     onSelect?: (key: string | null) => void;
 };
 const probe: { last: ProbeProps | null } = { last: null };
@@ -252,7 +252,7 @@ describe('the one write', () => {
 
     it('moving a step writes no version and leaves the flow unchanged', () => {
         render(<AgentFlowEditor {...props()} />);
-        act(() => probe.last?.onMove?.('read-1', { x: 900, y: 40 }));
+        act(() => probe.last?.onMove?.({ 'read-1': { x: 900, y: 40 } }));
         expect(screen.getByTestId('agent-flow-save')).toHaveProperty('disabled', true);
         // Nothing is sent at the move itself: the layout waits for the moves to stop.
         expect(fetchMock).not.toHaveBeenCalled();
@@ -260,7 +260,7 @@ describe('the one write', () => {
 
     it('a logic change saves through the existing version route, carrying the flow and no position', async () => {
         render(<AgentFlowEditor {...props()} />);
-        act(() => probe.last?.onMove?.('read-1', { x: 900, y: 40 }));
+        act(() => probe.last?.onMove?.({ 'read-1': { x: 900, y: 40 } }));
         fireEvent.click(screen.getByTestId('probe-select-read-1'));
         fireEvent.change(document.getElementById('agent-flow-step-label') as HTMLElement, {
             target: { value: 'Read the posture' },
@@ -542,8 +542,9 @@ describe('the layout (Phase 3.2: saved apart from every version)', () => {
     it('a moment after the moves stop, ONE request saves the whole layout to its own route, with no logic in it', async () => {
         jest.useFakeTimers();
         render(<AgentFlowEditor {...props()} />);
-        act(() => probe.last?.onMove?.('read-1', { x: 900, y: 40 }));
-        act(() => probe.last?.onMove?.('read-1', { x: 950, y: 60 }));
+        act(() => probe.last?.onMove?.({ 'read-1': { x: 900, y: 40 } }));
+        // Two boxes moved together, as a person moves a selection.
+        act(() => probe.last?.onMove?.({ 'read-1': { x: 950, y: 60 }, 'synthesis-1': { x: 1250, y: 60 } }));
         expect(fetchMock).not.toHaveBeenCalled();
         await act(async () => {
             jest.advanceTimersByTime(800);
@@ -554,8 +555,7 @@ describe('the layout (Phase 3.2: saved apart from every version)', () => {
         expect(init.method).toBe('PUT');
         const body = JSON.parse(String(init.body));
         expect(Object.keys(body)).toEqual(['layout']);
-        expect(body.layout['read-1']).toEqual({ x: 950, y: 60 });
-        expect(Object.keys(body.layout).sort()).toEqual(['read-1', 'synthesis-1']);
+        expect(body.layout).toEqual({ 'read-1': { x: 950, y: 60 }, 'synthesis-1': { x: 1250, y: 60 } });
         // No step, connection, label or tool rides in a layout.
         expect(String(init.body)).not.toMatch(/"(nodes|edges|label|tool|kind|flow)":/);
         expect(refresh).not.toHaveBeenCalled();
@@ -565,7 +565,7 @@ describe('the layout (Phase 3.2: saved apart from every version)', () => {
         jest.useFakeTimers();
         fetchMock.mockImplementation(async () => ({ ok: false, json: async () => ({}) }));
         render(<AgentFlowEditor {...props()} />);
-        act(() => probe.last?.onMove?.('read-1', { x: 900, y: 40 }));
+        act(() => probe.last?.onMove?.({ 'read-1': { x: 900, y: 40 } }));
         await act(async () => {
             jest.advanceTimersByTime(800);
         });
@@ -576,7 +576,7 @@ describe('the layout (Phase 3.2: saved apart from every version)', () => {
     it('a move still pending when the editor closes is sent, not lost', () => {
         jest.useFakeTimers();
         const { unmount } = render(<AgentFlowEditor {...props()} />);
-        act(() => probe.last?.onMove?.('read-1', { x: 900, y: 40 }));
+        act(() => probe.last?.onMove?.({ 'read-1': { x: 900, y: 40 } }));
         unmount();
         expect(fetchMock).toHaveBeenCalledTimes(1);
         const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit & { keepalive?: boolean }];

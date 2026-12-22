@@ -81,7 +81,7 @@ describe('the agent-flow canvas on a live editor', () => {
         act(() => {
             editor.updateShape({ id: stepShapeId('read-1'), type: AGENT_FLOW_NODE_SHAPE_TYPE, x: 120, y: 60 });
         });
-        expect(onMove).toHaveBeenCalledWith('read-1', { x: 120, y: 60 });
+        expect(onMove.mock.calls).toEqual([[{ 'read-1': { x: 120, y: 60 } }]]);
         // The step's logic on the canvas is untouched by the move.
         const moved = editor.getShape(stepShapeId('read-1')) as unknown as Shape;
         expect(moved.props.label).toBe('Read posture');
@@ -118,6 +118,94 @@ describe('the agent-flow canvas on a live editor', () => {
         expect((editor.getShape(stepShapeId('synthesis-1')) as unknown as Shape).props.change).toBe('added');
         const arrow = shapes(editor).find((s) => s.type === 'arrow');
         expect(arrow?.props.color).toBe('green');
+    });
+
+    describe('what the person can see', () => {
+        const seen = (editor: Editor, key: string) => {
+            const box = editor.getShapePageBounds(stepShapeId(key));
+            return box !== undefined && editor.getViewportPageBounds().contains(box);
+        };
+        const step = (key: string) => ({ ...BASE.nodes[0], key });
+        const placed = { a: { x: 0, y: 0 }, b: { x: 320, y: 0 }, c: { x: 640, y: 0 }, d: { x: 320, y: 120 } };
+        const flowOf = (...keys: Array<keyof typeof placed>) => ({ nodes: keys.map(step), edges: [], layout: placed });
+
+        it('a flow drawn step by step stays in view, and one step is not enlarged to fill the canvas', async () => {
+            const editor = await mount({ nodes: [], edges: [], layout: {} });
+            act(() => {
+                editor.updateViewportScreenBounds(new Box(0, 0, 700, 400));
+            });
+            await rerenderCanvas(flowOf('a'));
+            expect(editor.getZoomLevel()).toBe(1);
+            expect(seen(editor, 'a')).toBe(true);
+            await rerenderCanvas(flowOf('a', 'b'));
+            await rerenderCanvas(flowOf('a', 'b', 'c'));
+            expect(['a', 'b', 'c'].map((k) => seen(editor, k))).toEqual([true, true, true]);
+        });
+
+        it('a step a new connection moves out of view is brought back into it', async () => {
+            const editor = await mount({ nodes: [], edges: [], layout: {} });
+            act(() => {
+                editor.updateViewportScreenBounds(new Box(0, 0, 500, 400));
+            });
+            await rerenderCanvas({ ...flowOf('a', 'b'), layout: { a: { x: 0, y: 0 }, b: { x: 0, y: 120 } } });
+            await rerenderCanvas({ ...flowOf('a', 'b'), edges: [{ from: 'a', to: 'b', change: '' }] });
+            expect([seen(editor, 'a'), seen(editor, 'b')]).toEqual([true, true]);
+        });
+
+        it('a view that already shows a new step is left as the person set it, and so is a step they left out of it', async () => {
+            const editor = await mount(flowOf('a', 'b'));
+            act(() => {
+                editor.updateViewportScreenBounds(new Box(0, 0, 700, 400));
+                editor.setCamera({ x: 40, y: 40, z: 0.5 });
+            });
+            const mine = { ...editor.getCamera() };
+            await rerenderCanvas(flowOf('a', 'b', 'd'));
+            expect(seen(editor, 'd')).toBe(true);
+            // The person drags it away, and the layout they made comes back.
+            act(() => {
+                editor.updateShape({ id: stepShapeId('d'), type: AGENT_FLOW_NODE_SHAPE_TYPE, x: 3000, y: 0 });
+            });
+            await rerenderCanvas({ ...flowOf('a', 'b', 'd'), layout: { ...placed, d: { x: 3000, y: 0 } } });
+            expect(seen(editor, 'd')).toBe(false);
+            // Nor does laying out a step they are not looking at bring it to them.
+            await rerenderCanvas({ ...flowOf('a', 'b', 'd'), layout: { ...placed, d: { x: 3000, y: 120 } } });
+            expect(editor.getCamera()).toEqual(mine);
+        });
+    });
+
+    describe('with tldraw calling its listeners on the next frame, as it does in a browser', () => {
+        // Under Jest tldraw calls them at once, which hid that a flow redrawn by
+        // the editor was reported as a move the person made.
+        const raf = globalThis as { __FORCE_RAF_IN_TESTS__?: boolean };
+        beforeEach(() => {
+            raf.__FORCE_RAF_IN_TESTS__ = true;
+        });
+        afterEach(() => {
+            delete raf.__FORCE_RAF_IN_TESTS__;
+        });
+        const nextFrames = () => act(async () => void (await new Promise((done) => setTimeout(done, 80))));
+
+        it('a flow the editor lays out again is not a move, and cannot be undone on the canvas', async () => {
+            const onMove = jest.fn();
+            const editor = await mount({ onMove });
+            await nextFrames();
+            await rerenderCanvas({ onMove, layout: { ...BASE.layout, 'synthesis-1': { x: 0, y: 200 } } });
+            await nextFrames();
+            expect(editor.getShape(stepShapeId('synthesis-1'))).toMatchObject({ x: 0, y: 200 });
+            expect(onMove).not.toHaveBeenCalled();
+            expect(editor.getCanUndo()).toBe(false);
+        });
+
+        it('every step a person moves together is reported together', async () => {
+            const onMove = jest.fn();
+            const editor = await mount({ onMove });
+            await nextFrames();
+            act(() => {
+                editor.nudgeShapes([stepShapeId('read-1'), stepShapeId('synthesis-1')], { x: 0, y: 50 });
+            });
+            await nextFrames();
+            expect(onMove.mock.calls).toEqual([[{ 'read-1': { x: 0, y: 50 }, 'synthesis-1': { x: 400, y: 50 } }]]);
+        });
     });
 
     it('leaving the diff redraws the edit flow: no removed step and no change marks stay behind', async () => {

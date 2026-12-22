@@ -275,8 +275,8 @@ export function AgentFlowEditor(props: AgentFlowEditorProps) {
         },
         [layoutUrl],
     );
-    const moveBox = (key: string, at: { x: number; y: number }) => {
-        const nextHeld = { ...held, [key]: at };
+    const moveBoxes = (moved: FlowLayout) => {
+        const nextHeld = { ...held, ...moved };
         setHeld(nextHeld);
         const body = JSON.stringify({ layout: layoutForDraft(draft, nextHeld) });
         if (pending.current) clearTimeout(pending.current.timer);
@@ -475,7 +475,7 @@ export function AgentFlowEditor(props: AgentFlowEditorProps) {
                         edges={canvas.edges}
                         layout={canvas.layout}
                         readOnly={!editing}
-                        onMove={moveBox}
+                        onMove={moveBoxes}
                         onSelect={setSelected}
                     />
                 </div>
