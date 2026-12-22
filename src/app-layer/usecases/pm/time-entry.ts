@@ -1,6 +1,6 @@
 /**
- * The PM module's time entries (Islestone module A19c; Islestone's
- * `usecases/time-entry.ts`, its sub-phase 3.4b, ADR 0012 §2 and owner
+ * The PM module's time entries and timer (Islestone modules A19c and A19d;
+ * Islestone's `usecases/time-entry.ts`, its sub-phase 3.4b, ADR 0012 §2 and owner
  * decisions 260 to 267, 277 and 278, same licensor). The only module that
  * writes `TimeEntry` (`tests/guards/pm-time-entry-write-seam.test.ts`).
  *
@@ -15,6 +15,12 @@
  *     when the entry is written and stays when the item moves.
  *   - **To the minute** (decision 264): 1 to 1,440 minutes, and a person's
  *     day at most 1,440 (409 `DAY_FULL`, checked under the week's lock).
+ *   - **One timer per person per workspace** (decision 262): starting one
+ *     stops and records the one that was on; the partial unique answers a
+ *     race (409 `TIMER_ON`). A timer counts on the day it started in the
+ *     browser's zone and at most 12 hours, with no job (decision 263); Stop
+ *     records the whole minutes since it started, or fewer if the person
+ *     says so; under 30 seconds it is discarded.
  *   - **Deletes are for good** (decision 277), the audit keeping the date and
  *     the minutes. Every audit entry names numbers, dates and ids, never the
  *     description.
@@ -22,26 +28,37 @@
  *     holder, only one's own to a caller with `pm_time.track` alone; another
  *     member's week only with `pm_time.approve`.
  *
- * Every write takes the week's advisory lock
- * (`timesheet:<workspace>:<person>:<Monday>`, both weeks in date order for a
- * move) before it reads a total; A20's submit and approval take the same one.
- * The timer (start, stop, the running one, and its stop when a member is
- * removed) is A19d's; the week's freeze, a project's billable default and
- * rates are A20's, so a new entry is billable only when the person says so.
+ * A timer's act takes the person's timer lock first; then every write takes
+ * the week's advisory lock (`timesheet:<workspace>:<person>:<Monday>`, both
+ * weeks in date order for a move) before it reads a total; A20's submit and
+ * approval take the same one. The week's freeze, a project's billable default
+ * and rates are A20's, so a new entry is billable only when the person says so.
  */
 import { logEvent } from '@/app-layer/events/audit';
+import { fromEpochDay, isKnownTimeZone, todayIn } from '@/app-layer/domain/pm/schedule/calendar';
 import { visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanTrackTime, assertCanRecordTime, mayApproveTime, mayRecordTime, mayTrackTime, mayViewTime } from '@/app-layer/policies/pm/time';
 import { assertCanReadWorkItems } from '@/app-layer/policies/pm/work-item';
 import { ITEM_TIME_ORDER, TimeEntryRepository, WEEK_ENTRIES_TAKE, type TimeEntryPatch, type TimeEntryRow } from '@/app-layer/repositories/pm/TimeEntryRepository';
 import { WorkItemRepository, type WorkItemGateRow } from '@/app-layer/repositories/pm/WorkItemRepository';
-import type { CreateTimeEntryInput, UpdateTimeEntryInput } from '@/app-layer/schemas/pm/time-entry.schemas';
+import type { CreateTimeEntryInput, StartTimerInput, StopTimerInput, UpdateTimeEntryInput } from '@/app-layer/schemas/pm/time-entry.schemas';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { AppError, badRequest, ConflictError, notFound } from '@/lib/errors/types';
+import { todayClock } from '@/lib/pm/clock';
 import { runInPmContext } from '@/lib/pm/db-context';
 import { computeKeysetPage, decodeCursor, InvalidCursorError } from '@/lib/pm/pagination';
-import { TIME_LIMITS, type TimeEntryData, type TimeEntryItem, type TimeWeekData, type WorkItemTimeData } from '@/lib/pm/time/entries';
+import {
+    TIME_LIMITS,
+    timerMinutes,
+    timerStoppedCounting,
+    type RunningTimerData,
+    type StoppedTimerData,
+    type TimeEntryData,
+    type TimeEntryItem,
+    type TimeWeekData,
+    type WorkItemTimeData,
+} from '@/lib/pm/time/entries';
 import { addDays, dateKeyOf, dateOnlyValue, weekDays, weekStartOf } from '@/lib/pm/time/week';
 import { formatDuration } from '@/lib/pm/work-items/estimate';
 import { sanitizePlainText } from '@/lib/security/sanitize';
@@ -58,6 +75,10 @@ function dayFull(date: string, remainingMinutes: number): ConflictError {
     return new ConflictError(`${date} holds only ${formatDuration(remainingMinutes)} more: a day holds at most 24 hours.`, details);
 }
 
+function timerOn(): ConflictError {
+    return new ConflictError('Your timer is on; stop it first.', { reason: 'TIMER_ON' });
+}
+
 /** Another person's entry answers as a missing one (decision 267). */
 function entryNotFound(): never {
     throw notFound('Time entry not found');
@@ -67,20 +88,34 @@ function versionConflict(current: TimeEntryRow): ConflictError {
     return new ConflictError('The entry changed since you read it.', { reason: 'VERSION_CONFLICT', version: current.version, entry: toEntryData(current) });
 }
 
-// ─── The week's lock ────────────────────────────────────────────────
+/** 409 `TIMER_OFF`: none is on, or another tab stopped it first. */
+function timerOff(): ConflictError {
+    return new ConflictError('Your timer is not on.', { reason: 'TIMER_OFF' });
+}
+
+function isUniqueViolation(err: unknown): boolean {
+    return typeof err === 'object' && err !== null && (err as { code?: unknown }).code === 'P2002';
+}
+
+// ─── Locks ──────────────────────────────────────────────────────────
 
 /** The week's lock key: A20's submit and approval take the same one. */
 export function timeWeekLockKey(tenantId: string, userId: string, weekStart: string): string {
     return `timesheet:${tenantId}:${userId}:${weekStart}`;
 }
 
-/** Lock the caller's weeks holding `dates`, each once, in date order. */
-async function lockWeeks(db: PrismaTx, ctx: RequestContext, dates: readonly string[]): Promise<void> {
+/** Lock the person's weeks holding `dates`, each once, in date order. */
+async function lockWeeks(db: PrismaTx, ctx: RequestContext, userId: string, dates: readonly string[]): Promise<void> {
     const weeks = [...new Set(dates.map(weekStartOf))].sort();
     for (const week of weeks) {
         // guardrail-allow: n+1 — at most two weeks (an entry moved from one to another), in date order.
-        await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${timeWeekLockKey(ctx.tenantId, ctx.userId, week)}))`;
+        await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${timeWeekLockKey(ctx.tenantId, userId, week)}))`;
     }
+}
+
+/** The person's timer lock: two starts on two devices queue here (decision 262); the partial unique is the backstop. */
+async function lockTimer(db: PrismaTx, ctx: RequestContext, userId: string): Promise<void> {
+    await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`time-timer:${ctx.tenantId}:${userId}`}))`;
 }
 
 // ─── Shapes ─────────────────────────────────────────────────────────
@@ -132,8 +167,8 @@ function descriptionOf(raw: string | null | undefined): string | null {
 }
 
 /** Refuse a day that would hold more than 24 hours with `minutes` added. The caller holds the week's lock. */
-async function assertDayHolds(db: PrismaTx, ctx: RequestContext, date: string, minutes: number, exceptId?: string): Promise<void> {
-    const used = await TimeEntryRepository.dayTotal(db, ctx, ctx.userId, dateOnlyValue(date), exceptId);
+async function assertDayHolds(db: PrismaTx, ctx: RequestContext, userId: string, date: string, minutes: number, exceptId?: string): Promise<void> {
+    const used = await TimeEntryRepository.dayTotal(db, ctx, userId, dateOnlyValue(date), exceptId);
     if (used + minutes > TIME_LIMITS.minutesMax) throw dayFull(date, Math.max(0, TIME_LIMITS.minutesMax - used));
 }
 
@@ -178,9 +213,9 @@ export async function addTimeEntry(ctx: RequestContext, input: CreateTimeEntryIn
     const description = descriptionOf(input.description);
     return runInPmContext(ctx, async (db) => {
         const v = await visibleProjects(ctx, db);
-        await lockWeeks(db, ctx, [input.workDate]);
+        await lockWeeks(db, ctx, ctx.userId, [input.workDate]);
         const item = await loadWritableItem(db, ctx, v, input.workItemId);
-        await assertDayHolds(db, ctx, input.workDate, input.minutes);
+        await assertDayHolds(db, ctx, ctx.userId, input.workDate, input.minutes);
         const created = await TimeEntryRepository.create(db, ctx, {
             userId: ctx.userId,
             workItemId: item.id,
@@ -207,18 +242,18 @@ export async function updateTimeEntry(ctx: RequestContext, id: string, input: Up
         if (!read || read.userId !== ctx.userId) entryNotFound();
         const fromDate = dateKeyOf(read.workDate);
         const toDate = input.workDate ?? fromDate;
-        await lockWeeks(db, ctx, [fromDate, toDate]);
+        await lockWeeks(db, ctx, ctx.userId, [fromDate, toDate]);
         // Read again under the lock: the day's total is checked with the minutes the entry has now.
         const before = await TimeEntryRepository.get(db, ctx, id);
         if (!before) entryNotFound();
         if (before.version !== read.version) throw versionConflict(before);
-        if (before.minutes === null) throw new ConflictError('Your timer is on; stop it first.', { reason: 'TIMER_ON' });
+        if (before.minutes === null) throw timerOn();
         // The entry's current item must still take time (decision 261), and so must a new one.
         const targetItemId = input.workItemId ?? before.workItemId;
         if (!targetItemId) throw new ConflictError("This entry's item was deleted; it can be deleted, not changed.", { reason: 'ITEM_DELETED' });
         const item = await loadWritableItem(db, ctx, v, targetItemId);
         const minutes = input.minutes ?? before.minutes;
-        if (input.minutes !== undefined || input.workDate !== undefined) await assertDayHolds(db, ctx, toDate, minutes, before.id);
+        if (input.minutes !== undefined || input.workDate !== undefined) await assertDayHolds(db, ctx, ctx.userId, toDate, minutes, before.id);
         const patch: TimeEntryPatch = {};
         const changed: string[] = [];
         if (input.workItemId !== undefined && input.workItemId !== before.workItemId) {
@@ -260,13 +295,20 @@ export async function updateTimeEntry(ctx: RequestContext, id: string, input: Up
     });
 }
 
-/** Delete one's own entry for good (decision 277): the audit keeps its date and minutes. */
+/**
+ * Delete one's own entry for good (decision 277): the audit keeps its date
+ * and minutes. A running timer deleted this way is discarded.
+ */
 export async function deleteTimeEntry(ctx: RequestContext, id: string): Promise<void> {
     await assertCanRecordTime(ctx, id);
     await runInPmContext(ctx, async (db) => {
-        const before = await TimeEntryRepository.get(db, ctx, id);
-        if (!before || before.userId !== ctx.userId) entryNotFound();
-        await lockWeeks(db, ctx, [dateKeyOf(before.workDate)]);
+        const read = await TimeEntryRepository.get(db, ctx, id);
+        if (!read || read.userId !== ctx.userId) entryNotFound();
+        if (read.minutes === null) await lockTimer(db, ctx, ctx.userId);
+        await lockWeeks(db, ctx, ctx.userId, [dateKeyOf(read.workDate)]);
+        // A timer stopped meanwhile is an entry with minutes now: the audit names what is deleted.
+        const before = read.minutes === null ? await TimeEntryRepository.get(db, ctx, id) : read;
+        if (!before) entryNotFound();
         const count = await TimeEntryRepository.delete(db, ctx, id, ctx.userId);
         if (count === 0) entryNotFound();
         await auditEntry(
@@ -278,6 +320,148 @@ export async function deleteTimeEntry(ctx: RequestContext, id: string): Promise<
             before.minutes === null ? { metadata: { discarded: true } } : {},
         );
     });
+}
+
+// ─── The timer ──────────────────────────────────────────────────────
+
+/**
+ * Stop `running` with `stated` minutes or the minutes it counted: record it
+ * (within the day's 24 hours), or discard it when it ran under 30 seconds.
+ * The caller holds the timer lock. Returns the finished row, or null when
+ * discarded.
+ */
+async function stopRunningInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    running: TimeEntryRow,
+    opts: { stated?: number; now: Date; reason: 'stopped' | 'replaced' | 'member_removed' },
+): Promise<TimeEntryRow | null> {
+    const workDate = dateKeyOf(running.workDate);
+    await lockWeeks(db, ctx, running.userId, [workDate]);
+    const counted = timerMinutes(running.timerStartedAt!, opts.now);
+    if (opts.stated !== undefined && opts.stated > counted) {
+        const details = { reason: 'TIMER_MINUTES', countedMinutes: counted };
+        if (counted === 0) throw badRequest('The timer counted under a minute; state that or less.', details);
+        throw badRequest(`The timer counted ${formatDuration(counted)}; state that or less.`, details);
+    }
+    let minutes = opts.stated ?? counted;
+    if (opts.reason === 'member_removed') {
+        // The removal must not fail on a full day: what the day still holds is recorded, or nothing.
+        const used = await TimeEntryRepository.dayTotal(db, ctx, running.userId, running.workDate, running.id);
+        minutes = Math.min(minutes, Math.max(0, TIME_LIMITS.minutesMax - used));
+    }
+    if (minutes === 0) {
+        await TimeEntryRepository.delete(db, ctx, running.id, running.userId);
+        const details = counted === 0 ? 'Discarded a timer that ran under 30 seconds' : 'Discarded a timer whose day already holds 24 hours';
+        await auditEntry(db, ctx, 'TIME_ENTRY_DELETED', running, details, { metadata: { discarded: true, reason: opts.reason } });
+        return null;
+    }
+    if (opts.reason !== 'member_removed') await assertDayHolds(db, ctx, running.userId, workDate, minutes, running.id);
+    const count = await TimeEntryRepository.finishTimer(db, ctx, running.id, running.userId, minutes);
+    const finished = count === 0 ? null : await TimeEntryRepository.get(db, ctx, running.id);
+    if (!finished) throw timerOff();
+    await auditEntry(db, ctx, 'TIME_ENTRY_UPDATED', finished, `Stopped a timer at ${formatDuration(minutes)}`, {
+        changedFields: ['minutes'],
+        metadata: { countedMinutes: counted, reason: opts.reason },
+    });
+    return finished;
+}
+
+/**
+ * Start a timer on an item (decision 262): in one transaction, stop and
+ * record the person's timer if one is on, then start a new one dated today in
+ * the browser's zone (decision 263).
+ */
+export async function startTimer(ctx: RequestContext, input: StartTimerInput): Promise<RunningTimerData> {
+    await assertCanRecordTime(ctx);
+    const zone = input.timeZone;
+    if (!isKnownTimeZone(zone)) {
+        throw badRequest(`${zone} is not a time zone (an IANA name such as Europe/Sofia).`, { reason: 'TIME_ZONE_UNKNOWN' });
+    }
+    const now = new Date();
+    const today = fromEpochDay(todayIn(zone, todayClock(zone, now)));
+    return runInPmContext(ctx, async (db) => {
+        const v = await visibleProjects(ctx, db);
+        await lockTimer(db, ctx, ctx.userId);
+        const item = await loadWritableItem(db, ctx, v, input.workItemId);
+        const running = await TimeEntryRepository.running(db, ctx, ctx.userId);
+        // Both weeks (the running timer's and today's) in date order before either is touched.
+        await lockWeeks(db, ctx, ctx.userId, running ? [dateKeyOf(running.workDate), today] : [today]);
+        if (running) await stopRunningInTx(db, ctx, running, { now, reason: 'replaced' });
+        let created: TimeEntryRow;
+        try {
+            created = await TimeEntryRepository.create(db, ctx, {
+                userId: ctx.userId,
+                workItemId: item.id,
+                projectId: item.projectId,
+                workDate: dateOnlyValue(today),
+                minutes: null,
+                timerStartedAt: now,
+                source: 'TIMER',
+                billable: false,
+                description: null,
+            });
+        } catch (err) {
+            if (isUniqueViolation(err)) throw timerOn();
+            throw err;
+        }
+        await auditEntry(db, ctx, 'TIME_ENTRY_CREATED', created, `Started a timer on ${keyOf(item)}`);
+        return runningData(created, itemOf(item), now);
+    });
+}
+
+function runningData(row: TimeEntryRow, item: TimeEntryItem, now: Date): RunningTimerData {
+    return {
+        entry: toEntryData(row),
+        timerStartedAt: row.timerStartedAt!.toISOString(),
+        item,
+        serverNow: now.toISOString(),
+        stoppedCounting: timerStoppedCounting(row.timerStartedAt!, now),
+    };
+}
+
+/**
+ * Stop the person's timer (decision 263): record the whole minutes it
+ * counted (at most 12 hours), or `minutes` when the person states fewer; a
+ * timer under 30 seconds is discarded (`{ entry: null }`).
+ */
+export async function stopTimer(ctx: RequestContext, input: StopTimerInput = {}): Promise<StoppedTimerData> {
+    await assertCanRecordTime(ctx);
+    const now = new Date();
+    return runInPmContext(ctx, async (db) => {
+        await lockTimer(db, ctx, ctx.userId);
+        const running = await TimeEntryRepository.running(db, ctx, ctx.userId);
+        if (!running) throw timerOff();
+        const finished = await stopRunningInTx(db, ctx, running, { stated: input.minutes, now, reason: 'stopped' });
+        return { entry: finished ? toEntryData(finished) : null, discarded: finished === null };
+    });
+}
+
+/** The caller's running timer, if any, with its item (the module's frame reads it on focus). */
+export async function getRunningTimer(ctx: RequestContext): Promise<{ timer: RunningTimerData | null }> {
+    await assertCanTrackTime(ctx);
+    const now = new Date();
+    return runInPmContext(ctx, async (db) => {
+        const running = await TimeEntryRepository.running(db, ctx, ctx.userId);
+        if (!running) return { timer: null };
+        const v = await visibleProjects(ctx, db);
+        const visible = running.workItemId ? await WorkItemRepository.findVisibleByIds(db, ctx, v, [running.workItemId]) : [];
+        const items = new Map<string, TimeEntryItem>(visible.map((i) => [i.id, itemOf(i)]));
+        return { timer: runningData(running, itemFor(running.workItemId, items, v), now) };
+    });
+}
+
+/**
+ * Member removal (the module's hook, in the removal's transaction): the
+ * member's timer stops and is recorded within what its day still holds; their
+ * entries stay (decision 277). Returns whether one was on.
+ */
+export async function stopTimerOfRemovedMemberInTx(db: PrismaTx, ctx: RequestContext, userId: string): Promise<boolean> {
+    await lockTimer(db, ctx, userId);
+    const running = await TimeEntryRepository.running(db, ctx, userId);
+    if (!running) return false;
+    await stopRunningInTx(db, ctx, running, { now: new Date(), reason: 'member_removed' });
+    return true;
 }
 
 // ─── Reads ──────────────────────────────────────────────────────────
