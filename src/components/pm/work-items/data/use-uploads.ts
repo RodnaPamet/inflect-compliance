@@ -1,14 +1,14 @@
 'use client';
 
 /**
- * Uploads on their way (Islestone modules A31c and A32c; Islestone's
+ * Uploads on their way (Islestone modules A31c, A32c and A32e; Islestone's
  * `use-uploads.ts`, sub-phases 4.4b and 4.4c, same licensor; its owner decision 453): Uppy's headless core
  * with its tus plugin, loaded the first time a person chooses a file, so
  * neither is in a page's first load. One Uppy per section (an item's or a page's
- * files, a comment being written); Uppy draws nothing, the section draws its rows from
+ * files, a check's evidence, a comment being written); Uppy draws nothing, the section draws its rows from
  * {@link UploadingFile}.
  *
- *   - The start goes to `POST …/pm/uploads`, or to a page's own, with the metadata the route reads
+ *   - The start goes to `POST …/pm/uploads`, or to a page's or a check's own, with the metadata the route reads
  *     and nothing else Uppy would add; the chunks follow the `Location` the
  *     server answered.
  *   - Chunks of {@link UPLOAD_CHUNK_BYTES}, retried after
@@ -23,6 +23,7 @@ import type { Body, Meta, Uppy } from '@uppy/core';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { recordResultPath } from '@/lib/pm/checklists/record-types';
 import { UPLOAD_CHUNK_BYTES, UPLOAD_RETRY_DELAYS_MS, type PageUploadTarget } from '@/lib/pm/files/attachments';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
@@ -40,12 +41,13 @@ export interface UploadingFile {
     error: string | null;
 }
 
-/** What the files go to: an item, a page, or the comment being written on either. */
-export type UploadPlace = { workItemId: string; parent: 'WORK_ITEM' | 'COMMENT' } | { pageId: string; target: PageUploadTarget };
+/** What the files go to: an item, a page, the comment being written on either, or a check's result. */
+export type UploadPlace = { workItemId: string; parent: 'WORK_ITEM' | 'COMMENT' } | { pageId: string; target: PageUploadTarget } | { recordId: string; checkId: string };
 
 /** The start route of a place, and the metadata it reads beside the file's name. */
 function startOf(place: UploadPlace): { path: string; meta: Record<string, string> } {
     if ('pageId' in place) return { path: `/pm/pages/${encodeURIComponent(place.pageId)}/uploads`, meta: { target: place.target } };
+    if ('recordId' in place) return { path: `${recordResultPath(place.recordId, place.checkId)}/uploads`, meta: {} };
     return { path: '/pm/uploads', meta: { parent: place.parent, workItemId: place.workItemId } };
 }
 
@@ -81,8 +83,8 @@ export function shouldRetry(refusal: { status: number; message: string | null } 
     return status === 423 || status === 429 || status >= 500 || (status === 409 && message === null);
 }
 
-/** `onUploaded`: a file finished; an item's or a page's own is attached by now. */
-export function useUploads(place: UploadPlace, onUploaded?: () => void) {
+/** `onUploaded`: a file finished, an item's, a page's or a check's own attached by now; its caller reads the list again, then forgets the finished rows (`clearDone`). */
+export function useUploads(place: UploadPlace, onUploaded?: (clearDone: () => void) => void) {
     const t = useTranslations('modules.pm.workItems.attachments');
     const apiUrl = useTenantApiUrl();
     const [files, setFiles] = useState<UploadingFile[]>([]);
@@ -105,6 +107,13 @@ export function useUploads(place: UploadPlace, onUploaded?: () => void) {
         latest.current = { onUploaded, errorText, files };
     });
 
+    /** Forget the finished files: the list shows them now, or a comment was posted with them. */
+    const clearDone = useCallback(() => {
+        const done = new Set(latest.current.files.filter((f) => f.status === 'done').map((f) => f.id));
+        for (const id of done) if (uppyRef.current?.getFile(id)) uppyRef.current.removeFile(id);
+        setFiles((current) => current.filter((f) => !done.has(f.id)));
+    }, []);
+
     const load = useCallback((): Promise<Uppy<Meta, Body>> => {
         loading.current ??= (async () => {
             const [{ default: UppyCore }, { default: Tus }] = await Promise.all([import('@uppy/core'), import('@uppy/tus')]);
@@ -124,7 +133,7 @@ export function useUploads(place: UploadPlace, onUploaded?: () => void) {
             uppy.on('upload-success', (file, response) => {
                 if (!file) return;
                 patch(file.id, { status: 'done', progress: 1, uploadId: uploadIdOf(response.uploadURL) });
-                latest.current.onUploaded?.();
+                latest.current.onUploaded?.(clearDone);
             });
             uppy.on('upload-error', (file, error) => {
                 if (file) patch(file.id, { status: 'failed', error: latest.current.errorText(error) });
@@ -137,7 +146,7 @@ export function useUploads(place: UploadPlace, onUploaded?: () => void) {
             throw err;
         });
         return loading.current;
-    }, [apiUrl, patch]);
+    }, [apiUrl, clearDone, patch]);
 
     useEffect(() => {
         gone.current = false;
@@ -182,22 +191,14 @@ export function useUploads(place: UploadPlace, onUploaded?: () => void) {
         setFiles((current) => current.filter((f) => f.id !== id));
     }, []);
 
-    /** Forget the finished files: the list shows them now, or a comment was posted with them. */
-    const clearDone = useCallback(() => {
-        const done = new Set(latest.current.files.filter((f) => f.status === 'done').map((f) => f.id));
-        for (const id of done) if (uppyRef.current?.getFile(id)) uppyRef.current.removeFile(id);
-        setFiles((current) => current.filter((f) => !done.has(f.id)));
-    }, []);
-
     return useMemo(
         () => ({
             files,
             add,
             dismiss,
-            clearDone,
             busy: files.some((f) => f.status === 'uploading'),
             finishedUploadIds: files.flatMap((f) => (f.status === 'done' && f.uploadId ? [f.uploadId] : [])),
         }),
-        [files, add, dismiss, clearDone],
+        [files, add, dismiss],
     );
 }
