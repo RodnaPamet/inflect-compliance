@@ -68,12 +68,18 @@ export async function initTelemetry(): Promise<void> {
     });
 
     const { remoteCannotDisableSampling } = await import('./sampler');
+    const { urlRedactingSpanProcessor } = await import('./url-redacting-span-processor');
     const tracerProvider = new TracerProvider({
         resource,
         // A caller's `traceparent` never switches our sampling off (#6129).
         sampler: remoteCannotDisableSampling(),
         // 3.0.0 takes an OPTIONS BAG, not the exporter positionally.
-        spanProcessors: [new BatchSpanProcessor({ exporter: traceExporter })],
+        // The URL redactor is first: Next's own request spans carry the raw
+        // request URL, credentials in the path included.
+        spanProcessors: [
+            urlRedactingSpanProcessor(),
+            new BatchSpanProcessor({ exporter: traceExporter }),
+        ],
     });
 
     // `register()` IS GONE IN 3.0.0, AND IT DID TWO THINGS. The consolidated
