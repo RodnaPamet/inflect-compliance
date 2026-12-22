@@ -3030,9 +3030,8 @@ As built (A19d2, time in the browser):
   pages carry none of this. It takes no room while no timer is on, and is read
   again when the window gains focus.
 - **Not here**: a way to state fewer minutes at Stop, or to discard a running
-  timer. The server takes both; Islestone's browser offers neither. The week's
-  timesheet and its status, everyone's totals and the project's billable default
-  came with A20c.
+  timer; both came with A20e. The week's timesheet and its status, everyone's
+  totals and the project's billable default came with A20c.
 - **Tests**: `tests/rendered/pm-time.test.tsx` (both languages, axe),
   `tests/unit/pm/time-week-grid.test.ts`, and the page's read in
   `tests/integration/pm-time-entries.test.ts`.
@@ -3164,6 +3163,12 @@ As built (A20d, the export and the Monday reminder):
   (`write-excel-file`) this repository does not have; and the extra rate limit
   Islestone puts on the export, since the platform's limits here are the read
   tier's 120 a minute for every read.
+
+As built (A20e, a timer whose day is full): Stop is refused with `DAY_FULL` when
+the day cannot hold what the timer counted, and the timer stays on. The bar and
+an item's Time panel then ask (`StopTimerDialog`): record fewer minutes, at most
+what the day still holds, or discard the timer, behind the undo toast.
+Islestone's server takes both and its browser shows only the refusal.
 
 As built (A15a, the timeline's read and the change of dates on the server; A15
 is Islestone's 3.1b and 3.1c, in two parts: a, this; b, the browser):
