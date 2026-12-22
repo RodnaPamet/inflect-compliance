@@ -10,6 +10,7 @@ import { parseCidr } from "@/lib/security/cidr";
 import { createEnv } from '@t3-oss/env-nextjs';
 import { z } from 'zod';
 import { DEV_FALLBACK_DATA_ENCRYPTION_KEY, isPlaceholderEncryptionKey } from '@/lib/security/encryption-constants';
+import { checkProductionPmCalendarSync } from '@/lib/security/startup-pm-calendar-sync-check';
 import { checkProductionPmIntakeEmail } from '@/lib/security/startup-pm-intake-email-check';
 import { AGENT_FLUE_MODEL_DEFAULT } from '@/lib/ai/model-defaults';
 import { checkWebBotAuthSeed, seedRefusalMessage } from '@/lib/web-bot-auth/seed';
@@ -1024,6 +1025,22 @@ export const env = createEnv({
         PM_RESEND_API_KEY: emptyToUndefined(z.string().optional()),
         PM_RESEND_WEBHOOK_SECRET: emptyToUndefined(z.string().optional()),
 
+        // The PM module's calendar sync (Islestone module A18; its decisions
+        // 234 and 236): '1' opens it, anything else keeps it closed, in every
+        // environment. Closed, its routes are a 404, no job runs, nothing is
+        // enqueued and no calendar provider is called. Open, a workspace still
+        // has to turn it on and each member connects their own calendar, with
+        // the sign-in apps above. Production refuses '1' without one complete
+        // pair (`src/lib/security/startup-pm-calendar-sync-check.ts`, which the
+        // web and worker startups ask again).
+        PM_CALENDAR_SYNC: z
+            .enum(['0', '1'])
+            .optional()
+            .superRefine((val, ctx) => {
+                const check = checkProductionPmCalendarSync({ ...process.env, PM_CALENDAR_SYNC: val });
+                if (!check.ok) ctx.addIssue({ code: z.ZodIssueCode.custom, message: check.reason });
+            }),
+
         // Optional NVD API key. Without it NVD throttles to ~5 req / 30s;
         // with it, ~50 req / 30s. The sync paces itself to respect both.
         NVD_API_KEY: z.string().optional(),
@@ -1239,6 +1256,7 @@ export const env = createEnv({
         PM_INTAKE_EMAIL_AUTHSERV_ID: process.env.PM_INTAKE_EMAIL_AUTHSERV_ID,
         PM_RESEND_API_KEY: process.env.PM_RESEND_API_KEY,
         PM_RESEND_WEBHOOK_SECRET: process.env.PM_RESEND_WEBHOOK_SECRET,
+        PM_CALENDAR_SYNC: process.env.PM_CALENDAR_SYNC,
         NVD_API_KEY: process.env.NVD_API_KEY,
         PLATFORM_ADMIN_API_KEY: process.env.PLATFORM_ADMIN_API_KEY,
         PLATFORM_ADMIN_API_KEY_PREVIOUS: process.env.PLATFORM_ADMIN_API_KEY_PREVIOUS,
