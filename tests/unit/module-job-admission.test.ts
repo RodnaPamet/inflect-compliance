@@ -95,6 +95,7 @@ describe('moduleOfJobName', () => {
             'pm-calendar-teardown',
             'pm-file-check',
             'pm-file-thumbnail',
+            'pm-file-recheck',
             'pm-file-sweep',
             'pm-attachment-purge',
             'pm-automation-event-dispatch',

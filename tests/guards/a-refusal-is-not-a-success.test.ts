@@ -263,8 +263,11 @@ describe('an executor that computes a refusal must report one', () => {
             // FAILED row, counted failed here.
             // 109 since `pm-webhook-purge` (Islestone module A37d), which refuses
             // nothing: a row deleted first is not counted, and a failure throws.
-            callSites: 110,
-            carryingASignal: 22,
+            // 109 since `pm-file-recheck` (Islestone module A32b), whose refusal (the
+            // person who asked left), missing scanner, unanswered scan and changed
+            // bytes are an error that is not retried; a file left held passes.
+            callSites: 111,
+            carryingASignal: 23,
             withoutASignal: 88,
         });
     });
