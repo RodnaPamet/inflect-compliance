@@ -108,7 +108,7 @@ beforeEach(() => {
     Object.defineProperty(HTMLImageElement.prototype, 'src', { ...src, set: (value: string) => void images.push(value) });
     window.fetch = (async (input: RequestInfo | URL) => {
         fetched.push(String(input));
-        return { ok: true, status: 200, json: async () => ({}), text: async () => '' };
+        return { ok: true, status: 200, json: async () => ({ refs: [] }), text: async () => '' };
     }) as unknown as typeof window.fetch;
 });
 afterEach(() => {

@@ -14,6 +14,9 @@
  *     quarter turn, the title block, an array layout and its modules, and what
  *     the document record holds (the design basis, the conductor margin, the
  *     scale and the line style).
+ *   - A symbol is linked to a work item, or the link taken off (decision 409): the
+ *     item's id on the shape. Items are made by the canvas's own "Create work
+ *     items", which `CanvasEditor.tsx` opens.
  *   - The starter (decision 412) is drawn once, as the person's own edit, on the
  *     empty canvas whose address asks for it (`CANVAS_STARTER_PARAM`), which is
  *     then taken out of the address.
@@ -27,6 +30,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type * as TL from 'tldraw';
 
 import { CANVAS_STARTER_PARAM } from '@/lib/pm/canvas/kind';
+import type { CanvasItemRow } from '@/lib/pm/canvas/work-items';
 import { ARRAY_LAYOUT_SHAPE_TYPE, type ArrayLayoutShapeProps } from '@/lib/pm/electrical/array-layout-spec';
 import { warnedShapes } from '@/lib/pm/electrical/checks/run';
 import { assignModules, changeArrayLayout, defaultArrayLayoutProps, rescaleArrayLayout, scaleFromLine } from '@/lib/pm/electrical/layout';
@@ -49,6 +53,8 @@ import { MEASURE_LISTENERS, type ElectricalMarks } from './electrical-overlay';
 import { CONDUCTOR_TOOL_ID, MEASURE_TOOL_ID, type ArrayLayoutShape, type ConductorShape, type ElectricalShape, type MeasuredLine, type TitleBlockShape } from './electrical-tldraw';
 import { ElectricalPanel, type ElectricalPropsChange, type ElectricalSelection } from './ElectricalPanel';
 import type { ElectricalTableName } from './ElectricalTables';
+import { LinkWorkItemDialog } from './LinkedItem';
+import { useElectricalWords } from './use-electrical-words';
 
 export type ElectricalDesignRuntime = Pick<typeof TL, 'react' | 'createShapeId' | 'createBindingId'>;
 
@@ -60,6 +66,8 @@ export interface ElectricalDesignProps {
     /** What the tools draw over the canvas; a stable function. */
     onMarks: (marks: ElectricalMarks | null) => void;
     recordExport: (table: ElectricalTableName) => Promise<{ filename: string }>;
+    /** What the canvas offers with work items, and how many more it takes. */
+    items: { mayLink: boolean; mayCreate: boolean; room: number; onCreate: (rows: CanvasItemRow[]) => void };
 }
 
 /** The one selected electrical shape, as the inspector reads it. */
@@ -85,7 +93,9 @@ const NO_READING: ElectricalReading | null = null;
 /** Between the starter's middle and the top of its diagram, in canvas units. */
 const STARTER_RISE = 340;
 
-export default function ElectricalDesign({ editor, runtime, editable, onMarks, recordExport }: ElectricalDesignProps) {
+export default function ElectricalDesign({ editor, runtime, editable, onMarks, recordExport, items }: ElectricalDesignProps) {
+    const [linking, setLinking] = useState<string | null>(null);
+    const words = useElectricalWords();
     const [held, setHeld] = useState(NOTHING_HELD);
     const [reading, setReading] = useState(NO_READING);
     const [measure, setMeasure] = useState(NOT_MEASURING);
@@ -219,51 +229,63 @@ export default function ElectricalDesign({ editor, runtime, editable, onMarks, r
     }, [starter, editable, editor, runtime, write, router, pathname]);
 
     return (
-        <ElectricalPanel
-            editable={editable}
-            selection={held.selection}
-            selectedCount={held.selected}
-            conductorToolActive={held.tool === CONDUCTOR_TOOL_ID}
-            onPlace={placeSymbol}
-            onConductorTool={() => toggleTool(CONDUCTOR_TOOL_ID)}
-            onChange={change}
-            onTurn={turn}
-            checks={reading?.report ?? null}
-            designBasis={reading?.basis ?? {}}
-            onDesignBasisChange={(name, value) => void write(() => writeDesignBasis(editor, name, value))}
-            onShowShapes={show}
-            onPlaceTitleBlock={placeTitleBlock}
-            tables={reading?.tables ?? null}
-            billSettings={reading?.billSettings ?? {}}
-            onMarginChange={(value) => void write(() => writeConductorMargin(editor, value))}
-            recordExport={recordExport}
-            onPlaceArrayLayout={() => {
-                const props = defaultArrayLayoutProps(canvasScaleOf(editor.getDocumentSettings().meta).unitsPerMetre);
-                place({ type: ARRAY_LAYOUT_SHAPE_TYPE, props }, props);
-            }}
-            layout={{
-                onChange: (id, next) => putLayout(id, (props, upm) => changeArrayLayout(props, next, upm)),
-                onAssign: (id, indexes, stringId) => putLayout(id, (props) => assignModules(props, indexes, stringId)),
-                onApplyFacing: applyFacing,
-            }}
-            layoutStrings={reading?.strings ?? []}
-            plan={{
-                scale: reading?.scale.unitsPerMetre,
-                onScaleChange: setScale,
-                measureToolActive: held.tool === MEASURE_TOOL_ID,
-                onMeasureTool: () => {
-                    setMeasure(NOT_MEASURING);
-                    toggleTool(MEASURE_TOOL_ID);
-                },
-                measuredUnits: measure.done ? measured : null,
-                onSetScaleFromLine: setScaleFromLine,
-                onCancelMeasure: () => setMeasure(NOT_MEASURING),
-            }}
-            lineStyle={{
-                value: reading?.lineStyle ?? 'singleLine',
-                changeable: reading?.conductors === 0,
-                onChange: (style) => void write(() => writeLineStyle(editor, style)),
-            }}
-        />
+        <>
+            <ElectricalPanel
+                editable={editable}
+                selection={held.selection}
+                selectedCount={held.selected}
+                conductorToolActive={held.tool === CONDUCTOR_TOOL_ID}
+                onPlace={placeSymbol}
+                onConductorTool={() => toggleTool(CONDUCTOR_TOOL_ID)}
+                onChange={change}
+                onTurn={turn}
+                checks={reading?.report ?? null}
+                designBasis={reading?.basis ?? {}}
+                onDesignBasisChange={(name, value) => void write(() => writeDesignBasis(editor, name, value))}
+                onShowShapes={show}
+                onPlaceTitleBlock={placeTitleBlock}
+                tables={reading?.tables ?? null}
+                billSettings={reading?.billSettings ?? {}}
+                onMarginChange={(value) => void write(() => writeConductorMargin(editor, value))}
+                recordExport={recordExport}
+                onPlaceArrayLayout={() => {
+                    const props = defaultArrayLayoutProps(canvasScaleOf(editor.getDocumentSettings().meta).unitsPerMetre);
+                    place({ type: ARRAY_LAYOUT_SHAPE_TYPE, props }, props);
+                }}
+                layout={{
+                    onChange: (id, next) => putLayout(id, (props, upm) => changeArrayLayout(props, next, upm)),
+                    onAssign: (id, indexes, stringId) => putLayout(id, (props) => assignModules(props, indexes, stringId)),
+                    onApplyFacing: applyFacing,
+                }}
+                layoutStrings={reading?.strings ?? []}
+                plan={{
+                    scale: reading?.scale.unitsPerMetre,
+                    onScaleChange: setScale,
+                    measureToolActive: held.tool === MEASURE_TOOL_ID,
+                    onMeasureTool: () => {
+                        setMeasure(NOT_MEASURING);
+                        toggleTool(MEASURE_TOOL_ID);
+                    },
+                    measuredUnits: measure.done ? measured : null,
+                    onSetScaleFromLine: setScaleFromLine,
+                    onCancelMeasure: () => setMeasure(NOT_MEASURING),
+                }}
+                lineStyle={{
+                    value: reading?.lineStyle ?? 'singleLine',
+                    changeable: reading?.conductors === 0,
+                    onChange: (style) => void write(() => writeLineStyle(editor, style)),
+                }}
+                items={{
+                    ...items,
+                    onLink: setLinking,
+                    onUnlink: (id) => change(id, { workItemId: undefined }),
+                    onCreateFrom: (id) => {
+                        const symbol = editor.getShape(id as TL.TLShapeId) as unknown as ElectricalShape | undefined;
+                        if (symbol) items.onCreate([{ shapeId: id, title: words.current.itemTitle(symbol.props) }]);
+                    },
+                }}
+            />
+            {linking && <LinkWorkItemDialog onLink={(workItemId) => change(linking, { workItemId })} onClose={() => setLinking(null)} />}
+        </>
     );
 }

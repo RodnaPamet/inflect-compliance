@@ -9,12 +9,15 @@
  * on the server) and its language.
  */
 import { optionKey } from '@/lib/pm/electrical/equipment';
-import { ELECTRICAL_FIELDS, type ElectricalFieldSpec, type ElectricalSymbolId } from '@/lib/pm/electrical/spec';
+import { proposedTitle } from '@/lib/pm/canvas/work-items';
+import { ELECTRICAL_FIELDS, type ElectricalFieldSpec, type ElectricalShapeProps, type ElectricalSymbolId } from '@/lib/pm/electrical/spec';
 import {
     BILL_OF_MATERIALS_COLUMNS,
     STRING_TABLE_COLUMNS,
+    type BillOfMaterialsLine,
     type BillOfMaterialsWords,
     type StringTableCable,
+    type StringTableRow,
     type StringTableWords,
 } from '@/lib/pm/electrical/tables';
 
@@ -96,4 +99,25 @@ export function billOfMaterialsWords(language: TableLanguage): BillOfMaterialsWo
                 ? join([line.unmeasured > 0 ? t('tables.bill.unmeasured', { count: line.unmeasured }) : undefined], '; ')
                 : join([line.uncounted > 0 ? t('tables.bill.uncounted', { count: line.uncounted }) : undefined], '; '),
     };
+}
+
+/** The title "Create work items" proposes for a symbol: install it, named by its designation and product. */
+export function symbolItemTitle(t: ElectricalTranslator, props: ElectricalShapeProps): string {
+    const product = join([props.manufacturer, props.model].map((v) => (typeof v === 'string' ? v : undefined)));
+    return proposedTitle(t('tables.titles.symbol', { name: join([props.designation, symbolName(t, props.symbol)]), product: product && ` (${product})` }));
+}
+
+/** The title proposed for a string's row: mount and connect it. */
+export function stringItemTitle(t: ElectricalTranslator, row: StringTableRow): string {
+    const count = row.modulesInSeries === undefined ? undefined : (row.stringsInParallel ?? 1) * row.modulesInSeries;
+    const modules = count === undefined ? '' : ` (${count} × ${join([row.manufacturer, row.model]) || symbolName(t, 'pv-module')})`;
+    return proposedTitle(t('tables.titles.string', { name: row.designation || symbolName(t, row.symbol), modules }));
+}
+
+/** The title proposed for a line: supply it, its quantity and description. */
+export function lineItemTitle(language: TableLanguage, line: BillOfMaterialsLine): string {
+    const { t, number } = language;
+    const words = billOfMaterialsWords(language);
+    const quantity = line.kind === 'conductor' ? `${number(line.orderLengthM)} ${t('units.m')}` : number(line.quantity);
+    return proposedTitle(t('tables.titles.line', { quantity, item: words.item(line), description: words.description(line) }));
 }
