@@ -71,7 +71,7 @@ async function assertBulkFieldWrite(
     for (const item of items) byProject.set(item.projectId, [...(byProject.get(item.projectId) ?? []), item]);
     for (const [projectId, group] of byProject) {
         // guardrail-allow: n+1 — one field-set read per project of the batch (at most BULK_MAX items).
-        const sets = await loadFieldSets(db, ctx, group.map((i) => i.typeId), projectId);
+        const sets = await loadFieldSets(db, ctx, group.map((i) => i.typeId), projectId, null);
         for (const item of group) checkWrite(sets.get(item.typeId)!, named, { open: !isClosedCategory(item.stateCategory), subject: { kind: 'item', key: keyOf(item) } });
     }
 }

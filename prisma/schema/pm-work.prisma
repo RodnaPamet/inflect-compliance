@@ -25,8 +25,8 @@
 //      every table; key bookkeeping takes no DELETE.
 //
 //  Columns later feature areas own (a cycle, a milestone, waiting on, an
-//  answer, a goal, an estimate, the priority's sort rank, a project's
-//  initiative) arrive with them; waiting on's CHECK
+//  answer, a goal, the priority's sort rank, a project's initiative) arrive
+//  with them (the estimate's did in `20261225100000_pm_estimates`); waiting on's CHECK
 //  (`WorkItem_waiting_on_open_only`: a closed item names nobody) is in
 //  `20261222100000_pm_waiting_on`.
 // ─────────────────────────────────────────────────────────────────
@@ -38,6 +38,9 @@ model Team {
   id        String   @id @default(cuid())
   tenantId  String
   name      String
+  /// A19: the unit the team estimates in; NULL is a team that does not
+  /// estimate. Changing it moves no value: an item keeps both columns.
+  estimateUnit EstimateUnit?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -53,6 +56,14 @@ model Team {
 
   @@unique([id, tenantId])
   @@unique([tenantId, name])
+  @@schema("pm")
+}
+
+/// What a team's items are estimated in (A19; Islestone's decision 257).
+enum EstimateUnit {
+  POINTS
+  HOURS
+
   @@schema("pm")
 }
 
@@ -285,6 +296,12 @@ model WorkItem {
   /// A7d: the occurrence's date; set exactly while `recurrenceId` is (a
   /// CHECK, and one item per rule and date by a partial unique).
   occurrenceOn    DateTime?             @db.Date
+  /// A19: the estimate's two typed columns (Islestone's decision 257): whole
+  /// points, 0 to 100, and minutes, 0 to 60,000 (CHECKs). The item's team's
+  /// current unit decides which one is shown, written and counted; the other
+  /// is kept, hidden.
+  estimatePoints  Int?
+  estimateMinutes Int?
 
   tenant    Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   project   Project           @relation(fields: [projectId, teamId, tenantId], references: [id, teamId, tenantId], onDelete: Cascade)

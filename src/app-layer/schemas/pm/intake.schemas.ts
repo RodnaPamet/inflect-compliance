@@ -11,7 +11,7 @@ import { z } from 'zod';
 import { INTAKE_LIMITS } from '@/lib/pm/intake/form-definition';
 import { INTAKE_DECLINE_REASONS, INTAKE_VIEWS } from '@/lib/pm/intake/types';
 
-import { DateOnly } from './work-item.schemas';
+import { DateOnly, EstimateMinutesSchema, EstimatePointsSchema } from './work-item.schemas';
 
 const Id = z.string().min(1).max(64);
 
@@ -84,6 +84,9 @@ export const AcceptIntakeRequestSchema = z
         cycleId: Id.nullable().optional(),
         milestoneId: Id.nullable().optional(),
         waitingOnUserId: Id.nullable().optional(),
+        /** The estimate (A19a), in the column of the target project's team's unit. */
+        estimatePoints: EstimatePointsSchema.nullable().optional(),
+        estimateMinutes: EstimateMinutesSchema.nullable().optional(),
         startDate: DateOnly.nullable().optional(),
         dueDate: DateOnly.nullable().optional(),
         title: z.string().min(1).max(INTAKE_LIMITS.title).optional(),
