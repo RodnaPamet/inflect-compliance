@@ -389,6 +389,11 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     // ── Admin-authored CONFIGURATION labels, not tenant business
     //    records. Low breach value; sanitised at the usecase. ──────────
     'AutomationRule.description': 'Automation-rule config label.',
+    'PmAutomationRule.description':
+        "What a PM module rule is for, in its author's words (Islestone module A35a): a configuration label beside the rule's name, plaintext as Islestone's. " +
+        'What the rule says to people is `actionConfigJson`, which is encrypted.',
+    'AutomationEvent.failureReason':
+        'Why the PM module gave up handling an event (Islestone module A35a): one closed code (CHECK), never a message.',
     'ControlTestPlan.description': 'Test-plan configuration label.',
     'KeyRiskIndicator.description': 'KRI metric definition (config), not incident content.',
     'ProcessMap.description': 'Process-map config description.',

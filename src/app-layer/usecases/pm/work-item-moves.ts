@@ -20,8 +20,7 @@
  *   - The order across kinds is Islestone's: the graph lock, then the
  *     projects' sequence rows in id order, then the item rows in id order.
  *
- * Islestone's later branches (custom fields, cycles, milestones, reviews,
- * automation, calendar sync, watcher bells) wait for their areas.
+ * A re-parent and a move are automation events (A35a).
  */
 import type { WorkflowStateCategory } from '@prisma/client';
 
@@ -41,6 +40,7 @@ import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
 import { watchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 
+import { recordWorkItemEvent } from './automation-events';
 import { ringWatchers } from './bells';
 import { syncCalendars } from './calendar-sync-enqueue';
 import { inProjectSequenceQueue } from './project-sequence-queue';
@@ -173,6 +173,7 @@ export async function reparentWorkItem(ctx: RequestContext, id: string, input: {
                 detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['parentId'] },
                 metadata: { fromParentId: item.parentId, toParentId: input.parentId },
             });
+            recordWorkItemEvent(db, ctx, 'WORK_ITEM_MOVED', item, { fromProjectId: item.projectId, toProjectId: item.projectId });
             ringWatchers(db, ctx, id, 'updated', watchPhrase(input.parentId ? 'nested' : 'unnested'));
         }),
     );
@@ -260,6 +261,7 @@ export async function moveWorkItemToProject(ctx: RequestContext, id: string, inp
                 detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['projectId'] },
                 metadata: { fromProjectId: item.projectId, toProjectId: dest.id, fromKey, toKey, movedCount: rows.length, stateRemapped, clearedCustomFieldValues },
             });
+            recordWorkItemEvent(db, ctx, 'WORK_ITEM_MOVED', { id, projectId: dest.id, teamId: dest.teamId }, { fromProjectId: item.projectId, toProjectId: dest.id }, `${id}:moved:${toKey}`);
             ringWatchers(db, ctx, id, 'updated', watchPhrase('moved', { from: fromKey, to: toKey }));
             syncCalendars(db, ctx, { workItemIds: rows.map((r) => r.id) });
             return { fromKey, toKey, movedCount: rows.length };
