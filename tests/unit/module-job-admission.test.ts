@@ -71,7 +71,7 @@ describe('moduleOfJobName', () => {
         // workspace by Platform's nightly module-maintenance-dispatch; A6b
         // its cycle rollover, A7d its repeats, A8 its intake's wake and purge,
         // A12c its due reminders, A12e its daily digest, A24 its pages' purge and rebalance and A16 its
-        // goals' purge, enqueued the same way. A9c's email fetch is enqueued by the inbound
+        // goals' purge, enqueued the same way, as is A20d's timesheet reminder. A9c's email fetch is enqueued by the inbound
         // webhook.
         expect(moduleJobs).toEqual([
             'pm-work-item-purge',
@@ -86,6 +86,7 @@ describe('moduleOfJobName', () => {
             'pm-intake-email-fetch',
             'pm-page-purge',
             'pm-page-sortkey-rebalance',
+            'pm-timesheet-reminder',
             'pm-goal-purge',
             'crm-deal-stage-changed',
             'crm-channel-sync',

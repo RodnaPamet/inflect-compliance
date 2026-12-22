@@ -1,7 +1,7 @@
 /**
  * The PM module's Time totals (Islestone module A20b; Islestone's
  * `time-totals.ts`, same licensor; its ADR 0012 §6 and owner decisions 266,
- * 273 and 274). The export of the same entries is part A20d.
+ * 273, 274 and 275).
  *
  *   - **Who** (decisions 266 and 274): `pm_time.view` reads the totals;
  *     amounts only with `pm_time.rates`: NULL for anyone else, their own time
@@ -17,19 +17,29 @@
  *   - **Amounts** (decision 273): priced per entry by `timeAmounts` from the
  *     rate history, or from the frozen rate when the entry's week is
  *     approved; computed on read, never stored.
+ *   - **The export** (A20d, decision 275): the entries behind the same filter
+ *     as CSV, one row each, at most 50,000 (422 `TIME_EXPORT_TOO_LARGE`, never
+ *     cut); rates and amounts only for `pm_time.rates`, a description only on
+ *     the caller's own entries or for an approver. Audited `TIME_EXPORTED` with
+ *     the filter and the count.
  */
-import { timeAmounts, type RateBook } from '@/app-layer/domain/pm/billable-rate';
+import { logEvent } from '@/app-layer/events/audit';
+import { entryAmount, entryRate, timeAmounts, type RateBook } from '@/app-layer/domain/pm/billable-rate';
 import { visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
-import { assertCanViewTime, mayManageRates } from '@/app-layer/policies/pm/time';
+import { assertCanViewTime, mayApproveTime, mayManageRates } from '@/app-layer/policies/pm/time';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
 import { TimeEntryRepository, type TotalsFilter } from '@/app-layer/repositories/pm/TimeEntryRepository';
 import { TimesheetRepository } from '@/app-layer/repositories/pm/TimesheetRepository';
 import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
+import { formatKey } from '@/app-layer/domain/pm/work-item-key';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
+import { csvForLocale, toCsv } from '@/lib/csv/format-csv';
 import { AppError, badRequest } from '@/lib/errors/types';
+import { workspaceTranslator } from '@/lib/i18n/workspace-text';
 import { runInPmContext } from '@/lib/pm/db-context';
 import type { TimeEntryItem } from '@/lib/pm/time/entries';
+import { timeExportTable, type TimeExportEntry, type TimeExportText } from '@/lib/pm/time/export';
 import {
     TIME_TOTALS_LIMITS,
     type TimeTotalsData,
@@ -215,4 +225,83 @@ async function subjectsOf(db: PrismaTx, ctx: RequestContext, v: ProjectVisibilit
             break;
     }
     return out;
+}
+
+// ─── The export ─────────────────────────────────────────────────────
+
+/** An export reads and prices up to 50,000 entries in one transaction, so it may take longer than a page's read. */
+const EXPORT_TX_TIMEOUT_MS = 30_000;
+
+/** The entries behind Time totals' filter as CSV, in the exporter's language (`pm_time.view`). Audited. */
+export async function exportTimeEntries(ctx: RequestContext, input: { filter: TimeTotalsFilter; locale: string }): Promise<{ filename: string; csv: string; rows: number }> {
+    await assertCanViewTime(ctx);
+    const { filter, locale } = input;
+    const rates = mayManageRates(ctx);
+    const everyDescription = mayApproveTime(ctx);
+    const t = await workspaceTranslator(locale, 'modules.pm.time');
+    const built = await runInPmContext(
+        ctx,
+        async (db) => {
+            const v = await visibleProjects(ctx, db);
+            const f = repositoryFilter(filter, v);
+            const rows = f ? await TimeEntryRepository.forExport(db, ctx, f, TIME_TOTALS_LIMITS.exportRowsMax + 1) : [];
+            if (rows.length > TIME_TOTALS_LIMITS.exportRowsMax) {
+                throw new AppError(`An export holds at most ${TIME_TOTALS_LIMITS.exportRowsMax} entries; narrow the filter.`, 'TIME_EXPORT_TOO_LARGE', 422, true, {
+                    reason: 'TIME_EXPORT_TOO_LARGE',
+                    limit: TIME_TOTALS_LIMITS.exportRowsMax,
+                });
+            }
+            const projects = new Map((await ProjectRepository.labelsForTime(db, ctx, [...new Set(rows.map((r) => r.projectId))])).map((p) => [p.id, p.keyPrefix]));
+            const people = await TimeEntryRepository.peopleOf(db, ctx, [...new Set(rows.map((r) => r.userId))]);
+            const itemIds = [...new Set(rows.flatMap((r) => (r.workItemId ? [r.workItemId] : [])))];
+            const items = new Map((await WorkItemRepository.keyTitlesByIds(db, ctx, v, itemIds)).map((i) => [i.id, i]));
+            // The rate book is read only when something is priced; the currency heads the columns either way.
+            const money = rates && f && rows.some((r) => r.billable) ? await pricing(db, ctx, f) : null;
+            const currency = !rates ? null : money ? money.currency : ((await TimesheetRepository.settings(db, ctx))?.currency ?? null);
+            const entries = rows.map((r): TimeExportEntry => {
+                const workDate = dateKeyOf(r.workDate);
+                const item = r.workItemId ? items.get(r.workItemId) : undefined;
+                const minutes = r.minutes ?? 0;
+                const priced = money && {
+                    projectId: r.projectId,
+                    userId: r.userId,
+                    workDate,
+                    minutes,
+                    billable: r.billable,
+                    approved: isApproved(money.approved, r.userId, workDate),
+                    frozenRateMinor: r.frozenRateMinor,
+                    frozenRateLevel: r.frozenRateLevel,
+                };
+                return {
+                    workDate,
+                    personName: people.get(r.userId) ?? null,
+                    projectKey: projects.get(r.projectId) ?? '',
+                    itemLabel: item ? formatKey(item.keyPrefix, item.number) : r.workItemId && v.kind !== 'ALL' ? t('hiddenItem') : t('deletedItem'),
+                    title: item?.title ?? null,
+                    minutes,
+                    billable: r.billable,
+                    rateMinor: priced ? (entryRate(money.book, priced)?.hourlyRateMinor ?? null) : null,
+                    amountMinor: priced ? entryAmount(money.book, priced) : null,
+                    description: r.userId === ctx.userId || everyDescription ? r.description : null,
+                };
+            });
+            await logEvent(db, ctx, {
+                action: 'TIME_EXPORTED',
+                entityType: 'TimeEntry',
+                entityId: ctx.tenantId,
+                details: `Exported ${entries.length} time entries as CSV`,
+                detailsJson: { category: 'data_lifecycle', operation: 'exported', recordCount: entries.length, model: 'TimeEntry' },
+                // The filter and the count, never what an entry says.
+                metadata: { from: filter.from, to: filter.to, projectId: filter.projectId ?? null, userId: filter.userId ?? null, billable: filter.billable ?? null, rows: entries.length, rates: currency !== null },
+            });
+            return { entries, currency };
+        },
+        { timeout: EXPORT_TX_TIMEOUT_MS },
+    );
+    const text: TimeExportText = (key, values) => t(`export.${key}`, values);
+    return {
+        filename: `time-entries-${filter.from}-to-${filter.to}.csv`,
+        csv: csvForLocale(toCsv(timeExportTable(built.entries, built.currency, text)), locale),
+        rows: built.entries.length,
+    };
 }

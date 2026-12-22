@@ -20,7 +20,7 @@ import { axe } from 'jest-axe';
 import { Toaster } from 'sonner';
 import { SWRConfig } from 'swr';
 
-/** The copy of either language: `next-intl` is ESM, which jest cannot parse. These messages use `{name}` and one plural shape. */
+/** The copy of either language: `next-intl` is ESM, which jest cannot parse. These messages use `{name}`, `{name, number}` and one plural shape. */
 let mockLocale: 'en' | 'bg' = 'en';
 jest.mock('next-intl', () => {
     const messages = { en: jest.requireActual('../../messages/en.json'), bg: jest.requireActual('../../messages/bg.json') } as Record<string, unknown>;
@@ -37,6 +37,7 @@ jest.mock('next-intl', () => {
                 if (typeof v !== 'string') return key;
                 return v
                     .replace(/\{(\w+), plural, one \{([^}]*)\} other \{([^}]*)\}\}/g, (_, name: string, one: string, other: string) => (params[name] === 1 ? one : other).replace('#', String(params[name])))
+                    .replace(/\{(\w+), number\}/g, (_, name: string) => new Intl.NumberFormat(mockLocale).format(Number(params[name])))
                     .replace(/\{(\w+)\}/g, (block, name: string) => (name in params ? String(params[name]) : block));
             };
             cache.set(id, t);
@@ -336,6 +337,8 @@ describe('Time totals', () => {
         expect(screen.getByTestId('pm-time-totals-total')).toHaveTextContent('Total 2h, billable 1h 30m, 2 entries · €180.00 · 30m billable with no rate');
         expect(await axe(container)).toHaveNoViolations();
         expect(calls.some((c) => c.path === '/pm/time-totals?from=2026-11-01&to=2026-11-27&groupBy=project')).toBe(true);
+        // The same filter as a file, whatever it is added up by.
+        expect(screen.getByRole('link', { name: 'Export' })).toHaveAttribute('href', '/api/t/acme/pm/time-totals/export?from=2026-11-01&to=2026-11-27');
         fireEvent.click(screen.getByRole('radio', { name: 'Person' }));
         await waitFor(() => expect(calls.some((c) => c.path.endsWith('&groupBy=person'))).toBe(true));
     });
@@ -346,6 +349,20 @@ describe('Time totals', () => {
         await screen.findByText('TME Client (deleted)');
         expect(screen.queryByText(/Amount/)).toBeNull();
         expect(screen.getByTestId('pm-time-totals-total')).toHaveTextContent(/2 entries$/);
+    });
+
+    it('offers no export of nothing, nor of more than a file holds, and says which', async () => {
+        const none = totals(false);
+        installFetch({ ...MEMBERS, 'GET /pm/time-totals': { body: { ...none, groups: [], total: { ...none.total, minutes: 0, billableMinutes: 0, entries: 0 } } } });
+        const { unmount } = renderPm(view);
+        await screen.findByText('No time was recorded in this range');
+        expect(screen.queryByRole('link', { name: 'Export' })).toBeNull();
+        unmount();
+        installFetch({ ...MEMBERS, 'GET /pm/time-totals': { body: { ...none, total: { ...none.total, entries: 50_001 } } } });
+        renderPm(view);
+        await screen.findByText('TME Client (deleted)');
+        expect(screen.queryByRole('link', { name: 'Export' })).toBeNull();
+        expect(screen.getByText('An export holds at most 50,000 entries. Choose a shorter range to export it.')).toBeInTheDocument();
     });
 
     it('says why a window is refused, and shows no figures under it', async () => {
