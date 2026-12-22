@@ -4,7 +4,7 @@
  * its first answer, and writing the history row before the attempt moves.
  */
 import type { Prisma } from '@prisma/client';
-import type { PrismaTx } from '@/lib/db-context';
+import { runInTenantReadContext, type PrismaTx } from '@/lib/db-context';
 import type { RequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
@@ -15,6 +15,7 @@ import type { ErpAttemptStatus } from '@/lib/erp/filing/contract';
 import { permissionsForMembership } from '@/lib/permissions';
 import { assertErpCommandId, erpFingerprint, erpStaleVersion, isErpRecordId } from '../../policy';
 import { certificateForAttemptInTx } from '../benefits/settle';
+import { assertNotOwnRecord } from '../own';
 import { assertPayrollPrepare, lockPayrollInTx } from '../payroll/gate';
 import { invalidField } from '../payroll/setup';
 import { assertErpHr, assertMedicalView } from '../policy';
@@ -40,6 +41,14 @@ export async function assertMayFile(ctx: RequestContext, authority: 'NAP' | 'NOI
     await assertMedicalView(ctx, entity, entityId);
 }
 export const authorityOf = (service: string): 'NAP' | 'NOI' => (service.startsWith('NOI') ? 'NOI' : 'NAP');
+
+/** The person taking a step: allowed for this authority, and for НОИ never about themselves. An unknown attempt passes, and its reading answers 404. */
+export async function assertMayRecord(ctx: RequestContext, attemptId: string): Promise<void> {
+    const peek = await runInTenantReadContext(ctx, async (db) => (isErpRecordId(attemptId)
+        ? db.erpDeclarationAttempt.findFirst({ where: { id: attemptId, tenantId: ctx.tenantId }, select: { attemptService: true, certificateId: true } }) : null));
+    await assertMayFile(ctx, authorityOf(peek?.attemptService ?? 'NAP'), 'ErpDeclarationAttempt', attemptId);
+    if (peek?.certificateId) await assertNotOwnRecord(ctx, 'certificate', peek.certificateId);
+}
 
 export type AttemptNextStep = 'HAND_OFF' | 'RECORD_RECEIPT' | 'FIND_OUT' | 'RECORD_DECISION' | 'CORRECT_AND_FILE_AGAIN' | 'TRY_AGAIN' | 'NONE';
 const NEXT: Readonly<Record<AttemptStatus, AttemptNextStep>> = {

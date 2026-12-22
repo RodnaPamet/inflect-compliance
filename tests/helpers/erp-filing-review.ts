@@ -127,3 +127,17 @@ export async function openFilingShop(prisma: PrismaClient, label: string, names:
 /** Every record of a declaration answered, these refused and the rest taken. */
 export const results = (records: ReadonlyArray<{ id: string }>, refused: readonly string[]) =>
     records.map((r) => ({ recordId: r.id, outcome: refused.includes(r.id) ? 'REJECTED' as const : 'ACCEPTED' as const, codes: refused.includes(r.id) ? ['E-104'] : [] }));
+
+/** What the database answers to a change made as this role: rows changed, or the guard, grant or check that refused. */
+export async function writeAs(prisma: PrismaClient, tenantId: string, sql: string, as: 'owner' | 'app_user'): Promise<string> {
+    try {
+        return await prisma.$transaction(async (tx) => {
+            await tx.$executeRawUnsafe(`SELECT set_config('app.tenant_id', '${tenantId}', true), set_config('app.held_modules', 'ERP', true)`);
+            if (as === 'app_user') await tx.$executeRawUnsafe('SET LOCAL ROLE app_user');
+            return `changed ${await tx.$executeRawUnsafe(sql)}`;
+        });
+    } catch (err) {
+        const text = String((err as Error).message);
+        return /(ERP_[A-Z_]+)/.exec(text)?.[1] ?? (/permission denied/.test(text) ? 'denied' : /violates check constraint "([^"]+)"/.exec(text)?.[1] ?? text.slice(-200));
+    }
+}

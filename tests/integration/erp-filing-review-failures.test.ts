@@ -8,7 +8,7 @@
 import type { PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { payrollBrakes } from '../helpers/erp-declaration-brakes';
-import { cmd, openFilingShop, results, sha, type FilingShop } from '../helpers/erp-filing-review';
+import { cmd, openFilingShop, results, sha, writeAs, type FilingShop } from '../helpers/erp-filing-review';
 import { reasonOf } from '../helpers/erp-payroll-fixtures';
 import { runInTenantContext } from '@/lib/db/rls-middleware';
 import { encryptField, hashForLookup } from '@/lib/security/encryption';
@@ -198,19 +198,7 @@ describe('rows changed behind the usecases', () => {
     beforeAll(async () => { s = await openFilingShop(prisma, 'fr-d', ['Synthetic Test Kilo', 'Synthetic Test Lima', 'Synthetic Test Mike']); });
     afterAll(() => s.close());
 
-    /** What the database answers to a change made as this role. */
-    async function wrote(sql: string, as: 'owner' | 'app_user' = 'owner'): Promise<string> {
-        try {
-            return await prisma.$transaction(async (tx) => {
-                await tx.$executeRawUnsafe(`SELECT set_config('app.tenant_id', '${s.w.tenantId}', true), set_config('app.held_modules', 'ERP', true)`);
-                if (as === 'app_user') await tx.$executeRawUnsafe('SET LOCAL ROLE app_user');
-                return `changed ${await tx.$executeRawUnsafe(sql)}`;
-            });
-        } catch (err) {
-            const text = String((err as Error).message);
-            return /(ERP_[A-Z_]+)/.exec(text)?.[1] ?? (/permission denied/.test(text) ? 'denied' : /violates check constraint "([^"]+)"/.exec(text)?.[1] ?? text.slice(-200));
-        }
-    }
+    const wrote = (sql: string, as: 'owner' | 'app_user' = 'owner') => writeAs(prisma, s.w.tenantId, sql, as);
 
     it('refuses a cent, a person, a result or a status moved by hand, as either role', async () => {
         const draft = await s.prepare();

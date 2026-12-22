@@ -28,7 +28,7 @@ import { PAY_RUN_TX } from '../payroll/runs';
 import { invalidField } from '../payroll/setup';
 import { actorId } from '../records';
 import {
-    assertMayFile, assertOwnerInTx, attemptCommand, attemptReplayedInTx, attemptView, auditAttempt, isOpen, lockAttemptInTx, readAttemptInTx, writeStepInTx,
+    assertMayFile, assertMayRecord, assertOwnerInTx, attemptCommand, attemptReplayedInTx, attemptView, auditAttempt, isOpen, lockAttemptInTx, readAttemptInTx, writeStepInTx,
     assertStep, assertVersion, type AttemptRow, type AttemptView,
 } from './attempt-support';
 import { asDeclarationRefusal, cleanSha256 } from './guards';
@@ -177,9 +177,8 @@ export async function handOffAttempts(ctx: RequestContext, input: HandOffInput, 
     const asked = [...input.attempts].sort((a, b) => a.attemptId.localeCompare(b.attemptId)).map((a) => ({ ...a, signedSha256: cleanSha256(a.signedSha256, 'signedSha256') }));
     if (asked.length === 0 || asked.length > 2 || new Set(asked.map((a) => a.attemptId)).size !== asked.length) throw badRequest('Name the attempts that go together.', invalidField('attempts'));
     const { commandId, commandHash } = attemptCommand(ctx, input.commandId, { step: 'HANDED_OFF', asked });
-    const first = await runInTenantContext(ctx, (db) => readAttemptInTx(db, ctx, asked[0].attemptId));
-    const authority = DECLARATION_ADAPTERS[first.attemptService as AttemptService].authority;
-    await assertMayFile(ctx, authority, 'ErpDeclarationAttempt', first.id);
+    // Every one named, not the first alone: the key and the caller's own record are asked before anything is told of it.
+    for (const a of asked) await assertMayRecord(ctx, a.attemptId);
     return asDeclarationRefusal(() => runInTenantContext(ctx, async (db) => {
         const rows: AttemptRow[] = [];
         for (const a of asked) rows.push(await lockAttemptInTx(db, ctx, a.attemptId));
