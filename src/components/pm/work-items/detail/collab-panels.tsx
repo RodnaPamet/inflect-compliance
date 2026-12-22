@@ -27,7 +27,7 @@ import type { RelationRow } from '@/lib/pm/work-items/types';
 
 import { memberLabel, useMembers, useWorkConfig } from '../data/use-work-config';
 import { useWorkItemActivity, useWorkItemCollab, useWorkItemComments, useWorkItemLinks, useWorkItemRelations, useWorkItemWatchers } from '../data/use-work-item-collab';
-import { AssigneePicker } from '../pickers';
+import { AddMemberPicker } from '../pickers';
 import { WorkItemPicker } from '../WorkItemPicker';
 
 function useMemberName() {
@@ -309,7 +309,7 @@ export function WatchersPanel({ workItemId, canEdit }: { workItemId: string; can
                 ))}
             </ul>
             {data && data.length === 0 && <p className="text-sm text-content-muted">{tWatchers('detail.noWatchers')}</p>}
-            {canEdit && <AssigneePicker label={tWatchers('detail.addWatcher')} value={null} onChange={(userId) => userId && void collab.watch(userId, false)} />}
+            {canEdit && data && <AddMemberPicker label={tWatchers('detail.addWatcher')} exclude={data.map((w) => w.userId)} onAdd={(userId) => void collab.watch(userId, false)} />}
         </section>
     );
 }

@@ -36,6 +36,7 @@ import { FormField } from '@/components/ui/form-field';
 import { useToast } from '@/components/ui/hooks';
 import { Input } from '@/components/ui/input';
 import { createColumns, DataTable } from '@/components/ui/table';
+import { formatDate } from '@inflect/ui/lib/format-date';
 import { copyHolidaysToYear } from '@/app-layer/domain/pm/schedule/calendar';
 import {
     WEEKDAY_ORDER,
@@ -175,7 +176,7 @@ function HolidaysPanel({ calendar, idPrefix, cachePath, basePath, canManage, ext
     const columns = useMemo(
         () =>
             createColumns<WorkingCalendarHolidayData>([
-                { id: 'day', header: tHolidays('holidayDay'), cell: ({ row }) => <span className="tabular-nums">{row.original.day}</span> },
+                { id: 'day', header: tHolidays('holidayDay'), cell: ({ row }) => <span className="tabular-nums">{formatDate(row.original.day)}</span> },
                 { id: 'name', header: tHolidays('holidayName'), cell: ({ row }) => row.original.name },
                 ...(canManage
                     ? [
@@ -189,13 +190,13 @@ function HolidaysPanel({ calendar, idPrefix, cachePath, basePath, canManage, ext
                                           variant="ghost"
                                           size="sm"
                                           text={tHolidays('removeHoliday')}
-                                          aria-label={tHolidays('removeHolidayNamed', { name: h.name, day: h.day })}
+                                          aria-label={tHolidays('removeHolidayNamed', { name: h.name, day: formatDate(h.day) })}
                                           onClick={() =>
                                               undoDelete<WorkingCalendarsOverview | TeamWorkingCalendarData>({
                                                   path: cachePath,
                                                   without: (current) => withoutHoliday(current, h.id),
                                                   deletePath: `${basePath}/holidays/${encodeURIComponent(h.id)}`,
-                                                  message: tHolidays('holidayRemoved', { name: h.name, day: h.day }),
+                                                  message: tHolidays('holidayRemoved', { name: h.name, day: formatDate(h.day) }),
                                               })
                                           }
                                       />
