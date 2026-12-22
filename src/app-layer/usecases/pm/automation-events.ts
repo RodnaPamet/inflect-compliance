@@ -7,7 +7,8 @@
  * beside the change's audit entry. What one transaction says is gathered and
  * written to the module's outbox (`pm."AutomationEvent"`) in one statement at
  * its end, so a change and its event commit together or not at all, and only
- * where a rule that is On listens: a workspace without rules writes nothing.
+ * where a rule or a webhook that is On listens: a workspace with neither
+ * writes nothing.
  * Islestone handed the event to its queue after the commit, so one lost
  * between the two was lost; here the row is there to find.
  *
@@ -24,7 +25,7 @@ import { PageRepository } from '@/app-layer/repositories/pm/PageRepository';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { AUTOMATION_EVENTS } from '@/lib/pm/automation/events';
-import type { AutomationEventDataMap, AutomationEventInput, PageEventName, WorkItemEventBase, WorkItemEventName } from '@/lib/pm/automation/event-contracts';
+import type { AutomationEventDataMap, AutomationEventInput, ChecklistRecordEventBase, ChecklistRecordEventName, PageEventName, WorkItemEventBase, WorkItemEventName } from '@/lib/pm/automation/event-contracts';
 import { deferAfterCommit, deferBeforeCommit } from '@/lib/pm/live/collector';
 
 import { enqueueAutomationEvents } from './automation-enqueue';
@@ -92,6 +93,19 @@ export function recordWorkItemEvent<E extends WorkItemEventName>(
     // `version` is the statement's to add.
     const data = { projectId: item.projectId, teamId: item.teamId, ...extra } as unknown;
     gather(db, ctx, stamped(ctx, { event, entityId: item.id, stableKey, data } as Omit<AutomationEventInput, 'stableKey'> & { stableKey: string | null }));
+}
+
+/** Record a checklist record's event (A33): the record is the entity. Ids, keys, numbers and values only. */
+export function recordChecklistEvent<E extends ChecklistRecordEventName>(
+    db: PrismaTx,
+    ctx: RequestContext,
+    event: E,
+    record: { id: string; projectId: string; checklistId: string; workItemId: string | null },
+    stableKey: string,
+    extra: Omit<AutomationEventDataMap[E], keyof ChecklistRecordEventBase>,
+): void {
+    const data = { projectId: record.projectId, checklistId: record.checklistId, workItemId: record.workItemId, ...extra } as unknown;
+    gather(db, ctx, stamped(ctx, { event, entityId: record.id, stableKey, data } as AutomationEventInput));
 }
 
 /** Record a page's event; the page is the entity, and `projectId` is `null` for a workspace page. */
