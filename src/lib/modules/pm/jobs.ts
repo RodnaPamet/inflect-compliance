@@ -7,6 +7,7 @@
  * system user, which holds the module's system role.
  */
 import type { RolloverOutcome } from '@/app-layer/usecases/pm/cycle-rollover';
+import type { PagePurgeOutcome, PageRebalanceOutcome } from '@/app-layer/usecases/pm/page-purge';
 import type { RecurrenceRunResult } from '@/app-layer/usecases/pm/recurrence-run';
 import type { PurgeOutcome, RebalanceOutcome } from '@/app-layer/usecases/pm/work-item-purge';
 
@@ -56,4 +57,20 @@ export async function runPmIntakePurge(payload: { tenantId: string }): Promise<{
     const { purgeDecidedRequests } = await import('@/app-layer/usecases/pm/intake-jobs');
     const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-intake-purge' });
     return purgeDecidedRequests(ctx);
+}
+
+/** Purge one workspace's page groups deleted past the window (`pm-page-purge`, A24). */
+export async function runPmPagePurge(payload: { tenantId: string }): Promise<PagePurgeOutcome> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { purgeWorkspacePages } = await import('@/app-layer/usecases/pm/page-purge');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-page-purge' });
+    return purgeWorkspacePages(ctx);
+}
+
+/** Rewrite one workspace's long page sort keys, keeping their order (`pm-page-sortkey-rebalance`, A24). */
+export async function runPmPageSortKeyRebalance(payload: { tenantId: string }): Promise<PageRebalanceOutcome> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { rebalanceWorkspacePageSortKeys } = await import('@/app-layer/usecases/pm/page-purge');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-page-sortkey-rebalance' });
+    return rebalanceWorkspacePageSortKeys(ctx);
 }

@@ -329,6 +329,10 @@ const RICH_TEXT_COVERAGE: Readonly<
  * text — sanitisation does not apply. Each carries a written reason.
  */
 const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
+    PageContent:
+        'A create writes a page\'s content row empty and no usecase writes text into it (Islestone module A24): yjsState is the ' +
+        'encoded state of the collaborative editor, contentJson and plainText the projections its server builds from it. The ' +
+        'store path that fills them (A25) validates the document against the page schema and names its writer above.',
     CrmImportRow:
         'stagedCells is a CSV row exactly as received (Inflect Business P03.3), a JSON array of strings ' +
         'kept so the row can be planned again and sent back in the reject list. Sanitising it would change ' +

@@ -105,6 +105,18 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
         maxBuffers: 100,
         maxBuffers100k: 100,
     },
+    // ── Pages and the tree (A24), Islestone's entries of its 4.1a and their budgets, but for the subtree's ──
+    // Either index for a project tree's children, as Islestone found: the partial one and the plain one (with
+    // `deletedAt IS NULL` as a filter) cost the same for one parent's range, so the planner keeps either.
+    { name: "pages: a tree's top level (a project)", methods: ['PageRepository.children', 'PageRepository.childCounts'], indexes: ['Page_live_project_tree|Page_tenantId_projectId_parentId_sortKey_idx'], maxBuffers: 30, maxBuffers100k: 290 },
+    { name: "pages: a page's subpages", methods: ['PageRepository.children', 'PageRepository.childCounts'], indexes: ['Page_live_project_tree|Page_tenantId_projectId_parentId_sortKey_idx'], maxBuffers: 40, maxBuffers100k: 120 },
+    { name: "pages: the workspace's tree, top level", methods: ['PageRepository.children', 'PageRepository.childCounts'], indexes: ['Page_live_workspace_tree'], maxBuffers: 35, maxBuffers100k: 105 },
+    { name: 'pages: the breadcrumb (one statement)', methods: ['PageRepository.chainUp'], indexes: ['Page_pkey|Page_id_tenantId_key|Page_id_projectId_tenantId_key'], maxBuffers: 30, maxBuffers100k: 30 },
+    // Islestone's budget is 100, twice the 49 buffers its seed's draw measured. Here the seed's deepest page is under a
+    // top-level page of 49 pages, and the walk is one index range and one heap page a page: 139 for the walk, 148 with
+    // the breadcrumb that finds its top (10k, 2026-12-22). The budget is twice that, by the same rule; the plan is the same.
+    { name: 'pages: a subtree (delete, move)', methods: ['PageRepository.subtree'], indexes: ['Page_tenantId_parentId_idx'], maxBuffers: 300, maxBuffers100k: 1000 },
+    { name: "pages: a tree's Deleted list", methods: ['PageRepository.listDeletedRoots'], indexes: ['Page_tenantId_projectId_parentId_sortKey_idx'], maxBuffers: 50, maxBuffers100k: 500 },
 ];
 
 /** A repository method that reads a guarded table and is not a list query, with why. */
@@ -136,6 +148,18 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'WorkItemRelationRepository.visibleIds': "Not a list read: which of at most 200 relation ends the reader may see, by primary key (A2b).",
     'WorkItemMemberRepository.lockItemsNamingMember':
         "Not a list read: it runs only inside a member's removal, twice, and locks the items assigned to one person on `WorkItem_tenantId_assigneeId_stateCategory_dueDate_idx`, those that wait on them on `WorkItem_tenantId_waitingOnUserId_stateCategory_dueDate_idx` and those a person value names on `CustomFieldValue_tenantId_userId_idx` (A1, A5a, A10a).",
+    'PageRepository.getAny': 'Not a list read: one page by primary key, the gate of every page read and write (A24).',
+    'PageRepository.lockForWrite': 'Not a list read: the given pages by primary key, locked in id order (A24).',
+    'PageRepository.siblingKeys': 'Not a list read: at most two named siblings by primary key, a placement (A24).',
+    'PageRepository.neighbourKey': "Not a list read: one row, the nearest live sibling key of one parent, on `Page_live_project_tree` or `Page_live_workspace_tree` (A24).",
+    'PageRepository.keyTaken': "Not a list read: an existence probe, one row, among one parent's live children: a restore's placement (A24).",
+    'PageRepository.ofDeletion': 'Not a list read: one delete group on `Page_tenantId_deletionId_idx`, a restore, at most PAGE_SUBTREE_CAP (A24).',
+    'PageRepository.purgeableGroups': "Not a list read: the nightly purge's deleted pages of one workspace past the window, grouped by delete group, at most ten groups (A24).",
+    'PageRepository.idsOfGroups': "Not a list read: the nightly purge's named delete groups on `Page_tenantId_deletionId_idx` (A24).",
+    'PageRepository.siblingGroupsNeedingRebalance': "Not a list read: the nightly rebalance's probe for a key past 64 characters in one workspace's pages (no index serves length()), at most 500 groups (A24).",
+    'PageRepository.siblingsInOrder': "Not a list read: the nightly rebalance's one sibling group in order, deleted rows included, on `Page_tenantId_projectId_parentId_sortKey_idx` (A24).",
+    'PageRepository.searchTitles':
+        "The move dialog's parent search: a plain title match over one workspace's live pages, at most 50, until the module's search (A11, A27) brings Islestone's `search_page_titles` and its trigram and full-text indexes, whose plan check joins with them (A24).",
 };
 
 /** The buffer budget a query is judged by at `shape`, or `null` where buffers are only reported. */
