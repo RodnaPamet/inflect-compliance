@@ -13,6 +13,8 @@
  *   - Redis (REQUIRED in production per GAP-13; skipped in dev/test
  *     when REDIS_URL is unset)
  *   - S3 (HeadBucket — Epic OI-3; skipped when STORAGE_PROVIDER != 's3')
+ *   - The PM module's text-search configuration (Islestone module A11a;
+ *     skipped, with no read, while no workspace holds the module)
  *
  * Each check has a 2-second timeout (CHECK_TIMEOUT_MS) so the probe
  * never blocks longer than ~2.1s end-to-end (checks run in parallel
@@ -38,14 +40,15 @@
  *     "checks": {
  *       "database": { "status": "ok" | "error", "latencyMs": N, "error"?: "..." },
  *       "redis":    { "status": "ok" | "error" | "skipped", ... },
- *       "storage":  { "status": "ok" | "error" | "skipped", ... }
+ *       "storage":  { "status": "ok" | "error" | "skipped", ... },
+ *       "search":   { "status": "ok" | "error" | "skipped", ... }
  *     },
  *     "failed":    string[]   // names of components that failed
  *     "latencyMs": N           // total probe time
  *   }
  *
  * Error messages are bounded to a small enum (`Connection failed`,
- * `Ping failed`, `head_bucket_failed`, `timeout`, `Not configured`,
+ * `Ping failed`, `head_bucket_failed`, `search_configuration`, `timeout`, `Not configured`,
  * ...) so we never leak credentials or infrastructure details (e.g.
  * a Postgres connection error often includes the host/port/role in
  * its message).
@@ -212,25 +215,45 @@ async function checkStorage(): Promise<CheckResult> {
     }
 }
 
+/**
+ * The PM module's text-search configuration (Islestone module A11a): the
+ * dictionary missing would break every write of a description there, so an
+ * instance on such a database is not ready. Only while a workspace holds the
+ * module; `unknown` (it could not be read who does) is the database's own
+ * failure, reported by its check.
+ */
+async function checkSearch(): Promise<CheckResult> {
+    const start = Date.now();
+    try {
+        const { checkPmSearchConfiguration } = await import('@/lib/security/startup-pm-search-check');
+        const { status } = await withTimeout(checkPmSearchConfiguration(), CHECK_TIMEOUT_MS, 'search');
+        if (status === 'failed') return { status: 'error', latencyMs: Date.now() - start, error: 'search_configuration' };
+        return { status: status === 'ok' ? 'ok' : 'skipped', latencyMs: Date.now() - start };
+    } catch (err) {
+        return { status: 'error', latencyMs: Date.now() - start, error: classifyError(err, 'search_configuration') };
+    }
+}
+
 export async function GET() {
     const start = Date.now();
 
-    // Run all three checks in parallel for minimum probe latency.
+    // Run every check in parallel for minimum probe latency.
     // Each has its own timeout so a single hung dependency can't
     // delay the others.
-    const [database, redis, storage] = await Promise.all([
+    const [database, redis, storage, search] = await Promise.all([
         checkDatabase(),
         checkRedis(),
         checkStorage(),
+        checkSearch(),
     ]);
 
-    // Stable response shape — checks.redis and checks.storage are
-    // always present so probe consumers don't need to check for key
+    // Stable response shape — checks.redis, checks.storage and
+    // checks.search are always present so probe consumers don't need to check for key
     // existence. Under dev/test without REDIS_URL the redis entry
     // reports `status: 'skipped'` (counts as ready). Under prod a
     // missing REDIS_URL still surfaces as `status: 'error'` per
     // GAP-13 (defense-in-depth past SKIP_ENV_VALIDATION).
-    const checks: Record<string, CheckResult> = { database, redis, storage };
+    const checks: Record<string, CheckResult> = { database, redis, storage, search };
 
     // 'skipped' counts as ready — those services aren't configured
     // for this deployment (local dev). Only 'error' fails the probe.
