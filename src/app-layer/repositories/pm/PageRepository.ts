@@ -20,14 +20,14 @@
 import { Prisma, type PageKind } from '@prisma/client';
 
 import type { RequestContext } from '@/app-layer/types';
-import { projectRowVisibilityWhere, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { projectRowVisibilityWhere, projectVisibilityArgs, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import type { PrismaTx } from '@/lib/db-context';
 import { InternalError } from '@/lib/errors/types';
 import { recordNotice, rowNotices, type RowIntent, type RowResolver } from '@/lib/pm/live/collector';
 import type { ChangeNotice, PageNoticeOp } from '@/lib/pm/live/notice-schema';
 import { NOTICE_BATCH_MAX } from '@/lib/pm/live/publish';
 
-import { escapeLike } from '@/lib/pm/search/query';
+import { SEARCH_ROW_CAP, containsPattern, prefixPattern } from '@/lib/pm/search/query';
 
 type Ctx = Pick<RequestContext, 'tenantId'>;
 type Raw = { $queryRaw: (q: TemplateStringsArray, ...v: unknown[]) => Promise<unknown> };
@@ -401,29 +401,35 @@ export class PageRepository {
     }
 
     /**
-     * Live pages whose title holds `text`, in a tree the caller reads (a
-     * workspace page, or one of a live, unarchived, visible project),
-     * optionally one tree only; by title, at most `take`. The caller asks
-     * `pm_pages.view` first.
+     * Pages by title for the search (A11d): live, in a tree the caller reads
+     * (a workspace page, or one of a live, unarchived, visible project), whose
+     * title holds the query or all its words (`plainto_tsquery`), best
+     * candidates first (exact, prefix, full-text rank, similarity, id); at most
+     * {@link SEARCH_ROW_CAP}. The read is the SECURITY DEFINER function
+     * `search_page_titles` (migration `20270116100200_pm_page_search_vectors`),
+     * as `WorkItemRepository.searchTitleIds`'s; the caller asks `pm_pages.view`
+     * first, reads the rows by id (`findSearchRows`) and ranks them.
      */
-    static async searchTitles(
-        db: PrismaTx,
-        ctx: Ctx,
-        v: ProjectVisibility,
-        text: string,
-        opts: { projectId?: string | null; take: number },
-    ): Promise<Array<{ id: string; title: string; projectId: string | null }>> {
+    static async searchTitleIds(db: PrismaTx, _ctx: Ctx, v: ProjectVisibility, query: string, opts: { limit: number }): Promise<Array<{ id: string; ordinal: number }>> {
+        const limit = Math.min(Math.max(1, Math.floor(opts.limit)), SEARCH_ROW_CAP);
+        const rows = await db.$queryRaw<Array<{ id: string; ordinal: number }>>(Prisma.sql`
+            SELECT t."id", t."ordinal"
+              FROM "pm"."search_page_titles"(${query}::text, ${containsPattern(query)}::text, ${prefixPattern(query)}::text,
+                                      ${projectVisibilityArgs(v)}, ${limit}::integer) t
+             ORDER BY t."ordinal"`);
+        return rows.map((r) => ({ id: r.id, ordinal: Number(r.ordinal) }));
+    }
+
+    /**
+     * The search rows of matched pages: live, in a tree the caller reads (as
+     * `searchTitleIds`), by id, under row-level security.
+     */
+    static async findSearchRows(db: PrismaTx, ctx: Ctx, v: ProjectVisibility, ids: readonly string[]): Promise<Array<{ id: string; title: string; projectId: string | null }>> {
+        if (ids.length === 0) return [];
         return db.page.findMany({
-            where: {
-                tenantId: ctx.tenantId,
-                deletedAt: null,
-                ...(opts.projectId !== undefined ? { projectId: opts.projectId } : {}),
-                // A typed `%` or `_` matches itself: Prisma passes `contains` into the pattern unescaped.
-                title: { contains: escapeLike(text), mode: 'insensitive' },
-                OR: [{ projectId: null }, { project: projectRowVisibilityWhere(v) }],
-            },
-            orderBy: [{ title: 'asc' }, { id: 'asc' }],
-            take: opts.take,
+            where: { tenantId: ctx.tenantId, id: { in: [...ids] }, deletedAt: null, OR: [{ projectId: null }, { project: projectRowVisibilityWhere(v) }] },
+            // Title matches and content matches, each at most the row cap.
+            take: SEARCH_ROW_CAP * 2,
             select: { id: true, title: true, projectId: true },
         });
     }

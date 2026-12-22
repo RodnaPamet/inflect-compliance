@@ -373,8 +373,8 @@ export const MODULE_ACTIVITY_ENTITIES: readonly string[] = [
     'StoredFile', 'Attachment', 'FileUpload', 'TenantFileUsage', 'TenantFileSettings', 'StoredFileRemoval',
     'Goal', 'Initiative', 'IntakeFollowUp', 'IntakeBlockedSender', 'IntakeInboundEmail',
     'PmNotificationPreference', 'RecipientList', 'RecipientListMember', 'Page', 'PageContent',
-    'PageVersion', 'PageWatcher', 'PageItemMention', 'WorkItemReviewRound', 'WorkItemReviewStep',
-    'WorkItemReviewStepList', 'WorkItemReviewer', 'WorkItemTypeReviewStep',
+    'PageVersion', 'PageWatcher', 'PageItemMention', 'PageSearchVector', 'WorkItemReviewRound',
+    'WorkItemReviewStep', 'WorkItemReviewStepList', 'WorkItemReviewer', 'WorkItemTypeReviewStep',
     'WorkItemTypeReviewStepReviewer', 'TimeEntry', 'Timesheet', 'TenantTimeSettings', 'BillableRate',
     'Mention', 'SearchVector', 'TenantWorkloadSettings', 'MemberCapacity', 'TimeOff',
     // Platform rows that carry a module's event, or what a rule matched, whole.
