@@ -226,7 +226,8 @@ describeFn('webhooks and their delivery log', () => {
             const [d] = await deliveriesOf(everywhere.id);
             const [p] = await deliveriesOf(here.id);
             expect([...(await deliveriesOf(there.id)), ...(await deliveriesOf(pages.id))]).toEqual([]);
-            expect(mockJobs.map((j) => [j.name, j.data.deliveryId]).sort()).toEqual([d!.id, p!.id].sort().map((id) => ['pm-webhook-delivery', id]));
+            // The item's own event waits in the outbox too (`pm-webhook-feed.test.ts` handles one).
+            expect(mockJobs.filter((j) => j.name === 'pm-webhook-delivery').map((j) => j.data.deliveryId).sort()).toEqual([d!.id, p!.id].sort());
             const body = await payloadOf(d!.id);
             expect(body).toMatchObject({
                 type: 'work_item.created',

@@ -83,6 +83,7 @@ import { sectionGates } from '@/lib/pm/checklists/section-gates';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
+import { recordChecklistEvent } from './automation-events';
 import type { ItemTextInput } from './item-text';
 import { refusePm } from './policy';
 import { inProjectSequenceQueue } from './project-sequence-queue';
@@ -610,6 +611,7 @@ export async function startChecklistRecord(ctx: RequestContext, input: StartChec
                 signerUserIds: signOffs.map((s) => s.signerUserId),
             },
         });
+        recordChecklistEvent(db, ctx, 'CHECKLIST_RECORD_STARTED', { id: row.id, projectId: project.id, checklistId: checklist.id, workItemId: input.workItemId ?? null }, `${row.id}:started`, { versionNumber: version.number });
         return row.id;
     });
     return getChecklistRecord(ctx, id);
@@ -763,6 +765,7 @@ export async function recordCheckResult(ctx: RequestContext, recordId: string, c
                     hasRemark: remark !== null,
                 },
             });
+            recordChecklistEvent(db, ctx, 'CHECK_RESULT_RECORDED', header, `${row.id}:v${row.version}`, { checkKey: check.checkKey, result: input.value });
 
             const refs = await itemRefs(db, ctx, v, [row.workItemId]);
             return { recordId: header.id, checkId: check.id, result: resultDataOf(state, check, row, refs), createdWorkItemId };
@@ -813,6 +816,7 @@ export async function signChecklistRecordSection(ctx: RequestContext, recordId: 
             detailsJson: { category: 'entity_lifecycle', entityName: 'ChecklistSignOff', operation: 'updated', changedFields: ['signedAt'] },
             metadata: { recordId: header.id, sectionKey: section.row.sectionKey, resultsHash },
         });
+        recordChecklistEvent(db, ctx, 'CHECKLIST_SECTION_SIGNED', header, `${section.signOff.id}:signed`, { sectionKey: section.row.sectionKey, signerUserId: ctx.userId });
         return false;
     });
     if (refused) await refusePm(ctx, 'ChecklistRecord', recordId, 'NOT_THE_SIGNER', 'Only the named signer can sign off this section.');
@@ -1039,6 +1043,7 @@ export async function moveChecklistRecordToVersion(ctx: RequestContext, recordId
                 newCheckCount: plan.newCheckIds.length,
             },
         });
+        recordChecklistEvent(db, ctx, 'CHECKLIST_RECORD_MOVED', header, `${header.id}:moved:${to.number}`, { fromVersionNumber: header.versionNumber, toVersionNumber: to.number });
         return false;
     });
     if (refused) await refusePm(ctx, 'ChecklistRecord', recordId, 'RECORD_MANAGE_NOT_PERMITTED', 'Only the person who started the checklist record or an administrator of the module can move it onto a newer version.');
@@ -1089,6 +1094,7 @@ export async function completeChecklistRecord(ctx: RequestContext, recordId: str
             detailsJson: { category: 'status_change', entityName: 'ChecklistRecord', fromStatus: 'STARTED', toStatus: 'COMPLETED' },
             metadata: { checklistId: header.checklistId, versionNumber: header.versionNumber, contentHash, checks: state.checks.length, signOffs: state.signOffs.length },
         });
+        recordChecklistEvent(db, ctx, 'CHECKLIST_RECORD_COMPLETED', header, `${header.id}:completed`, {});
     });
     return getChecklistRecord(ctx, recordId);
 }
@@ -1115,6 +1121,7 @@ export async function cancelChecklistRecord(ctx: RequestContext, recordId: strin
             detailsJson: { category: 'status_change', entityName: 'ChecklistRecord', fromStatus: 'STARTED', toStatus: 'CANCELLED' },
             metadata: { checklistId: header.checklistId, versionNumber: header.versionNumber, hasReason: reason !== null },
         });
+        recordChecklistEvent(db, ctx, 'CHECKLIST_RECORD_CANCELLED', header, `${header.id}:cancelled`, {});
         return false;
     });
     if (refused) await refusePm(ctx, 'ChecklistRecord', recordId, 'RECORD_MANAGE_NOT_PERMITTED', 'Only the person who started the checklist record or an administrator of the module can cancel it.');
