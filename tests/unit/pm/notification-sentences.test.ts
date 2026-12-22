@@ -122,6 +122,10 @@ describe('what the module stores reads back', () => {
         PM_WEBHOOK_HELD_FAILURES: { webhook: 'Billing (new): "main"', host: 'hooks.example.com' },
         PM_WEBHOOK_HELD_PROJECT: { webhook: 'Billing', host: 'hooks.example.com:8443' },
         PM_WEBHOOK_HELD_URL: { webhook: 'Billing', host: 'hooks.example.com' },
+        PM_FILE_QUARANTINED_PAGE: {},
+        PM_FILE_QUARANTINED_PAGE_OWNERS: {},
+        PM_FILE_UNCHECKED_PAGE: {},
+        PM_FILE_UNCHECKED_PAGE_OWNERS: {},
     };
 
     it.each(Object.entries(PARAMS))('%s', (kind, params) => {
