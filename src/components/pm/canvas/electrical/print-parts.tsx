@@ -8,7 +8,7 @@
  * so a text is printed as it was typed.
  *
  * Plain functions of the translator and the tables: the print view draws them on
- * the server. The tables are real `<table>`s, whose rows a printer breaks between
+ * the server, as it does the documentation pack's (A34h). The tables are real `<table>`s, whose rows a printer breaks between
  * pages and whose headings it repeats; `DataTable` sizes itself by script.
  */
 import type { ReactNode } from 'react';
