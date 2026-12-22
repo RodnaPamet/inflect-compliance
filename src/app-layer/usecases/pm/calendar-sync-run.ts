@@ -13,7 +13,11 @@
  * milestones in the same window of the live, visible, unarchived projects
  * where they have an open assigned item (at most 200), each carrying exactly a
  * title, a due date and one absolute link (decision 229). The pure diff
- * (`reconcileSyncedEvents`) is applied through the provider's writer.
+ * (`reconcileSyncedEvents`) is applied through the provider's writer. Before
+ * it, the calendar is read back (A18b, `calendar-read-back.ts`): a day the member
+ * moved is applied or refused first, so the push never overwrites a change it
+ * has not read and puts a refused one back in the same run. A connection whose
+ * calendar is being made again gets its new calendar here.
  *
  * THE ORDER OF WRITES. An insert is recorded BEFORE it is sent (no remote id),
  * then confirmed; so a crash after the provider created the event leaves a row
@@ -41,6 +45,7 @@ import { formatKey } from '@/app-layer/domain/pm/work-item-key';
 import { IntegrationAuthError, IntegrationRateLimitedError } from '@/app-layer/integrations/http-resilience';
 import { CalendarGoneError } from '@/app-layer/integrations/providers/pm-calendar/errors';
 import { providerRequests } from '@/app-layer/integrations/providers/pm-calendar/provider-http';
+import { readerFor } from '@/app-layer/integrations/providers/pm-calendar/reader';
 import { connectionTokens, parseCalendarToken } from '@/app-layer/integrations/providers/pm-calendar/token';
 import { writerFor, type CalendarWriter } from '@/app-layer/integrations/providers/pm-calendar/writer';
 import { appLink } from '@/app-layer/notifications/app-link';
@@ -58,6 +63,7 @@ import { CALENDAR_SYNC_FUTURE_DAYS, CALENDAR_SYNC_ITEM_LIMIT, CALENDAR_SYNC_MILE
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 
 import { dueToday } from './bells';
+import { readBackCalendar, type ReadBackResult } from './calendar-read-back';
 import { enqueueConnectionSync, enqueueTeardowns } from './calendar-sync-enqueue';
 import { providerReach, providerStanding } from './calendar-sync-settings';
 import { markCalendarRemoved, markRevoked } from './calendar-sync-state';
@@ -209,6 +215,8 @@ export interface CalendarSyncResult {
     outcome: CalendarSyncOutcome;
     counts?: ApplyCounts;
     itemsInWindow?: number;
+    /** What the read-back found, when it ran (A18b). */
+    readBack?: ReadBackResult;
 }
 
 /** Move a connection to DISCONNECTING and queue its teardown (a member gone, the switch off, the consent withdrawn). */
@@ -254,10 +262,24 @@ export async function runCalendarSync(input: { tenantId: string; connectionId: s
             persist: (rotated) => runInPmContext(sys, (db) => CalendarSyncRepository.setToken(db, sys, connection.id, JSON.stringify(rotated))).then(() => undefined),
         });
         const writer = writerFor(provider, providerRequests(provider, tokens));
-        const calendarId = connection.externalCalendarId;
+        let calendarId = connection.externalCalendarId;
         if (!calendarId) {
-            recordCalendarSyncOutcome({ provider, outcome: 'failed' });
-            return { outcome: 'failed' };
+            // "Recreate" (A18b) put the connection back without a calendar: the run makes it.
+            const created = (await writer.createCalendar()).calendarId;
+            await runInPmContext(sys, (db) => CalendarSyncRepository.setCalendarId(db, sys, connection.id, created));
+            calendarId = created;
+        }
+        const window = syncWindow(now);
+        const readBack = await readBackCalendar({
+            sys,
+            member,
+            connection: { id: connection.id, provider, calendarId, syncCursor: connection.syncCursor },
+            reader: readerFor(provider, tokens),
+            window: { from: dayOf(window.from), to: dayOf(window.to) },
+        });
+        if (readBack.outcome === 'calendar_removed') {
+            recordCalendarSyncOutcome({ provider, outcome: 'calendar_removed' });
+            return { outcome: 'calendar_removed', readBack };
         }
         const generated = await generateDesiredEvents({ ...member, actorType: 'JOB' }, member.tenantSlug, now);
         const rows = await runInPmReadContext(sys, (db) => CalendarSyncRepository.syncedEvents(db, sys, connection.id));
@@ -268,7 +290,7 @@ export async function runCalendarSync(input: { tenantId: string; connectionId: s
         if (actions.length > 0) await runInPmContext(sys, (db) => CalendarSyncRepository.touchSynced(db, sys, connection.id, now));
         const outcome: CalendarSyncOutcome = counts.pushFailures + counts.deleteFailures > 0 ? 'failed' : actions.length > 0 ? 'pushed' : 'nothing';
         recordCalendarSyncOutcome({ provider, outcome });
-        return { outcome, counts, itemsInWindow: generated.itemsInWindow };
+        return { outcome, counts, itemsInWindow: generated.itemsInWindow, readBack };
     } catch (err) {
         if (err instanceof CalendarGoneError) {
             await markCalendarRemoved(sys, connection);

@@ -3880,6 +3880,34 @@ browser):
   pushed event's row is audited by Platform's extension, as every table is
   (Islestone leaves them out).
 
+As built (A18b, the read-back, on the server):
+- **Every run reads before it writes**: Google by its sync token (an expired one,
+  410, lists again from the start), Microsoft by a window of the calendar, with
+  an event that is absent from it looked up by its id. Graph's page links are
+  followed through Platform's `safeFetch` and only on Graph's own origin
+  (`provider-next-link.ts`). A read that fails ends the run before the push, so
+  a person's change is never overwritten unread.
+- **One thing may come back: the day of one of the member's own item events.**
+  It is applied through `updateWorkItem` in the member's own context, built
+  fresh in the job (their keys as they are now), as their own versioned edit
+  audited with `via: 'calendar'` and the provider, and only while the due date
+  here is still the one last pushed. A timed event counts on its day in its own
+  zone. No other field and no milestone is ever changed, and nothing is applied
+  for someone who may not edit work items: their moved events are put back
+  without a word (a read-only feed).
+- **Anything else is put back and told once**: due date moved here first, no
+  right to edit, a hidden field, a closed item, a start date after the new day,
+  an archived project, or a milestone. The bell is
+  `PM_CALENDAR_CHANGE_NOT_APPLIED`, one per event and day, never emailed: the
+  preferences page offers no email and the CHECK of A21a now names both types.
+- **A deleted event** leaves the item alone and is not sent again until its due
+  date changes, or the member asks to "Resync". A deleted Islestone calendar ends
+  the push (`CALENDAR_REMOVED`) until "Recreate" makes a new one; a person's
+  deletion is never undone by itself. Both are `POST` on the connection's route.
+- Difference from Islestone: the bell is shown in the Inbox to whoever may see
+  work items, without asking for the item again (it names the item's key, or the
+  milestone's name).
+
 As built (A21a, capacity and time off on the server; A21 is Islestone's 3.5 in
 three parts: a, this; b, the workload read and the ways to rebalance on the
 server; c, the browser):
