@@ -160,6 +160,7 @@ export const MAIN_PAGES: readonly string[] = [
     // P15.3b: the general ledger and its journals, rail destinations.
     '/erp/journals',
     '/erp/ledger',
+    '/erp/tax',
     '/evidence',
     '/findings',
     '/framework-updates',
@@ -356,6 +357,7 @@ export const SUBPAGES: readonly string[] = [
     // account's ledger from the trial balance; neither from the rail.
     '/erp/journals/[journalId]',
     '/erp/ledger/accounts/[accountId]',
+    '/erp/tax/packages/[packageId]',
     // P06.3c: a quote opens from its deal, never from the rail.
     '/crm/quotes/[quoteId]',
     // P06.3d: the finance queue opens from the CRM home, for finance reviewers.
