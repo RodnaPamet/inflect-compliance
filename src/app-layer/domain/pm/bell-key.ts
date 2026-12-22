@@ -26,6 +26,16 @@ export const bellKeys = {
     watched: (tenantId: string, itemId: string, userId: string, activity: string, event: string) => `${tenantId}:PM_WORK_ITEM_WATCH:${itemId}:${userId}:${activity}:${event}`,
     /** Due: once per window, item, person and day. */
     due: (tenantId: string, window: string, itemId: string, userId: string, day: string) => `${tenantId}:PM_WORK_ITEM_DUE:${window}:${itemId}:${userId}:${day}`,
+    /** A review (A13a), once per person: `kind` is the sentence, `about` the step it names, or the round that completed. */
+    review: (
+        tenantId: string,
+        kind: 'PM_WORK_ITEM_REVIEW_REQUESTED' | 'PM_WORK_ITEM_REVIEW_STALLED' | 'PM_WORK_ITEM_REVIEW_RETURNED' | 'PM_WORK_ITEM_REVIEW_COMPLETED',
+        itemId: string,
+        about: string,
+        userId: string,
+    ) => `${tenantId}:${kind}:${itemId}:${about}:${userId}`,
+    /** A review due (A13c): once per window, step and person; a step's due day never moves once it opens. */
+    reviewDue: (tenantId: string, window: string, itemId: string, stepId: string, userId: string) => `${tenantId}:PM_WORK_ITEM_REVIEW_DUE:${itemId}:${window}:${stepId}:${userId}`,
     intakeReceived: (tenantId: string, requestId: string, userId: string) => `${tenantId}:PM_INTAKE_REQUEST_RECEIVED:${requestId}:${userId}`,
     intakeWoken: (tenantId: string, requestId: string, userId: string, day: string) => `${tenantId}:PM_INTAKE_REQUEST_WOKEN:${requestId}:${userId}:${day}`,
 };
