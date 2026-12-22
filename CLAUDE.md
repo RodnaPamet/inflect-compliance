@@ -979,7 +979,12 @@ because it runs after the lock.
 
 **Invitation flow.** Admin POSTs to `/api/t/:slug/admin/invites` →
 `createInviteToken` creates a 256-bit base64url token with 7-day
-expiry. User clicks `/invite/<token>` → preview page → "Sign in to
+expiry. The token is in the returned link (`url`) and nowhere else: the row
+holds its SHA-256 (`tokenHash`, physical column `token`,
+`src/lib/auth/invite-token.ts`), as `OrgInvite`'s does, and no write or listing
+returns even that (`INVITE_SELECT` / `ORG_INVITE_SELECT`). So a link is shown
+once, and sending it again is inviting the address again, which mints a new
+one. User clicks `/invite/<token>` → preview page → "Sign in to
 accept" sets a 10-min HttpOnly cookie and redirects to `/login`.
 After OAuth, the signIn callback reads the cookie and calls
 `redeemInvite`. Step 1 (atomic claim) commits standalone so

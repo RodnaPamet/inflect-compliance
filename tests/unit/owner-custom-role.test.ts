@@ -387,7 +387,7 @@ describe('invites redeemed as OWNER onto a membership carrying a custom role', (
             },
             tenantInvite: {
                 findUnique: jest.fn().mockResolvedValue(null),
-                upsert: jest.fn(async (a: any) => ({ id: 'inv-1', token: 't', ...a.create })),
+                upsert: jest.fn(async (a: any) => ({ id: 'inv-1', ...a.create })),
             },
         };
         mockRunInTx.mockImplementation(async (_ctx: unknown, fn: (tx: unknown) => unknown) => fn(db));

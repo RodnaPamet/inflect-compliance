@@ -662,21 +662,24 @@ model OrgMembership {
 //     refreshing the token + expiresAt and clearing acceptedAt /
 //     revokedAt on re-invite.
 //   • redeemOrgInvite uses an updateMany test-and-set on
-//     {token, acceptedAt: null, revokedAt: null, expiresAt: { gt: now }}
+//     {tokenHash, acceptedAt: null, revokedAt: null, expiresAt: { gt: now }}
 //     so concurrent redemptions can't double-claim; email-mismatch
 //     burns the token (acceptedAt is set in the same atomic claim).
 //   • revokeOrgInvite sets revokedAt = now(); the row stays in place
 //     for audit history.
 //
-// Token: 32 random bytes, base64url-encoded, stored raw with
-// @unique. No HMAC — the entropy (256 bits) is the security
-// boundary. A 7-day TTL is enforced on creation.
+// Token: 32 random bytes, base64url-encoded, in the link and nowhere
+// else; the row holds its SHA-256 (src/lib/auth/invite-token.ts). No
+// HMAC — the entropy (256 bits) is the security boundary. A 7-day TTL
+// is enforced on creation.
 model OrgInvite {
   id             String    @id @default(cuid())
   organizationId String
   email          String
   role           OrgRole   @default(ORG_READER)
-  token          String    @unique
+  /// SHA-256 of the link's token, never the token. The column keeps its first
+  /// name, so a release from before the hash still reads and writes this table.
+  tokenHash      String    @unique @map("token")
   invitedById    String
   expiresAt      DateTime
   acceptedAt     DateTime?
@@ -688,7 +691,7 @@ model OrgInvite {
   invitedBy    User         @relation("OrgInviteInviter", fields: [invitedById], references: [id])
 
   @@unique([organizationId, email])
-  @@index([token])
+  @@index([tokenHash])
   @@index([organizationId])
   @@schema("public")
 }
@@ -2595,7 +2598,10 @@ model TenantInvite {
   tenantId             String
   email                String
   role                 Role                  @default(READER)
-  token                String                @unique
+  /// SHA-256 of the link's token, never the token
+  /// (src/lib/auth/invite-token.ts). The column keeps its first name, so a
+  /// release from before the hash still reads and writes this table.
+  tokenHash            String                @unique @map("token")
   invitedById          String
   expiresAt            DateTime
   acceptedAt           DateTime?
@@ -2616,7 +2622,7 @@ model TenantInvite {
   /// #6042 — the composite target of `ExternalAuditorGrant.inviteId`, so a
   /// grant can never name another tenant's invite.
   @@unique([id, tenantId])
-  @@index([token])
+  @@index([tokenHash])
   @@index([tenantId])
   @@schema("public")
 }
