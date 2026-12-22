@@ -46,7 +46,7 @@
         "read",
         "write"
       ],
-      "reason": "The module's bells are Platform's notification rows, tagged with the module (owner decision 812): one writer (src/app-layer/notifications/pm/bells.ts), after each person's choice under the mute list is asked, and one reader of the module's own rows (PmInboxRepository: the daily digest). As a service, PM would ask the notification service to ring named people with its own sentence, and for its own rows of a person."
+      "reason": "The module's bells are Platform's notification rows, tagged with the module (owner decision 812): one writer (src/app-layer/notifications/pm/bells.ts), after each person's choice under the mute list is asked, and one repository of the module's own rows (PmInboxRepository: the daily digest reads them; the Inbox, A12f, reads the caller's own and marks them read or Done). As a service, PM would ask the notification service to ring named people with its own sentence, and for its own rows of a person."
     },
     "TenantCustomRole": {
       "kinds": [

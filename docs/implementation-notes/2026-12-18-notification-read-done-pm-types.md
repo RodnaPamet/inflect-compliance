@@ -11,7 +11,8 @@ readers-first, so A12 can write them without a second deploy.
 
 - `readAt` follows `read` by trigger, so a container on the previous release
   that writes only `read` keeps the pair true; a CHECK holds them together.
-- `archivedAt` is Done. The bell lists no Done row; nothing sets it yet.
+- `archivedAt` is Done. The bell lists no Done row; since A12f the PM module's
+  Inbox sets it, on the caller's own PM rows.
 - 21 in-app and 13 email types, each `PM_`-prefixed (decision 842), each
   enum's values in a migration of their own.
 
@@ -24,7 +25,7 @@ readers-first, so A12 can write them without a second deploy.
 | `prisma/migrations/20261218200200_notification_read_archived` | `readAt`, `archivedAt`, trigger, CHECK, backfill, index |
 | `prisma/schema/enums.prisma`, `automation.prisma` | The values and columns |
 | `src/app-layer/repositories/NotificationRepository.ts` | The bell skips Done rows; `markAsRead` names `readAt` |
-| `tests/guards/pm-notification-types-not-written.test.ts` | Nothing outside the module writes a `PM_` type |
+| `tests/guards/pm-notification-types-writers.test.ts` | Only the module's one bell writer writes a `PM_` type (A12b; until then a guard held that nothing did) |
 | `tests/integration/notification-read-archived.test.ts` | The trigger, the CHECK, Done rows, PM rows by the held module |
 | `tests/guardrails/enum-member-order-matches-migrations.test.ts` | The two signed-off pins grow by the appended values |
 
