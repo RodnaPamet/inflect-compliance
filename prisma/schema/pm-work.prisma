@@ -171,6 +171,8 @@ model Project {
   checklistRecords    ChecklistRecord[]
   /// A35: the project's automation rules.
   automationRules     PmAutomationRule[]
+  /// A37c: the project's webhooks.
+  webhooks            Webhook[]
   initiative          Initiative?   @relation(fields: [initiativeId, tenantId], references: [id, tenantId], onDelete: SetNull, onUpdate: NoAction)
 
   @@unique([id, tenantId])
