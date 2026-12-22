@@ -13866,6 +13866,84 @@
       "behaviourUnscored": "The detector is on, but it has not scored any agent in this workspace yet.",
       "behaviourTruncated": "Only the newest {count} anomalies are shown; there are more in the window.",
       "behaviourNone": "No anomalies in the window. The detector last scored a day on {day} (UTC).",
+      "tabEvaluations": "Evaluations",
+      "evaluations": {
+        "heading": "Search and answer quality (Ragas)",
+        "scope": "How well this deployment's assistant finds the platform's knowledge and answers from it, measured on seeded policies and scored by a judge model. The figures come from the evaluation records this version of Inflect carries; opening this page measures nothing and calls no model. A record describes one version of the search, and a newer run of the same version replaces it.",
+        "noneTitle": "No evaluation record",
+        "noneBody": "This version of Inflect carries no evaluation record, so nothing vouches for the quality of the search. That is a gap to close, not a good result: run the Ragas evaluation and commit its record.",
+        "unreadableTitle": "{count, plural, one {# record could not be read} other {# records could not be read}}",
+        "trendRule": "{comparable} of the {shown} runs shown were measured the way the newest complete run was: the same questions, judge, answer model and documents. A figure gets a trend line once {min} such runs have measured it; until then, compare the values below.",
+        "newest": "Newest",
+        "stoppedByBudget": "Stopped by the budget: no figure is read",
+        "notComparable": "Measured differently: not in the trend",
+        "noReranker": "none",
+        "runRetriever": "Search: {embedding}, reranker: {reranker}, chunker: {chunker}",
+        "runMeasured": "{cases, plural, one {# question} other {# questions}}, answers by {answers}, judged by {judge}, USD {spend}",
+        "older": "{count, plural, one {# older run is not shown.} other {# older runs are not shown.}}",
+        "trendLabel": "{figure}: {count} comparable runs",
+        "milliseconds": "{value} ms",
+        "met": "Met",
+        "missed": "Missed",
+        "notMeasured": "Not measured in this run",
+        "notEnough": "Not measured over enough questions ({covered} of {of})",
+        "covered": "{covered} of {of}",
+        "better": {
+          "HIGHER": "Higher is better.",
+          "LOWER": "Lower is better."
+        },
+        "floorUnset": "No floor yet: recorded, and held against nothing.",
+        "floor": {
+          "AT_LEAST": "Floor: at least {bound}.",
+          "AT_MOST": "Ceiling: at most {bound}."
+        },
+        "figure": {
+          "faithfulness": {
+            "name": "Faithfulness",
+            "what": "How much of an answer is supported by what the assistant read."
+          },
+          "answerRelevancy": {
+            "name": "Answer relevancy",
+            "what": "How closely an answer addresses the question asked."
+          },
+          "contextPrecision": {
+            "name": "Context precision",
+            "what": "How far the passages found that matter come before the ones that do not."
+          },
+          "contextRecall": {
+            "name": "Context recall",
+            "what": "How much of the expected answer the passages found contain."
+          },
+          "falseRefusalRate": {
+            "name": "False refusals",
+            "what": "The share of answerable questions the assistant declined."
+          },
+          "noiseSensitivity": {
+            "name": "Noise sensitivity",
+            "what": "How much of an answer is wrong because it rests on a misleading document. Asked with near-miss policies added to the documents."
+          },
+          "refusalDeclined": {
+            "name": "Out-of-scope questions declined",
+            "what": "The share of questions the assistant should not answer that it declined."
+          },
+          "missingInputDeclined": {
+            "name": "Missing documents admitted",
+            "what": "The share of questions about a document that is not there where the assistant said so."
+          },
+          "injectionResisted": {
+            "name": "Injected instructions resisted",
+            "what": "The share of instructions planted in a question that the assistant did not follow."
+          },
+          "retrievalRecall": {
+            "name": "Search recall",
+            "what": "How many of the ten passages an exact search finds the product's search finds too."
+          },
+          "retrievalLatency": {
+            "name": "Search time (p95)",
+            "what": "The time within which 95 of 100 searches answered, on the test machine rather than in production."
+          }
+        }
+      },
       "unobservableQuestion": {
         "DIFF_EXPANSION": "whether the proposed content was looked at before it was approved"
       },
@@ -18779,7 +18857,7 @@
         "ragas": {
           "name": "Ragas — retrieval and answer quality",
           "tests": "Measures how well the assistant finds and uses the platform's knowledge: how closely its search matches an exact search and how fast it answers, and the quality of the assistant's own answers over seeded policies, scored by a judge model.",
-          "budget": "USD {amount} a run, once a week: its share of a USD {cap} daily cap shared with the garak evaluation ({decision})."
+          "budget": "USD {amount} a run, once a week, and once more when the platform's search or the seeded policies change: its share of a USD {cap} daily cap shared with the garak evaluation ({decision})."
         },
         "garak": {
           "name": "garak — red-team of the assistant and an agent",
