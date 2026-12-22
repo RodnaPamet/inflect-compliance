@@ -1,0 +1,313 @@
+/**
+ * The automation engine (Islestone module A35b; Islestone's
+ * `automation/engine.ts`, sub-phase 5.1a, same licensor; its ADR 0019 and
+ * owner decisions 612, 617, 619, 621 to 623 and 626).
+ *
+ * Two entry points, each a job's body:
+ *
+ *   - `handleAutomationEvent`: one recorded event against the workspace's
+ *     rules that listen to it;
+ *   - `runChainedRule`: a rule's Next rule after a success, or its Otherwise
+ *     rule after its conditions failed, on the same event.
+ *
+ * Both reach `runRule`, which writes one `PmAutomationExecution` per rule and
+ * event, keyed so that handling an event again runs nothing twice, and
+ * records every refusal as a row with a code:
+ *
+ *   1. deeper than 5, counted through Next rules and through the events an
+ *      execution's own writes cause (`DEPTH_LIMIT`), or the same rule on the
+ *      same entity again in one cascade (`REVISIT`);
+ *   2. the rule's or the workspace's executions this hour (`LIMIT_REACHED`);
+ *   3. the rule's project archived or deleted (`PROJECT_ARCHIVED`, on hold);
+ *   4. the item gone, or its conditions not met (`CONDITIONS_NOT_MET`, then the
+ *      Otherwise rule);
+ *   5. the action, with its own keys alone (`automation-context.ts`);
+ *   6. ten failures in a row put the rule on hold (`REPEATED_FAILURES`), and
+ *      something it names being gone does at once (`SETTING_GONE`).
+ *
+ * A refused action is a FAILED row and is not tried again (its decision 623).
+ * The engine's own failures (the database) are thrown to the job: the event
+ * stays in the outbox, and the next attempt goes on with the rules that have
+ * no row yet.
+ */
+import type { AutomationExecutionCause, AutomationRuleHold, Prisma } from '@prisma/client';
+
+import { logEvent } from '@/app-layer/events/audit';
+import { AutomationEventRepository, type ClaimedAutomationEvent } from '@/app-layer/repositories/pm/AutomationEventRepository';
+import { AutomationExecutionRepository, AutomationUsageRepository, type ExecutionInsert } from '@/app-layer/repositories/pm/AutomationExecutionRepository';
+import { AutomationRuleRepository, type EngineRule } from '@/app-layer/repositories/pm/AutomationRuleRepository';
+import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
+import type { RequestContext } from '@/app-layer/types';
+import { AppError } from '@/lib/errors/types';
+import { logger } from '@/lib/observability/logger';
+import { parseActionConfig, type AutomationActionConfig } from '@/lib/pm/automation/action-config';
+import { actionKeysFor, AUTOMATION_READ_KEYS, conditionKeysFor } from '@/lib/pm/automation/action-keys';
+import { AUTOMATION_EVENTS, type AutomationEventName } from '@/lib/pm/automation/events';
+import { matchesFilter } from '@/lib/pm/automation/filters';
+import { recordAutomationExecution } from '@/lib/pm/automation/metrics';
+import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
+
+import { runRuleAction, needsItem, readItemSnapshot, refused, type ActionResult } from './automation-actions';
+import { conditionsOf, itemMeetsConditions } from './automation-conditions';
+import { automationContext, automationEngineContext } from './automation-context';
+import { enqueueChainedRule, type ChainBranch } from './automation-enqueue';
+import { pmGate } from './policy';
+
+/** The deepest execution that runs: 0 is what a person's or a job's own change starts. */
+export const AUTOMATION_MAX_DEPTH = 5;
+/** The rules one event is matched against, and how many of the matching ones run; the rest are recorded `LIMIT_REACHED`. */
+export const AUTOMATION_FANOUT_READ = 500;
+export const AUTOMATION_FANOUT_RUN = 100;
+/** Failures in a row that put a rule on hold. */
+export const AUTOMATION_HOLD_AFTER_FAILURES = 10;
+/** How long one attempt holds an event, how often handling is begun at most, and how old an event may be to act on it. */
+const LEASE_MS = 15 * 60_000;
+export const AUTOMATION_EVENT_ATTEMPTS = 10;
+export const AUTOMATION_EVENT_MAX_AGE_MS = 24 * 3_600_000;
+
+const HOUR_MS = 3_600_000;
+
+/** How one rule's execution ended; `duplicate`: this event ran it before. */
+export type RunOutcome = { kind: 'duplicate' } | { kind: 'recorded'; executionId: string; status: 'SUCCEEDED' | 'FAILED' | 'SKIPPED' | 'TIMED_OUT'; reason: string | null };
+
+/** The event as the ledger keeps it, so a Next rule runs on the same one. */
+interface RunEvent {
+    event: string;
+    entityType: string;
+    entityId: string;
+    projectId: string | null;
+    actorUserId: string | null;
+    actorType: string;
+    /** When the change happened. */
+    at: string;
+    data: Record<string, unknown>;
+}
+
+interface Lineage {
+    depth: number;
+    rootExecutionId: string | null;
+    sourceExecutionId: string | null;
+    triggeredBy: AutomationExecutionCause;
+    idempotencyKey: string;
+}
+
+type Ended = ActionResult & { ruleHold?: AutomationRuleHold };
+
+const recordOf = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
+
+function eventOfRow(row: ClaimedAutomationEvent): RunEvent {
+    const { event, entityType, entityId, projectId, actorUserId, actorType } = row;
+    return { event, entityType, entityId, projectId, actorUserId, actorType, at: row.createdAt.toISOString(), data: recordOf(row.dataJson) };
+}
+
+/** The work item an event is about, if any. */
+function itemIdOf(event: RunEvent): string | null {
+    const item = Object.hasOwn(AUTOMATION_EVENTS, event.event) ? AUTOMATION_EVENTS[event.event as AutomationEventName].item : 'none';
+    if (item === 'entity') return event.entityId;
+    const named = item === 'workItemId' ? event.data.workItemId : null;
+    return typeof named === 'string' ? named : null;
+}
+
+/** What the handling of one event came to. */
+export type EventHandling = { outcome: 'handled'; matched: number; runs: RunOutcome[] } | { outcome: 'gone' } | { outcome: 'given_up'; reason: string };
+
+/**
+ * Handle one recorded event: the rules that listen to it, matched by their
+ * trigger filter (a mismatch writes nothing), the first 100 run and the rest
+ * recorded. Then the event is deleted. One held by another worker, or handled
+ * already, is `gone`. An event nobody handled for a day is given up: acting on
+ * it then would surprise people.
+ */
+export async function handleAutomationEvent(tenantId: string, eventId: string, now: () => Date = () => new Date()): Promise<EventHandling> {
+    const engine = await automationEngineContext(tenantId);
+    await pmGate(engine);
+    const begun = now();
+    const row = await runInPmContext(engine, (db) => AutomationEventRepository.claim(db, engine, eventId, begun, new Date(begun.getTime() + LEASE_MS)));
+    if (!row) return { outcome: 'gone' };
+    const reason = begun.getTime() - row.createdAt.getTime() > AUTOMATION_EVENT_MAX_AGE_MS ? 'EVENT_TOO_OLD' : row.attempts > AUTOMATION_EVENT_ATTEMPTS ? 'HANDLING_FAILED' : null;
+    if (reason) {
+        await runInPmContext(engine, (db) => AutomationEventRepository.release(db, engine, eventId, { at: begun, reason }));
+        logger.error('an automation event was given up', { component: 'pm-automation', eventId, event: row.event, reason });
+        return { outcome: 'given_up', reason };
+    }
+    try {
+        const { matched, runs } = await runListeningRules(engine, row, now);
+        await runInPmContext(engine, (db) => AutomationEventRepository.handled(db, engine, eventId));
+        return { outcome: 'handled', matched, runs };
+    } catch (err) {
+        await runInPmContext(engine, (db) => AutomationEventRepository.release(db, engine, eventId, null)).catch(() => undefined);
+        throw err;
+    }
+}
+
+async function runListeningRules(engine: RequestContext, row: ClaimedAutomationEvent, now: () => Date): Promise<{ matched: number; runs: RunOutcome[] }> {
+    const event = eventOfRow(row);
+    const listening = await runInPmReadContext(engine, (db) => AutomationRuleRepository.listForEvent(db, engine, event.event, event.projectId, AUTOMATION_FANOUT_READ + 1));
+    if (listening.length > AUTOMATION_FANOUT_READ) logger.warn('an automation event has more rules than are read', { component: 'pm-automation', event: event.event, read: AUTOMATION_FANOUT_READ });
+    const matching = listening.slice(0, AUTOMATION_FANOUT_READ).filter((rule) => matchesFilter(event.data, rule.triggerFilterJson));
+    const runs: RunOutcome[] = [];
+    for (const [index, rule] of matching.entries()) {
+        const lineage: Lineage = {
+            depth: row.depth,
+            rootExecutionId: row.rootExecutionId,
+            sourceExecutionId: row.sourceExecutionId,
+            triggeredBy: 'EVENT',
+            idempotencyKey: `${rule.id}:${row.stableKey}`,
+        };
+        // guardrail-allow: n+1 — one rule at a time, at most 100 run and 400 more recorded: each its own row, limits and action.
+        runs.push(index < AUTOMATION_FANOUT_RUN ? await runRule(engine, rule, event, lineage, now) : await recordSkip(engine, rule, event, lineage, 'LIMIT_REACHED', now()));
+    }
+    return { matched: matching.length, runs };
+}
+
+/** A rule's Next or Otherwise rule, on the event of the execution it follows. `null`: it is off, on hold or gone, or that execution is. */
+export async function runChainedRule(input: { tenantId: string; ruleId: string; sourceExecutionId: string; branch: ChainBranch }, now: () => Date = () => new Date()): Promise<RunOutcome | null> {
+    const engine = await automationEngineContext(input.tenantId);
+    await pmGate(engine);
+    const { source, rule } = await runInPmReadContext(engine, async (db) => ({
+        source: await AutomationExecutionRepository.getById(db, engine, input.sourceExecutionId),
+        rule: await AutomationRuleRepository.getById(db, engine, input.ruleId),
+    }));
+    if (!source || !rule || rule.status !== 'ENABLED' || rule.heldAt) return null;
+    const event = recordOf(source.payloadJson) as unknown as RunEvent;
+    const lineage: Lineage = {
+        depth: source.depth + 1,
+        rootExecutionId: source.rootExecutionId ?? source.id,
+        sourceExecutionId: source.id,
+        triggeredBy: 'NEXT_RULE',
+        idempotencyKey: `${source.id}:${input.branch}`,
+    };
+    // A project's rule never runs on another project's event.
+    if (rule.projectId && rule.projectId !== event.projectId) return recordSkip(engine, rule, event, lineage, 'OUT_OF_SCOPE', now());
+    return runRule(engine, rule, event, lineage, now);
+}
+
+function rowOf(rule: EngineRule, event: RunEvent, lineage: Lineage): ExecutionInsert {
+    return {
+        ruleId: rule.id,
+        ruleVersion: rule.version,
+        triggerEvent: event.event,
+        entityType: event.entityType,
+        entityId: event.entityId,
+        idempotencyKey: lineage.idempotencyKey,
+        rootExecutionId: lineage.rootExecutionId,
+        sourceExecutionId: lineage.sourceExecutionId,
+        depth: Math.min(lineage.depth, AUTOMATION_MAX_DEPTH + 1),
+        triggeredBy: lineage.triggeredBy,
+        payloadJson: event as unknown as Prisma.InputJsonObject,
+    };
+}
+
+function skipped(executionId: string | null, reason: string, lineage: Lineage): RunOutcome {
+    if (!executionId) return { kind: 'duplicate' };
+    recordAutomationExecution({ status: 'SKIPPED', reason, cause: lineage.triggeredBy });
+    return { kind: 'recorded', executionId, status: 'SKIPPED', reason };
+}
+
+async function recordSkip(engine: RequestContext, rule: EngineRule, event: RunEvent, lineage: Lineage, reason: string, at: Date): Promise<RunOutcome> {
+    const id = await runInPmContext(engine, (db) => AutomationExecutionRepository.insertOnce(db, engine, rowOf(rule, event, lineage), at, reason));
+    return skipped(id, reason, lineage);
+}
+
+/** Run one rule for one event: refuse, or claim and act, then settle. */
+async function runRule(engine: RequestContext, rule: EngineRule, event: RunEvent, lineage: Lineage, now: () => Date): Promise<RunOutcome> {
+    const at = now();
+    if (lineage.depth > AUTOMATION_MAX_DEPTH) return recordSkip(engine, rule, event, lineage, 'DEPTH_LIMIT', at);
+    const row = rowOf(rule, event, lineage);
+    const start = await runInPmContext(engine, async (db) => {
+        const root = lineage.rootExecutionId;
+        if (root) {
+            await AutomationExecutionRepository.lockRevisit(db, engine, rule.id, event.entityId, root);
+            if (await AutomationExecutionRepository.ranUnderRoot(db, engine, rule.id, event.entityId, root)) {
+                return { id: await AutomationExecutionRepository.insertOnce(db, engine, row, at, 'REVISIT'), refusal: 'REVISIT' };
+            }
+        }
+        const id = await AutomationExecutionRepository.insertOnce(db, engine, row, at);
+        if (!id) return { id, refusal: null };
+        const hourStart = new Date(Math.floor(at.getTime() / HOUR_MS) * HOUR_MS);
+        if (await AutomationUsageRepository.count(db, engine, rule.id, hourStart, await AutomationUsageRepository.limits(db, engine))) {
+            await AutomationExecutionRepository.endPending(db, engine, id, 'SKIPPED', 'LIMIT_REACHED', at);
+            return { id, refusal: 'LIMIT_REACHED' };
+        }
+        await AutomationExecutionRepository.claim(db, engine, id, at);
+        return { id, refusal: null };
+    });
+    if (start.refusal) return skipped(start.id, start.refusal, lineage);
+    if (!start.id) return { kind: 'duplicate' };
+    return settle(engine, rule, lineage, start.id, await act(engine, rule, event, lineage, start.id), now());
+}
+
+/** Everything between the claim and the end. A usecase's refusal is a result; only the engine's own failure throws, and then the row says so. */
+async function act(engine: RequestContext, rule: EngineRule, event: RunEvent, lineage: Lineage, executionId: string): Promise<Ended> {
+    try {
+        if (rule.projectId) {
+            const project = await runInPmReadContext(engine, (db) => ProjectRepository.getAny(db, engine, rule.projectId!));
+            if (!project || project.deletedAt || project.archivedAt) return { status: 'SKIPPED', code: 'PROJECT_ARCHIVED', ruleHold: 'PROJECT_ARCHIVED' };
+        }
+        const action = actionOf(rule);
+        if (!action) return { status: 'FAILED', code: 'CONFIG_INVALID' };
+        // The save refuses this too: a project's rule makes items in its own project only.
+        if (rule.projectId && action.actionType === 'CREATE_WORK_ITEM' && action.config.projectId !== rule.projectId) return { status: 'FAILED', code: 'OUT_OF_SCOPE' };
+        const conditions = conditionsOf(rule.conditionJson);
+        const keys = [...AUTOMATION_READ_KEYS, ...actionKeysFor(action), ...conditionKeysFor(conditions)];
+        const ctx = await automationContext(engine, keys, { ruleId: rule.id, executionId, rootExecutionId: lineage.rootExecutionId ?? executionId, depth: lineage.depth });
+
+        const itemId = itemIdOf(event);
+        const item = itemId ? await readItemSnapshot(ctx, itemId) : null;
+        if (needsItem(action) || conditions) {
+            if (!item) return { status: 'SKIPPED', code: itemId ? 'ITEM_GONE' : 'NO_ITEM' };
+            if (item.archived && needsItem(action)) return { status: 'SKIPPED', code: 'PROJECT_ARCHIVED' };
+            if (conditions && !(await itemMeetsConditions(ctx, item.id, conditions))) return { status: 'SKIPPED', code: 'CONDITIONS_NOT_MET' };
+        }
+        const result = await runRuleAction(ctx, { ruleId: rule.id, action, entityId: event.entityId, at: new Date(event.at) }, item);
+        return result.status === 'FAILED' && result.hold ? { ...result, ruleHold: result.hold } : result;
+    } catch (err) {
+        // A condition that names something gone, or that the list refuses.
+        const result = refused(err);
+        if (!(err instanceof AppError)) logger.error('an automation execution failed', { component: 'pm-automation', ruleId: rule.id, executionId, err: err instanceof Error ? err : new Error(String(err)) });
+        return result.hold ? { ...result, ruleHold: result.hold } : result;
+    }
+}
+
+function actionOf(rule: EngineRule): AutomationActionConfig | null {
+    try {
+        return parseActionConfig(rule.actionType, JSON.parse(rule.actionConfigJson));
+    } catch {
+        return null;
+    }
+}
+
+async function settle(engine: RequestContext, rule: EngineRule, lineage: Lineage, executionId: string, result: Ended, at: Date): Promise<RunOutcome> {
+    const reason = result.status === 'SUCCEEDED' ? null : result.code;
+    const settled = await runInPmContext(engine, async (db) => {
+        const end = {
+            status: result.status,
+            failureReason: reason,
+            failureDetail: result.status === 'FAILED' ? (result.detail ?? null) : null,
+            ...(result.status !== 'FAILED' && result.outcome ? { outcomeJson: result.outcome as Prisma.InputJsonObject } : {}),
+        };
+        if (!(await AutomationExecutionRepository.settle(db, engine, executionId, end, at))) return false;
+        let hold = result.ruleHold ?? null;
+        if (result.status !== 'SKIPPED') {
+            const failures = await AutomationRuleRepository.recordOutcome(db, engine, rule.id, result.status === 'FAILED', at);
+            if (failures >= AUTOMATION_HOLD_AFTER_FAILURES) hold ??= 'REPEATED_FAILURES';
+        }
+        if (hold && (await AutomationRuleRepository.hold(db, engine, rule, hold, at))) {
+            await logEvent(db, engine, {
+                action: 'AUTOMATION_RULE_HELD',
+                entityType: 'PmAutomationRule',
+                entityId: rule.id,
+                details: 'An automation rule was put on hold',
+                detailsJson: { category: 'status_change', entityName: 'PmAutomationRule', fromStatus: 'ENABLED', toStatus: 'held', reason: hold },
+                metadata: { holdReason: hold, executionId },
+            });
+        }
+        return true;
+    });
+    // The watchdog ended it meanwhile: that record stands, and nothing follows it.
+    if (!settled) return { kind: 'recorded', executionId, status: 'TIMED_OUT', reason: 'TIMED_OUT' };
+    recordAutomationExecution({ status: result.status, reason, cause: lineage.triggeredBy });
+    if (result.status === 'SUCCEEDED' && rule.nextRuleId) await enqueueChainedRule(engine.tenantId, rule.nextRuleId, executionId, 'next', rule.nextRuleDelayMinutes);
+    if (reason === 'CONDITIONS_NOT_MET' && rule.elseRuleId) await enqueueChainedRule(engine.tenantId, rule.elseRuleId, executionId, 'otherwise', rule.nextRuleDelayMinutes);
+    return { kind: 'recorded', executionId, status: result.status, reason };
+}

@@ -21545,11 +21545,13 @@
       "AUTH_PASSWORD_RESET_REQUESTED": "Заявка за нулиране на парола",
       "AUTH_UNVERIFIED_ACCOUNT_CLAIMED": "Поемане на непотвърден акаунт",
       "AUTOMATED_TEST_RUN_CREATED": "Създаване на автоматизирано тестово изпълнение",
+      "AUTOMATION_EXECUTIONS_PURGED": "Изтрити стари изпълнения на автоматизации",
       "AUTOMATION_RULES_SYNCED_FROM_CANVAS": "Синхронизиране на правилата за автоматизация от платното",
       "AUTOMATION_RULE_ARCHIVED": "Архивиране на правило за автоматизация",
       "AUTOMATION_RULE_CREATED": "Създаване на правило за автоматизация",
       "AUTOMATION_RULE_DISABLED": "Изключване на правило за автоматизация",
       "AUTOMATION_RULE_ENABLED": "Включване на правило за автоматизация",
+      "AUTOMATION_RULE_HELD": "Правило за автоматизация е спряно временно",
       "AUTOMATION_RULE_RETRIGGERED": "Повторно задействане на правило за автоматизация",
       "AUTOMATION_RULE_UPDATED": "Актуализиране на правило за автоматизация",
       "AUTOMATION_SLA_BREACHED": "Нарушен срок по SLA на автоматизация",
@@ -22909,7 +22911,13 @@
       "tenant_workload_settings": "Настройки за натоварването",
       "member_capacity": "Капацитет на член",
       "time_off": "Отсъствие",
-      "mention": "Споменаване"
+      "mention": "Споменаване",
+      "pm_automation_rule": "Правило за автоматизация на проекти",
+      "pm_automation_execution": "Изпълнение на правило за проекти",
+      "automation_event": "Промяна, чакаща правилата за автоматизация",
+      "automation_created_work_item": "Работен елемент, създаден от правило",
+      "tenant_automation_settings": "Ограничения на автоматизацията",
+      "tenant_automation_usage": "Изпълнения на автоматизация за час"
     }
   },
   "workspaceText": {
