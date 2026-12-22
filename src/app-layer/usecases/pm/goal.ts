@@ -35,7 +35,7 @@ import { InitiativeRepository, type InitiativeRow } from '@/app-layer/repositori
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { goalSummariesInTx, initiativeSummariesInTx, NO_SUMMARY, workspaceToday } from './goal-progress';
 import { healthHistoryInTx } from './goal-health';
-import { assertCanManageGoals, assertCanReadGoals } from '@/app-layer/policies/pm/goal';
+import { assertCanManageGoals, assertCanReadGoals, mayReadGoals } from '@/app-layer/policies/pm/goal';
 import { childFits, goalMoveRefusal, groupRoots, MAX_GOAL_DEPTH } from '@/app-layer/domain/pm/goal-tree';
 import { inGoalTreeQueue, inGoalTreeQueueIf, lockGoalTree } from './goal-tree-lock';
 import {
@@ -58,7 +58,18 @@ import type { PrismaTx } from '@/lib/db-context';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { ConflictError } from '@/lib/errors/types';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
-import type { GoalData, GoalDetail, GoalSummary } from '@/lib/pm/goals/types';
+import type { GoalData, GoalDetail, GoalSummary, ViewGoal, ViewInitiative } from '@/lib/pm/goals/types';
+
+/**
+ * The live, unarchived goals and initiatives the views name (the Goal picker,
+ * the `goalId` and `initiativeId` filters; A16c); both empty without
+ * `pm_goals.view`. Never a description.
+ */
+export async function viewGoalsInTx(db: PrismaTx, ctx: RequestContext): Promise<{ goals: ViewGoal[]; initiatives: ViewInitiative[] }> {
+    if (!mayReadGoals(ctx)) return { goals: [], initiatives: [] };
+    const goals = await GoalRepository.listLinkable(db, ctx);
+    return { goals, initiatives: await InitiativeRepository.listLinkable(db, ctx) };
+}
 
 export interface ListGoalsQuery {
     status?: string;

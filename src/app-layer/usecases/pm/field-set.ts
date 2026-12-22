@@ -204,6 +204,9 @@ function withoutField(values: FieldValues, key: FieldKey): FieldValues {
         case 'milestone':
             out.milestoneId = null;
             break;
+        case 'goal':
+            out.goalId = null;
+            break;
         case 'answer':
             out.answerCommentId = null;
             break;
