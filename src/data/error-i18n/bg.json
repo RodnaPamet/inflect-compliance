@@ -462,6 +462,7 @@
   "An export holds at most {0} entries; narrow the filter.": "Един файл побира най-много {0} записа. Стеснете филтъра.",
   "An external auditor or a client holds no module role.": "Външен одитор или клиент няма роля в модул.",
   "An external auditor or a client is never granted payroll, bank or treasury access.": "Външен одитор или клиент никога не получава достъп до заплати, банкови сметки или парични средства.",
+  "An image in the page is removed from the page itself, not from its files.": "Изображение в страницата се премахва от самата страница, а не от файловете ѝ.",
   "An import holds at most 100,000 items.": "Един импорт съдържа най-много 100 000 елемента.",
   "An import is undone within 30 days of completing.": "Импорт се връща до 30 дни след завършването му.",
   "An import key is 8 to 200 letters, digits or . _ : -": "Ключът на импорта е от 8 до 200 букви, цифри или . _ : -",
