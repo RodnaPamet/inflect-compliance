@@ -7,7 +7,7 @@
  * loaded rows: with cursor pages the loaded rows are a subset, and an option
  * list built from them would shrink as pages load.
  */
-import { CalendarDays, CircleDot, Flag, Folder, Hourglass, ListChecks, Milestone, Repeat, Shapes, Tag, UserCheck } from 'lucide-react';
+import { CalendarDays, CircleDot, Flag, Folder, Goal, Hourglass, Layers, ListChecks, Milestone, Repeat, Shapes, Tag, UserCheck } from 'lucide-react';
 
 import { createFilterDefs, type FilterDefInput } from '@/components/ui/filter';
 import { customFieldFilterKey, NO_VALUE } from '@/lib/pm/work-items/custom-fields';
@@ -17,7 +17,7 @@ import type { WorkConfigIndex } from './data/use-work-config';
 import { PRIORITY_ORDER } from './presentation';
 
 /** Every key the list reads from the URL. */
-export const WORK_ITEM_FILTER_KEYS = ['stateCategory', 'stateId', 'priority', 'typeId', 'labelId', 'assigneeId', 'projectId', 'cycleId', 'milestoneId', 'waitingOnId', 'due'] as const;
+export const WORK_ITEM_FILTER_KEYS = ['stateCategory', 'stateId', 'priority', 'typeId', 'labelId', 'assigneeId', 'projectId', 'cycleId', 'milestoneId', 'waitingOnId', 'goalId', 'initiativeId', 'due'] as const;
 export type WorkItemFilterKey = (typeof WORK_ITEM_FILTER_KEYS)[number];
 
 type Translate = (key: string, values?: Record<string, string | number>) => string;
@@ -115,6 +115,15 @@ export function workItemFilterDefsInput(config: WorkConfigIndex, members: readon
                 ...milestones.map((m) => ({ value: m.id, label: scope.projectId ? m.name : `${m.name} · ${config.projectById.get(m.projectId)?.keyPrefix ?? ''}` })),
             ],
         };
+    }
+    // A16c: a goal (its live subtree, through a project's initiative or the
+    // item's own goal) and an initiative (its projects), from the
+    // configuration (none without `pm_goals.view`).
+    if (config.goals?.length) {
+        defs.goalId = { label: t('filters.goal'), icon: Goal, multiple: true, options: config.goals.map((g) => ({ value: g.id, label: g.title })) };
+    }
+    if (config.initiatives?.length) {
+        defs.initiativeId = { label: t('filters.initiative'), icon: Layers, multiple: true, options: config.initiatives.map((i) => ({ value: i.id, label: i.name })) };
     }
     defs.due = {
         label: t('filters.due'),
