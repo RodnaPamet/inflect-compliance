@@ -2,7 +2,9 @@
  * The PM module's billable rates (Islestone module A20b; Islestone's
  * `BillableRateRepository.ts`, same licensor; its ADR 0012 §6). Every query
  * filters by `tenantId` (row-level security also scopes it). The only caller
- * that writes is `usecases/pm/billable-rate.ts`.
+ * that writes is `usecases/pm/billable-rate.ts` (and the purge's tombstone,
+ * which writes a purged project's rows back as they were,
+ * `WorkItemRepository.tombstoneProject`).
  *
  *   - One row per level, scope and date (the unique index, NULLS NOT
  *     DISTINCT): setting a rate for a date replaces that date's row.
