@@ -1,5 +1,5 @@
 /**
- * The PM module's bells in words (Islestone module A12b, A12c): each English
+ * The PM module's bells in words (Islestone module A12b to A12d): each English
  * template is the `en` message of its kind and each phrase its `en` message,
  * Bulgarian words both, and what the module stores reads back in the reader's
  * language through Platform's one reader, `localizedStockNotification`.
@@ -10,7 +10,7 @@ import path from 'node:path';
 import { bindDateLocale, dateFormattersFor, setDateLocaleRenderScope } from '@inflect/ui/lib/format-date';
 
 import { moduleInAppNotificationTypes, moduleNotificationTitleKey } from '@/lib/modules/notification-sentences';
-import { dateChangePhrase, estimatePhrase, PM_BELLS, WATCH_PHRASES, watchPhrase, type PmBellKind, type WatchPhrase } from '@/lib/modules/pm/notification-sentences';
+import { dateChangePhrase, estimatePhrase, PM_BELLS, SOMEBODY, WATCH_PHRASES, watchPhrase, type PmBellKind, type WatchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { localizedStockNotification, recordLabel } from '@/lib/notifications/stock-notifications';
 import { fillSentence } from '@/lib/notifications/sentence-template';
 
@@ -77,6 +77,8 @@ describe('what the module stores reads back', () => {
         PM_WORK_ITEM_WAITING_ON_DUE_WEEK: { label: LABEL },
         PM_WORK_ITEM_WAITING_ON_DUE_DAY: { label: LABEL },
         PM_WORK_ITEM_WAITING_ON_DUE_TODAY: { label: LABEL },
+        PM_WORK_ITEM_MENTIONED_COMMENT: { who: 'Ада Лъвлейс', label: LABEL },
+        PM_WORK_ITEM_MENTIONED_DESCRIPTION: { who: 'Ada', label: LABEL },
         PM_INTAKE_REQUEST_RECEIVED: { project: 'WEB', title: 'Printer: "jammed"' },
         PM_INTAKE_REQUEST_WOKEN: { project: 'WEB', title: 'Printer: "jammed"' },
     };
@@ -123,6 +125,15 @@ describe('what the module stores reads back', () => {
         expect(estimatePhrase(unit, value)).toBe(en);
         expect(read(EN, watched(en))?.message).toBe(`${LABEL}: ${en}`);
         expect(read(BG, watched(en))?.message).toBe(`${LABEL}: ${bg}`);
+    });
+
+    it('a mention by a person with no name says so in the reader’s language', () => {
+        const s = PM_BELLS.PM_WORK_ITEM_MENTIONED_COMMENT;
+        const row = { type: s.type, title: s.title, message: fillSentence(s.body, { who: SOMEBODY, label: LABEL }) };
+        expect(EN.notificationBodies.stock.pmSomebody).toBe(SOMEBODY);
+        expect(read(EN, row)?.message).toBe(row.message);
+        expect(read(BG, row)?.message).toBe(fillSentence(BG.notificationBodies.stock.PM_WORK_ITEM_MENTIONED_COMMENT!, { who: BG.notificationBodies.stock.pmSomebody!, label: LABEL }));
+        expect(BG.notificationBodies.stock.pmSomebody).toMatch(CYRILLIC);
     });
 
     it('a day is written as the reader writes a date, and a title that is one is left alone', () => {
