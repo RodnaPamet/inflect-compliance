@@ -439,6 +439,11 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // PM A23b — dashboards and their widgets.
     Dashboard: 'tests/integration/pm-dashboards.test.ts',
     DashboardWidget: 'tests/integration/pm-dashboards.test.ts',
+    // PM A33a — checklists and their versions.
+    Checklist: 'tests/integration/pm-checklists.test.ts',
+    ChecklistVersion: 'tests/integration/pm-checklists.test.ts',
+    ChecklistSection: 'tests/integration/pm-checklists.test.ts',
+    ChecklistCheck: 'tests/integration/pm-checklists.test.ts',
     // PM A13a — a work item's review rounds, steps and reviewers.
     WorkItemReviewRound: 'tests/integration/pm-review-record.test.ts',
     WorkItemReviewStep: 'tests/integration/pm-review-record.test.ts',

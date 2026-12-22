@@ -1,8 +1,7 @@
 /**
  * The PM module's project templates (Islestone module A7c2; Islestone's
  * `usecases/project-template.ts`, same licensor; its owner decisions 71 and
- * 73), without estimates and checklists, which join the content with their
- * areas (A19, A33).
+ * 73).
  *
  * - A project template belongs to the workspace: a name (unique in it) and
  *   its content, one versioned document (`ProjectTemplateContentSchema`)
@@ -11,8 +10,8 @@
  * - Made from an existing project ("Save as template", `pm_admin.manage`):
  *   its live fields and options with their rules per type (A10b), its
  *   milestones (due dates turned into offsets from today), the project's own
- *   due date as such an offset (A14), its live item templates and, if asked, its open items with
- *   their open sub-items. People are not carried: a template names no member.
+ *   due date as such an offset (A14), its live item templates and checklists (A33a) and, if
+ *   asked, its open items with their open sub-items. People are not carried: a template names no member.
  * - Renamed, archived and deleted under `pm_admin.manage`; listed and used
  *   under `pm_projects.create`. Its content is not edited in the browser:
  *   save a project again.
@@ -54,6 +53,7 @@ import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { countedEstimate, estimateColumnOf, type EstimateColumns } from '@/lib/pm/work-items/estimate';
 import { PROJECT_TEMPLATE_CONTENT_VERSION, TEMPLATE_LIMITS, type ProjectTemplateSummary } from '@/lib/pm/work-items/templates';
 import { sanitizePlainText } from '@/lib/security/sanitize';
+import { applyTemplateChecklistsInTx, captureProjectChecklists, sanitizedTemplateChecklist } from './checklist';
 import { cycleToday } from './cycle';
 import { loadFieldSets } from './field-set';
 import { itemTextFromInput, itemTextFromStored, NO_MENTIONS } from './item-text';
@@ -108,6 +108,7 @@ export function sanitizedContent(content: ProjectTemplateContent): ProjectTempla
               }
             : {}),
         ...(content.projectDueInDays !== undefined ? { projectDueInDays: content.projectDueInDays } : {}),
+        ...(content.checklists ? { checklists: content.checklists.map(sanitizedTemplateChecklist) } : {}),
     };
 }
 
@@ -130,6 +131,7 @@ function countsOf(content: ProjectTemplateContent) {
         milestones: content.milestones.length,
         itemTemplates: content.itemTemplates.length,
         items: content.items.length,
+        checklists: content.checklists?.length ?? 0,
     };
 }
 
@@ -171,7 +173,7 @@ async function captureProject(
 ): Promise<ProjectTemplateContent> {
     const v = await visibleProjects(ctx, db);
     const on = cycleToday();
-    const [fields, rules, milestones, itemTemplates, types, labels, estimateUnit] = await Promise.all([
+    const [fields, rules, milestones, itemTemplates, types, labels, estimateUnit, checklists] = await Promise.all([
         CustomFieldRepository.listFields(db, ctx, projectId),
         FieldSetRepository.listForProject(db, ctx, projectId),
         MilestoneRepository.listForProject(db, ctx, projectId),
@@ -179,6 +181,7 @@ async function captureProject(
         WorkItemTypeRepository.list(db, ctx, { includeArchived: true }),
         LabelRepository.list(db, ctx),
         TeamRepository.estimateUnitOfProject(db, ctx, projectId),
+        captureProjectChecklists(db, ctx, projectId, TEMPLATE_LIMITS.checklists),
     ]);
     // An item's estimate as the project's team counts it now (A19a): a hidden
     // value in the other column is not the item's estimate and is not carried.
@@ -244,6 +247,8 @@ async function captureProject(
         }),
         // The project's due date as an offset from today (A14; Islestone's decision 188).
         projectDueInDays: offset(projectDueDate),
+        // The project's live checklists, their current versions (A33a).
+        checklists,
     });
 }
 
@@ -337,7 +342,7 @@ export async function deleteProjectTemplate(ctx: RequestContext, id: string): Pr
 
 export interface AppliedTemplate {
     projectTemplateId: string;
-    counts: { customFields: number; milestones: number; itemTemplates: number; items: number };
+    counts: { customFields: number; milestones: number; itemTemplates: number; items: number; checklists: number };
     /** What the content named that the workspace does not hold (`type:<name>`, `label:<name>`, `field:<name>`, …). */
     skipped: string[];
     /** The project's due date the template gave it (A14); absent when it gave none or the request named one. */
@@ -401,7 +406,7 @@ export async function applyProjectTemplateInTx(
         }
         return [...new Set(out)];
     };
-    const counts = { customFields: 0, milestones: 0, itemTemplates: 0, items: 0 };
+    const counts = { customFields: 0, milestones: 0, itemTemplates: 0, items: 0, checklists: 0 };
 
     // Custom fields and their options.
     let fieldKey: string | null = null;
@@ -576,5 +581,7 @@ export async function applyProjectTemplateInTx(
             counts.items++;
         }
     }
+    // The project's checklists (A33a), each its version 1.
+    counts.checklists = await applyTemplateChecklistsInTx(db, ctx, project.id, template.id, content.checklists ?? [], types, skipped);
     return { projectTemplateId: template.id, counts, skipped: [...new Set(skipped)], ...(projectDueDate ? { projectDueDate } : {}) };
 }
