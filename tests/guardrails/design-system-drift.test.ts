@@ -103,6 +103,8 @@ const MIGRATED_PAGES = [
     'admin/pm/import/page.tsx',
     'admin/pm/import/[importId]/page.tsx',
     'admin/pm/import/[importId]/loading.tsx',
+    // A34c: the equipment library, its form and its CSV import.
+    'admin/pm/electrical-equipment/page.tsx',
     // A18c: calendar sync's switch.
     'admin/pm/calendar-sync/page.tsx',
     // A12e, A12f: the Inbox and the person's own notification preferences
