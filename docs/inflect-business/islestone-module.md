@@ -804,7 +804,8 @@ GUEST); those read `ctx.moduleRoles.PM` through one helper, `pmRoleOf(ctx)`.
 - `resolveTenantContext` reads the rows with the membership, in one statement.
   So do the member, initiator and automation contexts. The automation actor
   moved onto the one path without the restricted keys, which it never carried.
-- An API key holds no module key until A37 decides the module's scopes.
+- An API key holds no module key by its scopes alone. Since A37a it holds the
+  ones a module scope names and its creator's role holds (as built, A37a).
 - The "CHECK" on confined memberships is two triggers, because a CHECK cannot
   read the membership:
   - one refuses the row;
@@ -1168,7 +1169,7 @@ sub-phases it brings and its rough size.
 | A34 | Electrical design | 4.6 | L |
 | A35 (in four parts; two are built) | Automation engine | 5.1a–b | L |
 | A36 | Automation triggers, actions and builder | 5.1c–d | L |
-| A37 | Public API v1, idempotent requests, webhooks, project-restricted keys | 5.2 | L |
+| A37 (in three parts; the first is built) | Public API v1, idempotent requests, webhooks, project-restricted keys | 5.2 | L |
 | A38 | Slack and comment by email | 5.4 | L |
 | A39 | Importers: framework, CSV, Jira | 5.5a–b | L |
 | A40 | Linear importer (new) | 5.5c | M |
@@ -4838,6 +4839,36 @@ As built (A35b, the engine: `src/app-layer/usecases/pm/automation-*.ts`,
   a rule whose maker left (c); every usecase and route that makes, turns on, tries
   or reads a rule (d); the triggers, actions and builder of 5.1c and 5.1d (A36).
   The tables hold what those need. Until d a rule is a row a test writes.
+
+As built (A37a, API keys with the module's scopes, limited to projects; A37 is
+Islestone's 5.2a to c in three parts: a, this; b, the public API and idempotent
+requests; c, webhooks, which need A35's events):
+- **The key is Platform's** (`TenantApiKey`, `iflk_`, its page, create, list and
+  revoke). The module adds a row beside it, `ApiKeyProjectLimit` (schema `pm`):
+  the project ids of a limited key, 1 to 50, written with the key and never
+  changed. Islestone's flag and child table are one array here, because a row
+  whose projects are gone already says "limited, to nothing". A trigger refuses
+  another workspace's key or project.
+- **Scopes** (Islestone's decision 647, renamed): `pm:read`, `pm_work_items:read`,
+  `pm_work_items:write`, `pm_comments:write`, `pm_work_items:delete`. A closed list
+  in the module's contract, on its role layer (`ModuleKeyApi`). No wildcard, and
+  `*` carries none of them, so no key made before today gained anything.
+- **What a key holds** is what its scopes name AND its creator's role in the
+  module holds, read when the key is verified (`src/lib/auth/api-key-modules.ts`),
+  beside the creator's module role and the projects
+  (`RequestContext.apiKeyModuleLimits`). `resolveProjectVisibility` reads them, so
+  whatever asks for a caller's visibility honours the limit; a key's context
+  without a limit entry sees no project. A key bound to an agent holds nothing.
+- **One door**: a key reaches `pm/v1` and is refused at every other path of the
+  module, `*` included (`api-key-path-scope.ts`). Lists, search, analytics,
+  exports, live streams and a person's own things therefore refuse a key without
+  naming it, and `tests/guards/pm-api-key-reach.test.ts` walks the route files.
+- **Making one** is a signed-in person's act, on Platform's page, which only
+  holders of `admin.manage` open. It names scopes their module role holds and
+  projects they see.
+- **Left out**, the keys being Platform's: Islestone's own keys page for every
+  member (its decisions 646 and 651), "Replace key", the expiry reminder, the
+  bell of a revoked key and the cap of live keys a person.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
