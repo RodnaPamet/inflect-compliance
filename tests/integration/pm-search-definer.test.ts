@@ -15,7 +15,8 @@
  *     live, visible rows whatever context the repository is handed; a project
  *     outside the visibility, a deleted item or comment and an archived
  *     project never appear; with no workspace, or without the module held,
- *     every function returns nothing.
+ *     every function returns nothing. The two page functions' own reads are in
+ *     `pm-page-search.test.ts` (A11d).
  *
  * Islestone's `tests/integration/search-definer.test.ts` (its owner decision
  * 245), same licensor; the module's grant is this repository's own condition.
@@ -70,6 +71,8 @@ function latestDefinitions() {
 
 /** The columns the owner may read, and nothing else. */
 const OWNER_COLUMNS: Readonly<Record<string, readonly string[]>> = {
+    Page: ['deletedAt', 'id', 'projectId', 'tenantId', 'title'],
+    PageSearchVector: ['commentId', 'configName', 'id', 'lexemes', 'pageId', 'tenantId', 'updatedAt'],
     PmComment: ['deletedAt', 'id', 'tenantId'],
     Project: ['archivedAt', 'deletedAt', 'id', 'keyPrefix', 'name', 'tenantId'],
     SearchVector: ['commentId', 'configName', 'id', 'lexemes', 'tenantId', 'updatedAt', 'workItemId'],

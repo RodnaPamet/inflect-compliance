@@ -14,13 +14,13 @@ const API = path.resolve(__dirname, '../../src/app/api/t/[tenantSlug]');
 
 describe('the module search providers', () => {
     it('are the ones the manifests name', () => {
-        const named = Object.values(GRANTED_MODULE_MANIFESTS).flatMap((m) => m.search.map((s) => [m.id, s]));
+        const named = Object.values(GRANTED_MODULE_MANIFESTS).filter((m) => m.search.length > 0).map((m) => [m.id, m.search]);
         expect(Object.entries(MODULE_SEARCH_PROVIDERS)).toEqual(named);
     });
 
     it('answer on a registered API of their own module', () => {
         const paths = Object.values(GRANTED_MODULE_MANIFESTS).flatMap((m) => m.search.map((s) => ({ path: moduleSearchPath(s), apis: m.apis })));
-        expect(paths.map((p) => p.path)).toEqual(['pm/search']);
+        expect(paths.map((p) => p.path)).toEqual(['pm/search', 'pm/search/pages']);
         expect(paths.filter((p) => !p.apis.includes(p.path) || !existsSync(path.join(API, p.path, 'route.ts')))).toEqual([]);
     });
 });

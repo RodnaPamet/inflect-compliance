@@ -10,9 +10,12 @@
  *   - **The workspace's tree**: ten pages per project, nested the same way.
  *   - **Deleted pages**: about 3 % of the leaves, each its own delete group,
  *     a few days to a few weeks ago (inside the purge window).
- *   - Every page has its `PageContent` row, empty as a create writes it. The
- *     work items and people they name are `./references.ts` (A26a); the bodies
- *     and search vectors of Islestone's seed come with their area (A27).
+ *   - Every page has its `PageContent` row with a body's plain-text projection
+ *     (two to five sentences from `./text.ts`, encrypted by the client) and its
+ *     search vector (A11d), through the seam's bulk path; the page search's
+ *     plan checks meet real volume. No Yjs state: a seeded page opens empty in
+ *     the editor. The work items and people they name are `./references.ts`
+ *     (A26a), their comments `./page-comments.ts`.
  *
  * Written once a workspace, in bulk through the owning client, as the items
  * are; every draw comes from a named stream of its own, so the items' rows are
@@ -21,10 +24,13 @@
 import type { Prisma } from '@prisma/client';
 
 import { keysBetween } from '@/app-layer/domain/pm/fractional-index';
+import { PageSearchVectorRepository } from '@/app-layer/repositories/pm/PageSearchVectorRepository';
+import { SEED_BULK_MAX } from '@/app-layer/repositories/pm/SearchVectorRepository';
 import { runWithAuditContext } from '@/lib/audit-context';
 import { prisma } from '@/lib/prisma';
 
 import { stream, type Rng } from './random';
+import { description, title } from './text';
 
 const DAY = 86_400_000;
 
@@ -41,9 +47,6 @@ export const PAGE_RATIOS = {
     /** Share of leaves deleted, each alone. */
     deletedLeaves: 0.03,
 } as const;
-
-const TOPICS = ['Release', 'Onboarding', 'Billing', 'Search', 'Security', 'Support', 'Mobile', 'Reporting', 'Проект', 'Поддръжка'] as const;
-const KINDS = ['notes', 'plan', 'runbook', 'checklist', 'decisions', 'meeting', 'reference', 'план', 'бележки'] as const;
 
 interface PlannedPage {
     id: string;
@@ -77,7 +80,8 @@ interface TreeInput {
     now: Date;
 }
 
-function treeRows(rng: Rng, input: TreeInput): { pages: Prisma.PageCreateManyInput[]; contents: Prisma.PageContentCreateManyInput[] } {
+/** The titles and the bodies come from streams of their own, so the trees are the ones they were. */
+function treeRows(rng: Rng, titleRng: Rng, textRng: Rng, input: TreeInput): { pages: Prisma.PageCreateManyInput[]; contents: Prisma.PageContentCreateManyInput[] } {
     const planned = planPageTree(rng, input.n);
     // Sort keys per sibling group, in plan order.
     const groups = new Map<number | null, number[]>();
@@ -94,19 +98,22 @@ function treeRows(rng: Rng, input: TreeInput): { pages: Prisma.PageCreateManyInp
         const createdAt = new Date(input.now.getTime() - rng.int(30, 400) * DAY);
         const deleted = !hasChildren.has(i) && rng.chance(PAGE_RATIOS.deletedLeaves);
         const deletedAt = deleted ? new Date(input.now.getTime() - rng.int(2, 25) * DAY) : null;
+        // Two draws a title once took from this stream; kept, so every other row stays the one it was.
+        rng.next();
+        rng.next();
         pages.push({
             id: p.id,
             tenantId: input.tenantId,
             projectId: input.projectId,
             parentId: p.parentIndex === null ? null : planned[p.parentIndex]!.id,
             sortKey: keys[i]!,
-            title: `${rng.pick(TOPICS)} ${rng.pick(KINDS)} ${i + 1}`,
+            title: title(titleRng).slice(0, 200),
             createdByUserId: rng.pick(input.writerIds),
             createdAt,
             updatedAt: createdAt,
             ...(deleted ? { deletedAt, deletedByUserId: input.writerIds[0]!, deletionId: rng.id() } : {}),
         });
-        contents.push({ id: rng.id(), pageId: p.id, tenantId: input.tenantId, updatedAt: createdAt });
+        contents.push({ id: rng.id(), pageId: p.id, tenantId: input.tenantId, plainText: description(textRng), updatedAt: createdAt });
     });
     return { pages, contents };
 }
@@ -125,22 +132,32 @@ async function itemsPerProject(tenantId: string): Promise<Array<{ id: string; it
 export async function ensurePages(tenantId: string, slug: string, writerIds: readonly string[]): Promise<void> {
     if ((await prisma.page.count({ where: { tenantId } })) > 0) return;
     const rng = stream(slug, 'pages');
+    const titleRng = stream(slug, 'page-titles');
+    const textRng = stream(slug, 'page-bodies');
     const now = new Date();
     const projects = await itemsPerProject(tenantId);
     const trees = [...projects.map((p) => ({ projectId: p.id as string | null, n: projectPages(p.items) })), { projectId: null, n: workspacePages(projects.length) }];
     await runWithAuditContext({ tenantId, source: 'seed' }, async () => {
         for (const tree of trees) {
-            const { pages, contents } = treeRows(rng, { tenantId, writerIds, now, ...tree });
+            const { pages, contents } = treeRows(rng, titleRng, textRng, { tenantId, writerIds, now, ...tree });
+            const sources = contents.map((c) => ({ pageId: c.pageId, commentId: null, plaintext: c.plainText ?? null }));
             // guardrail-allow: n+1 — one tree a transaction (its parent key is checked at commit), bounded by the projects.
             await prisma.$transaction(
                 async (tx) => {
                     await tx.page.createMany({ data: pages });
                     await tx.pageContent.createMany({ data: contents });
+                    for (let at = 0; at < sources.length; at += SEED_BULK_MAX) {
+                        // guardrail-allow: n+1 — a bulk insert in chunks, once.
+                        await PageSearchVectorRepository.insertBulkForSeed(tx, { tenantId }, sources.slice(at, at + SEED_BULK_MAX));
+                    }
                 },
                 { timeout: 120_000 },
             );
         }
     });
+    // The product's ids are cuids, which arrive in order and pack this index; the seed's are random and split it (39
+    // pages for 29, enough at 10k for the page search's plan to read the whole table instead).
+    await prisma.$executeRawUnsafe('REINDEX INDEX "pm"."Page_search_live_ids"');
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE, PARALLEL 0) "pm"."Page"');
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE, PARALLEL 0) "pm"."PageContent"');
 }
@@ -154,6 +171,14 @@ export async function verifyPages(tenantId: string, slug: string): Promise<strin
     if (pages !== expected) problems.push(`${slug} has ${pages} pages, the seed ${expected}`);
     const contents = await prisma.pageContent.count({ where: { tenantId } });
     if (contents !== pages) problems.push(`${slug} has ${contents} page contents for ${pages} pages`);
+    // A11d: one search vector a stored body, one a live page comment.
+    const [vectors] = await prisma.$queryRaw<Array<{ bodies: bigint; comments: bigint; live: bigint }>>`
+        SELECT count(*) FILTER (WHERE "commentId" IS NULL) AS bodies, count("commentId") AS comments,
+               (SELECT count(*) FROM "pm"."PmComment" WHERE "tenantId" = ${tenantId} AND "pageId" IS NOT NULL AND "deletedAt" IS NULL) AS live
+          FROM "pm"."PageSearchVector" WHERE "tenantId" = ${tenantId}`;
+    if (Number(vectors?.bodies ?? 0) !== contents || vectors?.comments !== vectors?.live) {
+        problems.push(`${slug} has ${vectors?.bodies ?? 0} page and ${vectors?.comments ?? 0} page comment vectors, not ${contents} and ${vectors?.live ?? 0}`);
+    }
     const strays = await prisma.$queryRaw<Array<{ n: bigint }>>`
         SELECT count(*) AS n FROM "pm"."Page" c JOIN "pm"."Page" p ON p."id" = c."parentId"
          WHERE c."tenantId" = ${tenantId} AND p."projectId" IS DISTINCT FROM c."projectId"`;
