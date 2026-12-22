@@ -14,6 +14,7 @@
  */
 import * as React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { renderToString } from 'react-dom/server';
 import { SWRConfig } from 'swr';
 import userEvent from '@testing-library/user-event';
 
@@ -151,6 +152,33 @@ beforeEach(() => {
 });
 
 describe('the PM work-item list', () => {
+    it("the server's page is loading, never empty: the remembered layout is known only in the browser", () => {
+        const html = renderToString(
+            <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+                <WorkConfigProvider config={CONFIG} affordances={ALL}>
+                    <WorkItemsView scope={{}} title="Work items" viewKey="test" serverFilters={{}} />
+                </WorkConfigProvider>
+            </SWRConfig>,
+        );
+        expect(html).toContain('Work items');
+        expect(html).not.toContain('No work items yet');
+    });
+
+    it('the bulk bar says "Assign" and can take the assignee off every chosen item', async () => {
+        const user = userEvent.setup();
+        renderList();
+        const row = (await table().findByText('Fix the footer')).closest('tr')!;
+        await user.click(within(row).getByRole('checkbox'));
+        fetchMock.mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify({ items: [], updated: 1 }) });
+        expect(await screen.findByRole('combobox', { name: 'Set state' })).toBeInTheDocument();
+        await user.click(screen.getByRole('combobox', { name: 'Assign' }));
+        await user.click(await screen.findByRole('option', { name: 'Unassigned' }));
+        await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+        const [url, init] = fetchMock.mock.calls[0]! as [string, RequestInit];
+        expect(url).toContain('/pm/work-items/bulk');
+        expect(JSON.parse(init.body as string)).toEqual({ workItemIds: ['w-1'], assigneeId: null });
+    });
+
     it("paints the server's page, naming states from the configuration and assignees from the roster", async () => {
         renderList();
         expect(await table().findByText('Fix the footer')).toBeInTheDocument();
@@ -308,6 +336,29 @@ describe('the PM work-item list', () => {
         expect(init.method).toBe('POST');
         expect(JSON.parse(init.body as string)).toEqual({ projectId: 'p-web', typeId: 'ty-task', title: 'New landing page', stateId: 's-todo', priority: 'NONE' });
         await waitFor(() => expect(table().getByText('New landing page')).toBeInTheDocument());
+    });
+
+    it('closes a blank create dialog on Escape and puts the focus back on its button; a half-typed one asks first', async () => {
+        // jsdom answers every media query with `false`, which reads as a phone;
+        // there the sheet itself takes the focus, so that no keyboard rises.
+        const real = window.matchMedia;
+        window.matchMedia = ((query: string) => ({ ...real(query), matches: /min-width/.test(query) })) as typeof window.matchMedia;
+        const user = userEvent.setup();
+        renderList();
+        await table().findByText('Fix the footer');
+        const trigger = document.getElementById('pm-new-work-item-btn')!;
+        await user.click(trigger);
+        await waitFor(() => expect(document.getElementById('pm-work-item-title-input')).toHaveFocus());
+        await user.keyboard('{Escape}');
+        await waitFor(() => expect(document.getElementById('pm-work-item-title-input')).toBeNull());
+        expect(trigger).toHaveFocus();
+
+        await user.click(trigger);
+        await waitFor(() => expect(document.getElementById('pm-work-item-title-input')).toHaveFocus());
+        await user.keyboard('Half typed{Escape}');
+        await user.click(await screen.findByRole('button', { name: 'Keep editing' }));
+        expect(document.getElementById('pm-work-item-title-input')).toHaveValue('Half typed');
+        window.matchMedia = real;
     });
 
     it("keeps the dialog open with the server's sentence when the create is refused", async () => {

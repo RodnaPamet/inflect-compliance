@@ -197,7 +197,7 @@ describe('Working calendars', () => {
         expect(within(week).getByLabelText('Saturday')).not.toBeChecked();
         expect(screen.getByLabelText('Name')).toHaveValue('Workspace');
         const row = screen.getByText('Liberation Day').closest('tr')!;
-        expect(within(row).getByText('2027-03-03')).toBeInTheDocument();
+        expect(within(row).getByText('03 Mar 2027')).toBeInTheDocument();
         const teams = screen.getByTestId('pm-working-calendar-teams');
         expect(within(teams).getByText('Uses the workspace calendar')).toBeInTheDocument();
         expect(within(teams).getByText('Its own calendar')).toBeInTheDocument();
@@ -276,7 +276,7 @@ describe('Working calendars', () => {
         mockReads[WS] = overview();
         mockSend.mockResolvedValue(calendar());
         renderPage(<WorkingCalendarsSettings affordances={ALL} />);
-        fireEvent.click(await screen.findByRole('button', { name: 'Remove the holiday Liberation Day (2027-03-03)' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Remove the holiday Liberation Day (03 Mar 2027)' }));
         await waitFor(() => expect(screen.queryByText('Liberation Day')).toBeNull());
         expect(screen.getByText('New Year')).toBeInTheDocument();
         expect(mockSend).not.toHaveBeenCalled();
@@ -288,7 +288,7 @@ describe('Working calendars', () => {
         mockReads[WS] = overview();
         renderPage(<WorkingCalendarsSettings affordances={ALL} />);
         fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Office' } });
-        fireEvent.click(screen.getByRole('button', { name: 'Remove the holiday Liberation Day (2027-03-03)' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Remove the holiday Liberation Day (03 Mar 2027)' }));
         await waitFor(() => expect(screen.queryByText('Liberation Day')).toBeNull());
         expect(screen.getByLabelText('Name')).toHaveValue('Office');
     });
@@ -297,7 +297,7 @@ describe('Working calendars', () => {
         jest.useFakeTimers();
         mockReads[WS] = overview();
         renderPage(<WorkingCalendarsSettings affordances={ALL} />);
-        fireEvent.click(await screen.findByRole('button', { name: 'Remove the holiday Liberation Day (2027-03-03)' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Remove the holiday Liberation Day (03 Mar 2027)' }));
         await waitFor(() => expect(screen.queryByText('Liberation Day')).toBeNull());
         clickUndo();
         expect(await screen.findByText('Liberation Day')).toBeInTheDocument();

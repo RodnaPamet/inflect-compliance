@@ -161,7 +161,7 @@ export function WorkItemTypesSettings({ affordances, back }: { affordances: PmSe
             >
                 {editing?.mode === 'question' && <p className="text-sm text-content-muted">{t('types.question.description')}</p>}
                 <FormField label={t('common.name')} required>
-                    <Input id="pm-type-name-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} autoFocus />
+                    <Input id="pm-type-name-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} />
                 </FormField>
             </SettingsFormModal>
         </EntityListPage>

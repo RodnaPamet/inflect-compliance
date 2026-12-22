@@ -28805,7 +28805,7 @@
         },
         "bulk": {
           "setState": "Set state",
-          "assign": "Assign selected work items",
+          "assign": "Assign",
           "delete": "Delete"
         },
         "deleted": {

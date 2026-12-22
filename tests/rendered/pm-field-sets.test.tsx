@@ -253,7 +253,7 @@ describe("settings → a type's fields", () => {
 
 describe('the field manager', () => {
     it("sets a field's rule for one type", async () => {
-        mockReads[`${FIELDS_PATH}?includeArchived=1`] = [FIELD];
+        mockReads[`${FIELDS_PATH}?includeArchived=true`] = [FIELD];
         mockReads[RULES_PATH] = [];
         mockReads['/pm/work-item-types?includeArchived=true'] = [
             { id: 'ty-task', name: 'Task', archivedAt: null },

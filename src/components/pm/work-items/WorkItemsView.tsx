@@ -89,6 +89,7 @@ function BulkBar({ table, teamId }: { table: TableInstance<WorkItemRow>; teamId:
         : WORKFLOW_STATE_CATEGORIES.map((c) => ({ value: `category:${c}`, label: tBulk(`category.${c}`) }));
     return (
         <>
+            {/* The buttons name themselves: a combobox trigger without a name is announced as "Select…". */}
             {can.edit && (
                 <Combobox
                     selected={null}
@@ -100,12 +101,12 @@ function BulkBar({ table, teamId }: { table: TableInstance<WorkItemRow>; teamId:
                     }}
                     options={stateOptions}
                     hideSearch
-                    trigger={<BatchActionButton>{tBulk('bulk.setState')}</BatchActionButton>}
+                    trigger={<BatchActionButton aria-label={tBulk('bulk.setState')}>{tBulk('bulk.setState')}</BatchActionButton>}
                 />
             )}
             {can.assign && (
                 <AssigneePicker
-                    label={tBulk('bulk.assign')}
+                    trigger={<BatchActionButton aria-label={tBulk('bulk.assign')}>{tBulk('bulk.assign')}</BatchActionButton>}
                     value={null}
                     onChange={(assigneeId) => {
                         void mutations.bulkAssign(rows, assigneeId);
@@ -203,6 +204,7 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
     const [storedSort, setSort] = useLocalStorage<string>(`inflect:pm:work-items:sort:${viewKey}`, 'manual');
     // The remembered layout and sort are read from storage after the first render (the hook's effect, which runs
     // before this one); no rows are read until they are known, so a view never reads a list it will not show.
+    // Until then the list is loading, never empty: the server's page would else say "No work items yet".
     const [rememberedKnown, setRememberedKnown] = useState(false);
     useEffect(() => {
         // eslint-disable-next-line react-hooks/set-state-in-effect -- storage is read after mount, by design
@@ -284,7 +286,7 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
     );
     // The board reads one list per column; the list's own read is off while it shows.
     const list = useWorkItemList(filters, { enabled: rememberedKnown && layout === 'list' });
-    const baseColumns = useWorkItemColumns();
+    const baseColumns = useWorkItemColumns({ extended: true });
     const columns = useMemo(() => columnsGear.orderColumns(baseColumns), [columnsGear, baseColumns]);
     const boardColumns = useMemo(() => (scope.teamId ? stateColumns(config.statesOfTeam(scope.teamId)) : categoryColumns()), [scope.teamId, config]);
     const laneOptions: ComboboxOption[] = [
@@ -405,7 +407,7 @@ function WorkItemsViewBody({ scope, title, description, viewKey, back, filterDef
                 data: list.items,
                 columns,
                 columnVisibility: columnsGear.columnVisibility,
-                loading: list.isLoading,
+                loading: list.isLoading || !rememberedKnown,
                 error: list.error ? tBody('list.loadFailed') : undefined,
                 getRowId: (r) => r.id,
                 onRowClick: (row) => setSheetId(row.original.id),

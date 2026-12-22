@@ -565,7 +565,7 @@ describe('Projects', () => {
         mockSend.mockResolvedValue({});
         renderPage(<ProjectsSettings affordances={ALL} templates={NO_TEMPLATES} />);
         const row = (await screen.findByRole('link', { name: 'Islands' })).closest('tr')!;
-        expect(within(row).getByText('2027-03-14')).toBeInTheDocument();
+        expect(within(row).getByText('14 Mar 2027')).toBeInTheDocument();
         // An archived project's date is read-only.
         expect(screen.queryByRole('button', { name: 'Change the due date of Old' })).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'Change the due date of Islands' }));
@@ -703,7 +703,7 @@ describe("a project's due date (A14c)", () => {
     it('shows the date and sends a change through the project route', async () => {
         mockSend.mockResolvedValue({ id: 'p-1', dueDate: '2027-03-14' });
         renderPage(<ProjectDueDate projectId="p-1" projectName="Islands" dueDate="2027-03-14" canEdit />);
-        expect(screen.getByText('Due 2027-03-14')).toBeInTheDocument();
+        expect(screen.getByText('Due 14 Mar 2027')).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Change due date' }));
         const dialog = await screen.findByRole('dialog', { name: 'Due date of Islands' });
         expect(await axe(dialog)).toHaveNoViolations();
@@ -731,7 +731,7 @@ describe("a project's due date (A14c)", () => {
     it('is a column of the Projects list', () => {
         renderPage(<ProjectsList title="Projects" projects={[{ id: 'p-1', teamId: 'team-1', name: 'Islands', keyPrefix: 'ISL', archived: false, dueDate: '2027-03-14' }]} teams={TEAMS} />);
         expect(screen.getByRole('columnheader', { name: 'Due date' })).toBeInTheDocument();
-        expect(within(screen.getByRole('link', { name: 'Islands' }).closest('tr')!).getByText('2027-03-14')).toBeInTheDocument();
+        expect(within(screen.getByRole('link', { name: 'Islands' }).closest('tr')!).getByText('14 Mar 2027')).toBeInTheDocument();
     });
 });
 
