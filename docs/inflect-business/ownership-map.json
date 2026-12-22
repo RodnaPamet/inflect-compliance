@@ -1369,6 +1369,10 @@
       "owner": "PM",
       "note": "Islestone module A38c: previews in Slack the work items one message links to, as the member who posted it. Nothing while PM_SLACK is closed."
     },
+    "pm-chat-channel-post": {
+      "owner": "PM",
+      "note": "Islestone module A38e: makes one automation rule's post to one Slack channel, of the rule and the item as they are when it runs. Nothing while PM_SLACK is closed."
+    },
     "pm-automation-event-dispatch": {
       "owner": "PM",
       "note": "Islestone module A35b: runs one workspace's automation rules that listen to one recorded event."
