@@ -38,6 +38,13 @@ export interface ModuleNavItem {
      * refuse; the gate still decides.
      */
     readonly permission?: string;
+    /**
+     * A count shown beside the entry (Islestone module A12f, PM's Inbox): one
+     * of the module's own GET routes, answering `{ count }`, and the key of
+     * what it counts, said to a screen reader. Read only while the rail is
+     * drawn; nothing is shown at zero.
+     */
+    readonly count?: { readonly api: string; readonly labelKey: string };
 }
 
 /**
