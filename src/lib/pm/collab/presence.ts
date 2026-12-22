@@ -16,7 +16,8 @@
  *     open, each person once however many tabs they have, the most engaged
  *     state of theirs winning; up to five, then "+N".
  *
- * A canvas's presence comes with A29.
+ * A canvas's own (a pointer and the selected shapes) is `../canvas/presence.ts`;
+ * "Here now" beside its title reads it as a page's.
  */
 
 /** What a person is doing in an item (decision 435), most engaged last. */
