@@ -20,7 +20,7 @@ import { useToast, useToastWithUndo } from '@/components/ui/hooks';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { ApiClientError, pmSend } from '@/lib/pm/data/api-client';
 import { pageOpTouchesAccess, type ChangeNotice } from '@/lib/pm/live/notice-schema';
-import { PAGE_SEARCH_MIN, type DeletedPageData, type PageChildren, type PageData, type PageDetail, type PageSearchHit, type PageTreeKey } from '@/lib/pm/pages/types';
+import { PAGE_SEARCH_MIN, type DeletedPageData, type PageChildren, type PageData, type PageDetail, type PageKindValue, type PageSearchHit, type PageTreeKey } from '@/lib/pm/pages/types';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
 const treeQuery = (tree: PageTreeKey): string => (tree.kind === 'workspace' ? 'scope=workspace' : `projectId=${encodeURIComponent(tree.projectId)}`);
@@ -130,7 +130,7 @@ export function usePageWrites() {
 
     return useMemo(
         () => ({
-            create: async (input: { projectId: string | null; parentId: string | null; title?: string }) => {
+            create: async (input: { projectId: string | null; parentId: string | null; title?: string; kind?: PageKindValue }) => {
                 const created = await pmSend<PageData>('POST', root, input);
                 await revalidate();
                 return created;

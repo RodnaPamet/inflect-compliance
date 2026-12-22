@@ -1,0 +1,254 @@
+/**
+ * The PM canvas's editor on a real tldraw (Islestone module A29b; Islestone's
+ * decisions 379 to 390):
+ *
+ *   1. The whiteboard's tools stand on the toolbar and no other; every file
+ *      tldraw loads is this app's own; the icon list is the installed one.
+ *   2. What the person draws goes to the document, and what another person
+ *      writes there is drawn; without the right to edit it is read-only.
+ *   3. Shapes copied from another tldraw canvas lose what this one does not
+ *      hold, and the person is told how many; an address becomes a text shape,
+ *      a link only when the rule takes it.
+ *   4. tldraw speaks the product's language; its menu offers neither a language
+ *      nor a colour scheme; a changed theme keeps the same editor.
+ *
+ * jsdom draws nothing: this is the wiring, not the look (`tldraw-jsdom.ts`).
+ */
+import { installTldrawJsdomShims } from '../helpers/tldraw-jsdom';
+
+installTldrawJsdomShims();
+
+let mockLocale = 'en';
+jest.mock('next-intl', () => ({ useTranslations: () => (key: string) => key, useLocale: () => mockLocale }));
+/** The editor tldraw mounted last, taken as it hands it to the component. */
+let mockMounted: Editor | null = null;
+jest.mock('tldraw', () => {
+    const actual = jest.requireActual('tldraw') as typeof import('tldraw');
+    const { Tldraw: Actual } = actual;
+    return {
+        ...actual,
+        Tldraw: ({ onMount, ...props }: TldrawProps) => (
+            <Actual
+                {...props}
+                onMount={(editor) => {
+                    mockMounted = editor;
+                    return onMount?.(editor);
+                }}
+            />
+        ),
+    };
+});
+
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import type { HocuspocusProvider } from '@hocuspocus/provider';
+import { allDefaultFontFaces, type Editor, type TldrawProps } from 'tldraw';
+import * as Y from 'yjs';
+
+import CanvasEditor from '@/components/pm/canvas/CanvasEditor';
+import { TLDRAW_ICONS } from '@/components/pm/canvas/tldraw-icons';
+import { CANVAS_RECORDS_MAP } from '@/lib/pm/canvas/schema';
+import type { CanvasBindingStatus } from '@/lib/pm/canvas/yjs-binding';
+
+import { DOCUMENT, GEO, NOTE, PAGE } from '../fixtures/pm-canvas/records';
+
+const VENDOR = '/vendor/tldraw/3.15.6/';
+
+type Handler = () => void;
+function fakeProvider() {
+    const states = new Map<number, Record<string, unknown>>();
+    const handlers = new Set<Handler>();
+    const awareness = {
+        clientID: 1,
+        getStates: () => states,
+        on: (_event: string, handler: Handler) => void handlers.add(handler),
+        off: (_event: string, handler: Handler) => void handlers.delete(handler),
+    };
+    const setAwarenessField = jest.fn();
+    return {
+        provider: { awareness, setAwarenessField } as unknown as HocuspocusProvider,
+        setAwarenessField,
+        peer: (clientId: number, state: Record<string, unknown>) => {
+            states.set(clientId, state);
+            for (const handler of handlers) handler();
+        },
+    };
+}
+
+/** A document that holds `records`, as another person's client wrote it. */
+function documentOf(records: ReadonlyArray<{ id: string }>): Y.Doc {
+    const doc = new Y.Doc();
+    doc.transact(() => {
+        for (const record of records) doc.getMap(CANVAS_RECORDS_MAP).set(record.id, record);
+    });
+    return doc;
+}
+const recordsOf = (doc: Y.Doc) => [...doc.getMap<{ id: string; type?: string; props?: Record<string, unknown> }>(CANVAS_RECORDS_MAP).values()];
+
+type Over = Partial<React.ComponentProps<typeof CanvasEditor>>;
+async function mount(doc: Y.Doc, over: Over = {}) {
+    const { provider, ...awareness } = fakeProvider();
+    const statuses: CanvasBindingStatus[] = [];
+    const onStatus = (status: CanvasBindingStatus) => void statuses.push(status);
+    const ui = (more: Over = {}) => (
+        <div style={{ width: 1200, height: 800 }}>
+            <CanvasEditor theme="light" doc={doc} provider={provider} userId="u-ana" editable variant="editor" onStatus={onStatus} {...over} {...more} />
+        </div>
+    );
+    const view = render(ui());
+    const editor = await waitFor(() => {
+        if (!mockMounted || statuses.length === 0) throw new Error('not mounted yet');
+        return mockMounted;
+    });
+    await act(async () => undefined);
+    return { editor, statuses, ...awareness, again: async (more: Over) => act(async () => view.rerender(ui(more))) };
+}
+
+/** The address of every font face an editor builds. */
+const fonts: string[] = [];
+const ShimFontFace = (globalThis as unknown as { FontFace: new (...a: unknown[]) => object }).FontFace;
+(globalThis as unknown as { FontFace: unknown }).FontFace = class extends ShimFontFace {
+    constructor(family: unknown, source: unknown, descriptors?: unknown) {
+        super(family, source, descriptors);
+        fonts.push(String(source));
+    }
+};
+const images: string[] = [];
+const fetched: string[] = [];
+const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src')!;
+const originalFetch = window.fetch;
+beforeEach(() => {
+    mockLocale = 'en';
+    fonts.length = 0;
+    images.length = 0;
+    fetched.length = 0;
+    mockMounted = null;
+    Object.defineProperty(HTMLImageElement.prototype, 'src', { ...src, set: (value: string) => void images.push(value) });
+    window.fetch = (async (input: RequestInfo | URL) => {
+        fetched.push(String(input));
+        return { ok: true, status: 200, json: async () => ({}), text: async () => '' };
+    }) as unknown as typeof window.fetch;
+});
+afterEach(() => {
+    cleanup();
+    Object.defineProperty(HTMLImageElement.prototype, 'src', src);
+    window.fetch = originalFetch;
+});
+
+describe('the canvas editor', () => {
+    it("offers the whiteboard's tools and no other, and loads only this app's own files", async () => {
+        const { editor } = await mount(new Y.Doc());
+        await waitFor(() => expect(screen.getByTestId('tools.select')).toBeInTheDocument());
+        const offered = new Set([...document.querySelectorAll('[data-testid^="tools."]')].map((el) => el.getAttribute('data-testid')!.replace(/^tools\.(?:more\.)?/, '')));
+        const wanted = ['select', 'hand', 'text', 'note', 'rectangle', 'ellipse', 'frame', 'arrow', 'draw', 'line', 'eraser'];
+        expect(wanted.filter((tool) => !offered.has(tool))).toEqual([]);
+        expect(['asset', 'embed', 'highlight', 'laser', 'cloud'].filter((tool) => offered.has(tool))).toEqual([]);
+        expect(images.length).toBeGreaterThanOrEqual(TLDRAW_ICONS.length);
+        expect([...images, ...fetched].filter((address) => !address.startsWith(VENDOR))).toEqual([]);
+        await act(async () => void (await Promise.all(allDefaultFontFaces.map((face) => editor.fonts.ensureFontIsLoaded(face)))));
+        expect(fonts.length).toBeGreaterThanOrEqual(allDefaultFontFaces.length);
+        expect(fonts.filter((source) => !source.startsWith(`url("${VENDOR}`))).toEqual([]);
+        expect(editor.getPages()).toHaveLength(1);
+    });
+
+    it('names every icon of the installed tldraw, each in the sprite this app serves', () => {
+        const { iconTypes } = jest.requireActual(path.join(path.dirname(require.resolve('tldraw')), 'lib/ui/icon-types.js')) as { iconTypes: string[] };
+        expect([...TLDRAW_ICONS]).toEqual(iconTypes);
+        const sprite = fs.readFileSync(path.resolve(__dirname, '../../public', `.${VENDOR}icons/0_merged.svg`), 'utf8');
+        expect(TLDRAW_ICONS.filter((name) => !sprite.includes(`id="${name}"`))).toEqual([]);
+        expect(fs.existsSync(path.resolve(__dirname, '../../public', `.${VENDOR}LICENSE.md`))).toBe(true);
+    });
+
+    it("writes what the person draws to the document and draws what another person writes", async () => {
+        const doc = documentOf([DOCUMENT, PAGE, GEO]);
+        const { editor, setAwarenessField, peer } = await mount(doc);
+        expect(editor.getShape(GEO.id as never)).toBeDefined();
+        expect(editor.getIsReadonly()).toBe(false);
+        await act(async () => void editor.createShape({ type: 'note', x: 10, y: 10 }));
+        expect(recordsOf(doc).filter((r) => r.type === 'note')).toHaveLength(1);
+        await act(async () => doc.getMap(CANVAS_RECORDS_MAP).set(NOTE.id, NOTE));
+        expect(editor.getShape(NOTE.id as never)).toBeDefined();
+        // Only the person's own change is theirs to undo.
+        await act(async () => void editor.undo());
+        expect(editor.getShape(NOTE.id as never)).toBeDefined();
+
+        await act(async () => void editor.select(GEO.id as never));
+        await waitFor(() => expect(setAwarenessField).toHaveBeenLastCalledWith('canvas', expect.objectContaining({ selected: [GEO.id] })));
+        await act(async () => peer(2, { user: { id: 'u-ben', name: 'Ben', color: '#123456' }, canvas: { cursor: { x: 5, y: 6 }, selected: [] } }));
+        expect(editor.getCollaborators().map((c) => c.userName)).toEqual(['Ben']);
+        expect(recordsOf(doc).filter((r) => !/^(?:document|page|shape):/.test(r.id))).toEqual([]);
+    });
+
+    it('opens where the drawing is, wherever that is, and never enlarged', async () => {
+        const size = jest.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ x: 0, y: 0, left: 0, top: 0, right: 1200, bottom: 800, width: 1200, height: 800 } as DOMRect);
+        const { editor } = await mount(canvasDocumentOf([DOCUMENT, PAGE, { ...NOTE, ...{ x: 5000, y: -4000 } }]));
+        expect(editor.getViewportPageBounds().collides(editor.getCurrentPageBounds()!)).toBe(true);
+        expect(editor.getZoomLevel()).toBe(1);
+        size.mockRestore();
+    });
+
+    it('is read-only without the right to edit, and follows it', async () => {
+        const doc = documentOf([DOCUMENT, PAGE, GEO]);
+        const { editor, statuses, again } = await mount(doc, { editable: false });
+        expect(editor.getIsReadonly()).toBe(true);
+        expect(statuses.at(-1)?.mode).toBe('readOnly');
+        await again({ editable: true });
+        expect(editor.getIsReadonly()).toBe(false);
+        expect(statuses.at(-1)?.mode).toBe('editing');
+    });
+
+    it('takes from another canvas only what this one holds, and counts the rest', async () => {
+        const doc = documentOf([DOCUMENT, PAGE]);
+        const { editor, statuses } = await mount(doc);
+        const asset = { id: 'asset:1', typeName: 'asset', type: 'image', meta: {}, props: { w: 10, h: 10, name: 'x', isAnimated: false, mimeType: 'image/png', src: 'https://elsewhere.example/x.png', fileSize: 1 } };
+        const image = { ...GEO, id: 'shape:img', type: 'image', props: { w: 10, h: 10, playing: true, url: '', assetId: 'asset:1', crop: null, flipX: false, flipY: false, altText: '' } };
+        await act(async () => {
+            await editor.putExternalContent({
+                type: 'tldraw',
+                point: { x: 0, y: 0 },
+                content: { shapes: [{ ...GEO }, image], bindings: [], rootShapeIds: [GEO.id, 'shape:img'], assets: [asset], schema: editor.store.schema.serialize() } as never,
+            });
+        });
+        expect(editor.getCurrentPageShapes().map((s) => s.type)).toEqual(['geo']);
+        expect(editor.getAssets()).toEqual([]);
+        expect(statuses.at(-1)?.refused).toBe(1);
+        expect(images.filter((address) => address.includes('elsewhere.example'))).toEqual([]);
+    });
+
+    it('makes a pasted address a text shape, a link only when the rule takes it, and fetches nothing', async () => {
+        const doc = documentOf([DOCUMENT, PAGE]);
+        const { editor } = await mount(doc);
+        await act(async () => {
+            await editor.putExternalContent({ type: 'url', url: 'https://example.com/plan', point: { x: 0, y: 0 } });
+            await editor.putExternalContent({ type: 'url', url: 'ftp://example.com/plan', point: { x: 0, y: 90 } });
+            await editor.putExternalContent({ type: 'embed', url: 'https://www.youtube.com/watch?v=x', embed: {} as never });
+            await editor.putExternalContent({ type: 'svg-text', text: '<svg xmlns="http://www.w3.org/2000/svg"/>' });
+        });
+        const texts = recordsOf(doc).filter((r) => r.type === 'text').map((r) => JSON.stringify(r.props!.richText));
+        expect(texts).toHaveLength(2);
+        expect(texts.filter((text) => text.includes('"type":"link"'))).toEqual([expect.stringContaining('https://example.com/plan')]);
+        expect(editor.getCurrentPageShapes().map((s) => s.type)).toEqual(['text', 'text']);
+        expect(fetched.filter((address) => !address.startsWith(VENDOR))).toEqual([]);
+    });
+
+    it("speaks the product's language and follows its theme in the same editor", async () => {
+        mockLocale = 'bg';
+        const { editor, again } = await mount(new Y.Doc());
+        await waitFor(() => expect(screen.getAllByTitle('Меню').length).toBeGreaterThan(0));
+        expect(editor.user.getIsDarkMode()).toBe(false);
+        await again({ theme: 'dark' });
+        expect(editor.user.getIsDarkMode()).toBe(true);
+        expect(mockMounted).toBe(editor);
+        expect(window.localStorage.length).toBe(0);
+    });
+
+    it('the preview has no tools and cannot be changed', async () => {
+        const doc = documentOf([DOCUMENT, PAGE, GEO]);
+        const { editor, setAwarenessField } = await mount(doc, { variant: 'preview', editable: false });
+        expect(document.querySelectorAll('[data-testid^="tools."]')).toHaveLength(0);
+        expect(editor.getIsReadonly()).toBe(true);
+        expect(setAwarenessField).not.toHaveBeenCalled();
+    });
+});
