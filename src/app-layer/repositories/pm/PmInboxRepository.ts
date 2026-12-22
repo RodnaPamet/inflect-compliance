@@ -92,4 +92,24 @@ export class PmInboxRepository {
         if (count > 0) recordNotice(db, ctx.tenantId, ...notificationNotices([ctx.userId]));
         return count;
     }
+
+    /**
+     * Delete at most `take` of the workspace's own rows of this module marked
+     * Done before one day, or read (and not Done) before another (A12g).
+     * Nobody is told: the rows are long out of every count.
+     */
+    static async purgeExpired(db: PrismaTx, ctx: RequestContext, cut: { doneBefore: Date; readBefore: Date }, take: number): Promise<number> {
+        const rows = await db.notification.findMany({
+            where: {
+                tenantId: ctx.tenantId,
+                sourceModule: 'PM',
+                OR: [{ archivedAt: { lt: cut.doneBefore } }, { archivedAt: null, read: true, readAt: { lt: cut.readBefore } }],
+            },
+            take,
+            select: { id: true },
+        });
+        if (rows.length === 0) return 0;
+        const { count } = await db.notification.deleteMany({ where: { tenantId: ctx.tenantId, sourceModule: 'PM', id: { in: rows.map((r) => r.id) } } });
+        return count;
+    }
 }
