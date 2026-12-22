@@ -5,8 +5,9 @@
  *
  * The switcher is drawn only for a workspace that holds a granted module, so the
  * sidebar of every other workspace is exactly what it was. It lists the
- * workspace's own product (Compliance or Audit) and each module it holds, and
- * nothing else; each module link opens where the person last left that module
+ * workspace's own product (Compliance or Audit; the Platform pages where the
+ * organization's module mode is EXPLICIT) and each module it holds, and nothing
+ * else; each module link opens where the person last left that module
  * in this tab, filters and open record included.
  *
  * Inside a module, the sidebar shows that module's rail, read from its
@@ -54,7 +55,8 @@ import { brandNameFor } from '@/lib/edition/brand';
 import { GRANTED_MODULES, moduleOfPathname, type GrantedModuleId } from '@/lib/modules/gate';
 import { GRANTED_MODULE_MANIFESTS } from '@/lib/modules/registry';
 import type { ModuleId } from '@/lib/modules/manifest-types';
-import { holdsDottedKey, moduleRail, railGroups, switcherEntries } from '@/lib/modules/navigation';
+import { holdsDottedKey, moduleRail, railGroups, switcherEntries, type SwitcherEntry } from '@/lib/modules/navigation';
+import { useOffersCompliance } from '@/lib/modules/use-offered-pages';
 import { NavItem } from '@/components/layout/nav-item';
 import type { NavGlyph } from '@/components/layout/nav-item';
 import { NavSection } from '@/components/layout/nav-section';
@@ -62,7 +64,8 @@ import { forgetModule, readModuleLocation } from './module-storage';
 import { useHeldModules } from './use-held-modules';
 import { useRailCount } from './use-rail-count';
 
-const MODULE_GLYPH: Record<ModuleId, NavGlyph> = {
+const MODULE_GLYPH: Record<SwitcherEntry['id'], NavGlyph> = {
+    WORKSPACE: GridIcon,
     GRC: ShieldCheck,
     AUDIT: BadgeCheck,
     CRM: CircleUser,
@@ -107,6 +110,7 @@ export function ModuleSwitcher({ onNavClick }: ModuleSwitcherProps) {
     const edition = useEdition();
     const { tenantSlug, userId } = useTenantContext();
     const held = useHeldModules();
+    const offersOwn = useOffersCompliance();
     const here = moduleOfPathname(pathname);
 
     // Remembered locations are read after mount (storage is the browser's)
@@ -128,17 +132,17 @@ export function ModuleSwitcher({ onNavClick }: ModuleSwitcherProps) {
         setRemembered(next);
     }, [pathname, held, tenantSlug, userId]);
 
-    const entries = switcherEntries(edition, held, (m) => remembered[m] ?? null);
+    const entries = switcherEntries(edition, held, (m) => remembered[m] ?? null, offersOwn);
     if (entries.length === 0) return null;
 
     const label = t as unknown as (key: string) => string;
-    const nameOf = (id: ModuleId) => (id === 'AUDIT' ? brandNameFor('AUDIT') : label(`names.${id}`));
+    const nameOf = (id: SwitcherEntry['id']) => (id === 'AUDIT' ? brandNameFor('AUDIT') : label(`names.${id}`));
 
     return (
         <NavSection title={t('switcherTitle')} isFirst>
             <div role="list" aria-label={t('switcherLabel')} data-testid="module-switcher">
                 {entries.map((entry) => {
-                    const granted = (GRANTED_MODULES as readonly ModuleId[]).includes(entry.id);
+                    const granted = (GRANTED_MODULES as readonly SwitcherEntry['id'][]).includes(entry.id);
                     const active = granted ? here === entry.id : here === null;
                     return (
                         <div role="listitem" key={entry.id}>
