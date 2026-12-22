@@ -9,6 +9,9 @@
  *   - `printPage` (`pm_pages.view`): the title and the validated document the
  *     print view draws, which names things by id only.
  *
+ * A canvas (A29a) is read out as its title and its shapes' texts in a list; its
+ * drawing as a file is A30's.
+ *
  * Each is recorded as `PAGE_EXPORTED` with its format, in the transaction that
  * read the page, never the title or the text: a read that cannot be recorded
  * answers nothing.
@@ -21,6 +24,7 @@ import { PageContentRepository } from '@/app-layer/repositories/pm/PageContentRe
 import type { PageRow } from '@/app-layer/repositories/pm/PageRepository';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
+import { storedDocumentOf } from '@/lib/pm/canvas/text-document';
 import { runInPmContext } from '@/lib/pm/db-context';
 import { pageToMarkdown, type PageJsonNode } from '@/lib/pm/pages/markdown';
 import type { PagePrintData } from '@/lib/pm/pages/types';
@@ -54,7 +58,7 @@ async function readOut(db: PrismaTx, ctx: RequestContext, pageId: string, format
         detailsJson: { category: 'data_lifecycle', operation: 'exported', recordCount: 1, model: 'Page', reason: format },
         metadata: { format },
     });
-    return { page, content: stored?.contentJson ? (JSON.parse(stored.contentJson) as Record<string, unknown>) : null };
+    return { page, content: storedDocumentOf(page.kind, stored?.contentJson ?? null) };
 }
 
 export async function exportPageMarkdown(ctx: RequestContext, pageId: string, locale: string): Promise<{ filename: string; body: string }> {
