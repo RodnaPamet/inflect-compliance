@@ -11,7 +11,7 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
     root: 'erp',
     home: 'erp',
     pages: [
-        'erp', 'erp/accounting',
+        'erp', 'erp/accounting', 'erp/hr', 'erp/hr/[employmentId]', 'erp/hr/attendance', 'erp/hr/team',
         'erp/journals', 'erp/journals/[journalId]', 'erp/ledger', 'erp/ledger/accounts/[accountId]',
     ],
     apis: [
@@ -133,6 +133,9 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
         { href: 'erp/accounting', labelKey: 'erp.nav.accounting' },
         { href: 'erp/ledger', labelKey: 'erp.nav.ledger' },
         { href: 'erp/journals', labelKey: 'erp.nav.journals' },
+        { href: 'erp/hr', labelKey: 'erp.nav.employment', permission: 'erp_hr.view' },
+        { href: 'erp/hr/attendance', labelKey: 'erp.nav.attendance', permission: 'erp_hr.view' },
+        { href: 'erp/hr/team', labelKey: 'erp.nav.leave', permission: 'erp_hr.team_view' },
     ],
     // The restricted keys (P02.1c; U20): no role carries them, OWNER and ADMIN
     // included; an OWNER grants them to a member (`RESTRICTED_PERMISSION_KEYS`).
