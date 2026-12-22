@@ -27,6 +27,9 @@ export interface TransitionRow {
     stateCategory: WorkflowStateCategory;
     deleted: boolean;
     at: Date;
+    /** The estimate the row records (A19a); NULL in rows written before. */
+    estimatePoints: number | null;
+    estimateMinutes: number | null;
 }
 
 export class WorkItemTransitionRepository {
@@ -49,7 +52,7 @@ export class WorkItemTransitionRepository {
             where: { tenantId: ctx.tenantId, workItemId: { in: [...workItemIds] }, at: { lte: until } },
             orderBy: [{ at: 'asc' }, { id: 'asc' }],
             take: BURN_UP_TRANSITION_CAP,
-            select: { id: true, workItemId: true, projectId: true, cycleId: true, stateCategory: true, deleted: true, at: true },
+            select: { id: true, workItemId: true, projectId: true, cycleId: true, stateCategory: true, deleted: true, at: true, estimatePoints: true, estimateMinutes: true },
         });
     }
 }

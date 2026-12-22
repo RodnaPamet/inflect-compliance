@@ -22066,6 +22066,7 @@
       "SAVED_VIEW_MODERATED": "Споделен изглед, премахнат от администратор",
       "CYCLE_SCHEDULE_SET": "Запазен график на циклите",
       "WORK_ITEM_CYCLE_CHANGED": "Променен цикъл на работен елемент",
+      "WORK_ITEM_ESTIMATE_CHANGED": "Променена оценка на работен елемент",
       "CYCLE_COMPLETED": "Завършен цикъл",
       "CYCLE_CREATED": "Създаден цикъл",
       "CYCLE_UPDATED": "Променен цикъл",

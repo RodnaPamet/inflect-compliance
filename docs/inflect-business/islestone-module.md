@@ -1337,7 +1337,7 @@ As built (A2d, the purge and the rebalance):
   more than 30 days ago in batches of 500, each batch and the rows naming one
   of them as a parent locked in id order, a surviving child detached first;
   then each project deleted more than 30 days ago with all its items. One
-  counts-only `WORK_ITEM_PURGED` a run. Time entries (A20) will leave a
+  counts-only `WORK_ITEM_PURGED` a run. Time entries (A19c) will leave a
   tombstone, as Islestone's decision 281 did.
 - **The rebalance** (`pm-work-item-sortkey-rebalance`): each project holding a
   key past `SORT_KEY_REBALANCE_LENGTH` (asked one project at a time, an
@@ -1719,8 +1719,8 @@ As built (A6c2, the Cycles pages):
 - **The server reads** (`src/lib/pm/server/cycle-pages.server.ts`): the cycles
   or one cycle first, so a refusal is the 404 before anything else is read;
   then the view configuration and the affordances.
-- Islestone's measure switch (points and hours) and the cycle's forecast are
-  not ported: estimates and forecasting land with their own areas.
+- Islestone's measure switch (points and hours) came with estimates (A19);
+  the cycle's forecast is not ported: it lands with its own area.
 
 As built (A6c3, the board's cycle lanes): "By cycle" among the board's
 swimlanes and a saved view's (`laneBy: 'cycle'`), the lanes the cycles
@@ -2457,6 +2457,39 @@ As built (A24b, the page trees and a page in the browser):
 - **Reads are read again after the reader's own writes only.** The server
   records its `page` and `pageTree` notices; another person's change shows
   when the module's live views (A28) read them.
+
+As built (A19a, estimates on the server; A19 is Islestone's 3.4a and 3.4b in
+four parts: a, estimates on the server; b, estimates in the browser; c, time
+entries on the server; d, timers and time in the browser):
+- **Model** (migration `20261225100000_pm_estimates`; Islestone's decisions
+  257 to 259): `Team.estimateUnit` (`POINTS`, `HOURS` or NULL, a team that does
+  not estimate, the default), and `estimatePoints` (0 to 100) and
+  `estimateMinutes` (0 to 60,000) on the item, the item template and the
+  transition record, their ranges held by CHECK. The unit is the TEAM's, as in
+  Islestone, so a project has no setting of its own. Changing the unit moves no
+  value: an item keeps both columns, and only the current unit's is shown,
+  written and counted, so switching back brings the old values back.
+- **The write**: `PUT /pm/work-items/:id/estimate` (`pm_work_items.edit`,
+  `value` or `null`, optionally the `unit` the person saw), versioned through
+  `If-Match` and audited as `WORK_ITEM_ESTIMATE_CHANGED`. 409 `ESTIMATES_OFF`
+  on a team that does not estimate (clearing included), 400 `ESTIMATE_UNIT`
+  and `ESTIMATE_RANGE`. A closed item may still be estimated. The team's unit
+  is `PATCH /pm/teams/:id` under `pm_admin.manage`.
+- **Copies**: a create, an accepted intake request, an item template, a
+  project template's starter items and a repeat carry the estimate; a copy
+  into a team with another unit leaves it out, named `estimate:unit`. A move
+  keeps both columns.
+- **Field sets**: `estimate` is a configurable field (the CHECK widened); its
+  rule counts only on a team that estimates.
+- **The burn-up** takes `?measure=points|hours`, offered (`measures`) only in
+  the unit the cycle's team uses now, else 400 `MEASURE_UNAVAILABLE`; each day
+  names how many items in scope have no estimate. The record's trigger watches
+  both columns; its rows from before say NULL.
+- **As Islestone, no more**: no sort, filter, board lane or total over an
+  item's sub-items exists for estimates there, and none is added here.
+- **Left out**: telling the watchers of a change (A12), the automation event
+  (A35), the public API's fields (A37), and estimates in the scale seed (A21,
+  which reads them).
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
