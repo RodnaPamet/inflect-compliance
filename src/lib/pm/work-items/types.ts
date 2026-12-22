@@ -174,6 +174,8 @@ export interface WorkItemAffordances {
     delete: boolean;
     /** Define the project's custom fields (`pm_projects.edit`, A5c). */
     manageCustomFields: boolean;
+    /** An item's time (A19d): see everyone's (`pm_time.view`), see and record one's own (`pm_time.track`). Absent: neither. */
+    time?: { view: boolean; track: boolean };
 }
 
 /** A cycle's status, derived from its dates and the rollover (A6a). */
