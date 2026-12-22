@@ -1047,6 +1047,8 @@ export interface JobPayloadMap {
     'pm-work-item-recurrence': { tenantId: string };
     'pm-intake-snooze-wake': { tenantId: string };
     'pm-intake-purge': { tenantId: string };
+    /** Islestone module A12c: remind a workspace's people of PM work items due in a week, tomorrow and today. */
+    'pm-work-item-due': { tenantId: string };
     /** Islestone module A24: purge a workspace's PM pages deleted past the window. */
     'pm-page-purge': { tenantId: string };
     /** Islestone module A24: rewrite a workspace's long PM page sort keys. */
@@ -2236,6 +2238,14 @@ export const JOB_DEFAULTS: Record<JobName, {
     'pm-intake-purge': {
         // Retried: each batch deletes only rows decided before the window, so
         // a retry deletes only what is left.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-work-item-due': {
+        // Retried: a reminder's key names its item, person, window and day, so
+        // a retry writes only what is left.
         attempts: 3,
         backoff: { type: 'exponential', delay: 60_000 },
         removeOnComplete: 100,

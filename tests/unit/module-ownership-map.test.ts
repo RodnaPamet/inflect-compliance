@@ -207,7 +207,7 @@ describe('owners', () => {
         // admin console (decision 822), A5a its second schema file (custom
         // fields and saved views), A6a its third (cycles and the transition
         // record), A6b its cycle rollover job, A7d its repeats job, A8 its
-        // fifth schema file (intake) and its intake jobs. A later phase that
+        // fifth schema file (intake) and its intake jobs, A12c its due reminders. A later phase that
         // adds one widens this list in the same diff.
         expect([...touching, ...files].sort()).toEqual([
             'jobs.crm-automation-sweep',
@@ -222,6 +222,7 @@ describe('owners', () => {
             'jobs.pm-intake-snooze-wake',
             'jobs.pm-page-purge',
             'jobs.pm-page-sortkey-rebalance',
+            'jobs.pm-work-item-due',
             'jobs.pm-work-item-purge',
             'jobs.pm-work-item-recurrence',
             'jobs.pm-work-item-sortkey-rebalance',
