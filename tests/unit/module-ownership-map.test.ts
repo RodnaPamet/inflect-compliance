@@ -268,6 +268,7 @@ describe('owners', () => {
             'schemaFiles.pm-scheduling.prisma',
             'schemaFiles.pm-time.prisma',
             'schemaFiles.pm-work.prisma',
+            'schemaFiles.pm-workload.prisma',
         ]);
         expect(map.reservedRoots).toEqual({ crm: 'CRM', erp: 'ERP', pm: 'PM' });
         for (const [root, owner] of Object.entries(map.reservedRoots)) {
