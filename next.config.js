@@ -448,6 +448,22 @@ module.exports = {
         // (see docs/implementation-notes/2026-12-14-build-memory-no-persistent-cache.md).
         // `next dev` keeps its cache: `options.dev` is true there.
         if (!options.dev) out.cache = false;
+        // MORE SHARED CHUNKS A PAGE, SO THAT LESS IS DOWNLOADED TWICE. Next lets
+        // a page's entry start with 25 script files. Half of this product's page
+        // entries are at that number, and there webpack stops sharing: each
+        // module it would still have moved to a shared chunk stays, copied, in
+        // the entry of every page that uses it. A route loads its layouts' and
+        // its parent pages' entries too, so it loads some of those copies twice
+        // (popover, dialog, the date formats: 38 to 77 KB gzipped on the five
+        // routes measured on 22 December 2026, 29 to 53 KB with 40), and which
+        // ones changed with every page added
+        // anywhere: the PM module's pages moved routes outside it by up to
+        // 14.5 KB with none of its code in them. 40 leaves room; a route starts
+        // with about four files more, which HTTP/2 carries on one connection.
+        // The First Load JS budgets hold the result
+        // (tests/guardrails/bundle-size-budget.test.ts).
+        const split = out.optimization && out.optimization.splitChunks;
+        if (!options.dev && !options.isServer && split) split.maxInitialRequests = 40;
         return out;
     },
 };
