@@ -58,7 +58,9 @@
  * leaves out and counts what it refuses; past the canvas's own caps nothing is
  * stored, its editors are told which (`canvas-full`) and closed, and the
  * document takes no more. Its awareness holds who, idle, a pointer and the
- * selected shapes, nothing else. It names nobody and keeps no version yet.
+ * selected shapes, nothing else. A canvas stored under an older schema is carried
+ * to this one when it is loaded, before any client syncs it (A30a,
+ * `upgradeCanvasDoc`). It names nobody and keeps no version yet.
  *
  * Logs carry page ids, sizes and reasons; never an update, a projection, a
  * name or a token.
@@ -78,6 +80,7 @@ import { authorizeItemPresence } from '@/app-layer/usecases/pm/work-item-presenc
 import { logger } from '@/lib/observability/logger';
 import { canvasPresenceState } from '@/lib/pm/canvas/presence';
 import { canvasDropTotal } from '@/lib/pm/canvas/projection';
+import { upgradeCanvasDoc } from '@/lib/pm/canvas/schema-upgrade';
 import { pageOpTouchesAccess, type ChangeNotice } from '@/lib/pm/live/notice-schema';
 import { PAGE_FRAGMENT } from '@/lib/pm/pages/schema';
 import { statePageRevision } from '@/lib/pm/pages/schema-revision';
@@ -535,6 +538,7 @@ export function createCollabServer(options: CollabServerOptions): CollabServer {
             // A text page says which schema it is at before any client syncs it, so an older editor never opens it for writing.
             if (kind === 'TEXT') statePageRevision(document);
             if (state) Y.applyUpdate(document, state);
+            if (kind === 'CANVAS') upgradeCanvasDoc(document);
             const s = docState(documentName);
             s.kind = kind;
             s.lastVector = Y.encodeStateVector(document);
