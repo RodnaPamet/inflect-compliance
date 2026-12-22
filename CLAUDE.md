@@ -1659,7 +1659,10 @@ claim is made in the transaction that removes the holder and the bytes go after
 the commit. The versions a file replaced (`previousFileRecordId`) are claimed
 with it: only the newer file names them, so one left behind is never found
 again. Code that points a record at an existing file calls
-`FileRepository.holdForAttach` first, in its own transaction.
+`FileRepository.holdForAttach` first, in its own transaction. An upload records
+its stored bytes through `runWithWrittenFile` (`services/written-file.ts`), which
+deletes them when that transaction's work is refused, and keeps them when only
+the commit failed, because a row may name them.
 An agent's memories (`AgentMemory`) are deleted by no person in two places only,
 both through `AgentMemoryRepository` (agent memory, Step 8, owner decision
 D-MEM-10): the `data-lifecycle` job's `purgeRetiredAgentMemories` (a row past

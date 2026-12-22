@@ -873,6 +873,7 @@ import {
 import type { StorageDomain } from '@/lib/storage';
 import { isDownloadAllowed, getBlockedReason } from '@/lib/storage/av-scan';
 import { scanUploadOrRefuse } from '../services/file-scan';
+import { runWithWrittenFile } from '../services/written-file';
 import { SIGNED_DOWNLOAD_URL_TTL_SECONDS } from '@/lib/storage/signed-url-policy';
 import { Readable } from 'stream';
 import { env } from '@/env';
@@ -919,7 +920,7 @@ export async function refuseIfHashKnownInfected(
         via: 're-upload' | 'replacement';
     },
 ): Promise<void> {
-    const known = await runInTenantContext(ctx, async (db) => {
+    const known = await runWithWrittenFile(ctx, { storage, pathKey: arrival.pathKey }, async (db) => {
         const row = await FileRepository.findBySha256(db, ctx.tenantId, written.sha256);
         if (row?.scanStatus !== 'INFECTED') return null;
 
@@ -1046,7 +1047,7 @@ export async function uploadEvidenceFile(
     );
 
     // Create FileRecord + Evidence in a transaction
-    const result = await runInTenantContext(ctx, async (db) => {
+    const result = await runWithWrittenFile(ctx, { storage, pathKey }, async (db) => {
         const taskId = metadata.taskId || null;
         const riskId = metadata.riskId || null;
         const assetId = metadata.assetId || null;
@@ -1420,7 +1421,7 @@ export async function replaceEvidenceFile(ctx: RequestContext, evidenceId: strin
         { pathKey, originalName, via: 'replacement' },
     );
 
-    const result = await runInTenantContext(ctx, async (db) => {
+    const result = await runWithWrittenFile(ctx, { storage, pathKey }, async (db) => {
         // New FileRecord, chained to the one it supersedes.
         const fileRecord = await FileRepository.createPending(db, ctx, {
             pathKey,

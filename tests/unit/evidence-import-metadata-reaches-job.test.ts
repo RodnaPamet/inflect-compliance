@@ -49,7 +49,7 @@ jest.mock('@/app-layer/repositories/FileRepository', () => ({
     },
 }));
 
-jest.mock('@/lib/db/rls-middleware', () => ({
+jest.mock('@/lib/db-context', () => ({
     __esModule: true,
     runInTenantContext: (_ctx: unknown, fn: (db: unknown) => unknown) => fn({}),
     runInTenantReadContext: (_ctx: unknown, fn: (db: unknown) => unknown) => fn({}),

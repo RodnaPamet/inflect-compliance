@@ -704,8 +704,13 @@ The versions a file replaced (`previousFileRecordId`) are held by nothing but th
 newer file, so they go with it, under the same rule and in the same step. A
 version that another record holds stays, with the versions it replaced.
 
-An upload that is refused or rolled back after its bytes were written leaves an
-object in storage that no record names. Only the tenant purge removes it.
+An upload stores its bytes before the transaction that records them. When that
+transaction's work is refused, the same call deletes the bytes it wrote
+(`services/written-file.ts`): evidence, import staging, request templates, client
+items and every other upload. Two cases still leave an object no record names: a
+commit whose result never arrived, where a row may exist, and a file Inflect
+wrote itself (a report, an audit pack, an access review's evidence, an imported
+bundle's attachment) whose record failed. Only the tenant purge removes those.
 
 ### Legacy access snapshots — a tenant setting, 90 days by default
 

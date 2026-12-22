@@ -65,8 +65,9 @@ import {
     clientEvidenceRequestWhere,
     clientViewerOf,
 } from '../policies/client-scope';
-import { discardScannedWrite, storeScannedUploadAlone } from '../services/scanned-upload';
+import { storeScannedUploadAlone } from '../services/scanned-upload';
 import { claimUnheldFiles, releaseClaimedFiles } from '../services/stored-file-release';
+import { runWithWrittenFile } from '../services/written-file';
 import { fileSafetyOf, uploadLimits, type FileSafety, type UploadLimits } from '../services/file-safety';
 import {
     CLIENT_ITEM_CAP,
@@ -715,32 +716,26 @@ export async function uploadClientRequestFile(
     });
     const title = cleanItemTitle(input.title, file.name || 'File');
     const stored = await storeScannedUploadAlone(ctx, file);
-    let itemId: string;
-    try {
-        itemId = await runInTenantContext(ctx, async (db) => {
-            const row = await lockVisibleRequest(db, ctx, requestId);
-            await assertClientMay(ctx, requestId, factsOf(row), 'LINK');
-            assertRoomForItem(await db.auditEvidenceRequestClientItem.count({ where: { tenantId: ctx.tenantId, requestId } }));
-            const record = await stored.create(db);
-            const item = await db.auditEvidenceRequestClientItem.create({
-                data: {
-                    tenantId: ctx.tenantId,
-                    requestId,
-                    kind: 'FILE',
-                    fileRecordId: record.fileRecordId,
-                    title,
-                    itemDescription: description,
-                    addedByUserId: ctx.userId,
-                },
-                select: { id: true },
-            });
-            await logItem(db, ctx, row, 'EVIDENCE_REQUEST_CLIENT_ITEM_ADDED', item.id, 'FILE');
-            return item.id;
+    const itemId = await runWithWrittenFile(ctx, stored.write, async (db) => {
+        const row = await lockVisibleRequest(db, ctx, requestId);
+        await assertClientMay(ctx, requestId, factsOf(row), 'LINK');
+        assertRoomForItem(await db.auditEvidenceRequestClientItem.count({ where: { tenantId: ctx.tenantId, requestId } }));
+        const record = await stored.create(db);
+        const item = await db.auditEvidenceRequestClientItem.create({
+            data: {
+                tenantId: ctx.tenantId,
+                requestId,
+                kind: 'FILE',
+                fileRecordId: record.fileRecordId,
+                title,
+                itemDescription: description,
+                addedByUserId: ctx.userId,
+            },
+            select: { id: true },
         });
-    } catch (err) {
-        await discardScannedWrite(stored.write);
-        throw err;
-    }
+        await logItem(db, ctx, row, 'EVIDENCE_REQUEST_CLIENT_ITEM_ADDED', item.id, 'FILE');
+        return item.id;
+    });
     return itemOf(ctx, requestId, itemId);
 }
 
