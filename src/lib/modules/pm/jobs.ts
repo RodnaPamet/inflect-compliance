@@ -7,6 +7,8 @@
  * system user, which holds the module's system role.
  */
 import type { AttachmentPurgeOutcome } from '@/app-layer/usecases/pm/attachment-purge';
+import type { EventHandling, RunOutcome } from '@/app-layer/usecases/pm/automation-engine';
+import type { AutomationPurgeOutcome, AutomationSweepOutcome } from '@/app-layer/usecases/pm/automation-maintenance';
 import type { RolloverOutcome } from '@/app-layer/usecases/pm/cycle-rollover';
 import type { FileCheckOutcome } from '@/app-layer/usecases/pm/file-check';
 import type { FileThumbnailOutcome } from '@/app-layer/usecases/pm/file-thumbnail';
@@ -221,4 +223,32 @@ export async function runPmAttachmentPurge(payload: { tenantId: string }): Promi
     const { purgeWorkspaceAttachments } = await import('@/app-layer/usecases/pm/attachment-purge');
     const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-attachment-purge' });
     return purgeWorkspaceAttachments(ctx);
+}
+
+/** Handle one recorded event: run the automation rules that listen to it (`pm-automation-event-dispatch`, A35b; the engine builds its own contexts). */
+export async function runPmAutomationEventDispatch(payload: { tenantId: string; eventId: string }): Promise<EventHandling> {
+    const { handleAutomationEvent } = await import('@/app-layer/usecases/pm/automation-engine');
+    return handleAutomationEvent(payload.tenantId, payload.eventId);
+}
+
+/** Run a rule's Next or Otherwise rule on the event of the execution it follows (`pm-automation-rule-chain-dispatch`, A35b). */
+export async function runPmAutomationRuleChainDispatch(payload: { tenantId: string; ruleId: string; sourceExecutionId: string; branch: 'next' | 'otherwise' }): Promise<RunOutcome | null> {
+    const { runChainedRule } = await import('@/app-layer/usecases/pm/automation-engine');
+    return runChainedRule(payload);
+}
+
+/** Every quarter of an hour, end one workspace's stuck executions and queue its waiting events again (`pm-automation-sweep`, A35b). */
+export async function runPmAutomationSweep(payload: { tenantId: string }): Promise<AutomationSweepOutcome> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { sweepWorkspaceAutomation } = await import('@/app-layer/usecases/pm/automation-maintenance');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-automation-sweep' });
+    return sweepWorkspaceAutomation(ctx);
+}
+
+/** Purge one workspace's automation executions past 90 days, with the counts and given-up events (`pm-automation-purge`, A35b). */
+export async function runPmAutomationPurge(payload: { tenantId: string }): Promise<AutomationPurgeOutcome> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { purgeWorkspaceAutomation } = await import('@/app-layer/usecases/pm/automation-maintenance');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-automation-purge' });
+    return purgeWorkspaceAutomation(ctx);
 }
