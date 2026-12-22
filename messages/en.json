@@ -32607,6 +32607,10 @@
             "loadFailed": "The item could not be read. Try again."
           }
         }
+      },
+      "liveUpdates": {
+        "paused": "Updates paused",
+        "pausedTooltip": "Changes from others appear when the connection returns"
       }
     }
   },
