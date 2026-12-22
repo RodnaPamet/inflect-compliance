@@ -200,6 +200,9 @@ const REVIEWED: Record<string, { major: number }> = {
     'file-type': { major: 22 },
     '@tus/server': { major: 2 },
     '@tus/file-store': { major: 2 },
+    // Reviewed 2026-12-22 (Islestone module A31b): it decodes a person's image,
+    // in the worker alone. Before, only `next`'s optional dependency.
+    sharp: { major: 0 },
 };
 
 /** Major of a caret/tilde/plain semver range (`^8.0.7` → 8). */

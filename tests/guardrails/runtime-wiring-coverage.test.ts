@@ -144,6 +144,7 @@ const ON_DEMAND_JOBS: Readonly<Record<string, string>> = {
     'pm-calendar-sync-connection': "enqueued per connected calendar by pm-calendar-sync-dispatch, by a connection made and after a change its member's calendar shows",
     'pm-calendar-teardown': 'enqueued per calendar being disconnected by pm-calendar-sync-dispatch, and at once when a member disconnects or the workspace turns sync off',
     'pm-file-check': "enqueued when an upload's last byte arrives, by its own next attempt and by pm-file-sweep",
+    'pm-file-thumbnail': 'enqueued by pm-file-check once an image it found clean is stored',
     'pm-file-sweep': 'enqueued every quarter of an hour by module-quarter-hour-dispatch, once per live workspace holding PM, while PM_FILES is 1',
     'pm-attachment-purge': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
     'pm-goal-purge': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',

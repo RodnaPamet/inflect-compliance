@@ -75,3 +75,27 @@ export function contentDispositionHeader(
 ): string {
     return `${disposition}; filename="${sanitizeContentDispositionFilename(name)}"`;
 }
+
+/**
+ * The same header with the name's own letters beside the ASCII one: RFC 5987's
+ * `filename*`, which every current browser prefers. For a caller whose people
+ * name files in Bulgarian, where `filename` alone downloads as underscores
+ * (Islestone module A31b). Everything outside `attr-char` is percent-encoded,
+ * so no quote, semicolon, CR or LF survives; a name that is all ASCII gets the
+ * plain header.
+ */
+export function contentDispositionHeaderWithLetters(name: string | null | undefined, disposition: 'attachment' | 'inline' = 'attachment'): string {
+    const base = contentDispositionHeader(name, disposition);
+    const raw = Array.from((name ?? '').normalize('NFC'))
+        .filter((c) => !/\p{Cc}/u.test(c))
+        .join('')
+        .replace(/^[\s.]+|[\s.]+$/g, '');
+    if (!/[^\x20-\x7E]/.test(raw)) return base;
+    const encoded = Array.from(new TextEncoder().encode(raw))
+        .map((byte) => {
+            const c = String.fromCharCode(byte);
+            return /[A-Za-z0-9!#$&+.^_`|~-]/.test(c) ? c : `%${byte.toString(16).toUpperCase().padStart(2, '0')}`;
+        })
+        .join('');
+    return `${base}; filename*=UTF-8''${encoded}`;
+}

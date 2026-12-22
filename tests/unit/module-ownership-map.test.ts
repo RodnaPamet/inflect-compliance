@@ -225,6 +225,7 @@ describe('owners', () => {
             'jobs.pm-cycle-rollover',
             'jobs.pm-file-check',
             'jobs.pm-file-sweep',
+            'jobs.pm-file-thumbnail',
             'jobs.pm-goal-purge',
             'jobs.pm-intake-email-fetch',
             'jobs.pm-intake-purge',

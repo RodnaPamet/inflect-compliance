@@ -238,8 +238,12 @@ describe('an executor that computes a refusal must report one', () => {
             // 97 since `pm-search-index-rebuild` (Islestone module A11a), two
             // results: its one refusal (the admin who asked left or lost the
             // key) is an error that is not retried, and the run refuses nothing.
-            callSites: 100,
-            carryingASignal: 18,
+            // 101 since `pm-file-thumbnail` (Islestone module A31b), which says
+            // what became of the image and passes: a file gone or not an image
+            // has no copies to make, one that cannot be read is still
+            // downloaded, and a store that does not answer throws.
+            callSites: 101,
+            carryingASignal: 19,
             withoutASignal: 82,
         });
     });
