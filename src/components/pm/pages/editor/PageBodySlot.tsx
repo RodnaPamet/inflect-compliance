@@ -15,6 +15,7 @@ import { useTranslations } from 'next-intl';
 import { Component, type ReactNode } from 'react';
 
 import { Skeleton } from '@/components/ui/skeleton';
+import type { CanvasPageKind } from '@/lib/pm/canvas/kind';
 import type { CanvasPageItems } from '@/lib/pm/canvas/work-items';
 import type { PageKindValue } from '@/lib/pm/pages/types';
 
@@ -43,12 +44,15 @@ class EditorBoundary extends Component<{ fallback: ReactNode; children: ReactNod
 export function PageBodySlot({
     pageId,
     kind,
+    canvasKind,
     comments,
     canvas,
     onProvider,
 }: {
     pageId: string;
     kind: PageKindValue;
+    /** What a canvas holds (A34d). */
+    canvasKind: CanvasPageKind | null;
     comments: CommentBridgeSlot;
     /** What a canvas offers with work items (A30a). */
     canvas?: CanvasPageItems;
@@ -59,7 +63,7 @@ export function PageBodySlot({
     return (
         // Another page is another document: nothing of the last one is kept.
         <EditorBoundary key={pageId} fallback={<p className="text-sm text-content-muted">{t('failedToLoad')}</p>}>
-            {kind === 'CANVAS' ? <CanvasBody pageId={pageId} items={canvas} onProvider={onProvider} /> : <PageBody pageId={pageId} comments={comments} onProvider={onProvider} />}
+            {kind === 'CANVAS' ? <CanvasBody pageId={pageId} canvasKind={canvasKind} items={canvas} onProvider={onProvider} /> : <PageBody pageId={pageId} comments={comments} onProvider={onProvider} />}
         </EditorBoundary>
     );
 }
