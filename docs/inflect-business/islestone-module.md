@@ -2385,6 +2385,55 @@ bells):
   as `app_user`), `tests/unit/pm/notification-sentences.test.ts` (both
   catalogues, every phrase read back in Bulgarian).
 
+As built (A24a, pages and their tree, on the server):
+- **`Page` and `PageContent`** (migration `20261226100000_pm_pages`;
+  `prisma/schema/pm-pages.prisma`; Islestone's decisions 341 to 344 and 346).
+  Neither name was taken here, so neither carries the `Pm` prefix. A page is
+  in a project's tree or the workspace's (`projectId` NULL), nested at most ten
+  levels; its title is plaintext, 1 to 200 characters, its order a fractional
+  index in `COLLATE "C"`. The parent key is checked at commit, and so is the
+  constraint trigger `pm.page_same_scope`: a page's parent is in its own tree,
+  whatever wrote it.
+- **The body's shape is Islestone's 4.1a's, for A25 to fill**: one content row
+  a page, written empty at create: `yjsState` (the encoded Yjs state, base64),
+  `contentJson` and `plainText` (its projections), all three encrypted by the
+  manifest, `schemaRevision` 0 and `stateBytes` 0. Only the first one's name
+  differs from Islestone's (`state`): the manifest encrypts by field name, and
+  `state` is a lookup column of eight models here. `app_user` may not delete
+  a content row; it goes with its page. Nothing here writes a body.
+- **The tree's rules** (`usecases/pm/page.ts`, `page-tree-lock.ts`): every
+  create, move, reorder, delete and restore waits its workspace's turn, takes
+  the advisory lock `pm-page-tree:<workspace>` first, then the rows in id
+  order. Deleted pages count in the depth and cycle checks, so a restore never
+  breaks them. A move carries the whole subtree, deleted rows included, to the
+  other tree. A delete is one group, restored by its root only, under a live
+  parent; a subtree past 2,000 pages is refused, not cut.
+- **Who may** (`policies/pm/page.ts`): a page is readable exactly when its tree
+  is. `pm_pages.view` reads, `.create` makes, `.edit` renames, moves and
+  reorders, `.delete` deletes, restores and reads the Deleted list. A page the
+  caller cannot read is a 404. An archived project's pages are read-only (409
+  `PROJECT_ARCHIVED`): Islestone has no archive of a page (its decision 344).
+- **Routes**: `GET`, `POST /pm/pages`; `GET`, `PATCH` (rename, `If-Match`
+  required), `DELETE /pm/pages/:pageId`; `POST` its `/move` (`If-Match`
+  optional) and `/restore`; `GET /pm/pages/deleted` and `/pm/pages/search`.
+  Audited as `PAGE_CREATED`, `PAGE_RENAMED`, `PAGE_MOVED`, `PAGE_DELETED` and
+  `PAGE_RESTORED`. The writes record `page` and `pageTree` change notices.
+- **Jobs**: `pm-page-purge` (groups deleted more than 30 days ago; one
+  counts-only `PAGES_PURGED`) and `pm-page-sortkey-rebalance`, nightly.
+- **The title search** (the move dialog's) is a plain title match, at most 50,
+  as the work-item list's text filter is. Islestone's `search_page_titles` and
+  its two indexes need the module's search configuration and come with A11 and
+  A27.
+- **Left for their areas**: the project archive, delete and restore notices for
+  open pages (A25); mentions, watchers, comments and the comment key's use
+  (A26); versions and export (A27); canvases (A29); files on pages (A32);
+  automation events (A35).
+- The scale seed has Islestone's page trees (a page per ten items and ten a
+  project in the workspace's tree, up to five deep, some deleted), and the tree
+  reads its six plan checks, five at its budgets. The subtree walk's is 300
+  buffers, not 100: this seed's deepest page is under a page of 49, and the
+  walk reads about three buffers a page (148 measured).
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 
