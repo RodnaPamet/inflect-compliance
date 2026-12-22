@@ -146,6 +146,19 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     ErpCashBox: 'tests/integration/erp-cash-desk.test.ts',
     ErpCashVoucher: 'tests/integration/erp-cash-desk.test.ts',
     ErpCashCount: 'tests/integration/erp-cash-desk.test.ts',
+    ErpInsuredPersonDetail: 'tests/integration/erp-declaration-tables-isolation.test.ts',
+    ErpDeclarationEmployerDetail: 'tests/integration/erp-declaration-tables-isolation.test.ts',
+    ErpDeclaration: 'tests/integration/erp-declaration-tables-isolation.test.ts',
+    ErpDeclarationRecord: 'tests/integration/erp-declaration-tables-isolation.test.ts',
+    ErpDeclarationColumn: 'tests/integration/erp-declaration-tables-isolation.test.ts',
+    ErpDeclarationLiability: 'tests/integration/erp-declaration-tables-isolation.test.ts',
+    ErpDeclarationDispute: 'tests/integration/erp-declaration-tables-isolation.test.ts',
+    ErpDeclarationAttempt: 'tests/integration/erp-declaration-tables-isolation.test.ts',
+    ErpDeclarationAttemptEvent: 'tests/integration/erp-declaration-tables-isolation.test.ts',
+    ErpDeclarationProtocol: 'tests/integration/erp-declaration-tables-isolation.test.ts',
+    ErpSickDocument: 'tests/integration/erp-declaration-tables-isolation.test.ts',
+    ErpNoiMandate: 'tests/integration/erp-declaration-tables-isolation.test.ts',
+    ErpNoiCertificate: 'tests/integration/erp-declaration-tables-isolation.test.ts',
     // Vector store Phase 1.7 — both tables, one file, against the real tables
     // with pgvector loaded and RLS live: B's nearest-neighbour query, key
     // listing, chunk read, write and delete never reach A's rows, the

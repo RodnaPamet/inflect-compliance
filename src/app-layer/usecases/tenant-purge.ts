@@ -163,6 +163,23 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     'ErpPayrollRuleReview',
     'ErpPayslip',
     'ErpSalaryInstruction',
+    // P24 (U21): what was declared to НАП and НОИ from that payroll, on what
+    // evidence, and what came back. Foreign keys only to the Tenant tombstone,
+    // the retained book, employment and absence, and each other; people,
+    // authorities and payments are plain ids.
+    'ErpDeclaration',
+    'ErpDeclarationAttempt',
+    'ErpDeclarationAttemptEvent',
+    'ErpDeclarationColumn',
+    'ErpDeclarationDispute',
+    'ErpDeclarationEmployerDetail',
+    'ErpDeclarationLiability',
+    'ErpDeclarationProtocol',
+    'ErpDeclarationRecord',
+    'ErpInsuredPersonDetail',
+    'ErpNoiCertificate',
+    'ErpNoiMandate',
+    'ErpSickDocument',
     // P14.2b: the НАП filing register and the authorities a filing was
     // handed off under are the record of what was filed, when and by whose
     // mandate. An obligation cascades only from its retained book; an

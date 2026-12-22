@@ -277,6 +277,13 @@ interface CompositeIndex {
 const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
     // ── ERP's payroll (Inflect Business P23) ────────────────────────
     {
+        model: 'ErpSickDocument',
+        fields: ['tenantId', 'bookId', 'documentStatus', 'dueOn'],
+        justification:
+            "usecases/erp/hr/benefits/documents.ts lists a book's sick notes and applications by status, the latest due first "
+            + '(equality on tenantId, bookId and documentStatus, ORDER BY dueOn, a page at a time).',
+    },
+    {
         model: 'ErpPayrollRuleReview',
         fields: ['tenantId', 'bookId', 'rulesetHash', 'reviewedAt'],
         justification:
@@ -1001,6 +1008,33 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ErpSalaryInstruction:
         'usecases/erp/hr/payroll/instructions.ts reads one run\'s instructions (equality on tenantId and runId, bounded), ' +
         'served by the unique [runId, employmentId].',
+    ErpDeclaration:
+        'usecases/erp/hr/declarations reads one month\'s declarations (equality on tenantId, bookId, kind and periodLabel, ORDER BY sequence) ' +
+        'and lists a book\'s by month, newest first (bounded), served by [tenantId, bookId, periodLabel] and the unique [bookId, declarationKind, periodLabel, sequence].',
+    ErpDeclarationRecord:
+        'usecases/erp/hr/declarations reads the records of one or a bounded set of declarations (equality on declarationId, ORDER BY recordPosition, ' +
+        'bounded), served by the unique [declarationId, recordPosition].',
+    ErpDeclarationColumn:
+        'usecases/erp/hr/declarations reads one declaration\'s columns (equality on declarationId, ORDER BY columnPosition, four at most), ' +
+        'served by the unique [declarationId, columnPosition].',
+    ErpDeclarationLiability:
+        'usecases/erp/hr/declarations/payments.ts reads one declaration\'s liabilities (equality on declarationId, one row per liability), ' +
+        'served by the unique [declarationId, liability].',
+    ErpDeclarationDispute:
+        'usecases/erp/hr/declarations/disputes.ts reads named months\' doubts of one book, and lists a book\'s (bounded), served by ' +
+        '[tenantId, bookId, periodLabel]; a month has at most one open.',
+    ErpDeclarationAttempt:
+        'usecases/erp/hr/declarations reads one declaration\'s or certificate\'s attempts (equality, ORDER BY attemptNo, bounded), served by the ' +
+        'uniques [declarationId, attemptService, attemptNo] and [certificateId, attemptService, attemptNo], and named commands by [tenantId, commandId].',
+    ErpInsuredPersonDetail:
+        'usecases/erp/hr/declarations/details.ts reads named employments\' details (equality on kind, a bounded set of employments), served by ' +
+        'the unique [employmentId, detailKind] and [tenantId, employmentId].',
+    ErpNoiMandate:
+        'usecases/erp/hr/benefits/mandates.ts lists one book\'s mandates and one signer\'s (equality on tenantId and bookId, bounded; a book has a ' +
+        'handful), served by [tenantId, bookId, signerUserId].',
+    ErpNoiCertificate:
+        'usecases/erp/hr/benefits/certificates.ts lists a book\'s certificates, newest first, a page at a time, served by ' +
+        '[tenantId, bookId, certificateStatus], and one document\'s by [tenantId, documentId].',
     // ── The PM module's work configuration (Islestone module A2a) ──
     Team:
         'repositories/pm/TeamRepository.ts lists a workspace\'s teams (equality on tenantId, ORDER BY name, id, take 200), ' +

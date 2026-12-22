@@ -312,6 +312,12 @@ const RICH_TEXT_COVERAGE: Readonly<
     // notes on a run.
     ErpPayComponent: { usecases: ['src/app-layer/usecases/erp/hr/payroll/components.ts'], sanitizer: 'sanitizePlainText' },
     ErpPayRun: { usecases: ['src/app-layer/usecases/erp/hr/payroll/runs.ts'], sanitizer: 'sanitizePlainText' },
+    // P24 — what a payroll specialist typed: a name as the register spells it,
+    // what a reviewer found about a month in doubt, and a benefit's address and
+    // a sick note's particulars, both through `requireText` in benefits/gate.ts.
+    ErpInsuredPersonDetail: { usecases: ['src/app-layer/usecases/erp/hr/declarations/details.ts', 'src/app-layer/usecases/erp/hr/benefits/gate.ts'], sanitizer: 'sanitizePlainText' },
+    ErpDeclarationDispute: { usecases: ['src/app-layer/usecases/erp/hr/declarations/disputes.ts'], sanitizer: 'sanitizePlainText' },
+    ErpSickDocument: { usecases: ['src/app-layer/usecases/erp/hr/benefits/gate.ts'], sanitizer: 'sanitizePlainText' },
     // P20.1 — a statement line's texts are whatever the payer and the bank
     // wrote: each through `plain` (sanitizePlainText) in the one writer,
     // `recordStatementInTx`.
@@ -373,6 +379,17 @@ const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
     ErpSalaryInstruction:
         'instructionPayee and instructionIban are copied from the ErpEmployeeStatutoryRecord, sanitised when it was ' +
         'saved, and instructionAmount is the engine\'s own figure (Inflect Business P23).',
+    ErpDeclarationRecord:
+        'recordPayload is one declaration 1 record as the engine worked it out (Inflect Business P24): codes, dates, ' +
+        'days and amounts, with the name and identifier sanitised when they were saved. A change here would break the keyed hash an approver named.',
+    ErpDeclarationColumn:
+        'columnPayload is one declaration 6 column\'s amounts, worked out by the engine (Inflect Business P24). No text.',
+    ErpDeclarationProtocol:
+        'protocolBase64 is the exact bytes an authority returned (Inflect Business P24), kept with their SHA-256; a ' +
+        'sanitiser would destroy the evidence. It is served only as a file download, never as markup.',
+    ErpNoiCertificate:
+        'certificatePayload is built from the saved details, document and payroll records, each sanitised when it was ' +
+        'recorded (Inflect Business P24). A change here would break the keyed hash an approver named.',
     ErpTaxPackageFile:
         'taxFileBase64 is the exact bytes of a VAT or VIES file as the server built it (Inflect Business P17), ' +
         'base64 of windows-1251 text whose SHA-256 the package names. Nobody supplies it, and a sanitiser ' +
