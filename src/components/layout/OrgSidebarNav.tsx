@@ -4,6 +4,7 @@ import { orgRoleLabel } from '@/lib/edition/roles';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import {
+    Cube,
     FileContent,
     FolderBookmark,
     Gear,
@@ -57,6 +58,7 @@ interface OrgNavItemDef {
     icon: NavGlyph;
     requiresDrillDown?: boolean;
     requiresManageMembers?: boolean;
+    requiresManageModules?: boolean;
 }
 
 interface OrgNavSectionDef {
@@ -122,6 +124,17 @@ export function useOrgNavSections(): OrgNavSectionDef[] {
                     requiresManageMembers: true,
                 },
                 {
+                    // Inflect Business P12.3a — the organization's modules,
+                    // plans and each workspace's module switches. The page, the
+                    // plans read and every write take `canManageModules`; an
+                    // audit firm's console never lists it (the edition filter
+                    // below).
+                    href: orgHref('/modules'),
+                    label: t('nav.modules'),
+                    icon: Cube,
+                    requiresManageModules: true,
+                },
+                {
                     href: orgHref('/audit'),
                     label: t('nav.auditLog'),
                     icon: FileContent,
@@ -153,6 +166,7 @@ export function useOrgNavSections(): OrgNavSectionDef[] {
             items: section.items.filter((item) => {
                 if (item.requiresDrillDown && !perms.canDrillDown) return false;
                 if (item.requiresManageMembers && !perms.canManageMembers) return false;
+                if (item.requiresManageModules && !perms.canManageModules) return false;
                 return editionAdmitsOrgPath(edition, item.href);
             }),
         }))

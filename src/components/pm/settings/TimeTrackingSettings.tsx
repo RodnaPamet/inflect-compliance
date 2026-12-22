@@ -119,7 +119,8 @@ function RatesCard({ settings, onSave }: { settings: TimeSettingsData; onSave: S
     const memberOptions = members.map((m) => ({ value: m.id, label: memberLabel(m) ?? m.id }));
     const rates = book?.rates ?? [];
     const rated = [...new Set(rates.flatMap((r) => (r.level === 'MEMBER' && r.userId ? [r.userId] : [])))];
-    const nameOf = (id: string) => memberLabel(byId.get(id)) ?? t('formerMember');
+    // No name before the members arrive: "a former member" would be untrue of everybody.
+    const nameOf = (id: string) => memberLabel(byId.get(id)) ?? (members.length === 0 ? '…' : t('formerMember'));
     const today = (userId: string): string => {
         const now = book && rateOn(ratesOf(rates, { level: 'MEMBER', userId }), book.today);
         if (!now) return t('notYet');

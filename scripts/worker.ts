@@ -111,12 +111,29 @@ if (process.env.NODE_ENV === 'production') {
             process.exit(1);
         }
 
+        // The worker calls Slack for the PM module (Islestone module A38b):
+        // refuse the switch without the Slack app's values.
+        const { checkProductionPmSlack } = await import('../src/lib/security/startup-pm-slack-check');
+        const pmSlack = checkProductionPmSlack(process.env);
+        if (!pmSlack.ok) {
+            log.fatal('[startup] FATAL: ' + pmSlack.reason);
+            process.exit(1);
+        }
+
         // The worker checks the PM module's files (Islestone module A31a):
         // refuse the switch without a store, a scanner or a staging directory.
         const { checkProductionPmFiles } = await import('../src/lib/security/startup-pm-files-check');
         const pmFiles = checkProductionPmFiles(process.env);
         if (!pmFiles.ok) {
             log.fatal('[startup] FATAL: ' + pmFiles.reason);
+            process.exit(1);
+        }
+
+        // The worker reads the files imports wait on (Islestone module A39a).
+        const { checkProductionPmImports } = await import('../src/lib/security/startup-pm-imports-check');
+        const pmImports = checkProductionPmImports(process.env);
+        if (!pmImports.ok) {
+            log.fatal('[startup] FATAL: ' + pmImports.reason);
             process.exit(1);
         }
 

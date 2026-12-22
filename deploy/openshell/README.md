@@ -333,7 +333,7 @@ and this is its procedure, written out so the window is minutes.
 
 | what runs today | what it proves | why it cannot answer this |
 |---|---|---|
-| `npm run openshell:prove` | the policy is CONTAINED within the operator boundary | a policy that authorises NOTHING is trivially within any boundary |
+| `npm run openshell:prove` | the policy, its hosts and the executable that may dial them, is CONTAINED within the operator boundary | it reasons about the policy and never asks the gateway |
 | `collector-policy-survives-the-proto` | the bytes survive translation | the supervisor may still refuse them |
 | `deploy/collector/smoke.sh` | every setup stage is LOCAL — `--network none`, no credentials, 589 foreign tables, 1,855 benchmarks | it runs no benchmark query, and a query is the only thing that dials |
 
@@ -1401,7 +1401,8 @@ it, so moving the pin reddens the build until each one is re-established (5.3,
 [ ]          0.1b above all: is `enforcement` unset still AUDIT mode?
 [ ] [test] vendored skills re-pinned, VENDORED.md Tag matches the pin
 [ ]       the NOTICE commit updated, and THE NEW SKILL TEXT READ before merging
-[ ]       policy prover re-run — SEE BELOW, this is not possible as written
+[ ]       policy prover re-run: `npm run openshell:prove` with the new prover
+          binary (three policies within the boundary, two planted ones refused)
 [ ]       `npm run skills:evaluate` re-run — SEE BELOW, usually a no-op
 [ ] [test] scanner contract tests re-run
 ```
@@ -1493,15 +1494,17 @@ network_policies: type mismatch: expected mapping, found sequence
 
 **This is long-standing, not a 0.1.6 regression** — the 0.1.5 prover rejects
 version 2 with the identical message, so the two components have never agreed.
-There is no translation layer in this repository and none is published
-upstream, so the item is **unsatisfiable as written** rather than pending. It
-should be read as "write a v2→v1 translation, or drop the item", and that is a
-piece of work, not a checklist tick.
 
-The prover does run and does discriminate on its own schema — a `version 1`
-policy returns `result: within_boundary` with
-`coverage: domains=filesystem,network_l4,network_rest,process,landlock`. So the
-finding is a schema divergence, not a broken tool.
+**The translation exists now**: `src/lib/agentic/openshell/prover-policy.ts`,
+run by `npm run openshell:prove`. Since 2026-12-22 (#5331 item 1.3) it carries
+each rule's executables too, which version 1 has a field for and the prover
+decides on, and the run fails unless two planted policies, one with a second
+executable and one with the removed Vertex AI host, answer `exceeds_boundary`.
+What it cannot carry is `enforcement`, and the run says so every time.
+
+The binary is not vendored. Fetch `openshell-prover-x86_64-unknown-linux-musl.tar.gz`
+from the pinned release, check it against that release's
+`openshell-prover-checksums-sha256.txt`, and name it in `OPENSHELL_PROVER`.
 
 One asymmetry worth carrying forward: **the prover rejects unknown fields and
 the gateway's parser does not.** The prover answers `unknown field

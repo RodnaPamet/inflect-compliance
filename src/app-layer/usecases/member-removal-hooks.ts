@@ -15,7 +15,9 @@
  *   4. every module's `afterMembershipLock` (the second pass: a writer that
  *      read the person `FOR KEY SHARE` before the lock has committed, and one
  *      that comes later waits and finds the person gone);
- *   5. the membership deleted.
+ *   5. the membership deleted;
+ *   6. once that has committed, every module's `afterCommit` (whom the module
+ *      tells about it). The removal stands whatever comes of it.
  *
  * A hook runs whether or not the workspace still holds its module: withdrawing
  * a module leaves its rows, and they still name the person. A hook that throws
@@ -23,7 +25,9 @@
  *
  * Only removal has hooks. A deactivation keeps the membership, and Islestone's
  * own deactivation clears nothing (it keeps every row naming the person, as
- * inflect's does), so it needs no hook point.
+ * inflect's does), so it needs no hook point. The person's module role is a
+ * Platform row, and ends with the membership either way
+ * (`membership-standing.ts`).
  *
  * Server-only: a hook takes the removal's transaction. The registry is
  * exhaustive over the granted modules, so a module added to the gate states
@@ -31,6 +35,7 @@
  */
 import type { GrantedModuleId } from '@/lib/modules/gate';
 import type { PrismaTx } from '@/lib/db-context';
+import { logger } from '@/lib/observability/logger';
 import type { RequestContext } from '../types';
 import { pmMemberRemovalHook } from '@/lib/modules/pm/member-removal';
 
@@ -46,6 +51,8 @@ export interface MemberRemovalHook {
     beforeMembershipLock?(db: PrismaTx, ctx: RequestContext, member: RemovedMember): Promise<void>;
     /** After the membership row is locked, before its delete: the second pass. */
     afterMembershipLock?(db: PrismaTx, ctx: RequestContext, member: RemovedMember): Promise<void>;
+    /** After the removal's commit: what the module tells others. A failure is logged and changes nothing. */
+    afterCommit?(ctx: RequestContext, member: RemovedMember): Promise<void>;
 }
 
 /**
@@ -84,4 +91,19 @@ export async function runMemberRemovalHooks(
     for (const hook of hooks) await hook.beforeMembershipLock?.(db, ctx, member);
     await lockMembershipForRemoval(db, member);
     for (const hook of hooks) await hook.afterMembershipLock?.(db, ctx, member);
+}
+
+/** Step 6 above. Never throws: the member is gone. */
+export async function runAfterMemberRemoved(
+    ctx: RequestContext,
+    member: RemovedMember,
+    hooks: readonly MemberRemovalHook[] = memberRemovalHooks(),
+): Promise<void> {
+    for (const hook of hooks) {
+        try {
+            await hook.afterCommit?.(ctx, member);
+        } catch (err) {
+            logger.warn('a module could not tell others that a member was removed', { component: 'member-removal', err: err instanceof Error ? err : new Error(String(err)) });
+        }
+    }
 }

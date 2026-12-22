@@ -1,0 +1,49 @@
+/// Electrical design (Islestone module A34; Islestone's
+/// `prisma/schema/electrical.prisma`, sub-phase 4.6, same licensor; its ADR 0016
+/// §10 and owner decisions 411, 413, 565, 567 and 568). An electrical design is a
+/// canvas; its symbols, conductors and their values are in the canvas's document,
+/// so no table holds a symbol. These are the workspace's setting and its
+/// equipment library.
+///
+/// What Prisma cannot declare (the CHECKs, the case-folded unique index, row-level
+/// security, the grants) is in the migration `20270127100000_pm_electrical_design`.
+
+/// Whether the workspace offers electrical design (decision 411): off without a
+/// row. Whatever it says, a stored drawing stays readable and drawn.
+model TenantElectricalDesignSettings {
+  tenantId  String   @id
+  enabled   Boolean  @default(false)
+  version   Int      @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@schema("pm")
+}
+
+/// One entry of the workspace's equipment library (decision 413): datasheet
+/// values typed once and COPIED onto a symbol when a person picks the entry, so a
+/// later change here changes no drawing. The kind is one of the electrical spec's
+/// (`EQUIPMENT_KINDS`, `src/lib/pm/electrical/spec.ts`).
+model ElectricalEquipment {
+  id           String   @id @default(cuid())
+  tenantId     String
+  kind         String
+  /// Plain text, as titles are; with the model, unique in the kind whatever the case.
+  manufacturer String
+  model        String
+  /// The kind's values, each checked against the spec's bounds on every write.
+  valuesJson   Json
+  /// About the product (decision 567): plain text, sanitised, encrypted; never
+  /// copied onto a drawing, audited or logged.
+  remark       String?
+  version      Int      @default(1)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, kind])
+  @@schema("pm")
+}

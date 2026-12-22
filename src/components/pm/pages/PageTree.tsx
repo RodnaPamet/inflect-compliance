@@ -103,15 +103,16 @@ function PageTreeRow({ page, previous, next, tree, level, affordances, actions }
                 <Link href={tenantHref(`/pm/pages/${encodeURIComponent(page.id)}`)} className="min-w-0 flex-1 truncate text-sm text-content-emphasis hover:underline">
                     {page.title}
                 </Link>
+                {/* A phone's row keeps the order's two; the page itself offers the other four. */}
                 {(affordances.create || affordances.edit || affordances.delete) && (
                     <div className="flex flex-wrap items-center gap-tight">
                         {affordances.create && subpageFits(own) && (
-                            <Button variant="ghost" size="sm" text={tRow('newSubpage')} aria-label={tRow('newSubpageNamed', named)} onClick={() => actions.onNewSubpage(page)} />
+                            <Button variant="ghost" size="sm" className="max-sm:hidden" text={tRow('newSubpage')} aria-label={tRow('newSubpageNamed', named)} onClick={() => actions.onNewSubpage(page)} />
                         )}
                         {affordances.edit && (
                             <>
-                                <Button variant="ghost" size="sm" text={tRow('rename')} aria-label={tRow('renameNamed', named)} onClick={() => actions.onRename(page)} />
-                                <Button variant="ghost" size="sm" text={tRow('move')} aria-label={tRow('moveNamed', named)} onClick={() => actions.onMove(page)} />
+                                <Button variant="ghost" size="sm" className="max-sm:hidden" text={tRow('rename')} aria-label={tRow('renameNamed', named)} onClick={() => actions.onRename(page)} />
+                                <Button variant="ghost" size="sm" className="max-sm:hidden" text={tRow('move')} aria-label={tRow('moveNamed', named)} onClick={() => actions.onMove(page)} />
                                 <Button
                                     variant="ghost"
                                     size="sm"
@@ -131,7 +132,7 @@ function PageTreeRow({ page, previous, next, tree, level, affordances, actions }
                             </>
                         )}
                         {affordances.delete && (
-                            <Button variant="ghost" size="sm" text={tRow('delete')} aria-label={tRow('deleteNamed', named)} onClick={() => writes.remove(page)} />
+                            <Button variant="ghost" size="sm" className="max-sm:hidden" text={tRow('delete')} aria-label={tRow('deleteNamed', named)} onClick={() => writes.remove(page)} />
                         )}
                     </div>
                 )}

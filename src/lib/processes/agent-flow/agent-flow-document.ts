@@ -11,9 +11,9 @@
  *     new DRAFT version a second person approves, and it is hashed. Nothing a
  *     layout carries can reach that request: `flowVersionBody` takes no layout.
  *   • LAYOUT is not the version. It is not hashed and not versioned, so moving
- *     a box creates no version. In this slice it is computed from the flow by
- *     the process canvas's own layout engine and held for the session; a
- *     stored layout record is open work (see the implementation note).
+ *     a box creates no version. It is one record per profile, keyed by step
+ *     (`AgentProfileFlowLayout`); a step the record does not name is placed by
+ *     the process canvas's own layout engine.
  *
  * ── THE ROUND-TRIP CONTRACT (#2963's, for this document) ────────────────────
  *
@@ -47,10 +47,11 @@ import {
     type AgentFlowRefusal,
     type FlowNodeKind,
 } from '@/lib/agentic/agent-flow';
+import { checkProfileMemoryTools, type ProfileMemory } from '@/lib/agentic/memory/profile-memory';
 import { mcpToolCapabilityClass } from '@/lib/mcp/tool-catalogue';
 import { computeAutoLayout } from '@/lib/processes/canvas-auto-layout';
 
-/** The palette: the flow kinds and no other. No `checkpoint` (D-L2-2). */
+/** The palette: the schema's flow kinds and no other, so a kind is offered once a save accepts it. */
 export const AGENT_FLOW_PALETTE: readonly FlowNodeKind[] = FLOW_NODE_KINDS;
 
 /** One step as the editor holds it: the fields a step may have, none required yet. */
@@ -194,7 +195,10 @@ export type FlowDiagnosticCode =
     | 'FLOW_SUBAGENT_UNKNOWN'
     | 'SUBAGENT_NOT_IN_FLOW'
     | 'SUBAGENT_TOOL_NOT_IN_VERSION'
-    | 'FLOW_OUTPUT_KIND_CONFLICT';
+    | 'FLOW_OUTPUT_KIND_CONFLICT'
+    | 'DEFERRED_TOOLS_WITH_FLOW'
+    | 'MEMORY_RECALL_TOOL_REQUIRED'
+    | 'MEMORY_RECALL_TOOL_WITHOUT_RECALL';
 
 export interface FlowDiagnostic {
     code: FlowDiagnosticCode;
@@ -213,6 +217,14 @@ export interface FlowDiagnosticContext {
      */
     subagents: ReadonlyArray<{ readonly name: string; readonly toolNames: readonly string[] }>;
     outputKind: 'ANSWER_ONLY' | 'ANSWER_AND_PROPOSALS';
+    /**
+     * The version's calls that wait for a person (Step 2f). A save carries them
+     * whole and the server refuses them beside a flow, because a flow pauses at
+     * its own checkpoints, so the editor says so before the save.
+     */
+    deferredToolNames: readonly string[];
+    /** The version's memory settings: a version that recalls uses `recall_memory`, and only such a one. */
+    memory: FlowVersionBase['memory'];
 }
 
 /**
@@ -257,9 +269,16 @@ export function diagnoseFlowDraft(draft: FlowDraft, ctx: FlowDiagnosticContext):
         return match.detail.map((name) => ({ code: 'SUBAGENT_NOT_IN_FLOW', subagent: name }));
     }
     const flowTools = new Set(flowToolNames(checked.flow));
-    return ctx.subagents
+    const unmet: FlowDiagnostic[] = ctx.subagents
         .filter((s) => s.toolNames.some((t) => !flowTools.has(t)))
         .map((s) => ({ code: 'SUBAGENT_TOOL_NOT_IN_VERSION', subagent: s.name }));
+    // And the settings the save carries over beside the flow.
+    if (ctx.deferredToolNames.length > 0) unmet.push({ code: 'DEFERRED_TOOLS_WITH_FLOW' });
+    const recall = checkProfileMemoryTools(ctx.memory, [...flowTools]);
+    if (!recall.ok && (recall.reason === 'MEMORY_RECALL_TOOL_REQUIRED' || recall.reason === 'MEMORY_RECALL_TOOL_WITHOUT_RECALL')) {
+        unmet.push({ code: recall.reason });
+    }
+    return unmet;
 }
 
 // ─── The save body ──────────────────────────────────────────────────
@@ -273,6 +292,10 @@ export interface FlowVersionBase {
     maxTurns: number;
     outputKind: string;
     allowedTriggers: readonly string[];
+    /** `null` is the engine's own threshold, `0` is off. */
+    compactionThresholdTokens: number | null;
+    deferredToolNames: readonly string[];
+    memory: ProfileMemory;
     /**
      * The version's own sub-agents, carried through whole (Phase 5.6): a flow
      * save writes the next version, and leaving them out would drop them.
@@ -303,6 +326,20 @@ export function flowVersionBody(base: FlowVersionBase, draft: FlowDraft): Record
         maxTurns: base.maxTurns,
         outputKind: base.outputKind,
         allowedTriggers: [...base.allowedTriggers],
+        compactionThresholdTokens: base.compactionThresholdTokens,
+        // Sent only when set, as the Behaviour tab sends them. Waits beside a
+        // flow are refused by the server BY NAME: left out, a flow save would
+        // have dropped a person's approval from the version without saying so.
+        ...(base.deferredToolNames.length > 0 ? { deferredToolNames: [...base.deferredToolNames] } : {}),
+        ...(base.memory.mode !== 'OFF'
+            ? {
+                  memory: {
+                      mode: base.memory.mode,
+                      retentionDays: base.memory.retentionDays,
+                      categories: [...base.memory.categories],
+                  },
+              }
+            : {}),
         ...(base.subagents.length > 0
             ? {
                   subagents: base.subagents.map((s) => ({

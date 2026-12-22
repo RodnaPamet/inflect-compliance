@@ -74,7 +74,8 @@ jest.mock('@/lib/security/encryption', () => ({
 
 const mockPrisma: any = {
     user: { findUnique: jest.fn() },
-    orgMembership: { findUnique: jest.fn(), create: jest.fn(), txFindUnique: jest.fn() },
+    orgMembership: { findUnique: jest.fn(), create: jest.fn(), update: jest.fn(), txFindUnique: jest.fn() },
+    tenantMembership: { updateMany: jest.fn() },
     orgInvite: {
         findUnique: jest.fn(),
         findFirst: jest.fn(),
@@ -92,7 +93,9 @@ const mockPrisma: any = {
             orgMembership: {
                 findUnique: mockPrisma.orgMembership.txFindUnique,
                 create: mockPrisma.orgMembership.create,
+                update: mockPrisma.orgMembership.update,
             },
+            tenantMembership: { updateMany: mockPrisma.tenantMembership.updateMany },
             organization: { findUnique: mockPrisma.organization.findUnique },
         }),
     ),
@@ -150,7 +153,8 @@ beforeEach(() => {
     [
         mockPrisma.user.findUnique,
         mockPrisma.orgMembership.findUnique, mockPrisma.orgMembership.create,
-        mockPrisma.orgMembership.txFindUnique,
+        mockPrisma.orgMembership.txFindUnique, mockPrisma.orgMembership.update,
+        mockPrisma.tenantMembership.updateMany,
         mockPrisma.orgInvite.findUnique, mockPrisma.orgInvite.findFirst,
         mockPrisma.orgInvite.findMany, mockPrisma.orgInvite.upsert,
         mockPrisma.orgInvite.update, mockPrisma.orgInvite.updateMany,
@@ -618,6 +622,14 @@ describe('redeemOrgInvite', () => {
 
         expect(mockPrisma.orgMembership.create).not.toHaveBeenCalled();
         expect(result.role).toBe('ORG_OWNER');
+        // What it does record is that they joined, here and in the workspaces
+        // that came with the organization.
+        const joined = { acceptedAt: expect.any(Date) };
+        expect(mockPrisma.orgMembership.update).toHaveBeenCalledWith({ where: { id: 'mem-owner' }, data: joined });
+        expect(mockPrisma.tenantMembership.updateMany).toHaveBeenCalledWith({
+            where: { userId: redeemInput.userId, provisionedByOrgId: 'org-1', acceptedAt: null },
+            data: joined,
+        });
         expect(provisionCalls).toHaveLength(0);
         // The redemption is recorded and says the invite's role was not
         // applied; no MEMBER_ADDED, because nobody was added.

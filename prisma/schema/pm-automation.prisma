@@ -1,0 +1,354 @@
+// ─────────────────────────────────────────────────────────────────
+//  The PM module's automation (Islestone; module map, A35; Islestone's
+//  `prisma/schema/automation.prisma`, sub-phase 5.1a, same licensor; its ADR
+//  0019 and owner decisions 612 to 634), in the `pm` schema.
+//
+//  The module's own rules (the module map, decision 811), beside Platform's
+//  `AutomationRule`, whose events, actions and rows are GRC's.
+//
+//    PmAutomationRule  one trigger, its conditions and one action.
+//    AutomationEvent   the module's outbox: what happened, written in the
+//                      transaction it happened in, and only when some rule
+//                      that is On listens to it. Deleted once handled.
+//
+//    PmAutomationExecution      one attempt to run one rule for one event: the
+//                               run ledger.
+//    AutomationCreatedWorkItem  the items a rule made, so it makes no second
+//                               while the first is open.
+//    AutomationReviewStepAddition  the review rounds a rule added a step to, so
+//                               it adds one a round.
+//    TenantAutomationSettings   the workspace's hourly limits; no row is the
+//                               defaults.
+//    TenantAutomationUsage      executions counted per hour and scope.
+//
+//  What Prisma cannot declare (the CHECKs, row-level security with the
+//  module-visibility policy, the grants) lives in migrations
+//  `20270121100000_pm_automation_rules`,
+//  `20270121110000_pm_automation_executions`,
+//  `20270123110000_pm_automation_notices`, `20270201110000_pm_automation_schedules`
+//  and `20270201130000_pm_automation_review_steps`.
+// ─────────────────────────────────────────────────────────────────
+
+enum PmAutomationRuleStatus {
+  DRAFT
+  ENABLED
+  DISABLED
+  ARCHIVED
+
+  @@schema("pm")
+}
+
+/// Why the engine put a rule on hold (decisions 617 and 623): ten failures in
+/// a row, its project archived or deleted, or a target its action names gone.
+/// Never a person leaving (617). A person turns a held rule on again.
+enum AutomationRuleHold {
+  REPEATED_FAILURES
+  PROJECT_ARCHIVED
+  SETTING_GONE
+
+  @@schema("pm")
+}
+
+/// What a rule does (decision 612: one action per rule).
+enum PmAutomationActionType {
+  NOTIFY
+  CREATE_WORK_ITEM
+  SET_FIELD
+  ASSIGN
+  ADD_COMMENT
+  /// A36b (decision 627): one step after the item's review steps, once a round.
+  ADD_REVIEW_STEP
+  /// A36b (decision 659): a delivery to a configured webhook.
+  WEBHOOK
+
+  @@schema("pm")
+}
+
+enum PmAutomationExecutionStatus {
+  PENDING
+  RUNNING
+  SUCCEEDED
+  FAILED
+  SKIPPED
+  CANCELLED
+  TIMED_OUT
+
+  @@schema("pm")
+}
+
+/// What started an execution: an event, the rule it follows, a person, or
+/// (A36a, decision 620) a date the nightly sweep found or the rule's own schedule.
+enum AutomationExecutionCause {
+  EVENT
+  NEXT_RULE
+  MANUAL
+  SCHEDULE
+  RECURRING
+
+  @@schema("pm")
+}
+
+/// One automation rule (decision 612): one trigger, its conditions and one
+/// action, with an optional Next rule (run after it succeeds) and Otherwise
+/// rule (run when its conditions fail). A workspace rule (`projectId` NULL)
+/// or one project's (decision 616), cascading with the project's hard delete.
+///
+/// Every execution acts as the workspace's system user (decision 617):
+/// `createdByUserId` and `updatedByUserId` are actor stamps for people to
+/// read and nothing runs as them. `actionConfigJson` is ENCRYPTED (the field
+/// manifest) because a comment's text and a notice's words live in it; the
+/// name and description are sanitised plaintext. Archive is the delete
+/// (`app_user` holds no DELETE). `heldAt` and `holdReason` are both or
+/// neither (CHECK). The Next and Otherwise rules are composite keys to a rule
+/// of the same workspace, `ON DELETE SET NULL` on their own column (written in
+/// SQL); their graph is held acyclic by the usecase under the workspace's
+/// rule lock.
+model PmAutomationRule {
+  id                   String                 @id @default(cuid())
+  tenantId             String
+  projectId            String?
+  name                 String
+  /// Plaintext, sanitised, at most 1,000 characters; never audited.
+  description          String?
+  status               PmAutomationRuleStatus @default(DRAFT)
+  heldAt               DateTime?
+  holdReason           AutomationRuleHold?
+  /// An event of the catalogue (`src/lib/pm/automation/events.ts`), checked in
+  /// code: a new event needs no migration.
+  triggerEvent         String
+  /// The trigger filter over the event's own ids and enums.
+  triggerFilterJson    Json?
+  /// Conditions over the item as it is now, in the list's filter grammar
+  /// (decision 619).
+  conditionJson        Json?
+  /// A date trigger's days or a recurring rule's schedule (A36a, decision 620;
+  /// `src/lib/pm/automation/schedule.ts`): set on those four triggers and no
+  /// other (CHECK).
+  scheduleConfigJson   Json?
+  /// When a recurring rule that is On fires next; NULL on every other (CHECK).
+  /// A save and the quarter-hour sweep's claim write it.
+  nextFireAt           DateTime?
+  actionType           PmAutomationActionType
+  /// The action's configuration as JSON text, ENCRYPTED.
+  actionConfigJson     String
+  nextRuleId           String?
+  elseRuleId           String?
+  /// Minutes before the Next rule runs, 0 to 10,080 (CHECK).
+  nextRuleDelayMinutes Int                    @default(0)
+  /// A running execution's longest time before the watchdog times it out;
+  /// NULL is the watchdog's default (15 minutes).
+  timeoutMinutes       Int?
+  priority             Int                    @default(0)
+  /// Failures in a row; ten hold the rule (decision 623), a success resets it.
+  consecutiveFailures  Int                    @default(0)
+  version              Int                    @default(1)
+  lastExecutedAt       DateTime?
+  createdByUserId      String
+  updatedByUserId      String
+  createdAt            DateTime               @default(now())
+  updatedAt            DateTime               @updatedAt
+  deletedAt            DateTime?
+
+  tenant   Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project  Project?           @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  nextRule PmAutomationRule?  @relation("PmAutomationNextRule", fields: [nextRuleId, tenantId], references: [id, tenantId], onDelete: SetNull, onUpdate: NoAction)
+  nextOf   PmAutomationRule[] @relation("PmAutomationNextRule")
+  elseRule PmAutomationRule?  @relation("PmAutomationElseRule", fields: [elseRuleId, tenantId], references: [id, tenantId], onDelete: SetNull, onUpdate: NoAction)
+  elseOf   PmAutomationRule[] @relation("PmAutomationElseRule")
+
+  executions       PmAutomationExecution[]
+  createdWorkItems AutomationCreatedWorkItem[]
+  reviewSteps      AutomationReviewStepAddition[]
+
+  @@unique([id, tenantId])
+  /// The recorder's and the matcher's read: a workspace's live rules of one
+  /// event; and the sweeps', of the triggers a schedule drives.
+  @@index([tenantId, triggerEvent, status])
+  /// The rules list and a project's rules.
+  @@index([tenantId, projectId])
+  @@index([nextRuleId, tenantId])
+  @@index([elseRuleId, tenantId])
+  @@schema("pm")
+}
+
+/// One thing that happened, waiting for the rules that listen to it: the
+/// module's outbox. Written by the recorder in the transaction of the change
+/// (`src/app-layer/usecases/pm/automation-events.ts`), so a change and its
+/// event commit together or not at all, and only where a rule that is On
+/// listens. Handled after the commit, at least once, and then DELETED: what a
+/// rule did with it is the execution's row. An event whose handling keeps
+/// failing keeps its row with the reason until the purge.
+///
+/// `dataJson` holds ids, enum values, field names and counts only, never a
+/// title, a text or a field's value.
+model AutomationEvent {
+  id                String    @id @default(cuid())
+  tenantId          String
+  /// A name of the catalogue.
+  event             String
+  entityType        String
+  /// No FK: the event of a deletion outlives what it names.
+  entityId          String
+  /// The project it is about; NULL for a workspace page or a team's cycle.
+  projectId         String?
+  /// The rule's idempotency key is this behind the rule's id.
+  stableKey         String
+  /// The one rule a date trigger or a recurring schedule fires for (A36a); NULL
+  /// for what happened, which every listening rule hears (CHECK). No FK: a rule
+  /// gone since is found when the event is handled.
+  targetRuleId      String?
+  /// Not to be handled before this: a sweep that finds many spreads them over
+  /// the hours, below the hourly limits (A36a). NULL: at once.
+  dueAt             DateTime?
+  /// Who made the change (an actor stamp, no FK), and as what.
+  actorUserId       String?
+  actorType         String
+  dataJson          Json
+  /// The cascade the change belongs to, when a rule made it (decision 621):
+  /// all NULL and depth 0 otherwise (CHECK).
+  rootExecutionId   String?
+  sourceExecutionId String?
+  depth             Int       @default(0)
+  createdAt         DateTime  @default(now())
+  /// Handling: how often it was begun, and until when the last one holds it.
+  attempts          Int       @default(0)
+  leaseUntil        DateTime?
+  /// When handling was given up, and why (a closed code; both or neither).
+  gaveUpAt          DateTime?
+  failureReason     String?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  /// The recovery's page: a workspace's events nobody holds, oldest first.
+  @@index([tenantId, gaveUpAt, createdAt])
+  @@schema("pm")
+}
+
+/// One attempt to run one rule for one event: the run ledger (the module map,
+/// A35b; Islestone's `AutomationExecution`). Written by the engine, a person's
+/// cancel and the purge alone. PENDING becomes RUNNING and then one finished
+/// state; a refusal is a SKIPPED row with its code. `idempotencyKey` is the
+/// rule and the event's own key, so an event handled twice runs a rule once.
+/// Kept 90 days (decision 628).
+///
+/// `payloadJson` and `outcomeJson` hold ids, enum values and counts only;
+/// `failureReason` is a closed code and `failureDetail` the refusing usecase's
+/// own sentence, never content.
+model PmAutomationExecution {
+  id                String                      @id @default(cuid())
+  tenantId          String
+  ruleId            String
+  /// The rule's version when the execution started.
+  ruleVersion       Int
+  triggerEvent      String
+  entityType        String
+  /// No FK: an execution outlives what it was about.
+  entityId          String
+  idempotencyKey    String
+  /// The execution at the start of the cascade, and the one whose Next rule or
+  /// whose write caused this one; both NULL for a root (CHECK).
+  rootExecutionId   String?
+  sourceExecutionId String?
+  /// 0 for a root; a rule runs at 5 at most, and 6 is the refusal's row (decision 621; CHECK).
+  depth             Int                         @default(0)
+  triggeredBy       AutomationExecutionCause
+  /// The person who ran it by hand; NULL otherwise (CHECK).
+  triggeredByUserId String?
+  status            PmAutomationExecutionStatus @default(PENDING)
+  failureReason     String?
+  failureDetail     String?
+  outcomeJson       Json?
+  payloadJson       Json
+  startedAt         DateTime?
+  finishedAt        DateTime?
+  createdAt         DateTime                    @default(now())
+
+  tenant Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  rule   PmAutomationRule @relation(fields: [ruleId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@unique([tenantId, idempotencyKey])
+  /// The log, newest first, and the purge.
+  @@index([tenantId, createdAt])
+  /// A rule's executions, newest first.
+  @@index([tenantId, ruleId, createdAt])
+  /// The revisit refusal (decision 621): this rule and entity under one root.
+  @@index([tenantId, rootExecutionId, ruleId, entityId])
+  /// The watchdog: running and pending executions by their start.
+  @@index([tenantId, status, startedAt])
+  @@index([ruleId, tenantId])
+  @@schema("pm")
+}
+
+/// An item a rule made, and what for (decision 626): while it is open the rule
+/// makes no second one for the same source.
+model AutomationCreatedWorkItem {
+  id             String   @id @default(cuid())
+  tenantId       String
+  ruleId         String
+  /// The id of the event's entity the item was made for; no FK, since a page or
+  /// a request may be it.
+  sourceEntityId String
+  workItemId     String
+  createdAt      DateTime @default(now())
+
+  tenant   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  rule     PmAutomationRule @relation(fields: [ruleId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  workItem WorkItem         @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@index([tenantId, ruleId, sourceEntityId])
+  @@index([ruleId, tenantId])
+  @@index([workItemId, tenantId])
+  @@schema("pm")
+}
+
+/// A review round a rule's "Add review step" added a step to (A36b, decision
+/// 627): it adds one a round, whatever a person then does to the step. Written
+/// in the step's own transaction; goes with the rule and with the round.
+model AutomationReviewStepAddition {
+  id         String   @id @default(cuid())
+  tenantId   String
+  ruleId     String
+  roundId    String
+  workItemId String
+  createdAt  DateTime @default(now())
+
+  tenant Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  rule   PmAutomationRule    @relation(fields: [ruleId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  round  WorkItemReviewRound @relation(fields: [roundId, workItemId, tenantId], references: [id, workItemId, tenantId], onDelete: Cascade)
+
+  @@unique([tenantId, ruleId, roundId])
+  @@index([ruleId, tenantId])
+  @@index([roundId, workItemId, tenantId])
+  @@schema("pm")
+}
+
+/// The workspace's hourly execution limits (decision 622). No row: the
+/// defaults, which are also the most a workspace may set.
+model TenantAutomationSettings {
+  tenantId             String   @id
+  workspaceHourlyLimit Int      @default(5000)
+  ruleHourlyLimit      Int      @default(500)
+  version              Int      @default(1)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@schema("pm")
+}
+
+/// Executions counted per hour: the workspace's (`workspace`) and each rule's
+/// (`rule:<id>`). Kept two days.
+model TenantAutomationUsage {
+  tenantId       String
+  scope          String
+  hourStart      DateTime
+  executionCount Int       @default(0)
+  /// When the hour's one bell about this limit was rung (decision 622).
+  limitBellAt    DateTime?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@id([tenantId, scope, hourStart])
+  @@schema("pm")
+}

@@ -26,8 +26,13 @@ export const PATCH = withApiErrorHandling(async (req: NextRequest) => {
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) throw unauthorized();
     // A session opened by one workspace's single sign-on may rename the
-    // account only while it belongs to nothing else.
-    await assertAccountWideWriteInScope({ userId: session.user.id, ssoTenantId: session.user.ssoTenantId });
+    // account only while it belongs to nothing else; one still held at its MFA
+    // challenge may not at all.
+    await assertAccountWideWriteInScope({
+        userId: session.user.id,
+        ssoTenantId: session.user.ssoTenantId,
+        mfaPending: session.user.mfaPending,
+    });
 
     const parsed = ProfileNameSchema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) throw badRequest('Invalid profile payload.');

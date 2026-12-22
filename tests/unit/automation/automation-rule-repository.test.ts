@@ -363,7 +363,21 @@ describe('toggle', () => {
         expect(call<{ data: unknown }>(db.automationRule.update).data).toEqual({
             status: 'ENABLED',
             updatedByUserId: 'u-1',
+            // Turning a rule on decides that it runs.
+            decidedByUserId: 'u-1',
         });
+    });
+
+    it('pausing a rule, or turning on one that is already on, leaves whom it acts as', async () => {
+        for (const [from, to] of [['ENABLED', 'DISABLED'], ['ENABLED', 'ENABLED']] as const) {
+            db.automationRule.update.mockClear();
+            db.automationRule.findFirst.mockResolvedValue({ id: 'r-1', status: from });
+            await AutomationRuleRepository.toggle(db as never, ctx, 'r-1', to);
+            expect(call<{ data: unknown }>(db.automationRule.update).data).toEqual({
+                status: to,
+                updatedByUserId: 'u-1',
+            });
+        }
     });
 
     it('refuses to resurrect an archived rule', async () => {

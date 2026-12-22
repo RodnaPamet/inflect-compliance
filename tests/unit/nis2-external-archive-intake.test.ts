@@ -28,6 +28,8 @@ function fakeDb(existing: ArchiveRow[] = []) {
     const archives: ArchiveRow[] = [...existing];
     let n = 0;
     const db = {
+        // `holdForAttach`: every file asked for is still there.
+        $queryRaw: jest.fn(async (_sql: unknown, _tenantId: string, ids: string[]) => ids.map((id) => ({ id }))),
         nis2ExternalAssessment: { findFirst: jest.fn(async () => ({ status: 'DRAFT' })) },
         nis2ExternalAssessmentFile: {
             findFirst: jest.fn(async () => null),

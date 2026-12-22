@@ -49,6 +49,7 @@ export interface CopyForwardResult {
         title: string;
         peopleDropped: Array<{ id: string; name: string | null }>;
         controlDropped: boolean;
+        firmFieldsDropped?: string[];
     }>;
     /** Template files the copies brought along (4Uf). */
     templatesCopied?: number;
@@ -213,6 +214,8 @@ export function CopyForwardModal({
                                                     names: a.peopleDropped.map((p) => p.name?.trim() || personWord).join(', '),
                                                 })}`}
                                             {a.controlDropped && ` — ${t('evidenceRequests.copyForward.controlDropped')}`}
+                                            {(a.firmFieldsDropped ?? []).length > 0 &&
+                                                ` — ${t('evidenceRequests.copyForward.firmFieldsDropped', { names: (a.firmFieldsDropped ?? []).join(', ') })}`}
                                         </li>
                                     ))}
                                 </ul>

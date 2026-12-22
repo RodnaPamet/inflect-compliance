@@ -163,19 +163,34 @@ describe('the slash menu', () => {
 
     it("lists decision 351's blocks and no checkbox list, and filters them by label or keyword", () => {
         expect(SLASH_ITEMS.map((i) => label(i.id))).toEqual([
-            'Text', 'Heading 1', 'Heading 2', 'Heading 3', 'Bulleted list', 'Numbered list', 'Quote', 'Code block', 'Divider', 'Table', 'Toggle', 'Callout', 'Table of contents',
+            'Text', 'Heading 1', 'Heading 2', 'Heading 3', 'Bulleted list', 'Numbered list', 'Quote', 'Code block', 'Divider', 'Table', 'Toggle', 'Callout', 'Image', 'Table of contents',
             'Work item', 'Mention work item', 'Link to page', 'Mention person',
         ]);
         expect(filterSlashItems('head', label).map((i) => i.id)).toEqual(['heading1', 'heading2', 'heading3']);
         expect(filterSlashItems('toc', label).map((i) => i.id)).toEqual(['tableOfContents']);
         expect(filterSlashItems('checkbox', label)).toEqual([]);
-        expect(filterSlashItems('', label)).toHaveLength(SLASH_ITEMS.length);
+        // "Image" is listed only where the page takes images (`pm-page-images.test.tsx`).
+        expect(filterSlashItems('', label).map((i) => i.id)).not.toContain('image');
+        expect(filterSlashItems('', label, true)).toHaveLength(SLASH_ITEMS.length);
     });
 
     it("opens at a line's start or after a space, never inside a word, an address or a path", () => {
         expect(slashQueryAt('/')).toEqual({ at: 0, query: '' });
         expect(slashQueryAt('see /hea')).toEqual({ at: 4, query: 'hea' });
-        for (const before of ['and/or', 'https://a', '/a/b', '/two words', 'none']) expect(slashQueryAt(before)).toBeNull();
+        expect(['and/or', 'https://a', '/a/b', '/ a', '/two  words', '/two\nwords', 'none'].filter((before) => slashQueryAt(before) !== null)).toEqual([]);
+    });
+
+    it('finds an entry by the words of its name, and closes on words that name none', () => {
+        const found = (before: string) => {
+            const q = slashQueryAt(before);
+            return q && filterSlashItems(q.query, label).map((i) => i.id);
+        };
+        expect(slashQueryAt('see /code\u00a0bl')).toEqual({ at: 4, query: 'code bl' });
+        expect(found('/heading ')).toEqual(['heading1', 'heading2', 'heading3']);
+        expect(found('/heading 2')).toEqual(['heading2']);
+        expect(found('/bulleted li')).toEqual(['bulletList']);
+        expect(found('/quote ')).toEqual([]);
+        expect(found('/two words')).toEqual([]);
     });
 
     it('is moved through, chosen from and closed by the keyboard, and named by the text box', async () => {

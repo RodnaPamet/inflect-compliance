@@ -8,6 +8,8 @@
  *      was last stored, read-only, with a sentence saying so; the live editor
  *      takes its place when the server is there. An empty document that never
  *      synced is never offered for writing.
+ *      A page of another release's schema is shown so too, and says which side
+ *      is behind.
  *   3. A connection lost after a sync keeps the editor open for writing.
  *   4. A page the person cannot open (404), and a connection the server closed
  *      for good, say so and show nothing; a page past its size says so.
@@ -58,6 +60,8 @@ interface FakeProvider {
 }
 const mockProviders: FakeProvider[] = [];
 const presented: string[] = [];
+/** The page schema the server is at, which it states on every document (`schema-revision.ts`); this release's own by default. */
+let mockServerSchema: number | undefined;
 jest.mock('@hocuspocus/provider', () => ({
     WebSocketStatus: { Connecting: 'connecting', Connected: 'connected', Disconnected: 'disconnected' },
     HocuspocusProvider: class {
@@ -75,6 +79,7 @@ jest.mock('@hocuspocus/provider', () => ({
         startSync = jest.fn();
         setAwarenessField = jest.fn();
         constructor(public config: Config) {
+            jest.requireActual('@/lib/pm/pages/schema-revision').statePageRevision(config.document, mockServerSchema);
             mockProviders.push(this as unknown as FakeProvider);
         }
     },
@@ -109,6 +114,8 @@ import { PageBody } from '@/components/pm/pages/editor/PageBody';
 import { CONNECT_PATIENCE_MS, MINT_RETRY_MS, REOPEN_MS, usePageCollaboration } from '@/components/pm/pages/editor/use-page-collaboration';
 import { PRESENCE_IDLE_AFTER_MS } from '@/lib/pm/collab/presence';
 import en from '../../messages/en.json';
+import { PAGE_SCHEMA_REVISION } from '@/lib/pm/pages/schema';
+import { statePageRevision } from '@/lib/pm/pages/schema-revision';
 
 const copy = en.modules.pm.pages.editor;
 const TOKEN_URL = '/api/t/acme/pm/pages/pg-1/collaboration-token';
@@ -136,6 +143,7 @@ beforeEach(() => {
     mockSocket.acquire.mockClear();
     mockSocket.release.mockClear();
     mockStored = { content: null, contentUpdatedAt: null };
+    mockServerSchema = undefined;
     fetchMock.mockReset();
     fetchMock.mockImplementation(async () => token());
     global.fetch = fetchMock as unknown as typeof fetch;
@@ -227,6 +235,28 @@ describe("a page's body", () => {
         await waitFor(() => expect(screen.getByText(en.modules.pm.pages.noContent)).toBeInTheDocument());
     });
 
+    it("what a later release stored is drawn without what this one does not know, and says so, never as an empty page", async () => {
+        const text = (words: string, marks?: unknown[]) => ({ type: 'text', text: words, ...(marks && { marks }) });
+        const later = { type: 'fromALaterRelease', content: [{ type: 'paragraph', content: [text('Not for this release')] }] };
+        mockStored = {
+            content: { type: 'doc', content: [later, { type: 'paragraph', content: [text('Ship on '), { type: 'laterChip', attrs: { id: 'x' } }, text('Friday', [{ type: 'laterMark' }, { type: 'bold' }])] }] },
+            contentUpdatedAt: '2026-12-01T10:00:00.000Z',
+        };
+        const { unmount } = render(<PageBody pageId="pg-1" comments={{}} />);
+        await wait(CONNECT_PATIENCE_MS);
+        const stored = await screen.findByRole('document', { name: copy.storedAria });
+        expect(stored.textContent).toBe('Ship on Friday');
+        expect(stored.querySelector('strong')).toHaveTextContent('Friday');
+        expect(screen.getByText(copy.leftOut)).toBeInTheDocument();
+        unmount();
+
+        // Nothing this release could draw: still said.
+        mockStored = { content: { type: 'doc', content: [{ type: 'table', content: [later] }] }, contentUpdatedAt: '2026-12-01T10:00:00.000Z' };
+        render(<PageBody pageId="pg-1" comments={{}} />);
+        await wait(CONNECT_PATIENCE_MS);
+        expect(await screen.findByText(copy.leftOut)).toBeInTheDocument();
+    });
+
     it('something stored that cannot be shown is never told as an empty page', async () => {
         mockStored = { content: null, contentUpdatedAt: '2026-12-01T10:00:00.000Z' };
         await open();
@@ -243,6 +273,31 @@ describe("a page's body", () => {
         expect(screen.getByTestId('live')).toHaveAttribute('data-editable', 'true');
         await act(async () => c.onSynced({ state: true }));
         expect(status()).toBe('connected');
+    });
+
+    it("a newer release's page is never offered for writing: as last stored, saying to reload, on a connection kept open", async () => {
+        mockStored = { content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Ship on Friday' }] }] }, contentUpdatedAt: '2026-12-01T10:00:00.000Z' };
+        const c = await connected();
+        expect(screen.getByTestId('live')).toHaveAttribute('data-editable', 'true');
+        // The server was released while this tab stood open.
+        await act(async () => statePageRevision(c.document, PAGE_SCHEMA_REVISION + 1));
+        await wait(0);
+        expect(screen.queryByTestId('live')).toBeNull();
+        expect(screen.getByRole('status')).toHaveTextContent(copy.status.newerVersion);
+        expect(await screen.findByRole('document', { name: copy.storedAria })).toHaveTextContent('Ship on Friday');
+        // What this tab had not sent yet still goes.
+        expect(mockProviders[0]!.destroy).not.toHaveBeenCalled();
+    });
+
+    it('a page the server has not carried to this release yet waits for it, and then opens by itself', async () => {
+        mockServerSchema = PAGE_SCHEMA_REVISION - 1;
+        const c = await connected();
+        expect(screen.queryByTestId('live')).toBeNull();
+        expect(screen.getByRole('status')).toHaveTextContent(copy.status.updating);
+        await act(async () => statePageRevision(c.document));
+        await wait(0);
+        expect(screen.getByTestId('live')).toHaveAttribute('data-editable', 'true');
+        expect(screen.queryByRole('status')).toBeNull();
     });
 
     it('a page that is gone (404) and a connection closed for good say so and show nothing', async () => {

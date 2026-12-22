@@ -81,7 +81,10 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
-          cache: npm
+          # This job pushes to main, so it installs from the registry and not
+          # from a cache another job saved
+          # (`tests/guards/publishing-jobs-restore-no-cache.test.ts`).
+          package-manager-cache: false
 
       - name: Install dependencies
         # CI hardening — retry npm ci on transient registry network errors.

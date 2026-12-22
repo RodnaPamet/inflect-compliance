@@ -10,6 +10,7 @@
 import type { WorkflowStateCategory, WorkItemPriority } from '@prisma/client';
 
 import type { ReviewOutcomeValue, ReviewRoundStatusValue, ReviewStepModeValue, ReviewSummary } from '@/app-layer/domain/pm/review-steps';
+import type { AttachmentData } from '@/lib/pm/files/attachments';
 import type { ViewGoal, ViewInitiative } from '@/lib/pm/goals/types';
 import type { ItemTextDocument } from '@/lib/pm/item-text';
 import type { CustomFieldType, CustomFieldValueData } from '@/lib/pm/work-items/custom-fields';
@@ -69,6 +70,8 @@ export interface WorkItemRow {
     labelIds: string[];
     /** The custom-field values by field id (A5b): on the detail and a one-project list's rows; absent where the read carries none. */
     customFields?: Record<string, CustomFieldValueData>;
+    /** How many files of its own the item holds (A31b): on a list's rows while files are open; absent on a write's answer. */
+    attachmentCount?: number;
     createdAt: string;
     updatedAt: string;
 }
@@ -190,6 +193,8 @@ export interface WorkItemAffordances {
     nameGoals?: boolean;
     /** An item's time (A19d): see everyone's (`pm_time.view`), see and record one's own (`pm_time.track`). Absent: neither. */
     time?: { view: boolean; track: boolean };
+    /** The deployment opened attachments (`PM_FILES`, A31c). Absent: no view asks for a file or shows where one would be. */
+    files?: boolean;
 }
 
 /** A cycle's status, derived from its dates and the rollover (A6a). */
@@ -353,6 +358,8 @@ export interface CommentRow {
     body: ItemTextDocument | null;
     /** Whom it mentions (A12d): only they are shown as people. */
     mentions?: string[];
+    /** Its files (A31b); empty while files are closed. */
+    attachments?: AttachmentData[];
     editedAt: string | null;
     createdAt: string;
     /** What the reader may do with it, the marked answer (A10c) being locked; asked on the server. */
@@ -398,10 +405,18 @@ export interface LinkRow {
     createdAt: string;
 }
 
-/** One entry of an item's Activity: a recorded change, or a comment. */
-export type ActivityEntry =
+/** The rule behind an Activity entry (A35e): `linkable` for a reader of rules, `name` null once the rule is gone. */
+export interface ActivityAutomation {
+    ruleId: string;
+    name: string | null;
+    linkable: boolean;
+}
+
+/** One entry of an item's Activity: a recorded change, or a comment. `automation`: a rule wrote it. */
+export type ActivityEntry = { automation?: ActivityAutomation } & (
     | { kind: 'change'; id: string; createdAt: string; actorUserId: string | null; action: string; detailsJson: unknown }
-    | { kind: 'comment'; id: string; createdAt: string; actorUserId: string; comment: { id: string; body: ItemTextDocument | null; editedAt: string | null } };
+    | { kind: 'comment'; id: string; createdAt: string; actorUserId: string; comment: { id: string; body: ItemTextDocument | null; editedAt: string | null } }
+);
 
 export interface ActivityPage {
     items: ActivityEntry[];

@@ -1,11 +1,13 @@
 /**
- * Request schemas for the PM module's pages (Islestone module A24;
+ * Request schemas for the PM module's pages (Islestone module A24, A34d;
  * Islestone's `src/lib/schemas/page.ts`, sub-phase 4.1a, same licensor). The
  * usecases sanitise and check what these let through (lengths after
  * sanitising, the tree's rules under the page-tree lock).
  */
 import { z } from 'zod';
 
+import { CANVAS_PAGE_KINDS } from '@/lib/pm/canvas/kind';
+import { COMMENT_UPLOADS_MAX } from '@/lib/pm/files/attachments';
 import { COMMENT_ANCHOR_MAX, COMMENT_ANCHOR_PATTERN } from '@/lib/pm/pages/comments';
 import { PAGE_KINDS, PAGE_TITLE_MAX } from '@/lib/pm/pages/types';
 import { PAGE_VERSION_NAME_MAX } from '@/lib/pm/pages/versions';
@@ -52,9 +54,12 @@ export const CreatePageSchema = z
         title: z.string().max(PAGE_TITLE_MAX * 2).optional(),
         /** A text page, or a canvas (A29a); chosen here for good. */
         kind: z.enum(PAGE_KINDS).optional(),
+        /** What a canvas holds (A34d): a whiteboard when absent. */
+        canvasKind: z.enum(CANVAS_PAGE_KINDS).optional(),
         ...placement,
     })
-    .strict();
+    .strict()
+    .refine((b) => b.canvasKind === undefined || b.kind === 'CANVAS', { message: 'A canvas kind names a canvas.', path: ['canvasKind'] });
 
 export const RenamePageSchema = z.object({ title: z.string().max(PAGE_TITLE_MAX * 2) }).strict();
 
@@ -78,6 +83,8 @@ export const CreatePageCommentSchema = z
         body: itemTextInputSchema(20_000),
         parentCommentId: Id.nullish(),
         anchor: z.object({ from: AnchorHalf, to: AnchorHalf }).strict().nullish(),
+        /** The author's own finished uploads for this comment (A32a). */
+        uploadIds: z.array(Id).max(COMMENT_UPLOADS_MAX).optional(),
     })
     .strict()
     .refine((b) => !(b.parentCommentId && b.anchor), 'A reply takes no anchor.');

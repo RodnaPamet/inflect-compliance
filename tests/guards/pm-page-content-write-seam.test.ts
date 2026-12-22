@@ -80,7 +80,8 @@ const usecaseCallers = (sources: readonly Source[]) => [...callers(sources, /(^|
 const EDITOR_SIDE = 'src/components/pm/pages/editor/';
 const SERVER_SIDE = ['src/lib/pm/collab/server.ts', 'src/lib/pm/collab/internal-server.ts'];
 const SCHEMA_LOADERS: Readonly<Record<string, readonly string[]>> = {
-    'pm/pages/schema': [EDITOR_SIDE, 'src/lib/pm/pages/projection.ts', USECASE, ...SERVER_SIDE],
+    'pm/pages/schema': [EDITOR_SIDE, 'src/lib/pm/pages/projection.ts', 'src/lib/pm/pages/schema-revision.ts', USECASE, ...SERVER_SIDE],
+    'pm/pages/schema-revision': [EDITOR_SIDE, 'src/lib/pm/pages/projection.ts', ...SERVER_SIDE],
     'pm/pages/projection': [USECASE, ...SERVER_SIDE],
     'usecases/pm/page-content-store': SERVER_SIDE,
     'usecases/pm/canvas-content-store': SERVER_SIDE,

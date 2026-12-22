@@ -1,0 +1,184 @@
+// ─────────────────────────────────────────────────────────────────
+//  The PM module's webhooks (Islestone; module map, A37; Islestone's
+//  sub-phase 5.2c, same licensor; its ADR 0020 and owner decisions 653 to
+//  658), in the `pm` schema.
+//
+//  What Prisma cannot declare (the CHECKs, the partial indexes, row-level
+//  security with the module-visibility policy, the grants) lives in the
+//  migration.
+// ─────────────────────────────────────────────────────────────────
+
+/// A URL that receives signed deliveries of chosen events (A37c). The workspace's (`projectId` NULL) or one project's.
+model Webhook {
+  id                             String        @id @default(cuid())
+  tenantId                       String
+  /// NULL: the workspace's; else its project's, cascading with the project.
+  projectId                      String?
+  /// 1 to 100 characters, sanitised plaintext (CHECK).
+  name                           String
+  /// The whole URL, encrypted (the manifest): its query may hold a secret.
+  urlEncrypted                   String
+  /// The URL's host, plaintext, for the list and the log.
+  urlHost                        String
+  /// `whsec_…`, encrypted (the manifest); answered once, at creation and replacement.
+  signingSecretEncrypted         String
+  /// The secret before the last "Replace secret", still signing until
+  /// `previousSigningSecretEndsAt` (Islestone's decision 655; both or neither, CHECK).
+  previousSigningSecretEncrypted String?
+  previousSigningSecretEndsAt    DateTime?
+  /// The catalogue events it listens to (`src/lib/pm/webhooks/events.ts`), checked on write.
+  eventNames                     String[]
+  status                         WebhookStatus @default(ENABLED)
+  /// On hold and why (Islestone's decision 656; both or neither, CHECK). Turning it On clears both.
+  heldAt                         DateTime?
+  holdReason                     WebhookHold?
+  /// Events not queued while held, since the hold began.
+  heldEventCount                 Int           @default(0)
+  /// Deliveries that failed for good since the last success ("Send test" not counted).
+  consecutiveFailures            Int           @default(0)
+  /// When the first of those failed; NULL after a success.
+  failingSince                   DateTime?
+  lastSucceededAt                DateTime?
+  /// Actor stamps, no FK (Islestone's decision 653: nothing stops when a person leaves).
+  createdByUserId                String
+  updatedByUserId                String
+  version                        Int           @default(1)
+  deletedAt                      DateTime?
+  createdAt                      DateTime      @default(now())
+  updatedAt                      DateTime      @updatedAt
+
+  tenant     Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project    Project?          @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  deliveries WebhookDelivery[]
+
+  @@unique([id, tenantId])
+  /// The workspace's webhooks, and the dispatch's read of those On.
+  @@index([tenantId, deletedAt, status])
+  @@index([tenantId, projectId])
+  @@schema("pm")
+}
+
+/// One event sent to one webhook (A37c), with its attempts.
+model WebhookDelivery {
+  id                String                  @id @default(cuid())
+  tenantId          String
+  webhookId         String
+  cause             WebhookDeliveryCause
+  /// The catalogue's name (`WEBHOOK_TEST` for "Send test"); the payload carries its public one.
+  eventName         String
+  entityType        String?
+  entityId          String?
+  /// The rule's execution, for an automation's (A36b): a plain id, no FK.
+  executionId       String?
+  /// The `webhook-id` header (`computeDeliveryId`): unique per webhook among
+  /// first sends (a partial unique where the cause is not SENT_AGAIN).
+  idempotencyKey    String
+  /// The payload's JSON, encrypted (the manifest): it holds an item's title,
+  /// status name and project key (Islestone's decision 654). "Send again" sends these bytes.
+  payloadJson       String
+  status            WebhookDeliveryStatus   @default(PENDING)
+  attemptCount      Int                     @default(0)
+  nextAttemptAt     DateTime?
+  /// While SENDING: the attempt's lease; the sweep takes a lapsed one back.
+  leaseUntil        DateTime?
+  failureCode       WebhookDeliveryFailure?
+  /// The last attempt's status, if it had an answer. Never the response body.
+  httpStatus        Int?
+  /// "Send again": the delivery this one sends again (no FK) and who asked.
+  sentAgainFromId   String?
+  sentAgainByUserId String?
+  occurredAt        DateTime
+  createdAt         DateTime                @default(now())
+  finishedAt        DateTime?
+
+  tenant   Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  webhook  Webhook                  @relation(fields: [webhookId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  attempts WebhookDeliveryAttempt[]
+
+  @@unique([id, tenantId])
+  /// A webhook's delivery log, newest first.
+  @@index([tenantId, webhookId, createdAt(sort: Desc), id])
+  /// Failed deliveries in a window ("Send again every failed delivery").
+  @@index([tenantId, webhookId, status, createdAt])
+  /// The purge's page.
+  @@index([tenantId, createdAt])
+  @@schema("pm")
+}
+
+/// One attempt of one delivery (A37c). Never a response body or header.
+model WebhookDeliveryAttempt {
+  id            String                  @id @default(cuid())
+  tenantId      String
+  deliveryId    String
+  attemptNumber Int
+  startedAt     DateTime
+  finishedAt    DateTime?
+  httpStatus    Int?
+  elapsedMs     Int?
+  failureCode   WebhookDeliveryFailure?
+
+  tenant   Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  delivery WebhookDelivery @relation(fields: [deliveryId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@unique([deliveryId, attemptNumber])
+  @@index([tenantId, deliveryId])
+  @@schema("pm")
+}
+
+/// A PM webhook On or Off (Islestone module A37c).
+enum WebhookStatus {
+  ENABLED
+  DISABLED
+
+  @@schema("pm")
+}
+
+/// Why a PM webhook is on hold (A37c; Islestone's decision 656): its deliveries only failed
+/// for 3 days, at least 20 of them; its project was archived; or its URL was
+/// refused (a private address, at an attempt). Turning it On clears it.
+enum WebhookHold {
+  REPEATED_FAILURES
+  PROJECT_ARCHIVED
+  URL_REFUSED
+
+  @@schema("pm")
+}
+
+/// Why a delivery was made (A37c): an event the webhook listens to, an
+/// automation's "Call webhook" (with A36), "Send test", or "Send again".
+enum WebhookDeliveryCause {
+  EVENT
+  AUTOMATION
+  TEST
+  SENT_AGAIN
+
+  @@schema("pm")
+}
+
+/// Where a delivery is (A37c): waiting for its next attempt, being sent (a
+/// lease), received with a 2xx, failed for good, or cancelled before it was
+/// sent (its webhook turned Off, held or deleted).
+enum WebhookDeliveryStatus {
+  PENDING
+  SENDING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+
+  @@schema("pm")
+}
+
+/// How an attempt or a delivery failed (A37c).
+enum WebhookDeliveryFailure {
+  URL_REFUSED
+  REDIRECT_REFUSED
+  TIMED_OUT
+  CONNECTION_FAILED
+  HTTP_STATUS
+  ATTEMPTS_EXHAUSTED
+  WEBHOOK_OFF
+  WEBHOOK_HELD
+  WEBHOOK_DELETED
+
+  @@schema("pm")
+}

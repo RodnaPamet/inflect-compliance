@@ -6,6 +6,9 @@
  * what the connection is doing: read only, offline, no longer allowed, or past
  * its size.
  *
+ * A page of another release's schema than this browser's is not opened for
+ * writing (`use-text-page.ts`): it is shown as one that cannot be reached is.
+ *
  * Until the document has synced once there is nothing to show from it, so it is
  * never drawn, let alone offered for writing: a page whose editor service
  * cannot be reached is shown as it was last stored, read-only, and says so
@@ -18,6 +21,7 @@ import type { HocuspocusProvider } from '@hocuspocus/provider';
 import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
 
+import { useTextPage, type TextPage } from '@/components/pm/pages/editor/use-text-page';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { Skeleton } from '@/components/ui/skeleton';
 
@@ -29,16 +33,17 @@ const PageEditor = dynamic(() => import('./PageEditor'), { ssr: false, loading }
 const StoredPageText = dynamic(() => import('./StoredPageText'), { ssr: false, loading });
 
 /** The sentence the connection's state needs, if any; `strong` when the person's changes are not being saved. */
-function noteOf({ status, access, ready }: PageCollaboration): { key: string; strong: boolean } | null {
+function noteOf({ status, access, ready, otherSchema }: PageCollaboration & Pick<TextPage, 'otherSchema'>): { key: string; strong: boolean } | null {
+    if (otherSchema && status !== 'forbidden') return { key: otherSchema === 'newer' ? 'newerVersion' : 'updating', strong: true };
     if (status === 'forbidden' || status === 'tooLarge' || status === 'unavailable') return { key: status, strong: true };
     if (status === 'offline') return { key: 'offline', strong: true };
     if (status === 'connecting') return { key: ready ? 'reconnecting' : 'connecting', strong: false };
     return access === 'read' ? { key: 'readOnly', strong: false } : null;
 }
 
-export function PageBody({ pageId, comments, onProvider }: { pageId: string; comments: CommentBridgeSlot; onProvider?: (provider: HocuspocusProvider | null) => void }) {
+export function PageBody({ pageId, comments, files, onProvider }: { pageId: string; comments: CommentBridgeSlot; files?: boolean; onProvider?: (provider: HocuspocusProvider | null) => void }) {
     const t = useTranslations('modules.pm.pages.editor');
-    const live = usePageCollaboration(pageId);
+    const live = useTextPage(usePageCollaboration(pageId));
     const { doc, provider, status, access, ready } = live;
     const note = noteOf(live);
     useConnectionHandedUp(live, onProvider);
@@ -53,7 +58,7 @@ export function PageBody({ pageId, comments, onProvider }: { pageId: string; com
                     </p>
                 ))}
             {status === 'forbidden' ? null : ready && doc && provider ? (
-                <PageEditor pageId={pageId} comments={comments} doc={doc} provider={provider} editable={access === 'write' && (status === 'connected' || status === 'offline')} />
+                <PageEditor pageId={pageId} comments={comments} files={files} doc={doc} provider={provider} editable={access === 'write' && (status === 'connected' || status === 'offline')} />
             ) : status === 'unavailable' ? (
                 <StoredPageText pageId={pageId} />
             ) : (

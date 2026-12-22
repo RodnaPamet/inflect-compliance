@@ -29,7 +29,9 @@
 --
 -- Rollback: the previous image never writes `purgedAt`, keeps a deleted project
 -- with time as before, and reads a tombstone only in Time totals and the
--- export, where a team that is NULL is an error for the window holding it.
+-- export. Its client takes the column for one that always holds a value, but
+-- passes a NULL on as it is (tried on Prisma 7), and nothing there uses it. A
+-- restore of a tombstone by its id is refused by the first CHECK below.
 -- Undoing the schema needs a team on every tombstone first:
 --   UPDATE "pm"."Project" p SET "teamId" = (SELECT t."id" FROM "pm"."Team" t WHERE t."tenantId" = p."tenantId" ORDER BY t."id" LIMIT 1) WHERE "teamId" IS NULL;
 --   ALTER TABLE "pm"."Project" DROP CONSTRAINT "Project_team_unless_tombstone", DROP CONSTRAINT "Project_purged_is_tombstone",

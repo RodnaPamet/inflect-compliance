@@ -73,7 +73,7 @@ Your own row never offers {{ui:admin.members.deactivate}} or {{ui:admin.members.
 
 Tick rows to act on several members at once. The selection bar offers **{{ui:admin.members.deactivate}}** and **{{ui:admin.members.remove}}**.
 
-**{{ui:admin.members.pendingInvitationsTitle}}.** This table appears below the members table while any invite is waiting to be accepted. It shows each invite's {{ui:admin.members.colEmail}}, {{ui:admin.members.colRole}}, {{ui:admin.members.colInvitedBy}} and {{ui:admin.members.colExpires}} date. An invite leaves the list once it is accepted, revoked or expired.
+**{{ui:admin.members.pendingInvitationsTitle}}.** This table appears below the members table while any invite is waiting to be accepted. It shows each invite's {{ui:admin.members.colEmail}}, {{ui:admin.members.colRole}}, {{ui:admin.members.colInvitedBy}} and {{ui:admin.members.colExpires}} date. An invite leaves the list once it is accepted, revoked or expired. The list also holds the people your identity provider asked for who already have an Inflect account of their own: see [{{ui:admin.scim.title}}](scim.md#people-who-already-have-an-account).
 
 **The sessions dialog.** It lists one entry per signed-in device: the browser and system the device reported, or {{ui:admin.members.unknownDevice}}, then its IP address, the date it was last active and a **{{ui:admin.members.revoke}}** button.
 
@@ -109,7 +109,7 @@ Owners only. In the {{ui:admin.members.colLineOfDefence}} column, choose the lin
 
 Inflect's auditor-agent features read this value. The person who owns an auditor agent must be on the second line, and the auditor's workpapers are reviewed by third-line members. {{ui:admin.members.lineOfDefence.UNDECLARED}} counts as no line at all.
 
-You cannot set your own line; another Owner sets it. If the member owns an auditor agent and the change leaves that agent without an independent owner, the change still goes through, and the confirmation says how many findings were raised.
+You cannot set your own line; another Owner sets it. If the member owns an auditor agent and the change leaves that agent without an independent owner, the change still goes through, and the confirmation says how many findings were raised. Deactivating or removing a member who owns an auditor agent raises the same finding.
 
 ### Sign a member out of a device
 
@@ -133,7 +133,8 @@ Deactivating keeps the member's row, marked **DEACTIVATED**. Removing takes the 
 
 - Every invite, revoked invite, role change, custom-role change, line-of-defence change, deactivation, removal and revoked session is recorded in the workspace's audit log, naming who made it. Open it from **{{ui:admin.auditLog}}** on the {{ui:admin.title}} page.
 - An invite lasts 7 days and works once. When your colleague accepts it, they appear in the members table as **ACTIVE** with the invite's role.
-- A deactivated member loses access the next time they open a page or take an action. To let them back in, invite them again. They return with the role you choose in the invite, and with any custom role they carried before. That custom role, not the invite's role, then decides what they can do. If they were an Admin carrying a custom role only an Admin member can carry, invite them as an Admin, or the invite is refused.
+- A deactivated member loses access the next time they open a page or take an action. To let them back in, invite them again. They return with the role you choose in the invite, and with any custom role they carried before. That custom role, not the invite's role, then decides what they can do, so the invite is refused if it grants permissions you do not have. If they were an Admin carrying a custom role only an Admin member can carry, invite them as an Admin, or the invite is refused.
+- What an Owner or Admin gave the member beyond their role does not come back with them: their line of defence, their payroll and bank access, and any role in a module, such as a project management role. All three are cleared when the member is deactivated, and also when your company directory or an access review ends their access. The audit log entry says what was cleared. Give the member what they still need once they are back.
 - A removed member's Inflect account is not deleted, only their place in this workspace. To bring them back, invite them again.
 - Deactivating or removing a member does not revoke the API keys they created. A key of theirs that is bound to an agent stops working. Their other keys keep working until someone revokes them on the {{ui:admin.nav.apiKeys}} page.
 
@@ -147,7 +148,7 @@ Deactivating keeps the member's row, marked **DEACTIVATED**. Removing takes the 
 | **Cannot remove the last admin. Promote another member first.** or **Cannot deactivate the last admin.** | This member is the workspace's only Admin | Make another member an Admin first |
 | **Cannot demote yourself. Ask another admin to change your role.**, **Cannot deactivate your own membership. Ask another admin.** or **Cannot remove your own membership. Ask another admin.** | You changed your own role, or ticked your own row among several members | Ask another Owner or Admin |
 | **Only OWNERs can deactivate an OWNER membership.**, **Only OWNERs can remove an OWNER membership.**, **Only an OWNER can deactivate an AI_ADMIN membership.** or **Only an OWNER can remove an AI_ADMIN membership.** | You ticked an Owner or an AI admin among several members | Ask an Owner |
-| A message that starts **Cannot grant permissions you do not hold** | The custom role grants permissions you do not have | Ask someone who holds those permissions to assign it |
+| A message that starts **Cannot grant permissions you do not hold** | The change would give the member permissions you do not have: through the role, the custom role, or the built-in role that comes back when a custom role is taken away. The message names them | Ask someone who holds those permissions to make the change |
 | A message that the custom role can only be carried by an Admin membership | The custom role is built on Admin, or grants a permission only an Admin member can use, and the member is not, or would no longer be, an Admin | Choose another custom role, or keep the member an Admin. To move them off Admin, change or remove the custom role first |
 | **User is already a member of this tenant** | That address belongs to an active member | Change their role in the members table instead |
 | A message starting **Too many requests** after an invite | You tried to send more than 20 invites for this workspace from your network within an hour | Wait for the time the message gives |

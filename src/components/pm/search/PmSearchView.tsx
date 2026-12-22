@@ -1,10 +1,10 @@
 'use client';
 
 /**
- * The PM module's search results (Islestone modules A11c and A11d). The query is a plain
+ * The PM module's search results (Islestone modules A11c, A11d and A32g). The query is a plain
  * GET form, so a search is a link that can be shared and reloaded; the results
  * come from the server page, ranked. Each hit says where it matched, with a
- * line of the text for a description, a page or a comment; each group says when more
+ * line of the text for a description, a page, a comment or a file's name; each group says when more
  * match than are shown.
  */
 import Link from 'next/link';
@@ -23,7 +23,7 @@ import { useTenantHref } from '@/lib/tenant-context-provider';
 type Kind = SearchHit['type'];
 
 /** A hit found in a text, not in its title or key: the row says where. */
-const TEXT_SOURCES = ['description', 'body', 'comment'] as const;
+const TEXT_SOURCES = ['description', 'body', 'comment', 'attachment'] as const;
 const textSource = (hit: SearchHit) => TEXT_SOURCES.find((s) => s === hit.matchedIn);
 
 interface PmSearchViewProps {

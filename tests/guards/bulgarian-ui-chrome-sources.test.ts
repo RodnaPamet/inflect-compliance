@@ -433,6 +433,8 @@ const KEPT_LATIN = new Set([
     // Microsoft's product names Teams and Outlook (Agent 365 Step 6, #6341),
     // where a message to an agent comes from.
     'Teams', 'Outlook',
+    // The product a PM chat connection is to (Islestone module A38b).
+    'Slack',
 ]);
 const foreignWords = (text: string): string[] =>
     (text.replace(/\{[^{}]*\}/g, ' ').match(/[A-Za-z][A-Za-z0-9]*/g) ?? []).filter((w) => !KEPT_LATIN.has(w));
@@ -447,6 +449,14 @@ const CYRILLIC = /[Ѐ-ӿ]/;
  */
 const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: readonly string[]; why: string }>> = {
     'src/app-layer/events/audit.ts': { sites: 1, codes: [], why: 'logEvent itself, carrying its caller’s code' },
+    'src/app-layer/events/scim-audit.ts': {
+        sites: 1,
+        codes: [
+            'SCIM_USER_CREATED', 'SCIM_USER_UPDATED', 'SCIM_USER_DEACTIVATED', 'SCIM_USER_REACTIVATED',
+            'SCIM_USER_INVITED', 'SCIM_USER_INVITE_WITHDRAWN',
+        ],
+        why: 'the audit helper’s parameter',
+    },
     'src/app-layer/jobs/dsar-erasure.ts': { sites: 1, codes: ['ERASURE_EXECUTED'], why: 'imported ERASURE_EXECUTED_ACTION' },
     'src/app-layer/repositories/DashboardRepository.ts': { sites: 1, codes: [], why: 'projects a stored row for the feed' },
     'src/app-layer/usecases/access-review.ts': {
@@ -520,6 +530,11 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         codes: ['CYCLE_CREATED', 'CYCLE_UPDATED', 'CYCLE_DELETED'],
         why: 'auditCycle(<action>), the PM module\'s one cycle audit helper (A6a)',
     },
+    'src/app-layer/usecases/pm/import-source.ts': {
+        sites: 1,
+        codes: ['IMPORT_SOURCE_CONNECTED', 'IMPORT_SOURCE_REMOVED'],
+        why: "auditSource(<action>), the connected sources' one audit helper (A39d)",
+    },
     'src/app-layer/usecases/pm/intake-form.ts': {
         sites: 1,
         codes: ['INTAKE_FORM_CREATED', 'INTAKE_FORM_UPDATED', 'INTAKE_FORM_PUBLISHED', 'INTAKE_FORM_UNPUBLISHED', 'INTAKE_FORM_ARCHIVED', 'INTAKE_FORM_RESTORED'],
@@ -540,12 +555,15 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         codes: ['TIMESHEET_SUBMITTED', 'TIMESHEET_WITHDRAWN', 'TIMESHEET_APPROVED', 'TIMESHEET_RETURNED', 'TIMESHEET_REOPENED'],
         why: "auditTimesheet(<action>), the timesheet usecases' one audit helper (A20a)",
     },
-    'src/app-layer/usecases/org-members.ts': { sites: 1, codes: ['ORG_ADMIN_PROVISIONED', 'ORG_ADMIN_DEPROVISIONED'], why: 'TenantFanoutAuditAction' },
-    'src/app-layer/usecases/scim-users.ts': {
+    'src/app-layer/usecases/pm/work-import.ts': {
         sites: 1,
-        codes: ['SCIM_USER_CREATED', 'SCIM_USER_UPDATED', 'SCIM_USER_DEACTIVATED', 'SCIM_USER_REACTIVATED'],
-        why: 'the audit helper’s parameter',
+        codes: [
+            'WORK_IMPORT_MAPPING_SET', 'WORK_IMPORT_PEOPLE_SET', 'WORK_IMPORT_DRY_RUN_STARTED', 'WORK_IMPORT_STARTED', 'WORK_IMPORT_STOPPED',
+            'WORK_IMPORT_RESUMED', 'WORK_IMPORT_CANCELLED', 'WORK_IMPORT_UNDO_STARTED',
+        ],
+        why: "auditImport(<action>), the import acts' one audit helper (A39a)",
     },
+    'src/app-layer/usecases/org-members.ts': { sites: 1, codes: ['ORG_ADMIN_PROVISIONED', 'ORG_ADMIN_DEPROVISIONED'], why: 'TenantFanoutAuditAction' },
     'src/app/t/[tenantSlug]/(app)/admin/audit-log/page.tsx': { sites: 2, codes: [], why: 'the page reads stored rows' },
     'src/lib/audit-log.ts': { sites: 2, codes: [], why: 'a pass-through writer' },
     'src/lib/audit/audit-writer.ts': { sites: 1, codes: [], why: 'the hash-chained writer itself' },

@@ -10,7 +10,10 @@
  * offered where the server says so.
  * A comment is written in the item-text editor, loaded when the person starts
  * writing, and shown with its mentions (A12d); in the Activity a mention is a
- * name, never a chip.
+ * name, never a chip, and what an automation rule did names the rule (A35e).
+ * Files are attached while a comment is written, and shown
+ * under it (A31c; `comment-files.tsx`, loaded only where the deployment opened
+ * attachments).
  */
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { useTranslations } from 'next-intl';
@@ -23,18 +26,23 @@ import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { Input } from '@/components/ui/input';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
+import { AUTOMATION_PAGES } from '@/lib/pm/automation/types';
 import { itemTextHasContent, type ItemTextDocument } from '@/lib/pm/item-text';
 import { useCurrentUserId, useTenantHref } from '@/lib/tenant-context-provider';
-import type { RelationRow } from '@/lib/pm/work-items/types';
+import type { ActivityAutomation, RelationRow } from '@/lib/pm/work-items/types';
 
 import { ItemRichText } from '../../item-text/ItemRichText';
 import { ItemTextBox, ItemTextPrompt } from '../../item-text/ItemTextBox';
 import { useUsableRecipientLists } from '../../recipient-lists/use-recipient-lists';
 import { memberLabel, useMembers, useWorkConfig } from '../data/use-work-config';
 import { useWorkItemActivity, useWorkItemCollab, useWorkItemComments, useWorkItemLinks, useWorkItemRelations, useWorkItemWatchers } from '../data/use-work-item-collab';
+import { useRereadWhileChecking } from '../data/use-attachments';
 import { AddMemberPicker } from '../pickers';
 import { WorkItemPicker } from '../WorkItemPicker';
+import type { CommentDraftFilesState } from './comment-files';
 
+const CommentDraftFiles = dynamic(() => import('./comment-files').then((m) => m.CommentDraftFiles), { ssr: false });
+const CommentFiles = dynamic(() => import('./comment-files').then((m) => m.CommentFiles), { ssr: false });
 const LinkPagePicker = dynamic(() => import('./page-panels').then((m) => m.LinkPagePicker), { ssr: false });
 
 function useMemberName() {
@@ -68,10 +76,13 @@ export function CommentsPanel({
 }) {
     const tComments = useTranslations('modules.pm.workItems');
     const nameOf = useMemberName();
-    const { data, error } = useWorkItemComments(workItemId);
+    const { data, error, mutate } = useWorkItemComments(workItemId);
     const collab = useWorkItemCollab(workItemId);
+    const files = useWorkConfig().affordances.files === true;
+    useRereadWhileChecking(data?.items.some((c) => c.attachments?.some((a) => a.state === 'checking')) === true, mutate);
     const [writing, setWriting] = useState(false);
     const [draft, setDraft] = useState<ItemTextDocument | null>(null);
+    const [draftFiles, setDraftFiles] = useState<CommentDraftFilesState>({ busy: false, uploadIds: [] });
     const [editing, setEditing] = useState<{ id: string; text: ItemTextDocument | null } | null>(null);
     const begun = says(draft) || editing !== null;
     useEffect(() => {
@@ -79,13 +90,24 @@ export function CommentsPanel({
         return () => onWriting?.(false);
     }, [onWriting, begun]);
     const post = async () => {
-        if (!says(draft) || !(await collab.addComment(draft))) return;
+        if (!says(draft) || draftFiles.busy || !(await collab.addComment(draft, draftFiles.uploadIds))) return;
         setDraft(null);
         setWriting(false);
     };
     const saveEdit = async () => {
         if (editing && says(editing.text) && (await collab.editComment(editing.id, editing.text))) setEditing(null);
     };
+    const editor = (
+        <ItemTextBox
+            id={`comment-input-${workItemId}`}
+            initial={null}
+            onChange={setDraft}
+            onSubmit={() => void post()}
+            label={tComments('detail.commentPlaceholder')}
+            placeholder={tComments('detail.commentPlaceholder')}
+            autoFocus
+        />
+    );
     return (
         <section aria-labelledby={`comments-${workItemId}`} className="space-y-default">
             <Heading level={3} as="h2" id={`comments-${workItemId}`}>
@@ -93,20 +115,16 @@ export function CommentsPanel({
             </Heading>
             {canComment && (
                 <div className="space-y-tight">
-                    {writing ? (
-                        <ItemTextBox
-                            id={`comment-input-${workItemId}`}
-                            initial={null}
-                            onChange={setDraft}
-                            onSubmit={() => void post()}
-                            label={tComments('detail.commentPlaceholder')}
-                            placeholder={tComments('detail.commentPlaceholder')}
-                            autoFocus
-                        />
+                    {writing && files ? (
+                        <CommentDraftFiles workItemId={workItemId} onChange={setDraftFiles}>
+                            {editor}
+                        </CommentDraftFiles>
+                    ) : writing ? (
+                        editor
                     ) : (
                         <ItemTextPrompt id={`comment-open-${workItemId}`} label={tComments('detail.commentPlaceholder')} text={tComments('detail.commentPlaceholder')} onOpen={() => setWriting(true)} />
                     )}
-                    <Button id={`comment-post-${workItemId}`} variant="secondary" size="sm" text={tComments('detail.postComment')} disabled={!says(draft)} onClick={() => void post()} />
+                    <Button id={`comment-post-${workItemId}`} variant="secondary" size="sm" text={tComments('detail.postComment')} disabled={!says(draft) || draftFiles.busy} onClick={() => void post()} />
                 </div>
             )}
             {error && <p role="alert">{tComments('detail.loadFailed')}</p>}
@@ -140,6 +158,7 @@ export function CommentsPanel({
                             ) : (
                                 <ItemRichText document={c.body} mentions={c.mentions} />
                             )}
+                            {!!c.attachments?.length && <CommentFiles workItemId={workItemId} commentId={c.id} files={c.attachments} author={nameOf(c.authorUserId)} />}
                             {isAnswer && <p className="text-xs text-content-muted">{tComments('answer.locked')}</p>}
                             {editing?.id !== c.id && (may?.markAnswer || may?.edit || may?.delete) && (
                                 <div className="flex flex-wrap gap-tight">
@@ -166,6 +185,19 @@ export function CommentsPanel({
 
 // ─── Activity ─────────────────────────────────────────────────────────────
 
+/** The rule that wrote an entry, in the place of its actor; a link for a reader of rules. */
+function AutomationActor({ automation }: { automation: ActivityAutomation }) {
+    const tRule = useTranslations('modules.pm.workItems.activity');
+    const tenantHref = useTenantHref();
+    const name = tRule('automation', { name: automation.name ?? tRule('automationRuleGone') });
+    if (!automation.linkable) return <span className="font-medium">{name}</span>;
+    return (
+        <Link href={tenantHref(AUTOMATION_PAGES.rule(automation.ruleId))} className="font-medium hover:underline">
+            {name}
+        </Link>
+    );
+}
+
 export function ActivityPanel({ workItemId }: { workItemId: string }) {
     const tActivity = useTranslations('modules.pm.workItems');
     const tAction = useTranslations('auditCodes.action');
@@ -191,7 +223,7 @@ export function ActivityPanel({ workItemId }: { workItemId: string }) {
                     }
                     return (
                         <li key={`${e.kind}-${e.id}`} className="text-sm text-content-default">
-                            <span className="font-medium">{nameOf(e.actorUserId)}</span> {phrase}
+                            {e.automation ? <AutomationActor automation={e.automation} /> : <span className="font-medium">{nameOf(e.actorUserId)}</span>} {phrase}
                             <span className="text-content-muted"> · {formatDateTime(e.createdAt)}</span>
                             {e.kind === 'comment' && e.comment.body && <ItemRichText document={e.comment.body} className="mt-1" />}
                         </li>

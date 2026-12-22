@@ -39,6 +39,18 @@ export function moduleOfEmailType(type: EmailNotificationType | string): Granted
     return null;
 }
 
+/**
+ * Whether an email's body may hold what somebody wrote, encrypted at rest
+ * everywhere else, as its module says (Islestone module A38a): the outbox drops
+ * the body of such an email in the write that settles it SENT. Never for
+ * Platform's and GRC's own types.
+ */
+export async function clearsBodyOnceSent(type: EmailNotificationType | string): Promise<boolean> {
+    if (moduleOfEmailType(type) !== 'PM') return false;
+    const { PM_BODY_CLEARED_ONCE_SENT } = await import('@/lib/modules/pm/emails');
+    return (PM_BODY_CLEARED_ONCE_SENT as readonly string[]).includes(type);
+}
+
 export function isModuleEmailPayload(payload: unknown): payload is ModuleEmailPayload {
     if (typeof payload !== 'object' || payload === null) return false;
     const p = payload as { module?: unknown; fields?: unknown };

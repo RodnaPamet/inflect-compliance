@@ -407,7 +407,9 @@ describe('closeAccessReview — the evidence PDF carries the justifications', ()
                 updateMany: jest.fn().mockResolvedValue({ count: 1 }),
             },
             tenantMembership: {
-                findMany: jest.fn().mockResolvedValue([{ id: 'm-owner', userId: 'owner-1' }]),
+                findMany: jest.fn().mockResolvedValue([
+                    { id: 'm-owner', userId: 'owner-1', restrictedAccess: [], lineOfDefence: null, moduleRoles: [] },
+                ]),
                 update: jest.fn().mockResolvedValue({}),
             },
             tenant: { findUnique: jest.fn().mockResolvedValue({ name: 'Acme' }) },

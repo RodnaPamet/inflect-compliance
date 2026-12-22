@@ -1,7 +1,7 @@
 /**
  * The PM module's intake (Islestone module A8; Islestone's
  * `IntakeRepository.ts`, sub-phase 2.6a, same licensor): a project's intake,
- * its notify list, its forms and (A8b) its requests, a public form's (A9b)
+ * its notify list, its forms and its requests, a public form's (A9b)
  * and an email's (A9c) included; the inbound email rows are
  * `IntakeEmailRepository.ts`'s. Every query filters by `tenantId` (row-level
  * security also scopes it), and every request read carries the caller's project visibility explicitly, as the work-item reads

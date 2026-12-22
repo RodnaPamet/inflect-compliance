@@ -404,6 +404,11 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     IntakeFollowUp: 'tests/integration/pm-intake-email.test.ts',
     IntakeBlockedSender: 'tests/integration/pm-intake-email.test.ts',
     IntakeInboundEmail: 'tests/integration/pm-intake-email.test.ts',
+    EmailCommentAddress: 'tests/integration/pm-comment-email.test.ts',
+    InboundCommentEmail: 'tests/integration/pm-comment-email.test.ts',
+    // PM A38b — Slack: the connections and the members' own Slack users.
+    ChatConnection: 'tests/integration/pm-chat.test.ts',
+    ChatIdentity: 'tests/integration/pm-chat.test.ts',
     // PM A24 — pages and their content.
     Page: 'tests/integration/pm-pages.test.ts',
     PageContent: 'tests/integration/pm-pages.test.ts',
@@ -424,6 +429,19 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     TenantCalendarSettings: 'tests/integration/pm-calendar-sync.test.ts',
     CalendarConnection: 'tests/integration/pm-calendar-sync.test.ts',
     CalendarSyncedEvent: 'tests/integration/pm-calendar-sync.test.ts',
+    // PM A37 — the public API: a key's projects, and its idempotent requests.
+    ApiKeyProjectLimit: 'tests/integration/pm-api-keys.test.ts',
+    ApiIdempotentRequest: 'tests/integration/pm-api-idempotency.test.ts',
+    Webhook: 'tests/integration/pm-webhooks.test.ts',
+    WebhookDelivery: 'tests/integration/pm-webhooks.test.ts',
+    WebhookDeliveryAttempt: 'tests/integration/pm-webhooks.test.ts',
+    // PM A39a — imports: an import, its staged copy, what it wrote, and its people.
+    WorkImport: 'tests/integration/pm-import-tables.test.ts',
+    ImportSource: 'tests/integration/pm-import-sources.test.ts',
+    ImportedChange: 'tests/integration/pm-import-sources.test.ts',
+    ImportStagedEntity: 'tests/integration/pm-import-tables.test.ts',
+    ImportedEntity: 'tests/integration/pm-import-tables.test.ts',
+    ImportPersonMatch: 'tests/integration/pm-import-tables.test.ts',
     // PM A31a — files: the stored files, their placements, the uploads, the counter, the settings, the removal queue.
     StoredFile: 'tests/integration/pm-files.test.ts',
     Attachment: 'tests/integration/pm-files.test.ts',
@@ -431,6 +449,17 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     TenantFileUsage: 'tests/integration/pm-files.test.ts',
     TenantFileSettings: 'tests/integration/pm-files.test.ts',
     StoredFileRemoval: 'tests/integration/pm-files.test.ts',
+    // PM A34b — electrical design's setting and equipment library.
+    TenantElectricalDesignSettings: 'tests/integration/pm-electrical.test.ts',
+    ElectricalEquipment: 'tests/integration/pm-electrical.test.ts',
+    // PM A35a — automation rules and the outbox of events they listen to.
+    PmAutomationRule: 'tests/integration/pm-automation-events.test.ts',
+    AutomationEvent: 'tests/integration/pm-automation-events.test.ts',
+    PmAutomationExecution: 'tests/integration/pm-automation-engine.test.ts',
+    AutomationCreatedWorkItem: 'tests/integration/pm-automation-engine.test.ts',
+    AutomationReviewStepAddition: 'tests/integration/pm-automation-actions.test.ts',
+    TenantAutomationSettings: 'tests/integration/pm-automation-engine.test.ts',
+    TenantAutomationUsage: 'tests/integration/pm-automation-engine.test.ts',
     // PM A21a — capacity and time off.
     TenantWorkloadSettings: 'tests/integration/pm-time-off.test.ts',
     MemberCapacity: 'tests/integration/pm-time-off.test.ts',
@@ -438,6 +467,15 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // PM A23b — dashboards and their widgets.
     Dashboard: 'tests/integration/pm-dashboards.test.ts',
     DashboardWidget: 'tests/integration/pm-dashboards.test.ts',
+    // PM A33a — checklists and their versions.
+    Checklist: 'tests/integration/pm-checklists.test.ts',
+    ChecklistVersion: 'tests/integration/pm-checklists.test.ts',
+    ChecklistSection: 'tests/integration/pm-checklists.test.ts',
+    ChecklistCheck: 'tests/integration/pm-checklists.test.ts',
+    // PM A33b — records, results and sign-offs.
+    ChecklistRecord: 'tests/integration/pm-checklist-records.test.ts',
+    CheckResult: 'tests/integration/pm-checklist-records.test.ts',
+    ChecklistSignOff: 'tests/integration/pm-checklist-records.test.ts',
     // PM A13a — a work item's review rounds, steps and reviewers.
     WorkItemReviewRound: 'tests/integration/pm-review-record.test.ts',
     WorkItemReviewStep: 'tests/integration/pm-review-record.test.ts',
@@ -456,6 +494,8 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     SearchVector: 'tests/integration/pm-search-vectors.test.ts',
     // PM A11d — the search vectors of page bodies and page comments.
     PageSearchVector: 'tests/integration/pm-page-search.test.ts',
+    // PM A32g — the search vectors of attached files' names.
+    AttachmentSearchVector: 'tests/integration/pm-attachment-search.test.ts',
     // PM A12d — who a comment or a description mentions.
     Mention: 'tests/integration/pm-mentions.test.ts',
     // PM A12e — what each member hears about.

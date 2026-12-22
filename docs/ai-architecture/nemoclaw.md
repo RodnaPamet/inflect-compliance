@@ -14,7 +14,9 @@ inflect · ai architecture · nemoclaw · roadmap v1 · 2026-10-29
 > NemoClaw's own runtime is still not adopted, and the privacy router stays
 > declined. The master's decision table and status board do not
 > record it; that edit is made — the master carries it (§ Updating the master). The mapping found two policy tightenings worth taking,
-> so the roadmap completes at Phase 1. The **Current state** section is true
+> so the roadmap completes at Phase 1. Both are in the policy that ships, and
+> the prover checks them; what remains (1.4) is a real collection per cloud,
+> which waits on the owner's cloud connections (#6467). The **Current state** section is true
 > today (re-verified 2026-11-11 at main 3.365.0, `8733323f`). The **Roadmap**
 > section is the plan. This is a child of
 > [`docs/ai-architecture-roadmap.md`](../ai-architecture-roadmap.md): read that
@@ -42,9 +44,9 @@ flowchart LR
   OS["OpenShell, already integrated<br/>executor, policies, kill drill"]:::done
   P0(["Phase 0 · decided 2026-11-11<br/>components mapped<br/>policy diffed<br/>D-L1-4"]):::done
   RTM["NemoClaw's agent runtime<br/>a third engine outside the funnel"]:::declined
-  CX["Code execution on Inflect's engines<br/>run_code, no network<br/>D-L1-17, 2026-12-19"]:::todo
+  CX["Code execution on Inflect's engines<br/>run_code, no network<br/>D-L1-17, built 2026-12-21"]:::done
   PRV["Routed inference<br/>duplicates model-selection"]:::declined
-  P1["Phase 1 · take the tightenings<br/>binaries per rule<br/>L7 rule on the Vertex residual<br/>re-run the drill"]:::todo
+  P1["Phase 1 · take the tightenings<br/>binaries per rule, in the proof too<br/>Vertex AI host removed<br/>left: one real run per cloud"]:::todo
   OS -.-> P0
   P0 -->|reference only| P1
   P0 -.->|declined| RTM
@@ -80,18 +82,19 @@ for Inflect's own tools.** `src/lib/agentic/openshell/`:
   returned (5.4, #3974): evidence for `H4.kill_switch_drilled`.
 - `policy-drift.ts` — the deployed policy is compared with the repo's.
 - `grpc-transport.ts` (the gateway's gRPC client against the vendored
-  `vendor/openshell-proto/v0.1.6`), `pinned-release.ts`
-  (`PINNED_GATEWAY_RELEASE = '0.1.6'`), `prover-policy.ts` (the translation
+  `vendor/openshell-proto/v0.1.10`), `pinned-release.ts`
+  (`PINNED_GATEWAY_RELEASE = '0.1.10'`), `prover-policy.ts` (the translation
   `openshell-prover` can read) and `sandbox-decisions.ts` (which lifecycle
   decisions our own code records, and which the gateway never logs).
 - **The collector policy is host-level.** Each endpoint is a host, every one
   `ENFORCE`, with Landlock `hard_requirement`, a read-only root, one scratch
-  directory and a pinned non-root user. It names no binaries per rule and no
-  L7 (method and path) rules, although the pinned 0.1.6 schema carries both
-  (`NetworkPolicyRule.binaries`, `L7Allow` in `sandbox.proto`).
-- Pinned at v0.1.5 → 0.1.6 with verified checksums; the sandbox and
-  supervisor images by digest (`2026-10-25-openshell.md`,
-  `2026-10-29-openshell-0-1-6-upgrade.md`). **A gateway VM was provisioned
+  directory and a pinned non-root user. Every rule names the one executable
+  that dials, Steampipe's Postgres (`COLLECTOR_EGRESS_BINARIES` in
+  `collector-egress-binaries.ts`), and `npm run openshell:prove` proves that
+  name with the hosts. It carries no L7 (method and path) rules, and admits no
+  host that needs one.
+- Pinned at 0.1.10 with verified checksums; the sandbox and supervisor images
+  by digest (`2026-10-25-openshell.md`). **A gateway VM was provisioned
   today** under a hard 5 USD/month cap, triggered by the first production
   caller: the Powerpipe collectors run sandboxed and fail closed when the
   gateway is unreachable (#4443).
@@ -106,11 +109,9 @@ for Inflect's own tools.** `src/lib/agentic/openshell/`:
   already treats it.
 
 **What is confined and what is not.** OpenShell confines *Inflect's own
-binaries* (collectors). It does not yet run model-written code: the owner
-decided on 2026-12-19 that it will (D-L1-17), through one door, Inflect's
-`run_code` tool, with no network
-([`agent-code-execution-design.md`](../agent-code-execution-design.md)), and
-none of that is built. Flue's `useSandbox`, the bash tool and the sandbox
+binaries* (collectors) and, since D-L1-17 (2026-12-19), programs an agent
+wrote, through one door, Inflect's `run_code` tool, with no network
+([`agent-code-execution-design.md`](../agent-code-execution-design.md)). Flue's `useSandbox`, the bash tool and the sandbox
 filesystem tools stay banned by import in `flue/refused-capabilities.ts`
 (23 exports), now as a second door rather than a refusal of code, and that
 ban is tested.
@@ -175,7 +176,7 @@ Agents), in early preview and not for production use. The blueprint is
 version `0.1.0`; it pins `min_openshell_version` and `max_openshell_version`
 to `0.0.116`, citing MCP/JSON-RPC L7 policy support from NVIDIA/OpenShell#1865.
 That is a different version string from this repository's gateway pin
-(`0.1.6`). Which release line it names was not established from the files
+(`0.1.6` then, `0.1.10` now). Which release line it names was not established from the files
 read, so this record claims nothing about which is newer, and nothing below
 depends on it.
 
@@ -206,7 +207,7 @@ and the vendored `generate-sandbox-policy` skill.
 | Landlock | `best_effort` (a TODO in the file defers `enforce`) | `hard_requirement` | ours tighter |
 | Writable paths | `/tmp`, `/dev/null`, `/dev/pts`, two state directories, `/home/linuxbrew`, plus the workdir | one scratch directory, root read-only | ours tighter |
 | Process identity | `run_as_user: sandbox` | pinned uid `65532`, root refused | equal or tighter |
-| Binaries per rule | every rule names the binaries allowed to use it | none: any process in the sandbox may reach any listed host | **NemoClaw tighter — take (1.1)** |
+| Binaries per rule | every rule names the binaries allowed to use it | every rule names one, Steampipe's Postgres; Phase 0 found none here | equal (taken in 1.1) |
 | L7 rules | every rule is `protocol: rest` with a method and path allowlist; the inference host admits only named POST paths | host-level only, and no inference host admitted: `aiplatform.googleapis.com`, the one Phase 0 found, was removed in 1.2 once measured to carry nothing the collector reads | equal for inference (1.2); no L7 rule needed |
 | Looser rules | `managed_inference` admits `curl` and `python3` on `GET /**` and `POST /**`; `allow_encoded_slash` on one host | none | not taken |
 
@@ -274,11 +275,17 @@ guessed path or binary fails the collection closed, and reads as a network
 problem.
 
 **Sub-phases.**
-- [ ] 1.1 **Binaries per rule.** Measure which executables in the collector
+- [x] 1.1 **Binaries per rule.** Measure which executables in the collector
       sandbox open the cloud connections (Powerpipe and the plugin processes
       it starts), and name them on every network rule
       (`NetworkPolicyRule.binaries`). Then a process the collector did not
-      ship cannot reach a cloud API even inside the sandbox.
+      ship cannot reach a cloud API even inside the sandbox. *Measured
+      2026-12-08 (#5331, #6193): the process that dials is Steampipe's embedded
+      Postgres, `/usr/lib/postgresql/15/bin/postgres`, and not Powerpipe. It is
+      the only name on the rule. On the live 0.1.10 gateway a controlled pair
+      showed the name admitted and another executable refused (#6151, #6157).
+      One limit is the gateway's: a program the named one starts inherits its
+      reach, still only to the listed hosts.*
 - [x] 1.2 **The Vertex AI residual.** Planned as an L7 rule on
       `aiplatform.googleapis.com` admitting the configuration reads a real GCP
       run makes and refusing `:predict` / `:generateContent`. *Measured
@@ -290,12 +297,19 @@ problem.
       no inference host. `tests/guards/collector-image.test.ts` holds the two
       pins the measurement depends on. The planted-`:predict` denial and the
       real GCP run are 1.4's, with #6467.*
-- [ ] 1.3 Extend `prover-policy.ts` for both, or add each field it cannot
+- [x] 1.3 Extend `prover-policy.ts` for both, or add each field it cannot
       express to `UNREPRESENTABLE_FIELDS`, so the prover's verdict says what it
-      did not see.
+      did not see. *Done 2026-12-22
+      ([note](../implementation-notes/2026-12-22-nemoclaw-binaries-in-the-proof.md)).
+      The translation dropped the executables without saying so, because the
+      list lives outside `CollectorSandboxPolicy`; it carries them now, the
+      boundary names them, and the run plants a second executable and the
+      Vertex AI host back and fails unless both are refused.*
 - [ ] 1.4 Re-run the kill drill and the policy-drift check against the
       tightened policy, and record measured denials from one real run per
-      provider.
+      provider. *Open. It needs one cloud-posture connection each for AWS,
+      Azure and GCP, which production does not have and only the owner can add
+      (#6467), and production runs, which the owner approves.*
 
 **Done when.** A real AWS, Azure and GCP collection each pass under the
 tightened policy, a planted process in the sandbox is denied the cloud hosts,
@@ -326,5 +340,5 @@ is the master's own rather than the sentence proposed below. The master reads:
 - **Decisions for the owner**, D-L1-4: "**decided 2026-11-11** (owner):
   declined", in place of the default-if-undecided text.
 
-After Phase 1, the row reads complete. The master's Layer 5 current-state paragraph already
+After Phase 1 (1.4 is what is left), the row reads complete. The master's Layer 5 current-state paragraph already
 carries OpenShell; this document adds nothing there.

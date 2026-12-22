@@ -6,13 +6,15 @@
 
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { apiErrorMessage } from '@/lib/api-error';
+import { MFA_CHALLENGE_REQUIRED } from '@/lib/auth/mfa-refusals';
 import { Card, cardVariants } from '@/components/ui/card';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { cn } from '@inflect/ui/lib/cn';
 
 import { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { useTenantApiUrl } from '@/lib/tenant-context-provider';
+import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
 import { Button } from '@/components/ui/button';
 import { ShieldCheck, QrCode, Copy, CheckCircle, XCircle, Trash2, AlertTriangle, X } from 'lucide-react';
 import { useToast } from '@inflect/ui/components/ui/hooks/use-toast';
@@ -51,11 +53,14 @@ export default function UserMfaPage() {
             ? tPolicy(`${policy as (typeof POLICY_VALUES)[number]}.label`)
             : policy;
     const apiUrl = useTenantApiUrl();
+    const tenantHref = useTenantHref();
     const [status, setStatus] = useState<MfaStatus | null>(null);
     const [step, setStep] = useState<Step>('status');
     const [enrollment, setEnrollment] = useState<EnrollmentResult | null>(null);
     const [code, setCode] = useState('');
     const [error, setError] = useState<string | null>(null);
+    // The last refusal is one the workspace's MFA challenge lifts.
+    const [codeFirst, setCodeFirst] = useState(false);
     const [success, setSuccess] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
     const [submitting, setSubmitting] = useState(false);
@@ -140,6 +145,7 @@ export default function UserMfaPage() {
     const performRemoveMfa = async () => {
         setSubmitting(true);
         setError(null);
+        setCodeFirst(false);
         try {
             const res = await fetch(apiUrl('/security/mfa/enroll'), { method: 'DELETE' });
             if (res.ok) {
@@ -151,6 +157,7 @@ export default function UserMfaPage() {
                 // do nothing at all: no message, and the factor still on.
                 const data = await res.json().catch(() => null);
                 setError(apiErrorMessage(data, t('removeFailed')));
+                setCodeFirst(data?.error?.details?.reason === MFA_CHALLENGE_REQUIRED);
             }
         } catch {
             setError(t('removeFailed'));
@@ -197,7 +204,20 @@ export default function UserMfaPage() {
             {error && (
                 <div className={cn(cardVariants({ density: 'compact' }), 'border border-border-error bg-bg-error flex items-center gap-tight')}>
                     <XCircle className="w-4 h-4 text-content-error shrink-0" />
-                    <span className="text-sm text-content-error">{error}</span>
+                    <span className="text-sm text-content-error">
+                        {error}
+                        {codeFirst && (
+                            <>
+                                {' '}
+                                <Link
+                                    href={`${tenantHref('/auth/mfa')}?next=${encodeURIComponent(tenantHref('/security/mfa'))}`}
+                                    className="font-medium underline"
+                                >
+                                    {t('enterCodeFirst')}
+                                </Link>
+                            </>
+                        )}
+                    </span>
                     <button onClick={() => setError(null)} className="ml-auto text-xs text-content-muted hover:text-content-emphasis">
                         <X className="w-4 h-4" />
                     </button>

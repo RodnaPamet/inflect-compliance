@@ -269,6 +269,31 @@ describe('the calendar view', () => {
         expect(await axe(document.body)).toHaveNoViolations();
     });
 
+    it('says that a month is being read, and no day of it that nothing is due', async () => {
+        let answer: () => void = () => undefined;
+        const read = new Promise<void>((resolve) => (answer = resolve));
+        const { calls } = installFetch({ 'GET /work-items/calendar': { body: CALENDAR } });
+        const now = globalThis.fetch;
+        globalThis.fetch = (async (...args: Parameters<typeof fetch>) => {
+            await read;
+            return now(...args);
+        }) as typeof fetch;
+        const { container } = renderTimeline(<Harness />);
+        expect(screen.getByRole('status')).toHaveTextContent('Loading the calendar…');
+        const days = () => [...container.querySelectorAll('[role="gridcell"]')].map((el) => el.getAttribute('aria-label')!);
+        expect(days()).toHaveLength(42);
+        expect(days().filter((label) => label.includes('nothing due'))).toEqual([]);
+        // A day picked meanwhile opens no empty table.
+        fireEvent.click(container.querySelector('[data-ymd="2026-03-10"]')!);
+        expect(screen.queryByTestId('pm-calendar-day-panel')).toBeNull();
+        expect(await axe(container)).toHaveNoViolations();
+        await act(async () => answer());
+        expect(await screen.findByTestId('pm-calendar-summary')).toBeInTheDocument();
+        expect(screen.queryByTestId('pm-calendar-loading')).toBeNull();
+        expect(days().filter((label) => label.includes('nothing due')).length).toBeGreaterThan(30);
+        expect(calls.filter((c) => c.path === '/work-items/calendar')).toHaveLength(1);
+    });
+
     it('switches cycle bands and markers off, and moves between months', async () => {
         const { calls } = installFetch({ 'GET /work-items/calendar': { body: CALENDAR } });
         const { container } = renderTimeline(<Harness />);

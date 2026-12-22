@@ -95,7 +95,7 @@
         --wx-gantt-bar-shadow: none;
         --wx-gantt-bar-border-radius: var(--radius-sm);
         --wx-gantt-milestone-border-radius: 2px;
-        --wx-gantt-task-color: var(--brand-default);
+        --wx-gantt-task-color: var(--brand-emphasis);
         --wx-gantt-task-fill-color: var(--brand-emphasis);
         --wx-gantt-task-border-color: var(--brand-emphasis);
         --wx-gantt-task-font-color: var(--content-inverted);

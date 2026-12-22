@@ -821,6 +821,9 @@ services:
       # events it would over HTTP, and this process is a web-role bus
       # (scripts/a2a-grpc.ts installs it as 'web').
       AUTOMATION_WEB_EVENTS_ENABLED: "1"
+      # As `app`. It takes no upload; but with PM_FILES=1 in `.env.prod` a
+      # process that is not told the path refuses to start.
+      PM_FILE_UPLOAD_STAGING_PATH: /data/uploads/pm-staging
     volumes:
       # As `app`: a run started here may write evidence the app then serves.
       - app-uploads:/data/uploads
@@ -889,6 +892,9 @@ services:
       # `COLLAB_INTERNAL_URL` name.
       COLLAB_PORT: "1234"
       COLLAB_INTERNAL_PORT: "1235"
+      # As `a2a-grpc`: named so the process starts with PM_FILES=1. Nothing is
+      # written there from here, so the volume is not mounted.
+      PM_FILE_UPLOAD_STAGING_PATH: /data/uploads/pm-staging
     volumes:
       # Prisma 7 resolves its config at runtime; same reason as `app`.
       - ./prisma.config.ts:/app/prisma.config.ts:ro

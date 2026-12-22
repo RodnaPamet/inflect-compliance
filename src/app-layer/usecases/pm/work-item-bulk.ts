@@ -28,6 +28,7 @@ import { runInPmContext } from '@/lib/pm/db-context';
 import { dateChangePhrase, watchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { isClosedCategory, type FieldValues } from '@/lib/pm/work-items/field-sets';
 
+import { recordWorkItemEvent } from './automation-events';
 import { ringAssigned, ringDue, ringWatchers } from './bells';
 import { syncCalendars } from './calendar-sync-enqueue';
 import { checkWrite, loadFieldSets } from './field-set';
@@ -109,6 +110,7 @@ export async function bulkDeleteWorkItems(ctx: RequestContext, workItemIds: read
                 detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'deleted' },
                 metadata: { key: keyOf(item), typeId: item.typeId, deletionId, bulk: true },
             });
+            recordWorkItemEvent(db, ctx, 'WORK_ITEM_DELETED', item, { deletionId }, `${item.id}:deleted:${deletionId}`);
         }
         return { ...bulkResults(ids, roots), deletionId, deletedRows: count };
     });
@@ -138,6 +140,7 @@ export async function bulkAssignWorkItems(ctx: RequestContext, input: { workItem
                 detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['assigneeId'] },
                 metadata: { fromAssigneeId: item.assigneeId, toAssigneeId: input.assigneeId, bulk: true },
             });
+            recordWorkItemEvent(db, ctx, 'WORK_ITEM_ASSIGNED', item, { fromAssigneeId: item.assigneeId, toAssigneeId: input.assigneeId });
             ringAssigned(db, ctx, item.id, input.assigneeId);
             syncCalendars(db, ctx, { userIds: [item.assigneeId, input.assigneeId] });
             ringWatchers(db, ctx, item.id, 'assigned', watchPhrase(input.assigneeId ? 'assigneeChanged' : 'assigneeCleared'));
@@ -221,6 +224,7 @@ export async function bulkSetWorkItemDueDate(ctx: RequestContext, input: { workI
                 detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['dueDate'] },
                 metadata: { changedFields: ['dueDate'], bulk: true },
             });
+            recordWorkItemEvent(db, ctx, 'WORK_ITEM_UPDATED', item, { changed: ['dueDate'] });
             if (dateOnly(item.dueDate) === input.dueDate) continue;
             ringWatchers(db, ctx, item.id, 'updated', dateChangePhrase({ dueDate: input.dueDate })!);
             ringDue(db, ctx, item.id, dueDate);

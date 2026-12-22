@@ -115,11 +115,24 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     'CalendarSyncedEvent.contentHash':
         'A SHA-256 of what was pushed into the member\'s own calendar, compared to skip an unchanged event ' +
         '(Islestone module A18a); the title itself is not kept here.',
+    'ChecklistVersion.contentHash':
+        "A SHA-256 over the whole of a PM checklist's version (Islestone module A33a), compared to skip a save that changes nothing and named in a completed " +
+        "record's own hash. The description and guidance it covers stay encrypted; a digest over the whole text discloses neither.",
+    'ChecklistSection.contentHash':
+        'A SHA-256 over one section of a PM checklist (Islestone module A33a), compared to decide whether a sign-off carries over to a newer version; ' +
+        'the guidance it covers stays encrypted.',
+    'ChecklistRecord.contentHash':
+        "A SHA-256 over a completed checklist record (Islestone module A33b), what a signed PDF and a later reader check it against. It covers each remark by " +
+        "the remark's own digest over the whole text, so it discloses none of them; the remarks stay encrypted.",
     'StoredFile.contentType':
         "The media type the file check read from a file's first bytes (Islestone module A31a), such as image/png: one of the detector's own names, never " +
         "the browser's or the person's.",
     'Attachment.commentId': "A comment's id (Islestone module A31a), never its text.",
     'FileUpload.commentId': "A comment's id (Islestone module A31a), never its text.",
+    'ImportStagedEntity.contentHash':
+        "A SHA-256 over one whole row of an import's staged copy (Islestone module A39a), so a row can be told from another without reading it; the row stays encrypted.",
+    'ImportedEntity.contentHash':
+        'A SHA-256 over what a source last held of one item (Islestone module A39a: title, description, priority and dates together), compared to leave an unchanged item alone.',
     'CrmQuoteRevision.contentHash':
         'The hex SHA-256 of a quote revision\'s canonical content (Inflect Business P06.1), never the ' +
         'content: an identifier, frozen by the revision trigger. It must be plaintext because every read ' +
@@ -347,10 +360,14 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         "PM A13a, why a reviewer is no longer asked (MEMBER_REMOVED, STEP_ENDED and three more): a CHECKed code, never a person's words; what they wrote is responseText, encrypted",
     'WorkItem.answerCommentId':
         'FK — the PmComment marked as the item\'s answer (Islestone module A10c), not content: the comment\'s own text is encrypted by the manifest (heuristic matched "comment" / "answer").',
+    'InboundCommentEmail.commentId':
+        'FK in all but the constraint — the PmComment an emailed reply became (Islestone module A38a), not content: the comment\'s own text is encrypted by the manifest, the reply\'s is not kept (heuristic matched "comment").',
     'PmComment.parentCommentId':
         'FK — the root PmComment a page comment replies to (Islestone module A26b), not content: the text of both is encrypted by the manifest (heuristic matched "comment").',
     'PageSearchVector.commentId':
         'FK — the page PmComment a search vector was built from, NULL for the page\'s body (Islestone module A11d), not content: the vector itself is `lexemes`, recorded in PLAINTEXT_DERIVATIVES (heuristic matched "comment").',
+    'AttachmentSearchVector.commentId':
+        'FK — the PmComment whose file a name\'s search vector was built from, NULL for an item\'s or a page\'s own file (Islestone module A32g), not content: the vector itself is `lexemes`, recorded in PLAINTEXT_DERIVATIVES (heuristic matched "comment").',
     'SearchVector.commentId':
         'FK — the PmComment a search vector was built from, NULL for the item\'s description (Islestone module A11a), not content: the vector itself is `lexemes`, recorded in PLAINTEXT_DERIVATIVES (heuristic matched "comment").',
     'Mention.commentId':
@@ -380,6 +397,15 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     // ── Admin-authored CONFIGURATION labels, not tenant business
     //    records. Low breach value; sanitised at the usecase. ──────────
     'AutomationRule.description': 'Automation-rule config label.',
+    'PmAutomationRule.description':
+        "What a PM module rule is for, in its author's words (Islestone module A35a): a configuration label beside the rule's name, plaintext as Islestone's. " +
+        'What the rule says to people is `actionConfigJson`, which is encrypted.',
+    'AutomationEvent.failureReason':
+        'Why the PM module gave up handling an event (Islestone module A35a): one closed code (CHECK), never a message.',
+    'PmAutomationExecution.failureReason':
+        'Why an execution of a PM module rule stopped (Islestone module A35b): one closed code (CHECK), never a message.',
+    'PmAutomationExecution.failureDetail':
+        "The refusing usecase's own sentence, sanitised and cut to 500 characters (Islestone module A35b), as Islestone keeps it: what an API caller is answered, never an unexpected error's.",
     'ControlTestPlan.description': 'Test-plan configuration label.',
     'KeyRiskIndicator.description': 'KRI metric definition (config), not incident content.',
     'ProcessMap.description': 'Process-map config description.',
@@ -481,6 +507,11 @@ const PLAINTEXT_DERIVATIVES: Readonly<Record<string, { doc: string; decision: st
         doc: 'docs/encryption-data-protection.md',
         decision: "Islestone's decision 347: the stemmed words of a PM page's body and of its comments, with positions, are readable in the database and its backups, so they can be searched.",
         sources: ['PageContent.plainText', 'PmComment.body'],
+    },
+    'AttachmentSearchVector.lexemes': {
+        doc: 'docs/encryption-data-protection.md',
+        decision: "Islestone's decision 452: the stemmed words of the name of a file attached to a PM work item, a page or a comment are readable in the database and its backups, so they can be searched. Its decision 477 keeps evidence out.",
+        sources: ['StoredFile.fileName'],
     },
 };
 

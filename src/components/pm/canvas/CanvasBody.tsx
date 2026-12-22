@@ -7,7 +7,7 @@
  *
  * The canvas rides the page's collaboration document (`usePageCollaboration`),
  * and the editor (`CanvasEditor.tsx`, the only file that loads tldraw) binds a
- * tldraw store to it. The editor comes in through `next/dynamic` once the
+ * tldraw store to it. The editor comes in through `CanvasFrame.tsx` once the
  * document has synced, so tldraw is in no route's first load.
  *
  * A line says what the connection and the canvas are doing: read only, offline,
@@ -23,50 +23,46 @@
  * The open connection is handed up, so the page's view shows who else is here
  * beside the title, as on a page (A28c).
  *
+ * What the canvas offers with work items (A30a) comes from the page, asked on
+ * the server, and so does whether the person may put images on it (A32h).
+ *
  * Nothing of the product's is drawn over the canvas: its bottom-right corner,
  * where tldraw's watermark is, is never covered or clipped.
  */
 import type { HocuspocusProvider } from '@hocuspocus/provider';
 import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
-import { Component, useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import type * as Y from 'yjs';
 
 import { useTheme } from '@/components/theme/ThemeProvider';
 import { useIsBelowMd } from '@/components/ui/hooks';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { Skeleton } from '@/components/ui/skeleton';
+import { canvasKindOf, type CanvasKind, type CanvasPageKind } from '@/lib/pm/canvas/kind';
+import type { CanvasPageItems } from '@/lib/pm/canvas/work-items';
 import type { CanvasBindingStatus } from '@/lib/pm/canvas/yjs-binding';
 import { useTenantContext } from '@/lib/tenant-context-provider';
 
+import { usePageAttachments } from '../pages/attachments/use-page-attachments';
 import { useConnectionHandedUp, usePageCollaboration } from '../pages/editor/use-page-collaboration';
+import { CanvasFrame } from './CanvasFrame';
 
-const CanvasEditor = dynamic(() => import('./CanvasEditor'), { ssr: false, loading: () => <Skeleton className="h-full w-full" /> });
 const StoredPageText = dynamic(() => import('../pages/editor/StoredPageText'), { ssr: false, loading: () => <Skeleton className="h-64 w-full" /> });
 
-class CanvasBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
-    override state = { failed: false };
-    static getDerivedStateFromError() {
-        return { failed: true };
-    }
-    override render() {
-        return this.state.failed ? this.props.fallback : this.props.children;
-    }
-}
-
-/** What the boundary shows: that the canvas could not load and its shapes' words, in the order the server stores them. */
-function CanvasTextFallback({ doc }: { doc: Y.Doc }) {
+/** What is shown in the editor's place: that the canvas could not load and its shapes' words, in the order the server stores them. */
+function CanvasTextFallback({ doc, kind }: { doc: Y.Doc; kind: CanvasKind }) {
     const tFallback = useTranslations('modules.pm.pages.canvas');
     const [texts, setTexts] = useState<string[]>([]);
     useEffect(() => {
         let gone = false;
         void import('@/lib/pm/canvas/projection').then(({ projectCanvasDoc }) => {
-            if (!gone) setTexts(projectCanvasDoc(doc).texts);
+            if (!gone) setTexts(projectCanvasDoc(doc, kind).texts);
         });
         return () => {
             gone = true;
         };
-    }, [doc]);
+    }, [doc, kind]);
     return (
         <div className="space-y-tight text-sm text-content-muted" data-testid="pm-canvas-failed">
             <p>{tFallback('failedToLoad')}</p>
@@ -86,7 +82,10 @@ function CanvasTextFallback({ doc }: { doc: Y.Doc }) {
     );
 }
 
-export function CanvasBody({ pageId, onProvider }: { pageId: string; onProvider?: (provider: HocuspocusProvider | null) => void }) {
+/** The sentence each cap has when an addition would pass it. */
+const FULL = { shapes: 'fullShapes', bindings: 'fullConnectors', workItemShapes: 'fullItems' } as const;
+
+export function CanvasBody({ pageId, canvasKind, files = false, items, onProvider }: { pageId: string; canvasKind: CanvasPageKind | null; files?: boolean; items?: CanvasPageItems; onProvider?: (provider: HocuspocusProvider | null) => void }) {
     const t = useTranslations('modules.pm.pages.canvas');
     const { theme } = useTheme();
     const { userId } = useTenantContext();
@@ -94,8 +93,10 @@ export function CanvasBody({ pageId, onProvider }: { pageId: string; onProvider?
     const live = usePageCollaboration(pageId);
     const { doc, provider, status, access, ready, full: refusedFull } = live;
     useConnectionHandedUp(live, onProvider);
+    const kind = canvasKindOf(canvasKind);
     const [binding, setBinding] = useState<CanvasBindingStatus | null>(null);
     const full = binding?.full ?? refusedFull;
+    const mayAttach = usePageAttachments(files && !small && access === 'write' ? pageId : null).data?.viewer.attach === true;
 
     /** What the person must know because their changes are not kept, or not yet. */
     const warnings: string[] = [];
@@ -106,7 +107,7 @@ export function CanvasBody({ pageId, onProvider }: { pageId: string; onProvider?
     else if (status === 'connecting') notes.push(t(ready ? 'status.reconnecting' : 'status.connecting'));
     if (ready && status !== 'forbidden') {
         if (binding?.mode === 'otherVersion') warnings.push(t('status.otherVersion'));
-        if (full) warnings.push(t(full.cap === 'bindings' ? 'fullConnectors' : 'fullShapes', { count: full.count, limit: full.limit }));
+        if (full) warnings.push(t(FULL[full.cap], { count: full.count, limit: full.limit }));
         if (status === 'tooLarge' && full) warnings.push(t('status.stopped'));
         if (binding && binding.refused > 0) warnings.push(t('refused', { count: binding.refused }));
         if (small) notes.push(t('smallScreen'));
@@ -122,19 +123,22 @@ export function CanvasBody({ pageId, onProvider }: { pageId: string; onProvider?
                 </p>
             )}
             {status === 'forbidden' ? null : ready && doc && provider ? (
-                <CanvasBoundary fallback={<CanvasTextFallback doc={doc} />}>
-                    <section aria-label={t('label')} className="h-[65vh] min-h-[24rem] w-full rounded-md border border-border-subtle">
-                        <CanvasEditor
-                            theme={theme}
-                            doc={doc}
-                            provider={provider}
-                            userId={userId}
-                            editable={!small && access === 'write' && (status === 'connected' || status === 'offline')}
-                            variant={small ? 'preview' : 'editor'}
-                            onStatus={setBinding}
-                        />
-                    </section>
-                </CanvasBoundary>
+                <CanvasFrame
+                    label={t('label')}
+                    height="h-[65vh] min-h-[24rem]"
+                    fallback={<CanvasTextFallback doc={doc} kind={kind} />}
+                    pageId={pageId}
+                    kind={kind}
+                    items={items}
+                    takesImages={mayAttach}
+                    theme={theme}
+                    doc={doc}
+                    provider={provider}
+                    userId={userId}
+                    editable={!small && access === 'write' && (status === 'connected' || status === 'offline')}
+                    variant={small ? 'preview' : 'editor'}
+                    onStatus={setBinding}
+                />
             ) : status === 'unavailable' ? (
                 <StoredPageText pageId={pageId} />
             ) : (

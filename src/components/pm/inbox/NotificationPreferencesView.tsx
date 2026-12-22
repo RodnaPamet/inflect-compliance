@@ -46,7 +46,8 @@ export function NotificationPreferencesView({ initial, calendarSync, back }: Not
                 <p>{t('preferences.digestHelp')}</p>
                 <p>{t('preferences.immediateHelp')}</p>
             </div>
-            <div className="overflow-x-auto">
+            {/* Positioned, so the last column's hidden heading is scrolled with the table and never widens a phone's page. */}
+            <div className="relative overflow-x-auto">
                 <table className="w-full text-sm" aria-label={t('preferences.tableLabel')}>
                     <thead>
                         <tr className="text-left text-xs text-content-muted">
@@ -101,7 +102,7 @@ function PreferenceRow({ row, busy, onSave }: { row: PreferenceRowData; busy: bo
                 {row.inAppCap && <p className="text-xs text-content-muted">{t(`preferences.cap.${row.inAppCap}`)}</p>}
             </td>
             <td className="py-2 pr-default">
-                <div className="w-48 max-w-full">
+                <div className="max-w-full sm:w-48">
                     <Combobox
                         id={`pm-preference-email-${row.type}`}
                         selected={options.find((o) => o.value === shown) ?? null}

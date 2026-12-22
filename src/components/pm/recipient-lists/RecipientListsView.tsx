@@ -30,7 +30,8 @@ import { useRecipientLists, useRecipientListWrites } from './use-recipient-lists
 function ListCard({ list, canManage, writes, onEdit }: { list: RecipientListData; canManage: boolean; writes: ReturnType<typeof useRecipientListWrites>; onEdit: () => void }) {
     const t = useTranslations('modules.pm.recipientLists');
     const { members, byId } = useMembers();
-    const nameOf = (id: string) => memberLabel(byId.get(id)) ?? t('formerMember');
+    // No name before the members arrive: "a former member" would be untrue of everybody.
+    const nameOf = (id: string) => memberLabel(byId.get(id)) ?? (members.length === 0 ? '…' : t('formerMember'));
     const addable = useMemo<ComboboxOption[]>(
         () => members.filter((m) => !list.memberUserIds.includes(m.id)).map((m) => ({ value: m.id, label: memberLabel(m) ?? m.id })),
         [members, list.memberUserIds],

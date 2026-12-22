@@ -212,6 +212,7 @@ export function CalendarView({ filters, settings, onSettingsChange, onOpen, canE
                         cycles={bands}
                         markers={markers}
                         dayKind={kindOf}
+                        loading={!data}
                         selectedYmd={selected}
                         onSelectDate={setSelected}
                         onOpenItem={onOpen}
@@ -221,7 +222,7 @@ export function CalendarView({ filters, settings, onSettingsChange, onOpen, canE
                         markerHref={markerHref}
                     />
                 </div>
-                {selected && (
+                {selected && data && (
                     <DayPanel
                         ymd={selected}
                         items={byDay.get(selected) ?? []}
@@ -239,6 +240,11 @@ export function CalendarView({ filters, settings, onSettingsChange, onOpen, canE
     return (
         <section aria-labelledby="pm-calendar-heading" className="flex h-full min-h-0 flex-col gap-compact overflow-y-auto" data-testid="pm-calendar-view">
             {controls}
+            {!data && !calendar.error && !calendar.tooLarge && (
+                <p role="status" className="text-sm text-content-muted" data-testid="pm-calendar-loading">
+                    {tView('loading')}
+                </p>
+            )}
             {data && (
                 <p className="text-sm text-content-muted" data-testid="pm-calendar-summary">
                     <span>{shownCount > 0 ? tView('summary.shown', { count: shownCount }) : tView('summary.shownNone')}</span>

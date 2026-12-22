@@ -1,8 +1,9 @@
 /**
  * The modules' quarter-hour fan-out (Islestone module A18a): a job whose
- * deployment switch is closed is passed over before anything is read; open, it
- * is queued once for every workspace holding the module, with an id carrying
- * the quarter hour; a pass whose every enqueue failed is a failure.
+ * deployment switch is closed is passed over; open, it is queued once for every
+ * workspace holding the module, with an id carrying the quarter hour; a pass
+ * whose every enqueue failed is a failure. A job that waits on no switch (PM's
+ * automation sweep, A35b) is queued either way.
  */
 const mockEnqueue = jest.fn();
 jest.mock('@/app-layer/jobs/queue', () => ({ enqueue: (...a: unknown[]) => mockEnqueue(...a) }));
@@ -13,6 +14,7 @@ import { runModuleQuarterHourDispatch } from '@/app-layer/jobs/module-quarter-ho
 import { GRANTED_MODULE_MANIFESTS } from '@/lib/modules/registry';
 
 const before = process.env.PM_CALENDAR_SYNC;
+const beforeComments = process.env.PM_EMAIL_COMMENTS;
 const NOW = new Date('2026-12-22T10:07:00.000Z');
 
 beforeEach(() => {
@@ -20,37 +22,59 @@ beforeEach(() => {
     mockEnqueue.mockResolvedValue({ id: 'j' });
     mockHolding.mockResolvedValue({ tenantIds: ['t1', 't2'], truncated: false });
     process.env.PM_CALENDAR_SYNC = '1';
+    delete process.env.PM_EMAIL_COMMENTS;
 });
 afterAll(() => {
+    if (beforeComments === undefined) delete process.env.PM_EMAIL_COMMENTS;
+    else process.env.PM_EMAIL_COMMENTS = beforeComments;
     if (before === undefined) delete process.env.PM_CALENDAR_SYNC;
     else process.env.PM_CALENDAR_SYNC = before;
 });
 
-it('closed or unset: nothing read, nothing queued', async () => {
+const jobsQueued = () => mockEnqueue.mock.calls.map(([job, data]) => `${job} ${data.tenantId}`).sort();
+const SWEEP = ['pm-automation-sweep t1', 'pm-automation-sweep t2', 'pm-webhook-upkeep t1', 'pm-webhook-upkeep t2'];
+
+it('closed or unset: the job behind the switch is not queued, the ones that wait on none are', async () => {
     process.env.PM_CALENDAR_SYNC = '0';
-    expect(await runModuleQuarterHourDispatch(NOW)).toEqual({ enqueued: 0, failed: 0, workspaces: 0, truncated: [] });
+    expect(await runModuleQuarterHourDispatch(NOW)).toEqual({ enqueued: 4, failed: 0, workspaces: 2, truncated: [] });
+    expect(jobsQueued()).toEqual(SWEEP);
+    mockEnqueue.mockClear();
     delete process.env.PM_CALENDAR_SYNC;
     await runModuleQuarterHourDispatch(NOW);
-    expect(mockHolding).not.toHaveBeenCalled();
+    expect(jobsQueued()).toEqual(SWEEP);
+});
+
+it('a workspace that holds no module gets nothing', async () => {
+    mockHolding.mockResolvedValue({ tenantIds: [], truncated: false });
+    expect(await runModuleQuarterHourDispatch(NOW)).toEqual({ enqueued: 0, failed: 0, workspaces: 0, truncated: [] });
     expect(mockEnqueue).not.toHaveBeenCalled();
 });
 
-it('open: one job per workspace holding PM, the same id within a quarter hour and another after it', async () => {
-    expect(await runModuleQuarterHourDispatch(NOW)).toEqual({ enqueued: 2, failed: 0, workspaces: 2, truncated: [] });
+it('open: one of each job per workspace holding PM, read once, the same id within a quarter hour and another after it', async () => {
+    expect(await runModuleQuarterHourDispatch(NOW)).toEqual({ enqueued: 6, failed: 0, workspaces: 2, truncated: [] });
     expect(mockHolding.mock.calls).toEqual([['PM']]);
     await runModuleQuarterHourDispatch(new Date('2026-12-22T10:14:59.000Z'));
     await runModuleQuarterHourDispatch(new Date('2026-12-22T10:15:00.000Z'));
-    const idsOf = (tenantId: string) => mockEnqueue.mock.calls.filter(([, data]) => data.tenantId === tenantId).map(([, , opts]) => opts.jobId as string);
+    const idsOf = (tenantId: string) => mockEnqueue.mock.calls.filter(([job, data]) => job === 'pm-calendar-sync-dispatch' && data.tenantId === tenantId).map(([, , opts]) => opts.jobId as string);
     const [first, second, third] = idsOf('t1');
     expect(second).toBe(first);
     expect(third).not.toBe(first);
     expect([...idsOf('t1'), ...idsOf('t2')].filter((id) => id.includes(':'))).toEqual([]);
-    expect(new Set(mockEnqueue.mock.calls.map(([job]) => job))).toEqual(new Set(['pm-calendar-sync-dispatch']));
+    expect(new Set(mockEnqueue.mock.calls.map(([job]) => job))).toEqual(new Set(['pm-calendar-sync-dispatch', 'pm-automation-sweep', 'pm-webhook-upkeep']));
+    // Two jobs of one workspace in one quarter hour never share an id.
+    expect(new Set(mockEnqueue.mock.calls.slice(0, 6).map(([, , opts]) => opts.jobId)).size).toBe(6);
+});
+
+it('comment by email open: its sweep joins, whatever calendar sync is (A38a)', async () => {
+    process.env.PM_CALENDAR_SYNC = '0';
+    process.env.PM_EMAIL_COMMENTS = '1';
+    await runModuleQuarterHourDispatch(NOW);
+    expect(jobsQueued()).toEqual([...SWEEP, 'pm-comment-email-sweep t1', 'pm-comment-email-sweep t2'].sort());
 });
 
 it('a pass that queued nothing it had to is a failure', async () => {
     mockEnqueue.mockRejectedValue(new Error('no queue'));
-    await expect(runModuleQuarterHourDispatch(NOW)).rejects.toThrow(/all 2 enqueues failed/);
+    await expect(runModuleQuarterHourDispatch(NOW)).rejects.toThrow(/all 6 enqueues failed/);
 });
 
 it('a quarter-hour job is a job of its module and no nightly one', () => {

@@ -19,6 +19,7 @@ import { useLiveRevalidate } from '@/components/pm/live/live-updates';
 import { useToast, useToastWithUndo } from '@/components/ui/hooks';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { ApiClientError, pmSend } from '@/lib/pm/data/api-client';
+import type { CanvasPageKind } from '@/lib/pm/canvas/kind';
 import { pageOpTouchesAccess, type ChangeNotice } from '@/lib/pm/live/notice-schema';
 import { PAGE_SEARCH_MIN, type DeletedPageData, type PageChildren, type PageData, type PageDetail, type PageKindValue, type PageSearchHit, type PageTreeKey } from '@/lib/pm/pages/types';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
@@ -33,6 +34,7 @@ export const PAGE_PATHS = {
     collaborationToken: (id: string) => `/pm/pages/${encodeURIComponent(id)}/collaboration-token`,
     content: (id: string) => `/pm/pages/${encodeURIComponent(id)}/content`,
     comments: (id: string) => `/pm/pages/${encodeURIComponent(id)}/comments`,
+    attachments: (id: string) => `/pm/pages/${encodeURIComponent(id)}/attachments`,
     mentions: (id: string) => `/pm/pages/${encodeURIComponent(id)}/mentions`,
     watch: (id: string) => `/pm/pages/${encodeURIComponent(id)}/watch`,
     export: (id: string) => `/pm/pages/${encodeURIComponent(id)}/export?format=md`,
@@ -130,7 +132,7 @@ export function usePageWrites() {
 
     return useMemo(
         () => ({
-            create: async (input: { projectId: string | null; parentId: string | null; title?: string; kind?: PageKindValue }) => {
+            create: async (input: { projectId: string | null; parentId: string | null; title?: string; kind?: PageKindValue; canvasKind?: CanvasPageKind }) => {
                 const created = await pmSend<PageData>('POST', root, input);
                 await revalidate();
                 return created;

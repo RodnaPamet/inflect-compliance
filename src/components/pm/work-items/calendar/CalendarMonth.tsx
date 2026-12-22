@@ -55,6 +55,8 @@ export interface CalendarMonthProps {
     dayKind: (ymd: string) => 'holiday' | 'nonWorking' | null;
     /** Chips per cell before "+N more". Default 3. */
     maxChipsPerDay?: number;
+    /** The month is being read: its days are named, and none is said to have nothing due. */
+    loading?: boolean;
     selectedYmd?: string | null;
     onSelectDate?: (ymd: string) => void;
     onOpenItem: (id: string) => void;
@@ -184,7 +186,7 @@ function DayCell({
         ...(kind === 'holiday' ? [tGrid('holiday')] : kind === 'nonWorking' ? [tGrid('nonWorking')] : []),
     ];
     const day = { date: formatDateLong(cell.date), extras: extras.length > 0 ? `, ${extras.join(', ')}` : '' };
-    const label = items.length > 0 ? tGrid('dayCell', { ...day, count: items.length }) : tGrid('dayCellEmpty', day);
+    const label = props.loading ? day.date : items.length > 0 ? tGrid('dayCell', { ...day, count: items.length }) : tGrid('dayCellEmpty', day);
 
     const handleClick = onSelectDate
         ? (e: React.MouseEvent<HTMLDivElement>) => {
@@ -232,7 +234,7 @@ function DayCell({
                             <div
                                 key={c.id}
                                 data-cycle-band={c.id}
-                                className={cn('-mx-1 h-4 truncate bg-brand-subtle px-1 text-xs leading-4 text-content-brand', starts && 'ml-0 rounded-l', ends && 'mr-0 rounded-r')}
+                                className={cn('-mx-1 h-4 truncate bg-brand-subtle px-1 text-xs leading-4 text-content-emphasis', starts && 'ml-0 rounded-l', ends && 'mr-0 rounded-r')}
                             >
                                 {starts ? cycleLabel(c) : ' '}
                             </div>
@@ -241,7 +243,7 @@ function DayCell({
                 </div>
             )}
             <div className="flex items-center justify-between gap-1">
-                <span className={cn('px-1 text-xs leading-none text-content-muted', !cell.inMonth && 'opacity-60', isToday && 'font-semibold text-content-emphasis')} aria-hidden>
+                <span className={cn('px-1 text-xs leading-none', cell.inMonth ? 'text-content-muted' : 'text-content-subtle', isToday && 'font-semibold text-content-emphasis')} aria-hidden>
                     {cell.date.getUTCDate()}
                 </span>
                 {kind === 'holiday' && (

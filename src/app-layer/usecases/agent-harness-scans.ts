@@ -329,6 +329,7 @@ async function record(
             scannerKeyId,
             scannerVersion: body.scan.scanner.version,
             scannerManifestHash: body.scan.scanner.manifestHash,
+            contract: body.contract,
             asOf: new Date(body.scan.asOf),
             reportDigest,
             signature: parsed.signature.sig,

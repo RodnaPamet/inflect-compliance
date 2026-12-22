@@ -37,11 +37,14 @@ import type { RebalanceAssignRequest } from './RebalanceAssign';
 import { TimeOffCalendar } from './TimeOffCalendar';
 import { useHoursText } from './use-hours-text';
 import { useMemberCapacity, useWorkload, type WorkloadFilters } from './use-workload';
-import type { OpenWorkloadCell } from './WorkloadCellSheet';
+import { WorkloadCellSheet, type OpenWorkloadCell } from './WorkloadCellSheet';
 import { WorkloadGrid } from './WorkloadGrid';
 import { workloadRows } from './workload-model';
 
-const WorkloadCellSheet = dynamic(() => import('./WorkloadCellSheet').then((m) => m.WorkloadCellSheet), { ssr: false });
+// `WorkloadCellSheet` is a static import on purpose. It draws the shared table, and this page already
+// loads some of the table's modules; loaded on demand, its chunk held the table without them, webpack
+// cut the table's shared chunk in two for every page that uses it, and pages outside this module paid
+// (org initiatives +11 KB, risk detail +7 KB of First Load JS).
 const RebalanceAssign = dynamic(() => import('./RebalanceAssign').then((m) => m.RebalanceAssign), { ssr: false });
 const ChangeDatesFromProject = dynamic(() => import('@/components/pm/work-items/timeline/ChangeDatesFromProject').then((m) => m.ChangeDatesFromProject), { ssr: false });
 const WorkItemSheet = dynamic(() => import('@/components/pm/work-items/WorkItemSheet').then((m) => m.WorkItemSheet), { ssr: false });

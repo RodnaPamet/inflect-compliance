@@ -255,6 +255,9 @@ would split a page's editors.
 - **Rolling it back**: revert the Compose file and the Caddyfile in the
   repository and apply both the same way. Pages turn read only; their content
   stays in Postgres.
+- **Rolling back a release that raised the page schema** (`PAGE_SCHEMA_REVISION`):
+  nothing to do first. The pages the later release saved open read only in the
+  older one, saying so, and open for editing again with the later release.
 
 ### Automation rules from web events (`AUTOMATION_WEB_EVENTS_ENABLED`)
 
@@ -391,6 +394,152 @@ not offered the tool on its next segment. Grants and versions already made are
 kept. On is never enough by itself: an agent also needs the grant and an
 approved profile version naming the tool, and the source-code brake
 `CODE_EXECUTION_ACTIVE` refuses every call until Step 6 turns it on.
+
+### The Islestone module's switches
+
+A part of the PM module that people outside a workspace reach, or that needs
+something set up first, is closed in production until the operator opens it with
+one line in `/opt/inflect/.env.prod`. The services read that file through
+`env_file:`, so no Compose change is needed: add the line and recreate them. To
+close a part again, remove its line and recreate them. What was made while it was
+open is kept. Each switch opens its part for every workspace that has the module;
+what a workspace or a person must then turn on is the last step of each list.
+
+### Public intake forms (`PM_INTAKE_PUBLIC_FORMS`)
+
+Open, a form can be given to anyone who has its link, with no sign-in. Closed,
+its page, its submit and the link that confirms an address are all "not found",
+and no form can be made public.
+
+1. Check that the deployment sends email (`SMTP_HOST`). A person who asks for
+   updates about their request must confirm their address from an email first;
+   without outgoing email the form still takes requests, and nobody is told.
+2. Set `PM_INTAKE_PUBLIC_FORMS=1` and recreate `app` and `worker`.
+3. In the workspace: Settings, Intake, a form's "Anyone with the link", then
+   publish it. Send one request from a private window and look for it in Intake.
+
+What bounds it is in the code and not in the environment: 200 requests a day for
+a form and 2,000 for a workspace, a proof of work in the browser, and one email a
+day to an address for each form. No other company is asked anything.
+
+### Intake by email (`PM_INTAKE_EMAIL`)
+
+Open, a project can have an address, and an email to it becomes a request.
+Resend receives the mail, so this switch adds a sub-processor.
+
+1. **The agreement.** Sign Resend's data processing agreement and update its row
+   in [`docs/sub-processors.md`](./sub-processors.md), which says that it is not
+   in use. Ask Resend how long it keeps received mail (30 days, as far as is
+   known) and write the answer there.
+2. **The domain.** In Resend, add the domain that receives: `in.islestone.cloud`,
+   or another one that you then name in `PM_INTAKE_EMAIL_DOMAIN`. Use a subdomain
+   that receives no other mail, so the main domain's mail is not touched.
+3. **The MX record.** At the domain's DNS, publish the MX record that Resend shows
+   for it, with the priority it gives, and wait until Resend says it is verified.
+4. **The key.** Create an API key that may read received email (one that may only
+   send is not enough) and set `PM_RESEND_API_KEY`.
+5. **The webhook.** In Resend, add a webhook for the event `email.received` to
+   `https://<the app's host>/api/pm-email/resend`, and set
+   `PM_RESEND_WEBHOOK_SECRET` to its signing secret, which starts with `whsec_`.
+6. **The sender check.** Send one email from an ordinary mailbox to any address at
+   the domain and read the raw message in Resend. If its topmost
+   `Authentication-Results` header was written by Resend's receiving server, set
+   `PM_INTAKE_EMAIL_AUTHSERV_ID` to that header's first word. Left unset, no sender
+   is ever taken as proven: requests arrive, but nobody gets a reply and none is
+   put down to a member.
+7. **Open it.** Set `PM_INTAKE_EMAIL=1` and recreate `app` and `worker`. A
+   production process refuses to start with it when the key or the secret is
+   missing, and says which.
+8. In the workspace: Settings, Intake, "Take requests by email" for a project. Send
+   an email to the address it shows and look for it in Intake.
+
+Closed again, the webhook answers 200 and reads nothing, so an email that arrives
+meanwhile is not taken in later. The projects keep their addresses.
+
+### Calendar sync (`PM_CALENDAR_SYNC`)
+
+Open, a member can have their own open items, and the milestones of their
+projects, in a calendar of its own in their Google or Outlook account. It uses the
+sign-in apps this deployment already has; one of the two is enough.
+
+1. **Google**, in the Cloud project of `GOOGLE_CLIENT_ID`: enable the Google
+   Calendar API, add the redirect URI
+   `https://<the app's host>/api/pm-calendar/callback` to the client, and add the
+   scope `https://www.googleapis.com/auth/calendar.app.created` to the consent
+   screen. Google may want to review the app before people outside your
+   organization can use it.
+2. **Microsoft**, in the app registration of `MICROSOFT_CLIENT_ID`: add the same
+   address as a Web redirect URI, and the delegated permissions
+   `Calendars.ReadWrite` and `offline_access`. An administrator of each workspace
+   then authorizes their organization once, in Admin, Integrations.
+3. Update the module's row in [`docs/sub-processors.md`](./sub-processors.md),
+   which says that it is not in use.
+4. Set `PM_CALENDAR_SYNC=1` and recreate `app` and `worker`. A production process
+   refuses to start with it when neither sign-in app is complete.
+5. In the workspace: Settings, Calendar sync, "Allow members to sync their
+   calendars". Each member then connects their own calendar in their notification
+   preferences.
+
+**Before closing it**, turn it off in each workspace and wait for the events to go:
+that is what takes them out of members' calendars. Once the switch is closed no job
+runs, and the events stay where they are.
+
+### Files (`PM_FILES`)
+
+Open, files can be attached in the module. A file is stored only after its type is
+read from its bytes and the malware scanner has passed it.
+
+1. **The store and the scanner** are the ones evidence uses: `STORAGE_PROVIDER`
+   (with `S3_BUCKET` when it is not `local`) and `CLAMAV_HOST` must be set.
+2. **The staging directory**, where an upload waits for its check, is
+   `PM_FILE_UPLOAD_STAGING_PATH`. The Compose file sets it, on the volume `app` and
+   `worker` share, so apply that file first (`VM apply`, action `preflight`, then
+   `apply`). On another deployment, give every service of this image that reads the
+   environment file the same path.
+3. **The room.** A file may be 100 MB and a workspace may hold 10 GB. Lower either
+   with `PM_FILE_MAX_BYTES` and `PM_FILE_WORKSPACE_MAX_BYTES`, in bytes, if the
+   disk is short; never set the first above 100 MB, the most the scanner reads.
+   With `STORAGE_PROVIDER=local` files are on the uploads volume, and on the
+   production VM nothing copies that volume off its disk
+   ([`docs/disaster-recovery.md`](disaster-recovery.md)): decide on a second copy
+   before people rely on them.
+4. Set `PM_FILES=1` and recreate `app`, `worker`, `a2a-grpc` and `collab`. A
+   production process refuses to start with it when one of the three is missing, and
+   says which.
+5. In the workspace: Settings, Files shows the limits and the room used. Attach a
+   file to an item and see that it can be opened after its check.
+
+Closed again, every file is "not found" and none is deleted.
+
+### Imports (`PM_IMPORTS`)
+
+Open, an administrator can bring work items in from a CSV file: match the columns,
+try it without writing, run it, and undo it for 30 days.
+
+1. `PM_FILE_UPLOAD_STAGING_PATH` must be set, as for the files above. The files'
+   own switch may stay closed.
+2. Set `PM_IMPORTS=1` and recreate `app` and `worker`.
+3. In the workspace: Settings, Import. Try a small file first.
+
+Closed again, an import that is running waits where it is until the switch is
+opened.
+
+### Imports from Jira Cloud (`PM_IMPORT_JIRA`)
+
+Open beside `PM_IMPORTS`, an administrator can connect their company's Jira Cloud
+site and import one of its projects. The module only reads there.
+
+1. Open `PM_IMPORTS` and `PM_FILES` first: an issue's attachments go through the
+   files' store and malware check. A production process refuses to start with
+   `PM_IMPORT_JIRA=1` and no files.
+2. The server must reach `*.atlassian.net`, `api.atlassian.com` and
+   `api.media.atlassian.com` over HTTPS.
+3. Set `PM_IMPORT_JIRA=1` and recreate `app` and `worker`.
+4. In the workspace: Settings, Import, "Connect Jira", with the account's email and
+   an API token made in Atlassian's account settings.
+
+Closed again, a connected site can still be removed, which destroys its token here.
+Revoke the token in Atlassian as well.
 
 ---
 
@@ -733,6 +882,17 @@ including how to bring it back, is in
 A Caddyfile push that stops serving a hostname is refused unless the hostname
 is named in `CADDY_RETIRE_HOSTS` (space-separated, exact names). A lost
 hostname the list does not name is still refused.
+
+### Request body limits at the edge
+
+`(app_site)` in `deploy/caddy/Caddyfile` sets two: 110 MB for every request,
+sized for the largest upload, and 2 MB for the API paths `@publicApi` lists,
+the ones that answer without a sign-in. Caddy answers 413 past either. The
+list names paths rather than excluding uploads, so a new upload route is never
+held to the small limit by accident;
+`tests/guards/edge-body-cap-public-routes.test.ts` fails when a public route
+that reads a body is missing from it, and when a listed path takes a file. Like
+every Caddyfile change, it is in force only once `apply.sh` has pushed the file.
 
 ### Every service declares a memory limit and a CPU cap
 
@@ -1351,7 +1511,7 @@ runs in the `production` GitHub environment, whose reviewer approves every run.
 | `Scanner VM` (`scanner-vm.yml`) | Configures, checks and starts the harness scanner (`deploy/harness-scanner/README.md`). |
 | `Restore drill` (`restore-drill.yml`) | `mode: preflight` checks that a recent database backup exists and that there is room to restore it; `mode: drill` restores it into a throwaway container on the VM, checks the copy and removes it (`deploy/restore-drill/`). It also starts itself on the 1st of each month, and waits for the same approval. |
 | `VM capacity` (`vm-capacity.yml`) | `mode: snapshot` prints memory, CPU and disk per container now; `mode: history` prints what the capacity recorder wrote over the last `hours` (`deploy/capacity/`). |
-| `VM check` (`vm-check.yml`) | Runs one check from a fixed read-only list (`deploy/vm-check/remote.sh`): `containers`, `library-sync`, `log-errors`, `access-review-dates`, `bcrypt`, `automation-rules`, `posture-provider-names`, `tei-embed-timing`, `migrate-role`, `calendar-observations` (counts of the calendar push's vendor answers, #5957; see `docs/runbooks/calendar-vendor-verification.md`), `managed-agents-workspace-header` (the Managed Agents engine's workspace-header tally lines summed per endpoint, #5962; see `docs/claude-managed-agents-design.md`), `audit-job-writes` (whether a scheduled job's audit row is landing, #2851), `parser-window`, `disk` (space and inodes per filesystem, what `/tmp` is mounted as, and the sizes of the directories that grow; added when a `VM apply` failed writing to `/tmp`, #6124), `images` (every Docker image's repository, tag, short digest, size and age, the containers that use it, running or stopped, and Docker's own disk-use summary; what a prune would take, #6178. It reads `docker images --all`, marks each row the default listing hides, and prints the default count, the `--all` count and Docker's total, so an image neither listing names shows as a gap), `watchtower-cleanup` (what Watchtower's `--cleanup` did since its container started: updates found, image removals tried, and its error lines per day sorted into fixed kinds; counts only, #6178), `image-prune` (the unnamed-image prune's timer and its last 8 days of `image-prune:` lines, #6178; see "The unnamed-image prune"), `knowledge-index` (the evidence PDFs the knowledge index should hold, per size band: indexed, indexed with a page on every passage, and not indexed; plus passages against vectors; counts only, see `docs/ai-architecture/ragflow.md`). |
+| `VM check` (`vm-check.yml`) | Runs one check from a fixed read-only list (`deploy/vm-check/remote.sh`): `containers` (names, images and states, plus the image digest and version of the connection pooler, whose Compose line names a moving tag), `library-sync`, `log-errors`, `access-review-dates`, `bcrypt`, `automation-rules`, `posture-provider-names`, `tei-embed-timing`, `migrate-role`, `calendar-observations` (counts of the calendar push's vendor answers, #5957; see `docs/runbooks/calendar-vendor-verification.md`), `managed-agents-workspace-header` (the Managed Agents engine's workspace-header tally lines summed per endpoint, #5962; see `docs/claude-managed-agents-design.md`), `audit-job-writes` (whether a scheduled job's audit row is landing, #2851), `parser-window`, `disk` (space and inodes per filesystem, what `/tmp` is mounted as, and the sizes of the directories that grow; added when a `VM apply` failed writing to `/tmp`, #6124), `images` (every Docker image's repository, tag, short digest, size and age, the containers that use it, running or stopped, and Docker's own disk-use summary; what a prune would take, #6178. It reads `docker images --all`, marks each row the default listing hides, and prints the default count, the `--all` count and Docker's total, so an image neither listing names shows as a gap), `watchtower-cleanup` (what Watchtower's `--cleanup` did since its container started: updates found, image removals tried, and its error lines per day sorted into fixed kinds; counts only, #6178), `image-prune` (the unnamed-image prune's timer and its last 8 days of `image-prune:` lines, #6178; see "The unnamed-image prune"), `knowledge-index` (the evidence PDFs the knowledge index should hold, per size band: indexed, indexed with a page on every passage, and not indexed; plus passages against vectors; counts only, see `docs/ai-architecture/ragflow.md`). |
 
 `VM check` is how a Claude Code session looks at production without holding a
 credential: the session dispatches it, the reviewer approves, and the session

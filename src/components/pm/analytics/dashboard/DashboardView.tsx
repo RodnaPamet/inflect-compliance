@@ -244,6 +244,12 @@ export function DashboardView({ dashboard, affordances, today, timeZone, startEd
         }
     };
 
+    /** Editing ends; the address that opened in it goes too, so a reload shows the dashboard. */
+    const done = () => {
+        setEditMode(false);
+        if (startEditing && dashboardId) router.replace(href(DASHBOARD_PAGES.one(dashboardId)), { scroll: false });
+    };
+
     const openDialog = (kind: 'new' | 'rename') => {
         setName(kind === 'rename' && dashboard ? dashboard.name : '');
         setVisibility(kind === 'rename' && dashboard ? dashboard.visibility : 'PERSONAL');
@@ -314,14 +320,14 @@ export function DashboardView({ dashboard, affordances, today, timeZone, startEd
                 </>
             )}
             {dashboard?.viewer.delete && (editMode || !canChange) && <Button variant="secondary" text={t('delete')} onClick={remove} />}
-            {canChange && editMode && <Button id="pm-dashboard-done-btn" variant="primary" text={t('done')} onClick={() => setEditMode(false)} />}
+            {canChange && editMode && <Button id="pm-dashboard-done-btn" variant="primary" text={t('done')} onClick={done} />}
         </div>
     );
 
     return (
         <DashboardLayout header={{ title: dashboard ? dashboard.name : tPage('title'), description: described, actions, back }} data-testid="pm-analytics-page">
             {widgets.length === 0 ? (
-                <InlineEmptyState title={t('emptyTitle')} description={canChange ? t('emptyEditor') : t('emptyReader')} />
+                <InlineEmptyState title={t('emptyTitle')} description={t(!canChange ? 'emptyReader' : editMode ? 'emptyEditing' : 'emptyEditor')} />
             ) : (
                 <WidgetGrid widgets={widgets} today={today} editing={editMode} onLayoutChange={onLayoutChange} onSettings={(w) => setPicking({ editing: w })} onRemove={removeWidget} />
             )}

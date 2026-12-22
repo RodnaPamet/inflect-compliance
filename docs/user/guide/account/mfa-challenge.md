@@ -38,7 +38,7 @@ When the page shows **{{ui:mfa.enrollRequiredTitle}}**, click **{{ui:mfa.setUpMf
 | --- | --- | --- |
 | {{ui:mfa.invalidCodeFormat}} | The code is not six digits | Enter the six digits from your app |
 | {{ui:mfa.invalidCode}} | The code was wrong or had expired. Codes change every 30 seconds | Enter the code your app shows now |
-| "Too many attempts. Try again in …" with a number of seconds | After five wrong codes in 15 minutes, codes are refused for a while. The wait comes from the server, so reloading the page does not shorten it | Wait for the time shown, then try again |
+| "Too many attempts. Try again in …" with a number of seconds | After five codes for this workspace in 15 minutes, or ten wrong codes in an hour across all your workspaces, codes are refused for up to 30 minutes. The wait comes from the server, so reloading the page does not shorten it | Wait for the time shown, then try again |
 | {{ui:mfa.verifyFailed}} | The code could not be checked | Try again |
 | A note that the page could not check whether you have set up MFA | The check failed, so the code box is shown in case you have | Enter your code, or follow the link to set up MFA first |
 

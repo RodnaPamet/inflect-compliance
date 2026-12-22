@@ -43,7 +43,10 @@ function WidgetFrame({ title, actions, frame, testId, children }: { title: strin
                 {actions && <div className="flex items-center gap-1">{actions}</div>}
             </div>
             {frame && <p className="text-xs text-content-muted">{frame}</p>}
-            <div className="min-h-0 flex-1 overflow-auto">{children}</div>
+            {/* It scrolls in its tile, so the keyboard reaches it. */}
+            <div role="group" aria-label={title} tabIndex={0} className="min-h-0 flex-1 overflow-auto rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]">
+                {children}
+            </div>
         </section>
     );
 }

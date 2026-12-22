@@ -39,8 +39,9 @@ jest.mock('next-intl', () => {
     };
 });
 const mockPush = jest.fn();
+const mockReplace = jest.fn();
 jest.mock('next/navigation', () => ({
-    useRouter: () => ({ push: mockPush, replace: jest.fn(), prefetch: jest.fn(), refresh: jest.fn(), back: jest.fn(), forward: jest.fn() }),
+    useRouter: () => ({ push: mockPush, replace: mockReplace, prefetch: jest.fn(), refresh: jest.fn(), back: jest.fn(), forward: jest.fn() }),
     usePathname: () => '/t/acme/pm/analytics',
     useSearchParams: () => new URLSearchParams(),
     useParams: () => ({ tenantSlug: 'acme' }),
@@ -112,6 +113,7 @@ const sentIds = (call: { body: unknown } | undefined) => (call?.body as { widget
 beforeEach(() => {
     mockLocale = 'en';
     mockPush.mockReset();
+    mockReplace.mockReset();
     __resetPendingUndoToastsForTest();
     window.localStorage.clear();
 });
@@ -184,6 +186,15 @@ describe('a dashboard', () => {
         } finally {
             jest.useRealTimers();
         }
+    });
+
+    it('ends editing with Done and leaves the editing address, so a reload shows the dashboard', async () => {
+        installFetch(ROUTES);
+        renderTimeline(<DashboardView dashboard={dashboard({ widgets: [] })} {...PAGE} startEditing />);
+        expect(await screen.findByText('Choose Add widget.')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+        expect(mockReplace).toHaveBeenCalledWith('/t/acme/pm/analytics/dashboards/d1', { scroll: false });
+        expect(screen.getByText('Choose Edit, then Add widget.')).toBeInTheDocument();
     });
 
     it("shows the server's layout and says so when the dashboard changed elsewhere", async () => {
@@ -321,7 +332,7 @@ describe('the default dashboard', () => {
 describe("a dashboard's page", () => {
     it('says a dashboard cannot be found, as for another person\'s personal one', async () => {
         installFetch(ROUTES);
-        renderTimeline(<SavedDashboardPage id="d-gone" startEditing={false} {...PAGE} />);
+        renderTimeline(<SavedDashboardPage id="d-gone" startEditing={false} back={{ smart: true }} {...PAGE} />);
         expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard not found' })).toBeInTheDocument();
         expect(screen.getByText("This dashboard does not exist, or it is someone else's personal dashboard.")).toBeInTheDocument();
     });
@@ -329,7 +340,7 @@ describe("a dashboard's page", () => {
     it('reads in Bulgarian', async () => {
         mockLocale = 'bg';
         installFetch({ ...ROUTES, 'GET /dashboards/d1': { body: dashboard() } });
-        const { container } = renderTimeline(<SavedDashboardPage id="d1" startEditing {...PAGE} />);
+        const { container } = renderTimeline(<SavedDashboardPage id="d1" startEditing back={{ smart: true }} {...PAGE} />);
         expect(within(await region('Open work')).getByText('Последните 12 седмици, 1 филтър')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Добави уиджет' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Премахни Open work' })).toBeInTheDocument();

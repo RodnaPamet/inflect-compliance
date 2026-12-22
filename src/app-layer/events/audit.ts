@@ -1,7 +1,17 @@
 import { PrismaTx } from '@/lib/db-context';
 import { RequestContext } from '../types';
 import { appendAuditEntry } from '@/lib/audit';
-import { validateAuditDetailsJson } from '../schemas/json-columns.schemas';
+import { validateAuditDetailsJson, type AuditDetailsJson } from '../schemas/json-columns.schemas';
+
+/**
+ * The structured payload. `category` is required and closed: `logEvent` refuses
+ * a payload without a known one, inside the caller's transaction, so an
+ * omission would undo the write it describes. The type says so at compile time.
+ */
+export type AuditEventDetails = {
+    category: AuditDetailsJson['category'];
+    [key: string]: unknown;
+};
 
 export interface AuditEventPayload {
     action: string;
@@ -9,9 +19,23 @@ export interface AuditEventPayload {
     entityId: string;
     details?: string;
     /** Structured event payload — source of truth for machine-readable audit */
-    detailsJson?: Record<string, unknown>;
+    detailsJson?: AuditEventDetails;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     metadata?: Record<string, any>; // Must be safe/non-secret
+}
+
+/**
+ * What a PM automation rule's execution writes says so (Islestone module A35b;
+ * its owner decision 617): `via: 'automation'`, the rule and the execution, ids
+ * only, beside the workspace's system user and `actorType: 'JOB'`. A member's
+ * change that came from outside the app says its channel (`pmVia`, A38a). Every
+ * other context's metadata is returned unchanged.
+ */
+export function withAutomationStamp(ctx: Pick<RequestContext, 'pmAutomation' | 'pmVia'>, metadata: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
+    if (ctx.pmVia) return { ...metadata, ...ctx.pmVia };
+    const mark = ctx.pmAutomation;
+    if (!mark) return metadata;
+    return { ...metadata, via: 'automation', ruleId: mark.ruleId, executionId: mark.executionId };
 }
 
 /**
@@ -25,7 +49,8 @@ export interface AuditEventPayload {
  */
 export async function logEvent(_db: PrismaTx, ctx: RequestContext, payload: AuditEventPayload): Promise<void> {
     // Sanitize metadata to avoid accidental secret leak
-    const safeMetadata = payload.metadata ? JSON.parse(JSON.stringify(payload.metadata)) : undefined;
+    const metadata = withAutomationStamp(ctx, payload.metadata);
+    const safeMetadata = metadata ? JSON.parse(JSON.stringify(metadata)) : undefined;
 
     // Build combined details for backward compat
     const standardContext = { requestId: ctx.requestId, ...safeMetadata };

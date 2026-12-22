@@ -19,7 +19,7 @@
  * The store also keeps the notes the page's versions are planned from (A27a):
  * `lockForStore` locks the row first and reads what the previous store left.
  */
-import { Prisma, type PageKind } from '@prisma/client';
+import { Prisma, type CanvasKind, type PageKind } from '@prisma/client';
 
 import { projectRowVisibilityWhere, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import type { RequestContext } from '@/app-layer/types';
@@ -45,8 +45,8 @@ export interface PageContentWrite {
     at: Date;
     /** False: the page's `contentUpdatedAt` stays (a saved version that changed no content, A27a). */
     touchPage: boolean;
-    /** The versions' notes after this store (A27a); `null` leaves them (a canvas, which keeps no version yet). */
-    versioning: { editingSince: Date | null; contributorIds: string[] } | null;
+    /** The versions' notes after this store (A27a); of either kind (A30b). */
+    versioning: { editingSince: Date | null; contributorIds: string[] };
 }
 
 /** What the previous store left, read under the row's lock (A27a). */
@@ -54,6 +54,8 @@ export interface LockedPageContent {
     /** A text page or a canvas (A29a): each has its own store path. */
     kind: PageKind;
     contentJson: string | null;
+    /** The Yjs state, base64, when the caller asked for it (a canvas's store, A30b); null otherwise. */
+    state: string | null;
     schemaRevision: number;
     editingSince: Date | null;
     contributorIds: string[];
@@ -71,12 +73,19 @@ export class PageContentRepository {
         return row && { yjsState: row.yjsState, stateBytes: row.stateBytes, kind: row.page.kind };
     }
 
+    /** A canvas's own kind (A34d); null on a text page, and on one that is gone. It never changes, so a store may read it before it takes the row's lock. */
+    static async canvasKindOf(db: PrismaTx, ctx: Ctx, pageId: string): Promise<CanvasKind | null> {
+        const row = await db.page.findFirst({ where: { id: pageId, tenantId: ctx.tenantId }, select: { canvasKind: true } });
+        return row?.canvasKind ?? null;
+    }
+
     /**
      * Lock the page's content row and read what the previous store left. The
      * store path calls it first, so two stores of a page never plan versions
-     * from the same content. `null` when the page is gone.
+     * from the same content. `null` when the page is gone. `withState` reads
+     * the state too (a canvas's store, A30b: its versions keep one).
      */
-    static async lockForStore(db: PrismaTx, ctx: Ctx, pageId: string): Promise<LockedPageContent | null> {
+    static async lockForStore(db: PrismaTx, ctx: Ctx, pageId: string, withState = false): Promise<LockedPageContent | null> {
         const locked = await db.$queryRaw<Array<{ id: string }>>(Prisma.sql`
             SELECT c."id" FROM "pm"."PageContent" c
              WHERE c."tenantId" = ${ctx.tenantId} AND c."pageId" = ${pageId}
@@ -84,11 +93,11 @@ export class PageContentRepository {
         if (locked.length === 0) return null;
         const row = await db.pageContent.findFirst({
             where: { pageId, tenantId: ctx.tenantId },
-            select: { contentJson: true, schemaRevision: true, editingSince: true, contributorIds: true, page: { select: { contentUpdatedAt: true, kind: true } } },
+            select: { contentJson: true, yjsState: withState, schemaRevision: true, editingSince: true, contributorIds: true, page: { select: { contentUpdatedAt: true, kind: true } } },
         });
         if (!row) return null;
-        const { page, ...content } = row;
-        return { ...content, kind: page.kind, prevStoreAt: page.contentUpdatedAt };
+        const { page, yjsState, ...content } = row;
+        return { ...content, state: yjsState ?? null, kind: page.kind, prevStoreAt: page.contentUpdatedAt };
     }
 
     /** The stored document projection of a page: what a reader is shown when the editor cannot be reached, and a version's "Current". */
@@ -108,7 +117,8 @@ export class PageContentRepository {
             data: {
                 yjsState: write.yjsState,
                 stateBytes: write.stateBytes,
-                ...(write.versioning ? { editingSince: write.versioning.editingSince, contributorIds: write.versioning.contributorIds } : {}),
+                editingSince: write.versioning.editingSince,
+                contributorIds: write.versioning.contributorIds,
                 ...(write.projections
                     ? {
                           contentJson: write.projections.contentJson,

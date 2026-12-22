@@ -1,6 +1,6 @@
 /**
  * The canvas projection, its text alternative and the operation set (Islestone
- * module A29a; Islestone's `tests/unit/canvas/projection.test.ts`, sub-phase
+ * module A29a, A30a; Islestone's `tests/unit/canvas/projection.test.ts`, sub-phase
  * 4.2b, same licensor; its decisions 387 to 389): what the store path derives
  * from a canvas's document, and the private port's checked, all-or-nothing
  * changes.
@@ -11,8 +11,8 @@ import { applyCanvasOperations, CanvasOperationsSchema } from '@/lib/pm/canvas/o
 import { projectCanvasDoc } from '@/lib/pm/canvas/projection';
 import { canvasTextDocument, storedDocumentOf } from '@/lib/pm/canvas/text-document';
 import { pageToMarkdown } from '@/lib/pm/pages/markdown';
-import { CANVAS_LIMITS, CANVAS_META_MAP, CANVAS_META_REVISION, CANVAS_RECORDS_MAP, CANVAS_SCHEMA_REVISION } from '@/lib/pm/canvas/schema';
-import { ALL_RECORDS, ARROW, BINDING_END, BINDING_START, DOCUMENT, FRAME, GEO, LISTS_NOTE, LISTS_PLAIN_TEXT, NOTE, PAGE, richText, TEXT } from '../../../fixtures/pm-canvas/records';
+import { CANVAS_FILE_SRC_PREFIX, CANVAS_LIMITS, CANVAS_META_MAP, CANVAS_META_REVISION, CANVAS_RECORDS_MAP, CANVAS_SCHEMA_REVISION, type CanvasContent } from '@/lib/pm/canvas/schema';
+import { ALL_RECORDS, ARROW, BINDING_END, BINDING_START, DOCUMENT, FRAME, GEO, IMAGE, IMAGE_ASSET, LISTS_NOTE, LISTS_PLAIN_TEXT, NOTE, PAGE, richText, TEXT, WORK_ITEM } from '../../../fixtures/pm-canvas/records';
 
 function docWith(records: ReadonlyArray<Record<string, unknown>>, extra: Record<string, unknown> = {}): Y.Doc {
     const doc = new Y.Doc();
@@ -40,14 +40,25 @@ describe('projectCanvasDoc', () => {
             docWith([DOCUMENT, PAGE, TEXT, ARROW, BINDING_START], {
                 'shape:forged': { ...GEO, id: 'shape:forged', props: { ...GEO.props, url: 'javascript:alert(1)' } },
                 'asset:a': { id: 'asset:a', typeName: 'asset' },
+                'asset:gone': { ...IMAGE_ASSET, id: 'asset:gone' },
+                'shape:nofile': { ...IMAGE, id: 'shape:nofile', props: { ...IMAGE.props, assetId: 'asset:nowhere' } },
                 'shape:wrongkey': TEXT,
                 'page:two': { ...PAGE, id: 'page:two' },
                 'shape:orphan': { ...TEXT, id: 'shape:orphan', parentId: 'shape:gone' },
             }),
         );
-        // BINDING_START names the note, which is not on this canvas.
-        expect(projection.drops).toEqual({ type: 1, invalid: 1, key: 1, extraPage: 1, kind: 0, orphan: 1, dangling: 1 });
+        // BINDING_START names the note, and an image an asset, that is not on this canvas; an asset no image draws goes uncounted.
+        expect(projection.drops).toEqual({ type: 1, invalid: 1, key: 1, extraPage: 1, kind: 0, orphan: 1, dangling: 2, file: 0 });
         expect(projection.content.records.map((r) => r.id)).toEqual(['document:document', 'page:page', 'shape:arrow1', 'shape:text1']);
+    });
+
+    it('keeps an image only with an asset that names one of the canvas\'s own embedded files (A32h)', () => {
+        const doc = docWith([DOCUMENT, PAGE, TEXT, IMAGE_ASSET, IMAGE, { ...IMAGE_ASSET, id: 'asset:other', props: { ...IMAGE_ASSET.props, src: `${CANVAS_FILE_SRC_PREFIX}att_other` } }, { ...IMAGE, id: 'shape:other', props: { ...IMAGE.props, assetId: 'asset:other' } }]);
+        const own = projectCanvasDoc(doc, 'whiteboard', { embeddedIds: new Set(['att_1']) });
+        expect(own.content.records.map((r) => r.id)).toEqual(['asset:one', 'document:document', 'page:page', 'shape:image1', 'shape:text1']);
+        expect(own.drops).toMatchObject({ file: 1, dangling: 1 });
+        const none = projectCanvasDoc(doc, 'whiteboard', { embeddedIds: new Set() });
+        expect(none.content.records.map((r) => r.id)).toEqual(['document:document', 'page:page', 'shape:text1']);
     });
 
     it('orders the texts by reading order: shapes by position, a frame with what it holds, then connector labels', () => {
@@ -69,6 +80,17 @@ describe('projectCanvasDoc', () => {
         expect(past.over).toEqual({ cap: 'shapes', count: CANVAS_LIMITS.shapes + 1, limit: CANVAS_LIMITS.shapes });
     });
 
+    it('names the work items its shapes hold, once each, and caps those shapes on their own (A30a, decision 389)', () => {
+        const item = (n: number, workItemId: string) => ({ ...WORK_ITEM, id: `shape:i${n}`, props: { ...WORK_ITEM.props, workItemId } });
+        const projection = projectCanvasDoc(docWith([DOCUMENT, PAGE, TEXT, item(1, 'cmb'), item(2, 'cma'), item(3, 'cmb')]));
+        expect(projection.workItemIds).toEqual(['cma', 'cmb']);
+        expect(projection.counts).toEqual({ shapes: 4, bindings: 0, workItemShapes: 3 });
+        const limit = CANVAS_LIMITS.workItemShapes;
+        const many = Array.from({ length: limit }, (_, i) => item(i, 'cma'));
+        expect(projectCanvasDoc(docWith([DOCUMENT, PAGE, ...many])).over).toBeNull();
+        expect(projectCanvasDoc(docWith([DOCUMENT, PAGE, ...many, item(limit, 'cma')])).over).toEqual({ cap: 'workItemShapes', count: limit + 1, limit });
+    });
+
     it('reads the meta the binding wrote', () => {
         const doc = docWith([DOCUMENT, PAGE]);
         doc.getMap(CANVAS_META_MAP).set(CANVAS_META_REVISION, CANVAS_SCHEMA_REVISION);
@@ -78,14 +100,23 @@ describe('projectCanvasDoc', () => {
 });
 
 describe('the text alternative', () => {
-    const LABELS = { tones: { info: 'Info', success: 'Success', warning: 'Warning', danger: 'Danger' }, noAccess: 'No access', unknownPerson: 'Unknown person' };
+    const LABELS = { tones: { info: 'Info', success: 'Success', warning: 'Warning', danger: 'Danger' }, noAccess: 'No access', unknownPerson: 'Unknown person', image: 'Image' };
     const NO_REFS = { item: () => null, page: () => null, person: () => null };
+    const contentOf = (records: ReadonlyArray<Record<string, unknown>>): CanvasContent => projectCanvasDoc(docWith([DOCUMENT, PAGE, ...records])).content;
+    const markdownOf = (records: ReadonlyArray<Record<string, unknown>>, refs: Parameters<typeof pageToMarkdown>[1] = NO_REFS) => pageToMarkdown(canvasTextDocument(contentOf(records)), refs, LABELS, 'Plan');
 
     it("reads a stored canvas as a list of its shapes' texts in reading order, each shape one item", () => {
         const stored = JSON.stringify(projectCanvasDoc(docWith([DOCUMENT, PAGE, ARROW, LISTS_NOTE, TEXT])).content);
         const list = storedDocumentOf('CANVAS', stored) as { content: Array<{ type: string; content: unknown[] }> };
         expect(list.content.map((b) => [b.type, b.content.length])).toEqual([['bulletList', 3]]);
-        expect(pageToMarkdown(canvasTextDocument(['One\ntwo', '<b>&']), NO_REFS, LABELS, 'Plan')).toBe('# Plan\n\n- One\\\n  two\n- \\<b\\>\\&\n');
+        const written = [{ ...TEXT, props: { ...TEXT.props, richText: { type: 'doc', content: ['One', 'two'].map((text) => ({ type: 'paragraph', content: [{ type: 'text', text }] })) } } }, { ...NOTE, props: { ...NOTE.props, richText: richText('<b>&') } }];
+        expect(markdownOf(written)).toBe('# Plan\n\n- One\\\n  two\n- \\<b\\>\\&\n');
+    });
+
+    it("names a work item's shape as each reader may see the item, in its place (A30a)", () => {
+        const drawn = [TEXT, WORK_ITEM, FRAME];
+        expect(markdownOf(drawn, { ...NO_REFS, item: (id: string) => (id === 'cmitem1' ? { key: 'WEB-7', title: 'Write the brief', href: 'https://app.test/WEB-7' } : null) } as never)).toContain('WEB-7');
+        expect(markdownOf(drawn)).toBe('# Plan\n\n- Hello\n- No access\n- Plan\n');
     });
 
     it('is an empty document for an empty canvas, nothing for one never stored, and a text page is its own', () => {
@@ -125,6 +156,9 @@ describe('applyCanvasOperations', () => {
             [[{ op: 'setProps', id: NOTE.id, props: { color: 'tartan' } }], 'INVALID_RECORD'],
             [[{ op: 'add', records: [{ ...TEXT, parentId: 'shape:missing' }] }], 'NOT_ON_CANVAS'],
             [[{ op: 'add', records: [{ ...BINDING_START, fromId: NOTE.id }] }], 'NOT_ON_CANVAS'],
+            // An image draws an asset the canvas already holds; an operation adds none (A32h).
+            [[{ op: 'add', records: [IMAGE] }], 'NOT_ON_CANVAS'],
+            [[{ op: 'add', records: [IMAGE_ASSET] }], 'INVALID_RECORD'],
             [[{ op: 'remove', ids: ['shape:nope'] }], 'NOT_FOUND'],
             [[{ op: 'add', records: [DOCUMENT] }], 'INVALID_RECORD'],
         ];

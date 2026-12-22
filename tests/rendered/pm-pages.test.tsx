@@ -12,7 +12,7 @@
  *   5. A page's breadcrumb, its actions and its body's place; a rename sends
  *      the version it was based on; no subpage is offered past ten levels.
  *   6. A canvas (A29b) is created from the tree in its own words; its page has
- *      the canvas's body, no versions and comments on the whole of it.
+ *      the canvas's body, its versions and comments on the whole of it.
  *   7. A move names the tree and the parent found by its title, and a refusal
  *      is shown in the dialog.
  */
@@ -91,7 +91,7 @@ jest.mock('@/lib/api-client', () => ({
 }));
 
 // The body is A25's: `pm-page-body.test.tsx`.
-jest.mock('@/components/pm/pages/editor/PageBodySlot', () => ({ PageBodySlot: ({ pageId, kind }: { pageId: string; kind: string }) => <div data-testid="body" data-page={pageId} data-kind={kind} /> }));
+jest.mock('@/components/pm/pages/editor/PageBodySlot', () => ({ PageBodySlot: ({ pageId, kind, canvasKind }: { pageId: string; kind: string; canvasKind: string | null }) => <div data-testid="body" data-page={pageId} data-kind={kind} data-canvas-kind={canvasKind} /> }));
 
 import { PageTreeView } from '@/components/pm/pages/PageTreeView';
 import { PageView } from '@/components/pm/pages/PageView';
@@ -104,6 +104,7 @@ const node = (id: string, title: string, childCount = 0, parentId: string | null
     projectId: null,
     parentId,
     kind: 'TEXT',
+    canvasKind: null,
     title,
     version: 1,
     createdByUserId: 'u-ada',
@@ -251,10 +252,27 @@ describe('a PM page tree', () => {
         show(<PageTreeView scope={WORKSPACE} initialChildren={TOP} affordances={ALL} trees={TREES} />);
         fireEvent.click(screen.getByRole('button', { name: 'Canvas' }));
         const dialog = await screen.findByRole('dialog', { name: 'New canvas' });
+        expect(within(dialog).queryByRole('radio')).toBeNull();
         fireEvent.change(within(dialog).getByLabelText(/Title/), { target: { value: 'Board' } });
         fireEvent.click(within(dialog).getByRole('button', { name: 'Create canvas' }));
         await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/t/acme/pm/pages/pg-8'));
         expect(sent()[0]).toMatchObject({ url: PAGES, method: 'POST', body: { projectId: null, parentId: null, kind: 'CANVAS', title: 'Board' } });
+    });
+
+    it.each([
+        ['Electrical design', '/t/acme/pm/pages/pg-8'],
+        ['Solar single-line diagram', '/t/acme/pm/pages/pg-8?starter=solar-sld'],
+    ])('asks a new canvas its kind where electrical design is on: %s', async (kind, opened) => {
+        mockReads[TOP_READ] = TOP;
+        fetchMock.mockResolvedValue(answer({ ...node('pg-8', 'Roof'), kind: 'CANVAS' }, 201));
+        show(<PageTreeView scope={WORKSPACE} initialChildren={TOP} affordances={ALL} trees={TREES} electricalDesign />);
+        fireEvent.click(screen.getByRole('button', { name: 'Canvas' }));
+        const dialog = await screen.findByRole('dialog', { name: 'New canvas' });
+        expect(await within(dialog).findByRole('radio', { name: 'Whiteboard' })).toBeChecked();
+        fireEvent.click(within(dialog).getByRole('radio', { name: kind }));
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Create canvas' }));
+        await waitFor(() => expect(mockPush).toHaveBeenCalledWith(opened));
+        expect(sent()[0]).toMatchObject({ body: { kind: 'CANVAS', canvasKind: 'ELECTRICAL_DESIGN' } });
     });
 
     it('reads the Deleted list when it is opened and restores a page from it', async () => {
@@ -291,12 +309,13 @@ describe('a PM page', () => {
         expect(sent()[0]).toEqual({ url: ONE, method: 'PATCH', body: { title: 'Aims' }, ifMatch: '"4"' });
     });
 
-    it("a canvas has the canvas's body and no versions, with its text still to download or print", async () => {
-        const canvas: PageDetail = { ...DETAIL, page: { ...DETAIL.page, kind: 'CANVAS' } };
+    it("a canvas has the canvas's body, its versions, and its text to download or print", async () => {
+        const canvas: PageDetail = { ...DETAIL, page: { ...DETAIL.page, kind: 'CANVAS', canvasKind: 'ELECTRICAL_DESIGN' } };
         mockReads[ONE] = canvas;
         show(<PageView initialDetail={canvas} trees={TREES} />);
         expect(screen.getByTestId('body')).toHaveAttribute('data-kind', 'CANVAS');
-        expect(screen.queryByRole('link', { name: 'Versions' })).toBeNull();
+        expect(screen.getByTestId('body')).toHaveAttribute('data-canvas-kind', 'ELECTRICAL_DESIGN');
+        expect(screen.getByRole('link', { name: 'Versions' })).toHaveAttribute('href', '/t/acme/pm/pages/pg-3/versions');
         expect(screen.getByRole('link', { name: 'Download Markdown' })).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Print (opens in a new tab)' })).toBeInTheDocument();
     });

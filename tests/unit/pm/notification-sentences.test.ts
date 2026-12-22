@@ -7,8 +7,10 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { bindDateLocale, dateFormattersFor, setDateLocaleRenderScope } from '@inflect/ui/lib/format-date';
+
 import { moduleInAppNotificationTypes, moduleNotificationTitleKey } from '@/lib/modules/notification-sentences';
-import { dateChangePhrase, estimatePhrase, PM_BELLS, SOMEBODY, WATCH_PHRASES, watchPhrase, type PmBellKind, type WatchPhrase } from '@/lib/modules/pm/notification-sentences';
+import { A_WORK_ITEM, dateChangePhrase, estimatePhrase, PM_BELLS, SOMEBODY, WATCH_PHRASES, watchPhrase, type PmBellKind, type WatchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { localizedStockNotification, recordLabel } from '@/lib/notifications/stock-notifications';
 import { fillSentence } from '@/lib/notifications/sentence-template';
 
@@ -28,8 +30,17 @@ function translator(ns: Record<string, unknown>) {
         return fillSentence(v, values);
     };
 }
-const read = (m: ReturnType<typeof catalogue>, row: { type: string; title: string; message: string }) =>
-    localizedStockNotification(row, translator(m.notificationTitles), translator(m.notificationBodies));
+const read = (m: ReturnType<typeof catalogue>, row: { type: string; title: string; message: string }) => {
+    bindDateLocale(m === BG ? 'bg' : 'en');
+    return localizedStockNotification(row, translator(m.notificationTitles), translator(m.notificationBodies));
+};
+// Outside a browser the page's date language is bound to the render: one for this file.
+const RENDER = {};
+beforeAll(() => setDateLocaleRenderScope(() => RENDER));
+afterAll(() => setDateLocaleRenderScope(null));
+/** The stored placeholders as a reader sees them: each day as their language writes it. */
+const shown = (locale: 'en' | 'bg', params: Record<string, string>) =>
+    Object.fromEntries(Object.entries(params).map(([k, v]) => [k, v.replace(/\d{4}-\d{2}-\d{2}/g, (ymd) => dateFormattersFor(locale).formatDate(ymd))]));
 
 const KINDS = Object.keys(PM_BELLS) as PmBellKind[];
 const PHRASES = Object.keys(WATCH_PHRASES) as WatchPhrase[];
@@ -96,25 +107,56 @@ describe('what the module stores reads back', () => {
         PM_CALENDAR_CHANGE_START_AFTER_DUE: { label: LABEL },
         PM_CALENDAR_CHANGE_PROJECT_ARCHIVED: { label: LABEL },
         PM_CALENDAR_CHANGE_MILESTONE: { label: LABEL },
+        PM_FILE_QUARANTINED: { label: LABEL },
+        PM_FILE_QUARANTINED_OWNERS: { label: LABEL },
+        PM_FILE_UNCHECKED: { label: LABEL },
+        PM_FILE_UNCHECKED_OWNERS: { label: LABEL },
+        PM_AUTOMATION_NOTICE: { rule: 'Tell: "Legal"', words: `${LABEL}: ready, "at last"` },
+        PM_AUTOMATION_RULE_HELD_FAILURES: { rule: 'Tell: "Legal"' },
+        PM_AUTOMATION_RULE_HELD_PROJECT: { rule: 'Tell Legal' },
+        PM_AUTOMATION_RULE_HELD_SETTING: { rule: 'Tell Legal' },
+        PM_AUTOMATION_LIMIT_RULE: { rule: 'Tell Legal' },
+        PM_AUTOMATION_LIMIT_WORKSPACE: {},
+        PM_AUTOMATION_AUTHOR_LEFT: { rules: '"Tell Legal", "Cut and paste"' },
+        PM_AUTOMATION_AUTHOR_LEFT_MORE: { rules: '"One", "Two", "Three"', count: '4' },
+        PM_WEBHOOK_HELD_FAILURES: { webhook: 'Billing (new): "main"', host: 'hooks.example.com' },
+        PM_WEBHOOK_HELD_PROJECT: { webhook: 'Billing', host: 'hooks.example.com:8443' },
+        PM_WEBHOOK_HELD_URL: { webhook: 'Billing', host: 'hooks.example.com' },
+        PM_CHAT_CONNECTION_STOPPED: { slack: 'Acme "Build" Ltd' },
+        PM_FILE_QUARANTINED_PAGE: {},
+        PM_FILE_QUARANTINED_PAGE_OWNERS: {},
+        PM_FILE_UNCHECKED_PAGE: {},
+        PM_FILE_UNCHECKED_PAGE_OWNERS: {},
+        PM_FILE_QUARANTINED_RECORD: {},
+        PM_FILE_QUARANTINED_RECORD_OWNERS: {},
+        PM_FILE_UNCHECKED_RECORD: {},
+        PM_FILE_UNCHECKED_RECORD_OWNERS: {},
+        PM_IMPORT_COMPLETED: { created: '5', updated: '0', refused: '2' },
+        PM_IMPORT_FAILED: { code: 'IMPORTER_GONE' },
+        PM_WORK_ITEM_COMMENTED: { who: 'Ада Лъвлейс', label: LABEL },
+        PM_EMAIL_COMMENT_NOT_POSTED_UNVERIFIED: { label: LABEL },
+        PM_EMAIL_COMMENT_NOT_POSTED_NOT_ALLOWED: { label: LABEL },
+        PM_EMAIL_COMMENT_NOT_POSTED_ITEM_UNAVAILABLE: { label: LABEL },
+        PM_EMAIL_COMMENT_NOT_POSTED_NO_CONTENT: { label: LABEL },
     };
 
     it.each(Object.entries(PARAMS))('%s', (kind, params) => {
         const s = PM_BELLS[kind as PmBellKind];
         const row = { type: s.type, title: s.title, message: fillSentence(s.body, params) };
-        expect(read(EN, row)).toEqual({ title: row.title, message: row.message });
+        expect(read(EN, row)).toEqual({ title: row.title, message: fillSentence(s.body, shown('en', params)) });
         expect(read(BG, row)).toEqual({
             title: BG.notificationTitles.stock[kind],
-            message: fillSentence(BG.notificationBodies.stock[kind]!, params),
+            message: fillSentence(BG.notificationBodies.stock[kind]!, shown('bg', params)),
         });
     });
 
     it.each(PHRASES)('a watched item, "%s"', (phrase) => {
         const params = { from: 'To do', to: 'In: review', date: '2026-12-31', name: 'Phase 1: launch, part 2', points: '5', hours: '2', minutes: '30' };
         const row = watched(watchPhrase(phrase, params));
-        expect(read(EN, row)).toEqual({ title: row.title, message: row.message });
+        expect(read(EN, row)).toEqual({ title: row.title, message: watched(watchPhrase(phrase, shown('en', params))).message });
         expect(read(BG, row)).toEqual({
             title: BG.notificationTitles.stock.PM_WORK_ITEM_WATCH_UPDATE,
-            message: `${LABEL}: ${fillSentence(BG.notificationBodies.stock.pmDetail[phrase]!, params)}`,
+            message: `${LABEL}: ${fillSentence(BG.notificationBodies.stock.pmDetail[phrase]!, shown('bg', params))}`,
         });
     });
 
@@ -122,7 +164,7 @@ describe('what the module stores reads back', () => {
         const detail = dateChangePhrase({ dueDate: '2026-12-31', startDate: null })!;
         expect(detail).toBe('due date 2026-12-31, start date cleared');
         const d = BG.notificationBodies.stock.pmDetail;
-        expect(read(BG, watched(detail))?.message).toBe(`${LABEL}: ${fillSentence(d.dueDate!, { date: '2026-12-31' })}, ${d.startDateCleared}`);
+        expect(read(BG, watched(detail))?.message).toBe(`${LABEL}: ${fillSentence(d.dueDate!, shown('bg', { date: '2026-12-31' }))}, ${d.startDateCleared}`);
         expect(dateChangePhrase({})).toBeNull();
         expect(dateChangePhrase({ startDate: undefined, dueDate: undefined })).toBeNull();
     });
@@ -142,6 +184,14 @@ describe('what the module stores reads back', () => {
         expect(read(BG, watched(en))?.message).toBe(`${LABEL}: ${bg}`);
     });
 
+    it('an item a bell may no longer name is "a work item" in the reader’s language (A38a)', () => {
+        const s = PM_BELLS.PM_EMAIL_COMMENT_NOT_POSTED_ITEM_UNAVAILABLE;
+        const row = { type: s.type, title: s.title, message: fillSentence(s.body, { label: A_WORK_ITEM }) };
+        expect(EN.notificationBodies.stock.pmAWorkItem).toBe(A_WORK_ITEM);
+        expect(read(EN, row)?.message).toBe(row.message);
+        expect(read(BG, row)?.message).toBe('Отговорът ви по имейл за работен елемент не можа да бъде публикуван. Елементът е изтрит или проектът му е архивиран.');
+    });
+
     it('a mention by a person with no name says so in the reader’s language', () => {
         const s = PM_BELLS.PM_WORK_ITEM_MENTIONED_COMMENT;
         const row = { type: s.type, title: s.title, message: fillSentence(s.body, { who: SOMEBODY, label: LABEL }) };
@@ -149,6 +199,12 @@ describe('what the module stores reads back', () => {
         expect(read(EN, row)?.message).toBe(row.message);
         expect(read(BG, row)?.message).toBe(fillSentence(BG.notificationBodies.stock.PM_WORK_ITEM_MENTIONED_COMMENT!, { who: BG.notificationBodies.stock.pmSomebody!, label: LABEL }));
         expect(BG.notificationBodies.stock.pmSomebody).toMatch(CYRILLIC);
+    });
+
+    it('a day is written as the reader writes a date, and a title that is one is left alone', () => {
+        const row = watched(dateChangePhrase({ dueDate: '2026-12-24' })!, '2026-12-24');
+        expect(read(EN, row)?.message).toBe('2026-12-24: due date 24 Dec 2026');
+        expect(read(BG, row)?.message).toBe('2026-12-24: срок 24 дек 2026');
     });
 
     it('a phrase the module did not write is shown as stored', () => {

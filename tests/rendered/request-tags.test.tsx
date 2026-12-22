@@ -4,8 +4,8 @@
  *
  *   - the request page's tag field: a tag is created by typing or picked from
  *     the workspace's own, one POST each; removing goes through the undo
- *     window and only then DELETEs; a viewer who may not tag sees the tags
- *     and nothing to change;
+ *     window and only then DELETEs; a tag put on again inside that window
+ *     stays; a viewer who may not tag sees the tags and nothing to change;
  *   - the new-request form's tags: typed or picked, one tag per key;
  *   - the request list: a filter by tag, from the tags the rows carry.
  */
@@ -100,6 +100,80 @@ describe('RequestTagsField', () => {
             await action();
         });
         expect(global.fetch).toHaveBeenCalledWith('/api/t/acme/audits/evidence-requests/r-1/tags/tag-1', { method: 'DELETE' });
+    });
+
+    describe('put on again during its undo window', () => {
+        const removeButton = () => screen.queryByRole('button', { name: m.remove.replace('{tag}', 'Stock') });
+        const takeOff = async () => {
+            await act(async () => {
+                removeButton()!.click();
+            });
+            expect(removeButton()).toBeNull();
+        };
+        const windowCloses = (n: number) =>
+            act(async () => {
+                await undo.mock.calls[n][0].action();
+            });
+
+        it.each(['picked', 'typed'])('%s, it stays: nothing is sent, and the delayed action does nothing', async (how) => {
+            // Not yet among the workspace's tags when it is typed, so typing it offers to create it.
+            swr.mockImplementation((key: string | null) => ({
+                data: key ? { tags: how === 'picked' ? WORKSPACE : [] } : undefined,
+                mutate: reloadWorkspace,
+            }));
+            undo.mockReturnValue('toast-1');
+            const user = userEvent.setup();
+            render(<RequestTagsField requestId="r-1" tags={HELD} editable onReload={reload} />);
+            await takeOff();
+
+            await user.click(screen.getByRole('combobox'));
+            if (how === 'typed') await user.type(screen.getByPlaceholderText(m.searchPlaceholder), 'STOCK');
+            const option = how === 'picked' ? 'Stock' : m.create.replace('{tag}', 'STOCK');
+            await user.click(await screen.findByRole('option', { name: option }));
+            expect(removeButton()).not.toBeNull();
+            expect(toast.dismiss).toHaveBeenCalledWith('toast-1');
+
+            await windowCloses(0);
+            expect(global.fetch).not.toHaveBeenCalled();
+            expect(removeButton()).not.toBeNull();
+        });
+
+        it('taken off once more, it waits its second window, not what is left of the first', async () => {
+            const user = userEvent.setup();
+            render(<RequestTagsField requestId="r-1" tags={HELD} editable onReload={reload} />);
+            await takeOff();
+            await user.click(screen.getByRole('combobox'));
+            await user.click(await screen.findByRole('option', { name: 'Stock' }));
+            await takeOff();
+
+            await windowCloses(0);
+            expect(global.fetch).not.toHaveBeenCalled();
+            await windowCloses(1);
+            expect(global.fetch).toHaveBeenCalledTimes(1);
+            expect(global.fetch).toHaveBeenCalledWith('/api/t/acme/audits/evidence-requests/r-1/tags/tag-1', { method: 'DELETE' });
+        });
+    });
+
+    it('stays hidden when the page is left and opened again inside the window, and can still be put back', async () => {
+        const stock = () => screen.queryByRole('button', { name: m.remove.replace('{tag}', 'Stock') });
+        undo.mockReturnValue('toast-1');
+        const { unmount } = render(<RequestTagsField requestId="r-1" tags={HELD} editable onReload={reload} />);
+        await act(async () => {
+            stock()!.click();
+        });
+        unmount();
+
+        const user = userEvent.setup();
+        render(<RequestTagsField requestId="r-1" tags={HELD} editable onReload={reload} />);
+        expect(stock()).toBeNull();
+        await user.click(screen.getByRole('combobox'));
+        await user.click(await screen.findByRole('option', { name: 'Stock' }));
+        expect(stock()).not.toBeNull();
+        expect(toast.dismiss).toHaveBeenCalledWith('toast-1');
+        await act(async () => {
+            await undo.mock.calls[0][0].action();
+        });
+        expect(global.fetch).not.toHaveBeenCalled();
     });
 
     it('shows a viewer who may not tag the tags and nothing to change', () => {

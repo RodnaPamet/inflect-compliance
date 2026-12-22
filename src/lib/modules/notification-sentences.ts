@@ -31,6 +31,9 @@ export interface ModuleNotificationSentence {
     readonly body: string;
 }
 
+/** A stored day (`YYYY-MM-DD`) as a person writes it. */
+export type DayText = (ymd: string) => string;
+
 export interface ModuleNotificationSentences {
     /**
      * By kind. The kind is the key of its two messages,
@@ -42,11 +45,16 @@ export interface ModuleNotificationSentences {
      * switches it off: `notificationTitles.stock.<key>`, no sentence's kind.
      */
     readonly typeTitles?: Readonly<Partial<Record<NotificationType, { readonly key: string; readonly title: string }>>>;
-    /** A stored row in the reader's language, or undefined when no sentence reads it back (it is then shown as stored). */
+    /**
+     * A stored row in the reader's language, or undefined when no sentence reads
+     * it back (it is then shown as stored). Its days are written by `day`: left
+     * out, as the page's own dates; an email passes its workspace's.
+     */
     localize(
         row: { readonly type: string; readonly title: string; readonly message: string },
         tTitles: StockTranslator,
         tBodies: StockTranslator,
+        day?: DayText,
     ): { title: string; message: string } | undefined;
 }
 

@@ -1310,7 +1310,7 @@ export function RuleBuilderModal({ tenantSlug, open, setOpen, editRule }: RuleBu
                             )}
                             {form.actionType === 'WEBHOOK' && (
                                 <>
-                                    <FormField label={t('webhookUrl')} required>
+                                    <FormField label={t('webhookUrl')} description={t('webhookUrlHint')} required>
                                         <Input
                                             value={form.webhook.url}
                                             onChange={(e) =>

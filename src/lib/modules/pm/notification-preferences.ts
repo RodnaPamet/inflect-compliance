@@ -25,9 +25,11 @@ export interface PreferenceChoice {
 /**
  * What a bell is about, a page's body or a comment on it both `page` (A26a). A submitted timesheet is somebody else's week, for
  * whoever approves weeks; `ownWeek` is the reader's own (A20a), and so is
- * `ownTimeOff` (A21a), and `ownCalendar` an event in the calendar they connected (A18b).
+ * `ownTimeOff` (A21a), and `ownCalendar` an event in the calendar they connected (A18b). `ownReply` is an email they sent (A38a).
+ * `automationRules` is for whoever manages rules, and `ruleWords` a rule's notice
+ * about neither an item nor a page: its own words, to whom it was sent (A35c). `webhook` is one of the workspace's (A37d), and so is `chatConnection` (A38b). An `import` (A39a) is read by whoever may import.
  */
-export type BellAbout = 'workItem' | 'page' | 'intakeRequest' | 'timesheet' | 'ownWeek' | 'ownTimeOff' | 'ownCalendar';
+export type BellAbout = 'workItem' | 'page' | 'checklistRecord' | 'intakeRequest' | 'timesheet' | 'ownWeek' | 'ownTimeOff' | 'ownCalendar' | 'ownReply' | 'automationRules' | 'ruleWords' | 'webhook' | 'chatConnection' | 'import';
 
 interface PreferenceRule {
     /** What a member with no row of their own gets. */
@@ -38,8 +40,8 @@ interface PreferenceRule {
     readonly inAppOnly?: true;
     /** What the digest lists for a DAILY choice: the type's unread bells, or the work items themselves. */
     readonly digest: 'bells' | 'items';
-    /** What its bell is about, which decides who may still read it (`bellSubject`). */
-    readonly about: BellAbout;
+    /** What its bell is about, which decides who may still read it (`bellSubject`); null where each bell's key says it. */
+    readonly about: BellAbout | null;
 }
 
 const rules = <T extends NotificationType>(m: Record<T, PreferenceRule>): Readonly<Record<T, PreferenceRule>> => m;
@@ -53,7 +55,15 @@ const rules = <T extends NotificationType>(m: Record<T, PreferenceRule>): Readon
  * 161): a request and a return at once, the reminders in the digest, a
  * completion in the bell only. A returned timesheet is mailed
  * at once, the other timesheet bells are not (its owner decision 276). Time off
- * another person changed is told in the bell alone (its owner decision 300).
+ * another person changed is told in the bell alone (its owner decision 300), and
+ * so is a file the malware check holds (its owner decisions 462 and 463), and a
+ * webhook put on hold (its owner decision 656). An automation
+ * rule's notice is in the digest unless they choose otherwise (its owner decision 638),
+ * and what is told about the rules themselves in the bell alone and an
+ * import that ended (734). A comment on a watched item is off until they turn
+ * it on, in the bell and by email (its owner decision 714): a watched item's own
+ * bell says so already. An emailed reply that was not posted is told in the bell
+ * alone (757), so that no auto-responder can loop with it.
  */
 export const PREFERENCE_RULES = rules({
     PM_WORK_ITEM_ASSIGNED: { default: { inApp: true, email: 'IMMEDIATE' }, immediate: true, digest: 'bells', about: 'workItem' },
@@ -64,6 +74,7 @@ export const PREFERENCE_RULES = rules({
     PM_WORK_ITEM_REVIEW_COMPLETED: { default: { inApp: true, email: 'OFF' }, immediate: false, digest: 'bells', about: 'workItem' },
     PM_WORK_ITEM_REVIEW_DUE: { default: { inApp: true, email: 'DAILY' }, immediate: false, digest: 'bells', about: 'workItem' },
     PM_WORK_ITEM_WATCH_UPDATE: { default: { inApp: true, email: 'DAILY' }, immediate: false, digest: 'bells', about: 'workItem' },
+    PM_WORK_ITEM_COMMENTED: { default: { inApp: false, email: 'OFF' }, immediate: true, digest: 'bells', about: 'workItem' },
     PM_WORK_ITEM_DUE: { default: { inApp: true, email: 'DAILY' }, immediate: false, digest: 'items', about: 'workItem' },
     PM_PAGE_MENTIONED: { default: { inApp: true, email: 'IMMEDIATE' }, immediate: true, digest: 'bells', about: 'page' },
     PM_PAGE_COMMENTED: { default: { inApp: true, email: 'DAILY' }, immediate: false, digest: 'bells', about: 'page' },
@@ -75,6 +86,17 @@ export const PREFERENCE_RULES = rules({
     PM_TIMESHEET_REMINDER: { default: { inApp: true, email: 'OFF' }, immediate: false, digest: 'bells', about: 'ownWeek' },
     PM_TIME_OFF_CHANGED_BY_OTHER: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'ownTimeOff' },
     PM_CALENDAR_CHANGE_NOT_APPLIED: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'ownCalendar' },
+    PM_EMAIL_COMMENT_NOT_POSTED: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'ownReply' },
+    PM_FILE_QUARANTINED: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'workItem' },
+    PM_FILE_UNCHECKED: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'workItem' },
+    PM_AUTOMATION_NOTICE: { default: { inApp: true, email: 'DAILY' }, immediate: true, digest: 'bells', about: null },
+    PM_AUTOMATION_RULE_HELD: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'automationRules' },
+    PM_AUTOMATION_LIMIT_REACHED: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'automationRules' },
+    PM_AUTOMATION_AUTHOR_LEFT: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'automationRules' },
+    PM_WEBHOOK_HELD: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'webhook' },
+    PM_CHAT_CONNECTION_STOPPED: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'chatConnection' },
+    PM_IMPORT_COMPLETED: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'import' },
+    PM_IMPORT_FAILED: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'import' },
 });
 
 export type PreferenceType = keyof typeof PREFERENCE_RULES;

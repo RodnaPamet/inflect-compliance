@@ -12,7 +12,9 @@
  * through the undo toast (`use-time-off.ts`).
  *
  * The read covers every date the grid draws, the days before and after the
- * month too, and until it answers no date is said to be free.
+ * month too, and until it answers no date is said to be free. It carries the
+ * holidays of the calendar the person's capacity is counted on, which are shown
+ * on their dates (Islestone reads them for the range dialog alone).
  */
 import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
@@ -61,6 +63,7 @@ export function TimeOffCalendar({
     const { data, error, isLoading } = useTimeOff(monthWindow(month), userId);
     const grid = monthGrid(month, data?.days ?? []);
     const monthLabel = formatMonthYear(month);
+    const holidays = new Set(data?.calendar.holidays);
 
     const goTo = (next: string) => {
         setMonth(next);
@@ -96,8 +99,9 @@ export function TimeOffCalendar({
     const labelOf = ({ date, timeOff }: MonthCell): string => {
         const day = dayLabel(date);
         if (!data) return day;
-        if (!timeOff) return t('cellNone', { date: day });
-        const said = [t('cellLabel', { date: day, value: valueOf(timeOff) })];
+        const holiday = holidays.has(date) ? [t('holiday')] : [];
+        if (!timeOff) return [t('cellNone', { date: day }), ...holiday].join(', ');
+        const said = [t('cellLabel', { date: day, value: valueOf(timeOff) }), ...holiday];
         if (timeOff.type) said.push(t(`type.${timeOff.type}`));
         if (timeOff.updatedByUserId !== personId) said.push(t('addedForPerson'));
         return said.join(', ');
@@ -170,6 +174,11 @@ export function TimeOffCalendar({
                                     <span aria-hidden="true" className="block text-xs">
                                         {Number(cell.date.slice(8))}
                                     </span>
+                                    {holidays.has(cell.date) && (
+                                        <span aria-hidden="true" className="block break-words text-xs text-content-muted">
+                                            {t('holiday')}
+                                        </span>
+                                    )}
                                     {off && (
                                         <span aria-hidden="true" className="block break-words text-xs text-content-emphasis">
                                             {valueOf(off)}

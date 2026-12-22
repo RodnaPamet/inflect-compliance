@@ -91,7 +91,8 @@ const workload: WorkloadData = {
     timeZone: 'Europe/Sofia',
     people: [
         ADA,
-        person({ userId: 'u-bob', name: 'Bob', capacity: [1440, 1440], weeklyMinutes: [1440, 1440] }),
+        // His day off is a Saturday, so it takes no hours.
+        person({ userId: 'u-bob', name: 'Bob', capacity: [1440, 1440], weeklyMinutes: [1440, 1440], timeOffDays: [['2026-11-28'], []] }),
         person({ userId: 'u-cy', name: 'Cy', active: false, capacity: [0, 0], allocated: [60, 0], over: [60, 0] }),
     ],
     unassigned: { allocated: [300, 0], share: null, later: 0, noDates: { count: 0, minutes: 0 } },
@@ -197,6 +198,8 @@ describe('the Workload page', () => {
         expect(over).toHaveTextContent('Time off 8h');
         expect(over).toHaveAttribute('data-over', 'true');
         expect(first).not.toHaveAttribute('data-over');
+        // Time off that takes no hours is not said to be of 0h.
+        expect(within(grid).getByRole('gridcell', { name: 'Bob, week of 23 Nov 2026: 0h allocated of 24h' })).not.toHaveTextContent('Time off');
         // The row ends with what could not be placed.
         const figures = screen.getByTestId('pm-workload-figures-u-ada');
         expect(figures).toHaveTextContent('No dates: 2 · 3h');
@@ -413,6 +416,7 @@ describe('time off', () => {
         expect(within(grid).getByRole('gridcell', { name: 'Wed, 25 November 2026: time off, 4h, Vacation' })).toBeInTheDocument();
         expect(within(grid).getByRole('gridcell', { name: 'Thu, 3 December 2026: time off, Whole day, Other, Recorded by someone else' })).toBeInTheDocument();
         expect(within(grid).getByRole('gridcell', { name: 'Fri, 27 November 2026: no time off' })).toHaveAttribute('aria-current', 'date');
+        expect(within(grid).getByRole('gridcell', { name: 'Wed, 2 December 2026: no time off, Holiday' })).toHaveTextContent('2Holiday');
         expect(calls[0]!.search.toString()).toBe('from=2026-10-26&to=2026-12-06');
         expect(await axe(container)).toHaveNoViolations();
     });

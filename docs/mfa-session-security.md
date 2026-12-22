@@ -14,7 +14,18 @@ that prefix reachable mid-challenge — including `GET /api/audit-log` and
 `src/lib/auth/guard.ts`) is the only thing that softens enforcement, and it
 holds just the challenge page, the enrolment page, their APIs, and
 `/api/auth/`. Public and machine-caller paths need no entry: `isPublicPath`
-returns them before the JWT is read.
+returns them before the JWT is read. A static file is public by where it lives
+(a file at the root, `/_next`, a directory of `public/`), never by the extension
+its path ends in: an app or API path may end in anything.
+
+The edge is not the only holder. `getTenantCtx`, `getLegacyCtx`,
+`getTenantServerContext`, `getOrgCtx` and `getOrgServerContext` refuse a session
+whose primary workspace still waits for its code, and the workspace and
+organization layouts send its pages to the challenge that is owed
+(`src/lib/auth/session-mfa.ts`). The routes that build no context ask for
+themselves: the password change and `/api/org` refuse while ANY workspace's code
+is owed, a name or photo change while the primary's is. The challenge and
+enrolment pages and APIs stay reachable throughout.
 
 ## Architecture
 
@@ -84,6 +95,13 @@ the flag; when both fail, the token keeps the value a previous pass read.
 3. `POST /security/mfa/enroll/verify` → verifies first code, marks enrollment as verified
 4. On next login, if policy requires → challenge page
 
+A verified enrollment is never started over: `enroll/start` answers 409 until it
+is removed. Removing one's own needs a session that gave this workspace's code
+(its `UserSession` row lists the workspace), so a session opened before the
+authenticator was added passes the challenge first; the refusal names
+`MFA_CHALLENGE_REQUIRED` and the page links to the challenge. Under a DISABLED
+policy, or for an enrollment never finished, no code is asked for.
+
 ## Session Revocation
 
 **Strategy**: two mechanisms, both checked by the JWT callback in `src/auth.ts`, which throws `SessionRevokedError` on either.
@@ -93,20 +111,21 @@ the flag; when both fail, the token keeps the value a previous pass read.
 
 A session belongs to the person, not to a tenant, so either mechanism signs the person out of every workspace. Logic lives in `src/app-layer/usecases/session-security.ts`.
 
+An administrator reaches that far only for a member who joined the workspace themselves, or who belongs to no other customer (`docs/epic-1-access-control.md`, "How far an administrator's act reaches"). For anybody else the sign-ins opened for this workspace are revoked (`UserSession.tenantId`), `sessionVersion` is left alone, and the result says so. A sign-in they opened for another workspace stays live, so to end their access here, deactivate the membership.
+
 ### Endpoints
 
 | Endpoint | Access | What it revokes | Audit Event |
 |----------|--------|-----------------|-------------|
 | `POST /security/sessions/revoke-current` | Self | Every session of the caller's except the one making the request. When that session cannot be identified (no live `UserSession` row for the token's `userSessionId`), every session, and the response says `currentSessionKept: false` | `OTHER_SESSIONS_REVOKED`, or `CURRENT_SESSION_REVOKED` when nothing could be kept |
-| `POST /security/sessions/revoke-user` | Admin | Every session of one member | `SESSIONS_REVOKED_FOR_USER` |
-| `POST /security/sessions/revoke-all` | Admin | Every session of the tenant's ACTIVE members; the caller's current session is kept as above | `ALL_TENANT_SESSIONS_REVOKED` |
+| `POST /security/sessions/revoke-user` | Admin | Every session of one member, or only those opened for this workspace: the response's `reach` is `EVERYWHERE` or `THIS_WORKSPACE`, and `newSessionVersion` is `null` for the second | `SESSIONS_REVOKED_FOR_USER` |
+| `POST /security/sessions/revoke-all` | Admin | Every session of the tenant's ACTIVE members; the caller's current session is kept as above. `usersLimitedToThisWorkspace` counts the members who lost only the sessions opened for this workspace | `ALL_TENANT_SESSIONS_REVOKED` |
 
 ## Brute-Force Protection
 
 ### MFA Challenge Verify
-- **Limit**: 5 attempts per 15 minutes
-- **Lockout**: 5 minute lockout after exhaustion
-- **Reset**: On successful verification
+- **Per person and workspace**: 5 attempts per 15 minutes, then a 5 minute lockout. A correct code clears that workspace's count and no other.
+- **Per person, wrong codes across every workspace**: 10 per hour, then a 30 minute lockout. A correct code is not counted, and clears nothing.
 
 ### MFA Enrollment Verify
 - **Limit**: 10 attempts per 15 minutes

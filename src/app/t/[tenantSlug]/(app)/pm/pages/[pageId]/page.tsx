@@ -13,6 +13,6 @@ export const dynamic = 'force-dynamic';
 export default async function PmPagePage({ params }: { params: Promise<{ tenantSlug: string; pageId: string }> }) {
     const { tenantSlug, pageId } = await params;
     const t = await getTranslations('modules.pm.pages');
-    const { detail, trees } = await pagePageContext(tenantSlug, pageId, t('workspaceTitle'));
-    return <PageView key={detail.page.id} initialDetail={detail} trees={trees} back={{ smart: true }} />;
+    const { detail, trees, canvas } = await pagePageContext(tenantSlug, pageId, t('workspaceTitle'));
+    return <PageView key={detail.page.id} initialDetail={detail} trees={trees} canvas={canvas} back={{ smart: true }} />;
 }

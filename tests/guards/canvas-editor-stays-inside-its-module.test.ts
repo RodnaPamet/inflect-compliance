@@ -80,6 +80,12 @@ const ALLOWED_OUTSIDE: readonly string[] = [
     // exists, and if the editor here ever becomes tldraw the licence question
     // returns for this file first.
     'src/components/ui/GraphExplorer.tsx',
+    // THE ISLESTONE MODULE'S AUTOMATION RULES AS A FLOW (A36d) — React Flow under
+    // its own MIT licence, the attribution shown, in the PM module with its own
+    // per-workspace gate. The module's only door to it, reached only through
+    // `next/dynamic` when somebody opens the flow view, so no shared chunk holds
+    // it (`pm-react-flow-single-seam.test.ts`).
+    'src/components/pm/automations/AutomationFlowBuilder.tsx',
     // THE ISLESTONE MODULE'S CANVAS (A29b) — a page of the PM module, which has
     // its own per-workspace gate, on the same tldraw and the same licence terms:
     // the watermark shows. `CanvasEditor.tsx` is its only door to tldraw and is
@@ -88,6 +94,13 @@ const ALLOWED_OUTSIDE: readonly string[] = [
     'src/components/pm/canvas/CanvasEditor.tsx',
     // Names tldraw's icons; its one import of tldraw is a type, erased at build.
     'src/components/pm/canvas/tldraw-icons.ts',
+    // An electrical design's shapes (A34d), panel, checks and overlay (A34e),
+    // handed tldraw by the editor: each one's import of tldraw is a type,
+    // erased at build.
+    'src/components/pm/canvas/electrical/electrical-tldraw.tsx',
+    'src/components/pm/canvas/electrical/ElectricalDesign.tsx',
+    'src/components/pm/canvas/electrical/electrical-checks-editor.ts',
+    'src/components/pm/canvas/electrical/electrical-overlay.tsx',
 ];
 
 function walk(dir: string, out: string[] = []): string[] {

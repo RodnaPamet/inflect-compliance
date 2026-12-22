@@ -142,6 +142,15 @@ describe('the PM recipient lists', () => {
         expect(await axe(container)).toHaveNoViolations();
     });
 
+    it('call nobody a former member before the members are read', async () => {
+        server([list('1', { name: 'Leads', memberUserIds: ['u-ana'] })]);
+        const answer = global.fetch;
+        global.fetch = jest.fn((input: RequestInfo | URL, init?: RequestInit) => (String(input).endsWith('/pm/members') ? new Promise<Response>(() => undefined) : answer(input, init))) as unknown as typeof fetch;
+        show(view());
+        expect(within(await card('Leads')).getByRole('listitem').firstChild).toHaveTextContent('…');
+        expect(screen.queryByText('Former member')).toBeNull();
+    });
+
     it("are read in the reader's language, and offer no write where the server allows none", async () => {
         mockLocale = 'bg';
         server([list('1', { name: 'Екип', projectId: 'p-1', memberUserIds: ['u-ana'] })]);

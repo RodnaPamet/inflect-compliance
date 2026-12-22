@@ -85,6 +85,9 @@ model NotificationOutbox {
   sentAt           DateTime?
   dedupeKey        String                @unique
   toEmailEncrypted String?
+  /// The email's `Reply-To`, or NULL for none: replies then go to the sender
+  /// (Islestone module A38a: a member's reply address for one work item).
+  replyTo          String?
   /// The modules whose records this email describes (Inflect Business P02.H):
   /// a CRM or ERP task's assignment email names its module. The outbox
   /// processor sends it only while the workspace still holds every one, and
@@ -417,7 +420,9 @@ model AutomationRule {
   ///   NOTIFY_USER       → { userIds: string[], message: string }
   ///   CREATE_TASK       → { title, severity, assigneeUserId? }
   ///   UPDATE_STATUS     → { entityType, field, toStatus }
-  ///   WEBHOOK           → { url, method, headers? }
+  ///   WEBHOOK           → { url, method, headers? }, MASKED: the address's
+  ///                       origin and the header names. The real values are in
+  ///                       `webhookDestinationEncrypted`.
   ///
   /// NEVER put a secret here. `actionConfigJson` is NOT in the Epic B
   /// encrypted-field manifest, so anything stored in it sits in clear in the
@@ -433,6 +438,12 @@ model AutomationRule {
   /// DIRECTLY as the HMAC key — so the raw secret sat in plaintext
   /// `actionConfigJson`. Null means the outbound webhook is unsigned.
   webhookSecretEncrypted String?
+  /// WEBHOOK address and header values, `{ url, headers? }` as one JSON string,
+  /// encrypted at rest via the Epic B field manifest. NULL on a WEBHOOK rule
+  /// means a row written before this column, whose values are still in
+  /// `actionConfigJson`: it fires as before, is masked on every read, and is
+  /// sealed by its next edit or by the daily `data-lifecycle` job.
+  webhookDestinationEncrypted String?
   status                 AutomationRuleStatus  @default(DRAFT)
   /// Higher priority runs first when multiple rules match the same
   /// event. Ties broken by `createdAt`.
@@ -482,6 +493,11 @@ model AutomationRule {
   /// owning client names this column.
   sourceModule           GrantedModule?
   createdByUserId        String?
+  /// The person who last decided WHAT this rule does: changed its trigger,
+  /// conditions, action or action settings, or turned it on. The rule acts as
+  /// them; NULL means its author, `createdByUserId`, which never moves. Not
+  /// used for a module's rule. Set only by the generic rule repository.
+  decidedByUserId        String?
   updatedByUserId        String?
   createdAt              DateTime              @default(now())
   updatedAt              DateTime              @updatedAt

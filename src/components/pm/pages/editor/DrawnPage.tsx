@@ -11,18 +11,26 @@
  * It loads Tiptap, so a page's view loads it with `next/dynamic`.
  */
 import { EditorContent, useEditor } from '@tiptap/react';
+import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 
+import { InlineNotice } from '@/components/ui/inline-notice';
+
+import { drawableContent } from './drawable-content';
 import { drawnPageExtensions } from './page-extensions';
+import { PageImagesProvider } from './page-images';
 import { ReferenceProvider } from './references';
 import './page-text.css';
 
 export default function DrawnPage({ pageId, content, label, openToggles = false }: { pageId: string; content: Record<string, unknown>; label: string; openToggles?: boolean }) {
+    const t = useTranslations('modules.pm.pages.editor');
     const extensions = useMemo(() => drawnPageExtensions({ openToggles }), [openToggles]);
+    // A node of a later release is left out, and that is said.
+    const drawable = useMemo(() => drawableContent(content), [content]);
     const editor = useEditor(
         {
             extensions,
-            content,
+            content: drawable.content,
             editable: false,
             immediatelyRender: false,
             editorProps: { attributes: { class: 'pm-page-text', role: 'document', 'aria-label': label } },
@@ -32,7 +40,10 @@ export default function DrawnPage({ pageId, content, label, openToggles = false 
     );
     return (
         <ReferenceProvider editor={editor} pageId={pageId}>
-            <EditorContent editor={editor} />
+            {drawable.leftOut && <InlineNotice variant="warning">{t('leftOut')}</InlineNotice>}
+            <PageImagesProvider editor={editor} pageId={pageId}>
+                <EditorContent editor={editor} />
+            </PageImagesProvider>
         </ReferenceProvider>
     );
 }

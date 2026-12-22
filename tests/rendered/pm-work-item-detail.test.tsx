@@ -15,6 +15,8 @@
  *      not see it, never its id; the pages that name the item are listed (A26c).
  *   8. "Here now" is told what the person is doing here, the description before a
  *      comment, and never what they wrote (A28c).
+ *   9. In the Activity, what an automation rule did names the rule, a link only
+ *      for a reader of rules (A35e).
  */
 import * as React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -298,10 +300,13 @@ describe('the PM work-item detail', () => {
         expect(within(items[1] as HTMLElement).queryByRole('button', { name: 'Delete' })).toBeNull();
     });
 
-    it('names a linked page by its title or as one the reader may not see, never by its id, and lists the pages that name the item (A26c)', async () => {
+    it('names a linked page by its title or as one the reader may not see, never by its id, and lists the pages and canvases that name the item (A26c, A30a)', async () => {
         const link = (id: string, over: Record<string, unknown>) => ({ id, type: 'PAGE', createdByUserId: 'u-ana', createdAt: '2026-12-18T10:00:00.000Z', ...over });
         mockReads['/pm/work-items/w-1/links'] = [link('l-1', { location: 'pg-1', title: 'Roadmap', access: 'read' }), link('l-2', { location: 'pg-hidden', title: null, access: 'none' })];
-        mockReads['/pm/work-items/w-1/pages'] = { readsPages: true, pages: [{ id: 'pg-3', title: 'Release notes', projectId: null, firstSeenAt: '2026-12-18T10:00:00.000Z' }] };
+        mockReads['/pm/work-items/w-1/pages'] = { readsPages: true, pages: [
+            { id: 'pg-3', title: 'Release notes', projectId: null, kind: 'TEXT', firstSeenAt: '2026-12-18T10:00:00.000Z' },
+            { id: 'cv-1', title: 'Launch map', projectId: null, kind: 'CANVAS', firstSeenAt: '2026-12-19T10:00:00.000Z' },
+        ] };
         renderSheet();
         fireEvent.click(screen.getByRole('radio', { name: 'Links' }));
         const links = within(await screen.findByRole('region', { name: 'Links' }));
@@ -310,8 +315,9 @@ describe('the PM work-item detail', () => {
         expect(links.getByRole('button', { name: 'Remove the link No access to this page' })).toBeInTheDocument();
         expect(screen.getByTestId('pm-work-item-sheet-body')).not.toHaveTextContent('pg-hidden');
         expect(await links.findByRole('combobox', { name: 'Link a page' })).toBeInTheDocument();
-        const naming = within(await screen.findByRole('region', { name: 'Mentioned in pages' }));
-        expect(naming.getByRole('link', { name: 'Release notes' })).toHaveAttribute('href', '/t/acme/pm/pages/pg-3');
+        const naming = within(await screen.findByRole('region', { name: 'Mentioned in pages and canvases' }));
+        expect(within(naming.getByRole('list', { name: 'Pages' })).getByRole('link', { name: 'Release notes' })).toHaveAttribute('href', '/t/acme/pm/pages/pg-3');
+        expect(within(naming.getByRole('list', { name: 'Canvases' })).getByRole('link', { name: 'Launch map' })).toHaveAttribute('href', '/t/acme/pm/pages/cv-1');
     });
 
     it('gives a reader no title editor, disabled pickers and no Delete', () => {
@@ -428,5 +434,29 @@ describe('the PM work-item detail', () => {
     it("gives a reader the project's fields read-only", () => {
         renderSheet(READER);
         expect((document.getElementById('pm-cf-f-customer-w-1') as HTMLInputElement).disabled).toBe(true);
+    });
+
+    it('names the rule behind an Activity entry in place of its actor, linked where the server says so (A35e)', () => {
+        const at = '2026-12-18T12:00:00.000Z';
+        const change = { kind: 'change', createdAt: at, actorUserId: 'sys_t1', action: 'WORK_ITEM_ASSIGNED', detailsJson: {} };
+        mockReads['/pm/work-items/w-1/activity'] = {
+            items: [
+                { ...change, id: 'a-1', automation: { ruleId: 'r/1', name: 'Assign Ana', linkable: true } },
+                { ...change, id: 'a-2', automation: { ruleId: 'r-2', name: null, linkable: false } },
+                { ...change, id: 'a-3', actorUserId: 'u-bob' },
+            ],
+            pageInfo: { hasNextPage: false },
+        };
+        try {
+            renderSheet();
+            fireEvent.click(screen.getByRole('radio', { name: 'Activity' }));
+            const entries = within(screen.getByRole('list', { name: 'Activity' })).getAllByRole('listitem');
+            expect(within(entries[0]!).getByRole('link', { name: 'Automation: Assign Ana' })).toHaveAttribute('href', '/t/acme/pm/automations?rule=r%2F1');
+            expect(entries[1]).toHaveTextContent(/^Automation: a removed rule /);
+            expect(within(entries[1]!).queryByRole('link')).toBeNull();
+            expect(entries[2]).toHaveTextContent(/^Bob Stone /);
+        } finally {
+            delete mockReads['/pm/work-items/w-1/activity'];
+        }
     });
 });

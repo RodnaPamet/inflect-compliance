@@ -60,12 +60,13 @@ export function WorkloadGrid({ weeks, rows, rangeLabel, shareScope, onOpenCell }
         refs.current.get(target.join(':'))?.focus();
     };
 
+    // Time off that takes no hours, on a holiday or at a weekend, is not said here: "Time off 0h" explains nothing.
     const labelOf = (row: WorkloadRow, cell: WorkloadCell): string => {
         const week = formatDate(cell.week);
         const allocated = hours(cell.allocatedMinutes);
         let label = row.unassigned ? t('cellLabelUnassigned', { week, allocated }) : t('cellLabel', { name: row.name, week, allocated, capacity: hours(cell.capacityMinutes) });
         if (cell.overMinutes > 0) label += t('cellLabelOver', { over: hours(cell.overMinutes) });
-        if (cell.timeOffDays.length > 0) label += t('cellLabelOff', { count: cell.timeOffDays.length, off: hours(cell.timeOffMinutes) });
+        if (cell.timeOffMinutes > 0) label += t('cellLabelOff', { count: cell.timeOffDays.length, off: hours(cell.timeOffMinutes) });
         if (cell.shareMinutes !== null && shareScope) label += t('cellLabelShare', { share: hours(cell.shareMinutes), scope: shareScope });
         return label;
     };
@@ -141,7 +142,7 @@ export function WorkloadGrid({ weeks, rows, rangeLabel, shareScope, onOpenCell }
                                                 {t('share', { share: hours(cell.shareMinutes), allocated: hours(cell.allocatedMinutes), scope: shareScope })}
                                             </span>
                                         )}
-                                        {cell.timeOffDays.length > 0 && (
+                                        {cell.timeOffMinutes > 0 && (
                                             <span aria-hidden="true" className="block text-xs text-content-muted">
                                                 {t('timeOffMark', { off: hours(cell.timeOffMinutes) })}
                                             </span>

@@ -8,10 +8,12 @@
  */
 import { RequestContext } from '../types';
 import { assertCanManageMembers, assertCanViewAdminSettings } from '../policies/admin.policies';
+import { assertMayGrant } from '../policies/role-grant.policies';
 import { logEvent } from '../events/audit';
+import { appendAuditEntry } from '@/lib/audit';
 import { runInTenantContext } from '@/lib/db-context';
-import { notFound, badRequest } from '@/lib/errors/types';
-import { generateApiKey, validateScopes } from '@/lib/auth/api-key-auth';
+import { notFound, badRequest, forbidden } from '@/lib/errors/types';
+import { generateApiKey, scopesToPermissions, validateScopes } from '@/lib/auth/api-key-auth';
 import { isAgentRetiredDbRefusal } from '@/lib/agentic/agent-retirement';
 import {
     AUTONOMY_MAX,
@@ -23,13 +25,19 @@ import { agentCredentialStanding, agentTermsApply } from '@/lib/agentic/agent-cr
 import { isAgentRegistrationEnforced } from '@/lib/agentic/agent-registration-gate';
 import { readPlatformKill } from '@/lib/agentic/kill-switch';
 import { MCP_ENDPOINT_SCOPES, admitsMcpEndpoint } from '@/lib/mcp/endpoint-scope';
+import { moduleScopesOf } from '@/lib/auth/api-key-modules';
+import type { ModuleKeyLimit, ModuleKeyLimitRequest, ModuleKeyLimitView } from '@/lib/modules/api-key-limit-types';
+import { apiKeyLimitHookOf } from '@/lib/modules/api-key-limits';
+import type { GrantedModuleId } from '@/lib/modules/gate';
+import { layerKeysOfScopes, moduleRoleLayers } from '@/lib/modules/role-layers';
+import { assertActingAsPerson } from '../policies/person-only.policies';
 
 // ─── List API Keys ───
 
 export async function listApiKeys(ctx: RequestContext) {
     assertCanViewAdminSettings(ctx);
 
-    return runInTenantContext(ctx, (db) =>
+    const keys = await runInTenantContext(ctx, (db) =>
         db.tenantApiKey.findMany({
             where: { tenantId: ctx.tenantId },
             select: {
@@ -58,6 +66,28 @@ export async function listApiKeys(ctx: RequestContext) {
             orderBy: { createdAt: 'desc' },
         })
     );
+    const limits = await describeModuleLimits(ctx, keys);
+    return keys.map((key) => ({ ...key, moduleLimits: limits.get(key.id) ?? {} }));
+}
+
+type ModuleLimitViews = Partial<Record<GrantedModuleId, ModuleKeyLimitView>>;
+
+/** Each key's limit in the layered modules it has a scope of, as this reader may see it (Islestone module A37). */
+async function describeModuleLimits(
+    ctx: RequestContext,
+    keys: ReadonlyArray<{ id: string; scopes: unknown }>,
+): Promise<ReadonlyMap<string, ModuleLimitViews>> {
+    const out = new Map<string, ModuleLimitViews>();
+    for (const layer of moduleRoleLayers()) {
+        if (!ctx.heldModules?.includes(layer.module)) continue;
+        const named = keys.filter((k) => Array.isArray(k.scopes) && layerKeysOfScopes(layer, k.scopes as string[]).size > 0);
+        const hook = named.length > 0 ? await apiKeyLimitHookOf(layer.module) : null;
+        if (!hook) continue;
+        for (const [id, view] of await hook.describe(ctx, named.map((k) => k.id))) {
+            out.set(id, { ...out.get(id), [layer.module]: view });
+        }
+    }
+    return out;
 }
 
 /** How many agent credentials `/admin/mcp` lists before it says it stopped. */
@@ -268,10 +298,71 @@ export interface CreateApiKeyInput {
      * an MCP scope, because on any other key it would narrow nothing.
      */
     requiresTokenExchange?: boolean;
+    /**
+     * What a layered module narrows the key to, beside its scopes (Islestone
+     * module A37): PM's projects. Only for a module the key has a scope of.
+     */
+    moduleLimits?: Partial<Record<GrantedModuleId, ModuleKeyLimitRequest>>;
 }
 
+/**
+ * A key with a layered module's scope acts for the person making it, with the
+ * keys their role in the module gives them (Islestone's decision 645). So it is
+ * made by that person signed in, never by a key or an agent (which could
+ * otherwise mint itself a wider one), it is not bound to an agent, and it names
+ * only scopes the person holds today; the 400 names the ones they lack.
+ */
+function assertMayHoldModuleScopes(ctx: RequestContext, input: CreateApiKeyInput): void {
+    for (const layer of moduleRoleLayers()) {
+        const lacking = Object.keys(layer.keyApi.scopes).filter((scope) => {
+            if (!input.scopes.includes(scope)) return false;
+            return [...layerKeysOfScopes(layer, [scope])].some((key) => {
+                const [domain, action] = key.split('.');
+                return (ctx.appPermissions as unknown as Record<string, Record<string, boolean>>)[domain]?.[action] !== true;
+            });
+        });
+        if (lacking.length > 0) {
+            throw badRequest(`Your role does not hold what these scopes need: ${lacking.join(', ')}.`, { reason: 'SCOPE_NOT_HELD', scopes: lacking });
+        }
+    }
+}
+
+/** The named reason a key, an agent or a job is refused creating an API key with. */
+export const API_KEY_CREATOR_NOT_A_PERSON = 'NOT_A_PERSON' as const;
+
+/**
+ * An API key is created by a person. A credential that could issue another
+ * would outlive its own revocation and expiry, and the audit trail would name
+ * a key rather than somebody accountable. Refused with an `AUTHZ_DENIED` row.
+ */
+async function assertCreatedByAPerson(ctx: RequestContext): Promise<void> {
+    const isPerson = !ctx.apiKeyId && !ctx.agentId && (ctx.actorType === undefined || ctx.actorType === 'USER');
+    if (isPerson) return;
+    await appendAuditEntry({
+        tenantId: ctx.tenantId,
+        userId: ctx.userId,
+        actorType: ctx.actorType ?? (ctx.apiKeyId ? 'API_KEY' : 'USER'),
+        entity: 'TenantApiKey',
+        entityId: ctx.apiKeyId ?? ctx.tenantId,
+        action: 'AUTHZ_DENIED',
+        requestId: ctx.requestId,
+        detailsJson: { category: 'access', event: 'authz_denied', reason: API_KEY_CREATOR_NOT_A_PERSON },
+        metadataJson: { role: ctx.role, reason: API_KEY_CREATOR_NOT_A_PERSON },
+    }).catch(() => undefined);
+    throw forbidden('An API key is created by a person, never by another key, an agent or a job.', {
+        reason: API_KEY_CREATOR_NOT_A_PERSON,
+    });
+}
+
+/**
+ * Create a key. Its scopes may grant no permission the person creating it does
+ * not hold (403, `CUSTOM_ROLE_GRANT_EXCEEDS_HOLDER`), so nobody reaches through
+ * a key what their own role withholds. A built-in ADMIN holds every permission
+ * any scope grants, `*` included.
+ */
 export async function createApiKey(ctx: RequestContext, input: CreateApiKeyInput) {
     assertCanManageMembers(ctx);
+    await assertCreatedByAPerson(ctx);
 
     const name = input.name.trim();
     if (!name || name.length > 100) {
@@ -282,6 +373,24 @@ export async function createApiKey(ctx: RequestContext, input: CreateApiKeyInput
     const scopeErrors = validateScopes(input.scopes);
     if (scopeErrors.length > 0) {
         throw badRequest(`Invalid scopes: ${scopeErrors.join('; ')}`);
+    }
+    assertMayGrant(ctx, scopesToPermissions(input.scopes));
+
+    const moduleScopes = moduleScopesOf(input.scopes);
+    if (moduleScopes.length > 0) {
+        assertActingAsPerson(ctx, 'Making an API key for a module');
+        if (input.agentId) {
+            throw badRequest('A key bound to an agent cannot hold these scopes: an agent works there through proposals a person approves.', {
+                reason: 'AGENT_KEY_MODULE_SCOPE',
+                scopes: moduleScopes,
+            });
+        }
+        assertMayHoldModuleScopes(ctx, input);
+    }
+    for (const layer of moduleRoleLayers()) {
+        if (input.moduleLimits?.[layer.module] && layerKeysOfScopes(layer, input.scopes).size === 0) {
+            throw badRequest('Projects limit only a key that has a scope of that module.', { reason: 'MODULE_LIMIT_WITHOUT_SCOPE' });
+        }
     }
 
     // Parse optional expiry
@@ -401,6 +510,15 @@ export async function createApiKey(ctx: RequestContext, input: CreateApiKeyInput
             throw err;
         }
 
+        // A module's own limit on the key, in this transaction: a key that asked
+        // to be narrowed never exists without it.
+        const moduleLimits: Partial<Record<GrantedModuleId, ModuleKeyLimit>> = {};
+        for (const layer of moduleRoleLayers()) {
+            if (layerKeysOfScopes(layer, input.scopes).size === 0) continue;
+            const hook = await apiKeyLimitHookOf(layer.module);
+            if (hook) moduleLimits[layer.module] = await hook.write(db, ctx, apiKey.id, input.moduleLimits?.[layer.module]);
+        }
+
         await logEvent(db, ctx, {
             action: 'API_KEY_CREATED',
             entityType: 'TenantApiKey',
@@ -417,6 +535,7 @@ export async function createApiKey(ctx: RequestContext, input: CreateApiKeyInput
                     agentId,
                     maxAutonomyLevel,
                     requiresTokenExchange,
+                    ...(moduleScopes.length > 0 ? { moduleLimits } : {}),
                 },
                 summary: `Created API key: ${name}`,
             },

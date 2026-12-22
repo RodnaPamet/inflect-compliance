@@ -4,7 +4,7 @@ route: /t/[tenantSlug]/agents/receipts
 
 # {{ui:admin.mcp.receiptsTitle}}
 
-The {{ui:admin.mcp.receiptsTitle}} page lists signed receipts of the tool actions agents take through this workspace's agent connection. A mediator placed in front of the agents signs a receipt for each tool decision it makes, and sends it here. The workspace checks the signature, so an auditor can confirm what an agent did without having to trust this system's own records.
+The {{ui:admin.mcp.receiptsTitle}} page lists signed receipts of the tool actions agents take through this workspace's agent connection. A mediator placed in front of the agents signs a receipt for each tool decision it makes, and sends it here. The workspace checks the signature, so an auditor can confirm that the mediator recorded the action without having to trust this system's own records. The signature names the mediator, not the workspace. What places a receipt in this workspace is the key that sent it here.
 
 ## Where to find it
 

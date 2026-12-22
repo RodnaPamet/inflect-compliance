@@ -4,7 +4,7 @@ route: /t/[tenantSlug]/agents/reports
 
 # {{ui:agents.reports.title}}
 
-The {{ui:agents.reports.title}} page answers "show me your agent governance". It has four tabs: an assessor pack of six reports built from the agent register, its assessments, its approvals and its stop control; a harness matrix built from the scans that look for agents outside the register; the third-party applications your directories have granted access to; and the days an agent behaved unlike itself. Every figure in these four is worked out when the page opens; nothing on them is stored or cached. In the workspaces of the organization that runs your Inflect installation there is one more tab, about the quality of the assistant's search and answers, whose figures come from test runs.
+The {{ui:agents.reports.title}} page answers "show me your agent governance". It has four tabs: an assessor pack of seven reports built from the agent register, its assessments, its approvals and its stop control; a harness matrix built from the scans that look for agents outside the register; the third-party applications your directories have granted access to; and the days an agent behaved unlike itself. Every figure in these four is worked out when the page opens; nothing on them is stored or cached. In the workspaces of the organization that runs your Inflect installation there is one more tab, about the quality of the assistant's search and answers, whose figures come from test runs.
 
 ## Where to find it
 
@@ -48,6 +48,7 @@ Use the pack when an auditor or assessor asks how your agents are governed: what
 - **{{ui:agents.reports.incidentsHeading}}.** Kill-switch drills and engagements, then each kill switch engaged in the window: the agent, or **{{ui:agents.reports.killScopeTenant}}**, when it was engaged, the reason given, and **{{ui:agents.reports.killStillInForce}}** where it applies.
 - **{{ui:agents.reports.thirdPartyHeading}}.** Each third-party agent with its supplier, linked to the vendor, and the date of the supplier's last completed assessment, or **{{ui:agents.reports.thirdPartyUnassessed}}**. An agent with no supplier is flagged in red.
 - **{{ui:agents.reports.workpaperReviewHeading}}.** How often internal audit agreed with the auditor agent's workpapers it re-performed. Only concluded reviews count.
+- **{{ui:agents.reports.spendingHeading}}.** How many agents may pay, in total and by each means of payment, then each declared limit: the agent, linked to its page, whether a second person has reviewed the limit and when, and how many findings about its spending are open. Those findings are listed under the limits. The amounts are not shown here; they are on each agent's page. A notice says what a count of none rests on. The register holds only what somebody declared, so the number of agents that can pay without a reviewed limit is given only when a scan has read your agents' code in full and looked for payment software. Until then it shows the reason instead: that nobody looked, or that a scan fell short.
 
 ### {{ui:agents.reports.tabHarness}}
 

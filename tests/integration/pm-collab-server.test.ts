@@ -62,6 +62,7 @@ import { createCollabServer, type CollabServer } from '@/lib/pm/collab/server';
 import { issueCollabToken, pageDocumentName } from '@/lib/pm/collab/token';
 import { runInPmReadContext } from '@/lib/pm/db-context';
 import { PAGE_SCHEMA_REVISION } from '@/lib/pm/pages/schema';
+import { statedPageRevision, statePageRevision } from '@/lib/pm/pages/schema-revision';
 import { hashForLookup } from '@/lib/security/encryption';
 import * as sessionLiveness from '@/lib/security/session-liveness';
 
@@ -302,6 +303,27 @@ describeFn('the PM collaboration server', () => {
             await waitFor(() => !collab.hocuspocus.documents.has(pageDocumentName(A, p.id)), 'the unload');
             const b = connect('mia', p.id);
             await waitFor(() => b.provider.isSynced && paragraphs(b).includes('kept across loads'), 'the reload');
+        });
+
+        it("states the page's schema with its content, and keeps the projections of a page a later release saved", async () => {
+            const p = await page('Revisions');
+            const a = connect('max', p.id);
+            await waitFor(() => a.provider.isSynced, 'synced');
+            expect(statedPageRevision(a.doc)).toBe(PAGE_SCHEMA_REVISION);
+            typeParagraph(a, 'this release');
+            await waitFor(async () => (await text(p.id)).includes('this release'), 'the store');
+            const before = await content(p.id);
+            // A tab of the next release, still open after that release was taken back.
+            statePageRevision(a.doc, PAGE_SCHEMA_REVISION + 1);
+            typeParagraph(a, 'the next release');
+            await waitFor(async () => (await content(p.id)).stateBytes > before.stateBytes, 'the second store');
+            // Stored whole, and never projected without what this server does not know.
+            expect(await content(p.id)).toMatchObject({ contentJson: before.contentJson, plainText: before.plainText });
+            a.destroy();
+            await unloaded(p.id);
+            const b = connect('mia', p.id);
+            await waitFor(() => b.provider.isSynced && paragraphs(b).includes('the next release'), 'the reload');
+            expect(statedPageRevision(b.doc)).toBe(PAGE_SCHEMA_REVISION + 1);
         });
 
         it("a read-only connection's updates are never applied", async () => {

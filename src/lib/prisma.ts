@@ -8,6 +8,7 @@ import { withPiiEncryptionExtension } from './security/pii-middleware';
 import { withEncryptionExtension } from './db/encryption-middleware';
 import { ENCRYPTED_FIELDS } from './security/encrypted-fields';
 import { personColumnsOf } from './security/person-columns';
+import { maskActionConfig } from './automation/webhook-mask';
 import { withRlsTripwireExtension } from './db/rls-middleware';
 import { DB_POOL_MAX, DB_POOL_CONNECTION_TIMEOUT_MS } from './db/concurrency-limits';
 import { logger as auditMiddlewareLogger } from '@/lib/observability/logger';
@@ -61,11 +62,34 @@ const DIFF_ACTIONS = new Set(['update', 'upsert']);
 // ─── Models to exclude from audit logging ───
 const EXCLUDED_MODELS = new Set([
     'AuditLog', // Prevent infinite recursion
+    // An API request's idempotency record (Islestone module A37b, its owner decision 681): hashes and an encrypted
+    // answer, kept a day. The write it records has its own entries; a claim and a release beside each would drown them.
+    'ApiIdempotentRequest',
+    // A webhook's deliveries and their attempts (A37c, Islestone's decision 686): a log of its own, written several
+    // times a delivery. The acts on a webhook are audited by name.
+    'WebhookDelivery',
+    'WebhookDeliveryAttempt',
+    // An import's staged copy and its record of what each source thing became (A39a, Islestone's decision 742): written
+    // by the hundred thousand. Every act on the import and every row it writes has its own entry.
+    'ImportStagedEntity',
+    'ImportedEntity',
 ]);
 
 /**
  * Simple cuid-like ID generator for audit log entries.
  */
+
+/**
+ * Columns recorded in a reduced form, because the stored value may hold a
+ * credential. A webhook rule's config is one: the row is sealed when it is
+ * written (`webhook-destination.ts`), but the prior state of a rule stored
+ * before that still carries its address and header values.
+ */
+const RECORDED_AS: Readonly<
+    Record<string, Readonly<Record<string, (value: unknown, row: Record<string, unknown>) => unknown>>>
+> = {
+    AutomationRule: { actionConfigJson: (value, row) => maskActionConfig(row.actionType, value) },
+};
 
 /**
  * Build diff JSON for update/upsert operations.
@@ -185,7 +209,7 @@ export function buildDiffJson(
     const afterRaw: Record<string, unknown> = {};
     for (const field of recordedFields) {
         if (result && typeof result === 'object' && field in result) {
-            afterRaw[field] = (result as Record<string, unknown>)[field];
+            afterRaw[field] = recordedValue(model, field, result as Record<string, unknown>);
         }
     }
 
@@ -201,15 +225,21 @@ export function buildDiffJson(
         // restatement of the request, and a consumer cannot tell them apart
         // from the field list alone.
         changedFieldsAreDiffed: diffed,
-        ...(diffed ? { before: redactSensitiveFields(pick(priorState, recordedFields)) } : {}),
+        ...(diffed ? { before: redactSensitiveFields(pick(priorState, recordedFields, model)) } : {}),
     };
 }
 
 /** Narrow a row to the fields a diff named. */
-function pick(row: Record<string, unknown>, fields: readonly string[]): Record<string, unknown> {
+function pick(row: Record<string, unknown>, fields: readonly string[], model?: string): Record<string, unknown> {
     const out: Record<string, unknown> = {};
-    for (const f of fields) if (f in row) out[f] = row[f];
+    for (const f of fields) if (f in row) out[f] = recordedValue(model, f, row);
     return out;
+}
+
+/** A column's value as the trail may hold it ({@link RECORDED_AS}). */
+function recordedValue(model: string | undefined, field: string, row: Record<string, unknown>): unknown {
+    const reduce = model ? RECORDED_AS[model]?.[field] : undefined;
+    return reduce ? reduce(row[field], row) : row[field];
 }
 
 /**

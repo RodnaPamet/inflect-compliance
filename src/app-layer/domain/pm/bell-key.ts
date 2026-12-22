@@ -1,6 +1,6 @@
 /**
  * The idempotency keys of the PM module's bells (Islestone module A12b to
- * A12e). A key does two things: two writes of the same event collapse on it,
+ * A12e, A31b, A35c, A32). A key does two things: two writes of the same event collapse on it,
  * and, since Platform's notification row has no column for a module's record
  * (owner decision 812), it is where a row says WHAT it is about. The daily
  * digest and the Inbox read that back to ask again whether the person may
@@ -11,17 +11,25 @@
  */
 import { PREFERENCE_RULES, isPreferenceType, type BellAbout } from '@/lib/modules/pm/notification-preferences';
 
-/** What a bell is about: a work item, a page (A26a), an intake request, a person's week of time (A20a), a person whose time off it is (A21a), or an event in the person's own calendar (A18b). */
+/** What a bell is about: a work item, a page (A26a), a checklist record (A32d), an intake request, a person's week of time (A20a), a person whose time off it is (A21a), an event in the person's own calendar (A18b), their own emailed reply (A38a), the workspace's automation rules, or nothing beyond a rule's words (A35c), one of the workspace's webhooks (A37d) or Slack connections (A38b), or an import (A39a). */
 export interface BellSubject {
     about: BellAbout;
     id: string;
 }
+
+/** What a rule's notice may be about, as its key says it (A35c). */
+const NOTICE_ABOUT = ['workItem', 'page', 'ruleWords'] as const satisfies readonly BellAbout[];
+export type NoticeAbout = (typeof NOTICE_ABOUT)[number];
 
 export const bellKeys = {
     /** Assigned or waiting on: once a day per item and person, so assigned away and back is one bell. */
     named: (tenantId: string, kind: 'PM_WORK_ITEM_ASSIGNED' | 'PM_WORK_ITEM_WAITING_ON', itemId: string, userId: string, day: string) => `${tenantId}:${kind}:${itemId}:${userId}:${day}`,
     /** Mentioned: once a day per source and person. `source` is the comment's id, or `description`. */
     mentioned: (tenantId: string, itemId: string, source: string, userId: string, day: string) => `${tenantId}:PM_WORK_ITEM_MENTIONED:${itemId}:${source}:${userId}:${day}`,
+    /** A watched item's comment, to who asked to hear of comments (A38a): once per comment and person. */
+    commented: (tenantId: string, itemId: string, commentId: string, userId: string) => `${tenantId}:PM_WORK_ITEM_COMMENTED:${itemId}:${commentId}:${userId}`,
+    /** The person's own emailed reply, not posted (A38a): once per reply. */
+    commentNotPosted: (tenantId: string, inboundId: string, userId: string) => `${tenantId}:PM_EMAIL_COMMENT_NOT_POSTED:${inboundId}:${userId}`,
     /** Mentioned on a page (A26a): once a day per source and person, as on an item. `source` is the comment's id (A26b), or `text`. */
     pageMentioned: (tenantId: string, pageId: string, source: string, userId: string, day: string) => `${tenantId}:PM_PAGE_MENTIONED:${pageId}:${source}:${userId}:${day}`,
     /** A watched page's comment (A26b): once per comment and person. */
@@ -49,6 +57,29 @@ export const bellKeys = {
     timeOffChanged: (tenantId: string, userId: string, change: 'set' | 'removed', requestId: string) => `${tenantId}:PM_TIME_OFF_CHANGED_BY_OTHER:${userId}:${change}:${requestId}`,
     /** A day moved in the person's own calendar and not applied (A18b): once per event and day it was moved to. */
     calendarChange: (tenantId: string, clientEventId: string, userId: string, movedTo: string) => `${tenantId}:PM_CALENDAR_CHANGE_NOT_APPLIED:${clientEventId}:${userId}:${movedTo}`,
+    /** A file the malware check holds (A31b): once per file and person, whatever happens to its item. */
+    fileHeld: (tenantId: string, type: 'PM_FILE_QUARANTINED' | 'PM_FILE_UNCHECKED', itemId: string, storedFileId: string, userId: string) => `${tenantId}:${type}:${itemId}:${storedFileId}:${userId}`,
+    /**
+     * An automation rule's notice (A35c): once per execution and person. It says itself what it is
+     * about: the item or the page of the event, or nothing beyond the rule's words, where `id` is the event's entity.
+     */
+    automationNotice: (tenantId: string, about: NoticeAbout, id: string, executionId: string, userId: string) => `${tenantId}:PM_AUTOMATION_NOTICE:${id}:${about}:${executionId}:${userId}`,
+    /** A rule put on hold (A35c): once per hold, told apart by the version it left the rule at. */
+    ruleHeld: (tenantId: string, ruleId: string, version: number, userId: string) => `${tenantId}:PM_AUTOMATION_RULE_HELD:${ruleId}:${version}:${userId}`,
+    /** An hour's limit reached (A35c): once per hour, for the workspace (`workspace`) or one rule (its id). */
+    limitReached: (tenantId: string, of: string, hour: string, userId: string) => `${tenantId}:PM_AUTOMATION_LIMIT_REACHED:${of}:${hour}:${userId}`,
+    /** Whoever made some rules left (A35c): once per person who left. */
+    ruleAuthorLeft: (tenantId: string, leaverId: string, userId: string) => `${tenantId}:PM_AUTOMATION_AUTHOR_LEFT:${leaverId}:${userId}`,
+    /** A webhook put on hold (A37d): once per hold and person, told apart by when the hold began. */
+    webhookHeld: (tenantId: string, webhookId: string, heldAt: Date, userId: string) => `${tenantId}:PM_WEBHOOK_HELD:${webhookId}:${heldAt.getTime()}:${userId}`,
+    /** Slack stopped a connection (A38b): once each time and person, told apart by when it was. */
+    chatConnectionStopped: (tenantId: string, connectionId: string, stoppedAt: Date, userId: string) => `${tenantId}:PM_CHAT_CONNECTION_STOPPED:${connectionId}:${stoppedAt.getTime()}:${userId}`,
+    /** The same for a file on a page (A32a): its type is about an item unless the key says `page`. */
+    fileHeldOnPage: (tenantId: string, type: 'PM_FILE_QUARANTINED' | 'PM_FILE_UNCHECKED', pageId: string, storedFileId: string, userId: string) => `${tenantId}:${type}:page:${pageId}:${storedFileId}:${userId}`,
+    /** The same for a checklist record's evidence (A32d). */
+    fileHeldOnRecord: (tenantId: string, type: 'PM_FILE_QUARANTINED' | 'PM_FILE_UNCHECKED', recordId: string, storedFileId: string, userId: string) => `${tenantId}:${type}:record:${recordId}:${storedFileId}:${userId}`,
+    /** An import that ended (A39a): once per import and person when it completes; a failure rings each time it fails. */
+    importEnded: (tenantId: string, type: 'PM_IMPORT_COMPLETED' | 'PM_IMPORT_FAILED', importId: string, userId: string, outcome: string) => `${tenantId}:${type}:${importId}:${userId}:${outcome}`,
     intakeWoken: (tenantId: string, requestId: string, userId: string, day: string) => `${tenantId}:PM_INTAKE_REQUEST_WOKEN:${requestId}:${userId}:${day}`,
 };
 
@@ -56,6 +87,9 @@ export const bellKeys = {
 export function bellSubject(row: { type: string; dedupeKey: string | null }): BellSubject | null {
     if (!row.dedupeKey || !isPreferenceType(row.type)) return null;
     const parts = row.dedupeKey.split(':');
+    if (parts[2] === 'page') return parts[3] ? { about: 'page', id: parts[3] } : null;
+    if (parts[2] === 'record') return parts[3] ? { about: 'checklistRecord', id: parts[3] } : null;
     const id = parts[1] === 'PM_WORK_ITEM_DUE' ? parts[3] : parts[2];
-    return id ? { about: PREFERENCE_RULES[row.type].about, id } : null;
+    const about = PREFERENCE_RULES[row.type].about ?? NOTICE_ABOUT.find((a) => a === parts[3]) ?? null;
+    return id && about ? { about, id } : null;
 }

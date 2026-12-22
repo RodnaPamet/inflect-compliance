@@ -1,11 +1,17 @@
 /**
  * Add test users with different roles to the first tenant.
  * Usage: npx tsx scripts/add-test-user.ts
+ *
+ * Their password is well known, so it refuses production and any database off
+ * loopback.
  */
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { hashPassword } from '@/lib/auth/passwords';
 import { hashForLookup } from '@/lib/security/encryption';
+import { assertLoopbackDatabase } from './lib/write-target';
+
+assertLoopbackDatabase('add-test-user', process.env);
 
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL ?? '' }) });
 
@@ -39,7 +45,7 @@ async function main() {
         });
         if (!existing) {
             await prisma.tenantMembership.create({
-                data: { tenantId: tenant.id, userId: user.id, role: u.role },
+                data: { tenantId: tenant.id, userId: user.id, role: u.role, acceptedAt: new Date() },
             });
         }
 

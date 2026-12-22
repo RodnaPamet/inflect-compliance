@@ -41,6 +41,7 @@ describe('middleware reachability — token/slug-authed public API routes (H1)',
         ['POST', '/api/pm-intake/forms/AbCdEfGhIjKlMnOpQrStUv', {}],
         ['POST', '/api/pm-intake/confirm', {}],
         ['POST', '/api/pm-email/resend', { 'svix-id': 'msg_1' }],
+        ['POST', '/api/pm-chat/slack/events', { 'x-slack-signature': 'v0=0' }],
     ])('%s %s reaches the handler (not 401) with no session cookie', async (method, path, headers) => {
         const res = await middleware(req(method, path, headers), {} as any);
         expect(res.status).not.toBe(401);
@@ -88,10 +89,13 @@ describe('middleware reachability — token/slug-authed public API routes (H1)',
         expect((await middleware(req('GET', `/api/pm-intake/forms/${id}/requests`), {} as any)).status).toBe(401);
     });
 
-    // A9c: only the webhook's own path is open under its root.
-    it('a path beside the PM inbound email webhook is still blocked', async () => {
-        for (const path of ['/api/pm-email', '/api/pm-email/other', '/api/pm-email/resend/x']) {
+    // A9c, A38b: only the receiver's own path is open under its root.
+    it("a path beside the PM inbound email webhook or Slack's is still blocked", async () => {
+        for (const path of ['/api/pm-email', '/api/pm-email/other', '/api/pm-email/resend/x', '/api/pm-chat/slack', '/api/pm-chat/slack/events/x']) {
             expect((await middleware(req('POST', path), {} as any)).status).toBe(401);
+        }
+        for (const path of ['/api/pm-chat/slack/callback', '/api/pm-chat/slack/identity-callback']) {
+            expect((await middleware(req('GET', path), {} as any)).status).toBe(401);
         }
     });
 

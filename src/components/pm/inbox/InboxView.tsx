@@ -143,7 +143,7 @@ export function InboxView({ title, initialType }: { title: string; initialType: 
                                     <button
                                         id={`pm-inbox-row-${row.id}`}
                                         type="button"
-                                        className="min-w-0 flex-1 text-left"
+                                        className="min-w-0 flex-1 basis-64 text-left"
                                         aria-current={row.id === selected?.id ? 'true' : undefined}
                                         onFocus={() => setSelectedId(row.id)}
                                         onClick={() => open(row)}

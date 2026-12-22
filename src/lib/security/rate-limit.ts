@@ -159,6 +159,15 @@ export function resetRateLimit(key: string): void {
 }
 
 /**
+ * Give back the latest attempt charged to a key, when it turned out not to be
+ * one the key counts. Charging first and giving back keeps a burst of
+ * concurrent requests inside the limit; recording afterwards would not.
+ */
+export function refundRateLimitAttempt(key: string): void {
+    store.get(key)?.timestamps.pop();
+}
+
+/**
  * For testing: clear all rate limit state.
  */
 export function clearAllRateLimits(): void {
@@ -185,11 +194,28 @@ export function rateLimitKeyCount(): number {
 // and prefer tighter-than-you-think limits — the middleware returns
 // a clean 429 + Retry-After, not an opaque error.
 
-/** MFA verify: 5 attempts per 15 minutes, 5 min lockout after exhaustion */
+/**
+ * MFA verify, per person AND workspace: 5 attempts per 15 minutes, 5 min
+ * lockout after exhaustion. Each workspace's authenticator is its own, so a
+ * correct code there clears that workspace's count and no other.
+ */
 export const MFA_VERIFY_LIMIT: RateLimitConfig = {
     maxAttempts: 5,
     windowMs: 15 * 60 * 1000,     // 15 minutes
     lockoutMs: 5 * 60 * 1000,     // 5 minute lockout
+};
+
+/**
+ * WRONG MFA codes, per person across every workspace: 10 per hour, 30 min
+ * lockout after exhaustion. No correct code clears it, so passing one
+ * workspace's challenge buys no further attempts at another's. A correct code
+ * is not counted (`refundRateLimitAttempt`): a member of many workspaces
+ * enters one in each.
+ */
+export const MFA_WRONG_CODE_LIMIT: RateLimitConfig = {
+    maxAttempts: 10,
+    windowMs: 60 * 60 * 1000,
+    lockoutMs: 30 * 60 * 1000,
 };
 
 /** MFA enrollment verify: 10 attempts per 15 minutes */
@@ -414,6 +440,19 @@ export const TENANT_INVITE_CREATE_LIMIT: RateLimitConfig = {
 };
 
 /**
+ * SCIM invitations to one address in one workspace: 5 per day.
+ *
+ * SCIM asks a person again whenever it says `active` and no invitation is in
+ * force, so a client that withdraws and asks in a loop would otherwise mail
+ * the same person each time. Keyed by (tenant, address), not by caller: what
+ * it bounds is what one person receives.
+ */
+export const SCIM_REINVITE_LIMIT: RateLimitConfig = {
+    maxAttempts: 5,
+    windowMs: 24 * 60 * 60 * 1000,
+};
+
+/**
  * Invite preview / redemption: 10 per minute per IP.
  *
  * Threat model: token brute-force on the preview/redeem endpoints.
@@ -500,6 +539,16 @@ export const PM_INTAKE_EMAIL_WEBHOOK_LIMIT: RateLimitConfig = {
 };
 
 /**
+ * Slack's deliveries to the PM module (Islestone module A38b): per address,
+ * before the body is read. Slack sends every workspace's events from its own
+ * addresses, so this is containment, not one workspace's budget.
+ */
+export const PM_SLACK_RECEIVER_LIMIT: RateLimitConfig = {
+    maxAttempts: 1200,
+    windowMs: 60 * 1000,
+};
+
+/**
  * Minting a PM page's collaboration token (Islestone module A25): 120 a
  * minute per person and IP, in its own scope. An open page asks for one every
  * 45 seconds, for as long as it is open, so the shared mutation budget (60 a
@@ -529,6 +578,27 @@ export const PM_UPLOAD_START_LIMIT: RateLimitConfig = {
  */
 export const PM_UPLOAD_CHUNK_LIMIT: RateLimitConfig = {
     maxAttempts: 600,
+    windowMs: 60 * 1000,
+};
+
+/**
+ * The PM module's public API (Islestone module A37b, its owner decision 650),
+ * each on the VERIFIED key, never on the address: 120 reads and 60 writes a
+ * minute per key, and 1,200 requests a minute across a workspace's keys. The
+ * edge's meters (per key and per address) run first.
+ */
+export const PM_API_KEY_READ_LIMIT: RateLimitConfig = {
+    maxAttempts: 120,
+    windowMs: 60 * 1000,
+};
+
+export const PM_API_KEY_WRITE_LIMIT: RateLimitConfig = {
+    maxAttempts: 60,
+    windowMs: 60 * 1000,
+};
+
+export const PM_API_KEY_WORKSPACE_LIMIT: RateLimitConfig = {
+    maxAttempts: 1_200,
     windowMs: 60 * 1000,
 };
 

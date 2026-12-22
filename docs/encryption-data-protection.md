@@ -55,7 +55,7 @@
 
 > [!CAUTION]
 > Losing `DATA_ENCRYPTION_KEY` means **permanent data loss** for all encrypted columns.
-> Rotate responsibly — the backfill script re-encrypts existing data under a new key.
+> Rotate only as [Key rotation caveats](#key-rotation-caveats) says: no backfill script re-encrypts existing data under a new key.
 
 > [!IMPORTANT]
 > **GAP-03 — production fail-fast.** Three independent checks refuse to
@@ -310,7 +310,7 @@ Use this checklist to verify encryption posture in each deployment environment.
 | **Business** | Controls, risks, assets, tasks | ❌ | ✅ Volume/provider |
 | **System** | Audit logs, sessions, tokens | ❌ | ✅ Volume/provider |
 | **Business (derivative)** | `KnowledgeChunkEmbedding.embedding`, the vector of an encrypted chunk | ❌ (plaintext floats, see below) | ✅ Volume/provider |
-| **Business (derivative)** | `SearchVector.lexemes` and `PageSearchVector.lexemes`, the stems of an encrypted PM description, page or comment | ❌ (plaintext words, see below) | ✅ Volume/provider |
+| **Business (derivative)** | `SearchVector.lexemes`, `PageSearchVector.lexemes` and `AttachmentSearchVector.lexemes`, the stems of an encrypted PM description, page, comment or attached file's name | ❌ (plaintext words, see below) | ✅ Volume/provider |
 
 ### The knowledge store's vectors: a plaintext derivative of encrypted text
 
@@ -440,7 +440,7 @@ All 12 critical entity models are intercepted by `SOFT_DELETE_MODELS` in the sof
 
 ### Key rotation caveats
 
-1. **DATA_ENCRYPTION_KEY rotation** goes through the dual-key path in the table above: the outgoing key stays set as `DATA_ENCRYPTION_KEY_PREVIOUS` while the `key-rotation` job re-wraps each tenant's DEK and re-encrypts the remaining `v1:` values. `scripts/backfill-encryption.ts` cannot do this (#5244) and must not be used for it.
+1. **DATA_ENCRYPTION_KEY rotation** goes through the dual-key path in the table above: the outgoing key stays set as `DATA_ENCRYPTION_KEY_PREVIOUS` while the `key-rotation` job re-wraps each tenant's DEK and re-encrypts the remaining `v1:` values.
 2. During rotation, new writes use the new key and existing values still read: `decryptField` tries the primary key and falls back to `DATA_ENCRYPTION_KEY_PREVIOUS`. Removing that variable before every tenant has been swept is what makes values unreadable, not the rotation itself. `v2:` values are wrapped under the tenant DEK and are untouched by a master-key rotation.
 3. **AUTH_SECRET** rotation invalidates all existing sessions immediately — users must re-authenticate. (`JWT_SECRET` is still required by the env schema but signs nothing since the legacy `token` cookie was removed.)
 
@@ -509,3 +509,9 @@ word it cannot read.
 owner decision 347, under the same rules (A11d): one writer,
 `PageSearchVectorRepository`, called by the collaboration server's store path
 and by the page comment usecases. A page's versions are never indexed.
+
+`AttachmentSearchVector.lexemes` holds the same of the name of a file attached to
+an item, a page or a comment (`StoredFile.fileName`), by Islestone's owner decision
+452 (A32g): one writer, `AttachmentSearchVectorRepository`, called where a file is
+attached or taken away. The names of a check result's evidence and of a checklist
+record's PDF are never indexed (its decision 477).

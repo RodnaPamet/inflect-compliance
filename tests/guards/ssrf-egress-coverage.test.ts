@@ -159,6 +159,11 @@ const SINKS: { file: string; reason: string; noBareFetchOf: string }[] = [
             "issuer's discovery document names the token endpoint and the key set.",
         noBareFetchOf: 'fetch(discoveryUrl',
     },
+    {
+        file: 'src/lib/pm/webhooks/send.ts',
+        reason: "A PM webhook's URL, typed by a module manager (Islestone module A37c).",
+        noBareFetchOf: 'fetch(url',
+    },
 ];
 
 /**

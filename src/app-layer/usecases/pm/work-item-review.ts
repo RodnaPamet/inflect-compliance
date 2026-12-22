@@ -1,5 +1,5 @@
 /**
- * Review steps on a work item (Islestone modules A13a and A13e; Islestone's
+ * Review steps on a work item (Islestone modules A13a, A13e and A36b; Islestone's
  * `usecases/review.ts`, its ADR 0009 and owner decisions 148 to 165, same
  * licensor): read an item's rounds, edit the steps not yet opened, send a
  * round, respond (and change a response while its step is open), skip a step,
@@ -19,8 +19,8 @@
  * (`refusePm`), then a 403.
  *
  * A step names members, recipient lists or both; a list's people are asked
- * when the step opens. The rule that appends a step (Islestone's 5.1d) and the
- * automation events wait for their areas.
+ * when the step opens. A round sent, completed or returned is an automation
+ * event (A35a), and a rule may add one step a round (`appendWorkItemReviewStep`).
  */
 import { REVIEW_LIMITS } from '@/app-layer/domain/pm/review-steps';
 import { isClosedCategory } from '@/app-layer/domain/pm/workflow-state';
@@ -40,6 +40,7 @@ import { watchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
+import { recordAutomationEvent } from './automation-events';
 import { ringReviewRequested, ringWatchers } from './bells';
 import { refusePm } from './policy';
 import {
@@ -282,6 +283,54 @@ export async function setWorkItemReviewSteps(ctx: RequestContext, workItemId: st
     return getWorkItemReview(ctx, workItemId);
 }
 
+/** Whether a rule has added its step to a round, and the record that it has, both in the step's transaction (Islestone's decision 627). */
+export interface AppendStepOnce {
+    alreadyAdded(db: PrismaTx, roundId: string): Promise<boolean>;
+    record(db: PrismaTx, roundId: string): Promise<void>;
+}
+
+/**
+ * Add one step after every step of the item's live round, or as the first of a
+ * new planned round when it has none (A36b, an automation rule's "Add review
+ * step"). It replaces no step and opens none: on an open round it waits for the
+ * steps before it. Refused on a closed item (`ITEM_CLOSED`) and past the round's
+ * most (`TOO_MANY_STEPS`), and checked as the editor's steps are. The caller acts
+ * on the round as the lock finds it, so it names no version. Audited as a change
+ * of the steps, with `appended`.
+ */
+export async function appendWorkItemReviewStep(
+    ctx: RequestContext,
+    workItemId: string,
+    input: WorkItemReviewStepInput,
+    once: AppendStepOnce,
+): Promise<{ added: boolean; roundId: string; position: number | null }> {
+    await assertCanEditWorkItems(ctx, workItemId);
+    return runInPmContext(ctx, async (db) => {
+        const { item, round } = await lockForReview(db, ctx, workItemId);
+        if (isClosedCategory(item.stateCategory)) throw new ConflictError('A closed work item gets no review step.', { reason: 'ITEM_CLOSED' });
+        if (round && (await once.alreadyAdded(db, round.id))) return { added: false, roundId: round.id, position: null };
+        const existing = round?.steps ?? [];
+        if (existing.length + 1 > REVIEW_LIMITS.maxSteps) throw badRequest(`A round has at most ${REVIEW_LIMITS.maxSteps} steps.`, { reason: 'TOO_MANY_STEPS' });
+        const position = existing.reduce((m, s) => Math.max(m, s.position), 0) + 1;
+        const steps = await cleanSteps(db, ctx, item, [input], position);
+        if (!round) await ReviewRepository.createRound(db, ctx, workItemId, (await ReviewRepository.lastRoundNumber(db, ctx, workItemId)) + 1);
+        const target = round ?? (await ReviewRepository.liveRound(db, ctx, workItemId))!;
+        await ReviewRepository.createSteps(db, ctx, { id: target.id, workItemId }, steps);
+        if (round && (await ReviewRepository.updateRound(db, ctx, round.id, round.version, {})) === 0) throw roundChanged(round);
+        await once.record(db, target.id);
+        const { memberIds, recipientListIds } = steps[0]!;
+        await logEvent(db, ctx, {
+            action: 'WORK_ITEM_REVIEW_STEPS_CHANGED',
+            entityType: 'WorkItem',
+            entityId: workItemId,
+            details: `Added a review step to ${keyOf(item)}`,
+            detailsJson: { category: 'custom', event: 'review_steps_changed', roundId: target.id, removedStepIds: [], appended: true, stepCount: 1, memberIds, recipientListIds },
+            metadata: { roundId: target.id, stepCount: 1, appended: true },
+        });
+        return { added: true, roundId: target.id, position };
+    });
+}
+
 // ─── Send for review ────────────────────────────────────────────────────────
 
 /**
@@ -323,6 +372,7 @@ export async function sendWorkItemReview(ctx: RequestContext, workItemId: string
             detailsJson: { category: 'custom', event: 'review_round_started', roundId: round.id, roundNumber: round.number, stepCount: round.steps.length },
             metadata: { roundId: round.id },
         });
+        recordAutomationEvent(db, ctx, { event: 'REVIEW_ROUND_SENT', entityId: round.id, stableKey: `${round.id}:SENT`, data: { projectId: item.projectId, workItemId, roundNumber: round.number } });
     });
     return getWorkItemReview(ctx, workItemId);
 }

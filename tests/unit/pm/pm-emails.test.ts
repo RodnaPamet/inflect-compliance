@@ -150,6 +150,17 @@ describe("the PM emails to members (A12e)", () => {
         expect(bg.bodyText).toContain('Някой ви спомена на страница:');
     });
 
+    it("a rule's notice names the rule, says its words and opens what it is about (A35c)", async () => {
+        const fields = { name: 'Ana', rule: 'Tell Legal', words: 'WEB-1 waits for you', opens: 'item', link: 'https://app.example/t/a/pm/work-items/WEB-1' };
+        const en = await buildPmEmail('PM_AUTOMATION_NOTICE', fields, 'en');
+        expect(en.subject).toBe('Automation: Tell Legal');
+        expect(en.bodyText).toBe('Hi Ana,\n\nThe automation rule "Tell Legal" sent you this notice:\n\n  WEB-1 waits for you\n\nOpen the work item: https://app.example/t/a/pm/work-items/WEB-1');
+        expect((await buildPmEmail('PM_AUTOMATION_NOTICE', { ...fields, opens: 'page' }, 'en')).bodyText).toContain('Open the page:');
+        expect((await buildPmEmail('PM_AUTOMATION_NOTICE', { ...fields, opens: null }, 'en')).bodyText).toContain('Open your work:');
+        expect((await buildPmEmail('PM_AUTOMATION_NOTICE', fields, 'bg')).bodyText).toContain('Правилото за автоматизация „Tell Legal“ ви изпрати това известие:');
+        expect((await buildPmEmail('PM_AUTOMATION_NOTICE', { ...fields, words: '<b>x</b>' }, 'en')).bodyHtml).not.toContain('<b>x</b>');
+    });
+
     it('the digest groups the items due and words each bell in the workspace language', async () => {
         const fields = {
             name: 'Ana',
@@ -174,6 +185,9 @@ describe("the PM emails to members (A12e)", () => {
         expect(bg.subject).toBe('Дневен преглед: 5 работни елемента със срок, 1 известие');
         expect(bg.bodyText).toContain('Промяна в наблюдаван работен елемент: WEB-3 "Board": нов коментар');
         expect(bg.bodyText).toContain('(изчаква вас)');
+        // A day in a bell is written as the workspace's language writes one.
+        const dated = await buildPmEmail('PM_NOTIFICATION_DIGEST', { ...fields, bells: [{ type: 'PM_WORK_ITEM_WATCH_UPDATE', title: 'Watched work item updated', message: 'WEB-3 "Board": due date 2030-03-12', link: null }] }, 'bg');
+        expect(dated.bodyText).toContain('WEB-3 "Board": срок 12.03.2030');
         // A sentence nobody can read back goes out as stored.
         const odd = await buildPmEmail('PM_NOTIFICATION_DIGEST', { ...fields, due: [], moreDue: '0', bells: [{ type: 'PM_WORK_ITEM_WATCH_UPDATE', title: 'Old title', message: 'old words', link: null }] }, 'bg');
         expect(odd.bodyText).toContain('Old title: old words');

@@ -32,7 +32,7 @@ export function IntakeBlockedSenders({ projects }: { projects: ProjectIntakeSett
     const toast = useToast();
     const { send } = useIntakeApi();
     const undoDelete = useUndoDelete();
-    const { byId } = useMembers();
+    const { members, byId } = useMembers();
     const { data: rows, error } = useBlockedSenders();
     const [email, setEmail] = useState('');
     const [scope, setScope] = useState<string>(WORKSPACE);
@@ -77,7 +77,7 @@ export function IntakeBlockedSenders({ projects }: { projects: ProjectIntakeSett
                     <span>
                         <span className="text-content-emphasis">{scopeLabel(r)}</span>{' '}
                         <span className="text-xs text-content-muted">
-                            {t('blockedOn', { date: formatDate(r.createdAt), who: memberLabel(byId.get(r.createdByUserId)) ?? t('formerMember') })}
+                            {t('blockedOn', { date: formatDate(r.createdAt), who: memberLabel(byId.get(r.createdByUserId)) ?? (members.length === 0 ? '…' : t('formerMember')) })}
                         </span>
                     </span>
                     <Button variant="ghost" size="sm" text={t('unblock')} aria-label={t('unblockNamed', { scope: scopeLabel(r) })} onClick={() => unblock(r)} />

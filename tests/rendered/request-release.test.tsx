@@ -89,6 +89,7 @@ function row(over: Partial<EvidenceRequestRow> = {}): EvidenceRequestRow {
         evidence: [],
         createdByUserId: 'auditor-1',
         createdAt: '2026-12-01T09:00:00.000Z',
+        updatedAt: '2026-12-01T09:00:00.000Z',
         openedAt: null,
         submittedAt: null,
         submittedByUserId: null,
