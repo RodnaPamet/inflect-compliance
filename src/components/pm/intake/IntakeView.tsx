@@ -2,9 +2,8 @@
 
 /**
  * The PM module's Intake page (Islestone module A8; Islestone's
- * `IntakeView.tsx`, same licensor, without the email follow-ups and the
- * files, which come with A9c and A31), workspace-wide
- * or one project's: the requests of a view (New, Snoozed, Spam, Decided) on
+ * `IntakeView.tsx`, same licensor, without the files, which come with A31),
+ * workspace-wide or one project's: the requests of a view (New, Snoozed, Spam, Decided) on
  * the left and the selected request on the right, with the triage actions the
  * server offers (`IntakeAffordances`). The selection is in the URL
  * (`?request=<id>`) and moves to the next request after a decision. "Intake"
@@ -21,6 +20,7 @@ import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import type { PageHeaderBack } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/hooks';
+import { ShadedRow } from '@/components/ui/shaded-row';
 import { memberLabel, useMembers, useWorkConfig } from '@/components/pm/work-items/data/use-work-config';
 import { intakeFormsPath } from '@/lib/pm/intake/paths';
 import { INTAKE_VIEWS, type IntakeAffordances, type IntakeRequestDetail, type IntakeRequestRow, type IntakeView as View } from '@/lib/pm/intake/types';
@@ -52,10 +52,10 @@ function RequestDetail({
     const project = config.projectById.get(request.projectId);
     const open = request.status === 'PENDING' || request.status === 'SNOOZED';
     const reopenable = request.status === 'SNOOZED' || request.status === 'DECLINED' || request.status === 'MERGED';
-    // A public request (A9b2) names its requester as they gave themselves, if they did.
+    // A request from outside (A9b2, A9c) names its requester as they gave themselves, if they did.
     const requester = request.requesterUserId
         ? (memberLabel(byId.get(request.requesterUserId)) ?? t('detail.unknownMember'))
-        : (request.requesterName ?? request.requesterEmail ?? (request.channel === 'PUBLIC_FORM' ? t('detail.outsider') : t('detail.noRequester')));
+        : (request.requesterName ?? request.requesterEmail ?? (request.channel === 'INTERNAL_FORM' ? t('detail.noRequester') : t('detail.outsider')));
 
     const reopen = async () => {
         try {
@@ -104,9 +104,34 @@ function RequestDetail({
                             <dd className="text-content-emphasis">{t(`updates.${request.requesterUpdates}`)}</dd>
                         </div>
                     )}
+                    {request.senderCheck && (
+                        <div className="col-span-2">
+                            <dt className="text-xs text-content-muted">{t('detail.senderCheck')}</dt>
+                            <dd className="text-content-emphasis">{t(`senderCheck.${request.senderCheck}`)}</dd>
+                        </div>
+                    )}
                 </dl>
             </div>
             {request.body && <p className="whitespace-pre-wrap text-sm text-content-default">{request.body}</p>}
+            {request.attachmentsDropped > 0 && <p className="text-sm text-content-muted">{t('detail.attachmentsDropped', { count: request.attachmentsDropped })}</p>}
+            {request.followUps.length > 0 && (
+                <section aria-labelledby="pm-intake-follow-ups" className="space-y-tight">
+                    <Heading level={3} id="pm-intake-follow-ups">
+                        {t('detail.followUps', { count: request.followUps.length })}
+                    </Heading>
+                    <ol className="space-y-tight">
+                        {request.followUps.map((f) => (
+                            <ShadedRow as="li" key={f.id} className="text-sm">
+                                <p className="text-xs text-content-muted">
+                                    <time dateTime={f.createdAt}>{formatDateTime(f.createdAt)}</time>
+                                    {f.attachmentsDropped > 0 ? ` · ${t('detail.attachmentsDropped', { count: f.attachmentsDropped })}` : ''}
+                                </p>
+                                <p className="whitespace-pre-wrap text-content-default">{f.body}</p>
+                            </ShadedRow>
+                        ))}
+                    </ol>
+                </section>
+            )}
             {request.answers.length > 0 && (
                 <dl className="space-y-tight text-sm" aria-label={t('detail.answers')}>
                     {request.answers.map((a) => (
@@ -171,6 +196,7 @@ function RequestDetail({
                     open
                     onOpenChange={(v) => !v && setDialog(null)}
                     openRequests={openRequests}
+                    mayBlockSender={affordances.manage}
                     onDone={(next) => {
                         setDialog(null);
                         toast.success(t(`toast.${dialog}`));
