@@ -11,14 +11,22 @@ import { hashForLookup } from '@/lib/security/encryption';
 import { resolveTenantContext } from '@/lib/tenant-context';
 import type { RequestContext } from '@/app-layer/types';
 import { registerDeadline } from '@/lib/erp/hr/deadlines';
-import { addCalendarDays } from '@/lib/working-days';
+import { addCalendarDays, isWorkingDay } from '@/lib/working-days';
 import { makeRequestContext } from './make-context';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers } from './audit-cleanup';
 
 /** A synthetic employer; no such company. */
 export const HR_TAXPAYER = '123456789';
 export const asDate = (day: string) => new Date(`${day}T00:00:00.000Z`);
-export const todayPlus = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+/** A day counted from today in the books' own zone, as the usecases read it: after 22:00 UTC it is already tomorrow there. */
+export const todayPlus = (n: number) =>
+    addCalendarDays(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Sofia', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()), n);
+/** The nearest working day at or after `day`, or at or before it; public holidays are skipped too. */
+export function workingDayFrom(day: string, step: 1 | -1 = 1): string {
+    let at = day;
+    while (!isWorkingDay(at)) at = addCalendarDays(at, step);
+    return at;
+}
 
 type RestrictedKey = 'erp.payroll_view' | 'erp.bank_view' | 'erp.medical_view';
 
@@ -46,6 +54,7 @@ export interface EmployInput {
     readonly until?: 'PREPARING' | 'READY_TO_START' | 'ACTIVE';
     readonly annualLeaveDays?: number;
     readonly workDays?: number[];
+    readonly startMinute?: number;
 }
 
 /**
@@ -113,7 +122,7 @@ export async function openHrWorkspace(prisma: PrismaClient, label: string, opts:
                 permissions: t.permissions, appPermissions: t.appPermissions, heldModules: t.heldModules,
             });
         },
-        async employ({ employeeId, startOn, accountUserId = null, until = 'ACTIVE', annualLeaveDays = 20, workDays = [1, 2, 3, 4, 5] }) {
+        async employ({ employeeId, startOn, accountUserId = null, until = 'ACTIVE', annualLeaveDays = 20, workDays = [1, 2, 3, 4, 5], startMinute = 540 }) {
             // Past the ones the usecase numbered itself.
             const last = await prisma.erpEmployment.findFirst({ where: { tenantId }, orderBy: { employmentNumber: 'desc' }, select: { employmentNumber: true } });
             seq = Math.max(seq, Number(last?.employmentNumber.slice(2) ?? 0)) + 1;
@@ -129,7 +138,7 @@ export async function openHrWorkspace(prisma: PrismaClient, label: string, opts:
                 data: {
                     tenantId, employmentId: e.id, revision: 1, changeKind: 'INITIAL', signedOn: asDate(signedOn), effectiveFrom: asDate(startOn),
                     positionTitle: 'Accountant', occupationCode: '24112001', contractBasis: 'INDEFINITE', workDays, dailyMinutes: 480,
-                    startMinute: 540, breakMinutes: 60, annualLeaveDays, baseSalary: '1850.00', salaryCurrency: 'EUR',
+                    startMinute, breakMinutes: 60, annualLeaveDays, baseSalary: '1850.00', salaryCurrency: 'EUR',
                     contentHash: 'c'.repeat(64), createdByUserId: system,
                 },
             });

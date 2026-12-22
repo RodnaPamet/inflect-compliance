@@ -11,7 +11,7 @@
 import { randomUUID } from 'crypto';
 import { Role, type PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
-import { openHrWorkspace, todayPlus, type HrWorkspace } from '../helpers/erp-hr-fixtures';
+import { openHrWorkspace, todayPlus, workingDayFrom, type HrWorkspace } from '../helpers/erp-hr-fixtures';
 import type { RequestContext } from '@/app-layer/types';
 import { cancelAbsence, decideAbsence, recordAbsence, saveMedical } from '@/app-layer/usecases/erp/hr/absences';
 import { changeContract, readPay } from '@/app-layer/usecases/erp/hr/contracts';
@@ -123,7 +123,7 @@ describe('one’s own employment', () => {
         if (!linked) await prisma.employee.update({ where: { id: employeeId }, data: { workEmail: (await addressOf(self)).toUpperCase() } });
         const e = await ws.employ({ employeeId, startOn: todayPlus(-40), accountUserId: linked ? (self.userId as string) : null });
         const absence = await recordAbsence(hr, {
-            employmentId: e.id, absenceKind: 'SICKNESS', startsOn: todayPlus(-20), endsOn: todayPlus(-19), commandId: randomUUID(),
+            employmentId: e.id, absenceKind: 'SICKNESS', startsOn: workingDayFrom(todayPlus(-20)), endsOn: workingDayFrom(todayPlus(-20)), commandId: randomUUID(),
         });
         const event = await prisma.erpEmploymentEvent.findFirstOrThrow({ where: { employmentId: e.id }, include: { submissions: true } });
         const on = { employmentId: e.id, eventId: event.id, submissionId: event.submissions[0].id, absenceId: absence.id, stepId: 'no-step' };
@@ -170,7 +170,7 @@ describe('one’s own employment', () => {
         expect((await getEmployment(self, like.id)).own).toBe(false);
 
         const mine = await ws.employ({ employeeId: await ws.addEmployee('Synthetic Mine'), startOn: todayPlus(-300), accountUserId: self.userId });
-        const asked = await requestMyLeave(self, { absenceKind: 'PAID_LEAVE', startsOn: todayPlus(20), endsOn: todayPlus(24), commandId: randomUUID() });
+        const asked = await requestMyLeave(self, { absenceKind: 'PAID_LEAVE', startsOn: workingDayFrom(todayPlus(20)), endsOn: workingDayFrom(todayPlus(24)), commandId: randomUUID() });
         expect(await prisma.erpAbsence.count({ where: { employmentId: mine.id } })).toBe(1);
         expect(await reasonOf(decideAbsence(self, asked.id, { approve: true, expectedVersion: 1 }))).not.toBe('accepted');
         expect((await cancelAbsence(self, asked.id, { expectedVersion: 1 })).absenceStatus).toBe('CANCELLED');

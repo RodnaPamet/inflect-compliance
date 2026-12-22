@@ -340,7 +340,9 @@ describe('an erasure of somebody employed', () => {
         // The trail says who acted by id only, and no longer names the subject.
         const trail = await prisma.auditLog.findMany({ where: { tenantId: ws.tenantId } });
         expect(trail.some((a) => a.userId === subject)).toBe(false);
-        for (const secret of [EGN, IBAN, NOTE, '1850', 'Synthetic Everything']) expect(JSON.stringify(trail)).not.toContain(secret);
+        for (const secret of [EGN, IBAN, NOTE, 'Synthetic Everything']) expect(JSON.stringify(trail)).not.toContain(secret);
+        // The pay as a whole number: four digits turn up inside a random entry hash.
+        expect(JSON.stringify(trail)).not.toMatch(/\b1850\b/);
     });
 
     it('erases somebody who only recorded or approved, and leaves their work readable', async () => {

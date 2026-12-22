@@ -34,6 +34,8 @@ jest.setTimeout(240_000);
 
 const NAME = 'Radka Synthetic';
 const NOVEMBER = '2026-11';
+// A list of months ends today and is 12 long unless asked, so it would leave November 2026 behind.
+const EVERY_MONTH = { limit: 100 };
 
 async function reasonOf(p: Promise<unknown>): Promise<string> {
     try {
@@ -418,7 +420,7 @@ describe('the month', () => {
         })).rejects.toThrow('ERP_TIME_MONTH_APPROVED');
         const stored = await prisma.erpTimeMonthLine.findFirstOrThrow({ where: { tenantId: s.ws.tenantId } });
         await expect(prisma.erpTimeMonthLine.update({ where: { id: stored.id }, data: { minutes: 1 } })).rejects.toThrow('ERP_TIME_MONTH_FIXED');
-        const months = await listTimeMonths(s.hr, {});
+        const months = await listTimeMonths(s.hr, EVERY_MONTH);
         expect(months.items.find((m) => m.periodCode === NOVEMBER)).toMatchObject({ state: 'APPROVED', revision: 1 });
         expect(months.items.map((m) => m.periodCode)).not.toContain('2026-10');
     });
@@ -499,7 +501,8 @@ describe('the month', () => {
         expect(await reasonOf(approveTimeMonth(s.second, NOVEMBER, { expectedRevision: 0, contentHash: ready.contentHash as string }))).toBe('ERP_HR_MONTH_APPROVAL_PAUSED');
         expect(await getTimeMonth(s.second, NOVEMBER)).toMatchObject({ state: 'OPEN', contentHash: ready.contentHash, can: { approve: false } });
         expect((await readApprovedTimeForPayroll(s.payroll, { bookId: s.ws.bookId, periodCode: '2026-10' })).lines).toHaveLength(1);
-        expect((await listTimeMonths(s.hr)).items.map((m) => m.state)).toEqual(['OPEN', 'OPEN', 'APPROVED']);
+        const listed = (await listTimeMonths(s.hr, EVERY_MONTH)).items.filter((m) => m.periodCode <= NOVEMBER);
+        expect(listed.map((m) => m.state)).toEqual(['OPEN', 'APPROVED']);
         expect(await prisma.erpTimeMonthApproval.count({ where: { tenantId: s.ws.tenantId, periodCode: NOVEMBER } })).toBe(0);
         approvalActive = true;
         expect((await approveAsPreviewed(s.second)).state).toBe('APPROVED');
@@ -531,7 +534,9 @@ describe('the month', () => {
         const trail: AuditLog[] = await prisma.auditLog.findMany({ where: { tenantId: s.ws.tenantId } });
         expect(trail.map((r) => r.action)).toEqual(expect.arrayContaining(['ERP_SHIFT_RECORDED', 'ERP_SHIFTS_APPROVED', 'ERP_TIME_MONTH_APPROVED']));
         const text = JSON.stringify(trail);
-        for (const secret of [NAME, 'Radka', 'Leave Synthetic', 'SICKNESS', 'PAID_LEAVE', '1850']) expect(text).not.toContain(secret);
+        for (const secret of [NAME, 'Radka', 'Leave Synthetic', 'SICKNESS', 'PAID_LEAVE']) expect(text).not.toContain(secret);
+        // The pay as a whole number: four digits turn up inside a random entry hash.
+        expect(text).not.toMatch(/\b1850\b/);
         // Five lines were written where four are shown: no row may say how many.
         expect(await prisma.erpTimeMonthLine.count({ where: { tenantId: s.ws.tenantId } })).toBe(5);
         expect(trail.filter((r) => r.entity === 'ErpTimeMonthLine')).toEqual([]);

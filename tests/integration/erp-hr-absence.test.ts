@@ -29,7 +29,8 @@ const START = '2026-01-05';
 const CERTIFICATE = 'E20260099887';
 const NOTE = 'Synthetic note: seasonal flu';
 /** Anything that would tell a manager more than dates. */
-const TELLS = /sick|medic|restrict|certif|illness|PAID|leave|kind|status|flu|E20260099887/i;
+// `flu` is asked as a whole word: three letters turn up inside a random id.
+const TELLS = /sick|medic|restrict|certif|illness|PAID|leave|kind|status|\bflu\b|E20260099887/i;
 
 let ws: HrWorkspace;
 let other: HrWorkspace;
@@ -126,12 +127,12 @@ describe('P22.H: a manager sees medical details', () => {
             const former = await of(manager1, from, to);
             expect(former.members).toEqual([]);
             expect(former.requests).toEqual([]);
-            expect(JSON.stringify(former.all)).not.toMatch(/followed|sick|medic|restrict|flu|E20260099887/i);
+            expect(JSON.stringify(former.all)).not.toMatch(/followed|sick|medic|restrict|\bflu\b|E20260099887/i);
         }
         const current = await of(manager2, '2026-01-01', '2026-03-31');
         expect(current.members).toEqual([{ employmentId: e.employmentId, employeeName: 'Synthetic followed', away: before.members[0].away }]);
         expect(JSON.stringify(current.all.members)).not.toMatch(TELLS);
-        expect(JSON.stringify(current.all)).not.toMatch(/sick|medic|restrict|certif|flu|E20260099887/i);
+        expect(JSON.stringify(current.all)).not.toMatch(/sick|medic|restrict|certif|\bflu\b|E20260099887/i);
 
         // Nor through any other door: not the list, the note, the balance or a decision.
         for (const m of [manager1, manager2]) {
@@ -171,7 +172,7 @@ describe('sickness to HR without erp.medical_view', () => {
         expect(restricted).toMatchObject({ id: s.id, absenceStatus: 'APPROVED', workingDays: 5, can: { decide: false, cancel: false, readMedical: false } });
         const full = (await seenBy(medic))[1];
         expect(full).toMatchObject({ absenceKind: 'SICKNESS', can: { decide: false, cancel: true, readMedical: true } });
-        expect(JSON.stringify([await seenBy(hr), await seenBy(medic)])).not.toMatch(/flu|E20260099887/);
+        expect(JSON.stringify([await seenBy(hr), await seenBy(medic)])).not.toMatch(/\bflu\b|E20260099887/);
 
         // There is no filter by kind to ask with.
         expect(ErpAbsenceListQuery.safeParse({ status: 'APPROVED' }).success).toBe(true);
@@ -192,7 +193,7 @@ describe('sickness to HR without erp.medical_view', () => {
         expect(shut.map((r) => `${r.status} ${String(r.reason)}`)).toEqual([
             '409 ERP_HR_ABSENCE_DECIDED', '403 ERP_HR_ABSENCE_RESTRICTED', '403 ERP_MEDICAL_VIEW_REQUIRED', '403 ERP_MEDICAL_VIEW_REQUIRED',
         ]);
-        for (const r of [decided, ...shut]) expect(r.text).not.toMatch(/sick|flu|E20260099887/i);
+        for (const r of [decided, ...shut]) expect(r.text).not.toMatch(/sick|\bflu\b|E20260099887/i);
         // The medical doors refuse before they look: leave and nothing at all answer the same.
         expect(await refusalOf(readMedical(hr, leave.id))).toEqual(await refusalOf(readMedical(hr, s.id)));
         // The key is needed to record sickness too, asked before the employment is looked up.
@@ -206,7 +207,7 @@ describe('sickness to HR without erp.medical_view', () => {
         expect(JSON.stringify(about)).not.toMatch(/sick|medic|restrict|certif/i);
         expect(about.map((r) => r.action)).toEqual(expect.arrayContaining(['ERP_HR_ABSENCE_RECORDED', 'ERP_HR_ABSENCE_CANCELLED']));
         // Nowhere in the trail is there the word, the note or the number, and no row about the note names whose it is.
-        expect(JSON.stringify(audit)).not.toMatch(/sickness|seasonal|flu|E20260099887/i);
+        expect(JSON.stringify(audit)).not.toMatch(/sickness|seasonal|\bflu\b|E20260099887/i);
         const telling = audit.filter((r) => /medical|RESTRICTED/i.test(JSON.stringify(r)));
         expect(telling.length).toBeGreaterThan(0);
         for (const r of telling) expect(JSON.stringify(r)).not.toContain(s.id);
@@ -450,7 +451,7 @@ describe('my leave', () => {
         expect(mine.balance?.available).toBe(20);
         expect(mine.absences).toHaveLength(1);
         expect(mine.absences[0]).toMatchObject({ id: s.id, absenceKind: 'SICKNESS', can: { decide: false, cancel: false, readMedical: false } });
-        expect(JSON.stringify(mine)).not.toMatch(/flu|E20260099887/);
+        expect(JSON.stringify(mine)).not.toMatch(/\bflu\b|E20260099887/);
         expect(await reasonOf(readMedical(e.ctx, s.id))).toBe('403 ERP_HR_VIEW_REQUIRED');
 
         // Sickness is not asked for, by the schema or by the usecase.
