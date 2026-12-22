@@ -104,6 +104,15 @@ describe('TimeSeriesChart — area mode', () => {
         expect(svg?.getAttribute('data-chart-type')).toBe('area');
     });
 
+    it('is an image with the name the caller gives it', () => {
+        const { getByRole } = render(
+            <TimeSeriesChart data={sevenDayData} series={singleSeries} ariaLabel="Coverage over seven days">
+                <Areas />
+            </TimeSeriesChart>,
+        );
+        expect(getByRole('img', { name: 'Coverage over seven days' }).getAttribute('data-chart')).toBe('time-series');
+    });
+
     it('mounts the children axis + area primitives into the shared context', () => {
         const { container } = render(
             <TimeSeriesChart data={sevenDayData} series={singleSeries}>
