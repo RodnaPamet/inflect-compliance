@@ -27,8 +27,8 @@
 
 // ─── Types ───────────────────────────────────────────────────────────
 
-import { capabilityUrl } from '@/lib/observability/capability-route';
 import { logger } from '@/lib/observability/logger';
+import { redactUrlsInText } from '@/lib/observability/redact-url';
 
 /**
  * Normalized CSP violation record.
@@ -281,9 +281,9 @@ export function parseModernReports(
 
 function sanitizeUri(value: unknown): string {
     if (typeof value !== 'string') return '';
-    // Strip control characters, drop the query and a public link's secret (the
-    // reported page may be one that opens by its address), and truncate.
-    return capabilityUrl(value.replace(/[\x00-\x1f]/g, '')).substring(0, 2048);
+    // Strip control characters, redact a public link's secret (the reported page
+    // may be one that opens by its address), and truncate.
+    return redactUrlsInText(value.replace(/[\x00-\x1f]/g, '')).substring(0, 2048);
 }
 
 function sanitizeString(value: unknown, maxLen = 256): string {

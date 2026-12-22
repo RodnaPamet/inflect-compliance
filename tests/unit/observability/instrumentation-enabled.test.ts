@@ -366,10 +366,12 @@ describe('initTelemetry — enabled bootstrap', () => {
 
         // Processors run in order, so the exporting one comes last.
         const { spanProcessors } = traceProviderConfigs[0] as { spanProcessors: object[] };
-        expect(spanProcessors.map((p) => p.constructor.name)).toEqual([
-            'LinkSecretSpanProcessor',
-            'BatchSpanProcessor',
-        ]);
+        expect(spanProcessors).toHaveLength(2);
+        const [first, last] = spanProcessors as [{ onStart(span: unknown): void }, object];
+        const setAttribute = jest.fn();
+        first.onStart({ name: 'GET', attributes: { 'http.target': '/invite/secret' }, setAttribute });
+        expect(setAttribute).toHaveBeenCalledWith('http.target', '/invite/[token]');
+        expect(last.constructor.name).toBe('BatchSpanProcessor');
     });
 
     it('registers the tracer provider and the meter provider globally', async () => {

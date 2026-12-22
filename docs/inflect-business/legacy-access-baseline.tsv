@@ -50,6 +50,12 @@ page	admin/members	-	ADMIT	ADMIT	ADMIT
 page	admin/modules	-	ADMIT	ADMIT	REFUSE
 page	admin/notifications	-	ADMIT	ADMIT	ADMIT
 page	admin/personnel	-	ADMIT	ADMIT	REFUSE
+page	admin/pm	-	REFUSE	REFUSE	REFUSE
+page	admin/pm/labels	-	REFUSE	REFUSE	REFUSE
+page	admin/pm/projects	-	REFUSE	REFUSE	REFUSE
+page	admin/pm/teams	-	REFUSE	REFUSE	REFUSE
+page	admin/pm/teams/[teamId]	-	REFUSE	REFUSE	REFUSE
+page	admin/pm/work-item-types	-	REFUSE	REFUSE	REFUSE
 page	admin/privacy	-	ADMIT	ADMIT	ADMIT
 page	admin/rbac	-	ADMIT	ADMIT	ADMIT
 page	admin/risk-appetite	-	ADMIT	ADMIT	ADMIT
@@ -175,6 +181,10 @@ page	notifications	-	ADMIT	ADMIT	ADMIT
 page	onboarding	-	ADMIT	ADMIT	REFUSE
 page	pm	-	REFUSE	REFUSE	REFUSE
 page	pm/[probe]	-	REFUSE	REFUSE	REFUSE
+page	pm/projects	-	REFUSE	REFUSE	REFUSE
+page	pm/projects/[projectKey]	-	REFUSE	REFUSE	REFUSE
+page	pm/work-items	-	REFUSE	REFUSE	REFUSE
+page	pm/work-items/[workItemKey]	-	REFUSE	REFUSE	REFUSE
 page	policies	-	ADMIT	ADMIT	REFUSE
 page	policies/[policyId]	-	ADMIT	ADMIT	REFUSE
 page	policies/new	-	ADMIT	ADMIT	REFUSE
@@ -291,6 +301,8 @@ api	admin/agents/[agentId]/profile	GET	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/profile	POST	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/profile/flow-layout	GET	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/profile/flow-layout	PUT	ADMIT	ADMIT	REFUSE
+api	admin/agents/[agentId]/profile/personas	GET	ADMIT	ADMIT	REFUSE
+api	admin/agents/[agentId]/profile/personas	POST	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/profile/versions	POST	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/profile/versions/[version]/approve	POST	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/profile/versions/[version]/reject	POST	ADMIT	ADMIT	REFUSE
@@ -1144,6 +1156,7 @@ api	pm/labels	GET	REFUSE	REFUSE	REFUSE
 api	pm/labels	POST	REFUSE	REFUSE	REFUSE
 api	pm/labels/[labelId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/labels/[labelId]	DELETE	REFUSE	REFUSE	REFUSE
+api	pm/members	GET	REFUSE	REFUSE	REFUSE
 api	pm/projects	GET	REFUSE	REFUSE	REFUSE
 api	pm/projects	POST	REFUSE	REFUSE	REFUSE
 api	pm/projects/[projectId]	GET	REFUSE	REFUSE	REFUSE
@@ -1673,6 +1686,8 @@ org-api	maturity/trend	GET	N/A	ADMIT	REFUSE
 org-api	members	POST	N/A	ADMIT	ADMIT
 org-api	members	PUT	N/A	ADMIT	ADMIT
 org-api	members	DELETE	N/A	ADMIT	ADMIT
+org-api	module-plans	GET	N/A	ADMIT	REFUSE
+org-api	module-plans/trials	POST	N/A	ADMIT	REFUSE
 org-api	module-seats	GET	N/A	ADMIT	REFUSE
 org-api	module-seats	POST	N/A	ADMIT	REFUSE
 org-api	module-seats/[seatId]/release	POST	N/A	ADMIT	REFUSE

@@ -94,7 +94,7 @@ Click **{{ui:admin.integrations.syncNow}}**. The banner reads **{{ui:admin.integ
 
 ### Edit a connection
 
-Click **{{ui:admin.integrations.editConnection}}**. The **{{ui:admin.integrations.editIntegration}}** form opens with the stored settings. The system cannot be changed. Leave a secret blank to keep the stored one. If you change the address the connection points at, enter the secret again too, or the save is refused. Click **{{ui:admin.integrations.updateConnection}}**.
+Click **{{ui:admin.integrations.editConnection}}**. The **{{ui:admin.integrations.editIntegration}}** form opens with the stored settings. The system cannot be changed. Leave a secret blank to keep the stored one. If you change the address the connection points at, enter the secret again too, or the save is refused. For an external tool server, a new address also turns off what agents may write to it, until an Owner reviews the new server and [turns it on again](external-write-policy.md). Click **{{ui:admin.integrations.updateConnection}}**.
 
 Saving keeps the connection enabled or disabled, as it was.
 
@@ -155,7 +155,7 @@ The SharePoint connection is managed on its card only, and is not listed in {{ui
 | **{{ui:admin.integrations.loadFailed}}** | The page could not reach Inflect | Reload the page |
 | A message that starts **This tenant already has an enabled HRIS connection** | Another HR connection is enabled | Disable it first |
 | **{{ui:admin.integrations.nameInvalidCharacters}}**, under {{ui:admin.integrations.connectionName}} | The name holds an invisible control character or a broken character, often from pasting | Retype the name and save again |
-| A message that starts **Changing** and asks you to re-enter the credential | You changed the address and kept the stored secret | Type the secret again and save |
+| **{{ui:admin.integrations.credentialHostChanged}}** | You changed the address and kept the stored secret | Type the secret again, then test or save |
 | **Test failed:** with a reason | The system refused the settings or secrets | Fix them with **{{ui:admin.integrations.editConnection}}**, then test again |
 | **{{ui:admin.integrations.syncFailed}}**, or a reason from the server | The sync could not start | Reload the page and try again |
 | A red sync summary that names a reason | The directory or HR system refused the read, for example because a credential expired | Fix the settings or secrets with **{{ui:admin.integrations.editConnection}}**, then sync again |

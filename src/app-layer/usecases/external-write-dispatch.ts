@@ -470,6 +470,12 @@ export async function runExternalWriteDispatch(input: {
             await refuse('The connection has no URL configured.');
             continue;
         }
+        // Authorised for ONE server. A connection pointed elsewhere since does
+        // not take the row, or its prior-state read, to the new one.
+        if (url.trim() !== row.endpointUrl.trim()) {
+            await refuse('The connection now calls a different address from the one this write was authorised for.');
+            continue;
+        }
 
         let authorization: string | undefined;
         try {

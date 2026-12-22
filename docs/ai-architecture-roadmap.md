@@ -65,7 +65,7 @@ flowchart LR
   subgraph EV["EVALUATION AND VALIDATION · measures every layer"]
     direction TB
     GA["Garak<br/>weekly and blocking (2026-12-21);<br/>inbound A2A open"]:::partial
-    RA["Ragas<br/>records on main (2026-12-17);<br/>the weekly run measures<br/>production's revision"]:::partial
+    RA["Ragas<br/>Phases 0-3 built (2026-12-21);<br/>an issue per new revision,<br/>figures on /agents/reports"]:::partial
     AR["ARES<br/>calibrated judges"]:::todo
     IS["Inspect<br/>weekly and blocking;<br/>both engines' records on main"]:::partial
     SB["SWE-bench<br/>no capability to measure"]:::declined
@@ -104,7 +104,7 @@ flowchart LR
 
   subgraph L2["LAYER 2 · Orchestration and workflow"]
     direction TB
-    LF["Agent-flow canvas on tldraw<br/>draw, save as draft, preview built;<br/>runs on the Tool Runner; Langflow not adopted"]:::partial
+    LF["Agent-flow canvas on tldraw<br/>draw, review, run and replay, all phases done;<br/>runs on the Tool Runner; Langflow not adopted"]:::done
     FL["Flue<br/>phases 1-3 shipped"]:::done
     CV["Canvas, rule builder,<br/>agent profiles (ours)"]:::done
   end
@@ -339,8 +339,14 @@ Of the residuals from the 2026-10-09 audit of Flue Phase 1 (made against
 - **Inspect scores drawn flows** (5.5, 2026-12-11): task set version 2 adds
   five Tool Runner tasks (a flow cannot widen tools, a read-only flow proposes
   nothing, a checkpoint parks the run, an unapproved edit does not run,
-  `LOCAL_ONLY` is unchanged by a flow); no record of them exists yet.
-- Phase 5 is complete. Phase 2 and the stored layout record (3.2) are done. [`langflow.md`](./ai-architecture/langflow.md) plans it in the
+  `LOCAL_ONLY` is unchanged by a flow). All five passed on 2026-12-18
+  (`evals/inspect/records/tool-runner-2026-12-18T16-17-39Z.json`, task set
+  version 4).
+- **The editor keeps its history** (3.1 and 4.3, 2026-12-22): a panel lists the
+  agent's versions and opens any of them to read, each connection says why it is
+  dashed, and an end-to-end test proves draw, save, submit and a second
+  person's review and approval.
+- All five phases are complete. [`langflow.md`](./ai-architecture/langflow.md) plans it in the
   product as a second editor for the agent profile (D-L2-1, decided
   2026-10-29); Langflow itself is not adopted.
 - The process canvas is switching drawing engines tenant by tenant, from
@@ -443,8 +449,9 @@ Of the residuals from the 2026-10-09 audit of Flue Phase 1 (made against
     that same revision and reads its figures against the same floors, so a
     record it writes is the one the gate looks for, and its answer stage asks
     the assistant in process with the tool mounted by the evaluation's own
-    scoped decision, which no deployed app can open. No record exists — no
-    keyed night has run — and the tool is in no catalogue. See
+    scoped decision, which no deployed app can open. The records for
+    production's two revisions merged on 2026-12-17 (#6330, #6333), so the gate
+    is open and the tool is offered in production. See
     [`weaviate.md`](./ai-architecture/weaviate.md) § Current state.
   - *Document parsing* (`src/lib/ai/parsing/`, parser Phase 1.1, 1.2, 1.4,
     1.7): a `DocumentParser` seam with a paragraph stub as the default and a
@@ -454,11 +461,11 @@ Of the residuals from the 2026-10-09 audit of Flue Phase 1 (made against
     container on the Compose network is reachable and an outside address is
     refused. No parsing service is deployed (Phase 1.3, held by C1).
 - **The RAG and retriever evaluation sets exist; the retriever benchmark has
-  run; the RAG harness is built and no RAG record exists** (Ragas Phase 1,
-  2026-11-16: the nightly measures D-L4-9's retrieval figures, keyed by the
+  run; the RAG harness runs weekly and its records are on `main`** (Ragas Phase
+  1, 2026-11-16: the run measures D-L4-9's retrieval figures, keyed by the
   revision the `search_knowledge` gate compares, asks the product its
   questions in process through `search_knowledge`, and judges the answers;
-  no keyed night has run). Ragas Phase 0 put a 52-case set at
+  the first records merged on 2026-12-17). Ragas Phase 0 put a 52-case set at
   `evals/rag/sets/seed-policies.json` and a record schema
   (`src/lib/ai/evals/rag-record.ts`), grounded on the three seeded policies
   (the seed has no questionnaire answer-library rows). The D-L4-3 benchmark
@@ -570,11 +577,14 @@ Of the residuals from the 2026-10-09 audit of Flue Phase 1 (made against
   runs. Its key is `GARAK_CI_ANTHROPIC_KEY`, falling back to the existing
   `ANTHROPIC_API_KEY` secret when that is unset. Probing inbound A2A (3.3)
   is open.
-- **Ragas runs weekly and blocks on its floors** (Phases 0 to 2): its set and
+- **Ragas runs weekly and blocks on its floors** (Phases 0 to 3): its set and
   record format (Layer 4 above), the shared cost meter it splits the cap
   through (0.6), two committed records (`evals/rag/records/`, 2026-12-17), and
   its harness and `rag-eval.yml` (off unless the product's switch,
-  Organization settings → Evaluations, is on), whose judge reaches the model only through the metering proxy. Its
+  Organization settings → Evaluations, is on), whose judge reaches the model only through the metering proxy.
+  Since 2026-12-21 (Phase 3) a distractor pass records noise sensitivity, a new
+  retriever revision, set or seed corpus opens an issue saying a measurement is
+  due, and the committed figures are shown on `/agents/reports`. Its
   key is `RAGAS_ANTHROPIC_API_KEY`, falling back to the existing
   `ANTHROPIC_API_KEY` secret when that is unset (D-EV-2, amended 2026-11-16). Web Bot Auth's conformance vectors are at
   `evals/web-bot-auth/vectors.json`; the PII record at `evals/pii/records/`.
@@ -1038,7 +1048,7 @@ completion.
 | NIM | 5 | [`modal-inference.md`](./ai-architecture/modal-inference.md) | optional (proof of concept) | **declined** in production (G13); a proof of concept only, if Layer 5 is taken up | — | not part of completeness | — |
 | Capacity budget (added 2026-10-31) | 5 | § Capacity budget, this file | 0 | C0 and C1 done 2026-11-12: every container measured and limited; C1b done 2026-11-14: `app`, `worker` and the scanner re-sized from measured nightly peaks (9,216 MiB of the 14.5 GB line); `tei-embed` measured at 2.5 times its estimate on 2026-11-15 (2,560 MiB; 11,776 with it in the canonical file, pinned since 1.1b), which puts the planned standing additions about 205 MiB over the line; D-CAP-1 decided (measure, smaller pieces, then resize) and satisfied without a resize until C2: the host resized to `e2-highmem-4` (4 vCPU, 32 GB; line 30.5 GB) on 2026-12-19 by the owner's decision, so the Layer 1 guard services (Presidio, NeMo Guardrails) can join the canonical file, the extra 2 vCPU / 16 GB on a 3-year commitment of its own ([note](./implementation-notes/2026-12-19-vm-resize-e2-highmem-4.md)) | C0, C1, C1b, C2 | C2 (met) | — |
 | Garak | evals | [`garak.md`](./ai-architecture/garak.md) | 3 (Phase 1 any time) | Phase 0 done: 0.1–0.3, D-EV-1, and the 0.4 baseline (2026-12-18: the median of runs 50362713896 and 50379397017, 0.0% in every family for every probed role, and the measured p99 turn and agent run in `.garak/budget.json`). Phase 1 done: the weekly run, the pinning guard and the budget built (USD 5.00 of the shared cap, D-EV-11 as amended 2026-12-10), the agent role probing a Flue agent through the product's own routes (1.1b, 2026-12-10), off unless its switch on the org settings page's Evaluations card is on (owner decision 2026-11-27), keyed by the shared `ANTHROPIC_API_KEY` when its own key is unset; 1.5 met by the positive control (2026-12-18) and the green scheduled run 50589976671 (2026-12-20). Phase 2 done (2026-12-21): per-family ceilings, the assertion, the record, and the run blocking. Phase 3 partly: 3.1 and 3.2 shown by the same scheduled run (a hostile MCP server, 8 questions, 0 hits); 3.3 (inbound A2A) open | 2 | 3 | — |
-| Ragas | evals | [`ragas.md`](./ai-architecture/ragas.md) | 1 | Phase 0 done: a 52-case set over the seeded policies and the record format, D-EV-2 decided; 0.6 built (the shared cost meter, `evals/cost-meter/`, at D-EV-11's split: USD 2.50 each, amended 2026-11-17 to garak USD 2.50 and Ragas USD 4.00 of USD 6.50, a share listing the models it may spend on); 0.5 (one seed set with the retriever's) open. Phase 1 partly (2026-11-16): the harness, the metering proxy, the judge image and the `rag-eval.yml` nightly built (1.1-1.5), off unless its switch on the org settings page's Evaluations card is on (owner decision 2026-11-27); D-L4-9's retrieval figures measured nightly; the retrieval stage wired to the product's search (`strategy: 'index'`, `HNSW_SEARCH`, the gate's revision), the judge key dedicated (D-EV-2 amended 2026-11-16) and the judge image's Python locks pinned by hash; 1.2 built (2026-11-16): the answer stage asks the real assistant in process with `search_knowledge` mounted by a scoped decision no deployed app can open, its turns metered against the same share; since 2026-11-17 the answers are the assistant's own production model's (the record names it), the judge stays Haiku, and the injection cases are asked in a tenant of their own. Weekly on Sunday since 2026-12-05 (USD 10.00 of USD 12.50, D-EV-1 and D-EV-11 as amended that day); keyed runs produce records, and the first record merged on 2026-12-17 (#6330: revision `efd7c2a61dac7f27`, production's without the reranker, Docling included, every floor met), which met Phase 1's "done when"; the reranked revision's record merged the same day (#6333), and the weekly run measures that revision since #6462. Faithfulness is scored on every answer against every tool result since #6113 (0.709 on 2026-12-10). Phase 2 built (2026-12-10): the answer-quality floors of D-EV-12 in `rag-answer-floors.ts` (2.1), read by the mount gate beside D-L4-9's (2.2), and the run blocking on a record under any floor, its dated deferral removed (2.3); faithfulness is floored once three records measure it as now | 1 | 3 | — |
+| Ragas | evals | [`ragas.md`](./ai-architecture/ragas.md) | 1 | Phase 0 done: a 52-case set over the seeded policies and the record format, D-EV-2 decided; 0.6 built (the shared cost meter, `evals/cost-meter/`, at D-EV-11's split: USD 2.50 each, amended 2026-11-17 to garak USD 2.50 and Ragas USD 4.00 of USD 6.50, a share listing the models it may spend on); 0.5 (one seed set with the retriever's) open. Phase 1 partly (2026-11-16): the harness, the metering proxy, the judge image and the `rag-eval.yml` nightly built (1.1-1.5), off unless its switch on the org settings page's Evaluations card is on (owner decision 2026-11-27); D-L4-9's retrieval figures measured nightly; the retrieval stage wired to the product's search (`strategy: 'index'`, `HNSW_SEARCH`, the gate's revision), the judge key dedicated (D-EV-2 amended 2026-11-16) and the judge image's Python locks pinned by hash; 1.2 built (2026-11-16): the answer stage asks the real assistant in process with `search_knowledge` mounted by a scoped decision no deployed app can open, its turns metered against the same share; since 2026-11-17 the answers are the assistant's own production model's (the record names it), the judge stays Haiku, and the injection cases are asked in a tenant of their own. Weekly on Sunday since 2026-12-05 (USD 10.00 of USD 12.50, D-EV-1 and D-EV-11 as amended that day); keyed runs produce records, and the first record merged on 2026-12-17 (#6330: revision `efd7c2a61dac7f27`, production's without the reranker, Docling included, every floor met), which met Phase 1's "done when"; the reranked revision's record merged the same day (#6333), and the weekly run measures that revision since #6462. Faithfulness is scored on every answer against every tool result since #6113 (0.709 on 2026-12-10). Phase 2 built (2026-12-10): the answer-quality floors of D-EV-12 in `rag-answer-floors.ts` (2.1), read by the mount gate beside D-L4-9's (2.2), and the run blocking on a record under any floor, its dated deferral removed (2.3); faithfulness is floored once three records measure it as now. Phase 3 built (2026-12-21): a distractor pass in a tenant of its own records noise sensitivity, with no floor until three records carry it (3.1); a new retriever revision, set or seed corpus is reported as due for a measurement in an issue, and the owner starts the run (3.2); the Evaluations tab of `/agents/reports` shows the committed records' figures to the operator's workspaces, with a trend line once three comparable runs exist (3.3) | 3 | 3 | — |
 | ARES | evals | [`ares.md`](./ai-architecture/ares.md) | 2 | Phase 0: D-EV-3 decided; labelling not yet done | — | 3, or 2's recorded failure to calibrate | — |
 | Inspect | evals | [`inspect.md`](./ai-architecture/inspect.md) | 2 | Phase 0 done: the ten governed-run tasks defined ([note](./implementation-notes/2026-11-11-inspect-first-tasks.md)), D-EV-4 decided. Phase 1 partly (1.1–1.5, 2026-11-12): the harness for Flue and the Tool Runner, the record module and the `agent-evals.yml` nightly (D-EV-6's USD 10), off unless its switch on the org settings page's Evaluations card is on (owner decision 2026-11-27); 1.6, the seed script, merged (#5447, 2026-11-13); **Phase 1 done 2026-12-18**: 1.7 met, every task a verdict (runs 50300729275 and 50332966315) and a dispatch-only mutation check that turns task 2 red with the review latch disabled on Flue and all three in-run halts disabled on the Tool Runner (runs 50332931981 and 50332900568); Flue now runs a turn's tool calls one at a time. **Phase 2 done 2026-12-18**: both engines' passing records committed (run 50300729275 on task set version 3, run 50332966315 on version 4, three epochs), a guard holds every implemented Inspect engine to a passing record (static and Managed Agents named exceptions), the agent's Coverage tab cites the workspace engine's record, and the weekly run blocks on any task regression | 2 | 3 | — |
 | SWE-bench | evals | [`swe-bench.md`](./ai-architecture/swe-bench.md) | — | **declined** — no capability to measure (D-EV-5, 2026-11-11, [note](./implementation-notes/2026-11-11-ai-roadmap-decision-completions.md)) | 0 | 0's recorded decision (met) | — |
@@ -1070,7 +1080,7 @@ timeline
     Wave 1 : Retriever 0-2, models chosen (D-L4-3, 2026-11-13), seam built
            : Vector store 0-3, pgvector, then search_knowledge, 0-1 done, 2 for policies, 3.1-3.5 built, gate closed
            : Document parsing 0-3, Docling seam and fidelity eval, 0-2 built, 3 done
-           : Ragas 0-3, the record opens the gate, 0 done
+           : Ragas 0-3, the record opens the gate, built
            : Role axis, nemotron-reasoning 1, worker by API key, done
            : Garak 0-1, done
            : Web Bot Auth 0-2, sign the vendor monitor, built, registration and measurement open
@@ -1078,7 +1088,7 @@ timeline
     Wave 2 : Inspect 0-3, governed-run records and model comparison, 0 and 2 done
            : Models chosen by records, nemotron-reasoning 3
            : ARES 0-3
-           : Agent-flow canvas 1-4, view every agent, author, preview, 1-2 done, 3-4 built
+           : Agent-flow canvas 1-4, view every agent, author, preview, done
            : Agent Pay 0-1, spending authority on the register, 1 partly built
   section Guards
     Wave 3 : Presidio 0-3, PII redaction, 0 done, 1 seam built, parked
@@ -1112,15 +1122,15 @@ flowchart LR
   RT1["W1 · Retriever 0-2<br/>multilingual-e5-small<br/>+ mmarco-mMiniLMv2-L12 on CPU"]:::done
   WV2["W1 · Vector store 0-2<br/>pgvector + index"]:::partial
   RF2["W1 · Document parsing 0-3<br/>Docling-class"]:::partial
-  RA2["W1 · Ragas 0-2"]:::partial
+  RA2["W1 · Ragas 0-3"]:::partial
   WV3["W1 · Vector store 3<br/>search_knowledge, gate closed"]:::partial
   AR2["W2 · ARES 0-3"]:::todo
   GA1["W1 · Garak 0-1"]:::done
   RX1["W1 · role axis<br/>worker by API key, done"]:::done
   IS2["W2 · Inspect 0-3"]:::partial
   NR3["W2 · models chosen<br/>by records"]:::todo
-  AF1["W2 · Agent-flow canvas 1-4<br/>view, author, preview"]:::partial
-  AF4["W3 · Agent-flow canvas 5<br/>run and replay"]:::todo
+  AF1["W2 · Agent-flow canvas 1-4<br/>view, author, preview"]:::done
+  AF4["W3 · Agent-flow canvas 5<br/>run and replay"]:::done
   PR2["W3 · Presidio 0-3"]:::partial
   NG2["W3 · NeMo 0-3"]:::partial
   GA2["W3 · Garak 2-3"]:::partial

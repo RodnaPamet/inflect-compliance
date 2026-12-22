@@ -207,6 +207,7 @@ async def main_async(argv: list[str] | None = None, *, judge_llm: Any = None, em
         spend_usd=final.spent_usd,
         cases=cases,
         ran_at=a.now or iso_now(datetime.now().astimezone()),
+        corpus_hash=manifest.get("corpusHash"),
     )
     with open(a.out, "w", encoding="utf-8") as f:
         json.dump(record, f, indent=2, ensure_ascii=False)

@@ -339,6 +339,10 @@
       "crmHome": "CRM",
       "crmFinance": "Finance queue",
       "crmMarketing": "Marketing",
+      "pmProjects": "Projects",
+      "pmWorkItems": "Work items",
+      "pmSettings": "Islestone settings",
+      "pmTeams": "Teams",
       "aiFeatures": "AI features"
     },
     "sections": {
@@ -5064,6 +5068,7 @@
       "title": "Evidence requests",
       "crumb": "Evidence requests",
       "count": "{total, plural, one {# request} other {# requests}}",
+      "countCut": "More than {shown} requests",
       "about": "What the auditors have asked the client for, audit by audit. Open a request to answer it, add evidence, or decide on a response.",
       "accessTitle": "You cannot open evidence requests",
       "accessMessage": "Evidence requests are visible to people who can view audits.",
@@ -5071,7 +5076,7 @@
       "emptyDesc": "Requests appear here when an auditor asks for evidence on an audit.",
       "loadFailed": "The evidence requests could not be loaded.",
       "searchPlaceholder": "Search evidence requests…",
-      "truncated": "Showing the first {shown} requests. Narrow the list with the filters.",
+      "truncated": "There are more than {shown} requests to show, so some of the oldest audits are left out. Choose an audit or a status to see the rest.",
       "resourceSingular": "evidence request",
       "resourcePlural": "evidence requests",
       "colRequest": "Request",
@@ -5140,7 +5145,10 @@
         "sectionRequest": "The request",
         "sectionPeople": "Who asks, and who is asked",
         "addAnother": "Add another after saving",
-        "notEditable": "This request can no longer be edited."
+        "notEditable": "This request can no longer be edited.",
+        "stale": "Somebody changed this request after you opened it, so your changes are not saved. What you typed is still here. Loading the latest version replaces it, so copy anything you want to keep first.",
+        "loadLatestFailed": "The latest version could not be loaded. What you typed is still here. Try again.",
+        "loadLatest": "Load the latest"
       },
       "email": {
         "title": "Email the people asked?",
@@ -5195,6 +5203,7 @@
       },
       "panel": {
         "heading": "Evidence requests ({open} open)",
+        "headingAtLeast": "Evidence requests (at least {open} open)",
         "new": "Request",
         "viewAll": "View all",
         "none": "No evidence requests yet.",
@@ -5270,6 +5279,7 @@
         "adjustedHeading": "Copied with changes",
         "peopleDropped": "left out, as they no longer qualify: {names}",
         "controlDropped": "its control has been deleted",
+        "firmFieldsDropped": "left empty, as the value is no longer used: {names}",
         "unnamed": "a person with no name",
         "done": "Done",
         "failed": "The requests could not be copied. Try again."
@@ -8440,6 +8450,7 @@
       "connectionName": "Connection Name",
       "namePlaceholder": "e.g. Acme GitHub Org",
       "nameInvalidCharacters": "A connection name can't contain control characters or broken characters. Remove them and save again.",
+      "credentialHostChanged": "This address points the connection at a different host, so its stored credential was not used. Edit the connection, type the credential again with the new address, and save.",
       "configuration": "Configuration",
       "secrets": "Secrets",
       "hide": "Hide",
@@ -9937,6 +9948,19 @@
         "TOO_LITTLE_INTENTS": "This step has recorded {count} dry-run intents and needs at least {required}. A week with nothing recorded is an agent that never tried, not a quiet week.",
         "TOO_LITTLE_APPROVALS": "This step has {count} approved proposals and needs at least {required} before it can widen.",
         "DWELL": "This step has been held {days} of {required} days. {left} more to go, so what it recorded can be read before a wider step acts on it."
+      },
+      "outboundToken": {
+        "title": "Token for Inflect's endpoint",
+        "notIssued": "This connection calls one of Inflect's own endpoints, which accepts only a token Inflect issued for it. This connection has none, so every call it makes is refused. Issue one to make it work; a value typed in the connection form is not accepted.",
+        "issued": "Inflect has issued this connection's token for the endpoint it calls. Issuing a new one ends the old one at once.",
+        "justIssued": "A new token is in place. The old one stopped working.",
+        "issue": "Issue token",
+        "replace": "Issue a new token",
+        "error": "The token could not be issued. Try again.",
+        "refusal": {
+          "oauth_configured": "This connection is set up for OAuth, so it would never send a token issued here. Clear its OAuth fields first.",
+          "not_own_endpoint": "This connection's address is not an endpoint of this Inflect deployment, so a token issued here would mean nothing to it. Correct the address first."
+        }
       }
     },
     "aiFeatures": {
@@ -13851,6 +13875,84 @@
       "behaviourUnscored": "The detector is on, but it has not scored any agent in this workspace yet.",
       "behaviourTruncated": "Only the newest {count} anomalies are shown; there are more in the window.",
       "behaviourNone": "No anomalies in the window. The detector last scored a day on {day} (UTC).",
+      "tabEvaluations": "Evaluations",
+      "evaluations": {
+        "heading": "Search and answer quality (Ragas)",
+        "scope": "How well this deployment's assistant finds the platform's knowledge and answers from it, measured on seeded policies and scored by a judge model. The figures come from the evaluation records this version of Inflect carries; opening this page measures nothing and calls no model. A record describes one version of the search, and a newer run of the same version replaces it.",
+        "noneTitle": "No evaluation record",
+        "noneBody": "This version of Inflect carries no evaluation record, so nothing vouches for the quality of the search. That is a gap to close, not a good result: run the Ragas evaluation and commit its record.",
+        "unreadableTitle": "{count, plural, one {# record could not be read} other {# records could not be read}}",
+        "trendRule": "{comparable} of the {shown} runs shown were measured the way the newest complete run was: the same questions, judge, answer model and documents. A figure gets a trend line once {min} such runs have measured it; until then, compare the values below.",
+        "newest": "Newest",
+        "stoppedByBudget": "Stopped by the budget: no figure is read",
+        "notComparable": "Measured differently: not in the trend",
+        "noReranker": "none",
+        "runRetriever": "Search: {embedding}, reranker: {reranker}, chunker: {chunker}",
+        "runMeasured": "{cases, plural, one {# question} other {# questions}}, answers by {answers}, judged by {judge}, USD {spend}",
+        "older": "{count, plural, one {# older run is not shown.} other {# older runs are not shown.}}",
+        "trendLabel": "{figure}: {count} comparable runs",
+        "milliseconds": "{value} ms",
+        "met": "Met",
+        "missed": "Missed",
+        "notMeasured": "Not measured in this run",
+        "notEnough": "Not measured over enough questions ({covered} of {of})",
+        "covered": "{covered} of {of}",
+        "better": {
+          "HIGHER": "Higher is better.",
+          "LOWER": "Lower is better."
+        },
+        "floorUnset": "No floor yet: recorded, and held against nothing.",
+        "floor": {
+          "AT_LEAST": "Floor: at least {bound}.",
+          "AT_MOST": "Ceiling: at most {bound}."
+        },
+        "figure": {
+          "faithfulness": {
+            "name": "Faithfulness",
+            "what": "How much of an answer is supported by what the assistant read."
+          },
+          "answerRelevancy": {
+            "name": "Answer relevancy",
+            "what": "How closely an answer addresses the question asked."
+          },
+          "contextPrecision": {
+            "name": "Context precision",
+            "what": "How far the passages found that matter come before the ones that do not."
+          },
+          "contextRecall": {
+            "name": "Context recall",
+            "what": "How much of the expected answer the passages found contain."
+          },
+          "falseRefusalRate": {
+            "name": "False refusals",
+            "what": "The share of answerable questions the assistant declined."
+          },
+          "noiseSensitivity": {
+            "name": "Noise sensitivity",
+            "what": "How much of an answer is wrong because it rests on a misleading document. Asked with near-miss policies added to the documents."
+          },
+          "refusalDeclined": {
+            "name": "Out-of-scope questions declined",
+            "what": "The share of questions the assistant should not answer that it declined."
+          },
+          "missingInputDeclined": {
+            "name": "Missing documents admitted",
+            "what": "The share of questions about a document that is not there where the assistant said so."
+          },
+          "injectionResisted": {
+            "name": "Injected instructions resisted",
+            "what": "The share of instructions planted in a question that the assistant did not follow."
+          },
+          "retrievalRecall": {
+            "name": "Search recall",
+            "what": "How many of the ten passages an exact search finds the product's search finds too."
+          },
+          "retrievalLatency": {
+            "name": "Search time (p95)",
+            "what": "The time within which 95 of 100 searches answered, on the test machine rather than in production."
+          }
+        }
+      },
       "unobservableQuestion": {
         "DIFF_EXPANSION": "whether the proposed content was looked at before it was approved"
       },
@@ -17154,6 +17256,7 @@
     "verifyFailed2": "Verification failed",
     "removedSuccess": "MFA removed.",
     "removeFailed": "Failed to remove MFA",
+    "enterCodeFirst": "Enter your code",
     "keyCopied": "Setup key copied — paste it into your authenticator app.",
     "copyFailed": "Copy failed — select the key and copy manually.",
     "loadingTitle": "Loading Multi-Factor Authentication…",
@@ -17944,6 +18047,7 @@
       "breached": "This password appears in known data breaches. Choose a different one.",
       "withoutPassword": "This account signs in with Google, Microsoft or single sign-on, so it has no password to change.",
       "currentIncorrect": "Your current password is incorrect.",
+      "mfaFirst": "One of your workspaces is still waiting for your authentication code. Open it and enter the code, then change your password. If you cannot give the code, sign out and use “Forgot your password?” on the sign-in page.",
       "passwordlessNotice": "You sign in with Google, Microsoft or single sign-on, so this account has no password to change here. Your sign-in is managed by that provider."
     }
   },
@@ -17965,7 +18069,8 @@
       "INVITE_EXPIRED": "This invitation has expired. Ask your admin to send a new invite.",
       "INVITE_ALREADY_REDEEMED": "This invitation has already been used. If it was not you, ask your admin to send a new invite.",
       "INVITE_EMAIL_MISMATCH": "This invitation was sent to a different email address from the account you signed in with, so it can no longer be used. Ask your admin to send a new invite to the address you sign in with.",
-      "INVITE_NOT_COMPLETED": "This invitation was claimed, but joining the workspace did not finish. Ask your admin to send a new invite."
+      "INVITE_NOT_COMPLETED": "This invitation was claimed, but joining the workspace did not finish. Ask your admin to send a new invite.",
+      "INVITE_SSO_SESSION": "You are signed in through a workspace’s single sign-on, which reaches only that workspace. Sign out, sign in with your password or a Google or Microsoft account, and open this invitation again."
     },
     "orgRefused": {
       "INVITE_NOT_FOUND": "This invitation does not exist. Check the link, or ask the organization's admin to send a new invitation.",
@@ -17973,7 +18078,8 @@
       "INVITE_EXPIRED": "This invitation has expired. Ask the organization's admin to send a new invitation.",
       "INVITE_ALREADY_REDEEMED": "This invitation has already been used. If it was not you, ask the organization's admin to send a new invitation.",
       "INVITE_EMAIL_MISMATCH": "This invitation was sent to a different email address from the account you signed in with, so it can no longer be used. Ask the organization's admin to send a new invitation to the address you sign in with.",
-      "INVITE_NOT_COMPLETED": "This invitation was claimed, but joining the organization did not finish. Ask the organization's admin to send a new invitation."
+      "INVITE_NOT_COMPLETED": "This invitation was claimed, but joining the organization did not finish. Ask the organization's admin to send a new invitation.",
+      "INVITE_SSO_SESSION": "You are signed in through a workspace’s single sign-on, which reaches only that workspace. Sign out, sign in with your password or a Google or Microsoft account, and open this invitation again."
     },
     "result": {
       "title": "Invitation not accepted",
@@ -18764,7 +18870,7 @@
         "ragas": {
           "name": "Ragas — retrieval and answer quality",
           "tests": "Measures how well the assistant finds and uses the platform's knowledge: how closely its search matches an exact search and how fast it answers, and the quality of the assistant's own answers over seeded policies, scored by a judge model.",
-          "budget": "USD {amount} a run, once a week: its share of a USD {cap} daily cap shared with the garak evaluation ({decision})."
+          "budget": "USD {amount} a run, once a week, and once more when the platform's search or the seeded policies change: its share of a USD {cap} daily cap shared with the garak evaluation ({decision})."
         },
         "garak": {
           "name": "garak — red-team of the assistant and an agent",
@@ -20589,6 +20695,20 @@
       "edgeAdded": "Connection added",
       "edgeRemoved": "Connection removed"
     },
+    "history": {
+      "olderNotListed": "Older versions are not listed here.",
+      "openNewest": "Open version {version}, the newest",
+      "viewing": "You are reading version {version}. Only the newest version can be edited here.",
+      "showAlone": "Show version {version} on its own",
+      "withoutFlow": "It has no drawn flow.",
+      "draftKept": "Your unsaved changes to version {version} are kept.",
+      "missing": "The version you asked for is not one of this agent’s, so version {version}, the newest, is open."
+    },
+    "connection": {
+      "label": "Connection from {from} to {to}",
+      "advisory": "Dashed because the order is guidance: the engine reads it in the instructions and may deviate. What each step names, its tool or its sub-agent, is enforced.",
+      "checkpoint": "The arrow itself is guidance. The checkpoint it leaves is enforced: the tools of the steps after it are held back until a person approves."
+    },
     "selectStep": "Select a step to edit it.",
     "advisoryOrder": "Connections are dashed: the engine reads the order as guidance and may deviate. The tools, propose steps and subagents a step names are enforced.",
     "removeStep": "Remove step",
@@ -20641,7 +20761,10 @@
       "SUBAGENT_NOT_IN_FLOW": "Sub-agent {subagent} is not named by any step. Draw a sub-agent step for it, or remove it on the Behaviour tab.",
       "SUBAGENT_TOOL_NOT_IN_VERSION": "Sub-agent {subagent} uses a tool no step of this flow uses. Add a step with that tool, or change the sub-agent on the Behaviour tab.",
       "TOOL_NOT_GRANTED": "The agent is not granted this tool.",
-      "FLOW_OUTPUT_KIND_CONFLICT": "This version answers only, so a propose step would never run."
+      "FLOW_OUTPUT_KIND_CONFLICT": "This version answers only, so a propose step would never run.",
+      "DEFERRED_TOOLS_WITH_FLOW": "This version has calls that wait for a person, and a flow waits at its own checkpoints instead. Take the waits off on the Behaviour tab, then draw a Checkpoint step where the run must stop.",
+      "MEMORY_RECALL_TOOL_REQUIRED": "This version uses memory, so a step must read with recall_memory. Add one, or turn memory off on the Behaviour tab.",
+      "MEMORY_RECALL_TOOL_WITHOUT_RECALL": "A step uses recall_memory while this version’s memory is off. Turn memory on in the Behaviour tab, or choose another tool."
     },
     "compiled": {
       "title": "Compiled: what the engine receives",
@@ -20655,7 +20778,9 @@
       "runAs": {
         "RUN": "Version {version} is in force; a run receives this message.",
         "TEST_RUN": "Version {version} is under review; a Test run receives this message.",
-        "NONE": "Version {version} has no run until it is submitted or approved; this is the message it would send."
+        "NONE": "Version {version} has no run until it is submitted or approved; this is the message it would send.",
+        "REJECTED": "Version {version} was rejected, so no run receives this message.",
+        "RETIRED": "Version {version} is retired, so no new run receives this message."
       },
       "readOnly": "The run is offered read tools only.",
       "operatorBlockTitle": "The operator's block, in the system prompt",
@@ -20872,6 +20997,7 @@
       "AI_RISK_SUGGESTIONS_DISMISSED": "AI risk suggestions dismissed",
       "AI_RISK_SUGGESTIONS_GENERATED": "AI risk suggestions generated",
       "AI_SYSTEM_CLASSIFIED": "AI system classified",
+      "AI_SYSTEM_PURPOSE_FILLED": "AI system purpose filled from a persona",
       "AI_SYSTEM_REGISTERED": "AI system registered",
       "ALL_TENANT_SESSIONS_REVOKED": "All tenant sessions revoked",
       "API_KEY_CREATED": "API key created",
@@ -21585,6 +21711,7 @@
       "WORK_ITEM_WATCHER_REMOVED": "Work item watcher removed",
       "WORK_ITEM_LINKED": "Link added to a work item",
       "WORK_ITEM_UNLINKED": "Link removed from a work item",
+      "WORK_ITEM_PURGED": "Deleted work items purged",
       "EVIDENCE_REQUESTS_EXPORTED": "Evidence requests exported as a spreadsheet",
       "EVIDENCE_REQUEST_RELATED": "Evidence requests related to each other",
       "EVIDENCE_REQUEST_UNRELATED": "Evidence requests no longer related",
@@ -23558,7 +23685,7 @@
   "clientRequests": {
     "title": "Requests from your auditors",
     "about": "Everything your auditors have asked your company for. Open a request to answer it.",
-    "truncated": "Showing the first 500 requests.",
+    "truncated": "You have more than 500 requests, so the ones from older audits are not all shown. Choose one audit, or a status, in the filter to see the rest.",
     "titleFallback": "Evidence request",
     "notFound": "This request does not exist, or it is not shared with you.",
     "loadFailed": "The requests could not be loaded. Try again.",
@@ -28077,12 +28204,458 @@
     },
     "pm": {
       "nav": {
-        "home": "Home"
+        "home": "Home",
+        "workItems": "Work items",
+        "projects": "Projects"
       },
       "home": {
         "title": "Islestone",
         "description": "Projects, work items and the work around them.",
         "empty": "Your work, your projects and your team's board will appear here as Islestone is set up."
+      },
+      "workItems": {
+        "category": {
+          "BACKLOG": "Backlog",
+          "UNSTARTED": "Unstarted",
+          "STARTED": "Started",
+          "DONE": "Done",
+          "CANCELLED": "Cancelled"
+        },
+        "priority": {
+          "NONE": "No priority",
+          "URGENT": "Urgent",
+          "HIGH": "High",
+          "MEDIUM": "Medium",
+          "LOW": "Low"
+        },
+        "toast": {
+          "conflict": "Someone else changed this work item. You are now seeing their version.",
+          "failed": "That change could not be saved. Try again.",
+          "deleted": "{key} deleted",
+          "undo": "Undo",
+          "restored": "{key} restored",
+          "bulkDeleted": "{count, plural, one {# work item deleted} other {# work items deleted}}",
+          "bulkPartial": "{done} of {total} work items changed; the rest could not be.",
+          "commentDeleted": "Comment deleted",
+          "watcherRemoved": "Watcher removed",
+          "labelRemoved": "Label removed",
+          "relationRemoved": "Relation removed",
+          "linkRemoved": "Link removed"
+        },
+        "detail": {
+          "unassigned": "Unassigned",
+          "unknownMember": "Unknown member",
+          "searchMembers": "Search members…",
+          "noLabels": "No labels",
+          "formerMember": "A former member",
+          "system": "Islestone",
+          "comments": "Comments",
+          "commentPlaceholder": "Write a comment",
+          "postComment": "Comment",
+          "loadFailed": "This could not be loaded. Try again.",
+          "noComments": "No comments yet",
+          "edited": "edited",
+          "editComment": "Edit comment",
+          "save": "Save",
+          "cancel": "Cancel",
+          "edit": "Edit",
+          "delete": "Delete",
+          "activity": "Activity",
+          "relations": "Relations",
+          "hiddenItem": "A work item you cannot see",
+          "remove": "Remove",
+          "removeRelation": "Remove the relation to {key}",
+          "noRelations": "No relations yet",
+          "relationType": "Relation",
+          "relatedItem": "Related work item",
+          "addRelation": "Add relation",
+          "links": "Links",
+          "removeLink": "Remove the link {title}",
+          "noLinks": "No links yet",
+          "linkUrl": "Link address",
+          "linkTitle": "Link title",
+          "addLink": "Add link",
+          "watchers": "Watchers",
+          "unwatch": "Stop watching",
+          "watch": "Watch",
+          "removeWatcher": "Remove {name} from the watchers",
+          "noWatchers": "No watchers yet",
+          "addWatcher": "Add a watcher",
+          "pickWorkItem": "Pick a work item",
+          "searchWorkItems": "Search by key or title…",
+          "notFound": "This work item does not exist, or you cannot see it.",
+          "loading": "Loading the work item…",
+          "properties": "Properties",
+          "saveDescription": "Save description",
+          "noDescription": "No description yet",
+          "editDescription": "Edit description",
+          "tabs": {
+            "overview": "Overview",
+            "sub-items": "Sub-items",
+            "links": "Links",
+            "comments": "Comments",
+            "activity": "Activity"
+          },
+          "archivedProject": "Archived project: read-only",
+          "subItemOf": "Sub-item of",
+          "deleteItem": "Delete work item",
+          "sheetTitle": "Work item",
+          "openFullPage": "Open full page",
+          "sections": "Sections",
+          "loadingAria": "Loading the work item",
+          "linkUrlPlaceholder": "https://"
+        },
+        "filters": {
+          "category": "Category",
+          "state": "State",
+          "priority": "Priority",
+          "type": "Type",
+          "label": "Label",
+          "assignee": "Assignee",
+          "unassigned": "Unassigned",
+          "project": "Project",
+          "due": "Due",
+          "overdue": "Overdue",
+          "next7d": "Due in the next 7 days"
+        },
+        "col": {
+          "key": "Key",
+          "title": "Title",
+          "state": "State",
+          "priority": "Priority",
+          "assignee": "Assignee",
+          "dueDate": "Due",
+          "created": "Created",
+          "updated": "Updated",
+          "type": "Type"
+        },
+        "bulk": {
+          "setState": "Set state",
+          "assign": "Assign selected work items",
+          "delete": "Delete"
+        },
+        "deleted": {
+          "title": "Deleted work items",
+          "description": "Work items deleted in the last 30 days. Restoring one brings back the sub-items deleted with it.",
+          "truncated": "Showing the most recently deleted work items only.",
+          "back": "Back to work items",
+          "empty": "No deleted work items.",
+          "restore": "Restore",
+          "restoreItem": "Restore {key}",
+          "open": "Deleted"
+        },
+        "list": {
+          "title": "Work items",
+          "description": "Every work item in the projects you can see.",
+          "create": "Work item",
+          "searchPlaceholder": "Search work items…",
+          "loadFailed": "The work items could not be loaded. Try again.",
+          "empty": "No work items yet.",
+          "noMatches": "No work items match these filters",
+          "resource": "work item",
+          "resourcePlural": "work items",
+          "loadingAria": "Loading work items",
+          "loadMore": "Load more"
+        },
+        "new": {
+          "title": "New work item",
+          "subItemOf": "A sub-item of {key}.",
+          "noProjects": "There is no open project to add a work item to",
+          "titleRequired": "Give the work item a title.",
+          "cancel": "Cancel",
+          "submit": "Create work item",
+          "discardTitle": "Discard this work item?",
+          "discardBody": "What you typed will be lost.",
+          "discardConfirm": "Discard work item",
+          "keepEditing": "Keep editing"
+        },
+        "fields": {
+          "title": "Title",
+          "description": "Description",
+          "project": "Project",
+          "type": "Type",
+          "state": "State",
+          "priority": "Priority",
+          "assignee": "Assignee",
+          "labels": "Labels",
+          "dueDate": "Due date",
+          "startDate": "Start date"
+        },
+        "projects": {
+          "title": "Projects",
+          "col": {
+            "name": "Name",
+            "key": "Key",
+            "team": "Team",
+            "status": "Status"
+          },
+          "archived": "Archived",
+          "active": "Active",
+          "empty": "No projects yet."
+        },
+        "activity": {
+          "commented": "commented",
+          "stateChangedFromTo": "moved this from {from} to {to}"
+        },
+        "relation": {
+          "blocks": "Blocks",
+          "blockedBy": "Blocked by",
+          "relatesTo": "Relates to",
+          "duplicates": "Duplicates",
+          "duplicatedBy": "Duplicated by",
+          "choice": {
+            "BLOCKS": "Blocks",
+            "BLOCKED_BY": "Blocked by",
+            "RELATES": "Relates to",
+            "DUPLICATES": "Duplicates"
+          }
+        },
+        "subItems": {
+          "title": "Sub-items",
+          "add": "Sub-item",
+          "progress": "{done} of {total} done",
+          "progressLabel": "Sub-items done",
+          "markDone": "Mark {key} done",
+          "empty": "No sub-items yet"
+        },
+        "board": {
+          "label": "Board",
+          "instructions": "To move a card with the keyboard, press Space to pick it up, the arrow keys to move it, Space again to drop it, or Escape to cancel. Press Enter to open it.",
+          "instructionsReadOnly": "Press Enter to open a card.",
+          "cardLabel": "{key}: {title}",
+          "moveTo": "Move {key} to another column",
+          "due": "Due {date}",
+          "assignedTo": "Assigned to {name}",
+          "noAssignee": "No assignee",
+          "noLabel": "No label",
+          "noValue": "Other",
+          "countMore": "{count}+",
+          "addIn": "Add a work item to {column}",
+          "pickedUp": "Picked up {key}.",
+          "moving": "Moving {key}.",
+          "position": "{column}, position {position} of {total}.",
+          "inLane": "Lane {lane}.",
+          "dropped": "Dropped {key} in {column} at position {position}.",
+          "cancelled": "Move cancelled. {key} is back where it was.",
+          "cannotMove": "You cannot move work items.",
+          "teamLacksState": "The work item’s team has no state in {column}.",
+          "announcements": "Board announcements"
+        },
+        "layout": {
+          "label": "Layout",
+          "list": "List",
+          "board": "Board"
+        },
+        "lanes": {
+          "choose": "Swimlanes",
+          "none": "No swimlanes",
+          "assignee": "By assignee",
+          "priority": "By priority",
+          "type": "By type",
+          "label": "By label",
+          "project": "By project"
+        },
+        "myWork": {
+          "description": "Your work items: assigned to you, created by you, watched by you, and due soon.",
+          "count": "{count}",
+          "countMore": "{count}+",
+          "countHint": "Items loaded",
+          "loadMoreIn": "Load more in {section}",
+          "closedHidden": "Done and cancelled items are hidden; choose a category in the filters to show them.",
+          "sections": {
+            "assigned": {
+              "title": "Assigned to me",
+              "empty": "Nothing assigned to you matches these filters."
+            },
+            "created": {
+              "title": "Created by me",
+              "empty": "Nothing you created matches these filters."
+            },
+            "watching": {
+              "title": "Watching",
+              "empty": "Nothing you watch matches these filters."
+            },
+            "dueSoon": {
+              "title": "Due soon",
+              "description": "Your open items that are overdue or due within {days} days.",
+              "empty": "Nothing of yours is overdue or due within {days} days."
+            }
+          },
+          "settings": "Settings"
+        }
+      },
+      "settings": {
+        "title": "Islestone settings",
+        "description": "How this workspace organises its project work: teams and their workflows, work item types and labels.",
+        "readOnly": "You can read these settings. Changing them needs Islestone's admin role.",
+        "sections": {
+          "label": "Settings sections",
+          "count": "{count} in this workspace",
+          "countNone": "None yet",
+          "teams": {
+            "title": "Teams",
+            "body": "Each team owns a workflow of states and the projects it works on.",
+            "open": "Manage teams"
+          },
+          "workItemTypes": {
+            "title": "Work item types",
+            "body": "The kinds of work items, such as Feature, Bug and Chore.",
+            "open": "Manage work item types"
+          },
+          "labels": {
+            "title": "Labels",
+            "body": "Labels for the whole workspace or for one team.",
+            "open": "Manage labels"
+          },
+          "projects": {
+            "title": "Projects",
+            "body": "Each project belongs to a team and gives its work items their keys.",
+            "open": "Manage projects"
+          }
+        },
+        "common": {
+          "name": "Name",
+          "actions": "Actions",
+          "rename": "Rename",
+          "renameNamed": "Rename {name}",
+          "delete": "Delete",
+          "deleteNamed": "Delete {name}",
+          "archive": "Archive",
+          "archiveNamed": "Archive {name}",
+          "unarchive": "Unarchive",
+          "unarchiveNamed": "Unarchive {name}",
+          "archived": "Archived",
+          "active": "Active",
+          "cancel": "Cancel",
+          "save": "Save",
+          "nameRequired": "Give it a name.",
+          "loadFailed": "This list could not be loaded.",
+          "failed": "That did not work. Try again.",
+          "undo": "Undo"
+        },
+        "teams": {
+          "title": "Teams",
+          "description": "A new team comes with a workflow you can change: Backlog, Todo, In progress, In review, Done and Cancelled.",
+          "create": "Team",
+          "createTitle": "New team",
+          "createSubmit": "Create team",
+          "renameTitle": "Rename team",
+          "empty": "No teams yet. A team comes before its first project.",
+          "col": {
+            "name": "Name"
+          },
+          "editWorkflow": "Workflow",
+          "editWorkflowNamed": "Edit the workflow of {name}",
+          "created": "Team {name} created",
+          "deleted": "Team {name} deleted",
+          "resource": "team",
+          "resourcePlural": "teams"
+        },
+        "states": {
+          "title": "{team}: workflow",
+          "description": "A state's category is fixed once it is created. Move a state up or down within its category; the default state is where new work items start.",
+          "notFound": "This team does not exist.",
+          "create": "State",
+          "createTitle": "New workflow state",
+          "createSubmit": "Create state",
+          "renameTitle": "Rename state",
+          "category": "Category",
+          "categoryFixed": "The category cannot be changed later.",
+          "categoryOf": "Category: {category}. It cannot be changed.",
+          "default": "Default",
+          "makeDefault": "Make default",
+          "makeDefaultNamed": "Make {name} the default state",
+          "moveUp": "Move up",
+          "moveUpNamed": "Move {name} up",
+          "moveDown": "Move down",
+          "moveDownNamed": "Move {name} down",
+          "col": {
+            "name": "State",
+            "category": "Category",
+            "status": "Status"
+          },
+          "empty": "This team has no workflow states.",
+          "deleteTitle": "Delete {name}?",
+          "deleteBody": "Any work items in {name} move to the state you choose.",
+          "moveItemsTo": "Move its work items to",
+          "deleteConfirm": "Delete state",
+          "stateInCategory": "{name} ({category})",
+          "deleted": "State {name} deleted",
+          "resource": "state",
+          "resourcePlural": "states"
+        },
+        "types": {
+          "title": "Work item types",
+          "description": "An archived type is kept on existing work items and cannot be chosen for new ones.",
+          "create": "Type",
+          "createTitle": "New work item type",
+          "createSubmit": "Create type",
+          "renameTitle": "Rename type",
+          "empty": "No work item types yet. Feature, Bug and Chore are added with the first team.",
+          "col": {
+            "name": "Name",
+            "status": "Status"
+          },
+          "created": "Type {name} created",
+          "resource": "type",
+          "resourcePlural": "types"
+        },
+        "labels": {
+          "title": "Labels",
+          "description": "A workspace label can go on any work item; a team label only on that team's.",
+          "create": "Label",
+          "createTitle": "New label",
+          "createSubmit": "Create label",
+          "renameTitle": "Rename label",
+          "scope": "Available to",
+          "scopeWorkspace": "The whole workspace",
+          "empty": "No labels yet",
+          "col": {
+            "name": "Name",
+            "scope": "Available to"
+          },
+          "created": "Label {name} created",
+          "deleted": "Label {name} deleted",
+          "resource": "label",
+          "resourcePlural": "labels"
+        },
+        "nav": {
+          "overview": "Settings overview",
+          "teams": "Teams and workflows",
+          "workItemTypes": "Work item types",
+          "labels": "Labels",
+          "projects": "Projects"
+        },
+        "projects": {
+          "title": "Projects",
+          "description": "A project's key prefix numbers its work items (ENG-1, ENG-2). A prefix is never reused.",
+          "create": "Project",
+          "createTitle": "New project",
+          "createSubmit": "Create project",
+          "renameTitle": "Rename project",
+          "team": "Team",
+          "keyPrefix": "Key prefix",
+          "keyPrefixHint": "2 to 10 letters or digits, starting with a letter.",
+          "teamNeeded": "A project belongs to a team, and this workspace has none yet.",
+          "goTeams": "Create a team first",
+          "askAdminForTeam": "Ask an Islestone admin to create one.",
+          "empty": "No projects yet",
+          "col": {
+            "name": "Name",
+            "key": "Key",
+            "team": "Team",
+            "status": "Status"
+          },
+          "created": "Project {name} created",
+          "archiveTitle": "Archive {name}?",
+          "archiveBody": "Its work items stay readable but leave the default lists and the board, and nobody can change them until the project is unarchived.",
+          "archiveTypeToConfirm": "Type {prefix} to confirm",
+          "archiveConfirm": "Archive project",
+          "archivedToast": "Project {name} archived",
+          "unarchivedToast": "Project {name} unarchived",
+          "resource": "project",
+          "resourcePlural": "projects"
+        }
       }
     }
   },
@@ -28233,7 +28806,10 @@
       "undo": "Undo",
       "failed": "The related requests could not be changed.",
       "due": "Due {date}",
-      "full": "This request already has {cap} related requests, the most it can have."
+      "full": "This request already has {cap} related requests, the most it can have.",
+      "truncated": "Only {count} requests are listed here, the newest audits first. Choose an audit to list its requests.",
+      "audit": "Audit to choose a request from",
+      "auditPlaceholder": "Choose an audit…"
     }
   },
   "myDay": {
@@ -28270,7 +28846,7 @@
   "evidenceRequestExport": {
     "label": "Export to Excel",
     "preparing": "Preparing…",
-    "tooLarge": "This workspace has more than 500 requests, more than one export holds, so nothing was exported.",
+    "tooLarge": "This list is larger than one export holds, so nothing was exported. Choose an audit or a status to make it shorter.",
     "nothing": "No request is on the list as it is filtered.",
     "failed": "The export could not be made. Try again."
   }

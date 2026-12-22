@@ -1,50 +1,33 @@
 /**
- * The secret in a public link is never written to a log line, a span, a
- * metric label, an error report or a policy-violation report.
+ * The secret in a public link is never written to a span the framework or an
+ * SDK opens, an error report or a policy-violation report.
  *
- * Each sink runs for real up to its edge: the API wrapper with the real
- * logger, a real OpenTelemetry tracer and the real metric recorder; Sentry
- * through the hooks `initSentry` installs; the CSP report through its parser
+ * What the API wrapper itself records is `request-path-masking.test.ts`; these
+ * are the sinks that see the raw URL. Each runs for real up to its edge: Sentry
+ * through the hooks `initSentry` installs, the CSP report through its parser
  * and store. The paths are derived from the routes on disk that the edge lets
- * through without a session, so a new public link is covered when it is added.
+ * through without a session, whatever their segment is called, so a new public
+ * link is covered when it is added.
  */
 const sentryInit: { current: Record<string, unknown> | null } = { current: null };
-const sentryScope: unknown[] = [];
 
 jest.mock('@sentry/nextjs', () => ({
     init: (cfg: Record<string, unknown>) => { sentryInit.current = cfg; },
     getClient: () => ({}),
-    withScope: (cb: (scope: unknown) => void) => cb({
-        setTag: (...args: unknown[]) => sentryScope.push(args),
-        setContext: (...args: unknown[]) => sentryScope.push(args),
-        setUser: (...args: unknown[]) => sentryScope.push(args),
-    }),
-    captureException: () => 'event-id',
 }));
 
 import * as path from 'path';
-import { NextRequest, NextResponse } from 'next/server';
-import { metrics, trace, type MeterProvider } from '@opentelemetry/api';
 import { InMemorySpanExporter, SimpleSpanProcessor, TracerProvider } from '@opentelemetry/sdk-trace';
 import { repoRelativeFiles } from '../../helpers/repo-files';
 import { isPublicPath } from '@/lib/auth/guard';
-import { withApiErrorHandling } from '@/lib/errors/api';
 import { pinoInstance } from '@/lib/observability/logger';
 import { initSentry, _resetForTesting } from '@/lib/observability/sentry';
-import { capabilityRoute } from '@/lib/observability/capability-route';
-import { LinkSecretSpanProcessor } from '@/lib/observability/link-secret-span-processor';
+import { urlRedactingSpanProcessor } from '@/lib/observability/url-redacting-span-processor';
+import { maskCapabilitySegments } from '@/lib/observability/vital-route';
 import { getViolationSummary, parseLegacyReport, storeViolation, _resetForTesting as resetCsp } from '@/lib/security/csp-violations';
 
-const metricLabels: unknown[] = [];
-const recordingMeters = {
-    getMeter: () => ({
-        createCounter: () => ({ add: (_n: number, labels: unknown) => metricLabels.push(labels) }),
-        createHistogram: () => ({ record: (_n: number, labels: unknown) => metricLabels.push(labels) }),
-    }),
-} as unknown as MeterProvider;
-
-/** Carries `-` and `_`, so no id or opaque-segment pattern recognises it whole. */
-const SECRET = 'Ab3-x9_Qz1LmNoPqRsTuVwXyZ-0123456789_bcdEFG'; // pragma: allowlist secret -- made-up link token
+/** Holds no digit, so the general credential shape misses it and only a registered link path catches it. */
+const SECRET = 'Ab-xy_QzLmNoPqRsTuVwXyZ-klmnopqrst_bcdEFGhi'; // pragma: allowlist secret -- made-up link token
 
 /**
  * Dynamic segments of a public route that are names or record ids. Each says
@@ -57,6 +40,7 @@ const NOT_A_SECRET: ReadonlyArray<{ under: RegExp; param: string; why: string }>
     { under: /^\/api\/agent365\//, param: '[tenantSlug]', why: 'workspace slug; the connector presents a signed token' },
     { under: /^\/api\/admin\//, param: '[slug]', why: 'workspace or organization slug behind the platform key' },
     { under: /^\/api\/auth\//, param: '[...nextauth]', why: 'NextAuth action and provider names' },
+    { under: /^\/api\/crm-intake\//, param: '[publicId]', why: 'the published address of a form anybody may fill in' },
     { under: /^\/api\/integrations\/webhooks\//, param: '[provider]', why: 'provider name; the body is signed' },
     { under: /^\/api\/scim\//, param: '[id]', why: 'directory record id behind a bearer token' },
     { under: /^\/api\/t\//, param: '[tenantSlug]', why: 'workspace slug; the device presents its token in a header' },
@@ -104,81 +88,25 @@ describe('the population', () => {
 
 describe.each(SECRET_PATHS)('%s', (pathname) => {
     it('is recorded as its template', () => {
-        const label = capabilityRoute(pathname);
+        const label = maskCapabilitySegments(pathname);
         expect(label).not.toContain(SECRET);
         expect(label).toBe(pathname.replace(SECRET, '[token]'));
     });
 });
 
-const API_PATHS = SECRET_PATHS.filter((p) => p.startsWith('/api/'));
-
-describe('the API wrapper', () => {
-    const exporter = new InMemorySpanExporter();
-    const lines: unknown[] = [];
-
-    beforeAll(() => {
-        trace.setGlobalTracerProvider(
-            new TracerProvider({ spanProcessors: [new SimpleSpanProcessor({ exporter })] }),
-        );
-        metrics.setGlobalMeterProvider(recordingMeters);
-    });
-    afterAll(() => {
-        trace.disable();
-        metrics.disable();
-    });
-
-    beforeEach(() => {
-        exporter.reset();
-        lines.length = 0;
-        metricLabels.length = 0;
-        sentryScope.length = 0;
-        for (const level of ['info', 'warn', 'error'] as const) {
-            jest.spyOn(pinoInstance, level).mockImplementation(((...args: unknown[]) => {
-                lines.push(args);
-            }) as never);
-        }
-    });
-    afterEach(() => jest.restoreAllMocks());
-
-    it.each(API_PATHS)('records %s without the secret, served or failed', async (pathname) => {
-        const url = `https://app.test${pathname}`;
-        await withApiErrorHandling(async () => NextResponse.json({ ok: true }))(new NextRequest(url), {});
-        await withApiErrorHandling(async () => { throw new Error('boom'); })(new NextRequest(url), {});
-
-        const spans = exporter.getFinishedSpans().map((s) => ({ name: s.name, attributes: s.attributes }));
-        // Each sink was reached; an absent record would prove nothing.
-        expect(lines.length).toBeGreaterThanOrEqual(4);
-        expect(spans).toHaveLength(2);
-        expect(metricLabels.length).toBeGreaterThanOrEqual(5);
-        expect(sentryScope.length).toBeGreaterThan(0);
-
-        expect(JSON.stringify({ lines, spans, metricLabels, sentryScope })).not.toContain(SECRET);
-        expect(spans[0].attributes['http.route']).toBe(pathname.replace(SECRET, '[token]'));
-    });
-
-    it('still records a workspace route as it was requested', async () => {
-        await withApiErrorHandling(async () => NextResponse.json({ ok: true }))(
-            new NextRequest('https://app.test/api/t/acme/controls/ckxyz01234567890123456789'),
-            {},
-        );
-        expect(exporter.getFinishedSpans()[0].attributes['http.route'])
-            .toBe('/api/t/acme/controls/ckxyz01234567890123456789');
-    });
-});
-
 describe('the spans the framework makes', () => {
-    it('are exported without a link secret, a query string or a changed route', () => {
+    it('are exported without a link secret, and with everything else', () => {
         const exporter = new InMemorySpanExporter();
         const tracer = new TracerProvider({
-            spanProcessors: [new LinkSecretSpanProcessor(), new SimpleSpanProcessor({ exporter })],
+            spanProcessors: [urlRedactingSpanProcessor(), new SimpleSpanProcessor({ exporter })],
         }).getTracer('next.js');
 
         for (const pathname of SECRET_PATHS) {
             tracer.startSpan('GET', { attributes: { 'http.method': 'GET', 'http.target': pathname } }).end();
         }
         tracer.startSpan('GET', { attributes: { 'http.target': `/vendor-assessment/a1?t=${SECRET}` } }).end();
-        tracer.startSpan(`fetch GET https://app.test/api/crm-booking/${SECRET}?x=${SECRET}`, {
-            attributes: { 'http.url': `https://app.test/api/crm-booking/${SECRET}?x=${SECRET}` },
+        tracer.startSpan(`fetch GET https://app.test/api/crm-booking/${SECRET}?token=${SECRET}`, {
+            attributes: { 'http.url': `https://app.test/api/crm-booking/${SECRET}?token=${SECRET}` },
         }).end();
         tracer.startSpan('GET /t/[tenantSlug]/controls', {
             attributes: { 'http.target': '/t/acme/controls', 'http.route': '/t/[tenantSlug]/controls' },
@@ -189,9 +117,9 @@ describe('the spans the framework makes', () => {
         expect(JSON.stringify(spans.map((s) => [s.name, s.attributes]))).not.toContain(SECRET);
 
         const [query, outgoing, page] = spans.slice(-3);
-        expect(query.attributes['http.target']).toBe('/vendor-assessment/a1');
-        expect(outgoing.name).toBe('fetch GET https://app.test/api/crm-booking/[token]');
-        expect(outgoing.attributes['http.url']).toBe('https://app.test/api/crm-booking/[token]');
+        expect(query.attributes['http.target']).toBe('/vendor-assessment/a1?t=%5BRedacted%5D');
+        expect(outgoing.name).toBe('fetch GET https://app.test/api/crm-booking/[token]?token=%5BRedacted%5D');
+        expect(outgoing.attributes['http.url']).toBe('https://app.test/api/crm-booking/[token]?token=%5BRedacted%5D');
         expect(page.name).toBe('GET /t/[tenantSlug]/controls');
         expect(page.attributes['http.target']).toBe('/t/acme/controls');
     });

@@ -3,12 +3,14 @@
  * logic and layout kept apart, the round-trip contract, and diagnostics that
  * are the server's own rules.
  */
+import { AgentProfileVersionSchema } from '@/app-layer/schemas/agent-profile.schemas';
 import {
     checkAgentFlow,
     FLOW_MAX_NODES,
     serializeAgentFlow,
     type AgentFlow,
 } from '@/lib/agentic/agent-flow';
+import { PROFILE_MEMORY_OFF } from '@/lib/agentic/memory/profile-memory';
 import {
     AGENT_FLOW_PALETTE,
     diagnoseFlowDraft,
@@ -37,6 +39,8 @@ const CTX: FlowDiagnosticContext = {
     grants: ['get_compliance_posture', 'list_risks', 'propose_finding'],
     subagents: [],
     outputKind: 'ANSWER_AND_PROPOSALS',
+    deferredToolNames: [],
+    memory: PROFILE_MEMORY_OFF,
 };
 
 const BASE = {
@@ -47,7 +51,21 @@ const BASE = {
     maxTurns: 8,
     outputKind: 'ANSWER_AND_PROPOSALS',
     allowedTriggers: ['ASK'],
+    compactionThresholdTokens: 40_000,
     subagents: [] as FlowVersionBase['subagents'],
+    deferredToolNames: [] as string[],
+    memory: PROFILE_MEMORY_OFF,
+};
+/** `BASE` as the route is sent it: a setting that is off or empty is left out, as the Behaviour tab does. */
+const SENT_BASE = {
+    instructions: BASE.instructions,
+    skillRefs: BASE.skillRefs,
+    modelTier: BASE.modelTier,
+    effort: BASE.effort,
+    maxTurns: BASE.maxTurns,
+    outputKind: BASE.outputKind,
+    allowedTriggers: BASE.allowedTriggers,
+    compactionThresholdTokens: BASE.compactionThresholdTokens,
 };
 
 describe('the round-trip contract (#2963, for an agent flow)', () => {
@@ -115,9 +133,24 @@ describe('layout and logic kept apart', () => {
 
     it('the save body is the edited version whole, with only the flow replaced', () => {
         const body = flowVersionBody(BASE, draftFromFlow(FLOW));
-        // A version with no sub-agents sends none, as the Behaviour tab does.
-        const { subagents: _none, ...fields } = BASE;
-        expect(body).toEqual({ ...fields, flow: FLOW });
+        expect(body).toEqual({ ...SENT_BASE, flow: FLOW });
+    });
+
+    it('the save body carries compaction, the waits and the memory settings, so a flow save never resets one', () => {
+        const memory = { mode: 'RECALL_AND_REMEMBER' as const, retentionDays: 90 as const, categories: ['FACT' as const] };
+        const body = flowVersionBody(
+            { ...BASE, compactionThresholdTokens: 0, deferredToolNames: ['propose_finding'], memory },
+            draftFromFlow(FLOW),
+        );
+        expect(body).toEqual({
+            ...SENT_BASE,
+            compactionThresholdTokens: 0,
+            deferredToolNames: ['propose_finding'],
+            memory,
+            flow: FLOW,
+        });
+        // And what is sent is what the version route's strict schema accepts.
+        expect(AgentProfileVersionSchema.safeParse(body).success).toBe(true);
     });
 
     it('the save body carries the version\'s sub-agents through whole, so a flow save never drops them (5.6)', () => {
@@ -130,7 +163,11 @@ describe('layout and logic kept apart', () => {
                 maxTurns: 3,
             },
         ];
-        expect(flowVersionBody({ ...BASE, subagents }, draftFromFlow(FLOW))).toEqual({ ...BASE, subagents, flow: FLOW });
+        expect(flowVersionBody({ ...BASE, subagents }, draftFromFlow(FLOW))).toEqual({
+            ...SENT_BASE,
+            subagents,
+            flow: FLOW,
+        });
     });
 
     it('the layout is deterministic for a draft', () => {
@@ -217,6 +254,24 @@ describe('diagnostics are the server rules, shown before save', () => {
         };
         expect(codes(draft, { ...CTX, outputKind: 'ANSWER_ONLY' })).toEqual(['FLOW_OUTPUT_KIND_CONFLICT']);
         expect(codes(draft)).toEqual([]);
+    });
+
+    it('a version whose calls wait for a person takes no flow, and the editor says so before the save', () => {
+        expect(diagnoseFlowDraft(draftFromFlow(FLOW), { ...CTX, deferredToolNames: ['propose_finding'] })).toEqual([
+            { code: 'DEFERRED_TOOLS_WITH_FLOW' },
+        ]);
+    });
+
+    it('memory and the recall_memory step must agree, both ways', () => {
+        const recalls = { mode: 'RECALL' as const, retentionDays: null, categories: ['FACT' as const] };
+        expect(diagnoseFlowDraft(draftFromFlow(FLOW), { ...CTX, memory: recalls })).toEqual([
+            { code: 'MEMORY_RECALL_TOOL_REQUIRED' },
+        ]);
+        const withRecall = draftFromFlow(FLOW);
+        withRecall.nodes[0].tool = 'recall_memory';
+        const grants = [...CTX.grants, 'recall_memory'];
+        expect(diagnoseFlowDraft(withRecall, { ...CTX, grants, memory: recalls })).toEqual([]);
+        expect(diagnoseFlowDraft(withRecall, { ...CTX, grants })).toEqual([{ code: 'MEMORY_RECALL_TOOL_WITHOUT_RECALL' }]);
     });
 
     it('a step with no tool or no label says so', () => {

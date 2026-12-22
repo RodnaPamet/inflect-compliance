@@ -5,9 +5,10 @@
  *
  * The requests linked to this one, from any audit of the workspace, each a
  * link to its own page. Somebody doing fieldwork links another request by
- * picking it, and unlinks one behind a few seconds' Undo (Epic 67). A link is
- * two-way, so it shows on the other request too. Firm only: the page renders
- * this tab only in an audit firm's client workspace, and the routes ask again.
+ * picking it, and unlinks one behind a few seconds' Undo (Epic 67); picking it
+ * again inside that window calls the unlink off. A link is two-way, so it shows
+ * on the other request too. Firm only: the page renders this tab only in an
+ * audit firm's client workspace, and the routes ask again.
  */
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -32,6 +33,7 @@ import {
     type RelatedRequestRow,
     type RelatedRequestsPayload,
 } from './request-types';
+import { usePendingRemovals } from './use-pending-removals';
 
 /** The requests the picker offers: every other request the viewer sees, not already related. Exported for tests. */
 export function relatableOptions(
@@ -53,21 +55,40 @@ export function RequestRelatedPanel({ tenantSlug, requestId }: { tenantSlug: str
     const apiUrl = useTenantApiUrl();
     const base = `${EVIDENCE_REQUESTS_ENDPOINT}/${encodeURIComponent(requestId)}/related`;
     const { data, error, isLoading, mutate } = useTenantSWR<RelatedRequestsPayload>(base);
-    const related = useMemo(() => data?.related ?? [], [data]);
+    const { hidden, ...removals } = usePendingRemovals(base);
+    const related = useMemo(() => (data?.related ?? []).filter((r) => !hidden.has(r.id)), [data, hidden]);
     const editable = data?.editable ?? false;
     const full = data ? related.length >= data.cap : false;
 
     // The workspace's requests, for the picker; only fetched when links can change.
     const all = useTenantSWR<EvidenceRequestListPayload>(editable ? EVIDENCE_REQUESTS_ENDPOINT : null);
+    // Past the read cap (4UH) that is only the newest audits', and last year's
+    // request is what is usually wanted: its audit is chosen and read on its own.
+    const [fromAuditId, setFromAuditId] = useState('');
+    const auditOptions = useMemo<ComboboxOption[]>(
+        () => (all.data?.audits ?? []).map((a) => ({ value: a.id, label: a.title })),
+        [all.data],
+    );
+    const ofAudit = useTenantSWR<EvidenceRequestListPayload>(
+        fromAuditId ? `${EVIDENCE_REQUESTS_ENDPOINT}?auditIds=${encodeURIComponent(fromAuditId)}` : null,
+        { keepPreviousData: false },
+    );
+    const source = fromAuditId ? ofAudit : all;
     const options = useMemo(
-        () => relatableOptions(all.data?.requests ?? [], requestId, related),
-        [all.data, requestId, related],
+        () => relatableOptions(source.data?.requests ?? [], requestId, related),
+        [source.data, requestId, related],
     );
     const [picked, setPicked] = useState('');
     const [busy, setBusy] = useState(false);
 
     const link = async () => {
         if (!picked) return;
+        // Still linked while its Undo window runs: nothing to send, only the unlink to call off.
+        if (removals.putBack(picked)) {
+            setPicked('');
+            toast.success(t('linked'));
+            return;
+        }
         setBusy(true);
         try {
             const res = await fetch(apiUrl(base), {
@@ -90,24 +111,24 @@ export function RequestRelatedPanel({ tenantSlug, requestId }: { tenantSlug: str
     };
 
     const unlinkRelated = (row: RelatedRequestRow) => {
-        const snapshot = data;
-        if (snapshot) void mutate({ ...snapshot, related: snapshot.related.filter((r) => r.id !== row.id) }, { revalidate: false });
-        triggerUndoToast({
+        const removal = removals.begin(row.id);
+        const toastId = triggerUndoToast({
             message: t('unlinked'),
             undoMessage: t('undo'),
             action: async () => {
+                if (!removal.commit()) return;
                 const res = await fetch(apiUrl(`${base}/${encodeURIComponent(row.id)}`), { method: 'DELETE' });
                 if (!res.ok) throw new Error(await refusalMessage(res, t('failed')));
                 await mutate((await res.json()) as RelatedRequestsPayload, { revalidate: false });
+                removals.show(row.id);
             },
-            undoAction: () => {
-                if (snapshot) void mutate(snapshot, { revalidate: false });
-            },
+            undoAction: () => removals.show(row.id),
             onError: () => {
-                if (snapshot) void mutate(snapshot, { revalidate: false });
+                removals.show(row.id);
                 toast.error(t('failed'));
             },
         });
+        removal.behind(toastId);
     };
 
     return (
@@ -155,6 +176,26 @@ export function RequestRelatedPanel({ tenantSlug, requestId }: { tenantSlug: str
             )}
             {editable && !full && (
                 <div className="flex flex-wrap items-end gap-tight">
+                    {all.data?.truncated && (
+                        <div className="w-full space-y-tight">
+                            <p className="text-xs text-content-muted" id="evidence-request-related-truncated">
+                                {t('truncated', { count: all.data.requests.length })}
+                            </p>
+                            <Combobox
+                                id="evidence-request-related-audit"
+                                options={auditOptions}
+                                selected={auditOptions.find((o) => o.value === fromAuditId) ?? null}
+                                setSelected={(o) => {
+                                    setFromAuditId(o?.value ?? '');
+                                    setPicked('');
+                                }}
+                                placeholder={t('auditPlaceholder')}
+                                matchTriggerWidth
+                                buttonProps={{ className: 'w-full', 'aria-label': t('audit') }}
+                                caret
+                            />
+                        </div>
+                    )}
                     <div className="min-w-0 flex-1 basis-64">
                         <Combobox
                             id="evidence-request-related-pick"
@@ -162,7 +203,7 @@ export function RequestRelatedPanel({ tenantSlug, requestId }: { tenantSlug: str
                             selected={options.find((o) => o.value === picked) ?? null}
                             setSelected={(o) => setPicked(o?.value ?? '')}
                             placeholder={t('pickPlaceholder')}
-                            loading={all.isLoading}
+                            loading={source.isLoading}
                             matchTriggerWidth
                             buttonProps={{ className: 'w-full', 'aria-label': t('pick') }}
                             caret

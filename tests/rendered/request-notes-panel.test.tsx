@@ -5,7 +5,8 @@
  *   - the list, oldest first, each with its author and time, marked when edited;
  *   - adding sends the text and reads the list again;
  *   - only one's own note offers Edit and Delete; Delete goes through the undo
- *     toast, so nothing is deleted until its window closes;
+ *     toast, so nothing is deleted until its window closes, and a note added
+ *     meanwhile neither shows the deleted one nor is lost by Undo;
  *   - a closed audit's notes are read only;
  *   - the request page's body lays it beside the description, and draws the
  *     description alone when the page passes nothing (a client's page, or a
@@ -84,6 +85,11 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+const shownIds = () =>
+    within(screen.getByRole('list'))
+        .getAllByRole('listitem')
+        .map((li) => li.getAttribute('data-note-id'));
+
 describe('RequestNotesPanel', () => {
     it('lists the notes oldest first, with author, and marks an edited one', () => {
         serve(PAYLOAD);
@@ -142,10 +148,43 @@ describe('RequestNotesPanel', () => {
         expect(undo).toHaveBeenCalledWith(expect.objectContaining({ message: m.deleted, undoMessage: m.undo }));
         expect(global.fetch).not.toHaveBeenCalled();
         // Shown removed at once; Undo puts it back.
-        expect(mutate).toHaveBeenCalledWith(
-            expect.objectContaining({ notes: [expect.objectContaining({ id: 'n-2' })] }),
-            { revalidate: false },
-        );
+        expect(shownIds()).toEqual(['n-2']);
+        act(() => undo.mock.calls[0][0].undoAction());
+        expect(shownIds()).toEqual(['n-1', 'n-2']);
+    });
+
+    it('a note added during another’s undo window does not bring it back, and Undo keeps the new one', async () => {
+        let stored: RequestNotesPayload = PAYLOAD;
+        const third = { ...PAYLOAD.notes[0], id: 'n-3', text: 'Asked again on Monday.', createdAt: '2026-12-19T09:00:00.000Z' };
+        global.fetch = jest.fn(async (_url: string, init?: { method?: string }) => {
+            if (init?.method === 'POST') stored = { ...stored, notes: [...stored.notes, third] };
+            if (init?.method === 'DELETE') stored = { ...stored, notes: stored.notes.filter((n) => n.id !== 'n-1') };
+            return { ok: true, status: 200, json: async () => ({}) };
+        }) as unknown as typeof fetch;
+        // A read that answers what the server holds each time it is asked again.
+        swr.mockImplementation((key: string | null) => {
+            const [data, setData] = React.useState(stored);
+            return key === NOTES_KEY
+                ? { data, error: undefined, isLoading: false, mutate: async () => setData(stored) }
+                : { data: undefined, isLoading: false, mutate: jest.fn() };
+        });
+        render(<RequestNotesPanel requestId="r-1" />);
+        fireEvent.click(document.getElementById('evidence-request-note-delete-n-1')!);
+        fireEvent.change(document.getElementById('evidence-request-note-new')!, { target: { value: third.text } });
+        await act(async () => {
+            fireEvent.click(document.getElementById('evidence-request-note-add')!);
+        });
+        expect(shownIds()).toEqual(['n-2', 'n-3']);
+
+        act(() => undo.mock.calls[0][0].undoAction());
+        expect(shownIds()).toEqual(['n-1', 'n-2', 'n-3']);
+
+        // Deleted again and left to run out, it is gone for good and the new note stays.
+        fireEvent.click(document.getElementById('evidence-request-note-delete-n-1')!);
+        await act(async () => {
+            await undo.mock.calls[1][0].action();
+        });
+        expect(shownIds()).toEqual(['n-2', 'n-3']);
     });
 
     it('is read only on a closed audit', () => {

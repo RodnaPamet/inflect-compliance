@@ -63,6 +63,8 @@ import {
     type StoredCredential,
 } from '@/app-layer/integrations/cloud-posture/provider-staleness';
 import { reportPostureProviderStaleness } from './posture-provider-staleness';
+import { resetExternalWriteForNewAddress } from './external-write-policy';
+import { STORED_CREDENTIAL_HOST_CHANGED } from '@/lib/integrations/config-form-values';
 
 /** Providers whose connection-level sync runs a directory/account sync. */
 const IDENTITY_SYNC_PROVIDERS = new Set(['okta', 'google-workspace', 'entra-id', 'active-directory']);
@@ -305,6 +307,19 @@ async function assertSoleEnabledHrisConnection(
 }
 
 /**
+ * A stored credential stays with the host it was saved for: a save or a Test
+ * that names another host needs the credential typed again. `reason` is what
+ * the form words in the reader's language (`isStoredCredentialHostRefusal`).
+ */
+function storedCredentialHostChanged(field: string) {
+    return badRequest(
+        `Changing "${field}" points this connection at a different host, so the stored ` +
+            'credential cannot be used with it. Re-enter the credential with this change.',
+        { reason: STORED_CREDENTIAL_HOST_CHANGED, field },
+    );
+}
+
+/**
  * Create or update an integration connection.
  * Secrets are encrypted before storage.
  */
@@ -481,12 +496,7 @@ export async function upsertIntegrationConnection(
                     (existing.configJson as Record<string, unknown>) ?? {},
                     validatedConfig,
                 );
-                if (redirected) {
-                    throw badRequest(
-                        `Changing "${redirected}" points this connection at a different host, so the stored ` +
-                            'credential cannot be carried over. Re-enter the credential with this change.',
-                    );
-                }
+                if (redirected) throw storedCredentialHostChanged(redirected);
             }
 
             const updated = await db.integrationConnection.update({
@@ -502,6 +512,12 @@ export async function upsertIntegrationConnection(
                     isEnabled: willBeEnabled,
                 },
             });
+
+            // The rung and what was reviewed for it were decided about the
+            // address the connection called until now.
+            if (input.configJson != null) {
+                await resetExternalWriteForNewAddress(db, ctx, existing, validatedConfig);
+            }
 
             /*
                 THE GATEWAY'S COPY IS NOW BEHIND — #5476, criterion 4.
@@ -693,7 +709,8 @@ export async function removeIntegrationConnection(ctx: RequestContext, connectio
  * saved connection sends none (use what is stored), and rotating a credential
  * sends the new value before saving it (test what was typed). Merging per-key
  * rather than choosing one side means a provider with two secrets can have one
- * rotated and the other left alone.
+ * rotated and the other left alone. That merge is for the host the secrets were
+ * saved for; a test of another host uses only what was typed.
  */
 export async function testConnectionCredentials(
     ctx: RequestContext,
@@ -708,7 +725,7 @@ export async function testConnectionCredentials(
     if (input.provider === ANTHROPIC_WORKSPACE_PROVIDER) await assertManagedAgentsOn({ tenantId: ctx.tenantId });
 
     let storedConfig: Record<string, unknown> = {};
-    let storedSecrets: Record<string, unknown> = {};
+    let secretEncrypted: string | null = null;
     if (input.connectionId) {
         const connection = await runInTenantContext(ctx, (db) =>
             db.integrationConnection.findFirst({
@@ -737,41 +754,43 @@ export async function testConnectionCredentials(
         }
 
         storedConfig = (connection.configJson as Record<string, unknown>) ?? {};
-        storedSecrets = await decryptConnectionSecrets(ctx.tenantId, connection.secretEncrypted);
-
-        // ═══ THE SAME REFUSAL THE SAVE PATH MAKES, FOR THE SAME REASON ═══
-        //
-        // `upsertIntegrationConnection` refuses a config change that redirects a
-        // stored credential at a new host unless the credential is resent
-        // (`redirectsStoredCredential`, and read its docblock — it describes
-        // this attack in full). This path had no equivalent, and it is the
-        // SHARPER version of the same hole: the save path at least writes an
-        // audit row and leaves a changed connection behind, whereas a test
-        // leaves only a routine-looking `lastTestStatus`.
-        //
-        // So an `admin.manage` holder who cannot READ the credential through
-        // any route — GET masks it — could send one request naming a host they
-        // control and have the stored bind DN and password presented to it.
-        //
-        // Only when the caller did NOT resend the secret. Sending a credential
-        // WITH a new host is the legitimate rotate-and-retarget case the save
-        // path also allows, and refusing it would break testing a moved host.
-        const resentSecrets = Object.keys(input.secrets ?? {}).length > 0;
-        if (!resentSecrets && input.configJson != null) {
-            const redirected = redirectsStoredCredential(
-                connection.provider,
-                storedConfig,
-                input.configJson,
-            );
-            if (redirected) {
-                throw badRequest(
-                    `Changing "${redirected}" points this connection at a different host, so the ` +
-                        'stored credential cannot be used to test it. Re-enter the credential with ' +
-                        'this change.',
-                );
-            }
-        }
+        secretEncrypted = connection.secretEncrypted;
     }
+
+    // The checks a save makes, on what this request CHANGES. A value equal to
+    // the stored one was accepted when it was saved, and some stored keys are
+    // written by other usecases, so resending the stored config is never refused.
+    const sentConfig = input.configJson ?? {};
+    validateProviderConfig(
+        input.provider,
+        Object.fromEntries(
+            Object.entries(sentConfig).filter(
+                ([key, value]) => JSON.stringify(value) !== JSON.stringify(storedConfig[key]),
+            ),
+        ),
+    );
+    const sentSecrets = validateProviderSecrets(input.provider, input.secrets, {
+        configFields: providerImpl.configSchema.configFields ?? [],
+        secretFields: providerImpl.configSchema.secretFields ?? [],
+    });
+
+    // ═══ A STORED SECRET IS TESTED ONLY AGAINST THE HOST IT WAS SAVED FOR ═══
+    //
+    // The save path's rule (`redirectsStoredCredential`), and it is asked
+    // whether or not secrets were sent: a request that names another host and
+    // ONE of the provider's secrets would otherwise have the rest filled in
+    // from the row. So a test of another host uses what was typed and nothing
+    // stored, and one with nothing typed is refused before anything is sent.
+    const typedSecrets = Object.fromEntries(
+        Object.entries(sentSecrets).filter(([, value]) => String(value ?? '').trim() !== ''),
+    );
+    const redirected = secretEncrypted
+        ? redirectsStoredCredential(input.provider, storedConfig, sentConfig)
+        : null;
+    if (redirected && Object.keys(typedSecrets).length === 0) {
+        throw storedCredentialHostChanged(redirected);
+    }
+    const storedSecrets = redirected ? {} : await decryptConnectionSecrets(ctx.tenantId, secretEncrypted);
 
     // A token exchange the Test makes may ROTATE the stored refresh token
     // (Workday, OrangeHRM). The rotated pair is written back onto the saved
@@ -779,7 +798,7 @@ export async function testConnectionCredentials(
     // Only for the stored credential: a credential typed into the form is not
     // saved by testing it.
     const connectionId = input.connectionId;
-    const testsStoredSecrets = connectionId !== undefined && Object.keys(input.secrets ?? {}).length === 0;
+    const testsStoredSecrets = connectionId !== undefined && Object.keys(sentSecrets).length === 0;
     const persistSecret = testsStoredSecrets
         ? async (patch: Record<string, unknown>) => {
               Object.assign(storedSecrets, patch);
@@ -794,8 +813,8 @@ export async function testConnectionCredentials(
         : undefined;
 
     const result = await providerImpl.validateConnection(
-        { ...storedConfig, ...(input.configJson ?? {}) },
-        { ...storedSecrets, ...(input.secrets ?? {}) },
+        { ...storedConfig, ...sentConfig },
+        redirected ? typedSecrets : { ...storedSecrets, ...sentSecrets },
         { persistSecret },
     );
 

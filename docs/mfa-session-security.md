@@ -14,7 +14,18 @@ that prefix reachable mid-challenge — including `GET /api/audit-log` and
 `src/lib/auth/guard.ts`) is the only thing that softens enforcement, and it
 holds just the challenge page, the enrolment page, their APIs, and
 `/api/auth/`. Public and machine-caller paths need no entry: `isPublicPath`
-returns them before the JWT is read.
+returns them before the JWT is read. A static file is public by where it lives
+(a file at the root, `/_next`, a directory of `public/`), never by the extension
+its path ends in: an app or API path may end in anything.
+
+The edge is not the only holder. `getTenantCtx`, `getLegacyCtx`,
+`getTenantServerContext`, `getOrgCtx` and `getOrgServerContext` refuse a session
+whose primary workspace still waits for its code, and the workspace and
+organization layouts send its pages to the challenge that is owed
+(`src/lib/auth/session-mfa.ts`). The routes that build no context ask for
+themselves: the password change and `/api/org` refuse while ANY workspace's code
+is owed, a name or photo change while the primary's is. The challenge and
+enrolment pages and APIs stay reachable throughout.
 
 ## Architecture
 
@@ -84,6 +95,13 @@ the flag; when both fail, the token keeps the value a previous pass read.
 3. `POST /security/mfa/enroll/verify` → verifies first code, marks enrollment as verified
 4. On next login, if policy requires → challenge page
 
+A verified enrollment is never started over: `enroll/start` answers 409 until it
+is removed. Removing one's own needs a session that gave this workspace's code
+(its `UserSession` row lists the workspace), so a session opened before the
+authenticator was added passes the challenge first; the refusal names
+`MFA_CHALLENGE_REQUIRED` and the page links to the challenge. Under a DISABLED
+policy, or for an enrollment never finished, no code is asked for.
+
 ## Session Revocation
 
 **Strategy**: two mechanisms, both checked by the JWT callback in `src/auth.ts`, which throws `SessionRevokedError` on either.
@@ -104,9 +122,8 @@ A session belongs to the person, not to a tenant, so either mechanism signs the 
 ## Brute-Force Protection
 
 ### MFA Challenge Verify
-- **Limit**: 5 attempts per 15 minutes
-- **Lockout**: 5 minute lockout after exhaustion
-- **Reset**: On successful verification
+- **Per person and workspace**: 5 attempts per 15 minutes, then a 5 minute lockout. A correct code clears that workspace's count and no other.
+- **Per person, wrong codes across every workspace**: 10 per hour, then a 30 minute lockout. A correct code is not counted, and clears nothing.
 
 ### MFA Enrollment Verify
 - **Limit**: 10 attempts per 15 minutes

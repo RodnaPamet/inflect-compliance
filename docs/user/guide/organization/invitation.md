@@ -43,6 +43,7 @@ If you are signed in with the wrong account, click **{{ui:invite.switchAccount}}
 | **{{ui:invite.orgRefused.INVITE_REVOKED}}** | An Owner or Admin revoked it | Ask for a new invitation |
 | **{{ui:invite.orgRefused.INVITE_ALREADY_REDEEMED}}** | Someone has already accepted it | If it was not you, ask for a new invitation |
 | **{{ui:invite.orgRefused.INVITE_EMAIL_MISMATCH}}** | You signed in with a different address, and that used the link up | Ask for a new invitation to the address you sign in with |
+| **{{ui:invite.orgRefused.INVITE_SSO_SESSION}}** | You signed in through one workspace's single sign-on. The invitation is still open | Sign out, sign in with your password, or with Google or Microsoft, and open the link again |
 | A red message above the button | Accepting did not work for another reason | Read the message; usually, ask for a new invitation |
 
 ## Related

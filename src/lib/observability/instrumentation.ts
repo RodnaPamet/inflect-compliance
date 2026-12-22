@@ -68,15 +68,16 @@ export async function initTelemetry(): Promise<void> {
     });
 
     const { remoteCannotDisableSampling } = await import('./sampler');
-    const { LinkSecretSpanProcessor } = await import('./link-secret-span-processor');
+    const { urlRedactingSpanProcessor } = await import('./url-redacting-span-processor');
     const tracerProvider = new TracerProvider({
         resource,
         // A caller's `traceparent` never switches our sampling off (#6129).
         sampler: remoteCannotDisableSampling(),
-        // In order: link secrets leave the span before the exporter reads it.
         // 3.0.0 takes an OPTIONS BAG, not the exporter positionally.
+        // The URL redactor is first: Next's own request spans carry the raw
+        // request URL, credentials in the path included.
         spanProcessors: [
-            new LinkSecretSpanProcessor(),
+            urlRedactingSpanProcessor(),
             new BatchSpanProcessor({ exporter: traceExporter }),
         ],
     });

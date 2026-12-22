@@ -16,21 +16,12 @@
  */
 
 import * as Sentry from '@sentry/nextjs';
-import { capabilityRoute, capabilityUrl, stripLinkSecrets, withoutLinkSecrets } from './capability-route';
 import { getRequestContext } from './context';
+import { redactSpanData, redactUrl, redactUrlsInText } from './redact-url';
 
 // ── State ──
 
 let _initialized = false;
-
-// ── Sensitive URL query params to redact ──
-
-const SENSITIVE_PARAMS = new Set([
-    'code', 'state', 'token', 'access_token', 'refresh_token',
-    'id_token', 'client_secret', 'secret', 'SAMLResponse', 'RelayState',
-    // The vendor questionnaire link carries its secret as `?t=`.
-    't',
-]);
 
 // ── Errors to ignore (expected / handled) ──
 
@@ -39,29 +30,6 @@ const IGNORED_ERROR_PATTERNS = [
     'NEXT_NOT_FOUND',
     'DYNAMIC_SERVER_USAGE',
 ];
-
-/**
- * Redact sensitive query parameters from a URL string, and the secret of a
- * public link from its path, or from the path a parameter such as `next` names.
- */
-function redactUrl(url: string): string {
-    try {
-        const parsed = new URL(url, 'http://placeholder');
-        for (const param of SENSITIVE_PARAMS) {
-            if (parsed.searchParams.has(param)) {
-                parsed.searchParams.set(param, '[Redacted]');
-            }
-        }
-        for (const [name, value] of [...parsed.searchParams]) {
-            if (/^(?:\/|https?:\/\/)/i.test(value)) parsed.searchParams.set(name, capabilityUrl(value));
-        }
-        parsed.pathname = capabilityRoute(parsed.pathname);
-        // Return without the placeholder origin if original was relative
-        return url.startsWith('http') ? parsed.toString() : `${parsed.pathname}${parsed.search}`;
-    } catch {
-        return url;
-    }
-}
 
 /**
  * Initialize Sentry SDK. Safe to call multiple times — only initializes once.
@@ -183,7 +151,7 @@ export function initSentry(): void {
                 if (event.request.data) {
                     event.request.data = '[Filtered]';
                 }
-                // Redact sensitive URL params and link secrets
+                // Redact sensitive URL params
                 if (event.request.url) {
                     event.request.url = redactUrl(event.request.url);
                 }
@@ -209,6 +177,11 @@ export function initSentry(): void {
                 delete event.user.ip_address;
             }
 
+            // The SDK names an event after its route, or after the raw path
+            // when it knows no route.
+            if (event.transaction) event.transaction = redactUrlsInText(event.transaction);
+            if (event.contexts?.trace?.data) redactSpanData(event.contexts.trace.data);
+
             // Redact breadcrumb URLs: a request's, and a navigation's two ends
             if (event.breadcrumbs) {
                 for (const crumb of event.breadcrumbs) {
@@ -219,17 +192,13 @@ export function initSentry(): void {
                 }
             }
 
-            // The transaction's name and its root span name the request too.
-            if (event.transaction) event.transaction = withoutLinkSecrets(event.transaction);
-            if (event.contexts?.trace?.data) stripLinkSecrets(event.contexts.trace.data);
-
             return event;
         },
 
         // Spans leave by their own hook; `beforeSend` never sees them.
         beforeSendSpan(span) {
-            span.name = withoutLinkSecrets(span.name);
-            stripLinkSecrets(span.attributes);
+            span.name = redactUrlsInText(span.name);
+            redactSpanData(span.attributes);
             return span;
         },
 

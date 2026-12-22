@@ -433,23 +433,59 @@ export interface RevokeResult {
 }
 
 /**
- * The `userSessionId` of the session JWT this request carries, or `null` when
- * there is none — no cookie, an API key, or a token minted without a row.
+ * Is this session still signed in? The read half of `verifyAndTouchSession`,
+ * for a caller that asks about a session nobody is using at that moment: it
+ * neither moves `lastActiveAt` nor stamps an expiry, and a failed read THROWS
+ * so the caller decides what not knowing means. A missing row is a token
+ * minted without one, which that function admits too.
+ */
+export async function isSessionLive(sessionId: string): Promise<boolean> {
+    const row = await prisma.userSession.findUnique({
+        where: { sessionId },
+        select: { revokedAt: true, expiresAt: true },
+    });
+    return !row || (row.revokedAt === null && row.expiresAt.getTime() > Date.now());
+}
+
+/** What a session JWT says about the session it was minted for. */
+export interface SessionClaims {
+    /** `userSessionId`, or `null` for a token minted without a row. */
+    sessionId: string | null;
+    /** `User.sessionVersion` when the token was minted, or `null` on a token that predates it. */
+    sessionVersion: number | null;
+}
+
+/**
+ * The claims of the session JWT this request carries, or `null` when there is
+ * none: no cookie, or an API key.
  *
  * Read with `getToken`, which verifies the cookie the way the edge middleware
- * does; the id is server-minted at sign-in and never taken from the request
- * body. Callers still check the row is the caller's own and live before
- * trusting it to name "this session" (`session-security.ts`).
+ * does; the claims are server-minted at sign-in and never taken from the
+ * request body.
  */
-export async function currentSessionIdOf(req: NextRequest): Promise<string | null> {
+export async function currentSessionClaimsOf(req: NextRequest): Promise<SessionClaims | null> {
     try {
         const { getToken } = await import('next-auth/jwt');
         const token = await getToken({ req, secret: env.AUTH_SECRET });
-        const id = token?.userSessionId;
-        return typeof id === 'string' && id !== '' ? id : null;
+        if (!token) return null;
+        const id = token.userSessionId;
+        return {
+            sessionId: typeof id === 'string' && id !== '' ? id : null,
+            sessionVersion: typeof token.sessionVersion === 'number' ? token.sessionVersion : null,
+        };
     } catch {
         return null;
     }
+}
+
+/**
+ * The `userSessionId` of the session JWT this request carries, or `null` when
+ * there is none — no cookie, an API key, or a token minted without a row.
+ * Callers still check the row is the caller's own and live before trusting it
+ * to name "this session" (`session-security.ts`).
+ */
+export async function currentSessionIdOf(req: NextRequest): Promise<string | null> {
+    return (await currentSessionClaimsOf(req))?.sessionId ?? null;
 }
 
 /**
