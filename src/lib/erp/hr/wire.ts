@@ -259,6 +259,22 @@ export type SubmissionStepInput = { readonly expectedVersion: number } & (
     | { readonly step: 'CANCEL'; readonly outcomeCode: string }
 );
 
+/** What somebody has to do about an event, kept as shared tasks (U23). */
+export type HrStepKind = 'REGISTER_RECORD' | 'EMPLOYEE_COPY' | 'LAST_TIME' | 'ACCESS_REVIEW';
+
+/** Titles name the employment number and nothing about the person or the pay. */
+export interface HrStepView {
+    readonly taskId: string;
+    readonly step: HrStepKind;
+    readonly eventId: string;
+    readonly title: string;
+    readonly dueOn: string | null;
+    readonly assigneeName: string | null;
+    readonly done: boolean;
+    /** The register steps complete with the record; the others by a person. */
+    readonly canComplete: boolean;
+}
+
 // ─── P22.3 ────────────────────────────────────────────────────────────────
 
 export interface ShiftView {
