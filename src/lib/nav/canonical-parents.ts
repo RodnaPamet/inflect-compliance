@@ -71,6 +71,7 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.nis2',
     'parentLabels.nis2Gap',
     'parentLabels.nis2External',
+    'parentLabels.pmAnalytics',
     'parentLabels.pmCycles',
     'parentLabels.pmForms',
     'parentLabels.pmRoadmap',
@@ -355,6 +356,8 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     // Islestone module A3.
     '/pm/projects/[projectKey]': { href: '/pm/projects', labelKey: 'parentLabels.pmProjects' },
     '/pm/work-items/[workItemKey]': { href: '/pm/work-items', labelKey: 'parentLabels.pmWorkItems' },
+    // A23d: a saved dashboard is reached from Analytics.
+    '/pm/analytics/dashboards/[dashboardId]': { href: '/pm/analytics', labelKey: 'parentLabels.pmAnalytics' },
     // A6c: a cycle is reached from the Cycles page.
     '/pm/cycles/[cycleId]': { href: '/pm/cycles', labelKey: 'parentLabels.pmCycles' },
     '/pm/forms/[formId]': { href: '/pm/forms', labelKey: 'parentLabels.pmForms' },
