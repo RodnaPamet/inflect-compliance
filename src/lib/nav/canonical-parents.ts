@@ -71,6 +71,10 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.nis2',
     'parentLabels.nis2Gap',
     'parentLabels.nis2External',
+    'parentLabels.pmProjects',
+    'parentLabels.pmSettings',
+    'parentLabels.pmTeams',
+    'parentLabels.pmWorkItems',
     'parentLabels.riskRegister',
     'parentLabels.soa',
     'parentLabels.vendorTemplates',
@@ -241,6 +245,12 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/admin/crm/order-settings': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/crm/stock': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/crm/delivery-notes': { href: '/admin', labelKey: 'sections.admin' },
+    '/admin/pm': { href: '/admin', labelKey: 'sections.admin' },
+    '/admin/pm/teams': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
+    '/admin/pm/teams/[teamId]': { href: '/admin/pm/teams', labelKey: 'parentLabels.pmTeams' },
+    '/admin/pm/work-item-types': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
+    '/admin/pm/labels': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
+    '/admin/pm/projects': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/mcp': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/members': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/notifications': { href: '/admin', labelKey: 'sections.admin' },
@@ -321,6 +331,9 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     // P03.3c: imports are reached from the customer list.
     '/crm/imports': { href: '/crm/accounts', labelKey: 'parentLabels.crmAccounts' },
     '/crm/imports/[importId]': { href: '/crm/imports', labelKey: 'parentLabels.crmImports' },
+    // Islestone module A3.
+    '/pm/projects/[projectKey]': { href: '/pm/projects', labelKey: 'parentLabels.pmProjects' },
+    '/pm/work-items/[workItemKey]': { href: '/pm/work-items', labelKey: 'parentLabels.pmWorkItems' },
     // P06.3c: a quote belongs to a deal and is reached from the deal sheet.
     '/crm/quotes/[quoteId]': { href: '/crm/deals', labelKey: 'parentLabels.crmDeals' },
     // P06.3d: the finance queue is reached from the CRM home.

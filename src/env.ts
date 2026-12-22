@@ -749,7 +749,9 @@ export const env = createEnv({
         // The evaluation nightlies' switches (owner decision 2026-11-27). The
         // OPERATOR organizations, comma-separated slugs, whose ORG_OWNERs may
         // turn a nightly on or off on the card. Unset or empty: nobody can.
-        // Read only by `usecases/eval-nightly-switches.ts`.
+        // The same list names whose workspaces are shown the Ragas figures on
+        // /agents/reports. Read by `usecases/eval-nightly-switches.ts` and
+        // `lib/evals/eval-operator-workspace.ts`.
         EVALS_SWITCH_ORG_SLUGS: z.string().optional(),
         // The bearer token the three nightly workflows present to
         // `GET /api/evals/nightly-switches` (the same value is the GitHub

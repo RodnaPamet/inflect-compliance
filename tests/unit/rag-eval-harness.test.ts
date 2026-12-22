@@ -42,8 +42,8 @@ import {
     passagesBySourceKey,
     passagesMissingFrom,
     PDF_SOURCE_KEY,
-    slugOf,
 } from '../../scripts/rag-eval/corpus';
+import { slugOf } from '../../scripts/rag-eval/rerun';
 import { checkProbeFile, checkRecordFile, holdFloors, meterFacts, metricCell, type PrintedVerdict } from '../../scripts/rag-eval/check';
 import { chunkParagraphs } from '@/lib/knowledge/paragraph-chunker';
 

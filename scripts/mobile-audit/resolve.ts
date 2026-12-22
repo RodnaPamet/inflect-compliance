@@ -155,6 +155,15 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
     // link opens only in a workspace that holds CRM.
     ['/crm-booking/[token]']: async () =>
         ({ uncaptured: 'the seed workspace holds no CRM grant', fixture: 'CRM booking link' }),
+    // The PM module's record pages (Islestone module A3) open only in a
+    // workspace that holds PM, and the seed workspace holds no module: each
+    // one is reported, not dropped, until the audit runs with PM granted to it.
+    [`${T}/pm/projects/[projectKey]`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM project' }),
+    [`${T}/pm/work-items/[workItemKey]`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM work item' }),
+    [`${T}/admin/pm/teams/[teamId]`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM team' }),
     [`${T}/access-reviews/[reviewId]`]: async ({ db, tenantId }) =>
         one('reviewId', 'access review', (await db.accessReview.findFirst({ where: { tenantId, deletedAt: null }, select: { id: true } }))?.id),
     [`${T}/admin/agents/[agentId]`]: async ({ db, tenantId }) =>

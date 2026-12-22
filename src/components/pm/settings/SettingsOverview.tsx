@@ -1,0 +1,75 @@
+'use client';
+
+/**
+ * The PM module's settings landing page: one card per section, each with
+ * its count and a link to its page. A person who may not change anything is
+ * told so once; the section pages offer no writes to them.
+ *
+ * Islestone module A4a: Islestone's `SettingsOverview.tsx`, same licensor, cut
+ * to A2's sections.
+ */
+import Link from 'next/link';
+import { useTranslations } from 'next-intl';
+
+import { Card } from '@inflect/ui/components/ui/card';
+import { Heading } from '@inflect/ui/components/ui/typography';
+import { PageHeader, type PageHeaderBack } from '@/components/layout/PageHeader';
+import { useTenantHref } from '@/lib/tenant-context-provider';
+
+import { PM_SETTINGS_PAGES, type PmSettingsAffordances, useLabels, useProjects, useTeams, useWorkItemTypes } from './settings-data';
+
+const SECTIONS = ['teams', 'workItemTypes', 'labels', 'projects'] as const;
+type SectionKey = (typeof SECTIONS)[number];
+
+const SECTION_PATH: Record<SectionKey, string> = {
+    teams: PM_SETTINGS_PAGES.teams,
+    workItemTypes: PM_SETTINGS_PAGES.types,
+    labels: PM_SETTINGS_PAGES.labels,
+    projects: PM_SETTINGS_PAGES.projects,
+};
+
+export function SettingsOverview({ affordances, back }: { affordances: PmSettingsAffordances; back?: PageHeaderBack }) {
+    const t = useTranslations('modules.pm.settings');
+    const tenantHref = useTenantHref();
+    const teams = useTeams();
+    const types = useWorkItemTypes();
+    const labels = useLabels();
+    const projects = useProjects();
+
+    const counts: Record<SectionKey, number | undefined> = {
+        teams: teams.data?.length,
+        workItemTypes: types.data?.filter((x) => !x.archivedAt).length,
+        labels: labels.data?.length,
+        projects: projects.data?.filter((x) => !x.archivedAt).length,
+    };
+    const readOnly = !affordances.manageWorkConfig && !affordances.createProject;
+
+    return (
+        <div className="space-y-section" data-testid="pm-settings-overview">
+            <PageHeader title={t('title')} description={t('description')} back={back} />
+            {readOnly && <p className="text-sm text-content-muted">{t('readOnly')}</p>}
+            <nav aria-label={t('sections.label')}>
+                <ul className="grid grid-cols-1 gap-default md:grid-cols-2">
+                    {SECTIONS.map((key) => (
+                        <li key={key}>
+                            <Card as="section" aria-labelledby={`pm-settings-section-${key}`} className="h-full space-y-tight">
+                                <Heading level={2} id={`pm-settings-section-${key}`}>
+                                    {t(`sections.${key}.title`)}
+                                </Heading>
+                                <p className="text-sm text-content-muted">{t(`sections.${key}.body`)}</p>
+                                {counts[key] !== undefined && (
+                                    <p className="text-sm" data-testid={`pm-settings-count-${key}`}>
+                                        {counts[key] === 0 ? t('sections.countNone') : t('sections.count', { count: counts[key] ?? 0 })}
+                                    </p>
+                                )}
+                                <Link href={tenantHref(SECTION_PATH[key])} className="text-sm text-content-emphasis underline">
+                                    {t(`sections.${key}.open`)}
+                                </Link>
+                            </Card>
+                        </li>
+                    ))}
+                </ul>
+            </nav>
+        </div>
+    );
+}

@@ -6,7 +6,7 @@
 import { NextResponse } from 'next/server';
 
 import { EDGE_ADMIN_ROLES } from './edge-admin-roles';
-import { layeredModuleAdminSectionOf } from '@/lib/modules/layered-admin-section';
+import { LAYERED_ADMIN_SECTION_REFUSED_ROLES, layeredModuleAdminSectionOf } from '@/lib/modules/layered-admin-section';
 import { sanitizeRedirectPath } from './redirect-path';
 import { shouldBlockAdminRequest } from '@/lib/security/admin-session-guard';
 
@@ -1106,9 +1106,6 @@ export function checkAdminAccess(
     }
     return 'deny';
 }
-
-/** The roles the layered-module admin deferral never admits: the two confined roles. */
-const LAYERED_ADMIN_SECTION_REFUSED_ROLES: ReadonlySet<string> = new Set(['EXTERNAL_AUDITOR', 'CLIENT']);
 
 // ── Org-route gate (mirror of the tenant gate) ───────────────────────
 

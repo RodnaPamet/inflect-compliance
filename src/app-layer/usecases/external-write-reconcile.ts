@@ -402,7 +402,14 @@ type RowStateRead =
 
 async function readJournalRowState(
     ctx: RequestContext,
-    row: { id: string; toolName: string; connectionId: string | null; argumentsJson: string; priorStateJson: string },
+    row: {
+        id: string;
+        toolName: string;
+        connectionId: string | null;
+        endpointUrl: string;
+        argumentsJson: string;
+        priorStateJson: string;
+    },
     connections: Map<string, ConnectionForRead>,
 ): Promise<RowStateRead> {
     const connection = row.connectionId ? connections.get(row.connectionId) : undefined;
@@ -414,6 +421,10 @@ async function readJournalRowState(
     const url = (connection.configJson as { url?: unknown } | null)?.url;
     if (typeof url !== 'string' || !url.trim()) {
         return { ok: false, reason: 'the connection has no URL' };
+    }
+    // Another server's answer is not evidence about what this one did.
+    if (url.trim() !== row.endpointUrl.trim()) {
+        return { ok: false, reason: 'the connection now calls a different address' };
     }
 
     let authorization: string | undefined;

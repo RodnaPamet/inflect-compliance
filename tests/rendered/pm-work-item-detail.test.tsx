@@ -1,0 +1,191 @@
+/**
+ * The PM module's work-item detail (Islestone module A3b), rendered as the
+ * sheet the list opens.
+ *
+ *   1. It shows the item's key, state and title, and its properties.
+ *   2. A title edit is a PATCH that names the version read (`If-Match`).
+ *   3. What a reader may do with a comment is the server's answer on the
+ *      comment: Edit and Delete only where it says so.
+ *   4. A reader without the edit key gets disabled pickers and no title
+ *      editor; one without the delete key gets no Delete.
+ */
+import * as React from 'react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { SWRConfig } from 'swr';
+
+jest.mock('next-intl', () => {
+    const en = jest.requireActual('../../messages/en.json') as Record<string, unknown>;
+    const resolve = (ns: string, key: string): unknown =>
+        `${ns}.${key}`.split('.').reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined), en);
+    const cache = new Map<string, (key: string, params?: Record<string, unknown>) => string>();
+    const make = (ns: string) => {
+        const hit = cache.get(ns);
+        if (hit) return hit;
+        const t = (key: string, params?: Record<string, unknown>) => {
+            let v = resolve(ns, key);
+            if (typeof v !== 'string') return key;
+            if (params) for (const [p, val] of Object.entries(params)) v = (v as string).replace(new RegExp('\\{' + p + '\\}', 'g'), String(val));
+            return v as string;
+        };
+        cache.set(ns, t);
+        return t;
+    };
+    return { useTranslations: (ns: string) => make(ns), useLocale: () => 'en' };
+});
+
+let mockSearch = '';
+jest.mock('next/navigation', () => ({
+    useParams: () => ({ tenantSlug: 'acme' }),
+    useRouter: () => ({ push: jest.fn(), replace: jest.fn(), refresh: jest.fn(), back: jest.fn(), forward: jest.fn(), prefetch: jest.fn() }),
+    usePathname: () => '/t/acme/pm/work-items/WEB-1',
+    useSearchParams: () => new URLSearchParams(mockSearch),
+}));
+
+
+const mockReads: Record<string, unknown> = {};
+jest.mock('@/lib/hooks/use-tenant-swr', () => ({
+    useTenantSWR: (path: string | null) => ({ data: path ? mockReads[path] : undefined, error: undefined, isLoading: false, mutate: jest.fn() }),
+}));
+jest.mock('@/lib/tenant-context-provider', () => ({
+    ...jest.requireActual('@/lib/tenant-context-provider'),
+    useTenantContext: () => ({ tenantSlug: 'acme', userId: 'u-ana' }),
+    useCurrentUserId: () => 'u-ana',
+    useTenantHref: () => (path: string) => `/t/acme${path}`,
+    useTenantApiUrl: () => (path: string) => `/api/t/acme${path}`,
+}));
+jest.mock('@/lib/nav/use-guarded-push', () => ({ useGuardedPush: () => jest.fn() }));
+
+const mockApiGet = jest.fn();
+jest.mock('@/lib/api-client', () => ({
+    ...jest.requireActual('@/lib/api-client'),
+    apiGet: (...args: unknown[]) => mockApiGet(...args),
+}));
+
+jest.mock('@/components/ui/tooltip', () => ({
+    __esModule: true,
+    Tooltip: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+    TooltipProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+    InfoTooltip: ({ content }: { content: string }) => <span>{content}</span>,
+    DynamicTooltipWrapper: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}));
+
+import { WorkConfigProvider } from '@/components/pm/work-items/data/use-work-config';
+import { WorkItemDetail } from '@/components/pm/work-items/WorkItemDetail';
+import type { WorkItemAffordances, WorkItemDetailData, WorkItemViewConfig } from '@/lib/pm/work-items/types';
+
+const CONFIG: WorkItemViewConfig = {
+    projects: [{ id: 'p-web', teamId: 't-core', name: 'Website', keyPrefix: 'WEB', archived: false }],
+    teams: [{ id: 't-core', name: 'Core' }],
+    states: [
+        { id: 's-todo', teamId: 't-core', name: 'Todo', category: 'UNSTARTED', isDefault: true },
+        { id: 's-doing', teamId: 't-core', name: 'In progress', category: 'STARTED', isDefault: true },
+    ],
+    types: [{ id: 'ty-task', name: 'Task', icon: null, color: null }],
+    labels: [],
+};
+const ALL: WorkItemAffordances = { create: true, edit: true, assign: true, comment: true, delete: true };
+const READER: WorkItemAffordances = { create: false, edit: false, assign: false, comment: false, delete: false };
+
+const ITEM: WorkItemDetailData = {
+    id: 'w-1',
+    key: 'WEB-1',
+    number: 1,
+    title: 'Fix the footer',
+    projectId: 'p-web',
+    teamId: 't-core',
+    typeId: 'ty-task',
+    stateId: 's-doing',
+    stateCategory: 'STARTED',
+    priority: 'HIGH',
+    assigneeId: 'u-ana',
+    createdByUserId: 'u-ana',
+    parentId: null,
+    sortKey: 'a0',
+    startDate: null,
+    dueDate: null,
+    version: 4,
+    labelIds: [],
+    createdAt: '2026-12-18T10:00:00.000Z',
+    updatedAt: '2026-12-18T10:00:00.000Z',
+    description: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'The links are broken.' }] }] },
+    project: { id: 'p-web', keyPrefix: 'WEB', name: 'Website', archivedAt: null },
+    state: { id: 's-doing', name: 'In progress', category: 'STARTED' },
+    type: { id: 'ty-task', name: 'Task' },
+    parent: null,
+    labels: [],
+    counts: { subItems: 0, comments: 2, watchers: 1 },
+};
+
+function renderSheet(affordances: WorkItemAffordances = ALL) {
+    mockReads['/pm/work-items/w-1'] = ITEM;
+    mockReads['/pm/members'] = [{ id: 'u-ana', name: 'Ana Petrova', email: 'ana@example.test', image: null }];
+    mockReads['/pm/work-items/w-1/watchers'] = [{ userId: 'u-ana', createdAt: '2026-12-18T10:00:00.000Z' }];
+    mockReads['/pm/work-items/w-1/comments'] = {
+        items: [
+            { id: 'c-mine', workItemId: 'w-1', authorUserId: 'u-ana', body: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Mine' }] }] }, editedAt: null, createdAt: '2026-12-18T11:00:00.000Z', affordances: { edit: true, delete: true } },
+            { id: 'c-theirs', workItemId: 'w-1', authorUserId: 'u-bob', body: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Theirs' }] }] }, editedAt: null, createdAt: '2026-12-18T10:30:00.000Z', affordances: { edit: false, delete: false } },
+        ],
+        pageInfo: { hasNextPage: false },
+    };
+    return render(
+        <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+            <WorkConfigProvider config={CONFIG} affordances={affordances}>
+                <WorkItemDetail workItemId="w-1" variant="sheet" />
+            </WorkConfigProvider>
+        </SWRConfig>,
+    );
+}
+
+const fetchMock = jest.fn();
+beforeEach(() => {
+    fetchMock.mockReset();
+    global.fetch = fetchMock as unknown as typeof fetch;
+});
+
+describe('the PM work-item detail', () => {
+    it('shows the key, state, title, description and properties', () => {
+        renderSheet();
+        const body = within(screen.getByTestId('pm-work-item-sheet-body'));
+        expect(body.getByText('WEB-1')).toBeInTheDocument();
+        expect(body.getAllByText('In progress').length).toBeGreaterThan(0);
+        expect(body.getByRole('heading', { name: 'Fix the footer' })).toBeInTheDocument();
+        expect(body.getByText('The links are broken.')).toBeInTheDocument();
+        expect(body.getByRole('group', { name: 'Properties' })).toBeInTheDocument();
+    });
+
+    it('saves a title edit naming the version read', async () => {
+        renderSheet();
+        fetchMock.mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify({ ...ITEM, title: 'Fix the footer links', version: 5 }) });
+        const input = document.getElementById('pm-title-w-1') as HTMLInputElement;
+        fireEvent.change(input, { target: { value: 'Fix the footer links' } });
+        await act(async () => {
+            fireEvent.blur(input);
+        });
+        const [url, init] = fetchMock.mock.calls[0]! as [string, RequestInit];
+        expect(url).toBe('/api/t/acme/pm/work-items/w-1');
+        expect(init.method).toBe('PATCH');
+        expect((init.headers as Record<string, string>)['If-Match']).toBe('"4"');
+        expect(JSON.parse(init.body as string)).toEqual({ title: 'Fix the footer links' });
+    });
+
+    it("offers Edit and Delete on a comment only where the server's answer says so", async () => {
+        renderSheet();
+        await act(async () => {
+            fireEvent.click(screen.getByRole('radio', { name: 'Comments' }));
+        });
+        const items = screen.getByRole('list', { name: 'Comments' }).querySelectorAll('li');
+        expect(within(items[0] as HTMLElement).getByText('Mine')).toBeInTheDocument();
+        expect(within(items[0] as HTMLElement).getByRole('button', { name: 'Edit' })).toBeInTheDocument();
+        expect(within(items[0] as HTMLElement).getByRole('button', { name: 'Delete' })).toBeInTheDocument();
+        expect(within(items[1] as HTMLElement).queryByRole('button', { name: 'Edit' })).toBeNull();
+        expect(within(items[1] as HTMLElement).queryByRole('button', { name: 'Delete' })).toBeNull();
+    });
+
+    it('gives a reader no title editor, disabled pickers and no Delete', () => {
+        renderSheet(READER);
+        expect(document.getElementById('pm-title-w-1')).toBeNull();
+        expect(document.getElementById('pm-delete-w-1')).toBeNull();
+        expect(document.getElementById('pm-edit-description-w-1')).toBeNull();
+        expect((document.getElementById('pm-state-w-1') as HTMLButtonElement | null)?.disabled).toBe(true);
+    });
+});

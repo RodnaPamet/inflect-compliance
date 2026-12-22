@@ -26,9 +26,10 @@
  * That was the property the tenant-in-the-path was protecting, and it survives
  * the move. The credential is `<connectionId>.<secret>`, and the CONNECTION ROW
  * carries the tenant — so the tenant arrives from a row found by a secret only
- * we hold, never from a caller-supplied argument. The rejected alternative (one
- * deployment secret plus a tenant argument) proves "it is us" and says nothing
- * about "for this tenant".
+ * we hold, never from a caller-supplied argument. Inflect ISSUES that secret
+ * (`mintMcpServerToken`); one typed into the connection form is refused. The
+ * rejected alternative (one deployment secret plus a tenant argument) proves
+ * "it is us" and says nothing about "for this tenant".
  *
  * Blast radius is narrower than the key design rather than wider: a leaked
  * token reaches one connection in one tenant, grants nothing else anywhere, and
@@ -61,7 +62,9 @@ import { NextRequest } from 'next/server';
 
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { jsonResponse } from '@/lib/api-response';
-import { notFound, unauthorized } from '@/lib/errors/types';
+import { notFound } from '@/lib/errors/types';
+import type { ExternalWriteMode } from '@/lib/integrations/external-write-ladder';
+import { GRANT_ENDPOINT_PATH, outboundWriteRefusal } from '@/lib/integrations/outbound-endpoint';
 import { logger } from '@/lib/observability/logger';
 import { appendAuditEntryOrQueue } from '@/lib/audit';
 import { buildSystemContext } from '@/app-layer/context-system';
@@ -79,7 +82,7 @@ import {
 } from '@/lib/mcp/protocol';
 import {
     authenticateGrantCaller,
-    describeGrantAuthRefusal,
+    grantAuthRefused,
     type GrantAuthRefusal,
 } from '@/app-layer/usecases/entra-grant-auth';
 import {
@@ -217,7 +220,12 @@ function str(v: unknown): string {
  * The presented credential is NEVER included — not the secret, not its length.
  * Only the connection the token named and the reason it failed.
  */
-async function recordRefusal(r: GrantAuthRefusal, connectionId: string | null): Promise<void> {
+async function recordRefusal(
+    r:
+        | GrantAuthRefusal
+        | { readonly kind: 'write_not_permitted_at_rung'; readonly attributable: true; readonly tenantId: string },
+    connectionId: string | null,
+): Promise<void> {
     if (!r.attributable) {
         logger.warn('grant endpoint refused an unattributable caller', {
             component: 'entra-grant-endpoint',
@@ -247,10 +255,24 @@ async function recordRefusal(r: GrantAuthRefusal, connectionId: string | null): 
 
 async function callTool(
     ctx: RequestContext,
+    caller: { readonly connectionId: string; readonly writeMode: ExternalWriteMode },
     name: string,
     rawArgs: unknown,
 ): Promise<McpToolResult> {
     const args = (rawArgs ?? {}) as Record<string, unknown>;
+
+    // THE RUNG, asked here as well as by the dispatch, before a write tool
+    // reads anything. In-band, so the dispatch settles the row with the reason.
+    if (name === GRANT_TOOL || name === REVOKE_TOOL) {
+        const refused = outboundWriteRefusal(caller.writeMode);
+        if (refused) {
+            await recordRefusal(
+                { kind: 'write_not_permitted_at_rung', attributable: true, tenantId: ctx.tenantId },
+                caller.connectionId,
+            );
+            return refusal(refused);
+        }
+    }
 
     if (name === GRANT_TOOL) {
         const outcome = await grantTimeBoundedAccess(ctx, {
@@ -297,7 +319,7 @@ export const POST = withApiErrorHandling(async (req: NextRequest) => {
     // TRANSPORT AUTH FIRST, before the body is even read. A caller that may not
     // be here must not have its payload parsed, and a refusal must cost the
     // same whatever it sent.
-    const auth = await authenticateGrantCaller(req.headers.get('authorization'));
+    const auth = await authenticateGrantCaller(req.headers.get('authorization'), GRANT_ENDPOINT_PATH);
     if (!auth.ok) {
         const named = /^Bearer\s+([^.\s]+)\./i.exec(req.headers.get('authorization') ?? '');
         await recordRefusal(auth.refusal, named ? named[1] : null);
@@ -305,7 +327,7 @@ export const POST = withApiErrorHandling(async (req: NextRequest) => {
         // is safe to show: it distinguishes "no token" from "wrong token" from
         // "that connection is disabled", all of which an operator must be able
         // to tell apart, and none of which leaks the credential.
-        throw unauthorized(describeGrantAuthRefusal(auth.refusal));
+        throw grantAuthRefused(auth.refusal);
     }
 
     // SYSTEM, not delegated. The actor IS the machine — there is no User row
@@ -334,7 +356,7 @@ export const POST = withApiErrorHandling(async (req: NextRequest) => {
         // may send before opening a socket. A second filter would be a weaker
         // copy of a gate that already ran.
         listTools: () => [...TOOLS],
-        callTool: (name, args) => callTool(ctx, name, args),
+        callTool: (name, args) => callTool(ctx, auth, name, args),
         // NO RESOURCES, stated rather than omitted. `McpHandlers` requires
         // these and `dispatchMcp`'s `initialize` advertises a resources
         // capability unconditionally, so this endpoint claims one either way.

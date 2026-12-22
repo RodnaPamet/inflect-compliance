@@ -821,8 +821,10 @@ a sibling of the grant endpoint. It advertises two tools: `disable_service_princ
 which sets `accountEnabled` to false and nothing else, and its paired prior-state
 read, `read_service_principal_state`. The endpoint is reached only through an
 `mcp-server` connection configured for it, so the disable has its own rung. It
-takes the grant endpoint's per-connection token, refuses a token whose connection
-names another endpoint, and writes `AUTHZ_DENIED` for every refusal it can
+takes a token Inflect issued for that connection and this endpoint (an owner
+issues it on the connection's external-write page; a value typed in the
+connection form is refused), sends a write only while the connection's rung is
+PROPOSE_ONLY or AUTOMATIC, and writes `AUTHZ_DENIED` for every refusal it can
 attribute to a tenant. It refuses to disable a principal that is already
 disabled, the principal the Entra connection authenticates as, and a Microsoft
 first-party principal.
@@ -1638,7 +1640,7 @@ The first shipped in `2c` (#3671), the second in `4b` (#3679):
 
 | Endpoint (step) | Gate | Why |
 |---|---|---|
-| `read_service_principal_state` and `disable_service_principal`, on the sibling route `/api/mcp/entra-service-principal` (`2c`, shipped) | The per-connection token, as on the grant endpoint, and the token's connection must be configured for this endpoint | The only client is Inflect's own external-write dispatch. The header of `src/app/api/mcp/entra-grant/route.ts` sets the precedent: the gate is the token, and every refusal that can be attributed to a tenant writes the `AUTHZ_DENIED` row `requirePermission` would have written. A sibling rather than the grant endpoint, because the rung is per connection. |
+| `read_service_principal_state` and `disable_service_principal`, on the sibling route `/api/mcp/entra-service-principal` (`2c`, shipped) | A token Inflect issued for this connection and this endpoint, as on the grant endpoint; the write also needs the connection's rung to be PROPOSE_ONLY or AUTOMATIC | The only client is Inflect's own external-write dispatch. The header of `src/app/api/mcp/entra-grant/route.ts` sets the precedent: the gate is the token, and every refusal that can be attributed to a tenant writes the `AUTHZ_DENIED` row `requirePermission` would have written. A sibling rather than the grant endpoint, because the rung is per connection. |
 | The inbound A2A task endpoint, `POST /api/a2a/:tenantSlug/peers/:peerId` (`4b`, shipped) | The peer's live `iflp_` credential, its signature over the exact body verified against its registered key, and admission against its approved card, all before the body is parsed (`handleInboundA2a` in `src/app-layer/usecases/a2a-inbound.ts`) | The caller is another organisation's agent, and its reach is the receiving agent's grants (decision 4), not a key of its own. Every refusal that can be attributed to a tenant writes `AUTHZ_DENIED`. |
 
 Each is triaged into the `PROTOCOL_CREDENTIAL` class of

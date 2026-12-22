@@ -58,6 +58,15 @@ export function subscribeToNotifications(sub: Subscriber): () => void {
     };
 }
 
+/** How many streams this person holds open in this workspace, in this process. */
+export function countNotificationSubscribers(tenantId: string, userId: string): number {
+    let count = 0;
+    for (const sub of subscribers) {
+        if (sub.tenantId === tenantId && sub.userId === userId) count += 1;
+    }
+    return count;
+}
+
 /**
  * Fan-out one event to every subscriber matching the (tenantId,
  * userId) pair. A subscriber whose `send` throws is removed from

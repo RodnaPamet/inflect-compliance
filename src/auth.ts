@@ -30,6 +30,7 @@
  */
 
 import type { NextAuthOptions, Session } from 'next-auth';
+import type { Adapter } from 'next-auth/adapters';
 import { coerceEdition } from '@/lib/edition/edition';
 import { coerceModulePolicy } from '@/lib/modules/policy';
 import type { JWT } from 'next-auth/jwt';
@@ -62,7 +63,8 @@ import {
 import { everySignInOwesACode } from '@/lib/auth/second-factor-floor';
 import { SessionRevokedError } from '@/lib/auth/session-revoked';
 import { isTenantSystemUserId } from '@/lib/tenant-system-user';
-import { claimAccountForVerifiedEmail, oauthEmailIsVerified } from '@/lib/auth/oauth-email-trust';
+import { claimAccountForVerifiedEmail, oauthVouchesForAddress } from '@/lib/auth/oauth-email-trust';
+import { withSignInLinkRule } from '@/lib/auth/oauth-account-adapter';
 
 // ─── Type augmentation ──────────────────────────────────────────────
 //
@@ -728,7 +730,9 @@ async function refreshPendingMfaWorkspaces(
 }
 
 export const authOptions: NextAuthOptions = {
-    adapter: PrismaAdapter(prisma) as NextAuthOptions['adapter'],
+    // An OAuth sign-in never continues the session already in the browser, and
+    // links only what `signIn` below decided (src/lib/auth/oauth-account-adapter.ts).
+    adapter: withSignInLinkRule(PrismaAdapter(prisma) as Adapter),
     providers,
     pages: {
         signIn: '/login',
@@ -821,7 +825,11 @@ export const authOptions: NextAuthOptions = {
             // email links an existing account, claims one nobody verified, or
             // redeems an invite by address.
             const isOAuth = account.provider !== 'credentials';
-            const emailVouched = isOAuth && oauthEmailIsVerified(account.provider, profile as Record<string, unknown> | undefined);
+            // `user` is the stored user once the provider account is linked, so
+            // its address can differ from the one the provider just reported.
+            const emailVouched =
+                isOAuth &&
+                oauthVouchesForAddress(account.provider, profile as Record<string, unknown> | undefined, user.email);
             const claimMethod = account.provider === 'google' ? 'google' : 'microsoft-entra-id';
 
             // 1. Account linking for OAuth (not credentials).

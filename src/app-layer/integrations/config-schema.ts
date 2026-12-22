@@ -86,6 +86,13 @@ export type ConfigFieldRule =
      * ORIGIN kind and sits in `ORIGIN_KINDS` below.
      */
     | { kind: 'peerReference' }
+    /**
+     * One LABEL of the vendor's own hostname (`{subdomain}.bamboohr.com`). The
+     * vendor is fixed in code; the label says which customer of the vendor the
+     * stored credential is sent to, so it is an origin kind like the others.
+     * `check` keeps it to a single label.
+     */
+    | { kind: 'vendorSubdomain'; check: (value: string) => string | null }
     /** A filter that must remain a filter. */
     | { kind: 'boundedQuery'; check: (value: string) => string | null };
 
@@ -106,6 +113,7 @@ const ORIGIN_KINDS = new Set<ConfigFieldRule['kind']>([
     'internalOrigin',
     'publicOrigin',
     'peerReference',
+    'vendorSubdomain',
 ]);
 
 /**
@@ -343,8 +351,9 @@ export const CONFIG_FIELD_RULES: Record<string, Record<string, ConfigFieldRule>>
      */
     bamboohr: {
         // BambooHR interpolates this into {subdomain}.bamboohr.com, so a value
-        // carrying a dot or slash escapes the intended host.
-        subdomain: { kind: 'boundedQuery', check: (v) => (/^[a-z0-9-]+$/i.test(v) ? null : 'must be a bare subdomain (letters, digits, hyphens)') },
+        // carrying a dot or slash escapes the intended host. It also names WHOSE
+        // BambooHR the stored API key goes to, which is why it is an origin kind.
+        subdomain: { kind: 'vendorSubdomain', check: (v) => (/^[a-z0-9-]+$/i.test(v) ? null : 'must be a bare subdomain (letters, digits, hyphens)') },
     },
     sharepoint: {
         // SharePoint has no configSchema descriptor — it is not a registry
@@ -510,9 +519,9 @@ export const CONFIG_FIELD_RULES: Record<string, Record<string, ConfigFieldRule>>
 /**
  * The config fields that decide WHERE a stored credential gets sent.
  *
- * `vendorOrigin`, `internalOrigin` and `publicOrigin` mark exactly these — the
- * vendor API's host, the LDAPS bind target, and a customer-run MCP server — so
- * the set is derived from {@link ORIGIN_KINDS} rather than restated.
+ * The origin kinds mark exactly these — the vendor API's host, one label of it,
+ * the LDAPS bind target, a customer-run MCP server and a registered A2A peer —
+ * so the set is derived from {@link ORIGIN_KINDS} rather than restated.
  *
  * This used to promise that a third origin kind would be "covered here the day it
  * is added", while filtering on two kinds spelled out inline. Adding
@@ -706,7 +715,7 @@ export function validateProviderConfig(
             if (!/^[a-z0-9]{8,64}$/.test(String(raw).trim())) {
                 throw badRequest(`Invalid ${key}: not a peer id`);
             }
-        } else if (rule.kind === 'boundedQuery') {
+        } else if (rule.kind === 'boundedQuery' || rule.kind === 'vendorSubdomain') {
             const problem = rule.check(String(raw));
             if (problem) throw badRequest(`Invalid ${key}: ${problem}`);
         }
