@@ -47,7 +47,7 @@ import { decode, encode } from 'next-auth/jwt';
 import { authOptions } from '@/auth';
 
 const callbackHandler = jest.requireActual<any>('../../node_modules/next-auth/core/lib/callback-handler.js').default;
-const SECRET = 'a-test-secret-that-is-long-enough-000';
+const SECRET = 'a-test-secret-that-is-long-enough-000'; // pragma: allowlist secret -- test fixture
 const signedIn: User = { id: 'user-1', email: 'first@example.com', name: 'First' };
 
 async function oauthCallback(sub: string, email: string) {
