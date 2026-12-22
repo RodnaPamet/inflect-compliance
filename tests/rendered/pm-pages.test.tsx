@@ -91,7 +91,7 @@ jest.mock('@/lib/api-client', () => ({
 }));
 
 // The body is A25's: `pm-page-body.test.tsx`.
-jest.mock('@/components/pm/pages/editor/PageBodySlot', () => ({ PageBodySlot: ({ pageId, kind }: { pageId: string; kind: string }) => <div data-testid="body" data-page={pageId} data-kind={kind} /> }));
+jest.mock('@/components/pm/pages/editor/PageBodySlot', () => ({ PageBodySlot: ({ pageId, kind, canvasKind }: { pageId: string; kind: string; canvasKind: string | null }) => <div data-testid="body" data-page={pageId} data-kind={kind} data-canvas-kind={canvasKind} /> }));
 
 import { PageTreeView } from '@/components/pm/pages/PageTreeView';
 import { PageView } from '@/components/pm/pages/PageView';
@@ -104,6 +104,7 @@ const node = (id: string, title: string, childCount = 0, parentId: string | null
     projectId: null,
     parentId,
     kind: 'TEXT',
+    canvasKind: null,
     title,
     version: 1,
     createdByUserId: 'u-ada',
@@ -292,10 +293,11 @@ describe('a PM page', () => {
     });
 
     it("a canvas has the canvas's body, its versions, and its text to download or print", async () => {
-        const canvas: PageDetail = { ...DETAIL, page: { ...DETAIL.page, kind: 'CANVAS' } };
+        const canvas: PageDetail = { ...DETAIL, page: { ...DETAIL.page, kind: 'CANVAS', canvasKind: 'ELECTRICAL_DESIGN' } };
         mockReads[ONE] = canvas;
         show(<PageView initialDetail={canvas} trees={TREES} />);
         expect(screen.getByTestId('body')).toHaveAttribute('data-kind', 'CANVAS');
+        expect(screen.getByTestId('body')).toHaveAttribute('data-canvas-kind', 'ELECTRICAL_DESIGN');
         expect(screen.getByRole('link', { name: 'Versions' })).toHaveAttribute('href', '/t/acme/pm/pages/pg-3/versions');
         expect(screen.getByRole('link', { name: 'Download Markdown' })).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Print (opens in a new tab)' })).toBeInTheDocument();
