@@ -2519,7 +2519,7 @@ As built (A19c, time entries on the server; Islestone's 3.4b without its timer):
   database holds 1 to 1,440 minutes, the author equal to the person, one
   running timer per person per workspace, and the item's link clearing only
   itself when the item is purged. The timer's columns and its rules are in the
-  table; nothing starts one before A19d.
+  table; nothing started one before A19d1.
 - **Writes** (`pm_time.track`; `POST /pm/time-entries`, `PATCH` and `DELETE
   /pm/time-entries/:id`): the signed-in person, for themselves; an API key, an
   agent or a job gets an audited 403 `NOT_A_PERSON`, another person's entry a
@@ -2546,6 +2546,32 @@ As built (A19c, time entries on the server; Islestone's 3.4b without its timer):
   says so; the business metric Islestone counts entries with; the public API
   (A37). Nothing in the browser yet: A19d brings My time, the item's Time panel
   and the timer.
+
+As built (A19d1, the timer on the server):
+- **One timer a person a workspace** (Islestone's decisions 262 and 263). `POST
+  /pm/time-entries/timer` starts one on a live, visible item of an unarchived
+  project and, in the same transaction, stops and records the one that was on.
+  It is an entry without minutes, dated today in the browser's zone (400
+  `TIME_ZONE_UNKNOWN` for a name that is no zone). `GET` returns the running
+  one with its item, the server's clock and whether it stopped counting.
+- **Stop** (`POST /pm/time-entries/timer/stop`) records the minutes since the
+  start, rounded, at most 12 hours, with no job behind the cap; or fewer, when
+  the person states them (400 `TIMER_MINUTES` for more). Under 30 seconds is
+  discarded, with a `TIME_ENTRY_DELETED` audit row. 409 `TIMER_OFF` when none is
+  on, `TIMER_ON` for a lost race or a change of a running entry, `DAY_FULL` when
+  the day cannot hold it: the timer then stays on. Deleting a running entry
+  discards the timer.
+- **Locks**: the person's timer lock first, then their weeks in date order. A
+  delete reads a running entry again under the lock, so its audit row names what
+  was deleted.
+- **A removed member's timer** stops in the removal's second pass
+  (`member-removal.ts`), after the membership's lock, and is recorded within
+  what its day still holds, so a full day cannot fail the removal.
+- **Guard and plans**: `pm-time-entry-write-seam` holds who starts, stops and
+  finishes a timer, and that only the removal stops another person's. The plan
+  check "a day's total" now covers the running timer's read.
+- **Left out**: Islestone's business metric; the palette's Start and Stop timer
+  commands (the palette offers the module's pages, not its acts); the public API (A37).
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
