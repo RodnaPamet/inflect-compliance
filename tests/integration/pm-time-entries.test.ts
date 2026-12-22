@@ -17,9 +17,9 @@
  *   - a person only: an API key, an agent and a job refused with an audited
  *     403;
  *   - the week and an item's time, and who sees what;
- *   - entries staying with their project on a move, kept on an item's purge,
- *     holding their deleted project from the purge, and kept when their
- *     person leaves the workspace;
+ *   - entries staying with their project on a move, kept on an item's purge
+ *     and on their project's (its tombstone, `pm-project-tombstone.test.ts`),
+ *     and kept when their person leaves the workspace;
  *   - the week My time's page opens on (A19d2), and who each time page opens
  *     for (A20c);
  *   - two-workspace isolation.
@@ -501,7 +501,7 @@ describeFn('time entries', () => {
             expect((await updateTimeEntry(member, entry.id, { workItemId: await item('its new item') })).version).toBe(2);
         });
 
-        it('keeps a deleted project time was recorded in from the purge, until it has none', async () => {
+        it("keeps an entry on its project's purge: the items go, the project's row stays, and stays when the entry goes", async () => {
             const kept = (await createProject(owner, { teamId, name: 'Held', keyPrefix: 'TMH' })).id;
             const id = await item('held', kept);
             const entry = await addTimeEntry(member, { workItemId: id, workDate: day(41), minutes: 10 });
@@ -511,12 +511,13 @@ describeFn('time entries', () => {
             const sys = await buildTenantSystemJobContext({ tenantId: A, job: 'pm-work-item-purge' });
             await purgeWorkspaceWorkItems(sys, later());
             expect(await prisma.project.count({ where: { id: kept } })).toBe(1);
-            expect(await prisma.workItem.count({ where: { projectId: kept } })).toBe(1);
+            expect(await prisma.workItem.count({ where: { projectId: kept } })).toBe(0);
+            expect(await prisma.timeEntry.findUniqueOrThrow({ where: { id: entry.id } })).toMatchObject({ workItemId: null, projectId: kept, minutes: 10 });
             expect(await prisma.project.count({ where: { id: plain } })).toBe(0);
-            // Its person can still delete the entry; then nothing holds the project.
+            // Its person can still delete the entry; a tombstone is never purged (its key stays taken).
             await deleteTimeEntry(member, entry.id);
             await purgeWorkspaceWorkItems(sys, later());
-            expect(await prisma.project.count({ where: { id: kept } })).toBe(0);
+            expect(await prisma.project.findUniqueOrThrow({ where: { id: kept } })).toMatchObject({ purgedAt: expect.any(Date), teamId: null });
         });
 
         it("keeps a removed member's entries, which an approver still reads, and stops and records their timer", async () => {

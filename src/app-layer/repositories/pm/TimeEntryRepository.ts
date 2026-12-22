@@ -389,6 +389,12 @@ export class TimeEntryRepository {
         return result.count;
     }
 
+    /** Whether any entry names the project: the purge's choice between a tombstone and a delete (Islestone's decision 281). */
+    static async anyInProject(db: PrismaTx, ctx: Ctx, projectId: string): Promise<boolean> {
+        const row = await db.timeEntry.findFirst({ where: { tenantId: ctx.tenantId, projectId }, select: { id: true } });
+        return row !== null;
+    }
+
     /** Remove the person's own entry for good (decision 277). */
     static async delete(db: PrismaTx, ctx: Ctx, id: string, userId: string): Promise<number> {
         const result = await db.timeEntry.deleteMany({ where: { id, tenantId: ctx.tenantId, userId } });
