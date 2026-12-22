@@ -168,8 +168,8 @@ export async function authorizeServerWrite(input: { tenantId: string; userId: st
 }
 
 /** The version a restore puts back, read as the person restoring; `null` when the page holds no such version. */
-export function loadPageVersionForRestore(ctx: RequestContext, pageId: string, versionId: string): Promise<{ id: string; number: number; contentJson: string } | null> {
-    return runInPmReadContext(ctx, (db) => PageVersionRepository.get(db, ctx, pageId, versionId));
+export function loadPageVersionForRestore(ctx: RequestContext, pageId: string, versionId: string): Promise<{ id: string; number: number; contentJson: string; yjsState: string | null } | null> {
+    return runInPmReadContext(ctx, (db) => PageVersionRepository.getForRestore(db, ctx, pageId, versionId));
 }
 
 /** The stored Yjs state of a page, decoded from base64 (`null` while it was never stored), and the page's kind. */

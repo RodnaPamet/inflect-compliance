@@ -24,7 +24,6 @@
   "A campaign still uses this segment. Change or archive the campaign first.": "Кампания все още използва този сегмент. Първо променете или архивирайте кампанията.",
   "A campaign’s message is not changed once sending has started.": "Съобщението на кампанията не се променя, след като изпращането е започнало.",
   "A campaign’s segment changes only before its audience is frozen.": "Сегментът на кампанията се променя само преди аудиторията ѝ да бъде замразена.",
-  "A canvas has no versions yet.": "Платното все още няма версии.",
   "A card pin is approved by a person, not by an API key": "Закачването на карта се одобрява от човек, а не от API ключ",
   "A change-notice stream needs a sign-in session.": "Потокът от известия за промени изисква сесия с вход.",
   "A checkbox filter is is:true or is:false.": "Филтърът за отметка е is:true или is:false.",
