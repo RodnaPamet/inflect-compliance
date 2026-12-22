@@ -40,6 +40,7 @@ describe('the PM notification preferences', () => {
             PM_WORK_ITEM_REVIEW_DUE: 'DAILY',
             PM_WORK_ITEM_WATCH_UPDATE: 'DAILY',
             PM_WORK_ITEM_DUE: 'DAILY',
+            PM_PAGE_MENTIONED: 'IMMEDIATE',
             PM_INTAKE_REQUEST_RECEIVED: 'OFF',
             PM_INTAKE_REQUEST_WOKEN: 'OFF',
             PM_TIMESHEET_SUBMITTED: 'OFF',

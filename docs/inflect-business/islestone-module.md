@@ -1151,7 +1151,7 @@ sub-phases it brings and its rough size.
 | A23 | Forecasting and dashboards | 3.6c–d | L |
 | A24 (built) | Pages and the tree | 4.1a | M |
 | A25 (built) | The collaboration server, the editor, the `collab` service and Caddy route | 4.1b | L, SIGNIFICANT |
-| A26 | Page mentions, embeds, links, comments | 4.1c–d | L |
+| A26 (in three parts) | Page mentions, embeds, links, comments | 4.1c–d | L |
 | A27 | Page versions, export, page search (item rich text came with A12d) | 4.1e–g | L |
 | A28 | Live views and presence | 4.3b–c | M |
 | A29 | Canvas: the kind, schema, binding, editing | 4.2a–b | L |
@@ -3038,6 +3038,40 @@ As built (A25c, the editor in the browser; A25 is complete):
   work item" and comments (A26), versions and export (A27), "Here now" (A28),
   images (A32), and Islestone's end-to-end test of two browsers, which needs
   the service started beside the app in the end-to-end jobs.
+
+As built (A26a, mentions, embeds and links on the server; A26 is Islestone's
+4.1c and 4.1d in three parts: a, this; b, comments on a page on the server; c,
+the browser):
+- **The schema names things by id only** (revision 2): a person mention (item
+  text's own node), a work-item chip, a work-item embed and a page link. A node
+  without a well-formed id is dropped and counted. What a reader sees is asked
+  each time: `GET /pm/work-items/refs` and `GET /pm/pages/refs` (100 ids) answer
+  the current key, title, state and dates, or `access: 'none'`, alike for a
+  missing, a deleted and an unreadable one.
+- **The tables follow the stored document** (migration
+  `20270109100000_pm_page_mentions`): each store that projects brings
+  `PageItemMention` ("Mentioned in pages", `GET /pm/work-items/:id/pages`) and the
+  page's `Mention` rows to what the validated content names, in its transaction.
+  A content that did not project, or a deleted page, leaves both.
+- **A mention is its author's write** (Islestone's ADR 0015 §6): the server
+  keeps which person each Yjs client id belongs to, refuses an update that adds
+  under another person's id and closes its connection, and records a new mention
+  as whoever's client typed it, if they may edit the page. Only a member who may
+  read the page is recorded. Islestone marks a mention seen at each store; here
+  only when the content projected, so a mention in a refused store is not lost.
+- **What follows**: the mentioned watch the page and hear "{who} mentioned you on
+  "{page}"", once a day per page, with an email at once by default
+  (`PM_PAGE_MENTIONED`; the Inbox and the digest drop it for somebody who may no
+  longer read the page). Never the text. 5 of the module's 21 bell types wait.
+- **Watching** (`GET/PUT/DELETE /pm/pages/:id/watch`): the creator watches, and
+  the migration made the creators of the pages that existed watch them. Nothing
+  rings a watcher until comments (A26b).
+- **A work item links a page** (`WorkItemLink` type `PAGE`, the page's id): its
+  current title, or "No access"; a page the caller cannot read is a 404.
+- The scale seed names items on about 30 % of its pages; the three reads are
+  plan-checked at Islestone's budgets.
+- **Tests.** `tests/integration/pm-page-mentions.test.ts` (with the collaboration
+  server running), `tests/unit/pm/collab/attribution.test.ts`.
 
 As built (A19a, estimates on the server; A19 is Islestone's 3.4a and 3.4b in
 four parts: a, estimates on the server; b, estimates in the browser; c, time

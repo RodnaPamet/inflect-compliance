@@ -142,6 +142,11 @@ export class WorkItemLinkRepository {
         });
     }
 
+    /** The item's link to a page, if it has one (A26a). */
+    static async pageLink(db: PrismaTx, ctx: RequestContext, workItemId: string, pageId: string) {
+        return db.workItemLink.findFirst({ where: { tenantId: ctx.tenantId, workItemId, type: 'PAGE', location: pageId }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: linkSelect });
+    }
+
     static async link(db: PrismaTx, ctx: RequestContext, workItemId: string, data: { type: string; location: string; title: string | null }) {
         const row = await db.workItemLink.create({ data: { tenantId: ctx.tenantId, workItemId, createdByUserId: ctx.userId, ...data }, select: linkSelect });
         recordNotice(db, ctx.tenantId, ...itemPartNotices('links', [workItemId]));
