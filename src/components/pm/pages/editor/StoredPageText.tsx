@@ -20,6 +20,7 @@ import type { StoredPageContentData } from '@/lib/pm/pages/types';
 
 import { PAGE_PATHS } from '../use-pages';
 import { drawnPageExtensions } from './page-extensions';
+import { ReferenceProvider } from './references';
 import './page-text.css';
 
 export default function StoredPageText({ pageId }: { pageId: string }) {
@@ -31,10 +32,10 @@ export default function StoredPageText({ pageId }: { pageId: string }) {
     // Something was stored that cannot be shown: never told as an empty page.
     if (!data.content && data.contentUpdatedAt) return <ErrorState title={t('storedFailed')} onRetry={() => void mutate()} />;
     if (!data.content) return <p className="text-sm text-content-muted">{tPages('noContent')}</p>;
-    return <Shown key={data.contentUpdatedAt ?? ''} content={data.content} label={t('storedAria')} />;
+    return <Shown key={data.contentUpdatedAt ?? ''} pageId={pageId} content={data.content} label={t('storedAria')} />;
 }
 
-function Shown({ content, label }: { content: Record<string, unknown>; label: string }) {
+function Shown({ pageId, content, label }: { pageId: string; content: Record<string, unknown>; label: string }) {
     const extensions = useMemo(() => drawnPageExtensions(), []);
     const editor = useEditor({
         extensions,
@@ -45,7 +46,9 @@ function Shown({ content, label }: { content: Record<string, unknown>; label: st
     });
     return (
         <Card elevation="inset" density="none">
-            <EditorContent editor={editor} />
+            <ReferenceProvider editor={editor} pageId={pageId}>
+                <EditorContent editor={editor} />
+            </ReferenceProvider>
         </Card>
     );
 }

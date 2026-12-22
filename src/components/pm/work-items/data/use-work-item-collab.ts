@@ -31,6 +31,7 @@ export const itemPaths = (id: string) => {
         watchers: `${base}/watchers`,
         relations: `${base}/relations`,
         links: `${base}/links`,
+        pages: `${base}/pages`,
         activity: `${base}/activity`,
         labels: `${base}/labels`,
         ancestry: `${base}/ancestry`,
@@ -220,6 +221,10 @@ export function useWorkItemCollab(id: string) {
 
             addLink(location: string, title: string | null) {
                 return optimistic<LinkRow[]>(paths.links, (l) => l, () => pmSend('POST', apiUrl(paths.links), { type: 'URL', location, ...(title ? { title } : {}) }));
+            },
+            /** Link a page the caller can read (A26c); its title is read each time, never stored. */
+            addPageLink(pageId: string) {
+                return optimistic<LinkRow[]>(paths.links, (l) => l, () => pmSend('POST', apiUrl(paths.links), { type: 'PAGE', location: pageId }));
             },
             removeLink(linkId: string) {
                 removeWithUndo<LinkRow[]>(paths.links, (l) => (l ?? []).filter((x) => x.id !== linkId), t('linkRemoved'), () => pmSend('DELETE', apiUrl(`${paths.links}/${linkId}`)));
