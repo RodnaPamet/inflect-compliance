@@ -86,6 +86,6 @@ export async function pageVersionsPageContext(tenantSlug: string, pageId: string
 }
 
 /** A page to print (A27c); reading it is recorded as an export. */
-export async function pagePrintContext(tenantSlug: string, pageId: string): Promise<PagePrintData> {
-    return orNotFound(async () => printPage(await getTenantCtx({ tenantSlug }), pageId));
+export async function pagePrintContext(tenantSlug: string, pageId: string, options: { pack: boolean }): Promise<PagePrintData> {
+    return orNotFound(async () => printPage(await getTenantCtx({ tenantSlug }), pageId, options));
 }
