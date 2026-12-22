@@ -1274,6 +1274,14 @@ api	pm/dashboards/[dashboardId]	GET	REFUSE	REFUSE	REFUSE
 api	pm/dashboards/[dashboardId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/dashboards/[dashboardId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/dashboards/[dashboardId]/widgets	PUT	REFUSE	REFUSE	REFUSE
+api	pm/electrical-design-settings	GET	REFUSE	REFUSE	REFUSE
+api	pm/electrical-design-settings	PUT	REFUSE	REFUSE	REFUSE
+api	pm/electrical-equipment	GET	REFUSE	REFUSE	REFUSE
+api	pm/electrical-equipment	POST	REFUSE	REFUSE	REFUSE
+api	pm/electrical-equipment/[equipmentId]	GET	REFUSE	REFUSE	REFUSE
+api	pm/electrical-equipment/[equipmentId]	PATCH	REFUSE	REFUSE	REFUSE
+api	pm/electrical-equipment/[equipmentId]	DELETE	REFUSE	REFUSE	REFUSE
+api	pm/electrical-equipment/import	POST	REFUSE	REFUSE	REFUSE
 api	pm/file-settings	GET	REFUSE	REFUSE	REFUSE
 api	pm/file-settings	PUT	REFUSE	REFUSE	REFUSE
 api	pm/file-usage	GET	REFUSE	REFUSE	REFUSE
