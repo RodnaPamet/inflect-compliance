@@ -10,11 +10,12 @@ import { runInTenantContext, runInTenantReadContext } from '@/lib/db-context';
 import type { RequestContext } from '@/app-layer/types';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { dateAsDay } from '@/lib/erp/books';
-import type { DeclarationKind } from '@/lib/erp/declarations/contract';
+import { D6_FIELDS, ZERO_D6, type D6Amounts, type DeclarationKind } from '@/lib/erp/declarations/contract';
 import {
     DECLARATION_PAYMENT_SOURCE, DECLARED_LIABILITIES, declarationPaymentKey, planDeclarationPayment, tellsOnePersonsPay,
     type DeclarationPaymentOutcome, type DeclarationPaymentPlan, type DeclaredLiability,
 } from '@/lib/erp/declarations/payments';
+import { contributionsOf } from '@/lib/erp/declarations/record';
 import { minorAsText } from '@/lib/erp/ledger';
 import { lockErpBook } from '../../bank-accounts';
 import { liabilityRefusalInTx, proposeSourcedObligationInTx } from '../../payment-obligations';
@@ -26,6 +27,7 @@ import { pinnedPostingMapInTx } from '../payroll/posting-maps';
 import { readPayrollBookInTx } from '../payroll/setup';
 import { assertPaymentRegistrar, assertPayrollPaymentsRead, assertRegistrationActive, assertSameCommand, mayRegisterPayments, rowCommandId, typedAmountsInTx } from '../payment-registration';
 import { disputedMonthsInTx, requireDeclarationMonth, type DeclarationMonth } from './disputes';
+import { filedBeforeInTx } from './sources';
 
 const LABELS: Readonly<Record<DeclaredLiability, string>> = {
     STATE_INSURANCE: 'State insurance', SUPPLEMENTARY_PENSION: 'Supplementary pension insurance', PROFESSIONAL_PENSION: 'Professional pension fund',
@@ -203,6 +205,21 @@ async function accountsInTx(db: PrismaTx, ctx: RequestContext, d: DeclarationRow
     return run === null ? null : ((await pinnedPostingMapInTx(db, ctx.tenantId, run))?.accounts ?? null);
 }
 
+/** How many people earn something else by this declaration than by the ones before it. */
+async function changedPeopleInTx(db: PrismaTx, tenantId: string, month: DeclarationMonth, d: DeclarationRow): Promise<number> {
+    const filed = await filedBeforeInTx(db, tenantId, { bookId: month.bookId, kind: month.declarationKind, periodLabel: month.periodLabel }, d.sequence + 1);
+    const amounts = (of: typeof filed) => {
+        const last = new Map<string, D6Amounts>();
+        for (const f of of) {
+            const wanted = new Map(f.records.filter((r) => r.recordCode !== 'DELETION').map((r) => [r.employmentId, contributionsOf(r.record)]));
+            for (const r of f.records) last.set(r.employmentId, wanted.get(r.employmentId) ?? ZERO_D6);
+        }
+        return last;
+    };
+    const [before, after] = [amounts(filed.filter((f) => f.id !== d.id)), amounts(filed.filter((f) => f.id === d.id))];
+    return [...after].filter(([id, now]) => { const then = before.get(id) ?? ZERO_D6; return D6_FIELDS.some((f) => now[f] !== then[f]); }).length;
+}
+
 /**
  * Propose what the newest approved declaration of a month owes and nothing
  * carries yet, one amount per liability. Asking again, or for a later
@@ -246,9 +263,10 @@ export async function proposeDeclarationPayments(ctx: RequestContext, declaratio
         const named = ready.map(({ p }) => { const id = payeeOf(p.liability); if (!id) throw missingPayee(); return id; });
         await assertTaxPayeesInTx(db, ctx, bookId, named);
         await assertNotTypedInTx(db, ctx, bookId, ready.map(({ p, dueOn }) => ({ amountMinor: p.plan.differenceMinor, dueOn })), input.acknowledgedDuplicates ?? []);
+        const told = { ...d, recordCount: ready.some(({ p }) => p.asked.length > 0) ? await changedPeopleInTx(db, ctx.tenantId, month, d) : d.recordCount };
         for (const [i, { p, dueOn, accountId }] of ready.entries()) {
             const made = await proposeSourcedObligationInTx(db, ctx, {
-                bookId, obligationKind: tellsOnePersonsPay(d, p.asked.length > 0) ? 'PAYROLL' : 'TAX', source: DECLARATION_PAYMENT_SOURCE, sourceKey: p.sourceKey, sourceRevision: p.plan.nextRevision,
+                bookId, obligationKind: tellsOnePersonsPay(told, p.asked.length > 0) ? 'PAYROLL' : 'TAX', source: DECLARATION_PAYMENT_SOURCE, sourceKey: p.sourceKey, sourceRevision: p.plan.nextRevision,
                 label: `${LABELS[p.liability]} for ${month.periodLabel}`, payeeId: named[i], ledgerAccountId: accountId, amountMinor: p.plan.differenceMinor, dueDay: dueOn,
                 commandId: rowCommandId(commandId, p.sourceKey), commandHash: hashOf(p),
             });
