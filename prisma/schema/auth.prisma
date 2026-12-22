@@ -563,6 +563,7 @@ model Tenant {
   pmPageVersions     PageVersion[]
   pmSearchVectors    SearchVector[]
   pmPageSearchVectors PageSearchVector[]
+  pmAttachmentSearchVectors AttachmentSearchVector[]
   // A16: goals and initiatives.
   pmGoals        Goal[]
   pmInitiatives  Initiative[]
