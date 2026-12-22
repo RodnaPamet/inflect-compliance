@@ -316,7 +316,9 @@ describe('Structural Guard: Tenant Isolation Conventions', () => {
             // session's and `requirePermission` is asked first. `events` is
             // `pm-email`'s: a signature over the raw body, then the workspace
             // from the connection row found by the Slack team
-            // (`usecases/pm/chat-events.ts`).
+            // (`usecases/pm/chat-events.ts`), and so are A38c's `interactions`,
+            // `commands` and `options`, which then act as the member who
+            // linked the Slack user (`usecases/pm/chat-actor.ts`).
             'pm-chat',
         ]);
 
