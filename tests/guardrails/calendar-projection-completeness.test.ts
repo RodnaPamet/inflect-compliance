@@ -114,6 +114,8 @@ const EXCLUSIONS: Record<string, string> = {
         "A PM module project milestone's due date (Islestone module A7a, `pm` schema). Like a work item's, it belongs to the module's own surfaces (the milestone's page, its \"late\" flag, and later the module's calendar and timeline views), not to the GRC product's compliance calendar.",
     'Project.dueDate':
         "A PM module project's due date (Islestone module A14, `pm` schema): a deadline for the module's own schedule and nothing else (Islestone's decision 188), shown on the project and later in the module's timeline and calendar views, not in the GRC product's compliance calendar.",
+    'CalendarSyncedEvent.pushedDueDate':
+        "The day last pushed for a work item or milestone to the member's own Google or Microsoft calendar (Islestone module A18a, `pm` schema): a copy of `WorkItem.dueDate` or `Milestone.dueDate` kept to tell whether the member moved the event, never a deadline of its own, and shown nowhere.",
     'Goal.dueDate':
         "A PM module goal's due date (Islestone module A16a, `pm` schema): a target for the module's own planning, shown on the goal, its lists and the roadmap (A16d, A16e). Like a project's, it does not belong to the GRC product's compliance calendar.",
     'Initiative.dueDate':
