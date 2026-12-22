@@ -222,6 +222,7 @@ describe('owners', () => {
             'jobs.pm-api-idempotency-purge',
             'jobs.pm-attachment-purge',
             'jobs.pm-automation-event-dispatch',
+            'jobs.pm-automation-execution-run',
             'jobs.pm-automation-purge',
             'jobs.pm-automation-rule-chain-dispatch',
             'jobs.pm-automation-sweep',
