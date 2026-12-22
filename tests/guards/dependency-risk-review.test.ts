@@ -204,6 +204,11 @@ const REVIEWED: Record<string, { major: number }> = {
     // Reviewed 2026-12-22 for the PM module's time export (Islestone module
     // A20g): it writes a file from users' own text, and reads none.
     'write-excel-file': { major: 4 },
+    // Reviewed 2026-12-22 on adoption (Islestone module A31a, the PM module's
+    // files): each reads a person's upload. Exact pins, Islestone's versions.
+    'file-type': { major: 22 },
+    '@tus/server': { major: 2 },
+    '@tus/file-store': { major: 2 },
 };
 
 /** Major of a caret/tilde/plain semver range (`^8.0.7` → 8). */
