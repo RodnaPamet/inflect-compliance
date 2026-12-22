@@ -101,6 +101,7 @@ describe('moduleOfJobName', () => {
             'pm-automation-rule-chain-dispatch',
             'pm-automation-sweep',
             'pm-automation-purge',
+            'pm-api-idempotency-purge',
             'crm-deal-stage-changed',
             'crm-channel-sync',
             'crm-mail-reply-send',
