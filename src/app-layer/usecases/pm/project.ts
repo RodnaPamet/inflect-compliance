@@ -1,7 +1,7 @@
 /**
  * The PM module's projects (Islestone module A2; Islestone's `project.ts`,
- * same licensor; project templates joined with A7c2, due dates with A14, and
- * initiatives, pages and calendar sync join with their areas).
+ * same licensor; project templates joined with A7c2, due dates with A14 and
+ * the initiative with A16; pages and calendar sync join with their areas).
  *
  *   - A project's key prefix is unique in the workspace and never reused:
  *     every prefix it has had stays in `ProjectKeyPrefix`, so old keys keep
@@ -18,12 +18,16 @@
  *     nothing. Set on create (`pm_projects.create`) and on edit
  *     (`pm_projects.edit`); audited by naming the field. Returned as
  *     `YYYY-MM-DD`.
+ *   - A project names at most one initiative (A16): on create here, which
+ *     also asks `pm_goals.view`, and later through `setProjectInitiative`
+ *     (`initiative.ts`).
  */
 import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
 import { toEpochDay } from '@/app-layer/domain/pm/schedule/calendar';
 import { isValidKeyPrefix, normaliseKeyPrefix } from '@/app-layer/domain/pm/work-item-key';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { assertCanReadGoals } from '@/app-layer/policies/pm/goal';
 import { assertCanArchiveProject, assertCanCreateProject, assertCanEditProject, assertCanReadWorkConfig } from '@/app-layer/policies/pm/work-config';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
 import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
@@ -32,6 +36,7 @@ import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
+import { lockLinkableInitiative } from './initiative';
 import { applyProjectTemplateInTx } from './project-template';
 import { dateOnly } from './work-item-shared';
 import { ensureDefaultWorkItemTypes } from './work-item-type';
@@ -96,9 +101,10 @@ const TEMPLATE_TX = { timeout: 60_000 };
 
 export async function createProject(
     ctx: RequestContext,
-    input: { teamId: string; name: string; keyPrefix: string; templateId?: string; dueDate?: string | null },
+    input: { teamId: string; name: string; keyPrefix: string; templateId?: string; dueDate?: string | null; initiativeId?: string | null },
 ) {
     await assertCanCreateProject(ctx);
+    if (input.initiativeId) await assertCanReadGoals(ctx, 'Initiative', input.initiativeId);
     const name = checkedName(input.name);
     const keyPrefix = checkedPrefix(input.keyPrefix);
     const dueDate = input.dueDate !== undefined ? parseProjectDueDate(input.dueDate) : undefined;
@@ -107,8 +113,10 @@ export async function createProject(
         async (db) => {
             if (!(await TeamRepository.getById(db, ctx, input.teamId))) throw notFound('Team not found');
             await assertPrefixFree(db, ctx, keyPrefix);
+            // Live and unarchived, read FOR KEY SHARE; one project's initiative moves no item.
+            const initiative = input.initiativeId ? await lockLinkableInitiative(db, ctx, input.initiativeId) : null;
             await ensureDefaultWorkItemTypes(db, ctx);
-            const created = await ProjectRepository.create(db, ctx, { teamId: input.teamId, name, keyPrefix, dueDate });
+            const created = await ProjectRepository.create(db, ctx, { teamId: input.teamId, name, keyPrefix, dueDate, initiativeId: initiative?.id ?? null });
             // A project template (A7c2) is applied in this transaction: a failure
             // part-way leaves no project. What it named and the workspace does not
             // hold is reported in the response and in the PROJECT_CREATED entry.
@@ -128,11 +136,12 @@ export async function createProject(
                     category: 'entity_lifecycle',
                     entityName: 'Project',
                     operation: 'created',
-                    ...(project.dueDate ? { changedFields: ['dueDate'] } : {}),
+                    ...(project.dueDate || initiative ? { changedFields: [...(project.dueDate ? ['dueDate'] : []), ...(initiative ? ['initiativeId'] : [])] } : {}),
                 },
                 metadata: {
                     teamId: input.teamId,
                     keyPrefix,
+                    ...(initiative ? { initiativeId: initiative.id } : {}),
                     ...(fromTemplate ? { projectTemplateId: fromTemplate.projectTemplateId, ...fromTemplate.counts, templateSkipped: fromTemplate.skipped } : {}),
                 },
             });

@@ -22,7 +22,7 @@ import { capturePlans } from './plan-env';
 import type { RequestContext } from '@/app-layer/types';
 import { resolveMemberContext } from '@/app-layer/context-system';
 import type { PrismaTx } from '@/lib/db-context';
-import { runInPmReadContext } from '@/lib/pm/db-context';
+import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { prisma } from '@/lib/prisma';
 
 import { memberEmail, shapeOf, type Shape } from '../../scripts/pm-seed-scale/shapes';
@@ -149,6 +149,12 @@ const RUNNERS: Record<string, Runner> = {
         return WorkItemRepository.idsInCycleIncludingDeleted(db, c, w.cycleId, 5_001);
     },
     'counts: milestones': async (db, c) => WorkItemRepository.countsByMilestone(db, c, await visibleProjects(c, db), w.milestoneIds),
+    "job: the goal purge's unlinked items": (db, c) => WorkItemRepository.lockItemsNamingGoals(db, c, ['no-such-goal']),
+    // At 10k the big project holds 5,000 of the 10,000 items, where the two projects Islestone's budget was measured on
+    // held 2,000 together (15 buffers here for both, nearly all index pages): one of 1,250 is asked for there.
+    'counts: progress, the project path': async (db, c) =>
+        WorkItemRepository.countsByProjects(db, c, await visibleProjects(c, db), shape.name === '10k' ? [w.projectId] : [w.projectId, w.bigProjectId]),
+    'counts: progress, the direct goal path': async (db, c) => WorkItemRepository.countsByGoals(db, c, await visibleProjects(c, db), ['no-such-goal']),
     'milestone delete: its items': (db, c) => WorkItemRepository.idsInMilestoneIncludingDeleted(db, c, w.milestoneId, 5_001),
     'list: workspace, waiting on a person': (db, c) => list({ waitingOnId: w.heavyUserId, stateCategory: open })(db, c),
     'templates: open items of a project': async (db, c) => WorkItemRepository.openItemsForTemplate(db, c, await visibleProjects(c, db), w.projectId, null, 200),
@@ -331,7 +337,7 @@ describe(`the PM module's plan checks (${process.env.PM_PERF_SHAPE ?? '10k'})`, 
     for (const q of PM_PLAN_CHECKED_QUERIES) {
         it(`${q.name}: no sequential scan of a guarded table, its indexes, within its budget`, async () => {
             const run = RUNNERS[q.name]!;
-            const plans = await capturePlans(() => runInPmReadContext(ctx, (db) => run(db, ctx)));
+            const plans = await capturePlans(() => (q.locks ? runInPmContext : runInPmReadContext)(ctx, (db) => run(db, ctx)));
             const verdict = judgePlans(plans, q.indexes);
             expect(verdict.statements).toBeGreaterThan(0);
             expect(verdict.seqScans).toEqual([]);

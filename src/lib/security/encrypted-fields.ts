@@ -863,6 +863,9 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // `state` is `yjsState` here: a manifest name encrypts by field name, and
     // `state` is a lookup column of eight other models.
     PageContent: ['yjsState', 'contentJson', 'plainText'],
+    // A16: a goal's and an initiative's description; the title and name are what lists sort and name them by.
+    Goal: ['description'],
+    Initiative: ['description'],
     // PM A19c — what a person wrote about the time they recorded.
     TimeEntry: ['description'],
     // PM A13a — what a reviewer wrote when they signed off or returned a work item.
