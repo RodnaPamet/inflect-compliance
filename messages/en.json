@@ -21192,6 +21192,10 @@
       "PM_WORK_ITEM_WATCH_UPDATE": "Watched work item updated",
       "PM_INTAKE_REQUEST_RECEIVED": "New intake request",
       "PM_INTAKE_REQUEST_WOKEN": "Snoozed request is back",
+      "PM_TIMESHEET_SUBMITTED": "Timesheet submitted",
+      "PM_TIMESHEET_RETURNED": "Timesheet returned",
+      "PM_TIMESHEET_REOPENED": "Timesheet reopened",
+      "PM_TIMESHEET_APPROVED": "Timesheet approved",
       "TASK_ASSIGNED": "You were assigned a task",
       "CONTROL_ASSIGNED": "You were assigned a control",
       "RISK_ASSIGNED": "You were assigned a risk",
@@ -22101,6 +22105,12 @@
       "TIME_ENTRY_CREATED": "Time entry added",
       "TIME_ENTRY_UPDATED": "Time entry changed",
       "TIME_ENTRY_DELETED": "Time entry deleted",
+      "TIMESHEET_SUBMITTED": "Timesheet submitted",
+      "TIMESHEET_WITHDRAWN": "Timesheet taken back",
+      "TIMESHEET_APPROVED": "Timesheet approved",
+      "TIMESHEET_RETURNED": "Timesheet returned",
+      "TIMESHEET_REOPENED": "Timesheet reopened",
+      "TIME_SETTINGS_SET": "Time tracking settings changed",
       "CYCLE_COMPLETED": "Cycle completed",
       "CYCLE_CREATED": "Cycle created",
       "CYCLE_UPDATED": "Cycle changed",
@@ -22680,6 +22690,8 @@
       "working_calendar_holiday": "Working calendar holiday",
       "audit_evidence_request_relation": "Related evidence requests",
       "time_entry": "Time entry",
+      "timesheet": "Timesheet",
+      "tenant_time_settings": "Time tracking settings",
       "mention": "Mention"
     }
   },
@@ -23483,6 +23495,10 @@
       "PM_WORK_ITEM_WATCH_UPDATE": "{label}: {detail}",
       "PM_INTAKE_REQUEST_RECEIVED": "{project}: \"{title}\" arrived in intake.",
       "PM_INTAKE_REQUEST_WOKEN": "{project}: \"{title}\" is back in intake.",
+      "PM_TIMESHEET_SUBMITTED": "{who} submitted their timesheet for the week of {week}.",
+      "PM_TIMESHEET_RETURNED": "{who} returned your timesheet for the week of {week}. Open it to see why.",
+      "PM_TIMESHEET_REOPENED": "{who} reopened your approved timesheet for the week of {week}. Open it to see why.",
+      "PM_TIMESHEET_APPROVED": "{who} approved your timesheet for the week of {week}.",
       "pmSomebody": "Someone",
       "pmDetail": {
         "commented": "new comment",
@@ -30931,6 +30947,20 @@
             "description": "{who} mentioned you in the description of a work item:",
             "somebody": "Someone"
           },
+          "timesheet": {
+            "week": "Week of {date}",
+            "open": "Open your week",
+            "returned": {
+              "subject": "Your timesheet was returned",
+              "heading": "Your timesheet was returned",
+              "line": "{who} returned your timesheet. Open it to see why."
+            },
+            "reopened": {
+              "subject": "Your timesheet was reopened",
+              "heading": "Your timesheet was reopened",
+              "line": "{who} reopened your approved timesheet. Open it to see why."
+            }
+          },
           "reviewRequested": {
             "subject": "Your review is requested: {label}",
             "heading": "Your review is requested",
@@ -30974,7 +31004,10 @@
           "PM_WORK_ITEM_WATCH_UPDATE": "Watched work items",
           "PM_WORK_ITEM_DUE": "Due dates",
           "PM_INTAKE_REQUEST_RECEIVED": "New intake requests",
-          "PM_INTAKE_REQUEST_WOKEN": "Snoozed intake requests back"
+          "PM_INTAKE_REQUEST_WOKEN": "Snoozed intake requests back",
+          "PM_TIMESHEET_SUBMITTED": "Timesheets to approve",
+          "PM_TIMESHEET_RETURNED": "Your timesheet returned",
+          "PM_TIMESHEET_APPROVED": "Your timesheet approved"
         },
         "preferences": {
           "title": "Notification preferences",
@@ -31002,7 +31035,7 @@
             "BELL_OFF": "The daily digest lists this kind from your notifications, so it needs the bell on."
           },
           "digestHelp": "The daily digest arrives at 08:10 with your work items due soon and the unread notifications of the last day that you chose to receive daily. It never quotes descriptions, comments or review responses.",
-          "immediateHelp": "Email at once is offered for work assigned to you, work waiting on you, mentions, reviews asked of you and work items returned to you.",
+          "immediateHelp": "Email at once is offered for work assigned to you, work waiting on you, mentions, reviews asked of you, work items returned to you and a timesheet returned to you.",
           "saved": "Preferences saved",
           "failed": "Your preferences could not be saved. Try again.",
           "loadFailed": "Your preferences could not be loaded. Try again."
