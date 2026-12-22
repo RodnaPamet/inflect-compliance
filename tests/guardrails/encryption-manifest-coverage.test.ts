@@ -394,6 +394,10 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'What the rule says to people is `actionConfigJson`, which is encrypted.',
     'AutomationEvent.failureReason':
         'Why the PM module gave up handling an event (Islestone module A35a): one closed code (CHECK), never a message.',
+    'PmAutomationExecution.failureReason':
+        'Why an execution of a PM module rule stopped (Islestone module A35b): one closed code (CHECK), never a message.',
+    'PmAutomationExecution.failureDetail':
+        "The refusing usecase's own sentence, sanitised and cut to 500 characters (Islestone module A35b), as Islestone keeps it: what an API caller is answered, never an unexpected error's.",
     'ControlTestPlan.description': 'Test-plan configuration label.',
     'KeyRiskIndicator.description': 'KRI metric definition (config), not incident content.',
     'ProcessMap.description': 'Process-map config description.',

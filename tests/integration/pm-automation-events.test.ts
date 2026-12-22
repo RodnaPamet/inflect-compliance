@@ -10,7 +10,8 @@
  *   - each event's key and payload: the version the change left the item at,
  *     ids and names only, and the actor.
  *
- * No rule can be made through the app before A35b, so each is a row here.
+ * No rule can be made through the app yet, so each is a row here. Nothing
+ * handles what is queued: the engine's own suite does (A35b).
  */
 import { PrismaClient, type Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
@@ -38,6 +39,8 @@ import type { GrantedModuleId } from '@/lib/modules/gate';
 import type { AutomationEventName } from '@/lib/pm/automation/events';
 import { runInPmContext } from '@/lib/pm/db-context';
 import { encryptField, hashForLookup } from '@/lib/security/encryption';
+
+jest.mock('@/app-layer/jobs/queue', () => ({ ...jest.requireActual('@/app-layer/jobs/queue'), enqueue: async () => ({ id: 'queued' }) }));
 
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { prismaTestClient } from '../helpers/db';

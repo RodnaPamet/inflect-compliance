@@ -242,9 +242,17 @@ describe('an executor that computes a refusal must report one', () => {
             // what became of the image and passes: a file gone or not an image
             // has no copies to make, one that cannot be read is still
             // downloaded, and a store that does not answer throws.
-            callSites: 101,
-            carryingASignal: 19,
-            withoutASignal: 82,
+            // 104 since `pm-automation-event-dispatch`,
+            // `pm-automation-rule-chain-dispatch`, `pm-automation-sweep` and
+            // `pm-automation-purge` (Islestone module A35b). The first carries an
+            // event given up as an error that is not retried. The second says it
+            // passed: an action its usecase refused is the rule's own FAILED
+            // execution, counted failed here. The sweep and the purge refuse
+            // nothing: an event the queue would not take is counted failed and
+            // kept for the next sweep; a failure throws.
+            callSites: 105,
+            carryingASignal: 21,
+            withoutASignal: 84,
         });
     });
 

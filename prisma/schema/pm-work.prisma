@@ -386,6 +386,8 @@ model WorkItem {
   reviewers         WorkItemReviewer[]
   /// A11a: the vectors of its description and its comments.
   searchVectors     SearchVector[]
+  /// A35b: the automation rule that made it, when one did.
+  automationCreated AutomationCreatedWorkItem[]
 
   @@unique([tenantId, projectId, number])
   @@unique([id, tenantId])

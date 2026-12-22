@@ -1163,6 +1163,24 @@ export class WorkItemRepository {
         });
     }
 
+    /** The item a rule's action acts on (A35b): how it is named, and what the action compares. Archived projects' included, so the refusal is named. */
+    static async automationSnapshot(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, id: string) {
+        return db.workItem.findFirst({
+            where: { id, tenantId: ctx.tenantId, deletedAt: null, AND: [projectVisibilityWhere(v, { includeArchived: true })] },
+            select: {
+                id: true,
+                number: true,
+                title: true,
+                version: true,
+                projectId: true,
+                assigneeId: true,
+                createdByUserId: true,
+                state: { select: { name: true } },
+                project: { select: { keyPrefix: true, archivedAt: true } },
+            },
+        });
+    }
+
     /** The live items among `ids` the caller sees, archived projects included (A19c: the items a week's time names). */
     static async findVisibleByIds(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, ids: readonly string[]): Promise<WorkItemGateRow[]> {
         return db.workItem.findMany({
