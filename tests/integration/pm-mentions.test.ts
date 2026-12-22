@@ -167,8 +167,8 @@ describeFn('mentions', () => {
             ]);
             const keys = await prisma.$queryRaw<Array<{ conname: string; confdeltype: string }>>`
                 SELECT conname, confdeltype::text FROM pg_constraint WHERE conrelid = 'pm."Mention"'::regclass AND contype = 'f' ORDER BY conname`;
-            // The workspace, the item, the comment, the person, and the page (A26a).
-            expect(keys).toHaveLength(5);
+            // The workspace, the item, its comment, the person, the page (A26a) and its comment (A26b).
+            expect(keys).toHaveLength(6);
             expect(keys.every((k) => k.confdeltype === 'c')).toBe(true);
             const { id } = await newItem('Unique');
             const row = { tenantId: A, workItemId: id, commentId: null, mentionedUserId: users.vic!, mentionedById: users.olive! };

@@ -59,6 +59,8 @@ model Page {
   mentions     Mention[]
   watchers     PageWatcher[]
   itemMentions PageItemMention[]
+  /// A26b.
+  comments     PmComment[]
 
   @@unique([id, tenantId])
   /// Target for the comments and mentions that must match a page's tree (A26).
