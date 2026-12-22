@@ -79,8 +79,8 @@ describe('register deadlines', () => {
         ['TERMINATION', '2028-02-22', '2028-02-29', 'a leap day is a day like any other'],
         ['HIRE', '2028-02-26', '2028-02-29', 'and is counted'],
         ['TERMINATION', '2026-02-24', '2026-03-04', 'Liberation Day is the last day'],
-    ] as const)('%s from %s is due %s (%s)', (kind, from, due) => {
-        expect(registerDeadline(kind, from)).toBe(due);
+    ] as const)('%s from %s is due %s (%s)', (kind, from, due, why) => {
+        expect({ why, due: registerDeadline(kind, from) }).toEqual({ why, due });
     });
 
     it('is due soon the day before, late only after it, and a termination counts from the last day', () => {

@@ -17,7 +17,8 @@ import { badRequest, ConflictError, internal, notFound } from '@/lib/errors/type
 import { keyedChangeDigest } from '@/lib/security/encryption';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { dateAsDay, dayAsDate, EURO_CHANGEOVER_DATE } from '@/lib/erp/books';
-import { liveVersions, versionInForce, type ContractTerms } from '@/lib/erp/hr/contracts';
+import { overtimeOf, workedMinutes } from '@/lib/erp/hr/attendance';
+import { liveVersions, scheduledDaysIn, versionInForce, type ContractTerms } from '@/lib/erp/hr/contracts';
 import { EMPLOYMENT_REGISTER_SINCE } from '@/lib/erp/hr/deadlines';
 import { isSalaryText } from '@/lib/erp/hr/register-record';
 import type { ContractChangeInput, ContractTermsInput, EmploymentDetail, PayView } from '@/lib/erp/hr/wire';
@@ -45,6 +46,9 @@ export interface Pay {
     readonly baseSalary: string;
     readonly salaryCurrency: string;
 }
+
+/** More shifts or absences than one employment has in its open months. */
+const COUNTED_ROWS_MAX = 2000;
 
 const invalid = (field: string) => ({ reason: 'ERP_FIELD_INVALID', field });
 
@@ -136,6 +140,33 @@ export async function refuseApprovedMonthsInTx(db: PrismaTx, tenantId: string, b
         throw new ConflictError('A month this change reaches is approved for payroll. Reopen it first.', {
             reason: 'ERP_TIME_MONTH_APPROVED', periodCode: approved.periodCode,
         });
+    }
+}
+
+/**
+ * A shift keeps the overtime, and an absence the days, counted when it was
+ * recorded. Terms that would count them differently wait until those records
+ * are settled, or the month and the leave balance would pay by the old ones.
+ */
+async function refuseCountedTimeInTx(db: PrismaTx, tenantId: string, employmentId: string, versions: readonly ContractTerms[], from: string): Promise<void> {
+    const shifts = await db.erpShift.findMany({
+        where: { tenantId, employmentId, shiftKind: 'WORKED', shiftStatus: { not: 'VOIDED' }, workedOn: { gte: dayAsDate(from) } },
+        select: { workedOn: true, startsAt: true, endsAt: true, breakMinutes: true, overtimeMinutes: true },
+        take: COUNTED_ROWS_MAX,
+    });
+    const absences = await db.erpAbsence.findMany({
+        where: { tenantId, employmentId, absenceStatus: { in: ['REQUESTED', 'APPROVED'] }, endsOn: { gte: dayAsDate(from) } },
+        select: { startsOn: true, endsOn: true, workingDays: true },
+        take: COUNTED_ROWS_MAX,
+    });
+    const moved = [...Map.groupBy(shifts, (s) => dateAsDay(s.workedOn))].some(([day, of]) => {
+        const terms = versionInForce(versions, day);
+        const worked = of.reduce((n, s) => n + workedMinutes(s), 0);
+        return !terms || overtimeOf(worked, terms, day) !== of.reduce((n, s) => n + s.overtimeMinutes, 0);
+    });
+    const full = shifts.length === COUNTED_ROWS_MAX || absences.length === COUNTED_ROWS_MAX;
+    if (full || moved || absences.some((a) => scheduledDaysIn(versions, dateAsDay(a.startsOn), dateAsDay(a.endsOn)) !== a.workingDays)) {
+        throw new ConflictError('Time is already counted under the terms this changes. Settle it first, then enter it again.', { reason: 'ERP_HR_TIME_COUNTED' });
     }
 }
 
@@ -235,6 +266,8 @@ export async function changeContract(ctx: RequestContext, employmentId: string, 
             if (!corrected || !sameWorkingTime(terms, corrected)) {
                 const from = corrected && corrected.effectiveFrom < terms.effectiveFrom ? corrected.effectiveFrom : terms.effectiveFrom;
                 await refuseApprovedMonthsInTx(db, ctx.tenantId, e.bookId, from);
+                const next: ContractTerms = { ...terms, id: 'next', revision: versions.length + 1, changeKind: input.changeKind, correctsVersionId };
+                await refuseCountedTimeInTx(db, ctx.tenantId, e.id, [...versions, next], from);
             }
             const pay = await payFor(versions);
             if (!pay) throw internal('An employment has no contract in force to take its pay from.');
