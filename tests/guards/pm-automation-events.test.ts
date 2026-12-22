@@ -98,6 +98,7 @@ const NOT_AN_EVENT: Readonly<Record<string, string>> = {
     WORK_ITEM_REVIEW_STEP_SKIPPED: 'As above.',
     WORK_ITEM_REVIEW_RESPONDED: 'As above.',
     WORK_ITEM_REVIEW_RESPONSE_CHANGED: 'As above.',
+    COMMENT_EMAIL_POSTED: "Beside the reply's own COMMENT_ADDED, which is the event (A38a).",
     COMMENT_EDITED: NOT_OFFERED,
     COMMENT_DELETED: NOT_OFFERED,
     COMMENT_MODERATED: NOT_OFFERED,
