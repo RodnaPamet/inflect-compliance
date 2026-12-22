@@ -49,10 +49,11 @@ export type ClaimedAutomationEvent = Prisma.AutomationEventGetPayload<{ select: 
 export class AutomationEventRepository {
     /**
      * Write the transaction's events, in one statement at its end, and only
-     * those a rule that is On and not on hold listens to: the workspace's own
-     * rules, and the project's for an event of that project (decision 616). A
-     * workspace with no rules writes nothing. Answers the rows' ids, in the
-     * order the events were gathered.
+     * those somebody listens to: a rule that is On and not on hold, or a
+     * webhook that is On (A37c), one on hold included, which counts what it
+     * misses. The workspace's own hear every event, a project's that project's
+     * (decision 616). A workspace with neither writes nothing. Answers the
+     * rows' ids, in the order the events were gathered.
      *
      * A work item's event carries the version the transaction leaves the item
      * at, read here under the row's own write lock, so two writes that raced
@@ -74,6 +75,11 @@ export class AutomationEventRepository {
                         WHERE r."tenantId" = ${ctx.tenantId} AND r."triggerEvent" = x."event"
                           AND r."status" = 'ENABLED' AND r."heldAt" IS NULL
                           AND (r."projectId" IS NULL OR r."projectId" = x."projectId"))
+                    OR EXISTS (
+                       SELECT 1 FROM "pm"."Webhook" h
+                        WHERE h."tenantId" = ${ctx.tenantId} AND h."deletedAt" IS NULL AND h."status" = 'ENABLED'
+                          AND x."event" = ANY (h."eventNames")
+                          AND (h."projectId" IS NULL OR h."projectId" = x."projectId"))
             ), written AS (
                 INSERT INTO "pm"."AutomationEvent"
                        ("id", "tenantId", "event", "entityType", "entityId", "projectId", "stableKey", "actorUserId", "actorType",
@@ -105,7 +111,7 @@ export class AutomationEventRepository {
         return db.automationEvent.findFirst({ where: { id, tenantId: ctx.tenantId }, select: claimedSelect });
     }
 
-    /** The event is handled: every rule that listens has its row. */
+    /** The event is handled: every webhook that listens has its delivery, and every rule its row. */
     static async handled(db: PrismaTx, ctx: Ctx, id: string): Promise<void> {
         await db.automationEvent.deleteMany({ where: { id, tenantId: ctx.tenantId } });
     }
