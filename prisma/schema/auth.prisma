@@ -639,6 +639,9 @@ model Tenant {
   pmMentions                Mention[]
   // A12e: each member's notification preferences.
   pmNotificationPreferences PmNotificationPreference[]
+  // A38a: comment by email.
+  pmEmailCommentAddresses   EmailCommentAddress[]
+  pmInboundCommentEmails    InboundCommentEmail[]
   // A12g: recipient lists.
   pmRecipientLists          RecipientList[]
   pmRecipientListMembers    RecipientListMember[]
@@ -1352,6 +1355,8 @@ model TenantMembership {
   pmWatchedPages      PageWatcher[]        @relation("PmPageWatcherMember")
   // A12e: this member's choices of what the PM module tells them.
   pmNotificationPreferences PmNotificationPreference[] @relation("PmNotificationPreferenceMember")
+  // A38a: the addresses this member replies to PM comments at.
+  pmEmailCommentAddresses   EmailCommentAddress[]      @relation("PmEmailCommentAddressMember")
   // A21a: this member's hours a week and time off in the PM module.
   pmCapacities              MemberCapacity[]           @relation("PmMemberCapacityMember")
   pmTimeOff                 TimeOff[]                  @relation("PmTimeOffMember")

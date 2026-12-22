@@ -280,9 +280,13 @@ describe('an executor that computes a refusal must report one', () => {
             // could not be fired is an error, so the job is tried again.
             // 120 since `notes-index`, which carries its outcome as `status` and
             // reports ERROR for a run that could not cover the notes.
-            callSites: 120,
+            // 121 since the three of comment by email (Islestone module A38a): a
+            // reply that was refused is its own DROPPED or FAILED row with its
+            // code, a bell to its sender, and counts as skipped here with the
+            // outcome; the sweep and the purge refuse nothing.
+            callSites: 123,
             carryingASignal: 25,
-            withoutASignal: 95,
+            withoutASignal: 98,
         });
     });
 
