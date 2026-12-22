@@ -131,6 +131,7 @@ describeFn('estimates', () => {
         await prisma.tenant.updateMany({ where: { id: tenantId }, data: { deletedAt: new Date() } });
         await prisma.workItem.updateMany({ where: { tenantId }, data: { assigneeId: null, waitingOnUserId: null } });
         await prisma.notification.deleteMany({ where: { tenantId } });
+        await prisma.notificationOutbox.deleteMany({ where: { tenantId } });
         await prisma.tenantMembership.deleteMany({ where: { tenantId } });
         await prisma.tenant.deleteMany({ where: { id: tenantId } });
         await deleteOrgAuditRowsForOrganizations(prisma, [orgId]);

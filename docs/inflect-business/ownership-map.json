@@ -1285,6 +1285,10 @@
       "owner": "PM",
       "note": "Islestone module A12c: reminds one workspace's people of the work items due in seven days, tomorrow and today, at 08:00 in NOTIFICATIONS_TZ."
     },
+    "pm-notification-digest": {
+      "owner": "PM",
+      "note": "Islestone module A12e: mails one workspace's members the day's unread PM notifications and their items due, at 08:10 in NOTIFICATIONS_TZ."
+    },
     "pm-page-purge": {
       "owner": "PM",
       "note": "Islestone module A24: removes one workspace's pages deleted more than 30 days ago, with the pages deleted with them."
@@ -1597,6 +1601,7 @@
     "pm-cycles.prisma": "PM",
     "pm-intake.prisma": "PM",
     "pm-fields.prisma": "PM",
+    "pm-notifications.prisma": "PM",
     "pm-pages.prisma": "PM",
     "pm-planning.prisma": "PM",
     "pm-scheduling.prisma": "PM",

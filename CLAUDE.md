@@ -5852,9 +5852,12 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `Notification_read_at_with_read`), so never set one without the other in raw
   SQL; `archivedAt` is the Inbox's Done, and the bell (`listMine`) lists no row
   that has it. The PM module's types are `PM_`-prefixed values of Platform's
-  `NotificationType` and `EmailNotificationType`, added readers-first: nothing
-  writes them until A12, and `tests/guards/pm-notification-types-not-written.test.ts`
-  refuses a writer outside the module. A new module's types take its own prefix.
+  `NotificationType` and `EmailNotificationType`. Since A12b the module's one
+  bell writer (`src/app-layer/notifications/pm/bells.ts`) writes the bells, and
+  nothing else does: `tests/guards/pm-notification-types-writers.test.ts` holds
+  which files may name a type, that only that one creates the rows, and that it
+  asks each person's own choice under the workspace's mute list (A12e). A new
+  module's types take its own prefix.
 - **The Islestone module's gate** (PM; module map, F1). Every PM usecase calls
   `pmGate` or `assertPm(ctx, [domain, action])` first
   (`src/app-layer/usecases/pm/policy.ts`): the workspace holds PM (404
