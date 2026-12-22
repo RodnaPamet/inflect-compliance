@@ -22580,6 +22580,7 @@
       "ERP_JOURNAL_POSTED": "Осчетоводена статия",
       "ERP_JOURNAL_DISCARDED": "Отхвърлена чернова на статия",
       "ERP_JOURNAL_REVERSAL_DRAFTED": "Създадена сторно статия",
+      "ERP_OPENING_IMPORTED": "Внесени начални салда за преглед",
       "ERP_SOURCE_EVENT_DUPLICATE": "Повторно получен първичен документ",
       "ERP_SOURCE_EVENT_REFUSED": "Отказан първичен документ: променено съдържание",
       "ERP_PERIOD_OPENED": "Открит отчетен период",

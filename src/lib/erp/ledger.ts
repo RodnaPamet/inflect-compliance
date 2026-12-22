@@ -128,3 +128,50 @@ export const SOURCE_CODE = /^[A-Z][A-Z0-9_]{1,31}$/;
 
 /** Source systems only the ledger itself writes. */
 export const RESERVED_SOURCE_SYSTEMS = ['MANUAL', 'OPENING', 'REVERSAL'] as const;
+
+/** A signed amount as decimal text (`-12.30`), as minor units, or null. */
+export function parseSignedMinor(text: unknown): number | null {
+    if (typeof text !== 'string') return null;
+    if (text === '0' || text === '0.00') return 0;
+    const negative = text.startsWith('-');
+    const minor = parseAmountMinor(negative ? text.slice(1) : text);
+    if (minor === null) return null;
+    return negative ? -minor : minor;
+}
+
+export interface OpeningControlLine {
+    readonly accountCode: string;
+    readonly controlKind: string;
+    readonly debitMinor: number;
+    readonly creditMinor: number;
+}
+
+export interface OpeningMismatch {
+    readonly accountCode: string;
+    /** What the import declared the control account's balance to be, or null. */
+    readonly declared: string | null;
+    /** What the opening's open items on it sum to. */
+    readonly lines: string;
+}
+
+/**
+ * Where an opening's open receivables and payables do not sum, per control
+ * account, to the balance the import declared for it. Empty means matched.
+ * `declaredMinor` is signed: a debit balance is positive.
+ */
+export function openingMismatches(lines: readonly OpeningControlLine[], declaredMinor: Readonly<Record<string, number>>): OpeningMismatch[] {
+    const actual = new Map<string, bigint>();
+    for (const l of lines) {
+        if (l.controlKind !== 'RECEIVABLE' && l.controlKind !== 'PAYABLE') continue;
+        actual.set(l.accountCode, (actual.get(l.accountCode) ?? BigInt(0)) + BigInt(l.debitMinor) - BigInt(l.creditMinor));
+    }
+    const out: OpeningMismatch[] = [];
+    for (const code of [...new Set([...actual.keys(), ...Object.keys(declaredMinor)])].sort()) {
+        const got = actual.get(code) ?? BigInt(0);
+        const declared = declaredMinor[code];
+        if (declared === undefined || BigInt(declared) !== got) {
+            out.push({ accountCode: code, declared: declared === undefined ? null : minorAsText(declared), lines: minorAsText(got) });
+        }
+    }
+    return out;
+}

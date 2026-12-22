@@ -22580,6 +22580,7 @@
       "ERP_JOURNAL_POSTED": "Journal posted",
       "ERP_JOURNAL_DISCARDED": "Journal draft discarded",
       "ERP_JOURNAL_REVERSAL_DRAFTED": "Journal reversal drafted",
+      "ERP_OPENING_IMPORTED": "Opening balances imported for review",
       "ERP_SOURCE_EVENT_DUPLICATE": "Source document delivered again",
       "ERP_SOURCE_EVENT_REFUSED": "Source document refused: content changed",
       "ERP_PERIOD_OPENED": "Fiscal period opened",
