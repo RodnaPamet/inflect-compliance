@@ -43,6 +43,7 @@ import type { WorkItemRow } from '@/lib/pm/work-items/types';
 
 import type { WorkItemListFilters } from './data/list-filters';
 import { useWorkConfig } from './data/use-work-config';
+import { RecentMatchesNote } from './RecentMatchesNote';
 import { useWorkItemList } from './data/use-work-item-list';
 import { NewWorkItemModal } from './NewWorkItemModal';
 import { useWorkItemColumns } from './use-work-item-columns';
@@ -181,6 +182,7 @@ function MyWorkSection({ id, filters, onOpen }: { id: MyWorkSectionId; filters: 
             </div>
             {id === 'toReview' && <p className="text-xs text-content-muted">{tSection('myWork.sections.toReview.description')}</p>}
             {id === 'dueSoon' && <p className="text-xs text-content-muted">{tSection('myWork.sections.dueSoon.description', days)}</p>}
+            {list.contentMatchesBounded && <RecentMatchesNote />}
             <DataTable<WorkItemRow>
                 data={list.items}
                 columns={columns}
