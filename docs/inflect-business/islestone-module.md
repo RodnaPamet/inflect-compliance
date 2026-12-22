@@ -2,10 +2,11 @@
 
 > **Status: living design** — the owner decided on 2026-12-17 that Islestone,
 > the project-management product, becomes a module of this application, built
-> on this codebase (owner decisions 798 to 802). Nothing of the module exists
-> in the code yet. "Current state (true today)" records what is true now: the
-> decisions, Islestone as it stands, and the parts of this repository that
-> decide how a module joins. "Roadmap (future direction)" is the plan: the
+> on this codebase (owner decisions 798 to 802). It is built area by area: the
+> table under "Feature areas" marks what is built, and an "As built" note
+> records each part. "Current state (true today)" records what was true when the
+> map was drawn: the decisions, Islestone as it stood, and the parts of this
+> repository that decide how a module joins. "Roadmap (future direction)" is the plan: the
 > platform changes, the module's foundations and every Islestone subsystem in
 > order, then Islestone's retirement. The owner answered the map's thirty
 > questions the same day, each on its recommendation (decisions 807 to 836,
@@ -1128,12 +1129,12 @@ sub-phases it brings and its rough size.
 | PR | Area | Islestone | Size |
 |---|---|---|---|
 | A1 (built) | Work core model: teams, states, projects, keys, types, items, relations, labels, `PmComment`, watchers, links | 2.1 | L |
-| A2 (in four parts) | Work core usecases, routes, activity, purge and rebalance jobs, the graph lock | 2.2 | L |
-| A3 (in four parts) | List, board, detail, My Work | 2.3 | L |
-| A4 | The module's settings | decision 55 | M |
-| A5 | Custom fields and saved views | 2.4 | M |
-| A6 | Cycles, the transition record, burn-up, rollover | 2.5a | M |
-| A7 | Milestones, templates, repeats | 2.5b–d | M |
+| A2 (built, in four parts) | Work core usecases, routes, activity, purge and rebalance jobs, the graph lock | 2.2 | L |
+| A3 (built, in four parts) | List, board, detail, My Work | 2.3 | L |
+| A4 (built) | The module's settings | decision 55 | M |
+| A5 (built) | Custom fields and saved views | 2.4 | M |
+| A6 (built) | Cycles, the transition record, burn-up, rollover | 2.5a | M |
+| A7 (built) | Milestones, templates, repeats | 2.5b–d | M |
 | A8 | Intake: internal forms and triage | 2.6a | M |
 | A9 | Public forms and inbound email (off in production) | 2.6b–c | M |
 | A10 | Waiting on, field sets, questions | 2.4b | M |

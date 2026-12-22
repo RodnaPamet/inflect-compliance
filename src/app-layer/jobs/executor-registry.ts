@@ -1085,12 +1085,13 @@ executorRegistry.register('pm-work-item-recurrence', async (payload) => {
     const { tenantId } = payload;
     const { runPmWorkItemRecurrence } = await import('@/lib/modules/pm/jobs');
     const r = await runPmWorkItemRecurrence({ tenantId });
-    return makeResult('pm-work-item-recurrence', startedAt, startMs, r.rules, r.created, r.held + r.raced, {
+    return makeResult('pm-work-item-recurrence', startedAt, startMs, r.rules, r.created, r.held + r.raced + r.failed, {
         tenantId,
         rules: r.rules,
         created: r.created,
         held: r.held,
         raced: r.raced,
+        failed: r.failed,
         skippedOccurrences: r.skippedOccurrences,
     });
 });

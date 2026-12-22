@@ -2,8 +2,8 @@
  * The tenant purge walks the Islestone module's `pm` schema as well as
  * `public` (owner decision 808; the module map, P8).
  *
- * The module has no tables yet, so this suite makes two for the run, in `pm`:
- * a parent keyed to `public."Tenant"` and a child that references both the
+ * The suite makes two tables of its own for the run, in `pm`, so it holds
+ * whatever tables the module has: a parent keyed to `public."Tenant"` and a child that references both the
  * parent and a `public."TenantMembership"`, each with NO ACTION keys. So the
  * purge must find the `pm` tables in the catalogue, order them with the
  * `public` ones (the child before both of its parents), and delete one

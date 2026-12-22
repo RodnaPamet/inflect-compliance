@@ -1,9 +1,10 @@
 -- The PM module's list sorts (Islestone module A5b; Islestone's migration
 -- 20261120120000_saved_views_and_custom_fields, its part 5, same licensor).
 --
--- The tables are the module's own and were created in this release's earlier
--- migrations, with no rows in any deployed workspace, so the indexes are
--- built inline rather than CONCURRENTLY.
+-- The table is the module's own and came with an earlier release (A1). Only the
+-- workspaces the module's preview names can hold rows in it, so the indexes are
+-- built inline rather than CONCURRENTLY: that one table is locked while the
+-- migration runs.
 
 -- AlterTable
 ALTER TABLE "pm"."WorkItem" ADD COLUMN     "priorityRank" INTEGER NOT NULL DEFAULT 5;
@@ -43,8 +44,7 @@ CREATE TRIGGER work_item_priority_rank
     BEFORE INSERT OR UPDATE OF "priority", "priorityRank" ON "pm"."WorkItem"
     FOR EACH ROW EXECUTE FUNCTION "pm"."work_item_priority_rank"();
 
--- Rows written before the trigger (none in a deployed workspace; a
--- development database may hold some).
+-- Rows written before the trigger.
 UPDATE "pm"."WorkItem" SET "priorityRank" = CASE "priority"
     WHEN 'URGENT' THEN 1
     WHEN 'HIGH' THEN 2
