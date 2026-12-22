@@ -26,7 +26,7 @@ import { useProjectCustomFields } from '@/components/pm/work-items/data/use-cust
 import { useFieldSet, useRefusalText } from '@/components/pm/work-items/data/use-field-sets';
 import { useWorkConfig } from '@/components/pm/work-items/data/use-work-config';
 import { EstimateInput } from '@/components/pm/work-items/fields/EstimateInput';
-import { AssigneePicker, CyclePicker, LabelsPicker, MilestonePicker, PriorityPicker, StatePicker, TypePicker, WaitingOnPicker } from '@/components/pm/work-items/pickers';
+import { AssigneePicker, CyclePicker, GoalPicker, LabelsPicker, MilestonePicker, PriorityPicker, StatePicker, TypePicker, WaitingOnPicker } from '@/components/pm/work-items/pickers';
 import { apiGet } from '@/lib/api-client';
 import { INTAKE_DECLINE_REASONS, type IntakeDeclineReason, type IntakeRequestDetail, type IntakeRequestRow } from '@/lib/pm/intake/types';
 import { estimateColumnOf } from '@/lib/pm/work-items/estimate';
@@ -65,6 +65,7 @@ function AcceptDialog({ request, open, onOpenChange, onDone }: DialogProps) {
     const [labelIds, setLabelIds] = useState<string[]>([]);
     const [cycleId, setCycleId] = useState<string | null>(null);
     const [milestoneId, setMilestoneId] = useState<string | null>(null);
+    const [goalId, setGoalId] = useState<string | null>(null);
     const [dueDate, setDueDate] = useState<string | null>(null);
     const [startDate, setStartDate] = useState<string | null>(null);
     // The estimate (A19b), in the target project's team's unit.
@@ -110,6 +111,7 @@ function AcceptDialog({ request, open, onOpenChange, onDone }: DialogProps) {
                             ...(labelIds.length > 0 && isRequired('labels') ? { labelIds } : {}),
                             ...(cycleId && isRequired('cycle') ? { cycleId } : {}),
                             ...(milestoneId && isRequired('milestone') ? { milestoneId } : {}),
+                            ...(goalId && isRequired('goal') ? { goalId } : {}),
                             ...(dueDate && isRequired('dueDate') ? { dueDate } : {}),
                             ...(startDate && isRequired('startDate') ? { startDate } : {}),
                             ...(estimate !== null && estimateUnit && isRequired('estimate') ? { [estimateColumnOf(estimateUnit)]: estimate } : {}),
@@ -167,6 +169,11 @@ function AcceptDialog({ request, open, onOpenChange, onDone }: DialogProps) {
             {isRequired('milestone') && (
                 <FormField label={tAccept('milestone')} required>
                     <MilestonePicker id="pm-intake-accept-milestone" projectId={projectId} value={milestoneId} onChange={setMilestoneId} />
+                </FormField>
+            )}
+            {isRequired('goal') && (
+                <FormField label={tAccept('goal')} required>
+                    <GoalPicker id="pm-intake-accept-goal" value={goalId} onChange={setGoalId} />
                 </FormField>
             )}
             {estimateUnit && isRequired('estimate') && (

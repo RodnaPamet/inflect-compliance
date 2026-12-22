@@ -87,6 +87,16 @@ export class InitiativeRepository {
         });
     }
 
+    /** Live, unarchived initiatives as a picker or a filter names them (A16c): never a description. */
+    static async listLinkable(db: PrismaTx, ctx: Ctx): Promise<Array<{ id: string; goalId: string | null; name: string }>> {
+        return db.initiative.findMany({
+            where: { tenantId: ctx.tenantId, deletedAt: null, archivedAt: null },
+            orderBy: [{ name: 'asc' }, { id: 'asc' }],
+            take: INITIATIVES_LIST_TAKE,
+            select: { id: true, goalId: true, name: true },
+        });
+    }
+
     static async getAny(db: PrismaTx, ctx: Ctx, id: string): Promise<InitiativeRow | null> {
         return db.initiative.findFirst({ where: { id, tenantId: ctx.tenantId }, select: initiativeSelect });
     }
