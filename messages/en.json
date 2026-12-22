@@ -22280,6 +22280,7 @@
       "CHECKLIST_RECORD_COMPLETED": "Checklist record completed",
       "CHECKLIST_RECORD_CANCELLED": "Checklist record cancelled",
       "CHECKLIST_RECORD_PDF_EXPORTED": "Checklist record exported as a PDF",
+      "CHECKLIST_RECORD_PDF_FILED": "Checklist record's PDF filed",
       "DASHBOARD_CREATED": "Dashboard saved",
       "DASHBOARD_UPDATED": "Dashboard changed",
       "DASHBOARD_WIDGETS_SET": "Dashboard's widgets changed",
@@ -30251,7 +30252,8 @@
           "dismissNamed": "Dismiss {name}",
           "uploadFailed": "The upload failed. Try again.",
           "tooLarge": "This file is larger than this deployment accepts.",
-          "paperclip": "{count, plural, one {# file attached} other {# files attached}}"
+          "paperclip": "{count, plural, one {# file attached} other {# files attached}}",
+          "generated": "Filed automatically"
         },
         "imported": {
           "heading": "From the import",
@@ -31629,6 +31631,13 @@
           "openChecklist": "Open the checklist",
           "contentHash": "Content hash {hash}",
           "downloadPdf": "Download the PDF",
+          "filedPdf": {
+            "title": "Filed PDF",
+            "preparing": "The PDF is being prepared.",
+            "notMade": "No PDF was filed for this checklist record.",
+            "label": "The checklist record's filed PDF",
+            "note": "Made once, when the checklist record was completed, with the pictures of its evidence. It never changes."
+          },
           "supersedes": "Replaces an earlier checklist record",
           "against": "Carried out against",
           "itemHidden": "a work item you cannot see",
@@ -31819,6 +31828,18 @@
           "recordedBy": "Recorded by {name}, {when}",
           "workItemOfResult": "Work item",
           "openedHere": "opened from this check",
+          "evidence": "Evidence",
+          "fileLine": "{name}, {size}, {state}",
+          "sha256": "SHA-256 {hash}",
+          "fileState": {
+            "available": "available",
+            "allowed": "could not be found clean, allowed by an owner",
+            "checking": "still being checked",
+            "quarantined": "held: malware was found in it",
+            "unchecked": "held: it could not be checked"
+          },
+          "imageOmitted": "Not drawn here: this PDF draws at most {max} pictures.",
+          "fileName": "{checklist} – {name}.pdf",
           "removedTitle": "Removed in later versions",
           "removedIntro": "These results were recorded on an earlier version of the checklist, on checks a later version no longer has. They are kept and do not count.",
           "removedIn": "removed in version {number}",
