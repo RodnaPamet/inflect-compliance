@@ -373,6 +373,16 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
         fields: ['tenantId', 'commentId'],
         justification: "The page comment's cascade, and the removal of a deleted comment's vector (A11d).",
     },
+    {
+        model: 'AttachmentSearchVector',
+        fields: ['tenantId', 'workItemId'],
+        justification: "The removal of the vectors of a deleted item comment's files (A32g). The matches read the partial GIN and recency indexes in SQL.",
+    },
+    {
+        model: 'AttachmentSearchVector',
+        fields: ['tenantId', 'pageId'],
+        justification: "The removal of the vectors of a deleted page comment's files (A32g).",
+    },
     // ── The PM module's automation (Islestone module A35) ──────────
     {
         model: 'PmAutomationRule',
