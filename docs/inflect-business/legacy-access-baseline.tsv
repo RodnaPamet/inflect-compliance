@@ -1393,6 +1393,8 @@ api	pm/pages/[pageId]/comments/[commentId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/comments/[commentId]/attachments/[attachmentId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/comments/[commentId]/resolution	PUT	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/content	GET	REFUSE	REFUSE	REFUSE
+api	pm/pages/[pageId]/electrical-pdf	GET	REFUSE	REFUSE	REFUSE
+api	pm/pages/[pageId]/electrical-pdf	POST	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/export	GET	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/files/[attachmentId]	GET	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/files/[attachmentId]/allow	POST	REFUSE	REFUSE	REFUSE
