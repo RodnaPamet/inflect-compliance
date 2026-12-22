@@ -7,7 +7,7 @@
 import { randomUUID } from 'crypto';
 import { Role, type Prisma, type PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
-import { openPayrollShop, PAYROLL_CODES, reasonOf, weekDays, type PaidPerson, type PayrollShop } from '../helpers/erp-payroll-fixtures';
+import { amountsIn, openPayrollShop, PAYROLL_CODES, reasonOf, weekDays, type PaidPerson, type PayrollShop } from '../helpers/erp-payroll-fixtures';
 import type { RequestContext } from '@/app-layer/types';
 import { reopenTimeMonth } from '@/app-layer/usecases/erp/hr/months';
 import { completeErpSalaryInstructions, readSalaryInstructionsForPayment } from '@/app-layer/usecases/erp/hr/payroll/instructions';
@@ -184,7 +184,7 @@ describe('a month, prepared to posted', () => {
         const { instructions, ...rest } = await readSalaryInstructionsForPayment(withBank(shop.preparer), { runId });
         expect(rest).toMatchObject({ contract: 'erp-salary-instructions/1', periodCode: JULY, missingBankDetails: [], notInstructed: [], recoveries: [] });
         expect(instructions.map((i) => [i.instructionKey, i.amount])).toEqual(
-            people.map((p) => [`payroll:${runId}:${p.id}`, '1435.56']).sort(([a], [b]) => (a < b ? -1 : 1)));
+            people.map((p) => [`payroll:${runId}:${p.id}:1`, '1435.56']).sort(([a], [b]) => (a < b ? -1 : 1)));
         // Nothing left to complete, however often it is asked.
         expect(await completeErpSalaryInstructions(shop.approver, runId)).toEqual({ id: runId, written: false });
     });
@@ -226,15 +226,19 @@ describe('a month, prepared to posted', () => {
 
         const { tenantId } = shop.ws;
         const written = JSON.stringify([
-            // The ledger's own row carries a journal's total, as every journal's does.
-            await prisma.auditLog.findMany({ where: { tenantId, NOT: { action: { startsWith: 'ERP_JOURNAL' } } } }),
+            await prisma.auditLog.findMany({ where: { tenantId } }),
             await prisma.moduleOutboxEvent.findMany({ where: { tenantId } }),
             await prisma.erpJournal.findMany({ where: { tenantId }, select: { memo: true, lines: { select: { memo: true } } } }),
         ]);
         for (const p of people) expect(written).not.toContain(p.name);
-        for (const word of ['1435.56', '143556', '1850', '185000', 'peopleCount', 'isolatedCount', 'totalsJson', 'BG80BNBG', 'cashGrossMinor']) {
+        for (const word of ['peopleCount', 'isolatedCount', 'acknowledge', 'totalsJson', 'BG80BNBG', 'cashGrossMinor']) {
             expect([word, written.includes(word)]).toEqual([word, false]);
         }
+        // Each amount of the payslip, of the run and of its journal, as cents and as text.
+        const totals = await prisma.erpJournalLine.findMany({ where: { tenantId }, select: { debitMinor: true, creditMinor: true } });
+        const amounts = [185_000, 143_556, 555_000, 430_668, ...totals.flatMap((l) => [Number(l.debitMinor), Number(l.creditMinor)])].filter((n) => n > 0);
+        expect(amounts.length).toBeGreaterThan(8);
+        expect(amountsIn(written, amounts)).toEqual([]);
     });
 
     it('refuses who may not act, by name, and another workspace altogether', async () => {

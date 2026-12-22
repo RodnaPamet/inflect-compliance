@@ -78,15 +78,35 @@ it('pays a month once over HTTP, and each act asked again changes nothing', asyn
     expect(said(await mine(preparer(), 'POST runs/[runId]/approve', { body: decision }))).toBe('403 ERP_PAYROLL_SAME_PERSON');
     expect((await mine(approver(), 'POST runs/[runId]/approve', { body: decision })).status).toBe(409);
     expect((await mine(approver(), 'POST runs/[runId]/approve', { body: { ...decision, acknowledgeSmallGroup: true } })).json.status).toBe('APPROVED');
-    // The trail says what the approver had confirmed, and only that.
+    // The trail says whether the approver is paid by it, and nothing of how many it pays.
     const audit = await prisma.auditLog.findFirstOrThrow({ where: { tenantId: shop.ws.tenantId, action: 'ERP_PAY_RUN_APPROVED' } });
-    expect(audit.detailsJson).toMatchObject({ approverIsPaid: false, smallGroupAcknowledged: true, isolatedAcknowledged: false });
+    expect(audit.detailsJson).toMatchObject({ approverIsPaid: false, runKind: 'REGULAR' });
+    expect(Object.keys(audit.detailsJson as object).filter((k) => /acknowledg|count|people/i.test(k))).toEqual([]);
 
     const posted = await mine(preparer(), 'POST runs/[runId]/posting');
     const postedAgain = await mine(preparer(), 'POST runs/[runId]/posting');
     expect([posted.json.posted, postedAgain.json.replayed, postedAgain.json.journalId]).toEqual([true, true, posted.json.journalId]);
     expect(await mine(approver(), 'POST runs/[runId]/instructions')).toMatchObject({ status: 200, json: { written: false } });
     expect(said(await mine(preparer(), 'GET runs/[runId]/instructions'))).toBe('403 ERP_BANK_VIEW_REQUIRED');
+});
+
+it('takes back a payment instruction over HTTP, once, and writes the next', async () => {
+    const made = await prisma.erpSalaryInstruction.findFirstOrThrow({ where: { runId, employmentId: person.id } });
+    const back = (more: object = {}, as = approver()) => mine(as, 'POST runs/[runId]/instructions/[instructionId]/withdrawal', {
+        ids: { runId, instructionId: made.id }, body: { expectedVersion: 1, withdrawalCode: 'WRONG_ACCOUNT', confirmNotPaid: true, ...more },
+    });
+    // Nobody takes one back without saying that it was not paid.
+    expect([(await back({ confirmNotPaid: false })).status, (await back({ confirmNotPaid: undefined })).status, (await back({ withdrawalCode: 'PAID_ANOTHER_WAY' })).status]).toEqual([400, 400, 400]);
+    expect(said(await ask(other.approverId, other.ws.tenantId, 'POST runs/[runId]/instructions/[instructionId]/withdrawal', {
+        ids: { runId, instructionId: made.id }, body: { expectedVersion: 1, withdrawalCode: 'WRONG_ACCOUNT', confirmNotPaid: true },
+    }))).toBe('404 ERP_HR_NOT_FOUND');
+    expect((await mine(approver(), 'GET runs/[runId]')).json).toMatchObject({ can: { withdrawInstruction: true, completeInstructions: false } });
+    expect(await back()).toMatchObject({ status: 200, json: { id: made.id, status: 'WITHDRAWN', version: 2 } });
+    expect(said(await back())).toBe('409 ERP_STALE_VERSION');
+    expect((await mine(approver(), 'GET runs/[runId]')).json).toMatchObject({ can: { withdrawInstruction: false, completeInstructions: true } });
+    expect((await mine(approver(), 'POST runs/[runId]/instructions')).json).toMatchObject({ written: true });
+    expect(await prisma.erpSalaryInstruction.count({ where: { runId, instructionStatus: 'PREPARED' } })).toBe(1);
+    expect((await mine(approver(), 'GET books')).json).toEqual({ items: [{ id: shop.ws.bookId, code: 'HR1', name: 'HR fixture' }] });
 });
 
 it('shows a payslip by its run and employment, and the person their own', async () => {

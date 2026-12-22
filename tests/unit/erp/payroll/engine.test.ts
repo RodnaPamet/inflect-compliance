@@ -9,7 +9,7 @@
  * the employer's accident rate 0.50%.
  */
 import { PAYSLIP_LINE_CODES, calculatePayslip } from '@/lib/erp/payroll/engine';
-import { PAYROLL_ISOLATIONS, type PayrollInput, type PayrollIsolation } from '@/lib/erp/payroll/types';
+import { PAYROLL_ISOLATIONS, type PayrollInput, type PayrollIsolation, type SicknessEpisodeInput } from '@/lib/erp/payroll/types';
 import { AUGUST, PROFILE, august, component, days, figuresOf, july, lineOf, outcomeOf, rules, segment, sides } from './fixtures';
 
 const AUG = { from: '2026-08-01', to: '2026-08-31', scheduledDays: 21 } as const;
@@ -143,6 +143,15 @@ describe('the insurance base', () => {
         expect(f.totals.insurableBaseMinor).toBe(0);
         expect(f.totals.employerContributionsMinor).toBe(0);
         expect(f.totals.netPayMinor).toBe(90_000); // 1,000.00 less 10%
+    });
+});
+
+describe('two employments with one employer', () => {
+    it('share one maximum once each says what the other insures', () => {
+        const base = (salaryMinor: number, elsewhere: number) =>
+            figuresOf(july({ secondEmployment: true, segments: [segment({ salaryMinor })], components: [component('INSURABLE_ELSEWHERE', elsewhere)] })).totals.insurableBaseMinor;
+        // 1,500.00 is insured whole; of the other 1,000.00 only 2,111.64 - 1,500.00 = 611.64 is left
+        expect([base(150_000, 61_164), base(100_000, 150_000)]).toEqual([150_000, 61_164]);
     });
 });
 
@@ -303,7 +312,7 @@ describe('paid leave and allowances', () => {
 });
 
 describe('sickness', () => {
-    const spell = { absenceIds: ['a1'], onsetOn: '2026-07-29', employerDays: 2, fundDays: 1, onsetMonthDailyGrossMinor: null as number | null };
+    const spell: SicknessEpisodeInput = { absenceIds: ['a1'], onsetOn: '2026-07-29', employerDays: 2, fundDays: 1, onsetMonthDailyGrossMinor: null };
     const sick = (over: Partial<PayrollInput> = {}) =>
         july({
             segments: [segment({ salaryMinor: 230_000, absentDays: 3 })],
@@ -349,11 +358,27 @@ describe('sickness', () => {
     };
 
     it("pays the second employer day in August on July's average", () => {
-        // July averaged 110.00, August agrees 2,100.00 / 21 = 100.00: 77.00 for the one day left
-        const f = figuresOf(inAugust({ days: 3, employerDays: 1, fundDays: 2, onsetMonthDailyGrossMinor: 11_000 }));
+        // July averaged 110.00 and agreed 2,100.00 / 23 = 91.30: 77.00 for the one day left
+        const f = figuresOf(inAugust({ days: 3, employerDays: 1, fundDays: 2, onsetMonthDailyGrossMinor: 11_000, onsetMonthAgreed: { monthlyMinor: 210_000, scheduledDays: 23 } }));
         expect(lineOf(f, 'sick-pay:2026-07-31')).toBe(7_700);
         // 620.20 x 2 / 21 = 59.0667; x 4.8% of 59.07 = 2.835
         expect(lineOf(f, 'employer:HEALTH:sickness')).toBe(284);
+    });
+
+    it("never lets August's raise into the floor of sickness that began in July", () => {
+        // July: 1,000.00 over 23 days. August: raised to 1,200.00 over 21 days, 57.14 a day.
+        const raised = (onsetMonthDailyGrossMinor: number) => {
+            const f = figuresOf(august({
+                segments: [segment({ ...AUG, salaryMinor: 120_000, absentDays: 3 })],
+                time: { REGULAR: days(18), SICKNESS: days(3) },
+                sickness: [{ ...spell, onsetOn: '2026-07-31', employerDays: 1, fundDays: 2, onsetMonthDailyGrossMinor, onsetMonthAgreed: { monthlyMinor: 100_000, scheduledDays: 23 } }],
+            }));
+            return lineOf(f, 'sick-pay:2026-07-31');
+        };
+        // The average, 43.48, is more than the agreed 43.478: x 70% = 30.436. August's floor would give 40.00.
+        expect(raised(4_348)).toBe(3_044);
+        // July averaged 40.00, so its agreed day decides: 1,000.00 / 23 x 70% = 30.4348
+        expect(raised(4_000)).toBe(3_043);
     });
 
     it('pays no employer day again when both fell in July', () => {
@@ -441,6 +466,7 @@ describe('people left to a specialist', () => {
     const worker = july().worker;
     const spell = { absenceIds: ['a1'], onsetOn: '2026-07-31', employerDays: 1, fundDays: 0, onsetMonthDailyGrossMinor: null };
     const sickDay = { REGULAR: days(20), SICKNESS: days(1) };
+    const agreed = { monthlyMinor: 100_000, scheduledDays: 23 };
     const cases: readonly [PayrollIsolation, string, PayrollInput][] = [
         ['WORKER_KIND_UNSUPPORTED', 'a pensioner', july({ worker: { ...worker, kind: 'PENSIONER' } })],
         ['WORKER_KIND_UNSUPPORTED', 'a specialist case', july({ worker: { ...worker, kind: 'SPECIALIST' } })],
@@ -452,23 +478,35 @@ describe('people left to a specialist', () => {
         ['CURRENCY_UNSUPPORTED', 'a salary in another currency', july({ segments: [segment({ currency: 'BGN' })] })],
         ['CONTRACT_NOT_IN_FORCE', 'no contract', july({ segments: [] })],
         [
-            'SEGMENT_DAYS_UNRECONCILED', 'an amended month with a day too few',
+            'SEGMENT_DAYS_UNRECONCILED', 'an amended month with a day too many',
             july({
                 segments: [segment({ to: '2026-07-12', scheduledDays: 8 }), segment({ from: '2026-07-13', salaryMinor: 120_000, scheduledDays: 15 })],
-                time: { REGULAR: days(22) },
+                time: { REGULAR: days(24) },
             }),
         ],
         [
-            'SEGMENT_DAYS_UNRECONCILED', 'an amended month whose absence no pay code explains',
+            'SEGMENT_DAYS_UNRECONCILED', 'an amended month worked on a day of absence',
+            july({
+                segments: [segment({ to: '2026-07-12', scheduledDays: 8 }), segment({ from: '2026-07-13', salaryMinor: 120_000, scheduledDays: 15, absentDays: 1 })],
+            }),
+        ],
+        // 22 of the 23 days are worked and nothing says where the last one went
+        ['TIME_NOT_EXPLAINED', 'a scheduled day neither worked nor away', july({ time: { REGULAR: days(22) } })],
+        ['TIME_NOT_EXPLAINED', 'one day short beside two of leave', july({ segments: [segment({ absentDays: 2 })], time: { REGULAR: days(20), PAID_LEAVE: days(2) } })],
+        [
+            'TIME_NOT_EXPLAINED', 'an amended month whose absence no pay code explains',
             july({
                 segments: [segment({ to: '2026-07-12', scheduledDays: 8 }), segment({ from: '2026-07-13', salaryMinor: 120_000, scheduledDays: 15, absentDays: 1 })],
                 time: { REGULAR: days(22) },
             }),
         ],
+        ['SECOND_EMPLOYMENT', 'two jobs here and nothing said about the other', july({ secondEmployment: true })],
         ['TIME_MISSING', 'no approved time', july({ time: {} })],
         ['TIME_CODE_UNKNOWN', 'a code nobody defined', july({ time: { REGULAR: days(23), STANDBY: days(1) } })],
         ['SICKNESS_DAYS_UNRECONCILED', 'a sick day in no certificate', july({ time: { REGULAR: days(22), SICKNESS: days(1) } })],
-        ['SICKNESS_ONSET_MONTH_UNKNOWN', "July's average unknown in August", august({ time: sickDay, sickness: [spell] })],
+        ['SICKNESS_ONSET_MONTH_UNKNOWN', "July's average unknown in August", august({ time: sickDay, sickness: [{ ...spell, onsetMonthAgreed: agreed }] })],
+        ['SICKNESS_ONSET_MONTH_UNKNOWN', "July's agreed pay unknown in August", august({ time: sickDay, sickness: [{ ...spell, onsetMonthDailyGrossMinor: 4_348 }] })],
+        ['INPUT_INVALID', "an onset month of no days", august({ time: sickDay, sickness: [{ ...spell, onsetMonthDailyGrossMinor: 4_348, onsetMonthAgreed: { ...agreed, scheduledDays: 0 } }] })],
         ['NET_NEGATIVE', 'more deducted than there is', july({ components: [component('NET_DEDUCTION', 77_599)] })],
         ['INPUT_INVALID', 'half a cent', july({ components: [component('BONUS', 0.5)] })],
         ['INPUT_INVALID', 'a contract outside the month', july({ segments: [segment({ to: '2026-08-02' })] })],

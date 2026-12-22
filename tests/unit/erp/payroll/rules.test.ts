@@ -51,7 +51,7 @@ describe('rule sets', () => {
             const sourced = new Set(r.sources.map((s) => s.rule));
             for (const key of Object.keys(r).filter((k) => !notFigures.includes(k))) expect({ key, sourced: sourced.has(key) }).toEqual({ key, sourced: true });
             for (const s of r.sources) {
-                expect(s.url).toMatch(/^https:\/\//);
+                expect(s.url).toMatch(/^[a-z0-9.-]+\.bg\/|^kik-info\.com\//);
                 expect(s.citation.length).toBeGreaterThan(10);
             }
         }

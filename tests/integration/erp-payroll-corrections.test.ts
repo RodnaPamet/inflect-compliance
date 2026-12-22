@@ -3,7 +3,9 @@
  * people. A correction pays the difference and never the month again: the
  * payslips approved before stay as they were and still reproduce, each
  * correction is measured against everything approved before it, and what it
- * changes in each liability is exactly what its own journal says.
+ * changes in each liability is exactly what its own journal says. Payment
+ * instructions are for what a month still owes, so pay that goes down and back
+ * up is asked for once.
  */
 import { randomUUID } from 'crypto';
 import type { PrismaClient } from '@prisma/client';
@@ -144,7 +146,7 @@ it('correction does not duplicate a salary', async () => {
     expect(read.correction?.difference.netPayMinor).toBe(view.totals.netPayMinor);
     expect(read.netChangeMinor).toBe(view.totals.netPayMinor);
 
-    // The day turns out to have been worked: the second correction undoes the first, and pays that much.
+    // The day turns out to have been worked: the second correction undoes the first, and owes nobody a payment.
     await reopen(shop);
     await cancelAbsence(shop.hr, asked.id, { expectedVersion: 2 });
     await shop.work([person], JULY, weekDays(JULY).filter((d) => d !== DAY));
@@ -158,11 +160,10 @@ it('correction does not duplicate a salary', async () => {
         const both = (await owedOn(shop, code, posted.journalId as string)) + (await owedOn(shop, code, backPosted.journalId as string));
         expect([role, both]).toEqual([role, 0]);
     }
-    const { instructions } = await readSalaryInstructionsForPayment(treasury(shop.preparer), { runId: back.id });
-    expect(instructions.map((i) => [i.employmentId, Math.round(Number(i.amount) * 100)])).toEqual([[person.id, 0 - view.totals.netPayMinor]]);
-    // Over the whole month: one full instruction and one difference, each with its own key.
+    // July's own instruction still stands for the whole month: no second one asks for the difference.
+    expect(await readSalaryInstructionsForPayment(treasury(shop.preparer), { runId: back.id })).toMatchObject({ instructions: [], notInstructed: [], recoveries: [] });
     const all = await prisma.erpSalaryInstruction.findMany({ where: { employmentId: person.id, run: { periodCode: JULY } } });
-    expect(new Set(all.map((i) => i.instructionKey))).toEqual(new Set([`payroll:${july.runId}:${person.id}`, `payroll:${back.id}:${person.id}`]));
+    expect(all.map((i) => [i.instructionKey, i.instructionStatus])).toEqual([[`payroll:${july.runId}:${person.id}:1`, 'PREPARED']]);
     expect(await reasonOf(correct(shop))).toBe('ERP_PAYROLL_NOTHING_TO_CORRECT');
 
     // July itself never moved, and still gives the same figures from what it froze.
@@ -198,5 +199,7 @@ it('corrects only what is approved and posted, and a discarded correction leaves
     expect(second.resultsHash).toBe(first.resultsHash);
     const posted = await postErpPayRun(shop.preparer, second.id);
     await tiesToJournal(shop, second.id, posted.journalId as string);
-    expect((await prisma.erpSalaryInstruction.findMany({ where: { runId: second.id } })).map((i) => i.employmentId)).toEqual([people[1].id]);
+    // The month owes the allowance on top of what the first run already asked for.
+    const { instructions } = await readSalaryInstructionsForPayment(treasury(shop.preparer), { runId: second.id });
+    expect(instructions.map((i) => [i.employmentId, Math.round(Number(i.amount) * 100)])).toEqual([[people[1].id, figures.totals.netPayMinor]]);
 });

@@ -17,6 +17,7 @@
  */
 import { ERP_PAY_CODES, type ErpPayCodeName } from '@/lib/erp/hr/months';
 import { monthOfDay } from './deadlines';
+import { ZERO_TOTALS } from './delta';
 import { employerProfileProblems, rulesetCovers, scheduleKey } from './rulesets';
 import {
     PAYROLL_ENGINE_VERSION,
@@ -29,6 +30,7 @@ import {
     type PayrollIsolation,
     type PayrollOutcome,
     type PayrollRuleset,
+    type PayslipFigures,
     type PayslipLine,
     type PayslipSection,
 } from './types';
@@ -148,12 +150,52 @@ function inputIsSound(input: PayrollInput, ruleset: PayrollRuleset): boolean {
             isUnits(e.employerDays) &&
             isUnits(e.fundDays) &&
             e.employerDays <= ruleset.employerSickDays &&
-            (e.onsetMonthDailyGrossMinor === null || isUnits(e.onsetMonthDailyGrossMinor)),
+            (e.onsetMonthDailyGrossMinor === null || isUnits(e.onsetMonthDailyGrossMinor)) &&
+            (e.onsetMonthAgreed == null ||
+                (isUnits(e.onsetMonthAgreed.monthlyMinor) && isUnits(e.onsetMonthAgreed.scheduledDays) && e.onsetMonthAgreed.scheduledDays > 0)),
     );
 }
 
+/** Whether the month has nothing of the person's: no contract in force, no time and no sickness. */
+export function hasNoEmployment(input: PayrollInput): boolean {
+    return input.segments.length === 0 && Object.keys(input.time).length === 0 && input.sickness.length === 0;
+}
+
+/**
+ * The payslip of a month that pays nothing, for a correction of somebody who
+ * turned out not to be employed in it. Nothing is worked out, so no rate and
+ * no insurance terms are needed, and the leave base passes through untouched.
+ */
+export function zeroPayslip(input: PayrollInput, ruleset: PayrollRuleset): PayslipFigures {
+    const line = (key: string, section: PayslipSection, code: PayslipLineCode, operands: PayslipLine['operands']): PayslipLine =>
+        ({ key, section, code, amountMinor: 0, operands, rule: null, sourceId: null });
+    return {
+        engine: PAYROLL_ENGINE_VERSION,
+        rulesetCode: ruleset.code,
+        lines: [
+            line('net', 'NET', 'NET_PAY', { cashGrossMinor: 0, employeeContributionsMinor: 0, incomeTaxMinor: 0, netDeductionsMinor: 0 }),
+            line('employer-cost', 'EMPLOYER_COST', 'EMPLOYER_COST', { cashGrossMinor: 0, employerContributionsMinor: 0 }),
+        ],
+        totals: ZERO_TOTALS,
+        funds: [],
+        carry: { dailyGrossMinor: null, leaveDailyMinor: input.leaveDailyMinor, leaveBaseMonthDays: input.leaveBaseMonthDays ?? null },
+        notices: [],
+    };
+}
+
+export interface PayslipOptions {
+    /**
+     * A correction of somebody already paid: a month that leaves them owing,
+     * such as one of unpaid leave alone, is a result. In a first payslip it is
+     * a mistake somebody has to look at.
+     */
+    readonly netMayBeNegative?: boolean;
+}
+
 /** One person's month, or the reason a specialist has to take it. */
-export function calculatePayslip(input: PayrollInput, ruleset: PayrollRuleset, profile: PayrollEmployerProfile): PayrollOutcome {
+export function calculatePayslip(
+    input: PayrollInput, ruleset: PayrollRuleset, profile: PayrollEmployerProfile, options: PayslipOptions = {},
+): PayrollOutcome {
     // ─── Who and under what ───────────────────────────────────────────────
     if (input.worker.kind !== 'STANDARD') return isolated('WORKER_KIND_UNSUPPORTED');
     if (!input.worker.payTermsId) return isolated('PAY_TERMS_MISSING');
@@ -167,6 +209,8 @@ export function calculatePayslip(input: PayrollInput, ruleset: PayrollRuleset, p
     if (!Object.hasOwn(profile.occupationFloorsMinor, group)) return isolated('OCCUPATION_FLOOR_MISSING');
     const fullFloor = profile.occupationFloorsMinor[group];
     if (employerProfileProblems(profile, ruleset).length > 0 || !inputIsSound(input, ruleset)) return isolated('INPUT_INVALID');
+
+    if (input.secondEmployment === true && !input.components.some((c) => c.kind === 'INSURABLE_ELSEWHERE')) return isolated('SECOND_EMPLOYMENT');
 
     // ─── The month's time ─────────────────────────────────────────────────
     const known: readonly string[] = ERP_PAY_CODES;
@@ -183,13 +227,15 @@ export function calculatePayslip(input: PayrollInput, ruleset: PayrollRuleset, p
     const sicknessDays = units('SICKNESS').days;
     const awayDays = paidLeaveDays + unpaidLeaveDays + sicknessDays;
     const workedDays = segments.map((s) => s.scheduledDays - s.absentDays);
-    if (single) {
-        if (scheduledDays > monthDays || awayDays > scheduledDays) return isolated('INPUT_INVALID');
-    } else if (sum(workedDays) !== regular.days || scheduledDays - sum(workedDays) !== awayDays || scheduledDays > monthDays) {
+    if (single && (scheduledDays > monthDays || awayDays > scheduledDays)) return isolated('INPUT_INVALID');
+    // Paying the days that are known would settle the others at nothing, unasked.
+    if (regular.days + awayDays < scheduledDays) return isolated('TIME_NOT_EXPLAINED');
+    if (!single && (sum(workedDays) !== regular.days || scheduledDays - sum(workedDays) !== awayDays || scheduledDays > monthDays)) {
         return isolated('SEGMENT_DAYS_UNRECONCILED');
     }
     if (sum(input.sickness.map((e) => e.employerDays + e.fundDays)) !== sicknessDays) return isolated('SICKNESS_DAYS_UNRECONCILED');
-    if (input.sickness.some((e) => monthOfDay(e.onsetOn) < input.periodCode && e.employerDays > 0 && e.onsetMonthDailyGrossMinor === null)) {
+    const beganEarlier = (onsetOn: string) => monthOfDay(onsetOn) < input.periodCode;
+    if (input.sickness.some((e) => beganEarlier(e.onsetOn) && e.employerDays > 0 && (e.onsetMonthDailyGrossMinor === null || e.onsetMonthAgreed == null))) {
         return isolated('SICKNESS_ONSET_MONTH_UNKNOWN');
     }
 
@@ -324,10 +370,12 @@ export function calculatePayslip(input: PayrollInput, ruleset: PayrollRuleset, p
         input.sickness
             .filter((e) => e.employerDays > 0)
             .map((e) => {
-                const agreed = agreedDailyOn(e.onsetOn);
-                const average = e.onsetMonthDailyGrossMinor !== null && monthOfDay(e.onsetOn) < input.periodCode
-                    ? exact([e.onsetMonthDailyGrossMinor])
-                    : (averageDaily ?? agreed);
+                // Measured by the month the sickness began in, whichever month its days are paid in.
+                const earlier = beganEarlier(e.onsetOn);
+                const agreed = earlier && e.onsetMonthAgreed != null
+                    ? exact([e.onsetMonthAgreed.monthlyMinor], [e.onsetMonthAgreed.scheduledDays])
+                    : agreedDailyOn(e.onsetOn);
+                const average = earlier && e.onsetMonthDailyGrossMinor !== null ? exact([e.onsetMonthDailyGrossMinor]) : (averageDaily ?? agreed);
                 return line(
                     `sick-pay:${e.onsetOn}`, 'EARNINGS', 'EMPLOYER_SICK_PAY',
                     cents(times(larger(average, agreed), [e.employerDays, ruleset.employerSickPayBp], [FULL_BP])),
@@ -459,7 +507,7 @@ export function calculatePayslip(input: PayrollInput, ruleset: PayrollRuleset, p
     );
     const cashGrossMinor = taxableCashMinor + exemptAllowance;
     const netPayMinor = cashGrossMinor - employeeContributionsMinor - incomeTaxMinor - netDeductionsMinor;
-    if (netPayMinor < 0) return isolated('NET_NEGATIVE');
+    if (netPayMinor < 0 && options.netMayBeNegative !== true) return isolated('NET_NEGATIVE');
     line('net', 'NET', 'NET_PAY', netPayMinor, { cashGrossMinor, employeeContributionsMinor, incomeTaxMinor, netDeductionsMinor });
     const employerCostMinor = line('employer-cost', 'EMPLOYER_COST', 'EMPLOYER_COST', cashGrossMinor + employerContributionsMinor, {
         cashGrossMinor,

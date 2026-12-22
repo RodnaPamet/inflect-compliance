@@ -1,28 +1,28 @@
 /**
  * Submitting, discarding and approving a pay run (Inflect Business P23).
  *
- * Whoever prepared or submitted a run never approves it. The approval works
- * the run out again from what was frozen, compares every hash, asks every
- * reconciliation, and only then writes what is owed and to whom net pay goes.
+ * Whoever prepared or submitted a run never approves it. The approval reads
+ * the month's sources again, works the run out again from what was frozen,
+ * compares every hash, asks every reconciliation (approval-check.ts), and only
+ * then writes what is owed and to whom net pay goes.
  */
 import type { PrismaTx } from '@/lib/db-context';
 import { runInTenantContext, runInTenantReadContext } from '@/lib/db-context';
 import type { RequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError } from '@/lib/errors/types';
-import { dateAsDay, dayAsDate } from '@/lib/erp/books';
+import { dayAsDate } from '@/lib/erp/books';
 import { liabilityDueOn } from '@/lib/erp/payroll/deadlines';
-import { planPayrollJournal, runLiabilities } from '@/lib/erp/payroll/posting';
-import { declarationSource, reconcilePayRun, type PayrollCheck } from '@/lib/erp/payroll/reconcile';
+import { runLiabilities } from '@/lib/erp/payroll/posting';
 import { erpStaleVersion } from '../../policy';
 import { actorId, lockTimeMonthsInTx } from '../records';
 import { holdsHrKey, refuseHr } from '../policy';
-import { slipAmounts } from './calculation';
+import { blockRefusal, contentBlockInTx, resultsChanged } from './approval-check';
 import { asPayrollRefusal, assertPayrollApprove, assertPayrollPrepare, lockPayrollInTx } from './gate';
 import { salaryInstructionRowsInTx } from './instruction-rows';
 import {
     isPaidByRunInTx, PAY_RUN_SHARED_TOTALS_MIN, payRunReceipt, payRunSelect, readPayRunInTx, readRunContentInTx, readSlipsInTx,
-    recalculateRunInTx, runDates, type PayRunReceipt, type PayRunRow, type RunContent, type StoredSlip,
+    runDates, type PayRunReceipt, type PayRunRow,
 } from './run-records';
 import { invalidField, readPayrollBookInTx, requireOneOf } from './setup';
 import { PAY_RUN_TX, payrollNote } from './runs';
@@ -41,15 +41,6 @@ async function lockedRunInTx(db: PrismaTx, ctx: RequestContext, runId: string, e
 }
 
 const wrongStep = () => new ConflictError('This pay run is not at that step.', { reason: 'ERP_PAYROLL_RUN_STEP' });
-
-/** Whether the month's time is still the approval the run was worked out from. */
-export async function timeStillStandsInTx(db: PrismaTx, tenantId: string, run: PayRunRow): Promise<boolean> {
-    const last = await db.erpTimeMonthApproval.findFirst({
-        where: { tenantId, bookId: run.bookId, periodCode: run.periodCode }, orderBy: { revision: 'desc' },
-        select: { revision: true, approvalStatus: true, contentHash: true },
-    });
-    return last?.approvalStatus === 'APPROVED' && last.revision === run.timeRevision && last.contentHash === run.timeContentHash;
-}
 
 export async function submitErpPayRun(ctx: RequestContext, runId: string, input: { readonly expectedVersion: number }): Promise<PayRunReceipt> {
     await assertPayrollPrepare(ctx, 'ErpPayRun', runId);
@@ -101,22 +92,6 @@ export async function discardErpPayRun(ctx: RequestContext, runId: string, input
     }, PAY_RUN_TX));
 }
 
-export interface PayRunReconciliation {
-    readonly ok: boolean;
-    readonly checks: readonly PayrollCheck[];
-}
-
-/** Payslips, run, liabilities, journal and declarations, held against each other. */
-export function reconcileStoredRun(run: PayRunRow, slips: readonly StoredSlip[], content: RunContent): PayRunReconciliation {
-    const amounts = slipAmounts(slips);
-    const { totals } = content;
-    const dates = { periodCode: run.periodCode, withholdingOn: dateAsDay(run.withholdingOn) };
-    return reconcilePayRun({
-        slips: amounts, run: totals, liabilities: runLiabilities(totals), journal: planPayrollJournal(totals, run.periodCode),
-        declarations: declarationSource(amounts, totals, dates), ...dates,
-    });
-}
-
 export interface ApprovePayRunInput {
     readonly expectedVersion: number;
     /** The hash of the figures the approver was shown. */
@@ -141,31 +116,18 @@ export async function approveErpPayRun(ctx: RequestContext, runId: string, input
     return asPayrollRefusal(() => runInTenantContext(ctx, async (db) => {
         const run = await lockedRunInTx(db, ctx, runId, input.expectedVersion);
         if (run.runStatus !== 'SUBMITTED') throw wrongStep();
-        await readPayrollBookInTx(db, ctx, run.bookId, true);
-        if (run.peopleCount === run.isolatedCount) {
-            throw new ConflictError('Everybody in this pay run needs a specialist, so there is nothing to approve.', { reason: 'ERP_PAYROLL_NOBODY_CALCULATED' });
-        }
+        const book = await readPayrollBookInTx(db, ctx, run.bookId, true);
+        const slips = await readSlipsInTx(db, ctx.tenantId, run.id);
+        const content = await readRunContentInTx(db, ctx.tenantId, run.id);
+        const block = await contentBlockInTx(db, ctx, run, book.open, slips, content);
+        if (block !== null) throw blockRefusal(block);
         if (run.isolatedCount > 0 && input.acknowledgeIsolated !== true) {
             throw new ConflictError('Somebody is left out of this pay run for a specialist. Confirm that first.', { reason: 'ERP_PAYROLL_ISOLATED_NOT_ACKNOWLEDGED' });
         }
         if (run.peopleCount - run.isolatedCount < PAY_RUN_SHARED_TOTALS_MIN && input.acknowledgeSmallGroup !== true) {
             throw new ConflictError("This pay run pays so few people that its journal can show somebody's pay. Confirm that first.", { reason: 'ERP_PAYROLL_SMALL_GROUP_NOT_ACKNOWLEDGED' });
         }
-        if (!(await timeStillStandsInTx(db, ctx.tenantId, run))) {
-            throw new ConflictError('The approved time of this month changed since this pay run was prepared. Discard it and prepare it again.', { reason: 'ERP_PAYROLL_SOURCE_CHANGED' });
-        }
-        const slips = await readSlipsInTx(db, ctx.tenantId, run.id);
-        const content = await readRunContentInTx(db, ctx.tenantId, run.id);
-        const again = await recalculateRunInTx(db, ctx.tenantId, run, slips, content);
-        if (input.resultsHash !== run.resultsHash || !again.same) {
-            throw new ConflictError('The results of this pay run are not what was prepared.', { reason: 'ERP_PAYROLL_RESULTS_CHANGED' });
-        }
-        const reconciled = reconcileStoredRun(run, slips, content);
-        if (!reconciled.ok) {
-            throw new ConflictError('This pay run does not reconcile.', {
-                reason: 'ERP_PAYROLL_NOT_RECONCILED', checks: reconciled.checks.filter((c) => !c.ok).map((c) => c.code),
-            });
-        }
+        if (input.resultsHash !== run.resultsHash) throw resultsChanged();
         const approverIsPaid = await isPaidByRunInTx(db, ctx, run.id, actorId(ctx));
         const dates = runDates(run);
         const instructions = await salaryInstructionRowsInTx(db, ctx.tenantId, run, slips);
@@ -189,8 +151,8 @@ export async function approveErpPayRun(ctx: RequestContext, runId: string, input
         await logEvent(db, ctx, {
             action: 'ERP_PAY_RUN_APPROVED', entityType: 'ErpPayRun', entityId: run.id,
             detailsJson: {
+                // Nothing here says how many the run pays, or that it pays few.
                 category: 'custom', event: 'erp_pay_run_approved', bookId: run.bookId, periodCode: run.periodCode, runKind: run.runKind, approverIsPaid,
-                isolatedAcknowledged: input.acknowledgeIsolated === true, smallGroupAcknowledged: input.acknowledgeSmallGroup === true,
             },
         });
         return payRunReceipt(await db.erpPayRun.findUniqueOrThrow({ where: { id: run.id }, select: payRunSelect }));

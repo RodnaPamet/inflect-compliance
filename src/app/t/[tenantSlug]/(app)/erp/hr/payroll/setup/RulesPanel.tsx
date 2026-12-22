@@ -129,7 +129,7 @@ function RulesetCard({ row, mayReview, onReview }: { row: RulesetRow; mayReview:
                         <ul className="space-y-tight text-sm">
                             {rules.sources.map((s, at) => (
                                 <li key={`${s.rule}-${at}`} className="break-words">
-                                    <a href={s.url} target="_blank" rel="noopener noreferrer" className="text-content-link hover:underline">
+                                    <a href={`https://${s.url}`} target="_blank" rel="noopener noreferrer" className="text-content-link hover:underline">
                                         {s.citation}
                                     </a>
                                 </li>

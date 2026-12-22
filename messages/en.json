@@ -21927,6 +21927,7 @@
       "ERP_PAY_RUN_DISCARDED": "Payroll run discarded",
       "ERP_PAY_RUN_POSTED": "Payroll run posted",
       "ERP_PAY_RUN_INSTRUCTIONS_COMPLETED": "Payroll payment list completed",
+      "ERP_SALARY_INSTRUCTION_WITHDRAWN": "Payment instruction withdrawn",
       "ERP_SOURCE_FIRST_APPROVED": "Correction given its first approval",
       "ERP_CORRECTION_APPROVAL_TURNED_ON": "Second approver for corrections turned on"
     },
@@ -29761,8 +29762,10 @@
           "SALARY_MISSING": "The contract has no basic pay recorded.",
           "CURRENCY_UNSUPPORTED": "The pay in the contract is not in euro.",
           "CONTRACT_NOT_IN_FORCE": "No contract version is in force for a part of the month.",
+          "SECOND_EMPLOYMENT": "This person has another employment here in the same month, and one maximum insurable income covers both. On each of the two, add “Insurable income with another employer” with the amount the other one insures.",
           "SEGMENT_DAYS_UNRECONCILED": "The working days of the contract do not match the approved attendance. Correct the attendance, then approve the month again.",
           "TIME_MISSING": "There is no approved attendance for this person in the month.",
+          "TIME_NOT_EXPLAINED": "The approved attendance does not say what happened on some working days. Record the work or the absence, then approve the month again.",
           "TIME_CODE_UNKNOWN": "The attendance holds a kind of time or absence that is not paid by rule.",
           "SICKNESS_DAYS_UNRECONCILED": "The days of sickness do not match the approved attendance.",
           "SICKNESS_ONSET_MONTH_UNKNOWN": "The sickness began in a month that was not paid here, so the average daily pay is not known.",

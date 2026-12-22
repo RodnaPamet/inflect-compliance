@@ -4581,11 +4581,20 @@ enum ErpPayrollLiability {
   @@schema("public")
 }
 
-/// A salary instruction's state (P23). Nothing here pays anybody; WITHDRAWN
-/// has no writer until payments are built (P21).
+/// A salary instruction's state (P23). Nothing here pays anybody. A WITHDRAWN
+/// one no longer counts as asked for, and makes room for the right one.
 enum ErpSalaryInstructionStatus {
   PREPARED
   WITHDRAWN
+
+  @@schema("public")
+}
+
+/// Why a salary instruction was withdrawn before it was paid (P23).
+enum ErpSalaryInstructionWithdrawal {
+  WRONG_ACCOUNT
+  WRONG_AMOUNT
+  OTHER_SPECIALIST
 
   @@schema("public")
 }

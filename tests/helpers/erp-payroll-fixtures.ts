@@ -186,6 +186,10 @@ export async function openPayrollShop(prisma: PrismaClient, label: string): Prom
     return shop;
 }
 
+/** Which of these amounts a text holds, as cents or as decimal text. Whole numbers only: an id or a hash may hold any digits. */
+export const amountsIn = (text: string, minor: readonly number[]): string[] =>
+    [...new Set(minor.flatMap((n) => [String(n), (n / 100).toFixed(2)]))].filter((said) => new RegExp(`(?<![0-9A-Za-z.])${said.replace('.', '\\.')}(?![0-9A-Za-z])`).test(text));
+
 /** The reason a refusal carries, or `accepted`. */
 export async function reasonOf(act: Promise<unknown>): Promise<string> {
     try {

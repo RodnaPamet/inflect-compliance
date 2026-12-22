@@ -32,6 +32,7 @@ CREATE TYPE "ErpPayRunDiscard" AS ENUM ('SOURCE_CHANGED', 'SOURCE_WRONG', 'DATES
 CREATE TYPE "ErpPayslipStatus" AS ENUM ('CALCULATED', 'ISOLATED');
 CREATE TYPE "ErpPayrollLiability" AS ENUM ('NET_PAY', 'INCOME_TAX', 'STATE_INSURANCE', 'SUPPLEMENTARY_PENSION', 'PROFESSIONAL_PENSION', 'HEALTH_INSURANCE', 'NET_DEDUCTIONS');
 CREATE TYPE "ErpSalaryInstructionStatus" AS ENUM ('PREPARED', 'WITHDRAWN');
+CREATE TYPE "ErpSalaryInstructionWithdrawal" AS ENUM ('WRONG_ACCOUNT', 'WRONG_AMOUNT', 'OTHER_SPECIALIST');
 
 CREATE TABLE "ErpPayrollRuleReview" (
     "id" TEXT NOT NULL,
@@ -147,6 +148,7 @@ CREATE TABLE "ErpPayRun" (
     "rulesJson" JSONB NOT NULL,
     "ruleReviewId" TEXT NOT NULL,
     "profileId" TEXT NOT NULL,
+    "postingMapId" TEXT,
     "profileJson" JSONB NOT NULL,
     "timeRevision" INTEGER NOT NULL,
     "timeContentHash" TEXT NOT NULL,
@@ -216,6 +218,10 @@ CREATE TABLE "ErpSalaryInstruction" (
     "instructionAmount" TEXT NOT NULL,
     "instructionIban" TEXT NOT NULL,
     "instructionPayee" TEXT NOT NULL,
+    "withdrawalCode" "ErpSalaryInstructionWithdrawal",
+    "withdrawnByUserId" TEXT,
+    "withdrawnAt" TIMESTAMP(3),
+    "version" INTEGER NOT NULL DEFAULT 1,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "ErpSalaryInstruction_pkey" PRIMARY KEY ("id")
@@ -245,7 +251,7 @@ CREATE UNIQUE INDEX "ErpPayslip_runId_employmentId_key" ON "ErpPayslip"("runId",
 CREATE INDEX "ErpPayrollObligation_tenantId_dueOn_idx" ON "ErpPayrollObligation"("tenantId", "dueOn");
 CREATE UNIQUE INDEX "ErpPayrollObligation_runId_liability_key" ON "ErpPayrollObligation"("runId", "liability");
 CREATE INDEX "ErpSalaryInstruction_tenantId_employmentId_idx" ON "ErpSalaryInstruction"("tenantId", "employmentId");
-CREATE UNIQUE INDEX "ErpSalaryInstruction_runId_employmentId_key" ON "ErpSalaryInstruction"("runId", "employmentId");
+CREATE INDEX "ErpSalaryInstruction_runId_employmentId_idx" ON "ErpSalaryInstruction"("runId", "employmentId");
 CREATE UNIQUE INDEX "ErpSalaryInstruction_tenantId_instructionKey_key" ON "ErpSalaryInstruction"("tenantId", "instructionKey");
 
 ALTER TABLE "ErpPayrollRuleReview" ADD CONSTRAINT "ErpPayrollRuleReview_bookId_fkey" FOREIGN KEY ("bookId") REFERENCES "ErpBook"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -371,8 +377,17 @@ ALTER TABLE "ErpPayrollObligation" ADD CONSTRAINT "ErpPayrollObligation_shape" C
 );
 
 ALTER TABLE "ErpSalaryInstruction" ADD CONSTRAINT "ErpSalaryInstruction_shape" CHECK (
-    "instructionKey" = 'payroll:' || "runId" || ':' || "employmentId"
+    starts_with("instructionKey", 'payroll:' || "runId" || ':' || "employmentId" || ':')
+    AND substr("instructionKey", length('payroll:' || "runId" || ':' || "employmentId" || ':') + 1) ~ '^[1-9][0-9]{0,5}$'
+    AND "version" >= 1
+    AND (("instructionStatus" = 'WITHDRAWN') = ("withdrawalCode" IS NOT NULL))
+    AND (("withdrawalCode" IS NULL) = ("withdrawnAt" IS NULL))
+    AND (("withdrawalCode" IS NULL) = ("withdrawnByUserId" IS NULL))
 );
+-- One run asks for one person's salary once at a time. A withdrawn instruction
+-- makes room for the right one.
+CREATE UNIQUE INDEX "ErpSalaryInstruction_standing_key" ON "ErpSalaryInstruction"("runId", "employmentId")
+    WHERE "instructionStatus" = 'PREPARED';
 
 -- ─── Written once ──────────────────────────────────────────────────────────
 
@@ -397,17 +412,16 @@ CREATE TRIGGER erp_payroll_written_once BEFORE UPDATE ON "ErpPayslip"
     FOR EACH ROW EXECUTE FUNCTION erp_payroll_written_once('frozenInput', 'payslipFigures', 'payslipDelta');
 CREATE TRIGGER erp_payroll_written_once BEFORE UPDATE ON "ErpPayrollObligation"
     FOR EACH ROW EXECUTE FUNCTION erp_payroll_written_once();
-CREATE TRIGGER erp_payroll_written_once BEFORE UPDATE ON "ErpSalaryInstruction"
-    FOR EACH ROW EXECUTE FUNCTION erp_payroll_written_once('instructionAmount', 'instructionIban', 'instructionPayee');
 
 -- ─── Setup: reviews, profiles, the posting map ─────────────────────────────
 
 -- The book is this workspace's, and the caller holds its payroll lock until
--- the transaction ends. Every numbered payroll record takes it.
+-- the transaction ends. Every numbered payroll record takes it, and the
+-- product takes the same key (lockPayrollInTx in payroll/gate.ts).
 CREATE OR REPLACE FUNCTION erp_payroll_lock_book(tenant text, book text) RETURNS void
 LANGUAGE plpgsql AS $$
 BEGIN
-    PERFORM pg_advisory_xact_lock(hashtext('erp-payroll:' || book));
+    PERFORM pg_advisory_xact_lock(hashtext('erp-payroll:' || tenant || ':' || book));
     PERFORM 1 FROM "ErpBook" WHERE "id" = book AND "tenantId" = tenant;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'ERP_PAYROLL_CROSS_TENANT: the book is not in this workspace';
@@ -565,6 +579,9 @@ BEGIN
         IF NOT FOUND THEN
             RAISE EXCEPTION 'ERP_PAYROLL_PROFILE_NOT_APPROVED: the employer''s values are not approved for the month';
         END IF;
+        -- The accounts in use now, so an approval can tell they changed since.
+        SELECT "id" INTO NEW."postingMapId" FROM "ErpPayrollPostingMap"
+          WHERE "bookId" = NEW."bookId" AND "tenantId" = NEW."tenantId" ORDER BY "mapNumber" DESC LIMIT 1;
         PERFORM 1 FROM "ErpTimeMonthApproval"
           WHERE "bookId" = NEW."bookId" AND "tenantId" = NEW."tenantId" AND "periodCode" = NEW."periodCode"
             AND "revision" = NEW."timeRevision" AND "contentHash" = NEW."timeContentHash" AND "approvalStatus" = 'APPROVED';
@@ -686,22 +703,56 @@ $$;
 CREATE TRIGGER erp_payroll_obligation_guard BEFORE INSERT ON "ErpPayrollObligation"
     FOR EACH ROW EXECUTE FUNCTION erp_payroll_obligation_guard();
 
+-- An instruction pays what a month still owes a person. The amounts are
+-- encrypted, so the product holds their sum under the payroll lock taken here;
+-- this holds what the database can see: the newest approved run of the person's
+-- month, and one number after another. Afterwards it is only withdrawn, once.
 CREATE OR REPLACE FUNCTION erp_salary_instruction_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
+DECLARE
+    run record;
+    written integer;
+    moving text[] := ARRAY['instructionStatus', 'withdrawalCode', 'withdrawnByUserId', 'withdrawnAt', 'version'];
 BEGIN
-    PERFORM 1 FROM "ErpPayRun" r JOIN "ErpPayslip" p ON p."runId" = r."id"
+    IF TG_OP = 'UPDATE' THEN
+        IF erp_hr_only_rewraps(to_jsonb(OLD), to_jsonb(NEW), ARRAY['instructionAmount', 'instructionIban', 'instructionPayee']) THEN
+            RETURN NEW;
+        END IF;
+        IF to_jsonb(OLD) - moving <> to_jsonb(NEW) - moving THEN
+            RAISE EXCEPTION 'ERP_PAYROLL_INSTRUCTION_FIXED: an instruction is withdrawn, never rewritten';
+        END IF;
+        IF OLD."instructionStatus" <> 'PREPARED' OR NEW."instructionStatus" <> 'WITHDRAWN' OR NEW."version" <> OLD."version" + 1 THEN
+            RAISE EXCEPTION 'ERP_PAYROLL_INSTRUCTION_STEP: a prepared instruction is withdrawn once';
+        END IF;
+        RETURN NEW;
+    END IF;
+
+    SELECT r."bookId", r."periodCode", r."sequence" INTO run
+      FROM "ErpPayRun" r JOIN "ErpPayslip" p ON p."runId" = r."id"
       WHERE r."id" = NEW."runId" AND r."tenantId" = NEW."tenantId" AND r."runStatus" = 'APPROVED'
         AND p."employmentId" = NEW."employmentId" AND p."slipStatus" = 'CALCULATED';
     IF NOT FOUND THEN
         RAISE EXCEPTION 'ERP_PAYROLL_NOT_APPROVED: an instruction pays a calculated payslip of an approved run';
     END IF;
-    IF NEW."instructionStatus" <> 'PREPARED' THEN
+    PERFORM erp_payroll_lock_book(NEW."tenantId", run."bookId");
+    IF NEW."instructionStatus" <> 'PREPARED' OR NEW."version" <> 1 THEN
         RAISE EXCEPTION 'ERP_PAYROLL_INSTRUCTION_STEP: an instruction starts prepared';
+    END IF;
+    PERFORM 1 FROM "ErpPayRun" r JOIN "ErpPayslip" p ON p."runId" = r."id"
+      WHERE r."bookId" = run."bookId" AND r."periodCode" = run."periodCode" AND r."sequence" > run."sequence"
+        AND r."runStatus" = 'APPROVED' AND p."employmentId" = NEW."employmentId" AND p."slipStatus" = 'CALCULATED';
+    IF FOUND THEN
+        RAISE EXCEPTION 'ERP_PAYROLL_INSTRUCTION_LATER_RUN: a later approved run of the month holds this person';
+    END IF;
+    SELECT count(*) INTO written FROM "ErpSalaryInstruction"
+      WHERE "runId" = NEW."runId" AND "employmentId" = NEW."employmentId";
+    IF NEW."instructionKey" <> 'payroll:' || NEW."runId" || ':' || NEW."employmentId" || ':' || (written + 1) THEN
+        RAISE EXCEPTION 'ERP_PAYROLL_INSTRUCTION_KEY: a run''s instructions to one person are numbered in order';
     END IF;
     RETURN NEW;
 END;
 $$;
-CREATE TRIGGER erp_salary_instruction_guard BEFORE INSERT ON "ErpSalaryInstruction"
+CREATE TRIGGER erp_salary_instruction_guard BEFORE INSERT OR UPDATE ON "ErpSalaryInstruction"
     FOR EACH ROW EXECUTE FUNCTION erp_salary_instruction_guard();
 
 -- ─── Grants ────────────────────────────────────────────────────────────────
@@ -711,12 +762,14 @@ CREATE TRIGGER erp_salary_instruction_guard BEFORE INSERT ON "ErpSalaryInstructi
 DO $$
 BEGIN
     IF EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'app_user') THEN
-        GRANT SELECT, INSERT, UPDATE ON "ErpPayrollEmployerProfile", "ErpPayComponent", "ErpPayRun" TO app_user;
-        REVOKE DELETE ON "ErpPayrollEmployerProfile", "ErpPayComponent", "ErpPayRun" FROM app_user;
+        GRANT SELECT, INSERT, UPDATE ON "ErpPayrollEmployerProfile", "ErpPayComponent", "ErpPayRun",
+            "ErpSalaryInstruction" TO app_user;
+        REVOKE DELETE ON "ErpPayrollEmployerProfile", "ErpPayComponent", "ErpPayRun",
+            "ErpSalaryInstruction" FROM app_user;
         GRANT SELECT, INSERT ON "ErpPayrollRuleReview", "ErpPayrollPostingMap", "ErpPayTerms", "ErpPayslip",
-            "ErpPayrollObligation", "ErpSalaryInstruction" TO app_user;
+            "ErpPayrollObligation" TO app_user;
         REVOKE UPDATE, DELETE ON "ErpPayrollRuleReview", "ErpPayrollPostingMap", "ErpPayTerms", "ErpPayslip",
-            "ErpPayrollObligation", "ErpSalaryInstruction" FROM app_user;
+            "ErpPayrollObligation" FROM app_user;
     END IF;
 END
 $$;

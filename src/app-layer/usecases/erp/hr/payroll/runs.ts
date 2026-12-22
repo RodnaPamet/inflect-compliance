@@ -16,12 +16,11 @@ import { badRequest, ConflictError } from '@/lib/errors/types';
 import { dateAsDay, dayAsDate } from '@/lib/erp/books';
 import { ERP_PAYROLL_PREPARE_ACTIVE } from '@/lib/erp/payroll/brakes';
 import { monthOfDay } from '@/lib/erp/payroll/deadlines';
-import { isZeroDelta } from '@/lib/erp/payroll/delta';
 import { PAYROLL_ENGINE_VERSION } from '@/lib/erp/payroll/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { assertErpCommandId } from '../../policy';
 import { actorId, lockTimeMonthsInTx, requireDay } from '../records';
-import { calculateSlip, runInputsHash, runResultsHash, runRulesInTx, runTotals, type RunRules, type RunSlip } from './calculation';
+import { calculateSlip, correctionSlips, runInputsHash, runResultsHash, runRulesInTx, runTotals, type RunRules, type RunSlip } from './calculation';
 import { asPayrollRefusal, assertPayrollPrepare, lockPayrollInTx } from './gate';
 import { approvedMonthInTx, freezePayrollInputsInTx, payMonth, type ApprovedMonth, type PayMonth } from './inputs';
 import { approvedAmountsInTx, payRunReceipt, payRunSelect, slipData, type PayRunReceipt, type PayRunRow } from './run-records';
@@ -189,9 +188,7 @@ export async function prepareErpPayRunCorrection(ctx: RequestContext, input: Pre
         const approved = await approvedAmountsInTx(db, tenantId, bookId, month.periodCode);
         const inputs = await freezePayrollInputsInTx(db, tenantId, { bookId, month, ruleset: rules.ruleset, time, also: [...approved.keys()] });
         const restated = inputs.map((i) => calculateSlip(i, rules, approved.get(i.employmentId) ?? []));
-        // Paid before and not workable now: left to a specialist, and said so.
-        const needsSpecialist = restated.filter((s) => s.isolation !== null && approved.has(s.employmentId));
-        const changed = restated.filter((s) => s.delta !== null && !isZeroDelta(s.delta));
+        const { changed, needsSpecialist } = correctionSlips(restated, approved);
         if (changed.length === 0) {
             throw needsSpecialist.length > 0
                 ? new ConflictError('Everybody this correction would change needs a specialist.', { reason: 'ERP_PAYROLL_CORRECTION_NEEDS_SPECIALIST' })

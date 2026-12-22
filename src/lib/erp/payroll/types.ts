@@ -37,6 +37,7 @@ export interface RuleSource {
     /** Which rule the source supports: a key of the rule set. */
     readonly rule: string;
     readonly citation: string;
+    /** Host and path, with no scheme: this code reaches nothing. A screen links it over https. */
     readonly url: string;
 }
 
@@ -133,6 +134,20 @@ export interface SicknessEpisodeInput {
     readonly fundDays: number;
     /** The onset month's average daily gross when the onset is in an earlier month; null when unknown. */
     readonly onsetMonthDailyGrossMinor: number | null;
+    /**
+     * What was agreed for that earlier month: sick pay is never measured by
+     * less than its day (Social Insurance Code art. 40(5)). Null or absent when
+     * the onset is in this month, or when it is not known.
+     */
+    readonly onsetMonthAgreed?: AgreedMonth | null;
+}
+
+/** The pay agreed for one whole month. */
+export interface AgreedMonth {
+    /** The salary in force on the onset day and that month's permanent allowances. */
+    readonly monthlyMinor: number;
+    /** That month's scheduled working days. */
+    readonly scheduledDays: number;
 }
 
 export interface PayrollInput {
@@ -163,6 +178,13 @@ export interface PayrollInput {
     readonly leaveBaseMonthDays?: number | null;
     /** Working days of leave paid out because the employment ended in this month. */
     readonly unusedLeaveDays: number;
+    /**
+     * The person has another employment with this employer in the month. The
+     * maximum and minimum insurable income are the person's, not the
+     * contract's, so each is left to a specialist until somebody records what
+     * the other one insures.
+     */
+    readonly secondEmployment?: boolean;
 }
 
 export type PayslipSection =
@@ -233,8 +255,10 @@ export const PAYROLL_ISOLATIONS = [
     'SALARY_MISSING',
     'CURRENCY_UNSUPPORTED',
     'CONTRACT_NOT_IN_FORCE',
+    'SECOND_EMPLOYMENT',
     'SEGMENT_DAYS_UNRECONCILED',
     'TIME_MISSING',
+    'TIME_NOT_EXPLAINED',
     'TIME_CODE_UNKNOWN',
     'SICKNESS_DAYS_UNRECONCILED',
     'SICKNESS_ONSET_MONTH_UNKNOWN',

@@ -10,6 +10,7 @@
 import { randomUUID } from 'crypto';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { Role } from '@prisma/client';
+import { lockPayrollInTx } from '@/app-layer/usecases/erp/hr/payroll/gate';
 import { createErpAccount } from '@/app-layer/usecases/erp/ledger-accounts';
 import { postErpSourceEvent } from '@/app-layer/usecases/erp/journals';
 import { prismaTestClient } from '../helpers/db';
@@ -28,7 +29,7 @@ const TABLES = [
     'ErpPayRun', 'ErpPayslip', 'ErpPayrollObligation', 'ErpSalaryInstruction',
 ] as const;
 /** What the application may change after it wrote it. */
-const MOVING: readonly string[] = ['ErpPayrollEmployerProfile', 'ErpPayComponent', 'ErpPayRun'];
+const MOVING: readonly string[] = ['ErpPayrollEmployerProfile', 'ErpPayComponent', 'ErpPayRun', 'ErpSalaryInstruction'];
 
 interface Shop {
     ws: HrWorkspace;
@@ -140,7 +141,7 @@ const owed = (at: Shop, runId: string, over: Partial<Prisma.ErpPayrollObligation
     tenantId: at.ws.tenantId, runId, liability: 'NET_PAY' as const, dueOn: null, employerMinor: 0, employeeMinor: 1000, amountMinor: 1000, ...over,
 });
 const instruction = (at: Shop, runId: string, employmentId: string, over: Partial<Prisma.ErpSalaryInstructionUncheckedCreateInput> = {}) => ({
-    tenantId: at.ws.tenantId, runId, employmentId, instructionKey: `payroll:${runId}:${employmentId}`, payOn: asDate('2026-02-28'),
+    tenantId: at.ws.tenantId, runId, employmentId, instructionKey: `payroll:${runId}:${employmentId}:1`, payOn: asDate('2026-02-28'),
     instructionAmount: 'v1:10.00', instructionIban: 'v1:iban', instructionPayee: 'v1:payee', ...over,
 });
 
@@ -449,10 +450,11 @@ describe('a run\'s steps', () => {
         expect(await owe({ liability: 'INCOME_TAX', dueOn: asDate('2026-10-26') })).toBe('done');
         const pay = (employmentId: string, over = {}) => outcome(prisma.erpSalaryInstruction.create({ data: instruction(shop, runId, employmentId, over) }));
         expect(await pay(shop.people[1])).toBe('ERP_PAYROLL_NOT_APPROVED');
-        expect(await pay(shop.people[0], { instructionKey: 'another' })).toBe('ErpSalaryInstruction_shape');
+        expect(await pay(shop.people[0], { instructionKey: 'another' })).toBe('ERP_PAYROLL_INSTRUCTION_KEY');
+        expect(await pay(shop.people[0], { instructionKey: `payroll:${runId}:${shop.people[0]}:2` })).toBe('ERP_PAYROLL_INSTRUCTION_KEY');
         expect(await pay(shop.people[0], { instructionStatus: 'WITHDRAWN' })).toBe('ERP_PAYROLL_INSTRUCTION_STEP');
         expect(await pay(shop.people[0])).toBe('done');
-        expect(await pay(shop.people[0])).toMatch(/Unique constraint|duplicate key/);
+        expect(await pay(shop.people[0])).toBe('ERP_PAYROLL_INSTRUCTION_KEY');
 
         // Posted once, with a posted journal of this very run.
         expect(await outcome(stamp(shop, runId, null))).toBe('ERP_PAYROLL_JOURNAL');
@@ -467,6 +469,53 @@ describe('a run\'s steps', () => {
         expect(await outcome(stamp(shop, runId, journalId))).toBe('ERP_PAYROLL_RUN_FIXED');
         expect(await outcome(move(runId, { postedJournalId: null, postedAt: null, postedByUserId: null }))).toBe('ERP_PAYROLL_RUN_FIXED');
         expect(await owe({ liability: 'HEALTH_INSURANCE' })).toBe('ERP_PAYROLL_NOT_APPROVED');
+    });
+});
+
+describe('a payment instruction', () => {
+    const withdrawn = (at: Shop) => ({ instructionStatus: 'WITHDRAWN' as const, withdrawalCode: 'WRONG_ACCOUNT' as const, withdrawnByUserId: at.approver, withdrawnAt: new Date(), ...bump });
+
+    it('is withdrawn once and never rewritten, and only then is another asked for', async () => {
+        const runId = await approved(other, '2026-10');
+        const [person] = other.people;
+        const { id } = await prisma.erpSalaryInstruction.create({ data: instruction(other, runId, person) });
+        const second = { instructionKey: `payroll:${runId}:${person}:2` };
+        const set = (data: Prisma.ErpSalaryInstructionUncheckedUpdateInput) => outcome(prisma.erpSalaryInstruction.update({ where: { id }, data }));
+        expect(await outcome(prisma.erpSalaryInstruction.create({ data: instruction(other, runId, person, second) }))).toMatch(/Unique constraint|duplicate key/);
+        expect(await set({ instructionIban: 'v1:another', ...bump })).toBe('ERP_PAYROLL_INSTRUCTION_FIXED');
+        expect(await set({ payOn: asDate('2026-11-30'), ...withdrawn(other) })).toBe('ERP_PAYROLL_INSTRUCTION_FIXED');
+        expect(await set({ ...withdrawn(other), version: 1 })).toBe('ERP_PAYROLL_INSTRUCTION_STEP');
+        expect(await set({ ...withdrawn(other), withdrawalCode: null })).toBe('ErpSalaryInstruction_shape');
+        expect(await set({ ...withdrawn(other), withdrawnByUserId: null })).toBe('ErpSalaryInstruction_shape');
+        expect(await set(withdrawn(other))).toBe('done');
+        expect(await set({ withdrawalCode: 'OTHER_SPECIALIST', ...bump })).toBe('ERP_PAYROLL_INSTRUCTION_STEP');
+        expect(await set({ instructionStatus: 'PREPARED', withdrawalCode: null, withdrawnByUserId: null, withdrawnAt: null, ...bump })).toBe('ERP_PAYROLL_INSTRUCTION_STEP');
+        expect(await outcome(prisma.erpSalaryInstruction.create({ data: instruction(other, runId, person) }))).toBe('ERP_PAYROLL_INSTRUCTION_KEY');
+        expect(await outcome(prisma.erpSalaryInstruction.create({ data: instruction(other, runId, person, second) }))).toBe('done');
+    });
+
+    it('is asked for on the newest approved run that holds the person', async () => {
+        const first = await approved(other, '2026-03');
+        await prisma.erpPayrollObligation.create({ data: owed(other, first) });
+        await stamp(other, first, await journalFor(other, first, '2026-03'));
+        const later = await approved(other, '2026-03', { runKind: 'DELTA', originalRunId: first, sequence: 1 });
+        const ask = (runId: string) => outcome(prisma.erpSalaryInstruction.create({ data: instruction(other, runId, other.people[0]) }));
+        expect(await ask(first)).toBe('ERP_PAYROLL_INSTRUCTION_LATER_RUN');
+        expect(await ask(later)).toBe('done');
+    });
+
+    it('is written in the turn every other payroll write of its book takes', async () => {
+        const runId = await approved(shop, '2026-12');
+        // The key the usecases lock, held by somebody else.
+        const waits = await undone(async (db) => {
+            await lockPayrollInTx(db, shop.ws.tenantId, shop.ws.bookId);
+            return outcome(prisma.$transaction(async (mine) => {
+                await mine.$executeRawUnsafe(`SET LOCAL lock_timeout = '300ms'`);
+                await mine.erpSalaryInstruction.create({ data: instruction(shop, runId, shop.people[0]) });
+            }));
+        });
+        expect(waits).toMatch(/lock timeout/);
+        expect(await outcome(prisma.erpSalaryInstruction.create({ data: instruction(shop, runId, shop.people[0]) }))).toBe('done');
     });
 });
 
@@ -507,8 +556,6 @@ describe('written once', () => {
         ['ErpPayslip', `"figuresHash" = repeat('0', 64)`],
         ['ErpPayslip', `"payslipFigures" = '99.00'`],
         ['ErpPayrollObligation', `"dueOn" = '2026-05-01'`],
-        ['ErpSalaryInstruction', `"instructionStatus" = 'WITHDRAWN'`],
-        ['ErpSalaryInstruction', `"instructionIban" = 'another'`],
     ])('%s refuses SET %s, even from the owning role', async (table, change) => {
         const only = table === 'ErpPayslip' ? ` AND "slipStatus" = 'CALCULATED'` : '';
         expect(await outcome(prisma.$executeRawUnsafe(`UPDATE "${table}" SET ${change} WHERE "tenantId" = $1${only}`, shop.ws.tenantId))).toBe('ERP_PAYROLL_WRITTEN_ONCE');
@@ -518,7 +565,7 @@ describe('written once', () => {
         ['ErpPayComponent', ['componentLabel', 'componentAmount'], 'ERP_PAYROLL_COMPONENT_FIXED'],
         ['ErpPayRun', ['runNote'], 'ERP_PAYROLL_RUN_VERSION'],
         ['ErpPayslip', ['frozenInput', 'payslipFigures', 'payslipDelta'], 'ERP_PAYROLL_WRITTEN_ONCE'],
-        ['ErpSalaryInstruction', ['instructionAmount', 'instructionIban', 'instructionPayee'], 'ERP_PAYROLL_WRITTEN_ONCE'],
+        ['ErpSalaryInstruction', ['instructionAmount', 'instructionIban', 'instructionPayee'], 'ERP_PAYROLL_INSTRUCTION_FIXED'],
     ];
     it.each(SEALED)('%s takes a key rotation\'s re-wrap of %j, and nothing passed off as one', async (table, columns, code) => {
         for (const column of columns) {

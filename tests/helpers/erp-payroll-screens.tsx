@@ -106,7 +106,9 @@ export function personOf(at: number, name: string, figures: PayslipFigures | nul
     };
 }
 
-export const NOTHING_OFFERED: PayRunView['can'] = { submit: false, discard: false, approve: false, post: false, correct: false };
+export const NOTHING_OFFERED: PayRunView['can'] = {
+    submit: false, discard: false, approve: false, post: false, correct: false, completeInstructions: false, withdrawInstruction: false,
+};
 
 /** Two people calculated from a full July and one left out for want of insurance details. */
 export function runOf(over: Partial<PayRunView> = {}): PayRunView {
@@ -114,6 +116,7 @@ export function runOf(over: Partial<PayRunView> = {}): PayRunView {
     const sums = sumPayAmounts(figures);
     return {
         ...summaryOf(),
+        book: { code: 'BG01', name: 'Synthetic Books' },
         rulesetCode: 'BG-2026-H1',
         rulesetHash: 'r'.repeat(64),
         timeRevision: 1,
@@ -135,6 +138,9 @@ export function runOf(over: Partial<PayRunView> = {}): PayRunView {
         journalId: null,
         approverIsPaid: false,
         needs: { acknowledgeIsolated: true, acknowledgeSmallGroup: false },
+        approveBlockedBecause: null,
+        sourceChanged: [],
+        laterMonthsToReview: [],
         can: { ...NOTHING_OFFERED, approve: true },
         ...over,
     };

@@ -26,8 +26,8 @@ export interface PayrollRoute {
 }
 
 const HASH = 'a'.repeat(64);
-export const PAYROLL_IDS = { profileId: 'profile-1', employmentId: 'employment-1', componentId: 'component-1', runId: 'run-1', payslipId: 'payslip-1' } as const;
-const { profileId, employmentId, componentId, runId, payslipId } = PAYROLL_IDS;
+export const PAYROLL_IDS = { profileId: 'profile-1', employmentId: 'employment-1', componentId: 'component-1', runId: 'run-1', payslipId: 'payslip-1', instructionId: 'instruction-1' } as const;
+const { profileId, employmentId, componentId, runId, payslipId, instructionId } = PAYROLL_IDS;
 const bookId = 'book-1';
 const commandId = 'command-0001';
 const accounts = Object.fromEntries(PAYROLL_POSTING_ROLES.map((r) => [r, `account-${r}`]));
@@ -44,12 +44,15 @@ const run = { bookId, periodCode: '2026-07', paymentOn: '2026-07-31', withholdin
 const approval = { expectedVersion: 2, resultsHash: HASH, acknowledgeIsolated: true, acknowledgeSmallGroup: false };
 const discard = { expectedVersion: 1, discardCode: 'OTHER', note: 'Asked twice' };
 
+const withdrawal = { expectedVersion: 1, withdrawalCode: 'WRONG_ACCOUNT', confirmNotPaid: true };
+
 const VIEW = ['erp_hr.view'] as const;
 const PREPARE = ['erp_hr.payroll_prepare'] as const;
 const APPROVE = ['erp_hr.payroll_approve'] as const;
 const OWN = ['erp_hr.team_view'] as const;
 
 export const PAYROLL_ROUTES: readonly PayrollRoute[] = [
+    { method: 'GET', path: 'books', keys: VIEW, usecase: 'run-views.listErpPayrollBooks', args: [] },
     { method: 'GET', path: 'rules', keys: VIEW, usecase: 'rule-reviews.listErpPayrollRulesets', query: { bookId }, args: [bookId] },
     { method: 'POST', path: 'rules', keys: APPROVE, usecase: 'rule-reviews.reviewErpPayrollRuleset', body: { bookId, ...review }, args: [bookId, review], creates: true },
     { method: 'GET', path: 'profiles', keys: VIEW, usecase: 'profiles.listErpPayrollProfiles', query: { bookId }, args: [bookId] },
@@ -91,6 +94,10 @@ export const PAYROLL_ROUTES: readonly PayrollRoute[] = [
     { method: 'GET', path: 'runs/[runId]/declaration-source', keys: VIEW, usecase: 'shared-totals.readPayRunDeclarationSource', args: [runId] },
     { method: 'GET', path: 'runs/[runId]/instructions', keys: VIEW, usecase: 'instructions.readSalaryInstructionsForPayment', args: [{ runId }] },
     { method: 'POST', path: 'runs/[runId]/instructions', keys: APPROVE, usecase: 'instructions.completeErpSalaryInstructions', args: [runId], creates: true },
+    {
+        method: 'POST', path: 'runs/[runId]/instructions/[instructionId]/withdrawal', keys: APPROVE, usecase: 'instructions.withdrawErpSalaryInstruction',
+        body: withdrawal, args: [runId, instructionId, withdrawal],
+    },
     { method: 'GET', path: 'runs/[runId]/payslips/[employmentId]', keys: VIEW, usecase: 'payslips.getErpPayslipOfRun', args: [runId, employmentId] },
     { method: 'GET', path: 'own-payslips', keys: OWN, usecase: 'payslips.listMyPayslips', args: [] },
     { method: 'GET', path: 'own-payslips/[payslipId]', keys: OWN, usecase: 'payslips.getMyPayslip', args: [payslipId] },

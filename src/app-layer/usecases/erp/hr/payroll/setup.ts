@@ -20,14 +20,21 @@ export const mayPreparePayroll = (ctx: RequestContext): boolean => holdsHrKey(ct
 /** Decides payroll: what `assertPayrollApprove` decides. */
 export const mayApprovePayroll = (ctx: RequestContext): boolean => holdsHrKey(ctx, 'payroll_approve') && holdsPayrollView(ctx);
 
+export interface PayrollBook {
+    readonly id: string;
+    readonly code: string;
+    /** The employer's name, as its book shows it. */
+    readonly name: string;
+}
+
 /** The employer's book. A write needs it open. */
-export async function readPayrollBookInTx(db: PrismaTx, ctx: RequestContext, bookId: string, write: boolean): Promise<{ id: string; open: boolean }> {
+export async function readPayrollBookInTx(db: PrismaTx, ctx: RequestContext, bookId: string, write: boolean): Promise<PayrollBook & { readonly open: boolean }> {
     const book = isErpRecordId(bookId)
-        ? await db.erpBook.findFirst({ where: { id: bookId, tenantId: ctx.tenantId }, select: { id: true, status: true } })
+        ? await db.erpBook.findFirst({ where: { id: bookId, tenantId: ctx.tenantId }, select: { id: true, status: true, code: true, entityLabel: true } })
         : null;
     if (!book) throw notFound('Book not found.', { reason: 'ERP_HR_NOT_FOUND' });
     if (write && book.status !== 'OPEN') throw new ConflictError('This book is archived.', { reason: 'ERP_BOOK_ARCHIVED' });
-    return { id: book.id, open: book.status === 'OPEN' };
+    return { id: book.id, code: book.code, name: book.entityLabel, open: book.status === 'OPEN' };
 }
 
 export function requireMonth(value: unknown, field: string): string {

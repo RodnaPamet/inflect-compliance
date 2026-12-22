@@ -17,7 +17,7 @@ import { parseAmountMinor } from '@/lib/erp/ledger';
 import { sicknessEpisodesForMonth, sicknessSpells, type SicknessCertificate } from '@/lib/erp/payroll/episodes';
 import { monthOfDay } from '@/lib/erp/payroll/deadlines';
 import {
-    PAYROLL_ENGINE_VERSION, type ContractSegment, type PayrollInput, type PayrollRuleset, type PayslipFigures,
+    PAYROLL_ENGINE_VERSION, type AgreedMonth, type ContractSegment, type PayrollInput, type PayrollRuleset, type PayslipFigures,
 } from '@/lib/erp/payroll/types';
 import { addCalendarDays } from '@/lib/working-days';
 import { employedFrom } from '../leave-ledger';
@@ -158,7 +158,7 @@ async function unusedLeaveInTx(db: PrismaTx, tenantId: string, ended: readonly T
     }));
 }
 
-interface MoneyTerms {
+export interface MoneyTerms {
     readonly salaryMinor: number;
     readonly currency: string;
     readonly occupationCode: string;
@@ -177,7 +177,7 @@ async function moneyTermsInTx(db: PrismaTx, tenantId: string, employmentIds: rea
 }
 
 /** One person's month under each contract version, in calendar order. */
-function segmentsOf(e: TimeEmployment, month: PayMonth, away: ReadonlySet<string>, money: ReadonlyMap<string, MoneyTerms>): ContractSegment[] {
+export function segmentsOf(e: TimeEmployment, month: PayMonth, away: ReadonlySet<string>, money: ReadonlyMap<string, MoneyTerms>): ContractSegment[] {
     const start = employedFrom(e);
     if (start === null) return [];
     const from = start > month.startsOn ? start : month.startsOn;
@@ -205,10 +205,27 @@ function segmentsOf(e: TimeEmployment, month: PayMonth, away: ReadonlySet<string
 }
 
 /** The whole month's working days on the person's schedule, before and after the employment too. */
-function monthScheduledDaysOf(e: TimeEmployment, month: PayMonth): number {
+export function monthScheduledDaysOf(e: Pick<TimeEmployment, 'versions'>, month: PayMonth): number {
     const first = liveVersions(e.versions)[0];
     if (!first) return 0;
     return eachDay(month.startsOn, month.endsOn).filter((d) => isScheduledDay(versionInForce(e.versions, d) ?? first, d)).length;
+}
+
+/** What a contract agreed for the whole month of one day: the salary in force on it and that month's permanent allowances. */
+export function agreedMonthOf(
+    e: Pick<TimeEmployment, 'versions'>, day: string, money: ReadonlyMap<string, MoneyTerms>,
+    components: readonly { readonly componentKind: string; readonly amountMinor: number }[], currency: string,
+): AgreedMonth | null {
+    const version = versionInForce(e.versions, day);
+    const terms = version ? money.get(version.id) : undefined;
+    if (!terms || terms.salaryMinor <= 0 || terms.currency !== currency) return null;
+    const allowances = components.filter((c) => c.componentKind === 'PERMANENT_ALLOWANCE').reduce((n, c) => n + c.amountMinor, 0);
+    return { monthlyMinor: terms.salaryMinor + allowances, scheduledDays: monthScheduledDaysOf(e, payMonth(monthOfDay(day))) };
+}
+
+/** The employments whose person has another one with the same employer in the month. */
+export function secondEmploymentIds(employed: ReadonlyArray<Pick<TimeEmployment, 'id' | 'employeeId'>>): Set<string> {
+    return new Set([...Map.groupBy(employed, (e) => e.employeeId).values()].filter((of) => of.length > 1).flatMap((of) => of.map((e) => e.id)));
 }
 
 export interface FreezeMonth {
@@ -246,21 +263,29 @@ export async function freezePayrollInputsInTx(db: PrismaTx, tenantId: string, f:
         (absencesOf.get(id) ?? []).filter((a) => a.absenceKind === 'SICKNESS').map(({ id: absenceId, startsOn, endsOn }) => ({ id: absenceId, startsOn, endsOn }));
 
     const previous = monthOfDay(addCalendarDays(month.startsOn, -1));
-    const onsetMonths = ids
+    const onsetMonths = [...new Set(ids
         .flatMap((id) => sicknessSpells(certificatesOf(id)))
         .filter((s) => s.onsetOn < month.startsOn && s.endsOn >= month.startsOn)
-        .map((s) => monthOfDay(s.onsetOn));
+        .map((s) => monthOfDay(s.onsetOn)))].sort();
     const carried = await effectiveFiguresInTx(db, tenantId, f.bookId, ids, [...new Set([previous, ...onsetMonths])]);
+    // A few months at most: a spell is followed back `SICKNESS_DAYS_BACK` days.
+    const componentsOfOnset = new Map<string, Awaited<ReturnType<typeof componentsInForceInTx>>>();
+    for (const m of onsetMonths) componentsOfOnset.set(m, await componentsInForceInTx(db, tenantId, ids, m));
     const unused = await unusedLeaveInTx(
         db, tenantId, employments.filter((e) => e.endedOn !== null && monthOfDay(e.endedOn) === month.periodCode),
     );
 
-    return employments.map((e): PayrollInput => {
+    const segmentsBy = new Map(employments.map((e) => {
         const away = new Set((absencesOf.get(e.id) ?? []).flatMap((a) => {
             const from = a.startsOn > month.startsOn ? a.startsOn : month.startsOn;
             return eachDay(from, a.endsOn < month.endsOn ? a.endsOn : month.endsOn);
         }));
-        const segments = segmentsOf(e, month, away, money);
+        return [e.id, segmentsOf(e, month, away, money)];
+    }));
+    const doubled = secondEmploymentIds(employments.filter((e) => (segmentsBy.get(e.id) ?? []).length > 0));
+
+    return employments.map((e): PayrollInput => {
+        const segments = segmentsBy.get(e.id) ?? [];
         const latest = segments[segments.length - 1];
         const insured = terms.get(e.id);
         const start = employedFrom(e);
@@ -282,11 +307,13 @@ export async function freezePayrollInputsInTx(db: PrismaTx, tenantId: string, f:
                 startsOn: month.startsOn, endsOn: month.endsOn, certificates: certificatesOf(e.id), versions: e.versions,
                 employedFrom: start, employedTo: e.endedOn, employerSickDays: ruleset.employerSickDays,
                 dailyGrossOfMonth: (m) => carried.get(figuresKey(e.id, m))?.carry.dailyGrossMinor ?? null,
+                agreedMonthOn: (day) => agreedMonthOf(e, day, money, componentsOfOnset.get(monthOfDay(day))?.get(e.id) ?? [], ruleset.currency),
             }),
             components: (components.get(e.id) ?? []).map((c) => ({ id: c.id, kind: c.componentKind, label: c.componentLabel, amountMinor: c.amountMinor })),
             leaveDailyMinor: leave?.leaveDailyMinor ?? null,
             leaveBaseMonthDays: leave?.leaveBaseMonthDays ?? null,
             unusedLeaveDays: unused.get(e.id) ?? 0,
+            secondEmployment: doubled.has(e.id),
         };
     });
 }

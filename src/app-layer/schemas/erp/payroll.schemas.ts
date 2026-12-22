@@ -6,6 +6,7 @@
  * refuses a request with neither.
  */
 import { z } from 'zod';
+import { SALARY_INSTRUCTION_WITHDRAWAL_CODES } from '@/app-layer/usecases/erp/hr/payroll/instructions';
 import { PAY_RUN_DISCARD_CODES } from '@/app-layer/usecases/erp/hr/payroll/run-decisions';
 import { PAYROLL_POSTING_ROLES } from '@/lib/erp/payroll/posting';
 import { PAY_COMPONENT_KINDS } from '@/lib/erp/payroll/types';
@@ -112,6 +113,11 @@ export const PayRunApproveBody = z
         acknowledgeIsolated: z.boolean().optional(),
         acknowledgeSmallGroup: z.boolean().optional(),
     })
+    .strict();
+
+/** Withdrawing says out loud that nobody was paid: anything but `true` is a 400. */
+export const SalaryInstructionWithdrawalBody = z
+    .object({ expectedVersion: version, withdrawalCode: z.enum(SALARY_INSTRUCTION_WITHDRAWAL_CODES), confirmNotPaid: z.literal(true) })
     .strict();
 
 export const PayRunDiscardBody = z.object({ expectedVersion: version, discardCode: z.enum(PAY_RUN_DISCARD_CODES), note }).strict();

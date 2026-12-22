@@ -26,7 +26,7 @@ export const PAY_RUN_SHARED_TOTALS_MIN = 3;
 
 export const payRunSelect = {
     id: true, bookId: true, periodCode: true, runKind: true, runNumber: true, sequence: true, originalRunId: true, runStatus: true,
-    accrualOn: true, paymentOn: true, withholdingOn: true, rulesetCode: true, rulesetHash: true, ruleReviewId: true, profileId: true,
+    accrualOn: true, paymentOn: true, withholdingOn: true, rulesetCode: true, rulesetHash: true, ruleReviewId: true, profileId: true, postingMapId: true,
     timeRevision: true, timeContentHash: true, engineVersion: true, inputsHash: true, resultsHash: true, peopleCount: true,
     isolatedCount: true, preparedByUserId: true, preparedAt: true, submittedByUserId: true, submittedAt: true, decidedByUserId: true,
     decidedAt: true, discardCode: true, postedJournalId: true, postedAt: true, postedByUserId: true, commandId: true, runNote: true,
@@ -202,6 +202,14 @@ export async function recalculateRunInTx(
         rulesSame, totalsSame, slips: compared,
         same: compared.length > 0 && compared.length === run.peopleCount && rulesSame && totalsSame && compared.every((s) => s.same),
     };
+}
+
+/** Whether an employment is one member's own, by the rule that says whose record is whose. */
+export async function isOwnEmploymentInTx(db: PrismaTx, ctx: RequestContext, employmentId: string, userId: string): Promise<boolean> {
+    const own = await ownEmployeeIdsInTx(db, { ...ctx, userId });
+    if (own.size === 0) return false;
+    const row = await db.erpEmployment.findFirst({ where: { id: employmentId, tenantId: ctx.tenantId, employeeId: { in: [...own] } }, select: { id: true } });
+    return row !== null;
 }
 
 /** Whether one member's own pay is in the run, by the rule that says whose record is whose. */

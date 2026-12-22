@@ -1116,6 +1116,7 @@ api	erp/hr/months/[period]/approval	POST	REFUSE	REFUSE	REFUSE
 api	erp/hr/months/[period]/reopen	POST	REFUSE	REFUSE	REFUSE
 api	erp/hr/my/leave	GET	REFUSE	REFUSE	REFUSE
 api	erp/hr/my/leave	POST	REFUSE	REFUSE	REFUSE
+api	erp/hr/payroll/books	GET	REFUSE	REFUSE	REFUSE
 api	erp/hr/payroll/components/[componentId]/end	POST	REFUSE	REFUSE	REFUSE
 api	erp/hr/payroll/corrections	POST	REFUSE	REFUSE	REFUSE
 api	erp/hr/payroll/employments/[employmentId]/components	GET	REFUSE	REFUSE	REFUSE
@@ -1140,6 +1141,7 @@ api	erp/hr/payroll/runs/[runId]/declaration-source	GET	REFUSE	REFUSE	REFUSE
 api	erp/hr/payroll/runs/[runId]/discard	POST	REFUSE	REFUSE	REFUSE
 api	erp/hr/payroll/runs/[runId]/instructions	GET	REFUSE	REFUSE	REFUSE
 api	erp/hr/payroll/runs/[runId]/instructions	POST	REFUSE	REFUSE	REFUSE
+api	erp/hr/payroll/runs/[runId]/instructions/[instructionId]/withdrawal	POST	REFUSE	REFUSE	REFUSE
 api	erp/hr/payroll/runs/[runId]/payslips/[employmentId]	GET	REFUSE	REFUSE	REFUSE
 api	erp/hr/payroll/runs/[runId]/posting	POST	REFUSE	REFUSE	REFUSE
 api	erp/hr/payroll/runs/[runId]/submit	POST	REFUSE	REFUSE	REFUSE

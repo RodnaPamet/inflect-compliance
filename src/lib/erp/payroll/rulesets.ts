@@ -18,29 +18,29 @@ import { isServiceMonth } from './deadlines';
 import type { FundRate, LabourCategory, PayrollEmployerProfile, PayrollRuleset, PensionCohort, RuleSource } from './types';
 
 const BUDGET_ACT = 'State Social Security Budget Act 2026, State Gazette 68 of 28 July 2026';
-const NOI_BASES = 'https://www.noi.bg/dohod01082026/';
-const NRA_SPLIT = 'https://kik-info.com/trz/naruchnik-osiguriavane/v/2026/FISH-I.I.7.1.php';
-const AUGUST_CHANGES = 'https://kik-info.com/novini/novini-i-akcenti/Ot-01082026-Osigurovki-MOD-TZPB-bolnichni.208156.php';
-const PAY_ORDINANCE = 'https://kik-info.com/normativna-baza/naredbi/nsorz/';
-const OVERTIME_ARTICLE = 'https://trudipravo.bg/izbrani-statii/zaplashtane-i-otchitane-na-izvanredniya-trud/';
+const NOI_BASES = 'www.noi.bg/dohod01082026/';
+const NRA_SPLIT = 'kik-info.com/trz/naruchnik-osiguriavane/v/2026/FISH-I.I.7.1.php';
+const AUGUST_CHANGES = 'kik-info.com/novini/novini-i-akcenti/Ot-01082026-Osigurovki-MOD-TZPB-bolnichni.208156.php';
+const PAY_ORDINANCE = 'kik-info.com/normativna-baza/naredbi/nsorz/';
+const OVERTIME_ARTICLE = 'trudipravo.bg/izbrani-statii/zaplashtane-i-otchitane-na-izvanredniya-trud/';
 
 const source = (rule: string, citation: string, url: string): RuleSource => ({ rule, citation, url });
 
 const SOURCES: readonly RuleSource[] = [
-    source('minimumWageMinor', 'Council of Ministers Decree 243 of 13 November 2025, State Gazette 98 of 18 November 2025', 'https://trudipravo.bg/?p=138484'),
+    source('minimumWageMinor', 'Council of Ministers Decree 243 of 13 November 2025, State Gazette 98 of 18 November 2025', 'trudipravo.bg/?p=138484'),
     source('maximumBaseMinor', BUDGET_ACT, NOI_BASES),
     source('selfInsuredMinimumMinor', BUDGET_ACT, NOI_BASES),
     source('schedules', 'NRA insurance guide 2026, contributions for employees and their split', NRA_SPLIT),
     source('schedules', 'State social insurance rates by category and birth year', NOI_BASES),
-    source('schedules', 'Universal pension fund split, 2.8% employer and 2.2% employee (secondary source)', 'https://trudovi-prava.bg/prava/osigurovki/'),
-    source('healthEmployerBp', 'NRA, health insurance contributions, ordinary employer case', 'https://nra.bg/wps/portal/nra/osiguryavane/zdravno-osiguryavane/razmer-osiguritelni-vnoski'),
-    source('healthEmployeeBp', 'NRA, health insurance contributions, ordinary employer case', 'https://nra.bg/wps/portal/nra/osiguryavane/zdravno-osiguryavane/razmer-osiguritelni-vnoski'),
+    source('schedules', 'Universal pension fund split, 2.8% employer and 2.2% employee (secondary source)', 'trudovi-prava.bg/prava/osigurovki/'),
+    source('healthEmployerBp', 'NRA, health insurance contributions, ordinary employer case', 'nra.bg/wps/portal/nra/osiguryavane/zdravno-osiguryavane/razmer-osiguritelni-vnoski'),
+    source('healthEmployeeBp', 'NRA, health insurance contributions, ordinary employer case', 'nra.bg/wps/portal/nra/osiguryavane/zdravno-osiguryavane/razmer-osiguritelni-vnoski'),
     source('unpaidLeaveHealthBp', 'Health contribution in unpaid leave, 8% of half the self-insured minimum', AUGUST_CHANGES),
-    source('sicknessHealth', 'NRA insurance guide 2026, health contributions during incapacity for work', 'https://kik-info.com/trz/naruchnik-osiguriavane/v/2026/FISH-II.4.6.php'),
-    source('incomeTaxBp', 'NRA, advance tax on employment income', 'https://nra.bg/wps/portal/nra/taxes/godishen-danak-varhu-dohdite/avansov-danak-varhu-dohodite'),
-    source('employerSickDays', 'NOI, employer duties for short-term benefits, Social Insurance Code art. 40', 'https://www.noi.bg/osiguriteli/protseduri-za-izpylnenie-na-zakonovi-zadyljeniya/izpylnenie-zakonovi-zadyljenie-okp/'),
-    source('employerSickPayBp', 'NOI, employer duties for short-term benefits, Social Insurance Code art. 40', 'https://www.noi.bg/osiguriteli/protseduri-za-izpylnenie-na-zakonovi-zadyljeniya/izpylnenie-zakonovi-zadyljenie-okp/'),
-    source('insuranceFloor', 'NRA insurance guide 2026, minimum insurable income and its proration', 'https://kik-info.com/trz/naruchnik-osiguriavane/v/2026/FISH-I.I.8.1.php'),
+    source('sicknessHealth', 'NRA insurance guide 2026, health contributions during incapacity for work', 'kik-info.com/trz/naruchnik-osiguriavane/v/2026/FISH-II.4.6.php'),
+    source('incomeTaxBp', 'NRA, advance tax on employment income', 'nra.bg/wps/portal/nra/taxes/godishen-danak-varhu-dohdite/avansov-danak-varhu-dohodite'),
+    source('employerSickDays', 'NOI, employer duties for short-term benefits, Social Insurance Code art. 40', 'www.noi.bg/osiguriteli/protseduri-za-izpylnenie-na-zakonovi-zadyljeniya/izpylnenie-zakonovi-zadyljenie-okp/'),
+    source('employerSickPayBp', 'NOI, employer duties for short-term benefits, Social Insurance Code art. 40', 'www.noi.bg/osiguriteli/protseduri-za-izpylnenie-na-zakonovi-zadyljeniya/izpylnenie-zakonovi-zadyljenie-okp/'),
+    source('insuranceFloor', 'NRA insurance guide 2026, minimum insurable income and its proration', 'kik-info.com/trz/naruchnik-osiguriavane/v/2026/FISH-I.I.8.1.php'),
     source('minimumOvertimeBp', 'Labour Code art. 262, 50% on a working day', OVERTIME_ARTICLE),
     source('minimumHolidayBp', 'Labour Code art. 264, work on a public holiday', OVERTIME_ARTICLE),
     source('minimumNightPerHourMilli', 'Ordinance on the structure and organisation of wages art. 8, 0.15% of the minimum wage an hour', PAY_ORDINANCE),

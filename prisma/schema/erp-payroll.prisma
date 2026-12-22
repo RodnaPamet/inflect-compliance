@@ -199,6 +199,9 @@ model ErpPayRun {
   rulesJson         Json
   ruleReviewId      String
   profileId         String
+  /// The posting map in use when the run was prepared; null before one is set.
+  /// Stamped by the insert guard, never by the product.
+  postingMapId      String?
   /// The employer's values as they were used.
   profileJson       Json
   /// The approved month it read: its revision and its keyed digest.
@@ -310,13 +313,15 @@ model ErpPayrollObligation {
 }
 
 /// What to pay one person for one approved run, prepared for the bank payment
-/// a later phase makes (P21). Written once, at approval; it pays nobody.
+/// a later phase makes (P21). It asks for what the month still owes the person:
+/// the approved net less what already stands. Afterwards it is only withdrawn,
+/// once, by somebody who says it was not paid. It pays nobody.
 model ErpSalaryInstruction {
   id                String                     @id @default(cuid())
   tenantId          String
   runId             String
   employmentId      String
-  /// `payroll:<runId>:<employmentId>`, so one is never paid twice.
+  /// `payroll:<runId>:<employmentId>:<n>`, numbered in order and never reused.
   instructionKey    String
   instructionStatus ErpSalaryInstructionStatus @default(PREPARED)
   payOn             DateTime                   @db.Date
@@ -326,13 +331,18 @@ model ErpSalaryInstruction {
   instructionIban   String
   /// Encrypted: the name on the account.
   instructionPayee  String
+  withdrawalCode    ErpSalaryInstructionWithdrawal?
+  withdrawnByUserId String?
+  withdrawnAt       DateTime?
+  version           Int                        @default(1)
   createdAt         DateTime                   @default(now())
 
   run        ErpPayRun     @relation(fields: [runId], references: [id], onDelete: Cascade)
   employment ErpEmployment @relation(fields: [employmentId], references: [id], onDelete: Cascade)
   tenant     Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
-  @@unique([runId, employmentId])
+  // One STANDING instruction per run and person: a partial unique in the migration.
+  @@index([runId, employmentId])
   @@unique([tenantId, instructionKey])
   @@index([tenantId, employmentId])
   @@schema("public")

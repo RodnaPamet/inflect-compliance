@@ -127,8 +127,13 @@ export async function listMyPayslips(ctx: RequestContext): Promise<MyPayslipSumm
     });
 }
 
+export interface OwnPayslip extends PayslipView {
+    /** Against the person's last approved month before this one, its corrections included. Null for their first. */
+    readonly previousMonth: (FiguresChange & { readonly periodCode: string }) | null;
+}
+
 /** One of the caller's own. Anybody else's, and one not approved, is not found. */
-export async function getMyPayslip(ctx: RequestContext, payslipId: string): Promise<PayslipView> {
+export async function getMyPayslip(ctx: RequestContext, payslipId: string): Promise<OwnPayslip> {
     await assertErpHr(ctx, 'team_view', 'ErpPayslip', payslipId);
     if (!isErpRecordId(payslipId)) throw payslipGone();
     return runInTenantReadContext(ctx, async (db) => {
@@ -140,7 +145,22 @@ export async function getMyPayslip(ctx: RequestContext, payslipId: string): Prom
             select: slipWithRun,
         });
         if (!row) throw payslipGone();
+        const slip = storedSlip(row);
+        const last = await db.erpPayslip.findFirst({
+            where: {
+                tenantId: ctx.tenantId, employmentId: slip.employmentId, slipStatus: 'CALCULATED',
+                run: { bookId: row.run.bookId, runStatus: 'APPROVED', periodCode: { lt: row.run.periodCode } },
+            },
+            select: { run: { select: { periodCode: true } } }, orderBy: { run: { periodCode: 'desc' } },
+        });
+        const periodCode = last?.run.periodCode;
+        const before = periodCode === undefined
+            ? undefined
+            : (await effectiveFiguresInTx(db, ctx.tenantId, row.run.bookId, [slip.employmentId], [periodCode])).get(figuresKey(slip.employmentId, periodCode));
         await recordPayRead(db, ctx, 'ErpPayslip', row.id);
-        return viewOf(storedSlip(row), row.run);
+        return {
+            ...viewOf(slip, row.run),
+            previousMonth: periodCode === undefined || before === undefined ? null : { periodCode, ...compareFigures(slip.figures, before) },
+        };
     });
 }

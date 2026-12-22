@@ -62,7 +62,8 @@ function someMonth(r: Random): PayrollInput {
             : [segment({ ...terms, salaryMinor: salary(), scheduledDays: scheduled, absentDays: scheduled - worked })],
         time,
         sickness: sick > 0
-            ? [{ absenceIds: ['a1'], onsetOn: earlier ? '2026-06-30' : `${day}-02`, employerDays, fundDays: sick - employerDays, onsetMonthDailyGrossMinor: r.int(1_000, 30_000) }]
+            ? [{ absenceIds: ['a1'], onsetOn: earlier ? '2026-06-30' : `${day}-02`, employerDays, fundDays: sick - employerDays, onsetMonthDailyGrossMinor: r.int(1_000, 30_000),
+                 onsetMonthAgreed: { monthlyMinor: r.int(20_000, 600_000), scheduledDays: r.int(18, 23) } }]
             : [],
         components: PAY_COMPONENT_KINDS.filter(() => r.chance(0.2)).map((kind) => component(kind, r.int(0, 60_000))),
         leaveDailyMinor: r.chance(0.5) ? r.int(1_000, 30_000) : null,

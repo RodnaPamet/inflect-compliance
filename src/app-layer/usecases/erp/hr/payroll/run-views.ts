@@ -8,7 +8,7 @@ import type { PrismaTx } from '@/lib/db-context';
 import { runInTenantReadContext } from '@/lib/db-context';
 import type { RequestContext } from '@/app-layer/types';
 import { dateAsDay } from '@/lib/erp/books';
-import { ERP_PAYROLL_PREPARE_ACTIVE } from '@/lib/erp/payroll/brakes';
+import { ERP_PAYROLL_PAYOUT_ACTIVE, ERP_PAYROLL_PREPARE_ACTIVE } from '@/lib/erp/payroll/brakes';
 import { liabilityDueOn, monthOfDay } from '@/lib/erp/payroll/deadlines';
 import { runLiabilities } from '@/lib/erp/payroll/posting';
 import type { PayrollCheck } from '@/lib/erp/payroll/reconcile';
@@ -16,18 +16,19 @@ import type { FundAmount, PayrollIsolation, PayrollLiability, PayslipTotals } fr
 import { addCalendarDays } from '@/lib/working-days';
 import { erpPageSize, holdsErpKey } from '../../policy';
 import { employeeNamesInTx, memberNamesInTx, pageGone } from '../records';
+import { callerBlock, contentBlockInTx, reconcileStoredRun, timeStillStandsInTx, type PayRunApproveBlock, type PayRunSourceChange } from './approval-check';
 import { compareFigures, totalsOf, type FiguresChange } from './comparison';
 import { slipAmounts } from './calculation';
 import { assertPayrollRead } from './gate';
 import { effectiveFiguresInTx, figuresKey, PAY_RUN_PEOPLE_MAX, payMonth } from './inputs';
 import { salaryInstructionRowsInTx } from './instruction-rows';
-import { reconcileStoredRun, timeStillStandsInTx } from './run-decisions';
+import { laterMonthsToReviewInTx } from './later-months';
 import {
     isPaidByRunInTx, PAY_RUN_SHARED_TOTALS_MIN, payRunSelect, readPayRunInTx, readRunContentInTx, readSlipsInTx, recordPayRead, runDates,
     type PayRunRow,
 } from './run-records';
 import { PAY_RUN_TX } from './runs';
-import { mayApprovePayroll, mayPreparePayroll, readPayrollBookInTx, requireMonth, requireOneOf } from './setup';
+import { mayApprovePayroll, mayPreparePayroll, readPayrollBookInTx, type PayrollBook, requireMonth, requireOneOf } from './setup';
 
 const RUN_STATUSES = ['PREPARED', 'SUBMITTED', 'APPROVED', 'DISCARDED'] as const satisfies readonly PayRunRow['runStatus'][];
 
@@ -124,6 +125,7 @@ export interface PayRunPerson {
 }
 
 export interface PayRunView extends PayRunSummary {
+    readonly book: Pick<PayrollBook, 'code' | 'name'>;
     readonly rulesetCode: string;
     readonly rulesetHash: string;
     readonly timeRevision: number;
@@ -150,7 +152,19 @@ export interface PayRunView extends PayRunSummary {
     /** Whoever approved the run, or is reading one still to be approved, is paid by it. */
     readonly approverIsPaid: boolean;
     readonly needs: { readonly acknowledgeIsolated: boolean; readonly acknowledgeSmallGroup: boolean };
-    readonly can: { readonly submit: boolean; readonly discard: boolean; readonly approve: boolean; readonly post: boolean; readonly correct: boolean };
+    /** Why the reader cannot approve this run now, as the approval would refuse it. Null when they can. */
+    readonly approveBlockedBecause: PayRunApproveBlock | null;
+    /** What changed since the run was prepared, named only when that is what stops it. */
+    readonly sourceChanged: readonly PayRunSourceChange[];
+    /** Later approved months whose leave or sick pay this correction moved. */
+    readonly laterMonthsToReview: readonly string[];
+    readonly can: {
+        readonly submit: boolean; readonly discard: boolean; readonly approve: boolean; readonly post: boolean; readonly correct: boolean;
+        /** Somebody owed net pay can be instructed on this run now. */
+        readonly completeInstructions: boolean;
+        /** An instruction of this run still stands. */
+        readonly withdrawInstruction: boolean;
+    };
 }
 
 async function peopleInTx(db: PrismaTx, tenantId: string, ids: readonly string[]): Promise<Map<string, { number: string; name: string | null }>> {
@@ -172,11 +186,12 @@ export async function getErpPayRun(ctx: RequestContext, runId: string): Promise<
         const run = await readPayRunInTx(db, ctx, runId);
         const book = await readPayrollBookInTx(db, ctx, run.bookId, false);
         const slips = await readSlipsInTx(db, tenantId, run.id);
-        const content = await readRunContentInTx(db, tenantId, run.id);
-        const reconciled = reconcileStoredRun(run, slips, content);
+        const stored = await readRunContentInTx(db, tenantId, run.id);
+        const reconciled = reconcileStoredRun(run, slips, stored);
         const people = await peopleInTx(db, tenantId, slips.map((s) => s.employmentId));
         const amounts = new Map(slipAmounts(slips).map((a) => [a.employmentId, a.totals]));
-        const plan = await salaryInstructionRowsInTx(db, tenantId, run, slips);
+        // A discarded run owes nobody anything.
+        const plan = await salaryInstructionRowsInTx(db, tenantId, run, run.runStatus === 'DISCARDED' ? [] : slips);
         const timeCurrent = await timeStillStandsInTx(db, tenantId, run);
         const openCorrection = await db.erpPayRun.findFirst({
             where: { tenantId, bookId: run.bookId, periodCode: run.periodCode, runKind: 'DELTA', runStatus: { in: ['PREPARED', 'SUBMITTED'] } }, select: { id: true },
@@ -186,13 +201,19 @@ export async function getErpPayRun(ctx: RequestContext, runId: string): Promise<
         const paid = run.peopleCount - run.isolatedCount;
         const [prepares, approves] = [mayPreparePayroll(ctx), mayApprovePayroll(ctx)];
         const dates = runDates(run);
+        const stopped = callerBlock(ctx, run);
+        const block = stopped === null ? await contentBlockInTx(db, ctx, run, book.open, slips, stored) : null;
+        const standing = approves && run.runStatus === 'APPROVED'
+            ? await db.erpSalaryInstruction.findFirst({ where: { tenantId, runId: run.id, instructionStatus: 'PREPARED' }, select: { id: true } })
+            : null;
         await recordPayRead(db, ctx, 'ErpPayRun', run.id);
         return {
+            book: { code: book.code, name: book.name },
             ...summaryOf(run, await memberNamesInTx(db, tenantId, actorsOf([run]))),
             rulesetCode: run.rulesetCode, rulesetHash: run.rulesetHash, timeRevision: run.timeRevision, timeCurrent,
             inputsHash: run.inputsHash, resultsHash: run.resultsHash, note: run.runNote, specialistNote: run.specialistNote,
-            peopleCount: run.peopleCount, isolatedCount: run.isolatedCount, totals: content.totals.totals, funds: content.totals.funds,
-            liabilities: runLiabilities(content.totals).map(({ liability, amountMinor }) => ({ liability, amountMinor, dueOn: liabilityDueOn(liability, dates) })),
+            peopleCount: run.peopleCount, isolatedCount: run.isolatedCount, totals: stored.totals.totals, funds: stored.totals.funds,
+            liabilities: runLiabilities(stored.totals).map(({ liability, amountMinor }) => ({ liability, amountMinor, dueOn: liabilityDueOn(liability, dates) })),
             reconciled: reconciled.ok, checks: reconciled.checks,
             people: byNumber(slips.map((s) => ({
                 employmentId: s.employmentId, employmentNumber: people.get(s.employmentId)?.number ?? '', name: people.get(s.employmentId)?.name ?? null,
@@ -201,16 +222,32 @@ export async function getErpPayRun(ctx: RequestContext, runId: string): Promise<
             missingBankDetails: plan.missingBankDetails, recoveries: plan.recoveries.map((r) => r.employmentId), journalId: run.postedJournalId,
             approverIsPaid: typeof approver === 'string' && (await isPaidByRunInTx(db, ctx, run.id, approver)),
             needs: { acknowledgeIsolated: run.isolatedCount > 0, acknowledgeSmallGroup: paid < PAY_RUN_SHARED_TOTALS_MIN },
+            approveBlockedBecause: stopped ?? block?.code ?? null, sourceChanged: block?.code === 'SOURCE_CHANGED' ? block.changed : [],
+            laterMonthsToReview: await laterMonthsToReviewInTx(db, tenantId, run, slips),
             can: {
                 submit: prepares && book.open && run.runStatus === 'PREPARED',
                 discard: (prepares || approves) && undecided,
-                approve: approves && book.open && run.runStatus === 'SUBMITTED' && run.preparedByUserId !== ctx.userId
-                    && run.submittedByUserId !== ctx.userId && paid > 0 && timeCurrent && reconciled.ok,
+                approve: stopped === null && block === null,
                 post: (prepares || approves) && holdsErpKey(ctx, 'accounting_manage') && book.open && run.runStatus === 'APPROVED' && run.postedAt === null,
                 correct: prepares && book.open && ERP_PAYROLL_PREPARE_ACTIVE && run.runKind === 'REGULAR' && run.postedAt !== null && openCorrection === null,
+                completeInstructions: approves && ERP_PAYROLL_PAYOUT_ACTIVE && book.open && run.runStatus === 'APPROVED' && plan.rows.length > 0,
+                withdrawInstruction: standing !== null,
             },
         };
     }, PAY_RUN_TX);
+}
+
+const PAYROLL_BOOKS_MAX = 500;
+
+/** The books a payroll reader chooses between: which, and nothing else about them. */
+export async function listErpPayrollBooks(ctx: RequestContext): Promise<{ readonly items: PayrollBook[] }> {
+    await assertPayrollRead(ctx, 'ErpBook');
+    return runInTenantReadContext(ctx, async (db) => {
+        const rows = await db.erpBook.findMany({
+            where: { tenantId: ctx.tenantId }, orderBy: [{ code: 'asc' }], select: { id: true, code: true, entityLabel: true }, take: PAYROLL_BOOKS_MAX,
+        });
+        return { items: rows.map((b) => ({ id: b.id, code: b.code, name: b.entityLabel })) };
+    });
 }
 
 export interface PayRunComparison {

@@ -13,7 +13,7 @@
 import { addCalendarDays, type CalendarDay } from '@/lib/working-days';
 import { eachDay, isScheduledDay, versionInForce, type ContractTerms } from '@/lib/erp/hr/contracts';
 import { monthOfDay } from './deadlines';
-import type { SicknessEpisodeInput } from './types';
+import type { AgreedMonth, SicknessEpisodeInput } from './types';
 
 export interface SicknessCertificate {
     readonly id: string;
@@ -57,6 +57,8 @@ export interface SicknessMonth {
     readonly employerSickDays: number;
     /** An earlier month's average daily gross (`carry.dailyGrossMinor`), or null when unknown. */
     readonly dailyGrossOfMonth: (month: string) => number | null;
+    /** What was agreed for the month of an onset in an earlier one, by the contract of that day, or null when unknown. */
+    readonly agreedMonthOn: (day: CalendarDay) => AgreedMonth | null;
 }
 
 /** A month's sickness as the engine takes it: nothing for a spell with no scheduled day in the month. */
@@ -73,13 +75,15 @@ export function sicknessEpisodesForMonth(m: SicknessMonth): SicknessEpisodeInput
         const days = eachDay(spell.onsetOn, through).filter(scheduled);
         const inMonth = days.filter((d) => d >= m.startsOn).length;
         if (inMonth === 0) continue;
+        const earlier = spell.onsetOn < m.startsOn;
         const employerDays = days.slice(0, m.employerSickDays).filter((d) => d >= m.startsOn).length;
         out.push({
             absenceIds: spell.absenceIds,
             onsetOn: spell.onsetOn,
             employerDays,
             fundDays: inMonth - employerDays,
-            onsetMonthDailyGrossMinor: spell.onsetOn < m.startsOn ? m.dailyGrossOfMonth(monthOfDay(spell.onsetOn)) : null,
+            onsetMonthDailyGrossMinor: earlier ? m.dailyGrossOfMonth(monthOfDay(spell.onsetOn)) : null,
+            onsetMonthAgreed: earlier ? m.agreedMonthOn(spell.onsetOn) : null,
         });
     }
     return out;
