@@ -430,3 +430,8 @@ export function paymentCommandFor(last: SentCommand | null, prefix: string, inpu
     const text = JSON.stringify(input);
     return last && last.input === text ? last : { id: newErpCommandId(prefix), input: text };
 }
+
+/** The bank cannot have said something later than now. Asked when a person sends, never while rendering. */
+export function isLaterThanNow(at: Date): boolean {
+    return at.getTime() > Date.now();
+}

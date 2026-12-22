@@ -30226,7 +30226,7 @@
         },
         "lineNext": {
           "uploadFile": "Upload the file at your bank, then record here what the bank says about this payment.",
-          "waitProvider": "The payment was sent and has no answer yet. Ask for news from the batch.",
+          "waitProvider": "The payment was sent and has no answer yet. Use Check status on the batch.",
           "held": "Nobody knows yet whether this payment went through, so it is held. Do not send it again. Check with the bank, then record what it says.",
           "conflict": "Two answers about this payment disagree, so it is held. Do not send it again. Check with the bank, then record what it says.",
           "waitStatement": "The bank took the payment. It counts as paid once the bank statement shows the money left.",
@@ -30341,7 +30341,7 @@
         "fileSaved": "The file was downloaded. Upload it at your bank by hand.",
         "fileFailed": "The file could not be downloaded.",
         "refresh": {
-          "label": "Ask for news",
+          "label": "Check status",
           "asked": "The provider answered. The payments show what it said.",
           "nothing": "There was nothing new to ask about.",
           "failed": "The provider could not be asked. Try again later."
@@ -30453,7 +30453,7 @@
           "uploadByOther": "A person who prepares payments downloads the file and uploads it at the bank by hand. Nothing reaches the bank from here.",
           "sandbox": "This went to the sandbox. No money moves.",
           "refused": "The provider refused the batch. Nothing in it was sent on.",
-          "unknown": "No answer came, so nobody knows yet whether it was taken. Do not send it again. Ask for news.",
+          "unknown": "No answer came, so nobody knows yet whether it was taken. Do not send it again. Use Check status.",
           "fileClosed": "Do not send this file again. Some of its payments were already answered, paid or made again, and the bank would pay every line in it. Make a new batch for what failed."
         },
         "form": {
