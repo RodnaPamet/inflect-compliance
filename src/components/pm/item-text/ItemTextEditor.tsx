@@ -14,7 +14,6 @@
  *
  * Loaded when a person starts writing (`./ItemTextBox.tsx`), never with a view.
  */
-import * as PopoverPrimitive from '@radix-ui/react-popover';
 import { EditorContent, NodeViewWrapper, ReactNodeViewRenderer, useEditor, useEditorState, type Editor, type NodeViewProps } from '@tiptap/react';
 import Placeholder from '@tiptap/extension-placeholder';
 import { Bold, Code, Heading1, Heading2, Heading3, Italic, Link as LinkIcon, List, ListOrdered, Quote, SeparatorHorizontal, SquareCode, Strikethrough } from 'lucide-react';
@@ -27,7 +26,8 @@ import { itemTextSchemaExtensions, PersonMention } from '@/lib/pm/item-text-sche
 import { isAllowedPageUri } from '@/lib/pm/link-uri';
 
 import { ITEM_TEXT_CLASS, PERSON_CHIP_CLASS } from './item-text-styles';
-import { findPeople, personOptionId, PersonSuggestion, type PersonOption, type PersonPickState } from './person-suggestion';
+import { PersonPickList } from './PersonPickList';
+import { findPeople, PersonSuggestion, type PersonOption, type PersonPickState } from './person-suggestion';
 
 export interface ItemTextEditorProps {
     id?: string;
@@ -63,7 +63,6 @@ export function ItemTextEditor({ id, initial, onChange, onSubmit, people, label,
     const tEditor = useTranslations('modules.pm.itemText');
     const listId = useId();
     const [pick, setPick] = useState<PersonPickState | null>(null);
-    const anchor = useMemo(() => ({ current: pick && { getBoundingClientRect: pick.at } }), [pick]);
     // The extensions are built once per editor; what they call changes, so they read the latest.
     const latest = useRef({ people, onChange, onSubmit });
     useEffect(() => {
@@ -110,41 +109,7 @@ export function ItemTextEditor({ id, initial, onChange, onSubmit, people, label,
                 {editor && <Toolbar editor={editor} />}
                 <EditorContent editor={editor} />
             </Card>
-            {pick && (
-                // A layer of its own above a sheet or window, so Escape closes this list and not what is around it.
-                <PopoverPrimitive.Root open onOpenChange={() => pick.close()}>
-                    <PopoverPrimitive.Anchor virtualRef={anchor} />
-                    <PopoverPrimitive.Content
-                        asChild
-                        align="start"
-                        sideOffset={4}
-                        collisionPadding={8}
-                        // The caret stays in the text, which is outside this layer.
-                        onOpenAutoFocus={(e) => e.preventDefault()}
-                        onCloseAutoFocus={(e) => e.preventDefault()}
-                        onFocusOutside={(e) => e.preventDefault()}
-                    >
-                        <ul id={listId} role="listbox" aria-label={tEditor('people')} className="surface-popup-texture z-50 max-h-72 w-64 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-lg p-1 text-sm">
-                            {pick.items.map((person, i) => (
-                                <li
-                                    key={person.id}
-                                    id={personOptionId(listId, i)}
-                                    role="option"
-                                    aria-selected={i === pick.selected}
-                                    className={`cursor-pointer truncate rounded px-2 py-1 pointer-coarse:py-3 ${i === pick.selected ? 'bg-bg-muted text-content-emphasis' : 'text-content-default'}`}
-                                    // Before the text box loses the caret.
-                                    onMouseDown={(e) => {
-                                        e.preventDefault();
-                                        pick.choose(i);
-                                    }}
-                                >
-                                    {person.label}
-                                </li>
-                            ))}
-                        </ul>
-                    </PopoverPrimitive.Content>
-                </PopoverPrimitive.Root>
-            )}
+            <PersonPickList listId={listId} pick={pick} />
         </NamesContext.Provider>
     );
 }

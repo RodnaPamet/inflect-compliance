@@ -10,8 +10,9 @@
  * to the caret is the query. The keys are the editor's own, never a window
  * listener, and the list is drawn by React from what `onState` is handed.
  *
- * The entries that name an item, a page or a person, and "Create work item",
- * come with A26, "Image" with A32. There is no checkbox-list entry: tracked
+ * The entries that name an item or a page (A26c) ask which one through
+ * `onReference`; "Mention person" writes the `@` that lists the people.
+ * Islestone's "Create work item" is not here yet, "Image" comes with A32. There is no checkbox-list entry: tracked
  * work is a work item (decision 352).
  */
 import { Extension, type Editor, type Range } from '@tiptap/react';
@@ -21,8 +22,11 @@ import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state';
 export interface SlashItem {
     id: string;
     keywords: readonly string[];
-    run: (editor: Editor, range: Range) => void;
+    run: (editor: Editor, range: Range, refer: (kind: ReferenceKind) => void) => void;
 }
+
+/** What a reference entry asks the person to pick: an item to embed or to mention, or a page. */
+export type ReferenceKind = 'embed' | 'mention' | 'page';
 
 const start = (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range);
 
@@ -40,6 +44,10 @@ export const SLASH_ITEMS: readonly SlashItem[] = [
     { id: 'toggle', keywords: ['details', 'fold', 'collapse'], run: (e, r) => start(e, r).setDetails().run() },
     { id: 'callout', keywords: ['note', 'info', 'warning', 'highlight'], run: (e, r) => start(e, r).wrapIn('callout', { tone: 'info' }).run() },
     { id: 'tableOfContents', keywords: ['toc', 'contents', 'outline'], run: (e, r) => start(e, r).insertContent({ type: 'tableOfContents' }).run() },
+    { id: 'workItem', keywords: ['embed', 'task', 'issue', 'ticket'], run: (e, r, refer) => { start(e, r).run(); refer('embed'); } },
+    { id: 'mentionWorkItem', keywords: ['chip', 'task', 'issue', 'ticket'], run: (e, r, refer) => { start(e, r).run(); refer('mention'); } },
+    { id: 'linkPage', keywords: ['wiki', 'reference'], run: (e, r, refer) => { start(e, r).run(); refer('page'); } },
+    { id: 'mentionPerson', keywords: ['at', 'people', 'someone'], run: (e, r) => start(e, r).insertContent('@').run() },
 ];
 
 /** The entries a query keeps, by their label or a keyword, in order. */
@@ -79,6 +87,8 @@ export interface SlashMenuOptions {
     /** The list's element id, which its options' ids begin with. */
     listId: string;
     labelOf: (id: string) => string;
+    /** Asks which item or page an entry names; it stands where the caret is. */
+    onReference: (kind: ReferenceKind) => void;
     /** Receives the menu's state as it opens, changes and closes (`null`). */
     onState: (state: SlashMenuState | null) => void;
 }
@@ -120,11 +130,11 @@ export const SlashMenu = Extension.create<SlashMenuOptions>({
     name: 'pmSlashMenu',
 
     addOptions() {
-        return { listId: 'pm-slash', labelOf: (id: string) => id, onState: () => undefined };
+        return { listId: 'pm-slash', labelOf: (id: string) => id, onReference: () => undefined, onState: () => undefined };
     },
 
     addProseMirrorPlugins() {
-        const { listId, labelOf, onState } = this.options;
+        const { listId, labelOf, onReference, onState } = this.options;
         const editor: Editor = this.editor;
         const shown = (state: EditorState): Open | null => {
             const open = slashMenuKey.getState(state)?.open ?? null;
@@ -133,7 +143,7 @@ export const SlashMenu = Extension.create<SlashMenuOptions>({
         const choose = (index: number) => {
             const open = shown(editor.state);
             const item = open?.items[index];
-            if (open && item) item.run(editor, { from: open.from, to: open.to });
+            if (open && item) item.run(editor, { from: open.from, to: open.to }, onReference);
         };
         const tell = (meta: MenuMeta) => editor.view.dispatch(editor.state.tr.setMeta(slashMenuKey, meta));
         const close = () => tell({ close: true });

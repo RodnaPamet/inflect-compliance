@@ -11,6 +11,8 @@
  *   5. The item's project's live custom fields show with their values, and a
  *      change is a PUT of the one value naming the version read (A5c).
  *   6. While a review round is open the item waits on its reviewers (A13d).
+ *   7. A linked page shows its title and leads to it, or that the reader may
+ *      not see it, never its id; the pages that name the item are listed (A26c).
  */
 import * as React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -249,6 +251,22 @@ describe('the PM work-item detail', () => {
         expect(within(items[0] as HTMLElement).getByRole('button', { name: 'Delete' })).toBeInTheDocument();
         expect(within(items[1] as HTMLElement).queryByRole('button', { name: 'Edit' })).toBeNull();
         expect(within(items[1] as HTMLElement).queryByRole('button', { name: 'Delete' })).toBeNull();
+    });
+
+    it('names a linked page by its title or as one the reader may not see, never by its id, and lists the pages that name the item (A26c)', async () => {
+        const link = (id: string, over: Record<string, unknown>) => ({ id, type: 'PAGE', createdByUserId: 'u-ana', createdAt: '2026-12-18T10:00:00.000Z', ...over });
+        mockReads['/pm/work-items/w-1/links'] = [link('l-1', { location: 'pg-1', title: 'Roadmap', access: 'read' }), link('l-2', { location: 'pg-hidden', title: null, access: 'none' })];
+        mockReads['/pm/work-items/w-1/pages'] = { readsPages: true, pages: [{ id: 'pg-3', title: 'Release notes', projectId: null, firstSeenAt: '2026-12-18T10:00:00.000Z' }] };
+        renderSheet();
+        fireEvent.click(screen.getByRole('radio', { name: 'Links' }));
+        const links = within(await screen.findByRole('region', { name: 'Links' }));
+        expect(links.getByRole('link', { name: 'Roadmap' })).toHaveAttribute('href', '/t/acme/pm/pages/pg-1');
+        expect(links.getByText('No access to this page')).toBeInTheDocument();
+        expect(links.getByRole('button', { name: 'Remove the link No access to this page' })).toBeInTheDocument();
+        expect(screen.getByTestId('pm-work-item-sheet-body')).not.toHaveTextContent('pg-hidden');
+        expect(await links.findByRole('combobox', { name: 'Link a page' })).toBeInTheDocument();
+        const naming = within(await screen.findByRole('region', { name: 'Mentioned in pages' }));
+        expect(naming.getByRole('link', { name: 'Release notes' })).toHaveAttribute('href', '/t/acme/pm/pages/pg-3');
     });
 
     it('gives a reader no title editor, disabled pickers and no Delete', () => {
