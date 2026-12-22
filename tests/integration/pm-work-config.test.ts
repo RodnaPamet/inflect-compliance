@@ -152,7 +152,7 @@ describeFn('the PM work configuration', () => {
         await deleteProject(owner, project.id);
         expect(await reason(getProject(owner, project.id))).toMatch(/^404/);
         expect((await restoreProject(owner, project.id)).deletedAt).toBeNull();
-        expect(await reason(deleteTeam(owner, project.teamId))).toBe('TEAM_HAS_PROJECTS');
+        expect(await reason(deleteTeam(owner, project.teamId!))).toBe('TEAM_HAS_PROJECTS');
     });
 
     it("a state's delete moves its items to the named state, with the move's timestamps and a version each", async () => {
