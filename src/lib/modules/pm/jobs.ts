@@ -76,6 +76,14 @@ export async function runPmNotificationDigest(payload: { tenantId: string }): Pr
     return mailWorkspaceDigests(ctx);
 }
 
+/** Purge one workspace's PM notifications Done or read past the window (`pm-notification-purge`, A12g). */
+export async function runPmNotificationPurge(payload: { tenantId: string }): Promise<{ purged: number }> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { purgeWorkspaceBells } = await import('@/app-layer/usecases/pm/notification-retention');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-notification-purge' });
+    return purgeWorkspaceBells(ctx);
+}
+
 /** Fetch one received email and make its intake request or follow-up (`pm-intake-email-fetch`, A9c; the usecase builds its own context). */
 export async function runPmIntakeEmailFetch(payload: { tenantId: string; inboundId: string }): Promise<ProcessOutcome> {
     const { processInboundEmail } = await import('@/app-layer/usecases/pm/intake-email');

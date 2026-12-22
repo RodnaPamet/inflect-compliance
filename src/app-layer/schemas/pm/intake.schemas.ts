@@ -52,6 +52,8 @@ export const SetProjectIntakeSchema = z
     .object({
         enabled: z.boolean(),
         notifyUserIds: z.array(Id).max(500).optional(),
+        /** The recipient list rung beside the notify list (A12g); null takes it off. */
+        recipientListId: Id.nullable().optional(),
         /** The project's email address takes mail (A9c). */
         emailEnabled: z.boolean().optional(),
     })

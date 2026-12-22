@@ -265,6 +265,7 @@ export const NOT_PERSON_COLUMNS: Readonly<Record<string, string>> = {
     'Milestone.name': "A PM module project milestone's name.",
     'WorkItemTemplate.name': "A PM module project item template's name.",
     'IntakeForm.name': "A PM module project intake form's name.",
+    'RecipientList.name': "A PM module recipient list's name; its people are member ids (A12g).",
     'ProjectIntake.emailToken': "The random local part of a PM module project's intake address (A9c): a mailbox, not a person's. Redacted in the diff as a token.",
     'IntakeInboundEmail.emailId': "The mail provider's id of a received email (A9c).",
     'ProjectTemplate.name': "A PM module project template's name.",
