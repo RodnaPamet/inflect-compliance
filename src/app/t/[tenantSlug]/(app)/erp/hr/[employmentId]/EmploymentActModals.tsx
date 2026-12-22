@@ -112,7 +112,7 @@ export function AccountModal({ detail, ...rest }: ActProps) {
             {...rest}
         >
             <FormField label={t('erp.hr.field.account')}>
-                <UserCombobox id="erp-hr-account-user" tenantSlug={tenantSlug} selectedId={accountUserId} onChange={setAccountUserId} matchTriggerWidth />
+                <UserCombobox id="erp-hr-account-user" tenantSlug={tenantSlug} selectedId={accountUserId} onChange={setAccountUserId} placeholder={t('erp.hr.common.notLinked')} matchTriggerWidth />
             </FormField>
         </HrDialog>
     );
