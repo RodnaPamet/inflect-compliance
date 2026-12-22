@@ -10,7 +10,8 @@
  * offered where the server says so.
  * A comment is written in the item-text editor, loaded when the person starts
  * writing, and shown with its mentions (A12d); in the Activity a mention is a
- * name, never a chip. Files are attached while a comment is written, and shown
+ * name, never a chip, and what an automation rule did names the rule (A35e).
+ * Files are attached while a comment is written, and shown
  * under it (A31c; `comment-files.tsx`, loaded only where the deployment opened
  * attachments).
  */
@@ -25,9 +26,10 @@ import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { Input } from '@/components/ui/input';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
+import { AUTOMATION_PAGES } from '@/lib/pm/automation/types';
 import { itemTextHasContent, type ItemTextDocument } from '@/lib/pm/item-text';
 import { useCurrentUserId, useTenantHref } from '@/lib/tenant-context-provider';
-import type { RelationRow } from '@/lib/pm/work-items/types';
+import type { ActivityAutomation, RelationRow } from '@/lib/pm/work-items/types';
 
 import { ItemRichText } from '../../item-text/ItemRichText';
 import { ItemTextBox, ItemTextPrompt } from '../../item-text/ItemTextBox';
@@ -183,6 +185,19 @@ export function CommentsPanel({
 
 // ─── Activity ─────────────────────────────────────────────────────────────
 
+/** The rule that wrote an entry, in the place of its actor; a link for a reader of rules. */
+function AutomationActor({ automation }: { automation: ActivityAutomation }) {
+    const tRule = useTranslations('modules.pm.workItems.activity');
+    const tenantHref = useTenantHref();
+    const name = tRule('automation', { name: automation.name ?? tRule('automationRuleGone') });
+    if (!automation.linkable) return <span className="font-medium">{name}</span>;
+    return (
+        <Link href={tenantHref(AUTOMATION_PAGES.rule(automation.ruleId))} className="font-medium hover:underline">
+            {name}
+        </Link>
+    );
+}
+
 export function ActivityPanel({ workItemId }: { workItemId: string }) {
     const tActivity = useTranslations('modules.pm.workItems');
     const tAction = useTranslations('auditCodes.action');
@@ -208,7 +223,7 @@ export function ActivityPanel({ workItemId }: { workItemId: string }) {
                     }
                     return (
                         <li key={`${e.kind}-${e.id}`} className="text-sm text-content-default">
-                            <span className="font-medium">{nameOf(e.actorUserId)}</span> {phrase}
+                            {e.automation ? <AutomationActor automation={e.automation} /> : <span className="font-medium">{nameOf(e.actorUserId)}</span>} {phrase}
                             <span className="text-content-muted"> · {formatDateTime(e.createdAt)}</span>
                             {e.kind === 'comment' && e.comment.body && <ItemRichText document={e.comment.body} className="mt-1" />}
                         </li>

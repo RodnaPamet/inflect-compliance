@@ -22,7 +22,8 @@
  *     current title, or "No access", under the reader's own visibility;
  *   - an item's Activity merges its `WORK_ITEM_*` audit entries with its live
  *     comments, newest first, one keyset page over `(createdAt, id)`; the
- *     entries name changed fields, never a description or a comment's text.
+ *     entries name changed fields, never a description or a comment's text;
+ *     what a rule did names the rule (A35e), linked for a reader of rules.
  *
  * A comment's search vector is written, or removed, in the transaction that
  * writes or deletes its text (A11a). A comment takes the files sent while it was
@@ -31,11 +32,13 @@
  */
 import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
+import { mayReadAutomations } from '@/app-layer/policies/pm/automation';
 import { mayReadPages } from '@/app-layer/policies/pm/page';
 import { commentAffordances, commentDeleteBasis, isMarkedAnswer, mayEditComment } from '@/app-layer/policies/pm/comment';
 import { mayRemoveCommentFile } from '@/app-layer/policies/pm/file';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanCommentOnWorkItems, assertCanEditWorkItems, assertCanReadWorkItems, mayEditWorkItems } from '@/app-layer/policies/pm/work-item';
+import { AutomationRuleRepository } from '@/app-layer/repositories/pm/AutomationRuleRepository';
 import { FileRepository, onItem } from '@/app-layer/repositories/pm/FileRepository';
 import { MentionRepository } from '@/app-layer/repositories/pm/MentionRepository';
 import { ACTIVITY_ORDER, WorkItemActivityRepository } from '@/app-layer/repositories/pm/WorkItemActivityRepository';
@@ -50,7 +53,9 @@ import { watchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { clampLimit, computeKeysetPage, decodeCursor, InvalidCursorError } from '@/lib/pm/pagination';
 import { isRefId } from '@/lib/pm/ref-id';
+import type { ActivityAutomation } from '@/lib/pm/work-items/types';
 import { sanitizePlainText, sanitizeUrlText } from '@/lib/security/sanitize';
+import { isTenantSystemUserId } from '@/lib/tenant-system-user';
 
 import { commentAttachmentsInTx, takeCommentUploadsInTx } from './attachment';
 import { recordAutomationEvent } from './automation-events';
@@ -397,6 +402,36 @@ export async function removeWorkItemLink(ctx: RequestContext, workItemId: string
 
 // ─── Activity ─────────────────────────────────────────────────────────────
 
+/** The rule an automation's audit entry names (`withAutomationStamp`), or null. */
+function ruleOfStamp(metadata: unknown): string | null {
+    const stamp = (metadata ?? {}) as { via?: unknown; ruleId?: unknown };
+    return stamp.via === 'automation' && typeof stamp.ruleId === 'string' ? stamp.ruleId : null;
+}
+
+/**
+ * The rule behind each entry a rule wrote (Islestone's 5.1b), by the entry's id:
+ * a change's own stamp, a comment's from the trail. Two reads, and only for a
+ * page that holds such an entry.
+ */
+async function automationsBehind(
+    db: PrismaTx,
+    ctx: RequestContext,
+    entries: ReadonlyArray<{ kind: 'change' | 'comment'; id: string; actorUserId: string | null; metadataJson?: unknown }>,
+): Promise<Map<string, ActivityAutomation>> {
+    const ruleOf = new Map<string, string>();
+    const note = (id: string, metadata: unknown) => {
+        const ruleId = ruleOfStamp(metadata);
+        if (ruleId) ruleOf.set(id, ruleId);
+    };
+    for (const e of entries) if (e.kind === 'change') note(e.id, e.metadataJson);
+    const bySystem = entries.filter((e) => e.kind === 'comment' && isTenantSystemUserId(e.actorUserId)).map((e) => e.id);
+    for (const row of await WorkItemActivityRepository.commentAdditions(db, ctx, bySystem)) note(row.entityId, row.metadataJson);
+    if (ruleOf.size === 0) return new Map();
+    const names = await AutomationRuleRepository.namesByIds(db, ctx, [...new Set(ruleOf.values())]);
+    const linkable = mayReadAutomations(ctx);
+    return new Map([...ruleOf].map(([id, ruleId]) => [id, { ruleId, name: names.get(ruleId) ?? null, linkable }]));
+}
+
 /**
  * An item's Activity: its audit entries and its live comments, merged newest
  * first, one keyset page over `(createdAt, id)`. The item is checked first,
@@ -419,7 +454,7 @@ export async function getWorkItemActivity(ctx: RequestContext, workItemId: strin
             CommentRepository.list(db, ctx, workItemId, { limit, cursor }),
         ]);
         const merged = [
-            ...changes.map((c) => ({ kind: 'change' as const, id: c.id, createdAt: c.createdAt, actorUserId: c.userId, action: c.action, detailsJson: c.detailsJson })),
+            ...changes.map((c) => ({ kind: 'change' as const, id: c.id, createdAt: c.createdAt, actorUserId: c.userId, action: c.action, detailsJson: c.detailsJson, metadataJson: c.metadataJson })),
             ...comments.map((c) => ({
                 kind: 'comment' as const,
                 id: c.id,
@@ -428,6 +463,18 @@ export async function getWorkItemActivity(ctx: RequestContext, workItemId: strin
                 comment: { id: c.id, body: itemTextFromStored(c.body, c.bodyJson), editedAt: c.editedAt },
             })),
         ].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
-        return computeKeysetPage(merged, limit, ACTIVITY_ORDER);
+        const page = computeKeysetPage(merged, limit, ACTIVITY_ORDER);
+        const automations = await automationsBehind(db, ctx, page.items);
+        return {
+            ...page,
+            items: page.items.map((e) => {
+                const automation = automations.get(e.id);
+                const named = automation ? { automation } : {};
+                if (e.kind === 'comment') return { ...e, ...named };
+                const { metadataJson: _stamp, ...shown } = e; // The stamp stays here: the answer carries the rule it names.
+                void _stamp;
+                return { ...shown, ...named };
+            }),
+        };
     });
 }
