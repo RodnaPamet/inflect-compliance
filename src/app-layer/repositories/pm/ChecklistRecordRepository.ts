@@ -18,6 +18,7 @@ import { Prisma, type CheckResultValue, type ChecklistRecordStatus, type FileChe
 
 import type { PrismaTx } from '@/lib/db-context';
 import type { EvidenceCounts } from '@/lib/pm/checklists/record-types';
+import { EVIDENCE_PER_CHECK_RESULT } from '@/lib/pm/files/attachments';
 import { CHECKLIST_CHECKS_MAX, CHECKLIST_SECTIONS_MAX } from '@/lib/pm/checklists/types';
 import { servableRefusal } from '@/lib/pm/files/servable';
 import { recordNotice } from '@/lib/pm/live/collector';
@@ -29,6 +30,8 @@ type Ctx = Pick<RequestContext, 'tenantId' | 'userId'>;
 
 /** A record keeps every result a move removed: far beyond what moves leave behind. */
 export const RECORD_RESULTS_TAKE = CHECKLIST_CHECKS_MAX * 8;
+/** The most records one sweep queues a PDF of, and the most PDFs it draws again. */
+const PDF_SWEEP_PAGE = 100;
 /** Sign-off rows of one record, superseded ones included. */
 export const RECORD_SIGN_OFFS_TAKE = CHECKLIST_SECTIONS_MAX * 16;
 
@@ -412,6 +415,52 @@ export class ChecklistRecordRepository {
             if (state === 'available' && row.sha256) hashes.set(row.checkResultId, [...(hashes.get(row.checkResultId) ?? []), row.sha256]);
         }
         return { counts, hashes };
+    }
+
+    /**
+     * A record's evidence as its PDF draws it (A32f): each file's name, size, hash
+     * and state, and where an available image's stripped copy is. The results' ids
+     * are taken first, so the attachments are found by result
+     * (`Attachment_tenantId_checkResultId_idx`), as {@link evidenceOf}'s are.
+     */
+    static async evidenceFilesOf(db: PrismaTx, ctx: Ctx, recordId: string) {
+        const results = await db.checkResult.findMany({ where: { tenantId: ctx.tenantId, recordId }, orderBy: { id: 'asc' }, take: RECORD_RESULTS_TAKE, select: { id: true } });
+        if (results.length === 0) return [];
+        return db.attachment.findMany({
+            where: { tenantId: ctx.tenantId, parent: 'CHECK_RESULT', deletedAt: null, checkResultId: { in: results.map((r) => r.id) } },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take: RECORD_RESULTS_TAKE * EVIDENCE_PER_CHECK_RESULT,
+            select: {
+                checkResultId: true,
+                storedFile: { select: { id: true, fileName: true, byteCount: true, sha256: true, check: true, allowedAt: true, storageKey: true, contentType: true, previewKey: true, provider: true } },
+            },
+        });
+    }
+
+    /**
+     * What the quarter hour's sweep queues (A32f): the records completed between
+     * the two moments that have no PDF, and the one PDF of a record whose check
+     * could not finish and that nobody allowed, to be drawn once more.
+     */
+    static async pdfsDue(db: PrismaTx, ctx: Pick<Ctx, 'tenantId'>, completedBefore: Date, since: Date): Promise<Array<{ recordId: string; rerender: boolean }>> {
+        return db.$queryRaw<Array<{ recordId: string; rerender: boolean }>>`
+            (SELECT w."id" AS "recordId", false AS "rerender"
+               FROM "pm"."ChecklistRecord" w
+              WHERE w."tenantId" = ${ctx.tenantId} AND w."status" = 'COMPLETED' AND w."completedAt" <= ${completedBefore} AND w."completedAt" >= ${since}
+                AND NOT EXISTS (SELECT 1 FROM "pm"."Attachment" a
+                                 WHERE a."tenantId" = w."tenantId" AND a."checklistRecordId" = w."id" AND a."placement" = 'GENERATED' AND a."deletedAt" IS NULL)
+              ORDER BY w."completedAt"
+              LIMIT ${PDF_SWEEP_PAGE})
+            UNION ALL
+            (SELECT a."checklistRecordId" AS "recordId", true AS "rerender"
+               FROM "pm"."Attachment" a
+               JOIN "pm"."StoredFile" f ON f."id" = a."storedFileId" AND f."tenantId" = a."tenantId"
+              WHERE a."tenantId" = ${ctx.tenantId} AND a."placement" = 'GENERATED' AND a."deletedAt" IS NULL AND a."createdAt" >= ${since}
+                AND f."check" = 'UNCHECKED' AND f."allowedAt" IS NULL
+                AND NOT EXISTS (SELECT 1 FROM "pm"."Attachment" b
+                                 WHERE b."tenantId" = a."tenantId" AND b."checklistRecordId" = a."checklistRecordId" AND b."id" <> a."id")
+              ORDER BY a."createdAt"
+              LIMIT ${PDF_SWEEP_PAGE})`;
     }
 
     /**
