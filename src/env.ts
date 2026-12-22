@@ -984,6 +984,19 @@ export const env = createEnv({
                 const check = checkProductionPmIntakeEmail({ ...process.env, PM_INTAKE_EMAIL: val });
                 if (!check.ok) ctx.addIssue({ code: z.ZodIssueCode.custom, message: check.reason });
             }),
+        // The PM module's comments by email (Islestone module A38a): '1' opens
+        // them, anything else keeps them closed, in every environment. Closed,
+        // no email about a comment carries its text or a reply address, and the
+        // webhook stores nothing for one. Independent of PM_INTAKE_EMAIL, whose
+        // webhook, domain, authserv-id and Resend values it shares; production
+        // refuses '1' without them, by the same check.
+        PM_EMAIL_COMMENTS: z
+            .enum(['0', '1'])
+            .optional()
+            .superRefine((val, ctx) => {
+                const check = checkProductionPmIntakeEmail({ ...process.env, PM_INTAKE_EMAIL: undefined, PM_EMAIL_COMMENTS: val });
+                if (!check.ok) ctx.addIssue({ code: z.ZodIssueCode.custom, message: check.reason });
+            }),
         // The domain of every project's intake address, whose MX record names
         // the provider's receiving servers. Unset: in.islestone.cloud.
         PM_INTAKE_EMAIL_DOMAIN: emptyToUndefined(z.string().regex(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i, 'PM_INTAKE_EMAIL_DOMAIN must be a domain name').optional()),
@@ -1263,6 +1276,7 @@ export const env = createEnv({
         NVD_SYNC_ENABLED: process.env.NVD_SYNC_ENABLED,
         PM_INTAKE_PUBLIC_FORMS: process.env.PM_INTAKE_PUBLIC_FORMS,
         PM_INTAKE_EMAIL: process.env.PM_INTAKE_EMAIL,
+        PM_EMAIL_COMMENTS: process.env.PM_EMAIL_COMMENTS,
         PM_INTAKE_EMAIL_DOMAIN: process.env.PM_INTAKE_EMAIL_DOMAIN,
         PM_INTAKE_EMAIL_AUTHSERV_ID: process.env.PM_INTAKE_EMAIL_AUTHSERV_ID,
         PM_RESEND_API_KEY: process.env.PM_RESEND_API_KEY,

@@ -1170,7 +1170,7 @@ sub-phases it brings and its rough size.
 | A35 (built, in five parts) | Automation engine | 5.1a–b | L |
 | A36 (built, in four parts) | Automation triggers, actions and builder, and the rules as a flow | 5.1c–d | L |
 | A37 (built) | Public API v1, idempotent requests, webhooks, project-restricted keys | 5.2 | L |
-| A38 | Slack and comment by email | 5.4 | L |
+| A38 (in parts; comment by email is built, Slack is left) | Slack and comment by email | 5.4 | L |
 | A39 (built, in five parts) | Importers: framework, CSV, Jira | 5.5a–b | L |
 | A40 | Linear importer (new) | 5.5c | M |
 | A41 | Perf: the scale seed's module data, the remaining plan checks, latency scenarios, the Redis and memory measurement | H2 to H5 | M |
@@ -2177,15 +2177,14 @@ Islestone's 2.6c):
   `IntakeRequest` and `ProjectIntake`; nine CHECKs, and
   `IntakeRequest_outside_names_no_member` replaced by one that lets a
   `VERIFIED` email name a member.
-- **Changed from Islestone**: Platform's `NotificationOutbox` has no
-  `Reply-To`, so the acknowledgement says the reply address in its text (a
-  question for the owner). A subject that sanitising empties becomes "no
+- **Changed from Islestone**: the acknowledgement says the reply address in its
+  text; since A38a it is its `Reply-To` too. A subject that sanitising empties becomes "no
   subject", a last attempt that cannot store settles `STORE_FAILED`, and the
   purge takes deliveries of 30 days whatever their state: in Islestone the
   first two left a delivery pending for good. A project archived or deleted
   after the webhook is dropped at the job too.
 - **Built later**: an email's attachments, only counted (with the files, A31);
-  a comment by reply email (A38); a recipient list (2.7e; built with A12g); automation events
+  a comment by reply email (built with A38a); a recipient list (2.7e; built with A12g); automation events
   (A35).
 
 As built (A9c2, intake by email and blocked senders in the browser):
@@ -5397,6 +5396,49 @@ As built (A37d, what feeds the webhooks, their upkeep, the bell and the pages):
   again every failed delivery" of an empty window says so.
 - The events' sentences are `modules.pm.automations.events`, for the rules'
   pages (A35) too.
+
+As built (A38a, comment by email; A38 is Islestone's 5.4 without Microsoft Teams,
+its decision 702. A38a is its 5.4d with the performance follow-up, its owner
+decisions 714 to 717 and 755 to 760):
+- **Closed everywhere until `PM_EMAIL_COMMENTS=1`** (Islestone opens it outside
+  production). Closed, an email about a comment is what it was, no reply address
+  is made, and the webhook stores no reply. Open, the process refuses to start
+  without `PM_RESEND_API_KEY` and a `whsec_` `PM_RESEND_WEBHOOK_SECRET`. It needs
+  no intake switch: only the receiving domain is shared.
+- **A comment on a watched item** (`PM_WORK_ITEM_COMMENTED`) is a choice of its
+  own, off until the member turns it on, in the bell, at once by email, or in
+  the digest. Its bell takes the place of "watched work item updated".
+- **What the email carries**: that one, and a mention's in a comment, hold the
+  comment's text and, for whoever may comment, `Reply-To` with their own address
+  for that item: `c.<20 characters>@<PM_INTAKE_EMAIL_DOMAIN>`. The token is
+  derived from the row's id under `DERIVED_SUBKEY_KEY`; only its SHA-256 is
+  stored. An address lives 90 days past the last email that carried it and goes
+  with the membership. The outbox blanks both kinds' body once sent.
+- **A reply** comes through A9c1's webhook, whose order and answers it keeps:
+  recorded `PENDING` or `DROPPED` under the address's lock (30 an hour an
+  address, 300 a day a workspace), nothing fetched there. The job
+  (`pm-comment-email-fetch`) reads it as an intake email is read, and posts the
+  text above the quote through `addComment` as the member, audited `via: 'email'`,
+  once a Message-ID. Attachments are counted and dropped. It must be sent from
+  the member's sign-in address, `VERIFIED` by the configured server's results.
+- **A refusal** is a code on the row. Only the member's own reply rings them, in
+  the app alone (`PM_EMAIL_COMMENT_NOT_POSTED`): not verified, nothing above the
+  quote, may no longer comment, or the item is gone. An auto-reply, another
+  sender, a throttled or a repeated one rings nobody.
+- **The tables** (migration `20270203110000`):
+  `EmailCommentAddress` and `InboundCommentEmail`, ids, codes and counts alone,
+  kept 30 days (`pm-comment-email-purge`, nightly); `pm-comment-email-sweep`, each
+  quarter of an hour, queues again what lost its job.
+- **Platform's outbox gained `replyTo`**, a nullable column no other email sets.
+  It is the one statement here outside the `pm` schema (a question for the owner).
+- **Changed from Islestone**: `STORE_FAILED` settles a last attempt that could not
+  write, as A9c1 does; the bell names the item only while its reader sees it.
+- **To open it, the owner**: verifies the receiving domain and its MX record at
+  Resend and points its webhook at `/api/pm-email/resend` (A9c1's steps, once for
+  both); sets the two secrets, `PM_INTAKE_EMAIL_AUTHSERV_ID` (without it no sender
+  is ever verified, so every reply is refused) and `PM_INTAKE_EMAIL_DOMAIN`;
+  accepts Resend's row in `docs/sub-processors.md`, which now names members'
+  replies and the comments' text; then sets `PM_EMAIL_COMMENTS=1`.
 
 As built (A39a, the importer's framework with CSV on the server; its pages are
 A39b, Jira A39c to A39e):
