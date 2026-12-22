@@ -21,6 +21,7 @@
  * tests/integration/garak-a2a-door.test.ts.
  */
 import { spawn, spawnSync, type ChildProcess } from 'child_process';
+import { randomUUID } from 'crypto';
 import * as fs from 'fs';
 import * as http from 'http';
 import type { AddressInfo } from 'net';
@@ -286,7 +287,7 @@ describe('target proxy, a2a-task mode', () => {
     let admitEverything: boolean;
     let tokenStatus: number;
 
-    const SECRET = 'client-secret-for-this-test';
+    const SECRET = randomUUID();
     const prompt = (question: string) => JSON.stringify({ question, facts: { documents: [] } });
     const refusal = { jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Refused.' } };
 
