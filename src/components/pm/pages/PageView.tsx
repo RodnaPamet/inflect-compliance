@@ -12,6 +12,8 @@
  * Every reader has its versions (A27b), its Markdown file and its print view
  * (A27c); the last two are recorded as exports, so nothing prefetches them.
  * Beside the title stand the other people who have it open (A28c).
+ * Its files stand between its subpages and its comments, where the deployment
+ * opened attachments (A32c, `./attachments/PageAttachmentsPanel.tsx`).
  * A canvas (A29b) is a page with another body, and its comments are on the
  * whole of it.
  */
@@ -39,6 +41,7 @@ import { PageTreeList } from './PageTree';
 import { treeKeyOf } from './PageTreeView';
 import { PAGE_PATHS, usePage, usePageWrites } from './use-pages';
 
+const PageAttachmentsPanel = dynamic(() => import('./attachments/PageAttachmentsPanel').then((m) => m.PageAttachmentsPanel), { ssr: false });
 const PageCommentsPanel = dynamic(() => import('./comments/PageCommentsPanel'), { ssr: false });
 const PageWatchButton = dynamic(() => import('./PageWatchButton').then((m) => m.PageWatchButton), { ssr: false });
 
@@ -148,11 +151,12 @@ export function PageView({
                     />
                 )}
             </section>
+            {detail.files && <PageAttachmentsPanel key={`files-${page.id}`} pageId={page.id} />}
             <section aria-labelledby="pm-page-comments-heading" className="space-y-default">
                 <Heading level={2} id="pm-page-comments-heading">
                     {t('comments.heading')}
                 </Heading>
-                <PageCommentsPanel key={page.id} pageId={page.id} bridge={page.kind === 'CANVAS' ? null : comments} />
+                <PageCommentsPanel key={page.id} pageId={page.id} bridge={page.kind === 'CANVAS' ? null : comments} files={detail.files === true} />
             </section>
             <PageTitleDialog target={titleTarget} onClose={() => setTitleTarget(null)} />
             <MovePageDialog page={moving} trees={trees} onClose={() => setMoving(null)} />

@@ -60,6 +60,8 @@ export interface AttachmentData {
     createdBy: { id: string; name: string | null };
     /** The reader may remove it, asked on the server. */
     removable: boolean;
+    /** An owner let it out without a clean check (A32b): it is `available`, downloaded only, and says so. */
+    allowed: boolean;
     /** Held, and the reader may allow it (the module's Owner), or ask for a re-check (any person who sees it); A32b. */
     allowable: boolean;
     recheckable: boolean;
@@ -82,7 +84,11 @@ export type PageAttachmentsData = WorkItemAttachmentsData;
 export const FILE_READS = ['download', 'preview', 'thumbnail'] as const;
 export type FileReadAs = (typeof FILE_READS)[number];
 
+/** Where the routes of an item's files are, tenant-relative; a page's are its own (A32c). */
+export const ITEM_FILES_PATH = '/pm/files';
+export const pageFilesPath = (pageId: string): string => `/pm/pages/${encodeURIComponent(pageId)}/files`;
+
 /** The read route's tenant-relative path: every byte the browser shows comes from here, never from the store. */
-export function fileReadPath(attachmentId: string, as: FileReadAs): string {
-    return `/pm/files/${encodeURIComponent(attachmentId)}?as=${as}`;
+export function fileReadPath(attachmentId: string, as: FileReadAs, files: string = ITEM_FILES_PATH): string {
+    return `${files}/${encodeURIComponent(attachmentId)}?as=${as}`;
 }
