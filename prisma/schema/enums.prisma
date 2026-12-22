@@ -4111,6 +4111,47 @@ enum ErpPolicyStatus {
   @@schema("public")
 }
 
+/// Which side increases an ERP account's balance (P15.1).
+enum ErpAccountNature {
+  DEBIT
+  CREDIT
+
+  @@schema("public")
+}
+
+/// An ERP account's kind (P15.1): a POSTING account takes lines, a PARENT
+/// account only groups others.
+enum ErpAccountKind {
+  POSTING
+  PARENT
+
+  @@schema("public")
+}
+
+/// The subledger an ERP control account belongs to (P15.1). A control
+/// account is posted only by its own subledger or an opening, never by a
+/// manual journal.
+enum ErpControlKind {
+  NONE
+  RECEIVABLE
+  PAYABLE
+  VAT
+  PAYROLL
+  INVENTORY
+  BANK
+
+  @@schema("public")
+}
+
+/// A dimension an ERP journal line may carry (P15.1).
+enum ErpDimension {
+  COST_CENTER
+  PROJECT
+  DEPARTMENT
+
+  @@schema("public")
+}
+
 /// A НАП service ERP's filing register tracks (P14.2b).
 enum ErpFilingService {
   VAT_RETURN

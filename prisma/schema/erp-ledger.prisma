@@ -1,0 +1,79 @@
+// Inflect Business P15: the general ledger of an ERP book.
+//
+// A book's chart of accounts and the dimension values its lines may carry.
+// Statutory accounting records (U21): the tenant purge retains every table in
+// this file, so their only foreign keys are to the Tenant tombstone, to the
+// retained book and to each other, and people are named by plain ids.
+
+/// One account of a book's chart of accounts.
+model ErpAccount {
+  id                 String           @id @default(cuid())
+  tenantId           String
+  bookId             String
+  /// Digits as the chart numbers them, with up to two analytical parts
+  /// (`501`, `411.01`).
+  code               String
+  label              String
+  /// Which side increases the balance. Never changes.
+  nature             ErpAccountNature
+  /// A PARENT groups accounts and carries no line. Never changes.
+  kind               ErpAccountKind
+  /// A PARENT account of the same book. Never changes.
+  parentId           String?
+  /// Null: any currency. Otherwise every line on it is in this currency.
+  currency           String?
+  /// A control account is posted only by its own subledger (or an opening),
+  /// never by a manual journal. Never changes.
+  controlKind        ErpControlKind   @default(NONE)
+  /// A manual entry touching it is posted only by a second person.
+  restricted         Boolean          @default(false)
+  /// Dimensions every line on it must name.
+  requiredDimensions ErpDimension[]
+  /// The financial statement line it maps to (`BS.A.II.1`, `PL.1`); null is
+  /// unmapped, which the statements refuse.
+  statementLine      String?
+  /// The first day a line may be posted to it. Never changes.
+  effectiveFrom      DateTime         @db.Date
+  /// The last day a line may be posted to it.
+  effectiveTo        DateTime?        @db.Date
+  version            Int              @default(1)
+  /// Plain id: a retained row holds no key to a table the purge deletes.
+  createdByUserId    String?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  book     ErpBook      @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  parent   ErpAccount?  @relation("ErpAccountTree", fields: [parentId], references: [id], onDelete: NoAction)
+  children ErpAccount[] @relation("ErpAccountTree")
+  tenant   Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([bookId, code])
+  @@index([tenantId, bookId, code])
+  @@index([parentId])
+  @@schema("public")
+}
+
+/// One value of a dimension a book's lines may carry (a cost center, a
+/// project, a department).
+model ErpDimensionValue {
+  id              String       @id @default(cuid())
+  tenantId        String
+  bookId          String
+  dimension       ErpDimension
+  /// Capitals and digits, unique per book and dimension. Never changes.
+  code            String
+  label           String
+  /// An inactive value is refused on a new line; posted lines keep it.
+  active          Boolean      @default(true)
+  version         Int          @default(1)
+  createdByUserId String?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  book   ErpBook @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([bookId, dimension, code])
+  @@index([tenantId, bookId, dimension])
+  @@schema("public")
+}

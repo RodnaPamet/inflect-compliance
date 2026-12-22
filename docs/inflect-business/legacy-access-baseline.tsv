@@ -1088,9 +1088,15 @@ api	erp/[probe]	GET	REFUSE	REFUSE	REFUSE
 api	erp/[probe]	POST	REFUSE	REFUSE	REFUSE
 api	erp/access	GET	REFUSE	REFUSE	REFUSE
 api	erp/accounting	GET	REFUSE	REFUSE	REFUSE
+api	erp/accounts/[accountId]	GET	REFUSE	REFUSE	REFUSE
+api	erp/accounts/[accountId]	PATCH	REFUSE	REFUSE	REFUSE
 api	erp/books	GET	REFUSE	REFUSE	REFUSE
 api	erp/books	POST	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]	GET	REFUSE	REFUSE	REFUSE
+api	erp/books/[bookId]/accounts	GET	REFUSE	REFUSE	REFUSE
+api	erp/books/[bookId]/accounts	POST	REFUSE	REFUSE	REFUSE
+api	erp/books/[bookId]/dimension-values	GET	REFUSE	REFUSE	REFUSE
+api	erp/books/[bookId]/dimension-values	POST	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/periods	POST	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/policies	POST	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/routes	GET	REFUSE	REFUSE	REFUSE
@@ -1101,6 +1107,7 @@ api	erp/customers	POST	REFUSE	REFUSE	REFUSE
 api	erp/customers/[customerId]	GET	REFUSE	REFUSE	REFUSE
 api	erp/customers/[customerId]	PATCH	REFUSE	REFUSE	REFUSE
 api	erp/customers/[customerId]/registrations	POST	REFUSE	REFUSE	REFUSE
+api	erp/dimension-values/[valueId]	PATCH	REFUSE	REFUSE	REFUSE
 api	erp/filings	GET	REFUSE	REFUSE	REFUSE
 api	erp/filings	POST	REFUSE	REFUSE	REFUSE
 api	erp/filings/[filingId]/handoff	POST	REFUSE	REFUSE	REFUSE
