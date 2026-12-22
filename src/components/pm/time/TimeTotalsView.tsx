@@ -7,7 +7,8 @@
  * by project, person, item or week, with a project, a person and billable or
  * not to narrow it. Money only where the server sends it (`viewer.rates`): an
  * amount column, and the time with no rate beside it; nothing here asks a role
- * or a key.
+ * or a key. "Export" (A20d) downloads the entries behind the same filter as
+ * CSV; past the most entries a file holds it says so instead.
  */
 import { useLocale, useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
@@ -20,17 +21,19 @@ import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { DatePicker } from '@/components/ui/date-picker/date-picker';
 import { parseYMD, toYMD } from '@/components/ui/date-picker/date-utils';
 import { FormField } from '@/components/ui/form-field';
+import { buttonVariants } from '@/components/ui/button-variants';
 import { createColumns } from '@/components/ui/table';
 import { ToggleGroup } from '@/components/ui/toggle-group';
 import { formatMinorAmount } from '@/lib/pm/time/money';
 import type { TimeAffordances } from '@/lib/pm/time/timesheets';
-import { TIME_TOTALS_GROUPS, type TimeTotalsFilter, type TimeTotalsGroup, type TimeTotalsGroupBy, type TimeTotalsSubject } from '@/lib/pm/time/totals';
+import { TIME_TOTALS_GROUPS, TIME_TOTALS_LIMITS, type TimeTotalsFilter, type TimeTotalsGroup, type TimeTotalsGroupBy, type TimeTotalsSubject } from '@/lib/pm/time/totals';
 import { addDays } from '@/lib/pm/time/week';
+import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import { formatDateRange } from '@inflect/ui/lib/format-date';
 
 import { TimeTabs } from './TimeTabs';
 import { timeRefusal } from './use-time';
-import { useTimeTotals } from './use-timesheets';
+import { TIMESHEET_PATHS, useTimeTotals } from './use-timesheets';
 
 export interface TimeTotalsProject {
     id: string;
@@ -75,6 +78,7 @@ export function TimeTotalsView({
     const locale = useLocale();
     const duration = useDurationText();
     const label = useSubjectLabel();
+    const apiUrl = useTenantApiUrl();
     const { members } = useMembers();
     // The month so far.
     const [from, setFrom] = useState(`${today.slice(0, 8)}01`);
@@ -121,10 +125,22 @@ export function TimeTotalsView({
     const billableOptions = BILLABLE.map((value) => ({ value, label: t(`billableOption.${value}`) }));
     const picked = (options: ComboboxOption[], value: string) => options.find((o) => o.value === value) ?? null;
     const total = data?.total;
+    const exportable = total !== undefined && total.entries > 0;
+    const tooLarge = exportable && total.entries > TIME_TOTALS_LIMITS.exportRowsMax;
 
     return (
         <EntityListPage<TimeTotalsGroup>
-            header={{ title: t('title'), description: t('description'), back }}
+            header={{
+                title: t('title'),
+                description: t('description'),
+                back,
+                actions:
+                    exportable && !tooLarge ? (
+                        <a href={apiUrl(TIMESHEET_PATHS.export(filter))} download className={buttonVariants({ variant: 'secondary', size: 'sm' })} id="pm-time-totals-export">
+                            {t('export')}
+                        </a>
+                    ) : undefined,
+            }}
             kpis={
                 <div className="space-y-default">
                     <TimeTabs affordances={affordances} />
@@ -181,6 +197,7 @@ export function TimeTotalsView({
                             ...(rates ? [currency ? money(total.amountMinor) : t('noCurrency')] : []),
                             ...((total.noRateMinutes ?? 0) > 0 ? [t('noRateTotal', { time: duration(total.noRateMinutes ?? 0) })] : []),
                         ].join(' · ')}
+                        {tooLarge && <span className="block text-content-muted">{t('exportTooLarge', { max: TIME_TOTALS_LIMITS.exportRowsMax })}</span>}
                     </p>
                 ) : null
             }

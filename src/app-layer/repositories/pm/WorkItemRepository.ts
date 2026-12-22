@@ -822,6 +822,26 @@ export class WorkItemRepository {
         });
     }
 
+    /**
+     * The keys and titles of up to 50,000 visible, live items (the time
+     * export, A20d; Islestone's `keyTitlesByIds`): one statement whatever
+     * their number, the ids one array parameter. Read as `ANY(ARRAY(SELECT …))`,
+     * whose length the planner cannot see, so each id is probed by its key; a
+     * bound array of that size would be planned as a sequential scan.
+     */
+    static async keyTitlesByIds(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, ids: readonly string[]): Promise<Array<{ id: string; number: number; title: string; keyPrefix: string }>> {
+        if (ids.length === 0) return [];
+        const visible = v.kind === 'ALL' ? Prisma.empty : Prisma.sql`AND w."projectId" = ANY(${[...v.projectIds]}::text[])`;
+        return db.$queryRaw<Array<{ id: string; number: number; title: string; keyPrefix: string }>>(Prisma.sql`
+            SELECT w."id", w."number", w."title", p."keyPrefix"
+              FROM pm."WorkItem" w
+              JOIN pm."Project" p ON p."id" = w."projectId" AND p."tenantId" = ${ctx.tenantId} AND p."deletedAt" IS NULL
+             WHERE w."tenantId" = ${ctx.tenantId}
+               AND w."id" = ANY(ARRAY(SELECT u."id" FROM unnest(${[...ids]}::text[]) AS u("id")))
+               AND w."deletedAt" IS NULL
+               ${visible}`);
+    }
+
     /** A DELETED item whatever its project's state, for restore (which must tell a deleted project from no such item). */
     static async findDeletedForRestore(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, id: string): Promise<WorkItemGateRow | null> {
         return db.workItem.findFirst({
