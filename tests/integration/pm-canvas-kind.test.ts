@@ -11,6 +11,8 @@
  *     also after the setting is turned off; a symbol's item is an item mention.
  *   - The page views (A34e) offer the kind to whoever may create a page, and an
  *     electrical design's tools to whoever reads it, while the setting is on.
+ *   - The print view (A34g) hands out the drawing's stored records only then, and
+ *     is recorded without a word of it.
  */
 import type { PrismaClient } from '@prisma/client';
 import * as Y from 'yjs';
@@ -19,6 +21,7 @@ import { CreatePageSchema } from '@/app-layer/schemas/pm/page.schemas';
 import { storeCanvasContent } from '@/app-layer/usecases/pm/canvas-content-store';
 import { setElectricalDesignSettings } from '@/app-layer/usecases/pm/electrical-design-settings';
 import { createPage, getPage } from '@/app-layer/usecases/pm/page';
+import { printPage } from '@/app-layer/usecases/pm/page-export';
 import { authorizeServerWrite } from '@/app-layer/usecases/pm/page-collaboration';
 import { createWorkItem } from '@/app-layer/usecases/pm/work-item';
 import type { RequestContext } from '@/app-layer/types';
@@ -119,6 +122,25 @@ describeFn("a canvas's kind (PM)", () => {
         expect(await offered(w.viewer())).toEqual([false, true, false, undefined]);
         await turn(false);
         expect(await offered(w.member())).toEqual([false, false, false, undefined]);
+    });
+
+    it("is printed as its drawing while the setting is on, else as its words, and recorded without them", async () => {
+        await turn(true);
+        const drawing = await make('Array C', 'ELECTRICAL_DESIGN');
+        const board = await make('Board C');
+        const printed = async (id: string) => (await printPage(w.viewer(), id)).electrical?.records.map((r) => r.id).sort() ?? null;
+        expect(await printed(drawing.id)).toEqual([]);
+        for (const { id } of [drawing, board]) await storeCanvasContent({ tenantId: w.a, pageId: id, state: stateOf(ELECTRICAL_RECORDS), auditFor: [] });
+        expect(await printed(drawing.id)).toEqual(ELECTRICAL_RECORDS.map((r) => r.id).sort());
+        expect(await printed(board.id)).toBeNull();
+        await turn(false);
+        const off = await printPage(w.viewer(), drawing.id);
+        expect([off.electrical, JSON.stringify(off.content).includes(String(INVERTER.props.designation))]).toEqual([null, true]);
+
+        const recorded = await prisma.auditLog.findMany({ where: { tenantId: w.a, action: 'PAGE_EXPORTED', entityId: drawing.id } });
+        expect(recorded.map((e) => (e.metadataJson as { format?: string }).format)).toEqual(['print', 'print', 'print']);
+        expect(JSON.stringify(recorded)).not.toContain(String(INVERTER.props.designation));
+        await expect(printPage(w.outsider(), drawing.id)).rejects.toMatchObject({ status: 404 });
     });
 
     it("decides what the store path keeps, also once the setting is off; a symbol's item is an item mention", async () => {
