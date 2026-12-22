@@ -53,7 +53,8 @@ const rules = <T extends NotificationType>(m: Record<T, PreferenceRule>): Readon
  * 161): a request and a return at once, the reminders in the digest, a
  * completion in the bell only. A returned timesheet is mailed
  * at once, the other timesheet bells are not (its owner decision 276). Time off
- * another person changed is told in the bell alone (its owner decision 300).
+ * another person changed is told in the bell alone (its owner decision 300), and
+ * so is a file the malware check holds (its owner decisions 462 and 463).
  */
 export const PREFERENCE_RULES = rules({
     PM_WORK_ITEM_ASSIGNED: { default: { inApp: true, email: 'IMMEDIATE' }, immediate: true, digest: 'bells', about: 'workItem' },
@@ -75,6 +76,8 @@ export const PREFERENCE_RULES = rules({
     PM_TIMESHEET_REMINDER: { default: { inApp: true, email: 'OFF' }, immediate: false, digest: 'bells', about: 'ownWeek' },
     PM_TIME_OFF_CHANGED_BY_OTHER: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'ownTimeOff' },
     PM_CALENDAR_CHANGE_NOT_APPLIED: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'ownCalendar' },
+    PM_FILE_QUARANTINED: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'workItem' },
+    PM_FILE_UNCHECKED: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'workItem' },
 });
 
 export type PreferenceType = keyof typeof PREFERENCE_RULES;
