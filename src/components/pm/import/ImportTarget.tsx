@@ -17,7 +17,7 @@ import type { CsvTarget } from '@/lib/pm/import/csv-mapping';
 
 const NEW_PROJECT = { kind: 'new' as const, teamId: '', name: '', keyPrefix: '' };
 
-export function ImportTarget({ value, onChange, disabled }: { value: CsvTarget; onChange: (target: CsvTarget) => void; disabled: boolean }) {
+export function ImportTarget({ value, onChange, disabled, keyHint }: { value: CsvTarget; onChange: (target: CsvTarget) => void; disabled: boolean; /** What the key prefix is, in the source's words. */ keyHint?: string }) {
     const t = useTranslations('modules.pm.import');
     const teams = useTeams();
     const projects = useProjects();
@@ -52,7 +52,7 @@ export function ImportTarget({ value, onChange, disabled }: { value: CsvTarget; 
                     <FormField label={t('projectName')} required>
                         <Input id="pm-import-target-name" value={value.name} disabled={disabled} maxLength={100} onChange={(e) => onChange({ ...value, name: e.target.value })} />
                     </FormField>
-                    <FormField label={t('keyPrefix')} description={t('keyPrefixHint')} required>
+                    <FormField label={t('keyPrefix')} description={keyHint ?? t('keyPrefixHint')} required>
                         <Input id="pm-import-target-prefix" value={value.keyPrefix} disabled={disabled} maxLength={10} onChange={(e) => onChange({ ...value, keyPrefix: e.target.value.toUpperCase() })} />
                     </FormField>
                 </div>

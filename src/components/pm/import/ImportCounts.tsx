@@ -16,6 +16,12 @@ export function useImportCode() {
     return (code: string) => (isImportCode(code) ? t(`code.${code}`) : code);
 }
 
+/** The keys whose CSV sentence speaks of a file and its rows; a Jira import says its own (`jira.say`). */
+const JIRA_SAYS: ReadonlySet<string> = new Set(['keyPrefixHint', 'mappingSaved', 'peopleHint', 'peopleSaved', 'checking', 'notChecked', 'dryRunLine', 'willRefuse', 'notes', 'blocking', 'checkFile', 'progressLine', 'refused', 'downloadRefused', 'defaultTypeHint', 'defaultsHint']);
+
+/** The message key of a sentence both sources' imports use. */
+export const importKey = (jira: boolean, key: string) => (jira && JIRA_SAYS.has(key) ? `jira.say.${key}` : key);
+
 export function CountsTable({ counts, caption }: { counts: ImportCounts; caption: string }) {
     const t = useTranslations('modules.pm.import');
     const kinds = IMPORT_ENTITY_KINDS.filter((k) => Object.values(counts[k] ?? {}).some((n) => n));
