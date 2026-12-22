@@ -9,7 +9,8 @@
  * collaborative editor (A25; `./editor/PageBodySlot.tsx`). Whoever may read
  * the page may watch it (A26c). Its comments follow its subpages (A26d,
  * `./comments/PageCommentsPanel.tsx`) and meet the editor through one bridge.
- * Every reader has its versions (A27b).
+ * Every reader has its versions (A27b), its Markdown file and its print view
+ * (A27c); the last two are recorded as exports, so nothing prefetches them.
  */
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
@@ -21,7 +22,7 @@ import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
 import type { PageData, PageDetail, PageTreeOption } from '@/lib/pm/pages/types';
-import { useTenantHref } from '@/lib/tenant-context-provider';
+import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
 import { Heading } from '@inflect/ui/components/ui/typography';
 
 import type { CommentBridgeSlot } from './comments/comment-bridge';
@@ -30,7 +31,7 @@ import { MovePageDialog } from './MovePageDialog';
 import { PageTitleDialog, type PageTitleDialogTarget } from './PageTitleDialog';
 import { PageTreeList } from './PageTree';
 import { treeKeyOf } from './PageTreeView';
-import { usePage, usePageWrites } from './use-pages';
+import { PAGE_PATHS, usePage, usePageWrites } from './use-pages';
 
 const PageCommentsPanel = dynamic(() => import('./comments/PageCommentsPanel'), { ssr: false });
 const PageWatchButton = dynamic(() => import('./PageWatchButton').then((m) => m.PageWatchButton), { ssr: false });
@@ -48,6 +49,7 @@ export function PageView({
     const t = useTranslations('modules.pm.pages');
     const router = useRouter();
     const tenantHref = useTenantHref();
+    const apiUrl = useTenantApiUrl();
     const { data } = usePage(initialDetail.page.id, initialDetail);
     const detail = data ?? initialDetail;
     const { page, scope, affordances } = detail;
@@ -89,6 +91,13 @@ export function PageView({
                     <Link href={tenantHref(`/pm/pages/${encodeURIComponent(page.id)}/versions`)} prefetch={false} className={buttonVariants({ variant: 'secondary' })}>
                         {t('versions.heading')}
                     </Link>
+                    <a href={apiUrl(PAGE_PATHS.export(page.id))} download className={buttonVariants({ variant: 'secondary' })}>
+                        {t('exportMarkdown')}
+                    </a>
+                    <a href={tenantHref(`/pm/pages/${encodeURIComponent(page.id)}/print`)} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: 'secondary' })}>
+                        {t('print.print')}
+                        <span className="sr-only"> {t('print.opensInNewTab')}</span>
+                    </a>
                     {affordances.delete && <Button variant="secondary" text={t('tree.delete')} onClick={() => writes.remove(page, () => router.push(treeHref))} />}
                 </span>
             }

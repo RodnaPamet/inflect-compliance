@@ -294,6 +294,12 @@ describe('a PM page', () => {
         mockReads[ONE] = readOnly;
         const { unmount } = show(<PageView initialDetail={readOnly} trees={[]} />);
         expect(screen.queryByRole('button', { name: /^(Rename|Move…|Delete|New subpage)$/ })).toBeNull();
+        // Its versions, its Markdown file and its print view are every reader's (A27).
+        expect(['Versions', 'Download Markdown', 'Print (opens in a new tab)'].map((name) => screen.getByRole('link', { name }).getAttribute('href'))).toEqual([
+            '/t/acme/pm/pages/pg-3/versions',
+            '/api/t/acme/pm/pages/pg-3/export?format=md',
+            '/t/acme/pm/pages/pg-3/print',
+        ]);
         unmount();
         const deep = { ...DETAIL, level: 10, subpageFits: false };
         mockReads[ONE] = deep;

@@ -17,8 +17,8 @@ import { drawnPageExtensions } from './page-extensions';
 import { ReferenceProvider } from './references';
 import './page-text.css';
 
-export default function DrawnPage({ pageId, content, label }: { pageId: string; content: Record<string, unknown>; label: string }) {
-    const extensions = useMemo(() => drawnPageExtensions(), []);
+export default function DrawnPage({ pageId, content, label, openToggles = false }: { pageId: string; content: Record<string, unknown>; label: string; openToggles?: boolean }) {
+    const extensions = useMemo(() => drawnPageExtensions({ openToggles }), [openToggles]);
     const editor = useEditor(
         {
             extensions,
