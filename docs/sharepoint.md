@@ -27,18 +27,19 @@ different lifecycle, same refresh mechanism (`refreshMicrosoftToken`).
 ### Prerequisites (one-time, in the Entra portal)
 On IC's App Registration:
 1. **Redirect URI** — add `{APP_URL}/api/integrations/sharepoint/callback`
-   (a single, tenant-agnostic URI; the IC tenant rides in a signed cookie).
+   (a single, tenant-agnostic URI; the IC tenant rides in a sealed cookie).
 2. **API permissions** — add the **delegated** Microsoft Graph scopes
    `Sites.Read.All`, `Files.Read.All`, `Files.ReadWrite.All` (the last is for
    SP-4 policy write-back). Grant admin consent if your tenant requires it.
 
 ### Flow
 1. Admin → **Integrations** → **Microsoft SharePoint** → **Connect**.
-2. IC sets a 10-minute HttpOnly `sp_oauth_state` cookie (`<nonce>.<tenantSlug>`)
-   and redirects to the Entra consent screen (`prompt=consent`).
-3. Microsoft redirects back to the callback. IC verifies the `state` matches the
-   cookie nonce, re-authorises the session as a tenant **admin**
-   (`getTenantCtx` + `assertCanAdmin` — the URL is never trusted alone),
+2. IC sets a 10-minute HttpOnly `inflect_sp_flow` cookie, signed and naming the
+   workspace and the administrator, and redirects to the Entra consent screen
+   (`prompt=consent`).
+3. Microsoft redirects back to the callback. IC verifies the cookie's signature
+   and that the `state` is the one it names, then that the session is that
+   administrator and still holds `admin.manage` (the URL is never trusted alone),
    exchanges the code for the token pair, and stores it **encrypted** in
    `IntegrationConnection.secretEncrypted`.
 4. Admin picks which **sites** IC may access (**Sites**) and runs **Test**.
