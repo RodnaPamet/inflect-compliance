@@ -3833,6 +3833,53 @@ As built (A17b, the calendar in the browser):
   `?layout=` link, as for the timeline. The workload's "Move dates" opens the
   same dialog (A21c). Islestone's browser walk is not ported.
 
+As built (A18a, connected calendars and the push, on the server; A18 is
+Islestone's 3.3b and 3.3c in three parts: a, this; b, the read-back; c, the
+browser):
+- **Off everywhere** until the deployment sets `PM_CALENDAR_SYNC=1` (Islestone's
+  opens by itself outside production), a workspace turns it on
+  (`pm_integrations.manage`) and a member connects their own calendar
+  (`pm_work_items.view`, a signed-in person). Closed, the routes are 404s, no
+  write gathers anything, no job reads anything. A production process with the
+  switch and no complete Google or Microsoft sign-in app does not start.
+- **What is Platform's**: the sign-in apps, PKCE, the code exchange, the refresh
+  and its persistence (`providers/calendar/token.ts`, which now takes the Google
+  scope), the transport (`calendar-http.ts`: bounded, a 401 refreshed once),
+  `createCalendarSend`'s typed failures, and **Microsoft 365's consent**, given
+  once in Admin, Integrations (`TenantCalendarConsent`): Islestone's own consent
+  columns and callback are not ported. **What is the module's**: the
+  connections, the dedicated "Islestone" calendar, the writers and the record of
+  each event (`pm."CalendarConnection"`, `"CalendarSyncedEvent"`), because
+  Platform's push writes compliance deadlines into the person's primary calendar
+  under a wider scope (decision 825.A).
+- **Connecting** returns to `/api/pm-calendar/callback`, one redirect URI to
+  register at each provider. It sits outside the workspace's tree, so explicit
+  module mode lists it by name (`MODULE_FLAT_API_PATHS` in
+  `src/lib/modules/policy.ts`) and the usecase asks the module gate itself. The
+  sealed state is bound to the member and the workspace and used once (Redis; no
+  Redis, no connection).
+- **The push**: the member's open items due from 30 days ago to a year ahead (at
+  most 1,000) and those projects' milestones (at most 200), each a title, a day
+  and one link, private and free. A writer names whose calendar a change shows
+  (`syncCalendars`); what one transaction gathers is queued once, after it
+  commits. Every quarter of an hour Platform's `module-quarter-hour-dispatch`
+  (new: a manifest's `quarterHourlyJobs`, each behind its switch) queues a run
+  per connection. An event is recorded before it is sent and looked up before it
+  is sent again, so a creation that failed without an answer is not repeated
+  inside a call.
+- **A refused token** ends the connection once and destroys the token; a throttle
+  does not. A disconnect, the switch off, the consent withdrawn or the member
+  removed deletes the events, then the empty calendar, then the token with its
+  row. A removal while the switch is closed deletes the token at once and leaves
+  the events in the person's calendar. The module never revokes a grant at
+  Google; Platform's own calendar disconnect does, which may end this connection
+  too, and then the next run marks it refused.
+- Differences from Islestone: the member's key to the connection cascades (theirs
+  refuses), so erasing a person is never blocked; the scopes stored are the ones
+  asked, because Platform's exchange does not return the granted ones; each
+  pushed event's row is audited by Platform's extension, as every table is
+  (Islestone leaves them out).
+
 As built (A21a, capacity and time off on the server; A21 is Islestone's 3.5 in
 three parts: a, this; b, the workload read and the ways to rebalance on the
 server; c, the browser):

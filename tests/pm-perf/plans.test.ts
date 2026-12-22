@@ -42,6 +42,7 @@ import { WorkloadRepository } from '@/app-layer/repositories/pm/WorkloadReposito
 import { WorkItemTransitionRepository, type RecordScope } from '@/app-layer/repositories/pm/WorkItemTransitionRepository';
 import { getAnalyticsCounts, getDurations, getFlow, getThroughput } from '@/app-layer/usecases/pm/analytics';
 import { getForecast, type ForecastQuery } from '@/app-layer/usecases/pm/analytics-forecast';
+import { syncWindow } from '@/app-layer/usecases/pm/calendar-sync-run';
 import { getTimeWaiting } from '@/app-layer/usecases/pm/analytics-waiting';
 import { getWorkItemCalendar } from '@/app-layer/usecases/pm/work-item-calendar';
 import { getWorkItemTimeline } from '@/app-layer/usecases/pm/work-item-timeline';
@@ -60,6 +61,7 @@ import { busiestPage } from '../../scripts/pm-seed-scale/page-comments';
 import { mostNamedItem } from '../../scripts/pm-seed-scale/references';
 import { SEEDED } from '../../scripts/pm-seed-scale/work';
 import { ROADMAP_PROJECT_LIMIT } from '@/lib/pm/goals/roadmap';
+import { CALENDAR_SYNC_ITEM_LIMIT } from '@/lib/pm/calendar-sync/types';
 import { CALENDAR_ITEM_LIMIT } from '@/lib/pm/work-items/calendar';
 import { TIMELINE_CONTEXT_LIMIT, TIMELINE_ITEM_LIMIT } from '@/lib/pm/work-items/timeline';
 import { SORT_KEY_REBALANCE_LENGTH } from '@/app-layer/domain/pm/fractional-index';
@@ -242,6 +244,14 @@ const RUNNERS: Record<string, Runner> = {
         const v = await visibleProjects(c, db);
         await WorkItemRepository.listForCalendar(db, c, v, { projectId: w.projectId }, { ...monthGrid(), take: CALENDAR_ITEM_LIMIT + 1 });
         return WorkItemRepository.countWithoutDueDate(db, c, v, { projectId: w.projectId });
+    },
+    // A18a: the push window as a calendar sync run reads it, 30 days back and a year ahead.
+    "calendar sync: a member's items and projects": async (db, c) => {
+        const v = await visibleProjects(c, db);
+        const window = syncWindow();
+        await WorkItemRepository.listAssignedForCalendarSync(db, c, v, w.heavyUserId, { ...window, take: CALENDAR_SYNC_ITEM_LIMIT + 1 });
+        await WorkItemRepository.countAssignedForCalendarSync(db, c, v, w.heavyUserId, window);
+        return WorkItemRepository.projectsWithOpenAssigned(db, c, v, w.heavyUserId, 1_000);
     },
     // A22a: twelve weeks of the record, as the Analytics page first reads it.
     'analytics: completions in a window, workspace': async (db, c) => {
