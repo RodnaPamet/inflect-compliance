@@ -8,6 +8,8 @@
  *     an account a page at a time, "Connect Slack" leaving for Slack or saying
  *     the refusal, "Disconnect" and "Remove" sent only when the undo window
  *     closes; nothing read without the key or the deployment's switch;
+ *   - the channels rules post to (A38e), each with its state and the rules that
+ *     name it, removed through the undo toast;
  *   - a person's linked accounts: what a link lets Slack do, "Link" leaving for
  *     Slack, "Unlink" through the undo toast, how the sign-in ended;
  *   - the notification preferences lead there only where the server says so.
@@ -19,26 +21,8 @@ import { Toaster } from 'sonner';
 import { SWRConfig } from 'swr';
 
 let mockLocale: 'en' | 'bg' = 'en';
-/** The copy of either language: `next-intl` is ESM, which jest cannot parse. These messages use only `{name}`. */
-jest.mock('next-intl', () => {
-    const messages = { en: jest.requireActual('../../messages/en.json'), bg: jest.requireActual('../../messages/bg.json') } as Record<string, unknown>;
-    const cache = new Map<string, (key: string, params?: Record<string, unknown>) => string>();
-    return {
-        useLocale: () => mockLocale,
-        useTranslations: (ns: string) => {
-            const id = `${mockLocale}:${ns}`;
-            const hit = cache.get(id);
-            if (hit) return hit;
-            const root = messages[mockLocale];
-            const t = (key: string, params: Record<string, unknown> = {}) => {
-                const v = `${ns}.${key}`.split('.').reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined), root);
-                return typeof v === 'string' ? v.replace(/\{(\w+)\}/g, (block, name: string) => (name in params ? String(params[name]) : block)) : key;
-            };
-            cache.set(id, t);
-            return t;
-        },
-    };
-});
+/** The copy of either language: `next-intl` is ESM, which jest cannot parse. */
+jest.mock('next-intl', () => jest.requireActual('../helpers/pm-intl-mock').pmIntlMock(() => mockLocale));
 jest.mock('next/navigation', () => {
     const router = { push: jest.fn(), replace: jest.fn(), refresh: jest.fn(), back: jest.fn(), forward: jest.fn(), prefetch: jest.fn() };
     return { useParams: () => ({ tenantSlug: 'acme' }), useRouter: () => router, usePathname: () => '/t/acme/pm/inbox/linked-accounts', useSearchParams: () => new URLSearchParams() };
@@ -51,7 +35,7 @@ import { ChatSettings } from '@/components/pm/chat/ChatSettings';
 import { NotificationPreferencesView } from '@/components/pm/inbox/NotificationPreferencesView';
 import { __resetPendingUndoToastsForTest } from '@/components/ui/hooks/use-toast-with-undo';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
-import type { ChatConnectionData, ChatIdentityData, ChatSettingsView, MyChatAccount } from '@/lib/pm/chat/types';
+import type { ChatChannelData, ChatConnectionData, ChatIdentityData, ChatSettingsView, MyChatAccount } from '@/lib/pm/chat/types';
 import { TenantProvider } from '@/lib/tenant-context-provider';
 
 interface Call {
@@ -60,13 +44,13 @@ interface Call {
     body: unknown;
 }
 
-/** Answer `METHOD /path` under the workspace's API: a body, or `{ status, body }` for a refusal; anything else is a 500. */
+/** Answer `METHOD /path` under the workspace's API: a body, or `{ status, body }` for a refusal; no channel unless one is named, and anything else is a 500. */
 function installFetch(routes: Record<string, unknown>): Call[] {
     const calls: Call[] = [];
     global.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const call: Call = { method: init?.method ?? 'GET', path: String(input).replace(/^.*\/api\/t\/acme/, ''), body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined };
         calls.push(call);
-        const answer = routes[`${call.method} ${call.path}`] ?? { status: 500, body: { error: { code: 'NO_ROUTE', message: `no route ${call.method} ${call.path}` } } };
+        const answer = routes[`${call.method} ${call.path}`] ?? (call.path === '/pm/chat/channels' && call.method === 'GET' ? { mayManage: true, channels: [] } : undefined) ?? { status: 500, body: { error: { code: 'NO_ROUTE', message: `no route ${call.method} ${call.path}` } } };
         const { status, body } = typeof answer === 'object' && answer !== null && 'status' in answer ? (answer as { status: number; body: unknown }) : { status: 200, body: answer };
         const text = JSON.stringify(body);
         return { ok: status < 400, status, url: call.path, headers: new Headers(), json: async () => JSON.parse(text), text: async () => text } as Response;
@@ -99,6 +83,8 @@ function show(ui: React.ReactElement) {
 
 const CONNECTIONS = '/pm/chat/connections';
 const MINE = '/pm/chat/accounts';
+const CHANNELS = '/pm/chat/channels';
+const channel = (over: Partial<ChatChannelData> = {}): ChatChannelData => ({ id: 'ch1', connectionId: 'c1', name: 'site', status: 'ENABLED', removalReason: null, sharedOutside: false, postable: true, addedBy: 'Ana Petrova', addedAt: '2026-12-01T08:00:00.000Z', rules: { count: 0, ofWorkspace: 0, projects: [] }, ...over });
 const connection = (over: Partial<ChatConnectionData> = {}): ChatConnectionData => ({ id: 'c1', provider: 'SLACK', name: 'Acme Build', state: 'CONNECTED', stopReason: null, connectedAt: '2026-11-20T08:00:00.000Z', lastReceivedAt: null, linkedAccounts: 2, version: 1, ...over });
 const settings = (connections: ChatConnectionData[], over: Partial<ChatSettingsView> = {}): ChatSettingsView => ({ mayManage: true, connections, connectionLimit: 5, ...over });
 const member = (id: string, name: string | null, lastActedAt: string | null = null): ChatIdentityData => ({ id, userId: `u-${id}`, name, linkedAt: '2026-11-21T08:00:00.000Z', lastActedAt });
@@ -129,7 +115,7 @@ describe('Settings, Chat', () => {
         expect(stopped).toHaveTextContent('Access revoked in Slack');
         expect(stopped).toHaveTextContent('Connect Slack again to use it');
         // Who linked an account is read when it is opened, not with the page.
-        expect(calls.map((c) => c.path)).toEqual([CONNECTIONS]);
+        expect(calls.map((c) => c.path)).toEqual([CONNECTIONS, CHANNELS]);
         fireEvent.click(screen.getByRole('button', { name: 'Linked accounts (2) in Acme Build' }));
         expect(await screen.findByText('Ana Petrova')).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
@@ -174,6 +160,35 @@ describe('Settings, Chat', () => {
         show(<ChatSettings canManage open outcome={null} />);
         expect(await screen.findByRole('button', { name: 'Connect Slack' })).toBeInTheDocument();
         expect(screen.getByText('Removed in Slack')).toBeInTheDocument();
+    });
+
+    it('lists the channels rules post to with their state and rules, and removes one through the undo toast', async () => {
+        jest.useFakeTimers();
+        const channels = [
+            channel({ rules: { count: 3, ofWorkspace: 1, projects: ['Bridge', 'Tunnel'] } }),
+            channel({ id: 'ch2', name: 'partners', sharedOutside: true, postable: false, addedBy: null, rules: { count: 1, ofWorkspace: 0, projects: [] } }),
+            channel({ id: 'ch3', name: 'old', status: 'REMOVED', removalReason: 'ARCHIVED', postable: false }),
+            channel({ id: 'ch4', name: 'sales', postable: false }),
+        ];
+        const calls = installFetch({ [`GET ${CONNECTIONS}`]: settings([connection()]), [`GET ${CHANNELS}`]: { mayManage: true, channels }, [`DELETE ${CHANNELS}/ch1`]: { removed: true } });
+        const { container } = show(<ChatSettings canManage open outcome={null} />);
+        const list = await screen.findByRole('list', { name: 'Channels rules post to' });
+        const rows = within(list).getAllByRole('listitem').map((li) => li.textContent);
+        expect(rows[0]).toContain("#siteRules can post here");
+        expect(rows[0]).toContain("3 rules post here: the workspace's rules, Bridge, Tunnel");
+        expect(rows[1]).toContain('Shared with another organisation: nothing is posted');
+        expect(rows[1]).toContain('1 rule posts here: projects you cannot see');
+        expect(rows[1]).toContain('Added by a former member');
+        expect(rows[2]).toContain('Archived in Slack');
+        expect(rows[3]).toContain('Its Slack connection is stopped');
+        jest.useRealTimers();
+        expect(await axe(container)).toHaveNoViolations();
+        jest.useFakeTimers();
+        fireEvent.click(screen.getByRole('button', { name: 'Remove the channel #site' }));
+        await waitFor(() => expect(within(list).queryByText('#site')).toBeNull());
+        expect(deletes(calls)).toEqual([]);
+        await settle();
+        expect(deletes(calls)).toEqual([`${CHANNELS}/ch1`]);
     });
 
     it("removes a member's link through the undo toast", async () => {

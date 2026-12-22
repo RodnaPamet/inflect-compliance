@@ -27,7 +27,7 @@ export interface PreferenceChoice {
  * whoever approves weeks; `ownWeek` is the reader's own (A20a), and so is
  * `ownTimeOff` (A21a), and `ownCalendar` an event in the calendar they connected (A18b). `ownReply` is an email they sent (A38a).
  * `automationRules` is for whoever manages rules, and `ruleWords` a rule's notice
- * about neither an item nor a page: its own words, to whom it was sent (A35c). `webhook` is one of the workspace's (A37d), and so is `chatConnection` (A38b). An `import` (A39a) is read by whoever may import.
+ * about neither an item nor a page: its own words, to whom it was sent (A35c). `webhook` is one of the workspace's (A37d), and so is `chatConnection` (A38b), which a channel of one is about too (A38e). An `import` (A39a) is read by whoever may import.
  */
 export type BellAbout = 'workItem' | 'page' | 'checklistRecord' | 'intakeRequest' | 'timesheet' | 'ownWeek' | 'ownTimeOff' | 'ownCalendar' | 'ownReply' | 'automationRules' | 'ruleWords' | 'webhook' | 'chatConnection' | 'import';
 
@@ -95,6 +95,7 @@ export const PREFERENCE_RULES = rules({
     PM_AUTOMATION_AUTHOR_LEFT: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'automationRules' },
     PM_WEBHOOK_HELD: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'webhook' },
     PM_CHAT_CONNECTION_STOPPED: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'chatConnection' },
+    PM_CHAT_CHANNEL_REMOVED: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'chatConnection' },
     PM_IMPORT_COMPLETED: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'import' },
     PM_IMPORT_FAILED: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'import' },
 });

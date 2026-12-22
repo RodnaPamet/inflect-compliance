@@ -632,6 +632,8 @@
   "Capacity change not found": "Промяната на капацитета не е намерена",
   "Capacity changes from a Monday.": "Капацитетът се променя от понеделник.",
   "Changing the workspace's checklists needs the permission to manage Islestone's settings.": "За промяна на контролните списъци на работното пространство е нужно правото да управлявате настройките на Islestone.",
+  "Chat channel not found": "Каналът в Slack не е намерен",
+  "Chat channel not found.": "Каналът в Slack не е намерен.",
   "Check not found": "Проверката не е намерена",
   "Check result not found": "Резултатът от проверката не е намерен",
   "Check {0} of section {1} needs a title.": "Проверка {0} от раздел {1} трябва да има заглавие.",
