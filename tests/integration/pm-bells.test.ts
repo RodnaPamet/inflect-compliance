@@ -36,6 +36,7 @@ import { ringAssigned } from '@/app-layer/usecases/pm/bells';
 import { buildTenantSystemJobContext } from '@/app-layer/context-system';
 import { addDays, dayKey } from '@/app-layer/domain/pm/cycle';
 import { createCycle, cycleToday, setWorkItemCycle } from '@/app-layer/usecases/pm/cycle';
+import { createGoal } from '@/app-layer/usecases/pm/goal';
 import { createIntakeForm } from '@/app-layer/usecases/pm/intake-form';
 import { wakeSnoozedRequests } from '@/app-layer/usecases/pm/intake-jobs';
 import { sendIntakeRequest, snoozeIntakeRequest } from '@/app-layer/usecases/pm/intake-request';
@@ -48,6 +49,7 @@ import { createTeam, updateTeam } from '@/app-layer/usecases/pm/team';
 import { assignWorkItem, createWorkItem, setWorkItemState, setWorkItemWaitingOn, updateWorkItem } from '@/app-layer/usecases/pm/work-item';
 import { clearWorkItemAnswer, markWorkItemAnswer } from '@/app-layer/usecases/pm/work-item-answer';
 import { setWorkItemEstimate } from '@/app-layer/usecases/pm/work-item-estimate';
+import { setWorkItemGoal } from '@/app-layer/usecases/pm/work-item-goal';
 import { bulkAssignWorkItems, bulkSetWorkItemDueDate, bulkSetWorkItemState } from '@/app-layer/usecases/pm/work-item-bulk';
 import { addComment, addWatcher } from '@/app-layer/usecases/pm/work-item-collab';
 import { moveWorkItemOnBoard, moveWorkItemToProject, reparentWorkItem } from '@/app-layer/usecases/pm/work-item-moves';
@@ -255,6 +257,14 @@ describeFn('the PM bells', () => {
             await updateTeam(owner(), teamId, { estimateUnit: null });
             const said = (what: string) => `boris: PM_WORK_ITEM_WATCH_UPDATE ${item.key} "Sized": ${what}`;
             expect((await rung()).filter((r) => !r.startsWith('owner'))).toEqual([said('estimate 2h 30m'), said('estimate cleared')]);
+        });
+
+        it('a goal named and cleared (A16b); the same goal again in none', async () => {
+            const goal = await createGoal(owner(), { title: 'Be: first' });
+            const item = await watchedItem('Aimed');
+            for (const goalId of [goal.id, goal.id, null]) await setWorkItemGoal(as('ana'), item.id, { goalId });
+            const said = (what: string) => `boris: PM_WORK_ITEM_WATCH_UPDATE ${item.key} "Aimed": ${what}`;
+            expect((await rung()).filter((r) => !r.startsWith('owner'))).toEqual([said('goal Be: first'), said('goal cleared')]);
         });
 
         it('a marked answer and its state, then the answer cleared', async () => {

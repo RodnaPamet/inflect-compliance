@@ -124,6 +124,8 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/work-items/[workItemId]/labels/[labelId]',
         'pm/work-items/[workItemId]/links',
         'pm/work-items/[workItemId]/links/[linkId]',
+        'pm/work-items/[workItemId]/ancestry',
+        'pm/work-items/[workItemId]/goal',
         'pm/work-items/[workItemId]/milestone',
         'pm/work-items/[workItemId]/recurrence',
         'pm/work-items/[workItemId]/move',
