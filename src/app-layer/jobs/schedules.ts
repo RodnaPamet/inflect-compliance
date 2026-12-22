@@ -155,6 +155,15 @@ export const SCHEDULED_JOBS: ScheduleDefinition[] = [
         defaultPayload: {},
     },
     {
+        name: 'module-quarter-hour-dispatch',
+        // Every quarter of an hour (Islestone module A18a). A module's job
+        // names the deployment switch that opens it; with every one closed a
+        // pass reads the environment and stops.
+        pattern: '*/15 * * * *',
+        description: "Enqueue each module's quarter-hour jobs (the PM calendar sync) for every live workspace holding the module, while the deployment has opened them.",
+        defaultPayload: {},
+    },
+    {
         name: 'module-outbox-dispatch',
         // Every minute (Inflect Business P02.3b): a module's event becomes
         // queued work within a minute of its change committing. A pass with

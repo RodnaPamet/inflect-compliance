@@ -76,6 +76,7 @@ const TESTED_CASE_BY_CASE: ReadonlySet<string> = new Set<string>([
     'analytics.ts mayChangeDashboard',
     'analytics.ts dashboardDeleteBasis',
     'analytics.ts dashboardAffordances',
+    'calendar-sync.ts calendarFeedIsReadOnly',
     'comment.ts mayEditComment',
     'comment.ts commentDeleteBasis',
     'comment.ts commentAffordances',
@@ -190,6 +191,28 @@ describe("the PM module's time rules", () => {
         await expect(time.assertCanDecideTime(OWNER, 'sheet-1')).resolves.toBeUndefined();
         await expect(time.assertCanDecideTime(ctxOf('MEMBER'), 'sheet-1')).rejects.toMatchObject({ status: 403 });
         expect(mockAudit).toHaveBeenCalledTimes(4);
+    });
+});
+
+describe("the PM module's calendar sync (A18a; Islestone's decisions 234 and 235)", () => {
+    const calendar = jest.requireActual('@/app-layer/policies/pm/calendar-sync') as typeof import('@/app-layer/policies/pm/calendar-sync');
+    const ROLES = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER', 'GUEST', null] as const;
+    const holders = (may: (ctx: ReturnType<typeof ctxOf>) => boolean) => ROLES.filter((r) => may(ctxOf(r)));
+
+    it('each role: who turns it on, who connects a calendar, and whose is a read-only feed', () => {
+        expect(holders(calendar.mayManageCalendarSync)).toEqual(['OWNER', 'ADMIN']);
+        expect(holders(calendar.mayConnectCalendar)).toEqual(['OWNER', 'ADMIN', 'MEMBER', 'VIEWER']);
+        expect(holders((ctx) => calendar.mayConnectCalendar(ctx) && calendar.calendarFeedIsReadOnly(ctx))).toEqual(['VIEWER']);
+    });
+
+    it("a calendar is a person's: an API key, an agent and a job are refused, audited", async () => {
+        const refused = await Promise.all(
+            [{ apiKeyId: 'key-1' }, { agentId: 'agent-1' }, { actorType: 'JOB' as const }].map((over) =>
+                calendar.assertCanConnectCalendar({ ...OWNER, ...over }).catch((e: { details?: { reason?: string } }) => e.details?.reason),
+            ),
+        );
+        expect(refused).toEqual(['NOT_A_PERSON', 'NOT_A_PERSON', 'NOT_A_PERSON']);
+        expect(mockAudit).toHaveBeenCalledTimes(3);
     });
 });
 
