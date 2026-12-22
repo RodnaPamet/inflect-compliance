@@ -37,7 +37,7 @@
  * -10%: the figure is a difference of two separately-timed runs, so it
  * can go negative, and no floor should be read into the low end of that
  * range. Every row here can be exceeded on a busier machine without
- * anything having regressed. The traversal + per-value guard (`isEncryptedValue`)
+ * anything having regressed. The traversal + per-value guard (`isSealedEnvelope`)
  * fits comfortably inside the headroom of a typical request, and the
  * fast-path early-exit on nodes with no manifest field names means
  * included `User` / `Tenant` / framework-library relations cost
@@ -88,10 +88,13 @@
  *     middleware rewrites them as ciphertext).
  *   - The one-shot backfill migration (later Epic B phase) iterates
  *     every row and `encryptField()`s each listed field in place.
- *   - Detection is idempotent: every ciphertext begins with the
- *     `v1:` version prefix (see `encryption.ts`). The middleware
- *     uses `isEncryptedValue()` before both encrypt and decrypt so
- *     double-encryption and plaintext-during-rollout are both safe.
+ *   - A write always encrypts: what a caller hands over is text,
+ *     also when it begins with an envelope prefix. A writer that has
+ *     ciphertext to store (the rotation sweeps, the backfills) uses
+ *     raw SQL, which the middleware does not see.
+ *   - A read opens a value only when it has the shape of an envelope
+ *     (`isSealedEnvelope()` in `encryption.ts`), so rows that are
+ *     still plaintext are returned as they are.
  *
  * **Fields DELIBERATELY NOT in this manifest:**
  *   - PII fields (email, name, phone, tokens) — already handled by
@@ -193,8 +196,10 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // ─── Automation ────────────────────────────────────
     //  The WEBHOOK HMAC signing key. Previously lived in
     //  `actionConfigJson.secretRef` — a plain JSON column — despite the type
-    //  documenting it as "never the raw secret".
-    AutomationRule: ['webhookSecretEncrypted'],
+    //  documenting it as "never the raw secret". Beside it, the WEBHOOK
+    //  address and header values as one JSON string; `actionConfigJson` holds
+    //  only their masked form (`src/lib/automation/webhook-mask.ts`).
+    AutomationRule: ['webhookSecretEncrypted', 'webhookDestinationEncrypted'],
 
     // ─── Personal calendar connection (#5937) ──────────
     //  The user's Google / Microsoft OAuth payload (access token, refresh
@@ -451,7 +456,7 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
 
         Rows written BEFORE this entry were plaintext, and nothing on the read
         or rotation paths changes that: the read path passes a value without a
-        `v1:`/`v2:` envelope through (`isEncryptedValue`), and both rotation
+        `v1:`/`v2:` envelope through (`isSealedEnvelope`), and both rotation
         sweeps select only values that already carry one. The nightly
         `audit-pack-snapshot-encryption` job (#5455) closes them: it encrypts
         every plaintext snapshot under its tenant's own DEK, holding the tenant
@@ -864,11 +869,10 @@ export const ENCRYPTED_MODELS: ReadonlySet<string> = new Set(
  * `notes` on four models). The fan-out path does NOT distinguish
  * which model a nested node belongs to — it relies on the flat set
  * to gate whether decryption is even possible on this node. The
- * per-value `isEncryptedValue()` gate then decides whether to actually
- * decrypt. Plaintext fields that happen to share a name with an
- * encrypted field on another model (e.g. `Risk.description` — not in
- * the manifest) are safe: they don't have the `v1:` prefix so the
- * decrypt is skipped.
+ * per-value `isSealedEnvelope()` gate then decides whether to actually
+ * decrypt. A plaintext value in a field that shares its name with an
+ * encrypted field on another model is returned as it is, because it
+ * does not have the shape of an envelope.
  */
 export const ALL_ENCRYPTED_FIELD_NAMES: ReadonlySet<string> = new Set(
     Object.values(ENCRYPTED_FIELDS).flat(),

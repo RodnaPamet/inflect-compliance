@@ -13,7 +13,9 @@
  *
  * Self-service org creation is open to any authenticated user — the
  * creator just gets their own org with no privilege over anyone else's
- * tenants. A future iteration could platform-admin-gate this; the
+ * tenants. The exceptions are the sessions that reach no organization at all
+ * (`assertMayUseOrganizations`): one opened by a workspace's single sign-on,
+ * and one that still owes a workspace its MFA code. A future iteration could platform-admin-gate this; the
  * standard `API_MUTATION_LIMIT` from `withApiErrorHandling` already
  * caps spam.
  */
@@ -22,6 +24,7 @@ import { Prisma } from '@prisma/client';
 
 import prisma from '@/lib/prisma';
 import { getSessionOrThrow } from '@/lib/auth';
+import { assertMayUseOrganizations } from '@/lib/account/sso-scope';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { withValidatedBody } from '@/lib/validation/route';
 import { CreateOrganizationInput } from '@/app-layer/schemas/organization.schemas';
@@ -32,6 +35,7 @@ import { ConflictError } from '@/lib/errors/types';
 export const POST = withApiErrorHandling(
     withValidatedBody(CreateOrganizationInput, async (_req, _ctx, body) => {
         const session = await getSessionOrThrow();
+        assertMayUseOrganizations(session);
         const slug = body.slug.trim().toLowerCase();
         const name = body.name.trim();
 
@@ -90,6 +94,7 @@ export const POST = withApiErrorHandling(
 
 export const GET = withApiErrorHandling(async () => {
     const session = await getSessionOrThrow();
+    assertMayUseOrganizations(session);
 
     const memberships = await prisma.orgMembership.findMany({
         where: { userId: session.userId },

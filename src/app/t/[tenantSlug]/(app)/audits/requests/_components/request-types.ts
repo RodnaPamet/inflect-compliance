@@ -76,6 +76,8 @@ export interface EvidenceRequestRow {
     tagsEditable?: boolean;
     createdByUserId: string;
     createdAt: string;
+    /** When it last changed; an edit sends it back so a stale form is refused (4UH). */
+    updatedAt: string;
     openedAt: string | null;
     submittedAt: string | null;
     submittedByUserId: string | null;
@@ -148,6 +150,8 @@ export interface RelatedRequestsPayload {
 export interface EvidenceRequestListPayload {
     requests: EvidenceRequestRow[];
     truncated: boolean;
+    /** Every audit with requests, only when the list was cut: the rows no longer name them all. */
+    audits?: Array<{ id: string; title: string }>;
 }
 
 /** A status's badge tone. */
@@ -171,10 +175,19 @@ export function personName(person: PersonRef | undefined, fallback: string): str
     return person?.name?.trim() || fallback;
 }
 
+/** The API's error message off a failed response, and the reason code it names, if any. */
+export async function refusalOf(res: Response, fallback: string): Promise<{ message: string; reason: string | null }> {
+    const body = (await res.json().catch(() => null)) as {
+        error?: { message?: string; details?: { reason?: unknown } } | string;
+        message?: string;
+    } | null;
+    if (!body) return { message: fallback, reason: null };
+    if (typeof body.error === 'string') return { message: body.error, reason: null };
+    const reason = body.error?.details?.reason;
+    return { message: body.error?.message ?? body.message ?? fallback, reason: typeof reason === 'string' ? reason : null };
+}
+
 /** Read the API's error message off a failed response. */
 export async function refusalMessage(res: Response, fallback: string): Promise<string> {
-    const body = (await res.json().catch(() => null)) as { error?: { message?: string } | string; message?: string } | null;
-    if (!body) return fallback;
-    if (typeof body.error === 'string') return body.error;
-    return body.error?.message ?? body.message ?? fallback;
+    return (await refusalOf(res, fallback)).message;
 }

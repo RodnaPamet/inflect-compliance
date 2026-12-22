@@ -29,6 +29,11 @@
  *   - **Total declared uncompressed size** capped at
  *     `MAX_UNCOMPRESSED_BYTES` (default 500 MB). A bomb that
  *     advertises 8 GB triggers a single check, no decompression.
+ *   - **Per-entry declared size** capped at `FILE_MAX_SIZE_BYTES`, the most
+ *     one stored file may hold. A larger entry is skipped by name
+ *     (`file-too-large`) without being inflated: the worker is shared by
+ *     every tenant, and the upload would refuse the file anyway once all of
+ *     it was in memory. The rest of the archive imports.
  *   - **Per-entry compression ratio** capped at `MAX_RATIO` (100:1).
  *     Real ZIPs of mixed evidence rarely exceed 10:1; legitimate
  *     text-only archives can hit ~30:1. 100:1 catches gzip-bomb
@@ -67,10 +72,13 @@
 import crypto from 'node:crypto';
 import JSZip from 'jszip';
 
+import { ArchiveSizeClaimError, inflateEntryBounded } from '@/lib/archive/inflate-entry';
 import { prisma } from '@/lib/prisma';
-import { getStorageProvider } from '@/lib/storage';
+import { FILE_MAX_SIZE_BYTES, getStorageProvider } from '@/lib/storage';
 import { logger } from '@/lib/observability/logger';
 import { runJob } from '@/lib/observability/job-runner';
+import { withTenantDb } from '@/lib/db-context';
+import { claimUnheldFiles, releaseClaimedFiles } from '@/app-layer/services/stored-file-release';
 import { uploadEvidenceFile } from '@/app-layer/usecases/evidence';
 import { resolveInitiatorContext, resolveKeyInitiatorContext } from '@/app-layer/context-system';
 import type { RequestContext } from '@/app-layer/types';
@@ -169,74 +177,23 @@ export function isLikelyZipBombEntry(opts: {
 // ─── Bounded inflation ──────────────────────────────────────────────
 
 /**
- * The archive's own size claims were false: an entry inflated past what the
- * central directory declared for it, or past what is left of the archive's
- * whole uncompressed budget. The import stops — every check before inflation
- * read those claims, so nothing else in the archive can be trusted either.
+ * One entry becomes one stored file, so it may be no larger than one. Read
+ * from the size the entry declares, so it is asked BEFORE inflating.
  */
-export class ArchiveSizeClaimError extends Error {
-    constructor(message: string) {
-        super(message);
-        this.name = 'ArchiveSizeClaimError';
-    }
+export function isOversizeEntry(entry: { uncompressedSize: number }): boolean {
+    return entry.uncompressedSize > FILE_MAX_SIZE_BYTES;
 }
 
 /**
- * JSZip's `internalStream` — documented in its API, absent from its type
- * definitions. Only what `inflateEntryBounded` uses is declared.
+ * The most one entry may inflate to: what it declared, what one stored file
+ * may hold, or what is left of the archive's budget, whichever is smallest.
  */
-export interface JSZipEntryStream {
-    on(event: 'data', listener: (chunk: Buffer) => void): JSZipEntryStream;
-    on(event: 'error', listener: (err: Error) => void): JSZipEntryStream;
-    on(event: 'end', listener: () => void): JSZipEntryStream;
-    pause(): JSZipEntryStream;
-    resume(): JSZipEntryStream;
-}
-type StreamableEntry = { internalStream(type: 'nodebuffer'): JSZipEntryStream };
-
-/**
- * Inflate one entry, counting bytes as they arrive, and stop as soon as more
- * than `limitBytes` have come out. Inflating to a Buffer first and measuring
- * after would hold the whole lie in memory before noticing it.
- */
-export function inflateEntryBounded(
-    obj: JSZip.JSZipObject,
-    limitBytes: number,
-    path: string,
-): Promise<Buffer> {
-    return new Promise<Buffer>((resolve, reject) => {
-        const chunks: Buffer[] = [];
-        let total = 0;
-        let settled = false;
-        const stream = (obj as unknown as StreamableEntry).internalStream('nodebuffer');
-        stream.on('data', (chunk) => {
-            if (settled) return;
-            total += chunk.length;
-            if (total > limitBytes) {
-                settled = true;
-                stream.pause();
-                chunks.length = 0;
-                reject(
-                    new ArchiveSizeClaimError(
-                        `evidence-import: entry "${path}" inflated past ${limitBytes} bytes, more than the archive declared; refusing the archive`,
-                    ),
-                );
-                return;
-            }
-            chunks.push(chunk);
-        });
-        stream.on('error', (err) => {
-            if (settled) return;
-            settled = true;
-            reject(err);
-        });
-        stream.on('end', () => {
-            if (settled) return;
-            settled = true;
-            resolve(Buffer.concat(chunks, total));
-        });
-        stream.resume();
-    });
+export function entryInflateLimit(entry: { uncompressedSize: number }, inflatedBytes: number): number {
+    return Math.min(
+        entry.uncompressedSize + 64,
+        FILE_MAX_SIZE_BYTES,
+        MAX_UNCOMPRESSED_BYTES - inflatedBytes,
+    );
 }
 
 // ─── MIME allow-list mirror ─────────────────────────────────────────
@@ -360,29 +317,24 @@ async function buildJobContext(payload: EvidenceImportPayload): Promise<RequestC
 }
 
 /**
- * Delete the staged ZIP and its FileRecord. Best-effort: a failure is logged
+ * Delete the staged ZIP, unless something else came to hold it: an identical
+ * upload elsewhere reuses the stored record. Best-effort: a failure is logged
  * and never masks the outcome the caller is reporting.
  */
-async function cleanupStaging(
-    storage: ReturnType<typeof getStorageProvider>,
-    payload: EvidenceImportPayload,
-): Promise<void> {
+async function cleanupStaging(payload: EvidenceImportPayload): Promise<void> {
     try {
-        await storage.delete(payload.stagingPathKey);
+        const claim = await withTenantDb(payload.tenantId, (db) => claimUnheldFiles(db, {
+            tenantId: payload.tenantId,
+            fileRecordIds: [payload.stagingFileRecordId],
+        }));
+        await releaseClaimedFiles(claim);
     } catch (err) {
         logger.warn('evidence-import.staging_cleanup_failed', {
             component: 'evidence-import',
             tenantId: payload.tenantId,
-            stagingPathKey: payload.stagingPathKey,
+            fileRecordId: payload.stagingFileRecordId,
             error: err instanceof Error ? err.message : String(err),
         });
-    }
-    try {
-        await prisma.fileRecord.delete({
-            where: { id: payload.stagingFileRecordId },
-        });
-    } catch {
-        // Already cleaned up — no-op.
     }
 }
 
@@ -425,7 +377,7 @@ export async function runEvidenceImport(
          * these deterministic refusals clean up.
          */
         const refuseArchive = async (err: unknown): Promise<never> => {
-            await cleanupStaging(storage, payload);
+            await cleanupStaging(payload);
             throw err;
         };
 
@@ -527,30 +479,25 @@ export async function runEvidenceImport(
                 recordSkip(entry.path, 'extension-not-allowed');
                 continue;
             }
+            if (isOversizeEntry(entry)) {
+                recordSkip(entry.path, 'file-too-large');
+                continue;
+            }
 
             // ── Decompress + create evidence ────────────────────────
             try {
                 // Defence in depth: the checks above read the sizes the
                 // central directory declares. Inflation is counted as it
-                // happens and stops past the entry's declared size or the
-                // archive's remaining budget, whichever is smaller; that
+                // happens and stops at `entryInflateLimit`; passing it
                 // aborts the whole archive (rethrown below), because the
                 // central directory was lying to us.
-                const limit = Math.min(
-                    entry.uncompressedSize + 64,
-                    MAX_UNCOMPRESSED_BYTES - inflatedBytes,
+                const { chunks, size } = await inflateEntryBounded(
+                    entry.obj,
+                    entryInflateLimit(entry, inflatedBytes),
+                    entry.path,
                 );
-                const buf = await inflateEntryBounded(entry.obj, limit, entry.path);
-                inflatedBytes += buf.length;
-                // Slice into a fresh `ArrayBuffer` so the File
-                // constructor's strict BlobPart typing accepts the
-                // value (Node's `Buffer` carries a wider
-                // `ArrayBufferLike` that may be `SharedArrayBuffer`).
-                const ab = buf.buffer.slice(
-                    buf.byteOffset,
-                    buf.byteOffset + buf.byteLength,
-                ) as ArrayBuffer;
-                const fileLike = new File([ab], basename, {
+                inflatedBytes += size;
+                const fileLike = new File(chunks, basename, {
                     type: inferMimeType(basename),
                 });
                 const evidence = await uploadEvidenceFile(ctx, fileLike, {
@@ -603,7 +550,7 @@ export async function runEvidenceImport(
         // ── Cleanup the staged ZIP. Best-effort — the worker has
         // already created the evidence rows and the staging slot is
         // tenant-scoped, so a leak here is bounded + recoverable.
-        await cleanupStaging(storage, payload);
+        await cleanupStaging(payload);
 
         const result: EvidenceImportResult = {
             tenantId: payload.tenantId,

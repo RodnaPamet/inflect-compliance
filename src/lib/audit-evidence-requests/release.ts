@@ -83,6 +83,7 @@ export function releaseDayRefusal(day: string, today: string): ReleaseDayRefusal
 export function releaseFailureOf(reason: string | undefined): ReleaseFailure | null {
     switch (reason) {
         case 'NOT_A_REQUESTER':
+        case 'NO_AUDIT_VIEW':
             return 'SCHEDULER_MAY_NOT_OPEN';
         case 'AUDIT_READ_ONLY':
             return 'AUDIT_READ_ONLY';

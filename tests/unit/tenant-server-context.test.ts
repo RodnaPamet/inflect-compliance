@@ -146,7 +146,7 @@ describe('getTenantServerContext', () => {
         const ctx = await getTenantServerContext({
             tenantSlug: 'acme-corp',
             userId: 'user-1',
-            ssoTenantId: null, signInMethod: null, entraGateDeniedTenantIds: null,
+            ssoTenantId: null, signInMethod: null, entraGateDeniedTenantIds: null, mfa: {}, pathname: null,
         });
 
         expect(ctx.tenant).toEqual({
@@ -183,7 +183,7 @@ describe('getTenantServerContext', () => {
         const ctx = await getTenantServerContext({
             tenantSlug: 'acme-corp',
             userId: 'user-1',
-            ssoTenantId: null, signInMethod: null, entraGateDeniedTenantIds: null,
+            ssoTenantId: null, signInMethod: null, entraGateDeniedTenantIds: null, mfa: {}, pathname: null,
         });
 
         expect(ctx.role).toBe('EDITOR');
@@ -195,7 +195,7 @@ describe('getTenantServerContext', () => {
         mockPrisma.tenant.findUnique.mockResolvedValue(null);
 
         await expect(
-            getTenantServerContext({ tenantSlug: 'ghost', userId: 'user-1', ssoTenantId: null, signInMethod: null, entraGateDeniedTenantIds: null })
+            getTenantServerContext({ tenantSlug: 'ghost', userId: 'user-1', ssoTenantId: null, signInMethod: null, entraGateDeniedTenantIds: null, mfa: {}, pathname: null })
         ).rejects.toThrow('Tenant not found');
     });
 
@@ -204,7 +204,7 @@ describe('getTenantServerContext', () => {
         mockPrisma.tenantMembership.findUnique.mockResolvedValue(null);
 
         await expect(
-            getTenantServerContext({ tenantSlug: 'acme-corp', userId: 'outsider', ssoTenantId: null, signInMethod: null, entraGateDeniedTenantIds: null })
+            getTenantServerContext({ tenantSlug: 'acme-corp', userId: 'outsider', ssoTenantId: null, signInMethod: null, entraGateDeniedTenantIds: null, mfa: {}, pathname: null })
         ).rejects.toThrow('Not a member of this tenant');
     });
 
@@ -213,7 +213,7 @@ describe('getTenantServerContext', () => {
         mockPrisma.tenantMembership.findUnique.mockResolvedValue(MEMBERSHIP_DEACTIVATED);
 
         await expect(
-            getTenantServerContext({ tenantSlug: 'acme-corp', userId: 'user-1', ssoTenantId: null, signInMethod: null, entraGateDeniedTenantIds: null })
+            getTenantServerContext({ tenantSlug: 'acme-corp', userId: 'user-1', ssoTenantId: null, signInMethod: null, entraGateDeniedTenantIds: null, mfa: {}, pathname: null })
         ).rejects.toThrow(/deactivated/i);
     });
 
@@ -224,7 +224,7 @@ describe('getTenantServerContext', () => {
         const ctx = await getTenantServerContext({
             tenantSlug: 'acme-corp',
             userId: 'user-1',
-            ssoTenantId: null, signInMethod: null, entraGateDeniedTenantIds: null,
+            ssoTenantId: null, signInMethod: null, entraGateDeniedTenantIds: null, mfa: {}, pathname: null,
         });
 
         // The tenant field must be a plain object, not a Prisma model.
@@ -243,7 +243,7 @@ describe('getTenantServerContext', () => {
         const ctx = await getTenantServerContext({
             tenantSlug: 'acme-corp',
             userId: 'user-1',
-            ssoTenantId: null, signInMethod: null, entraGateDeniedTenantIds: null,
+            ssoTenantId: null, signInMethod: null, entraGateDeniedTenantIds: null, mfa: {}, pathname: null,
         });
 
         // appPermissions should have the expected shape
@@ -260,7 +260,7 @@ describe('getTenantServerContext', () => {
         const ctx = await getTenantServerContext({
             tenantSlug: 'acme-corp',
             userId: 'user-1',
-            ssoTenantId: null, signInMethod: null, entraGateDeniedTenantIds: null,
+            ssoTenantId: null, signInMethod: null, entraGateDeniedTenantIds: null, mfa: {}, pathname: null,
         });
 
         expect(ctx.appPermissions.admin.view).toBe(false);

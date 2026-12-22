@@ -11,18 +11,25 @@
  *     and strips `secretRef` from the config before it is stored.
  *   - {@link toPublicRule} is the only shape a rule leaves the usecase layer
  *     in: no `webhookSecretEncrypted`, no `secretRef`, and a boolean
- *     `webhookSecretSet` so a form can say a key is set without holding it.
+ *     `webhookSecretSet` so a form can say a key is set without holding it. The
+ *     address and the header values leave masked (`webhook-destination.ts`).
  *
  * The executor still falls back to a legacy `secretRef` for rules nobody has
- * edited since; `scripts/migrate-webhook-secrets.ts` moves those, and editing
+ * edited since; the daily sweep in `webhook-backfill.ts` moves those, and editing
  * such a rule moves it too (see `resolveWebhookSecretWrite`).
  */
+import { maskActionConfig } from '@/lib/automation/webhook-mask';
 
 /** The legacy key, if this config carries one. */
 function legacySecretOf(config: unknown): string | null {
     if (!config || typeof config !== 'object') return null;
     const v = (config as { secretRef?: unknown }).secretRef;
     return typeof v === 'string' && v.length > 0 ? v : null;
+}
+
+/** The key a rule signs with: the encrypted column, else the legacy config. */
+export function effectiveWebhookSecret(rule: RuleRowLike): string | null {
+    return rule.webhookSecretEncrypted ?? legacySecretOf(rule.actionConfigJson);
 }
 
 /** The config with any `secretRef` removed; non-objects pass through. */
@@ -89,22 +96,31 @@ export function resolveWebhookSecretWrite(input: WebhookSecretWriteInput): Webho
 }
 
 type RuleRowLike = {
+    actionType?: string;
     actionConfigJson?: unknown;
     webhookSecretEncrypted?: string | null;
+    webhookDestinationEncrypted?: string | null;
 };
 
-export type PublicAutomationRule<T extends RuleRowLike> = Omit<T, 'webhookSecretEncrypted'> & {
+type SealedColumn = 'webhookSecretEncrypted' | 'webhookDestinationEncrypted';
+
+export type PublicAutomationRule<T extends RuleRowLike> = Omit<T, SealedColumn> & {
     /** A signing key is configured. The key itself never leaves the server. */
     webhookSecretSet: boolean;
 };
 
 /** A rule as a client may see it. */
 export function toPublicRule<T extends RuleRowLike>(rule: T): PublicAutomationRule<T> {
-    const { webhookSecretEncrypted, ...rest } = rule;
+    const { webhookSecretEncrypted, webhookDestinationEncrypted: _sealed, ...rest } = rule;
+    void _sealed;
     const set = Boolean(webhookSecretEncrypted) || legacySecretOf(rule.actionConfigJson) !== null;
     return {
-        ...(rest as Omit<T, 'webhookSecretEncrypted'>),
-        ...('actionConfigJson' in rule ? { actionConfigJson: withoutSecretRef(rule.actionConfigJson) } : {}),
+        ...(rest as Omit<T, SealedColumn>),
+        // Masked here as well as at rest: a rule written before the address was
+        // sealed still holds it in this column.
+        ...('actionConfigJson' in rule
+            ? { actionConfigJson: maskActionConfig(rule.actionType, withoutSecretRef(rule.actionConfigJson)) }
+            : {}),
         webhookSecretSet: set,
     };
 }

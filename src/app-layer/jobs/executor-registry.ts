@@ -528,6 +528,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         purgeIdentityArtefactsOlderThan,
         purgeLegacyAccessSnapshotsOlderThan,
         purgeRetiredAgentMemories,
+        finishFileReleases,
         purgeTrustCenterAgentVisitsOlderThan,
         runRetentionSweep,
     } = await import('./data-lifecycle');
@@ -579,6 +580,10 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         dryRun: payload.dryRun,
     });
 
+    // Stored files claimed for deletion whose bytes are still there. Before
+    // the tenant purge, which takes the rows that name them.
+    const fileReleases = payload.dryRun ? null : await finishFileReleases({ tenantId: payload.tenantId });
+
     // Step 5c (#4166) — what Inflect created in customers' Anthropic
     // workspaces. The OPEN clean-ups (a removed connection, a DSAR erasure)
     // are retried with the disabled connection's key until done, or ABANDONED
@@ -598,6 +603,14 @@ executorRegistry.register('data-lifecycle', async (payload) => {
                 reconciled: await reconcileLostSessionDeletes(),
             };
         })();
+
+    // Webhook rules stored before their address and headers were encrypted.
+    // Idempotent: once every rule is sealed it finds none.
+    const { sealWebhookRules } = await import('../automation/webhook-backfill');
+    const webhookRulesSealed = await sealWebhookRules({
+        tenantId: payload.tenantId,
+        dryRun: payload.dryRun,
+    });
 
     // Agent code execution, Step 2 — a run's code sandbox whose run is no
     // longer running, found by its lease and deleted as the run's session
@@ -664,7 +677,9 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         totalScanned, totalActioned, 0,
         {
             purgeResults, evidencePurge, identityPurge, legacySnapshotPurge, agentMemoryPurge,
+            webhookRulesSealed,
             agentVisitPurge, retentionResults, tenantPurge, managedAgentsCleanup, codeSandboxes, workIqTokensExpired, workIqToolListsExpired,
+            fileReleases,
         },
     );
 });

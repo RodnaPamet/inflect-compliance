@@ -71,7 +71,12 @@ export function AuditRequestsPanel({
     return (
         <div id="audit-evidence-requests">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-compact">
-                <Heading level={3}>{t('evidenceRequests.panel.heading', { open })}</Heading>
+                <Heading level={3}>
+                    {/* Past the read cap the count is of the requests read: at least that many. */}
+                    {query.data?.truncated
+                        ? t('evidenceRequests.panel.headingAtLeast', { open })
+                        : t('evidenceRequests.panel.heading', { open })}
+                </Heading>
                 <div className="flex flex-wrap gap-tight">
                     <Link
                         href={`/t/${tenantSlug}/audits/requests?audit=${encodeURIComponent(auditId)}`}

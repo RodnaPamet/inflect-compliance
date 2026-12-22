@@ -8,27 +8,36 @@
  *
  * Behaviours protected:
  *   1. start: encrypted-at-rest secret, plaintext returned ONLY once,
- *      idempotent re-start replaces an unverified row but cannot
- *      replace a verified one (the verify step is the gate)
+ *      idempotent re-start replaces an unverified row and refuses a
+ *      verified one
  *   2. verify: rejects when no enrollment exists; rejects when already
  *      verified (defends against re-verify bypass); marks isVerified=true
  *      and stamps verifiedAt on success
- *   3. remove: self-service for own enrollment; admin-only for others;
- *      tenant-scoped deleteMany prevents cross-tenant erasure
+ *   3. remove: self-service for own enrollment, by a session that passed
+ *      this workspace's challenge; admin-only for others; tenant-scoped
+ *      deleteMany prevents cross-tenant erasure
  */
 
-jest.mock('@/lib/prisma', () => ({
-    prisma: {
+jest.mock('@/lib/prisma', () => {
+    const prisma = {
         user: { findUniqueOrThrow: jest.fn(), findUnique: jest.fn() },
         tenant: { findUnique: jest.fn() },
-        tenantMembership: { findUnique: jest.fn() },
+        tenantMembership: { findUnique: jest.fn(), findMany: jest.fn() },
+        tenantSecuritySettings: { findMany: jest.fn() },
+        userSession: { findUnique: jest.fn() },
         userMfaEnrollment: {
             findUnique: jest.fn(),
+            findMany: jest.fn(),
             upsert: jest.fn(),
             update: jest.fn(),
             deleteMany: jest.fn(),
         },
-    },
+    };
+    return { __esModule: true, default: prisma, prisma };
+});
+
+jest.mock('@/lib/security/session-tracker', () => ({
+    currentSessionIdFromCookies: jest.fn(async () => 'sess-1'),
 }));
 
 jest.mock('@/lib/security/totp-crypto', () => ({
@@ -112,7 +121,23 @@ beforeEach(() => {
         where.id === 'admin-u' ? { name: 'Ada Admin', email: 'ada@example.com' } : { email: 'victim@example.com' },
     );
     (prisma.tenant.findUnique as jest.Mock).mockResolvedValue({ name: 'Acme Bank' });
+    mockEnrollFind.mockReset().mockResolvedValue(null);
+    // A workspace that asks an enrolled person for a code, and a session that
+    // gave it: what a signed-in member of it normally is.
+    workspaceAsks({ policy: 'OPTIONAL', verified: true, passed: true });
 });
+
+/** What the workspace asks at sign-in, and whether this session has answered. */
+function workspaceAsks(state: { policy: 'DISABLED' | 'OPTIONAL' | 'REQUIRED'; verified: boolean; passed: boolean }) {
+    (prisma.tenantSecuritySettings.findMany as jest.Mock).mockResolvedValue([{ tenantId: 't1', mfaPolicy: state.policy }]);
+    (prisma.userMfaEnrollment.findMany as jest.Mock).mockResolvedValue([{ tenantId: 't1', isVerified: state.verified }]);
+    (prisma.tenantMembership.findMany as jest.Mock).mockResolvedValue([{ tenantId: 't1', role: 'EDITOR' }]);
+    (prisma.userSession.findUnique as jest.Mock).mockImplementation(async () => {
+        const session = await mockAuth();
+        const userId = (session as { user?: { id: string } } | null)?.user?.id;
+        return { userId, mfaPassedTenantIds: state.passed ? ['t1'] : [] };
+    });
+}
 
 const userCtx = makeRequestContext('EDITOR', { userId: 'u1', tenantId: 't1' });
 const adminCtx = makeRequestContext('ADMIN', { userId: 'admin-u', tenantId: 't1' });
@@ -157,6 +182,16 @@ describe('startMfaEnrollment', () => {
             tenantId: 't1',
             type: 'TOTP',
         });
+    });
+
+    it('refuses to replace a verified authenticator, and writes nothing', async () => {
+        mockEnrollFind.mockResolvedValue({ isVerified: true } as never);
+        await expect(startMfaEnrollment(userCtx)).rejects.toMatchObject({
+            status: 409,
+            message: expect.stringMatching(/already enrolled and verified/),
+        });
+        expect(mockEnrollUpsert).not.toHaveBeenCalled();
+        expect(mockAppendAuditEntry).not.toHaveBeenCalled();
     });
 });
 
@@ -233,12 +268,9 @@ describe('removeMfaEnrollment', () => {
     });
 
     it('REFUSES a caller whose own MFA challenge is still pending', async () => {
-        // The bypass this closes: a password alone defeats the second factor
-        // entirely through the UI. Sign in under a REQUIRED policy -> the
-        // session is mfaPending -> reach the enrolment page (which must be
-        // reachable, or an unenrolled user could never enrol) -> Remove ->
-        // enrol the attacker's own authenticator -> `lastChallengeAt >=
-        // token.iat` -> auth.ts clears mfaPending. No crafted requests.
+        // The enrolment page and its APIs stay reachable while a code is owed,
+        // or somebody not yet enrolled could never enrol. Removal is not part
+        // of that.
         mockAuth.mockResolvedValue({ user: { id: 'u1', mfaPending: true } });
 
         await expect(removeMfaEnrollment(userCtx)).rejects.toThrow(
@@ -513,6 +545,49 @@ describe('only the signed-in person changes their second factor', () => {
 
     it('allows the removal when only ANOTHER workspace is pending', async () => {
         signedIn(userCtx, { mfaPendingTenantIds: ['t-other'] });
+        await expect(removeMfaEnrollment(userCtx)).resolves.toEqual({ removed: true });
+    });
+});
+
+describe('a removal needs this session to have passed this workspace\'s challenge', () => {
+    const refused = { status: 403, details: { reason: 'MFA_CHALLENGE_REQUIRED' } };
+
+    it('refuses in a workspace the session\'s claim does not hold, until the code is given there', async () => {
+        // The claim is capped, so sign-in never asked this workspace and its
+        // absence from the pending list says nothing.
+        workspaceAsks({ policy: 'REQUIRED', verified: true, passed: false });
+        signedIn(userCtx, { memberships: [{ tenantId: 't-other' }], mfaPendingTenantIds: [] });
+        await expect(removeMfaEnrollment(userCtx)).rejects.toMatchObject(refused);
+        expect(mockEnrollDelete).not.toHaveBeenCalled();
+        expect(mockAppendAuditEntry).toHaveBeenCalledWith(expect.objectContaining({ action: 'AUTHZ_DENIED' }));
+
+        workspaceAsks({ policy: 'REQUIRED', verified: true, passed: true });
+        await expect(removeMfaEnrollment(userCtx)).resolves.toEqual({ removed: true });
+    });
+
+    it('refuses an admin the same way when the authenticator is somebody else\'s', async () => {
+        workspaceAsks({ policy: 'REQUIRED', verified: true, passed: false });
+        signedIn(adminCtx, { memberships: [{ tenantId: 't-other' }], mfaPendingTenantIds: [] });
+        await expect(removeMfaEnrollment(adminCtx, 'u2')).rejects.toMatchObject(refused);
+        expect(mockEnrollDelete).not.toHaveBeenCalled();
+
+        workspaceAsks({ policy: 'REQUIRED', verified: true, passed: true });
+        await expect(removeMfaEnrollment(adminCtx, 'u2')).resolves.toEqual({ removed: true });
+    });
+
+    it('refuses a session opened before the authenticator was added, which was never asked for a code', async () => {
+        workspaceAsks({ policy: 'OPTIONAL', verified: true, passed: false });
+        signedIn(userCtx, { memberships: [{ tenantId: 't1' }], mfaPendingTenantIds: [] });
+        await expect(removeMfaEnrollment(userCtx)).rejects.toMatchObject(refused);
+        expect(mockEnrollDelete).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['the workspace does not use MFA', { policy: 'DISABLED', verified: true, passed: false }],
+        ['the enrolment was never finished', { policy: 'OPTIONAL', verified: false, passed: false }],
+    ] as const)('asks for no code when %s', async (_l, state) => {
+        workspaceAsks(state);
+        signedIn(userCtx, { memberships: [{ tenantId: 't1' }], mfaPendingTenantIds: [] });
         await expect(removeMfaEnrollment(userCtx)).resolves.toEqual({ removed: true });
     });
 });

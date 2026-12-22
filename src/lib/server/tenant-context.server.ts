@@ -23,6 +23,9 @@ import { forbidden, notFound } from '@/lib/errors/types';
 import { isOutsideSsoScope, SSO_SCOPE_REFUSAL } from '@/lib/auth/sso-session';
 import { assertSsoEnforcementAdmits, type SignInMethod } from '@/lib/auth/sso-enforcement';
 import { ENTRA_GATE_REFUSAL, isRefusedByEntraGate } from '@/lib/auth/entra-gate-scope';
+import type { SessionMfaClaims } from '@/lib/auth/session-mfa';
+import { WORKSPACE_MFA_REQUIRED, workspaceStillAsksThisSession } from '@/lib/auth/workspace-mfa';
+import { isOwnMfaPage } from '@/lib/server/external-auditor-frame.server';
 import type { Role } from '@prisma/client';
 import type { Permissions } from '@/lib/tenant-context';
 import type { PermissionSet } from '@/lib/permissions';
@@ -115,6 +118,33 @@ export async function resolveTenantBySlug(slug: string): Promise<TenantRecord> {
 }
 
 /**
+ * The layout's half of the workspace-MFA hold `getTenantCtx` applies, by the
+ * same rule. It throws the edge's own refusal; the layout sends the person to
+ * the challenge.
+ */
+async function assertMfaSatisfied(
+    params: { tenantSlug: string; userId: string; mfa: SessionMfaClaims; pathname: string | null | undefined },
+    tenantId: string,
+): Promise<void> {
+    if (isOwnMfaPage(params.pathname, params.tenantSlug)) return;
+    const primaryPending = params.mfa.mfaPending === true;
+    // A session with no membership claim is only ever a test double's.
+    if (!params.mfa.memberships && !primaryPending) return;
+    const asks = await workspaceStillAsksThisSession({
+        userId: params.userId,
+        tenantId,
+        primaryPending,
+        claimedTenantIds: (params.mfa.memberships ?? []).map((m) => m.tenantId),
+        pendingTenantIds: params.mfa.mfaPendingTenantIds ?? [],
+        sessionId: async () => {
+            const { currentSessionIdFromCookies } = await import('@/lib/security/session-tracker');
+            return currentSessionIdFromCookies();
+        },
+    });
+    if (asks) throw forbidden(WORKSPACE_MFA_REQUIRED);
+}
+
+/**
  * Resolves full server-side tenant context for an authenticated user.
  *
  * This is the primary resolver for RSC pages and layouts. It:
@@ -126,8 +156,9 @@ export async function resolveTenantBySlug(slug: string): Promise<TenantRecord> {
  *
  * Throws:
  * - AppError NOT_FOUND if the tenant doesn't exist
- * - AppError FORBIDDEN if the user has no active membership, or the session
- *   was opened by another tenant's single sign-on
+ * - AppError FORBIDDEN if the user has no active membership, the session was
+ *   opened by another tenant's single sign-on, or it still owes an MFA code
+ *   (`isWorkspaceMfaRefusal` tells that one apart)
  *
  * @example
  * ```ts
@@ -139,6 +170,8 @@ export async function resolveTenantBySlug(slug: string): Promise<TenantRecord> {
  *   ssoTenantId: session.user.ssoTenantId,
  *   signInMethod: session.user.signInMethod,
  *   entraGateDeniedTenantIds: session.user.entraGateDeniedTenantIds,
+ *   mfa: session.user,
+ *   pathname: (await headers()).get(PATHNAME_HEADER),
  * });
  * // ctx.tenant.id, ctx.role, ctx.permissions, ctx.appPermissions
  * ```
@@ -160,6 +193,14 @@ export async function getTenantServerContext(params: {
      * as `ssoTenantId`.
      */
     entraGateDeniedTenantIds: readonly string[] | null | undefined;
+    /** The session's MFA claims (`session.user`). Required for the same reason. */
+    mfa: SessionMfaClaims;
+    /**
+     * The path asked for, as the edge stamped it (`PATHNAME_HEADER`): this
+     * workspace's challenge and enrolment pages stay reachable while a code is
+     * owed. With no path to judge, the page is refused.
+     */
+    pathname: string | null | undefined;
 }): Promise<TenantServerContext> {
     // Delegate to the authoritative resolver which handles:
     // - Tenant lookup
@@ -177,6 +218,7 @@ export async function getTenantServerContext(params: {
         throw forbidden(ENTRA_GATE_REFUSAL);
     }
     await assertSsoEnforcementAdmits(params, ctx.tenant.id, ctx.membership.role);
+    await assertMfaSatisfied(params, ctx.tenant.id);
 
     // One extra indexed read on a table already keyed by tenantId. It happens
     // here rather than in the consuming layout so there is a single place that

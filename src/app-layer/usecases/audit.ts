@@ -321,22 +321,18 @@ export async function updateAudit(ctx: RequestContext, id: string, data: z.infer
             // re-saved must not re-cascade.
             const itemIds = data.checklistUpdates.map((u) => u.id);
             const priorItems = await db.auditChecklistItem.findMany({
-                where: { id: { in: itemIds }, tenantId: ctx.tenantId },
-                // `auditId` is load-bearing here: it is the ONLY trustworthy
-                // source of the owning audit. The request's `id` (the URL
-                // audit) must never be used to stamp the write or the
-                // cascaded finding — a foreign checklist id would otherwise
-                // mis-attribute the item's Finding to the wrong audit.
+                // Bound to THIS audit: its status is the one judged above, so
+                // it says nothing about an item of another audit, which may
+                // be closed.
+                where: { id: { in: itemIds }, tenantId: ctx.tenantId, auditId: id },
                 select: { id: true, prompt: true, result: true, auditId: true },
             });
             const priorMap = new Map(priorItems.map((p) => [p.id, p]));
 
             for (const item of data.checklistUpdates) {
                 const prior = priorMap.get(item.id);
-                // Reconcile every attacker-supplied id against the
-                // tenant-filtered priorMap. An id that isn't a known item
-                // for this tenant (foreign / nonexistent) is skipped — never
-                // blindly written.
+                // An id that is not an item of this audit (another audit's,
+                // another tenant's, or none at all) is skipped, never written.
                 if (!prior) continue;
 
                 await AuditRepository.updateChecklistItem(db, ctx, item.id, prior.auditId, {
@@ -350,8 +346,7 @@ export async function updateAudit(ctx: RequestContext, id: string, data: z.infer
                 });
 
                 // FAIL cascade: only on a real transition INTO FAIL. The
-                // finding is stamped with the item's OWN auditId (from the
-                // prior row), never the request's `id`.
+                // finding is stamped with the item's own auditId.
                 if (
                     item.result === 'FAIL' &&
                     prior.result !== 'FAIL'
