@@ -7,6 +7,14 @@ import type { ActorType } from '@/lib/audit/types';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 import type { ModuleRoles } from '@/lib/modules/role-layers';
 
+/** What an execution of a PM automation rule carries (`RequestContext.pmAutomation`). */
+export interface PmAutomationMark {
+    readonly ruleId: string;
+    readonly executionId: string;
+    readonly rootExecutionId: string;
+    readonly depth: number;
+}
+
 export interface RequestContext {
     /** Unique request identifier for log correlation */
     requestId: string;
@@ -97,6 +105,16 @@ export interface RequestContext {
      * common case and must keep behaving exactly as before.
      */
     agentInvokeDepth?: number;
+
+    /**
+     * Set only on the context an execution of a PM automation rule acts with
+     * (Islestone module A35b; its owner decisions 617 and 621): the rule, the
+     * execution, the first execution of its cascade and its own depth. Every
+     * audit entry written with it says a rule did it (`logEvent`), and every
+     * event it records carries the cascade, so rules answering each other's
+     * writes stop. It grants nothing. Absent for every context no rule started.
+     */
+    pmAutomation?: PmAutomationMark;
 
     /**
      * `TenantApiKey.maxAutonomyLevel` — the highest rung on the 0-6 agent
