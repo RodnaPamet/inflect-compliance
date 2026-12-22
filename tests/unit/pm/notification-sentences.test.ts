@@ -119,6 +119,9 @@ describe('what the module stores reads back', () => {
         PM_AUTOMATION_LIMIT_WORKSPACE: {},
         PM_AUTOMATION_AUTHOR_LEFT: { rules: '"Tell Legal", "Cut and paste"' },
         PM_AUTOMATION_AUTHOR_LEFT_MORE: { rules: '"One", "Two", "Three"', count: '4' },
+        PM_WEBHOOK_HELD_FAILURES: { webhook: 'Billing (new): "main"', host: 'hooks.example.com' },
+        PM_WEBHOOK_HELD_PROJECT: { webhook: 'Billing', host: 'hooks.example.com:8443' },
+        PM_WEBHOOK_HELD_URL: { webhook: 'Billing', host: 'hooks.example.com' },
     };
 
     it.each(Object.entries(PARAMS))('%s', (kind, params) => {
