@@ -34,6 +34,11 @@ export function weekDays(weekStart: string): string[] {
     return Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
 }
 
+/** The ISO weekday of `ymd`: 1 Monday to 7 Sunday, as working calendars name them. */
+export function isoWeekday(ymd: string): number {
+    return new Date(utcOf(ymd)).getUTCDay() || 7;
+}
+
 /** The date-only value Prisma stores for `ymd` (UTC midnight). */
 export function dateOnlyValue(ymd: string): Date {
     return new Date(`${ymd}T00:00:00.000Z`);

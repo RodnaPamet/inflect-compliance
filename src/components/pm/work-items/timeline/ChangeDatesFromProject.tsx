@@ -4,8 +4,8 @@
  * Changing one item's dates from outside the timeline (Islestone module A17;
  * Islestone's `timeline/ChangeDatesFromProject.tsx`, same licensor; its owner
  * decisions 241 and 299): one path, the timeline's, never a second rule. The
- * calendar's drop and "Move to date…" open it with the dates they propose;
- * the workload's "Move dates" arrives with A21.
+ * calendar's drop and "Move to date…", and the workload's "Move dates" (A21c),
+ * open it with the dates they propose.
  *
  *   1. The item's project's timeline is read (`useWorkItemTimeline` with the
  *      project as its only filter, in the one cache): the engine's preview
@@ -19,7 +19,7 @@
  *   3. Confirming sends what the timeline sends (`useTimelineWrites`): the
  *      versioned `PATCH` with `If-Match`, or the bulk change of dates held
  *      behind the undo toast. Both place the new dates in every mounted
- *      calendar and timeline.
+ *      calendar and timeline, and every mounted workload is read again.
  *
  * A project above the timeline's 5,000 items cannot be previewed: the dialog
  * says so and offers the item instead of a change without a preview.
