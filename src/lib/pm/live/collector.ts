@@ -77,6 +77,16 @@ export function accessNotices(userIds: readonly string[]): ChangeNotice[] {
     return [...new Set(userIds)].map((userId) => ({ kind: 'access' as const, userId }));
 }
 
+/**
+ * Publish `access` notices for a change Platform has already committed
+ * (`./access-changes.ts`): it was made in Platform's transaction, which binds
+ * no collector. The one publish outside a collected transaction. Never throws.
+ */
+export async function publishAccessNotices(tenantId: string, userIds: readonly string[]): Promise<void> {
+    const notices = accessNotices(userIds);
+    recordPmNotices('access', (await publishChangeNotices(tenantId, notices)) ? 'published' : 'failed', notices.length);
+}
+
 // ─── The collector ───────────────────────────────────────────────────
 
 /** More intents than this in one transaction are counted and dropped; coalescing bounds what is published. */
