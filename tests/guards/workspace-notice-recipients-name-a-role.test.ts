@@ -37,7 +37,7 @@ import { repoFiles, repoRelative } from '../helpers/repo-files';
 const SENDING_LAYERS = /^src\/app-layer\/(jobs|notifications|automation)\//;
 const SEND_CALL = /^(enqueueEmail|sendEmail|create\w*Notifications?)$/;
 const SENDING_DELEGATES = new Set(['notification', 'notificationOutbox']);
-const RECIPIENT_FUNCTION = /^notify|recipient|audience|EmailParties/i;
+const RECIPIENT_FUNCTION = /^(?:notify)|recipient|audience|EmailParties/i;
 
 interface RecipientRead {
     where: string;
