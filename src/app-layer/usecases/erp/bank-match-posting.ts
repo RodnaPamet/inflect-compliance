@@ -21,6 +21,9 @@
  * and the transaction is unmatched again. A mistaken return, undone, leaves
  * the first payment approved with its money on the counterparty's account.
  *
+ * A payment batch's payments (P21.3) follow the match that paid them, in the
+ * same transaction (`payment-settlement.ts`).
+ *
  * @module usecases/erp/bank-match-posting
  */
 import type { RequestContext } from '@/app-layer/types';
@@ -41,6 +44,7 @@ import {
 import { ERP_BANK_ALLOCATION_SOURCE } from './open-items';
 import { lockErpBook } from './bank-accounts';
 import { matchView, readBankMatch, type ErpBankMatchRow } from './bank-matches';
+import { settleInstructionsInTx, unsettleInstructionsInTx } from './payment-settlement';
 import { assertErpBankPerson, erpFingerprint, erpStaleVersion, recordErpDenial } from './policy';
 
 function audit(event: string, details: Record<string, unknown>): Record<string, unknown> {
@@ -94,6 +98,35 @@ async function allocate(
     });
     await db.erpAllocation.createMany({ data: rows }).catch(rethrowGuard);
     return rows.length;
+}
+
+/**
+ * Put a payment's money back on the bills it paid once its return is undone. A
+ * settled payment beside an open bill would let the bill be paid again. What
+ * was paid another way since stays on the supplier's account.
+ */
+async function coverPaidItems(db: PrismaTx, ctx: RequestContext, first: ErpBankMatchRow, undoneId: string, day: string): Promise<void> {
+    const payments = await db.erpPaymentInstruction.findMany({
+        where: { tenantId: ctx.tenantId, settledMatchId: first.id, lineState: 'SETTLED', openItemId: { not: null } }, select: { openItemId: true }, distinct: ['openItemId'], take: Math.max(1, first.targets.length),
+    });
+    const ids = payments.map((p) => p.openItemId as string);
+    if (ids.length === 0 || !first.journalId) return;
+    const made = new Map((await itemsOf(db, ctx, first.journalId)).map((i) => [i.lineNo, i]));
+    const bills = await db.erpOpenItem.findMany({ where: { tenantId: ctx.tenantId, id: { in: ids } }, select: { id: true, accountId: true, signedMinor: true, currency: true }, take: ids.length });
+    const covered = await db.erpAllocation.groupBy({
+        by: ['creditItemId'], where: { tenantId: ctx.tenantId, creditItemId: { in: ids }, reversedAt: null }, _sum: { amountMinor: true }, orderBy: { creditItemId: 'asc' },
+    });
+    const open = new Map(bills.map((i) => [i.id, -i.signedMinor - (covered.find((c) => c.creditItemId === i.id)?._sum.amountMinor ?? 0)]));
+    const billOf = new Map(bills.map((i) => [i.id, i]));
+    const pairs = first.targets.flatMap((t) => {
+        const a = billOf.get(t.openItemId ?? '');
+        const b = made.get(first.movements.length + t.position);
+        if (!a || !b) return [];
+        const amountMinor = Math.min(open.get(a.id) ?? 0, Math.abs(t.signedMinor));
+        open.set(a.id, (open.get(a.id) ?? 0) - amountMinor);
+        return amountMinor > 0 ? [{ a, b, amountMinor }] : [];
+    });
+    await allocate(db, ctx, first.bookId, day, `bank-return-undone:${undoneId}`, pairs);
 }
 
 /** Reverse every live allocation touching these items: what each settled is open again. */
@@ -172,6 +205,7 @@ async function settleMatch(db: PrismaTx, ctx: RequestContext, k: ErpBankMatchRow
         // Undone, or asked to be, since it was read: taking it back here too
         // would take its cash out of the books twice.
         if (sentBack.count !== 1) throw new ConflictError('Only an approved match is returned.', { reason: 'ERP_BANK_RETURN_STATE' });
+        await unsettleInstructionsInTx(db, ctx, first.id, 'RETURNED');
         await logEvent(db, ctx, { action: 'ERP_BANK_MATCH_RETURNED', entityType: 'ErpBankMatch', entityId: first.id, detailsJson: audit('erp_bank_match_returned', { bookId: k.bookId, returnedByMatchId: k.id }) });
     }
     const moved = await db.erpBankMatch.updateMany({
@@ -179,6 +213,7 @@ async function settleMatch(db: PrismaTx, ctx: RequestContext, k: ErpBankMatchRow
         data: { matchStatus: 'APPROVED', journalId, decidedByUserId: ctx.userId as string, decidedAt: new Date(), version: k.version + 1 },
     }).catch(rethrowGuard);
     if (moved.count !== 1) throw new ConflictError('This match was already decided.', { reason: 'ERP_BANK_MATCH_DECIDED' });
+    await settleInstructionsInTx(db, ctx, k, journalId);
     await logEvent(db, ctx, {
         action: 'ERP_BANK_MATCH_APPROVED', entityType: 'ErpBankMatch', entityId: k.id,
         detailsJson: audit('erp_bank_match_approved', { bookId: k.bookId, journalId, cash: minorAsText(k.bookMinor), currency: k.currency, allocations, proposedByUserId: k.proposedByUserId }),
@@ -294,12 +329,14 @@ export async function decideErpBankUnmatch(ctx: RequestContext, matchId: string,
             where: { id: k.id, tenantId: ctx.tenantId, matchStatus: 'UNMATCH_REQUESTED', version: k.version },
             data: { matchStatus: 'UNMATCHED', reversalJournalId, unmatchedByUserId: ctx.userId as string, unmatchedAt: new Date(), version: k.version + 1 },
         }).catch(rethrowGuard);
+        await unsettleInstructionsInTx(db, ctx, k.id, 'UNMATCHED');
         const returned = k.targets.find((t) => t.targetKind === 'RETURN');
         if (returned) {
             const first = await readBankMatch(db, ctx, returned.returnsMatchId as string);
-            await db.erpBankMatch.updateMany({
+            const restored = await db.erpBankMatch.updateMany({
                 where: { id: first.id, tenantId: ctx.tenantId, matchStatus: 'RETURNED', returnedByMatchId: k.id, version: first.version }, data: { matchStatus: 'APPROVED', returnedByMatchId: null, version: first.version + 1 },
             });
+            if (restored.count === 1 && await unsettleInstructionsInTx(db, ctx, first.id, 'RETURN_UNDONE') > 0) await coverPaidItems(db, ctx, first, k.id, unmatchDay);
         }
         await logEvent(db, ctx, {
             action: 'ERP_BANK_MATCH_UNMATCHED', entityType: 'ErpBankMatch', entityId: k.id,

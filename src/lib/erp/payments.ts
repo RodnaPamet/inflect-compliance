@@ -100,15 +100,19 @@ export interface PaymentLimit {
 }
 export type LimitRefusal = 'ERP_PAYMENT_LINE_LIMIT' | 'ERP_PAYMENT_BATCH_LIMIT' | 'ERP_PAYMENT_DAY_LIMIT';
 
-/** What a batch breaks, or how many people must approve it. */
+/**
+ * What a batch breaks, or how many people must approve it. The second approver
+ * is asked for once what one approver alone lets out of the account that day
+ * would reach the threshold, so splitting a payment does not avoid them.
+ */
 export function limitDecision(
-    limit: PaymentLimit, lines: readonly number[], otherBatchesThatDayMinor: number,
+    limit: PaymentLimit, lines: readonly number[], otherBatchesThatDayMinor: number, onOneApprovalThatDayMinor = 0,
 ): { ok: true; requiredApprovals: 1 | 2 } | { ok: false; reason: LimitRefusal } {
     const total = lines.reduce((n, a) => n + a, 0);
     if (lines.some((a) => a > limit.instructionMaxMinor)) return { ok: false, reason: 'ERP_PAYMENT_LINE_LIMIT' };
     if (total > limit.batchMaxMinor) return { ok: false, reason: 'ERP_PAYMENT_BATCH_LIMIT' };
     if (total + otherBatchesThatDayMinor > limit.dayMaxMinor) return { ok: false, reason: 'ERP_PAYMENT_DAY_LIMIT' };
-    return { ok: true, requiredApprovals: limit.secondApproverFromMinor !== null && total >= limit.secondApproverFromMinor ? 2 : 1 };
+    return { ok: true, requiredApprovals: limit.secondApproverFromMinor !== null && total + onOneApprovalThatDayMinor >= limit.secondApproverFromMinor ? 2 : 1 };
 }
 
 export interface LineStanding {
@@ -144,6 +148,11 @@ export function noticeDecision(line: LineStanding, notice: NoticeFacts): NoticeD
     if (line.state === 'PREPARED' || line.state === 'WITHDRAWN') return stay('CONFLICT');
     if (line.state === 'SETTLED' || line.state === 'RETURNED') return stay(notice.state === 'REJECTED' ? 'CONFLICT' : 'NO_CHANGE');
     if (line.state === 'UNKNOWN' && line.stateCode === ERP_HOLD_CONFLICT && !notice.byPerson) return stay('CONFLICT');
+    // "The bank never received it" and "it was accepted" contradict each other
+    // whichever was said first, so the older word is not just late.
+    if (line.state === 'REJECTED' && line.stateCode === 'NEVER_RECEIVED' && notice.state !== 'REJECTED') {
+        return { outcome: 'CONFLICT', state: 'UNKNOWN', stateCode: ERP_HOLD_CONFLICT };
+    }
     if (line.lastNoticeAt && notice.at.getTime() < line.lastNoticeAt.getTime() && !notice.byPerson) return stay('STALE');
     if (notice.state === 'REJECTED') {
         if (line.state === 'REJECTED') return stay('NO_CHANGE');

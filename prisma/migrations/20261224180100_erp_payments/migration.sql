@@ -786,7 +786,7 @@ BEGIN
         ELSE
             SELECT o."amountMinor" INTO due FROM "ErpPaymentObligation" o
              WHERE o."id" = NEW."obligationId" AND o."tenantId" = NEW."tenantId" AND o."bookId" = NEW."bookId" AND o."currency" = NEW."currency"
-               AND o."obligationStatus" = 'APPROVED' AND o."obligationKind" = b."batchKind";
+               AND o."obligationStatus" = 'APPROVED' AND o."obligationKind" = b."batchKind" AND o."payeeId" = NEW."payeeId";
             SELECT coalesce(sum("amountMinor"), 0) INTO held FROM "ErpPaymentInstruction"
              WHERE "obligationId" = NEW."obligationId" AND "lineState" IN ('PREPARED', 'DISPATCHED', 'UNKNOWN', 'ACCEPTED', 'SETTLED');
         END IF;
@@ -934,7 +934,7 @@ DECLARE
 BEGIN
     SELECT b."custodianUserId" INTO keeper FROM "ErpCashBox" b WHERE b."id" = NEW."cashBoxId" AND b."tenantId" = NEW."tenantId" AND b."bookId" = NEW."bookId" AND b."currency" = NEW."currency";
     IF TG_OP = 'INSERT' THEN
-        IF keeper IS NULL OR NEW."countStatus" <> 'COUNTED' OR NEW."version" <> 1 THEN
+        IF keeper IS NULL OR NOT EXISTS (SELECT 1 FROM "ErpCashBox" b WHERE b."id" = NEW."cashBoxId" AND b."boxStatus" = 'ACTIVE') OR NEW."countStatus" <> 'COUNTED' OR NEW."version" <> 1 THEN
             RAISE EXCEPTION 'ERP_CASH_COUNT_FIXED: a count is of the book''s own box and begins unreviewed';
         END IF;
         IF NEW."countedByUserId" = keeper THEN

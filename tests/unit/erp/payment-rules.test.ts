@@ -37,6 +37,11 @@ describe('what a bank says about one payment', () => {
         expect(noticeDecision(standing, said('ACCEPTED')).state).toBe('UNKNOWN');
         expect(noticeDecision(standing, said('REJECTED', { byPerson: true })).state).toBe('REJECTED');
     });
+    it('holds an acceptance the bank gave before somebody said it never received the payment', () => {
+        const never = { state: 'REJECTED' as const, stateCode: 'NEVER_RECEIVED', lastNoticeAt: T1 };
+        expect(noticeDecision(never, { state: 'ACCEPTED', code: null, at: T0, byPerson: false })).toMatchObject({ outcome: 'CONFLICT', state: 'UNKNOWN' });
+        expect(noticeDecision({ ...never, stateCode: 'OTHER' }, { state: 'ACCEPTED', code: null, at: T0, byPerson: false })).toMatchObject({ outcome: 'STALE', state: 'REJECTED' });
+    });
     it('leaves cash and an unsent payment alone', () => {
         expect(noticeDecision(line('SETTLED'), said('REJECTED'))).toEqual({ outcome: 'CONFLICT', state: 'SETTLED', stateCode: null });
         expect(noticeDecision(line('PREPARED'), said('ACCEPTED')).state).toBe('PREPARED');
@@ -52,6 +57,9 @@ describe('limits and content', () => {
         expect(limitDecision(limit, [1000], 1001)).toEqual({ ok: false, reason: 'ERP_PAYMENT_DAY_LIMIT' });
         expect(limitDecision(limit, [1000, 199], 0)).toEqual({ ok: true, requiredApprovals: 1 });
         expect(limitDecision(limit, [1000, 200], 0)).toEqual({ ok: true, requiredApprovals: 2 });
+        // Split over the day, it is still the same money on one approver's word.
+        expect(limitDecision(limit, [600], 599, 599)).toEqual({ ok: true, requiredApprovals: 1 });
+        expect(limitDecision(limit, [600], 600, 600)).toEqual({ ok: true, requiredApprovals: 2 });
     });
     it('signs every recipient, account, amount, the currency and the day', () => {
         const base: ApprovedContent = {
