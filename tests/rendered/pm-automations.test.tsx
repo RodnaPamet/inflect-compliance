@@ -263,6 +263,19 @@ describe("a rule's sheet", () => {
         <RuleSheet ruleId={ruleId} listed={null} rules={[RULE, HELD, ON_STATE]} affordances={affordances} canBuild={affordances.manage} onClose={jest.fn()} onOpenRule={jest.fn()} onEdit={jest.fn()} />
     );
 
+    it("says when a rule of its own schedule runs, and next, but no next time while it is off", async () => {
+        const timed: AutomationRuleData = { ...RULE, triggerEvent: 'RULE_SCHEDULE_FIRED', scheduleConfig: { kind: 'RECURRING', frequency: 'WORKING_DAYS', time: '09:00' }, nextFireAt: '2026-12-23T07:00:00.000Z' };
+        server({ 'GET /pm/automation-rules/rule-1': timed });
+        const { unmount } = show(sheet('rule-1', READ));
+        expect(await screen.findByText('Every working day at 09:00')).toBeInTheDocument();
+        expect(screen.getByText(/^Next: /)).toBeInTheDocument();
+        unmount();
+        server({ 'GET /pm/automation-rules/rule-1': { ...timed, status: 'DISABLED' } });
+        show(sheet('rule-1', READ));
+        expect(await screen.findByText('Every working day at 09:00')).toBeInTheDocument();
+        expect(screen.queryByText(/^Next: /)).toBeNull();
+    });
+
     it('shows the hold and turns the rule on again on its version, with no axe violations', async () => {
         const { sent } = server({ 'PATCH /pm/automation-rules/rule-2': { ...HELD, held: null, version: 5 } });
         const { baseElement } = show(sheet('rule-2', MANAGE));
@@ -466,6 +479,29 @@ describe('templates and the builder', () => {
         expect(save).toBeEnabled();
         fireEvent.click(save);
         await waitFor(() => expect(sent('PATCH').map((c) => c.body)).toEqual([draftToBody(draftFromRule(rule), { includeProject: false })]));
+    });
+
+    it('sets a due date\'s days and a recurring rule\'s days of the week, and is accessible', async () => {
+        const due: AutomationRuleData = { ...RULE, triggerEvent: 'WORK_ITEM_DUE', scheduleConfig: { kind: 'DATE', offsetDays: -3 } };
+        const { sent } = server({ 'PATCH /pm/automation-rules/rule-1': due });
+        const { baseElement, unmount } = show(builder({ target: { mode: 'edit', rule: due } }));
+        const days = await screen.findByRole('spinbutton', { name: /^Days/ });
+        expect(days).toHaveValue(3);
+        expect(await axe(baseElement)).toHaveNoViolations();
+        fireEvent.change(days, { target: { value: '' } });
+        expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+        fireEvent.change(days, { target: { value: '7' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+        await waitFor(() => expect(sent('PATCH').map((c) => (c.body as { scheduleConfig: unknown }).scheduleConfig)).toEqual([{ kind: 'DATE', offsetDays: -7 }]));
+        unmount();
+
+        const weekly: AutomationRuleData = { ...RULE, triggerEvent: 'RULE_SCHEDULE_FIRED', actionConfig: { words: 'Stand-up', userIds: ['u-ada'], roles: [], recipientListIds: [] }, scheduleConfig: { kind: 'RECURRING', frequency: 'WEEKLY', time: '08:30', weekdays: [1] } };
+        show(builder({ target: { mode: 'edit', rule: weekly } }));
+        expect(await screen.findByText('At most once a day. A recurring rule names no work item: it can notify, call a webhook or create a work item.')).toBeInTheDocument();
+        expect(screen.getByText('08:30')).toBeInTheDocument();
+        expect(screen.getByText('Days of the week')).toBeInTheDocument();
+        expect(screen.queryByText('Day of the month')).toBeNull();
+        expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
     });
 
     it('offers whoever manages webhooks those a rule may call, and says to anybody else that it is not theirs to choose', async () => {
