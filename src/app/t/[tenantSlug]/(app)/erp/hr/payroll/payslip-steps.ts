@@ -33,6 +33,8 @@ function sentenceOf(line: PayslipLine, op: Operands): string | null {
         case 'BONUS':
         case 'NET_DEDUCTION':
             return null;
+        case 'CONTRIBUTION':
+            return 'togetherMinor' in op ? 'CONTRIBUTION_TOGETHER' : 'CONTRIBUTION';
         case 'SICKNESS_HEALTH':
         case 'UNPAID_LEAVE_HEALTH':
             return 'CONTRIBUTION';

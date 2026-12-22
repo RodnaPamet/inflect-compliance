@@ -18,7 +18,9 @@
  *   Lowest monthly base for this employer's position group 2: 1,200.00.
  *   Self-insured minimum: 550.66 to July, 620.20 from August.
  *   Income tax 10 % after the employee's own contributions.
- *   Each contribution is rounded on its own, a half cent up.
+ *   State insurance (pensions, sickness, unemployment) is one contribution for each side: 8.38 / 10.92 %, or 10.58 / 13.72 %
+ *   born before 1960. It is rounded once, a half cent up, and a cent over or short falls on the fund with the largest, or
+ *   smallest, part of a cent. The others are rounded on their own.
  *
  *   Working days: July 23, August 21 (no public holiday in either).
  */
@@ -74,39 +76,40 @@ const CEILING_AUGUST: Hand = {
     gross: 250_000, base: 230_000, employee: [15_134, 3_220, 920, 0, 5_060, 7_360], employer: [18_906, 4_830, 1_380, 920, 6_440, 11_040],
     taxBase: 218_306, tax: 21_831, deductions: 0, net: 196_475, cost: 293_516,
 };
-/** Hired on Thursday 16 July: 12 of 23 days, 1850 x 12 / 23 = 965.2174. The floor for those days is 626.09. */
+/** Hired on Thursday 16 July: 12 of 23 days, 1850 x 12 / 23 = 965.2174. The floor for those days is 626.09. State insurance 80.8854, so 80.89. */
 const HIRED_MIDMONTH: Hand = {
-    gross: 96_522, base: 96_522, employee: [6_351, 1_351, 386, 0, 2_123, 3_089], employer: [7_934, 2_027, 579, 386, 2_703, 4_633],
-    taxBase: 83_222, tax: 8_322, deductions: 0, net: 74_900, cost: 114_784,
+    gross: 96_522, base: 96_522, employee: [6_352, 1_351, 386, 0, 2_123, 3_089], employer: [7_934, 2_027, 579, 386, 2_703, 4_633],
+    taxBase: 83_221, tax: 8_322, deductions: 0, net: 74_899, cost: 114_784,
 };
 /**
  * Three working days unpaid (6 to 8 July): 1850 x 20 / 23 = 1608.6957. The person also pays 8 % health for those days on half
- * the self-insured minimum: 275.33 x 3 / 23 = 35.91, so 2.87 on top of 51.48.
+ * the self-insured minimum: 275.33 x 3 / 23 = 35.91, so 2.87 on top of 51.48. State insurance 134.8091, so 134.81.
  */
 const UNPAID_DAYS: Hand = {
-    gross: 160_870, base: 160_870, employee: [10_585, 2_252, 643, 0, 3_539, 5_148 + 287], employer: [13_224, 3_378, 965, 643, 4_504, 7_722],
-    taxBase: 138_416, tax: 13_842, deductions: 0, net: 124_574, cost: 191_306,
+    gross: 160_870, base: 160_870, employee: [10_585, 2_252, 644, 0, 3_539, 5_148 + 287], employer: [13_224, 3_378, 965, 643, 4_504, 7_722],
+    taxBase: 138_415, tax: 13_842, deductions: 0, net: 124_573, cost: 191_306,
 };
 /**
  * Ill Monday 13 to Friday 17 July: 18 days worked, 1850 x 18 / 23 = 1447.8261. The employer pays 70 % of the day for the first
  * two: 80.435 x 2 x 0.7 = 112.609. For the other three it owes 4.8 % health on 550.66 x 3 / 23 = 71.83, so 3.45 on top of 74.90.
+ * State insurance 130.7649, so 130.76.
  */
 const ILL_IN_JULY: Hand = {
-    gross: 144_783 + 11_261, base: 156_044, employee: [10_268, 2_185, 624, 0, 3_433, 4_993], employer: [12_827, 3_277, 936, 624, 4_369, 7_490 + 345],
-    taxBase: 134_541, tax: 13_454, deductions: 0, net: 121_087, cost: 185_912,
+    gross: 144_783 + 11_261, base: 156_044, employee: [10_267, 2_185, 624, 0, 3_433, 4_993], employer: [12_827, 3_277, 936, 624, 4_369, 7_490 + 345],
+    taxBase: 134_542, tax: 13_454, deductions: 0, net: 121_088, cost: 185_912,
 };
 /**
  * Employed since 5 January, last day Friday 17 July. 13 days worked, 1045.6522. Leave of 20 days a year earned over 194 days is
- * 10.63, so 11 days, none taken: 11 x 1850 / 23 = 884.7826, taxed and not insured. Tax base 1786.35: exactly half a cent, up.
+ * 10.63, so 11 days, none taken: 11 x 1850 / 23 = 884.7826, taxed and not insured. State insurance 87.6255, so 87.63.
  */
 const LEFT_IN_JULY: Hand = {
-    gross: 104_565 + 88_478, base: 104_565, employee: [6_880, 1_464, 418, 0, 2_300, 3_346], employer: [8_595, 2_196, 627, 418, 2_928, 5_019],
-    taxBase: 178_635, tax: 17_864, deductions: 0, net: 160_771, cost: 212_826,
+    gross: 104_565 + 88_478, base: 104_565, employee: [6_881, 1_464, 418, 0, 2_300, 3_346], employer: [8_595, 2_196, 627, 418, 2_928, 5_019],
+    taxBase: 178_634, tax: 17_863, deductions: 0, net: 160_771, cost: 212_826,
 };
-/** Ill 30 July to 2 August and again from 3 August, without a day between: both employer days are July's. 1850 x 21 / 23 + 112.61. */
+/** Ill 30 July to 2 August and again from 3 August, without a day between: both employer days are July's. 1850 x 21 / 23 + 112.61. State insurance 150.9858, so 150.99. */
 const ILL_OVER_THE_MONTH_END: Hand = {
-    gross: 168_913 + 11_261, base: 180_174, employee: [11_855, 2_522, 721, 0, 3_964, 5_766], employer: [14_810, 3_784, 1_081, 721, 5_045, 8_648],
-    taxBase: 155_346, tax: 15_535, deductions: 0, net: 139_811, cost: 214_263,
+    gross: 168_913 + 11_261, base: 180_174, employee: [11_856, 2_522, 721, 0, 3_964, 5_766], employer: [14_810, 3_784, 1_081, 721, 5_045, 8_648],
+    taxBase: 155_345, tax: 15_535, deductions: 0, net: 139_810, cost: 214_263,
 };
 /** ... so 3 to 5 August are the fund's: 1850 x 18 / 21, no sick pay, and 4.8 % health on 620.20 x 3 / 21 = 88.60, so 4.25. */
 const STILL_ILL_IN_AUGUST: Hand = {
@@ -364,15 +367,16 @@ const stored = async (runId: string) => ({
  * Repeat calculation after the effective rates change."
  *
  * On paper, for July and by July's rules, once August is paid by August's:
- *   Older (cohort before 1960) turns out to have been away unpaid on 14 and 15 July. 1850 x 21 / 23 = 1689.13. Pensions
- *   148.31, sickness 23.65, unemployment 6.76, health 54.05 and 8 % of 275.33 x 2 / 23 = 23.94, so 1.92: 234.69 in all.
- *   Tax base 1454.44, tax 145.44. Net 1689.13 - 234.69 - 145.44 - 50.00 = 1259.00, 126.56 less than was paid.
+ *   Older (cohort before 1960) turns out to have been away unpaid on 14 and 15 July. 1850 x 21 / 23 = 1689.13. State
+ *   insurance 178.71 (148.30, 23.65, 6.76), health 54.05 and 8 % of 275.33 x 2 / 23 = 23.94, so 1.92: 234.68 in all.
+ *   Tax base 1454.45: exactly half a cent of tax, up to 145.45. Net 1689.13 - 234.68 - 145.45 - 50.00 = 1259.00, 126.56
+ *   less than was paid. The employer's state insurance is 231.7486, so 231.75.
  *   Ceiling is owed a bonus of 100.00. July's ceiling of 2,111.64 was already reached, so nothing more is insured: tax
  *   10.00, net 90.00. By August's ceiling the same bonus would cost another 13.78 % in contributions.
  */
 const OLDER_CORRECTED: Hand = {
-    gross: 168_913, base: 168_913, employee: [14_831, 2_365, 676, 0, 0, 5_405 + 192], employer: [18_614, 3_547, 1_013, 676, 0, 8_108],
-    taxBase: 145_444, tax: 14_544, deductions: 5_000, net: 125_900, cost: 200_871,
+    gross: 168_913, base: 168_913, employee: [14_830, 2_365, 676, 0, 0, 5_405 + 192], employer: [18_614, 3_547, 1_014, 676, 0, 8_108],
+    taxBase: 145_445, tax: 14_545, deductions: 5_000, net: 125_900, cost: 200_872,
 };
 const CEILING_CORRECTED: Hand = { ...CEILING_JULY, gross: 260_000, taxBase: 230_901, tax: 23_090, net: 207_811, cost: 299_953 };
 

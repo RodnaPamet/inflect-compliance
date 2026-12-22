@@ -115,14 +115,28 @@ describe('every payslip', () => {
         }
     });
 
-    it('rounds each contribution and the tax by itself, half up, from the base it names', () => {
+    it('rounds each contribution and the tax once, half up, from the base it names', () => {
+        let moved = 0;
         for (const { figures: f, input } of calculated) {
-            for (const l of f.lines.filter((x) => x.section === 'EMPLOYEE_CONTRIBUTION' || x.section === 'EMPLOYER_CONTRIBUTION')) {
-                expect(l.amountMinor).toBe(share(Number(l.operands.baseMinor), Number(l.operands.rateBp)));
+            const state = ['PENSIONS', 'SICKNESS_MATERNITY', 'UNEMPLOYMENT'];
+            const older = input.worker.cohort === 'BORN_BEFORE_1960';
+            for (const [side, bp] of [['EMPLOYEE', older ? 1_058 : 838], ['EMPLOYER', older ? 1_372 : 1_092]] as const) {
+                const paid = f.lines.filter((x) => x.section === `${side}_CONTRIBUTION`);
+                const own = (l: (typeof paid)[number]) => share(Number(l.operands.baseMinor), Number(l.operands.rateBp));
+                const together = paid.filter((l) => state.includes(String(l.operands.fund)));
+                for (const l of paid.filter((x) => !together.includes(x))) expect(l.amountMinor).toBe(own(l));
+                // What a declaration recomputes: one contribution at the combined rate.
+                expect(together.reduce((n, l) => n + l.amountMinor, 0)).toBe(share(f.totals.insurableBaseMinor, bp));
+                for (const l of together) {
+                    expect(Math.abs(l.amountMinor - own(l))).toBeLessThanOrEqual(1);
+                    expect('togetherMinor' in l.operands).toBe(l.amountMinor !== own(l));
+                    if (l.amountMinor !== own(l)) moved++;
+                }
             }
             expect(f.totals.incomeTaxMinor).toBe(share(f.totals.taxBaseMinor, 1_000));
             expect(f.totals.insurableBaseMinor).toBeLessThanOrEqual(rules(input.periodCode).maximumBaseMinor);
         }
+        expect(moved).toBeGreaterThan(200);
     });
 
     it('is the same twice, and after its input went through storage', () => {

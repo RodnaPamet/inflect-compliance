@@ -103,6 +103,9 @@ function RulesetCard({ row, mayReview, onReview }: { row: RulesetRow; mayReview:
                     <AccordionTrigger>{t('erp.payroll.rules.schedules')}</AccordionTrigger>
                     <AccordionContent>
                         <div className="space-y-default">
+                            <p className="text-sm text-content-muted">
+                                {t('erp.payroll.rules.roundedTogether', { funds: rules.roundedTogether.map((f) => t(`erp.payroll.fund.${f}`)).join(', ') })}
+                            </p>
                             {Object.entries(rules.schedules).map(([key, funds]) => {
                                 const [category, cohort] = key.split(':');
                                 return (
