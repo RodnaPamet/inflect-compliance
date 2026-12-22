@@ -1,0 +1,57 @@
+/**
+ * What the PM module's page views read on the server (Islestone module A24;
+ * Islestone's `page-pages.server.ts`, sub-phase 4.1a, same licensor): the
+ * request context (`getTenantCtx`: membership, the workspace MFA gate and the
+ * module gate the API asks), a tree with its top level and the writes it
+ * offers (`pageAffordances`, the predicates the usecases assert), or a page
+ * with its breadcrumb, and the trees a page may move to (the workspace's and
+ * every live, unarchived project the reader sees). A reader without
+ * `pm_pages.view`, an unknown or invisible project and an unknown, deleted or
+ * invisible page are a 404.
+ */
+import { getTenantCtx } from '@/app-layer/context';
+import { mayReadWorkConfig } from '@/app-layer/policies/pm/work-config';
+import type { RequestContext } from '@/app-layer/types';
+import { getPage, getPageTree } from '@/app-layer/usecases/pm/page';
+import { listProjects } from '@/app-layer/usecases/pm/project';
+import { notFound } from '@/lib/errors/types';
+import type { PageAffordances, PageChildren, PageDetail, PageScope, PageTreeKey, PageTreeOption } from '@/lib/pm/pages/types';
+
+import { orNotFound } from './work-item-pages.server';
+
+/** The workspace's tree and every live, unarchived project the reader sees, by name. */
+async function moveTrees(ctx: RequestContext, workspaceLabel: string): Promise<PageTreeOption[]> {
+    const projects = mayReadWorkConfig(ctx) ? await listProjects(ctx) : [];
+    return [{ key: { kind: 'workspace' }, label: workspaceLabel }, ...projects.map((p) => ({ key: { kind: 'project' as const, projectId: p.id }, label: `${p.name} (${p.keyPrefix})` }))];
+}
+
+/** The project's tree, by the key prefix in the address (an archived project's is readable). */
+async function projectTree(ctx: RequestContext, keyPrefix: string): Promise<PageTreeKey> {
+    const project = (await listProjects(ctx, { includeArchived: true })).find((p) => p.keyPrefix === keyPrefix.toUpperCase());
+    if (!project) throw notFound('Project not found');
+    return { kind: 'project', projectId: project.id };
+}
+
+export interface PageTreePageData {
+    scope: PageScope;
+    children: PageChildren;
+    affordances: PageAffordances;
+    trees: PageTreeOption[];
+}
+
+/** Workspace pages (`keyPrefix` null) or a project's Pages, by its key prefix. */
+export async function pageTreePageContext(tenantSlug: string, keyPrefix: string | null, workspaceLabel: string): Promise<PageTreePageData> {
+    return orNotFound(async () => {
+        const ctx = await getTenantCtx({ tenantSlug });
+        const tree = await getPageTree(ctx, keyPrefix === null ? { kind: 'workspace' } : await projectTree(ctx, keyPrefix));
+        return { ...tree, trees: await moveTrees(ctx, workspaceLabel) };
+    });
+}
+
+export async function pagePageContext(tenantSlug: string, pageId: string, workspaceLabel: string): Promise<{ detail: PageDetail; trees: PageTreeOption[] }> {
+    return orNotFound(async () => {
+        const ctx = await getTenantCtx({ tenantSlug });
+        const detail = await getPage(ctx, pageId);
+        return { detail, trees: await moveTrees(ctx, workspaceLabel) };
+    });
+}
