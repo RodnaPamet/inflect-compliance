@@ -7,6 +7,7 @@
  * system user, which holds the module's system role.
  */
 import type { RolloverOutcome } from '@/app-layer/usecases/pm/cycle-rollover';
+import type { ProcessOutcome } from '@/app-layer/usecases/pm/intake-email';
 import type { PagePurgeOutcome, PageRebalanceOutcome } from '@/app-layer/usecases/pm/page-purge';
 import type { RecurrenceRunResult } from '@/app-layer/usecases/pm/recurrence-run';
 import type { PurgeOutcome, RebalanceOutcome } from '@/app-layer/usecases/pm/work-item-purge';
@@ -65,6 +66,12 @@ export async function runPmWorkItemDue(payload: { tenantId: string }): Promise<{
     const { remindWorkspaceDueItems } = await import('@/app-layer/usecases/pm/work-item-due');
     const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-work-item-due' });
     return remindWorkspaceDueItems(ctx);
+}
+
+/** Fetch one received email and make its intake request or follow-up (`pm-intake-email-fetch`, A9c; the usecase builds its own context). */
+export async function runPmIntakeEmailFetch(payload: { tenantId: string; inboundId: string }): Promise<ProcessOutcome> {
+    const { processInboundEmail } = await import('@/app-layer/usecases/pm/intake-email');
+    return processInboundEmail(payload);
 }
 
 /** Purge one workspace's page groups deleted past the window (`pm-page-purge`, A24). */
