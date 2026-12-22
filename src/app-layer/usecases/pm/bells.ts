@@ -1,11 +1,11 @@
 /**
- * Who hears about a change in the PM module (Islestone module A12b, A12c;
+ * Who hears about a change in the PM module (Islestone module A12b to A12d;
  * Islestone's emitters in `work-item-shared.ts`, `intake-request.ts` and
  * `intake-jobs.ts`, same licensor).
  *
  * A usecase says what happened, inside its transaction and next to its audit
- * entry (`ringAssigned`, `ringWaitingOn`, `ringDue`, `ringWatchers`,
- * `ringIntakeReceived`, `ringIntakeWoken`). Nothing is written there: the
+ * entry (`ringAssigned`, `ringWaitingOn`, `ringDue`, `ringMentioned`,
+ * `ringWatchers`, `ringIntakeReceived`, `ringIntakeWoken`). Nothing is written there: the
  * bells of one transaction are gathered and written together after it
  * commits, in a transaction of their own, so a rolled-back change rings
  * nobody and a bell that fails never undoes the change (`deferAfterCommit`
@@ -19,8 +19,9 @@
  * nightly copy does ring the owner it is assigned to. A due reminder is about
  * the date, not the act, so it reaches the actor too.
  *
- * In-app only. The emails for an assignment and for "waiting on" need each
- * person's own delivery choice, which arrives with their preferences (A12e).
+ * In-app only. The emails for an assignment, for "waiting on" and for a
+ * mention need each person's own delivery choice, which arrives with their
+ * preferences (A12e).
  */
 import { epochDayToDate, todayIn } from '@/app-layer/domain/pm/schedule/calendar';
 import { dueWindowOn, type DueWindow } from '@/app-layer/domain/pm/work-item-due';
@@ -38,7 +39,7 @@ import { isPersonContext } from '@/app-layer/request-context-kind';
 import type { RequestContext } from '@/app-layer/types';
 import { env } from '@/env';
 import type { PrismaTx } from '@/lib/db-context';
-import type { PmBellKind } from '@/lib/modules/pm/notification-sentences';
+import { SOMEBODY, type PmBellKind } from '@/lib/modules/pm/notification-sentences';
 import { recordLabel } from '@/lib/notifications/stock-notifications';
 import { todayClock } from '@/lib/pm/clock';
 import { runInPmContext } from '@/lib/pm/db-context';
@@ -53,7 +54,8 @@ export type WatcherActivity = 'commented' | 'state_changed' | 'assigned' | 'upda
 type WorkItemEvent =
     | { kind: 'PM_WORK_ITEM_ASSIGNED' | 'PM_WORK_ITEM_WAITING_ON'; workItemId: string; userId: string }
     | { kind: 'PM_WORK_ITEM_DUE'; workItemId: string }
-    | { kind: 'PM_WORK_ITEM_WATCH_UPDATE'; workItemId: string; activity: WatcherActivity; detail: string; eventId?: string };
+    | { kind: 'PM_WORK_ITEM_MENTIONED'; workItemId: string; commentId: string | null; userId: string }
+    | { kind: 'PM_WORK_ITEM_WATCH_UPDATE'; workItemId: string; activity: WatcherActivity; detail: string; eventId?: string; skip?: readonly string[] };
 
 /** The events of each open transaction, by its client: one write of bells per commit, whatever the number of items. */
 const GATHERED = new WeakMap<object, WorkItemEvent[]>();
@@ -96,14 +98,32 @@ export function ringDue(db: PrismaTx, ctx: RequestContext, workItemId: string, d
 }
 
 /**
+ * A comment (`commentId`), or the item's description, newly mentions these
+ * people: `recordMentionsInTx` names them, never the author. The bell says who
+ * mentioned them and where, never the text (Islestone's decision 130). Once a
+ * day per source and person.
+ */
+export function ringMentioned(db: PrismaTx, ctx: RequestContext, workItemId: string, commentId: string | null, userIds: readonly string[]): void {
+    for (const userId of userIds) gather(db, ctx, { kind: 'PM_WORK_ITEM_MENTIONED', workItemId, commentId, userId });
+}
+
+/**
  * Something happened to the item its watchers want to hear: a phrase of
  * `watchPhrase` / `dateChangePhrase`, never a comment's or a description's
  * text. `eventId` names an event of its own (a comment); every other change
  * is told apart by the item's version. A title or description edit rings
- * nobody: a bell for every save teaches people to ignore the bell.
+ * nobody: a bell for every save teaches people to ignore the bell. `skip`: the
+ * people the same write mentions, who hear that instead.
  */
-export function ringWatchers(db: PrismaTx, ctx: RequestContext, workItemId: string, activity: WatcherActivity, detail: string, eventId?: string): void {
-    gather(db, ctx, { kind: 'PM_WORK_ITEM_WATCH_UPDATE', workItemId, activity, detail, ...(eventId ? { eventId } : {}) });
+export function ringWatchers(
+    db: PrismaTx,
+    ctx: RequestContext,
+    workItemId: string,
+    activity: WatcherActivity,
+    detail: string,
+    { eventId, skip }: { eventId?: string; skip?: readonly string[] } = {},
+): void {
+    gather(db, ctx, { kind: 'PM_WORK_ITEM_WATCH_UPDATE', workItemId, activity, detail, ...(eventId ? { eventId } : {}), ...(skip?.length ? { skip } : {}) });
 }
 
 async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItemEvent[]): Promise<void> {
@@ -119,18 +139,30 @@ async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItem
 
         const slug = await resolveTenantSlugForLinks(db, ctx);
         const day = new Date().toISOString().slice(0, 10);
+        const by = events.some((e) => e.kind === 'PM_WORK_ITEM_MENTIONED') ? await PmMemberRepository.nameOf(db, ctx, ctx.userId) : null;
         const bells: PmBell[] = dueBells(ctx, due, dueToday(), reachable, slug);
         for (const e of events) {
             const item = items.get(e.workItemId);
             if (!item || e.kind === 'PM_WORK_ITEM_DUE') continue;
             const { label, linkUrl } = itemWords(item, slug);
+            if (e.kind === 'PM_WORK_ITEM_MENTIONED') {
+                if (!reachable.has(e.userId)) continue;
+                bells.push({
+                    kind: e.commentId ? 'PM_WORK_ITEM_MENTIONED_COMMENT' : 'PM_WORK_ITEM_MENTIONED_DESCRIPTION',
+                    userId: e.userId,
+                    params: { who: by ?? SOMEBODY, label },
+                    linkUrl,
+                    dedupeKey: `${ctx.tenantId}:PM_WORK_ITEM_MENTIONED:${item.id}:${e.commentId ?? 'description'}:${e.userId}:${day}`,
+                });
+                continue;
+            }
             if (e.kind !== 'PM_WORK_ITEM_WATCH_UPDATE') {
                 // Once a day per item and person: assigned away and back is one bell.
                 if (reachable.has(e.userId)) bells.push({ kind: e.kind, userId: e.userId, params: { label }, linkUrl, dedupeKey: `${ctx.tenantId}:${e.kind}:${item.id}:${e.userId}:${day}` });
                 continue;
             }
             for (const w of watchers) {
-                if (w.workItemId !== item.id || !reachable.has(w.userId)) continue;
+                if (w.workItemId !== item.id || !reachable.has(w.userId) || e.skip?.includes(w.userId)) continue;
                 bells.push({
                     kind: e.kind,
                     userId: w.userId,
