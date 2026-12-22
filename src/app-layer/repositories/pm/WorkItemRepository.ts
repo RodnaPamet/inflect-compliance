@@ -2,8 +2,8 @@
  * The PM module's work items (Islestone module A2; Islestone's
  * `WorkItemRepository.ts`, same licensor, at its 2.2 shape: cycles,
  * milestones, waiting on, custom fields, goals, estimates, answers, reviews,
- * search, the timeline, the calendar and the workload reads arrive with their
- * areas).
+ * search, the calendar and the workload reads arrive with their areas; the
+ * timeline's came with A15).
  *
  * Every read and write carries `tenantId`, `deletedAt` and the caller's
  * project visibility EXPLICITLY in its own `where`: no soft-delete extension
@@ -246,6 +246,32 @@ export const workItemListSelectWithValues = {
 export type WorkItemListRow = Prisma.WorkItemGetPayload<{ select: typeof workItemListSelect }> & {
     customFieldValues?: Prisma.WorkItemGetPayload<{ select: typeof workItemListSelectWithValues }>['customFieldValues'];
 };
+
+/**
+ * What the timeline reads per item (A15): never a description, a comment or a
+ * custom-field value (titles are plaintext).
+ */
+export const workItemTimelineSelect = {
+    id: true,
+    number: true,
+    title: true,
+    projectId: true,
+    teamId: true,
+    typeId: true,
+    stateCategory: true,
+    assigneeId: true,
+    parentId: true,
+    sortKey: true,
+    startDate: true,
+    dueDate: true,
+    startedAt: true,
+    completedAt: true,
+    milestoneId: true,
+    version: true,
+    project: { select: { keyPrefix: true, name: true, dueDate: true, archivedAt: true } },
+} satisfies Prisma.WorkItemSelect;
+
+export type WorkItemTimelineRow = Prisma.WorkItemGetPayload<{ select: typeof workItemTimelineSelect }>;
 
 /** Whether a list reads its rows' values: it names exactly one project. */
 function listReadsValues(filters: WorkItemFilters): boolean {
@@ -518,6 +544,49 @@ export class WorkItemRepository {
         return { rows: ordered, next };
     }
 
+    // ── The timeline (A15) ───────────────────────────────────────────
+
+    /**
+     * The timeline's scope: the list's own `where`, so a timeline and a list
+     * with the same filters hold the same items, in manual order, at most
+     * `take` rows (the caller asks one past its limit to know it is over it,
+     * never to cut).
+     */
+    static async listForTimeline(
+        db: PrismaTx,
+        ctx: RequestContext,
+        v: ProjectVisibility,
+        filters: WorkItemFilters,
+        page: { take: number; keyHit?: KeyHit | null },
+    ): Promise<WorkItemTimelineRow[]> {
+        return db.workItem.findMany({
+            where: WorkItemRepository._buildWhere(ctx, v, filters, page.keyHit ?? null),
+            orderBy: [{ sortKey: 'asc' }, { id: 'asc' }],
+            take: page.take,
+            select: workItemTimelineSelect,
+        });
+    }
+
+    /** How many items the list's `where` holds: the count a too-large timeline answers with. */
+    static async countForTimeline(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, filters: WorkItemFilters, keyHit: KeyHit | null = null): Promise<number> {
+        return db.workItem.count({ where: WorkItemRepository._buildWhere(ctx, v, filters, keyHit) });
+    }
+
+    /**
+     * The timeline's context rows: live items among `ids` in a project the
+     * caller sees (archived ones included, shown read-only), in id order, at
+     * most `take`.
+     */
+    static async timelineContextRows(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, ids: readonly string[], take: number): Promise<WorkItemTimelineRow[]> {
+        if (ids.length === 0 || take <= 0) return [];
+        return db.workItem.findMany({
+            where: { tenantId: ctx.tenantId, id: { in: [...ids] }, deletedAt: null, AND: [projectVisibilityWhere(v, { includeArchived: true })] },
+            orderBy: { id: 'asc' },
+            take,
+            select: workItemTimelineSelect,
+        });
+    }
+
     /** The Deleted view, newest first, `cap + 1` rows. */
     static async listDeleted(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, cap: number = WORK_ITEM_DELETED_LIST_CAP) {
         return db.workItem.findMany({
@@ -700,6 +769,33 @@ export class WorkItemRepository {
         });
         if (result.count > 0) recordNotice(db, ctx.tenantId, ...itemNotices('upsert', list));
         return result.count;
+    }
+
+    /**
+     * A change of dates across several locked items (A15, `rescheduleWorkItems`):
+     * each row gets its own start and due date and its version increases once.
+     * Every row must be one the caller locked and still at the version it
+     * read, so the count answers whether every write landed. `sortKey` is
+     * never touched.
+     */
+    static async setDatesOfLocked(
+        db: PrismaTx,
+        ctx: RequestContext,
+        v: ProjectVisibility,
+        locked: LockedWorkItemIds,
+        changes: ReadonlyArray<{ id: string; version: number; startDate: Date | null; dueDate: Date | null }>,
+    ): Promise<number> {
+        if (!changes.every((c) => isLocked(locked, c.id))) throw badRequest('setDatesOfLocked: a row is not locked');
+        let count = 0;
+        for (const c of changes) {
+            const result = await db.workItem.updateMany({
+                where: { id: c.id, tenantId: ctx.tenantId, deletedAt: null, version: c.version, AND: [projectVisibilityWhere(v)] },
+                data: { startDate: c.startDate, dueDate: c.dueDate, version: { increment: 1 } },
+            });
+            count += result.count;
+        }
+        if (count > 0) recordNotice(db, ctx.tenantId, ...itemNotices('upsert', changes.map((c) => c.id)));
+        return count;
     }
 
     /** A new place for one visible live item; a place is no version change (order belongs to the list). */

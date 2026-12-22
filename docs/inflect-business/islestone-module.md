@@ -1140,7 +1140,7 @@ sub-phases it brings and its rough size.
 | A12 | Inbox, preferences, digest, retention on Platform notifications; mentions; recipient lists; My Work's "Waiting on me" (decision 849) | 2.7a (that section), 2.7c–e | L |
 | A13 | Reviews | 2.8 | L |
 | A14 (built) | Scheduling engine and working calendars | 3.1a | M |
-| A15 | Timeline and date changes (SVAR) | 3.1b–c | L |
+| A15 (a built) | Timeline and date changes (SVAR) | 3.1b–c | L |
 | A16 | Goals, initiatives, roadmap | 3.2 | L |
 | A17 | Calendar view | 3.3a | M |
 | A18 | Calendar sync and read-back (off in production) | 3.3b–c | M |
@@ -2614,6 +2614,54 @@ As built (A19d3, what the earlier parts left for estimates and time):
   A19c's three `TIME_ENTRY_*` codes.
 - **Already done**: the burn-up's points and hours (A6b) and the templates'
   estimates (A7) came with A19a and A19b. Neither left anything for time.
+
+As built (A15a, the timeline's read and the change of dates on the server; A15
+is Islestone's 3.1b and 3.1c, in two parts: a, this; b, the browser):
+- **The read** (`GET /pm/work-items/timeline`, `pm_work_items.view`;
+  `getWorkItemTimeline`): the items the list's own filters select, by the
+  list's own `where`, so a timeline and a list with the same filters hold the
+  same items; the blocks relations that touch them; the working calendars of
+  their teams; milestones, projects and today in the workspace calendar's zone.
+  A relation's other end outside the scope is a context row when the reader
+  sees it (at most 500, the rest counted); one the reader cannot see is counted
+  and never named. More than 5,000 items, or 25,000 relations, is a 422
+  `TIMELINE_TOO_LARGE` with the count, never a cut list (Islestone's decision
+  196). Nothing is written or audited.
+- **The engine runs in the browser** (Islestone's decision 418). The answer is
+  the engine's whole input in the compact form `timeline/compact-1`
+  (`src/lib/pm/work-items/timeline-wire.ts`), not a schedule:
+  `computeTimelineSchedule` in the client-safe
+  `src/lib/pm/work-items/timeline.ts` answers dates, float, the critical path
+  and the conflicts from it, the project's due date and the milestones' among
+  the deadlines. The tests run that function over the server's read.
+- **The change of dates** (`POST /pm/work-items/bulk/dates`,
+  `pm_work_items.edit`; `rescheduleWorkItems`; Islestone's decision 194): one
+  item, and the items it pushes later when the person said so, at most 100, all
+  or nothing. Under the workspace's graph lock and then the rows in id order,
+  every item is at the version the person read (409 `VERSION_CONFLICT` names
+  those that are not), every pushed item is downstream of the first through
+  live items (`NOT_DOWNSTREAM`), only moves later and keeps the dates it has
+  (`PUSH_NOT_LATER`), none is closed or in an archived project, and each
+  item's field set takes the dates it writes. Audited per item as
+  `WORK_ITEM_UPDATED`, with the old and new dates, and once as
+  `WORK_ITEMS_RESCHEDULED`; the rows send change notices and their watchers
+  hear the bell a due date's change already rings.
+- **What a drag proposes** (`src/lib/pm/work-items/reschedule.ts` over
+  `movePlannedDates`, the engine's file A14a left out): `planDateChange`
+  answers the new dates, the items pushed later with theirs, and the conflicts
+  the change adds or clears. Pure and client-safe, for the dialog of A15b; an
+  integration test posts what it plans.
+- **Settings → Working calendars** says the schedule counts on the calendars
+  again (A14c left it out); review steps still wait for A13, and "the schedule
+  shows what misses it" on a project's due date for A15b, which shows it.
+- **Plans and seed**: a plan check of the read with Islestone's budgets, one of
+  the walk of what an item pushes (Islestone exempts it), its bound of 8
+  statements on the module's tables, and three blocks relations in ten items in the scale seed.
+  Islestone's 5,000-item timeline project is not seeded; the integration suite
+  makes 5,001 items for the refusal.
+- **Left out**: the due reminder's bell for a moved date (A12), Islestone's
+  calendar sync of changed dates (A18), automation on date changes and the
+  public API (their areas). Nothing in the browser yet.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
