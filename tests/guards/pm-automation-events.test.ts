@@ -31,7 +31,7 @@ import { AUTOMATION_EVENT_NAMES, RESERVED_AUTOMATION_EVENTS } from '@/lib/pm/aut
 import { repoFiles, repoRelative } from '../helpers/repo-files';
 
 /** The recorders, and the two functions that write an entry and its event for their callers. */
-const RECORDER = /^record(?:Automation|WorkItem|Page)Event$|^recordPageEdited$/;
+const RECORDER = /^record(?:Automation|WorkItem|Page|Checklist)Event$|^recordPageEdited$/;
 const RECORDING_HELPERS = new Set(['applyStateAudit', 'auditLabels', 'auditTriage']);
 
 /** Which event an audited change is. */
@@ -60,6 +60,12 @@ const EVENT_OF: Readonly<Record<string, readonly string[]>> = {
     INTAKE_REQUEST_RECEIVED: ['INTAKE_REQUEST_RECEIVED'],
     // `auditTriage` writes every triage action's entry; three of them decide.
     'ACTION_AUDIT[action]': ['INTAKE_REQUEST_DECIDED'],
+    CHECKLIST_RECORD_STARTED: ['CHECKLIST_RECORD_STARTED'],
+    CHECK_RESULT_RECORDED: ['CHECK_RESULT_RECORDED'],
+    CHECKLIST_SECTION_SIGNED_OFF: ['CHECKLIST_SECTION_SIGNED'],
+    CHECKLIST_RECORD_MOVED: ['CHECKLIST_RECORD_MOVED'],
+    CHECKLIST_RECORD_COMPLETED: ['CHECKLIST_RECORD_COMPLETED'],
+    CHECKLIST_RECORD_CANCELLED: ['CHECKLIST_RECORD_CANCELLED'],
     PAGE_CREATED: ['PAGE_CREATED'],
     PAGE_RENAMED: ['PAGE_RENAMED'],
     PAGE_MOVED: ['PAGE_MOVED'],
@@ -110,10 +116,13 @@ const NOT_AN_EVENT: Readonly<Record<string, string>> = {
     INTAKE_REQUESTS_PURGED: 'Retention: the rows are gone.',
     INTAKE_REQUESTS_WOKEN: NOT_OFFERED,
     INTAKE_REQUEST_REQUESTER_CONFIRMED: NOT_OFFERED,
+    CHECKLIST_RECORD_UPDATED: "The record's own name or recipient list, as in Islestone.",
+    CHECKLIST_RECORD_PDF_EXPORTED: 'A read.',
+    CHECKLIST_SIGNER_NAMED: 'Who is asked to sign; the section signed off is the event.',
     // `auditCycle(…, action, …)`: a cycle created, changed or deleted by a person.
     action: 'A cycle made, changed or deleted by a person; its completion is the event (decision 618).',
 };
-const ENTITIES = new Set(['WorkItem', 'PmComment', 'Page', 'Cycle', 'IntakeRequest']);
+const ENTITIES = new Set(['WorkItem', 'PmComment', 'Page', 'Cycle', 'IntakeRequest', 'ChecklistRecord', 'CheckResult', 'ChecklistSignOff']);
 
 /** Functions that write a work item and raise its version without an event, each with its reason. */
 const SILENT_WRITERS: Readonly<Record<string, string>> = {

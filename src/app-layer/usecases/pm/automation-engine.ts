@@ -5,8 +5,8 @@
  *
  * Three entry points, each a job's body:
  *
- *   - `handleAutomationEvent`: one recorded event against the workspace's
- *     rules that listen to it;
+ *   - `handleAutomationEvent`: one recorded event, first to the workspace's
+ *     webhooks that listen to it (A37c), then against its rules;
  *   - `runChainedRule`: a rule's Next rule after a success, or its Otherwise
  *     rule after its conditions failed, on the same event;
  *   - `runExecutionByHand`: a rule a person ran, whose execution their request
@@ -59,6 +59,7 @@ import { automationContext, automationEngineContext } from './automation-context
 import { enqueueChainedRule, type ChainBranch } from './automation-enqueue';
 import { ringLimitReached, ringRuleHeld } from './bells';
 import { pmGate } from './policy';
+import { queueWebhookDeliveriesForEvent, type WebhookSourceEvent } from './webhook-delivery';
 
 /** The deepest execution that runs: 0 is what a person's or a job's own change starts. */
 export const AUTOMATION_MAX_DEPTH = 5;
@@ -115,6 +116,12 @@ export const runEventOf = (payload: unknown): RunEvent => {
     return { ...(stored as unknown as RunEvent), data: recordOf(stored.data) };
 };
 
+/** The event as a webhook hears it: one an execution's own write caused is an automation's, not a job's. */
+function webhookEventOf(row: ClaimedAutomationEvent): WebhookSourceEvent {
+    const { event, entityType, entityId, projectId, stableKey, actorUserId } = row;
+    return { event, entityType, entityId, projectId, stableKey, actorUserId, actorType: row.sourceExecutionId ? 'AUTOMATION' : row.actorType, data: recordOf(row.dataJson), occurredAt: row.createdAt };
+}
+
 /** The work item an event is about, if any. */
 function itemIdOf(event: RunEvent): string | null {
     const item = Object.hasOwn(AUTOMATION_EVENTS, event.event) ? AUTOMATION_EVENTS[event.event as AutomationEventName].item : 'none';
@@ -127,11 +134,13 @@ function itemIdOf(event: RunEvent): string | null {
 export type EventHandling = { outcome: 'handled'; matched: number; runs: RunOutcome[] } | { outcome: 'gone' } | { outcome: 'given_up'; reason: string };
 
 /**
- * Handle one recorded event: the rules that listen to it, matched by their
- * trigger filter (a mismatch writes nothing), the first 100 run and the rest
- * recorded. Then the event is deleted. One held by another worker, or handled
- * already, is `gone`. An event nobody handled for a day is given up: acting on
- * it then would surprise people.
+ * Handle one recorded event. The webhooks that listen to it come first, so a
+ * rule that cannot be run never costs them the event, and each has one delivery
+ * however often the event is handled. Then the rules, matched by their trigger
+ * filter (a mismatch writes nothing), the first 100 run and the rest recorded.
+ * Then the event is deleted. One held by another worker, or handled already, is
+ * `gone`. An event nobody handled for a day is given up: acting on it then
+ * would surprise people.
  */
 export async function handleAutomationEvent(tenantId: string, eventId: string, now: () => Date = () => new Date()): Promise<EventHandling> {
     const engine = await automationEngineContext(tenantId);
@@ -146,6 +155,7 @@ export async function handleAutomationEvent(tenantId: string, eventId: string, n
         return { outcome: 'given_up', reason };
     }
     try {
+        await queueWebhookDeliveriesForEvent(engine, webhookEventOf(row), begun, { again: row.attempts > 1 });
         const { matched, runs } = await runListeningRules(engine, row, now);
         await runInPmContext(engine, (db) => AutomationEventRepository.handled(db, engine, eventId));
         return { outcome: 'handled', matched, runs };

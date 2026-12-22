@@ -19,13 +19,14 @@
 /**
  * Where an event's work item is, for the item conditions and the item
  * actions (decision 618): the event's own entity (`entity`), the item a
- * comment or a review round is on (`workItemId` in `data`), or none.
+ * comment, a review round or a checklist record is on (`workItemId` in
+ * `data`; a record may be on none), or none.
  */
 export type AutomationEventItemSource = 'entity' | 'workItemId' | 'none';
 
 export interface AutomationEventSpec {
     /** The `entityType` the event names. */
-    entityType: 'WorkItem' | 'Comment' | 'WorkItemReviewRound' | 'Cycle' | 'IntakeRequest' | 'Page';
+    entityType: 'WorkItem' | 'Comment' | 'WorkItemReviewRound' | 'Cycle' | 'IntakeRequest' | 'ChecklistRecord' | 'Page';
     item: AutomationEventItemSource;
 }
 
@@ -53,6 +54,12 @@ export const AUTOMATION_EVENTS = {
     CYCLE_COMPLETED: { entityType: 'Cycle', item: 'none' },
     INTAKE_REQUEST_RECEIVED: { entityType: 'IntakeRequest', item: 'none' },
     INTAKE_REQUEST_DECIDED: { entityType: 'IntakeRequest', item: 'none' },
+    CHECKLIST_RECORD_STARTED: { entityType: 'ChecklistRecord', item: 'workItemId' },
+    CHECK_RESULT_RECORDED: { entityType: 'ChecklistRecord', item: 'workItemId' },
+    CHECKLIST_SECTION_SIGNED: { entityType: 'ChecklistRecord', item: 'workItemId' },
+    CHECKLIST_RECORD_MOVED: { entityType: 'ChecklistRecord', item: 'workItemId' },
+    CHECKLIST_RECORD_COMPLETED: { entityType: 'ChecklistRecord', item: 'workItemId' },
+    CHECKLIST_RECORD_CANCELLED: { entityType: 'ChecklistRecord', item: 'workItemId' },
     PAGE_CREATED: { entityType: 'Page', item: 'none' },
     PAGE_RENAMED: { entityType: 'Page', item: 'none' },
     PAGE_MOVED: { entityType: 'Page', item: 'none' },
@@ -69,17 +76,11 @@ export const AUTOMATION_EVENT_NAMES = Object.keys(AUTOMATION_EVENTS) as Automati
 /**
  * Names a later area of the module map records: in the vocabulary, never
  * accepted as a rule's trigger until then (`isKnownAutomationEvent` refuses
- * them). Checklists come with A33; the date triggers and recurring rules,
- * recorded for one rule by their sweeps, with A36. Source control
- * (Islestone's 5.3) has no area yet.
+ * them). The date triggers and recurring rules, recorded for one rule by
+ * their sweeps, come with A36. Source control (Islestone's 5.3) has no area
+ * yet.
  */
-export const RESERVED_AUTOMATION_EVENTS: Readonly<Record<string, 'A33' | 'A36' | 'later'>> = {
-    CHECKLIST_RECORD_STARTED: 'A33',
-    CHECK_RESULT_RECORDED: 'A33',
-    CHECKLIST_SECTION_SIGNED: 'A33',
-    CHECKLIST_RECORD_MOVED: 'A33',
-    CHECKLIST_RECORD_COMPLETED: 'A33',
-    CHECKLIST_RECORD_CANCELLED: 'A33',
+export const RESERVED_AUTOMATION_EVENTS: Readonly<Record<string, 'A36' | 'later'>> = {
     WORK_ITEM_DUE: 'A36',
     CYCLE_STARTED: 'A36',
     MILESTONE_DUE: 'A36',
