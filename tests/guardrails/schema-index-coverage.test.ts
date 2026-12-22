@@ -1032,9 +1032,6 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         "repositories/pm/WebhookRepository.ts pages one webhook's log (equality on tenantId and webhookId, ORDER BY createdAt DESC, id), served by "
         + '[tenantId, webhookId, createdAt DESC, id], and by status by [tenantId, webhookId, status, createdAt]; the upkeep reads the waiting '
         + 'and the claimed ones by two partial indexes (tenantId, nextAttemptAt; tenantId, leaseUntil) and the purge by [tenantId, createdAt] (A37c).',
-    StoredFile:
-        "repositories/pm/FileRepository.ts lists a workspace's held files past their days (equality on tenantId, an IN on check, a range on checkedAt, "
-        + 'ORDER BY id, take 500), served by [tenantId, check, nextCheckAt], as are the PENDING files due (raw); held files are few (A31a).',
     Attachment:
         "repositories/pm/FileRepository.ts lists one file's placements (equality on tenantId and storedFileId, ORDER BY id, take 500), served by "
         + '[tenantId, storedFileId], and the removed ones past the window, served by [tenantId, deletedAt] (A31a).',

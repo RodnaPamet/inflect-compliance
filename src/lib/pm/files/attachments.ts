@@ -11,6 +11,10 @@ export const ATTACHMENTS_PER_PARENT = 200;
 /** At most this many files one comment takes when it is sent. */
 export const COMMENT_UPLOADS_MAX = 20;
 
+/** An allowance's reason, in characters (Islestone's decision 463; A32b). */
+export const ALLOW_REASON_MIN = 10;
+export const ALLOW_REASON_MAX = 500;
+
 /** tus chunks: under every proxy's body limit. */
 export const UPLOAD_CHUNK_BYTES = 5 * 1024 * 1024;
 
@@ -56,6 +60,9 @@ export interface AttachmentData {
     createdBy: { id: string; name: string | null };
     /** The reader may remove it, asked on the server. */
     removable: boolean;
+    /** Held, and the reader may allow it (the module's Owner), or ask for a re-check (any person who sees it); A32b. */
+    allowable: boolean;
+    recheckable: boolean;
 }
 
 export interface WorkItemAttachmentsData {
