@@ -269,11 +269,11 @@ describeFn('the automation engine', () => {
             await rule('WORK_ITEM_CREATED', urgent);
             mockQueueDown = true;
             const made = await item();
-            expect(await enqueueAutomationEvents(A, ['x'])).toBe(0);
+            expect(await enqueueAutomationEvents(A, [{ id: 'x', dueAt: null }])).toBe(0);
             await enqueueChainedRule(A, 'r', 'x', 'next', 0);
             mockQueueDown = false;
             const sweep = await runPmAutomationSweep({ tenantId: A });
-            expect(sweep).toEqual({ timedOut: 0, neverStarted: 0, queued: 0, notQueued: 0 });
+            expect(sweep).toEqual({ recurringFired: 0, recurringSkipped: 0, recurringFailed: 0, timedOut: 0, neverStarted: 0, queued: 0, notQueued: 0 });
             // Two minutes on, nobody holds it: the sweep queues it, once in a quarter of an hour.
             const ctx = await buildTenantSystemJobContext({ tenantId: A, job: 'test' });
             expect(await sweepWorkspaceAutomation(ctx, new Date(Date.now() + 3 * MINUTE))).toMatchObject({ queued: 1, notQueued: 0 });
