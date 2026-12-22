@@ -212,6 +212,11 @@ export class FileRepository {
         await db.fileUpload.updateMany({ where: { id, tenantId: ctx.tenantId }, data: { storedFileId: null, expiresAt: now } });
     }
 
+    /** A held file let out (allowed, or found clean by a re-check) clears its uploads' held mark (A32b). */
+    static async clearUploadsHeld(db: PrismaTx, ctx: Ctx, storedFileId: string): Promise<void> {
+        await db.fileUpload.updateMany({ where: { tenantId: ctx.tenantId, storedFileId, failure: { in: ['QUARANTINED', 'UNCHECKED'] } }, data: { failure: null } });
+    }
+
     /** Mark the uploads of a held file, so the uploader can be told which. */
     static async markUploadsHeld(db: PrismaTx, ctx: Ctx, storedFileId: string, failure: 'QUARANTINED' | 'UNCHECKED'): Promise<void> {
         await db.fileUpload.updateMany({ where: { tenantId: ctx.tenantId, storedFileId }, data: { failure } });
@@ -281,6 +286,44 @@ export class FileRepository {
         data: { check: Exclude<FileCheck, 'PENDING'>; storageKey: string; sha256: string; contentType: string; checkEngine: string; checkedAt: Date },
     ): Promise<number> {
         const r = await db.storedFile.updateMany({ where: { id, tenantId: ctx.tenantId, check: 'PENDING' }, data: { ...data, nextCheckAt: null } });
+        if (r.count > 0) recordNotice(db, ctx.tenantId, ...rowNotices(PLACES_OF_FILES, [id]));
+        return r.count;
+    }
+
+    /** A held file with what an allowance and a re-check compare (A32b): the hash of the bytes that were checked, and the allowance. */
+    static async heldFile(db: PrismaTx, ctx: Ctx, id: string): Promise<(StoredFileRow & { sha256: string | null; allowedAt: Date | null }) | null> {
+        return db.storedFile.findFirst({ where: { id, tenantId: ctx.tenantId, check: { in: ['QUARANTINED', 'UNCHECKED'] } }, select: { ...storedFileSelect, sha256: true, allowedAt: true } });
+    }
+
+    /** Write an owner's allowance once, while the file is still held and not allowed; 0 otherwise (A32b). */
+    static async allowFile(
+        db: PrismaTx,
+        ctx: Ctx,
+        id: string,
+        data: { allowedAt: Date; allowedByUserId: string; allowReason: string; fromKey: string; toKey: string },
+    ): Promise<number> {
+        const { fromKey, toKey, ...allowance } = data;
+        const r = await db.storedFile.updateMany({
+            where: { id, tenantId: ctx.tenantId, check: { in: ['QUARANTINED', 'UNCHECKED'] }, allowedAt: null, storageKey: fromKey },
+            data: { ...allowance, storageKey: toKey },
+        });
+        if (r.count > 0) recordNotice(db, ctx.tenantId, ...rowNotices(PLACES_OF_FILES, [id]));
+        return r.count;
+    }
+
+    /**
+     * A re-check's answer, while the file is held as the run read it and not
+     * allowed; 0 otherwise (A32b). Only CLEAN writes `checkedAt`, so a re-check
+     * never postpones a held file's removal.
+     */
+    static async finishRecheck(
+        db: PrismaTx,
+        ctx: Ctx,
+        id: string,
+        from: { check: 'QUARANTINED' | 'UNCHECKED'; heldKey: string },
+        to: { check: 'CLEAN'; storageKey: string; checkEngine: string; checkedAt: Date } | { check: 'QUARANTINED'; checkEngine: string },
+    ): Promise<number> {
+        const r = await db.storedFile.updateMany({ where: { id, tenantId: ctx.tenantId, check: from.check, allowedAt: null, storageKey: from.heldKey }, data: to });
         if (r.count > 0) recordNotice(db, ctx.tenantId, ...rowNotices(PLACES_OF_FILES, [id]));
         return r.count;
     }
@@ -498,14 +541,16 @@ export class FileRepository {
 
     // ─── The nightly purge ───────────────────────────────────────────
 
-    /** Held files nobody allowed, checked before `before`, that something still shows. */
-    static async heldFilesBefore(db: PrismaTx, ctx: Ctx, before: Date): Promise<string[]> {
-        const rows = await db.storedFile.findMany({
-            where: { tenantId: ctx.tenantId, check: { in: ['QUARANTINED', 'UNCHECKED'] }, allowedAt: null, checkedAt: { lt: before }, attachments: { some: {} } },
-            select: { id: true },
-            orderBy: { id: 'asc' },
-            take: FILE_SWEEP_PAGE,
-        });
+    /** Held files nobody allowed, checked before `before`, that something still shows; locked, so a file being allowed meanwhile is not among them. */
+    static async lockHeldFilesBefore(db: PrismaTx, ctx: Ctx, before: Date): Promise<string[]> {
+        const rows = await db.$queryRaw<Array<{ id: string }>>`
+            SELECT s."id" FROM "pm"."StoredFile" s
+             WHERE s."tenantId" = ${ctx.tenantId}
+               AND s."check" IN ('QUARANTINED', 'UNCHECKED') AND s."allowedAt" IS NULL AND s."checkedAt" < ${before}
+               AND EXISTS (SELECT 1 FROM "pm"."Attachment" a WHERE a."tenantId" = s."tenantId" AND a."storedFileId" = s."id")
+             ORDER BY s."id"
+             LIMIT ${FILE_SWEEP_PAGE}
+             FOR UPDATE OF s`;
         return rows.map((r) => r.id);
     }
 
