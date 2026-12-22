@@ -277,6 +277,15 @@ describe("EntityDetailLayout adoption — PR-4", () => {
       // Islestone module A12g2: a PM project's recipient lists, a DashboardLayout
       // list, under [projectKey] only because the project is in the path.
       "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/recipient-lists/page.tsx",
+      // Islestone module A33c: a checklist's editor (a form on DashboardLayout) and one
+      // record of it (a phone-first form on DashboardLayout: one column, no tabs), and a
+      // PM project's own checklists and records, LISTS under [projectKey] only because
+      // the project is in the path.
+      "src/app/t/[tenantSlug]/(app)/pm/checklists/[checklistId]/page.tsx",
+      "src/app/t/[tenantSlug]/(app)/pm/checklists/records/[recordId]/page.tsx",
+      "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/checklists/page.tsx",
+      "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/checklists/new/page.tsx",
+      "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/checklists/records/page.tsx",
       // Islestone module A24: a PM project's page tree (a DashboardLayout list,
       // under [projectKey] only because the project is in the path), and a page's
       // route file, which renders PageView, listed as adopted above.
