@@ -31,7 +31,7 @@ import { verifyShape } from '../../scripts/pm-seed-scale/seed';
 
 import { conditionMisses, judgePlans, type CapturedPlan, type PlanVerdict } from './plan-capture';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
-import { FileRepository } from '@/app-layer/repositories/pm/FileRepository';
+import { FileRepository, onItem, onPage } from '@/app-layer/repositories/pm/FileRepository';
 import { ChecklistRecordRepository } from '@/app-layer/repositories/pm/ChecklistRecordRepository';
 import { ChecklistRepository } from '@/app-layer/repositories/pm/ChecklistRepository';
 import { DashboardRepository } from '@/app-layer/repositories/pm/DashboardRepository';
@@ -63,7 +63,7 @@ import { PageRepository, PAGE_SUBTREE_CAP } from '@/app-layer/repositories/pm/Pa
 import { PageSearchVectorRepository } from '@/app-layer/repositories/pm/PageSearchVectorRepository';
 import { PAGE_CHILDREN_PAGE } from '@/lib/pm/pages/types';
 import { MENTIONING_PAGES_MAX, WORK_ITEM_REFS_MAX } from '@/lib/pm/work-items/refs';
-import { mostAttachedItem } from '../../scripts/pm-seed-scale/attachments';
+import { mostAttachedItem, mostAttachedPage } from '../../scripts/pm-seed-scale/attachments';
 import { seededRecords } from '../../scripts/pm-seed-scale/checklists';
 import { busiestPage } from '../../scripts/pm-seed-scale/page-comments';
 import { mostNamedItem } from '../../scripts/pm-seed-scale/references';
@@ -117,6 +117,8 @@ interface PerfWorld {
     commentedPageId: string;
     /** A31b: the item with the most files, its comments' included. */
     attachedItemId: string;
+    /** A32a: the page with the most files, its comments' included. */
+    attachedPageId: string;
     namedItemIds: string[];
     /** A full week of the heavy member's (its Monday), and the item with the most time (A19c). */
     timeWeek: string;
@@ -388,7 +390,13 @@ const RUNNERS: Record<string, Runner> = {
     "attachments: an item's and its comments'": async (db, c) => {
         await FileRepository.listItemAttachments(db, c, w.attachedItemId);
         const comments = await CommentRepository.list(db, c, w.attachedItemId, { limit: 50 });
-        return FileRepository.listCommentAttachments(db, c, w.attachedItemId, comments.map((x) => x.id));
+        return FileRepository.listCommentAttachments(db, c, onItem(w.attachedItemId), comments.map((x) => x.id));
+    },
+    // As the page reads them (A32a): its own files, then its comments'.
+    "attachments: a page's and its comments'": async (db, c) => {
+        await FileRepository.listPageAttachments(db, c, w.attachedPageId);
+        const comments = await PageCommentRepository.listForPage(db, c, w.attachedPageId, PAGE_COMMENTS_MAX + 1);
+        return FileRepository.listCommentAttachments(db, c, onPage(w.attachedPageId), comments.map((x) => x.id));
     },
     // Both pages as the purge takes them: every seeded file is attached and none was removed ninety days ago, so the cost is finding that out.
     'job: the attachment purge': async (db, c) => {
@@ -546,8 +554,8 @@ async function pagesOf(tenantId: string, projectId: string): Promise<Pick<PerfWo
     return { pageParentId: parent.id, pageLeafId: leaf!.id };
 }
 
-/** A26a: the item the most pages name, and a chips' batch of items; A26b: the page with the most comments; A31b: the item with the most files. */
-async function referencesOf(tenantId: string): Promise<Pick<PerfWorld, 'mentionedItemId' | 'namedItemIds' | 'commentedPageId' | 'attachedItemId'>> {
+/** A26a: the item the most pages name, and a chips' batch of items; A26b: the page with the most comments; A31b, A32a: the item and the page with the most files. */
+async function referencesOf(tenantId: string): Promise<Pick<PerfWorld, 'mentionedItemId' | 'namedItemIds' | 'commentedPageId' | 'attachedItemId' | 'attachedPageId'>> {
     const hot = await mostNamedItem(tenantId);
     if (!hot) throw new Error('pm-perf: no page names a work item (run the seed again)');
     const items = await prisma.pageItemMention.findMany({ where: { tenantId }, distinct: ['workItemId'], orderBy: { workItemId: 'asc' }, select: { workItemId: true }, take: WORK_ITEM_REFS_MAX });
@@ -555,7 +563,9 @@ async function referencesOf(tenantId: string): Promise<Pick<PerfWorld, 'mentione
     if (!busy) throw new Error('pm-perf: no page has a comment (run the seed again)');
     const attached = await mostAttachedItem(tenantId);
     if (!attached) throw new Error('pm-perf: no item holds a file (run the seed again)');
-    return { attachedItemId: attached.id, commentedPageId: busy.id, mentionedItemId: hot.id, namedItemIds: items.map((i) => i.workItemId) };
+    const attachedPage = await mostAttachedPage(tenantId);
+    if (!attachedPage) throw new Error('pm-perf: no page holds a file (seed a new database)');
+    return { attachedItemId: attached.id, attachedPageId: attachedPage.id, commentedPageId: busy.id, mentionedItemId: hot.id, namedItemIds: items.map((i) => i.workItemId) };
 }
 
 const shape: Shape = shapeOf(process.env.PM_PERF_SHAPE ?? '10k');
