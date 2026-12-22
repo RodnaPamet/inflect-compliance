@@ -22066,6 +22066,7 @@
       "WORK_ITEM_CYCLE_CHANGED": "Work item's cycle changed",
       "WORK_ITEMS_RESCHEDULED": "Work items' dates changed together",
       "WORK_ITEM_ESTIMATE_CHANGED": "Work item's estimate changed",
+      "PM_NOTIFICATION_PREFERENCES_UPDATED": "Notification preferences changed",
       "TIME_ENTRY_CREATED": "Time entry added",
       "TIME_ENTRY_UPDATED": "Time entry changed",
       "TIME_ENTRY_DELETED": "Time entry deleted",
@@ -22605,6 +22606,7 @@
       "intake_follow_up": "Intake follow-up",
       "intake_blocked_sender": "Blocked intake sender",
       "intake_inbound_email": "Inbound intake email",
+      "pm_notification_preference": "Project notification preferences",
       "working_calendar": "Working calendar",
       "working_calendar_holiday": "Working calendar holiday",
       "audit_evidence_request_relation": "Related evidence requests",
@@ -30521,6 +30523,52 @@
             "line": "We received your request. Its reference is {reference}.",
             "add": "To add to it, write from this address to {address}.",
             "later": "You will hear from us when it is decided."
+          }
+        },
+        "notice": {
+          "greeting": "Hi {name},",
+          "openItem": "Open the work item",
+          "openMyWork": "Open your work",
+          "assigned": {
+            "subject": "Assigned to you: {label}",
+            "heading": "A work item was assigned to you",
+            "line": "{who} assigned you a work item:",
+            "lineNobody": "You were assigned a work item:"
+          },
+          "assignedList": {
+            "subject": "{count, plural, one {# work item assigned to you} other {# work items assigned to you}}",
+            "heading": "Work items were assigned to you",
+            "line": "{count, plural, one {{who} assigned you # work item:} other {{who} assigned you # work items:}}",
+            "lineNobody": "{count, plural, one {# work item was assigned to you:} other {# work items were assigned to you:}}"
+          },
+          "waitingOn": {
+            "subject": "Waiting on you: {label}",
+            "heading": "A work item is waiting on you",
+            "line": "{who} marked a work item as waiting on you:",
+            "lineNobody": "A work item is now waiting on you:"
+          },
+          "mentioned": {
+            "subject": "Mentioned on {label}",
+            "heading": "You were mentioned",
+            "comment": "{who} mentioned you in a comment on a work item:",
+            "description": "{who} mentioned you in the description of a work item:",
+            "somebody": "Someone"
+          },
+          "digest": {
+            "subject": "Your daily digest: {parts}",
+            "subjectDue": "{count, plural, one {# work item due} other {# work items due}}",
+            "subjectBells": "{count, plural, one {# notification} other {# notifications}}",
+            "heading": "Your daily digest",
+            "dueHeading": "Work items due",
+            "overdue": "Overdue",
+            "today": "Due today",
+            "soon": "Due soon",
+            "dueLine": "[{key}] {title}, due {date}",
+            "dueLineWaiting": "[{key}] {title}, due {date} (waiting on you)",
+            "moreDue": "And {count} more",
+            "bellsHeading": "Notifications",
+            "moreBells": "And {count} more",
+            "why": "You receive this because your notification preferences send these once a day."
           }
         }
       }

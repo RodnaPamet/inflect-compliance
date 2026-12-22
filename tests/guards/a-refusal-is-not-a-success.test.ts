@@ -208,9 +208,12 @@ describe('an executor that computes a refusal must report one', () => {
             // refuses nothing silently: an email that makes no request is
             // settled with its reason and counted as skipped, and a failure
             // throws.
-            callSites: 86,
+            // 87 since `pm-notification-digest` (Islestone module A12e), which
+            // refuses nothing: a person with nothing to read is not mailed, a
+            // digest already sent that day is not counted, and a failure throws.
+            callSites: 87,
             carryingASignal: 15,
-            withoutASignal: 71,
+            withoutASignal: 72,
         });
     });
 
