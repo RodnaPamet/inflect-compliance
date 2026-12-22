@@ -154,6 +154,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/work-items/bulk/due',
         'pm/work-items/bulk/state',
         'pm/work-items/by-key/[key]',
+        'pm/work-items/calendar',
         'pm/work-items/deleted',
         'pm/work-items/timeline',
         'pm/working-calendar',
