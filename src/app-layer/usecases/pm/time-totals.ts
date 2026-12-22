@@ -197,7 +197,7 @@ export async function getTimeTotals(ctx: RequestContext, input: { filter: TimeTo
     });
 }
 
-/** What each group is: a project (deleted ones too), a person, an item or a week. */
+/** What each group is: a project (deleted ones and tombstones too), a person, an item or a week. */
 async function subjectsOf(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, groupBy: TimeTotalsGroupBy, keys: ReadonlyArray<string | null>): Promise<Map<string, TimeTotalsSubject>> {
     const out = new Map<string, TimeTotalsSubject>();
     const ids = keys.filter((k): k is string => k !== null);
