@@ -22,7 +22,7 @@ features:
     - command: /islestone
       url: https://app.example.com/api/pm-chat/slack/commands
       description: Create a work item, or link your Islestone account
-      usage_hint: new <title> | link | help
+      usage_hint: new <title> | link | channel add | channel remove | help
       should_escape: false
   unfurl_domains:
     - app.example.com

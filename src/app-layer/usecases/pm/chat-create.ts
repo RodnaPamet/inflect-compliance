@@ -37,13 +37,14 @@ import { runWithoutRls } from '@/lib/db/rls-middleware';
 import { AppError } from '@/lib/errors/types';
 import type { WorkspaceTranslator } from '@/lib/i18n/workspace-text';
 import { logger } from '@/lib/observability/logger';
-import { CREATE_FORM_ID, CREATE_SHORTCUT_ID, createForm, createdView, FORM, FORM_TITLE_MAX, optionList, privateAnswer, type FormChoice, type FormField } from '@/lib/pm/chat/slack/blocks';
+import { channelAnswer, CREATE_FORM_ID, CREATE_SHORTCUT_ID, createForm, createdView, FORM, FORM_TITLE_MAX, optionList, privateAnswer, type FormChoice, type FormField } from '@/lib/pm/chat/slack/blocks';
 import { slashIntent, type MessageShortcut, type OptionsLoad, type SlashCommand, type ViewSubmission } from '@/lib/pm/chat/slack/interactions';
 import { firstLineOf, mentionedSlackUserIds, slackTextToPlain } from '@/lib/pm/chat/slack/text';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { readHeldModules } from '@/lib/server/module-grants.server';
 
 import { chatWords, linkPrompt, markActed, stopWhereTokenGone, type ActorPlace } from './chat-actor';
+import { addChannelFromSlack, removeChannelFromSlack } from './chat-channel';
 import { FIELD_HIDDEN, FIELD_SET_UNMET } from './field-set';
 import { assertPm } from './policy';
 import { inProjectSequenceQueue } from './project-sequence-queue';
@@ -169,7 +170,24 @@ export async function openCreateFromMessage(payload: MessageShortcut): Promise<v
     if (outcome !== 'opened') await say(privateAnswer(actor.t(`answers.${outcome}`)));
 }
 
-/** `/islestone`: `new <title>` opens the form, `link` says where to link an account, anything else is help. Null: nothing to say. */
+/** `/islestone channel add` and `remove` (A38e): the channel is told, the person alone when nothing changed. */
+async function answerChannelCommand(actor: Member, word: 'channelAdd' | 'channelRemove', channel: string): Promise<Record<string, unknown>> {
+    const { ctx, connectionId, tenantId, t } = actor;
+    const asOf = new Date();
+    try {
+        const outcome = await (word === 'channelAdd' ? addChannelFromSlack : removeChannelFromSlack)({ ctx, connectionId, channel });
+        if (outcome !== 'channelAdded' && outcome !== 'channelRemoved') return privateAnswer(t(`answers.${outcome}`));
+        await markActed(ctx, connectionId, actor.identityId);
+        return channelAnswer(t(`answers.${outcome}`));
+    } catch (err) {
+        if (err instanceof AppError) return privateAnswer(t('answers.channelNotAllowed'));
+        await stopWhereTokenGone(err, { tenantId, connectionId, asOf });
+        logger.warn('a slack channel could not be changed', { component: 'pm-chat', tenantId, connectionId, error: err instanceof Error ? err.name : 'unknown' });
+        return privateAnswer(t('answers.failed'));
+    }
+}
+
+/** `/islestone`: `new <title>` opens the form, `link` says where to link an account, `channel add` and `remove` change where rules post, anything else is help. Null: nothing to say. */
 export async function answerSlashCommand(command: SlashCommand): Promise<Record<string, unknown> | null> {
     const actor = await resolveSlackActor(command.team_id, command.user_id, 'pm-chat-command');
     if (actor.kind === 'unknown') return privateAnswer(actor.t('answers.notConnected'));
@@ -177,6 +195,7 @@ export async function answerSlashCommand(command: SlashCommand): Promise<Record<
     if (intent.word === 'help') return privateAnswer(actor.t('answers.help'));
     if (intent.word === 'link' || actor.kind === 'not_linked') return linkPrompt(actor);
     if (actor.kind === 'not_active') return privateAnswer(actor.t('answers.notActive'));
+    if (intent.word !== 'new') return answerChannelCommand(actor, intent.word, command.channel_id);
     if (!(await mayCreate(actor.ctx))) return privateAnswer(actor.t('answers.notAllowed'));
     const outcome = await openForm(actor, command.trigger_id, undefined, async () => ({ title: intent.title, description: '' }));
     return outcome === 'opened' ? null : privateAnswer(actor.t(`answers.${outcome}`));

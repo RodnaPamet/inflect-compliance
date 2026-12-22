@@ -223,6 +223,8 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     //  token that acts there. NULL once Slack stopped the connection; the token
     //  is read by its teardown alone.
     ChatConnection: ['workspaceNameEncrypted', 'tokenEncrypted'],
+    // … and the name of a Slack channel rules post to (A38e): a private one's is its members' own.
+    ChatChannel: ['channelNameEncrypted'],
 
     // ─── The Islestone module's files (A31a) ─────
     //  A file's name is what the person called it, and an allowance's reason is

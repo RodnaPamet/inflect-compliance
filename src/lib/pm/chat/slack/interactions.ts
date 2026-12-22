@@ -44,6 +44,8 @@ const SlashCommandSchema = z.object({
     user_id: USER_ID,
     text: z.string().max(4000).default(''),
     trigger_id: z.string().min(1).max(255),
+    /** Where it was typed: a channel, or a direct message, which is none (A38e). */
+    channel_id: z.string().max(64).default(''),
 });
 
 export type MessageShortcut = z.infer<typeof MessageShortcutSchema>;
@@ -80,12 +82,13 @@ export function parseSlashCommand(form: unknown): SlashCommand | null {
     return SlashCommandSchema.safeParse(form).data ?? null;
 }
 
-/** `/islestone`'s words: `new <title>`, `link`, and help for anything else. */
-export type SlashIntent = { word: 'new'; title: string } | { word: 'link' } | { word: 'help' };
+/** `/islestone`'s words: `new <title>`, `link`, `channel add` and `channel remove` (A38e), and help for anything else. */
+export type SlashIntent = { word: 'new'; title: string } | { word: 'link' | 'channelAdd' | 'channelRemove' | 'help' };
 
 export function slashIntent(text: string): SlashIntent {
     const trimmed = text.trim();
     const [first = '', ...rest] = trimmed.split(/\s+/);
     if (first.toLowerCase() === 'new') return { word: 'new', title: trimmed.slice(first.length).trim() };
-    return first.toLowerCase() === 'link' && rest.length === 0 ? { word: 'link' } : { word: 'help' };
+    const words: Record<string, 'link' | 'channelAdd' | 'channelRemove'> = { link: 'link', 'channel add': 'channelAdd', 'channel remove': 'channelRemove' };
+    return { word: words[[first, ...rest].join(' ').toLowerCase()] ?? 'help' };
 }

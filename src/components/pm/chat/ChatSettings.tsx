@@ -1,11 +1,12 @@
 'use client';
 
 /**
- * The PM module's settings → Chat (Islestone module A38d; Islestone's
- * `ChatSettings.tsx`, sub-phase 5.4a, same licensor; its ADR 0022 and owner
- * decisions 700, 701, 703 and 705): "Connect Slack", and each connected Slack
+ * The PM module's settings → Chat (Islestone modules A38d and A38e; Islestone's
+ * `ChatSettings.tsx`, sub-phases 5.4a and 5.4b, same licensor; its ADR 0022 and
+ * owner decisions 700, 701, 703, 705 and 711): "Connect Slack", and each connected Slack
  * workspace with its state, its last activity and who linked an account, with
- * "Remove" on a member's link and "Disconnect", both through the undo toast.
+ * "Remove" on a member's link and "Disconnect", and the channels automation rules
+ * post to, all through the undo toast.
  * Whether the person may, and whether the deployment opened Slack, are asked on
  * the server; without either the page says so and reads nothing. `outcome` is
  * how an install ended, for whoever just came back from Slack.
@@ -17,12 +18,12 @@ import { useId, useState } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import type { PageHeaderBack } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
-import type { ChatConnectionData } from '@/lib/pm/chat/types';
+import type { ChatChannelData, ChatConnectionData } from '@/lib/pm/chat/types';
 import { Card } from '@inflect/ui/components/ui/card';
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
 
-import { useChatSettings, useChatWrites, useLinkedMembers } from './use-chat';
+import { useChatChannels, useChatSettings, useChatWrites, useLinkedMembers } from './use-chat';
 
 const OUTCOMES = ['connected', 'declined', 'failed', 'refused', 'in_use', 'org_install', 'limit', 'disconnecting', 'wrong_app'] as const;
 
@@ -108,6 +109,51 @@ function ConnectionCard({ connection, mayManage, writes }: { connection: ChatCon
     );
 }
 
+const channelState = (channel: ChatChannelData): string => {
+    if (channel.removalReason) return channel.removalReason;
+    if (channel.sharedOutside) return 'SHARED_OUTSIDE';
+    return channel.postable ? 'POSTING' : 'CONNECTION_STOPPED';
+};
+
+/** The channels automation rules post to (A38e): each is added from Slack, never here. */
+function Channels({ writes }: { writes: Writes }) {
+    const t = useTranslations('modules.pm.chat.settings');
+    const { data, error, isLoading } = useChatChannels(true);
+    return (
+        <Card as="section" aria-labelledby="pm-chat-channels" className="space-y-default" data-testid="pm-chat-channels">
+            <Heading level={2} id="pm-chat-channels">
+                {t('channels.title')}
+            </Heading>
+            <p className="text-sm text-content-muted">{t('channels.body')}</p>
+            {error && (
+                <p role="alert" className="text-sm text-content-error">
+                    {t('channels.loadFailed')}
+                </p>
+            )}
+            {isLoading && <p className="text-sm text-content-muted">{t('loading')}</p>}
+            {data?.channels.length === 0 && <p className="text-sm text-content-muted">{t('channels.empty')}</p>}
+            <ul className="space-y-default" aria-labelledby="pm-chat-channels">
+                {data?.channels.map((channel) => {
+                    const name = t('channels.name', { name: channel.name });
+                    const { count, ofWorkspace, projects } = channel.rules;
+                    const where = [...(ofWorkspace > 0 ? [t('channels.workspaceRules')] : []), ...projects].join(', ') || t('channels.elsewhere');
+                    return (
+                        <li key={channel.id} className="flex flex-wrap items-start justify-between gap-default text-sm">
+                            <div className="space-y-tight">
+                                <p className="font-medium text-content-emphasis">{name}</p>
+                                <p className={channel.postable ? 'text-content-muted' : 'text-content-warning'}>{t(`channels.state.${channelState(channel)}`)}</p>
+                                <p className="text-content-muted">{t('channels.addedBy', { name: channel.addedBy ?? t('channels.formerMember'), when: formatDateTime(channel.addedAt) })}</p>
+                                <p className="text-content-muted">{count === 0 ? t('channels.rulesUnset') : t('channels.rules', { count, where })}</p>
+                            </div>
+                            {data.mayManage && <Button variant="ghost" size="sm" text={t('channels.remove')} aria-label={t('channels.removeOf', { name })} onClick={() => writes.removeChannel(channel)} />}
+                        </li>
+                    );
+                })}
+            </ul>
+        </Card>
+    );
+}
+
 export interface ChatSettingsProps {
     /** `pm_integrations.manage`, and a signed-in person. */
     canManage: boolean;
@@ -159,6 +205,7 @@ export function ChatSettings({ canManage, open, outcome, back }: ChatSettingsPro
             {full && <p className="text-sm text-content-muted">{t('atLimit', { limit: data.connectionLimit })}</p>}
             {data && data.connections.length === 0 && <p className="text-sm text-content-muted">{t('empty')}</p>}
             {data?.connections.map((c) => <ConnectionCard key={c.id} connection={c} mayManage={data.mayManage} writes={writes} />)}
+            {data && data.connections.length > 0 && <Channels writes={writes} />}
         </DashboardLayout>
     );
 }

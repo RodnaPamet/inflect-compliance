@@ -1,21 +1,22 @@
 /**
- * The template library (Islestone module A35e; Islestone's
- * `lib/automation/templates.ts`, sub-phase 5.1b, same licensor, without its two
- * chat channel templates): rules a person starts from. A template fills the
- * builder; the person completes it and saves it as a draft or on, so choosing
- * one creates nothing. Each names only an emitted trigger and recipients by
- * role, so it needs no id a workspace may lack; a unit test parses every
- * template's action, in both languages, against the server's schemas.
+ * The template library (Islestone modules A35e and A38e; Islestone's
+ * `lib/automation/templates.ts`, sub-phases 5.1b and 5.4b, same licensor): rules a
+ * person starts from. A template fills the builder; the person completes it and
+ * saves it as a draft or on, so choosing one creates nothing. Each names only an
+ * emitted trigger and recipients by role, so it needs no id a workspace may lack,
+ * but for the two that post to a Slack channel, whose draft asks for one; a unit
+ * test parses every template's action, in both languages, against the server's
+ * schemas (those two's once a channel is chosen).
  */
 import type { AutomationActionConfig, NotifyRole } from './action-config';
 import type { AutomationEventName } from './events';
 import type { FilterCondition } from './filters';
 import { draftFromRule, type RuleDraft } from './rule-draft';
 
-export const AUTOMATION_TEMPLATE_CATEGORIES = ['notices', 'assignment', 'reviews', 'checklists'] as const;
+export const AUTOMATION_TEMPLATE_CATEGORIES = ['notices', 'channels', 'assignment', 'reviews', 'checklists'] as const;
 export type AutomationTemplateCategory = (typeof AUTOMATION_TEMPLATE_CATEGORIES)[number];
 
-export type AutomationTemplateId = 'commentToAssignee' | 'cancelledToWatchers' | 'urgentToAssignee' | 'unassignedToCreator' | 'reviewReturnedComment' | 'failedCheckComment';
+export type AutomationTemplateId = 'commentToAssignee' | 'cancelledToWatchers' | 'urgentToAssignee' | 'newItemsToChannel' | 'doneToChannel' | 'unassignedToCreator' | 'reviewReturnedComment' | 'failedCheckComment';
 
 export interface AutomationTemplate {
     id: AutomationTemplateId;
@@ -25,9 +26,11 @@ export interface AutomationTemplate {
     conditions: Readonly<Record<string, readonly string[]>> | null;
     /** The action, its words or comment being the template's own message, already in the reader's language. */
     action: (text: string) => AutomationActionConfig;
+    /** It posts to a Slack channel, which the person chooses: until then its action is not one the server takes. */
+    asksChannel?: true;
 }
 
-const tell = (roles: NotifyRole[]) => (words: string): AutomationActionConfig => ({ actionType: 'NOTIFY', config: { words, userIds: [], recipientListIds: [], roles } });
+const tell = (roles: NotifyRole[]) => (words: string): AutomationActionConfig => ({ actionType: 'NOTIFY', config: { words, userIds: [], recipientListIds: [], roles, chatChannelIds: [] } });
 const say = (body: string): AutomationActionConfig => ({ actionType: 'ADD_COMMENT', config: { body } });
 
 export const AUTOMATION_TEMPLATES: readonly AutomationTemplate[] = [
@@ -47,6 +50,16 @@ export const AUTOMATION_TEMPLATES: readonly AutomationTemplate[] = [
         filter: [{ field: 'priority', operator: 'eq', value: 'URGENT' }],
         conditions: null,
         action: tell(['ASSIGNEE', 'WATCHERS']),
+    },
+    { id: 'newItemsToChannel', category: 'channels', triggerEvent: 'WORK_ITEM_CREATED', filter: [], conditions: null, action: tell([]), asksChannel: true },
+    {
+        id: 'doneToChannel',
+        category: 'channels',
+        triggerEvent: 'WORK_ITEM_STATE_CHANGED',
+        filter: [{ field: 'toCategory', operator: 'eq', value: 'DONE' }],
+        conditions: null,
+        action: tell([]),
+        asksChannel: true,
     },
     {
         id: 'unassignedToCreator',
@@ -71,7 +84,7 @@ export const AUTOMATION_TEMPLATES: readonly AutomationTemplate[] = [
 export function draftFromTemplate(template: AutomationTemplate, texts: { name: string; description: string; text: string }): RuleDraft {
     const { actionType, config } = template.action(texts.text);
     const at = new Date(0).toISOString();
-    return draftFromRule({
+    const draft = draftFromRule({
         id: '',
         projectId: null,
         name: texts.name,
@@ -98,4 +111,6 @@ export function draftFromTemplate(template: AutomationTemplate, texts: { name: s
         createdAt: at,
         updatedAt: at,
     });
+    // Not an action the form reads back before a channel is chosen, so its words are placed here.
+    return template.asksChannel ? { ...draft, notify: { ...draft.notify, words: texts.text }, channelWanted: true } : draft;
 }

@@ -95,8 +95,9 @@ beforeAll(() => {
 const MANAGE: AutomationPageAffordances = {
     manage: true,
     heldKeys: ['pm_work_items.view', 'pm_projects.view', 'pm_work_items.edit', 'pm_work_items.assign', 'pm_work_items.comment', 'pm_work_items.create', 'pm_goals.view'],
+    chatChannels: false,
 };
-const READ: AutomationPageAffordances = { manage: false, heldKeys: ['pm_work_items.view', 'pm_projects.view'] };
+const READ: AutomationPageAffordances = { manage: false, heldKeys: ['pm_work_items.view', 'pm_projects.view'], chatChannels: false };
 
 function rule(id: string, name: string, over: Partial<AutomationRuleData> = {}): AutomationRuleData {
     return {
@@ -329,7 +330,7 @@ describe('an arrow somebody draws', () => {
 
     it('takes the place of the one it replaces while it is saved', async () => {
         server();
-        const words = { name: 'A rule', trigger: 'When', conditions: 'No conditions', action: 'Notify', scope: 'Workspace', status: null };
+        const words = { name: 'A rule', trigger: 'When', conditions: 'No conditions', action: 'Notify', scope: 'Workspace', statusBadge: null };
         const { container } = show(
             <AutomationFlowBuilder
                 shown={[FIRST, SECOND]}

@@ -14,7 +14,7 @@
  *     the same app's in the same Slack workspace, so taking it back would
  *     disconnect them.
  *   - A disconnect moves the connection to DISCONNECTING, and its job calls
- *     `apps.uninstall`, then deletes the token, the links and the row.
+ *     `apps.uninstall`, then deletes the token, the links, the channels and the row.
  *   - Slack's own `app_uninstalled` and `tokens_revoked`, or a call it refuses
  *     for the token, stop the connection: its token is destroyed in the same
  *     write and whoever manages integrations is rung once.
@@ -243,14 +243,15 @@ export async function runChatTeardown(input: { tenantId: string; connectionId: s
     const uninstall = token ? await uninstallSlackApp(token) : 'no_token';
     const removed = await runInPmContext(ctx, async (db) => {
         const linked = (await ChatRepository.identityCounts(db, ctx, [input.connectionId])).get(input.connectionId) ?? 0;
+        const channels = await ChatRepository.countChannels(db, ctx, input.connectionId);
         if ((await ChatRepository.deleteDisconnecting(db, ctx, input.connectionId)) === 0) return false;
         await logEvent(db, ctx, {
             action: 'CHAT_TORN_DOWN',
             entityType: 'ChatConnection',
             entityId: input.connectionId,
-            details: 'Removed a Slack connection and its linked accounts',
+            details: 'Removed a Slack connection, its linked accounts and its channels',
             detailsJson: { category: 'entity_lifecycle', entityName: 'ChatConnection', operation: 'deleted' },
-            metadata: { provider: 'SLACK', linkedAccountsRemoved: linked, uninstall },
+            metadata: { provider: 'SLACK', linkedAccountsRemoved: linked, channelsRemoved: channels, uninstall },
         });
         return true;
     });

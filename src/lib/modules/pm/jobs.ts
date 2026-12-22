@@ -12,6 +12,8 @@ import type { AutomationPurgeOutcome, AutomationSweepOutcome } from '@/app-layer
 import type { DateSweepOutcome } from '@/app-layer/usecases/pm/automation-schedule';
 import type { ChatTeardownOutcome } from '@/app-layer/usecases/pm/chat-connection';
 import type { SlackStopEvent } from '@/app-layer/usecases/pm/chat-events';
+import type { ChannelPost } from '@/app-layer/usecases/pm/chat-channel';
+import type { ChannelPostOutcome } from '@/app-layer/usecases/pm/chat-channel-post';
 import type { ChatPreviewJob, ChatPreviewOutcome } from '@/app-layer/usecases/pm/chat-preview';
 import type { CommentEmailProcessOutcome } from '@/app-layer/usecases/pm/comment-email';
 import type { RolloverOutcome } from '@/app-layer/usecases/pm/cycle-rollover';
@@ -157,6 +159,12 @@ export async function runPmChatTeardown(payload: { tenantId: string; connectionI
 export async function runPmChatPreview(payload: ChatPreviewJob): Promise<ChatPreviewOutcome> {
     const { runChatPreview } = await import('@/app-layer/usecases/pm/chat-preview');
     return runChatPreview(payload);
+}
+
+/** Post one automation rule's notice to one Slack channel (`pm-chat-channel-post`, A38e). */
+export async function runPmChatChannelPost(payload: ChannelPost): Promise<ChannelPostOutcome> {
+    const { runChatChannelPost } = await import('@/app-layer/usecases/pm/chat-channel-post');
+    return runChatChannelPost(payload);
 }
 
 /** Purge one workspace's page groups deleted past the window (`pm-page-purge`, A24). */

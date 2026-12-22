@@ -135,6 +135,11 @@ export const PM_BELLS = sentences({
     PM_WEBHOOK_HELD_URL: { type: 'PM_WEBHOOK_HELD', title: 'Webhook on hold', body: 'The webhook "{webhook}" ({host}) is on hold: its address is not a public https address. It receives nothing until somebody turns it on again.' },
     // A Slack connection Slack stopped (A38b): the Slack workspace's name.
     PM_CHAT_CONNECTION_STOPPED: { type: 'PM_CHAT_CONNECTION_STOPPED', title: 'Slack is disconnected', body: 'Slack no longer accepts the connection to "{slack}": the app was removed there, or its access ended. Connect Slack again to use it.' },
+    // A Slack channel rules may no longer post to (A38e): why, never the channel's name.
+    PM_CHAT_CHANNEL_REMOVED: { type: 'PM_CHAT_CHANNEL_REMOVED', title: 'Automation posts to a Slack channel stopped', body: 'Islestone is no longer in a Slack channel that automation rules post to, so nothing is posted there. Invite it and add the channel again, or change the rules.' },
+    PM_CHAT_CHANNEL_REMOVED_GONE: { type: 'PM_CHAT_CHANNEL_REMOVED', title: 'Automation posts to a Slack channel stopped', body: 'Slack no longer finds a channel that automation rules post to, so nothing is posted there. Change the rules that name it.' },
+    PM_CHAT_CHANNEL_REMOVED_ARCHIVED: { type: 'PM_CHAT_CHANNEL_REMOVED', title: 'Automation posts to a Slack channel stopped', body: 'A Slack channel that automation rules post to was archived, so nothing is posted there. Change the rules that name it.' },
+    PM_CHAT_CHANNEL_REMOVED_SHARED: { type: 'PM_CHAT_CHANNEL_REMOVED', title: 'Automation posts to a Slack channel stopped', body: 'A Slack channel that automation rules post to is shared with another organisation, so nothing is posted there. Change the rules that name it.' },
     // An import that ended (A39a): counts and a closed code, never a word of the file.
     PM_IMPORT_COMPLETED: { type: 'PM_IMPORT_COMPLETED', title: 'Your import has finished', body: 'Work items created: {created}, updated: {updated}, refused: {refused}. Open the import for the details.' },
     PM_IMPORT_FAILED: { type: 'PM_IMPORT_FAILED', title: 'Your import has stopped with a failure', body: 'The import stopped ({code}). Open it to see what it wrote and to resume it.' },

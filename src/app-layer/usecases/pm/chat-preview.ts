@@ -29,7 +29,7 @@ import { readWorkspaceLocale, type WorkspaceTranslator } from '@/lib/i18n/worksp
 import type { Locale } from '@/lib/locale-constants';
 import { logger } from '@/lib/observability/logger';
 import { previewableItemLink, previewLinksOf } from '@/lib/pm/chat/item-links';
-import { itemPreview } from '@/lib/pm/chat/slack/blocks';
+import { itemPreview, type PreviewFields } from '@/lib/pm/chat/slack/blocks';
 import type { SharedLinks } from '@/lib/pm/chat/slack/events';
 import { isPmSlackAvailable } from '@/lib/pm/chat/switch';
 import { runInPmReadContext } from '@/lib/pm/db-context';
@@ -69,17 +69,15 @@ async function itemsOf(ctx: RequestContext, links: readonly string[]): Promise<M
     });
 }
 
-async function previewsOf(ctx: RequestContext, slug: string, t: WorkspaceTranslator, locale: Locale, links: readonly string[]): Promise<Record<string, Record<string, unknown>>> {
-    const items = await itemsOf(ctx, links);
-    const { refs } = await getWorkItemRefs(ctx, [...items.values()]);
+/** What Slack shows of each item the caller sees: a preview's, and a rule's post's (A38e). */
+export async function previewFieldsOf(ctx: RequestContext, slug: string, locale: Locale, itemIds: readonly string[]): Promise<Map<string, PreviewFields>> {
+    const { refs } = await getWorkItemRefs(ctx, itemIds);
     const people = refs.flatMap((r) => (r.access === 'read' && r.assigneeId ? [r.assigneeId] : []));
     const names = await runInPmReadContext(ctx, (db) => PmMemberRepository.partiesOf(db, ctx, people));
-    const byId = new Map(refs.map((r) => [r.id, r]));
-    const out: Record<string, Record<string, unknown>> = {};
-    for (const [url, id] of items) {
-        const ref = byId.get(id);
-        if (ref?.access !== 'read') continue;
-        out[url] = itemPreview(t, {
+    const fields = new Map<string, PreviewFields>();
+    for (const ref of refs) {
+        if (ref.access !== 'read') continue;
+        fields.set(ref.id, {
             key: ref.key,
             title: ref.title,
             stateName: ref.stateName,
@@ -89,7 +87,13 @@ async function previewsOf(ctx: RequestContext, slug: string, t: WorkspaceTransla
             url: appLink(`/t/${slug}/pm/work-items/${ref.key}`),
         });
     }
-    return out;
+    return fields;
+}
+
+async function previewsOf(ctx: RequestContext, slug: string, t: WorkspaceTranslator, locale: Locale, links: readonly string[]): Promise<Record<string, Record<string, unknown>>> {
+    const items = await itemsOf(ctx, links);
+    const fields = await previewFieldsOf(ctx, slug, locale, [...items.values()]);
+    return Object.fromEntries([...items].flatMap(([url, id]) => (fields.has(id) ? [[url, itemPreview(t, fields.get(id)!)]] : [])));
 }
 
 /** The member behind the link, when they may see work items now; a refusal is audited. */

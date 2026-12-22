@@ -39,7 +39,10 @@ export const escapeMrkdwn = (value: string): string => value.replace(CONTROL, ''
 /** An answer to the person alone. */
 export const privateAnswer = (text: string) => ({ response_type: 'ephemeral' as const, text: escapeMrkdwn(text) });
 
-/** The same, ending in one link to the product. */
+/** An answer the whole channel sees (a channel added or removed, A38e). */
+export const channelAnswer = (text: string) => ({ response_type: 'in_channel' as const, text: escapeMrkdwn(text) });
+
+/** The same as a private answer, ending in one link to the product. */
 export function privateAnswerWithLink(text: string, url: string, label: string) {
     const words = escapeMrkdwn(label).replace(/\|/g, '¦');
     return { response_type: 'ephemeral' as const, text: `${escapeMrkdwn(text)} ${/^https?:\/\/[^\s<>|]+$/.test(url) ? `<${url}|${words}>` : words}` };
@@ -133,4 +136,15 @@ export function itemPreview(t: WorkspaceTranslator, item: PreviewFields) {
             { type: 'context', elements: line.map((words) => plainText(words, 200)) },
         ],
     };
+}
+
+/**
+ * A rule's post to a channel (A38e; its decision 710): the rule's words, then the
+ * item's preview, or a button to the page the event is about. `text` is what
+ * Slack's own notification shows.
+ */
+export function channelPost(t: WorkspaceTranslator, post: { words: string; item: PreviewFields | null; pageUrl: string | null }) {
+    const words = { type: 'section', text: plainText(post.words, 3000) };
+    const page = post.pageUrl ? [{ type: 'actions', elements: [openButton(t, post.pageUrl)] }] : [];
+    return { text: escapeMrkdwn(post.words), blocks: [words, ...(post.item ? itemPreview(t, post.item).blocks : page)] };
 }

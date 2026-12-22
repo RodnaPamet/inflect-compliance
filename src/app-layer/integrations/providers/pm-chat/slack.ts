@@ -158,14 +158,38 @@ export async function slackPermalink(token: string, channel: string, messageTs: 
 }
 
 /**
- * `conversations.info`: whether a channel is this organisation's own. One shared
- * with another organisation, or about to be, and one Slack does not describe
- * are not.
+ * What `conversations.info` says of a channel (A38e). `own`: this organisation's
+ * alone. `shared`: with another organisation, or about to be, or Slack does not
+ * say that it is not. `gone`: Slack does not find it, or it is a direct message.
+ * `refused`: another of Slack's codes, which says nothing about the channel.
  */
-export async function isOwnSlackChannel(token: string, channel: string): Promise<boolean> {
+export interface SlackChannelInfo {
+    state: 'own' | 'shared' | 'archived' | 'gone' | 'refused';
+    /** Whether the app is in the channel, so a post reaches it. */
+    isMember: boolean;
+    /** The channel's name as Slack has it. */
+    name: string | null;
+    /** Slack's code when `refused`. */
+    code?: string;
+}
+
+export async function slackChannelInfo(token: string, channel: string): Promise<SlackChannelInfo> {
     const answer = await slackRequest('conversations.info', { auth: { token }, form: { channel } });
-    const c = answer.ok ? (answer.json.channel as Record<string, unknown> | null | undefined) : null;
-    return c?.is_ext_shared === false && c.is_pending_ext_shared !== true && c.is_org_shared !== true;
+    if (!answer.ok) return { state: answer.error === 'channel_not_found' ? 'gone' : 'refused', isMember: false, name: null, code: answer.error };
+    const c = answer.json.channel as Record<string, unknown> | null | undefined;
+    if (!c || c.is_im === true || c.is_mpim === true) return { state: 'gone', isMember: false, name: null };
+    const found = { isMember: c.is_member === true, name: str(c.name, 200) };
+    if (c.is_archived === true) return { state: 'archived', ...found };
+    return { state: c.is_ext_shared === false && c.is_pending_ext_shared !== true && c.is_org_shared !== true ? 'own' : 'shared', ...found };
+}
+
+/** Whether a channel is this organisation's own, where a preview may be shown. */
+export const isOwnSlackChannel = async (token: string, channel: string): Promise<boolean> => (await slackChannelInfo(token, channel)).state === 'own';
+
+/** `chat.postMessage` (A38e): one post to a channel the app is in, its links not unfurled. Null once it is there, else Slack's code; a throttle, an outage and a refused token throw. */
+export async function postToSlackChannel(token: string, channel: string, post: { text: string; blocks: unknown[] }): Promise<string | null> {
+    const answer = await slackRequest('chat.postMessage', { auth: { token }, json: { channel, ...post, unfurl_links: false, unfurl_media: false } });
+    return answer.ok ? null : answer.error;
 }
 
 /** `users.info` of at most ten people, all within `deadlineMs`: their display names. Somebody not read in time is left out. */

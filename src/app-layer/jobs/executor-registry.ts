@@ -1218,6 +1218,17 @@ executorRegistry.register('pm-chat-preview', async (payload) => {
     return makeResult('pm-chat-preview', startedAt, startMs, 1, previewed, 1 - previewed, { tenantId, connectionId, outcome });
 });
 
+// Islestone module A38e: one rule's post to one Slack channel. One Slack refused is counted failed; one put off is a job of its own.
+executorRegistry.register('pm-chat-channel-post', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, channelId, executionId, attempt } = payload;
+    const { runPmChatChannelPost } = await import('@/lib/modules/pm/jobs');
+    const outcome = await runPmChatChannelPost(payload);
+    const posted = outcome === 'posted' ? 1 : 0;
+    return makeResult('pm-chat-channel-post', startedAt, startMs, 1, posted, 1 - posted, { tenantId, channelId, executionId, attempt, outcome });
+});
+
 // Islestone module A24: the PM pages' purge and sort-key rebalance for one workspace.
 executorRegistry.register('pm-page-purge', async (payload) => {
     const startedAt = new Date().toISOString();
