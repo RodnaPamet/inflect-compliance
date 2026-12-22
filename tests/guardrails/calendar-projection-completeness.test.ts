@@ -65,6 +65,8 @@ const EXCLUSIONS: Record<string, string> = {
         'When an upload nobody finished is ended, a day after it started (Islestone module A31a, `pm` schema): housekeeping the sweep does by itself, with nothing for anybody to do by then.',
     'ApiIdempotentRequest.expiresAt':
         'When an API key may use an `Idempotency-Key` again, 24 hours after it first did (Islestone module A37b, `pm` schema): housekeeping the nightly purge does by itself, with nothing for anybody to do by then.',
+    'AutomationEvent.dueAt':
+        'When the module may handle an outbox row a PM automation rule\'s own date made (Islestone module A36a, `pm` schema): it spreads a sweep\'s fires over the day\'s hours, and the row is deleted once handled. Scheduling machinery; the item\'s own due date is the deadline, and is `WorkItem.dueDate`, excluded below for its reason.',
     'AgentMemory.expiresAt':
         'When an agent stops recalling one memory (agent memory, Step 1): the retention its policy card set when the memory was written. Lapsing IS the designed outcome, as for a credential lifetime: an expired memory is simply forgotten, and a run that observes the fact again writes it anew. Nobody acts on the date, so it is not a deadline to put on a calendar.',
     'Agent365WorkIqToolCatalogue.expiresAt':
