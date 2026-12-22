@@ -1,7 +1,7 @@
 /**
- * The import's jobs (Islestone module A39a; Islestone's
- * `usecases/import/import-run.ts`, sub-phase 5.5a, same licensor; its owner
- * decisions 730, 731, 733, 735 and 740).
+ * The import's jobs (Islestone modules A39a and A39d; Islestone's
+ * `usecases/import/import-run.ts`, sub-phases 5.5a and 5.5b, same licensor; its
+ * owner decisions 730, 731, 733, 735 and 740).
  *
  *   - `pm-import-dry-run`: reads the file once into the encrypted staged copy
  *     (then deletes it), plans every row against the mapping and what this
@@ -27,10 +27,11 @@
  * write does, and ONE bell when it ends. No other bell, email, automation event
  * or calendar push (decisions 129 and 734), whatever it writes.
  *
- * {@link ItemAdapter} is what a source gives the chunk; Jira's comes with A39d.
+ * What the jobs share with a Jira source is `import-chain.ts`; what only a Jira
+ * source needs (reading it, its cycles and milestones, its links and
+ * attachments) is `import-jira-run.ts`. While `PM_IMPORT_JIRA` is closed a Jira
+ * import waits where it is, as every import does while `PM_IMPORTS` is.
  */
-import { createHash } from 'node:crypto';
-
 import type { ImportEntityKind, ImportEntityOutcome, WorkImportStatus } from '@prisma/client';
 
 import { buildTenantSystemJobContext, ensureTenantSystemUser, resolveMemberContext } from '@/app-layer/context-system';
@@ -41,21 +42,19 @@ import { mayDeleteImported, missingImportKey } from '@/app-layer/policies/pm/imp
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { CustomFieldRepository } from '@/app-layer/repositories/pm/CustomFieldRepository';
 import {
+    ImportedChangeRepository,
     ImportedEntityRepository,
-    ImportPersonMatchRepository,
     ImportStagedRepository,
     markTransactionImport,
     WorkImportRepository,
+    type ImportedChangeInsert,
     type ImportedEntityRow,
-    type SourceIdentity,
     type WorkImportRow,
 } from '@/app-layer/repositories/pm/ImportRepository';
 import { LabelRepository } from '@/app-layer/repositories/pm/LabelRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
-import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
 import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
-import { WorkItemTypeRepository } from '@/app-layer/repositories/pm/WorkItemTypeRepository';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { AppError, ConflictError, notFound } from '@/lib/errors/types';
@@ -63,14 +62,34 @@ import { logger } from '@/lib/observability/logger';
 import { runInPmContext } from '@/lib/pm/db-context';
 import { addCount, countOf, IMPORT_LIMITS, mergeCounts, normaliseCounts, parseCounts, type ImportCounts } from '@/lib/pm/import/counts';
 import { foldValue, type CsvMapping } from '@/lib/pm/import/csv-mapping';
+import type { JiraMapping } from '@/lib/pm/import/jira-mapping';
 import { importJobId } from '@/lib/pm/import/job-id';
-import { isPmImportsOpen } from '@/lib/pm/import/switch';
-import { hasAsciiLookalike } from '@/lib/pm/intake/email/address';
-import { hashForLookup } from '@/lib/security/encryption';
+import { isPmImportsOpen, isPmJiraImportOpen } from '@/lib/pm/import/switch';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
 import { ringImportEnded } from './bells';
-import { loadFieldSets } from './field-set';
+import {
+    CHUNK_TX,
+    enqueueImportChunk,
+    ImportStopped,
+    itemOutcome,
+    loadCatalogue,
+    lockChain,
+    matchPeople,
+    PARENT_DROPPED,
+    peopleDecisions,
+    PLAN_PAGE,
+    predictPage,
+    readAllStaged,
+    REFUSAL_CODES,
+    sha256,
+    sourceOf,
+    STAGE_PAGE,
+    type Catalogue,
+    type ChunkRow,
+    type ImportJobResult,
+    type ItemAdapter,
+} from './import-chain';
 import {
     csvRowIdentity,
     csvRowPeople,
@@ -78,55 +97,24 @@ import {
     orderCsvRows,
     parentNames,
     planCsvRow,
-    type CsvPlanContext,
     type CsvRowIdentity,
     type CsvStagedPayload,
-    type PlanCustomField,
+    type PlannedComment,
     type PlannedItem,
-    type SourcePeople,
 } from './import-csv-plan';
 import { CsvFileRefused, csvFileExists, deleteCsvFile, readCsvRecords } from './import-csv-source';
+import { jiraAttachmentsChunk, jiraDryRun, jiraFailureOf, jiraItemAdapter, jiraProjectExtrasInTx, jiraRelationsChunk } from './import-jira-run';
 import { itemTextFromInput, NO_MENTIONS } from './item-text';
 import { createImportedProjectInTx, setImportedProjectDeletedInTx } from './project';
 import { inProjectSequenceQueue } from './project-sequence-queue';
-import { CSV_PROJECT_ENTITY, parseCursor, parseMapping, parseOutcome, parseScope, type CsvScope, type ImportCursor } from './work-import';
+import { parseCursor, parseOutcome, parseScope, parseTargetMapping, projectEntityIdOf, type CsvScope, type ImportCursor } from './work-import';
 import { createWorkItemInTx, restoreImportedItemsInTx, softDeleteImportedItemsInTx, updateImportedWorkItemInTx } from './work-item';
 import { addImportedCommentInTx } from './work-item-collab';
 import { lockWorkItemGraph } from './work-item-graph-lock';
 import { inWorkItemGraphQueue } from './work-item-graph-queue';
 
-/** A chunk's transaction: up to 100 creates with their comments (decision 735). */
-const CHUNK_TX = { timeout: 120_000, maxWait: 20_000 };
-const STAGE_PAGE = 500;
-const PLAN_PAGE = 100;
-/** The people one import names, at most. */
-const MAX_PEOPLE = 5_000;
-
-/** Codes a staged row carries that are notes, not refusals: the row is written without its parent. */
-const PARENT_DROPPED = new Set(['PARENT_NOT_FOUND', 'PARENT_TOO_DEEP', 'PARENT_CYCLE', 'PARENT_REFUSED']);
-const REFUSAL_CODES = new Set([
-    'TITLE_MISSING',
-    'TITLE_TOO_LONG',
-    'DATE_INVALID',
-    'ESTIMATE_INVALID',
-    'START_AFTER_DUE',
-    'VALUE_INVALID',
-    'FIELD_SET_UNMET',
-    'DUPLICATE_ROW',
-    'IMPORT_CSV_ROW_TOO_WIDE',
-    'IMPORT_CSV_CELL_TOO_LONG',
-]);
-
 /** Imports this process is importing at once (decision 740: three in the deployment, which runs one worker). */
 const running = new Set<string>();
-
-function sha256(text: string): string {
-    return createHash('sha256').update(text, 'utf8').digest('hex');
-}
-
-function sourceOf(row: Pick<WorkImportRow, 'sourceKind' | 'sourceWorkspaceId'>): SourceIdentity {
-    return { sourceKind: row.sourceKind, sourceWorkspaceId: row.sourceWorkspaceId };
-}
 
 // ─── Who acts ──────────────────────────────────────────────────────────────
 
@@ -142,7 +130,7 @@ async function actingContext(row: WorkImportRow, tenantId: string, job: string, 
         await failImport(tenantId, row.id, 'IMPORTER_GONE');
         return null;
     }
-    const missing = missingImportKey(ctx, { createsProject });
+    const missing = missingImportKey(ctx, { createsProject, jira: row.sourceKind === 'JIRA' });
     if (missing) {
         await failImport(tenantId, row.id, 'IMPORTER_REFUSED', { missingKey: missing });
         return null;
@@ -178,107 +166,13 @@ async function failImport(tenantId: string, importId: string, code: string, meta
     await ringImportEnded(sys, { importId, userIds: [row.startedByUserId, row.actingUserId], outcome: { kind: 'FAILED', code } });
 }
 
-/** The reason an error carries, or `WRITE_REFUSED`: a code, never its message, which may quote the file. */
+/** The reason an error carries, or `WRITE_REFUSED`: a code, never its message, which may quote the file or the source. */
 function codeOf(err: unknown): string {
-    if (err instanceof CsvFileRefused) return err.reason;
+    if (err instanceof CsvFileRefused || err instanceof ImportStopped) return err.reason;
+    const source = jiraFailureOf(err);
+    if (source) return source;
     const reason = (err as { details?: { reason?: unknown } } | null)?.details?.reason;
     return typeof reason === 'string' && /^[A-Z][A-Z0-9_]{1,63}$/.test(reason) ? reason : 'WRITE_REFUSED';
-}
-
-// ─── The plan's catalogue ──────────────────────────────────────────────────
-
-interface Catalogue {
-    pctx: CsvPlanContext;
-    teamId: string;
-    /** The project the items go into, when it exists. */
-    project: { id: string; keyPrefix: string } | null;
-    /** For a new project: whether this source's earlier import created it (and whether it is deleted). */
-    projectEntity: ImportedEntityRow | null;
-    projectDeleted: boolean;
-    /** Kept numbers (decision 725): only in a project this source's import creates (or created), with its prefix. */
-    keepPrefix: string | null;
-    lastNumber: number;
-    headerCount: number;
-}
-
-async function loadCatalogue(db: PrismaTx, ctx: RequestContext, row: WorkImportRow, mapping: CsvMapping, people: SourcePeople): Promise<Catalogue> {
-    let teamId: string;
-    let project: Catalogue['project'] = null;
-    let projectEntity: ImportedEntityRow | null = null;
-    let projectDeleted = false;
-    let keepPrefix: string | null = null;
-    if (mapping.target.kind === 'existing') {
-        const p = await ProjectRepository.getVisible(db, ctx, await visibleProjects(ctx, db), mapping.target.projectId);
-        if (!p || p.deletedAt) throw notFound('Project not found', { reason: 'PROJECT_NOT_FOUND' });
-        if (p.archivedAt) throw new ConflictError('The project is archived.', { reason: 'PROJECT_ARCHIVED' });
-        teamId = p.teamId;
-        project = { id: p.id, keyPrefix: p.keyPrefix };
-    } else {
-        teamId = mapping.target.teamId;
-        [projectEntity] = await ImportedEntityRepository.findMany(db, ctx, sourceOf(row), 'PROJECT', [CSV_PROJECT_ENTITY]);
-        if (projectEntity) {
-            const p = await ProjectRepository.getAny(db, ctx, projectEntity.recordId);
-            if (p) {
-                project = { id: p.id, keyPrefix: p.keyPrefix };
-                projectDeleted = p.deletedAt !== null;
-                teamId = p.teamId;
-            }
-        }
-        keepPrefix = project?.keyPrefix ?? mapping.target.keyPrefix;
-    }
-    const [states, types] = await Promise.all([TeamRepository.listStates(db, ctx, teamId), WorkItemTypeRepository.list(db, ctx)]);
-    const live = states.filter((s) => !s.archivedAt);
-    const defaultState = await TeamRepository.defaultState(db, ctx, teamId);
-    const estimateUnit = (await TeamRepository.estimateUnitOf(db, ctx, teamId)) ?? null;
-    const customFields = new Map<string, PlanCustomField>();
-    if (project && mapping.target.kind === 'existing') {
-        for (const f of await CustomFieldRepository.listFields(db, ctx, project.id)) {
-            customFields.set(f.id, { id: f.id, type: f.type, options: new Map(f.options.filter((o) => !o.archivedAt).map((o) => [foldValue(o.name), o.id])) });
-        }
-    }
-    const typeIds = new Set(types.map((t) => t.id));
-    const fieldSets = await loadFieldSets(db, ctx, [...typeIds], project?.id ?? `new-${row.id}`, estimateUnit);
-    return {
-        pctx: {
-            states: new Map(live.map((s) => [s.id, { category: s.category }])),
-            defaultStateId: defaultState?.id ?? null,
-            typeIds,
-            estimateUnit,
-            people,
-            customFields,
-            fieldSets,
-        },
-        teamId,
-        project,
-        projectEntity: projectEntity ?? null,
-        projectDeleted,
-        keepPrefix,
-        lastNumber: project ? await ProjectRepository.lastNumber(db, ctx, project.id) : 0,
-        headerCount: parseScope(row).shape.headers.length,
-    };
-}
-
-/**
- * How a person the file names is kept: a keyed hash of the folded name or
- * address, so the match table holds no address in the clear.
- */
-const personKey = (sourcePerson: string) => hashForLookup(sourcePerson);
-
-/** The people's current answers: a decision, else the suggestion (the plan's assignee and authors). */
-async function peopleDecisions(db: PrismaTx, ctx: RequestContext, importId: string): Promise<SourcePeople & { matched: string[] }> {
-    const byKey = new Map((await ImportPersonMatchRepository.list(db, ctx, importId, MAX_PEOPLE)).map((r) => [r.sourceUserId, r.matchedUserId]));
-    const asked = new Map<string, string | null>();
-    return {
-        matched: [...new Set([...byKey.values()].flatMap((id) => (id ? [id] : [])))],
-        get(sourcePerson) {
-            let userId = asked.get(sourcePerson);
-            if (userId === undefined) {
-                userId = byKey.get(personKey(sourcePerson)) ?? null;
-                asked.set(sourcePerson, userId);
-            }
-            return userId;
-        },
-    };
 }
 
 /** Plain text cut to what item text holds: at most 30,000 characters and 2,000 lines. */
@@ -290,12 +184,6 @@ function cutImportedText(text: string): string {
 }
 
 // ─── The dry run ───────────────────────────────────────────────────────────
-
-export interface ImportJobResult {
-    importId: string;
-    outcome: 'done' | 'next' | 'skipped' | 'failed' | 'waiting';
-    rows: number;
-}
 
 /** Read the file into the staged copy, in the file's order, then delete it (decision 731). */
 async function stageFile(ctx: RequestContext, row: WorkImportRow, scope: CsvScope): Promise<number | null> {
@@ -335,44 +223,6 @@ interface IndexedRow {
     ident: CsvRowIdentity;
 }
 
-async function readAllStaged<T>(ctx: RequestContext, importId: string, each: (r: { id: string; payload: CsvStagedPayload }) => T): Promise<T[]> {
-    const out: T[] = [];
-    let from = 0;
-    for (;;) {
-        // guardrail-allow: n+1 — the staged copy's walk, 500 rows a page in their order (at most 100,000 rows).
-        const page = await runInPmContext(ctx, (db) => ImportStagedRepository.page(db, ctx, importId, from, STAGE_PAGE));
-        for (const r of page) out.push(each({ id: r.id, payload: JSON.parse(r.payloadEncrypted) as CsvStagedPayload }));
-        if (page.length < STAGE_PAGE) break;
-        from = page[page.length - 1]!.ordinal + 1;
-    }
-    return out;
-}
-
-/** The people's suggestions (decision 728): an exact address of a member the module may name, never a look-alike. `people` maps what the file wrote, folded, to it as written. */
-async function matchPeople(db: PrismaTx, ctx: RequestContext, row: WorkImportRow, people: ReadonlyMap<string, string>): Promise<void> {
-    const existing = new Map((await ImportPersonMatchRepository.list(db, ctx, row.id, MAX_PEOPLE)).map((r) => [r.sourceUserId, r]));
-    // An import again starts from the previous import's decisions.
-    const previous = new Map(row.previousImportId ? (await ImportPersonMatchRepository.list(db, ctx, row.previousImportId, MAX_PEOPLE)).map((r) => [r.sourceUserId, r]) : []);
-    const named = [...people].slice(0, MAX_PEOPLE).map(([folded, written]) => {
-        const address = written.trim();
-        return { key: personKey(folded), written, emailHash: address.includes('@') && !hasAsciiLookalike(address) ? hashForLookup(address) : null };
-    });
-    const members = await PmMemberRepository.nameableByEmailHashes(db, ctx, named.flatMap((p) => (p.emailHash ? [p.emailHash] : [])));
-    await ImportPersonMatchRepository.replace(
-        db,
-        ctx,
-        row.id,
-        named.map((p) => {
-            // The name as the file wrote it, cleaned as every stored name is (shown as text on the import's page).
-            const displayNameEncrypted = sanitizePlainText(p.written).trim().slice(0, 200) || '-';
-            const kept = existing.get(p.key) ?? previous.get(p.key);
-            if (kept?.decidedByUserId) return { sourceUserId: p.key, displayNameEncrypted, basis: kept.basis, matchedUserId: kept.matchedUserId, decidedByUserId: kept.decidedByUserId };
-            const matchedUserId = (p.emailHash && members.get(p.emailHash)) || null;
-            return { sourceUserId: p.key, displayNameEncrypted, basis: matchedUserId ? ('EMAIL' as const) : ('NOBODY' as const), matchedUserId, decidedByUserId: null };
-        }),
-    );
-}
-
 /**
  * The dry run (decision 731): stage the file if not yet, order and plan
  * every row, count what the import will do. Writes nothing of the
@@ -383,7 +233,8 @@ export async function processImportDryRun(payload: { tenantId: string; importId:
     if (!isPmImportsOpen()) return { importId: payload.importId, outcome: 'skipped', rows: 0 };
     const row = await readImportAsSystem(payload.tenantId, payload.importId);
     if (!row || row.status !== 'CHECKING') return { importId: payload.importId, outcome: 'skipped', rows: 0 };
-    const mapping = parseMapping(row);
+    if (row.sourceKind === 'JIRA' && !isPmJiraImportOpen()) return { importId: row.id, outcome: 'skipped', rows: 0 };
+    const mapping = parseTargetMapping(row);
     if (!mapping) {
         await failImport(payload.tenantId, row.id, 'MAPPING_MISSING');
         return { importId: row.id, outcome: 'failed', rows: 0 };
@@ -391,7 +242,10 @@ export async function processImportDryRun(payload: { tenantId: string; importId:
     const ctx = await actingContext(row, payload.tenantId, 'pm-import-dry-run', mapping.target.kind === 'new');
     if (!ctx) return { importId: row.id, outcome: 'failed', rows: 0 };
     try {
-        return { importId: row.id, outcome: 'done', rows: await dryRun(ctx, row, mapping) };
+        if (!('kind' in mapping)) return { importId: row.id, outcome: 'done', rows: await dryRun(ctx, row, mapping) };
+        // A source that asked for a pause (429) is read on by the job enqueued for after it.
+        const rows = await jiraDryRun(ctx, row, mapping);
+        return rows === 'waiting' ? { importId: row.id, outcome: 'waiting', rows: 0 } : { importId: row.id, outcome: 'done', rows };
     } catch (err) {
         logger.warn('import dry run failed', { component: 'pm-imports', importId: row.id, code: codeOf(err), error: err instanceof Error ? err.name : 'unknown' });
         await failImport(payload.tenantId, row.id, codeOf(err));
@@ -418,10 +272,10 @@ async function dryRun(ctx: RequestContext, row: WorkImportRow, mapping: CsvMappi
         target.kind === 'existing'
             ? new Set((await runInPmContext(ctx, (db) => CustomFieldRepository.listFields(db, ctx, target.projectId))).filter((f) => f.type === 'PERSON').map((f) => f.id))
             : new Set<string>();
-    const people = new Map<string, string>();
+    const people = new Map<string, { written: string; email: string | null }>();
     const found = { statuses: new Map<string, string>(), types: new Map<string, string>(), priorities: new Map<string, string>() };
     const index = await readAllStaged<IndexedRow>(ctx, row.id, (r) => {
-        for (const p of csvRowPeople(r.payload.cells, mapping, personFields)) if (!people.has(p.id)) people.set(p.id, p.written);
+        for (const p of csvRowPeople(r.payload.cells, mapping, personFields)) if (!people.has(p.id)) people.set(p.id, { written: p.written, email: p.written });
         const v = csvRowValues(r.payload.cells, mapping);
         if (v.status && found.statuses.size < 200 && !found.statuses.has(v.status)) found.statuses.set(v.status, v.status);
         if (v.type && found.types.size < 200 && !found.types.has(v.type)) found.types.set(v.type, v.type);
@@ -564,50 +418,7 @@ async function dryRun(ctx: RequestContext, row: WorkImportRow, mapping: CsvMappi
     return done ? staged : 0;
 }
 
-/**
- * What a page of planned rows will be (decision 732): created when the
- * source never wrote it; unchanged when its fields are the same; updated
- * when nobody changed the item since; kept when someone did; restored when
- * an undo deleted it; skipped when someone deleted it.
- */
-async function predictPage(
-    db: PrismaTx,
-    ctx: RequestContext,
-    row: WorkImportRow,
-    planned: ReadonlyArray<{ sourceEntityId: string; plan: PlannedItem }>,
-): Promise<{ items: ImportEntityOutcome[]; comments: Set<string> }> {
-    const source = sourceOf(row);
-    const entities = new Map((await ImportedEntityRepository.findMany(db, ctx, source, 'WORK_ITEM', planned.map((p) => p.sourceEntityId))).map((e) => [e.sourceEntityId, e]));
-    const states = new Map((await WorkItemRepository.importStates(db, ctx, await visibleProjects(ctx, db), [...entities.values()].map((e) => e.recordId))).map((s) => [s.id, s]));
-    const commentIds = planned.flatMap((p) => p.plan.comments.map((c) => c.sourceEntityId));
-    const comments = new Set((await ImportedEntityRepository.findMany(db, ctx, source, 'COMMENT', commentIds)).map((c) => c.sourceEntityId));
-    const items = planned.map(({ sourceEntityId, plan }) => {
-        const entity = entities.get(sourceEntityId);
-        return itemOutcome(entity, entity && states.get(entity.recordId), plan);
-    });
-    return { items, comments };
-}
-
-type ItemState = Awaited<ReturnType<typeof WorkItemRepository.importStates>>[number];
-
-function itemOutcome(entity: ImportedEntityRow | undefined, state: ItemState | undefined, plan: PlannedItem): ImportEntityOutcome {
-    if (!entity) return 'CREATED';
-    if (!state) return 'SKIPPED';
-    if (state.deletedAt) return entity.undoneAt && state.deletionId ? 'RESTORED' : 'SKIPPED';
-    if (entity.contentHash === plan.contentHash) return 'UNCHANGED';
-    return state.version === entity.importedVersion ? 'UPDATED' : 'KEPT_EDITED';
-}
-
 // ─── The import ────────────────────────────────────────────────────────────
-
-/** The next chunk, by a job id the watchdog shares (never a second chain). */
-async function enqueueImportChunk(tenantId: string, importId: string, ordinal: number, opts: { delay?: number; suffix?: string } = {}): Promise<void> {
-    await enqueue(
-        'pm-import-write',
-        { tenantId, importId, ordinal },
-        { jobId: importJobId(importId, `${ordinal < 0 ? 'project' : ordinal}${opts.suffix ?? ''}`), ...(opts.delay ? { delay: opts.delay } : {}) },
-    );
-}
 
 export async function processImportWrite(payload: { tenantId: string; importId: string; ordinal: number }): Promise<ImportJobResult> {
     // Closed: the chain stops here; the watchdog restarts it once imports open again.
@@ -624,7 +435,8 @@ export async function processImportWrite(payload: { tenantId: string; importId: 
     }
     running.add(row.id);
     try {
-        const mapping = parseMapping(row);
+        if (row.sourceKind === 'JIRA' && !isPmJiraImportOpen()) return { importId: row.id, outcome: 'skipped', rows: 0 };
+        const mapping = parseTargetMapping(row);
         if (!mapping) {
             await failImport(payload.tenantId, row.id, 'MAPPING_MISSING');
             return { importId: row.id, outcome: 'failed', rows: 0 };
@@ -642,16 +454,8 @@ export async function processImportWrite(payload: { tenantId: string; importId: 
     }
 }
 
-/** Lock the import and check the chain is where this chunk thinks: else the chunk writes nothing. */
-async function lockChain(db: PrismaTx, ctx: RequestContext, importId: string, phase: ImportCursor['phase'], ordinal: number): Promise<WorkImportRow | null> {
-    const row = await WorkImportRepository.lock(db, ctx, importId);
-    const cursor = row ? parseCursor(row) : null;
-    if (!row || row.status !== 'IMPORTING' || !cursor || cursor.phase !== phase || (phase === 'items' && cursor.ordinal !== ordinal)) return null;
-    return row;
-}
-
 /** The first chunk: the project (decision 725). A new one is created, or this source's earlier one found or restored. */
-async function projectPhase(ctx: RequestContext, row: WorkImportRow, mapping: CsvMapping): Promise<Omit<ImportJobResult, 'importId'>> {
+async function projectPhase(ctx: RequestContext, row: WorkImportRow, mapping: CsvMapping | JiraMapping): Promise<Omit<ImportJobResult, 'importId'>> {
     const outcome = await runInPmContext(
         ctx,
         async (db) => {
@@ -659,11 +463,12 @@ async function projectPhase(ctx: RequestContext, row: WorkImportRow, mapping: Cs
             if (!locked) return null;
             await markTransactionImport(db, row.id);
             const counts: ImportCounts = {};
+            const projectEntityId = projectEntityIdOf(row);
             let projectId: string;
             if (mapping.target.kind === 'existing') {
                 projectId = mapping.target.projectId;
             } else {
-                const [entity] = await ImportedEntityRepository.findMany(db, ctx, sourceOf(row), 'PROJECT', [CSV_PROJECT_ENTITY]);
+                const [entity] = await ImportedEntityRepository.findMany(db, ctx, sourceOf(row), 'PROJECT', [projectEntityId]);
                 const existing = entity ? await ProjectRepository.getAny(db, ctx, entity.recordId) : null;
                 if (entity && existing) {
                     const restored = existing.deletedAt ? await setImportedProjectDeletedInTx(db, ctx, existing.id, false, row.id) : false;
@@ -673,11 +478,13 @@ async function projectPhase(ctx: RequestContext, row: WorkImportRow, mapping: Cs
                 } else {
                     const created = await createImportedProjectInTx(db, ctx, { teamId: mapping.target.teamId, name: mapping.target.name, keyPrefix: mapping.target.keyPrefix }, row.id);
                     if (entity) await ImportedEntityRepository.touched(db, ctx, entity.id, row.id, { recordId: created.id, contentHash: sha256('project') });
-                    else await ImportedEntityRepository.createMany(db, ctx, sourceOf(row), row.id, [{ entityKind: 'PROJECT', sourceEntityId: CSV_PROJECT_ENTITY, recordId: created.id, contentHash: sha256('project') }]);
+                    else await ImportedEntityRepository.createMany(db, ctx, sourceOf(row), row.id, [{ entityKind: 'PROJECT', sourceEntityId: projectEntityId, recordId: created.id, contentHash: sha256('project') }]);
                     addCount(counts, 'PROJECT', 'CREATED');
                     projectId = created.id;
                 }
             }
+            // A Jira import's cycles (its sprints) and milestones (its versions), before any item names them.
+            if (row.sourceKind === 'JIRA') await jiraProjectExtrasInTx(db, ctx, row, projectId, counts);
             const prior = parseOutcome(locked.outcomeCountsJson) ?? { counts: {}, refused: {}, peopleGone: 0 };
             // The base every created row's sort key is planned from.
             const sortBase = await WorkItemRepository.lastSortKey(db, ctx, projectId);
@@ -695,21 +502,6 @@ async function projectPhase(ctx: RequestContext, row: WorkImportRow, mapping: Cs
     return { outcome: 'next', rows: 0 };
 }
 
-interface ChunkRow {
-    ordinal: number;
-    code: string | null;
-    payload: unknown;
-    sourceEntityId: string;
-}
-
-/** What the item chunk asks of a source: a staged row's identity and its plan. A CSV row's is the file's columns (`import-csv-plan.ts`). */
-interface ItemAdapter {
-    /** The source's name in an imported comment's marker ("Imported from CSV", decision 774). */
-    label: string;
-    identity(payload: unknown): CsvRowIdentity;
-    plan(payload: unknown, rowId: string): ReturnType<typeof planCsvRow>;
-}
-
 function csvItemAdapter(mapping: CsvMapping, cat: Catalogue): ItemAdapter {
     return {
         label: 'CSV',
@@ -718,15 +510,23 @@ function csvItemAdapter(mapping: CsvMapping, cat: Catalogue): ItemAdapter {
     };
 }
 
-/** One chunk of items (decision 735): at most 100 or 30 seconds, one transaction, in the project's queue. */
-async function itemsChunk(ctx: RequestContext, row: WorkImportRow, mapping: CsvMapping, cursor: ImportCursor): Promise<Omit<ImportJobResult, 'importId'>> {
+/**
+ * One chunk of items (decision 735): at most 100 or 30 seconds, one
+ * transaction, in the project's queue. A chunk is one kind: a Jira import's
+ * items, then its relations, then its attachments.
+ */
+async function itemsChunk(ctx: RequestContext, row: WorkImportRow, mapping: CsvMapping | JiraMapping, cursor: ImportCursor): Promise<Omit<ImportJobResult, 'importId'>> {
     const projectId = cursor.projectId!;
     const page = await runInPmContext(ctx, (db) => ImportStagedRepository.page(db, ctx, row.id, cursor.ordinal, IMPORT_LIMITS.chunkItems));
     if (page.length === 0) return completeImport(ctx, row);
-    const rows: ChunkRow[] = page.map((r) => ({ ordinal: r.ordinal, code: r.outcomeCode, payload: JSON.parse(r.payloadEncrypted) as unknown, sourceEntityId: r.sourceEntityId }));
+    const kind = page[0]!.entityKind;
+    const end = page.findIndex((r) => r.entityKind !== kind);
+    const rows: ChunkRow[] = (end < 0 ? page : page.slice(0, end)).map((r) => ({ ordinal: r.ordinal, code: r.outcomeCode, payload: JSON.parse(r.payloadEncrypted) as unknown, sourceEntityId: r.sourceEntityId }));
+    if (kind === 'RELATION') return jiraRelationsChunk(ctx, row, cursor, rows);
+    if (kind === 'ATTACHMENT') return jiraAttachmentsChunk(ctx, row, cursor, rows);
     const decisions = await runInPmContext(ctx, (db) => peopleDecisions(db, ctx, row.id));
     const cat = await runInPmContext(ctx, (db) => loadCatalogue(db, ctx, row, mapping, decisions));
-    const adapter = csvItemAdapter(mapping, cat);
+    const adapter = 'kind' in mapping ? jiraItemAdapter(mapping, cat) : csvItemAdapter(mapping, cat);
     const namedPeople = mapping.defaults.assigneeId ? [...decisions.matched, mapping.defaults.assigneeId] : decisions.matched;
     const project = await runInPmContext(ctx, (db) => ProjectRepository.getAny(db, ctx, projectId));
     if (!project) throw notFound('Project not found', { reason: 'PROJECT_NOT_FOUND' });
@@ -754,6 +554,7 @@ async function itemsChunk(ctx: RequestContext, row: WorkImportRow, mapping: CsvM
                         counts: normaliseCounts(mergeCounts(parseCounts(prior.counts), out.counts)),
                         refused,
                         peopleGone: prior.peopleGone + out.peopleGone,
+                        ...(row.sourceKind === 'JIRA' ? { changes: (prior.changes ?? 0) + out.changes } : {}),
                     },
                     progressedAt: new Date(),
                 });
@@ -823,9 +624,25 @@ function importedCommentHead(label: string, c: { authorName: string | null; at: 
     return [`Imported from ${label}`, c.authorName ? sanitizePlainText(c.authorName).slice(0, 200) : null, c.at ? c.at.toISOString().slice(0, 10) : null].filter(Boolean).join(' · ');
 }
 
-/** The comment a row's cell becomes (decision 729): the marker, then the text, which names nobody. */
-function importedCommentText(label: string, c: { text: string; authorName: string | null; at: Date | null }): ReturnType<typeof itemTextFromInput> {
+/** The comment a source's becomes (decision 729): the marker, then its document or its text, which names nobody. */
+function importedCommentText(label: string, c: PlannedComment): ReturnType<typeof itemTextFromInput> {
+    if (c.doc) {
+        const head = { type: 'paragraph', content: [{ type: 'text', text: importedCommentHead(label, c), marks: [{ type: 'italic' }] }] };
+        return itemTextFromInput({ type: 'doc', content: [head, ...(c.doc.content ?? [])] }, { field: 'comment', mentions: NO_MENTIONS });
+    }
     return itemTextFromInput(`${importedCommentHead(label, c)}\n${cutImportedText(c.text)}`, { field: 'comment', mentions: NO_MENTIONS });
+}
+
+/** What a source recorded before the import, as the item keeps it: names and values, each cleaned as stored text is. */
+function importedChangeRows(importId: string, workItemId: string, changes: PlannedItem['changes']): ImportedChangeInsert[] {
+    const text = (value: string | null, max: number) => (value === null ? null : sanitizePlainText(value).slice(0, max));
+    return (changes ?? []).map((c, ordinal) => ({
+        workItemId,
+        workImportId: importId,
+        occurredAt: c.at,
+        ordinal,
+        changeEncrypted: JSON.stringify({ who: text(c.who, 200), whoUserId: c.whoUserId, field: text(c.field, 200), from: text(c.from, 1_000), to: text(c.to, 1_000) }),
+    }));
 }
 
 async function writeRows(
@@ -840,12 +657,13 @@ async function writeRows(
     systemUserId: string,
     started: number,
     placement: { base: string | null; count: number } | null,
-): Promise<{ counts: ImportCounts; refused: Record<string, number>; peopleGone: number; lastOrdinal: number; written: number }> {
+): Promise<{ counts: ImportCounts; refused: Record<string, number>; peopleGone: number; lastOrdinal: number; written: number; changes: number }> {
     const source = sourceOf(row);
     const counts: ImportCounts = {};
     const refused: Record<string, number> = {};
     let peopleGone = 0;
     let written = 0;
+    const changeRows: ImportedChangeInsert[] = [];
     let lastOrdinal = rows[0]!.ordinal - 1;
 
     const v = await visibleProjects(ctx, db);
@@ -882,6 +700,12 @@ async function writeRows(
         return plan;
     });
     for (const e of await ImportedEntityRepository.findMany(db, ctx, source, 'COMMENT', allComments)) commentEntities.set(e.sourceEntityId, e);
+    // The cycles and milestones the project phase of a Jira import made, by their ids in the source.
+    const made = async (kind: 'CYCLE' | 'MILESTONE', named: ReadonlyArray<string | null>) =>
+        new Map((await ImportedEntityRepository.findMany(db, ctx, source, kind, named.flatMap((id) => id ?? []))).map((e) => [e.sourceEntityId, e.recordId]));
+    const planned = plans.flatMap((p) => (p?.ok ? [p.item] : []));
+    const cycleIds = await made('CYCLE', planned.map(cycleEntityOf));
+    const milestoneIds = await made('MILESTONE', planned.map(milestoneEntityOf));
     for (let i = 0; i < rows.length; i++) {
         const r = rows[i]!;
         if (i > 0 && Date.now() - started > IMPORT_LIMITS.chunkMillis) break;
@@ -896,7 +720,7 @@ async function writeRows(
         }
         const item = plan.item;
         const ident = adapter.identity(r.payload);
-        const descriptionInput = item.description === null ? null : cutImportedText(item.description);
+        const descriptionInput = item.descriptionDoc ?? (item.description === null ? null : cutImportedText(item.description));
         const entity = entities.get(r.sourceEntityId);
         const state = entity ? states.get(entity.recordId) : undefined;
         const outcome = itemOutcome(entity, state, item);
@@ -981,6 +805,8 @@ async function writeRows(
                         dueDate: item.dueDate,
                         ...(item.estimate !== null ? (cat.pctx.estimateUnit === 'POINTS' ? { estimatePoints: item.estimate } : { estimateMinutes: item.estimate }) : {}),
                         ...(Object.keys(item.customFields).length > 0 ? { customFields: item.customFields } : {}),
+                        ...madeRef('cycleId', cycleEntityOf(item), cycleIds),
+                        ...madeRef('milestoneId', milestoneEntityOf(item), milestoneIds),
                     },
                     {
                         projected: 'all',
@@ -989,7 +815,7 @@ async function writeRows(
                             ...(placement ? { sortKey: keyAt(placement.base, null, placement.count, r.ordinal) } : {}),
                             ...(keep ? { keptNumber: ident.keyNumber! } : {}),
                             ...(item.createdAt ? { createdAt: item.createdAt } : {}),
-                            ...(item.completedAt ? { completedAt: item.completedAt, startedAt: item.createdAt ?? item.completedAt } : {}),
+                            ...(item.completedAt ? { completedAt: item.completedAt, startedAt: item.startedAt ?? item.createdAt ?? item.completedAt } : item.startedAt ? { startedAt: item.startedAt } : {}),
                         },
                     },
                 );
@@ -997,6 +823,8 @@ async function writeRows(
                 number = created.number;
                 newEntities.push({ entityKind: 'WORK_ITEM', sourceEntityId: r.sourceEntityId, sourceKey: ident.sourceKey, recordId: created.id, importedVersion: created.version, contentHash: item.contentHash });
                 written++;
+                // The source's recorded changes are data on the item (decision 730), never its transitions.
+                changeRows.push(...importedChangeRows(row.id, created.id, item.changes));
                 break;
             }
             default:
@@ -1032,8 +860,20 @@ async function writeRows(
     }
     // Every record in this transaction: the unique key refuses a second.
     await ImportedEntityRepository.createMany(db, ctx, source, row.id, newEntities);
+    await ImportedChangeRepository.createMany(db, ctx, changeRows);
     await ImportStagedRepository.setOutcomes(db, ctx, row.id, outcomes);
-    return { counts, refused, peopleGone, lastOrdinal, written };
+    return { counts, refused, peopleGone, lastOrdinal, written, changes: changeRows.length };
+}
+
+const cycleEntityOf = (item: PlannedItem) => (item.cycleRef ? `sprint:${item.cycleRef}` : null);
+const milestoneEntityOf = (item: PlannedItem) => (item.milestoneRef ? `version:${item.milestoneRef}` : null);
+
+/** The cycle or milestone a planned item goes into. One the dry run planned and the project phase did not make stops the import (decision 767). */
+function madeRef<K extends 'cycleId' | 'milestoneId'>(key: K, named: string | null, made: ReadonlyMap<string, string>): { [P in K]?: string } {
+    if (!named) return {};
+    const id = made.get(named);
+    if (!id) throw new ImportStopped(key === 'cycleId' ? 'CYCLE_MISSING' : 'MILESTONE_MISSING');
+    return { [key]: id } as { [P in K]?: string };
 }
 
 /** The last chunk found nothing left: COMPLETED, audited, and the bells after the commit (decision 734). */
@@ -1167,7 +1007,7 @@ async function undo(ctx: RequestContext, row: WorkImportRow, deletionId: string)
         if (!locked || locked.status !== 'UNDOING') return deleted;
         // The project this import created, when nothing of it is left live.
         let projectDeleted = false;
-        const [projectEntity] = await ImportedEntityRepository.findMany(db, ctx, sourceOf(row), 'PROJECT', [CSV_PROJECT_ENTITY]);
+        const [projectEntity] = await ImportedEntityRepository.findMany(db, ctx, sourceOf(row), 'PROJECT', [projectEntityIdOf(row)]);
         if (projectEntity && projectEntity.firstImportId === row.id && kept === 0) {
             if (!(await WorkItemRepository.hasLiveInProject(db, ctx, projectEntity.recordId))) {
                 projectDeleted = await setImportedProjectDeletedInTx(db, ctx, projectEntity.recordId, true, row.id);

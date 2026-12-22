@@ -112,6 +112,7 @@ describe('moduleOfJobName', () => {
             'pm-import-undo',
             'pm-import-watchdog',
             'pm-import-staged-purge',
+            'pm-import-source-expiry',
             'crm-deal-stage-changed',
             'crm-channel-sync',
             'crm-mail-reply-send',

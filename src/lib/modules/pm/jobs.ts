@@ -15,7 +15,7 @@ import type { FileRecheckOutcome } from '@/app-layer/usecases/pm/file-allow';
 import type { FileThumbnailOutcome } from '@/app-layer/usecases/pm/file-thumbnail';
 import type { FileSweepOutcome } from '@/app-layer/usecases/pm/file-sweep';
 import type { TeardownOutcome } from '@/app-layer/usecases/pm/calendar-sync-run';
-import type { ImportJobResult } from '@/app-layer/usecases/pm/import-run';
+import type { ImportJobResult } from '@/app-layer/usecases/pm/import-chain';
 import type { ProcessOutcome } from '@/app-layer/usecases/pm/intake-email';
 import type { GoalPurgeOutcome } from '@/app-layer/usecases/pm/goal-purge';
 import type { PagePurgeOutcome, PageRebalanceOutcome } from '@/app-layer/usecases/pm/page-purge';
@@ -342,4 +342,12 @@ export async function runPmImportStagedPurge(payload: { tenantId: string }): Pro
     const { purgeStagedImports } = await import('@/app-layer/usecases/pm/import-run');
     const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-import-staged-purge' });
     return purgeStagedImports(ctx);
+}
+
+/** Remove one workspace's import sources unused for 30 days, their credentials destroyed (`pm-import-source-expiry`, A39d). */
+export async function runPmImportSourceExpiry(payload: { tenantId: string }): Promise<{ removed: number }> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { removeUnusedImportSources } = await import('@/app-layer/usecases/pm/import-source');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-import-source-expiry' });
+    return removeUnusedImportSources(ctx);
 }

@@ -75,6 +75,40 @@ async function markDuplicateCancelled(db: PrismaTx, ctx: RequestContext, v: Proj
     await endOpenRoundsOnClose(db, ctx, [item.id], 'ITEM_CLOSED');
 }
 
+/**
+ * A relation an import writes from a Jira link (A39d; Islestone's decision 726),
+ * in the import's transaction, which holds the graph lock already: Blocks and
+ * Relates only, a dependency cycle refused as a person's is, audited on both
+ * items, and no automation event (an import is silent). `existed` when the two
+ * items already hold the relation: it is recorded, not written again.
+ */
+export async function addImportedRelationInTx(db: PrismaTx, ctx: RequestContext, input: { type: 'BLOCKS' | 'RELATES'; fromId: string; toId: string }, importId: string): Promise<{ id: string; existed: boolean }> {
+    await assertCanEditWorkItems(ctx, input.fromId);
+    let { fromId, toId } = input;
+    if (fromId === toId) throw badRequest('A work item cannot be related to itself.', { reason: 'SELF_RELATION' });
+    if (input.type === 'RELATES' && !(fromId < toId)) [fromId, toId] = [toId, fromId];
+    const found = await WorkItemRelationRepository.find(db, ctx, input.type, fromId, toId);
+    if (found) return { id: found.id, existed: true };
+    if (input.type === 'BLOCKS' && (await WorkItemRelationRepository.blocksPathExists(db, ctx, toId, fromId))) {
+        throw new ConflictError('That relation would create a dependency cycle.', { reason: 'RELATION_WOULD_CYCLE' });
+    }
+    const relation = await WorkItemRelationRepository.create(db, ctx, { type: input.type, fromId, toId });
+    for (const [self, other] of [
+        [fromId, toId],
+        [toId, fromId],
+    ] as const) {
+        await logEvent(db, ctx, {
+            action: 'WORK_ITEM_RELATION_ADDED',
+            entityType: 'WorkItem',
+            entityId: self,
+            details: `Related two work items (${input.type}) from an import`,
+            detailsJson: { category: 'relationship', operation: 'linked', sourceEntity: 'WorkItem', sourceId: fromId, targetEntity: 'WorkItem', targetId: toId, relation: input.type, via: 'import' },
+            metadata: { relationId: relation.id, otherId: other, importId },
+        });
+    }
+    return { id: relation.id, existed: false };
+}
+
 export async function addWorkItemRelation(ctx: RequestContext, workItemId: string, input: { type: WorkItemRelationType; toId: string }) {
     await assertCanEditWorkItems(ctx, workItemId);
     if (input.toId === workItemId) throw badRequest('A work item cannot be related to itself.', { reason: 'SELF_RELATION' });

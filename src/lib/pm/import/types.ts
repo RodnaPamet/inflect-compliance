@@ -1,11 +1,12 @@
 /**
  * The import's client-safe shapes (Islestone module A39a; Islestone's
  * `src/lib/import/types.ts`, sub-phase 5.5a, same licensor): what the routes
- * answer and Settings → Import reads. No server import. Jira's part comes with
- * its importer (A39d).
+ * answer and Settings → Import reads. No server import. Jira's part is A39d's
+ * (Islestone's sub-phase 5.5b).
  */
 import type { ImportCounts } from './counts';
 import type { CsvColumnMapping, CsvMapping } from './csv-mapping';
+import type { JiraCatalogue, JiraMapping } from './jira-mapping';
 
 export const WORK_IMPORT_STATUSES = ['MAPPING', 'CHECKING', 'CHECKED', 'IMPORTING', 'STOPPED', 'FAILED', 'COMPLETED', 'UNDOING', 'UNDONE', 'CANCELLED'] as const;
 export type WorkImportStatusValue = (typeof WORK_IMPORT_STATUSES)[number];
@@ -25,6 +26,12 @@ export interface ImportDryRunSummary {
     blocking: number;
     /** Values of the file the mapping can map: status, type and priority values found. */
     values: { statuses: string[]; types: string[]; priorities: string[] };
+    /** The source's recorded changes the items would carry (Jira, decision 730). */
+    changes?: number;
+    /** The bytes of the attachments the import would bring (Jira). */
+    attachmentBytes?: number;
+    /** What the source holds that an import does not bring, counted (Jira's worklogs, votes, comments past the bound). */
+    notImported?: Record<string, number>;
 }
 
 export interface ImportOutcomeSummary {
@@ -32,6 +39,45 @@ export interface ImportOutcomeSummary {
     refused: Record<string, number>;
     /** Assignees and comment authors written as nobody because the member had left. */
     peopleGone: number;
+    changes?: number;
+}
+
+/** A connected source as Settings lists it: never its credential, only the last four characters of its token (decision 722). */
+export interface ImportSourceDto {
+    id: string;
+    kind: 'CSV' | 'JIRA' | 'LINEAR';
+    site: string;
+    label: string;
+    credentialHint: string | null;
+    /** The source refused the credential since it was given: connect it again. */
+    refused: boolean;
+    lastUsedAt: string | null;
+    createdAt: string;
+    connectedBy: { id: string; name: string | null } | null;
+}
+
+/** A Jira import's own part of its read (A39d). */
+export interface JiraImportView {
+    sourceId: string | null;
+    /** The site was removed since: the import reads nothing more until it is connected again. */
+    sourceRemoved: boolean;
+    site: string;
+    jql: string | null;
+    catalogue: JiraCatalogue;
+    mapping: JiraMapping | null;
+    /** While the dry run reads the source: the issues read so far. */
+    staging: { issues: number; done: boolean } | null;
+}
+
+/** A change the source recorded on an item before its import (its Activity's "In Jira"). */
+export interface ImportedChangeDto {
+    id: string;
+    occurredAt: string;
+    who: string | null;
+    field: string;
+    from: string | null;
+    to: string | null;
+    sourceKind: 'CSV' | 'JIRA' | 'LINEAR' | null;
 }
 
 export interface ImportPersonDto {
@@ -101,6 +147,8 @@ export interface WorkImportDto {
     /** What "Undo import" asks the person to type: the project's key prefix. */
     undoConfirmation: string | null;
     viewer: WorkImportViewer;
+    /** A Jira import's site, filter, catalogue and mapping; null for a CSV one. */
+    jira: JiraImportView | null;
 }
 
 export interface WorkImportListItem {
@@ -108,6 +156,7 @@ export interface WorkImportListItem {
     sourceKind: 'CSV' | 'JIRA' | 'LINEAR';
     status: WorkImportStatusValue;
     fileName: string | null;
+    jira: { site: string; projectKey: string } | null;
     createdAt: string;
     completedAt: string | null;
     startedBy: { id: string; name: string | null };
