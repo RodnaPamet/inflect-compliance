@@ -1163,8 +1163,8 @@ sub-phases it brings and its rough size.
 | A28 (built) | Live views and presence | 4.3b–c | M |
 | A29 (built) | Canvas: the kind, schema, binding, editing | 4.2a–b | L |
 | A30 (built) | Work items on the canvas, tidy up, versions, export | 4.2c–d | L |
-| A31 (built, in three parts; file names in search are left) | Files: storage, the file check, uploads, attachments on items and comments | 4.4a–b | L |
-| A32 (six parts are built; images inside a page or a canvas and file names in search are left) | Attachments on pages and canvases, allow and re-check, a check's evidence | 4.4c | M |
+| A31 (built, in three parts; file names in search came with A32) | Files: storage, the file check, uploads, attachments on items and comments | 4.4a–b | L |
+| A32 (seven parts are built; images inside a page or a canvas are left) | Attachments on pages and canvases, allow and re-check, a check's evidence | 4.4c | M |
 | A33 (built; files on a result and the filed PDF came with A32, the emails are left) | Checklists, records, sign-offs, PDFs | 4.5 | L |
 | A34 (in parts; the core, the equipment library, the canvas's shapes and the editor's tools are built) | Electrical design | 4.6 | L |
 | A35 (built, in five parts) | Automation engine | 5.1a–b | L |
@@ -2371,8 +2371,8 @@ parts: this one, the search read, the page and the quick-open, page search):
   `contentMatchesBounded` when more than the 2,000 most recent texts matched. A
   read that holds archived or deleted items keeps the plain title match for them,
   which the functions leave out; Islestone's drops them there.
-- **Left out**: attachments' names (A32), and intake requests, templates and page
-  versions, which Islestone does not index.
+- **Left out**: intake requests, templates and page versions, which Islestone
+  does not index. Attachments' names came with A32g.
 
 As built (A11b, the search read; Islestone's `GET /search`):
 - **`GET /api/t/<slug>/pm/search?q=&limit=`** (`pm_projects.view`; items need
@@ -2419,7 +2419,8 @@ search its 4.1a had):
 - **One difference**: Islestone's read of the matched rows stops at 100, below
   the 150 a search for 25 can match, and could drop a good one; this one reads
   them all.
-- **Left out**: names of files on pages (A32) and canvas text (A29, A30).
+- **What came later**: a canvas's words with A29a, the names of files on pages
+  with A32g.
 
 As built (A13a, reviews on the server; A13 is Islestone's 2.8 in four parts: this
 one, a type's default steps with the Done check, the reminders, the browser;
@@ -4657,9 +4658,8 @@ what follows a check; Islestone's 4.4b without its browser):
   own, because the comment's bell already did and a comment never sent should
   not ring; a held file of a deleted item rings nobody; the bells are gathered
   in the check's own transaction, so they cannot be lost between it and the job.
-- **Not here yet**: file names in search (Islestone's own part of its 4.4b, its
-  decision 452: `AttachmentSearchVector`, `search_attachment_names` and
-  `GET /search/files`; A11 left it to the files).
+- File names in search (Islestone's own part of its 4.4b, its decision 452) came
+  with A32g.
 
 As built (A31c, files in the browser, in English and Bulgarian; Islestone's 4.4a
 settings page and 4.4b's components):
@@ -4751,8 +4751,8 @@ Islestone's 4.4c components):
 - Differences from Islestone: the dialog says the reason is kept with the file,
   where theirs says the audit trail, because here the trail holds its length
   alone; a page takes a paste, as an item does.
-- Not here yet: images inside a page's text and on a canvas; the search of file
-  names.
+- Not here yet: images inside a page's text and on a canvas. The search of file
+  names came with A32g.
 
 As built (A32d, evidence of a check result, on the server: the evidence half of
 Islestone's 4.5b):
@@ -4808,6 +4808,26 @@ sub-phase 4.5c, its owner decision 474):
   reads the record.
 - **Left**: sending it to the record's recipient list and the completion's bell
   and email, which wait for the release after their readers (decisions 812, 842).
+
+As built (A32g, the search of file names: Islestone's part of its 4.4b and 4.4c,
+its owner decisions 452 and 477):
+- **`AttachmentSearchVector`** (migration `20270131110000_pm_attachment_search`)
+  holds the stems of a live, listed file's name, on an item, a page or a comment
+  on either; the name itself stays encrypted. Joined words are set apart
+  (`Отчет_final-v2.pdf`). It is written with the attachment and removed with it,
+  or with its comment, through `AttachmentSearchVectorRepository` alone (a
+  guard). The nightly rebuild writes the names of files attached before it.
+- **Two more search functions**, `search_attachment_names` and
+  `search_page_attachment_names`, under A11a's rules: the workspace and the held
+  module from the settings, visibility inside, ids and ranks alone.
+- **`GET /pm/search/files`** (`pm_projects.view`; items need
+  `pm_work_items.view`) and **`GET /pm/search/page-files`** (`pm_pages.view`)
+  answer the items and the pages whose files' names match, in `/pm/search`'s
+  shape. The search page and the palette show them after what matched
+  otherwise, each record once, with "In a file's name". Both answer nothing
+  while files are closed (`PM_FILES`).
+- **Not searched**: a check's evidence and a record's filed PDF (Islestone's
+  decision 477), and an image inside a page's text.
 
 As built (A33a, checklists and their versions on the server: Islestone's
 sub-phase 4.5a without its pages):
