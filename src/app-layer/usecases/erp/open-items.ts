@@ -44,6 +44,7 @@ import {
     openSignedMinor,
     owedMinor,
     reminderStageFor,
+    reminderWithdrawalReason,
     type ErpCounterparty,
 } from '@/lib/erp/open-items';
 import { deliverToTestSink } from '@/lib/erp/reminder-sink';
@@ -650,38 +651,58 @@ export async function runErpDueReminders(ctx: RequestContext, bookId: string, in
         return made.count;
     });
 
-    const queued = await runInTenantContext(ctx, (db) => db.erpDueReminder.findMany({
-        where: { tenantId: ctx.tenantId, bookId, deliveryStatus: 'QUEUED' },
-        select: { id: true, openItemId: true, reminderStage: true, dueDay: true, outstandingMinor: true, currency: true, customerId: true },
-        orderBy: { createdAt: 'asc' },
-        take: ERP_REMINDERS_PER_RUN,
-    }));
-    const refs = await runInTenantContext(ctx, (db) => db.erpOpenItem.findMany({
-        where: { tenantId: ctx.tenantId, id: { in: queued.map((q) => q.openItemId) } },
-        select: { id: true, documentRef: true }, take: queued.length,
-    }));
-    const refOf = new Map(refs.map((r) => [r.id, r.documentRef]));
-    let sent = 0;
-    // guardrail-allow: n+1 — bounded by ERP_REMINDERS_PER_RUN. Each reminder is claimed, delivered and marked sent in one
-    // transaction: the row lock (SKIP LOCKED) keeps a concurrent run off it, and a run that dies before the commit leaves it
-    // QUEUED for the next, which hands it on under the same id (the channel's idempotency key).
-    for (const q of queued) {
-        sent += await runInTenantContext(ctx, async (db) => {
-            const claimed = await db.$queryRaw<Array<{ id: string }>>`
-                SELECT "id" FROM "ErpDueReminder"
-                 WHERE "id" = ${q.id} AND "tenantId" = ${ctx.tenantId} AND "deliveryStatus" = 'QUEUED'
-                 FOR UPDATE SKIP LOCKED`;
-            if (claimed.length === 0) return 0;
+    // Deliver under the book lock, re-reading each queued item first: an
+    // allocation or a dispute recorded since it was queued withdraws it, so
+    // a customer is never told an amount they no longer owe. A run that dies
+    // before its commit leaves every row QUEUED; the next run hands each on
+    // under the same id, the channel's idempotency key.
+    const delivered = await runInTenantContext(ctx, async (db) => {
+        await lockBook(db, bookId);
+        const queued = await db.erpDueReminder.findMany({
+            where: { tenantId: ctx.tenantId, bookId, deliveryStatus: 'QUEUED' },
+            select: {
+                id: true, openItemId: true, reminderStage: true, dueDay: true, outstandingMinor: true, currency: true, customerId: true,
+                asOfDay: true,
+            },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take: ERP_REMINDERS_PER_RUN,
+        });
+        if (queued.length === 0) return { sent: 0, withdrawn: 0 };
+        // Read as of the latest day any of them was queued for, so a run dated
+        // earlier never mistakes an item it cannot see for a settled one.
+        const checkDay = queued.map((q) => dateAsDay(q.asOfDay)).reduce((a, b) => (b > a ? b : a), asOfDay);
+        const current = await keptItems(db, ctx, bookId, 'CUSTOMER', checkDay, { ids: [...new Set(queued.map((q) => q.openItemId))] });
+        const itemOf = new Map(current.map((i) => [i.id, i]));
+        let sent = 0;
+        let withdrawn = 0;
+        for (const q of queued) {
+            const item = itemOf.get(q.openItemId);
+            const reason = reminderWithdrawalReason(q.outstandingMinor, item ? { owedMinor: item.owedMinor, disputed: item.openDisputeId !== null } : null);
+            if (reason) {
+                const moved = await db.erpDueReminder.updateMany({
+                    where: { id: q.id, tenantId: ctx.tenantId, deliveryStatus: 'QUEUED' },
+                    data: { deliveryStatus: 'WITHDRAWN', withdrawnReason: reason, withdrawnAt: new Date() },
+                });
+                withdrawn += moved.count;
+                continue;
+            }
             const deliveryRef = deliverToTestSink({
                 reminderId: q.id, tenantId: ctx.tenantId, customerId: q.customerId, stage: q.reminderStage, dueDay: dateAsDay(q.dueDay),
-                outstandingMinor: q.outstandingMinor, currency: q.currency, documentRef: refOf.get(q.openItemId) ?? null,
+                outstandingMinor: q.outstandingMinor, currency: q.currency, documentRef: item?.documentRef ?? null,
             });
             const moved = await db.erpDueReminder.updateMany({
                 where: { id: q.id, tenantId: ctx.tenantId, deliveryStatus: 'QUEUED' },
                 data: { deliveryStatus: 'SENT', deliveryRef, deliveredAt: new Date() },
             });
-            return moved.count;
-        });
-    }
-    return { bookId, asOfDay, written, sent, channel: 'TEST_SINK' as const };
+            sent += moved.count;
+        }
+        if (withdrawn > 0) {
+            await logEvent(db, ctx, {
+                action: 'ERP_DUE_REMINDERS_WITHDRAWN', entityType: 'ErpBook', entityId: bookId,
+                detailsJson: audit('erp_due_reminders_withdrawn', { bookId, asOfDay, count: withdrawn }),
+            });
+        }
+        return { sent, withdrawn };
+    });
+    return { bookId, asOfDay, written, sent: delivered.sent, withdrawn: delivered.withdrawn, channel: 'TEST_SINK' as const };
 }

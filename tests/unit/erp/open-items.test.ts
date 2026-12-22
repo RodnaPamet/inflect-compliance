@@ -3,7 +3,7 @@
  * the aging column, the disputed part and the reminder stage.
  */
 import {
-    agingBucket, agingRows, daysBetween, disputedPart, openSignedMinor, owedMinor, reminderStageFor,
+    agingBucket, agingRows, daysBetween, disputedPart, openSignedMinor, owedMinor, reminderStageFor, reminderWithdrawalReason,
 } from '@/lib/erp/open-items';
 
 describe('open amounts', () => {
@@ -67,5 +67,18 @@ describe('aging rows', () => {
             expect(Object.values(r.buckets).reduce((s, v) => s + v, 0) + r.disputedMinor).toBe(r.totalMinor);
         }
         expect(rows[1].buckets.OVER_90).toBe(500);
+    });
+});
+
+describe('a queued reminder, read again when it is delivered (P16.H)', () => {
+    test('is delivered only while the item still owes exactly what it states and is not disputed', () => {
+        expect(reminderWithdrawalReason(48000, { owedMinor: 48000, disputed: false })).toBeNull();
+        expect(reminderWithdrawalReason(48000, null)).toBe('SETTLED');
+        expect(reminderWithdrawalReason(48000, { owedMinor: 0, disputed: false })).toBe('SETTLED');
+        expect(reminderWithdrawalReason(48000, { owedMinor: -100, disputed: false })).toBe('SETTLED');
+        expect(reminderWithdrawalReason(48000, { owedMinor: 0, disputed: true })).toBe('SETTLED');
+        expect(reminderWithdrawalReason(48000, { owedMinor: 48000, disputed: true })).toBe('DISPUTED');
+        expect(reminderWithdrawalReason(48000, { owedMinor: 36000, disputed: false })).toBe('AMOUNT_CHANGED');
+        expect(reminderWithdrawalReason(36000, { owedMinor: 48000, disputed: false })).toBe('AMOUNT_CHANGED');
     });
 });

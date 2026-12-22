@@ -127,3 +127,21 @@ export function agingRows(items: readonly AgingItem[], asOfDay: string): AgingRo
     return [...rows.values()].sort((a, b) =>
         a.counterpartyId < b.counterpartyId ? -1 : a.counterpartyId > b.counterpartyId ? 1 : a.currency < b.currency ? -1 : a.currency > b.currency ? 1 : 0);
 }
+
+export const ERP_REMINDER_WITHDRAWAL_REASONS = ['SETTLED', 'DISPUTED', 'AMOUNT_CHANGED'] as const;
+export type ErpReminderWithdrawalReason = (typeof ERP_REMINDER_WITHDRAWAL_REASONS)[number];
+
+/**
+ * Why a queued reminder must not be delivered, read when it is delivered:
+ * its item is settled (or gone), now disputed, or owes another amount than
+ * the reminder states. `null` delivers it as queued.
+ */
+export function reminderWithdrawalReason(
+    queuedMinor: number,
+    item: { owedMinor: number; disputed: boolean } | null,
+): ErpReminderWithdrawalReason | null {
+    if (!item || item.owedMinor <= 0) return 'SETTLED';
+    if (item.disputed) return 'DISPUTED';
+    if (item.owedMinor !== queuedMinor) return 'AMOUNT_CHANGED';
+    return null;
+}
