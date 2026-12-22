@@ -29,6 +29,7 @@ import {
     type SortCursor,
     type SortSpec,
 } from '@/lib/pm/pagination';
+import { SEARCH_ROW_CAP, containsPattern, escapeLike, prefixPattern } from '@/lib/pm/search/query';
 import { CUSTOM_FIELD_TYPE_SPECS, type CustomFieldType } from '@/lib/pm/work-items/custom-fields';
 import { DEFAULT_SORT_DIRECTION, type ListSort, type SortDirection } from '@/lib/pm/work-items/list-sorts';
 import { WORK_ITEM_IDS_FILTER_MAX } from '@/lib/pm/work-items/rows';
@@ -38,7 +39,8 @@ import type { RequestContext } from '@/app-layer/types';
 import { parseEnumListFilter, parseIdListFilter } from '@/app-layer/domain/pm/list-filter';
 import { DUE_FILTERS, DUE_SOON_DAYS, type DueFilter } from '@/app-layer/domain/pm/work-item-due';
 import { OPEN_CATEGORY_FILTER, WORKFLOW_STATE_CATEGORIES } from '@/app-layer/domain/pm/workflow-state';
-import { JOB_PROJECT_VISIBILITY_WHERE, projectVisibilityWhere, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { JOB_PROJECT_VISIBILITY_WHERE, projectVisibilityArgs, projectVisibilityWhere, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { SEARCH_MATCH_CAP } from './SearchVectorRepository';
 import { isLocked, mintLockedWorkItemIds, type LockedWorkItemIds } from './work-item-locks';
 import { itemNotices, itemPartNotices, movedNotices } from './work-item-notices';
 
@@ -97,6 +99,23 @@ export interface WorkItemFilters {
     due?: DueFilter;
     /** Title text; an exact key hit is passed as `keyHit`. */
     q?: string;
+    /**
+     * INTERNAL, never from a request: the items whose title (stemmed),
+     * description or a live comment matches `q` in full text (A11a;
+     * `titleFullTextIds`, `SearchVectorRepository.matchItems`), set by
+     * `resolveListFiltersInTx`. Widens the `q` match; ignored without `q`.
+     */
+    fullTextMatchIds?: readonly string[];
+    /**
+     * INTERNAL, never from a request: the live, visible items whose title
+     * holds `q` (`titleSubstringIds`; Islestone's decision 245), set by
+     * `resolveListFiltersInTx` when fewer than the cap matched. When set, `q`
+     * matches these ids instead of `title ILIKE '%q%'`, which row-level
+     * security keeps from using the trigram index; when not set (a broad `q`,
+     * or a read that also holds archived or deleted items, which the search
+     * functions never return), the filter keeps the `ILIKE` itself.
+     */
+    titleSubstringMatchIds?: readonly string[];
     /** Item ids (comma-joined, at most 100): which of these the list holds. */
     ids?: string;
     /** Include archived projects' items (default: excluded). */
@@ -534,11 +553,6 @@ export function utcDay(d: Date): Date {
     return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 }
 
-/** `%`, `_` and `\` in a LIKE pattern match themselves. */
-export function escapeLike(text: string): string {
-    return text.replace(/[\\%_]/g, (c) => `\\${c}`);
-}
-
 /** One row of an item's ancestry (`WorkItemRepository.ancestry`, A16b). Never a description. */
 export interface AncestryRow {
     kind: 'item' | 'project' | 'initiative' | 'goal' | 'direct_goal';
@@ -571,6 +585,14 @@ export interface RoadmapAggregateRow {
     minDueOnly: Date | null;
     maxDue: Date | null;
     maxStartOnly: Date | null;
+}
+
+/** One search row (`WorkItemRepository.findSearchRows`, after `searchTitleIds` or `SearchVectorRepository.matchItems`). */
+export interface WorkItemSearchRow {
+    id: string;
+    title: string;
+    number: number;
+    keyPrefix: string;
 }
 
 export class WorkItemRepository {
@@ -680,8 +702,12 @@ export class WorkItemRepository {
         }
         if (filters.q) {
             // A typed `%` or `_` matches itself: Prisma passes `contains` into the pattern unescaped.
-            const or: Prisma.WorkItemWhereInput[] = [{ title: { contains: escapeLike(filters.q), mode: 'insensitive' } }];
+            const or: Prisma.WorkItemWhereInput[] = filters.titleSubstringMatchIds
+                ? [{ id: { in: [...filters.titleSubstringMatchIds] } }]
+                : [{ title: { contains: escapeLike(filters.q), mode: 'insensitive' } }];
             if (keyHit) or.push({ projectId: keyHit.projectId, number: keyHit.number });
+            // Stemmed titles, descriptions and comments (A11a): ids the same visibility and liveness already filtered.
+            if (filters.fullTextMatchIds && filters.fullTextMatchIds.length > 0) or.push({ id: { in: [...filters.fullTextMatchIds] } });
             and.push({ OR: or });
         }
         for (const { field, condition } of filters.customFields ?? []) and.push(customFieldWhere(ctx, field, condition));
@@ -1210,6 +1236,124 @@ export class WorkItemRepository {
             where: { id, tenantId: ctx.tenantId, deletedAt: { not: null }, ...(v.kind === 'GRANTED' ? { projectId: { in: [...v.projectIds] } } : {}) },
             select: workItemGateSelect,
         });
+    }
+
+    // ── Search (A11; Islestone's 2.7b and 2.7f) ─────────────────────
+
+    /**
+     * Live, visible items of unarchived projects whose title holds the
+     * query (substring, `WorkItem_search_title_trgm`) or all of its words
+     * (full text through `pm.pm_bg_en`, stemmed; `WorkItem_search_title_fts`), plus the item a typed
+     * key resolved to (`keyHitId`), as ids in candidate order (the key
+     * hit, an exact title, a title prefix, the full-text rank, the trigram
+     * similarity, then the id); the usecase reads their rows by id
+     * (`findSearchRows`) and ranks them (`computeRankScore`). Bounded by
+     * `limit` (at most {@link SEARCH_ROW_CAP}, which the function also caps).
+     *
+     * The read is the SECURITY DEFINER function `search_work_item_titles`
+     * (Islestone's decision 245; migration `20270116100100_pm_search_vectors`):
+     * it reads the workspace from `app.tenant_id` itself and
+     * filters it, `deletedAt`, the archived filter and project visibility in
+     * its own `WHERE`, so its GIN indexes are searched with their operators
+     * under row-level security. The query and the patterns are bind
+     * parameters, never interpolated.
+     */
+    static async searchTitleIds(
+        db: PrismaTx,
+        _ctx: RequestContext,
+        v: ProjectVisibility,
+        query: string,
+        opts: { limit: number; keyHitId?: string | null },
+    ): Promise<Array<{ id: string; ordinal: number }>> {
+        const limit = Math.min(Math.max(1, Math.floor(opts.limit)), SEARCH_ROW_CAP);
+        const rows = await db.$queryRaw<Array<{ id: string; ordinal: number }>>(Prisma.sql`
+            SELECT t."id", t."ordinal"
+              FROM "pm"."search_work_item_titles"(${query}::text, ${containsPattern(query)}::text, ${prefixPattern(query)}::text, ${opts.keyHitId ?? null}::text,
+                                           ${projectVisibilityArgs(v)}, ${limit}::integer) t
+             ORDER BY t."ordinal"`);
+        return rows.map((r) => ({ id: r.id, ordinal: Number(r.ordinal) }));
+    }
+
+    /**
+     * Live, visible items whose title matches the query in full text through
+     * `pm.pm_bg_en` (stems in either language, `websearch_to_tsquery`
+     * syntax), for the list's `q`; `WorkItem_search_title_fts` serves
+     * it, inside the definer function `search_work_item_title_words`
+     * (decision 245). At most `cap` (at most `SEARCH_MATCH_CAP`) ids.
+     */
+    static async titleFullTextIds(db: PrismaTx, _ctx: RequestContext, v: ProjectVisibility, query: string, cap: number): Promise<string[]> {
+        const limit = Math.min(Math.max(1, Math.floor(cap)), SEARCH_MATCH_CAP);
+        const rows = await db.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+            SELECT t."id" FROM "pm"."search_work_item_title_words"(${query}::text, ${projectVisibilityArgs(v)}, ${limit}::integer) t`);
+        return rows.map((r) => r.id);
+    }
+
+    /**
+     * Live, visible items whose title holds `q` as a substring (`ILIKE`,
+     * `%` and `_` matched as text), for the list's `q` (decision 245):
+     * `WorkItem_search_title_trgm`, inside the definer function
+     * `search_work_item_title_substring`. A set of at most `cap` (at most
+     * `SEARCH_MATCH_CAP`) ids, in no order: a result of `cap` ids means there
+     * may be more, and the caller then filters by the pattern itself.
+     */
+    static async titleSubstringIds(db: PrismaTx, _ctx: RequestContext, v: ProjectVisibility, q: string, cap: number): Promise<string[]> {
+        const limit = Math.min(Math.max(1, Math.floor(cap)), SEARCH_MATCH_CAP);
+        const rows = await db.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+            SELECT t."id" FROM "pm"."search_work_item_title_substring"(${containsPattern(q)}::text, ${projectVisibilityArgs(v)}, ${limit}::integer) t`);
+        return rows.map((r) => r.id);
+    }
+
+    /**
+     * The search rows of items found by their title, description or a
+     * comment: live, visible, unarchived, by id; at most `SEARCH_MATCH_CAP`.
+     */
+    static async findSearchRows(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, ids: readonly string[]): Promise<WorkItemSearchRow[]> {
+        if (ids.length === 0) return [];
+        const rows = await db.workItem.findMany({
+            where: { tenantId: ctx.tenantId, id: { in: [...ids] }, deletedAt: null, AND: [projectVisibilityWhere(v)] },
+            take: SEARCH_MATCH_CAP,
+            select: { id: true, title: true, number: true, project: { select: { keyPrefix: true } } },
+        });
+        return rows.map((r) => ({ id: r.id, title: r.title, number: r.number, keyPrefix: r.project.keyPrefix }));
+    }
+
+    /**
+     * The texts a search shows its snippets from: the descriptions of
+     * live, visible items and the bodies of live comments on them, decrypted
+     * by the client's extension. At most `SEARCH_ROW_CAP` of each.
+     */
+    static async searchSnippetSources(
+        db: PrismaTx,
+        ctx: RequestContext,
+        v: ProjectVisibility,
+        ids: { descriptionItemIds: readonly string[]; commentIds: readonly string[] },
+    ): Promise<{ descriptions: Map<string, string>; comments: Map<string, string> }> {
+        const visible = projectVisibilityWhere(v);
+        const [items, comments] = await Promise.all([
+            ids.descriptionItemIds.length === 0
+                ? Promise.resolve([])
+                : db.workItem.findMany({
+                      where: { tenantId: ctx.tenantId, id: { in: [...ids.descriptionItemIds] }, deletedAt: null, AND: [visible] },
+                      take: SEARCH_ROW_CAP,
+                      select: { id: true, description: true },
+                  }),
+            ids.commentIds.length === 0
+                ? Promise.resolve([])
+                : db.pmComment.findMany({
+                      where: {
+                          tenantId: ctx.tenantId,
+                          id: { in: [...ids.commentIds] },
+                          deletedAt: null,
+                          workItem: { deletedAt: null, AND: [visible] },
+                      },
+                      take: SEARCH_ROW_CAP,
+                      select: { id: true, body: true },
+                  }),
+        ]);
+        return {
+            descriptions: new Map(items.flatMap((i) => (i.description ? [[i.id, i.description] as const] : []))),
+            comments: new Map(comments.map((c) => [c.id, c.body] as const)),
+        };
     }
 
     /** The item a key's project and number name, live and visible. */

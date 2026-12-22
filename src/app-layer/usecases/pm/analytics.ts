@@ -184,6 +184,8 @@ export async function resolveScope(db: PrismaTx, ctx: RequestContext, query: Ana
         current.customFields = listFilters.customFields;
         anyCurrent = true;
     }
+    // `q` as the list reads it (A11a), but for the title substring's ids: this read holds archived and deleted items too.
+    if (current.q) current.fullTextMatchIds = listFilters.fullTextMatchIds;
     let itemIds: string[] | null = null;
     if (anyCurrent) {
         itemIds = await WorkItemRepository.idsMatchingCurrentValues(db, ctx, v, current, { take: ANALYTICS_FILTER_ITEM_LIMIT + 1, keyHit });

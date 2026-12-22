@@ -345,6 +345,16 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
         fields: ['tenantId', 'origin', 'createdAt'],
         justification: "PageVersionRepository.compactionCandidates reads a workspace's AUTOMATIC versions, some of them past a date, each night (A27a). A page's own list reads the unique key (tenantId, pageId, number).",
     },
+    {
+        model: 'SearchVector',
+        fields: ['tenantId', 'workItemId'],
+        justification: "The item's cascade, and the removal of one item's description vector (A11a). The matches read the partial GIN and recency indexes in SQL.",
+    },
+    {
+        model: 'SearchVector',
+        fields: ['tenantId', 'commentId'],
+        justification: "The comment's cascade, and the removal of a deleted comment's vector (A11a).",
+    },
     // ── The PM module's time entries (Islestone module A19c) ───────
     {
         model: 'TimeEntry',

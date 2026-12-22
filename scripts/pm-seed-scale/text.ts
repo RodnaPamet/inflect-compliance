@@ -1,7 +1,7 @@
 /**
  * Generated text for the scale seed, copied from Islestone
- * (`scripts/seed-scale/text.ts`, its Hardening H2a; same licensor), cut to the
- * descriptions: Bulgarian, English or both, from the committed word list. Pure
+ * (`scripts/seed-scale/text.ts`, its Hardening H2a; same licensor), cut to
+ * titles, descriptions and comments: Bulgarian, English or both, from the committed word list. Pure
  * and deterministic given the stream.
  */
 import type { Rng } from './random';
@@ -41,10 +41,24 @@ function sentence(rng: Rng, lang: Language): string {
     return `${capitalise(phrase(rng, lang, 6, 14))}.`;
 }
 
+/** A work item's title: four to nine words. */
+export function title(rng: Rng): string {
+    return capitalise(phrase(rng, language(rng), 4, 9));
+}
+
 /** A description: two to five sentences. */
 export function description(rng: Rng): string {
     const lang = language(rng);
     const n = rng.int(2, 5);
+    const out: string[] = [];
+    for (let i = 0; i < n; i++) out.push(sentence(rng, lang));
+    return out.join(' ');
+}
+
+/** A comment body: one to three sentences. */
+export function commentBody(rng: Rng): string {
+    const lang = language(rng);
+    const n = rng.int(1, 3);
     const out: string[] = [];
     for (let i = 0; i < n; i++) out.push(sentence(rng, lang));
     return out.join(' ');

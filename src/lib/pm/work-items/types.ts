@@ -77,6 +77,8 @@ export interface WorkItemRow {
 export interface WorkItemPage {
     items: WorkItemRow[];
     pageInfo: { nextCursor?: string; hasNextPage: boolean };
+    /** With `q` (A11a): more descriptions and comments matched than are searched, so only the most recent ones count. */
+    contentMatchesBounded?: boolean;
 }
 
 /** The detail read (`GET /pm/work-items/:id`). */

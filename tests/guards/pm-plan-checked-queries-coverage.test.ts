@@ -19,6 +19,7 @@ import ts from 'typescript';
 import { GUARDED_TABLES } from '../pm-perf/plan-capture';
 import { PM_PLAN_CHECK_EXEMPT, PM_PLAN_CHECKED_QUERIES } from '../pm-perf/plan-checked-queries';
 import { repoFiles, repoRelative } from '../helpers/repo-files';
+import { SEARCH_DEFINER_FUNCTIONS } from '../helpers/pm-search-definer';
 
 /** The Prisma delegate of a model: its name with a lower-case first letter. */
 const delegateOf = (model: string) => model[0]!.toLowerCase() + model.slice(1);
@@ -28,6 +29,16 @@ const PRISMA_READ = new RegExp(
 );
 const RAW_READ = /\$queryRaw/;
 const GUARDED_TABLE = new RegExp(`"(${GUARDED_TABLES.join('|')})"`);
+/**
+ * A search function that reads a guarded table (A11; Islestone's guard has the
+ * same): its call names no table, but its body reads them
+ * (`tests/helpers/pm-search-definer.ts`).
+ */
+const GUARDED_SEARCH_FUNCTION = new RegExp(
+    `"pm"\\."(${SEARCH_DEFINER_FUNCTIONS.filter((f) => Object.values(f.tables).some((t) => t !== 'Project'))
+        .map((f) => f.name)
+        .join('|')})"\\s*\\(`,
+);
 
 interface Source {
     rel: string;
@@ -59,7 +70,7 @@ function readers(sources: readonly Source[]): string[] {
                 for (const member of node.members) {
                     if (!ts.isMethodDeclaration(member) || !member.body) continue;
                     const body = member.body.getText(sf);
-                    if (PRISMA_READ.test(body) || (RAW_READ.test(body) && (GUARDED_TABLE.test(body) || callsHelper(body)))) out.add(`${node.name.text}.${member.name.getText(sf)}`);
+                    if (PRISMA_READ.test(body) || (RAW_READ.test(body) && (GUARDED_TABLE.test(body) || GUARDED_SEARCH_FUNCTION.test(body) || callsHelper(body)))) out.add(`${node.name.text}.${member.name.getText(sf)}`);
                 }
                 return;
             }
@@ -113,16 +124,18 @@ describe('the detector (a planted repository)', () => {
             'function openCte() { return Prisma.sql`SELECT "id" FROM "pm"."WorkItem"`; }',
             'export class CommentRepository {',
             '    static async page(db: Db) { return db.pmComment.findMany({ take: 50 }); }',
+            '    static async viaFunction(db: Db) { return db.$queryRaw`SELECT m."workItemId" FROM "pm"."search_item_contents"(${q}) m`; }',
+            '    static async projectsOnly(db: Db) { return db.$queryRaw`SELECT t."id" FROM "pm"."search_project_names"(${q}) t`; }',
             '}',
         ].join('\n'),
     };
 
-    it('finds the reads of guarded tables (through a SQL helper too), and not a write or another table', () => {
-        expect(readers([planted])).toEqual(['CommentRepository.page', 'WorkItemRepository.counts', 'WorkItemRepository.list', 'WorkItemRepository.open']);
+    it('finds the reads of guarded tables (through a SQL helper or a search function too), and not a write or another table', () => {
+        expect(readers([planted])).toEqual(['CommentRepository.page', 'CommentRepository.viaFunction', 'WorkItemRepository.counts', 'WorkItemRepository.list', 'WorkItemRepository.open']);
     });
 
     it('refuses an unlisted reader and a stale name', () => {
-        expect(coverage(readers([planted]), new Set(['WorkItemRepository.list', 'WorkItemRepository.gone']), new Set(['CommentRepository.page']))).toEqual({
+        expect(coverage(readers([planted]), new Set(['WorkItemRepository.list', 'WorkItemRepository.gone']), new Set(['CommentRepository.page', 'CommentRepository.viaFunction']))).toEqual({
             unchecked: ['WorkItemRepository.counts', 'WorkItemRepository.open'],
             stale: ['WorkItemRepository.gone'],
         });

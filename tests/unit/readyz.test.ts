@@ -43,6 +43,12 @@ jest.mock('@aws-sdk/client-s3', () => ({
     })),
 }));
 
+// The PM module's text-search configuration (Islestone module A11a): its own
+// tests are `tests/unit/pm/search-startup-check.test.ts`.
+const mockPmSearch = jest.fn<() => Promise<{ status: string; detail?: string }>>();
+
+jest.mock('@/lib/security/startup-pm-search-check', () => ({ checkPmSearchConfiguration: () => mockPmSearch() }));
+
 // Also mute the logger so warn calls don't pollute test output.
 jest.mock('@/lib/observability/logger', () => ({
     logger: {
@@ -59,6 +65,7 @@ const originalEnv = { ...process.env };
 beforeEach(() => {
     // Reset all mocks; configure default-happy values per test.
     jest.clearAllMocks();
+    mockPmSearch.mockResolvedValue({ status: 'skipped' });
     process.env = {
         ...originalEnv,
         REDIS_URL: 'redis://localhost:6379',
@@ -295,5 +302,35 @@ describe('OI-3 readyz — response shape', () => {
         // — our mock returns an object with `input.Bucket`.
         const sentCommand = mockS3Send.mock.calls[0][0] as { input: { Bucket: string } };
         expect(sentCommand.input.Bucket).toBe('inflect-test-bucket');
+    });
+});
+
+describe('readyz: the PM module\'s search configuration (Islestone module A11a)', () => {
+    beforeEach(() => {
+        mockQueryRaw.mockResolvedValue([{ '?column?': 1 }]);
+        mockPing.mockResolvedValue('PONG');
+        mockS3Send.mockResolvedValue({ $metadata: { httpStatusCode: 200 } });
+    });
+
+    it('is ready with the check skipped while no workspace holds the module', async () => {
+        const { status, body } = await callReadyz();
+        expect(status).toBe(200);
+        expect(body.checks.search).toMatchObject({ status: 'skipped' });
+    });
+
+    it('returns 503 with search in failed[] when it failed, without the detail', async () => {
+        mockPmSearch.mockResolvedValue({ status: 'failed', detail: 'the Bulgarian dictionary is not installed' });
+        const { status, body } = await callReadyz();
+        expect(status).toBe(503);
+        expect(body.failed).toEqual(['search']);
+        expect(body.checks.search).toMatchObject({ status: 'error', error: 'search_configuration' });
+        expect(JSON.stringify(body)).not.toContain('Bulgarian');
+    });
+
+    it('is ready when it passed, and when it could not be read who holds the module', async () => {
+        mockPmSearch.mockResolvedValue({ status: 'ok' });
+        expect((await callReadyz()).body.checks.search).toMatchObject({ status: 'ok' });
+        mockPmSearch.mockResolvedValue({ status: 'unknown' });
+        expect((await callReadyz()).status).toBe(200);
     });
 });

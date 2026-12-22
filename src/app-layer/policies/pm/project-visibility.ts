@@ -58,6 +58,19 @@ export function projectVisibilityWhere(v: ProjectVisibility, opts: VisibilityOpt
     return where;
 }
 
+/**
+ * The visibility input of the search functions (A11; Islestone's owner
+ * decision 245; migration `20270116100100_pm_search_vectors`): whether every
+ * live project is visible, or the granted ids. Each function applies it
+ * itself, beside the project's own `deletedAt IS NULL AND archivedAt IS NULL`
+ * (search never offers an archived project's items), so the repositories bind
+ * these two values and nothing else. An empty grant matches nothing.
+ */
+export function projectVisibilityArgs(v: ProjectVisibility): Prisma.Sql {
+    if (v.kind === 'ALL') return Prisma.sql`${true}::boolean, ${[] as string[]}::text[]`;
+    return Prisma.sql`${false}::boolean, ${[...v.projectIds]}::text[]`;
+}
+
 /** A job acts for nobody, so it sees every live, unarchived project. */
 export const JOB_PROJECT_VISIBILITY_WHERE: Prisma.WorkItemWhereInput = {
     project: { deletedAt: null, archivedAt: null },
