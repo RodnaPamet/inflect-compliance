@@ -44,6 +44,7 @@ const run = { bookId, periodCode: '2026-07', paymentOn: '2026-07-31', withholdin
 const approval = { expectedVersion: 2, resultsHash: HASH, acknowledgeIsolated: true, acknowledgeSmallGroup: false };
 const discard = { expectedVersion: 1, discardCode: 'OTHER', note: 'Asked twice' };
 
+const payments = { instructionKeys: ['key-1'], commandId };
 const withdrawal = { expectedVersion: 1, withdrawalCode: 'WRONG_ACCOUNT', confirmNotPaid: true };
 
 const VIEW = ['erp_hr.view'] as const;
@@ -98,6 +99,8 @@ export const PAYROLL_ROUTES: readonly PayrollRoute[] = [
         method: 'POST', path: 'runs/[runId]/instructions/[instructionId]/withdrawal', keys: APPROVE, usecase: 'instructions.withdrawErpSalaryInstruction',
         body: withdrawal, args: [runId, instructionId, withdrawal],
     },
+    { method: 'GET', path: 'runs/[runId]/payments', keys: VIEW, usecase: 'instruction-payments.readSalaryPayments', args: [runId] },
+    { method: 'POST', path: 'runs/[runId]/payments', keys: VIEW, usecase: 'instruction-payments.registerSalaryPayments', body: payments, args: [runId, payments], creates: true },
     { method: 'GET', path: 'runs/[runId]/payslips/[employmentId]', keys: VIEW, usecase: 'payslips.getErpPayslipOfRun', args: [runId, employmentId] },
     { method: 'GET', path: 'own-payslips', keys: OWN, usecase: 'payslips.listMyPayslips', args: [] },
     { method: 'GET', path: 'own-payslips/[payslipId]', keys: OWN, usecase: 'payslips.getMyPayslip', args: [payslipId] },

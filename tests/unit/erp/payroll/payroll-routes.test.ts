@@ -28,7 +28,7 @@ const mockUsecases = (file: string, actual: Record<string, unknown>): Record<str
             name,
             typeof value !== 'function' ? value : async (_ctx: unknown, ...args: unknown[]) => {
                 mockCalls.push({ fn: `${file}.${name}`, args });
-                return { from: name, replayed: mockReplay, written: !mockReplay };
+                return { from: name, replayed: mockReplay, written: !mockReplay, items: [{ outcome: mockReplay ? 'EXISTING' : 'CREATED' }] };
             },
         ]),
     );
@@ -44,6 +44,7 @@ jest.mock('@/app-layer/usecases/erp/hr/payroll/run-posting', () => mockUsecases(
 jest.mock('@/app-layer/usecases/erp/hr/payroll/verify', () => mockUsecases('verify', jest.requireActual('@/app-layer/usecases/erp/hr/payroll/verify')));
 jest.mock('@/app-layer/usecases/erp/hr/payroll/shared-totals', () => mockUsecases('shared-totals', jest.requireActual('@/app-layer/usecases/erp/hr/payroll/shared-totals')));
 jest.mock('@/app-layer/usecases/erp/hr/payroll/instructions', () => mockUsecases('instructions', jest.requireActual('@/app-layer/usecases/erp/hr/payroll/instructions')));
+jest.mock('@/app-layer/usecases/erp/hr/payroll/instruction-payments', () => mockUsecases('instruction-payments', jest.requireActual('@/app-layer/usecases/erp/hr/payroll/instruction-payments')));
 jest.mock('@/app-layer/usecases/erp/hr/payroll/payslips', () => mockUsecases('payslips', jest.requireActual('@/app-layer/usecases/erp/hr/payroll/payslips')));
 
 import { getPermissionsForRole } from '@/lib/permissions';
@@ -70,7 +71,7 @@ function ctx(held: readonly PayrollRouteKey[]) {
 const call = (r: PayrollRoute, over: Omit<Parameters<typeof callPayroll>[1], 'slug'> = {}) => callPayroll(r, { slug: 'acme', ...over });
 const table = PAYROLL_ROUTES.map((r) => [payrollRouteName(r), r] as const);
 const withBody = table.filter(([, r]) => r.body !== undefined);
-const COMMANDS = ['POST profiles', 'POST employments/[employmentId]/components', 'POST runs', 'POST corrections'];
+const COMMANDS = ['POST profiles', 'POST employments/[employmentId]/components', 'POST runs', 'POST corrections', 'POST runs/[runId]/payments'];
 
 let onDisk: string[] = [];
 beforeAll(async () => {
@@ -105,7 +106,7 @@ describe('each route', () => {
         expect(res.status).toBe(r.creates ? 201 : 200);
         expect(res.headers.get('cache-control')).toBe('private, no-store');
         expect(mockCalls).toEqual([{ fn: r.usecase, args: r.args }]);
-        expect(await res.json()).toEqual({ from: r.usecase.split('.')[1], replayed: false, written: true });
+        expect(await res.json()).toEqual({ from: r.usecase.split('.')[1], replayed: false, written: true, items: [{ outcome: 'CREATED' }] });
     });
 
     it.each(table)('%s answers 200 for what had already been done', async (_name, r) => {
@@ -122,7 +123,8 @@ describe('what a request may say', () => {
         expect(mockCalls).toEqual([]);
     });
 
-    it.each(withBody)('%s refuses a body with a part missing', async (name, r) => {
+    // Amounts to pay for a whole run name no instruction, so nothing in that body is required.
+    it.each(withBody.filter(([name]) => name !== 'POST runs/[runId]/payments'))('%s refuses a body with a part missing', async (name, r) => {
         const optional = ['commandId', 'accrualOn', 'note', 'toPeriod', 'acknowledgeIsolated', 'acknowledgeSmallGroup'];
         const required = Object.keys(r.body ?? {}).filter((k) => !optional.includes(k) || name === 'POST components/[componentId]/end');
         expect(required.length).toBeGreaterThan(0);

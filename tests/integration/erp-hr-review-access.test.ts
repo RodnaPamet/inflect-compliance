@@ -19,7 +19,7 @@ import { PrismaClient, Role } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { asDate, openHrWorkspace, todayPlus, type HrWorkspace } from '../helpers/erp-hr-fixtures';
 import {
-    ROUTES, REACH, CANCEL, E, call, command, egnOf, loadHandlers, bare, nameOf, randomId, route, session, terms, world, type Extra, type Ids, type Key, type Route,
+    ROUTES, REACH, SWEPT_APART, CANCEL, E, call, command, egnOf, loadHandlers, bare, nameOf, randomId, route, session, terms, world, type Extra, type Ids, type Key, type Route,
 } from '../helpers/erp-hr-routes';
 import { loadPayrollHandlers } from '../helpers/erp-payroll-routes';
 import { REPO_ROOT, repoRelativeFiles } from '../helpers/repo-files';
@@ -597,9 +597,9 @@ describe('the ten tables, on a connection that is only app_user', () => {
         const keysIn = await prisma.$queryRawUnsafe<Array<{ source: string }>>(
             `SELECT DISTINCT conrelid::regclass::text AS source FROM pg_constraint WHERE contype = 'f' AND confrelid = ANY(SELECT oid FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relname = ANY($1))`, [...TABLES],
         );
-        // Payroll's own records about an employment (P23), kept as long as it is.
-        const payroll = ['ErpPayComponent', 'ErpPayTerms', 'ErpPayslip', 'ErpSalaryInstruction'];
-        expect(keysIn.map((k) => k.source).filter((t) => ![...TABLES, ...payroll].map((x) => `"${x}"`).includes(t))).toEqual([]);
+        // Payroll's own records about an employment (P23), and what the authorities are told of it (P24), kept as long as it is.
+        const about = ['ErpPayComponent', 'ErpPayTerms', 'ErpPayslip', 'ErpSalaryInstruction', 'ErpDeclarationRecord', 'ErpInsuredPersonDetail', 'ErpNoiCertificate', 'ErpSickDocument'];
+        expect(keysIn.map((k) => k.source).filter((t) => ![...TABLES, ...about].map((x) => `"${x}"`).includes(t))).toEqual([]);
     });
 });
 
@@ -653,8 +653,11 @@ describe('the boundaries of the employment records', () => {
         const rows = readFileSync(path.join(REPO_ROOT, 'docs/inflect-business/legacy-access-baseline.tsv'), 'utf8').split('\n').map((l) => l.split('\t')).filter(([, key]) => /^erp\/hr(\/|$)/.test(key ?? ''));
         expect(rows.filter((r) => r.slice(3).some((v) => v !== 'REFUSE') || r.length !== 6)).toEqual([]);
         const apis = rows.filter(([kind]) => kind === 'api').map(([, key, method]) => `${method} ${key.slice('erp/hr/'.length)}`);
+        const apart = apis.filter((name) => SWEPT_APART.some((a) => name.split(' ')[1].split('/')[0] === a));
+        expect(apis.filter((name) => !apart.includes(name)).sort()).toEqual(onDisk);
         const payroll = (await loadPayrollHandlers()).map((name) => name.replace(' ', ' payroll/'));
-        expect(apis.sort()).toEqual([...onDisk, ...payroll].sort());
+        expect(apart.filter((name) => name.includes(' payroll/')).sort()).toEqual(payroll.sort());
+        expect(new Set(apart.map((name) => name.split(' ')[1].split('/')[0]))).toEqual(new Set(SWEPT_APART));
         const pages = repoRelativeFiles().filter((f) => f.startsWith(PAGES) && f.endsWith('/page.tsx')).map((f) => `erp/${f.slice(PAGES.length - 'hr'.length, -'/page.tsx'.length)}`);
         expect(rows.filter(([kind]) => kind === 'page').map(([, key]) => key).sort()).toEqual(pages.sort());
     });
