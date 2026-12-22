@@ -117,9 +117,15 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     // the breadcrumb that finds its top (10k, 2026-12-22). The budget is twice that, by the same rule; the plan is the same.
     { name: 'pages: a subtree (delete, move)', methods: ['PageRepository.subtree'], indexes: ['Page_tenantId_parentId_idx'], maxBuffers: 300, maxBuffers100k: 1000 },
     { name: "pages: a tree's Deleted list", methods: ['PageRepository.listDeletedRoots'], indexes: ['Page_tenantId_projectId_parentId_sortKey_idx'], maxBuffers: 50, maxBuffers100k: 500 },
-    // A19c: time, Islestone's entries and budgets (the day's total without the running timer, A19d's).
+    // A19c and A19d: time, Islestone's entries and budgets.
     { name: "time: a person's week", methods: ['TimeEntryRepository.listForPerson'], indexes: ['TimeEntry_tenantId_userId_workDate_idx'], maxBuffers: 300, maxBuffers100k: 900 },
-    { name: "time: a day's total", methods: ['TimeEntryRepository.dayTotal'], indexes: ['TimeEntry_tenantId_userId_workDate_idx'], maxBuffers: 50, maxBuffers100k: 150 },
+    {
+        name: "time: a day's total and the running timer",
+        methods: ['TimeEntryRepository.dayTotal', 'TimeEntryRepository.running'],
+        indexes: ['TimeEntry_tenantId_userId_workDate_idx', 'TimeEntry_one_timer_per_person|TimeEntry_tenantId_userId_workDate_idx'],
+        maxBuffers: 50,
+        maxBuffers100k: 150,
+    },
     { name: "time: an item's total and first page", methods: ['TimeEntryRepository.itemTotals', 'TimeEntryRepository.itemPage'], indexes: ['TimeEntry_tenantId_workItemId_workDate_idx'], maxBuffers: 50, maxBuffers100k: 100 },
 ];
 
