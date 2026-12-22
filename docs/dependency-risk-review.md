@@ -694,8 +694,8 @@ install, and `npm run license:check` passes.
 
 ## Review — 2026-12-22 — collaboration on a PM page
 
-Reviewed on ground (b), it parses untrusted input, for the first two: every
-byte a person's editor sends is a Yjs update.
+Reviewed on ground (b), it parses untrusted input, for `yjs`, `y-protocols` and
+`@hocuspocus/server`: every byte a person's editor sends is a Yjs update.
 
 ### `yjs` — `13.6.33` (exact), `y-protocols` — `1.0.7` (exact)
 
@@ -725,6 +725,30 @@ the version the lockfile already resolves for the rest of Tiptap; they bring
 one more package, `@tiptap/extension-text-style` 3.35.1 (MIT), a peer of the
 table's.
 
+### `@hocuspocus/server` and `@hocuspocus/provider` — `4.9.0` (exact)
+
+The WebSocket server the `collab` container runs, and the client the page
+editor opens to it (Islestone's decision 357, the same versions). MIT, as is
+everything they bring: `@hocuspocus/common` 4.9.0, `crossws` 0.4.17 (which
+carries its own copy of `ws`), `async-mutex` 0.5.0, `@lifeomic/attempt` 3.1.0,
+`kleur` 4.1.5. None has an install script. `@types/ws` 8.18.2 (MIT,
+development only) types the socket the tests open.
+
+**Where they are used.** The server in `src/lib/pm/collab/server.ts`, in the
+`collab` process alone: neither `app` nor `worker` imports it. The provider in
+the page editor's own chunk.
+
+**Exposure.** It listens to the public internet through Caddy. What stands in
+front of its parser is ours, in `server.ts`: the `Origin` and a limit of
+upgrades per address before a socket opens, 1 MB a frame, a signed 60-second
+token checked against the database before a document is loaded, and rates per
+document. It runs with no `ports:`, and holds the same secrets as `app`,
+because it stores encrypted pages.
+
+**Why the pin is exact.** The two ends speak one protocol, and the server's
+behaviour on a refused token, a rate and a close is what
+`tests/integration/pm-collab-server.test.ts` holds.
+
 ### Summary — 2026-12-22, collaboration
 
 | Package | Classification | Version | Decision |
@@ -735,6 +759,9 @@ table's.
 | `@tiptap/extension-table` | `dependencies` ✓ | `3.35.1` exact | Adopt |
 | `@tiptap/extension-details` | `dependencies` ✓ | `3.35.1` exact | Adopt |
 | `@tiptap/extension-table-of-contents` | `dependencies` ✓ | `3.35.1` exact | Adopt |
+| `@hocuspocus/server` | `dependencies` ✓ | `4.9.0` exact | Adopt; parses untrusted input |
+| `@hocuspocus/provider` | `dependencies` ✓ | `4.9.0` exact | Adopt |
+| `@types/ws` | `devDependencies` | `8.18.2` exact | Adopt; tests only |
 
 `npm audit --omit=dev --audit-level=moderate` reports 0 findings after the
 install, and `npm run license:check` passes.

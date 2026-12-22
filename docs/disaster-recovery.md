@@ -217,7 +217,7 @@ compose() { docker compose --project-directory /opt/inflect --env-file /opt/infl
    database holds the writes the restore will not have.
 
    ```bash
-   compose stop watchtower app worker a2a-grpc pgbouncer
+   compose stop watchtower app worker a2a-grpc collab pgbouncer
    docker exec "$PG" pg_dump -U postgres -Fc inflect_compliance > damaged.dump
    ```
 
