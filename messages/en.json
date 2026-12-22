@@ -28305,6 +28305,282 @@
           "INCOME": "Income",
           "EXPENSE": "Expenses"
         }
+      },
+      "hrTime": {
+        "common": {
+          "hours": "{hours} h",
+          "minutes": "{minutes} min",
+          "hoursMinutes": "{hours} h {minutes} min",
+          "personAndNumber": "{name} ({number})",
+          "loadMore": "Show more",
+          "loadMoreFailed": "The next rows could not be read. Try again.",
+          "loadFailed": "This could not be read. Try again in a moment.",
+          "reading": "Reading…",
+          "stale": "Somebody changed this in the meantime. It has been read again: check it and decide again.",
+          "none": "None",
+          "notRecorded": "Not recorded",
+          "noMatchHint": "Change or clear the filters, or choose another month.",
+          "cancel": "Cancel",
+          "goBack": "Go back",
+          "choosePerson": "Choose a person",
+          "searchPeople": "Search people…"
+        },
+        "month": {
+          "navigator": "Month",
+          "previous": "Previous month",
+          "next": "Next month",
+          "state": {
+            "OPEN": "Open",
+            "APPROVED": "Approved",
+            "REOPENED": "Reopened"
+          },
+          "others": "Other approved and reopened months",
+          "reading": "Reading the month…",
+          "approve": "Approve month",
+          "approveTitle": "Approve {month}?",
+          "approveBody": "Payroll will use the hours and days shown here. To change them later, the month has to be reopened.",
+          "approved": "{month} is approved.",
+          "approveFailed": "The month could not be approved. Check whether it is approved before trying again.",
+          "approvedBy": "Approved by {who}, {when} (approval {revision}).",
+          "approvedAt": "Approved {when} (approval {revision}).",
+          "changed": "The month changed since you read it, so nothing was approved. The hours and days below are the current ones: check them and approve again.",
+          "paused": "Approving months is paused for this deployment. You can still check the month and settle what is in the way.",
+          "reopen": "Reopen month",
+          "reopenTitle": "Reopen {month}?",
+          "reopenDescription": "The approved hours and days stay on record. Correct the shifts or absences, then approve the month again.",
+          "reopenFailed": "The month could not be reopened. Try again.",
+          "reopened": "{month} is reopened.",
+          "reopenedFor": "Reopened {when}. Reason: {cause}.",
+          "cause": {
+            "LATE_TIME_ENTRY": "Hours recorded late",
+            "LATE_ABSENCE": "Absence recorded late",
+            "WRONG_SCHEDULE": "Wrong schedule",
+            "PAYROLL_QUERY": "Question from payroll"
+          },
+          "blockers": "In the way of approval",
+          "blocker": {
+            "MONTH_NOT_OVER": "The month is not over yet.",
+            "START_NOT_RECORDED": "The first day of work is not recorded.",
+            "SHIFT_NOT_APPROVED": "A shift is not approved.",
+            "LEAVE_NOT_DECIDED": "A leave request is not decided.",
+            "SHIFT_DURING_ABSENCE": "A shift is recorded during an absence.",
+            "DAY_UNACCOUNTED": "A working day has no shift and no absence.",
+            "OTHER": "Something else needs settling. Ask your administrator."
+          },
+          "moreDays": "and {count} more",
+          "linesPreview": "Hours and days if approved now",
+          "linesApproved": "Approved hours and days",
+          "changeValue": "{hours}, days {days}",
+          "lineSingular": "line",
+          "linePlural": "lines",
+          "noLines": "No hours or days this month",
+          "noLinesHint": "Approved shifts and absences of the month appear here."
+        },
+        "field": {
+          "firstDay": "First day",
+          "lastDay": "Last day",
+          "when": "When",
+          "person": "Person",
+          "shiftKind": "Kind",
+          "status": "Status",
+          "worked": "Hours",
+          "overtime": "Overtime",
+          "break": "Break",
+          "day": "Day",
+          "start": "Start",
+          "end": "End",
+          "breakMinutes": "Break in minutes",
+          "dates": "Dates",
+          "workingDays": "Working days",
+          "reason": "Reason",
+          "leaveKind": "Leave",
+          "payCode": "What for",
+          "hours": "Hours",
+          "days": "Days",
+          "change": "Change since last approval",
+          "cause": "Reason"
+        },
+        "filters": {
+          "person": "Person",
+          "personDesc": "One person's records",
+          "shiftKind": "Kind",
+          "shiftKindDesc": "Planned or worked",
+          "status": "Status",
+          "shiftStatusDesc": "Recorded, approved or voided",
+          "absenceStatusDesc": "Requested, approved, rejected or cancelled"
+        },
+        "shiftKind": {
+          "PLANNED": "Planned",
+          "WORKED": "Worked"
+        },
+        "shiftStatus": {
+          "RECORDED": "Recorded",
+          "APPROVED": "Approved",
+          "VOIDED": "Voided"
+        },
+        "absenceStatus": {
+          "REQUESTED": "Requested",
+          "APPROVED": "Approved",
+          "REJECTED": "Rejected",
+          "CANCELLED": "Cancelled"
+        },
+        "absenceKind": {
+          "PAID_LEAVE": "Paid leave",
+          "UNPAID_LEAVE": "Unpaid leave",
+          "SICKNESS": "Sick leave",
+          "RESTRICTED": "Absence"
+        },
+        "payCode": {
+          "REGULAR": "Regular hours",
+          "OVERTIME": "Overtime",
+          "NIGHT": "Night work",
+          "HOLIDAY": "Work on a public holiday"
+        },
+        "need": {
+          "person": "Choose a person.",
+          "day": "Choose a day.",
+          "times": "Enter the start and the end as times, for example 09:00.",
+          "break": "Enter the break as whole minutes, or 0.",
+          "range": "Choose the first and the last day.",
+          "shorterPlan": "Plan at most {days} days at once.",
+          "days": "Enter the days as a whole number, or 0.",
+          "cause": "Choose a reason."
+        },
+        "attendance": {
+          "title": "Attendance",
+          "description": "Shifts, absences and the month for payroll.",
+          "forbidden": "You need permission to read employment records to open attendance. Ask your administrator.",
+          "loadingAria": "Loading attendance",
+          "viewLabel": "What to show",
+          "view": {
+            "shifts": "Shifts",
+            "absences": "Absences",
+            "months": "Month for payroll"
+          }
+        },
+        "shifts": {
+          "plan": "Plan shifts",
+          "add": "Shift",
+          "approve": "Approve",
+          "void": "Void shift",
+          "voidTitle": "Void this shift?",
+          "voidBody": "The shift stays on record and no longer counts. To correct it, record the right one after.",
+          "voided": "The shift is voided.",
+          "voidFailed": "The shift could not be voided. Try again.",
+          "nothingToApprove": "None of the chosen shifts can be approved by you.",
+          "approveFailed": "The shifts could not be approved. Try again.",
+          "approvalSent": "Approval done. The list shows each shift as it is now.",
+          "recorded": "The shift is recorded.",
+          "planned": "The shifts are planned.",
+          "recordTitle": "Record a shift",
+          "recordDescription": "One shift for one person. Somebody else approves it.",
+          "recordFailed": "No answer came back. Send it again: the shift is recorded only once.",
+          "recordConfirm": "Record shift",
+          "nextDay": "Ends the next day.",
+          "planTitle": "Plan shifts",
+          "planDescription": "Adds a planned shift for each working day, from the working time in the contract.",
+          "planFailed": "No answer came back. Send it again: the shifts are planned only once.",
+          "planConfirm": "Plan shifts",
+          "resourceSingular": "shift",
+          "resourcePlural": "shifts",
+          "noShifts": "No shifts this month",
+          "noShiftsHint": "Record a shift, or plan them from the contract.",
+          "noMatch": "No shifts match the filters"
+        },
+        "absences": {
+          "add": "Absence",
+          "act": {
+            "approve": "Approve",
+            "reject": "Reject",
+            "cancel": "Cancel absence"
+          },
+          "ask": {
+            "approve": "Approve this absence?",
+            "reject": "Reject this absence?",
+            "cancel": "Cancel this absence?"
+          },
+          "askHint": {
+            "approve": "{person} will be away: {days}.",
+            "reject": "Request from {person}: {days}.",
+            "cancel": "{person} will no longer be marked away: {days}."
+          },
+          "confirm": {
+            "approve": "Approve absence",
+            "reject": "Reject absence",
+            "cancel": "Cancel absence"
+          },
+          "done": {
+            "approve": "The absence is approved.",
+            "reject": "The absence is rejected.",
+            "cancel": "The absence is cancelled."
+          },
+          "failed": {
+            "approve": "The absence could not be approved. Try again.",
+            "reject": "The absence could not be rejected. Try again.",
+            "cancel": "The absence could not be cancelled. Try again."
+          },
+          "recorded": "The absence is recorded.",
+          "recordTitle": "Record an absence",
+          "recordDescription": "For one person, from the first day to the last.",
+          "recordFailed": "No answer came back. Send it again: the absence is recorded only once.",
+          "recordConfirm": "Record absence",
+          "resourceSingular": "absence",
+          "resourcePlural": "absences",
+          "noAbsences": "No absences this month",
+          "noAbsencesHint": "Leave people ask for and absences HR records appear here.",
+          "noMatch": "No absences match the filters"
+        },
+        "medical": {
+          "heading": "Medical details",
+          "certificate": "Certificate number",
+          "note": "Note",
+          "whoReads": "Only people allowed to read medical details see this.",
+          "edit": "Edit medical details",
+          "save": "Save details",
+          "saved": "The medical details are saved.",
+          "failed": "The medical details could not be saved. Try again."
+        },
+        "balance": {
+          "heading": "Paid leave this year",
+          "available": "Days left",
+          "requested": "Requested",
+          "taken": "Taken",
+          "earned": "Earned",
+          "opening": "Brought forward",
+          "through": "Counted to {day}.",
+          "openingMissing": "The balance brought forward is not recorded yet, so days from before may be missing.",
+          "recordOpening": "Record balance brought forward",
+          "openingDays": "Days brought forward",
+          "asOf": "As of",
+          "openingConfirm": "Record balance",
+          "openingFailed": "The balance could not be recorded. Try again."
+        },
+        "team": {
+          "title": "Leave",
+          "description": "Leave requests to decide, your own leave, and when your team is away.",
+          "forbidden": "You need permission to see your team's leave to open this page. Ask your administrator.",
+          "loadingAria": "Loading leave",
+          "add": "Leave",
+          "requests": "Requests to decide",
+          "noRequests": "No requests to decide",
+          "noRequestsHint": "When somebody who reports to you asks for leave, it appears here.",
+          "requestLine": "{kind}: {dates}, {days, plural, one {# working day} other {# working days}}",
+          "unnamed": "Name not recorded",
+          "mine": "My leave",
+          "noEmployment": "No employment linked to you",
+          "noEmploymentHint": "Ask HR to link your employment record to your account. Then you can ask for leave here.",
+          "nothingMine": "You have no leave or absences on record.",
+          "askCancel": "You will no longer be marked away: {days}.",
+          "away": "When the team is away",
+          "noTeam": "Nobody reports to you",
+          "noTeamHint": "People appear here when HR records you as their manager.",
+          "notAway": "Not away this month",
+          "requested": "Your request is sent to your manager.",
+          "requestTitle": "Ask for leave",
+          "requestDescription": "Your manager decides it. You can cancel it from this page.",
+          "requestFailed": "No answer came back. Send it again: you are asking only once.",
+          "requestConfirm": "Ask for leave"
+        }
       }
     },
     "org": {
