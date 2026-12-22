@@ -6,6 +6,8 @@
  * "Check result"), a section that asks for it one named person's sign-off
  * (ADR 0006 "Sign-off").
  */
+import type { AttachmentData } from '@/lib/pm/files/attachments';
+
 export const RECORD_STATUSES = ['STARTED', 'COMPLETED', 'CANCELLED'] as const;
 export type ChecklistRecordStatus = (typeof RECORD_STATUSES)[number];
 
@@ -159,6 +161,13 @@ export interface ChecklistRecordViewer {
 }
 
 /** One record, whole. */
+/** The PDF filed as the record's attachment: the row, or whether it is still to come. */
+export interface RecordPdfData {
+    attachment: AttachmentData | null;
+    /** Being drawn, or to be asked for again by the sweep. */
+    preparing: boolean;
+}
+
 export interface ChecklistRecordData extends Omit<ChecklistRecordSummary, 'startedByName'> {
     project: { id: string; name: string; keyPrefix: string; archived: boolean };
     recipientListId: string | null;
@@ -176,6 +185,8 @@ export interface ChecklistRecordData extends Omit<ChecklistRecordSummary, 'start
     removed: ChecklistRecordRemovedResult[];
     /** Whether this deployment attaches files (`PM_FILES`): without it a check offers no evidence and asks for none. */
     files?: true;
+    /** A completed record's filed PDF, where the deployment attaches files (A32f). */
+    pdf?: RecordPdfData;
     /** What completion still refuses, in the order the server answers it; empty when it may complete. */
     missing: CompletionProblem[];
     /** Display names of every person the record names. */
