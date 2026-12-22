@@ -280,6 +280,8 @@ const RICH_TEXT_COVERAGE: Readonly<
     // A33a — a checklist version's description and a check's guidance.
     ChecklistVersion: { usecases: ['src/app-layer/usecases/pm/checklist.ts'], sanitizer: 'sanitizePlainText' },
     ChecklistCheck: { usecases: ['src/app-layer/usecases/pm/checklist.ts'], sanitizer: 'sanitizePlainText' },
+    // A34b — an equipment library entry's remark, on create, change and import.
+    ElectricalEquipment: { usecases: ['src/app-layer/usecases/pm/electrical-equipment.ts'], sanitizer: 'sanitizePlainText' },
     // A33b — a result's remark and a cancellation's reason.
     CheckResult: { usecases: ['src/app-layer/usecases/pm/checklist-record.ts'], sanitizer: 'sanitizePlainText' },
     ChecklistRecord: { usecases: ['src/app-layer/usecases/pm/checklist-record.ts'], sanitizer: 'sanitizePlainText' },

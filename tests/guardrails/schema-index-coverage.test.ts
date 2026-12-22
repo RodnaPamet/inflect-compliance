@@ -1062,6 +1062,9 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     MemberCapacity:
         "repositories/pm/WorkloadRepository.ts reads a person's capacity rows, newest first, take 200, and those of the named people "
         + '(equality on tenantId, userId one or IN, ORDER BY userId, effectiveFrom), served by the unique [tenantId, userId, effectiveFrom] (A21a).',
+    ElectricalEquipment:
+        "repositories/pm/ElectricalEquipmentRepository.ts lists the workspace's library, or the kinds asked for (equality on tenantId, an IN on "
+        + 'kind, ORDER BY kind, manufacturer, model, id, take 2000: the library is capped at that), and one kind\'s names, served by [tenantId, kind] (A34b).',
     Checklist:
         "repositories/pm/ChecklistRepository.ts lists the workspace's checklists and those of the visible projects, or one scope's "
         + '(equality on tenantId, projectId null, equal or IN, archivedAt null, ORDER BY projectId, name, id, take 500), served by '

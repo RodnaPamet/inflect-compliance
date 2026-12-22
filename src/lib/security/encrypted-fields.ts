@@ -915,6 +915,8 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     ChecklistCheck: ['guidance'],
     // PM A33b — what a person remarked on a check's result, and why a record was cancelled.
     CheckResult: ['remark'],
+    // PM A34b — what a person remarked about a product of the equipment library.
+    ElectricalEquipment: ['remark'],
     ChecklistRecord: ['cancelReason'],
 } as const;
 
