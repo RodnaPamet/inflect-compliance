@@ -70,6 +70,7 @@ import type { IntakeRequestDetail, IntakeRequestPage, IntakeRequestRow, IntakeVi
 import { clampLimit, computeKeysetPage, decodeCursor, InvalidCursorError, type CursorPayload } from '@/lib/pm/pagination';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
+import { ringIntakeReceived } from './bells';
 import { cycleToday } from './cycle';
 import { formIsOpen } from './intake-form';
 import { inProjectSequenceQueue } from './project-sequence-queue';
@@ -178,6 +179,7 @@ export async function sendIntakeRequest(ctx: RequestContext, formId: string, raw
             detailsJson: { category: 'entity_lifecycle', entityName: 'IntakeRequest', operation: 'created', summary: 'INTAKE_REQUEST_RECEIVED' },
             metadata: { projectId: project.id, channel: 'INTERNAL_FORM', formId: form.id, formDefinitionVersion: form.definitionVersion },
         });
+        ringIntakeReceived(db, ctx, row, project.keyPrefix);
         return row;
     });
     return toRow(created);

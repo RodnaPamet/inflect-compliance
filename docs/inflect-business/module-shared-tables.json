@@ -41,6 +41,12 @@
       ],
       "reason": "An item's Activity merges its WORK_ITEM_* audit entries with its comments (WorkItemActivityRepository, Islestone's 2.2); entries name changed fields, never text. As a service, PM would read its own activity from the audit service's query API by entity."
     },
+    "Notification": {
+      "kinds": [
+        "write"
+      ],
+      "reason": "The module's bells are Platform's notification rows, tagged with the module (owner decision 812): one writer (src/app-layer/notifications/pm/bells.ts), after the mute list is asked. As a service, PM would ask the notification service to ring named people with its own sentence."
+    },
     "TenantCustomRole": {
       "kinds": [
         "raw"
