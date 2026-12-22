@@ -20,6 +20,9 @@
  *   5. What a person does in Slack (A38c) asks who they are here, then whether
  *      they may create, before it reads a choice, opens a form or creates.
  *
+ *   6. `/islestone channel add` and `remove` (A38e) ask for the key before Slack is
+ *      asked or a row is touched, and a post asks Slack about its channel first.
+ *
  * The population comes from git; the detectors prove themselves against planted
  * sources.
  */
@@ -140,13 +143,23 @@ describe('Slack in the PM module', () => {
 
     it('every other Slack route stands behind the switch', () => {
         const others = population.filter((s) => s.rel.endsWith('/route.ts') && !RECEIVERS.some(([rel]) => rel === s.rel));
-        expect(others.flatMap((s) => methodsOf(s.text)).length).toBeGreaterThanOrEqual(9);
+        expect(others.flatMap((s) => methodsOf(s.text)).length).toBeGreaterThanOrEqual(11);
         expect(outsideTheSwitch(others)).toEqual([]);
     });
 
     it.each(ACTS)('%s asks who acts, then whether they may, before anything else', (name, act) => {
         const body = codeOf(functionBodyOf(readFileSync(ACTS_FILE, 'utf8'), name));
         expect(outOfOrder(body, [/await\s+resolveSlackActor\s*\(/, /await\s+mayCreate\s*\(/, act])).toEqual([]);
+    });
+
+    it('a channel is added, removed and posted to only after its checks', () => {
+        const channels = readFileSync('src/app-layer/usecases/pm/chat-channel.ts', 'utf8');
+        const key = /await\s+assertCanManageChatConnections\s*\(/;
+        expect(outOfOrder(codeOf(functionBodyOf(channels, 'addChannelFromSlack')), [key, /CHANNEL_ID\.test\s*\(/, /await\s+slackChannelInfo\s*\(/, /info\.state === 'shared'/, /!info\.isMember/, /createChannel\s*\(/])).toEqual([]);
+        expect(outOfOrder(codeOf(functionBodyOf(channels, 'removeChannelFromSlack')), [key, /channelInSlack\s*\(/, /removeInTx\s*\(/])).toEqual([]);
+        const post = readFileSync('src/app-layer/usecases/pm/chat-channel-post.ts', 'utf8');
+        expect(outOfOrder(codeOf(functionBodyOf(post, 'send')), [/await\s+slackChannelInfo\s*\(/, /info\.state === 'shared'/, /!info\.isMember/, /await\s+postToSlackChannel\s*\(/])).toEqual([]);
+        expect(population.filter((s) => /\bpostToSlackChannel\s*\(/.test(s.text)).map((s) => s.rel).sort()).toEqual(['src/app-layer/integrations/providers/pm-chat/slack.ts', 'src/app-layer/usecases/pm/chat-channel-post.ts']);
     });
 
     it('two repository methods read the bot token, and no log call names one', () => {

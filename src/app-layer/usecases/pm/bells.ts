@@ -5,7 +5,7 @@
  *
  * A usecase says what happened, inside its transaction and next to its audit
  * entry (`ringAssigned`, `ringWaitingOn`, `ringDue`, `ringMentioned`, `ringCommentNotPosted`, `ringReview…`,
- * `ringWatchers`, `ringPageMentioned`, `ringPageCommented`, `ringIntakeReceived`, `ringIntakeWoken`, `ringTimesheet…`, `ringTimeOffChanged`, `ringCalendarChangeNotApplied`, `ringFileHeld`, `ringRuleHeld`, `ringLimitReached`, `ringWebhookHeld`, `ringChatConnectionStopped`). Nothing is written there: the
+ * `ringWatchers`, `ringPageMentioned`, `ringPageCommented`, `ringIntakeReceived`, `ringIntakeWoken`, `ringTimesheet…`, `ringTimeOffChanged`, `ringCalendarChangeNotApplied`, `ringFileHeld`, `ringRuleHeld`, `ringLimitReached`, `ringWebhookHeld`, `ringChatConnectionStopped`, `ringChatChannelStopped`). Nothing is written there: the
  * bells of one transaction are gathered and written together after it
  * commits, in a transaction of their own, so a rolled-back change rings
  * nobody and a bell that fails never undoes the change (`deferAfterCommit`
@@ -918,6 +918,30 @@ export function ringChatConnectionStopped(db: PrismaTx, ctx: RequestContext, con
         }).then(() => undefined),
     );
 }
+
+/**
+ * Rules' posts to a Slack channel stopped (A38e; Islestone's decision 712 and its
+ * map's rule 22): in the bell alone, to those who manage integrations. The
+ * channel is not named, since a private one's name is its members' own.
+ */
+export function ringChatChannelStopped(db: PrismaTx, ctx: RequestContext, channel: { id: string; why: 'NOT_IN_CHANNEL' | 'CHANNEL_NOT_FOUND' | 'ARCHIVED' | 'SHARED_OUTSIDE' }, stoppedAt: Date): void {
+    const kind = CHANNEL_STOP_BELL[channel.why];
+    deferAfterCommit(db, ctx.tenantId, () =>
+        runInPmContext(ctx, async (after) => {
+            const told = await PmMemberRepository.holdersOf(after, ctx, (p) => p.pm_integrations.manage, INTEGRATION_MANAGERS_TOLD);
+            if (told.length === 0) return;
+            const linkUrl = tenantPageLink(await resolveTenantSlugForLinks(after, ctx), '/admin/pm/chat');
+            await writePmBells(after, ctx.tenantId, told.map((userId) => ({ kind, userId, params: {}, linkUrl, dedupeKey: bellKeys.chatChannelStopped(ctx.tenantId, channel.id, stoppedAt, userId) })));
+        }).then(() => undefined),
+    );
+}
+
+const CHANNEL_STOP_BELL = {
+    NOT_IN_CHANNEL: 'PM_CHAT_CHANNEL_REMOVED',
+    CHANNEL_NOT_FOUND: 'PM_CHAT_CHANNEL_REMOVED_GONE',
+    ARCHIVED: 'PM_CHAT_CHANNEL_REMOVED_ARCHIVED',
+    SHARED_OUTSIDE: 'PM_CHAT_CHANNEL_REMOVED_SHARED',
+} as const;
 
 // ─── Imports ──────────────────────────────────────────────────────────────
 
