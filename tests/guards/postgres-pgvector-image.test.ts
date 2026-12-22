@@ -340,9 +340,9 @@ describe('every Postgres the repository runs is the postgres-pgvector line tag',
             'docker-compose.yml: postgres',
         ]);
         // ci.yml three times, and agent-evals, dast, dast-full, garak,
-        // integration-stress, load-test, mobile-audit, pm-perf and rag-eval
-        // once each.
-        expect(workflowRefs.length).toBe(12);
+        // integration-stress, load-test, mobile-audit and rag-eval once each,
+        // and pm-perf twice (its plan checks and, since A41b, its latency run).
+        expect(workflowRefs.length).toBe(13);
         expect(new Set(workflowRefs.map((r) => r.where.split(':')[0])).size).toBe(10);
     });
 
