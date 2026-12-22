@@ -33,9 +33,10 @@ import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
 import { mayReadPages } from '@/app-layer/policies/pm/page';
 import { commentAffordances, commentDeleteBasis, isMarkedAnswer, mayEditComment } from '@/app-layer/policies/pm/comment';
+import { mayRemoveCommentFile } from '@/app-layer/policies/pm/file';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanCommentOnWorkItems, assertCanEditWorkItems, assertCanReadWorkItems, mayEditWorkItems } from '@/app-layer/policies/pm/work-item';
-import { FileRepository } from '@/app-layer/repositories/pm/FileRepository';
+import { FileRepository, onItem } from '@/app-layer/repositories/pm/FileRepository';
 import { MentionRepository } from '@/app-layer/repositories/pm/MentionRepository';
 import { ACTIVITY_ORDER, WorkItemActivityRepository } from '@/app-layer/repositories/pm/WorkItemActivityRepository';
 import { COMMENT_ORDER, CommentRepository, WorkItemLinkRepository, WorkItemWatcherRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
@@ -86,7 +87,7 @@ export async function listComments(ctx: RequestContext, workItemId: string, quer
         const mayMark = page.items.length > 0 && mayEditWorkItems(ctx) && !item.project.archivedAt && (await answerShownInTx(db, ctx, item));
         const answer = { answerCommentId: item.answerCommentId, mayMark };
         const mentions = await MentionRepository.listForComments(db, ctx, page.items.map((c) => c.id));
-        const attachments = await commentAttachmentsInTx(db, ctx, item, page.items);
+        const attachments = await commentAttachmentsInTx(db, ctx, onItem(item.id), page.items, (c) => mayRemoveCommentFile(ctx, c, item));
         return {
             ...page,
             items: page.items.map(({ bodyJson, ...c }) => {
@@ -112,7 +113,7 @@ export async function addComment(ctx: RequestContext, workItemId: string, input:
         const row = await CommentRepository.create(db, ctx, workItemId, { body: text.plainText, bodyJson: text.json });
         await SearchVectorRepository.replaceForSource(db, ctx, { workItemId, commentId: row.id }, text.plainText);
         // Before the audit entry: a file's check locks the usage row, then the trail, and so does this.
-        const files = await takeCommentUploadsInTx(db, ctx, workItemId, row.id, input.uploadIds);
+        const files = await takeCommentUploadsInTx(db, ctx, onItem(workItemId), row.id, input.uploadIds);
         await logEvent(db, ctx, {
             action: 'COMMENT_ADDED',
             entityType: 'PmComment',
@@ -124,7 +125,7 @@ export async function addComment(ctx: RequestContext, workItemId: string, input:
         recordAutomationEvent(db, ctx, { event: 'COMMENT_ADDED', entityId: row.id, stableKey: row.id, data: { projectId: item.projectId, workItemId, authorUserId: ctx.userId } });
         const { recorded, mentioned } = await recordMentionsInTx(db, ctx, { workItemId, key: keyOf(item), commentId: row.id }, text.mentionIds);
         ringWatchers(db, ctx, workItemId, 'commented', watchPhrase('commented'), { eventId: row.id, skip: mentioned });
-        const taken = files > 0 ? await commentAttachmentsInTx(db, ctx, item, [{ id: row.id, authorUserId: ctx.userId }]) : new Map();
+        const taken = files > 0 ? await commentAttachmentsInTx(db, ctx, onItem(item.id), [{ id: row.id, authorUserId: ctx.userId }], (c) => mayRemoveCommentFile(ctx, c, item)) : new Map();
         return { created: row, mentions: recorded, attachments: taken.get(row.id) ?? [] };
     });
     const { bodyJson: _stored, ...shown } = created;
@@ -176,7 +177,7 @@ export async function deleteComment(ctx: RequestContext, workItemId: string, com
         await SearchVectorRepository.removeForSource(db, ctx, { workItemId, commentId });
         await MentionRepository.removeForComment(db, ctx, workItemId, commentId);
         // Its files go with it (A31b), as one deletion; the nightly purge deletes them later.
-        await FileRepository.softDeleteAttachments(db, ctx, workItemId, { commentId }, new Date());
+        await FileRepository.softDeleteAttachments(db, ctx, onItem(workItemId), { commentIds: [commentId] }, new Date());
         // An administrator removing someone else's comment is moderation, and the trail says so.
         const moderation = basis === 'moderation';
         await logEvent(db, ctx, {

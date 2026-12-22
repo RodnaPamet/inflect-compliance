@@ -4691,6 +4691,32 @@ settings page and 4.4b's components):
   are, where theirs is copied before each build; no switch for the files of
   intake email, which nothing here reads.
 
+As built (A32a, the files of pages, canvases and their comments on the server:
+the first part of Islestone's 4.4c):
+- **One place each.** An attachment and an upload name an item or a page, one of
+  the two (CHECK); a comment's file names its comment's own item or page, which a
+  composite key holds. A canvas is a page. `AttachmentParent` gains `PAGE`.
+- **Routes of the page's own** (`/pm/pages/:pageId/uploads`, `/attachments`,
+  `/files/:id`, `/files/:id/content`, `/comments/:commentId/attachments/:id`), so
+  each carries a `pm_pages` key: `.view` reads, `.edit` attaches and removes,
+  `.comment` attaches while writing. An item's routes never reach a page's file
+  or upload, nor one page's another's: the same 404. In an archived project
+  nothing is attached or removed, and the files are still read.
+- **One of each rule**: the upload, the check, the caps (200 a page, 20 a
+  comment), `assertServable`, the download's audit and its link are A31's
+  functions, which now take the place (`FilePlace`) and who reads it
+  (`FileReadScope`).
+- **A comment's files** come in `uploadIds`, all or none, and are its author's
+  to remove; they go with the comment, and with the replies a deleted
+  conversation takes.
+- **A held file's bell** says "to a page", names neither the page nor the file,
+  and links to the page. An open page hears of its files through the live
+  `page` notice (`op: attachments`). A purged page's files go by cascade, and
+  the nightly attachment purge deletes their bytes.
+- Left for the parts after it: allowing and re-checking a held file, the pages
+  in the browser, images inside a page's text and on a canvas (Islestone's
+  `placement`), and the search of file names.
+
 As built (A33a, checklists and their versions on the server: Islestone's
 sub-phase 4.5a without its pages):
 - **Four tables, the module's own** (`Checklist`, `ChecklistVersion`,
