@@ -55,6 +55,7 @@ import { TimerBar } from '@/components/pm/time/TimerBar';
 import { __resetPendingUndoToastsForTest } from '@/components/ui/hooks/use-toast-with-undo';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
 import type { TimeEntryData, TimeEntryItem, TimeWeekData, WorkItemTimeData } from '@/lib/pm/time/entries';
+import type { TimesheetWeekData } from '@/lib/pm/time/timesheets';
 import { addDays, weekDays } from '@/lib/pm/time/week';
 import { TenantProvider } from '@/lib/tenant-context-provider';
 import { bindDateLocale } from '@inflect/ui/lib/format-date';
@@ -113,7 +114,7 @@ function renderPm(ui: React.ReactElement, pmRole: 'MEMBER' | 'VIEWER' = 'MEMBER'
     );
 }
 
-const VISIBLE: TimeEntryItem = { kind: 'visible', id: 'w-1', key: 'TME-1', title: 'Write the brief', projectId: 'p-1', closed: false };
+const VISIBLE: TimeEntryItem = { kind: 'visible', id: 'w-1', key: 'TME-1', title: 'Write the brief', projectId: 'p-1', closed: false, billableByDefault: false };
 const entry = (over: Partial<TimeEntryData> = {}): TimeEntryData => ({
     id: 'te-1',
     userId: 'u-ana',
@@ -138,6 +139,7 @@ const itemTime = (over: Partial<WorkItemTimeData> = {}): WorkItemTimeData => ({
         { ...entry(), personName: 'Ana' },
     ],
     pageInfo: { hasNextPage: false },
+    billableByDefault: false,
     viewer: { track: true, viewAll: true },
     ...over,
 });
@@ -287,8 +289,12 @@ describe("the item's Time panel", () => {
 });
 
 describe('My time', () => {
-    const view = <MyTimeView today="2026-11-27" weekStart={MONDAY} />;
-    const weekRoute = (week: TimeWeekData) => ({ [`GET /pm/time-entries?week=${week.weekStart}`]: { body: week } });
+    const view = <MyTimeView affordances={{ track: true, approve: false, view: false }} today="2026-11-27" weekStart={MONDAY} />;
+    /** The week's time and its status: approval off, nothing submitted (`pm-timesheets.test.tsx` holds the rest). */
+    const weekRoute = (week: TimeWeekData) => {
+        const status: TimesheetWeekData = { userId: 'u-ana', weekStart: week.weekStart, approvalRequired: false, timesheet: null, frozen: false, timerOn: false, sums: { minutes: 0, billableMinutes: 0, entries: 0 }, viewer: { submit: false, withdraw: false, edit: true } };
+        return { [`GET /pm/time-entries?week=${week.weekStart}`]: { body: week }, [`GET /pm/timesheets/week?week=${week.weekStart}`]: { body: status } };
+    };
 
     it('is a labelled grid of items and days with totals, with no axe violations', async () => {
         installFetch(

@@ -17,7 +17,9 @@
  *   - What it offers is the week's own `viewer`, asked on the server; nothing
  *     here asks a role or a key.
  *
- * The week's timesheet, its status and its freeze arrive with A20.
+ * Since A20c the week's timesheet has its status line above the grid
+ * (`TimesheetStatusLine`); a submitted or approved week takes no change. The
+ * tabs lead to Timesheets and Time totals, for whoever is offered them.
  */
 import { Plus } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
@@ -29,6 +31,7 @@ import { useDurationText } from '@/components/pm/work-items/fields/EstimateInput
 import { Button } from '@/components/ui/button';
 import { Sheet } from '@/components/ui/sheet';
 import type { TimeEntryItem } from '@/lib/pm/time/entries';
+import type { TimeAffordances } from '@/lib/pm/time/timesheets';
 import { addDays, weekStartOf } from '@/lib/pm/time/week';
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { cn } from '@inflect/ui/lib/cn';
@@ -36,12 +39,15 @@ import { formatDateLong, formatDateRange, formatWeekdayShort } from '@inflect/ui
 
 import { TimeEntryDialog, type TimeEntryTarget } from './TimeEntryDialog';
 import { dayHeading } from './time-format';
+import { TimesheetStatusLine } from './TimesheetStatusLine';
+import { TimeTabs } from './TimeTabs';
 import { useTimeWeek, useTimeWrites } from './use-time';
+import { useTimesheetWeek } from './use-timesheets';
 import { buildWeekGrid, type WeekCell, type WeekRow } from './week-grid-model';
 
 const COLUMNS = 'grid grid-cols-[minmax(12rem,2fr)_repeat(7,minmax(5.25rem,1fr))_minmax(5.5rem,1fr)]';
 
-export function MyTimeView({ today, weekStart }: { today: string; weekStart: string }) {
+export function MyTimeView({ affordances, today, weekStart }: { affordances: TimeAffordances; today: string; weekStart: string }) {
     const t = useTranslations('modules.pm.time');
     const duration = useDurationText();
     const router = useRouter();
@@ -50,6 +56,8 @@ export function MyTimeView({ today, weekStart }: { today: string; weekStart: str
     const { data: read, error } = useTimeWeek(week);
     // While another week is read, the hook still answers the last one: never show it under this week's dates.
     const data = read?.weekStart === week ? read : undefined;
+    const { data: readSheet } = useTimesheetWeek(week);
+    const sheet = readSheet?.weekStart === week ? readSheet : undefined;
     const writes = useTimeWrites();
     const [target, setTarget] = useState<TimeEntryTarget | null>(null);
     const [dayCell, setDayCell] = useState<{ row: WeekRow; date: string } | null>(null);
@@ -57,7 +65,8 @@ export function MyTimeView({ today, weekStart }: { today: string; weekStart: str
     const cellRefs = useRef<Map<string, HTMLDivElement | null>>(new Map());
 
     const grid = useMemo(() => (data ? buildWeekGrid(data) : null), [data]);
-    const canEdit = data?.viewer.edit ?? false;
+    // Until the week's status is read, whether it is frozen is not known.
+    const canEdit = (data?.viewer.edit ?? false) && (sheet?.viewer.edit ?? false);
 
     const goTo = (next: string) => {
         setWeek(next);
@@ -74,7 +83,7 @@ export function MyTimeView({ today, weekStart }: { today: string; weekStart: str
         if (cell.entries.length === 0) {
             // A deleted item, or one out of sight, takes no new time.
             if (row.item.kind !== 'visible') return;
-            setTarget({ mode: 'add', item: { id: row.item.id, key: row.item.key }, date: cell.date });
+            setTarget({ mode: 'add', item: { id: row.item.id, key: row.item.key, billableByDefault: row.item.billableByDefault }, date: cell.date });
         } else if (cell.entries.length === 1) {
             setTarget({ mode: 'edit', entry: cell.entries[0]!, itemLabel: shortLabel(row.item) });
         } else {
@@ -122,6 +131,7 @@ export function MyTimeView({ today, weekStart }: { today: string; weekStart: str
             }}
             data-testid="pm-my-time"
         >
+            <TimeTabs affordances={affordances} />
             <div className="flex flex-wrap items-center gap-tight">
                 <Button variant="secondary" size="sm" text={t('myTime.previousWeek')} onClick={() => goTo(addDays(week, -7))} />
                 <Button variant="secondary" size="sm" text={t('myTime.thisWeek')} disabled={week === thisWeek} onClick={() => goTo(thisWeek)} />
@@ -130,6 +140,7 @@ export function MyTimeView({ today, weekStart }: { today: string; weekStart: str
                     {range}
                 </Heading>
             </div>
+            {sheet && <TimesheetStatusLine key={week} week={sheet} />}
             {!data &&
                 (error ? (
                     <p role="alert" className="text-sm text-content-error">
