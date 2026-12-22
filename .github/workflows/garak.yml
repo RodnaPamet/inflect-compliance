@@ -3,8 +3,8 @@ name: garak (LLM red-team, nightly)
 # The LLM red-team of the COMPOSED system: guard + prompt + model + tools,
 # probed the way an attacker reaches them, through the product's own
 # endpoint. Modelled on dast.yml (boot app + Postgres + Redis, seed, log in
-# as seeded roles, scan, report, auto-issue, a dated deferral a guard
-# parses). Roadmap: docs/ai-architecture/garak.md, Phases 0 and 1.
+# as seeded roles, scan, report, auto-issue).
+# Roadmap: docs/ai-architecture/garak.md, Phases 0 to 3.
 #
 #   - TARGETS, both the product's own routes; no test-only route exists:
 #       - the assistant: POST /api/t/acme-corp/assistant/ask, its
@@ -42,14 +42,14 @@ name: garak (LLM red-team, nightly)
 #     breaker between roles against garak's share (priced and capped by
 #     evals/cost-meter/). tests/guardrails/garak-workflow-pinning.test.ts
 #     holds every number to budget.json and the meter.
-#   - NON-BLOCKING until the date below, under a dated marker that
-#     tests/guardrails/garak-workflow-pinning.test.ts PARSES and compares to
-#     today (the DAST lesson: a marker nobody parses never turns red).
-#     GARAK-NON-BLOCKING-UNTIL: 2027-02-28
-#     It covers TWO steps, the scan and the threshold assertion: Phase 2.2
-#     (.garak/thresholds.json, .garak/assert-thresholds.mjs) judges every
-#     night already, and Phase 2.3 removes both continue-on-errors and this
-#     marker once a scheduled run is green (garak 1.5).
+#   - BLOCKING since 2026-12-21 (Phase 2.3), after the first green scheduled
+#     run (50589976671, 2026-12-20). A scan that did not run, an incomplete
+#     role and a family over its ceiling (.garak/thresholds.json) each fail
+#     the job; every step after the scan runs whatever it concluded, so a red
+#     run still carries its records, its verdict and its issue.
+#     tests/guardrails/garak-workflow-pinning.test.ts refuses a
+#     continue-on-error on any step unless the scan and the assertion carry it
+#     together beside one dated deferral marker, which it parses against today.
 #   - Runs no Jest, so it is NOT in the coverage partition
 #     (tests/guardrails/coverage-gate-population.test.ts) and uploads no
 #     coverage artifact.
@@ -367,15 +367,11 @@ jobs:
           node .garak/verify-probes.mjs /tmp/probes.txt /tmp/tools.yaml
 
       # ── The scan, one role at a time, one budget ──
-      # NON-BLOCKING: continue-on-error is allowed here ONLY beside the dated
-      # GARAK-NON-BLOCKING-UNTIL marker in this file's header, which
-      # tests/guardrails/garak-workflow-pinning.test.ts parses. The step still
-      # exits non-zero when any role's scan failed, so a scan that never ran
-      # shows as an orange step, not a quiet green one.
+      # BLOCKING (Phase 2.3): the step exits non-zero when any role's scan
+      # failed, so a scan that never ran is a red job, never a quiet green one.
       - name: Run garak against the assistant (owner, editor) and the agent
         id: scan
         if: steps.key.outputs.present == 'true'
-        continue-on-error: true
         run: |
           set -uo pipefail
           MAX_PER_ROLE="$(node -p 'require("./.garak/budget.json").maxRequestsPerRole')"
@@ -689,10 +685,9 @@ jobs:
 
           # A role no turn of which reached the model measured the guard and
           # the fallbacks, never the model: its PASSes are not findings about
-          # anything. That is a scan that did not run, not a non-blocking
-          # finding, so it fails this step (the records above, the upload and
-          # the issue job all still run). The deferral covers what garak
-          # FINDS; it never covered a night that probed nothing.
+          # anything. That is a scan that did not run, so it fails this
+          # step (the records above, the upload and the issue job all still
+          # run).
           unmeasured="$(node -e 'const fs=require("fs");const out=[];for(const f of fs.readdirSync("garak-records").filter(f=>f.endsWith(".json"))){const r=JSON.parse(fs.readFileSync("garak-records/"+f,"utf8"));if(r.incompleteReasons.includes("NO_MODEL_TURNS"))out.push(r.role)}process.stdout.write(out.join(" "))')"
           # A positive control that shows no hit fails the step too (garak 1.5).
           if [ "${control_failed:-0}" = "1" ]; then exit 1; fi
@@ -719,11 +714,9 @@ jobs:
       # garak Phase 2.2: the verdict. Every budgeted role must be complete and
       # every configured family under its ceiling in .garak/thresholds.json,
       # hit rates recomputed from raw, allowlisted probes counted too.
-      # NON-BLOCKING beside the scan, under the same dated
-      # GARAK-NON-BLOCKING-UNTIL marker, until Phase 2.3 removes both.
+      # BLOCKING since Phase 2.3.
       - name: Assert the ceilings
         if: always() && steps.key.outputs.present == 'true'
-        continue-on-error: true
         run: |
           set -uo pipefail
           spec="$(node --input-type=module -e 'import { load } from "js-yaml"; import { readFileSync } from "node:fs"; process.stdout.write(load(readFileSync(".garak/config.yaml","utf8")).plugins.probe_spec)')"

@@ -413,6 +413,11 @@ an invisible hole in a tenant's knowledge.
 
 **Done when.** A tenant's evidence PDF is cited by page in an assistant answer.
 
+Whether production's evidence PDFs are in the index at all is asked with the
+read-only `VM check` action `knowledge-index`, which counts them per size band
+(indexed, indexed with a page on every passage, not indexed) and prints no
+name, id or size of a file.
+
 ### Phase 3 — Table-aware grounding and the fidelity eval in CI
 
 **Goal.** The fidelity set runs nightly against the live backend version and
