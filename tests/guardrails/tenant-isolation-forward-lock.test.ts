@@ -417,6 +417,9 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     Mention: 'tests/integration/pm-mentions.test.ts',
     // PM A12e — what each member hears about.
     PmNotificationPreference: 'tests/integration/pm-notification-preferences.test.ts',
+    // PM A12g — recipient lists and their people.
+    RecipientList: 'tests/integration/pm-recipient-lists.test.ts',
+    RecipientListMember: 'tests/integration/pm-recipient-lists.test.ts',
 };
 
 /**

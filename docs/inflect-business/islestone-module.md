@@ -2652,6 +2652,35 @@ As built (A12f, the Inbox; Islestone's 2.7c, its decision 134):
 - **Tests.** `tests/integration/pm-inbox.test.ts`,
   `tests/rendered/pm-inbox.test.tsx`; the field in `tests/unit/module-registry.test.ts`.
 
+As built (A12g1, retention and recipient lists, on the server; Islestone's 2.7c
+and 2.7e, its decisions 79, 135 and 138 to 142):
+- **Retention** (`pm-notification-purge`, nightly with the module's other jobs;
+  `usecases/pm/notification-retention.ts`): a row marked Done 90 days ago goes,
+  and one read 180 days ago; an unread one is kept however old. Only the
+  module's own rows: Platform has no rule for its other notifications, and this
+  one is not theirs. One counts-only entry a run.
+- **`RecipientList` and `RecipientListMember`** (migration
+  `20261229110000_pm_recipient_lists`): the workspace's lists, changed under
+  `pm_admin.manage`, and a project's, under `pm_projects.edit`; whoever reads
+  projects reads both. One name a scope, at most 500 people, each an active
+  member with a role in the module when added; a removed member leaves with the
+  membership. Archived and restored, never deleted: `app_user` holds no DELETE.
+- **A list's stored people are never "may receive".**
+  `notifications/pm/recipient-list.ts` is the one reader for whoever names a
+  list, and asks again: the list live and in scope, each person active and
+  holding the key the notice needs. Reviews, checklists, automations, reports
+  and minutes call it with their own areas.
+- **Its two uses here**: a list copied onto an item's watchers (each free to
+  stop; nobody is told), and the one list a project's intake rings beside its
+  notify list, each person once (`ProjectIntake.recipientListId`).
+- **Archive and restore are one route** (`POST …/archive`, `{ archived }`), as a
+  project's are here; Islestone has two.
+- **Next (A12g2)**: the pages. The workspace's lists among the module's
+  settings, a project's lists, the list picker of the intake settings and of an
+  item's watchers.
+- **Tests.** `tests/integration/pm-recipient-lists.test.ts`,
+  `tests/integration/pm-notification-retention.test.ts`.
+
 As built (A24a, pages and their tree, on the server):
 - **`Page` and `PageContent`** (migration `20261226100000_pm_pages`;
   `prisma/schema/pm-pages.prisma`; Islestone's decisions 341 to 344 and 346).
