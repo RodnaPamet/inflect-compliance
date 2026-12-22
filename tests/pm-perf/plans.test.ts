@@ -31,6 +31,7 @@ import { hashForLookup } from '@/lib/security/encryption';
 
 import { conditionMisses, judgePlans } from './plan-capture';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
 import { TimeEntryRepository } from '@/app-layer/repositories/pm/TimeEntryRepository';
 import { listSortSpec, WorkItemRepository, type WorkItemFilters } from '@/app-layer/repositories/pm/WorkItemRepository';
 import { WorkItemRelationRepository } from '@/app-layer/repositories/pm/WorkItemRelationRepository';
@@ -44,6 +45,7 @@ import { CommentRepository } from '@/app-layer/repositories/pm/WorkItemCollabRep
 import { PageRepository, PAGE_SUBTREE_CAP } from '@/app-layer/repositories/pm/PageRepository';
 import { PAGE_CHILDREN_PAGE } from '@/lib/pm/pages/types';
 import { SEEDED } from '../../scripts/pm-seed-scale/work';
+import { ROADMAP_PROJECT_LIMIT } from '@/lib/pm/goals/roadmap';
 import { TIMELINE_CONTEXT_LIMIT, TIMELINE_ITEM_LIMIT } from '@/lib/pm/work-items/timeline';
 import { SORT_KEY_REBALANCE_LENGTH } from '@/app-layer/domain/pm/fractional-index';
 import { dueDatesRemindedOn } from '@/app-layer/domain/pm/work-item-due';
@@ -156,6 +158,12 @@ const RUNNERS: Record<string, Runner> = {
     'counts: progress, the project path': async (db, c) =>
         WorkItemRepository.countsByProjects(db, c, await visibleProjects(c, db), shape.name === '10k' ? [w.projectId] : [w.projectId, w.bigProjectId]),
     'counts: progress, the direct goal path': async (db, c) => WorkItemRepository.countsByGoals(db, c, await visibleProjects(c, db), ['no-such-goal']),
+    // Every visible project as `getRoadmap` reads them; the direct path names a goal no item names (the seed holds none).
+    'roadmap: the aggregate (every project, both paths)': async (db, c) => {
+        const v = await visibleProjects(c, db);
+        const projects = await ProjectRepository.roadmapProjects(db, c, v, { initiativeIds: [], unlinked: true, liveInitiativeIds: [] }, ROADMAP_PROJECT_LIMIT + 1);
+        return WorkItemRepository.roadmapAggregate(db, c, v, { projectIds: projects.map((p) => p.id), goalIds: ['no-such-goal'] });
+    },
     'list: goal filter (project path or own goal)': (db, c) => list({ goalId: 'g', goalScope: { projectIds: [w.projectId], goalIds: ['no-such-goal'] } })(db, c),
     'list: initiative filter': (db, c) => list({ initiativeId: 'i', initiativeProjectIds: [w.projectId] })(db, c),
     'detail: the ancestry (one statement)': async (db, c) => WorkItemRepository.ancestry(db, c, await visibleProjects(c, db), w.leafId),
