@@ -126,6 +126,14 @@ describe('GUARD: the worker import graph never reaches the NextAuth tree', () =>
         expect(p).toBeNull();
     });
 
+    it('the PM collaboration server is clean: `dist/collab.mjs` is a plain Node process too', () => {
+        for (const rel of ['server.ts', 'internal-server.ts']) {
+            const entry = join(SRC, 'lib', 'pm', 'collab', rel);
+            expect(existsSync(entry)).toBe(true);
+            expect(pathToForbidden(entry)).toBeNull();
+        }
+    });
+
     it('no job module reaches src/auth.ts or src/lib/auth.ts', () => {
         const offenders = entries
             .map((e) => ({ entry: e.slice(ROOT.length + 1), path: pathToForbidden(e) }))
