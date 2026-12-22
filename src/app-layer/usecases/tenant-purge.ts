@@ -63,6 +63,7 @@ import { cleanUpManagedAgentsBeforePurge, type PurgeCleanupSummary } from '@/app
 import { deleteTenantStoredFiles } from '@/app-layer/services/tenant-stored-files';
 import { runInGlobalContext } from '@/lib/db-context';
 import { TENANT_TX_MAX_WAIT_MS } from '@/lib/db/concurrency-limits';
+import { failureCode } from '@/lib/errors/failure-code';
 import { internal } from '@/lib/errors/types';
 import type { PrefixDeleteResult } from '@/lib/storage/types';
 import { recordTenantPurgeFailure } from '@/lib/observability/integration-metrics';
@@ -321,20 +322,6 @@ export function deletionOrder(nodes: readonly TableNode[]): string[] {
         for (const deps of remaining.values()) for (const t of ready) deps.delete(t);
     }
     return order;
-}
-
-/**
- * The database's or Prisma's code for a failure, or the error's name. Never its
- * message: a constraint's refusal quotes the values of the row it refused.
- */
-function failureCode(err: unknown): string {
-    const e = err as {
-        name?: unknown;
-        code?: unknown;
-        meta?: { driverAdapterError?: { cause?: { originalCode?: unknown } } };
-    } | null;
-    const code = e?.meta?.driverAdapterError?.cause?.originalCode ?? e?.code ?? e?.name;
-    return typeof code === 'string' ? code : 'unknown';
 }
 
 /**

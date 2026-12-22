@@ -683,7 +683,11 @@ children are evidence. The blocker map is re-derived from the schema under
 Prisma's own default-`Restrict` rule by
 `tests/guardrails/soft-delete-blockers-match-the-schema.test.ts`. A row that is
 still held down when `data-lifecycle` reaches it is skipped with a warning and
-counted, instead of aborting the purge for every tenant (#5509).
+counted, instead of aborting the purge for every tenant (#5509). A row that
+fails for any other reason does not hold back the others either: it is logged by
+id with the database's code, counted, kept, and tried again on the next run. The
+later steps still run, and the job then ends as failed, because that is a fault
+and not a rule doing its work.
 
 **Stored bytes go only with their last holder.** One `FileRecord` can back
 several records, because an upload of identical bytes reuses it. So purging a
