@@ -27,9 +27,9 @@ export interface PreferenceChoice {
  * whoever approves weeks; `ownWeek` is the reader's own (A20a), and so is
  * `ownTimeOff` (A21a), and `ownCalendar` an event in the calendar they connected (A18b).
  * `automationRules` is for whoever manages rules, and `ruleWords` a rule's notice
- * about neither an item nor a page: its own words, to whom it was sent (A35c).
+ * about neither an item nor a page: its own words, to whom it was sent (A35c). `webhook` is one of the workspace's (A37d).
  */
-export type BellAbout = 'workItem' | 'page' | 'intakeRequest' | 'timesheet' | 'ownWeek' | 'ownTimeOff' | 'ownCalendar' | 'automationRules' | 'ruleWords';
+export type BellAbout = 'workItem' | 'page' | 'intakeRequest' | 'timesheet' | 'ownWeek' | 'ownTimeOff' | 'ownCalendar' | 'automationRules' | 'ruleWords' | 'webhook';
 
 interface PreferenceRule {
     /** What a member with no row of their own gets. */
@@ -56,7 +56,8 @@ const rules = <T extends NotificationType>(m: Record<T, PreferenceRule>): Readon
  * completion in the bell only. A returned timesheet is mailed
  * at once, the other timesheet bells are not (its owner decision 276). Time off
  * another person changed is told in the bell alone (its owner decision 300), and
- * so is a file the malware check holds (its owner decisions 462 and 463). An automation
+ * so is a file the malware check holds (its owner decisions 462 and 463), and a
+ * webhook put on hold (its owner decision 656). An automation
  * rule's notice is in the digest unless they choose otherwise (its owner decision 638),
  * and what is told about the rules themselves in the bell alone.
  */
@@ -86,6 +87,7 @@ export const PREFERENCE_RULES = rules({
     PM_AUTOMATION_RULE_HELD: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'automationRules' },
     PM_AUTOMATION_LIMIT_REACHED: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'automationRules' },
     PM_AUTOMATION_AUTHOR_LEFT: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'automationRules' },
+    PM_WEBHOOK_HELD: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'webhook' },
 });
 
 export type PreferenceType = keyof typeof PREFERENCE_RULES;

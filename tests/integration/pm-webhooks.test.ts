@@ -12,7 +12,8 @@
  *   - who may, and what a webhook may name;
  *   - an event's deliveries, a project's webhook hearing only its project;
  *   - an attempt: signed, tried again, final, cancelled; four in flight;
- *   - holds, "Send again", the upkeep and the 30-day purge.
+ *   - holds and who hears of one, "Send again", the upkeep and the 30-day
+ *     purge (A37d).
  */
 import { createHmac, randomUUID } from 'node:crypto';
 import { promises as dnsPromises } from 'node:dns';
@@ -66,7 +67,7 @@ import {
 import { attemptWebhookDelivery, queueWebhookDeliveriesForEvent, WEBHOOK_LEASE_MS, type WebhookSourceEvent } from '@/app-layer/usecases/pm/webhook-delivery';
 import { createWorkItem } from '@/app-layer/usecases/pm/work-item';
 import { runInTenantContext } from '@/lib/db-context';
-import { runPmWebhookDelivery, runPmWebhookUpkeep } from '@/lib/modules/pm/jobs';
+import { runPmWebhookDelivery, runPmWebhookPurge, runPmWebhookUpkeep } from '@/lib/modules/pm/jobs';
 import { logger } from '@/lib/observability/logger';
 import { WEBHOOK_RETRY_DELAYS_MS } from '@/lib/pm/webhooks/retry';
 
@@ -363,6 +364,18 @@ describeFn('webhooks and their delivery log', () => {
             expect((await updateWebhook(owner, made.id, { status: 'ENABLED' }, held.version)).heldAt).toBeNull();
         });
 
+        it('is told once to each of those who manage webhooks, with its host and never its path, and to nobody else', async () => {
+            const made = await hook('Told of');
+            await prisma.webhook.update({ where: { id: made.id }, data: { consecutiveFailures: 25, failingSince: new Date(Date.now() - 4 * DAY) } });
+            expect(await runPmWebhookUpkeep({ tenantId: world.a.tenantId })).toMatchObject({ held: 1 });
+            await runPmWebhookUpkeep({ tenantId: world.a.tenantId });
+            const bells = await prisma.notification.findMany({ where: { tenantId: world.a.tenantId, type: 'PM_WEBHOOK_HELD', linkUrl: { endsWith: `/admin/pm/webhooks/${made.id}` } } });
+            // The owner and the administrator; Mia is a member of the module.
+            expect(bells.map((b: { userId: string }) => b.userId).sort()).toEqual([owner.userId, world.users.ada!].sort());
+            expect(bells[0]!.message).toContain('hooks.example.com');
+            expect(JSON.stringify(bells)).not.toMatch(/secret-path|token=abc/);
+        });
+
         it('goes on at once when the name resolves to a private address at the time of the request', async () => {
             const made = await hook('Rebinding', { url: 'https://rebind.example.com/hook' });
             const d = await sendWebhookTest(owner, made.id);
@@ -414,7 +427,7 @@ describeFn('webhooks and their delivery log', () => {
         });
     });
 
-    it('the upkeep takes back a lapsed attempt, queues a lost delivery, puts a due hold on and deletes the log past 30 days', async () => {
+    it('the upkeep takes back a lapsed attempt, queues a lost delivery and puts a due hold on; the nightly purge deletes the log past 30 days', async () => {
         const tenantId = world.a.tenantId;
         const made = await hook('Upkeep');
         const lapsed = await sendWebhookTest(owner, made.id);
@@ -431,7 +444,8 @@ describeFn('webhooks and their delivery log', () => {
         mockJobs.length = 0;
         const out = await runPmWebhookUpkeep({ tenantId });
         expect(out).toMatchObject({ leasesTakenBack: 1, held: 1 });
-        expect(out.purged).toBeGreaterThanOrEqual(1);
+        expect(await prisma.webhookDelivery.count({ where: { id: old.id } })).toBe(1);
+        expect((await runPmWebhookPurge({ tenantId })).purged).toBeGreaterThanOrEqual(1);
         expect(await prisma.webhookDelivery.findUnique({ where: { id: lapsed.id }, include: { attempts: true } })).toMatchObject({ status: 'PENDING', attemptCount: 1, leaseUntil: null, attempts: [{ failureCode: 'TIMED_OUT' }] });
         expect((await getWebhook(owner, failing.id)).holdReason).toBe('REPEATED_FAILURES');
         expect([await prisma.webhookDelivery.count({ where: { id: old.id } }), await prisma.webhookDeliveryAttempt.count({ where: { deliveryId: old.id } })]).toEqual([0, 0]);
