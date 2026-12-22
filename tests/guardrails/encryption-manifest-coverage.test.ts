@@ -99,6 +99,8 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'stored body is the one that arrived, and the replay unique index ' +
         '(tenant, consumer, jti, digest) — an encrypted column could not be ' +
         'compared by the database at all.',
+    'AgentProfileVersion.personaContentHash':
+        "SHA-256 of a persona in Inflect's own catalogue (agent personas, Step 2): the persona text is shipped source, so the hash reveals nothing a tenant wrote.",
     'CrmQuoteRevision.contentHash':
         'The hex SHA-256 of a quote revision\'s canonical content (Inflect Business P06.1), never the ' +
         'content: an identifier, frozen by the revision trigger. It must be plaintext because every read ' +
