@@ -839,6 +839,15 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ErpTimeMonthLine:
         'usecases/erp/hr/months.ts reads one approval\'s lines (equality on tenantId and approvalId, bounded), ' +
         'served by the unique [approvalId, employmentId, payCode].',
+    ErpPayRun:
+        'usecases/erp/hr/payroll/run-views.ts and runs.ts list one book\'s runs (equality on tenantId and bookId, optionally the month ' +
+        'and the status, ORDER BY runNumber or sequence, bounded), served by [tenantId, bookId, periodCode, runStatus] and the unique [bookId, runNumber].',
+    ErpPayslip:
+        'usecases/erp/hr/payroll reads one run\'s payslips (equality on tenantId and runId, bounded), served by the unique ' +
+        '[runId, employmentId], and named employments\' payslips by [tenantId, employmentId].',
+    ErpSalaryInstruction:
+        'usecases/erp/hr/payroll/instructions.ts reads one run\'s instructions (equality on tenantId and runId, bounded), ' +
+        'served by the unique [runId, employmentId].',
     // ── The PM module's work configuration (Islestone module A2a) ──
     Team:
         'repositories/pm/TeamRepository.ts lists a workspace\'s teams (equality on tenantId, ORDER BY name, id, take 200), ' +
