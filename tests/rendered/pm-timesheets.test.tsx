@@ -338,7 +338,9 @@ describe('Time totals', () => {
         expect(await axe(container)).toHaveNoViolations();
         expect(calls.some((c) => c.path === '/pm/time-totals?from=2026-11-01&to=2026-11-27&groupBy=project')).toBe(true);
         // The same filter as a file, whatever it is added up by.
-        expect(screen.getByRole('link', { name: 'Export' })).toHaveAttribute('href', '/api/t/acme/pm/time-totals/export?from=2026-11-01&to=2026-11-27');
+        const file = within(screen.getByRole('group', { name: 'Export' }));
+        expect(file.getByRole('link', { name: 'Export CSV' })).toHaveAttribute('href', '/api/t/acme/pm/time-totals/export?from=2026-11-01&to=2026-11-27&format=csv');
+        expect(file.getByRole('link', { name: 'Export Excel' })).toHaveAttribute('href', '/api/t/acme/pm/time-totals/export?from=2026-11-01&to=2026-11-27&format=xlsx');
         fireEvent.click(screen.getByRole('radio', { name: 'Person' }));
         await waitFor(() => expect(calls.some((c) => c.path.endsWith('&groupBy=person'))).toBe(true));
     });
@@ -356,12 +358,12 @@ describe('Time totals', () => {
         installFetch({ ...MEMBERS, 'GET /pm/time-totals': { body: { ...none, groups: [], total: { ...none.total, minutes: 0, billableMinutes: 0, entries: 0 } } } });
         const { unmount } = renderPm(view);
         await screen.findByText('No time was recorded in this range');
-        expect(screen.queryByRole('link', { name: 'Export' })).toBeNull();
+        expect(screen.queryByRole('link', { name: /^Export/ })).toBeNull();
         unmount();
         installFetch({ ...MEMBERS, 'GET /pm/time-totals': { body: { ...none, total: { ...none.total, entries: 50_001 } } } });
         renderPm(view);
         await screen.findByText('TME Client (deleted)');
-        expect(screen.queryByRole('link', { name: 'Export' })).toBeNull();
+        expect(screen.queryByRole('link', { name: /^Export/ })).toBeNull();
         expect(screen.getByText('An export holds at most 50,000 entries. Choose a shorter range to export it.')).toBeInTheDocument();
     });
 
