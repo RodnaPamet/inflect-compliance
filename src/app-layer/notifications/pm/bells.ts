@@ -13,7 +13,9 @@
  *   2. `createMany({ skipDuplicates })` on the row's `dedupeKey`: a retry of
  *      the same event collapses with no exception;
  *   3. each inserted row is read back for its id and pushed to the person's
- *      open tabs over Platform's notification bus, after the commit.
+ *      open tabs over Platform's notification bus, after the commit; the
+ *      person's open Inbox hears it as a change notice (A28b), which names
+ *      them and nothing else.
  *
  * Who is rung is decided by the caller (`usecases/pm/bells.ts`), which reads
  * the recipients in the same transaction. Never import this elsewhere, and
@@ -25,7 +27,7 @@ import type { PrismaTx } from '@/lib/db-context';
 import { PM_BELLS, type PmBellKind } from '@/lib/modules/pm/notification-sentences';
 import { publishNotificationEvent } from '@/lib/notifications/notification-bus';
 import { fillSentence } from '@/lib/notifications/sentence-template';
-import { deferAfterCommit } from '@/lib/pm/live/collector';
+import { deferAfterCommit, notificationNotices, recordNotice } from '@/lib/pm/live/collector';
 
 import { readDeliveries, type DeliveryOf } from './deliveries';
 
@@ -60,6 +62,7 @@ export async function writePmBells(db: PrismaTx, tenantId: string, bells: readon
     const { count } = await db.notification.createMany({ data: rows, skipDuplicates: true });
     if (count === 0) return { count, deliveryOf };
     const inserted = await insertedNotificationIds(db, tenantId, rows.map((r) => r.dedupeKey));
+    recordNotice(db, tenantId, ...notificationNotices(rows.filter((r) => inserted.has(r.dedupeKey)).map((r) => r.userId)));
     deferAfterCommit(db, tenantId, () => {
         for (const row of rows) {
             const written = inserted.get(row.dedupeKey);

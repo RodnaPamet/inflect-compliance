@@ -1366,7 +1366,7 @@ create dialog; b, the detail; c, the board; d, My Work):
   `useWorkItemMutations` (optimistic with rollback, `If-Match` on every
   versioned write through `pmSend`, a version conflict retried once when the
   fields it changes did not move, deletes through the undo toast) are
-  Islestone's, cut to A2's writes. The live placement arrives with A28.
+  Islestone's, cut to A2's writes. The live placement is A28b's.
 - **Filters in the address.** The shared filter system over the server
   page's `searchParams` (`serverFilters`), so the first render of a
   navigation reads the page it lands on: category, state (on a project's
@@ -2798,8 +2798,7 @@ As built (A12f, the Inbox; Islestone's 2.7c, its decision 134):
   module's own routes and the words for a screen reader), read by
   `src/components/modules/use-rail-count.ts` once a minute and on focus. Any
   module can use it; only PM's Inbox does.
-- **Not here yet**: the live re-read (A28). The notices are recorded; until
-  then the page reads again on focus.
+- **The live re-read** is A28b's.
 - **Tests.** `tests/integration/pm-inbox.test.ts`,
   `tests/rendered/pm-inbox.test.tsx`; the field in `tests/unit/module-registry.test.ts`.
 
@@ -2908,9 +2907,8 @@ As built (A24b, the page trees and a page in the browser):
 - **No rail entry yet**: Islestone held its sidebar's "Pages" back until the
   editor (its 4.1b), and so does the module, so `pm/pages` joins the rail with
   A25. The workspace's pages are a sub-page of the module's home until then.
-- **Reads are read again after the reader's own writes only.** The server
-  records its `page` and `pageTree` notices; another person's change shows
-  when the module's live views (A28) read them.
+- **Reads are read again** after the reader's own writes, and since A28b on the
+  `page` and `pageTree` notices the server records.
 
 As built (A25a, the page schema, the store and the access checks; A25 is
 Islestone's 4.1b in three parts: a, this; b, the collaboration server and its
@@ -3133,8 +3131,7 @@ As built (A26d, comments on pages in the browser):
 - **Resolved conversations are folded**; a bell's or an email's link
   (`?comment=<id>`) opens its own, resolved or not. A delete goes through the
   undo toast. The buttons are the server's affordances.
-- **Not here.** Files on a comment (A32), live refresh of the panel (A28): it
-  re-reads after its own writes and on focus.
+- **Not here.** Files on a comment (A32). The panel's live refresh is A28b's.
 - **Tests.** `tests/rendered/pm-page-comments.test.tsx`, over a real editor and
   a Yjs document.
 
@@ -3196,8 +3193,8 @@ As built (A27b, page versions in the browser):
 - **The compare** is a line diff of the two Markdown texts, "Current" as a side
   like any version. It shares the policies' `VersionDiff` chunk; that component
   itself takes every version's text at once. It and Tiptap load on demand.
-- **Not here.** Live refresh of the list (A28): it re-reads after its own writes
-  and on focus. Canvases (A29).
+- **Not here.** The list is not live, as in Islestone: it re-reads after its own
+  writes and on focus. Canvases (A29).
 - **Tests.** `tests/rendered/pm-page-versions.test.tsx`.
 
 As built (A27c, a page's export and print view; A27 is complete but for page
@@ -3244,6 +3241,27 @@ itself is F2's (`GET /api/t/:slug/pm/change-notices`); nothing read it before:
   `tests/unit/pm/live/change-notice-stream-client.test.ts`,
   `tests/integration/pm-work-item-rows.test.ts`,
   `tests/guards/pm-change-notice-client-seam.test.ts`.
+
+As built (A28b, the views that follow it; Islestone's decisions 429 to 431):
+- **Work items.** The list, the board, the timeline and the calendar place the one
+  changed row where it belongs; a list that cannot tell (free text, "watching",
+  "current cycle") asks the list route for those ids alone, and only an order the
+  browser cannot compare reads the list again. An open item reads itself and the
+  section that changed. The code loads when a tab first hears such a notice.
+- **Nothing typed is lost.** A title or description being edited keeps its text and
+  the version it began from, so saving over somebody else's change is refused, not
+  silent. A notice for an item this tab is writing waits for that write.
+- **Also live**: cycles, milestones, saved views, the page tree, a page's
+  breadcrumb, its comments and its item chips, the Deleted lists, and the Inbox (a
+  new bell records a notice that names the person and nothing else). A changed
+  project, cycle or milestone refreshes the view configuration, once a second at
+  most.
+- **Not live**, as in Islestone: the workload, analytics, time, the roadmap, goals,
+  settings and a page's versions. A cycle's and a milestone's counts follow their
+  own notices, not each item's (its decision 497). All read again on focus.
+- **Tests.** `tests/rendered/pm-live-views.test.tsx`,
+  `tests/unit/pm/live/live-place.test.ts` (what is placed equals what a new read
+  would show, over drawn lists), `tests/unit/pm/live/live-work-items.test.ts`.
 
 As built (A19a, estimates on the server; A19 is Islestone's 3.4a and 3.4b in
 four parts: a, estimates on the server; b, estimates in the browser; c, time
@@ -3642,7 +3660,7 @@ As built (A15b, the timeline in the browser):
 - **Copy**: "the schedule shows what misses it" on a project's due date.
 - Tests: Islestone's view-model and rendered tests, and its guard. Its
   end-to-end and performance tests of the chart are not ported.
-- **Left out**: the live update of an open timeline (A28), the link that opens
+- **Left out**: the live update of an open timeline (since built, A28b), the link that opens
   a page on its timeline (`?layout=`, A16), the roadmap's rows (A16), changing
   dates from the calendar and workload pages (A17, A21).
 
@@ -3852,7 +3870,7 @@ As built (A17b, the calendar in the browser):
 - Differences from Islestone: the calendar opens on the reader's own month
   (Islestone's takes the month in UTC, near midnight on the first another one);
   its small text is 12 px; the weekday names follow the reader's language.
-- **Left out**: outside calendars and their events (A18), live updates (A28), the
+- **Left out**: outside calendars and their events (A18), live updates (since built, A28b), the
   `?layout=` link, as for the timeline. The workload's "Move dates" opens the
   same dialog (A21c). Islestone's browser walk is not ported.
 
@@ -4034,8 +4052,8 @@ complete):
   the page at once and comes back undone; hours are written and read in the
   reader's language; an archived project is not a filter. The entry stands after
   Analytics; Islestone has it before.
-- **Left out**: the live refresh of the grid when somebody else changes an item
-  (A28); until then the page reads again on focus.
+- **Not live**, as in Islestone (its decision 429): when somebody else changes an
+  item the grid reads again on focus.
 - **Tests**: `tests/rendered/pm-workload.test.tsx` (axe, Bulgarian),
   `tests/unit/pm/workload/workload-model.test.ts`, and the page's context in
   `tests/integration/pm-workload-read.test.ts`.
