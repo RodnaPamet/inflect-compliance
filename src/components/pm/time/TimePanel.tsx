@@ -24,6 +24,7 @@ import { formatDate } from '@inflect/ui/lib/format-date';
 
 import { TimeEntryDialog, type TimeEntryTarget } from './TimeEntryDialog';
 import { todayKey } from './time-format';
+import { useStopTimer } from './use-stop-timer';
 import { timeRefusal, useRunningTimer, useTimeWrites, useWorkItemTime } from './use-time';
 
 type PanelEntry = WorkItemTimeData['entries'][number];
@@ -80,6 +81,7 @@ export function TimePanel({ itemId, itemKey, tracks, estimateMinutes }: TimePane
     const [cursors, setCursors] = useState<string[]>([]);
     const [target, setTarget] = useState<TimeEntryTarget | null>(null);
     const [notice, setNotice] = useState<string | null>(null);
+    const { stop: stopTimer, dialog: stopDialog } = useStopTimer();
 
     if (!data) return null;
     const spent = data.totalMinutes === null ? t('panel.yourTime', { spent: duration(data.ownMinutes) }) : t('panel.spent', { spent: duration(data.totalMinutes) });
@@ -97,7 +99,7 @@ export function TimePanel({ itemId, itemKey, tracks, estimateMinutes }: TimePane
             await writes.startTimer(itemId);
             return null;
         });
-    const stop = () => act(async () => ((await writes.stopTimer()).discarded ? t('discarded') : null));
+    const stop = (entryId: string) => act(() => stopTimer(entryId));
 
     return (
         <section aria-labelledby={`pm-time-${itemId}`} className="space-y-tight" data-testid="pm-time-panel">
@@ -108,6 +110,7 @@ export function TimePanel({ itemId, itemKey, tracks, estimateMinutes }: TimePane
                 {spent}
                 {estimateMinutes !== null && <span className="text-content-muted"> · {t('panel.estimate', { estimate: duration(estimateMinutes) })}</span>}
             </p>
+            {stopDialog}
             {data.viewer.track && (
                 <div className="flex flex-wrap items-center gap-tight">
                     <Button variant="secondary" size="sm" text={t('add')} onClick={() => setTarget({ mode: 'add', item: { id: itemId, key: itemKey, billableByDefault: data.billableByDefault }, date: todayKey() })} />
@@ -116,7 +119,7 @@ export function TimePanel({ itemId, itemKey, tracks, estimateMinutes }: TimePane
                             <span className="text-sm text-content-emphasis" role="status">
                                 {t('timerOn')}
                             </span>
-                            <Button variant="secondary" size="sm" text={t('stopTimer')} onClick={() => void stop()} />
+                            <Button variant="secondary" size="sm" text={t('stopTimer')} onClick={() => void stop(timer.entry.id)} />
                         </>
                     ) : (
                         <Button variant="ghost" size="sm" text={t('startTimer')} onClick={() => void start()} />
