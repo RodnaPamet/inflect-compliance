@@ -597,6 +597,9 @@ model Tenant {
   pmAutomationUsage         TenantAutomationUsage[]
   pmApiKeyProjectLimits     ApiKeyProjectLimit[]
   pmApiIdempotentRequests ApiIdempotentRequest[]
+  pmWebhooks                Webhook[]
+  pmWebhookDeliveries       WebhookDelivery[]
+  pmWebhookDeliveryAttempts WebhookDeliveryAttempt[]
   // A12d: mentions.
   pmMentions                Mention[]
   // A12e: each member's notification preferences.
