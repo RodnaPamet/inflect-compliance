@@ -231,6 +231,7 @@ describe('owners', () => {
             'jobs.pm-calendar-sync-dispatch',
             'jobs.pm-calendar-teardown',
             'jobs.pm-chat-event',
+            'jobs.pm-chat-preview',
             'jobs.pm-chat-teardown',
             'jobs.pm-checklist-record-pdf',
             'jobs.pm-comment-email-fetch',
