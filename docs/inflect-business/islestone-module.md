@@ -1337,8 +1337,9 @@ As built (A2d, the purge and the rebalance):
   more than 30 days ago in batches of 500, each batch and the rows naming one
   of them as a parent locked in id order, a surviving child detached first;
   then each project deleted more than 30 days ago with all its items. One
-  counts-only `WORK_ITEM_PURGED` a run. Time entries (A19c) will leave a
-  tombstone, as Islestone's decision 281 did.
+  counts-only `WORK_ITEM_PURGED` a run. Since A19c a deleted project somebody
+  recorded time in is kept, items and all, until it holds no time; A20 replaces
+  that with Islestone's tombstone (its decision 281).
 - **The rebalance** (`pm-work-item-sortkey-rebalance`): each project holding a
   key past `SORT_KEY_REBALANCE_LENGTH` (asked one project at a time, an
   index-only probe each), its whole order read first, deleted rows included,
@@ -2509,6 +2510,42 @@ As built (A19b, estimates in the browser):
 - **The burn-up** offers the switch between items and the team's unit, a line
   naming the scope and the items without an estimate, and that count per day in
   its table.
+
+As built (A19c, time entries on the server; Islestone's 3.4b without its timer):
+- **Model** (`TimeEntry` in `pm-time.prisma`, migration
+  `20261225110000_pm_time_entries`; Islestone's ADR 0012 §2, decisions 260 to
+  267, 277 and 278): a person's minutes on one work item on one date, with the
+  project it was recorded in, a billable flag and an encrypted description. The
+  database holds 1 to 1,440 minutes, the author equal to the person, one
+  running timer per person per workspace, and the item's link clearing only
+  itself when the item is purged. The timer's columns and its rules are in the
+  table; nothing starts one before A19d.
+- **Writes** (`pm_time.track`; `POST /pm/time-entries`, `PATCH` and `DELETE
+  /pm/time-entries/:id`): the signed-in person, for themselves; an API key, an
+  agent or a job gets an audited 403 `NOT_A_PERSON`, another person's entry a
+  404. The item is live and visible, open or closed, its project not archived.
+  A day holds at most 24 hours (409 `DAY_FULL`), checked under the week's
+  advisory lock. A change reads the entry again under that lock, so two changes
+  at once cannot overfill a day (Islestone reads it once, before the lock).
+  A delete is for good. Audited as `TIME_ENTRY_CREATED`, `_UPDATED` and
+  `_DELETED`, with dates, minutes and ids, never the description.
+- **Reads**: `GET /pm/time-entries?week=` is one's own week; another member's
+  asks `pm_time.approve` (audited 403 `TIME_APPROVE_REQUIRED`). `GET
+  /pm/work-items/:id/time` gives everyone's entries and the total to
+  `pm_time.view`, only one's own to `pm_time.track` alone.
+- **What outlives what**: an entry keeps its project when its item moves, reads
+  "Deleted item" once its item is deleted or purged, and stays when its person
+  leaves the workspace. A deleted project with time is kept from the purge, as
+  in Islestone's 3.4b; the tombstone that replaced this came with its 3.4c, so
+  with A20 here. Erasing a person stops on their entries, as on the other
+  records they authored in the module (`User` is a RESTRICT key).
+- **Plans and seed**: three plan checks with Islestone's budgets, and half a
+  year of time in the scale seed.
+- **Left out**: the timer (A19d), the week's freeze, the project's billable
+  default, rates and totals (A20), so an entry is billable only when the person
+  says so; the business metric Islestone counts entries with; the public API
+  (A37). Nothing in the browser yet: A19d brings My time, the item's Time panel
+  and the timer.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
