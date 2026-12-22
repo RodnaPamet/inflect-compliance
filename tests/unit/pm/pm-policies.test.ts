@@ -384,3 +384,18 @@ describe("the PM module's project visibility", () => {
         expect(JOB_PROJECT_VISIBILITY_WHERE).toEqual({ project: { deletedAt: null, archivedAt: null } });
     });
 });
+
+describe("the PM module's analytics", () => {
+    const analytics = jest.requireActual('@/app-layer/policies/pm/analytics') as typeof import('@/app-layer/policies/pm/analytics');
+
+    it.each([
+        ['OWNER', { view: true, share: true, people: true }],
+        ['ADMIN', { view: true, share: true, people: true }],
+        ['MEMBER', { view: true, share: true, people: false }],
+        ['VIEWER', { view: true, share: false, people: false }],
+        ['GUEST', { view: false, share: false, people: false }],
+        [null, { view: false, share: false, people: false }],
+    ] as const)("role %s: %o (A22; the people key is the workspace's administrators')", (role, held) => {
+        expect(analytics.analyticsAffordances(ctxOf(role))).toEqual(held);
+    });
+});
