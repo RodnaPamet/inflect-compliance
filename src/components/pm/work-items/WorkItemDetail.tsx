@@ -46,12 +46,13 @@ import { useProjectCustomFields } from './data/use-custom-fields';
 import { useFieldSet } from './data/use-field-sets';
 import { CustomFieldInput } from './fields/CustomFieldInput';
 import { EstimateInput } from './fields/EstimateInput';
+import { AncestryBreadcrumb } from './detail/AncestryBreadcrumb';
 import { PinnedAnswer, useMarkAnswer } from './detail/AnswerControls';
 import { ActivityPanel, CommentsPanel, LinksPanel, RelationsPanel, WatchersPanel } from './detail/collab-panels';
 import { draftBasis, followDraft, type DraftBase } from './detail/draft-basis';
 import { RepeatControl } from './detail/RepeatControl';
 import { SubItemsPanel } from './detail/SubItemsPanel';
-import { AssigneePicker, CyclePicker, LabelsPicker, MilestonePicker, PriorityPicker, StatePicker, TypePicker, WaitingOnPicker } from './pickers';
+import { AssigneePicker, CyclePicker, GoalPicker, LabelsPicker, MilestonePicker, PriorityPicker, StatePicker, TypePicker, WaitingOnPicker } from './pickers';
 
 export type DetailTab = 'overview' | 'sub-items' | 'links' | 'comments' | 'activity';
 const TABS: readonly DetailTab[] = ['overview', 'sub-items', 'links', 'comments', 'activity'];
@@ -163,6 +164,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
               dueDate: item.dueDate,
               cycleId: item.cycleId,
               milestoneId: item.milestoneId,
+              goalId: item.goalId ?? null,
               answerCommentId: item.answerCommentId ?? null,
               estimate: countedEstimate(estimateUnit, item),
               customFields: item.customFields ?? {},
@@ -245,6 +247,12 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
             {(config.milestonesOfProject(item.projectId).length > 0 || item.milestoneId || requiredMark('milestone')) && offers('milestone') && (
                 <PropertyRow label={t('fields.milestone')} htmlFor={`pm-milestone-${item.id}`} required={requiredMark('milestone')}>
                     <MilestonePicker id={`pm-milestone-${item.id}`} label={t('fields.milestone')} projectId={item.projectId} value={item.milestoneId} disabled={!mayEdit} onChange={(milestoneId) => void mutations.setMilestone(row, milestoneId)} />
+                </PropertyRow>
+            )}
+            {/* A16c: the item's own goal, once the workspace has one to name. */}
+            {((config.goals?.length ?? 0) > 0 || item.goalId || requiredMark('goal')) && offers('goal') && (
+                <PropertyRow label={t('fields.goal')} htmlFor={`pm-goal-${item.id}`} required={requiredMark('goal')}>
+                    <GoalPicker id={`pm-goal-${item.id}`} label={t('fields.goal')} value={item.goalId ?? null} disabled={!mayEdit || !can.nameGoals} onChange={(goalId) => void mutations.setGoal(row, goalId)} />
                 </PropertyRow>
             )}
             {estimateUnit && offers('estimate') && (
@@ -369,21 +377,24 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
     }));
 
     const meta = item && (
-        <div className="flex flex-wrap items-center gap-tight text-xs text-content-muted">
-            <span className="font-mono">{item.key}</span>
-            <StateBadge name={item.state?.name ?? config.stateById.get(item.stateId)?.name} category={item.stateCategory} />
-            <PriorityBadge priority={item.priority} />
-            {item.type && <span>{item.type.name}</span>}
-            {project && <span>{project.name}</span>}
-            {archived && <span>{t('detail.archivedProject')}</span>}
-            {item.parent && (
-                <span>
-                    {t('detail.subItemOf')}{' '}
-                    <button type="button" className="underline" onClick={() => openItem(item.parent!)}>
-                        {item.parent.key}
-                    </button>
-                </span>
-            )}
+        <div className="space-y-tight">
+            <AncestryBreadcrumb workItemId={item.id} onOpenItem={openItem} />
+            <div className="flex flex-wrap items-center gap-tight text-xs text-content-muted">
+                <span className="font-mono">{item.key}</span>
+                <StateBadge name={item.state?.name ?? config.stateById.get(item.stateId)?.name} category={item.stateCategory} />
+                <PriorityBadge priority={item.priority} />
+                {item.type && <span>{item.type.name}</span>}
+                {project && <span>{project.name}</span>}
+                {archived && <span>{t('detail.archivedProject')}</span>}
+                {item.parent && (
+                    <span>
+                        {t('detail.subItemOf')}{' '}
+                        <button type="button" className="underline" onClick={() => openItem(item.parent!)}>
+                            {item.parent.key}
+                        </button>
+                    </span>
+                )}
+            </div>
         </div>
     );
 

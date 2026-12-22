@@ -130,6 +130,20 @@ export interface InitiativeDetail {
     healthHistory: HealthHistoryEntry[];
 }
 
+/** A goal as a picker or a filter names it: live and unarchived. */
+export interface ViewGoal {
+    id: string;
+    parentId: string | null;
+    title: string;
+}
+
+/** An initiative as a picker or a filter names it: live and unarchived. */
+export interface ViewInitiative {
+    id: string;
+    goalId: string | null;
+    name: string;
+}
+
 /** One step of an item's ancestry (`WorkItemAncestry`). Never a description. */
 export interface AncestryGoal {
     id: string;
