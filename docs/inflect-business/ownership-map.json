@@ -1273,6 +1273,18 @@
       "owner": "PM",
       "note": "Islestone module A18a: pushes one member's due dates to the calendar they connected. Nothing while PM_CALENDAR_SYNC is closed."
     },
+    "pm-file-check": {
+      "owner": "PM",
+      "note": "Islestone module A31a: detects, scans and stores one uploaded file. Nothing while PM_FILES is closed."
+    },
+    "pm-file-sweep": {
+      "owner": "PM",
+      "note": "Islestone module A31a: queues one workspace's due file checks, ends its abandoned uploads and deletes its removed files' bytes. Nothing while PM_FILES is closed."
+    },
+    "pm-attachment-purge": {
+      "owner": "PM",
+      "note": "Islestone module A31a: purges one workspace's attachments removed or held past the window, and the files nothing names."
+    },
     "pm-calendar-teardown": {
       "owner": "PM",
       "note": "Islestone module A18a: removes one connection's events, then the empty calendar, then the token. Nothing while PM_CALENDAR_SYNC is closed."
@@ -1635,6 +1647,7 @@
     "nis2.prisma": "GRC",
     "personnel.prisma": "GRC",
     "pm-calendar-sync.prisma": "PM",
+    "pm-files.prisma": "PM",
     "pm-analytics.prisma": "PM",
     "pm-cycles.prisma": "PM",
     "pm-intake.prisma": "PM",

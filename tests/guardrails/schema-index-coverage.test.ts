@@ -968,6 +968,18 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     CalendarSyncedEvent:
         "repositories/pm/CalendarSyncRepository.ts reads one connection's rows (equality on tenantId and connectionId, ORDER BY id, "
         + 'take 5,000), served by [tenantId, connectionId, state]; a run holds at most about 1,200 (A18a).',
+    StoredFile:
+        "repositories/pm/FileRepository.ts lists a workspace's held files past their days (equality on tenantId, an IN on check, a range on checkedAt, "
+        + 'ORDER BY id, take 500), served by [tenantId, check, nextCheckAt], as are the PENDING files due (raw); held files are few (A31a).',
+    Attachment:
+        "repositories/pm/FileRepository.ts lists one file's placements (equality on tenantId and storedFileId, ORDER BY id, take 500), served by "
+        + '[tenantId, storedFileId], and the removed ones past the window, served by [tenantId, deletedAt] (A31a).',
+    FileUpload:
+        "repositories/pm/FileRepository.ts lists a workspace's upload ids once, at its purge (equality on tenantId); an upload lives a day. The caps count "
+        + 'by [tenantId, workItemId] and the sweep reads by [tenantId, expiresAt] (A31a).',
+    StoredFileRemoval:
+        "repositories/pm/FileRepository.ts reads one workspace's queue a page at a time (equality on tenantId, ORDER BY id, take 200), served by "
+        + '[tenantId, id]; a row lives a quarter of an hour (A31a).',
     TimeOff:
         "repositories/pm/TimeOffRepository.ts reads one person's dates in a window or by name (equality on tenantId and userId, a range or "
         + 'IN on day, ORDER BY day), served by the unique [tenantId, userId, day] (A21a).',

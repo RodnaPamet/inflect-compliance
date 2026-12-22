@@ -28,7 +28,7 @@ The services in `deploy/docker-compose.prod.yml`:
 | `pgbouncer` | `edoburu/pgbouncer:latest` | Transaction-mode pool between `app`/`worker` and Postgres. | 128 MB, 1.0 CPU; `DEFAULT_POOL_SIZE` 25, `MAX_DB_CONNECTIONS` 50, `MAX_CLIENT_CONN` 200 |
 | `postgres` | `ghcr.io/rodnapamet/postgres-pgvector:16-alpine` (`postgres:16-alpine` plus pgvector) | The database. | 2 GB, 1.5 CPU; `max_connections` is not set |
 | `redis` | `redis:7-alpine` | BullMQ job queue, rate limits, cache. AOF persistence on. | 768 MB, 1.0 CPU; `--maxmemory 256mb`, `--maxmemory-policy noeviction` |
-| `clamav` | `clamav/clamav:1.4` | Virus scan of uploaded files. | 3 GB, 1.0 CPU, half CPU weight |
+| `clamav` | `clamav/clamav:1.4.7`, by digest | Virus scan of uploaded files. | 3 GB, 1.0 CPU, half CPU weight |
 | `watchtower` | `containrrr/watchtower:latest` | Rolls `app` and `worker` onto a new image. | 128 MB, 0.25 CPU |
 
 Four more things share the machine:

@@ -1273,6 +1273,49 @@ executorRegistry.register('pm-calendar-teardown', async (payload) => {
     return makeResult('pm-calendar-teardown', startedAt, startMs, r.deleted + r.remaining, r.deleted, r.remaining, { tenantId, connectionId, ...r });
 });
 
+// Islestone module A31a: one uploaded file's check, a workspace's file sweep and its attachment purge.
+executorRegistry.register('pm-file-check', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, uploadId } = payload;
+    const { runPmFileCheck } = await import('@/lib/modules/pm/jobs');
+    const outcome = (await runPmFileCheck({ tenantId, uploadId }))?.outcome ?? 'CLOSED';
+    // A file refused, quarantined or held is the check working. The bytes lost
+    // is not, nor a deployment with no store; neither is retried here: the
+    // sweep queues a check that may still answer.
+    const failed = outcome === 'LOST' || outcome === 'NO_STORAGE';
+    return makeResult(
+        'pm-file-check',
+        startedAt,
+        startMs,
+        1,
+        failed ? 0 : 1,
+        failed ? 1 : 0,
+        { tenantId, uploadId, status: outcome },
+        failed ? { status: 'ERROR', errorMessage: `file check: ${outcome}`, noRetry: true } : { status: 'PASSED' },
+    );
+});
+
+executorRegistry.register('pm-file-sweep', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmFileSweep } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmFileSweep({ tenantId });
+    const done = r.queued + r.expired + r.removed;
+    return makeResult('pm-file-sweep', startedAt, startMs, done + r.kept, done, r.kept, { tenantId, ...r });
+});
+
+executorRegistry.register('pm-attachment-purge', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmAttachmentPurge } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmAttachmentPurge({ tenantId });
+    const purged = r.files + r.heldAttachments + r.removedAttachments;
+    return makeResult('pm-attachment-purge', startedAt, startMs, purged, purged, 0, { tenantId, ...r });
+});
+
 executorRegistry.register('module-outbox-dispatch', async (payload) => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();
