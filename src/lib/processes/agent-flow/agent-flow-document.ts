@@ -11,9 +11,9 @@
  *     new DRAFT version a second person approves, and it is hashed. Nothing a
  *     layout carries can reach that request: `flowVersionBody` takes no layout.
  *   • LAYOUT is not the version. It is not hashed and not versioned, so moving
- *     a box creates no version. In this slice it is computed from the flow by
- *     the process canvas's own layout engine and held for the session; a
- *     stored layout record is open work (see the implementation note).
+ *     a box creates no version. It is one record per profile, keyed by step
+ *     (`AgentProfileFlowLayout`); a step the record does not name is placed by
+ *     the process canvas's own layout engine.
  *
  * ── THE ROUND-TRIP CONTRACT (#2963's, for this document) ────────────────────
  *
@@ -51,7 +51,7 @@ import { checkProfileMemoryTools, type ProfileMemory } from '@/lib/agentic/memor
 import { mcpToolCapabilityClass } from '@/lib/mcp/tool-catalogue';
 import { computeAutoLayout } from '@/lib/processes/canvas-auto-layout';
 
-/** The palette: the flow kinds and no other. No `checkpoint` (D-L2-2). */
+/** The palette: the schema's flow kinds and no other, so a kind is offered once a save accepts it. */
 export const AGENT_FLOW_PALETTE: readonly FlowNodeKind[] = FLOW_NODE_KINDS;
 
 /** One step as the editor holds it: the fields a step may have, none required yet. */
