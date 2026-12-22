@@ -4749,8 +4749,29 @@ Islestone's 4.4c components):
 - Differences from Islestone: the dialog says the reason is kept with the file,
   where theirs says the audit trail, because here the trail holds its length
   alone; a page takes a paste, as an item does.
-- Not here yet: images inside a page's text and on a canvas; files on a
-  checklist's result, with the filed PDF; the search of file names.
+- Not here yet: images inside a page's text and on a canvas; the filed PDF of a
+  completed record; the search of file names.
+
+As built (A32d, evidence of a check result, on the server: the evidence half of
+Islestone's 4.5b):
+- **An attachment's fourth parent** is a check result (`CHECK_RESULT`), at most 20
+  files each. Whoever records results attaches and removes them, a person only;
+  whoever reads the record reads them. The upload, the check, the gate on a
+  file's bytes and the two acts on a held file are the items' own, at the
+  record's addresses.
+- **Frozen with its result.** A trigger, `pm.check_result_attachment_frozen`,
+  refuses to add, remove or restore evidence once the record is no longer
+  Started, the section is signed or a move removed the result; the usecase asks
+  first, under the record's lock.
+- **A Pass or a Fail that asks for evidence** needs a file the check let through:
+  none, one still being checked and one held are each a gap, so the section
+  cannot be signed nor the record completed. The hashes of the available files
+  are in the record's content hash.
+- **A held file's bell** names the record ("a file on a checklist record") and
+  opens it.
+- Differences from Islestone: an API key or an agent attaches nothing; a check
+  without a result answers `RESULT_REQUIRED`; the file check that settles the last
+  gap asks nobody to sign, because the sign-off's bells are not written yet.
 
 As built (A33a, checklists and their versions on the server: Islestone's
 sub-phase 4.5a without its pages):
@@ -4789,12 +4810,8 @@ Islestone's sub-phase 4.5b without its pages):
   ones the version dropped, and withdraws the sign-offs whose section changed,
   which the caller must first agree to.
 - **A removed member** leaves the sign-offs they had not signed.
-- **Evidence waits for A31b**, which gives files their parents. It joins at one
-  place, `evidenceOf` in `usecases/pm/checklist-record.ts`: the read of a
-  result's files, by state, with their content hashes for the record's own hash.
-  Its freeze trigger (Islestone's `check_result_attachment_frozen`) comes with the
-  attachments' table. Until then a Pass or a Fail on a check that asks for
-  evidence keeps its gap, and its record cannot complete.
+- **Evidence** joined with A32d, above: the files of a result, by state, with their
+  content hashes for the record's own hash.
 - **Two notification types come first** (`PM_CHECKLIST_SIGN_OFF_REQUESTED`,
   `PM_CHECKLIST_RECORD_COMPLETED`): this release only teaches the readers, and
   the bells and emails are written a release later (decisions 812 and 842).

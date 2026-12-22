@@ -29,7 +29,7 @@ export interface PreferenceChoice {
  * `automationRules` is for whoever manages rules, and `ruleWords` a rule's notice
  * about neither an item nor a page: its own words, to whom it was sent (A35c). `webhook` is one of the workspace's (A37d).
  */
-export type BellAbout = 'workItem' | 'page' | 'intakeRequest' | 'timesheet' | 'ownWeek' | 'ownTimeOff' | 'ownCalendar' | 'automationRules' | 'ruleWords' | 'webhook';
+export type BellAbout = 'workItem' | 'page' | 'checklistRecord' | 'intakeRequest' | 'timesheet' | 'ownWeek' | 'ownTimeOff' | 'ownCalendar' | 'automationRules' | 'ruleWords' | 'webhook';
 
 interface PreferenceRule {
     /** What a member with no row of their own gets. */
