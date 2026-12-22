@@ -5885,6 +5885,10 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   builders and in the `(app)` layout. The allowlists in
   `src/lib/modules/policy.ts` are held equal to the map's `PLATFORM` roots
   (`tests/unit/module-policy.test.ts`); a new Platform root is decided there.
+  A Platform surface that names a GRC record kind, permission domain, provider
+  or job asks `module-policy-surface.server.ts` (a screen, `useOffersPage`, over
+  the list the server computed), never a copied list; `legacy-surfaces.ts` maps
+  each kind to its page, and a new kind is classified there.
 - **A module's task is seen only where the module is held** (P02.2a, U23).
   `Task.sourceModule` (`GrantedModule`, NULL = the legacy product's) is set at
   creation and frozen by trigger; the RESTRICTIVE row policy

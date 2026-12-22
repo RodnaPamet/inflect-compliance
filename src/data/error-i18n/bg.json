@@ -2390,6 +2390,7 @@
   "This work item is already marked as a duplicate.": "Този работен елемент вече е отбелязан като дубликат.",
   "This work item needs these fields: {0}.": "Този работен елемент изисква следните полета: {0}.",
   "This workspace already has as many CRM rules as it may.": "Това работно пространство вече има максималния брой правила за продажби.",
+  "This workspace does not include compliance records.": "Това работно пространство не включва записи за съответствие.",
   "This workspace does not offer that module to you.": "Това работно пространство не ви предоставя този модул.",
   "This workspace has as many pipelines as it can.": "Това работно пространство вече има максималния брой фунии.",
   "This workspace holds no module whose tools the agent builder offers. The full agent register sets up agents over the other tools.": "Това работно пространство няма модул, чиито инструменти конструкторът на агенти предлага. Агенти върху другите инструменти се настройват в пълния регистър на агентите.",

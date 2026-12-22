@@ -24890,6 +24890,7 @@
     "switcherLabel": "Смяна на модул",
     "names": {
       "GRC": "Съответствие",
+      "WORKSPACE": "Работно пространство",
       "CRM": "CRM",
       "ERP": "ERP",
       "PM": "Islestone"

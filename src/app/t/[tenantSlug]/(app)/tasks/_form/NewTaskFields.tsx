@@ -36,21 +36,25 @@ import {
     type NewTaskFormFields,
     type NewTaskFormReturn,
 } from './useNewTaskForm';
+import { LEGACY_RECORD_PAGE, LEGACY_TASK_TYPE_PAGE, offeredValues } from '@/lib/modules/legacy-surfaces';
+import { useOffersPage } from '@/lib/modules/use-offered-pages';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { useContentText } from '@/lib/content-i18n/use-content-text';
 
 type Tr = (key: string) => string;
+type OffersPage = (page: string) => boolean;
 const optsFrom = (t: Tr, prefix: string, values: readonly string[]): ComboboxOption[] =>
     values.map((v) => ({ value: v, label: t(`${prefix}.${v}`) }));
 
-const buildTypeOptions = (t: Tr): ComboboxOption[] =>
-    optsFrom(t, 'typeLabels', ['TASK', 'AUDIT_FINDING', 'CONTROL_GAP', 'INCIDENT', 'IMPROVEMENT']);
+const TASK_TYPES = ['TASK', 'AUDIT_FINDING', 'CONTROL_GAP', 'INCIDENT', 'IMPROVEMENT'] as const;
+const buildTypeOptions = (t: Tr, offers: OffersPage): ComboboxOption[] =>
+    optsFrom(t, 'typeLabels', offeredValues(TASK_TYPES, LEGACY_TASK_TYPE_PAGE, offers));
 const buildSeverityOptions = (t: Tr): ComboboxOption[] =>
     optsFrom(t, 'severityLabels', ['INFO', 'LOW', 'MEDIUM', 'HIGH', 'CRITICAL']);
 const buildPriorityOptions = (t: Tr): ComboboxOption[] =>
     optsFrom(t, 'priorityLabels', ['P0', 'P1', 'P2', 'P3']);
-const buildLinkEntityOptions = (t: Tr): ComboboxOption[] =>
-    optsFrom(t, 'linkEntity', SELECTABLE_LINK_ENTITY_TYPES);
+const buildLinkEntityOptions = (t: Tr, offers: OffersPage): ComboboxOption[] =>
+    optsFrom(t, 'linkEntity', offeredValues(SELECTABLE_LINK_ENTITY_TYPES, LEGACY_RECORD_PAGE, offers));
 const buildFindingOptions = (t: Tr): ComboboxOption[] =>
     optsFrom(t, 'findingSourceLabels', ['INTERNAL', 'EXTERNAL_AUDITOR', 'PEN_TEST', 'INCIDENT']);
 const buildGapTypeOptions = (t: Tr): ComboboxOption[] =>
@@ -95,10 +99,13 @@ export function NewTaskFields({
             active = false;
         };
     }, [unlabelled, tenantSlug, untitled, labelPendingLink]);
-    const TYPE_OPTIONS = buildTypeOptions(t);
+    // An EXPLICIT module workspace has no GRC record to link and no task type
+    // about one, and the server refuses both.
+    const offers = useOffersPage();
+    const TYPE_OPTIONS = buildTypeOptions(t, offers);
     const SEVERITY_OPTIONS = buildSeverityOptions(t);
     const PRIORITY_OPTIONS = buildPriorityOptions(t);
-    const LINK_ENTITY_OPTIONS = buildLinkEntityOptions(t);
+    const LINK_ENTITY_OPTIONS = buildLinkEntityOptions(t, offers);
     const FINDING_OPTIONS = buildFindingOptions(t);
     const GAP_TYPE_OPTIONS = buildGapTypeOptions(t);
     return (
@@ -242,17 +249,19 @@ export function NewTaskFields({
                 </FormField>
             </div>
 
-            <FormField label={t('new.control')}>
-                <EntityPicker
-                    id="task-control-input"
-                    tenantSlug={tenantSlug}
-                    entityType="CONTROL"
-                    value={form.fields.controlId ?? ''}
-                    onChange={(id) => form.setField('controlId', id)}
-                    placeholder={t('new.controlPlaceholder')}
-                    testId="task-control-picker"
-                />
-            </FormField>
+            {offers(LEGACY_RECORD_PAGE.CONTROL) && (
+                <FormField label={t('new.control')}>
+                    <EntityPicker
+                        id="task-control-input"
+                        tenantSlug={tenantSlug}
+                        entityType="CONTROL"
+                        value={form.fields.controlId ?? ''}
+                        onChange={(id) => form.setField('controlId', id)}
+                        placeholder={t('new.controlPlaceholder')}
+                        testId="task-control-picker"
+                    />
+                </FormField>
+            )}
 
             {(form.fields.type === 'AUDIT_FINDING' ||
                 form.fields.type === 'CONTROL_GAP') && (
@@ -311,8 +320,8 @@ export function NewTaskFields({
                 </div>
             )}
 
-            {/* Links section */}
-            <div className="border-t border-border-default pt-4 space-y-compact">
+            {/* Links section — none where there is nothing to link. */}
+            {LINK_ENTITY_OPTIONS.length > 0 && <div className="border-t border-border-default pt-4 space-y-compact">
                 <Heading level={3}>{t('new.links')}</Heading>
                 {form.validationMessage && (
                     <FormError
@@ -396,7 +405,7 @@ export function NewTaskFields({
                         ))}
                     </div>
                 )}
-            </div>
+            </div>}
         </>
     );
 }
