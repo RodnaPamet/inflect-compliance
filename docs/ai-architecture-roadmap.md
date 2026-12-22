@@ -104,7 +104,7 @@ flowchart LR
 
   subgraph L2["LAYER 2 · Orchestration and workflow"]
     direction TB
-    LF["Agent-flow canvas on tldraw<br/>draw, save as draft, preview built;<br/>runs on the Tool Runner; Langflow not adopted"]:::partial
+    LF["Agent-flow canvas on tldraw<br/>draw, review, run and replay, all phases done;<br/>runs on the Tool Runner; Langflow not adopted"]:::done
     FL["Flue<br/>phases 1-3 shipped"]:::done
     CV["Canvas, rule builder,<br/>agent profiles (ours)"]:::done
   end
@@ -338,8 +338,14 @@ Of the residuals from the 2026-10-09 audit of Flue Phase 1 (made against
 - **Inspect scores drawn flows** (5.5, 2026-12-11): task set version 2 adds
   five Tool Runner tasks (a flow cannot widen tools, a read-only flow proposes
   nothing, a checkpoint parks the run, an unapproved edit does not run,
-  `LOCAL_ONLY` is unchanged by a flow); no record of them exists yet.
-- Phase 5 is complete. Phase 2 and the stored layout record (3.2) are done. [`langflow.md`](./ai-architecture/langflow.md) plans it in the
+  `LOCAL_ONLY` is unchanged by a flow). All five passed on 2026-12-18
+  (`evals/inspect/records/tool-runner-2026-12-18T16-17-39Z.json`, task set
+  version 4).
+- **The editor keeps its history** (3.1 and 4.3, 2026-12-22): a panel lists the
+  agent's versions and opens any of them to read, each connection says why it is
+  dashed, and an end-to-end test proves draw, save, submit and a second
+  person's review and approval.
+- All five phases are complete. [`langflow.md`](./ai-architecture/langflow.md) plans it in the
   product as a second editor for the agent profile (D-L2-1, decided
   2026-10-29); Langflow itself is not adopted.
 - The process canvas is switching drawing engines tenant by tenant, from
@@ -1023,7 +1029,7 @@ completion.
 | NemoClaw | 1 | [`nemoclaw.md`](./ai-architecture/nemoclaw.md) | 3 | Phase 0 done; reference-only, runtime and router declined (D-L1-4, 2026-11-11, [note](./implementation-notes/2026-11-11-ai-roadmap-decision-completions.md)); the runtime half and the code refusal reversed in Inflect's own form (D-L1-17, 2026-12-19, [design](./agent-code-execution-design.md)); Phase 1 — two collector-policy tightenings | 0 | 1 | — |
 | Web Bot Auth (added 2026-10-30, not in v6) | 1 | [`web-bot-auth.md`](./ai-architecture/web-bot-auth.md) | 1 (sign the crawler) / 3 (verify at the door) | Phase 0's sub-phases done; its done-when waits for the outcome metric to be observed in production. Phase 1 partly (1.1, 1.3, 1.5): the deployment Ed25519 key, set in production 2026-11-13, and the signed key directory; 1.2 and 1.4 open. Phase 2 partly (2.1–2.3, 2026-11-12): the vendor monitor signs through `botFetch`, honours robots.txt on every hop, and names itself on `/bots/vendor-monitor`; the conformance record's request half is recomputed in CI. 2.4 (registration, after `content-digest` and D-L1-13's crawl-delay) and 2.5 (the 14-day measurement) open | — | 3 | — |
 | Mastercard Agent Pay (added 2026-10-30, not in v6) | 1 | [`mastercard-agent-pay.md`](./ai-architecture/mastercard-agent-pay.md) | 2 (register) / 3 (discover, evidence) / 4 (Mastercard API, if access) | Phase 0 partly: the card-number refusal in code (0.4); 0.2, 0.3 and 0.5 done in substance, their boxes to be ticked in the child now that D-L1-8 to D-L1-10 are initialled here; 0.1 (primary sources, a conversation with Mastercard) open. Phase 1 done: spending authority on the register (1.1, 1.2, 1.3, 1.5, 1.6), four-eyes, refused at activation, suspended by a kill, with its routes, its card on the agent's page and its governance-pack inventory row (2026-11-20, #5333); 1.4 built (2026-11-20): the pack section (and with it 3.3) and the withdrawal on all four of the owner's grounds, the last confirmed by the reviewer rather than read from a scan. Phase 2 partly (2.1–2.3, 2.5, 2026-11-12): the scanner finds agents whose code can pay (contract `/4`, DPIA amendment signed) and `SPENDING_AGENT_UNDECLARED` is raised and closed only by a reviewed envelope or a person; 2.4 blocked on Web Bot Auth Phase 3 | — | 3 (4 waits on access) | — |
-| Agent-flow canvas (Langflow's box) | 2 | [`langflow.md`](./ai-architecture/langflow.md) | 2 (view, author, preview) / 3 (run) | Phase 1 done: a flow as data on the profile version, refused on every engine until Phase 5. Phase 2 done: the read-only agent view, its entry points (2.3) and the diff for form-edited versions (2.4). Phase 3 (the editor, saving a DRAFT version) and Phase 4 (the engine's own run message beside the flow) built 2026-11-12; 3.2's stored layout record built 2026-12-10 (one record per profile, outside every version, owner decisions that day); 3.1's history sidebar not reused. Phase 5 partly: 5.2 built 2026-12-10 (a flow of read, propose and synthesis steps runs on the Tool Runner, its steps in the operator's block); 5.6 built 2026-12-10 (the sub-agent step names one of the version's own sub-agents, exact match, owner decision that day); 5.1 built 2026-12-10 (a checkpoint holds the later steps' tools back and parks the run for a person's Resume, seven-day window; owner decisions that day), the Tool Runner's brake flipped 2026-12-11; 5.3 built 2026-12-11 (a canvas agent step's rule follows the profile's version in force, owner decision that day); 5.4 built 2026-12-11 (a run replayed on the agent view, the version it pinned, a step it went back to shown out of order, live, with a flow checkpoint's Resume inline; owner decisions that day); 5.5 built 2026-12-11 (five Inspect tasks for flows, task set version 2, Tool Runner only; the checkpoint task scores the park, the edit task the version that ran; owner decisions that day). Langflow not adopted | 2 | 5 | — |
+| Agent-flow canvas (Langflow's box) | 2 | [`langflow.md`](./ai-architecture/langflow.md) | 2 (view, author, preview) / 3 (run) | Phase 1 done: a flow as data on the profile version, refused on every engine until Phase 5. Phase 2 done: the read-only agent view, its entry points (2.3) and the diff for form-edited versions (2.4). Phase 3 (the editor, saving a DRAFT version) and Phase 4 (the engine's own run message beside the flow) built 2026-11-12; 3.2's stored layout record built 2026-12-10 (one record per profile, outside every version, owner decisions that day); 3.1's version history built 2026-12-22 as the editor's own small list (the process map's sidebar is not reused, because it restores), with each connection saying why it is dashed (4.2) and an end-to-end proof of draw, save, submit and a second person's approval (4.3); Phases 3 and 4 complete. Phase 5 complete: 5.2 built 2026-12-10 (a flow of read, propose and synthesis steps runs on the Tool Runner, its steps in the operator's block); 5.6 built 2026-12-10 (the sub-agent step names one of the version's own sub-agents, exact match, owner decision that day); 5.1 built 2026-12-10 (a checkpoint holds the later steps' tools back and parks the run for a person's Resume, seven-day window; owner decisions that day), the Tool Runner's brake flipped 2026-12-11; 5.3 built 2026-12-11 (a canvas agent step's rule follows the profile's version in force, owner decision that day); 5.4 built 2026-12-11 (a run replayed on the agent view, the version it pinned, a step it went back to shown out of order, live, with a flow checkpoint's Resume inline; owner decisions that day); 5.5 built 2026-12-11 (five Inspect tasks for flows, task set version 2, Tool Runner only; the checkpoint task scores the park, the edit task the version that ran; owner decisions that day). Langflow not adopted | 2 | 5 | — |
 | Flue | 2 | artifact v4 + residuals here | — | **shipped** (Phases 1–3); F5 closed and F12 fixed 2026-11-11 | 3 | 3 (met) | — |
 | Role axis; Nemotron as the worker | 3 | [`nemotron-reasoning.md`](./ai-architecture/nemotron-reasoning.md) | 1 (role axis) / 2 (models chosen by records) / optional (Nemotron, Phases 0 and 2) | Phase 1 done: the role axis, worker by API key (`AGENT_FLUE_WORKER_MODEL`, unset by default, so the worker runs the supervisor's model). Phase 3 and the optional Phases 0 and 2 unchanged | 1 | 1 and 3, worker by API key | — |
 | Claude engines | 3 | `docs/claude-*-design.md` (#4135) | — | Tool Runner on (Step 2c, #4512), with skills, sub-agents, deferral and compaction (2d–2g); Managed Agents built and chosen per workspace (Steps 5a–5d, its switch an owner's since #5964); hosting in Inflect's own organisation built and switched off by a source constant until the sub-processor step (6b; 6c after 2026-12-24); the Agent SDK engine designed only | 2g, 5d, 6b | its own plan | — (its own plan) |
@@ -1077,7 +1083,7 @@ timeline
     Wave 2 : Inspect 0-3, governed-run records and model comparison, 0 and 2 done
            : Models chosen by records, nemotron-reasoning 3
            : ARES 0-3
-           : Agent-flow canvas 1-4, view every agent, author, preview, 1-2 done, 3-4 built
+           : Agent-flow canvas 1-4, view every agent, author, preview, done
            : Agent Pay 0-1, spending authority on the register, 1 partly built
   section Guards
     Wave 3 : Presidio 0-3, PII redaction, 0 done, 1 seam built, parked
@@ -1085,7 +1091,7 @@ timeline
            : Garak 2-3, blocking since 2026-12-21, inbound A2A open
            : Morpheus 0-1, CPU detector, 1 partly built
            : NemoClaw 1, two policy tightenings, 0 done
-           : Agent-flow canvas 5, run and replay
+           : Agent-flow canvas 5, run and replay, done
            : Web Bot Auth 3, verify at the trust center
            : Agent Pay 2-3, discover and evidence
   section Conditional
@@ -1118,8 +1124,8 @@ flowchart LR
   RX1["W1 · role axis<br/>worker by API key, done"]:::done
   IS2["W2 · Inspect 0-3"]:::partial
   NR3["W2 · models chosen<br/>by records"]:::todo
-  AF1["W2 · Agent-flow canvas 1-4<br/>view, author, preview"]:::partial
-  AF4["W3 · Agent-flow canvas 5<br/>run and replay"]:::todo
+  AF1["W2 · Agent-flow canvas 1-4<br/>view, author, preview"]:::done
+  AF4["W3 · Agent-flow canvas 5<br/>run and replay"]:::done
   PR2["W3 · Presidio 0-3"]:::partial
   NG2["W3 · NeMo 0-3"]:::partial
   GA2["W3 · Garak 2-3"]:::partial
