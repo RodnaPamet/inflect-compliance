@@ -1053,6 +1053,10 @@ enum NotificationType {
   // A39a: an import finished, or stopped with a failure. Bell only.
   PM_IMPORT_COMPLETED
   PM_IMPORT_FAILED
+  // A38a: a comment on a watched item, for whoever asks for it, and a reply by
+  // email that was not posted (bell only).
+  PM_WORK_ITEM_COMMENTED
+  PM_EMAIL_COMMENT_NOT_POSTED
 
   @@schema("public")
 }
@@ -1159,6 +1163,8 @@ enum EmailNotificationType {
   PM_CHECKLIST_RECORD_COMPLETED
   // A35c: a rule's own notice, to whoever takes it at once.
   PM_AUTOMATION_NOTICE
+  // A38a: a comment on a watched item, with its text.
+  PM_WORK_ITEM_COMMENTED
 
   @@schema("public")
 }

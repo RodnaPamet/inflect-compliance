@@ -27,10 +27,12 @@ export interface AuditEventPayload {
 /**
  * What a PM automation rule's execution writes says so (Islestone module A35b;
  * its owner decision 617): `via: 'automation'`, the rule and the execution, ids
- * only, beside the workspace's system user and `actorType: 'JOB'`. Every other
- * context's metadata is returned unchanged.
+ * only, beside the workspace's system user and `actorType: 'JOB'`. A member's
+ * change that came from outside the app says its channel (`pmVia`, A38a). Every
+ * other context's metadata is returned unchanged.
  */
-export function withAutomationStamp(ctx: Pick<RequestContext, 'pmAutomation'>, metadata: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
+export function withAutomationStamp(ctx: Pick<RequestContext, 'pmAutomation' | 'pmVia'>, metadata: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
+    if (ctx.pmVia) return { ...metadata, ...ctx.pmVia };
     const mark = ctx.pmAutomation;
     if (!mark) return metadata;
     return { ...metadata, via: 'automation', ruleId: mark.ruleId, executionId: mark.executionId };

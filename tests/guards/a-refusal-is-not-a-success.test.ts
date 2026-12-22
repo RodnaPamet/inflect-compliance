@@ -278,9 +278,13 @@ describe('an executor that computes a refusal must report one', () => {
             // 119 since `pm-automation-date-sweep` (Islestone module A36a), which
             // names its outcome though its details hold no refusal: a rule that
             // could not be fired is an error, so the job is tried again.
-            callSites: 119,
+            // 121 since the three of comment by email (Islestone module A38a): a
+            // reply that was refused is its own DROPPED or FAILED row with its
+            // code, a bell to its sender, and counts as skipped here with the
+            // outcome; the sweep and the purge refuse nothing.
+            callSites: 122,
             carryingASignal: 24,
-            withoutASignal: 95,
+            withoutASignal: 98,
         });
     });
 
