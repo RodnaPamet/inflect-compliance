@@ -29,6 +29,8 @@ const declared: Record<string, string> = { ...pkg.dependencies, ...pkg.devDepend
 const EXACT = [
     '@hocuspocus/provider',
     '@hocuspocus/server',
+    '@tiptap/extension-collaboration',
+    '@tiptap/extension-collaboration-caret',
     '@tiptap/extension-details',
     '@tiptap/extension-table',
     '@tiptap/extension-table-of-contents',

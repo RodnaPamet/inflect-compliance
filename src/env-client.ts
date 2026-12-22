@@ -57,6 +57,11 @@ export const envClient = createEnv({
         // a real browser. Server-side stream is wired regardless;
         // flipping this to '1' is the only step to engage SSE.
         NEXT_PUBLIC_NOTIFICATIONS_SSE: z.enum(['0', '1']).optional(),
+        // Islestone module A25 — where a browser reaches the PM module's
+        // collaboration server, for local development without Caddy in front
+        // (`ws://localhost:1234`). Unset, as in every deployed image, it is
+        // the page's own origin under /collab (src/lib/pm/collab/url.ts).
+        NEXT_PUBLIC_COLLAB_URL: z.url({ protocol: /^wss?$/ }).optional(),
     },
 
     /**
@@ -65,6 +70,7 @@ export const envClient = createEnv({
      */
     runtimeEnv: {
         NEXT_PUBLIC_NOTIFICATIONS_SSE: process.env.NEXT_PUBLIC_NOTIFICATIONS_SSE,
+        NEXT_PUBLIC_COLLAB_URL: process.env.NEXT_PUBLIC_COLLAB_URL,
     },
     /**
      * Run `build` or `dev` with `SKIP_ENV_VALIDATION` to skip env validation.
