@@ -81,15 +81,21 @@ model ProjectIntake {
   /// because an address is resolved before any workspace is known.
   emailToken          String?   @unique
   emailTokenRotatedAt DateTime?
+  /// A recipient list rung for each new request beside the notify list (A12g,
+  /// Islestone's decision 142): the workspace's or this project's, resolved
+  /// when the bell is written. Its FK clears only this column (raw SQL).
+  recipientListId     String?
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
   tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   project Project @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  recipientList RecipientList? @relation(fields: [recipientListId, tenantId], references: [id, tenantId], onDelete: SetNull, onUpdate: NoAction)
 
   /// One per project; also the target the one-to-one relation needs.
   @@unique([projectId, tenantId])
   @@index([tenantId, projectId])
+  @@index([tenantId, recipientListId])
   @@schema("pm")
 }
 

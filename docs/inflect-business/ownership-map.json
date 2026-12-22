@@ -1289,6 +1289,10 @@
       "owner": "PM",
       "note": "Islestone module A12e: mails one workspace's members the day's unread PM notifications and their items due, at 08:10 in NOTIFICATIONS_TZ."
     },
+    "pm-notification-purge": {
+      "owner": "PM",
+      "note": "Islestone module A12g: removes one workspace's PM notifications marked Done more than 90 days ago or read more than 180 days ago."
+    },
     "pm-page-purge": {
       "owner": "PM",
       "note": "Islestone module A24: removes one workspace's pages deleted more than 30 days ago, with the pages deleted with them."
