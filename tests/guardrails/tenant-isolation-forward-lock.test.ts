@@ -455,6 +455,8 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     PageVersion: 'tests/integration/pm-page-versions-collab.test.ts',
     // PM A11a — the search vectors of descriptions and comments.
     SearchVector: 'tests/integration/pm-search-vectors.test.ts',
+    // PM A11d — the search vectors of page bodies and page comments.
+    PageSearchVector: 'tests/integration/pm-page-search.test.ts',
     // PM A12d — who a comment or a description mentions.
     Mention: 'tests/integration/pm-mentions.test.ts',
     // PM A12e — what each member hears about.
