@@ -195,7 +195,7 @@ describeFn('automation rules', () => {
 
         it.each<[string, Partial<CreateAutomationRuleInput>, string]>([
             ['an unknown trigger', { triggerEvent: 'NOPE' }, '400 TRIGGER_UNKNOWN'],
-            ['a trigger of a later area', { triggerEvent: 'WORK_ITEM_DUE' }, '400 TRIGGER_RESERVED'],
+            ['a trigger of a later area', { triggerEvent: 'PULL_REQUEST_MERGED' }, '400 TRIGGER_RESERVED'],
             ['a filter on a field the event lacks', { triggerFilter: { logic: 'OR', conditions: [{ logic: 'AND', conditions: [{ field: 'title', operator: 'eq', value: 'x' }] }] } }, '400 FILTER_FIELD_UNKNOWN'],
             ['settings of another action', { actionType: 'ASSIGN' }, '400 ACTION_CONFIG_INVALID'],
             ['words that are nothing once cleaned', { actionType: 'ADD_COMMENT', actionConfig: { body: '<b></b>' } }, '400 ACTION_CONFIG_INVALID'],

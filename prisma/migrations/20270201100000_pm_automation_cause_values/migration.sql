@@ -1,0 +1,28 @@
+-- Islestone module A36a: what started an automation execution, besides an event, a
+-- rule it follows and a person (Islestone's sub-phase 5.1d, same licensor; its owner
+-- decision 620): a date the nightly sweep found, or a recurring rule's own schedule.
+--
+-- A Prisma client meeting a stored value it was not generated with fails the whole
+-- read. The commits keep readers ahead of writers: no rule on a schedule can be saved
+-- before the release that comes with this migration, and none runs before that
+-- release's sweeps. Two images running side by side are another matter. While that
+-- release replaces the one before it, a container still on the older image fails to
+-- list the executions, and its watchdog fails its sweep, once a row holds one of
+-- these. So nobody should turn on a rule on a schedule until every container runs the
+-- new image.
+--
+-- In a migration of its own, each `IF NOT EXISTS`, so a re-run after a partial
+-- failure survives (`tests/guardrails/migration-enum-isolation.test.ts`).
+--
+-- Rollback: PostgreSQL cannot drop an enum value without recreating the type, so the
+-- values outlive a rollback of the application, and the older image cannot read a row
+-- that holds one. Before a rollback, turn off every rule on a schedule in the
+-- application (the older image cannot turn off a recurring one). Then, with `app` and
+-- `worker` stopped and before the older image starts, as the database's owner:
+--
+--   DELETE FROM "pm"."PmAutomationExecution"
+--    WHERE "triggeredBy"::text IN ('SCHEDULE', 'RECURRING');
+--
+-- Nothing points at an execution, so only those lines of the run log go.
+ALTER TYPE "pm"."AutomationExecutionCause" ADD VALUE IF NOT EXISTS 'SCHEDULE';
+ALTER TYPE "pm"."AutomationExecutionCause" ADD VALUE IF NOT EXISTS 'RECURRING';
