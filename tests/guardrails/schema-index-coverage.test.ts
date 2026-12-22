@@ -1040,7 +1040,7 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         + '[tenantId, storedFileId], and the removed ones past the window, served by [tenantId, deletedAt] (A31a).',
     FileUpload:
         "repositories/pm/FileRepository.ts lists a workspace's upload ids once, at its purge (equality on tenantId); an upload lives a day. The caps count "
-        + 'by [tenantId, workItemId] and the sweep reads by [tenantId, expiresAt] (A31a).',
+        + 'by [tenantId, workItemId] and [tenantId, pageId], and the sweep reads by [tenantId, expiresAt] (A31a, A32a).',
     StoredFileRemoval:
         "repositories/pm/FileRepository.ts reads one workspace's queue a page at a time (equality on tenantId, ORDER BY id, take 200), served by "
         + '[tenantId, id]; a row lives a quarter of an hour (A31a).',
