@@ -389,6 +389,7 @@ interface SourceKey {
     revision: number;
     effectType: string;
     subledger: ErpControlKindValue;
+    alsoKeeps?: ErpControlKindValue[];
     payloadHash: string;
 }
 
@@ -767,6 +768,19 @@ export interface ErpSourcePostingInput extends ErpJournalContent {
     effectType: string;
     /** The control accounts this effect keeps (`NONE`: it keeps none). */
     subledger?: ErpControlKindValue;
+    /**
+     * The VAT control accounts a sales or purchase document also keeps
+     * (P16.3): its output or recoverable tax is the VAT register's source.
+     * Only `VAT`; absent or empty leaves a P15 event's fingerprint as it was.
+     */
+    alsoKeeps?: readonly 'VAT'[];
+    /**
+     * Asked under the book's lock before a NEW journal is written (never on a
+     * replay): the calling usecase refuses there when its document moved, so
+     * a document voided meanwhile never gains a journal. Not part of the
+     * fingerprint.
+     */
+    precondition?: (db: PrismaTx) => Promise<void>;
 }
 
 /**
@@ -792,10 +806,15 @@ export async function postErpSourceEvent(ctx: RequestContext, bookId: string, in
     if (!Number.isInteger(input.revision) || input.revision < 1) invalid('revision', 'A revision is a whole number from 1.');
     const subledger = input.subledger ?? 'NONE';
     if (!(ERP_CONTROL_KINDS as readonly unknown[]).includes(subledger)) invalid('subledger', 'Unknown subledger.');
+    const alsoKeeps = [...new Set(input.alsoKeeps ?? [])].sort();
+    if (alsoKeeps.some((k) => k !== 'VAT')) invalid('alsoKeeps', 'A document also keeps only VAT control accounts.');
+    if (alsoKeeps.length > 0 && (subledger === 'NONE' || subledger === 'VAT')) {
+        invalid('alsoKeeps', 'Only a document kept by a subledger also keeps VAT.');
+    }
     const payloadHash = erpFingerprint({
         bookId, sourceSystem: input.sourceSystem, documentType: input.documentType, sourceId, revision: input.revision,
         effectType: input.effectType, subledger, entryDate: input.entryDate, documentDate: input.documentDate ?? input.entryDate,
-        memo: input.memo ?? null, lines: input.lines,
+        memo: input.memo ?? null, lines: input.lines, ...(alsoKeeps.length > 0 ? { alsoKeeps } : {}),
     });
     const sourceDetails = { sourceSystem: input.sourceSystem, documentType: input.documentType, revision: input.revision, effectType: input.effectType };
     const outcome = await runInTenantContext(ctx, async (db) => {
@@ -843,9 +862,10 @@ export async function postErpSourceEvent(ctx: RequestContext, bookId: string, in
             return { revisionRefused: reason, journalId: blocking.journalId, blockingRevision: blocking.revision };
         }
         if (!ERP_POSTING_ACTIVE) postingPaused();
-        const plan = await planJournal(db, ctx, bookId, input, { controlAllowed: (k) => k === subledger });
+        if (input.precondition) await input.precondition(db);
+        const plan = await planJournal(db, ctx, bookId, input, { controlAllowed: (k) => k === subledger || (alsoKeeps as readonly string[]).includes(k) });
         const id = await insertDraft(db, ctx, bookId, plan, { kind: 'SOURCE', commandKey: `source:${eventId}`, commandHash: payloadHash },
-            () => ({ eventId, sourceSystem: input.sourceSystem, documentType: input.documentType, sourceId, revision: input.revision, effectType: input.effectType, subledger, payloadHash }));
+            () => ({ eventId, sourceSystem: input.sourceSystem, documentType: input.documentType, sourceId, revision: input.revision, effectType: input.effectType, subledger, alsoKeeps: [...alsoKeeps], payloadHash }));
         if (!plan.restricted) {
             const draft = await readJournal(db, ctx, id);
             await postDraftInTx(db, ctx, draft, null);
