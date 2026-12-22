@@ -41,6 +41,7 @@ import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { CUSTOM_FIELD_LIMITS, CUSTOM_FIELD_TYPE_SPECS } from '@/lib/pm/work-items/custom-fields';
 import { sanitizePlainText, sanitizeUrlText } from '@/lib/security/sanitize';
+import { recordWorkItemEvent } from './automation-events';
 import { assertFieldWrite } from './field-set';
 import { assertActiveMember, getWorkItem } from './work-item';
 import { assertProjectWritable, keyOf, loadWritableItem, parseDateOnly, throwWriteConflict } from './work-item-shared';
@@ -466,6 +467,7 @@ export async function setWorkItemCustomFieldValue(ctx: RequestContext, workItemI
             },
             metadata: { fieldId: field.id, fieldName: field.name, fieldType: field.type, cleared: rows.length === 0 },
         });
+        recordWorkItemEvent(db, ctx, 'WORK_ITEM_FIELD_CHANGED', item, { fieldId: field.id });
     });
     return getWorkItem(ctx, workItemId);
 }

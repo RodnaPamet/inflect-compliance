@@ -1,0 +1,103 @@
+/**
+ * The PM module's automation event catalogue (Islestone; module map, A35;
+ * Islestone's owner decisions 612, 618 and 634).
+ *
+ * The STRING catalogue: every event a rule may wait for, the entity it names
+ * and where its work item is, if it has one. `event-contracts.ts` is the
+ * SHAPE catalogue (one data payload per event); a compile-time check there
+ * holds the two equal, and `tests/guards/pm-automation-events.test.ts` holds
+ * this list to the places that record one, in both directions: every name
+ * here is recorded somewhere, no reserved name is, and every audited change
+ * that has an event records it.
+ *
+ * Import-free: client code (the builder and its labels, A36) reads it.
+ *
+ * Adapted from Islestone (`src/app-layer/automation/events.ts`), same
+ * licensor.
+ */
+
+/**
+ * Where an event's work item is, for the item conditions and the item
+ * actions (decision 618): the event's own entity (`entity`), the item a
+ * comment or a review round is on (`workItemId` in `data`), or none.
+ */
+export type AutomationEventItemSource = 'entity' | 'workItemId' | 'none';
+
+export interface AutomationEventSpec {
+    /** The `entityType` the event names. */
+    entityType: 'WorkItem' | 'Comment' | 'WorkItemReviewRound' | 'Cycle' | 'IntakeRequest' | 'Page';
+    item: AutomationEventItemSource;
+}
+
+export const AUTOMATION_EVENTS = {
+    WORK_ITEM_CREATED: { entityType: 'WorkItem', item: 'entity' },
+    WORK_ITEM_UPDATED: { entityType: 'WorkItem', item: 'entity' },
+    WORK_ITEM_STATE_CHANGED: { entityType: 'WorkItem', item: 'entity' },
+    WORK_ITEM_ASSIGNED: { entityType: 'WorkItem', item: 'entity' },
+    WORK_ITEM_WAITING_ON_CHANGED: { entityType: 'WorkItem', item: 'entity' },
+    WORK_ITEM_LABELS_CHANGED: { entityType: 'WorkItem', item: 'entity' },
+    WORK_ITEM_FIELD_CHANGED: { entityType: 'WorkItem', item: 'entity' },
+    WORK_ITEM_CYCLE_CHANGED: { entityType: 'WorkItem', item: 'entity' },
+    WORK_ITEM_MILESTONE_CHANGED: { entityType: 'WorkItem', item: 'entity' },
+    WORK_ITEM_GOAL_CHANGED: { entityType: 'WorkItem', item: 'entity' },
+    WORK_ITEM_ESTIMATE_CHANGED: { entityType: 'WorkItem', item: 'entity' },
+    WORK_ITEM_RELATION_ADDED: { entityType: 'WorkItem', item: 'entity' },
+    WORK_ITEM_RELATION_REMOVED: { entityType: 'WorkItem', item: 'entity' },
+    WORK_ITEM_MOVED: { entityType: 'WorkItem', item: 'entity' },
+    WORK_ITEM_DELETED: { entityType: 'WorkItem', item: 'entity' },
+    WORK_ITEM_RESTORED: { entityType: 'WorkItem', item: 'entity' },
+    COMMENT_ADDED: { entityType: 'Comment', item: 'workItemId' },
+    REVIEW_ROUND_SENT: { entityType: 'WorkItemReviewRound', item: 'workItemId' },
+    REVIEW_ROUND_COMPLETED: { entityType: 'WorkItemReviewRound', item: 'workItemId' },
+    REVIEW_ROUND_RETURNED: { entityType: 'WorkItemReviewRound', item: 'workItemId' },
+    CYCLE_COMPLETED: { entityType: 'Cycle', item: 'none' },
+    INTAKE_REQUEST_RECEIVED: { entityType: 'IntakeRequest', item: 'none' },
+    INTAKE_REQUEST_DECIDED: { entityType: 'IntakeRequest', item: 'none' },
+    PAGE_CREATED: { entityType: 'Page', item: 'none' },
+    PAGE_RENAMED: { entityType: 'Page', item: 'none' },
+    PAGE_MOVED: { entityType: 'Page', item: 'none' },
+    PAGE_DELETED: { entityType: 'Page', item: 'none' },
+    PAGE_RESTORED: { entityType: 'Page', item: 'none' },
+    PAGE_EDITED: { entityType: 'Page', item: 'none' },
+    PAGE_COMMENT_ADDED: { entityType: 'Page', item: 'none' },
+} as const satisfies Record<string, AutomationEventSpec>;
+
+export type AutomationEventName = keyof typeof AUTOMATION_EVENTS;
+
+export const AUTOMATION_EVENT_NAMES = Object.keys(AUTOMATION_EVENTS) as AutomationEventName[];
+
+/**
+ * Names a later area of the module map records: in the vocabulary, never
+ * accepted as a rule's trigger until then (`isKnownAutomationEvent` refuses
+ * them). Checklists come with A33; the date triggers and recurring rules,
+ * recorded for one rule by their sweeps, with A36. Source control
+ * (Islestone's 5.3) has no area yet.
+ */
+export const RESERVED_AUTOMATION_EVENTS: Readonly<Record<string, 'A33' | 'A36' | 'later'>> = {
+    CHECKLIST_RECORD_STARTED: 'A33',
+    CHECK_RESULT_RECORDED: 'A33',
+    CHECKLIST_SECTION_SIGNED: 'A33',
+    CHECKLIST_RECORD_MOVED: 'A33',
+    CHECKLIST_RECORD_COMPLETED: 'A33',
+    CHECKLIST_RECORD_CANCELLED: 'A33',
+    WORK_ITEM_DUE: 'A36',
+    CYCLE_STARTED: 'A36',
+    MILESTONE_DUE: 'A36',
+    RULE_SCHEDULE_FIRED: 'A36',
+    PULL_REQUEST_OPENED: 'later',
+    PULL_REQUEST_MERGED: 'later',
+    BRANCH_LINKED: 'later',
+};
+
+export function isKnownAutomationEvent(name: string): name is AutomationEventName {
+    return Object.prototype.hasOwnProperty.call(AUTOMATION_EVENTS, name);
+}
+
+export function isReservedAutomationEvent(name: string): boolean {
+    return Object.prototype.hasOwnProperty.call(RESERVED_AUTOMATION_EVENTS, name);
+}
+
+/** Does a rule on this event have a work item to test and act on (decision 618)? */
+export function eventHasItem(name: AutomationEventName): boolean {
+    return AUTOMATION_EVENTS[name].item !== 'none';
+}

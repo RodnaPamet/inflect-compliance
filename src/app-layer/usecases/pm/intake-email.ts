@@ -41,7 +41,7 @@
  *
  * Not yet ported, each with its area: an email's files, only counted here in
  * `attachmentsDropped` (Islestone's 4.4d, with the files, A31); a comment by
- * reply email (5.4, A38); the automation events (A35). Unlike Islestone, the
+ * reply email (5.4, A38). Unlike Islestone, the
  * acknowledgement names its reply address in its text and carries no
  * `Reply-To`: Platform's outbox has no column for one.
  */
@@ -69,6 +69,7 @@ import { cleanRequesterName } from '@/lib/pm/intake/requester-name';
 import { hashForLookup } from '@/lib/security/encryption';
 import { readHeldModules } from '@/lib/server/module-grants.server';
 
+import { recordAutomationEvent } from './automation-events';
 import { ringIntakeReceived } from './bells';
 import { cleanText, cleanTitle } from './intake-request';
 import { inIntakeWriteQueue } from './intake-write-queue';
@@ -393,6 +394,12 @@ async function storeInbound(db: PrismaTx, ctx: RequestContext, row: InboundRow, 
             attributedToMember: memberUserId !== null,
             attachmentsDropped: c.attachmentsDropped,
         },
+    });
+    recordAutomationEvent(db, ctx, {
+        event: 'INTAKE_REQUEST_RECEIVED',
+        entityId: created.id,
+        stableKey: created.id,
+        data: { projectId: row.projectId, channel: 'EMAIL', status: 'PENDING', formId: null, workItemId: null, declineReason: null },
     });
     ringIntakeReceived(db, ctx, created, intake.project.keyPrefix);
     if (authenticated) {

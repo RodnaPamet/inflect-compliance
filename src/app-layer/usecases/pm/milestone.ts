@@ -1,8 +1,8 @@
 /**
  * The PM module's milestones (Islestone module A7a; Islestone's
  * `usecases/milestone.ts`, same licensor; its owner decisions 62 and 72 and
- * ADR 0006 "Milestone"). Islestone's import, calendar sync, automation event
- * and field-set check arrive with their own parts of the module.
+ * ADR 0006 "Milestone"). Islestone's import, calendar sync and
+ * field-set check arrive with their own parts of the module.
  *
  * - A milestone belongs to one project: a name (unique in the project), an
  *   optional due date (date-only) and a place in the project's order
@@ -43,6 +43,7 @@ import { watchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import type { MilestoneData, MilestoneProgress, ViewMilestone } from '@/lib/pm/work-items/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
+import { recordWorkItemEvent } from './automation-events';
 import { ringWatchers } from './bells';
 import { syncCalendars } from './calendar-sync-enqueue';
 import { cycleToday } from './cycle';
@@ -263,6 +264,7 @@ export async function deleteMilestone(ctx: RequestContext, projectId: string, mi
                 detailsJson: { category: 'custom', event: 'milestone_changed', fromMilestoneId: m.id, toMilestoneId: null, reason: 'milestone_deleted' },
                 metadata: { fromMilestoneId: m.id, toMilestoneId: null, reason: 'milestone_deleted' },
             });
+            if (!r.deletedAt) recordWorkItemEvent(db, ctx, 'WORK_ITEM_MILESTONE_CHANGED', r, { fromMilestoneId: m.id, toMilestoneId: null });
         }
         await MilestoneRepository.delete(db, ctx, m);
         syncCalendars(db, ctx, 'workspace');
@@ -312,6 +314,7 @@ export async function setWorkItemMilestone(ctx: RequestContext, id: string, inpu
             detailsJson: { category: 'custom', event: 'milestone_changed', fromMilestoneId: item.milestoneId, toMilestoneId: to?.id ?? null },
             metadata: { fromMilestoneId: item.milestoneId, toMilestoneId: to?.id ?? null },
         });
+        recordWorkItemEvent(db, ctx, 'WORK_ITEM_MILESTONE_CHANGED', item, { fromMilestoneId: item.milestoneId, toMilestoneId: to?.id ?? null });
         ringWatchers(db, ctx, id, 'updated', to ? watchPhrase('milestone', { name: to.name }) : watchPhrase('milestoneCleared'));
     });
     return getWorkItem(ctx, id);
