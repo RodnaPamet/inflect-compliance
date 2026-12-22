@@ -3,11 +3,12 @@
  * (Islestone module A18a; Islestone's guard `calendar-sync-egress`, sub-phase
  * 3.3b, same licensor; its ADR 0011 §6 and owner decision 236).
  *
- *   1. No calendar sync file calls a fetch of any name. Every request goes
- *      through `provider-http.ts`, which builds Platform's `createCalendarSend`
- *      once and asks `providerUrlAllowed` before each send; the OAuth calls are
- *      Platform's token client's. So nothing reaches a host a provider or a
- *      person chose.
+ *   1. Every request goes through `provider-http.ts`, which builds Platform's
+ *      `createCalendarSend` once and asks `providerUrlAllowed` before each send;
+ *      the OAuth calls are Platform's token client's. One other file names a
+ *      fetch: `provider-next-link.ts` follows the page link Graph wrote (A18b),
+ *      after `nextLinkAllowed` and over Platform's `safeFetch`. So nothing
+ *      reaches a host a provider or a person chose.
  *   2. No calendar sync file calls Platform's `revokeGoogleCalendarToken` or
  *      names a revoke endpoint: one Google app serves sign-in, Platform's own
  *      push and the module, so revoking a token may withdraw the person's whole
@@ -32,6 +33,7 @@ const CALENDAR_PATHS = [
     /^src\/app\/api\/t\/\[tenantSlug\]\/pm\/calendar-sync\//,
 ];
 const HTTP_MODULE = 'src/app-layer/integrations/providers/pm-calendar/provider-http.ts';
+const NEXT_LINK_MODULE = 'src/app-layer/integrations/providers/pm-calendar/provider-next-link.ts';
 const FETCH_CALL = /\b\w*fetch\s*\(/gi;
 const REVOKE = /revokeGoogleCalendarToken|https?:\/\/[^\s'"`]*\/revoke\b/;
 const NEXT_AUTH = /^import\s+(?!type\b)[^;]*from\s+'(?:next-auth|@next-auth\/[^']+)/m;
@@ -51,6 +53,12 @@ const checksBeforeSending = (text: string) => {
     const send = text.indexOf('await send(');
     return check > -1 && check < send && text.split('await send(').length === 2;
 };
+/** Whether the page link's one fetch is `safeFetch`, and its one request comes after the origin check. */
+const followsSafely = (text: string) => {
+    const check = text.indexOf('if (!nextLinkAllowed(url)) throw');
+    const request = text.indexOf("request('GET', url)");
+    return (text.match(FETCH_CALL) ?? []).join() === 'safeFetch(' && check > -1 && check < request && text.split('request(').length === 2;
+};
 
 const population: Source[] = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] })
     .map((file) => repoRelative(file))
@@ -63,8 +71,9 @@ describe("the PM module's calendar sync egress", () => {
         expect(kinds).toEqual(CALENDAR_PATHS.map(() => true));
     });
 
-    it('no file fetches for itself; one builds the transport and checks the origin before each send', () => {
-        expect(fetchCallers(population)).toEqual([]);
+    it('one file builds the transport and checks the origin before each send; one follows a page link, pinned and through safeFetch', () => {
+        expect(fetchCallers(population)).toEqual([NEXT_LINK_MODULE]);
+        expect(followsSafely(population.find((s) => s.rel === NEXT_LINK_MODULE)!.text)).toBe(true);
         expect(senders(population)).toEqual([HTTP_MODULE]);
         expect(checksBeforeSending(population.find((s) => s.rel === HTTP_MODULE)!.text)).toBe(true);
     });
@@ -81,5 +90,7 @@ describe("the PM module's calendar sync egress", () => {
         expect(["import { x } from 'next-auth';", "import type { Session } from 'next-auth';"].map((t) => signInImporters(at(t)).length)).toEqual([1, 0]);
         const check = 'if (!providerUrlAllowed(provider, url)) throw new Error();';
         expect([`${check}\nawait send(u);`, `await send(u);\n${check}`, `${check}\nawait send(u);\nawait send(v);`, 'await send(u);'].map(checksBeforeSending)).toEqual([true, false, false, false]);
+        const link = "if (!nextLinkAllowed(url)) throw new E(); return request('GET', url);";
+        expect([`safeFetch(u); ${link}`, `fetch(u); ${link}`, "safeFetch(u); return request('GET', url);"].map(followsSafely)).toEqual([true, false, false]);
     });
 });
