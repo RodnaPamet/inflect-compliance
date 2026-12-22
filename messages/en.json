@@ -30664,6 +30664,18 @@
             "description": "{who} mentioned you in the description of a work item:",
             "somebody": "Someone"
           },
+          "reviewRequested": {
+            "subject": "Your review is requested: {label}",
+            "heading": "Your review is requested",
+            "line": "{who} asks you to review a work item at the step \"{step}\":",
+            "lineNobody": "You are asked to review a work item at the step \"{step}\":"
+          },
+          "reviewReturned": {
+            "subject": "A work item was returned: {label}",
+            "heading": "A work item was returned",
+            "line": "{who} returned a work item at the review step \"{step}\":",
+            "lineNobody": "A reviewer returned a work item at the review step \"{step}\":"
+          },
           "digest": {
             "subject": "Your daily digest: {parts}",
             "subjectDue": "{count, plural, one {# work item due} other {# work items due}}",
@@ -30688,6 +30700,10 @@
           "PM_WORK_ITEM_ASSIGNED": "Assigned to you",
           "PM_WORK_ITEM_WAITING_ON": "Waiting on you",
           "PM_WORK_ITEM_MENTIONED": "Mentioned you",
+          "PM_WORK_ITEM_REVIEW_REQUESTED": "Reviews asked of you",
+          "PM_WORK_ITEM_REVIEW_RETURNED": "Work items returned",
+          "PM_WORK_ITEM_REVIEW_COMPLETED": "Reviews completed",
+          "PM_WORK_ITEM_REVIEW_DUE": "Reviews due",
           "PM_WORK_ITEM_WATCH_UPDATE": "Watched work items",
           "PM_WORK_ITEM_DUE": "Due dates",
           "PM_INTAKE_REQUEST_RECEIVED": "New intake requests",
@@ -30718,8 +30734,8 @@
             "WORKSPACE_EMAIL_OFF": "Email is turned off for the whole workspace by an admin.",
             "BELL_OFF": "The daily digest lists this kind from your notifications, so it needs the bell on."
           },
-          "digestHelp": "The daily digest arrives at 08:10 with your work items due soon and the unread notifications of the last day that you chose to receive daily. It never quotes descriptions or comments.",
-          "immediateHelp": "Email at once is offered for work assigned to you, work waiting on you and mentions.",
+          "digestHelp": "The daily digest arrives at 08:10 with your work items due soon and the unread notifications of the last day that you chose to receive daily. It never quotes descriptions, comments or review responses.",
+          "immediateHelp": "Email at once is offered for work assigned to you, work waiting on you, mentions, reviews asked of you and work items returned to you.",
           "saved": "Preferences saved",
           "failed": "Your preferences could not be saved. Try again.",
           "loadFailed": "Your preferences could not be loaded. Try again."
