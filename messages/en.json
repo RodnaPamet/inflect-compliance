@@ -29968,6 +29968,11 @@
             "body": "Named sets of people to notify: add one to an item's watchers, or have a project's intake ring it.",
             "open": "Manage recipient lists"
           },
+          "calendarSync": {
+            "title": "Calendar sync",
+            "body": "Whether members may sync their open items and their projects' milestones to their own Google or Outlook calendar.",
+            "open": "Manage calendar sync"
+          },
           "timeTracking": {
             "title": "Time tracking",
             "body": "Whether members' weeks of time need approval, who is told of a submitted one, and the billable rates.",
@@ -30115,6 +30120,7 @@
           "intake": "Intake",
           "workingCalendars": "Working calendars",
           "recipientLists": "Recipient lists",
+          "calendarSync": "Calendar sync",
           "timeTracking": "Time tracking",
           "workload": "Workload"
         },
@@ -32319,6 +32325,75 @@
             "save": "Save",
             "add": "Add widget"
           }
+        }
+      },
+      "calendarSync": {
+        "member": {
+          "heading": "Calendar sync",
+          "whatLeaves": "Your open items' titles, due dates and links, and your projects' milestones, in a calendar called Islestone. Nothing else of the workspace leaves: no descriptions, comments or people. The events are private and shown as free time.",
+          "google": "Google Calendar",
+          "microsoft": "Outlook Calendar",
+          "connect": "Connect {provider}",
+          "reconnect": "Reconnect {provider}",
+          "disconnect": "Disconnect {provider}",
+          "disconnectToast": "Disconnecting: your events will be removed from the Islestone calendar",
+          "disconnectFailed": "The calendar could not be disconnected. Try again.",
+          "connectFailed": "The calendar could not be connected. Try again.",
+          "undo": "Undo",
+          "loadFailed": "Calendar sync could not be loaded. Try again.",
+          "syncOff": "Calendar sync is off for this workspace. An Owner or Admin turns it on in Settings.",
+          "readOnly": "You cannot edit work items here, so nothing is read back from your calendar: an event you move returns to Islestone's date at the next sync.",
+          "readBack": "Moving one of your items to another day in the calendar changes its due date here, as your own edit, while its due date has not changed in Islestone since the last sync. Milestones and anything else you change in the calendar are put back.",
+          "revokedHelp": "Reconnect to resume, or remove the Islestone calendar yourself.",
+          "googleRemoval": "Disconnecting removes Islestone's events and deletes the token kept here; it does not remove this app from your Google account. To do that, remove it in your Google account's third-party access, which also affects signing in with Google.",
+          "capped": "{limit, number} of {count, number} items are in your calendar: the nearest ones.",
+          "resync": "Resync {provider}",
+          "recreate": "Recreate the Islestone calendar in {provider}",
+          "resyncQueued": "Resyncing: the events you deleted come back within a few minutes.",
+          "recreateQueued": "A new Islestone calendar is being created: your items appear within a few minutes.",
+          "actFailed": "That did not work. Try again.",
+          "calendarRemovedHelp": "Nothing is synced until you recreate it. You can also disconnect.",
+          "removedInCalendar": "{count, plural, one {# event you deleted in your calendar is not put back until its due date changes} other {# events you deleted in your calendar are not put back until their due dates change}}. Resync to put them back.",
+          "state": {
+            "CONNECTED": "Connected: your items are in the Islestone calendar.",
+            "REVOKED": "Access was withdrawn at the provider.",
+            "DISCONNECTING": "Removing your events…",
+            "CALENDAR_REMOVED": "The Islestone calendar was deleted from your account."
+          },
+          "unavailable": {
+            "NOT_CONFIGURED": "Not available on this deployment.",
+            "MICROSOFT_NOT_AUTHORISED": "Your organisation's Microsoft administrator has not authorised calendar access yet. Ask an Owner or Admin."
+          },
+          "outcome": {
+            "connected": "Your calendar is connected. Your items appear within a few minutes.",
+            "declined": "The calendar was not connected: access was declined at the provider.",
+            "failed": "The calendar could not be connected. Try again.",
+            "sync_off": "Calendar sync was turned off for this workspace before the connection finished.",
+            "not_authorised": "Microsoft 365 is no longer authorised for this workspace.",
+            "no_refresh_token": "The provider did not grant lasting access. Connect again and allow access.",
+            "refused": "The provider refused the connection. Try again."
+          }
+        },
+        "settings": {
+          "title": "Calendar sync",
+          "description": "Whether members may put their open items and their projects' milestones into their own Google or Outlook calendar.",
+          "closed": "Calendar sync is not available on this deployment.",
+          "managersOnly": "Only Owners and Admins can see and change calendar sync.",
+          "loadFailed": "The calendar sync settings could not be loaded. Try again.",
+          "switchHeading": "Members' calendars",
+          "allow": "Allow members to sync their calendars",
+          "allowHelp": "Each member chooses to connect their own calendar. Turning this off removes every synced event from members' calendars.",
+          "connected": "Connected: {google, number} Google, {microsoft, number} Outlook.",
+          "removing": "Removing the events from {count, plural, one {# calendar} other {# calendars}}…",
+          "providerMissing": "No calendar provider is configured on this deployment.",
+          "microsoftHeading": "Microsoft 365",
+          "microsoftGranted": "Microsoft 365 is authorised for your organisation's directory.",
+          "microsoftNotGranted": "Microsoft 365 is not authorised yet: members cannot connect Outlook calendars.",
+          "microsoftHelp": "An administrator of your Microsoft directory authorises calendar access once for everyone, under Admin → Integrations. Withdrawing it there removes every Outlook connection and its events.",
+          "openIntegrations": "Open Integrations",
+          "turnedOn": "Calendar sync turned on",
+          "turnedOff": "Calendar sync turned off: members' events are being removed",
+          "failed": "The change could not be saved. Try again."
         }
       },
       "workload": {
