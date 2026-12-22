@@ -14,6 +14,7 @@
 import * as React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { Editor } from '@tiptap/react';
 import { SWRConfig } from 'swr';
 
 jest.mock('next-intl', () => {
@@ -63,6 +64,18 @@ jest.mock('@/lib/api-client', () => ({
     ...jest.requireActual('@/lib/api-client'),
     apiGet: (...args: unknown[]) => mockApiGet(...args),
 }));
+
+// The description's editor (A12d2), its chunk loaded at once.
+jest.mock('next/dynamic', () => (load: () => Promise<React.ComponentType>) => {
+    const Lazy = React.lazy(async () => ({ default: await load() }));
+    return function Dynamic(props: Record<string, unknown>) {
+        return (
+            <React.Suspense fallback={null}>
+                <Lazy {...props} />
+            </React.Suspense>
+        );
+    };
+});
 
 jest.mock('@/components/ui/tooltip', () => ({
     __esModule: true,
@@ -154,6 +167,12 @@ function renderSheet(affordances: WorkItemAffordances = ALL, config: WorkItemVie
     );
 }
 
+// jsdom lays nothing out, so a Range has no boxes; the editor asks for them to scroll to the caret.
+beforeAll(() => {
+    Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+    Range.prototype.getBoundingClientRect = () => new DOMRect();
+});
+
 const fetchMock = jest.fn();
 beforeEach(() => {
     fetchMock.mockReset();
@@ -194,6 +213,28 @@ describe('the PM work-item detail', () => {
         expect(init.method).toBe('PATCH');
         expect((init.headers as Record<string, string>)['If-Match']).toBe('"4"');
         expect(JSON.parse(init.body as string)).toEqual({ title: 'Fix the footer links' });
+    });
+
+    it.each([
+        ['nobody else changed the item', {}, '"4"'],
+        ['someone changed its title meanwhile', { version: 5, title: 'Fix the page footer' }, '"5"'],
+        ['someone wrote another description meanwhile, which the server then refuses', { version: 5, description: { type: 'doc', content: [] } }, '"4"'],
+    ] as Array<[string, Partial<WorkItemDetailData>, string]>)('saves the description as a document: %s (A12d)', async (_when, meanwhile, version) => {
+        renderSheet();
+        await act(async () => void fireEvent.click(document.getElementById('pm-edit-description-w-1')!));
+        const box = (await screen.findByRole('textbox', { name: 'Description' })) as HTMLElement & { editor: Editor };
+        const save = screen.getByRole('button', { name: 'Save description' });
+        expect(save).toBeDisabled();
+        mockReads['/pm/work-items/w-1'] = { ...ITEM, ...meanwhile };
+        act(() => void box.editor.commands.insertContentAt(box.editor.state.doc.content.size, { type: 'paragraph', content: [{ type: 'personMention', attrs: { id: 'u-bob' } }] }));
+        fetchMock.mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify({ ...ITEM, version: 6 }) });
+        await act(async () => void fireEvent.click(save));
+        const [url, init] = fetchMock.mock.calls[0]! as [string, RequestInit];
+        expect([url, init.method]).toEqual(['/api/t/acme/pm/work-items/w-1', 'PATCH']);
+        expect((init.headers as Record<string, string>)['If-Match']).toBe(version);
+        expect(JSON.parse(init.body as string)).toEqual({
+            description: { type: 'doc', content: [...ITEM.description!.content!, { type: 'paragraph', content: [{ type: 'personMention', attrs: { id: 'u-bob' } }] }] },
+        });
     });
 
     it("offers Edit and Delete on a comment only where the server's answer says so", async () => {
