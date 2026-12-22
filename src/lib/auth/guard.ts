@@ -85,6 +85,24 @@ const PUBLIC_PATH_EXACT = new Set([
 const STATIC_EXTENSIONS = /\.(ico|png|jpg|jpeg|gif|svg|webp|css|js|woff|woff2|ttf|eot|map|json)$/;
 
 /**
+ * The directories `public/` serves. A static file is known by WHERE it lives,
+ * never by its extension alone: the last segment of an app or API path is a
+ * record id, a slug or a version, and may end in anything.
+ * `tests/unit/guard.test.ts` holds this list equal to `public/` on disk.
+ */
+export const PUBLIC_ASSET_DIRS: readonly string[] = ['/swagger-ui/', '/vendor/'];
+
+/**
+ * A file served as it is on disk: one at the root (`/icon.svg`,
+ * `/openapi.json`; no app route is a dynamic root segment) or one under a
+ * `public/` directory. `/_next` is in PUBLIC_PATH_PREFIXES.
+ */
+function isStaticAsset(pathname: string): boolean {
+    if (!STATIC_EXTENSIONS.test(pathname)) return false;
+    return /^\/[^/]+$/.test(pathname) || PUBLIC_ASSET_DIRS.some((dir) => pathname.startsWith(dir));
+}
+
+/**
  * Public API routes that the prefix allowlist cannot express — they carry a
  * dynamic tenant slug or resource id in the MIDDLE of the path, so a prefix
  * would over-expose the whole tenant API. These are anonymous, token- or
@@ -244,10 +262,7 @@ export function isPublicPath(pathname: string): boolean {
         (p) => pathname === p || pathname.startsWith(p.endsWith('/') ? p : `${p}/`),
     )) return true;
 
-    // Static file extensions
-    if (STATIC_EXTENSIONS.test(pathname)) return true;
-
-    return false;
+    return isStaticAsset(pathname);
 }
 
 /**

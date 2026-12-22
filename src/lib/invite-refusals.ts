@@ -6,7 +6,8 @@
  * translated sentence (`invite.refused.<reason>`), and the sign-in result page
  * (`/invite/result`) derives the same reasons from the invite's stored state
  * when the redemption ran inside the sign-in callback, where no response
- * reaches the person.
+ * reaches the person. `INVITE_SSO_SESSION` is the route's own, given before the
+ * redemption (`assertMayAcceptInvitation`), so the invitation stays open.
  *
  * Client-safe: no server imports, so the accept button can read the reasons.
  */
@@ -18,6 +19,7 @@ export const INVITE_REFUSALS = [
     'INVITE_ALREADY_REDEEMED',
     'INVITE_EMAIL_MISMATCH',
     'INVITE_NOT_COMPLETED',
+    'INVITE_SSO_SESSION',
 ] as const;
 
 export type InviteRefusal = (typeof INVITE_REFUSALS)[number];

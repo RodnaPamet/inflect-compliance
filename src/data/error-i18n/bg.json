@@ -1657,6 +1657,8 @@
   "This schedule is not taking bookings.": "Този график не приема срещи.",
   "This schedule setting is out of range.": "Тази настройка на графика е извън допустимите граници.",
   "This segment’s rules cannot be read. Save them again.": "Правилата на този сегмент не могат да бъдат прочетени. Запазете ги отново.",
+  "This session was opened by one workspace’s single sign-on, so it cannot accept an invitation. Sign out, sign in with your password or a Google or Microsoft account, and open the invitation again.": "Тази сесия е отворена чрез единното влизане на едно работно пространство, затова не може да приеме покана. Излезте, влезте с паролата си или с акаунт в Google или Microsoft и отворете поканата отново.",
+  "This session was opened by one workspace’s single sign-on, so it reaches no organization. Sign in with your password or a Google or Microsoft account.": "Тази сесия е отворена чрез единното влизане на едно работно пространство, затова няма достъп до организации. Влезте с паролата си или с акаунт в Google или Microsoft.",
   "This setting is not part of this workspace.": "Тази настройка не е част от това работно пространство.",
   "This stage still holds deals. Choose another open stage to move them to.": "В този етап все още има сделки. Изберете друг отворен етап, в който да ги преместите.",
   "This state has work items. Name the state to move them to.": "Това състояние има работни елементи. Посочете състоянието, в което да бъдат преместени.",

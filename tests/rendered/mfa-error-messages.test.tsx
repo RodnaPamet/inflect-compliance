@@ -77,6 +77,22 @@ const byId = (id: string) =>
     });
 
 describe('personal MFA page — refusals', () => {
+    it('offers the challenge when a removal needs the code first, and comes back here', async () => {
+        mount({
+            verified: true,
+            remove: {
+                status: 403,
+                body: { error: { code: 'FORBIDDEN', message: 'Complete the MFA challenge', details: { reason: 'MFA_CHALLENGE_REQUIRED' } } },
+            },
+        });
+        fireEvent.click(await byId('mfa-remove-btn'));
+        const dialog = await screen.findByRole('dialog');
+        fireEvent.click(within(dialog).getByRole('button', { name: /remove mfa/i }));
+
+        const link = await screen.findByRole('link', { name: /enter your code/i });
+        expect(link).toHaveAttribute('href', '/t/acme/auth/mfa?next=%2Ft%2Facme%2Fsecurity%2Fmfa');
+    });
+
     it("shows the server's reason when enrolment cannot start, not [object Object]", async () => {
         mount({
             verified: false,

@@ -69,6 +69,7 @@ If you sign in with Google or Microsoft using the invited email address, any inv
 | {{ui:invite.refused.INVITE_REVOKED}} | An administrator withdrew it | Ask for a new invitation |
 | {{ui:invite.refused.INVITE_ALREADY_REDEEMED}} | Somebody already used this link | Ask for a new invitation if it was not you |
 | {{ui:invite.refused.INVITE_EMAIL_MISMATCH}} | You signed in with a different address from the one invited, so the invitation can no longer be used | Ask for a new invitation to the address you sign in with |
+| {{ui:invite.refused.INVITE_SSO_SESSION}} | You signed in through one workspace's single sign-on. The invitation is still open | Sign out, sign in with your password, or with Google or Microsoft, and open the link again |
 | **{{ui:invite.acceptFailed}}** | The invitation was not accepted, and the server gave no reason | Try again |
 | **{{ui:invite.result.title}}** after signing in | The invitation could not be accepted as you signed in. The page gives the reason | Follow the reason given |
 

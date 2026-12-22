@@ -17144,6 +17144,7 @@
     "verifyFailed2": "Verification failed",
     "removedSuccess": "MFA removed.",
     "removeFailed": "Failed to remove MFA",
+    "enterCodeFirst": "Enter your code",
     "keyCopied": "Setup key copied — paste it into your authenticator app.",
     "copyFailed": "Copy failed — select the key and copy manually.",
     "loadingTitle": "Loading Multi-Factor Authentication…",
@@ -17934,6 +17935,7 @@
       "breached": "This password appears in known data breaches. Choose a different one.",
       "withoutPassword": "This account signs in with Google, Microsoft or single sign-on, so it has no password to change.",
       "currentIncorrect": "Your current password is incorrect.",
+      "mfaFirst": "One of your workspaces is still waiting for your authentication code. Open it and enter the code, then change your password. If you cannot give the code, sign out and use “Forgot your password?” on the sign-in page.",
       "passwordlessNotice": "You sign in with Google, Microsoft or single sign-on, so this account has no password to change here. Your sign-in is managed by that provider."
     }
   },
@@ -17955,7 +17957,8 @@
       "INVITE_EXPIRED": "This invitation has expired. Ask your admin to send a new invite.",
       "INVITE_ALREADY_REDEEMED": "This invitation has already been used. If it was not you, ask your admin to send a new invite.",
       "INVITE_EMAIL_MISMATCH": "This invitation was sent to a different email address from the account you signed in with, so it can no longer be used. Ask your admin to send a new invite to the address you sign in with.",
-      "INVITE_NOT_COMPLETED": "This invitation was claimed, but joining the workspace did not finish. Ask your admin to send a new invite."
+      "INVITE_NOT_COMPLETED": "This invitation was claimed, but joining the workspace did not finish. Ask your admin to send a new invite.",
+      "INVITE_SSO_SESSION": "You are signed in through a workspace’s single sign-on, which reaches only that workspace. Sign out, sign in with your password or a Google or Microsoft account, and open this invitation again."
     },
     "orgRefused": {
       "INVITE_NOT_FOUND": "This invitation does not exist. Check the link, or ask the organization's admin to send a new invitation.",
@@ -17963,7 +17966,8 @@
       "INVITE_EXPIRED": "This invitation has expired. Ask the organization's admin to send a new invitation.",
       "INVITE_ALREADY_REDEEMED": "This invitation has already been used. If it was not you, ask the organization's admin to send a new invitation.",
       "INVITE_EMAIL_MISMATCH": "This invitation was sent to a different email address from the account you signed in with, so it can no longer be used. Ask the organization's admin to send a new invitation to the address you sign in with.",
-      "INVITE_NOT_COMPLETED": "This invitation was claimed, but joining the organization did not finish. Ask the organization's admin to send a new invitation."
+      "INVITE_NOT_COMPLETED": "This invitation was claimed, but joining the organization did not finish. Ask the organization's admin to send a new invitation.",
+      "INVITE_SSO_SESSION": "You are signed in through a workspace’s single sign-on, which reaches only that workspace. Sign out, sign in with your password or a Google or Microsoft account, and open this invitation again."
     },
     "result": {
       "title": "Invitation not accepted",

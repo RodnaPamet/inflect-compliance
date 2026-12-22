@@ -29,6 +29,7 @@ import type { Role, User } from '@prisma/client';
 import { env } from '@/env';
 import { unauthorized, forbidden } from '@/lib/errors/types';
 import type { SignInMethod } from '@/lib/auth/sso-enforcement';
+import { mfaChallengeSlug } from '@/lib/auth/session-mfa';
 
 export interface JwtPayload {
     userId: string;
@@ -57,6 +58,10 @@ export interface JwtPayload {
      */
     membershipTenantIds?: string[];
     mfaPendingTenantIds?: string[];
+    /** The primary workspace still wants this session's code, which holds the whole session. */
+    mfaPending?: boolean;
+    /** The workspace whose challenge the session has to pass next, for a page to be sent there. */
+    mfaChallengeSlug?: string | null;
 }
 
 // Legacy JWT secret — used only for reading old cookies during migration
@@ -82,6 +87,8 @@ export async function getSession(): Promise<JwtPayload | null> {
             entraGateDeniedTenantIds: session.user.entraGateDeniedTenantIds ?? [],
             membershipTenantIds: (session.user.memberships ?? []).map((m) => m.tenantId),
             mfaPendingTenantIds: session.user.mfaPendingTenantIds ?? [],
+            mfaPending: session.user.mfaPending === true,
+            mfaChallengeSlug: mfaChallengeSlug(session.user),
         };
     }
 
