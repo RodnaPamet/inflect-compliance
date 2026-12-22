@@ -53,11 +53,17 @@ describe('the saved-view configuration', () => {
         expect(PmSavedViewConfigSchema.safeParse({ timeline: { ...timeline, markers: [] } }).success).toBe(false);
     });
 
-    it('takes the list, board and timeline layouts only, until the calendar arrives', () => {
+    it("takes the calendar's settings whole or not at all (A17)", () => {
+        const calendar = { showCycles: false, showMilestones: true };
+        expect(PmSavedViewConfigSchema.parse({ calendar }).calendar).toEqual(calendar);
+        expect(PmSavedViewConfigSchema.safeParse({ calendar: { showCycles: true } }).success).toBe(false);
+        expect(PmSavedViewConfigSchema.safeParse({ calendar: { ...calendar, month: '2026-03' } }).success).toBe(false);
+    });
+
+    it('takes the list, board, timeline and calendar layouts, and no other', () => {
         const base = { name: 'Mine', config: {} };
-        expect(CreateSavedViewSchema.safeParse({ ...base, layout: 'BOARD' }).success).toBe(true);
-        expect(CreateSavedViewSchema.safeParse({ ...base, layout: 'TIMELINE' }).success).toBe(true);
-        expect(CreateSavedViewSchema.safeParse({ ...base, layout: 'CALENDAR' }).success).toBe(false);
+        for (const layout of ['LIST', 'BOARD', 'TIMELINE', 'CALENDAR']) expect(CreateSavedViewSchema.safeParse({ ...base, layout }).success).toBe(true);
+        expect(CreateSavedViewSchema.safeParse({ ...base, layout: 'CANVAS' }).success).toBe(false);
     });
 });
 

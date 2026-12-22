@@ -3,10 +3,10 @@
 /**
  * The one place a PM work-item change reaches every view that shows the item
  * (Islestone module A3; Islestone's `work-item-cache.ts`, same licensor, cut
- * to the list, the detail and the timeline (A15): the calendar, workload and
- * refs reads arrive with their areas). Every view reads through the same hooks
- * (`useWorkItemList`, the detail's read), which keep their data in the one
- * SWR cache; this module is how a mutation writes into it.
+ * to the list, the detail, the timeline (A15) and the calendar (A17): the
+ * workload and refs reads arrive with their areas). Every view reads through
+ * the same hooks (`useWorkItemList`, the detail's read), which keep their data
+ * in the one SWR cache; this module is how a mutation writes into it.
  *
  *   - `applyRow(row)` puts a row where it belongs in every loaded list: out of
  *     the lists it no longer matches, into the ones it now matches at its
@@ -15,8 +15,9 @@
  *   - `removeRow(id)` takes it out of every list (an optimistic delete).
  *   - `revalidateLists()` / `revalidateItem(id)` re-read after a rollback or a
  *     bulk change, so what is on screen is what the server holds.
- *   - `placeDates` / `updateTimelines` change every mounted timeline's cached
- *     read (a change of dates or a relation's removal, before it is sent).
+ *   - `placeDates` changes the dates every mounted timeline and calendar shows
+ *     (a change before it is sent), `updateTimelines` a timeline's cached read
+ *     (a relation's removal before it is sent).
  *
  * `useSWRInfinite` keeps its pages under a `$inf$` key that SWR's
  * filter-`mutate` skips, so each list registers its own `mutate` here while it
@@ -26,6 +27,7 @@ import { useMemo } from 'react';
 import { useSWRConfig } from 'swr';
 
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
+import { placeRowInCalendar, removeRowFromCalendar, withCalendarDates, type CalendarResponse } from '@/lib/pm/work-items/calendar';
 import { placeRowInTimeline, removeRowFromTimeline, withRowDates, type TimelineData, type TimelineDateChange } from '@/lib/pm/work-items/timeline';
 import type { WorkItemDetailData, WorkItemPage, WorkItemRow } from '@/lib/pm/work-items/types';
 
@@ -66,6 +68,30 @@ export function registerWorkItemTimeline(timeline: RegisteredTimeline): () => vo
     timelines.add(timeline);
     return () => {
         timelines.delete(timeline);
+    };
+}
+
+/**
+ * A mounted calendar (A17, `useWorkItemCalendar`). A write places the row in
+ * its cached read when it holds it (`placeRowInCalendar`, with the list's own
+ * `rowBelongs` for its filters); a row it does not hold that may now be due in
+ * its window, or a bulk change, reads it again.
+ */
+export interface RegisteredCalendar {
+    /** The list filters the calendar was read with. */
+    filters: WorkItemListFilters;
+    /** Apply a change to the cached calendar; `fn` answers `null` when it cannot place the change. */
+    update: (fn: (current: CalendarResponse) => CalendarResponse | null) => void;
+    revalidate: () => void;
+}
+
+const calendars = new Set<RegisteredCalendar>();
+
+/** Register a mounted calendar; returns the unregister function. */
+export function registerWorkItemCalendar(calendar: RegisteredCalendar): () => void {
+    calendars.add(calendar);
+    return () => {
+        calendars.delete(calendar);
     };
 }
 
@@ -145,9 +171,9 @@ export interface WorkItemCache {
     setPath: <T>(path: string, fn: (current: T | undefined) => T | undefined) => Promise<unknown>;
     /** Change every mounted timeline's cached copy (a relation's removal, before it is sent). */
     updateTimelines: (fn: (current: TimelineData) => TimelineData | null) => void;
-    /** Re-read every mounted timeline (after a refusal, or a change the client cannot place). */
+    /** Re-read every mounted timeline and calendar (after a refusal, or a change the client cannot place). */
     revalidateTimelines: () => void;
-    /** New dates shown in every mounted timeline at once: a change before it is sent, its undo, and the server's answer. */
+    /** New dates shown in every mounted timeline and calendar at once: a change before it is sent, its undo, and the server's answer. */
     placeDates: (changes: readonly TimelineDateChange[]) => void;
 }
 
@@ -159,6 +185,7 @@ export function useWorkItemCache(): WorkItemCache {
             applyRow(row, detail) {
                 for (const list of lists) list.update((pages) => placeRow(pages, list.filters, row));
                 for (const timeline of timelines) timeline.update((current) => placeRowInTimeline(current, row));
+                for (const calendar of calendars) calendar.update((current) => placeRowInCalendar(current, row, rowBelongs(calendar.filters, row)));
                 // Only a detail that is loaded: SWR drops an in-flight fetch's
                 // answer when its key is mutated after the fetch began.
                 const key = apiUrl(workItemDetailPath(row.id));
@@ -168,11 +195,13 @@ export function useWorkItemCache(): WorkItemCache {
             removeRow(id) {
                 for (const list of lists) list.update((pages) => removeRowFromPages(pages, id));
                 for (const timeline of timelines) timeline.update((current) => removeRowFromTimeline(current, id));
+                for (const calendar of calendars) calendar.update((current) => removeRowFromCalendar(current, id) ?? current);
             },
             revalidateLists(match) {
                 for (const list of lists) if (!match || match(list.filters)) list.revalidate();
-                // A timeline reads its whole scope: any change a list re-reads for may move it.
+                // A timeline and a calendar read their whole scope: any change a list re-reads for may move them.
                 for (const timeline of timelines) timeline.revalidate();
+                for (const calendar of calendars) calendar.revalidate();
             },
             revalidateItem(id) {
                 return mutate(apiUrl(workItemDetailPath(id)));
@@ -189,9 +218,11 @@ export function useWorkItemCache(): WorkItemCache {
             },
             revalidateTimelines() {
                 for (const timeline of timelines) timeline.revalidate();
+                for (const calendar of calendars) calendar.revalidate();
             },
             placeDates(changes) {
                 for (const timeline of timelines) timeline.update((current) => withRowDates(current, changes));
+                for (const calendar of calendars) calendar.update((current) => withCalendarDates(current, changes));
             },
         }),
         [mutate, cache, apiUrl],
