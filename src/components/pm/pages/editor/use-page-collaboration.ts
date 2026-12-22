@@ -25,7 +25,9 @@
  *     deleted, the person lost access, the session was revoked): closed for
  *     good. Only their own word closes it: what is not one (a lapsed token, a
  *     rate, a database or an app that did not answer) is asked again;
- *   - `tooLarge` when the page passed its 4 MB cap: later changes are not saved.
+ *   - `tooLarge` when the page passed its 4 MB cap, or a canvas one of its own
+ *     (A29b: `full` then says which, from the server's `canvas-full` message):
+ *     later changes are not saved.
  *
  * A lapsed token or a rate refusal closes the document on the socket; the hook
  * presents a fresh token on the same provider, so the same Y.Doc syncs again
@@ -43,6 +45,7 @@ import * as Y from 'yjs';
 import { acquireCollabSocket, releaseCollabSocket } from '@/lib/pm/collab/shared-socket';
 import { useTabIdle } from '@/lib/pm/collab/use-tab-idle';
 import { ApiClientError, pmSend } from '@/lib/pm/data/api-client';
+import type { CanvasOverCap } from '@/lib/pm/canvas/projection';
 import type { CollaborationToken } from '@/lib/pm/pages/types';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
@@ -58,6 +61,8 @@ export interface PageCollaboration {
     access: CollaborationAccess | null;
     /** The document synced at least once, so it is the page. Before that it is empty and is never shown. */
     ready: boolean;
+    /** The cap a canvas passed, so the server stopped storing it. */
+    full: CanvasOverCap | null;
 }
 
 /** The close reasons after which the document stays closed (`CLOSE` in `src/lib/pm/collab/server.ts`). */
@@ -73,10 +78,17 @@ export const CONNECT_PATIENCE_MS = 4_000;
 /** A first token that could not be minted (the network, a 5xx, a 429) is asked for again after this. */
 export const MINT_RETRY_MS = 10_000;
 
-const START: PageCollaboration = { doc: null, provider: null, status: 'connecting', access: null, ready: false };
+const START: PageCollaboration = { doc: null, provider: null, status: 'connecting', access: null, ready: false, full: null };
 
 /** A page the person cannot read (404) or a key they lack (403); a rate limit or the network is not an answer. */
 const refused = (err: unknown): boolean => err instanceof ApiClientError && err.status < 500 && err.status !== 429;
+
+/** The server's `canvas-full` message, or `null` for another. */
+function canvasFullOf(message: { type?: unknown; cap?: unknown; count?: unknown; limit?: unknown }): CanvasOverCap | null {
+    const { type, cap, count, limit } = message;
+    if (type !== 'canvas-full' || (cap !== 'shapes' && cap !== 'bindings') || typeof count !== 'number' || typeof limit !== 'number') return null;
+    return { cap, count, limit };
+}
 
 export function usePageCollaboration(pageId: string): PageCollaboration {
     const apiUrl = useTenantApiUrl();
@@ -191,7 +203,9 @@ export function usePageCollaboration(pageId: string): PageCollaboration {
                 },
                 onStateless: ({ payload }) => {
                     try {
-                        const message = JSON.parse(payload) as { type?: unknown; access?: unknown };
+                        const message = JSON.parse(payload) as { type?: unknown; access?: unknown; cap?: unknown; count?: unknown; limit?: unknown };
+                        const full = canvasFullOf(message);
+                        if (full) update({ full });
                         if (message.type === 'access' && (message.access === 'read' || message.access === 'write')) update({ access: message.access });
                     } catch {
                         // Not one of the server's messages.
@@ -247,4 +261,13 @@ export function usePageCollaboration(pageId: string): PageCollaboration {
     }, [state.provider, idle]);
 
     return state;
+}
+
+/** Hands a page's or a canvas's connection up while it is open, so the page's view can show who else is here (A28c). */
+export function useConnectionHandedUp({ status, provider }: Pick<PageCollaboration, 'status' | 'provider'>, onProvider?: (provider: HocuspocusProvider | null) => void): void {
+    const here = status === 'connected' ? provider : null;
+    useEffect(() => {
+        onProvider?.(here);
+        return () => onProvider?.(null);
+    }, [onProvider, here]);
 }
