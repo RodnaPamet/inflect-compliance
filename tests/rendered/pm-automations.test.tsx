@@ -451,6 +451,7 @@ describe('templates and the builder', () => {
         ['a custom field', { projectId: 'p-1', actionType: 'SET_FIELD', actionConfig: { field: 'customField', fieldId: 'f-1', value: 'Acme' } }, 'Value'],
         ['a person', { actionType: 'ASSIGN', actionConfig: { assignee: { kind: 'member', userId: 'u-ada' } } }, 'Assignee'],
         ['a comment', { actionType: 'ADD_COMMENT', actionConfig: { body: 'Hello {title}' } }, 'Comment'],
+        ['a review step', { actionType: 'ADD_REVIEW_STEP', actionConfig: { name: 'Safety', mode: 'ANY', dueInWorkingDays: 5, memberIds: ['u-ada'], recipientListIds: [] } }, 'Step name'],
         ['a filter and a condition', { triggerEvent: 'WORK_ITEM_STATE_CHANGED', triggerFilter: { logic: 'AND', conditions: [{ field: 'toCategory', operator: 'in', value: ['DONE', 'CANCELLED'] }] }, conditions: { priority: ['HIGH'] } }, 'Operator'],
     ])('shows %s in its own form and saves the rule unchanged', async (_what, over, label) => {
         const rule = { ...RULE, triggerEvent: 'WORK_ITEM_CREATED', ...over };
@@ -465,6 +466,25 @@ describe('templates and the builder', () => {
         expect(save).toBeEnabled();
         fireEvent.click(save);
         await waitFor(() => expect(sent('PATCH').map((c) => c.body)).toEqual([draftToBody(draftFromRule(rule), { includeProject: false })]));
+    });
+
+    it('offers whoever manages webhooks those a rule may call, and says to anybody else that it is not theirs to choose', async () => {
+        const webhook = (id: string, name: string, project: { id: string; name: string; keyPrefix: string } | null) => ({ id, name, project, status: 'ENABLED' });
+        const hooks = [webhook('w-1', 'Site log', null), webhook('w-2', 'Bridge only', { id: 'p-2', name: 'Bridge', keyPrefix: 'BRI' })];
+        const { calls, sent } = server({ 'GET /pm/webhooks': { webhooks: hooks, limit: 20 }, 'PATCH /pm/automation-rules/rule-1': RULE });
+        const rule: AutomationRuleData = { ...RULE, actionType: 'WEBHOOK', actionConfig: { webhookId: 'w-1' } };
+        const { unmount } = show(builder({ target: { mode: 'edit', rule } }));
+        expect(await screen.findByText('Only someone who manages webhooks can point a rule at one.')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+        expect(calls.filter((c) => c.path === '/pm/webhooks')).toEqual([]);
+        unmount();
+
+        show(builder({ target: { mode: 'edit', rule }, heldKeys: [...MANAGE.heldKeys, 'pm_integrations.manage'] }));
+        const chosen = await screen.findByText('Site log');
+        expect(screen.queryByText('Bridge only (Bridge)')).not.toBeInTheDocument();
+        expect(chosen).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+        await waitFor(() => expect(sent('PATCH').map((c) => (c.body as { actionConfig: unknown }).actionConfig)).toEqual([{ webhookId: 'w-1' }]));
     });
 
     it("offers as Next and Otherwise the workspace's rules and the project's own, never the rule itself", () => {
