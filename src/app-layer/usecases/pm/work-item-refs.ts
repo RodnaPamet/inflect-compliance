@@ -66,7 +66,7 @@ export async function listPagesMentioningItem(ctx: RequestContext, workItemId: s
         if (!mayReadPages(ctx)) return { pages: [], readsPages: false };
         const rows = await PageItemMentionRepository.pagesNaming(db, ctx, v, workItemId, MENTIONING_PAGES_MAX);
         return {
-            pages: rows.map((r) => ({ id: r.page.id, title: r.page.title, projectId: r.page.projectId, firstSeenAt: r.firstSeenAt.toISOString() })),
+            pages: rows.map((r) => ({ id: r.page.id, title: r.page.title, projectId: r.page.projectId, kind: r.page.kind, firstSeenAt: r.firstSeenAt.toISOString() })),
             readsPages: true,
         };
     });

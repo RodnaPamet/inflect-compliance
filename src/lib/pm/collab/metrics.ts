@@ -69,7 +69,7 @@ export function recordCanvasRecordsRefused(reason: string, count: number): void 
     }
 }
 
-/** A canvas past a cap, not stored: `shapes` or `bindings`. Never throws. */
+/** A canvas past a cap, not stored: `shapes`, `bindings` or `workItemShapes`. Never throws. */
 export function recordCanvasStoreRefused(cap: string): void {
     try {
         canvasStoresRefused ??= meter().createCounter('pm.canvas.store_refused', {
