@@ -7,7 +7,9 @@
  *     content as a Markdown file. What this reader may not see reads "No
  *     access", never its title; links are absolute.
  *   - `printPage` (`pm_pages.view`): the title and the validated document the
- *     print view draws, which names things by id only.
+ *     print view draws, which names things by id only; an electrical design's
+ *     stored records too, while the workspace has electrical design on (A34g;
+ *     Islestone's decision 408): its drawing, and what its tables are read from.
  *   - `recordCanvasExport` (`pm_pages.view`): a canvas's drawing, whole or the
  *     selection, as PNG or SVG (A30c; Islestone's decision 384), or one of an
  *     electrical design's tables as CSV (A34e; Islestone records none). The browser makes
@@ -24,12 +26,15 @@ import { EMPTY_PAGE_CONTENT_JSON } from '@/app-layer/domain/pm/page-version';
 import { logEvent } from '@/app-layer/events/audit';
 import { assertCanReadPages } from '@/app-layer/policies/pm/page';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { ElectricalDesignSettingsRepository } from '@/app-layer/repositories/pm/ElectricalDesignSettingsRepository';
 import { PageContentRepository } from '@/app-layer/repositories/pm/PageContentRepository';
 import type { PageRow } from '@/app-layer/repositories/pm/PageRepository';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { badRequest } from '@/lib/errors/types';
 import { canvasFilename, type CanvasExport } from '@/lib/pm/canvas/export-record';
+import { canvasContentRecords } from '@/lib/pm/canvas/restore';
+import type { CanvasRecord } from '@/lib/pm/canvas/schema';
 import { storedDocumentOf } from '@/lib/pm/canvas/text-document';
 import { runInPmContext } from '@/lib/pm/db-context';
 import { pageToMarkdown, type PageJsonNode } from '@/lib/pm/pages/markdown';
@@ -72,12 +77,16 @@ function recordExport(db: PrismaTx, ctx: RequestContext, pageId: string, format:
 }
 
 /** The page and its stored document, read as the caller and recorded as read out. */
-async function readOut(db: PrismaTx, ctx: RequestContext, pageId: string, format: 'md' | 'print'): Promise<{ page: PageRow; content: Record<string, unknown> | null }> {
+async function readOut(db: PrismaTx, ctx: RequestContext, pageId: string, format: 'md' | 'print'): Promise<{ page: PageRow; content: Record<string, unknown> | null; contentJson: string | null }> {
     const { page } = await loadReadablePage(db, ctx, await visibleProjects(ctx, db), pageId);
     const stored = await PageContentRepository.readProjection(db, ctx, page.id);
+    const contentJson = stored?.contentJson ?? null;
     await recordExport(db, ctx, page.id, format);
-    return { page, content: storedDocumentOf(page.kind, stored?.contentJson ?? null) };
+    return { page, content: storedDocumentOf(page.kind, contentJson), contentJson };
 }
+
+/** A stored canvas's records, each through the canvas schema. */
+const storedRecords = (contentJson: string | null): CanvasRecord[] => (contentJson === null ? [] : [...(canvasContentRecords(contentJson)?.values() ?? [])]);
 
 export async function exportPageMarkdown(ctx: RequestContext, pageId: string, locale: string): Promise<{ filename: string; body: string }> {
     await assertCanReadPages(ctx, pageId);
@@ -92,8 +101,9 @@ export async function exportPageMarkdown(ctx: RequestContext, pageId: string, lo
 export async function printPage(ctx: RequestContext, pageId: string): Promise<PagePrintData> {
     await assertCanReadPages(ctx, pageId);
     return runInPmContext(ctx, async (db) => {
-        const { page, content } = await readOut(db, ctx, pageId, 'print');
-        return { id: page.id, title: page.title, content, contentUpdatedAt: page.contentUpdatedAt?.toISOString() ?? null };
+        const { page, content, contentJson } = await readOut(db, ctx, pageId, 'print');
+        const electrical = page.canvasKind === 'ELECTRICAL_DESIGN' && (await ElectricalDesignSettingsRepository.enabled(db, ctx)) ? { records: storedRecords(contentJson) } : null;
+        return { id: page.id, title: page.title, content, contentUpdatedAt: page.contentUpdatedAt?.toISOString() ?? null, electrical };
     });
 }
 

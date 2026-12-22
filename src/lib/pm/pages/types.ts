@@ -7,6 +7,7 @@
  */
 
 import type { CanvasPageKind } from '../canvas/kind';
+import type { CanvasRecord } from '../canvas/schema';
 
 /** A page title's length (Islestone's decision 343; CHECK `Page_title_length`). */
 export const PAGE_TITLE_MAX = 200;
@@ -139,10 +140,15 @@ export interface StoredPageContentData {
     contentUpdatedAt: string | null;
 }
 
-/** A page to print (A27c): its title and its stored document. */
+/**
+ * A page to print (A27c): its title and its stored document. `electrical` is an
+ * electrical design's stored records, while the workspace has electrical design
+ * on (A34g): its drawing and what its tables are read from.
+ */
 export interface PagePrintData extends StoredPageContentData {
     id: string;
     title: string;
+    electrical: { records: CanvasRecord[] } | null;
 }
 
 /** Nothing stored, or empty paragraphs alone. */
