@@ -123,9 +123,12 @@ export function MatchSheet({
                                                 <Button variant="secondary" onClick={() => setStep('approve')} id="erp-bank-match-approve">
                                                     {t('erp.bankWork.matches.step.approve')}
                                                 </Button>
-                                                <Button variant="secondary" onClick={() => setStep('reject')} id="erp-bank-match-reject">
-                                                    {t('erp.bankWork.matches.step.reject')}
-                                                </Button>
+                                                {/* One person who may do both takes their own match back; rejecting is for somebody else's. */}
+                                                {!match.can.withdraw && (
+                                                    <Button variant="secondary" onClick={() => setStep('reject')} id="erp-bank-match-reject">
+                                                        {t('erp.bankWork.matches.step.reject')}
+                                                    </Button>
+                                                )}
                                             </>
                                         )}
                                         {match.can.withdraw && (
@@ -262,7 +265,7 @@ export function MatchSheet({
                                                           day: formatDate(match.decidedAt),
                                                           reason: t(`erp.bankWork.matches.rejection.${match.rejectionCode}`),
                                                       })
-                                                    : t('erp.bankWork.matches.approvedBy', { name: nameOf(match.decidedByUserId), day: formatDate(match.decidedAt) })}
+                                                    : t(match.decidedAlone ? 'erp.bankWork.matches.approvedAlone' : 'erp.bankWork.matches.approvedBy', { name: nameOf(match.decidedByUserId), day: formatDate(match.decidedAt) })}
                                             </li>
                                         )}
                                         {match.unmatch && (
@@ -277,7 +280,7 @@ export function MatchSheet({
                                         )}
                                         {match.unmatch?.decidedAt && (
                                             <li>
-                                                {t('erp.bankWork.matches.unmatchApprovedBy', {
+                                                {t(match.unmatch.decidedAlone ? 'erp.bankWork.matches.unmatchApprovedAlone' : 'erp.bankWork.matches.unmatchApprovedBy', {
                                                     name: nameOf(match.unmatch.decidedByUserId),
                                                     day: formatDate(match.unmatch.decidedAt),
                                                 })}

@@ -264,6 +264,13 @@ describe('the bank overview', () => {
         expect(need('erp-bank-feeds-paused').textContent).toContain('paused');
     });
 
+    it('says nothing of feeds while they are off and no account has one', () => {
+        const { accounts } = props(false).initial;
+        const { container } = render(<BankOverviewClient {...props(false, { feedsActive: false, accounts: accounts.map((r) => ({ ...r, feed: null })) })} />);
+        expect(el('erp-bank-feeds-paused')).toBeNull();
+        expect(container.textContent).not.toMatch(/feed/i);
+    });
+
     it('connects an account and opens it, showing a refusal first', async () => {
         mockSwrStore.set('/erp/books/b1/accounts?kind=POSTING&controlKind=BANK', {
             items: [
@@ -552,8 +559,14 @@ describe('the feed', () => {
         expect(el('erp-bank-feed-connect')).toBeNull();
     });
 
-    it('offers no connection while feeds are paused', async () => {
+    it('shows no feed tab while feeds are off and the account has none', () => {
         renderAccount({ feedsActive: false });
+        expect(screen.queryByRole('tab', { name: /^Feed/ })).toBeNull();
+        expect(el('erp-bank-feed-connect')).toBeNull();
+    });
+
+    it('keeps the feed tab of an account that has a feed while feeds are off, and offers no connection', async () => {
+        renderAccount({ feedsActive: false, feed: feedOf() });
         await openTab(/^Feed/);
         expect(el('erp-bank-feed-off')).not.toBeNull();
         expect(el('erp-bank-feed-connect')).toBeNull();

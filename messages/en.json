@@ -21906,7 +21906,8 @@
       "ERP_BANK_MATCH_RETURNED": "Matched payment returned by the bank",
       "ERP_BANK_UNMATCH_REQUESTED": "Unmatch requested",
       "ERP_BANK_UNMATCH_DECLINED": "Unmatch declined",
-      "ERP_BANK_MATCH_UNMATCHED": "Bank match undone"
+      "ERP_BANK_MATCH_UNMATCHED": "Bank match undone",
+      "ERP_BANK_APPROVAL_SETTING_CHANGED": "Who may approve a bank match changed"
     },
     "entity": {
       "access_review": "Access review",
@@ -22384,6 +22385,7 @@
       "erp_allocation": "Open item match",
       "erp_open_item_dispute": "Open item dispute",
       "erp_due_reminder": "Due reminder",
+      "erp_bank_approval_setting": "Bank match approval setting",
       "erp_bank_account": "Bank account",
       "erp_bank_statement_profile": "Statement mapping profile",
       "erp_bank_statement": "Bank statement",
@@ -28655,6 +28657,24 @@
         "matches": "Matches"
       },
       "bankWork": {
+        "approvalRule": {
+          "heading": "Who approves a bank match",
+          "body": "A bank match posts to the books once it is approved. This also covers undoing one.",
+          "choice": {
+            "two": {
+              "label": "Two people",
+              "hint": "One person prepares the match and another approves it."
+            },
+            "one": {
+              "label": "One person may do both",
+              "hint": "Whoever may approve can also approve their own match. The match then says one person did both."
+            }
+          },
+          "save": "Save",
+          "saved": "Saved. It applies to every match decided from now on.",
+          "stale": "Somebody changed this setting meanwhile. This is how it stands now.",
+          "saveFailed": "The setting could not be saved."
+        },
         "transactions": {
           "forbidden": "Bank transactions are open to people with accounting and bank access.",
           "title": "Bank transactions",
@@ -28873,9 +28893,11 @@
           "filingNotProven": "These are three separate references. A bank match proves no filing.",
           "history": "Decisions",
           "approvedBy": "Approved by {name} on {day}",
+          "approvedAlone": "Prepared and approved by {name} on {day}",
           "rejectedBy": "Rejected by {name} on {day}: {reason}",
           "unmatchAskedBy": "{name} asked to unmatch it on {day}: {reason}. The reversal is posted on {postingDay}.",
           "unmatchApprovedBy": "Unmatch approved by {name} on {day}",
+          "unmatchApprovedAlone": "Unmatch asked for and approved by {name} on {day}",
           "openJournal": "Open the journal",
           "openReversal": "Open the reversal",
           "openReturn": "Open the match of the return",

@@ -90,6 +90,8 @@ function OverviewInner({ books, initialBookId, initial, defs }: Props & { defs: 
         return all.filter((r) => [r.account.label, r.account.identifierTail, r.account.currency].some((v) => v.toLowerCase().includes(term)));
     }, [overview, term]);
 
+    // Feeds appear only where they can be used, or where an account already has one.
+    const showsFeeds = !overview || overview.feedsActive || overview.accounts.some((r) => r.feed !== null);
     const columns = useMemo(
         () =>
             createColumns<AccountRow>([
@@ -158,31 +160,35 @@ function OverviewInner({ books, initialBookId, initial, defs }: Props & { defs: 
                         </span>
                     ),
                 },
-                {
-                    id: 'feed',
-                    header: t('erp.bank.overview.colFeed'),
-                    accessorFn: (r) => bankFeedFreshness(r.feed, today),
-                    cell: ({ row }) => {
-                        const feed = row.original.feed;
-                        const freshness = bankFeedFreshness(feed, today);
-                        const variant = FEED_VARIANT[freshness];
-                        const readAt = feed?.lastSuccessAt ? t('erp.bank.overview.lastRead', { when: formatDateTime(feed.lastSuccessAt) }) : null;
-                        return (
-                            <span className="flex flex-col items-start gap-tight text-sm">
-                                {variant ? (
-                                    <StatusBadge variant={variant} size="sm">
-                                        {t(`erp.bank.feedState.${freshness}`)}
-                                    </StatusBadge>
-                                ) : (
-                                    freshness !== 'READ' && <span className="text-content-muted">{t(`erp.bank.feedState.${freshness}`)}</span>
-                                )}
-                                {readAt && <span className="text-content-muted">{readAt}</span>}
-                            </span>
-                        );
-                    },
-                },
+                ...(showsFeeds
+                    ? createColumns<AccountRow>([
+                        {
+                            id: 'feed',
+                            header: t('erp.bank.overview.colFeed'),
+                            accessorFn: (r) => bankFeedFreshness(r.feed, today),
+                            cell: ({ row }) => {
+                                const feed = row.original.feed;
+                                const freshness = bankFeedFreshness(feed, today);
+                                const variant = FEED_VARIANT[freshness];
+                                const readAt = feed?.lastSuccessAt ? t('erp.bank.overview.lastRead', { when: formatDateTime(feed.lastSuccessAt) }) : null;
+                                return (
+                                    <span className="flex flex-col items-start gap-tight text-sm">
+                                        {variant ? (
+                                            <StatusBadge variant={variant} size="sm">
+                                                {t(`erp.bank.feedState.${freshness}`)}
+                                            </StatusBadge>
+                                        ) : (
+                                            freshness !== 'READ' && <span className="text-content-muted">{t(`erp.bank.feedState.${freshness}`)}</span>
+                                        )}
+                                        {readAt && <span className="text-content-muted">{readAt}</span>}
+                                    </span>
+                                );
+                            },
+                        },
+                      ])
+                    : []),
             ]),
-        [t, locale, today],
+        [t, locale, today, showsFeeds],
     );
 
     const connectedLedgerAccountIds = useMemo(() => (overview?.accounts ?? []).map((r) => r.account.ledgerAccountId), [overview]);
@@ -262,7 +268,7 @@ function OverviewInner({ books, initialBookId, initial, defs }: Props & { defs: 
             banner={
                 <div className="space-y-default">
                     <BankNav current="overview" bookId={bookId} />
-                    {overview && !overview.feedsActive && (
+                    {overview && !overview.feedsActive && showsFeeds && (
                         <InlineNotice variant="warning" id="erp-bank-feeds-paused">
                             {t('erp.bank.feedsPaused')}
                         </InlineNotice>

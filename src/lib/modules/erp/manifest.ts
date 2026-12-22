@@ -120,7 +120,7 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
         'erp/units',
     ],
     adminPages: [],
-    adminApis: [],
+    adminApis: ['admin/erp/bank-match-approval'],
     adminNavigation: [],
     orgPages: ['erp'],
     orgApis: [],

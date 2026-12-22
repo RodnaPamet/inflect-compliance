@@ -404,6 +404,8 @@ async function insertDraft(
         reversesJournalId?: string | null; correctsJournalId?: string | null; controlTotalsJson?: Prisma.InputJsonValue;
         /** Who asked for it, when that is not the caller. */
         draftedByUserId?: string;
+        /** A bank match one person undid, as the workspace allowed (P20). */
+        approvedAlone?: boolean;
     },
     source: (journalId: string) => SourceKey,
 ): Promise<string> {
@@ -416,7 +418,7 @@ async function insertDraft(
                 totalMinor: plan.totalMinor, lineCount: plan.lines.length, commandKey: head.commandKey, commandHash: head.commandHash,
                 reversesJournalId: head.reversesJournalId ?? null, correctsJournalId: head.correctsJournalId ?? null,
                 ...(head.controlTotalsJson !== undefined ? { controlTotalsJson: head.controlTotalsJson } : {}),
-                draftedByUserId: head.draftedByUserId ?? ctx.userId ?? null,
+                draftedByUserId: head.draftedByUserId ?? ctx.userId ?? null, approvedAlone: head.approvedAlone ?? false,
             },
             select: { id: true },
         });
@@ -619,7 +621,7 @@ async function insertReversal(
     ctx: RequestContext,
     original: JournalRow,
     periodId: string,
-    head: { commandKey: string; commandHash: string; entryDate: string; memo: string | null; draftedByUserId?: string },
+    head: { commandKey: string; commandHash: string; entryDate: string; memo: string | null; draftedByUserId?: string; approvedAlone?: boolean },
 ): Promise<string> {
     const lines = await readLines(db, ctx, original.id);
     // Each reversal draft of the journal is its own revision, so a
@@ -637,6 +639,7 @@ async function insertReversal(
     };
     return insertDraft(db, ctx, original.bookId, plan, {
         kind: 'REVERSAL', commandKey: head.commandKey, commandHash: head.commandHash, reversesJournalId: original.id, draftedByUserId: head.draftedByUserId,
+        approvedAlone: head.approvedAlone,
     }, (rid) => ({
         eventId: `reversal:${rid}`, sourceSystem: 'REVERSAL', documentType: 'JOURNAL', sourceId: original.id,
         revision: earlier + 1, effectType: 'REVERSE', subledger: 'NONE', payloadHash: head.commandHash,
@@ -645,7 +648,8 @@ async function insertReversal(
 
 /**
  * Reverse a bank match's journal and post the reversal at once (P20.3): one
- * person asked for it (its drafter) and the caller, another, approves it. The
+ * person asked for it (its drafter) and the caller, another, approves it, or
+ * the same one where the workspace lets one person do both (`alone`). The
  * caller holds the book's lock and settles the open items in the same
  * transaction. Not a usecase: `bank-match-posting.ts` alone calls it.
  */
@@ -653,25 +657,25 @@ export async function postBankReversalInTx(
     db: PrismaTx,
     ctx: RequestContext,
     journalId: string,
-    input: { matchId: string; entryDate: string; requestedByUserId: string },
+    input: { matchId: string; entryDate: string; requestedByUserId: string; alone: boolean },
 ): Promise<string> {
     if (!ERP_POSTING_ACTIVE) postingPaused();
     const original = await readJournal(db, ctx, journalId);
     if (original.status !== 'POSTED' || original.source?.sourceSystem !== ERP_BANK_SOURCE_SYSTEM || original.source.sourceId !== input.matchId) {
         throw new ConflictError('That is not this match\'s journal.', { reason: 'ERP_JOURNAL_REVERSAL_INVALID' });
     }
-    if (input.requestedByUserId === ctx.userId) throw forbidden('A restricted journal is posted by somebody other than its drafter.', { reason: 'ERP_JOURNAL_SELF_APPROVAL' });
+    if (input.requestedByUserId === ctx.userId && !input.alone) throw forbidden('A restricted journal is posted by somebody other than its drafter.', { reason: 'ERP_JOURNAL_SELF_APPROVAL' });
     const period = await readOpenPeriodOn(db, ctx, original.bookId, input.entryDate);
     if (period.currency !== original.currency) {
         throw new ConflictError('The reversal\'s period keeps another currency.', { reason: 'ERP_JOURNAL_PERIOD_MISMATCH' });
     }
     const id = await insertReversal(db, ctx, original, period.id, {
         commandKey: `bank-unmatch:${input.matchId}`, commandHash: erpFingerprint({ reverses: journalId, matchId: input.matchId, entryDate: input.entryDate }),
-        entryDate: input.entryDate, memo: 'Bank match undone', draftedByUserId: input.requestedByUserId,
+        entryDate: input.entryDate, memo: 'Bank match undone', draftedByUserId: input.requestedByUserId, approvedAlone: input.alone,
     });
     await postDraftInTx(db, ctx, await readJournal(db, ctx, id), ctx.userId as string);
     await logEvent(db, ctx, { action: 'ERP_JOURNAL_POSTED', entityType: 'ErpJournal', entityId: id, detailsJson: auditDetails('erp_journal_posted', {
-        bookId: original.bookId, kind: 'REVERSAL', reversesJournalId: journalId, total: minorAsText(original.totalMinor), currency: original.currency, restricted: true, approvedByUserId: ctx.userId,
+        bookId: original.bookId, kind: 'REVERSAL', reversesJournalId: journalId, total: minorAsText(original.totalMinor), currency: original.currency, restricted: true, approvedByUserId: ctx.userId, approvedAlone: input.alone,
     }) });
     return id;
 }

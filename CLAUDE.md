@@ -7275,14 +7275,23 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   conditional on the cursor and consent as they were read; a balance that does
   not follow is a GAP a person rolls back or accepts. A suggestion or a
   proposal posts nothing. Approval is a second person's (never the
-  proposer's, `ERP_BANK_SELF_APPROVAL`), and posts through
+  proposer's, `ERP_BANK_SELF_APPROVAL`) unless the workspace's
+  `ErpBankApprovalSetting` says one person may do both (owner decision,
+  2026-12-22: off by default, switched either way by an approver in person at
+  `admin/erp/bank-match-approval`, naming the version read, audited). What one
+  person decided says so for good (`decidedAlone`, `unmatchedAlone`, the
+  reversal journal's `approvedAlone`), and triggers refuse those marks while
+  the setting is off, and on any journal that is not a bank match's reversal.
+  Never let another posting borrow it. Approval posts through
   `postErpSourceEvent` with its allocations in the same transaction; undoing
   is requested and approved the same way, by a linked reversal. An approval,
   an undo and a returned payment take the book's lock first, or cash leaves
   the books twice. The reconciliation is computed on every read, names each
   outstanding item, and is never RECONCILED while a line waits. The brakes are
   `src/lib/erp/bank-brake.ts` (feeds; suggestions and agent proposals, never a
-  person matching by hand). The only feed
+  person matching by hand). FEEDS SHIP OFF (`ERP_BANK_FEEDS_ACTIVE = false`,
+  owner decision, 2026-12-22: statement files only), and the screens show no
+  feed until one exists. The only feed
   provider is synthetic: a real one is a new sub-processor with its notice
   window, added at the feed's resolver, and nothing here starts a payment
   (U12). A match says nothing about a fiscal receipt or a filing.

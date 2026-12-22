@@ -37,6 +37,9 @@ export const ErpBankAccountChangeBody = z
     .object({ expectedVersion: version, label: label.optional(), close: z.literal(true).optional(), reopen: z.literal(true).optional() })
     .strict();
 
+/** `expectedVersion` 0: nobody has changed the setting yet. */
+export const ErpBankApprovalSettingBody = z.object({ onePersonMayDecide: z.boolean(), expectedVersion: z.number().int().min(0) }).strict();
+
 export const ErpBankAccountsQuery = z
     .object({ includeClosed: z.enum(['true', 'false']).transform((v) => v === 'true').optional() })
     .strict();

@@ -287,6 +287,16 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'gate, like the rest of the section.',
     },
 
+    // ── ERP's section of the admin console: the bank match rule (P20) ──
+    {
+        path: new RegExp(`^${T}\\/admin\\/erp\\/bank-match-approval$`),
+        permission: 'erp_accounting.accounting_approve',
+        note:
+            'Whether one person may both prepare and approve a bank match. The ' +
+            'approver\'s key, held by a person and never by an API key, which ' +
+            'the usecase asserts too. Behind the module gate.',
+    },
+
     // ── CRM's section of the admin console (Inflect Business P04.2b, U24) ──
     {
         path: new RegExp(`^${T}\\/admin\\/crm(-[^/]+)?(\\/.*)?$`),

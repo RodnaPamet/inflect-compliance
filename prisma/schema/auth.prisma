@@ -473,6 +473,7 @@ model Tenant {
   erpCashBoxes                  ErpCashBox[]
   erpCashVouchers               ErpCashVoucher[]
   erpCashCounts                 ErpCashCount[]
+  erpBankApprovalSetting        ErpBankApprovalSetting?
   crmPeople                     CrmPerson[]
   crmAccountPeople              CrmAccountPerson[]
   crmIdentifiers                CrmIdentifier[]

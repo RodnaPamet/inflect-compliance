@@ -47,8 +47,8 @@ async function sendWith<T>(url: string, init: RequestInit, fallback: string): Pr
     }
 }
 
-/** Send a change to the ERP API; a record that is changed in place takes `PATCH`. */
-export async function erpSend<T = unknown>(url: string, body: unknown, fallback: string, method: 'POST' | 'PATCH' = 'POST'): Promise<ErpSendResult<T>> {
+/** Send a change to the ERP API; a record that is changed in place takes `PATCH`, a setting `PUT`. */
+export async function erpSend<T = unknown>(url: string, body: unknown, fallback: string, method: 'POST' | 'PATCH' | 'PUT' = 'POST'): Promise<ErpSendResult<T>> {
     return sendWith<T>(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, fallback);
 }
 

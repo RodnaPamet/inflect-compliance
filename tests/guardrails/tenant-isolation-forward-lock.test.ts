@@ -67,6 +67,7 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     ErpBankMatch: 'tests/integration/erp-bank-matches.test.ts',
     ErpBankMatchMovement: 'tests/integration/erp-bank-matches.test.ts',
     ErpBankMatchTarget: 'tests/integration/erp-bank-matches.test.ts',
+    ErpBankApprovalSetting: 'tests/integration/erp-bank-one-person.test.ts',
     // Vector store Phase 1.7 — both tables, one file, against the real tables
     // with pgvector loaded and RLS live: B's nearest-neighbour query, key
     // listing, chunk read, write and delete never reach A's rows, the

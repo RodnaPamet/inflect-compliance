@@ -178,7 +178,7 @@ describe.each(GRANTED_MODULES)('%s manifest', (id: GrantedModuleId) => {
         }
         const ungated = inAdminSection('api')
             .map((r) => r.rel)
-            .filter((rel) => !/\brequirePermission\b/.test(read(rel)) || !new RegExp(`'${manifest.root}\\.`).test(read(rel)));
+            .filter((rel) => !/\brequirePermission\b/.test(read(rel)) || !new RegExp(`'${manifest.root}(?:_[a-z]+)*\\.`).test(read(rel)));
         expect(ungated).toEqual([]);
     });
 
