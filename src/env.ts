@@ -12,6 +12,7 @@ import { z } from 'zod';
 import { DEV_FALLBACK_DATA_ENCRYPTION_KEY, isPlaceholderEncryptionKey } from '@/lib/security/encryption-constants';
 import { checkProductionPmCalendarSync } from '@/lib/security/startup-pm-calendar-sync-check';
 import { checkProductionPmFiles } from '@/lib/security/startup-pm-files-check';
+import { checkProductionPmImports } from '@/lib/security/startup-pm-imports-check';
 import { checkProductionPmIntakeEmail } from '@/lib/security/startup-pm-intake-email-check';
 import { AGENT_FLUE_MODEL_DEFAULT } from '@/lib/ai/model-defaults';
 import { checkWebBotAuthSeed, seedRefusalMessage } from '@/lib/web-bot-auth/seed';
@@ -1059,6 +1060,20 @@ export const env = createEnv({
                 if (!check.ok) ctx.addIssue({ code: z.ZodIssueCode.custom, message: check.reason });
             }),
         PM_FILE_UPLOAD_STAGING_PATH: emptyToUndefined(z.string().optional()),
+        // The PM module's imports (Islestone module A39; its decision 719): '1'
+        // opens them, anything else keeps them closed, in every environment.
+        // Closed, the routes are a 404 and a running import waits where it is.
+        // An uploaded CSV file waits for its dry run in the staging directory
+        // above, so production refuses '1' without it
+        // (`src/lib/security/startup-pm-imports-check.ts`, which the web and
+        // worker startups ask again).
+        PM_IMPORTS: z
+            .enum(['0', '1'])
+            .optional()
+            .superRefine((val, ctx) => {
+                const check = checkProductionPmImports({ ...process.env, PM_IMPORTS: val });
+                if (!check.ok) ctx.addIssue({ code: z.ZodIssueCode.custom, message: check.reason });
+            }),
         // The deployment's ceilings: a workspace may lower its own limits,
         // never raise them past these. Unset: 100 MB a file (clamd's own
         // stream limit, so never set it higher than that) and 10 GB a workspace.
@@ -1283,6 +1298,7 @@ export const env = createEnv({
         PM_CALENDAR_SYNC: process.env.PM_CALENDAR_SYNC,
         PM_FILES: process.env.PM_FILES,
         PM_FILE_UPLOAD_STAGING_PATH: process.env.PM_FILE_UPLOAD_STAGING_PATH,
+        PM_IMPORTS: process.env.PM_IMPORTS,
         PM_FILE_MAX_BYTES: process.env.PM_FILE_MAX_BYTES,
         PM_FILE_WORKSPACE_MAX_BYTES: process.env.PM_FILE_WORKSPACE_MAX_BYTES,
         NVD_API_KEY: process.env.NVD_API_KEY,
