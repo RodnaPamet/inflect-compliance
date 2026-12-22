@@ -1189,6 +1189,16 @@ executorRegistry.register('pm-page-purge', async (payload) => {
     return makeResult('pm-page-purge', startedAt, startMs, r.pages, r.pages, 0, { tenantId, pages: r.pages, groups: r.groups });
 });
 
+// Islestone module A27a: one workspace's automatic page versions thinned by age.
+executorRegistry.register('pm-page-version-compaction', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmPageVersionCompaction } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmPageVersionCompaction({ tenantId });
+    return makeResult('pm-page-version-compaction', startedAt, startMs, r.versions, r.versions, 0, { tenantId, pages: r.pages, versions: r.versions });
+});
+
 executorRegistry.register('pm-page-sortkey-rebalance', async (payload) => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();

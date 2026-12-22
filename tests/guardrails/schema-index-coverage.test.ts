@@ -340,6 +340,11 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
         fields: ['tenantId', 'userId'],
         justification: "The membership's cascade: a removed member's page watches (A26a). A page's own watchers read by the primary key.",
     },
+    {
+        model: 'PageVersion',
+        fields: ['tenantId', 'origin', 'createdAt'],
+        justification: "PageVersionRepository.compactionCandidates reads a workspace's AUTOMATIC versions, some of them past a date, each night (A27a). A page's own list reads the unique key (tenantId, pageId, number).",
+    },
     // ── The PM module's time entries (Islestone module A19c) ───────
     {
         model: 'TimeEntry',

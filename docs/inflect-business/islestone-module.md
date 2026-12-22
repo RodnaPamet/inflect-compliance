@@ -3138,6 +3138,50 @@ As built (A26d, comments on pages in the browser):
 - **Tests.** `tests/rendered/pm-page-comments.test.tsx`, over a real editor and
   a Yjs document.
 
+As built (A27a, page versions on the server; A27 is Islestone's 4.1e to 4.1g in
+three parts: a, this; b, versions in the browser; c, export. Page SEARCH is not
+in them: it needs A11's Bulgarian text-search configuration, which waits for the
+owner's step on production's Postgres, decision 841. Item rich text came with
+A12d):
+- **When one is made** (Islestone's decisions 348 to 350; `domain/pm/page-version.ts`).
+  A pause of ten minutes ends a session: what it left is recorded when the next
+  one's first store arrives, dated when it was stored. While a session goes on,
+  one is recorded each hour. "Save version" records the live document with an
+  optional name (120 characters); a restore first records what the page holds.
+  A row names who saved or restored, and who had edited since the last.
+- **The store path is the only writer** (`page-content-store.ts`): a version is
+  written in the transaction of the store that calls for it, under the lock on
+  the page's content row, so numbers never meet. "Save" and "Restore" are sent
+  to the collaboration server's private port; without it they answer 503 and
+  nothing changes. If a restore's store fails, the live document is restored and
+  the next store records what it replaced.
+- **A restore is a new change**: the version's content is written into the live
+  Yjs document as one edit by the person, seen by every open editor. No version
+  and no history is rewritten. A mention it brings
+  back was typed by nobody now, so it rings nobody.
+- **The table is write-once** (migration `20270113100000_pm_page_versions`,
+  trigger `page_version_write_once`): only the key rotations' re-wrap of
+  `contentJson` is admitted, and only an automatic version may be deleted, unless
+  its page or its workspace goes. `app_user` may not update it at all (Islestone
+  granted that). The content is encrypted under the workspace's key; the name,
+  the numbers and the people's ids are not.
+- **Retention**: the nightly `pm-page-version-compaction` keeps every automatic
+  version for 7 days, the last of each day to 90, then the last of each week, at
+  most 500 a page. Saved and before-restore versions stay as long as the page.
+- **Reading** (`GET /pm/pages/:id/versions` and `/versions/:versionId`, or
+  `current`): anybody who may read the page. The content is answered as the
+  validated document, which holds ids only and is drawn as a stored page is, and
+  as Markdown for the compare, where a person, an item or a page the reader may
+  not see now reads "Unknown person" or "No access". Islestone answered sanitised
+  HTML from `@tiptap/static-renderer`: not needed here, so not carried.
+- **Corrected on the way**: an edit that only deletes text leaves the Yjs state
+  vector as it was, which Islestone read as "nothing changed", so the page's time
+  did not move. The store now also asks whether somebody edited.
+- **Left out**: canvases (A29).
+- **Tests.** `tests/integration/pm-page-versions-collab.test.ts` (the collaboration
+  server and its private port running), `tests/unit/pm/page-version.test.ts`,
+  `page-markdown.test.ts`, `tests/guards/pm-page-version-write-seam.test.ts`.
+
 As built (A19a, estimates on the server; A19 is Islestone's 3.4a and 3.4b in
 four parts: a, estimates on the server; b, estimates in the browser; c, time
 entries on the server; d, timers and time in the browser):
