@@ -231,7 +231,11 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // `parse-fidelity.yml:issue`, `rag-eval.yml:issue`,
         // `rag-eval-on-revision.yml:issue` and `override-freshness.yml:propose`.
         // Five mid-file inserts, no existing key moved.
-        keyOrderSha: 'cf4b772fabe7ba65f027229867e86756437c7ccbc28f4c472395ac104078c02e',
+        // Updated 2026-12-22 for the PM module's latency run (A41b):
+        // `pm-perf.yml:latency` before `pm-perf.yml:plans` ('l' < 'p'). One
+        // mid-file insert, +5/-0.
+        // Both are in the digest, recomputed over the merged file.
+        keyOrderSha: 'cda4a0efff7e6767c7d9f9b4a1e8929abbce75e42c694c0018116e7779f25820',
     },
     'docs/_status/doc-classification.json': {
         indent: 4,
