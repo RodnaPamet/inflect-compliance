@@ -31,9 +31,11 @@ import { hashForLookup } from '@/lib/security/encryption';
 
 import { conditionMisses, judgePlans } from './plan-capture';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { TimeEntryRepository } from '@/app-layer/repositories/pm/TimeEntryRepository';
 import { listSortSpec, WorkItemRepository, type WorkItemFilters } from '@/app-layer/repositories/pm/WorkItemRepository';
 import { WorkItemTransitionRepository } from '@/app-layer/repositories/pm/WorkItemTransitionRepository';
 import { resolveWorkingCalendars } from '@/app-layer/usecases/pm/working-calendar';
+import { addDays, dateOnlyValue, weekStartOf } from '@/lib/pm/time/week';
 import { sortValuesOf, type SortCursor } from '@/lib/pm/pagination';
 import type { ListSort } from '@/lib/pm/work-items/list-sorts';
 import { CommentRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
@@ -75,6 +77,9 @@ interface PerfWorld {
     /** `projectId`'s first top-level page with subpages, and one of its deepest pages (A24). */
     pageParentId: string;
     pageLeafId: string;
+    /** A full week of the heavy member's (its Monday), and the item with the most time (A19c). */
+    timeWeek: string;
+    timeItemId: string;
 }
 
 const page = (order: ListSort = 'manual', cursor?: SortCursor) => ({ limit: 50, sort: listSortSpec(order), cursor, today: new Date() });
@@ -174,6 +179,12 @@ const RUNNERS: Record<string, Runner> = {
         return PageRepository.subtree(db, c, top.id, PAGE_SUBTREE_CAP + 1);
     },
     "pages: a tree's Deleted list": (db, c) => PageRepository.listDeletedRoots(db, c, w.projectId),
+    "time: a person's week": (db, c) => TimeEntryRepository.listForPerson(db, c, w.heavyUserId, dateOnlyValue(w.timeWeek), dateOnlyValue(addDays(w.timeWeek, 6))),
+    "time: a day's total": (db, c) => TimeEntryRepository.dayTotal(db, c, w.heavyUserId, dateOnlyValue(w.timeWeek)),
+    "time: an item's total and first page": async (db, c) => {
+        await TimeEntryRepository.itemTotals(db, c, w.timeItemId, w.heavyUserId);
+        return TimeEntryRepository.itemPage(db, c, w.timeItemId, { limit: 50 });
+    },
 };
 
 /** The rows the runners name, read through the owning client from the seed's fixed names. */
@@ -191,6 +202,7 @@ async function loadWorld(tenantId: string, heavyUserId: string): Promise<PerfWor
         select: { id: true, options: { select: { id: true }, orderBy: { sortKey: 'asc' }, take: 1 } },
     });
     const milestones = await prisma.milestone.findMany({ where: { tenantId, projectId: big.id }, orderBy: { sortKey: 'asc' }, select: { id: true }, take: 50 });
+    const [timed] = await prisma.timeEntry.groupBy({ by: ['workItemId'], where: { tenantId, workItemId: { not: null } }, _count: { _all: true }, orderBy: [{ _count: { workItemId: 'desc' } }, { workItemId: 'asc' }], take: 1 });
     const cycles = await prisma.cycle.findMany({ where: { tenantId, teamId: big.teamId }, orderBy: { number: 'asc' }, select: { id: true, completedAt: true }, take: 50 });
     return {
         projectId: small.id,
@@ -209,6 +221,8 @@ async function loadWorld(tenantId: string, heavyUserId: string): Promise<PerfWor
         milestoneIds: milestones.map((x) => x.id),
         teamId: big.teamId,
         ...(await pagesOf(tenantId, small.id)),
+        timeWeek: addDays(weekStartOf(new Date().toISOString().slice(0, 10)), -14),
+        timeItemId: timed!.workItemId!,
     };
 }
 
