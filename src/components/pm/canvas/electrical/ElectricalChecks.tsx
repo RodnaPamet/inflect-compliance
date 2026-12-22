@@ -24,6 +24,7 @@ import { useFormatter, useTranslations } from 'next-intl';
 import { useId } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { ShadedRow } from '@/components/ui/shaded-row';
 import { CHECK_STATUSES, ELECTRICAL_CHECKS, type CheckStatus, type CheckValue, type ElectricalCheckResult } from '@/lib/pm/electrical/checks/catalogue';
 import type { ElectricalChecksReport } from '@/lib/pm/electrical/checks/run';
 import { terminalLabel } from '@/lib/pm/electrical/multi-line';
@@ -136,7 +137,7 @@ function ResultItem({ result, report, onShow }: { result: ElectricalCheckResult;
               : null;
     const basis = ELECTRICAL_CHECKS[result.check].basis;
     return (
-        <li className="space-y-1 rounded-md border border-border-subtle p-2 text-xs" data-testid="electrical-check" data-check={result.check} data-status={result.status}>
+        <ShadedRow as="li" padding="sm" className="space-y-1 text-xs" data-testid="electrical-check" data-check={result.check} data-status={result.status}>
             <div className="flex items-start justify-between gap-1">
                 <span className="font-medium text-content-emphasis">{title}</span>
                 <span className={`shrink-0 rounded px-1.5 py-0.5 text-xs font-medium ${STATUS_CLASS[result.status]}`}>{tStatus(result.status)}</span>
@@ -151,7 +152,7 @@ function ResultItem({ result, report, onShow }: { result: ElectricalCheckResult;
             {tCheck.has(`${result.check}.formula`) && <p className="font-mono text-xs text-content-muted">{tCheck(`${result.check}.formula`)}</p>}
             <p className="text-content-muted">{basis.kind === 'standard' ? tBasisWord('standard', { reference: basis.reference }) : tBasisWord(basis.kind)}</p>
             <Button variant="secondary" size="sm" text={tItem('show')} aria-label={tItem('showLabel', { title })} onClick={() => onShow(result.subjects)} />
-        </li>
+        </ShadedRow>
     );
 }
 
