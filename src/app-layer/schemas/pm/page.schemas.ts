@@ -8,6 +8,7 @@ import { z } from 'zod';
 
 import { COMMENT_ANCHOR_MAX, COMMENT_ANCHOR_PATTERN } from '@/lib/pm/pages/comments';
 import { PAGE_TITLE_MAX } from '@/lib/pm/pages/types';
+import { PAGE_VERSION_NAME_MAX } from '@/lib/pm/pages/versions';
 
 import { itemTextInputSchema } from './work-item.schemas';
 
@@ -82,3 +83,7 @@ export const CreatePageCommentSchema = z
 export const EditPageCommentSchema = z.object({ body: itemTextInputSchema(20_000) }).strict();
 
 export const ResolvePageCommentSchema = z.object({ resolved: z.boolean() }).strict();
+
+// ── A27a: versions ──
+
+export const SavePageVersionSchema = z.object({ name: z.string().max(PAGE_VERSION_NAME_MAX * 2).nullish() }).strict();
