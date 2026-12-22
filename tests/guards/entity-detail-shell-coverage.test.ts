@@ -73,6 +73,8 @@ const ADOPTED_PAGES: ReadonlyArray<Adopter> = [
   { page: "src/app/t/[tenantSlug]/(app)/audits/requests/[requestId]/RequestDetailClient.tsx", entity: "Evidence request" },
   // Islestone module A3b — a PM work item, on EntityDetailLayout through WorkItemDetail.
   { page: "src/components/pm/work-items/WorkItemDetail.tsx", entity: "PM work item" },
+  // Islestone module A24 — a PM page, on EntityDetailLayout through PageView.
+  { page: "src/components/pm/pages/PageView.tsx", entity: "PM page" },
   // Inflect Business P03.2b — CRM's record pages.
   { page: "src/app/t/[tenantSlug]/(app)/crm/accounts/[accountId]/AccountProfileClient.tsx", entity: "CRM account" },
   { page: "src/app/t/[tenantSlug]/(app)/crm/leads/[leadId]/LeadDetailClient.tsx", entity: "CRM lead" },
@@ -265,6 +267,11 @@ describe("EntityDetailLayout adoption — PR-4", () => {
       // milestone's figures above.
       "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/milestones/page.tsx",
       "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/milestones/[milestoneId]/page.tsx",
+      // Islestone module A24: a PM project's page tree (a DashboardLayout list,
+      // under [projectKey] only because the project is in the path), and a page's
+      // route file, which renders PageView, listed as adopted above.
+      "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/pages/page.tsx",
+      "src/app/t/[tenantSlug]/(app)/pm/pages/[pageId]/page.tsx",
       // A PM work item's page renders WorkItemDetail, the module's component
       // (src/components/pm, the map's placement) that mounts
       // EntityDetailLayout and is listed as adopted above; the route file

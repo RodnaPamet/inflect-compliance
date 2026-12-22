@@ -84,6 +84,13 @@ const MIGRATED_PAGES = [
     'pm/projects/[projectKey]/milestones/loading.tsx',
     'pm/projects/[projectKey]/milestones/[milestoneId]/page.tsx',
     'pm/projects/[projectKey]/milestones/[milestoneId]/loading.tsx',
+    // A24: the page trees and a page (components in src/components/pm/pages/).
+    'pm/pages/page.tsx',
+    'pm/pages/loading.tsx',
+    'pm/pages/[pageId]/page.tsx',
+    'pm/pages/[pageId]/loading.tsx',
+    'pm/projects/[projectKey]/pages/page.tsx',
+    'pm/projects/[projectKey]/pages/loading.tsx',
     // Islestone module A4a — the PM module's settings section, on
     // EntityListPage and PageHeader from birth (components in
     // src/components/pm/settings/).
