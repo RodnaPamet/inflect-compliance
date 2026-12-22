@@ -31,6 +31,7 @@ import { isClosedCategory, type FieldValues } from '@/lib/pm/work-items/field-se
 import { ringAssigned, ringDue, ringWatchers } from './bells';
 import { checkWrite, loadFieldSets } from './field-set';
 import { applyStateAudit, assertActiveMember } from './work-item';
+import { endOpenRoundsOnClose, withdrawNewAssigneeRows } from './work-item-review-engine';
 import { assertProjectWritable, assertStartNotAfterDue, dateOnly, keyOf, parseDateOnly } from './work-item-shared';
 
 /** At most this many items in one bulk act (Islestone's `BULK_MAX`). */
@@ -93,6 +94,8 @@ export async function bulkDeleteWorkItems(ctx: RequestContext, workItemIds: read
         // The live subtrees of the visible roots only, under one deletion.
         const rows = (await WorkItemRepository.liveSubtree(db, ctx, [...roots])).map((r) => r.id);
         const deletionId = randomUUID();
+        // An open review round ends with its item (A13a).
+        await endOpenRoundsOnClose(db, ctx, rows, 'ITEM_DELETED');
         const count = await WorkItemRepository.softDelete(db, ctx, lockedSubset(locked, rows), deletionId, new Date());
         for (const item of items) {
             await logEvent(db, ctx, {
@@ -135,6 +138,8 @@ export async function bulkAssignWorkItems(ctx: RequestContext, input: { workItem
             ringAssigned(db, ctx, item.id, input.assigneeId);
             ringWatchers(db, ctx, item.id, 'assigned', watchPhrase(input.assigneeId ? 'assigneeChanged' : 'assigneeCleared'));
         }
+        // A person never reviews their own work (A13a).
+        await withdrawNewAssigneeRows(db, ctx, v, changed, input.assigneeId);
         return bulkResults(ids, new Set(items.map((i) => i.id)));
     });
 }
@@ -183,6 +188,7 @@ export async function bulkSetWorkItemState(ctx: RequestContext, input: { workIte
             await WorkItemRepository.bulkUpdate(db, ctx, v, lockedSubset(locked, [p.item.id]), { stateId: p.to.id, stateCategory: p.to.category, ...effects });
             await applyStateAudit(db, ctx, p.item, p.from, p.to);
         }
+        await endOpenRoundsOnClose(db, ctx, planned.filter((p) => isClosedCategory(p.to.category)).map((p) => p.item.id), 'ITEM_CLOSED', now);
         return bulkResults(ids, new Set(items.map((i) => i.id)));
     });
 }
