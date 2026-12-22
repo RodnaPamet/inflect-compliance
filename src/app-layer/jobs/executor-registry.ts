@@ -1408,6 +1408,15 @@ executorRegistry.register('pm-automation-purge', async (payload) => {
     return makeResult('pm-automation-purge', startedAt, startMs, purged, purged, 0, { tenantId, ...r });
 });
 
+executorRegistry.register('pm-api-idempotency-purge', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmApiIdempotencyPurge } = await import('@/lib/modules/pm/jobs');
+    const { purged } = await runPmApiIdempotencyPurge({ tenantId });
+    return makeResult('pm-api-idempotency-purge', startedAt, startMs, purged, purged, 0, { tenantId, purged });
+});
+
 executorRegistry.register('module-outbox-dispatch', async (payload) => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();
