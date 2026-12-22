@@ -170,7 +170,7 @@ export const MAIN_PAGES: readonly string[] = [
     '/pm/inbox',
     '/pm/intake',
     '/pm/projects',
-    '/pm/roadmap/goals',
+    '/pm/roadmap',
     '/pm/time',
     '/pm/views',
     '/pm/work-items',
@@ -401,6 +401,7 @@ export const SUBPAGES: readonly string[] = [
     '/pm/pages/[pageId]',
     // Islestone module A16d: the PM initiatives, from the goals' tabs; a goal's
     // and an initiative's page, from the lists or an item's breadcrumb.
+    '/pm/roadmap/goals',
     '/pm/roadmap/goals/[goalId]',
     '/pm/roadmap/initiatives',
     '/pm/roadmap/initiatives/[initiativeId]',
