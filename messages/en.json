@@ -351,7 +351,8 @@
       "pmMilestones": "Milestones",
       "pmPages": "Pages",
       "pmForms": "Forms",
-      "aiFeatures": "AI features"
+      "aiFeatures": "AI features",
+      "pmInbox": "Inbox"
     },
     "sections": {
       "accessReviews": "Access reviews",
@@ -28792,7 +28793,8 @@
         "views": "Views",
         "cycles": "Cycles",
         "forms": "Forms",
-        "intake": "Intake"
+        "intake": "Intake",
+        "inbox": "Inbox"
       },
       "home": {
         "title": "Islestone",
@@ -30666,7 +30668,51 @@
           "saved": "Preferences saved",
           "failed": "Your preferences could not be saved. Try again.",
           "loadFailed": "Your preferences could not be loaded. Try again."
-        }
+        },
+        "loadingAria": "Loading your Inbox",
+        "description": "What happened to you in the projects. Mark a notification read, or Done to clear it away.",
+        "views": {
+          "label": "Inbox views",
+          "unread": "Unread",
+          "all": "All",
+          "done": "Done"
+        },
+        "unreadCount": "{count} unread",
+        "railCount": "Unread notifications in the Inbox",
+        "kindFilter": {
+          "label": "Kind of notification",
+          "all": "Every kind"
+        },
+        "listLabel": "Notifications",
+        "unreadMark": "Unread",
+        "markRead": "Mark read",
+        "markReadNamed": "Mark read: {title}",
+        "markUnread": "Mark unread",
+        "markUnreadNamed": "Mark unread: {title}",
+        "done": "Done",
+        "doneNamed": "Mark as done: {title}",
+        "restore": "Move to Inbox",
+        "restoreNamed": "Move to Inbox: {title}",
+        "markAllRead": "Mark all read",
+        "preferencesLink": "Notification preferences",
+        "empty": {
+          "unread": "Nothing unread",
+          "all": "No notifications in your Inbox",
+          "done": "Nothing marked Done yet"
+        },
+        "loadFailed": "Your notifications could not be loaded. Try again.",
+        "loadMore": "Load more",
+        "failed": "That did not work. Try again.",
+        "doneToast": "Marked as done",
+        "restoredToast": "Moved back to the Inbox",
+        "undo": "Undo",
+        "shortcuts": {
+          "next": "Inbox: next notification",
+          "previous": "Inbox: previous notification",
+          "done": "Inbox: mark the selected notification as done",
+          "toggleRead": "Inbox: mark the selected notification read or unread"
+        },
+        "keyboardHint": "In the list: J and K move, E marks Done, U marks read or unread, Enter opens."
       }
     }
   },
