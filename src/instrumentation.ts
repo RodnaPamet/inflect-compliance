@@ -157,6 +157,16 @@ export async function register() {
                 console.error('[startup] FATAL: ' + pmFiles.reason);
                 process.exit(1);
             }
+
+            // The PM module's text-search configuration, only while a
+            // workspace holds the module (Islestone module A11a).
+            const { checkProductionPmSearch } = await import('@/lib/security/startup-pm-search-check');
+            const pmSearch = await checkProductionPmSearch(process.env);
+            if (!pmSearch.ok) {
+
+                console.error('[startup] FATAL: ' + pmSearch.reason);
+                process.exit(1);
+            }
         }
 
         // GAP-05 — Next 15's bundler resolves `await import('node:events')`
