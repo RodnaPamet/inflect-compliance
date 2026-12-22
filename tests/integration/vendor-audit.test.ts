@@ -7,7 +7,7 @@ import { readPrismaSchema } from '../helpers/prisma-schema';
 // EVERY read here is wrapped because every path this file reads is a
 // TypeScript-alike — re-derived per file, not assumed from the directory — so
 // there is no second language needing its own reader. String literals are KEPT.
-import { codeOf } from '../helpers/source-blocks';
+import { braceBlockAfter, codeOf } from '../helpers/source-blocks';
 
 describe('Vendor Audit Enhancements', () => {
     const apiBase = join(process.cwd(), 'src/app/api/t/[tenantSlug]/vendors');
@@ -121,7 +121,7 @@ describe('Vendor Audit Enhancements', () => {
         });
 
         it('VendorEvidenceBundle has frozenAt field', () => {
-            expect(schema).toMatch(/frozenAt\s+DateTime\?/);
+            expect(braceBlockAfter(schema, 'model VendorEvidenceBundle \\{')).toMatch(/frozenAt\s+DateTime\?/);
         });
 
         it('VendorEvidenceBundleItem has snapshotJson field', () => {

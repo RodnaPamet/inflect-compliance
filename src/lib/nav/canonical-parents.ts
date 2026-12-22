@@ -71,6 +71,8 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.erpClose',
     'parentLabels.erpFinancialStatements',
     'parentLabels.erpFilings',
+    'parentLabels.erpSalesOrders',
+    'parentLabels.erpPurchasing',
     'parentLabels.crmMarketing',
     'parentLabels.externalTools',
     'parentLabels.framework',
@@ -352,6 +354,14 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/erp/filings/packets/[packetId]': { href: '/erp/filings', labelKey: 'parentLabels.erpFilings' },
     '/erp/filings/saft': { href: '/erp/filings', labelKey: 'parentLabels.erpFilings' },
     '/erp/filings/corporate-tax': { href: '/erp/filings', labelKey: 'parentLabels.erpFilings' },
+    // P25.3d2: the month's deliveries and the outlets open from the orders.
+    '/erp/sales-orders/deliveries': { href: '/erp/sales-orders', labelKey: 'parentLabels.erpSalesOrders' },
+    '/erp/sales-orders/outlets': { href: '/erp/sales-orders', labelKey: 'parentLabels.erpSalesOrders' },
+    // P25.3d1: the rest of purchasing opens from the order list.
+    '/erp/purchasing/bill-matches': { href: '/erp/purchasing', labelKey: 'parentLabels.erpPurchasing' },
+    '/erp/purchasing/reorder': { href: '/erp/purchasing', labelKey: 'parentLabels.erpPurchasing' },
+    '/erp/purchasing/reorder/rules': { href: '/erp/purchasing', labelKey: 'parentLabels.erpPurchasing' },
+    '/erp/purchasing/supplier-terms': { href: '/erp/purchasing', labelKey: 'parentLabels.erpPurchasing' },
 
     // Frameworks — a subpage of Internal Audit (frameworks are the
     // standards an audit is conducted against; not a top-level section).

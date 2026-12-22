@@ -762,7 +762,38 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // primaries are earned and never on one surface: stating whether a filing is
 // owed (the Decisions view), the one next step of a period's packet panel, and
 // the one next step in the packet page's header. Every other step is secondary.
-const MAX_PRIMARY_COUNT = 266;
+// 2026-12-22 — Inflect Business P25.3d2 ERP sales order screens: 241 -> 244.
+// Three surfaces, one primary each: "Sales order" on the list's header,
+// "Outlet" on the outlets page's, and the confirm button of `ActDialog`, the
+// one frame all eight of an order's dialogs and the outlet form share.
+//
+// 2026-12-22 — Inflect Business P25.2c ERP stock and warehouse screens: 244 ->
+// 248. Four primaries are earned: the confirm of the one dialog shell every
+// stock act uses, "Correction" and "Warehouse" (the header create of two
+// views, never on screen together), and the clerk's one submit on the
+// warehouse page. Every trigger in a sheet, and that page's start over, are
+// secondary or ghost.
+//
+// 2026-12-22 — Inflect Business P25.3d1 purchasing screens: 248 -> 264.
+// Sixteen primaries are earned, one per surface. Five are a list's one create
+// or ask: "Order", "Bill", "Rule", "Terms" and "Check stock". Eleven are a
+// dialog's one commit: save an order, submit it, approve it, move goods (one
+// dialog for a receipt and a return), give a reason (one shared dialog for
+// sending back, cancelling, closing, accepting, disputing and dismissing), ask
+// for suggestions, order from one, save a rule, save terms, compare a bill and
+// save the tolerances. Every act in a sheet's row is secondary; each opens its
+// dialog.
+//
+// 2026-12-22 — Inflect Business P25.3e: 264 -> 263. The sales order dialogs
+// use the ERP stock screens' dialog shell, so their own shell and its primary
+// are gone; closing an order and the confirmation rule add none.
+//
+// 2026-12-22 — Inflect Business P25.3f, a bill and its supplier's open order:
+// 263 -> 265. Two primaries are earned, each a dialog's one commit: say that a
+// bill is not for goods on an order, and confirm somebody else's statement.
+// The waiting list's own acts are secondary; each opens its dialog.
+// 2026-12-22: P19 (266) and P25 (241 -> 265) on one tree: 266 + 24 = 290.
+const MAX_PRIMARY_COUNT = 290;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

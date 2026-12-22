@@ -90,7 +90,7 @@ What decides how a module joins, as it stands:
   `prisma/schema/enums.prisma`) are the list; one release flag per module
   (`MODULE_PREVIEW_CRM_TENANTS`, `_ERP_`, `_PM_` in `src/env.ts`, read only by
   `src/lib/modules/tenant-modules.ts`); `PATH_MODULES` in
-  `eslint-rules/module-boundaries.js`; `MODULE_TASK_READ_KEY`,
+  `eslint-rules/module-boundaries.js`; `MODULE_ROW_READ_KEYS`,
   `GRANTED_MODULE_MANIFESTS` and `MODULE_ORDER`
   (`src/lib/modules/registry.ts`); and `modules` / `reservedRoots` in
   [ownership-map.json](ownership-map.json). The helper types in
@@ -368,7 +368,7 @@ deploy (D11's own rule, which outlives D11).
 1. `prisma/schema/enums.prisma`: `GrantedModule` gains `PM`, in a migration
    of its own (`ALTER TYPE … ADD VALUE`), declared last.
 2. `src/lib/modules/gate.ts`: `GRANTED_MODULE_ROOTS` gains `pm: 'PM'`;
-   `HeldModuleFlags` gains `pm?`; `MODULE_TASK_READ_KEY` gains `PM: null`
+   `HeldModuleFlags` gains `pm?`; `MODULE_ROW_READ_KEYS` gains `PM: []`
    (no task row is ever the module's: below).
 3. `src/lib/modules/registry.ts`: `PM_MANIFEST` (an empty manifest: no page,
    route or job yet), `MODULE_ORDER` gains `PM` after `ERP`.

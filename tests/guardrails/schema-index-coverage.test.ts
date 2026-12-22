@@ -782,6 +782,26 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'counterpartyKind, optional customerId/supplierId, entryDate <= the day, ORDER BY entryDate, id, take 2001, refused past ' +
         '2000), served by [tenantId, bookId, accountId]: a book keeps one or two control accounts per side, so the leading ' +
         'columns narrow it to the book.',
+    // ── ERP's stock master data and purchasing set-up (Inflect Business P25.1a) ──
+    ErpWarehouse:
+        'usecases/erp/warehouses.ts::listErpWarehouses pages a workspace\'s warehouses: equality on tenantId, ORDER BY ' +
+        'warehouseCode, id with a cursor, take + 1, served by the unique [tenantId, warehouseCode]; a status filter by [tenantId, status].',
+    ErpBin:
+        'usecases/erp/warehouses.ts::getErpWarehouse reads one warehouse\'s bins (equality on tenantId and warehouseId, ORDER BY ' +
+        'binCode, take 2000), served by the unique [tenantId, warehouseId, binCode].',
+    ErpStockAuthority:
+        'usecases/erp/warehouses.ts reads the windows of one warehouse or of one page of warehouses (equality on tenantId, ' +
+        'warehouseId in at most 100, ORDER BY validFrom), served by [tenantId, warehouseId, validFrom].',
+    ErpItemUnitConversion:
+        'usecases/erp/stock-items.ts::getErpStockItem reads one item\'s units (equality on tenantId and itemId, take 200), ' +
+        'served by [tenantId, itemId, unitId].',
+    ErpItemBarcode:
+        'usecases/erp/stock-items.ts::getErpStockItem reads one item\'s barcodes (equality on tenantId and itemId, take 200), ' +
+        'served by [tenantId, itemId]; a scan is a findFirst over [tenantId, barcode].',
+    ErpSupplierItemTerm:
+        'usecases/erp/supplier-terms.ts::listErpSupplierItemTerms pages a workspace\'s terms: equality on tenantId and optionally ' +
+        'supplierId or itemId, served by the unique [tenantId, supplierId, itemId] and [tenantId, itemId]; ORDER BY createdAt, id ' +
+        'with a cursor and take + 1 sorts one workspace\'s price lists.',
     ErpOpenItemDispute:
         'usecases/erp/open-items.ts reads the open disputes of a set of open items (equality on tenantId and bookId, openItemId ' +
         'IN, disputeStatus OPEN, take n), served by [tenantId, openItemId] and the partial unique on (tenantId, openItemId) WHERE OPEN.',
@@ -857,6 +877,80 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'usecases/erp/statements/signatures.ts reads one set\'s signatures (equality on tenantId and setId, take 3), served by the unique [setId, signerRole].',
     ErpPublicationPackage:
         'usecases/erp/statements/publication.ts lists one book\'s packages (equality on tenantId and bookId, optional fiscalYear, ORDER BY fiscalYear, packageNo, take 51), served by the unique [tenantId, bookId, fiscalYear, packageNo].',
+    ErpPurchaseOrder:
+        'usecases/erp/purchase-orders.ts::listErpPurchaseOrders lists a workspace\'s orders (equality on tenantId, optional ' +
+        'status/supplierId/warehouseId, ORDER BY createdAt, id, take 101), served by [tenantId, status, createdAt] and ' +
+        '[tenantId, supplierId, createdAt]; numbering and replays read the uniques [tenantId, orderNumber] and [tenantId, commandId].',
+    ErpPurchaseOrderLine:
+        'usecases/erp/purchase-orders.ts reads one order\'s lines of one revision (equality on tenantId, orderId and revision, ' +
+        'ORDER BY lineNo, take 100), served by the unique [tenantId, orderId, revision, lineNo].',
+    // ── ERP's stock journal (Inflect Business P25.2a) ──
+    ErpStockMovement:
+        'usecases/erp/stock-reads.ts::listErpStockMovements pages the journal: equality on tenantId and optionally warehouseId, ' +
+        'movementNumber below a cursor, ORDER BY movementNumber DESC, take + 1, served by the unique [tenantId, movementNumber] ' +
+        'and by [tenantId, warehouseId, movementNumber].',
+    ErpStockMovementLine:
+        'usecases/erp/stock-reads.ts reads the lines of one page of movements (equality on tenantId, movementId in at most 100), ' +
+        'served by the unique [tenantId, movementId, lineNo].',
+    ErpStockBalance:
+        'usecases/erp/stock-reads.ts and stock-lines.ts read one warehouse\'s or item\'s balances (equality on tenantId, warehouseId ' +
+        'and/or itemId, bounded), served by [tenantId, warehouseId, itemId] and [tenantId, itemId].',
+    ErpStockReservation:
+        'usecases/erp/stock-lines.ts and stock-reads.ts read the reservations of one warehouse or by id (equality on tenantId, ' +
+        'warehouseId, optional itemId, ORDER BY createdAt), served by [tenantId, warehouseId, itemId, createdAt].',
+    ErpStockLot:
+        'usecases/erp/stock-lines.ts reads the lots a movement names (equality on tenantId, itemId and lotCode in the lines\', or ' +
+        'the primary key), served by the unique [tenantId, itemId, lotCode].',
+    ErpStockSerial:
+        'usecases/erp/stock-lines.ts reads the serials a movement names (equality on tenantId, itemId and serialCode in the lines\'), ' +
+        'served by the unique [tenantId, itemId, serialCode].',
+    ErpStockActivation:
+        'usecases/erp/stock-activations.ts lists one warehouse\'s or a workspace\'s openings (equality on tenantId, optional ' +
+        'warehouseId, ORDER BY preparedAt DESC, bounded): @@index([tenantId, warehouseId, preparedAt]); a warehouse has a handful.',
+    ErpStockCorrection:
+        'usecases/erp/stock-corrections.ts pages corrections (equality on tenantId, optional warehouseId/status, correctionNumber ' +
+        'below a cursor, DESC, take + 1), served by the unique [tenantId, correctionNumber] and [tenantId, warehouseId, status, correctionNumber].',
+    ErpBillMatch:
+        'usecases/erp/bill-matches.ts::listErpBillMatches pages a workspace\'s matches (equality on tenantId, live, optional state, ' +
+        'billId or purchaseOrderId, ORDER BY createdAt, id, take 101), served by [tenantId, live, state, createdAt] and ' +
+        '[tenantId, purchaseOrderId, createdAt]; a bill\'s latest is a findFirst over the unique [tenantId, billId, revision].',
+    ErpBillMatchLine:
+        'usecases/erp/bill-matches.ts reads one match\'s lines (equality on tenantId and matchId, ORDER BY lineNo, take 100), served ' +
+        'by the unique [tenantId, matchId, purchaseOrderLineId].',
+    ErpBillOrderStatement:
+        'usecases/erp/purchasing-screens.ts::listErpBillsWaitingForOrder reads the statements of the bills it lists (equality on ' +
+        'tenantId, billId in at most 200, take-bounded), served by the unique [tenantId, billId].',
+    // ── ERP's transfers and missing units (Inflect Business P25.2b) ──
+    ErpStockTransfer:
+        'usecases/erp/stock-transfers.ts pages transfers (equality on tenantId, optional status and either end, transferNumber below a ' +
+        'cursor, DESC, take + 1), served by the unique [tenantId, transferNumber] and the two [tenantId, warehouse, status] indexes.',
+    ErpStockTransferLine:
+        'usecases/erp/stock-transfer-records.ts reads the lines of one transfer (equality on tenantId and transferId, ORDER BY lineNo), ' +
+        'served by the unique [tenantId, transferId, lineNo].',
+    ErpStockException:
+        'usecases/erp/stock-exceptions.ts pages exceptions (equality on tenantId, optional warehouseId, transferId, itemId and state, ' +
+        'exceptionNumber below a cursor, DESC, take + 1), served by the unique [tenantId, exceptionNumber] and [tenantId, warehouseId, state].',
+    ErpReorderRule:
+        'usecases/erp/reorder-rules.ts::listErpReorderRules pages a workspace\'s rules (equality on tenantId, optional warehouseId/itemId/' +
+        'supplierId, ORDER BY createdAt, id, take + 1), served by the unique [tenantId, warehouseId, itemId], [tenantId, itemId] and [tenantId, supplierId].',
+    ErpReorderProposal:
+        'usecases/erp/reorder-proposals.ts pages proposals (equality on tenantId, optional status/warehouseId/itemId/supplierId, ORDER BY ' +
+        'proposalNumber DESC, take + 1) and reads one warehouse\'s open ones (take 100), served by the unique [tenantId, proposalNumber], ' +
+        '[tenantId, status, proposalNumber] and [tenantId, warehouseId, itemId].',
+    // ── ERP's sales orders (Inflect Business P25.3a) ──
+    ErpOutlet:
+        'usecases/erp/outlets.ts::listErpOutlets lists a workspace\'s outlets (equality on tenantId, optional status, ORDER BY ' +
+        'outletRef, bounded), served by the unique [tenantId, outletRef]; a workspace has a handful.',
+    ErpSalesOrder:
+        'usecases/erp/sales-orders.ts::listErpSalesOrders pages orders (equality on tenantId, optional status, customerId, ' +
+        'outletId or customerOrderRef, orderNumber below a cursor, DESC, take + 1), served by the unique [tenantId, orderNumber]; the ' +
+        'narrow ones by [tenantId, customerId, createdAt], [tenantId, outletId] and [tenantId, customerOrderRef].',
+    ErpSalesOrderLine:
+        'usecases/erp/sales-orders.ts and delivery-outcomes.ts read the lines of one order (equality on tenantId and orderId) or by ' +
+        'primary key, served by the unique [tenantId, orderId, lineNo].',
+    ErpDeliveryOutcome:
+        'usecases/erp/delivery-outcomes.ts reads one outlet\'s outcomes in a month (equality on tenantId and outletId, a range on ' +
+        'outcomeDay, bounded) and one order\'s, served by [tenantId, outletId, outcomeDay] and [tenantId, orderId].',
     ErpAccountingPolicy:
         'usecases/erp/books.ts reads one book\'s policy revisions (equality on tenantId and bookId, optionally status, ' +
         'ORDER BY revision or effectiveFrom, take 500), served by [tenantId, bookId, status] and the unique [bookId, revision].',

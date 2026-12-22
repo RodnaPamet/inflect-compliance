@@ -59,46 +59,57 @@ export function heldModulesSetting(held: readonly string[] | null | undefined): 
 }
 
 /**
- * The key in a module's own permission domain (named for its root, `crm`)
- * that reading its task-engine rows takes (Inflect Business P05.1a), or
- * `null` where holding the module is enough. CRM: `crm.view`. ERP has no
- * read key yet (its domain holds only the restricted payroll, bank and
- * treasury keys); the phase that adds one names it here.
+ * The keys, as `<domain>.<key>`, any ONE of which lets a request read a
+ * module's rows (Inflect Business P05.1a), or an empty list where holding the
+ * module is enough. CRM: `crm.view`. ERP (P25.1a) has two desks, the books and
+ * the stockroom, and either reads: `erp_accounting.view` or
+ * `erp_inventory.view`. The three after them are what an API key's `write`
+ * scope carries on its own: a key that may write ERP's records must see the
+ * row it writes, or the row policy refuses the insert it is allowed to make.
+ * The first key listed is the one an owner's export reads under.
  */
-export const MODULE_TASK_READ_KEY: Readonly<Record<GrantedModuleId, string | null>> = {
-    CRM: 'view',
-    ERP: null,
+export const MODULE_ROW_READ_KEYS: Readonly<Record<GrantedModuleId, readonly string[]>> = {
+    CRM: ['crm.view'],
+    ERP: [
+        'erp_accounting.view',
+        'erp_inventory.view',
+        'erp_accounting.records_manage',
+        'erp_inventory.warehouse',
+        'erp_inventory.purchasing',
+    ],
     // Islestone, the PM module, runs its own work engine (owner decision 799) and
     // never writes a task row (the CHECK on `Task.sourceModule`), so no task
     // row is ever the module's to read.
-    PM: null,
+    PM: [],
 };
 
+/** Whether a permission set holds `<domain>.<key>`: only an exact `true` counts. */
+function holdsDottedKey(permissions: Readonly<Record<string, unknown>> | null | undefined, dotted: string): boolean {
+    const [domainName, key] = dotted.split('.');
+    const domain = permissions?.[domainName];
+    if (domain === null || typeof domain !== 'object') return false;
+    return (domain as Record<string, unknown>)[key] === true;
+}
+
 /**
- * The modules whose task-engine rows a request may read (Inflect Business
- * P05.1a): the modules it holds, less any whose read key
- * (`MODULE_TASK_READ_KEY`) the person lacks. An auditor without `crm.view`
- * in a workspace holding CRM sees no CRM task through any list, route or
- * tool, because this, not the held list, is what `runInTenantContext` binds
- * as `app.held_modules`. A key is held only when it reads exactly `true`:
- * a missing domain, a missing key and no permission set at all read as not
- * held (fail closed).
+ * The modules whose rows a request may read (Inflect Business P05.1a): the
+ * modules it holds, less any none of whose read keys (`MODULE_ROW_READ_KEYS`)
+ * the person holds. An auditor without `crm.view` in a workspace holding CRM
+ * sees no CRM task through any list, route or tool, because this, not the held
+ * list, is what `runInTenantContext` binds as `app.held_modules`. A key is
+ * held only when it reads exactly `true`: a missing domain, a missing key and
+ * no permission set at all read as not held (fail closed).
  */
 export function modulesReadableBy(
     held: readonly string[] | null | undefined,
     permissions: Readonly<Record<string, unknown>> | null | undefined,
 ): GrantedModuleId[] {
     const list = held ?? [];
-    return (Object.entries(GRANTED_MODULE_ROOTS) as Array<[GrantedModuleRoot, GrantedModuleId]>)
-        .filter(([, id]) => list.includes(id))
-        .filter(([root, id]) => {
-            const key = MODULE_TASK_READ_KEY[id];
-            if (key === null) return true;
-            const domain = permissions?.[root];
-            if (domain === null || typeof domain !== 'object') return false;
-            return (domain as Record<string, unknown>)[key] === true;
-        })
-        .map(([, id]) => id);
+    return GRANTED_MODULES.filter((id) => {
+        if (!list.includes(id)) return false;
+        const keys = MODULE_ROW_READ_KEYS[id];
+        return keys.length === 0 || keys.some((key) => holdsDottedKey(permissions, key));
+    });
 }
 
 /**
