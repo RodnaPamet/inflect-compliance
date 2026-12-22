@@ -4,7 +4,8 @@
  * A PM work item's detail, as a full page (`variant="page"`, inside
  * `EntityDetailLayout`) and as the sheet the list opens (`variant="sheet"`)
  * (Islestone module A3; Islestone's `WorkItemDetail.tsx`, same licensor, cut
- * to the fields of the areas built so far: attachments arrive with theirs).
+ * to the fields of the areas built so far). Its files (A31c) load apart from it,
+ * where the deployment opened them.
  * Both read the same SWR keys, so a change made in either is the other's at
  * once, and in every list. The people who have the item open besides the reader
  * stand in its first row (A28c).
@@ -63,6 +64,7 @@ import { AssigneePicker, CyclePicker, GoalPicker, LabelsPicker, MilestonePicker,
 
 /** The review section, with its dialogs, loads apart from the page (A13d). */
 const MentionedInPages = dynamic(() => import('./detail/page-panels').then((m) => m.MentionedInPages), { ssr: false });
+const AttachmentsPanel = dynamic(() => import('./attachments/AttachmentsPanel').then((m) => m.AttachmentsPanel), { ssr: false });
 const LazyReviewSteps = dynamic(() => import('./detail/ReviewSteps').then((m) => m.ReviewSteps), {
     ssr: false,
     loading: () => <Skeleton className="h-20 w-full" />,
@@ -381,6 +383,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                             </section>
                         )}
                         <PinnedAnswer item={item} row={row} canEdit={mayEdit} />
+                        {can.files && <AttachmentsPanel workItemId={item.id} />}
                         <LazyReviewSteps workItemId={item.id} projectId={item.projectId} viewerId={viewerId} />
                         {(can.time?.view || can.time?.track) && <TimePanel itemId={item.id} itemKey={item.key} tracks={can.time.track} estimateMinutes={estimateUnit === 'HOURS' ? (item.estimateMinutes ?? null) : null} />}
                         <WatchersPanel workItemId={item.id} projectId={item.projectId} canEdit={mayEdit} />

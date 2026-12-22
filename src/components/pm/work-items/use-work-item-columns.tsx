@@ -7,6 +7,7 @@
  * module A3; Islestone's `use-work-item-columns.tsx`, same licensor). A5c adds the page's project's custom fields, hidden until the
  * column gear (or a saved view) shows them.
  */
+import { Paperclip } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 
@@ -44,6 +45,14 @@ export function useWorkItemColumns({ extended = false, review = false }: { exten
                         {(row.original.repeats || row.original.recurrenceId) && (
                             <span className="ml-2 rounded border border-border-subtle px-1 text-xs text-content-muted">
                                 {row.original.repeats ? tCols('repeat.badgeRepeats') : tCols('repeat.badgeOccurrence')}
+                            </span>
+                        )}
+                        {/* A31c: the item's own files, a count and no column or filter, read with the list. */}
+                        {!!row.original.attachmentCount && (
+                            <span className="ml-2 inline-flex items-center gap-0.5 text-xs text-content-muted" title={tCols('attachments.paperclip', { count: row.original.attachmentCount })}>
+                                <Paperclip className="size-3" aria-hidden="true" />
+                                <span aria-hidden="true">{row.original.attachmentCount}</span>
+                                <span className="sr-only">{tCols('attachments.paperclip', { count: row.original.attachmentCount })}</span>
                             </span>
                         )}
                     </span>

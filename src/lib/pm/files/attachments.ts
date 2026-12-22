@@ -67,3 +67,8 @@ export interface WorkItemAttachmentsData {
 /** `?as=` of the read route. */
 export const FILE_READS = ['download', 'preview', 'thumbnail'] as const;
 export type FileReadAs = (typeof FILE_READS)[number];
+
+/** The read route's tenant-relative path: every byte the browser shows comes from here, never from the store. */
+export function fileReadPath(attachmentId: string, as: FileReadAs): string {
+    return `/pm/files/${encodeURIComponent(attachmentId)}?as=${as}`;
+}
