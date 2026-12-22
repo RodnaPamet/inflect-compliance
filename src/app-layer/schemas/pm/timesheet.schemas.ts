@@ -47,6 +47,8 @@ export const TimeSettingsSchema = z
         approvalRequired: z.boolean().optional(),
         /** A live workspace recipient list, or null for every holder of `pm_time.approve` (decision 269). */
         approvalRecipientListId: Id.nullable().optional(),
+        /** An ISO 4217 code, or null for none; checked in the usecase. */
+        currency: z.string().length(3).nullable().optional(),
     })
     .strict()
     .refine((v) => Object.keys(v).length > 0, { message: 'Name at least one setting to change.' });

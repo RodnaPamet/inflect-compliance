@@ -6,7 +6,8 @@
  *   - `pm_time.view`: other people's time on the items one can see;
  *   - `pm_time.track`: one's own entries and week;
  *   - `pm_time.approve`: any member's week, and deciding it, never one's own (A20a);
- *   - `pm_time.rates`: money, A20's.
+ *   - `pm_time.rates`: money: every rate and amount, one's own time included
+ *     (Islestone's decision 274, A20b).
  *
  * The module's Owners and Admins hold all four, Members `view` and `track`,
  * Viewers `view`. The keys come from the person's role in the module (owner
@@ -56,6 +57,13 @@ export async function assertCanDecideTime(ctx: RequestContext, id: string): Prom
         await refusePm(ctx, 'Timesheet', id, 'NOT_A_PERSON', 'A timesheet is decided by a signed-in person, never by an API key, an agent or a job.');
     }
 }
+
+/** Read and set the billable rates, and see amounts (decision 274). */
+export const mayManageRates = (ctx: TimeViewer) => holdsPmKey(ctx, 'pm_time', 'rates');
+/** The module gate and `pm_time.rates`, a refusal audited: every read and write of a rate. */
+export const assertCanManageRates = (ctx: RequestContext) => assertPm(ctx, ['pm_time', 'rates'], 'BillableRate');
+/** The module gate and `pm_time.view`, a refusal audited (Time totals). */
+export const assertCanViewTime = (ctx: RequestContext) => assertPm(ctx, ['pm_time', 'view'], 'TimeEntry');
 
 /** Read the time tracking settings: whoever sees time. Every role that may change them holds the key. */
 export const assertCanReadTimeSettings = (ctx: RequestContext) => assertPm(ctx, ['pm_time', 'view'], 'TenantTimeSettings', ctx.tenantId);
