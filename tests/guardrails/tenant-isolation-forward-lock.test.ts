@@ -401,6 +401,9 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     IntakeNotifyMember: 'tests/integration/pm-intake.test.ts',
     IntakeForm: 'tests/integration/pm-intake.test.ts',
     IntakeRequest: 'tests/integration/pm-intake.test.ts',
+    IntakeFollowUp: 'tests/integration/pm-intake-email.test.ts',
+    IntakeBlockedSender: 'tests/integration/pm-intake-email.test.ts',
+    IntakeInboundEmail: 'tests/integration/pm-intake-email.test.ts',
     // PM A24 — pages and their content.
     Page: 'tests/integration/pm-pages.test.ts',
     PageContent: 'tests/integration/pm-pages.test.ts',

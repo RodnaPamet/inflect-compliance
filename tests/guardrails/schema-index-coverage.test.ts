@@ -334,6 +334,18 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
             "TimeEntryRepository.itemPage pages an item's entries, newest first (equality on tenantId and workItemId, ORDER BY "
             + 'workDate desc, id with a keyset cursor, take 51), and itemTotals sums them.',
     },
+    {
+        model: 'IntakeInboundEmail',
+        fields: ['tenantId', 'projectId', 'createdAt'],
+        justification:
+            "IntakeEmailRepository.countInboundSince counts an address's emails of the last hour and day on every delivery (equality on "
+            + 'tenantId and projectId, a range on createdAt): the address throttle (A9c).',
+    },
+    {
+        model: 'IntakeInboundEmail',
+        fields: ['tenantId', 'projectId', 'senderAddressHash', 'createdAt'],
+        justification: "IntakeEmailRepository.countInboundSince for one sender's emails to an address in the last hour: the sender throttle (A9c).",
+    },
     // ── The PM module's work items (Islestone module A2b) ──────────
     // Each shape is plan-checked nightly on the 10k seed (tests/pm-perf/plan-checked-queries.ts).
     {
@@ -845,6 +857,12 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     IntakeForm:
         "repositories/pm/IntakeRepository.ts lists a set of projects' forms (equality on tenantId, projectId IN, archivedAt, take 200), "
         + 'served by [tenantId, projectId, archivedAt]; a project holds a handful (A8).',
+    IntakeFollowUp:
+        "repositories/pm/IntakeEmailRepository.ts lists one request's later emails (equality on tenantId and requestId, ORDER BY "
+        + 'createdAt, id, take 200), served by [tenantId, requestId, createdAt]; a handful a request (A9c).',
+    IntakeBlockedSender:
+        "repositories/pm/IntakeEmailRepository.ts lists the workspace's and a set of projects' blocks (equality on tenantId, ORDER BY "
+        + 'createdAt desc, id, take 500) and looks one address up by [tenantId, addressHash]; a workspace holds tens (A9c).',
     WorkItemRecurrence:
         "repositories/pm/RecurrenceRepository.ts reads a workspace's due repeats (equality on tenantId, nextOccurrenceOn <= a "
         + 'horizon, ORDER BY nextOccurrenceOn, id, take 1,000), served by [tenantId, nextOccurrenceOn] (A7d).',
