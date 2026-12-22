@@ -314,9 +314,10 @@ describe('the timeline widget is the MIT core only (decision 182)', () => {
 
     it('no page loads the timeline or the widget with its own code: both arrive through import()', () => {
         expect(eagerImports(REPO_ROOT, files)).toEqual([]);
-        // The detector sees the two lazy seams it is protecting.
+        // The detector sees the lazy seams it is protecting.
         expect(lazyImports('src/components/pm/work-items/WorkItemsView.tsx')).toContain('./timeline/TimelineView');
         expect(lazyImports('src/components/pm/work-items/timeline/TimelineChart.tsx')).toContain('./svar-adapter');
+        expect(lazyImports('src/components/pm/work-items/calendar/CalendarMove.tsx')).toContain('../timeline/ChangeDatesFromProject');
     });
 });
 
