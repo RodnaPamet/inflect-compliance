@@ -38,6 +38,7 @@ import type { FileStore } from '@prisma/client';
 import { logEvent } from '@/app-layer/events/audit';
 import { assertActingAsPerson } from '@/app-layer/policies/person-only.policies';
 import { assertCanAllowFiles } from '@/app-layer/policies/pm/file';
+import { ChecklistRecordRepository } from '@/app-layer/repositories/pm/ChecklistRecordRepository';
 import { FileRepository } from '@/app-layer/repositories/pm/FileRepository';
 import type { RequestContext } from '@/app-layer/types';
 import { AppError, badRequest, ConflictError } from '@/lib/errors/types';
@@ -51,6 +52,7 @@ import { sanitizePlainText } from '@/lib/security/sanitize';
 
 import { ITEM_FILES, readableAttachment, type FileReadScope } from './attachment';
 import { ringAttached } from './bells';
+import { filesOfChecklistRecord } from './checklist-evidence';
 import { queueFileThumbnail } from './file-thumbnail';
 import { checksUnavailable, placeIds } from './file-upload';
 import { filesOfPage } from './page-attachment';
@@ -198,9 +200,14 @@ async function heldBytesToScan(held: HeldFile): Promise<Buffer | null> {
 export async function recheckHeldFile(ctx: RequestContext, attachmentId: string, deps: { scanner?: FileScanner | null; now?: () => Date } = {}): Promise<FileRecheckOutcome> {
     let held: HeldFile;
     try {
-        const row = await runInPmReadContext(ctx, (db) => FileRepository.attachment(db, ctx, attachmentId));
-        if (!row) return 'NOT_HELD';
-        held = await loadHeld(ctx, attachmentId, row.pageId === null ? ITEM_FILES : filesOfPage(row.pageId));
+        const scope = await runInPmReadContext(ctx, async (db) => {
+            const row = await FileRepository.attachment(db, ctx, attachmentId);
+            if (!row) return null;
+            if (row.pageId !== null) return filesOfPage(row.pageId);
+            return row.checkResultId === null ? ITEM_FILES : filesOfChecklistRecord((await ChecklistRecordRepository.recordOfResult(db, ctx, row.checkResultId)) ?? '');
+        });
+        if (!scope) return 'NOT_HELD';
+        held = await loadHeld(ctx, attachmentId, scope);
     } catch (err) {
         if (err instanceof AppError) return 'NOT_HELD';
         throw err;

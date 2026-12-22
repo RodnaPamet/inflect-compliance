@@ -144,6 +144,9 @@ describe("a bell's key", () => {
         // A page's file (A32a).
         expect(about('PM_FILE_QUARANTINED', bellKeys.fileHeldOnPage('t', 'PM_FILE_QUARANTINED', 'page-1', 'file-1', 'u'))).toEqual({ about: 'page', id: 'page-1' });
         expect(about('PM_FILE_UNCHECKED', bellKeys.fileHeldOnPage('t', 'PM_FILE_UNCHECKED', 'page-1', 'file-1', 'u'))).toEqual({ about: 'page', id: 'page-1' });
+        // A checklist record's evidence (A32d).
+        expect(about('PM_FILE_QUARANTINED', bellKeys.fileHeldOnRecord('t', 'PM_FILE_QUARANTINED', 'rec-1', 'file-1', 'u'))).toEqual({ about: 'checklistRecord', id: 'rec-1' });
+        expect(about('PM_FILE_UNCHECKED', bellKeys.fileHeldOnRecord('t', 'PM_FILE_UNCHECKED', 'rec-1', 'file-1', 'u'))).toEqual({ about: 'checklistRecord', id: 'rec-1' });
     });
 
     it('says nothing for a row with no key, or of a type the module does not write', () => {

@@ -15,8 +15,8 @@
  * planted markup reads as the characters it is. A remark is never cut to fit: it
  * flows onto the next page.
  *
- * A result's files (Islestone's `evidenceBlock`, its images included) are drawn below
- * the remark once they join a result (A31b).
+ * A result's files (Islestone's `evidenceBlock`, its images included) are not drawn
+ * yet: they are the filed PDF's part (`docs/inflect-business/islestone-module.md`, A32).
  *
  * Server only (PDFKit, fonts read from disk).
  */
