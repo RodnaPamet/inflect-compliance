@@ -24,7 +24,7 @@ import { MembershipStatus, PrismaClient, Role, type Prisma } from '@prisma/clien
 
 import { prismaTestClient, resetDatabase } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
-import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
+import { backdateAuditRowsForEntities, deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
 import { hashForLookup } from '@/lib/security/encryption';
 import { buildSpendingAuthorityReport } from '@/app-layer/usecases/agent-governance-reports';
 import { engageKillSwitch } from '@/app-layer/usecases/agent-kill-switch';
@@ -140,14 +140,10 @@ async function declareAndReview(agentId: string, tenantId = T1) {
  * from any product path, so it goes round them, as the audit clean-up does.
  */
 async function backdate(agentId: string, at: Date) {
+    const envelopes = await prisma.agentSpendingAuthority.findMany({ where: { agentId }, select: { id: true } });
+    await backdateAuditRowsForEntities(prisma, 'AgentSpendingAuthority', envelopes.map((e) => e.id), at);
     await prisma.$transaction(async (tx) => {
         await tx.$executeRawUnsafe(`SET LOCAL session_replication_role = 'replica'`);
-        await tx.$executeRawUnsafe(
-            `UPDATE "AuditLog" SET "createdAt" = $1::timestamp
-              WHERE "entity" = 'AgentSpendingAuthority'
-                AND "entityId" IN (SELECT "id" FROM "AgentSpendingAuthority" WHERE "agentId" = $2)`,
-            at, agentId,
-        );
         await tx.$executeRawUnsafe(
             `UPDATE "AgentSpendingAuthority"
                 SET "createdAt" = $1::timestamp, "declaredAt" = $1::timestamp, "updatedAt" = $1::timestamp,
