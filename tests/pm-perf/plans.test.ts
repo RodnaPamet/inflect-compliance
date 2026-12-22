@@ -316,6 +316,7 @@ const RUNNERS: Record<string, Runner> = {
     'pages: "Mentioned in pages" (the most named item)': async (db, c) =>
         PageItemMentionRepository.pagesNaming(db, c, await visibleProjects(c, db), w.mentionedItemId, MENTIONING_PAGES_MAX),
     "pages: a page's comments": (db, c) => PageCommentRepository.listForPage(db, c, w.commentedPageId, PAGE_COMMENTS_MAX + 1),
+    'live: the rows read (100 ids)': async (db, c) => WorkItemRepository.rowsByIds(db, c, await visibleProjects(c, db), w.namedItemIds),
     'refs: work items (100 ids)': async (db, c) => WorkItemRepository.refsByIds(db, c, await visibleProjects(c, db), w.namedItemIds),
     "pages: a tree's Deleted list": (db, c) => PageRepository.listDeletedRoots(db, c, w.projectId),
     "time: a person's week": (db, c) => TimeEntryRepository.listForPerson(db, c, w.heavyUserId, dateOnlyValue(w.timeWeek), dateOnlyValue(addDays(w.timeWeek, 6))),
