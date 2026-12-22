@@ -258,6 +258,9 @@ describe("EntityDetailLayout adoption — PR-4", () => {
       // EntityListPage with the cycle's figures above, under [cycleId] only
       // because the cycle is in the path.
       "src/app/t/[tenantSlug]/(app)/pm/cycles/[cycleId]/page.tsx",
+      // Islestone module A23d: one saved PM dashboard, a DashboardLayout page of
+      // widgets, not a record's detail.
+      "src/app/t/[tenantSlug]/(app)/pm/analytics/dashboards/[dashboardId]/page.tsx",
       // Islestone module A8c: one PM intake form, a DashboardLayout page that
       // renders the form to send a request through, not a record's detail.
       "src/app/t/[tenantSlug]/(app)/pm/forms/[formId]/page.tsx",
