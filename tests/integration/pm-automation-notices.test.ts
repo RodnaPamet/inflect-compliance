@@ -90,7 +90,7 @@ describeFn("what automation rules tell people", () => {
                 ...over,
             },
         });
-    const tell = (words: string, to: { userIds?: string[]; recipientListIds?: string[]; roles?: NotifyRole[] }): AutomationActionConfig => ({ actionType: 'NOTIFY', config: { words, userIds: [], recipientListIds: [], roles: [], ...to } });
+    const tell = (words: string, to: { userIds?: string[]; recipientListIds?: string[]; roles?: NotifyRole[] }): AutomationActionConfig => ({ actionType: 'NOTIFY', config: { words, userIds: [], recipientListIds: [], roles: [], chatChannelIds: [], ...to } });
     const item = (over: Record<string, unknown> = {}) => createWorkItem(as('owner'), { projectId, typeId, title: 'Fix the gate', ...over });
     const nameOf = (id: string) => (Object.keys(users) as Person[]).find((k) => users[k] === id) ?? id;
     const bells = () => prisma.notification.findMany({ where: { tenantId: T, type: { in: ['PM_AUTOMATION_NOTICE', 'PM_AUTOMATION_RULE_HELD', 'PM_AUTOMATION_LIMIT_REACHED', 'PM_AUTOMATION_AUTHOR_LEFT'] } }, orderBy: { createdAt: 'asc' } });
