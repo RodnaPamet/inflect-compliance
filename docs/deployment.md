@@ -684,6 +684,17 @@ A Caddyfile push that stops serving a hostname is refused unless the hostname
 is named in `CADDY_RETIRE_HOSTS` (space-separated, exact names). A lost
 hostname the list does not name is still refused.
 
+### Request body limits at the edge
+
+`(app_site)` in `deploy/caddy/Caddyfile` sets two: 110 MB for every request,
+sized for the largest upload, and 2 MB for the API paths `@publicApi` lists,
+the ones that answer without a sign-in. Caddy answers 413 past either. The
+list names paths rather than excluding uploads, so a new upload route is never
+held to the small limit by accident;
+`tests/guards/edge-body-cap-public-routes.test.ts` fails when a public route
+that reads a body is missing from it, and when a listed path takes a file. Like
+every Caddyfile change, it is in force only once `apply.sh` has pushed the file.
+
 ### Every service declares a memory limit and a CPU cap
 
 Every service in the canonical file and in the two overlays above declares
