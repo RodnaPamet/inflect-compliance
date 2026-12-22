@@ -332,6 +332,8 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         "PM A13a, why a reviewer is no longer asked (MEMBER_REMOVED, STEP_ENDED and three more): a CHECKed code, never a person's words; what they wrote is responseText, encrypted",
     'WorkItem.answerCommentId':
         'FK — the PmComment marked as the item\'s answer (Islestone module A10c), not content: the comment\'s own text is encrypted by the manifest (heuristic matched "comment" / "answer").',
+    'PmComment.parentCommentId':
+        'FK — the root PmComment a page comment replies to (Islestone module A26b), not content: the text of both is encrypted by the manifest (heuristic matched "comment").',
     'Mention.commentId':
         'FK — the PmComment a mention stands in, NULL for the item\'s description (Islestone module A12d), not content: the comment\'s own text is encrypted by the manifest (heuristic matched "comment").',
     'TreatmentMilestone.treatmentPlanId':

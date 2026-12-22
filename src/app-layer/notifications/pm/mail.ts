@@ -127,13 +127,13 @@ export async function mailTimesheetReturned(
     });
 }
 
-/** A mention on a page, to one person at once (A26a): who, and the page's title, never its text (Islestone's decision 130). */
-export async function mailPageMentioned(db: PrismaTx, ctx: RequestContext, page: { id: string; title: string }, to: MailContact, { who, path }: { who: string | null; path: string }): Promise<void> {
+/** A mention on a page or in a comment on it, to one person at once (A26a): who, and the page's title, never the text (Islestone's decision 130). */
+export async function mailPageMentioned(db: PrismaTx, ctx: RequestContext, page: { id: string; title: string }, to: MailContact, { who, path, source }: { who: string | null; path: string; source: string }): Promise<void> {
     await enqueueEmail(db, {
         tenantId: ctx.tenantId,
         type: 'PM_PAGE_MENTIONED',
         toEmail: to.email,
-        entityId: `page:${page.id}`,
+        entityId: `page:${page.id}:${source}`,
         payload: { module: 'PM', fields: { name: to.name || to.email, who, label: page.title, link: appLink(path) } },
         sourceModules: ['PM'],
         requestId: ctx.requestId,

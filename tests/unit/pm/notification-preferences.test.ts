@@ -27,7 +27,7 @@ describe('the PM notification preferences', () => {
         expect([...PREFERENCE_TYPES].sort()).toEqual([...new Set(Object.values(PM_BELLS).map((s) => s.type))].sort());
     });
 
-    it('default to the bell for all, email at once for what is asked of a person, daily for due, reviews due and watched, none for intake or a completed review or a week to approve', () => {
+    it('default to the bell for all, email at once for what is asked of a person, daily for due, reviews due, watched and page comments, none for intake or a completed review or a week to approve', () => {
         const defaults = Object.fromEntries(PREFERENCE_TYPES.map((t) => [t, resolveDelivery(t, null, OPEN)]));
         expect(Object.values(defaults).every((d) => d.inApp && d.isDefault && d.inAppCap === null && d.emailCap === null)).toBe(true);
         expect(Object.fromEntries(Object.entries(defaults).map(([t, d]) => [t, d.email]))).toEqual({
@@ -41,6 +41,7 @@ describe('the PM notification preferences', () => {
             PM_WORK_ITEM_WATCH_UPDATE: 'DAILY',
             PM_WORK_ITEM_DUE: 'DAILY',
             PM_PAGE_MENTIONED: 'IMMEDIATE',
+            PM_PAGE_COMMENTED: 'DAILY',
             PM_INTAKE_REQUEST_RECEIVED: 'OFF',
             PM_INTAKE_REQUEST_WOKEN: 'OFF',
             PM_TIMESHEET_SUBMITTED: 'OFF',

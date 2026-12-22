@@ -22,6 +22,17 @@ export class PageWatcherRepository {
         return row !== null;
     }
 
+    /** Who watches the page, at most `PAGE_WATCHERS_RUNG`, for a comment's bell (A26b). */
+    static async listUserIds(db: PrismaTx, ctx: Ctx, pageId: string): Promise<string[]> {
+        const rows = await db.pageWatcher.findMany({
+            where: { tenantId: ctx.tenantId, pageId },
+            orderBy: { userId: 'asc' },
+            take: PAGE_WATCHERS_RUNG,
+            select: { userId: true },
+        });
+        return rows.map((r) => r.userId);
+    }
+
     /** How many people watch the page. */
     static async count(db: PrismaTx, ctx: Ctx, pageId: string): Promise<number> {
         return db.pageWatcher.count({ where: { tenantId: ctx.tenantId, pageId } });

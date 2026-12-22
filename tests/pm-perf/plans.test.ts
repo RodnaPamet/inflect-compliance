@@ -49,10 +49,12 @@ import { addDays, dateOnlyValue, weekStartOf } from '@/lib/pm/time/week';
 import { sortValuesOf, type SortCursor } from '@/lib/pm/pagination';
 import type { ListSort } from '@/lib/pm/work-items/list-sorts';
 import { CommentRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
+import { PAGE_COMMENTS_MAX, PageCommentRepository } from '@/app-layer/repositories/pm/PageCommentRepository';
 import { PageItemMentionRepository } from '@/app-layer/repositories/pm/PageItemMentionRepository';
 import { PageRepository, PAGE_SUBTREE_CAP } from '@/app-layer/repositories/pm/PageRepository';
 import { PAGE_CHILDREN_PAGE } from '@/lib/pm/pages/types';
 import { MENTIONING_PAGES_MAX, WORK_ITEM_REFS_MAX } from '@/lib/pm/work-items/refs';
+import { busiestPage } from '../../scripts/pm-seed-scale/page-comments';
 import { mostNamedItem } from '../../scripts/pm-seed-scale/references';
 import { SEEDED } from '../../scripts/pm-seed-scale/work';
 import { ROADMAP_PROJECT_LIMIT } from '@/lib/pm/goals/roadmap';
@@ -99,6 +101,8 @@ interface PerfWorld {
     pageLeafId: string;
     /** The item the most pages name, and a hundred items pages name (A26a). */
     mentionedItemId: string;
+    /** A26b: the page with the most comments. */
+    commentedPageId: string;
     namedItemIds: string[];
     /** A full week of the heavy member's (its Monday), and the item with the most time (A19c). */
     timeWeek: string;
@@ -295,6 +299,7 @@ const RUNNERS: Record<string, Runner> = {
     },
     'pages: "Mentioned in pages" (the most named item)': async (db, c) =>
         PageItemMentionRepository.pagesNaming(db, c, await visibleProjects(c, db), w.mentionedItemId, MENTIONING_PAGES_MAX),
+    "pages: a page's comments": (db, c) => PageCommentRepository.listForPage(db, c, w.commentedPageId, PAGE_COMMENTS_MAX + 1),
     'refs: work items (100 ids)': async (db, c) => WorkItemRepository.refsByIds(db, c, await visibleProjects(c, db), w.namedItemIds),
     "pages: a tree's Deleted list": (db, c) => PageRepository.listDeletedRoots(db, c, w.projectId),
     "time: a person's week": (db, c) => TimeEntryRepository.listForPerson(db, c, w.heavyUserId, dateOnlyValue(w.timeWeek), dateOnlyValue(addDays(w.timeWeek, 6))),
@@ -415,12 +420,14 @@ async function pagesOf(tenantId: string, projectId: string): Promise<Pick<PerfWo
     return { pageParentId: parent.id, pageLeafId: leaf!.id };
 }
 
-/** A26a: the item the most pages name, and a chips' batch of items. */
-async function referencesOf(tenantId: string): Promise<Pick<PerfWorld, 'mentionedItemId' | 'namedItemIds'>> {
+/** A26a: the item the most pages name, and a chips' batch of items; A26b: the page with the most comments. */
+async function referencesOf(tenantId: string): Promise<Pick<PerfWorld, 'mentionedItemId' | 'namedItemIds' | 'commentedPageId'>> {
     const hot = await mostNamedItem(tenantId);
     if (!hot) throw new Error('pm-perf: no page names a work item (run the seed again)');
     const items = await prisma.pageItemMention.findMany({ where: { tenantId }, distinct: ['workItemId'], orderBy: { workItemId: 'asc' }, select: { workItemId: true }, take: WORK_ITEM_REFS_MAX });
-    return { mentionedItemId: hot.id, namedItemIds: items.map((i) => i.workItemId) };
+    const busy = await busiestPage(tenantId);
+    if (!busy) throw new Error('pm-perf: no page has a comment (run the seed again)');
+    return { commentedPageId: busy.id, mentionedItemId: hot.id, namedItemIds: items.map((i) => i.workItemId) };
 }
 
 const shape: Shape = shapeOf(process.env.PM_PERF_SHAPE ?? '10k');

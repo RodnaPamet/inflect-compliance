@@ -33,6 +33,7 @@ import { runWithAuditContext } from '@/lib/audit-context';
 import { prisma } from '@/lib/prisma';
 import { hashForLookup } from '@/lib/security/encryption';
 
+import { ensurePageComments, verifyPageComments } from './page-comments';
 import { ensurePages, verifyPages } from './pages';
 import { ensurePageReferences, verifyPageReferences } from './references';
 import { memberEmail, moduleRoleOf, PM_PERF_ORG_SLUG, shapeOf, siblingSlug, type Shape } from './shapes';
@@ -114,6 +115,7 @@ export async function verifyShape(shape: Shape): Promise<string[]> {
         problems.push(...(await verifyWork(tenant.id, slug, heavy ? shape.workItems : siblingItems(shape), heavy ? SEEDED.PROJECTS.length : 1)));
         problems.push(...(await verifyPages(tenant.id, slug)));
         problems.push(...(await verifyPageReferences(tenant.id, slug)));
+        problems.push(...(await verifyPageComments(tenant.id, slug)));
     }
     return problems;
 }
@@ -130,9 +132,11 @@ async function main(): Promise<void> {
         const writers = await ensureWorkItems(heavy, shape.slug, shape.workItems, SEEDED.PROJECTS.length);
         await ensurePages(heavy, shape.slug, writers);
         await ensurePageReferences(heavy, shape.slug, writers);
+        await ensurePageComments(heavy, shape.slug, writers);
         const siblings = await ensureWorkItems(sibling, siblingSlug(shape), siblingItems(shape), 1);
         await ensurePages(sibling, siblingSlug(shape), siblings);
         await ensurePageReferences(sibling, siblingSlug(shape), siblings);
+        await ensurePageComments(sibling, siblingSlug(shape), siblings);
     }
     const problems = await verifyShape(shape);
     if (problems.length > 0) {
