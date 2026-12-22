@@ -28,6 +28,11 @@
  * stay. That is what fixes the report: the DATA is gone and the tenant is gone
  * from every view. Owner decision, 2026-09-22.
  *
+ * The tenant's STORED FILES go after its rows, by prefix
+ * (`services/tenant-stored-files.ts`). No retained table names a file that is
+ * still there to serve: an access review's pointer to its evidence PDF goes to
+ * NULL with the `FileRecord`, and the frozen rows carry what the PDF rendered.
+ *
  * ═══ WHY THE ORDER IS DERIVED, NOT LISTED ═══
  *
  * 173 relations point at `Tenant` and only 42 cascade, so a naive
@@ -55,8 +60,10 @@
  * @module usecases/tenant-purge
  */
 import { cleanUpManagedAgentsBeforePurge, type PurgeCleanupSummary } from '@/app-layer/usecases/managed-agents-cleanup';
+import { deleteTenantStoredFiles } from '@/app-layer/services/tenant-stored-files';
 import { runInGlobalContext } from '@/lib/db-context';
 import { internal } from '@/lib/errors/types';
+import type { PrefixDeleteResult } from '@/lib/storage/types';
 import { logger } from '@/lib/observability/logger';
 
 /**
@@ -174,6 +181,12 @@ export interface TenantPurgeResult {
      * run, which sends nothing.
      */
     readonly managedAgents?: PurgeCleanupSummary;
+    /**
+     * The tenant's stored files, deleted after its rows. `failed` above zero
+     * means files remain; the next daily run tries them again. Absent on a dry
+     * run.
+     */
+    readonly storage?: PrefixDeleteResult;
 }
 
 /** A table that carries `tenantId`, with its FK dependencies. */
@@ -352,6 +365,11 @@ export async function purgeSoftDeletedTenants(
                 const tx = txRaw as typeof raw;
                 return purgeOneTenant(tx, tenant.id, order, dryRun);
             });
+            // THE STORED FILES, ONCE THE ROWS ARE COMMITTED GONE. Outside the
+            // transaction: a purge that rolls back must delete no file, and no
+            // lock may wait on a storage provider. The tombstone is selected
+            // again every day, so what fails here is tried again tomorrow.
+            const storage = dryRun ? undefined : await deleteTenantStoredFiles(tenant.id);
             results.push({
                 tenantId: tenant.id,
                 slug: tenant.slug,
@@ -360,6 +378,7 @@ export async function purgeSoftDeletedTenants(
                 totalRows,
                 dryRun,
                 ...(managedAgents ? { managedAgents } : {}),
+                ...(storage ? { storage } : {}),
             });
             logger.info(dryRun ? 'tenant purge (dry run)' : 'tenant purged', {
                 component: 'tenant-purge',
@@ -367,6 +386,7 @@ export async function purgeSoftDeletedTenants(
                 slug: tenant.slug,
                 tables: Object.keys(deleted).length,
                 totalRows,
+                ...(storage ? { filesDeleted: storage.deleted, filesFailed: storage.failed } : {}),
                 dryRun,
                 retained: [...TENANT_PURGE_RETAINED],
             });
