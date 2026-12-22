@@ -59,7 +59,8 @@ export function DayRangeFields({ idPrefix, value, onChange }: { idPrefix: string
                     align="start"
                     value={parseYMD(value.from)}
                     onChange={(next) => {
-                        const from = toYMD(next);
+                        // The calendar answers null when the day already chosen is clicked again: keep it.
+                        const from = toYMD(next) ?? value.from;
                         onChange({ from, to: from && (!value.to || value.to < from) ? from : value.to });
                     }}
                 />
@@ -70,7 +71,7 @@ export function DayRangeFields({ idPrefix, value, onChange }: { idPrefix: string
                     className="w-full"
                     align="start"
                     value={parseYMD(value.to)}
-                    onChange={(next) => onChange({ ...value, to: toYMD(next) })}
+                    onChange={(next) => onChange({ ...value, to: toYMD(next) ?? value.to })}
                 />
             </FormField>
         </div>
