@@ -117,6 +117,7 @@ describeFn('the PM custom fields and saved views', () => {
         await prisma.savedView.deleteMany({ where: { tenantId: { in: [A, B] } } });
         // The bells the writes above rang (A12b).
         await prisma.notification.deleteMany({ where: { tenantId: { in: [A, B] } } });
+        await prisma.notificationOutbox.deleteMany({ where: { tenantId: { in: [A, B] } } });
         await prisma.tenantMembership.deleteMany({ where: { tenantId: { in: [A, B] } } });
         await prisma.tenant.deleteMany({ where: { id: { in: [A, B] } } });
         await deleteOrgAuditRowsForOrganizations(prisma, [orgId]);
