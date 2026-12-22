@@ -101,6 +101,7 @@ const NOT_A_RULE: Readonly<Record<string, string>> = {
     'project-visibility.ts resolveProjectVisibility': 'The visibility, tested by case below.',
     'project-visibility.ts projectRowVisibilityWhere': 'A query fragment, tested by case below.',
     'project-visibility.ts projectVisibilityWhere': 'A query fragment, tested by case below.',
+    'project-visibility.ts projectVisibilityArgs': "The visibility as the search functions' arguments (A11); tests/integration/pm-search-definer.test.ts holds it by case.",
 };
 
 beforeEach(() => {
