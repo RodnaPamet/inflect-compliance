@@ -1072,6 +1072,8 @@ export interface JobPayloadMap {
     'pm-chat-event': { tenantId: string; connectionId: string; kind: 'app_uninstalled' | 'tokens_revoked'; at: string };
     /** Islestone module A38b: take the app out of a disconnected Slack workspace, then its token, links and row. */
     'pm-chat-teardown': { tenantId: string; connectionId: string };
+    /** Islestone module A38c: the work items one Slack message links to, previewed for whoever posted it. */
+    'pm-chat-preview': { tenantId: string; tenantSlug: string; connectionId: string; slackUserId: string; channel: string; target: { unfurlId: string } | { channel: string; shareTs: string }; links: string[] };
     /** Islestone module A24: purge a workspace's PM pages deleted past the window. */
     'pm-page-purge': { tenantId: string };
     /** Islestone module A24: rewrite a workspace's long PM page sort keys. */
@@ -2401,6 +2403,13 @@ export const JOB_DEFAULTS: Record<JobName, {
         // told apart. The connection waits in DISCONNECTING meanwhile.
         attempts: 5,
         backoff: { type: 'exponential', delay: 30_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-chat-preview': {
+        // Not retried: a preview that comes late is worth less than none twice.
+        attempts: 1,
+        backoff: { type: 'exponential', delay: 10_000 },
         removeOnComplete: 100,
         removeOnFail: 500,
     },
