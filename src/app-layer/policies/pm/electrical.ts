@@ -9,6 +9,10 @@
  *     canvas is a page, and the picker is one of its tools; an entry names a
  *     product, never a person) and changed under `pm_admin.manage`.
  *
+ *   - an electrical design is offered in "New canvas", and its tools beside one,
+ *     only while the setting is on (decision 411): whoever makes pages makes one,
+ *     and a reader sees its panel read-only.
+ *
  * The assertions ask the module gate first and audit a refusal (`assertPm`).
  */
 import type { RequestContext } from '@/app-layer/types';

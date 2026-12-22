@@ -37,7 +37,9 @@
  *     the tools above; an electrical design has select, hand, text, frame and the
  *     eraser. Every shape and binding is registered whatever the kind, so a stored
  *     canvas is always drawn: an electrical design's are
- *     `electrical/electrical-tldraw.tsx`, built here on tldraw's runtime.
+ *     `electrical/electrical-tldraw.tsx`, built here on tldraw's runtime. Where
+ *     the workspace offers them, its symbols, values, checks and tables stand
+ *     beside the canvas (A34e, `electrical/ElectricalDesign.tsx`).
  *   - `preview` (decision 391): no interface, read-only, the camera fitted. A
  *     version (A30b, Islestone's 4.2d, decision 395) is one over its records with
  *     no provider, and a compare draws an outline round each shape the newer
@@ -146,7 +148,7 @@ import { WorkConfigProvider } from '@/components/pm/work-items/data/use-work-con
 import { useToast } from '@/components/ui/hooks';
 import type { DiffClass } from '@/lib/pm/canvas/diff';
 import type { ExportEditorLike } from '@/lib/pm/canvas/export';
-import type { CanvasExport } from '@/lib/pm/canvas/export-record';
+import type { CanvasDrawingExport } from '@/lib/pm/canvas/export-record';
 import type { CanvasKind } from '@/lib/pm/canvas/kind';
 import { isPlaced } from '@/lib/pm/canvas/lines';
 import { keepCanvasShapes } from '@/lib/pm/canvas/paste';
@@ -186,6 +188,7 @@ import { AddWorkItemDialog } from './AddWorkItemDialog';
 import { CanvasItemsBar, CanvasItemsProvider, NO_CANVAS_SELECTION, useCanvasItemRefs, WorkItemCard, type CanvasItemsSelection } from './CanvasItems';
 import { CanvasTools } from './CanvasTools';
 import { CreateWorkItemsDialog } from './CreateWorkItemsDialog';
+import { createElectricalOverlay, ElectricalMarksContext, MEASURE_LISTENERS, type ElectricalMarks } from './electrical/electrical-overlay';
 import { createElectricalTldraw, type ElectricalWords } from './electrical/electrical-tldraw';
 import { useElectricalWords } from './electrical/use-electrical-words';
 import { TLDRAW_ICONS } from './tldraw-icons';
@@ -193,6 +196,10 @@ import { useCanvasItems } from './use-canvas-items';
 
 /** The timeline's own question, loaded when it is asked. */
 const AddDependencyDialog = dynamic(() => import('@/components/pm/work-items/timeline/AddDependencyDialog').then((m) => m.AddDependencyDialog), { ssr: false });
+
+/** An electrical design's panel, loaded only beside one. */
+const ElectricalDesign = dynamic(() => import('./electrical/ElectricalDesign'), { ssr: false });
+const ELECTRICAL_RUNTIME = { react, createShapeId, createBindingId };
 
 /** Module scope: a new object each render would be a new editor option on every pass. */
 const TLDRAW_OPTIONS = { maxPages: 1 } as const;
@@ -354,7 +361,16 @@ function DiffOutlines() {
         </svg>
     );
 }
-const TLDRAW_COMPONENTS: TLComponents = { Toolbar: CanvasToolbar, MainMenu: CanvasMainMenu, ContextMenu: CanvasContextMenu, OnTheCanvas: DiffOutlines };
+const ElectricalOverlay = createElectricalOverlay({ useEditor, useValue });
+function CanvasOverlays() {
+    return (
+        <>
+            <DiffOutlines />
+            <ElectricalOverlay />
+        </>
+    );
+}
+const TLDRAW_COMPONENTS: TLComponents = { Toolbar: CanvasToolbar, MainMenu: CanvasMainMenu, ContextMenu: CanvasContextMenu, OnTheCanvas: CanvasOverlays };
 
 const VENDOR = `/vendor/tldraw/${TLDRAW_VENDORED_VERSION}`;
 /**
@@ -480,7 +496,7 @@ const ELECTRICAL_WORDS = new WeakMap<Editor, { current: ElectricalWords }>();
 /** An electrical design's shapes, its terminal binding and its two tools (A34d), on tldraw's runtime. */
 const ELECTRICAL = createElectricalTldraw(
     { ShapeUtil, BindingUtil, StateNode, Rectangle2d, Polyline2d, SVGContainer, Vec, createShapeId, createBindingId },
-    { words: (editor) => ELECTRICAL_WORDS.get(editor)?.current, onMeasure: () => undefined },
+    { words: (editor) => ELECTRICAL_WORDS.get(editor)?.current, onMeasure: (editor, line, done) => MEASURE_LISTENERS.get(editor)?.(line, done) },
 );
 const SHAPE_UTILS = [WorkItemShapeUtil, ...ELECTRICAL.shapeUtils];
 const BINDING_UTILS = ELECTRICAL.bindingUtils;
@@ -701,6 +717,9 @@ function CanvasSurface({ pageId, kind, theme, doc, provider, userId, editable, v
     const { addDependency } = useTimelineWrites();
     const names = useRef<ItemNames>({ of: () => null, noAccess: '' });
     const electricalWords = useElectricalWords();
+    /** The editor an electrical design's panel stands beside, and what the panel draws over it. */
+    const [designed, setDesigned] = useState<Editor | null>(null);
+    const [marks, setMarks] = useState<ElectricalMarks | null>(null);
 
     /** Item shapes for `ids` around a point (the middle of the view), selected; false when the canvas takes none now. */
     const placeItems = (ids: readonly string[], point?: VecLike): boolean => {
@@ -780,7 +799,7 @@ function CanvasSurface({ pageId, kind, theme, doc, provider, userId, editable, v
         }
     };
 
-    const exportDrawing = async (format: CanvasExport['format'], picked: 'light' | 'dark') => {
+    const exportDrawing = async (format: CanvasDrawingExport['format'], picked: 'light' | 'dark') => {
         try {
             const { exportCanvas, EmptyCanvasExportError } = await import('@/lib/pm/canvas/export');
             const editor = editorRef.current;
@@ -843,6 +862,7 @@ function CanvasSurface({ pageId, kind, theme, doc, provider, userId, editable, v
         });
         bindingRef.current = binding;
         setMode(binding.status().mode);
+        if (variant === 'editor' && kind === 'electricalDesign') setDesigned(editor);
         const stopOwn = variant === 'editor' && provider ? shareOwnPresence(editor, provider) : undefined;
         const stopPeers = provider ? showPeers(editor, provider) : undefined;
         // The items the canvas names (one read of them all) and how many shapes hold one (the cap's room).
@@ -881,6 +901,7 @@ function CanvasSurface({ pageId, kind, theme, doc, provider, userId, editable, v
             binding.destroy();
             bindingRef.current = null;
             editorRef.current = null;
+            setDesigned(null);
         };
     };
 
@@ -909,22 +930,29 @@ function CanvasSurface({ pageId, kind, theme, doc, provider, userId, editable, v
                     />
                 </div>
             )}
-            <div className="min-h-0 w-full flex-1">
-                <Tldraw
-                    user={user}
-                    options={TLDRAW_OPTIONS}
-                    overrides={TLDRAW_OVERRIDES[kind]}
-                    components={TLDRAW_COMPONENTS}
-                    shapeUtils={SHAPE_UTILS}
-                    bindingUtils={BINDING_UTILS}
-                    tools={TOOLS}
-                    assetUrls={ASSET_URLS}
-                    textOptions={TEXT_OPTIONS}
-                    acceptedImageMimeTypes={NO_FILE_TYPES}
-                    acceptedVideoMimeTypes={NO_FILE_TYPES}
-                    hideUi={variant === 'preview'}
-                    onMount={onMount}
-                />
+            <div className="flex min-h-0 w-full flex-1">
+                <div className="min-w-0 flex-1">
+                    <ElectricalMarksContext.Provider value={marks}>
+                        <Tldraw
+                            user={user}
+                            options={TLDRAW_OPTIONS}
+                            overrides={TLDRAW_OVERRIDES[kind]}
+                            components={TLDRAW_COMPONENTS}
+                            shapeUtils={SHAPE_UTILS}
+                            bindingUtils={BINDING_UTILS}
+                            tools={TOOLS}
+                            assetUrls={ASSET_URLS}
+                            textOptions={TEXT_OPTIONS}
+                            acceptedImageMimeTypes={NO_FILE_TYPES}
+                            acceptedVideoMimeTypes={NO_FILE_TYPES}
+                            hideUi={variant === 'preview'}
+                            onMount={onMount}
+                        />
+                    </ElectricalMarksContext.Provider>
+                </div>
+                {designed && items?.electrical && (
+                    <ElectricalDesign editor={designed} runtime={ELECTRICAL_RUNTIME} editable={mode === 'editing'} onMarks={setMarks} recordExport={(scope) => recordExport({ format: 'csv', scope })} />
+                )}
             </div>
             {dialog?.kind === 'add' && <AddWorkItemDialog room={room} onPlace={(ids) => void placeItems(ids)} onClose={closeDialog} />}
             {dialog?.kind === 'create' && items && (
