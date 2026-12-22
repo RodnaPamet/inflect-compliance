@@ -20695,6 +20695,20 @@
       "edgeAdded": "Connection added",
       "edgeRemoved": "Connection removed"
     },
+    "history": {
+      "olderNotListed": "Older versions are not listed here.",
+      "openNewest": "Open version {version}, the newest",
+      "viewing": "You are reading version {version}. Only the newest version can be edited here.",
+      "showAlone": "Show version {version} on its own",
+      "withoutFlow": "It has no drawn flow.",
+      "draftKept": "Your unsaved changes to version {version} are kept.",
+      "missing": "The version you asked for is not one of this agent’s, so version {version}, the newest, is open."
+    },
+    "connection": {
+      "label": "Connection from {from} to {to}",
+      "advisory": "Dashed because the order is guidance: the engine reads it in the instructions and may deviate. What each step names, its tool or its sub-agent, is enforced.",
+      "checkpoint": "The arrow itself is guidance. The checkpoint it leaves is enforced: the tools of the steps after it are held back until a person approves."
+    },
     "selectStep": "Select a step to edit it.",
     "advisoryOrder": "Connections are dashed: the engine reads the order as guidance and may deviate. The tools, propose steps and subagents a step names are enforced.",
     "removeStep": "Remove step",
@@ -20747,7 +20761,10 @@
       "SUBAGENT_NOT_IN_FLOW": "Sub-agent {subagent} is not named by any step. Draw a sub-agent step for it, or remove it on the Behaviour tab.",
       "SUBAGENT_TOOL_NOT_IN_VERSION": "Sub-agent {subagent} uses a tool no step of this flow uses. Add a step with that tool, or change the sub-agent on the Behaviour tab.",
       "TOOL_NOT_GRANTED": "The agent is not granted this tool.",
-      "FLOW_OUTPUT_KIND_CONFLICT": "This version answers only, so a propose step would never run."
+      "FLOW_OUTPUT_KIND_CONFLICT": "This version answers only, so a propose step would never run.",
+      "DEFERRED_TOOLS_WITH_FLOW": "This version has calls that wait for a person, and a flow waits at its own checkpoints instead. Take the waits off on the Behaviour tab, then draw a Checkpoint step where the run must stop.",
+      "MEMORY_RECALL_TOOL_REQUIRED": "This version uses memory, so a step must read with recall_memory. Add one, or turn memory off on the Behaviour tab.",
+      "MEMORY_RECALL_TOOL_WITHOUT_RECALL": "A step uses recall_memory while this version’s memory is off. Turn memory on in the Behaviour tab, or choose another tool."
     },
     "compiled": {
       "title": "Compiled: what the engine receives",
@@ -20761,7 +20778,9 @@
       "runAs": {
         "RUN": "Version {version} is in force; a run receives this message.",
         "TEST_RUN": "Version {version} is under review; a Test run receives this message.",
-        "NONE": "Version {version} has no run until it is submitted or approved; this is the message it would send."
+        "NONE": "Version {version} has no run until it is submitted or approved; this is the message it would send.",
+        "REJECTED": "Version {version} was rejected, so no run receives this message.",
+        "RETIRED": "Version {version} is retired, so no new run receives this message."
       },
       "readOnly": "The run is offered read tools only.",
       "operatorBlockTitle": "The operator's block, in the system prompt",
