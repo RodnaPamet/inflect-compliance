@@ -318,6 +318,10 @@ describe("EntityDetailLayout adoption — PR-4", () => {
       // Islestone module A14c: a team's working calendar, a settings form over
       // the team in the path, no entity of its own.
       "src/app/t/[tenantSlug]/(app)/admin/pm/working-calendars/[teamId]/page.tsx",
+      // Islestone module A37d: a webhook's delivery log, the LIST of its
+      // deliveries on EntityListPage, under [webhookId] only because the
+      // webhook is in the path.
+      "src/app/t/[tenantSlug]/(app)/admin/pm/webhooks/[webhookId]/page.tsx",
     ]);
 
     function walk(dir: string, out: string[] = []): string[] {

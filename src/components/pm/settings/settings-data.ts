@@ -129,6 +129,8 @@ export const PM_SETTINGS_PAGES = {
     calendarSync: '/admin/pm/calendar-sync',
     timeTracking: '/admin/pm/time-tracking',
     files: '/admin/pm/files',
+    webhooks: '/admin/pm/webhooks',
+    webhook: (webhookId: string) => `/admin/pm/webhooks/${encodeURIComponent(webhookId)}`,
     workload: '/admin/pm/workload',
     workingCalendars: '/admin/pm/working-calendars',
     teamWorkingCalendar: (teamId: string) => `/admin/pm/working-calendars/${encodeURIComponent(teamId)}`,
