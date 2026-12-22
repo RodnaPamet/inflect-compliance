@@ -1156,7 +1156,7 @@ sub-phases it brings and its rough size.
 | A28 (built) | Live views and presence | 4.3b–c | M |
 | A29 (built) | Canvas: the kind, schema, binding, editing | 4.2a–b | L |
 | A30 (built) | Work items on the canvas, tidy up, versions, export | 4.2c–d | L |
-| A31 (in three parts; two are built) | Files: storage, the file check, uploads, attachments on items and comments | 4.4a–b | L |
+| A31 (built, in three parts; file names in search are left) | Files: storage, the file check, uploads, attachments on items and comments | 4.4a–b | L |
 | A32 | Attachments on pages and canvases, allow and re-check | 4.4c | M |
 | A33 | Checklists, records, sign-offs, PDFs | 4.5 | L |
 | A34 | Electrical design | 4.6 | L |
@@ -4648,9 +4648,39 @@ what follows a check; Islestone's 4.4b without its browser):
   own, because the comment's bell already did and a comment never sent should
   not ring; a held file of a deleted item rings nobody; the bells are gathered
   in the check's own transaction, so they cannot be lost between it and the job.
-- **Not here yet**: the browser (A31c); file names in search (Islestone's own
-  part of its 4.4b, its decision 452: `AttachmentSearchVector` and
-  `search_attachment_names`; A11 left it to the files).
+- **Not here yet**: file names in search (Islestone's own part of its 4.4b, its
+  decision 452: `AttachmentSearchVector`, `search_attachment_names` and
+  `GET /search/files`; A11 left it to the files).
+
+As built (A31c, files in the browser, in English and Bulgarian; Islestone's 4.4a
+settings page and 4.4b's components):
+- **Attachments** stands on an item's Overview, on the page and in the sheet:
+  each file with its size, who attached it, and its state. A file being checked
+  says so and is read again every three seconds until it is not; a held one is
+  named, with the reason, and offers nothing but its removal. "Attach files", a
+  drop and a paste are offered only where the server's answer says so
+  (`viewer`), "Remove" where it says so of the file, through the undo toast.
+- **A comment** takes files while it is written, by the same three ways, and is
+  posted once each has finished; its files stand under it.
+- **Uploads** are Uppy's headless core and tus plugin, loaded the first time a
+  person chooses a file. A row shows the progress and "Stop"; a refusal shows
+  the server's own sentence, in the reader's language. Leaving the tab or
+  closing the sheet stops what is still on its way, as in Islestone.
+- **A preview** opens in a dialog: an image's stripped copy, or a PDF's first
+  five pages drawn by pdf.js, whose worker is a committed copy served from this
+  app (`public/vendor/pdfjs/`, `npm run pdfjs:vendor`, held to the package by a
+  guard). Anything that fails offers the download.
+- **The list and My Work** show a paperclip and the count beside a title.
+- **Settings, Files** (`/admin/pm/files`): the storage used, the two limits in
+  megabytes and the switch; changed with `pm_admin.manage`.
+- **Closed** (`PM_FILES`, the default), no view asks for a file or shows where one
+  would be (`WorkItemAffordances.files`), and the settings page says so.
+- Differences from Islestone: a paste attaches files (theirs takes a choice and a
+  drop), unless the clipboard also holds text; the server's sentence is shown
+  where theirs keeps its own copies; a comment's removal and its list share the
+  comments' one read; the worker is committed, as Swagger UI's and tldraw's files
+  are, where theirs is copied before each build; no switch for the files of
+  intake email, which nothing here reads.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
