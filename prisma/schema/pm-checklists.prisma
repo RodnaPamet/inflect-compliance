@@ -1,0 +1,169 @@
+// ─────────────────────────────────────────────────────────────────
+//  The PM module's checklists (Islestone; module map, A33; Islestone's
+//  sub-phase 4.5, same licensor; its ADR 0018 and owner decisions 466 to 480
+//  and 545), in the `pm` schema. A checklist is a definition of ordered
+//  sections holding ordered checks, of the workspace (`projectId` NULL) or one
+//  project, saved in versions: each save writes a whole new version, and no
+//  version is ever changed. Not a work item, and not Platform's audit
+//  checklist (`AuditChecklistItem`), which this area never reads: a checklist
+//  has no assignee and no due date.
+//
+//  What Prisma cannot declare lives in migration `20270120100000_pm_checklists`:
+//  one name per scope (two partial uniques, archived checklists included), the
+//  length and limit CHECKs, the write-once trigger `checklist_version_frozen`
+//  on the three version tables (every UPDATE refused but the key rotations'
+//  re-wrap, every direct DELETE refused but the purge of a deleted
+//  workspace's), the deferred trigger `checklist_version_not_empty` (zero is
+//  never complete), row-level security with the module-visibility policy, and
+//  the grants (no DELETE for `app_user` on any table here).
+// ─────────────────────────────────────────────────────────────────
+
+/// A checklist (ADR 0006 "Checklist"; never Template, Inspection or Form): its
+/// identity and the settings that are not content. Archived and restored,
+/// never deleted by a person (`app_user` holds no DELETE).
+model Checklist {
+  id                   String    @id @default(cuid())
+  tenantId             String
+  /// NULL: a workspace checklist; set: a checklist of this project. Composite
+  /// key `(projectId, tenantId)` → `Project`, cascading with its hard delete.
+  projectId            String?
+  /// Plaintext, sanitised, 1..200 characters (CHECK): the current version's
+  /// name, copied here for lists and filters. Unique in its scope.
+  name                 String
+  /// The newest version's number; the `If-Match` token of saving a new one.
+  currentVersionNumber Int       @default(1)
+  /// The default recipient list a new record names. A project
+  /// checklist may name the workspace's lists or its project's; a workspace
+  /// checklist only the workspace's. `(recipientListId, tenantId)` →
+  /// `RecipientList(id, tenantId)` NO ACTION in SQL.
+  recipientListId      String?
+  /// Archive only: an archived checklist starts no record.
+  archivedAt           DateTime?
+  /// An actor stamp: a plain column, no FK. Set with `archivedAt` (CHECK).
+  archivedByUserId     String?
+  /// An actor stamp: a plain column, no FK.
+  createdByUserId      String
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  tenant        Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project       Project?           @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  recipientList RecipientList?     @relation(fields: [recipientListId, tenantId], references: [id, tenantId], onDelete: NoAction, onUpdate: NoAction)
+  versions      ChecklistVersion[]
+
+  @@unique([id, tenantId])
+  /// A scope's checklists by name (the Checklists tab and a project's page).
+  @@index([tenantId, projectId, name])
+  /// The recipient list's key.
+  @@index([tenantId, recipientListId])
+  @@schema("pm")
+}
+
+/// One version of a checklist, written whole in one transaction and never
+/// changed (decision 468; the trigger `checklist_version_frozen`).
+model ChecklistVersion {
+  id              String   @id @default(cuid())
+  tenantId        String
+  checklistId     String
+  /// 1, 2, 3, … per checklist.
+  number          Int
+  /// Plaintext, sanitised, 1..200 characters (CHECK).
+  name            String
+  /// Encrypted (the manifest), sanitised, at most 5,000 characters.
+  description     String?
+  /// SHA-256 (hex) of the version's canonical content.
+  contentHash     String
+  /// An actor stamp: a plain column, no FK.
+  createdByUserId String
+  createdAt       DateTime @default(now())
+
+  tenant    Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  checklist Checklist          @relation(fields: [checklistId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  sections  ChecklistSection[]
+
+  @@unique([id, tenantId])
+  /// Target of a record's key `(versionId, checklistId, tenantId)`.
+  @@unique([id, checklistId, tenantId])
+  @@unique([checklistId, number])
+  /// A checklist's versions, newest first.
+  @@index([tenantId, checklistId, number])
+  @@schema("pm")
+}
+
+/// A section of a version (ADR 0006 "Checklist section"; never Phase, Stage or
+/// Group). Its `sectionKey` is kept from version to version for "the same
+/// section"; a key a save drops is never used again.
+model ChecklistSection {
+  id                  String  @id @default(cuid())
+  tenantId            String
+  versionId           String
+  /// Opaque, 1..64 characters, unique in its version.
+  sectionKey          String
+  /// The section's place in its version, 0..29 (at most 30 sections, CHECK).
+  position            Int
+  /// Plaintext, sanitised, 1..200 characters (CHECK).
+  title               String
+  /// The section needs one named person's sign-off before the sections after
+  /// it open (Islestone's decision 470). At most one per section.
+  signOffRequired     Boolean @default(false)
+  /// A project checklist's suggested signer: no FK, re-checked when a
+  /// record starts; only with `signOffRequired` (CHECK).
+  defaultSignerUserId String?
+  /// SHA-256 (hex) of the section's title, rule and its checks in order (each
+  /// by `checkKey` with its content): what decides whether a sign-off carries
+  /// over a move.
+  contentHash         String
+
+  tenant  Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  version ChecklistVersion @relation(fields: [versionId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  checks  ChecklistCheck[]
+
+  @@unique([id, versionId, tenantId])
+  @@unique([versionId, sectionKey])
+  @@unique([versionId, position])
+  /// A version's sections in order.
+  @@index([tenantId, versionId, position])
+  @@schema("pm")
+}
+
+/// One thing to verify (ADR 0006 "Check"; never Checklist item, Line, Item,
+/// Question or Checkpoint). Its `checkKey` is kept from version to version for
+/// "the same check" (a record's move carries results by it).
+model ChecklistCheck {
+  id                   String  @id @default(cuid())
+  tenantId             String
+  versionId            String
+  /// The section of the same version: `(sectionId, versionId, tenantId)` →
+  /// `ChecklistSection(id, versionId, tenantId)`.
+  sectionId            String
+  /// Opaque, 1..64 characters, unique in its version.
+  checkKey             String
+  /// The check's place in its version, 0..299 (at most 300 checks, CHECK),
+  /// in section order.
+  position             Int
+  /// Plaintext, sanitised, 1..500 characters (CHECK).
+  title                String
+  /// Encrypted (the manifest), sanitised, at most 5,000 characters.
+  guidance             String?
+  /// Pass and Fail need evidence.
+  evidenceRequired     Boolean @default(false)
+  /// A Fail is never stored without a work item (its decision 469).
+  failNeedsWorkItem    Boolean @default(false)
+  /// Not applicable may be chosen.
+  notApplicableAllowed Boolean @default(true)
+  /// The failure item's default type: no FK, a deleted type falls back to the
+  /// project's default.
+  workItemTypeId       String?
+
+  tenant  Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  section ChecklistSection @relation(fields: [sectionId, versionId, tenantId], references: [id, versionId, tenantId], onDelete: Cascade)
+
+  @@unique([id, versionId, tenantId])
+  @@unique([versionId, checkKey])
+  @@unique([versionId, position])
+  /// A version's checks in order.
+  @@index([tenantId, versionId, position])
+  /// The section's key.
+  @@index([tenantId, sectionId])
+  @@schema("pm")
+}
