@@ -55,6 +55,7 @@ import { enqueueEmail } from '@/app-layer/notifications/enqueue';
 import { IntakeRepository } from '@/app-layer/repositories/pm/IntakeRepository';
 import { runWithoutRls } from '@/lib/db/rls-middleware';
 import { AppError, ConflictError, badRequest, notFound } from '@/lib/errors/types';
+import { resolveLocale, type Locale } from '@/lib/locale-constants';
 import { runInPmContext } from '@/lib/pm/db-context';
 import { compilePublicIntakeRequestSchema, readDefinition, type IntakeAnswer, type IntakeFormDefinition } from '@/lib/pm/intake/form-definition';
 import { publicIntakeConfirmPath } from '@/lib/pm/intake/paths';
@@ -85,12 +86,14 @@ async function workspaceTakesPublicIntake(tenant: ModuleGrantTenant & { deletedA
     return tenant.deletedAt === null && (await readHeldModules(tenant)).includes('PM');
 }
 
-const publicTenantSelect = { id: true, slug: true, organizationId: true, deletedAt: true } as const;
+const publicTenantSelect = { id: true, slug: true, organizationId: true, deletedAt: true, defaultLocale: true } as const;
 
 export interface ResolvedPublicForm {
     id: string;
     tenantId: string;
     tenantSlug: string;
+    /** The workspace's language: the page's and the emails'. */
+    locale: Locale;
     projectId: string;
     projectKeyPrefix: string;
     name: string;
@@ -142,6 +145,7 @@ export async function resolvePublicIntakeForm(publicId: string): Promise<Resolve
         id: f.id,
         tenantId: f.tenantId,
         tenantSlug: f.tenant.slug,
+        locale: resolveLocale(f.tenant.defaultLocale),
         projectId: f.projectId,
         projectKeyPrefix: f.project.keyPrefix,
         name: f.name,
@@ -151,11 +155,12 @@ export async function resolvePublicIntakeForm(publicId: string): Promise<Resolve
     };
 }
 
-/** What the public page renders: the form's own published text and a fresh signed token. Nothing about the workspace. */
+/** What the public page renders: the form's own published text, the language it is shown in and a fresh signed token. Nothing else about the workspace. */
 export interface PublicIntakeFormView {
     publicId: string;
     name: string;
     definition: IntakeFormDefinition;
+    locale: Locale;
     token: string;
 }
 
@@ -167,7 +172,7 @@ export async function getPublicIntakeForm(publicId: string): Promise<PublicIntak
     const form = await resolvePublicIntakeForm(publicId);
     if (!form) return null;
     const definition = { ...form.definition, fields: form.definition.fields.map((f) => ({ ...f, customFieldId: null })) };
-    return { publicId, name: form.name, definition, token: issueFormToken(publicId, form.definitionVersion) };
+    return { publicId, name: form.name, definition, locale: form.locale, token: issueFormToken(publicId, form.definitionVersion) };
 }
 
 const EnvelopeSchema = z
@@ -340,7 +345,7 @@ export async function submitPublicIntakeRequest(publicId: string, raw: unknown, 
                     entityId: form.id,
                     payload: {
                         module: 'PM',
-                        fields: { formName: form.name, reference: intakeReference(row.id), confirmUrl: appLink(publicIntakeConfirmPath(confirmToken)) },
+                        fields: { formName: form.name, reference: intakeReference(row.id), confirmUrl: appLink(publicIntakeConfirmPath(confirmToken, form.locale)) },
                     },
                     sourceModules: ['PM'],
                     requestId: ctx.requestId,

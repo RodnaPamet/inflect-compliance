@@ -2,39 +2,56 @@
 
 /**
  * The PM module's settings → Intake (Islestone module A8; Islestone's
- * `IntakeSettings.tsx`, same licensor, without the project's email address,
- * public form links and blocked senders (A9) and the recipient list (A12)):
+ * `IntakeSettings.tsx`, same licensor, without the project's email address and
+ * blocked senders (A9c) and the recipient list (A12)):
  * per project, whether it takes requests, its notify list (the members a new
  * request rings, once the bells arrive with A12) and its forms (create, edit,
  * publish, archive, through the builder). The writes are offered only when
  * the server's affordances say so (`intakeAffordances().manage`); a component
- * never checks a role.
+ * never checks a role. A published public form (A9b2) offers its link to
+ * copy; whether public forms are open on the deployment is asked on the
+ * server.
  */
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import type { PageHeaderBack } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
+import { CopyButton } from '@/components/ui/copy-button';
 import { useToast } from '@/components/ui/hooks';
 import { Switch } from '@/components/ui/switch';
 import { memberLabel, useMembers } from '@/components/pm/work-items/data/use-work-config';
-import { intakeFormPath, projectIntakePath } from '@/lib/pm/intake/paths';
+import { intakeFormPath, projectIntakePath, publicIntakeFormPath } from '@/lib/pm/intake/paths';
 import type { IntakeAffordances, IntakeFormData, ProjectIntakeSettings } from '@/lib/pm/intake/types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 
 import { INTAKE_PATHS, intakeRefusal, useIntakeApi, useIntakeForms, useProjectIntakes } from '@/components/pm/intake/data/intake-data';
 import { IntakeFormBuilder } from './IntakeFormBuilder';
 
-function ProjectIntakeCard({ project, forms, canManage }: { project: ProjectIntakeSettings; forms: IntakeFormData[]; canManage: boolean }) {
+const noSubscribe = () => () => {};
+
+function ProjectIntakeCard({
+    project,
+    forms,
+    canManage,
+    publicForms,
+}: {
+    project: ProjectIntakeSettings;
+    forms: IntakeFormData[];
+    canManage: boolean;
+    publicForms: boolean;
+}) {
     const t = useTranslations('modules.pm.settings.intake');
     const toast = useToast();
     const tenantHref = useTenantHref();
     const { send } = useIntakeApi();
     const { members } = useMembers(project.enabled);
+    // A public form's link is this page's own origin; there is none while rendering on the server.
+    const origin = useSyncExternalStore(noSubscribe, () => window.location.origin, () => '');
     const [editing, setEditing] = useState<IntakeFormData | 'new' | null>(null);
     const memberOptions = members.map((m) => ({ value: m.id, label: memberLabel(m) ?? m.id }));
     const notify = memberOptions.filter((o) => project.notifyUserIds.includes(o.value));
@@ -114,11 +131,18 @@ function ProjectIntakeCard({ project, forms, canManage }: { project: ProjectInta
                                             <span className="text-content-emphasis">{f.name}</span>
                                         )}{' '}
                                         <span className="text-xs text-content-muted">
-                                            {f.archived ? t('archived') : f.published ? t('published') : t('draft')} · {t('fieldCount', { count: f.definition.fields.length })}
+                                            {f.access === 'PUBLIC' ? t('accessPublic') : t('accessMembers')} · {f.archived ? t('archived') : f.published ? t('published') : t('draft')} · {t('fieldCount', { count: f.definition.fields.length })}
                                         </span>
                                     </span>
                                     {canManage && (
-                                        <span className="flex flex-wrap gap-tight">
+                                        <span className="flex flex-wrap items-center gap-tight">
+                                            {f.access === 'PUBLIC' && f.publicId && f.published && !f.archived && publicForms && (
+                                                <CopyButton
+                                                    value={`${origin}${publicIntakeFormPath(f.publicId)}`}
+                                                    label={t('copyLinkNamed', { name: f.name })}
+                                                    successMessage={t('linkCopied')}
+                                                />
+                                            )}
                                             {!f.archived && (
                                                 <Button variant="ghost" size="sm" text={t('edit')} aria-label={t('editNamed', { name: f.name })} onClick={() => setEditing(f)} />
                                             )}
@@ -146,12 +170,20 @@ function ProjectIntakeCard({ project, forms, canManage }: { project: ProjectInta
                     </div>
                 </>
             )}
-            {editing && <IntakeFormBuilder open onOpenChange={(v) => !v && setEditing(null)} projectId={project.projectId} form={editing === 'new' ? null : editing} />}
+            {editing && (
+                <IntakeFormBuilder
+                    open
+                    onOpenChange={(v) => !v && setEditing(null)}
+                    projectId={project.projectId}
+                    form={editing === 'new' ? null : editing}
+                    publicForms={publicForms}
+                />
+            )}
         </section>
     );
 }
 
-export function IntakeSettings({ affordances, back }: { affordances: IntakeAffordances; back?: PageHeaderBack }) {
+export function IntakeSettings({ affordances, back, publicForms = false }: { affordances: IntakeAffordances; back?: PageHeaderBack; publicForms?: boolean }) {
     const t = useTranslations('modules.pm.settings.intake');
     const { data: projects, error, isLoading } = useProjectIntakes(affordances.manage);
     const { data: forms } = useIntakeForms(affordances.manage);
@@ -161,7 +193,7 @@ export function IntakeSettings({ affordances, back }: { affordances: IntakeAffor
             {error && <p role="alert">{intakeRefusal(error, t('failed'))}</p>}
             {affordances.manage && !isLoading && (projects ?? []).length === 0 && <p className="text-sm text-content-muted">{t('noProjects')}</p>}
             {(projects ?? []).map((p) => (
-                <ProjectIntakeCard key={p.projectId} project={p} forms={(forms ?? []).filter((f) => f.projectId === p.projectId)} canManage={affordances.manage} />
+                <ProjectIntakeCard key={p.projectId} project={p} forms={(forms ?? []).filter((f) => f.projectId === p.projectId)} canManage={affordances.manage} publicForms={publicForms} />
             ))}
         </DashboardLayout>
     );
