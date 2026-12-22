@@ -262,6 +262,18 @@ describe('the daily purge of a soft-deleted file record', () => {
 });
 
 describe('removing a request template', () => {
+    // Template files are an audit firm's (decision 168), so this workspace is one for this case only.
+    const FIRM = `${T}-firm`;
+    beforeAll(async () => {
+        await prisma.organization.deleteMany({ where: { id: FIRM } });
+        await prisma.organization.create({ data: { id: FIRM, name: 'Audit firm', slug: FIRM, productEdition: 'AUDIT' } });
+        await prisma.tenant.update({ where: { id: T }, data: { organizationId: FIRM } });
+    });
+    afterAll(async () => {
+        await prisma.tenant.update({ where: { id: T }, data: { organizationId: null } });
+        await prisma.organization.delete({ where: { id: FIRM } });
+    });
+
     it('keeps the file while a vendor document holds it', async () => {
         const file = await storedFile();
         const template = await prisma.auditEvidenceRequestTemplate.create({ data: { tenantId: T, requestId, fileRecordId: file.id, addedByUserId: userId } });
