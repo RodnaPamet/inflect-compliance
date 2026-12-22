@@ -45,6 +45,8 @@ export interface SettingsType {
     id: string;
     name: string;
     archivedAt: string | null;
+    /** Review must finish before an item of this type moves to Done (A13b). */
+    reviewRequiredForDone?: boolean;
 }
 
 export interface SettingsLabel {
@@ -92,6 +94,8 @@ export const SETTINGS_PATHS = {
     questionType: '/pm/work-item-types/question-preset',
     /** A type's built-in field rules (A10b). */
     typeFields: (typeId: string) => `/pm/work-item-types/${encodeURIComponent(typeId)}/fields`,
+    /** A type's default review steps and its Done check (A13d4). */
+    typeReviewSteps: (typeId: string) => `/pm/work-item-types/${encodeURIComponent(typeId)}/review-steps`,
     projects: '/pm/projects?includeArchived=true',
     project: (projectId: string) => `/pm/projects/${encodeURIComponent(projectId)}`,
     state: (teamId: string, stateId: string) => `/pm/teams/${encodeURIComponent(teamId)}/workflow-states/${encodeURIComponent(stateId)}`,
@@ -112,6 +116,7 @@ export const PM_SETTINGS_PAGES = {
     team: (teamId: string) => `/admin/pm/teams/${encodeURIComponent(teamId)}`,
     types: '/admin/pm/work-item-types',
     type: (typeId: string) => `/admin/pm/work-item-types/${encodeURIComponent(typeId)}`,
+    typeReviewSteps: (typeId: string) => `/admin/pm/work-item-types/${encodeURIComponent(typeId)}/review-steps`,
     labels: '/admin/pm/labels',
     projects: '/admin/pm/projects',
     projectTemplates: '/admin/pm/project-templates',

@@ -286,6 +286,9 @@ describe("EntityDetailLayout adoption — PR-4", () => {
       // Islestone module A10b: a PM type's fields, the LIST of its field rules
       // on EntityListPage, under [typeId] only because the type is in the path.
       "src/app/t/[tenantSlug]/(app)/admin/pm/work-item-types/[typeId]/page.tsx",
+      // Islestone module A13d4: a PM type's review steps, the LIST of them on
+      // EntityListPage, under [typeId] only because the type is in the path.
+      "src/app/t/[tenantSlug]/(app)/admin/pm/work-item-types/[typeId]/review-steps/page.tsx",
       // Islestone module A14c: a team's working calendar, a settings form over
       // the team in the path, no entity of its own.
       "src/app/t/[tenantSlug]/(app)/admin/pm/working-calendars/[teamId]/page.tsx",
