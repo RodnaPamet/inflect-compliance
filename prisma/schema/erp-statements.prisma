@@ -1,0 +1,218 @@
+// Annual financial statements (Inflect Business P18.3): the reporting profile
+// of a year, the mapping of accounts to cash-flow and equity lines, reviewed
+// comparatives, statement sets frozen by revision, their signatures and the
+// publication package. Nothing here is sent to the Registry Agency.
+//
+// Statuses are text held by CHECKs. Every table is an accounting record kept
+// for ten years (U21), so it references only the workspace and other tables
+// here; the book is named by plain id.
+
+/// What a year's statements must hold: framework, size, audit, components.
+model ErpReportingProfile {
+  id                String    @id @default(cuid())
+  tenantId          String
+  bookId            String
+  fiscalYear        Int
+  revision          Int
+  /// NAS (НСС) or IFRS (МСФО).
+  framework         String
+  /// MICRO, SMALL, MEDIUM or LARGE.
+  entitySize        String
+  auditRequired     Boolean
+  /// ACTIVE or NO_ACTIVITY.
+  activityStatus    String
+  /// NONE, PARENT or SUBSIDIARY.
+  groupPosition     String
+  /// [{ component, included, omissionCode?, omissionBasis? }]
+  componentsJson    Json
+  evidenceReference String
+  contentHash       String
+  /// PROPOSED, APPROVED, REJECTED or SUPERSEDED.
+  profileStatus     String    @default("PROPOSED")
+  preparedByUserId  String
+  decidedByUserId   String?
+  approvedAlone     Boolean   @default(false)
+  decidedAt         DateTime?
+  closedCode        String?
+  commandId         String
+  commandHash       String
+  version           Int       @default(1)
+  createdAt         DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, commandId])
+  @@unique([tenantId, bookId, fiscalYear, revision])
+  @@schema("public")
+}
+
+/// Where an account's movements go in the cash-flow and equity statements,
+/// where the default for its statement line is not right. Written once; the
+/// latest revision counts.
+model ErpStatementMapping {
+  id              String   @id @default(cuid())
+  tenantId        String
+  bookId          String
+  accountCode     String
+  revision        Int
+  cashFlowLine    String?
+  equityColumn    String?
+  createdByUserId String
+  createdAt       DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, bookId, accountCode, revision])
+  @@schema("public")
+}
+
+/// The prior year's figures as filed, for a year ERP did not keep: entered by
+/// one person from the filed statements, approved by another.
+model ErpStatementComparative {
+  id                String    @id @default(cuid())
+  tenantId          String
+  bookId            String
+  /// The year the figures are of.
+  fiscalYear        Int
+  revision          Int
+  /// BGN for a year before the euro.
+  sourceCurrency    String
+  linesJson         Json
+  evidenceReference String
+  contentHash       String
+  /// PROPOSED, APPROVED, REJECTED or SUPERSEDED.
+  comparativeStatus String    @default("PROPOSED")
+  preparedByUserId  String
+  decidedByUserId   String?
+  approvedAlone     Boolean   @default(false)
+  decidedAt         DateTime?
+  closedCode        String?
+  commandId         String
+  commandHash       String
+  version           Int       @default(1)
+  createdAt         DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, commandId])
+  @@unique([tenantId, bookId, fiscalYear, revision])
+  @@schema("public")
+}
+
+/// A year's statements, frozen when prepared. A correction is a new revision
+/// that keeps the earlier one and states what changed.
+model ErpStatementSet {
+  id                    String    @id @default(cuid())
+  tenantId              String
+  bookId                String
+  fiscalYear            Int
+  revision              Int
+  /// PROVISIONAL (from provisional closes, for the tax computation) or FINAL
+  /// (every month locked).
+  statementBasis        String
+  framework             String
+  currency              String
+  profileId             String
+  profileHash           String
+  /// The close runs it was made from, and the hash of all it read.
+  closeRunIds           String[]
+  inputHash             String
+  statementsJson        Json
+  comparativesJson      Json
+  /// Each comparative line's way from the filed currency to this one.
+  bridgeJson            Json
+  /// Balances no statement line takes, each named.
+  unmappedJson          Json
+  checksJson            Json
+  /// What differs from the prior revision, line by line.
+  differencesJson       Json
+  priorSetId            String?
+  blockerCount          Int
+  contentHash           String
+  /// DRAFT, PENDING_APPROVAL, APPROVED, INVALIDATED, RETURNED, WITHDRAWN or
+  /// SUPERSEDED.
+  setStatus             String    @default("DRAFT")
+  preparedByUserId      String
+  submittedByUserId     String?
+  submittedAt           DateTime?
+  approvedByUserId      String?
+  approvedAlone         Boolean   @default(false)
+  approvedAt            DateTime?
+  /// An approved set whose year was reopened: kept, and to be corrected.
+  correctionRequiredAt  DateTime?
+  correctionReopeningId String?
+  closedCode            String?
+  closedByUserId        String?
+  closedAt              DateTime?
+  commandId             String
+  commandHash           String
+  version               Int       @default(1)
+  createdAt             DateTime  @default(now())
+
+  tenant   Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  signoffs ErpStatementSignature[]
+  packages ErpPublicationPackage[]
+
+  @@unique([tenantId, commandId])
+  @@unique([tenantId, bookId, fiscalYear, revision])
+  @@index([tenantId, bookId, setStatus])
+  @@schema("public")
+}
+
+/// That a named role signed this exact set, and where the signed copy is. The
+/// signature itself and the signatory's name stay in the signed copy.
+model ErpStatementSignature {
+  id                String   @id @default(cuid())
+  tenantId          String
+  setId             String
+  /// PREPARER, MANAGER or AUDITOR.
+  signerRole        String
+  setContentHash    String
+  signedOn          DateTime @db.Date
+  evidenceReference String
+  evidenceSha256    String
+  recordedByUserId  String
+  createdAt         DateTime @default(now())
+
+  tenant       Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  statementSet ErpStatementSet @relation(fields: [setId], references: [id], onDelete: Cascade)
+
+  @@unique([setId, signerRole])
+  @@index([tenantId])
+  @@schema("public")
+}
+
+/// What the Registry Agency is to be given for a year (application Г2), as one
+/// hashed list. Inflect sends nothing; a person records what they filed.
+model ErpPublicationPackage {
+  id                String    @id @default(cuid())
+  tenantId          String
+  bookId            String
+  fiscalYear        Int
+  setId             String
+  packageNo         Int
+  manifestJson      Json
+  manifestHash      String
+  /// PREPARED, FILED or WITHDRAWN.
+  packageStatus     String    @default("PREPARED")
+  preparedByUserId  String
+  /// The Registry Agency's own number, recorded by a person.
+  externalReference String?
+  filedOn           DateTime? @db.Date
+  filedByUserId     String?
+  closedCode        String?
+  closedByUserId    String?
+  closedAt          DateTime?
+  commandId         String
+  commandHash       String
+  version           Int       @default(1)
+  createdAt         DateTime  @default(now())
+
+  tenant       Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  statementSet ErpStatementSet @relation(fields: [setId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, commandId])
+  @@unique([tenantId, bookId, fiscalYear, packageNo])
+  @@index([setId])
+  @@schema("public")
+}

@@ -1,0 +1,305 @@
+// Inflect Business P17: VAT decisions, period packages and their history.
+//
+// Statutory accounting records (U21): the tenant purge retains every table in
+// this file, so their foreign keys are to the Tenant tombstone and to each
+// other; the book, documents and people are named by plain ids.
+
+/// A person's review of one exact VAT ruleset for a book (U10). Until the
+/// newest review of a ruleset's hash approves it, its packages stay drafts.
+/// Written once.
+model ErpTaxRulesetReview {
+  id               String   @id @default(cuid())
+  tenantId         String
+  /// Plain id of the book.
+  bookId           String
+  rulesetVersion   String
+  /// SHA-256 of the ruleset's canonical content: a changed rule needs a new review.
+  rulesetHash      String
+  /// `APPROVED` or `REFUSED`.
+  reviewOutcome    String
+  /// Where the accountant's written opinion is kept.
+  opinionRef       String
+  reviewedByUserId String
+  createdAt        DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, bookId, rulesetVersion, createdAt])
+  @@schema("public")
+}
+
+/// Whether a book's returns and late corrections need a second person. Only the
+/// workspace's owner changes it. A change is a new revision; the newest counts,
+/// and none means a second person is needed. Written once.
+model ErpTaxApproverSetting {
+  id              String   @id @default(cuid())
+  tenantId        String
+  /// Plain id of the book.
+  bookId          String
+  revision        Int
+  secondApprover  Boolean
+  changedByUserId String
+  createdAt       DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, bookId, revision])
+  @@schema("public")
+}
+
+/// A book's partial-credit coefficient for a calendar year. A change is a new
+/// revision; the newest counts. Written once.
+model ErpTaxCoefficient {
+  id               String   @id @default(cuid())
+  tenantId         String
+  /// Plain id of the book.
+  bookId           String
+  taxYear          Int
+  revision         Int
+  /// Two decimals, in basis points: 3700 is 0.37.
+  coefficientBp    Int
+  /// Where the calculation is kept.
+  calculationRef   String
+  recordedByUserId String
+  createdAt        DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, bookId, taxYear, revision])
+  @@schema("public")
+}
+
+/// The tax decision about one document: its register row, tax point, codes,
+/// deduction right, evidence and the other side's identity as known then. What
+/// it says is frozen (trigger); a changed decision is a new row that supersedes
+/// it. One live row per source (partial unique).
+model ErpTaxEntry {
+  id                String    @id @default(cuid())
+  tenantId          String
+  /// Plain id of the book.
+  bookId            String
+  /// `SALES_DOCUMENT`, `SUPPLIER_BILL` or `MANUAL`.
+  sourceKind        String
+  /// Plain id of the document; a manual entry's own first id.
+  sourceId          String
+  /// SHA-256 of the document's facts when it was decided.
+  sourceHash        String
+  /// `SALES` or `PURCHASES`.
+  register          String
+  /// НАП's document type code.
+  documentCode      String
+  documentNumber    String
+  documentDay       DateTime  @db.Date
+  taxPointDay       DateTime  @db.Date
+  /// The period its own dates put it in. Never changes.
+  originPeriodCode  String
+  /// The period it is reported in; moved only by a correction decision.
+  periodCode        String
+  currency          String
+  counterpartyJson  Json
+  subject           String
+  /// One line per document line: tax code, base, tax and deduction right.
+  linesJson         Json
+  /// What supports the treatment, and where it is kept.
+  evidenceCode      String?
+  supportRef        String?
+  /// The entry a note or a correction is about.
+  originalEntryId   String?
+  /// The decision this one replaces.
+  supersedesEntryId String?
+  rulesetVersion    String
+  /// `INCLUDED`, `HELD`, `BLOCKED`, `EXCLUDED` or `SUPERSEDED`.
+  entryStatus       String
+  /// Why it waits for a second person: `EXCLUSION_REVIEW` or `PERIOD_FILED`.
+  holdCode          String?
+  /// Why it cannot be reported.
+  blockCode         String?
+  /// Why it is left out.
+  exclusionCode     String?
+  /// How a document of an already filed period is corrected.
+  correctionBasis   String?
+  decidedByUserId   String?
+  /// The person who recorded it also decided it.
+  decidedAlone      Boolean   @default(false)
+  decidedAt         DateTime?
+  contentHash       String
+  commandId         String
+  commandHash       String
+  createdByUserId   String
+  version           Int       @default(1)
+  createdAt         DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, commandId])
+  @@index([tenantId, bookId, periodCode, entryStatus])
+  @@index([tenantId, bookId, originPeriodCode, entryStatus])
+  @@index([tenantId, sourceKind, sourceId])
+  @@schema("public")
+}
+
+/// Who files for a book, as the return names them. The submitter's personal
+/// details are encrypted. A change is a new revision. Written once.
+model ErpTaxFilerProfile {
+  id              String   @id @default(cuid())
+  tenantId        String
+  /// Plain id of the book.
+  bookId          String
+  revision        Int
+  /// Encrypted canonical JSON: the submitter's number, names, address and capacity, and the filer's address.
+  taxFilerJson    String
+  createdByUserId String
+  createdAt       DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, bookId, revision])
+  @@schema("public")
+}
+
+/// One revision of a period's VAT return or VIES statement. What it was built
+/// from and what it says are frozen; its status moves forward only (trigger).
+/// At most one open revision per book, service and period (partial unique).
+model ErpTaxPackage {
+  id                String    @id @default(cuid())
+  tenantId          String
+  /// Plain id of the book.
+  bookId            String
+  /// `VAT_RETURN` or `VIES_RETURN`.
+  taxService        String
+  periodCode        String
+  revision          Int
+  currency          String
+  /// `DRAFT`, `PENDING_APPROVAL`, `APPROVED`, `RECEIVED`, `ACCEPTED`,
+  /// `REJECTED`, `WITHDRAWN` or `INVALIDATED`.
+  packageStatus     String
+  rulesetVersion    String
+  rulesetHash       String
+  /// SHA-256 of the facts it was built from.
+  inputHash         String
+  /// SHA-256 of the manifest: the files, boxes, counts and rule version.
+  manifestHash      String
+  manifestJson      Json
+  boxesJson         Json
+  bridgeJson        Json
+  /// The first findings; the counts are of all of them.
+  findingsJson      Json
+  blockerCount      Int
+  warningCount      Int
+  filerRevision     Int
+  settlementJson    Json
+  /// Plain ids of the entries it reports.
+  entryIds          String[]
+  /// When the facts were read.
+  sourceCutoffAt    DateTime
+  preparedByUserId  String
+  submittedByUserId String?
+  submittedAt       DateTime?
+  approvedByUserId  String?
+  /// The approver also prepared it, submitted it or signed a difference.
+  approvedAlone     Boolean   @default(false)
+  approvedAt        DateTime?
+  /// SHA-256 over the manifest, the bridge and its sign-offs, set by approval.
+  packetHash        String?
+  /// The filed revision this one corrects, and why it may.
+  amendsPackageId   String?
+  amendmentBasis    String?
+  /// The authority's incoming number and when it was given.
+  incomingNumber    String?
+  receivedAt        DateTime?
+  /// Why it ended without being filed.
+  closedCode        String?
+  closedByUserId    String?
+  closedAt          DateTime?
+  commandId         String
+  commandHash       String
+  version           Int       @default(1)
+  createdAt         DateTime  @default(now())
+
+  tenant   Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  files    ErpTaxPackageFile[]
+  events   ErpTaxPackageEvent[]
+  signoffs ErpTaxBridgeSignoff[]
+
+  @@unique([tenantId, commandId])
+  @@unique([tenantId, bookId, taxService, periodCode, revision])
+  @@index([tenantId, bookId, packageStatus])
+  @@schema("public")
+}
+
+/// One generated file of a package, exactly as it would be filed. Encrypted:
+/// it names the submitter. Written once.
+model ErpTaxPackageFile {
+  id            String   @id @default(cuid())
+  tenantId      String
+  packageId     String
+  /// `DEKLAR`, `PRODAGBI`, `POKUPKI` or `VIES`.
+  fileKind      String
+  fileSha256    String
+  byteLength    Int
+  recordCount   Int
+  /// The windows-1251 bytes, in base64.
+  taxFileBase64 String
+  createdAt     DateTime @default(now())
+
+  package ErpTaxPackage @relation(fields: [packageId], references: [id], onDelete: NoAction)
+  tenant  Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([packageId, fileKind])
+  @@index([tenantId, packageId])
+  @@schema("public")
+}
+
+/// What the authority said about a filed package, as a person recorded it: the
+/// receipt with its incoming number, then the processing decision. Written once.
+model ErpTaxPackageEvent {
+  id               String    @id @default(cuid())
+  tenantId         String
+  packageId        String
+  /// `RECEIPT`, `ACCEPTED` or `REJECTED`.
+  eventKind        String
+  occurredAt       DateTime
+  /// How the person got it: `PORTAL`, `EMAIL_NOTICE` or `PAPER`.
+  acquisition      String
+  incomingNumber   String?
+  /// SHA-256 of the notice as saved outside Inflect.
+  noticeSha256     String?
+  /// The authority's error codes on a rejection.
+  rejectionCodes   String[]
+  /// The day a rejected package must be corrected by, when the notice names one.
+  correctionDueDay DateTime? @db.Date
+  recordedByUserId String
+  commandId        String
+  commandHash      String
+  createdAt        DateTime  @default(now())
+
+  package ErpTaxPackage @relation(fields: [packageId], references: [id], onDelete: NoAction)
+  tenant  Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, commandId])
+  @@index([tenantId, packageId, createdAt])
+  @@schema("public")
+}
+
+/// A person's explanation of one group of the bridge between the VAT accounts
+/// and the return. Written once.
+model ErpTaxBridgeSignoff {
+  id              String   @id @default(cuid())
+  tenantId        String
+  packageId       String
+  groupCode       String
+  /// The difference that was signed, as the package holds it.
+  differenceMinor Int
+  signoffCode     String
+  /// The person's own words; always given for an unexplained difference.
+  signoffNote     String?
+  signedByUserId  String
+  createdAt       DateTime @default(now())
+
+  package ErpTaxPackage @relation(fields: [packageId], references: [id], onDelete: NoAction)
+  tenant  Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([packageId, groupCode])
+  @@index([tenantId, packageId])
+  @@schema("public")
+}

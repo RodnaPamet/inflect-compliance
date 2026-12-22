@@ -86,6 +86,10 @@ const ADOPTED_PAGES: ReadonlyArray<Adopter> = [
   { page: "src/app/t/[tenantSlug]/(app)/erp/hr/[employmentId]/EmploymentClient.tsx", entity: "ERP employment" },
   // Inflect Business P23 — one pay run.
   { page: "src/app/t/[tenantSlug]/(app)/erp/hr/payroll/[runId]/PayRunClient.tsx", entity: "ERP pay run" },
+  { page: "src/app/t/[tenantSlug]/(app)/erp/tax/packages/[packageId]/PackageClient.tsx", entity: "ERP tax package" },
+  { page: "src/app/t/[tenantSlug]/(app)/erp/assets/[assetId]/AssetClient.tsx", entity: "ERP fixed asset" },
+  { page: "src/app/t/[tenantSlug]/(app)/erp/close/[runId]/RunClient.tsx", entity: "ERP month close" },
+  { page: "src/app/t/[tenantSlug]/(app)/erp/financial-statements/[setId]/SetClient.tsx", entity: "ERP financial statements" },
   // Inflect Business P09.1b — one CRM marketing list.
   { page: "src/app/t/[tenantSlug]/(app)/crm/marketing/lists/[listId]/ListDetailClient.tsx", entity: "CRM marketing list" },
   { page: "src/app/t/[tenantSlug]/(app)/crm/marketing/campaigns/[campaignId]/CampaignClient.tsx", entity: "CRM marketing campaign" },

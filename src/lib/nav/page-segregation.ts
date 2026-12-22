@@ -157,6 +157,10 @@ export const MAIN_PAGES: readonly string[] = [
     '/dashboard',
     '/erp',
     '/erp/accounting',
+    // P18: fixed assets, the month close and the annual statements.
+    '/erp/assets',
+    '/erp/close',
+    '/erp/financial-statements',
     // P15.3b: the general ledger and its journals, rail destinations.
     '/erp/journals',
     '/erp/ledger',
@@ -167,6 +171,7 @@ export const MAIN_PAGES: readonly string[] = [
     '/erp/hr/payroll',
     '/erp/hr/payroll/own',
     '/erp/hr/team',
+    '/erp/tax',
     '/evidence',
     '/findings',
     '/framework-updates',
@@ -365,6 +370,10 @@ export const SUBPAGES: readonly string[] = [
     // account's ledger from the trial balance; neither from the rail.
     '/erp/journals/[journalId]',
     '/erp/ledger/accounts/[accountId]',
+    '/erp/tax/packages/[packageId]',
+    '/erp/assets/[assetId]',
+    '/erp/close/[runId]',
+    '/erp/financial-statements/[setId]',
     // P06.3c: a quote opens from its deal, never from the rail.
     '/crm/quotes/[quoteId]',
     // P22.1: one employment, opened from the register.

@@ -18,6 +18,7 @@ import { randomUUID } from 'crypto';
 import { PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { ledgerWorld, reasonOf } from '../helpers/erp-ledger-fixture';
+import { lockPeriodForTest } from '../helpers/erp-close';
 import { runInTenantContext } from '@/lib/db-context';
 import type { RequestContext } from '@/app-layer/types';
 import { closeErpFiscalPeriod, createErpBook, decideErpAccountingPolicy, draftErpAccountingPolicy, openErpFiscalPeriod } from '@/app-layer/usecases/erp/books';
@@ -251,10 +252,15 @@ describe('ERP sales issuance', () => {
         const b3 = await bound(clerk, { documentDay: '2026-02-20' });
         const feb = await issueErpSalesInvoice(clerk, { commandId: cmd(), routedSourceId: b3.id, lines: b3.lines, customerId, issueDay: '2026-02-20', dueDay: '2026-04-30', paymentChannel: 'BANK_TRANSFER' });
         const owner = await w.ctxOf(w.T1, 'owner');
-        for (const code of ['2026-01', '2026-02']) {
-            const period = await prisma.erpFiscalPeriod.findFirstOrThrow({ where: { tenantId: w.T1, bookId, periodCode: code } });
-            await closeErpFiscalPeriod(owner, period.id, { expectedVersion: period.version });
-        }
+        const period = async (code: string) => prisma.erpFiscalPeriod.findFirstOrThrow({ where: { tenantId: w.T1, bookId, periodCode: code } });
+        const january = await period('2026-01');
+        // January holds nothing, but a registered month still owes its return.
+        expect(await reasonOf(closeErpFiscalPeriod(owner, january.id, { expectedVersion: january.version }))).toBe('ERP_PERIOD_NEEDS_CLOSE_RUN');
+        await lockPeriodForTest(prisma, january.id, w.user.owner);
+        // February holds an invoice nobody posted, so it closes only through a period close.
+        const february = await period('2026-02');
+        expect(await reasonOf(closeErpFiscalPeriod(owner, february.id, { expectedVersion: february.version }))).toBe('ERP_PERIOD_NEEDS_CLOSE_RUN');
+        await lockPeriodForTest(prisma, february.id, w.user.owner);
         expect(await reasonOf(voidErpSalesDocument(clerk, feb.id, { expectedVersion: 1, voidCode: 'ISSUED_IN_ERROR' }))).toBe('ERP_SALES_CORRECT_BY_NOTE');
         // A credit note in the open March period still corrects it.
         expect((await issueErpSalesNote(clerk, feb.id, {

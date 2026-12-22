@@ -37,6 +37,8 @@ import {
     sortSeries,
     type DocumentSeries,
 } from '@/lib/erp/books';
+import { readCloseScopeInTx } from './close/scope';
+import { readCloseSourcesInTx } from './close/sources';
 import { assertErp, assertErpPerson, erpStaleVersion, isErpRecordId } from './policy';
 
 const BOOK_CODE = /^[A-Z0-9]{2,12}$/;
@@ -204,7 +206,23 @@ export async function openErpFiscalPeriod(ctx: RequestContext, bookId: string, i
     });
 }
 
-/** Close a period for good. Every earlier period must be closed first. */
+/**
+ * Whether a source of an empty month still asks something of it. A VAT month
+ * no rules cover asks nothing anybody could answer, so it does not count.
+ */
+async function sourceStillWaitsInTx(db: PrismaTx, tenantId: string, bookId: string, periodCode: string): Promise<boolean> {
+    const readings = await readCloseSourcesInTx(db, await readCloseScopeInTx(db, tenantId, bookId, periodCode));
+    return readings.some((r) => r.applies && !r.agrees && !(r.code === 'VAT' && r.blockers.every((b) => b.code === 'VAT_RULES_MISSING')));
+}
+
+/**
+ * Close a period nothing was posted in and nothing is owed to. A month with
+ * postings, a December that ends a year with postings, and a month with a
+ * close started all close through that close, which reads every source first.
+ * So does an empty month a source still asks something of: a depreciation
+ * charge nobody posted, a VAT return, a bank balance nobody confirmed. Every
+ * earlier period must be closed already.
+ */
 export async function closeErpFiscalPeriod(ctx: RequestContext, periodId: string, input: { expectedVersion: number }) {
     await assertErpPerson(ctx, 'accounting_approve', 'ErpFiscalPeriod', periodId);
     if (!isErpRecordId(periodId)) throw notFound('Period not found.');
@@ -223,6 +241,11 @@ export async function closeErpFiscalPeriod(ctx: RequestContext, periodId: string
             where: { tenantId: ctx.tenantId, bookId: current.bookId, status: 'OPEN', startsOn: { lt: current.startsOn } },
         });
         if (openEarlier > 0) throw new ConflictError('Close the earlier periods first.', { reason: 'ERP_PERIOD_EARLIER_OPEN' });
+        const [needs] = await db.$queryRaw<Array<{ needsRun: boolean }>>`SELECT erp_period_needs_close_run(p) AS "needsRun" FROM "ErpFiscalPeriod" p WHERE p."id" = ${current.id}`;
+        const waiting = needs?.needsRun !== false || await sourceStillWaitsInTx(db, ctx.tenantId, current.bookId, current.periodCode);
+        if (waiting) {
+            throw new ConflictError('This period has entries, something still to post or confirm, or a close under way. Close it through the period close.', { reason: 'ERP_PERIOD_NEEDS_CLOSE_RUN' });
+        }
         const closed = await db.erpFiscalPeriod.update({
             where: { id: current.id },
             data: { status: 'CLOSED', version: current.version + 1, closedAt: new Date(), closedByUserId: ctx.userId },

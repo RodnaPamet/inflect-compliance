@@ -752,7 +752,21 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // run (hand over, then approve, then enter in the ledger; never two at once).
 // Every dialog commits through the shared employment dialog counted above, and
 // the setup panels' and the person page's triggers are secondary.
-const MAX_PRIMARY_COUNT = 254;
+//
+// 2026-12-22 (242 → 245): Inflect Business P17 VAT and VIES screens. Three
+// primaries are earned: the confirm button of the one frame every tax dialog
+// shares, "Record" on the documents view and "Return" on the returns view.
+// Every step on a return's page is secondary and opens its dialog.
+// 2026-12-22 — Inflect Business P18 asset, close and statement screens:
+// 245 -> 258. Thirteen primaries are earned, never two on one view: the
+// confirm button of the one dialog frame each of the three areas has; the
+// create of each list ("Asset", "Class" and "Depreciation" in the register,
+// "Close" and "Reopening" on the close page, "Statements", "Profile" and
+// "Prior year" on the statements page); "Entry" on a close's entries; and the
+// one next step of a statement set's page. Approve and reject are secondary
+// and open their dialog.
+// 2026-12-22 — the two lines of work above merged: 242 + 12 + 16 = 270.
+const MAX_PRIMARY_COUNT = 270;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 
