@@ -16,6 +16,7 @@ const PAGE = ['projectId', 'kind'] as const;
 const INTAKE = ['projectId', 'channel', 'status', 'formId', 'workItemId', 'declineReason'] as const;
 const CHECKLIST = ['projectId', 'checklistId', 'workItemId'] as const;
 const REVIEW = ['projectId', 'workItemId', 'roundNumber'] as const;
+const DATE_TRIGGER = ['date', 'offsetDays', 'fireDay'] as const;
 
 export const AUTOMATION_EVENT_FIELDS: Readonly<Record<AutomationEventName, readonly string[]>> = {
     WORK_ITEM_CREATED: [...WORK_ITEM, 'typeId', 'stateId', 'stateCategory', 'priority', 'assigneeId', 'parentId'],
@@ -54,4 +55,8 @@ export const AUTOMATION_EVENT_FIELDS: Readonly<Record<AutomationEventName, reado
     PAGE_RESTORED: PAGE,
     PAGE_EDITED: [...PAGE, 'editorUserId'],
     PAGE_COMMENT_ADDED: [...PAGE, 'commentId', 'authorUserId'],
+    WORK_ITEM_DUE: [...WORK_ITEM, ...DATE_TRIGGER],
+    CYCLE_STARTED: ['projectId', 'teamId', ...DATE_TRIGGER],
+    MILESTONE_DUE: ['projectId', ...DATE_TRIGGER],
+    RULE_SCHEDULE_FIRED: ['projectId', 'scheduledFor'],
 };
