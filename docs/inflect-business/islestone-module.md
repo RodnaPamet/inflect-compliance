@@ -1168,7 +1168,7 @@ sub-phases it brings and its rough size.
 | A33 (built; files on a result and the filed PDF came with A32, the emails are left) | Checklists, records, sign-offs, PDFs | 4.5 | L |
 | A34 (in parts; the core, the equipment library, the canvas's shapes and the editor's tools are built) | Electrical design | 4.6 | L |
 | A35 (built, in five parts) | Automation engine | 5.1a–b | L |
-| A36 | Automation triggers, actions and builder | 5.1c–d | L |
+| A36 (built, in four parts) | Automation triggers, actions and builder, and the rules as a flow | 5.1c–d | L |
 | A37 (built) | Public API v1, idempotent requests, webhooks, project-restricted keys | 5.2 | L |
 | A38 | Slack and comment by email | 5.4 | L |
 | A39 (built, in five parts) | Importers: framework, CSV, Jira | 5.5a–b | L |
@@ -5175,7 +5175,7 @@ As built (A35d, rules as people make, try and read them; the server):
 - **A cycle's end** (`CYCLE_COMPLETED`) is refused as a project rule's trigger: the
   event names no project, so such a rule would never run.
 - **Left out**: the pages (e). The triggers, actions and flow view of 5.1c and
-  5.1d are A36.
+  5.1d came with A36.
 
 As built (A35e, the Automations pages; Islestone's 5.1b):
 - **Three pages**, `/pm/automations` (the rules; one opens at `?rule=<id>`, where
@@ -5201,8 +5201,8 @@ As built (A35e, the Automations pages; Islestone's 5.1b):
 - **"Notify" on a checklist's event** asks each recipient for `pm_checklists.view`,
   and for `pm_work_items.view` too when the record is against an item, since the
   notice names and opens it. Islestone asked for the checklists alone.
-- **Left out**: the flow view, date and recurring triggers, "Add review step" and
-  "Call webhook" (A36), and posting to chat channels (A38).
+- **Left out**: posting to chat channels (A38). The flow view, date and recurring
+  triggers, "Add review step" and "Call webhook" came with A36.
 
 As built (A36a, triggers on a date and recurring rules; the server. A36 is
 Islestone's 5.1c and 5.1d in four parts: a, this; b, "Call webhook" and "Add
@@ -5268,6 +5268,28 @@ As built (A36c, the builder for a rule's own date and schedule):
   is On, its next time.
 - **No template came with them**: Islestone's library has none for these triggers and
   actions.
+
+As built (A36d, the rules as a flow; Islestone's 5.1c and its decisions 612, 613 and
+617):
+- **"List / Flow" on the Rules tab**, kept in the address (`?view=flow`), shows the
+  rules the filters leave: a card each (trigger with its schedule, conditions,
+  action, scope, status), a solid arrow to its Next rule, a dashed one to its
+  Otherwise rule. A view over the rules: no layout is stored and no card is dragged.
+  A rule the filter left out is drawn, and marked, where an arrow leads to it; an
+  archived one is a placeholder.
+- **An arrow is a rule's own field.** Dragging from a card's handle, or an arrow's
+  head to another card, is the rule's versioned change, for whoever may make rules.
+  The browser asks first what the save asks (`checkArrow`: the scope, the loop, the
+  keys the saver lacks, the read and condition keys included, where Islestone named
+  the action's alone). The arrow is "Saving…" until the server answers, and red with
+  the reason when refused. Clearing one is the builder's.
+- **The keyboard's way** is the list and the builder, which the region's description
+  says; a card's name is a button that opens the rule's sheet.
+- **React Flow is the one the Platform already uses** (`@xyflow/react`, with dagre),
+  behind one door in the module: `AutomationFlowBuilder.tsx`, loaded with
+  `next/dynamic` by `RuleFlowView.tsx` alone (`pm-react-flow-single-seam`). Its
+  attribution shows.
+- **A card is 128 units high**, not Islestone's 112, which its lines overran.
 
 As built (A37a, API keys with the module's scopes, limited to projects; A37 is
 Islestone's 5.2a to c in three parts: a, this; b, the public API and idempotent
@@ -5342,7 +5364,7 @@ As built (A37c, webhooks on the server):
 - **The upkeep** (`pm-webhook-upkeep`): lapsed attempts, lost jobs, due holds
   (its hours, and the log's 30 days: as built, A37d).
 - **What feeds it**: A35's automation outbox (as built, A37d).
-- **Left out**: a rule's "Call webhook" (A36).
+- **Left out**: a rule's "Call webhook" (as built, A36b).
 
 As built (A37d, what feeds the webhooks, their upkeep, the bell and the pages):
 - **The outbox keeps an event a webhook listens to**, not only one a rule does: a

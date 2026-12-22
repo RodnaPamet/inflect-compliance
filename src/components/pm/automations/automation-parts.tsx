@@ -80,8 +80,8 @@ export function ExecutionStatusBadge({ status }: { status: AutomationExecutionSt
     );
 }
 
-/** The record a page's sheet is open on, kept in the address (`?rule=<id>`, `?execution=<id>`), so a bell or a link opens it. */
-export function useOpenInAddress(param: 'rule' | 'execution'): [string | null, (id: string | null) => void] {
+/** The record a page's sheet is open on, kept in the address (`?rule=<id>`, `?execution=<id>`), so a bell or a link opens it; and how the rules are shown (`?view=flow`). */
+export function useOpenInAddress(param: 'rule' | 'execution' | 'view'): [string | null, (id: string | null) => void] {
     const router = useRouter();
     const pathname = usePathname();
     const searchParams = useSearchParams();
