@@ -128,6 +128,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/roadmap',
         'pm/search',
         'pm/search-index/rebuild',
+        'pm/search/pages',
         'pm/teams',
         'pm/teams/[teamId]',
         'pm/teams/[teamId]/cycle-schedule',
@@ -282,7 +283,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
     // Calendar sync (A18a): each member's calendar catches up every quarter of an hour, while the deployment opens it.
     // Files (A31a): the due checks, the abandoned uploads and the removed files' bytes, while the deployment opens them.
     quarterHourlyJobs: { 'pm-calendar-sync-dispatch': 'PM_CALENDAR_SYNC', 'pm-file-sweep': 'PM_FILES' },
-    // A11c: the palette asks `GET /pm/search` (`src/lib/search/module-search.ts`).
-    search: ['pm.search'],
+    // A11c and A11d: the palette asks `GET /pm/search` and `GET /pm/search/pages` (`src/lib/search/module-search.ts`).
+    search: ['pm.search', 'pm.search.pages'],
     taskPage: null,
 };
