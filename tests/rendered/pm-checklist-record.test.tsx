@@ -7,7 +7,7 @@
  *      the server lets the viewer complete it.
  *   2. The named signer signs a ready section with one POST; nobody else is
  *      offered it.
- *   3. A completed record offers no change, and shows its content hash.
+ *   3. A completed record offers no change, and shows its content hash and its PDF.
  *   4. A result met by a newer one (409) is shown beside it, never overwritten.
  *   5. The same page in Bulgarian.
  */
@@ -206,6 +206,7 @@ describe("a checklist record's page", () => {
         page(completed);
         await waitFor(() => expect(calls.length).toBeGreaterThan(0));
         expect(screen.getByTestId('record-hash')).toHaveTextContent(HASH);
+        expect(screen.getByRole('link', { name: 'Download the PDF' })).toHaveAttribute('href', `${PATH}/pdf`);
         expect((screen.getAllByRole('radio') as HTMLButtonElement[]).filter((r) => !r.disabled)).toEqual([]);
         expect(screen.queryByTestId('record-footer')).toBeNull();
         expect(screen.queryByRole('button', { name: 'Cancel checklist record' })).toBeNull();

@@ -475,15 +475,18 @@ export async function listChecklistRecords(ctx: RequestContext, query: ListCheck
     });
 }
 
+/** One record as this reader sees it, in the caller's transaction and behind its gate. */
+export async function readChecklistRecordInTx(db: PrismaTx, ctx: RequestContext, id: string): Promise<ChecklistRecordData> {
+    const v = await visibleProjects(ctx, db);
+    const header = await ChecklistRecordRepository.header(db, ctx, v, id);
+    if (!header) throw notFound('Checklist record not found');
+    return viewOf(db, ctx, v, header);
+}
+
 /** `GET /pm/checklist-records/:id`. */
 export async function getChecklistRecord(ctx: RequestContext, id: string): Promise<ChecklistRecordData> {
     await assertCanReadChecklists(ctx);
-    return runInPmReadContext(ctx, async (db) => {
-        const v = await visibleProjects(ctx, db);
-        const header = await ChecklistRecordRepository.header(db, ctx, v, id);
-        if (!header) throw notFound('Checklist record not found');
-        return viewOf(db, ctx, v, header);
-    });
+    return runInPmReadContext(ctx, (db) => readChecklistRecordInTx(db, ctx, id));
 }
 
 /** `GET /pm/work-items/:id/checklist-records`: the records run against an item, and where it was opened from. */
