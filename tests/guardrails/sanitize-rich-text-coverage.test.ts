@@ -262,7 +262,8 @@ const RICH_TEXT_COVERAGE: Readonly<
     // (`allowReason` is written from A32 on.)
     FileUpload: { usecases: ['src/app-layer/usecases/pm/file-upload.ts'], sanitizer: 'sanitizePlainText' },
     StoredFile: { usecases: ['src/app-layer/usecases/pm/file-upload.ts'], sanitizer: 'sanitizePlainText' },
-    ImportPersonMatch: { usecases: ['src/app-layer/usecases/pm/import-run.ts'], sanitizer: 'sanitizePlainText' },
+    ImportPersonMatch: { usecases: ['src/app-layer/usecases/pm/import-chain.ts'], sanitizer: 'sanitizePlainText' },
+    ImportedChange: { usecases: ['src/app-layer/usecases/pm/import-run.ts'], sanitizer: 'sanitizePlainText' },
     // A9b — a public form's request passes the same cleanTitle, cleanText and
     // storedAnswersOf, and its requester's name cleanRequesterName (requester-name.ts).
     // A9c — an emailed request passes the same cleanTitle and cleanText, a
@@ -357,6 +358,9 @@ const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
     WorkImport:
         "scopeEncrypted and mappingEncrypted are JSON an import works from (Islestone module A39a): a file's name, header and first rows, which its page shows as " +
         'text, and the ids each column and value was mapped to. What the import writes is sanitised by the writers it calls.',
+    ImportSource:
+        "credentialEncrypted is the email and API token a workspace gave for a Jira site (Islestone module A39d), sent to Jira as they are: no page shows either, and " +
+        "changing one would break the sign-in. The source's label is plain text, sanitised in usecases/pm/import-source.ts.",
     ImportStagedEntity:
         "payloadEncrypted is one row exactly as the file held it (Islestone module A39a), read by the import, by the refused rows' page as text and by their CSV, " +
         'whose writer defuses a formula. Changing it would import something else; the item it becomes is sanitised by the work item usecases.',
