@@ -143,6 +143,8 @@ export function useAutomationWrites() {
             return answer;
         };
         return {
+            /** Read again what a refused change was made on. */
+            reread: () => void reread(),
             create: (body: RuleSaveBody) => send<AutomationRuleData>('POST', AUTOMATION_PATHS.rules, body),
             update: change,
             /** Turn on, which also takes a held rule off hold, or off. */

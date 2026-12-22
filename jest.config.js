@@ -581,6 +581,9 @@ const jsdomProject = {
             '@tanstack/(?:react-table|table-core)|' +
             // The PM timeline's chart widget: ES builds only that load (above).
             '@svar-ui/[^/]+|' +
+            // React Flow (the PM rules' flow view, which its rendered test runs for
+            // real): ESM-only, no `require` condition.
+            '@xyflow/[^/]+|' +
             // NextAuth v5 ships as ESM. The edge/node auth split
             // makes middleware.ts directly `import NextAuth from
             // "next-auth"`, so any unit/integration test that
