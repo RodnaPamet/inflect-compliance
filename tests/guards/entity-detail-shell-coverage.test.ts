@@ -75,6 +75,9 @@ const ADOPTED_PAGES: ReadonlyArray<Adopter> = [
   { page: "src/components/pm/work-items/WorkItemDetail.tsx", entity: "PM work item" },
   // Islestone module A24 — a PM page, on EntityDetailLayout through PageView.
   { page: "src/components/pm/pages/PageView.tsx", entity: "PM page" },
+  // Islestone module A16d — a PM goal and a PM initiative.
+  { page: "src/components/pm/goals/GoalView.tsx", entity: "PM goal" },
+  { page: "src/components/pm/goals/InitiativeView.tsx", entity: "PM initiative" },
   // Inflect Business P03.2b — CRM's record pages.
   { page: "src/app/t/[tenantSlug]/(app)/crm/accounts/[accountId]/AccountProfileClient.tsx", entity: "CRM account" },
   { page: "src/app/t/[tenantSlug]/(app)/crm/leads/[leadId]/LeadDetailClient.tsx", entity: "CRM lead" },
@@ -275,6 +278,10 @@ describe("EntityDetailLayout adoption — PR-4", () => {
       // route file, which renders PageView, listed as adopted above.
       "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/pages/page.tsx",
       "src/app/t/[tenantSlug]/(app)/pm/pages/[pageId]/page.tsx",
+      // Islestone module A16d: a goal's and an initiative's route files, which
+      // render GoalView and InitiativeView, listed as adopted above.
+      "src/app/t/[tenantSlug]/(app)/pm/roadmap/goals/[goalId]/page.tsx",
+      "src/app/t/[tenantSlug]/(app)/pm/roadmap/initiatives/[initiativeId]/page.tsx",
       // A PM work item's page renders WorkItemDetail, the module's component
       // (src/components/pm, the map's placement) that mounts
       // EntityDetailLayout and is listed as adopted above; the route file
