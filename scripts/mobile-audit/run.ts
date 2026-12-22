@@ -56,6 +56,7 @@ import {
 // the page reads and this list omits.
 import { SHARED_PACK_MESSAGE_PATHS } from '@/app/audit/shared/[token]/shared-pack-messages';
 import { BOOKING_LINK_MESSAGE_PATHS } from '@/app/crm-booking/[token]/booking-link-messages';
+import { PUBLIC_INTAKE_MESSAGE_PATHS } from '@/components/pm/intake/public/messages';
 import { countsOf, measurePage, settlePage, type RawMeasurement } from './measure';
 import { compareReports, renderComparison, renderSummary, type AuditReport, type CapturedPage, type UncapturedPage } from './report';
 import {
@@ -384,6 +385,14 @@ async function main(): Promise<void> {
                 mergeWorkspaceText(
                     workspace,
                     await loadRouteCatalogueMatcher(REPO_ROOT, workspaceOwnLocale, BOOKING_LINK_MESSAGE_PATHS),
+                ),
+            ],
+            // So is a public intake form (Islestone module A9b2).
+            [
+                '/pm-forms/[publicId]',
+                mergeWorkspaceText(
+                    workspace,
+                    await loadRouteCatalogueMatcher(REPO_ROOT, workspaceOwnLocale, PUBLIC_INTAKE_MESSAGE_PATHS),
                 ),
             ],
         ]);

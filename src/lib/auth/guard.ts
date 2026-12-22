@@ -47,6 +47,13 @@ const PUBLIC_PATH_PREFIXES = [
     // with one 404. Middleware edge-rate-limits this prefix per address
     // BEFORE this allow.
     '/crm-booking/',
+    // Islestone module A9b2 — a public PM intake form (`/pm-forms/<publicId>`)
+    // and a requester's confirmation page (`/pm-forms/confirm/<token>`). Both
+    // read no session. The form page asks `resolvePublicIntakeForm`, which
+    // answers one 404 for every form that is not open to the public; the
+    // confirmation page reads nothing. Metered first
+    // (`pmPublicIntakeRateKey`).
+    '/pm-forms/',
     // Trust Center — INTENTIONALLY public, unauthenticated compliance page at
     // /trust/<slug>. The page reads ONLY the curated TrustCenter row (enabled
     // ones), never tenant data. Middleware edge-rate-limits /trust/ BEFORE
@@ -146,17 +153,17 @@ const PM_INTAKE_PUBLIC_ID = /^[A-Za-z0-9_-]{22}$/;
 /**
  * The edge's read-tier key for a PM public intake path (Islestone module A9b;
  * Islestone's `publicIntakeRateKey`, same licensor), or `null` for any other
- * path: `pmintakeform:<publicId>` for a form's submit (IP and form),
- * `pmintakeconfirm` for the confirmation (IP alone, so the emailed token is
- * never written to the limiter's store). An id that is not a public id's
+ * path: `pmintakeform:<publicId>` for a form's page and its submit (IP and
+ * form), `pmintakeconfirm` for the confirmation page and its POST (IP alone,
+ * so the emailed token is never written to the limiter's store). An id that is not a public id's
  * shape shares one `pmintakeform:invalid` bucket, so guessing ids cannot mint
  * fresh budgets.
  */
 export function pmPublicIntakeRateKey(pathname: string): string | null {
-    if (pathname === '/api/pm-intake/confirm') return 'pmintakeconfirm';
-    const m = /^\/api\/pm-intake\/forms\/([^/]+)\/?$/.exec(pathname);
+    if (pathname === '/api/pm-intake/confirm' || pathname.startsWith('/pm-forms/confirm/')) return 'pmintakeconfirm';
+    const m = /^\/pm-forms\/([^/]+)\/?$/.exec(pathname) ?? /^\/api\/pm-intake\/forms\/([^/]+)\/?$/.exec(pathname);
     if (m) return `pmintakeform:${PM_INTAKE_PUBLIC_ID.test(m[1]!) ? m[1] : 'invalid'}`;
-    if (pathname === '/api/pm-intake' || pathname.startsWith('/api/pm-intake/')) return 'pmintakeform:invalid';
+    if (pathname.startsWith('/pm-forms/') || pathname === '/api/pm-intake' || pathname.startsWith('/api/pm-intake/')) return 'pmintakeform:invalid';
     return null;
 }
 
