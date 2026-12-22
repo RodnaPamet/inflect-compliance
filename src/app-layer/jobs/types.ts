@@ -1090,6 +1090,14 @@ export interface JobPayloadMap {
     'pm-file-sweep': { tenantId: string };
     /** Islestone module A31a: purge a workspace's attachments removed or held past the window, and the files nothing names. */
     'pm-attachment-purge': { tenantId: string };
+    /** Islestone module A35b: run the PM automation rules that listen to one recorded event. */
+    'pm-automation-event-dispatch': { tenantId: string; eventId: string };
+    /** Islestone module A35b: run a PM rule's Next or Otherwise rule after the execution it follows. */
+    'pm-automation-rule-chain-dispatch': { tenantId: string; ruleId: string; sourceExecutionId: string; branch: 'next' | 'otherwise' };
+    /** Islestone module A35b: end a workspace's stuck PM executions and queue its waiting events again. */
+    'pm-automation-sweep': { tenantId: string };
+    /** Islestone module A35b: purge a workspace's PM automation executions past 90 days. */
+    'pm-automation-purge': { tenantId: string };
     /** Inflect Business P05.3: send due module task reminders. */
     'task-reminder-dispatch': TaskReminderDispatchPayload;
     /** Inflect Business P05.3: re-derive waiting task reminders. */
@@ -2438,6 +2446,36 @@ export const JOB_DEFAULTS: Record<JobName, {
     'pm-attachment-purge': {
         // Retried: a page a transaction, deleting only what is past the window,
         // so a retry finds only what is left.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-automation-event-dispatch': {
+        // Retried: a rule the event already ran has its row and is not run
+        // again. After the last attempt the quarter-hour sweep queues it.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 10_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-automation-rule-chain-dispatch': {
+        // Retried: the execution it follows is its key, so it runs once.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 10_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-automation-sweep': {
+        // ONE attempt: the next quarter of an hour takes what this one left.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-automation-purge': {
+        // Retried: a page a transaction, deleting only what is past the
+        // window, so a retry finds only what is left.
         attempts: 3,
         backoff: { type: 'exponential', delay: 60_000 },
         removeOnComplete: 100,
