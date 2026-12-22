@@ -16,6 +16,7 @@ import {
     EXPLICIT_FLAT_API_FAMILIES,
     EXPLICIT_FLAT_API_ROOTS,
     EXPLICIT_PAGE_ROOTS,
+    MODULE_FLAT_API_PATHS,
     coerceModulePolicy,
     explicitPolicyAdmitsFlatApiPath,
     explicitPolicyAdmitsPath,
@@ -71,6 +72,13 @@ describe('the explicit allowlists equal the ownership map', () => {
         expect(sorted(EXPLICIT_FLAT_API_ROOTS)).toEqual(sorted(keys.filter((k) => !k.includes('/'))));
         const pairs = Object.entries(EXPLICIT_FLAT_API_FAMILIES).flatMap(([f, seconds]) => seconds.map((s) => `${f}/${s}`));
         expect(sorted(pairs)).toEqual(sorted(keys.filter((k) => k.includes('/'))));
+    });
+
+    it("a module's own flat paths: each a module's in the map, admitted whole and nothing beside it", () => {
+        const owners = MODULE_FLAT_API_PATHS.map((p) => map.routes[`flat:${p.split('/')[0]}`]?.owner);
+        expect(owners).toEqual(['PM']);
+        expect(MODULE_FLAT_API_PATHS.filter((p) => !explicitPolicyAdmitsFlatApiPath(`/api/${p}`))).toEqual([]);
+        expect(MODULE_FLAT_API_PATHS.filter((p) => explicitPolicyAdmitsFlatApiPath(`/api/${p}/more`) || explicitPolicyAdmitsFlatApiPath(`/api/${p.split('/')[0]}`))).toEqual([]);
     });
 
     it('lists no module root and no reserved root', () => {
