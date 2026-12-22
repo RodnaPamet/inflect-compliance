@@ -5,10 +5,9 @@
  * the weekly hours; a time-off date or a holiday never raises it; a whole-day
  * row removes exactly its day's share and a row on a non-working day nothing.
  */
-import fc from 'fast-check';
-
 import { compileCalendar, defaultCalendar, isWorkingDay, toEpochDay, type IsoWeekday } from '@/app-layer/domain/pm/schedule/calendar';
 import { capacityByWeek, mondayOf, rowInForce, weekCapacity, weekdayShares, type CapacityContext, type CapacityPerson } from '@/app-layer/domain/pm/workload/capacity';
+import { holds, type Draw } from '../../../helpers/pm-seeded-random';
 
 const day = toEpochDay;
 const MON = day('2026-12-07');
@@ -16,6 +15,9 @@ const MON = day('2026-12-07');
 function ctxOf(defaultWeeklyMinutes = 2400, cal = defaultCalendar(), teams: Record<string, ReturnType<typeof compileCalendar>> = {}): CapacityContext {
     return { defaultWeeklyMinutes, calendarFor: (t) => (t && teams[t]) || cal };
 }
+
+const drawWeekdays = (d: Draw) => d.uniqueInts(1, 7, 1, 7).sort((a, b) => a - b) as IsoWeekday[];
+const drawWeek = (d: Draw) => ({ days: drawWeekdays(d), holidays: d.uniqueInts(0, 6, 0, 3) });
 
 const person = (p: Partial<CapacityPerson> = {}): CapacityPerson => ({ active: true, rows: [], timeOff: [], ...p });
 
@@ -32,13 +34,13 @@ describe('day shares', () => {
     });
 
     it('always sums to the weekly minutes', () => {
-        fc.assert(
-            fc.property(fc.integer({ min: 0, max: 6000 }), fc.subarray([1, 2, 3, 4, 5, 6, 7] as IsoWeekday[], { minLength: 1 }), (w, days) => {
-                const shares = weekdayShares(compileCalendar({ id: 'c', workingWeekdays: days, holidays: [] }), w);
-                expect(shares.reduce((a, b) => a + b, 0)).toBe(w);
-                expect(Math.max(...shares) - Math.min(...shares.filter((_, i) => days.includes((i + 1) as IsoWeekday)))).toBeLessThanOrEqual(1);
-            }),
-        );
+        holds(300, (d) => {
+            const w = d.int(0, 6000);
+            const days = drawWeekdays(d);
+            const shares = weekdayShares(compileCalendar({ id: 'c', workingWeekdays: days, holidays: [] }), w);
+            expect(shares.reduce((a, b) => a + b, 0)).toBe(w);
+            expect(Math.max(...shares) - Math.min(...shares.filter((_, i) => days.includes((i + 1) as IsoWeekday)))).toBeLessThanOrEqual(1);
+        });
     });
 });
 
@@ -99,44 +101,38 @@ describe('holidays, time off and deactivation', () => {
 });
 
 describe('properties', () => {
-    const calendarArb = fc.record({
-        days: fc.subarray([1, 2, 3, 4, 5, 6, 7] as IsoWeekday[], { minLength: 1 }),
-        holidays: fc.uniqueArray(fc.integer({ min: 0, max: 6 }), { maxLength: 3 }),
-    });
-    const offArb = fc.uniqueArray(fc.record({ i: fc.integer({ min: 0, max: 6 }), minutes: fc.option(fc.integer({ min: 1, max: 1439 }), { nil: null }) }), {
-        selector: (o) => o.i,
-        maxLength: 7,
-    });
-
     it('stays between zero and the weekly minutes, and time off or a holiday never raises it', () => {
-        fc.assert(
-            fc.property(fc.integer({ min: 0, max: 6000 }), calendarArb, offArb, fc.integer({ min: 0, max: 6 }), (w, c, off, extra) => {
-                const cal = compileCalendar({ id: 'w', workingWeekdays: c.days, holidays: c.holidays.map((h) => MON + h) });
-                const timeOff = off.map((o) => ({ day: MON + o.i, minutes: o.minutes }));
-                const base = weekCapacity(person({ timeOff }), MON, ctxOf(w, cal));
-                expect(base.capacityMinutes).toBeGreaterThanOrEqual(0);
-                expect(base.capacityMinutes).toBeLessThanOrEqual(w);
-                expect(base.capacityMinutes + base.timeOffMinutes).toBeLessThanOrEqual(w);
+        holds(300, (d) => {
+            const w = d.int(0, 6000);
+            const c = drawWeek(d);
+            const off = d.uniqueInts(0, 6, 0, 7).map((i) => ({ i, minutes: d.chance(0.3) ? null : d.int(1, 1439) }));
+            const extra = d.int(0, 6);
+            const cal = compileCalendar({ id: 'w', workingWeekdays: c.days, holidays: c.holidays.map((h) => MON + h) });
+            const timeOff = off.map((o) => ({ day: MON + o.i, minutes: o.minutes }));
+            const base = weekCapacity(person({ timeOff }), MON, ctxOf(w, cal));
+            expect(base.capacityMinutes).toBeGreaterThanOrEqual(0);
+            expect(base.capacityMinutes).toBeLessThanOrEqual(w);
+            expect(base.capacityMinutes + base.timeOffMinutes).toBeLessThanOrEqual(w);
 
-                const more = weekCapacity(person({ timeOff: [...timeOff.filter((t) => t.day !== MON + extra), { day: MON + extra, minutes: null }] }), MON, ctxOf(w, cal));
-                expect(more.capacityMinutes).toBeLessThanOrEqual(base.capacityMinutes);
+            const more = weekCapacity(person({ timeOff: [...timeOff.filter((t) => t.day !== MON + extra), { day: MON + extra, minutes: null }] }), MON, ctxOf(w, cal));
+            expect(more.capacityMinutes).toBeLessThanOrEqual(base.capacityMinutes);
 
-                const withHoliday = compileCalendar({ id: 'w', workingWeekdays: c.days, holidays: [...c.holidays, extra].map((h) => MON + h) });
-                expect(weekCapacity(person({ timeOff }), MON, ctxOf(w, withHoliday)).capacityMinutes).toBeLessThanOrEqual(base.capacityMinutes);
-            }),
-        );
+            const withHoliday = compileCalendar({ id: 'w', workingWeekdays: c.days, holidays: [...c.holidays, extra].map((h) => MON + h) });
+            expect(weekCapacity(person({ timeOff }), MON, ctxOf(w, withHoliday)).capacityMinutes).toBeLessThanOrEqual(base.capacityMinutes);
+        });
     });
 
     it("removes exactly the day's share for a whole day, and nothing on a non-working day", () => {
-        fc.assert(
-            fc.property(fc.integer({ min: 0, max: 6000 }), calendarArb, fc.integer({ min: 0, max: 6 }), (w, c, i) => {
-                const cal = compileCalendar({ id: 'w', workingWeekdays: c.days, holidays: c.holidays.map((h) => MON + h) });
-                const without = weekCapacity(person(), MON, ctxOf(w, cal));
-                const withDay = weekCapacity(person({ timeOff: [{ day: MON + i, minutes: null }] }), MON, ctxOf(w, cal));
-                const share = isWorkingDay(cal, MON + i) ? weekdayShares(cal, w)[i]! : 0;
-                expect(without.capacityMinutes - withDay.capacityMinutes).toBe(share);
-                expect(withDay.timeOffMinutes).toBe(share);
-            }),
-        );
+        holds(300, (d) => {
+            const w = d.int(0, 6000);
+            const c = drawWeek(d);
+            const i = d.int(0, 6);
+            const cal = compileCalendar({ id: 'w', workingWeekdays: c.days, holidays: c.holidays.map((h) => MON + h) });
+            const without = weekCapacity(person(), MON, ctxOf(w, cal));
+            const withDay = weekCapacity(person({ timeOff: [{ day: MON + i, minutes: null }] }), MON, ctxOf(w, cal));
+            const share = isWorkingDay(cal, MON + i) ? weekdayShares(cal, w)[i]! : 0;
+            expect(without.capacityMinutes - withDay.capacityMinutes).toBe(share);
+            expect(withDay.timeOffMinutes).toBe(share);
+        });
     });
 });
