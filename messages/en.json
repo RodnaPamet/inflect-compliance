@@ -30923,9 +30923,14 @@
           "noRateTotal": "{time} billable with no rate",
           "noCurrency": "No currency is set, so there are no amounts",
           "export": "Export",
+          "exportAs": {
+            "csv": "Export CSV",
+            "xlsx": "Export Excel"
+          },
           "exportTooLarge": "An export holds at most {max, number} entries. Choose a shorter range to export it."
         },
         "export": {
+          "sheet": "Time entries",
           "yes": "Yes",
           "no": "No",
           "col": {
