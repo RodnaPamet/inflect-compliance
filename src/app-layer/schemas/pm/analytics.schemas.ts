@@ -13,6 +13,8 @@ export const CountsQuerySchema = z.object({}).strict();
 export const ThroughputQuerySchema = z.object({ bin: z.enum(['day', 'week']).optional() }).strict();
 export const DurationsQuerySchema = z.object({ measure: z.enum(['cycle', 'lead']).optional() }).strict();
 export const FlowQuerySchema = z.object({ burnUp: z.enum(['0', '1']).optional(), measure: z.enum(['items', 'points', 'hours']).optional() }).strict();
+/** Time waiting (A22b) takes the filters and the window alone. */
+export const WaitingQuerySchema = z.object({}).strict();
 
 /**
  * A read's query string: the list's filters and the window, as the calendar

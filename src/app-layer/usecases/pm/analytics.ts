@@ -95,6 +95,9 @@ export function tooLarge(what: AnalyticsTooLargeDetails['what'], count: number, 
     if (what === 'filter') {
         return new AppError(`More than ${limit} items match this filter, the most a chart reads. Narrow the filter.`, ANALYTICS_TOO_LARGE, 422, true, details);
     }
+    if (what === 'reviews') {
+        return new AppError(`This read would take more than ${limit} review requests. Narrow the filter or the window.`, ANALYTICS_TOO_LARGE, 422, true, details);
+    }
     return new AppError(`This chart would follow more than ${limit} items. Narrow the filter or the window.`, ANALYTICS_TOO_LARGE, 422, true, details);
 }
 
