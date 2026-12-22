@@ -73,7 +73,10 @@ describe('middleware reachability — tenant API with an `iflk_` API key (#2224)
         // containment (asserted in the next test). Was `toHaveLength(1)` when
         // only the per-key bucket existed.
         expect(calls).toHaveLength(2);
-        const scope = calls[0][2] as string;
+        // The containment bucket is asked first, so an address over its budget
+        // opens no further per-key buckets.
+        expect(calls[0][2]).toBe('apikey-ip');
+        const scope = calls[1][2] as string;
         expect(scope).toMatch(/^apikey:[0-9a-f]{8}$/);
         // Not the key, and not a truncation of it — the scope is logged at WARN
         // by the limiter on a 429.

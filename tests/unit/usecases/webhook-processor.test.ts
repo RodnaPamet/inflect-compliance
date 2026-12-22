@@ -18,7 +18,7 @@
  *     getWebhookSecret: 4 key-name fallbacks / none found
  *     verifyProviderSignature: no-secret allow / missing-sig-header
  *       reject / github / gitlab / generic-hmac
- *     sanitizeHeaders: redact set / pass-through
+ *     stored headers: an allow-list, none of which carries a credential
  *
  *   processIncomingWebhook:
  *     - unknown provider → invalid_provider
@@ -41,6 +41,7 @@
 const mockPrisma: any = {
     integrationWebhookEvent: {
         findFirst: jest.fn(),
+        count: jest.fn(),
         create: jest.fn(),
         update: jest.fn(),
     },
@@ -101,8 +102,9 @@ jest.mock('@/app-layer/integrations/webhook-crypto', () => ({
     verifyGitHubSignature: (...args: any[]) => mockVerifyGitHub(...args),
 }));
 
+const mockDecryptField = jest.fn((enc: string) => enc); // pass-through
 jest.mock('@/lib/security/encryption', () => ({
-    decryptField: jest.fn((enc: string) => enc), // pass-through
+    decryptField: (enc: string) => mockDecryptField(enc),
 }));
 
 jest.mock('@/lib/observability/logger', () => ({
@@ -117,11 +119,12 @@ jest.mock('@/lib/permissions', () => ({
     ...jest.requireActual('@/lib/permissions'),
 }));
 
-import { processIncomingWebhook } from '@/app-layer/usecases/webhook-processor';
+import { processIncomingWebhook, UNVERIFIED_ROWS_PER_HOUR } from '@/app-layer/usecases/webhook-processor';
 
 beforeEach(() => {
     [
         mockPrisma.integrationWebhookEvent.findFirst,
+        mockPrisma.integrationWebhookEvent.count,
         mockPrisma.integrationWebhookEvent.create,
         mockPrisma.integrationWebhookEvent.update,
         mockPrisma.integrationConnection.findMany,
@@ -146,6 +149,9 @@ beforeEach(() => {
     mockExtractSig.mockReturnValue('sha256=valid');
     mockVerifyGitHub.mockReturnValue(true);
     mockVerifyHmac.mockReturnValue(true);
+    // No unverified delivery recorded yet this hour.
+    mockPrisma.integrationWebhookEvent.count.mockResolvedValue(0);
+    mockDecryptField.mockClear();
 });
 
 // Helper: build a minimal viable input.
@@ -173,7 +179,9 @@ describe('processIncomingWebhook — entry branches', () => {
         // is still durable for audit / replay.
         mockRegistry.getProvider.mockReturnValueOnce(mockProviderImpl);
         mockPrisma.integrationWebhookEvent.findFirst.mockResolvedValueOnce(null);
-        mockPrisma.integrationConnection.findMany.mockResolvedValueOnce([]);
+        mockPrisma.integrationConnection.findMany.mockResolvedValueOnce([
+            { id: 'c-1', tenantId: 't-1', secretEncrypted: '{"webhookSecret":"s1"}', configJson: {} },
+        ]);
         mockPrisma.integrationWebhookEvent.create.mockResolvedValueOnce({ id: 'evt-1' });
         mockPrisma.integrationWebhookEvent.update.mockResolvedValueOnce({});
 
@@ -184,23 +192,11 @@ describe('processIncomingWebhook — entry branches', () => {
         expect(createArgs.data.eventType).toBeNull();
     });
 
-    it('DEDUPE now runs AFTER verification and DOES persist the replay', async () => {
-        // Rewritten. The old assertion was `create` NOT called — it pinned the
-        // pre-auth design, which was the vulnerability:
-        //
-        //   • the check ran before ANY authentication, against rows in either
-        //     `processed` OR `received` state, so replaying an observed body
-        //     planted a `received` row that caused the GENUINE redelivery to be
-        //     dropped as duplicate_payload — denial-of-delivery, no credentials;
-        //   • it had no tenant predicate, so an identical body legitimately
-        //     delivered to tenant B was discarded because tenant A saw it first.
-        //
-        // Now: the row IS persisted (deliberately — a forged delivery must stay
-        // forensically visible), and only an already-`processed` row in the SAME
-        // tenant can suppress anything.
+    it('dedupes after verification, and records the replay by hash and size alone', async () => {
+        // Only an already-`processed` row in the SAME tenant can suppress
+        // anything, so the check needs the tenant the signature names. The
+        // replay's body is already on the first row, so it is not stored again.
         mockRegistry.getProvider.mockReturnValueOnce(mockProviderImpl);
-        // 1st findFirst = the pre-persist lookup is gone; this one is the
-        // post-auth dedupe check.
         mockPrisma.integrationWebhookEvent.create.mockResolvedValueOnce({ id: 'evt-new' });
         mockPrisma.integrationConnection.findMany.mockResolvedValueOnce([
             { id: 'c-1', tenantId: 't-1', secretEncrypted: '{"webhookSecret":"s1"}', configJson: {} },
@@ -215,7 +211,11 @@ describe('processIncomingWebhook — entry branches', () => {
             status: 'ignored', eventId: 'prior-evt', reason: 'duplicate_payload',
         });
         // The replay is recorded, not silently swallowed.
-        expect(mockPrisma.integrationWebhookEvent.create).toHaveBeenCalled();
+        expect(mockPrisma.integrationWebhookEvent.create).toHaveBeenCalledTimes(1);
+        const { data } = mockPrisma.integrationWebhookEvent.create.mock.calls[0][0];
+        expect(data).toMatchObject({ tenantId: 't-1', status: 'ignored' });
+        expect(data.payloadJson).toEqual({ sizeBytes: makeInput().rawBody.length });
+        expect(data.headersJson).toBeUndefined();
     });
 
     it('an UNVERIFIED replay cannot suppress a genuine delivery', async () => {
@@ -233,8 +233,7 @@ describe('processIncomingWebhook — entry branches', () => {
         await processIncomingWebhook(makeInput());
 
         const dedupeQuery = mockPrisma.integrationWebhookEvent.findFirst.mock.calls[0][0];
-        // Only `processed` — never `received`, which is what an unverified
-        // request creates.
+        // Only `processed`, which an unverified delivery never reaches.
         expect(dedupeQuery.where.status).toBe('processed');
         // And scoped to the resolved tenant, so one tenant cannot suppress another.
         expect(dedupeQuery.where.tenantId).toBe('t-1');
@@ -243,6 +242,9 @@ describe('processIncomingWebhook — entry branches', () => {
     it('returns error when event persistence fails', async () => {
         mockRegistry.getProvider.mockReturnValueOnce(mockProviderImpl);
         mockPrisma.integrationWebhookEvent.findFirst.mockResolvedValueOnce(null);
+        mockPrisma.integrationConnection.findMany.mockResolvedValueOnce([
+            { id: 'c-1', tenantId: 't-1', secretEncrypted: '{"webhookSecret":"s1"}', configJson: {} },
+        ]);
         mockPrisma.integrationWebhookEvent.create.mockRejectedValueOnce(new Error('db down'));
 
         const result = await processIncomingWebhook(makeInput());
@@ -262,10 +264,15 @@ describe('processIncomingWebhook — entry branches', () => {
         expect(result).toEqual({
             status: 'ignored', eventId: 'evt-1', reason: 'no_connections',
         });
-        // The event row gets a status update — the receipt is still durable.
-        expect(mockPrisma.integrationWebhookEvent.update).toHaveBeenCalledWith({
-            where: { id: 'evt-1' },
-            data: { status: 'ignored', errorMessage: 'No active connections for provider' },
+        // The receipt is still durable, without anything the sender wrote.
+        expect(mockPrisma.integrationWebhookEvent.create).toHaveBeenCalledWith({
+            data: {
+                provider: 'github',
+                payloadHash: expect.stringMatching(/^[0-9a-f]{64}$/),
+                payloadJson: { sizeBytes: makeInput().rawBody.length },
+                status: 'ignored',
+                errorMessage: 'No active connections for provider',
+            },
         });
     });
 });
@@ -292,10 +299,37 @@ describe('processIncomingWebhook — signature verification', () => {
         );
 
         expect(result).toEqual({ status: 'auth_failed', eventId: 'evt-1' });
-        expect(mockPrisma.integrationWebhookEvent.update).toHaveBeenCalledWith({
-            where: { id: 'evt-1' },
-            data: { status: 'error', errorMessage: expect.stringMatching(/signature verification failed/i) },
+        expect(mockPrisma.integrationWebhookEvent.create).toHaveBeenCalledTimes(1);
+        expect(mockPrisma.integrationWebhookEvent.create).toHaveBeenCalledWith({
+            data: {
+                provider: 'github',
+                payloadHash: expect.stringMatching(/^[0-9a-f]{64}$/),
+                payloadJson: { sizeBytes: makeInput().rawBody.length },
+                status: 'error',
+                errorMessage: expect.stringMatching(/signature verification failed/i),
+            },
         });
+    });
+
+    it('answers a refusal the same when the hour already holds enough refused rows', async () => {
+        mockRegistry.getProvider.mockReturnValueOnce(mockProviderImpl);
+        mockExtractSig.mockReturnValue(null);
+        mockPrisma.integrationWebhookEvent.count.mockResolvedValue(UNVERIFIED_ROWS_PER_HOUR);
+
+        const result = await processIncomingWebhook(makeInput());
+
+        expect(result).toEqual({ status: 'auth_failed', eventId: undefined });
+        expect(mockPrisma.integrationWebhookEvent.create).not.toHaveBeenCalled();
+    });
+
+    it('answers a refusal the same when the record of it cannot be written', async () => {
+        mockRegistry.getProvider.mockReturnValueOnce(mockProviderImpl);
+        mockExtractSig.mockReturnValue(null);
+        mockPrisma.integrationWebhookEvent.create.mockRejectedValueOnce(new Error('db down'));
+
+        const result = await processIncomingWebhook(makeInput());
+
+        expect(result).toEqual({ status: 'auth_failed', eventId: undefined });
     });
 
     it('NO-SECRET branch now REJECTS the webhook (fail closed)', async () => {
@@ -336,11 +370,9 @@ describe('processIncomingWebhook — signature verification', () => {
 
         await processIncomingWebhook(makeInput());
 
-        // The 2nd update call writes the resolved tenantId onto the event.
-        const tenantUpdate = mockPrisma.integrationWebhookEvent.update.mock.calls.find(
-            (call: any) => call[0].data.tenantId,
-        );
-        expect(tenantUpdate[0].data.tenantId).toBe('resolved-tenant-A');
+        // The event is created under the resolved tenant.
+        expect(mockPrisma.integrationWebhookEvent.create.mock.calls[0][0].data.tenantId)
+            .toBe('resolved-tenant-A');
     });
 });
 
@@ -386,8 +418,12 @@ describe('processIncomingWebhook — provider dispatch', () => {
 
         // Second-layer (provider-specific) verification can reject
         // even after the generic HMAC passed — providers may have
-        // additional checks (timestamp window, payload shape).
+        // additional checks (timestamp window, payload shape). It runs before
+        // the event is stored, so the row it leaves is a refusal's.
         expect(result).toEqual({ status: 'auth_failed', eventId: 'evt-1' });
+        const { data } = mockPrisma.integrationWebhookEvent.create.mock.calls[0][0];
+        expect(data.tenantId).toBeUndefined();
+        expect(data.payloadJson).toEqual({ sizeBytes: makeInput().rawBody.length });
     });
 
     it('catches providerImpl.handleWebhook errors → status=error + propagated message', async () => {
@@ -692,27 +728,43 @@ describe('processIncomingWebhook — helper branch coverage via dispatch', () =>
         expect(mockVerifyGitHub).not.toHaveBeenCalled();
     });
 
-    it('verifyProviderSignature: missing signature header → reject', async () => {
+    it('verifyProviderSignature: a gitlab token that differs is refused', async () => {
+        mockRegistry.getProvider.mockReturnValueOnce(mockProviderImpl);
+        mockPrisma.integrationWebhookEvent.create.mockResolvedValueOnce({ id: 'evt-1' });
+        mockPrisma.integrationConnection.findMany.mockResolvedValueOnce([
+            { id: 'c-1', tenantId: 't-1', secretEncrypted: '{"webhookSecret":"glab-token"}', configJson: {} },
+        ]);
+        mockExtractSig.mockReturnValue('any');
+
+        const result = await processIncomingWebhook(
+            makeInput({ provider: 'gitlab', headers: { 'x-gitlab-token': 'glab-toke' } }),
+        );
+
+        expect(result.status).toBe('auth_failed');
+    });
+
+    it('refuses a delivery with no signature before opening any connection secret', async () => {
+        mockRegistry.getProvider.mockReturnValueOnce(mockProviderImpl);
+        mockPrisma.integrationWebhookEvent.create.mockResolvedValueOnce({ id: 'evt-1' });
+        mockPrisma.integrationConnection.findMany.mockResolvedValueOnce([
+            { id: 'c-1', tenantId: 't-1', secretEncrypted: '{"webhookSecret":"s1"}', configJson: {} },
+        ]);
+        mockExtractSig.mockReturnValue(null);
+
+        const result = await processIncomingWebhook(makeInput());
+
+        expect(result.status).toBe('auth_failed');
+        expect(mockPrisma.integrationConnection.findMany).not.toHaveBeenCalled();
+        expect(mockDecryptField).not.toHaveBeenCalled();
+    });
+
+    it('stores only the headers that name the delivery, never one that authenticates it', async () => {
         mockRegistry.getProvider.mockReturnValueOnce(mockProviderImpl);
         mockPrisma.integrationWebhookEvent.findFirst.mockResolvedValueOnce(null);
         mockPrisma.integrationWebhookEvent.create.mockResolvedValueOnce({ id: 'evt-1' });
         mockPrisma.integrationConnection.findMany.mockResolvedValueOnce([
             { id: 'c-1', tenantId: 't-1', secretEncrypted: '{"webhookSecret":"s1"}', configJson: {} },
         ]);
-        // extractSignature returns null → reject path.
-        mockExtractSig.mockReturnValue(null);
-        mockPrisma.integrationWebhookEvent.update.mockResolvedValue({});
-
-        const result = await processIncomingWebhook(makeInput());
-
-        expect(result.status).toBe('auth_failed');
-    });
-
-    it('sanitizeHeaders: redacts authorization / cookie / x-api-key (PII discipline)', async () => {
-        mockRegistry.getProvider.mockReturnValueOnce(mockProviderImpl);
-        mockPrisma.integrationWebhookEvent.findFirst.mockResolvedValueOnce(null);
-        mockPrisma.integrationWebhookEvent.create.mockResolvedValueOnce({ id: 'evt-1' });
-        mockPrisma.integrationConnection.findMany.mockResolvedValueOnce([]);
         mockPrisma.integrationWebhookEvent.update.mockResolvedValue({});
 
         await processIncomingWebhook(makeInput({
@@ -720,15 +772,18 @@ describe('processIncomingWebhook — helper branch coverage via dispatch', () =>
                 'authorization': 'Bearer secret-token',
                 'x-api-key': 'mykey',
                 'cookie': 'session=abc',
+                'x-gitlab-token': 'glab-token',
+                'x-hub-signature-256': 'sha256=aa',
+                'x-inflect-signature': 'bb',
+                'x-unlisted-header': 'cc',
                 'content-type': 'application/json',
+                'x-github-event': 'branch_protection_rule',
             },
         }));
 
-        const headersJson = mockPrisma.integrationWebhookEvent.create.mock.calls[0][0].data.headersJson;
-        expect(headersJson.authorization).toBe('[REDACTED]');
-        expect(headersJson['x-api-key']).toBe('[REDACTED]');
-        expect(headersJson.cookie).toBe('[REDACTED]');
-        // Non-sensitive header passes through.
-        expect(headersJson['content-type']).toBe('application/json');
+        expect(mockPrisma.integrationWebhookEvent.create.mock.calls[0][0].data.headersJson).toEqual({
+            'content-type': 'application/json',
+            'x-github-event': 'branch_protection_rule',
+        });
     });
 });

@@ -824,7 +824,10 @@ const AMBIGUOUS_NEEDLE_BASELINE = 1096;
 // 152 -> 145 on 2026-11-28 (#5996): seven of the compliance-digest needles
 // that left with its source reads (see the ambiguous baseline) had five or
 // more satisfying positions. Measured.
-const HIGHLY_AMBIGUOUS_NEEDLE_BASELINE = 144;
+// 144 -> 143 (2026-12-22): the SharePoint guard's `/clientState/` over the
+// webhook route went from seven positions to three when the route began to
+// parse a notification with a schema. Measured.
+const HIGHLY_AMBIGUOUS_NEEDLE_BASELINE = 143;
 
 /**
  * RAISED 1444 -> 1449 on 2026-09-06, and the reason is recorded because a rise

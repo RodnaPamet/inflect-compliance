@@ -2,14 +2,14 @@
  * SP-4 — Graph change-notification webhook receiver: the validation handshake,
  * clientState anti-spoof verification, and pull-job enqueue.
  */
-const mockFindFirst = jest.fn();
+const mockFindMany = jest.fn();
 const mockCreateEvent = jest.fn();
 const mockEnqueue = jest.fn();
 
 jest.mock('@/lib/prisma', () => ({
     __esModule: true,
     default: {
-        policy: { findFirst: (...a: unknown[]) => mockFindFirst(...a) },
+        policy: { findMany: (...a: unknown[]) => mockFindMany(...a) },
         integrationWebhookEvent: { create: (...a: unknown[]) => mockCreateEvent(...a) },
     },
 }));
@@ -41,7 +41,7 @@ describe('SharePoint webhook', () => {
     });
 
     it('verifies clientState + enqueues a pull for a matching policy', async () => {
-        mockFindFirst.mockResolvedValue({ id: 'p1', tenantId: 't1' });
+        mockFindMany.mockResolvedValue([{ id: 'p1', tenantId: 't1', spSubscriptionId: 'sub-1' }]);
         const req = new NextRequest(ROUTE, {
             method: 'POST',
             body: JSON.stringify({ value: [{ subscriptionId: 'sub-1', clientState: 't1:p1' }] }),
@@ -52,8 +52,8 @@ describe('SharePoint webhook', () => {
         expect(mockCreateEvent).toHaveBeenCalled();
     });
 
-    it('ignores a notification whose clientState matches no policy (anti-spoof)', async () => {
-        mockFindFirst.mockResolvedValue(null);
+    it('ignores a notification whose subscription is not the policy\'s own (anti-spoof)', async () => {
+        mockFindMany.mockResolvedValue([{ id: 'p1', tenantId: 't1', spSubscriptionId: 'sub-1' }]);
         const req = new NextRequest(ROUTE, {
             method: 'POST',
             body: JSON.stringify({ value: [{ subscriptionId: 'forged', clientState: 't1:p1' }] }),
@@ -69,34 +69,40 @@ describe('SharePoint webhook', () => {
             body: JSON.stringify({ value: [{ subscriptionId: 's', clientState: 'no-colon' }] }),
         });
         await POST(req);
-        expect(mockFindFirst).not.toHaveBeenCalled();
+        expect(mockFindMany).not.toHaveBeenCalled();
         expect(mockEnqueue).not.toHaveBeenCalled();
     });
 
     it('refuses a notification with no subscriptionId, before any lookup', async () => {
-        // An undefined Prisma filter is dropped, so the lookup would match on
-        // the clientState alone.
-        mockFindFirst.mockResolvedValue({ id: 'p1', tenantId: 't1' });
+        mockFindMany.mockResolvedValue([{ id: 'p1', tenantId: 't1', spSubscriptionId: 'sub-1' }]);
         const req = new NextRequest(ROUTE, {
             method: 'POST',
             body: JSON.stringify({ value: [{ clientState: 't1:p1' }] }),
         });
         const res = await POST(req);
         expect(res.status).toBe(200);
-        expect(mockFindFirst).not.toHaveBeenCalled();
+        expect(mockFindMany).not.toHaveBeenCalled();
         expect(mockEnqueue).not.toHaveBeenCalled();
     });
 
-    it('looks the policy up by the exact subscriptionId', async () => {
-        mockFindFirst.mockResolvedValue({ id: 'p1', tenantId: 't1' });
+    it('ignores a notification naming the policy under another tenant', async () => {
+        mockFindMany.mockResolvedValue([{ id: 'p1', tenantId: 't1', spSubscriptionId: 'sub-1' }]);
+        await POST(new NextRequest(ROUTE, {
+            method: 'POST',
+            body: JSON.stringify({ value: [{ subscriptionId: 'sub-1', clientState: 't2:p1' }] }),
+        }));
+        expect(mockEnqueue).not.toHaveBeenCalled();
+    });
+
+    it('looks up only linked policies, in workspaces that take integrations', async () => {
+        mockFindMany.mockResolvedValue([]);
         await POST(new NextRequest(ROUTE, {
             method: 'POST',
             body: JSON.stringify({ value: [{ subscriptionId: 'sub-1', clientState: 't1:p1' }] }),
         }));
-        expect(mockFindFirst.mock.calls[0][0].where).toEqual({
-            id: 'p1',
-            tenantId: 't1',
-            spSubscriptionId: 'sub-1',
+        expect(mockFindMany.mock.calls[0][0].where).toEqual({
+            id: { in: ['p1'] },
+            spSubscriptionId: { not: null },
             tenant: sideDoorTenantWhere('integration-inbound'),
         });
     });

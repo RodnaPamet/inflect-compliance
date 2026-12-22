@@ -6,8 +6,8 @@
  * Branch coverage for src/app-layer/usecases/integrations.ts — the paths the
  * existing suites leave untaken: the security-flag audit projection, the
  * "update without touching config" seam, secret decryption failure, the
- * run-check failure classification, the evidence-creation gate, the webhook
- * error arm, provider-category defaulting, and the freshness arithmetic in
+ * run-check failure classification, the evidence-creation gate,
+ * provider-category defaulting, and the freshness arithmetic in
  * getConnectionsHealth.
  *
  * Every assertion here names an OBSERVABLE difference between the two arms of
@@ -27,7 +27,6 @@ jest.mock('@/app-layer/integrations/registry', () => ({
     registry: {
         getProvider: jest.fn(),
         resolveByAutomationKey: jest.fn(),
-        getWebhookProvider: jest.fn(),
         listProviders: jest.fn().mockReturnValue([]),
         listAllAutomationKeys: jest.fn().mockReturnValue([]),
     },
@@ -69,11 +68,7 @@ jest.mock('@/app-layer/integrations/config-schema', () => ({
     validateProviderConfig: jest.fn(),
 }));
 
-jest.mock('@/lib/prisma', () => ({
-    prisma: {
-        integrationWebhookEvent: { create: jest.fn(), update: jest.fn() },
-    },
-}));
+jest.mock('@/lib/prisma', () => ({ prisma: {} }));
 
 jest.mock('@/app-layer/events/audit', () => ({
     logEvent: jest.fn().mockResolvedValue(undefined),
@@ -86,7 +81,6 @@ jest.mock('@/lib/observability/logger', () => ({
 import {
     upsertIntegrationConnection,
     runAutomationForControl,
-    handleIncomingWebhook,
     listAvailableProviders,
     listExecutionsForConnection,
     getConnectionsHealth,
@@ -98,7 +92,6 @@ import { validateProviderConfig } from '@/app-layer/integrations/config-schema';
 import { decryptField } from '@/lib/security/encryption';
 import { logEvent } from '@/app-layer/events/audit';
 import { logger } from '@/lib/observability/logger';
-import { prisma } from '@/lib/prisma';
 import { makeRequestContext } from '../../helpers/make-context';
 import type { CheckResult, EvidencePayload } from '@/app-layer/integrations/types';
 import { ValidationError } from '@/lib/errors/types';
@@ -107,14 +100,11 @@ const mockRunInTx = runInTenantContext as jest.MockedFunction<typeof runInTenant
 const mockGetProvider = registry.getProvider as jest.MockedFunction<typeof registry.getProvider>;
 const mockResolveKey = registry.resolveByAutomationKey as jest.MockedFunction<typeof registry.resolveByAutomationKey>;
 const mockListProviders = registry.listProviders as jest.MockedFunction<typeof registry.listProviders>;
-const mockGetWebhookProvider = registry.getWebhookProvider as jest.MockedFunction<typeof registry.getWebhookProvider>;
 const mockIsScheduled = isScheduledCheckProvider as unknown as jest.MockedFunction<(p: unknown) => boolean>;
 const mockValidate = validateProviderConfig as jest.MockedFunction<typeof validateProviderConfig>;
 const mockDecrypt = decryptField as jest.MockedFunction<typeof decryptField>;
 const mockLogEvent = logEvent as jest.MockedFunction<typeof logEvent>;
 const mockLoggerError = logger.error as jest.MockedFunction<typeof logger.error>;
-const mockWebhookCreate = prisma.integrationWebhookEvent.create as jest.MockedFunction<typeof prisma.integrationWebhookEvent.create>;
-const mockWebhookUpdate = prisma.integrationWebhookEvent.update as jest.MockedFunction<typeof prisma.integrationWebhookEvent.update>;
 
 beforeEach(() => {
     jest.clearAllMocks();
@@ -732,39 +722,6 @@ describe('runAutomationForControl — the evidence gate', () => {
         } finally {
             Date.now = realNow;
         }
-    });
-});
-
-// ─── handleIncomingWebhook — the error arm ───────────────────────────
-
-describe('handleIncomingWebhook — processing failure', () => {
-    it('flips the row to "error" and reports the message when the update throws', async () => {
-        mockWebhookCreate.mockResolvedValueOnce({ id: 'evt-9' } as never);
-        mockGetWebhookProvider.mockReturnValue({} as never);
-        mockWebhookUpdate
-            .mockRejectedValueOnce(new Error('deadlock detected'))
-            .mockResolvedValueOnce({} as never);
-
-        const res = await handleIncomingWebhook('tenant-1', 'datadog', { headers: {}, body: {} });
-
-        expect(res).toStrictEqual({
-            eventId: 'evt-9', status: 'error', errorMessage: 'deadlock detected',
-        });
-        expect(mockWebhookUpdate.mock.calls[1][0]).toStrictEqual({
-            where: { id: 'evt-9' },
-            data: { status: 'error', errorMessage: 'deadlock detected' },
-        });
-    });
-
-    it('accepts a null tenantId — an unattributed webhook is still stored', async () => {
-        mockWebhookCreate.mockResolvedValueOnce({ id: 'evt-10' } as never);
-        mockGetWebhookProvider.mockReturnValue(null);
-
-        const res = await handleIncomingWebhook(null, 'mystery', { headers: {}, body: {} });
-
-        expect(mockWebhookCreate.mock.calls[0][0].data.tenantId).toBeNull();
-        expect(res.status).toBe('ignored');
-        expect(mockWebhookUpdate.mock.calls[0][0].data.errorMessage).toBe('No handler for provider: mystery');
     });
 });
 

@@ -313,6 +313,17 @@ POST/PUT/DELETE/PATCH by default. Stricter presets (`LOGIN_LIMIT`,
 
 `/api/mcp` replaces this tier with two budgets, because a hosted MCP client calls from its provider's egress addresses and an IP-keyed bucket would make every customer agent hosted there share one. Before authentication, `MCP_IP_CEILING_LIMIT` (600/min per IP, scope `mcp-ip`) is containment. After it, `MCP_PER_KEY_LIMIT` (60/min) is keyed on the VERIFIED `apiKeyId` with no IP, through `enforceApiKeyRateLimit`, and charged per JSON-RPC message, all or nothing, so a batch cannot carry more than a minute's budget. It is charged BEFORE the invocation is built (`verifyMcpCredential`, then the charge, then `completeMcpAuthentication`): building it sends a live `tools/list` to every external connection the agent is granted, and a malformed request is charged one unit and builds nothing (#4205). Never key a budget on a digest of a presented token after the fact: it is the value an unauthenticated caller varies.
 
+**Inbound webhooks are outside this tier**, because their routes are not
+wrapped, so they ask `src/lib/security/webhook-admission.ts` themselves:
+`WEBHOOK_INBOUND_LIMIT` (600/min per IP, a ceiling: a provider delivers for all
+its customers from a few addresses) on the integration and SharePoint webhooks,
+and on every webhook a body read through a stream that ends at
+`WEBHOOK_MAX_BODY_BYTES` (1 MiB, 413), never `req.text()` and a length check. An
+integration delivery is stored only after a connection's secret verifies it, with
+an allow-list of headers; an unverified one leaves a hash, a size and an outcome,
+bounded per provider and hour (`webhook-processor.ts`). `data-lifecycle` deletes
+both by age (90 and 7 days).
+
 **Read tier** (GAP-17). Tenant-scoped GETs on `/api/t/<slug>/...` go
 through `API_READ_LIMIT` (120/min) at the Edge middleware via
 `src/lib/rate-limit/apiReadRateLimit.ts`. Keyed `(IP, userId,
@@ -328,7 +339,15 @@ the ordering + exclusion list.
 **Auth tier** (covered separately by `src/lib/rate-limit/authRateLimit.ts`).
 Tiered per-endpoint policy at the Edge: 10/min for sign-in callbacks,
 30/min for session probes, 60/min for csrf/providers. Keyed `(IP,
-ua-hash)` because it runs pre-authentication.
+ua-hash)` because it runs pre-authentication, behind an IP-only ceiling
+of ten times each number asked first, because the user agent is the
+caller's own text. For the same reason every anonymous edge surface
+(`trust`, `apitrust`, `devreport`, `vendorassess`, …) is a FIXED scope
+keyed by IP: never put a slug, an id, a link token or a presented bearer
+in one, which would open a fresh budget per value and write it to the
+429 log line. Both edge limiters' stores are bounded
+(`src/lib/rate-limit/window-counters.ts`): swept on a caller's turn, no
+timer, a hard cap with eviction.
 
 429 responses carry `Retry-After` + `X-RateLimit-*`; the mutation- and read-tier 429s also carry `x-request-id`. The auth-tier 429 does NOT — `middleware()` returns it early (src/middleware.ts, the `/api/auth/` block) before the request-id header is stamped on the response.
 Body never contains IP/userId/tenantSlug. Bypass via

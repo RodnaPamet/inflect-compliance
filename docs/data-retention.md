@@ -257,7 +257,7 @@ a `userId` but stores no contact PII).
 | `QuestionnaireAnswerLibrary` | Business record | No | Cascade on tenant delete | Reusable Q&A knowledge base; improves over time; retained while tenant active |
 | `InboundQuestionnaire` | Operational | No | Cascade on tenant delete | Uploaded inbound questionnaire; no TTL today |
 | `InboundQuestionnaireItem` | Operational | No | Cascade on questionnaire/tenant delete | AI-drafted / accepted answers; no TTL today |
-| `IntegrationWebhookEvent` | Operational | No | None today — cascade on parent/tenant delete only | No TTL today — candidate for time-boxed prune |
+| `IntegrationWebhookEvent` | Operational | Possibly (a verified payload may name a person; an unverified delivery keeps no body and no headers) | `purgeIntegrationWebhookEventsOlderThan`, on `receivedAt` | 90 days for a verified delivery, 7 days for an unverified one |
 | `KeyRiskIndicator` | Business record | No | None today — cascade on parent/tenant delete only | Indefinite while tenant active — review w/ compliance |
 | `KriReading` | Business record | No | None today — cascade on parent/tenant delete only | Indefinite while tenant active — review w/ compliance |
 | `KnowledgeChunk` | Business record | maybe — `text` is a chunk of a source row and carries whatever that row carries | Purged with its SOURCE, because the reference is polymorphic (`sourceModel` + `sourceId`) and no foreign key does it: the `knowledge-index` job removes a source's chunks when the row is gone, unapproved or soft-deleted, and positions the source no longer has; the `data-lifecycle` soft-delete purge and the admin's manual purge delete a row's chunks before they hard-delete it (`services/knowledge-purge.ts`; a policy's chunks are its versions'). With the TENANT by the tenant purge; `CASCADE` from the tenant. Written only by the `knowledge-index` job; the one source today is an approved `PolicyVersion` | A derivative of a business record, cut for retrieval: one chunk of one source row's text, its position, the hex SHA-256 of the text and the chunker revision. `text` encrypted (Epic B) and the only copy of chunk text anywhere (D-L4-2). Retained exactly as long as its source, never longer: a chunk whose source is gone is a stale copy of deleted content. **DSAR-relevant where its source is.** |
@@ -598,9 +598,9 @@ regulation may force) · **Mechanism** · **Owner** · **Cleanup wiring** ·
 - **Default:** time-boxed. These are transient/regenerable. Recommended starting
   point: **90-day hard-delete** for notifications/executions/webhook events;
   snapshots retained as long as their trend window needs (e.g. 13 months).
-- **Mechanism:** **none today** — this is the largest gap. No job prunes
-  `Notification`, `IntegrationExecution`, `AutomationExecution`,
-  `NotificationOutbox`, etc.
+- **Mechanism:** `IntegrationWebhookEvent` is pruned by `data-lifecycle` (see
+  *Integration webhook deliveries* below). For the rest this is the largest gap:
+  no job prunes `Notification`, `AutomationExecution`, `NotificationOutbox`, etc.
 - **Owner:** Engineering (these are not regulated).
 - **Cleanup wiring:** to be added — see the candidate jobs in the cleanup
   inventory.
@@ -890,6 +890,20 @@ that outlives the journal, retaining exactly the personal data the purge
 exists to remove. `AuditLog.tenantId` is required, which is why the purge is
 grouped by tenant rather than swept globally.
 
+### Integration webhook deliveries — 90 days, and 7 for an unverified one
+
+`data-lifecycle` also runs `purgeIntegrationWebhookEventsOlderThan`
+(`jobs/data-lifecycle.ts`), measured on `receivedAt`.
+
+- **Verified (the row names a tenant): 90 days**, the operational default. The
+  check result, the evidence and the task a delivery produced are rows of their
+  own and are not touched. The attestation is one `DATA_PURGED` audit row per
+  tenant, holding a count.
+- **Unverified (no tenant): 7 days.** The row holds a provider, a hash, a size
+  and an outcome, and exists so an operator can see that a webhook secret is
+  wrong. It has no tenant to attest to, so the count is in the job's result and
+  log line.
+
 There is ONE purge implementation. `src/lib/retention-purge.ts` used to hold a
 second, manual/CLI variant of the same sweep; it was deleted (2026-08-14)
 because nothing imported it but its own test, and the two had drifted in both
@@ -901,8 +915,7 @@ the rest went.
 ### Candidate cleanup jobs the policy implies (NOT built here — follow-up PRs)
 
 - **`operational-prune`** — hard-delete `Notification`, `NotificationOutbox`,
-  `ReminderHistory`, `AutomationExecution`, `IntegrationExecution`,
-  `IntegrationWebhookEvent` older than 90 days (per-table TTL).
+  `ReminderHistory` and `AutomationExecution` older than 90 days (per-table TTL).
 - **`soft-delete-purge-completeness`** — extend `SOFT_DELETE_MODELS` (or a parallel
   set) to cover the 7 `deletedAt` models currently never purged.
 - **`pii-erasure`** — the GDPR Article 17 flow (PII subject section).
@@ -935,7 +948,7 @@ Each blocks a customer/compliance sign-off. Format: **decision owner** ·
    *Implication:* "retain indefinitely while active, purge on tenant deletion" =
    status quo; "per-record TTL" = a new sweep + a per-category knob. **Default:
    indefinite while tenant active.**
-6. **Operational-data TTL (Notification/execution/webhook tables).** Owner:
+6. **Operational-data TTL (Notification/execution tables).** Owner:
    **Engineering.** *Implication:* unbounded growth until addressed; a 90-day
    `operational-prune` is low-risk. **Default: no TTL (grows unbounded).**
 7. **Per-category retention knobs.** Owner: **Product + Engineering.** *Implication:*
