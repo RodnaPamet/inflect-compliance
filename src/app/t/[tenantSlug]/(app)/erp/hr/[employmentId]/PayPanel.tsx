@@ -11,7 +11,6 @@ import { Button } from '@/components/ui/button';
 import { cardVariants } from '@/components/ui/card';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { createColumns, DataTable } from '@/components/ui/table';
 import { Heading } from '@/components/ui/typography';
 import type { EmploymentDetail, HrAccess, PayView, StatutoryView } from '@/lib/erp/hr/wire';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
@@ -22,77 +21,47 @@ import { HrDialog } from '../HrDialog';
 import { employmentPath } from '../hr-ui';
 import { EMPTY_STATUTORY, statutoryOf } from '../statutory-draft';
 import { StatutoryFields } from '../StatutoryFields';
-import { useHrSend, useHrT, type HrTranslate } from '../use-hr-ui';
-
-type PayRow = PayView['items'][number];
-
-function payColumns(t: HrTranslate) {
-    return createColumns<PayRow>([
-        {
-            id: 'effectiveFrom',
-            header: t('erp.hr.field.effectiveFrom'),
-            accessorFn: (r) => r.effectiveFrom,
-            cell: ({ row }) => <span className="whitespace-nowrap">{formatDate(row.original.effectiveFrom)}</span>,
-        },
-        {
-            id: 'salary',
-            header: t('erp.hr.pay.salary'),
-            accessorFn: (r) => r.baseSalary,
-            cell: ({ row }) => (
-                <span className="whitespace-nowrap tabular-nums">
-                    {row.original.baseSalary} {row.original.currency}
-                </span>
-            ),
-        },
-        {
-            id: 'version',
-            header: t('erp.hr.pay.version'),
-            accessorFn: (r) => r.revision,
-            cell: ({ row }) => (
-                <span className="inline-flex flex-wrap items-center gap-tight">
-                    {t('erp.hr.contract.version', { revision: row.original.revision })}
-                    {row.original.inForce && (
-                        <StatusBadge variant="success" size="sm">
-                            {t('erp.hr.contract.inForce')}
-                        </StatusBadge>
-                    )}
-                </span>
-            ),
-        },
-    ]);
-}
+import { useHrSend, useHrT } from '../use-hr-ui';
 
 export function PayPanel({ detail, access, onReread }: { detail: EmploymentDetail; access: HrAccess; onReread: () => void }) {
     return (
         <div className="space-y-section" id="erp-hr-pay">
             {/* Keyed by the version, so a changed contract's pay is read again. */}
-            <PayTable key={detail.version} employmentId={detail.id} />
+            <PayVersions key={detail.version} employmentId={detail.id} />
             <StatutorySection detail={detail} access={access} onReread={onReread} />
         </div>
     );
 }
 
-function PayTable({ employmentId }: { employmentId: string }) {
+function PayVersions({ employmentId }: { employmentId: string }) {
     const t = useHrT();
     const pay = useTenantSWR<PayView>(`${employmentPath(employmentId)}/pay`);
     return (
-        <section className="space-y-default" aria-labelledby="erp-hr-pay-heading">
+        <section className={cn(cardVariants(), 'space-y-default')} aria-labelledby="erp-hr-pay-heading">
             <Heading level={2} id="erp-hr-pay-heading">
                 {t('erp.hr.pay.title')}
             </Heading>
-            {pay.error && !pay.data ? (
-                <InlineNotice variant="error">{t('erp.hr.common.loadFailed')}</InlineNotice>
-            ) : (
-                <DataTable<PayRow>
-                    data={pay.data?.items ?? []}
-                    loading={pay.isLoading}
-                    columns={payColumns(t)}
-                    getRowId={(r) => String(r.revision)}
-                    selectionEnabled={false}
-                    data-testid="erp-hr-pay-table"
-                    resourceName={(plural) => t(plural ? 'erp.hr.pay.plural' : 'erp.hr.pay.singular')}
-                    emptyState={t('erp.hr.pay.none')}
-                />
+            {pay.isLoading && !pay.data && <p className="text-sm text-content-muted">{t('erp.hr.common.loading')}</p>}
+            {pay.error && !pay.data && <InlineNotice variant="error">{t('erp.hr.common.loadFailed')}</InlineNotice>}
+            {pay.data?.items.length === 0 && <p className="text-sm text-content-muted">{t('erp.hr.pay.none')}</p>}
+            {pay.data && pay.data.items.length > 0 && (
+                <ul className="divide-y divide-border-subtle" id="erp-hr-pay-versions">
+                    {pay.data.items.map((p) => (
+                        <li key={p.revision} className="flex flex-wrap items-center justify-between gap-tight py-3 text-sm">
+                            <span className="flex flex-wrap items-center gap-tight">
+                                {t('erp.hr.pay.from', { revision: p.revision, day: formatDate(p.effectiveFrom) })}
+                                {p.inForce && (
+                                    <StatusBadge variant="success" size="sm">
+                                        {t('erp.hr.contract.inForce')}
+                                    </StatusBadge>
+                                )}
+                            </span>
+                            <span className="tabular-nums text-content-emphasis">
+                                {p.baseSalary} {p.currency}
+                            </span>
+                        </li>
+                    ))}
+                </ul>
             )}
         </section>
     );
@@ -102,7 +71,7 @@ function StatutorySection({ detail, access, onReread }: { detail: EmploymentDeta
     const t = useHrT();
     const [shown, setShown] = useState(false);
     const [editing, setEditing] = useState(false);
-    const read = useTenantSWR<StatutoryView>(shown && detail.hasStatutoryRecord ? `${employmentPath(detail.id)}/statutory` : null, { revalidateOnFocus: false });
+    const read = useTenantSWR<StatutoryView>(shown && detail.hasStatutoryRecord ? `${employmentPath(detail.id)}/statutory` : null, { revalidateOnFocus: false, revalidateOnReconnect: false });
     const record = shown ? read.data : undefined;
     return (
         <section className={cn(cardVariants(), 'space-y-default')} aria-labelledby="erp-hr-statutory-heading" id="erp-hr-statutory">

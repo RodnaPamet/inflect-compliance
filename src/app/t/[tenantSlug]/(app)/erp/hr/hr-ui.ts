@@ -5,8 +5,10 @@
  */
 import type { StatusBadgeVariant } from '@/components/ui/status-badge';
 import { REGISTER_RECORD_PROBLEMS, type RegisterRecordProblem } from '@/lib/erp/hr/register-record';
-import type { SubmissionStatus } from '@/lib/erp/hr/submissions';
+import { SUBMISSION_CANCEL_CODES, type SubmissionStatus } from '@/lib/erp/hr/submissions';
 import type { DeadlineState, EmploymentEventView, EmploymentStatus, EventStatus, SubmissionStep, SubmissionView, TerminationGround } from '@/lib/erp/hr/wire';
+
+type SubmissionCancelCode = (typeof SUBMISSION_CANCEL_CODES)[number];
 
 export const EMPLOYMENT_STATUS_VARIANT: Readonly<Record<EmploymentStatus, StatusBadgeVariant>> = {
     PREPARING: 'warning',
@@ -89,10 +91,20 @@ export function prepareRefusalKey(code: string): string {
     return (PREPARE_REFUSALS as readonly string[]).includes(bare) ? bare : 'OTHER';
 }
 
-/** The problems a check of the record found, wherever the refusal carries them; codes only, never a value. */
+/** The problems a check of the record found; codes only, never a value. */
 export function recordProblemsOf(details: Readonly<Record<string, unknown>> | null): RegisterRecordProblem[] {
-    const found = [details?.problems, details?.codes].find(Array.isArray) as unknown[] | undefined;
-    return REGISTER_RECORD_PROBLEMS.filter((code) => found?.includes(code));
+    const found = Array.isArray(details?.problems) ? (details.problems as unknown[]) : [];
+    return REGISTER_RECORD_PROBLEMS.filter((code) => found.includes(code));
+}
+
+/**
+ * Why a record may be given up. One handed over may have been filed, so giving
+ * it up says it never reached the register; one never handed over cannot say
+ * the portal lost it.
+ */
+export function cancelCodesFor(submission: SubmissionView): SubmissionCancelCode[] {
+    const afterHandOff: readonly SubmissionCancelCode[] = ['NOT_SENT', 'NOT_RECEIVED_BY_PORTAL'];
+    return SUBMISSION_CANCEL_CODES.filter((code) => (submission.handedOffAt ? afterHandOff.includes(code) : code !== 'NOT_RECEIVED_BY_PORTAL'));
 }
 
 /** The register services an authority must cover for a hand-off. */
@@ -151,12 +163,4 @@ export function wholeNumber(value: string, max: number): number | null {
     if (!/^\d{1,4}$/.test(text)) return null;
     const n = Number(text);
     return n <= max ? n : null;
-}
-
-/** The id of the employment a create answered with. */
-export function createdEmploymentId(body: unknown): string | null {
-    if (!body || typeof body !== 'object') return null;
-    const { id, employment } = body as { id?: unknown; employment?: { id?: unknown } };
-    if (typeof id === 'string') return id;
-    return typeof employment?.id === 'string' ? employment.id : null;
 }

@@ -28486,7 +28486,7 @@
           "occurredOn": "Event day",
           "effectiveOn": "In effect from",
           "terminationGround": "Ground",
-          "escalationReference": "Reference of the late report",
+          "escalationReference": "Reference from the labour inspectorate",
           "referenceHint": "Up to 120 letters, digits and the signs . _ : / -",
           "authority": "Filed under",
           "portalReference": "Reference from the portal",
@@ -28525,7 +28525,7 @@
           "occurredOn": "Add the day it happened.",
           "effectiveOn": "Add the day it takes effect.",
           "terminationGround": "Choose the ground.",
-          "escalationReference": "Write the reference of the report.",
+          "escalationReference": "Write the reference from the labour inspectorate.",
           "authorityId": "Choose under which authority it is filed.",
           "portalReference": "Write the reference the portal gave.",
           "receivedOn": "Add the day the portal received it.",
@@ -28589,11 +28589,9 @@
           "correctSubmit": "Save correction"
         },
         "pay": {
-          "title": "Pay by contract version",
+          "title": "Basic monthly pay",
           "salary": "Basic monthly pay",
-          "version": "Contract",
-          "singular": "pay record",
-          "plural": "pay records",
+          "from": "Version {revision}, from {day}",
           "none": "No pay is recorded."
         },
         "statutory": {
@@ -28649,9 +28647,9 @@
           "submit": "Discard employment"
         },
         "escalate": {
-          "open": "Record late report",
-          "title": "Record the report of a late hire",
-          "description": "The deadline has passed. Somebody accountable has to be told before a record is prepared. Write the reference of that report.",
+          "open": "Record inspectorate reference",
+          "title": "The deadline for the hire was missed",
+          "description": "A hire past its deadline is taken to the labour inspectorate before its record is prepared. Write the reference they gave.",
           "submit": "Save reference"
         },
         "discardEvent": {
@@ -28663,7 +28661,7 @@
         "prepareRefusal": {
           "EVENT_CANCELLED": "This event was discarded, so no record can be prepared.",
           "RECORD_UNDER_WAY": "A record of this event is already under way.",
-          "ESCALATION_REQUIRED": "The deadline for this hire has passed. Record the late report before preparing its record.",
+          "ESCALATION_REQUIRED": "The deadline for this hire has passed. Record the reference from the labour inspectorate first.",
           "HIRE_NOT_REGISTERED": "The hire has to be in the register first.",
           "STATUTORY_RECORD_MISSING": "The person’s full name and personal number have to be recorded first.",
           "OTHER": "A record cannot be prepared right now."
@@ -28778,6 +28776,7 @@
           "unreadable": "The authorities could not be read. They need access to accounting."
         },
         "record": {
+          "altered": "This record no longer matches what was prepared. Do not file it.",
           "open": "Open prepared record",
           "title": "Prepared record",
           "description": "What to type into the portal of the NRA. It holds personal data and pay.",

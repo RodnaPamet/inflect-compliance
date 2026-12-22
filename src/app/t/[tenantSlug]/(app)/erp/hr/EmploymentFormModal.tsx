@@ -17,13 +17,13 @@ import { InlineNotice } from '@/components/ui/inline-notice';
 import { Heading } from '@/components/ui/typography';
 import { UserCombobox } from '@/components/ui/user-combobox';
 import { apiGet } from '@/lib/api-client';
-import type { EmploymentCreateInput, HrAccess, HrPersonOption } from '@/lib/erp/hr/wire';
+import type { EmploymentCreateInput, EmploymentDetail, HrAccess, HrPersonOption } from '@/lib/erp/hr/wire';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useTenantApiUrl, useTenantContext } from '@/lib/tenant-context-provider';
 import { ContractTermsFields } from './ContractTermsFields';
 import { EMPTY_CONTRACT, termsOf } from './contract-draft';
 import { HrDialog } from './HrDialog';
-import { createdEmploymentId, type BookWire } from './hr-ui';
+import type { BookWire } from './hr-ui';
 import { EMPTY_STATUTORY, isBlankStatutory, statutoryOf } from './statutory-draft';
 import { StatutoryFields } from './StatutoryFields';
 import { useCommandId, useHrSend, useHrT } from './use-hr-ui';
@@ -35,7 +35,7 @@ export function EmploymentFormModal({
 }: {
     access: HrAccess;
     onClose: () => void;
-    onCreated: (employmentId: string | null) => void;
+    onCreated: (employmentId: string) => void;
 }) {
     const t = useHrT();
     const apiUrl = useTenantApiUrl();
@@ -94,7 +94,7 @@ export function EmploymentFormModal({
             size="lg"
             version={null}
             send={submit}
-            onDone={(body) => onCreated(createdEmploymentId(body))}
+            onDone={(body) => onCreated((body as EmploymentDetail).id)}
             onReread={() => void books.mutate()}
             onClose={onClose}
         >

@@ -3,7 +3,8 @@
 /**
  * The record a person types into НАП's portal (Inflect Business P22.2). It
  * holds the person's identifier and pay, so it is read only here, only when it
- * is opened, and only by somebody who may read pay.
+ * is opened, and only by somebody who may read pay. Every read is audited, so
+ * it is never read again in the background.
  */
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { Modal } from '@/components/ui/modal';
@@ -15,19 +16,10 @@ import { Facts, type Fact } from '../Facts';
 import { hoursOfMinutes } from '../hr-ui';
 import { useHrT, type HrTranslate } from '../use-hr-ui';
 
-/** The record, wherever the answer carries it: whole, or as the text it was prepared as. */
-export function preparedRecordOf(body: unknown): RegisterRecord | null {
-    if (typeof body === 'string') {
-        try {
-            return preparedRecordOf(JSON.parse(body));
-        } catch {
-            return null;
-        }
-    }
-    if (!body || typeof body !== 'object') return null;
-    const { person, employer, record, payload } = body as { person?: unknown; employer?: unknown; record?: unknown; payload?: unknown };
-    if (person && employer) return body as RegisterRecord;
-    return preparedRecordOf(record ?? payload);
+interface PreparedRecordWire {
+    readonly record: RegisterRecord;
+    /** Whether the stored record still matches what was prepared. */
+    readonly intact: boolean;
 }
 
 function factsOf(t: HrTranslate, r: RegisterRecord): Fact[] {
@@ -58,8 +50,8 @@ function factsOf(t: HrTranslate, r: RegisterRecord): Fact[] {
 
 export function PreparedRecordModal({ submissionId, onClose }: { submissionId: string; onClose: () => void }) {
     const t = useHrT();
-    const read = useTenantSWR<unknown>(`/erp/hr/submissions/${submissionId}/payload`, { revalidateOnFocus: false });
-    const record = preparedRecordOf(read.data);
+    const read = useTenantSWR<PreparedRecordWire>(`/erp/hr/submissions/${submissionId}/payload`, { revalidateOnFocus: false, revalidateOnReconnect: false });
+    const record = read.data?.record;
     return (
         <Modal
             showModal
@@ -73,6 +65,11 @@ export function PreparedRecordModal({ submissionId, onClose }: { submissionId: s
             <Modal.Header title={t('erp.hr.record.title')} description={t('erp.hr.record.description')} />
             <Modal.Body>
                 <div className="space-y-default" id="erp-hr-record">
+                    {read.data && !read.data.intact && (
+                        <InlineNotice variant="error" id="erp-hr-record-altered">
+                            {t('erp.hr.record.altered')}
+                        </InlineNotice>
+                    )}
                     {record && <Facts items={factsOf(t, record)} />}
                     {!record && read.isLoading && <p className="text-sm text-content-muted">{t('erp.hr.common.loading')}</p>}
                     {!record && !read.isLoading && <InlineNotice variant="error">{t('erp.hr.record.failed')}</InlineNotice>}

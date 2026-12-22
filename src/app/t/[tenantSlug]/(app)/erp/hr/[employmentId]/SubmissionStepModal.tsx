@@ -16,12 +16,12 @@ import { FormField } from '@/components/ui/form-field';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { SUBMISSION_CANCEL_CODES, SUBMISSION_REFUSAL_CODES } from '@/lib/erp/hr/submissions';
+import { SUBMISSION_REFUSAL_CODES } from '@/lib/erp/hr/submissions';
 import type { EmploymentEventView, SubmissionStepInput, SubmissionView } from '@/lib/erp/hr/wire';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { DayField } from '../DayField';
 import { HrDialog } from '../HrDialog';
-import { EMPLOYMENT_REGISTER_SERVICE, offeredActs, recordProblemsOf, type AuthorityWire, type RecordAct } from '../hr-ui';
+import { cancelCodesFor, EMPLOYMENT_REGISTER_SERVICE, offeredActs, recordProblemsOf, type AuthorityWire, type RecordAct } from '../hr-ui';
 import { useHrSend, useHrT } from '../use-hr-ui';
 
 const SHA256 = /^[0-9a-f]{64}$/;
@@ -147,7 +147,7 @@ export function SubmissionStepModal({
                 <DayField id="erp-hr-step-copy" label={t('erp.hr.field.employeeCopyOn')} value={draft.employeeCopyOn} onChange={set('employeeCopyOn')} required />
             )}
             {act === 'CANCEL' && (
-                <CodeField codes={SUBMISSION_CANCEL_CODES} prefix="erp.hr.cancelCode" label={t('erp.hr.field.cancelCode')} value={draft.outcomeCode} onChange={set('outcomeCode')} />
+                <CodeField codes={cancelCodesFor(submission)} prefix="erp.hr.cancelCode" label={t('erp.hr.field.cancelCode')} value={draft.outcomeCode} onChange={set('outcomeCode')} />
             )}
         </HrDialog>
     );

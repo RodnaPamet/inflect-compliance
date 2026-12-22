@@ -126,7 +126,7 @@ function RegisterInner({ access, initialView }: Props) {
                     onClose={() => setCreating(false)}
                     onCreated={(id) => {
                         setCreating(false);
-                        push(tenantHref(id ? `/erp/hr/${id}` : '/erp/hr'));
+                        push(tenantHref(`/erp/hr/${id}`));
                     }}
                 />
             )}
