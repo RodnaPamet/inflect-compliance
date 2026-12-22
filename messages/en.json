@@ -23788,6 +23788,10 @@
         "tabTimeline": "Timeline",
         "visibilityLabel": "Who can see it",
         "visibilityHint": "A private record is seen only by its owner.",
+        "visibilityLock": {
+          "NOT_YOURS": "Only its owner can change who sees it.",
+          "OTHERS_DEALS": "It has an open deal that is not yours, so it stays visible to the team."
+        },
         "visibility": {
           "TEAM": "The sales team",
           "PRIVATE": "Only its owner"

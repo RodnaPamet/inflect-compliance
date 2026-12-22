@@ -5541,7 +5541,13 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `assertCrm` first (the module gate, then one `crm.*` key; a WHO refusal
   writes `AUTHZ_DENIED`). A PRIVATE account or person is its owner's alone:
   every read, list and suggestion takes `visibleRecordWhere` /
-  `visiblePersonWhere`, and an unseen record is a 404, never named. A lead is
+  `visiblePersonWhere`, and an unseen record is a 404, never named. Who sees a
+  TEAM account or person, and who owns it, is changed only by its owner or a
+  `crm.team_manage` holder (`assertMayPlaceRecord`, 403 `CRM_RECORD_NOT_YOURS`;
+  a record nobody owns is the manager's to give), and an account stays the
+  team's while an open deal there is not the caller's own (409
+  `CRM_ACCOUNT_HAS_OTHERS_DEALS`); its other fields stay any
+  `crm.accounts_manage` holder's. A lead is
   its owner's, all leads a `crm.team_manage` holder's. Conversion claims the
   lead by a version bump FIRST, so a replay or a concurrent loser returns the
   first result; the database keeps one `LEAD_CONVERTED` per lead (partial

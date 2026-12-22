@@ -122,7 +122,10 @@ stays isolated, and what each module may assume about the others.
   `leads_manage`, `accounts_manage`, `team_manage`, `import`, `forms_manage`,
   `deals_manage`) follows the module. The usecases (`src/app-layer/usecases/crm/`) ask CRM's
   gate first; a private record is its owner's alone, in lists, profiles and
-  match suggestions; a lead is its owner's or a sales manager's. Converting a
+  match suggestions; only a team record's owner or a sales manager changes
+  who sees it or who owns it, and an account stays the team's while a
+  colleague has an open deal there; a lead is its owner's or a sales
+  manager's. Converting a
   lead claims it once, so a repeated or concurrent conversion yields one
   customer and one conversion event; a verified company number is held once
   per workspace, and a lead naming one converts into its holder. Contact
