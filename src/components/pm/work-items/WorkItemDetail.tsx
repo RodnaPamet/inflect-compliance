@@ -4,13 +4,15 @@
  * A PM work item's detail, as a full page (`variant="page"`, inside
  * `EntityDetailLayout`) and as the sheet the list opens (`variant="sheet"`)
  * (Islestone module A3; Islestone's `WorkItemDetail.tsx`, same licensor, cut
- * to the fields of the areas built so far: goals, reviews, attachments
- * and presence arrive with theirs). Both read the same SWR keys,
+ * to the fields of the areas built so far: attachments and presence arrive
+ * with theirs). Both read the same SWR keys,
  * so a change made in either is the other's at once, and in every list.
  *
  * The type's field set (A10b): a hidden field with no value is not offered, a
  * required one is marked, and an open item lists what it lacks. The marked
- * answer (A10c) is pinned under the description.
+ * answer (A10c) is pinned under the description, and the review steps (A13d)
+ * follow it; while a round is open the item waits on its reviewers, so the
+ * waiting-on picker steps aside.
  *
  * Every field write is optimistic, versioned (`If-Match`) and rolled back on
  * refusal; a delete leaves every view at once and is sent when the undo window
@@ -19,6 +21,7 @@
  */
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { useTranslations } from 'next-intl';
+import dynamic from 'next/dynamic';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { EntityDetailLayout, type EntityDetailLayoutProps } from '@/components/layout/EntityDetailLayout';
@@ -27,11 +30,12 @@ import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker/date-picker';
 import { parseYMD, toYMD } from '@/components/ui/date-picker/date-utils';
 import { Input } from '@/components/ui/input';
+import { Skeleton } from '@/components/ui/skeleton';
 import { RequiredMarker } from '@/components/ui/required-marker';
 import { ToggleGroup } from '@/components/ui/toggle-group';
 import { useGuardedPush } from '@/lib/nav/use-guarded-push';
 import { itemTextHasContent, itemTextPlainText, type ItemTextDocument } from '@/lib/pm/item-text';
-import { useTenantHref } from '@/lib/tenant-context-provider';
+import { useCurrentUserId, useTenantHref } from '@/lib/tenant-context-provider';
 import { countedEstimate } from '@/lib/pm/work-items/estimate';
 import { fieldSetGaps, isClosedCategory, isFieldEmpty, requirementOf, type BuiltInField, type FieldKey, type FieldValues } from '@/lib/pm/work-items/field-sets';
 import type { WorkItemRow } from '@/lib/pm/work-items/types';
@@ -39,7 +43,8 @@ import type { WorkItemRow } from '@/lib/pm/work-items/types';
 import { ItemRichText } from '../item-text/ItemRichText';
 import { ItemTextBox } from '../item-text/ItemTextBox';
 import { PriorityBadge, StateBadge } from './badges';
-import { useWorkConfig } from './data/use-work-config';
+import { useReviewWaitingOn } from './data/use-review';
+import { memberLabel, useMembers, useWorkConfig } from './data/use-work-config';
 import { useWorkItem, useWorkItemCollab } from './data/use-work-item-collab';
 import { toRow, useWorkItemMutations } from './data/use-work-item-mutations';
 import { useProjectCustomFields } from './data/use-custom-fields';
@@ -53,6 +58,12 @@ import { draftBasis, followDraft, type DraftBase } from './detail/draft-basis';
 import { RepeatControl } from './detail/RepeatControl';
 import { SubItemsPanel } from './detail/SubItemsPanel';
 import { AssigneePicker, CyclePicker, GoalPicker, LabelsPicker, MilestonePicker, PriorityPicker, StatePicker, TypePicker, WaitingOnPicker } from './pickers';
+
+/** The review section, with its dialogs, loads apart from the page (A13d). */
+const LazyReviewSteps = dynamic(() => import('./detail/ReviewSteps').then((m) => m.ReviewSteps), {
+    ssr: false,
+    loading: () => <Skeleton className="h-20 w-full" />,
+});
 
 export type DetailTab = 'overview' | 'sub-items' | 'links' | 'comments' | 'activity';
 const TABS: readonly DetailTab[] = ['overview', 'sub-items', 'links', 'comments', 'activity'];
@@ -107,6 +118,10 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
     const mutations = useWorkItemMutations();
     const collab = useWorkItemCollab(workItemId);
     const { data: item, error, isLoading } = useWorkItem(workItemId);
+    const viewerId = useCurrentUserId();
+    // While a review round is open the item waits on its open step's reviewers, read-only (A13d).
+    const reviewWaitingOn = useReviewWaitingOn(item ? workItemId : null);
+    const { byId: memberById } = useMembers();
     // A5c: the item's project's live fields, read wherever the detail opens.
     const projectFields = useProjectCustomFields(item?.projectId);
     const liveFields = useMemo(() => projectFields.filter((f) => !f.archived && f.projectId === item?.projectId), [projectFields, item?.projectId]);
@@ -218,9 +233,19 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
             )}
             {/* A10a: whom the open item waits on; a closed one waits on nobody. */}
             {offers('waitingOn') && (
-                <PropertyRow label={t('fields.waitingOn')} htmlFor={isClosed ? undefined : `pm-waiting-on-${item.id}`} required={isClosed ? undefined : requiredMark('waitingOn')}>
+                <PropertyRow label={t('fields.waitingOn')} htmlFor={isClosed || reviewWaitingOn ? undefined : `pm-waiting-on-${item.id}`} required={isClosed ? undefined : requiredMark('waitingOn')}>
                     {isClosed ? (
                         <span className="text-sm text-content-muted">{t('detail.waitingOnClosed')}</span>
+                    ) : reviewWaitingOn ? (
+                        <div className="space-y-tight">
+                            <span className="text-sm">
+                                {t('review.waitingOnReviewers', {
+                                    step: reviewWaitingOn.stepName,
+                                    names: reviewWaitingOn.userIds.map((id) => memberLabel(memberById.get(id)) ?? t('detail.formerMember')).join(', ') || t('detail.waitingOnNobody'),
+                                })}
+                            </span>
+                            <p className="text-xs text-content-muted">{t('review.waitingOnHint')}</p>
+                        </div>
                     ) : (
                         <WaitingOnPicker id={`pm-waiting-on-${item.id}`} value={item.waitingOnUserId ?? null} disabled={!mayEdit} onChange={(userId) => void mutations.setWaitingOn(row, userId)} />
                     )}
@@ -349,6 +374,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                             </section>
                         )}
                         <PinnedAnswer item={item} row={row} canEdit={mayEdit} />
+                        <LazyReviewSteps workItemId={item.id} viewerId={viewerId} />
                         {(can.time?.view || can.time?.track) && <TimePanel itemId={item.id} itemKey={item.key} tracks={can.time.track} estimateMinutes={estimateUnit === 'HOURS' ? (item.estimateMinutes ?? null) : null} />}
                         <WatchersPanel workItemId={item.id} projectId={item.projectId} canEdit={mayEdit} />
                     </div>
