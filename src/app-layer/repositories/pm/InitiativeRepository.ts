@@ -101,6 +101,11 @@ export class InitiativeRepository {
         return db.initiative.findFirst({ where: { id, tenantId: ctx.tenantId }, select: initiativeSelect });
     }
 
+    /** A live initiative's due date (its forecast, A23a); null when it is deleted or unknown. */
+    static async liveDueDate(db: PrismaTx, ctx: Ctx, id: string): Promise<{ dueDate: Date | null } | null> {
+        return db.initiative.findFirst({ where: { id, tenantId: ctx.tenantId, deletedAt: null }, select: { dueDate: true } });
+    }
+
     /** Whether each named initiative exists and is live (the list's `initiativeId` filter, A16b). */
     static async liveness(db: PrismaTx, ctx: Ctx, ids: readonly string[]): Promise<Array<{ id: string; deletedAt: Date | null }>> {
         if (ids.length === 0) return [];
