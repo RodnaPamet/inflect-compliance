@@ -2,10 +2,11 @@
  * A STOPPED AGENT'S QUEUED WRITES DO NOT LEAVE.
  *
  * A write is opened in one transaction and sent in another. A row no person
- * approved is sent only while its agent is ACTIVE and no kill is in force; a
- * platform or workspace kill holds approved rows too; and a write a person
- * approved leaves on that decision when only its agent was stopped. Real rows,
- * the real kill read, a real dispatch pass; only the wire is mocked.
+ * approved is sent only while its agent is ACTIVE, its circuit breaker is not
+ * open and no kill is in force; a platform or workspace kill holds approved rows
+ * too; and a write a person approved leaves on that decision when only its agent
+ * was stopped. Real rows, the real kill and breaker reads, a real dispatch pass;
+ * only the wire is mocked.
  */
 const callToolMock = jest.fn();
 jest.mock('@/app-layer/integrations/mcp/client', () => ({
@@ -37,6 +38,7 @@ import { openApprovedExternalWrite } from '@/app-layer/usecases/external-write-a
 import { getJournalWrite } from '@/app-layer/usecases/external-write-journal';
 import { agentStopRefusalAtSend } from '@/app-layer/usecases/external-write-agent-stop';
 import { SERVICE_PRINCIPAL_DISABLE_TOOL } from '@/lib/agentic/service-principal-disable';
+import { automaticBoundRefusalAtSend } from '@/app-layer/usecases/external-write-automatic';
 import { runExternalWriteDispatch } from '@/app-layer/usecases/external-write-dispatch';
 
 const prisma: PrismaClient = prismaTestClient();
@@ -158,6 +160,18 @@ const kill = (scope: 'TENANT' | 'AGENT') =>
         },
     });
 
+const breaker = (state: 'OPEN' | 'CLOSED') =>
+    prisma.agentCircuitBreaker.create({
+        data: {
+            tenantId: T,
+            agentId,
+            state,
+            trippedAt: new Date(),
+            trippedWindow: '2026-01-01T00',
+            trippedSignals: ['TOOL_MIX'],
+        },
+    });
+
 const writeWasSent = () => callToolMock.mock.calls.some((c) => c[1] === 'set_work_email');
 
 async function dispatchAndRead(id: string) {
@@ -199,6 +213,32 @@ describe('a write no person approved', () => {
         expect(detail).toMatch(/not active/);
     });
 
+    it('does not leave while its agent\'s circuit breaker is open', async () => {
+        const id = await dueRow('AUTOMATIC');
+        await breaker('OPEN');
+        const { outcome, detail, result } = await dispatchAndRead(id);
+        expect(callToolMock).not.toHaveBeenCalled();
+        expect(outcome).toBe('FAILED');
+        expect(detail).toMatch(/circuit breaker is open/);
+        expect(result.refused).toBe(1);
+    });
+
+    it('leaves when its agent\'s circuit breaker is closed', async () => {
+        const id = await dueRow('AUTOMATIC');
+        await breaker('CLOSED');
+        expect((await dispatchAndRead(id)).outcome).toBe('APPLIED');
+    });
+
+    it('does not leave when the breaker opens while its approved bounds are being checked', async () => {
+        const id = await dueRow('AUTOMATIC');
+        jest.mocked(automaticBoundRefusalAtSend).mockImplementationOnce(async () => {
+            await breaker('OPEN');
+            return null;
+        });
+        expect((await dispatchAndRead(id)).outcome).toBe('FAILED');
+        expect(writeWasSent()).toBe(false);
+    });
+
     it('stays held after the kill is lifted: a stopped write is settled, not postponed', async () => {
         const id = await dueRow('AUTOMATIC');
         await kill('AGENT');
@@ -220,6 +260,7 @@ describe('a write a person approved', () => {
     it('leaves on that person\'s decision when only its agent was stopped', async () => {
         const id = await dueRow('PROPOSE_ONLY');
         await kill('AGENT');
+        await breaker('OPEN');
         await prisma.registeredAgent.update({ where: { id: agentId }, data: { status: 'SUSPENDED' } });
         expect((await dispatchAndRead(id)).outcome).toBe('APPLIED');
         expect(writeWasSent()).toBe(true);

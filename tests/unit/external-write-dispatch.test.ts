@@ -37,6 +37,11 @@ jest.mock('@/lib/agentic/kill-switch', () => ({
     resolveKillState: (...a: unknown[]) => resolveKillStateMock(...a),
 }));
 
+const readBreakerLatchMock = jest.fn();
+jest.mock('@/lib/agentic/circuit-breaker-store', () => ({
+    readBreakerLatch: (...a: unknown[]) => readBreakerLatchMock(...a),
+}));
+
 const mockTx = {
     registeredAgent: { findFirst: jest.fn() },
     // `updateMany` is the CLAIM (#5256), taken immediately before the send.
@@ -103,6 +108,7 @@ const claimAttempted = () => mockTx.externalWriteJournal.updateMany.mock.calls.l
 beforeEach(() => {
     jest.clearAllMocks();
     resolveKillStateMock.mockResolvedValue(null);
+    readBreakerLatchMock.mockResolvedValue(null);
     mockTx.registeredAgent.findFirst.mockResolvedValue({ status: 'ACTIVE' });
     mockTx.externalWriteJournal.updateMany.mockResolvedValue({ count: 1 });
     mockTx.externalWriteJournal.findMany.mockResolvedValue([journalRow()]);

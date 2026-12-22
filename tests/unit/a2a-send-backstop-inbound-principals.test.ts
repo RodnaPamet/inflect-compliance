@@ -20,6 +20,10 @@ jest.mock('@/lib/db-context', () => ({
 }));
 const resolveKillState = jest.fn();
 jest.mock('@/lib/agentic/kill-switch', () => ({ resolveKillState: (...a: unknown[]) => resolveKillState(...a) }));
+const readBreakerLatch = jest.fn();
+jest.mock('@/lib/agentic/circuit-breaker-store', () => ({
+    readBreakerLatch: (...a: unknown[]) => readBreakerLatch(...a),
+}));
 jest.mock('@/app-layer/usecases/external-write-journal', () => ({
     ...jest.requireActual('@/app-layer/usecases/external-write-journal'),
     settleWrite: (...args: unknown[]) => settleWrite(...(args as [])),
@@ -45,6 +49,7 @@ beforeEach(() => {
     runRow.current = null;
     agentRow.current = { status: 'ACTIVE' };
     resolveKillState.mockReset().mockResolvedValue(null);
+    readBreakerLatch.mockReset().mockResolvedValue(null);
 });
 
 describe('a stopped agent sends no task', () => {
@@ -57,6 +62,11 @@ describe('a stopped agent sends no task', () => {
     it('refuses an unattended task whose agent is not active any more', async () => {
         agentRow.current = { status: 'SUSPENDED' };
         expect(await detailOf()).toMatch(/not active/);
+    });
+
+    it('refuses an unattended task whose agent\'s circuit breaker is open', async () => {
+        readBreakerLatch.mockResolvedValue({ state: 'OPEN' });
+        expect(await detailOf()).toMatch(/circuit breaker is open/);
     });
 
     it('an agent kill holds an approved task too, because it goes in that agent\'s name', async () => {

@@ -2608,9 +2608,10 @@ model ExternalWriteJournal {
   /// `outcome: 'PENDING'` AND `claimedAt: null`, which exactly one pass wins.
   /// A pass that loses leaves the row alone.
   ///
-  /// Stamped immediately before `callTool` and nowhere else — deliberately as
-  /// late as possible. The rung re-check, the paired prior-state read and the
-  /// drift and bound checks all run BEFORE it, so a crash during them leaves
+  /// Stamped immediately before the send (`callTool`, or an A2A task's receipt
+  /// and send) and nowhere else — deliberately as late as possible. The rung
+  /// re-check, the paired prior-state read and the drift and bound checks (for
+  /// an A2A task, admission) all run BEFORE it, so a crash during them leaves
   /// the row unclaimed and freely retryable, which is the safe case and the
   /// common one. A claim therefore means "a send was about to happen or did",
   /// which is the only window anybody has to be careful about.

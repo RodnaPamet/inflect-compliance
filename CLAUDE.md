@@ -2991,11 +2991,13 @@ carries tasks both ways with one pinned peer. Fifteen rules in it are easy to un
 - **A stopped agent's queued write does not leave** (`agentStopRefusalAtSend`,
   `usecases/external-write-agent-stop.ts`, asked by every sender of a journalled
   external write: the dispatch pass, the A2A send, the in-run Work IQ send). A
-  platform or tenant kill holds every row; an agent kill, or an agent that is not
-  ACTIVE, holds a row no person approved, and for an A2A task an agent kill holds
-  an approved one too. A held row settles FAILED by name and is never sent later;
-  a kill state that cannot be read sends nothing. The orphan pass's own
-  service-principal disable is the one exemption. A new sender asks it too.
+  platform or tenant kill holds every row; an agent kill, an agent that is not
+  ACTIVE, or an open circuit breaker holds a row no person approved, and for an
+  A2A task an agent kill holds an approved one too. A held row settles FAILED by
+  name and is never sent later; a stop that cannot be read sends nothing. The
+  orphan pass's own service-principal disable is the one exemption. A new sender
+  asks it too, and claims the row before it sends (an A2A task before its receipt
+  is kept), so two passes send once and a lost send settles INDETERMINATE.
 - **`ctx.a2aInbound` only narrows.** A peer-started run's external writes are
   clamped to `PROPOSE_ONLY` (`clampForInboundA2a`, R17) and it gets no A2A send
   (R14). `executeFrom` restores it from `WorkflowRun.inboundPeerId`; a resume

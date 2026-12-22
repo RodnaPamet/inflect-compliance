@@ -17,9 +17,9 @@
  *      No → FAILED. (A narrowing from AUTOMATIC to PROPOSE_ONLY is invisible to
  *      step 1 and is precisely about the rows opened without a human.)
  *   3. Is the agent behind the row stopped? A platform or workspace kill holds
- *      every row; an agent kill, or an agent that is not ACTIVE, holds a row no
- *      person approved → FAILED (`agentStopRefusalAtSend`). Asked again right
- *      before the claim.
+ *      every row; an agent kill, an agent that is not ACTIVE, or an open circuit
+ *      breaker holds a row no person approved → FAILED
+ *      (`agentStopRefusalAtSend`). Asked again right before the claim.
  *   4. Is there still a prior-state pairing? No → FAILED.
  *   5. The DRIFT CHECK, which asks a different question per rung — below.
  *   6. The tool's own SEND PRECONDITION, at every rung, where one is declared
@@ -115,12 +115,13 @@ const DISPATCH_BATCH_LIMIT = 50;
  * How long a CLAIMED row may stay `PENDING` before this pass gives up on it
  * (#5256).
  *
- * A row is claimed immediately before `callTool` and settled immediately
- * after, so a claim that is still standing an hour later means the pass that
- * took it died in between — and nobody can say whether the far end applied the
- * write. Such a row is settled INDETERMINATE and NEVER re-sent, which is the
- * same call the `catch` arm around `callTool` already makes for the same
- * reason: `FAILED` is a positive claim that the far end changed nothing.
+ * A row is claimed immediately before `callTool` (for an A2A task, before its
+ * receipt is kept and it is sent) and settled immediately after, so a claim that
+ * is still standing an hour later means the pass that took it died in between —
+ * and nobody can say whether the far end applied the write. Such a row is
+ * settled INDETERMINATE and NEVER re-sent, which is the same call the `catch`
+ * arm around `callTool` already makes for the same reason: `FAILED` is a
+ * positive claim that the far end changed nothing.
  *
  * Sixty minutes, owner decision 2026-11-13, and the number is chosen to be
  * comfortably longer than any plausible pass rather than tight. The failure
@@ -375,7 +376,7 @@ export async function runExternalWriteDispatch(input: {
                 continue;
             }
             // The pass that claimed it is gone. The claim is taken immediately
-            // before `callTool`, so the write may well have reached the far end
+            // before the send, so the write may well have reached the far end
             // and taken effect: INDETERMINATE, and never sent a second time.
             await settleWrite(
                 ctx,
@@ -383,7 +384,7 @@ export async function runExternalWriteDispatch(input: {
                 'INDETERMINATE',
                 'A dispatch pass claimed this write and never settled it, so it may have reached '
                     + 'the far end and taken effect. It is NOT re-sent. Confirm against the paired '
-                    + 'prior-state read before treating it as unsent.',
+                    + 'prior-state read, or with the peer for an A2A task, before treating it as unsent.',
             );
             result.indeterminate += 1;
             logger.warn('external write claim went stale; settled INDETERMINATE, not re-sent', {
@@ -466,6 +467,7 @@ export async function runExternalWriteDispatch(input: {
             if (outcome === 'APPLIED') result.applied += 1;
             else if (outcome === 'ACCEPTED') result.accepted += 1;
             else if (outcome === 'INDETERMINATE') result.indeterminate += 1;
+            else if (outcome === 'IN_FLIGHT') result.inFlight += 1;
             else result.refused += 1;
             continue;
         }

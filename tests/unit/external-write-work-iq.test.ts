@@ -15,6 +15,10 @@ const resolveKillStateMock = jest.fn();
 jest.mock('@/lib/agentic/kill-switch', () => ({
     resolveKillState: (...a: unknown[]) => resolveKillStateMock(...a),
 }));
+const readBreakerLatchMock = jest.fn();
+jest.mock('@/lib/agentic/circuit-breaker-store', () => ({
+    readBreakerLatch: (...a: unknown[]) => readBreakerLatchMock(...a),
+}));
 const mockTx = {
     externalWriteJournal: { findFirst: jest.fn(), updateMany: jest.fn() },
     registeredAgent: { findFirst: jest.fn() },
@@ -39,6 +43,7 @@ beforeEach(() => {
     });
     mockTx.registeredAgent.findFirst.mockResolvedValue({ status: 'ACTIVE' });
     resolveKillStateMock.mockResolvedValue(null);
+    readBreakerLatchMock.mockResolvedValue(null);
 });
 
 it('claims the row only while it is PENDING and unclaimed, then sends and settles APPLIED', async () => {
@@ -99,6 +104,13 @@ describe('a stopped agent sends nothing', () => {
         expect(settleWriteMock.mock.calls[0][2]).toBe('FAILED');
     });
 
+    it('an open circuit breaker holds an unattended write', async () => {
+        readBreakerLatchMock.mockResolvedValue({ state: 'OPEN' });
+        await expect(sendWorkIqWrite(ctx, input)).resolves.toEqual({ outcome: 'NOT_SENT' });
+        notSent();
+        expect(settleWriteMock).toHaveBeenCalledWith(ctx, 'jrn_1', 'FAILED', expect.stringContaining('circuit breaker'));
+    });
+
     it('a write a person approved leaves under an agent kill, and not under a workspace kill', async () => {
         mockTx.externalWriteJournal.findFirst.mockResolvedValue({
             agentId: 'agt_1',
@@ -113,8 +125,11 @@ describe('a stopped agent sends nothing', () => {
         await expect(sendWorkIqWrite(ctx, input)).resolves.toEqual({ outcome: 'APPLIED' });
     });
 
-    it('a kill state that cannot be read sends nothing and settles nothing', async () => {
-        resolveKillStateMock.mockRejectedValue(new Error('unreachable'));
+    it.each([
+        ['kill state', resolveKillStateMock],
+        ['circuit breaker', readBreakerLatchMock],
+    ])('a %s that cannot be read sends nothing and settles nothing', async (_name, read) => {
+        read.mockRejectedValue(new Error('unreachable'));
         await expect(sendWorkIqWrite(ctx, input)).rejects.toThrow('unreachable');
         notSent();
         expect(settleWriteMock).not.toHaveBeenCalled();
