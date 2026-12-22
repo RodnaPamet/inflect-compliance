@@ -2,11 +2,11 @@
  * The rules of a review step (Islestone module A13a; Islestone's
  * `tests/unit/domain/review-steps.test.ts`, its ADR 0009 and owner decisions
  * 156 and 162, same licensor): property tests over random reviewer sets and
- * responses, and the round's next move.
+ * responses, the round's next move, and (A13b) what holds an item from Done.
  */
 import fc from 'fast-check';
 
-import { afterStepEnds, evaluateStep, nextPendingStep, type ReviewerState } from '@/app-layer/domain/pm/review-steps';
+import { afterStepEnds, evaluateStep, nextPendingStep, reviewHoldsDone, type DoneCheckRound, type ReviewerState } from '@/app-layer/domain/pm/review-steps';
 
 const reviewer = fc.record({
     outcome: fc.constantFrom<ReviewerState['outcome']>(null, 'SIGNED_OFF', 'RETURNED'),
@@ -97,5 +97,45 @@ describe('nextPendingStep and afterStepEnds', () => {
         expect(afterStepEnds('RETURNED', { id: 'n' })).toEqual({ kind: 'ROUND_RETURNED' });
         expect(afterStepEnds('COMPLETED', { id: 'n' })).toEqual({ kind: 'OPEN_NEXT', stepId: 'n' });
         expect(afterStepEnds('SKIPPED', null)).toEqual({ kind: 'ROUND_COMPLETED' });
+    });
+});
+
+describe('reviewHoldsDone (A13b, decision 149)', () => {
+    const r = (number: number, status: DoneCheckRound['status'], stepCount = 2, openStepName: string | null = null): DoneCheckRound => ({ number, status, stepCount, openStepName });
+
+    it('an item with no round, or none with steps, is not held', () => {
+        expect(reviewHoldsDone([])).toBeNull();
+        expect(reviewHoldsDone([r(1, 'PLANNED', 0)])).toBeNull();
+    });
+
+    it('holds while the newest round with steps is not completed', () => {
+        expect(reviewHoldsDone([r(1, 'PLANNED')])).toEqual({ roundNumber: 1, status: 'PLANNED', openStepName: null });
+        expect(reviewHoldsDone([r(1, 'OPEN', 2, 'Legal')])).toEqual({ roundNumber: 1, status: 'OPEN', openStepName: 'Legal' });
+        expect(reviewHoldsDone([r(1, 'RETURNED'), r(2, 'PLANNED')])).toMatchObject({ roundNumber: 2, status: 'PLANNED' });
+        expect(reviewHoldsDone([r(1, 'WITHDRAWN')])).toMatchObject({ status: 'WITHDRAWN' });
+        expect(reviewHoldsDone([r(1, 'COMPLETED')])).toBeNull();
+    });
+
+    it('an emptied planned round after an ended one leaves the ended one deciding', () => {
+        expect(reviewHoldsDone([r(2, 'PLANNED', 0), r(1, 'COMPLETED')])).toBeNull();
+        expect(reviewHoldsDone([r(1, 'RETURNED'), r(2, 'PLANNED', 0)])).toMatchObject({ roundNumber: 1, status: 'RETURNED' });
+        // A new round planned after a completed one holds until it completes too.
+        expect(reviewHoldsDone([r(1, 'COMPLETED'), r(2, 'PLANNED')])).toMatchObject({ roundNumber: 2 });
+    });
+
+    it('decides by the newest round with steps, whatever the order given', () => {
+        const status = fc.constantFrom<DoneCheckRound['status']>('PLANNED', 'OPEN', 'COMPLETED', 'RETURNED', 'WITHDRAWN');
+        const spec = fc.array(fc.tuple(status, fc.integer({ min: 0, max: 3 })), { maxLength: 6 }).chain((rows) => {
+            const rounds = rows.map(([st, n], i) => r(i + 1, st, n));
+            return fc.tuple(fc.constant(rounds), fc.shuffledSubarray(rounds, { minLength: rounds.length }));
+        });
+        fc.assert(
+            fc.property(spec, ([rounds, shuffled]) => {
+                const newest = [...rounds].reverse().find((x) => x.stepCount > 0);
+                const hold = reviewHoldsDone(shuffled);
+                if (!newest || newest.status === 'COMPLETED') expect(hold).toBeNull();
+                else expect(hold).toMatchObject({ roundNumber: newest.number, status: newest.status });
+            }),
+        );
     });
 });
