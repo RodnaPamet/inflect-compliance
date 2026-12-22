@@ -16,7 +16,8 @@
  *   - the cell: its items most minutes first, why each is there, listed only for
  *     a reader of work items; the unassigned cell; the range refused; a guest
  *     refused;
- *   - never a time-off type in either answer.
+ *   - never a time-off type in either answer;
+ *   - the page (A21c): what it hands each role, and a 404 for a guest.
  *
  * Islestone's `tests/integration/workload-allocation.test.ts` (3.5b; its owner
  * decisions 292 to 298), same licensor, on the module's tables, keys and contexts.
@@ -38,7 +39,18 @@ import { createWorkItem, setWorkItemState } from '@/app-layer/usecases/pm/work-i
 import { listWorkItemTypes } from '@/app-layer/usecases/pm/work-item-type';
 import { getWorkload, getWorkloadCell } from '@/app-layer/usecases/pm/workload';
 import { getPermissionsForRole, withModuleRoles, type PermissionSet } from '@/lib/permissions';
+import { workloadPageContext } from '@/lib/pm/server/workload-pages.server';
 import { hashForLookup } from '@/lib/security/encryption';
+
+// The page reader resolves its context from the session; here a test names it.
+let mockCtx: unknown;
+jest.mock('@/app-layer/context', () => ({ ...jest.requireActual('@/app-layer/context'), getTenantCtx: async () => mockCtx }));
+jest.mock('next/navigation', () => ({
+    ...jest.requireActual('next/navigation'),
+    notFound: () => {
+        throw new Error('NEXT_NOT_FOUND');
+    },
+}));
 
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
 const prisma: PrismaClient = prismaTestClient();
@@ -285,5 +297,28 @@ describeFn('allocation and the Workload read', () => {
         const guest = ctxOf('viewer', 'GUEST');
         expect(await reasonOf(getWorkload(guest, {}))).toBe('PM_WORKLOAD_VIEW_REQUIRED');
         expect(await reasonOf(getWorkloadCell(guest, { userId: users.ana!, week: NEXT(0) }))).toBe('PM_WORKLOAD_VIEW_REQUIRED');
+    });
+
+    it('hands the page what each role may do and the filters it may use, and a guest a 404', async () => {
+        const page = (ctx: RequestContext) => {
+            mockCtx = ctx;
+            return workloadPageContext(T);
+        };
+        const list = await createRecipientList(owner, null, { name: 'On the page' });
+        const own = await page(owner);
+        expect(own).toMatchObject({ affordances: { view: true, recordOwnTimeOff: true, manage: true }, userId: users.owner });
+        // Today is in this week: the first the page shows.
+        expect(own.today >= fromThisMonday(0) && own.today <= fromThisMonday(6)).toBe(true);
+        expect(own.work?.config.projects.map((p) => p.keyPrefix)).toEqual(expect.arrayContaining(['OPS', 'WEB']));
+        expect(own.recipientLists).toContainEqual({ id: list.id, name: 'On the page' });
+
+        const member = await page(ana);
+        expect(member.affordances).toEqual({ view: true, recordOwnTimeOff: true, manage: false });
+        expect(member.work?.affordances.assign).toBe(true);
+        expect((await page(viewer)).affordances).toEqual({ view: true, recordOwnTimeOff: true, manage: false });
+
+        // Without work items: the figures and one's own time off, no item, no project, team or list to narrow by.
+        expect(await page(ctxOf('viewer', 'VIEWER', {}, (p) => (p.pm_work_items.view = false)))).toMatchObject({ work: null, recipientLists: [] });
+        await expect(page(ctxOf('viewer', 'GUEST'))).rejects.toThrow('NEXT_NOT_FOUND');
     });
 });
