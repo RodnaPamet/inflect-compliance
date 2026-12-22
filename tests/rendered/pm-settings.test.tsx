@@ -203,7 +203,7 @@ describe('the landing page', () => {
         const { container } = renderPage(<SettingsOverview affordances={ALL} />);
         expect(screen.getByRole('heading', { level: 1, name: 'Islestone settings' })).toBeInTheDocument();
         const nav = screen.getByRole('navigation', { name: 'Settings sections' });
-        for (const name of ['Teams', 'Work item types', 'Labels', 'Projects', 'Project templates', 'Intake', 'Recipient lists', 'Working calendars']) {
+        for (const name of ['Teams', 'Work item types', 'Labels', 'Projects', 'Project templates', 'Intake', 'Recipient lists', 'Working calendars', 'Time tracking']) {
             expect(within(nav).getByRole('heading', { level: 2, name })).toBeInTheDocument();
         }
         expect(within(nav).getByRole('link', { name: 'Manage teams' })).toHaveAttribute('href', '/t/acme/admin/pm/teams');
@@ -221,6 +221,7 @@ describe('the landing page', () => {
         expect(screen.queryByTestId('pm-settings-count-intake')).toBeNull();
         expect(within(nav).getByRole('link', { name: 'Manage recipient lists' })).toHaveAttribute('href', '/t/acme/admin/pm/recipient-lists');
         expect(within(nav).getByRole('link', { name: 'Manage working calendars' })).toHaveAttribute('href', '/t/acme/admin/pm/working-calendars');
+        expect(within(nav).getByRole('link', { name: 'Manage time tracking' })).toHaveAttribute('href', '/t/acme/admin/pm/time-tracking');
         expect(screen.queryByText(/You can read these settings/)).toBeNull();
         expect(await axe(container)).toHaveNoViolations();
     });

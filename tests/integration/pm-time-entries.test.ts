@@ -20,7 +20,8 @@
  *   - entries staying with their project on a move, kept on an item's purge,
  *     holding their deleted project from the purge, and kept when their
  *     person leaves the workspace;
- *   - the week My time's page opens on (A19d2);
+ *   - the week My time's page opens on (A19d2), and who each time page opens
+ *     for (A20c);
  *   - two-workspace isolation.
  *
  * Islestone's `tests/integration/time-entries.test.ts` (3.4b; its owner
@@ -35,6 +36,9 @@ jest.mock('next/navigation', () => ({
     ...jest.requireActual('next/navigation'),
     notFound: () => {
         throw new Error('NEXT_NOT_FOUND');
+    },
+    redirect: (to: string) => {
+        throw new Error(`NEXT_REDIRECT ${to}`);
     },
 }));
 
@@ -67,7 +71,7 @@ import { runInTenantContext } from '@/lib/db-context';
 import type { RequestContext } from '@/app-layer/types';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
-import { myTimePageContext } from '@/lib/pm/server/time-pages.server';
+import { myTimePageContext, timesheetsPageContext, timeTotalsPageContext } from '@/lib/pm/server/time-pages.server';
 import { weekStartOf } from '@/lib/pm/time/week';
 import { hashForLookup } from '@/lib/security/encryption';
 
@@ -541,18 +545,28 @@ describeFn('time entries', () => {
         });
     });
 
-    describe("My time's page (A19d2)", () => {
-        it("opens on the asked day's week, or this one for none, a bad one or several; whoever records no time gets the 404 page", async () => {
+    describe('the time pages (A19d2, A20c)', () => {
+        it("open My time on the asked day's week, or this one for none, a bad one or several", async () => {
             mockCtx = member;
             const { today, weekStart } = await myTimePageContext(A, undefined);
             expect(today).toBe(new Intl.DateTimeFormat('en-CA', { timeZone: env.NOTIFICATIONS_TZ }).format(new Date()));
             expect(weekStart).toBe(weekStartOf(today));
-            expect(await myTimePageContext(A, day(17))).toEqual({ today, weekStart: day(14) });
-            for (const bad of ['2051-02-30', 'last', '', [day(17), day(24)]]) expect(await myTimePageContext(A, bad)).toEqual({ today, weekStart });
-            for (const [key, role] of [['viewer', 'VIEWER'], ['viewer', 'GUEST']] as const) {
-                mockCtx = as(key, role, 'READER');
-                expect(await reasonOf(myTimePageContext(A, undefined))).toContain('NEXT_NOT_FOUND');
-            }
+            const affordances = { track: true, approve: false, view: true };
+            expect(await myTimePageContext(A, day(17))).toEqual({ affordances, today, weekStart: day(14) });
+            for (const bad of ['2051-02-30', 'last', '', [day(17), day(24)]]) expect(await myTimePageContext(A, bad)).toEqual({ affordances, today, weekStart });
+        });
+
+        it('open for whom each is: a Viewer goes on to Time totals, a Guest finds none, and only an approver finds Timesheets', async () => {
+            mockCtx = as('viewer', 'VIEWER', 'READER');
+            expect(await reasonOf(myTimePageContext(A, undefined))).toContain(`NEXT_REDIRECT /t/${A}/pm/time/totals`);
+            expect((await timeTotalsPageContext(A)).affordances).toEqual({ track: false, approve: false, view: true });
+            expect(await reasonOf(timesheetsPageContext(A))).toContain('NEXT_NOT_FOUND');
+            mockCtx = as('viewer', 'GUEST', 'READER');
+            for (const page of [myTimePageContext(A, undefined), timeTotalsPageContext(A), timesheetsPageContext(A)]) expect(await reasonOf(page)).toContain('NEXT_NOT_FOUND');
+            mockCtx = member;
+            expect(await reasonOf(timesheetsPageContext(A))).toContain('NEXT_NOT_FOUND');
+            mockCtx = owner;
+            expect((await timesheetsPageContext(A)).affordances).toEqual({ track: true, approve: true, view: true });
         });
     });
 
