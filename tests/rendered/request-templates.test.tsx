@@ -86,6 +86,7 @@ function row(edit: boolean, templates: RequestTemplate[] = TEMPLATES): EvidenceR
         templates,
         createdByUserId: 'u-1',
         createdAt: '2026-12-17T09:00:00.000Z',
+        updatedAt: '2026-12-17T09:00:00.000Z',
         openedAt: null,
         submittedAt: null,
         submittedByUserId: null,

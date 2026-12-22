@@ -5068,6 +5068,7 @@
       "title": "Evidence requests",
       "crumb": "Evidence requests",
       "count": "{total, plural, one {# request} other {# requests}}",
+      "countCut": "More than {shown} requests",
       "about": "What the auditors have asked the client for, audit by audit. Open a request to answer it, add evidence, or decide on a response.",
       "accessTitle": "You cannot open evidence requests",
       "accessMessage": "Evidence requests are visible to people who can view audits.",
@@ -5075,7 +5076,7 @@
       "emptyDesc": "Requests appear here when an auditor asks for evidence on an audit.",
       "loadFailed": "The evidence requests could not be loaded.",
       "searchPlaceholder": "Search evidence requests…",
-      "truncated": "Showing the first {shown} requests. Narrow the list with the filters.",
+      "truncated": "There are more than {shown} requests to show, so some of the oldest audits are left out. Choose an audit or a status to see the rest.",
       "resourceSingular": "evidence request",
       "resourcePlural": "evidence requests",
       "colRequest": "Request",
@@ -5144,7 +5145,10 @@
         "sectionRequest": "The request",
         "sectionPeople": "Who asks, and who is asked",
         "addAnother": "Add another after saving",
-        "notEditable": "This request can no longer be edited."
+        "notEditable": "This request can no longer be edited.",
+        "stale": "Somebody changed this request after you opened it, so your changes are not saved. What you typed is still here. Loading the latest version replaces it, so copy anything you want to keep first.",
+        "loadLatestFailed": "The latest version could not be loaded. What you typed is still here. Try again.",
+        "loadLatest": "Load the latest"
       },
       "email": {
         "title": "Email the people asked?",
@@ -5199,6 +5203,7 @@
       },
       "panel": {
         "heading": "Evidence requests ({open} open)",
+        "headingAtLeast": "Evidence requests (at least {open} open)",
         "new": "Request",
         "viewAll": "View all",
         "none": "No evidence requests yet.",
@@ -5274,6 +5279,7 @@
         "adjustedHeading": "Copied with changes",
         "peopleDropped": "left out, as they no longer qualify: {names}",
         "controlDropped": "its control has been deleted",
+        "firmFieldsDropped": "left empty, as the value is no longer used: {names}",
         "unnamed": "a person with no name",
         "done": "Done",
         "failed": "The requests could not be copied. Try again."
@@ -23660,7 +23666,7 @@
   "clientRequests": {
     "title": "Requests from your auditors",
     "about": "Everything your auditors have asked your company for. Open a request to answer it.",
-    "truncated": "Showing the first 500 requests.",
+    "truncated": "You have more than 500 requests, so the ones from older audits are not all shown. Choose one audit, or a status, in the filter to see the rest.",
     "titleFallback": "Evidence request",
     "notFound": "This request does not exist, or it is not shared with you.",
     "loadFailed": "The requests could not be loaded. Try again.",
@@ -28781,7 +28787,10 @@
       "undo": "Undo",
       "failed": "The related requests could not be changed.",
       "due": "Due {date}",
-      "full": "This request already has {cap} related requests, the most it can have."
+      "full": "This request already has {cap} related requests, the most it can have.",
+      "truncated": "Only {count} requests are listed here, the newest audits first. Choose an audit to list its requests.",
+      "audit": "Audit to choose a request from",
+      "auditPlaceholder": "Choose an audit…"
     }
   },
   "myDay": {
@@ -28818,7 +28827,7 @@
   "evidenceRequestExport": {
     "label": "Export to Excel",
     "preparing": "Preparing…",
-    "tooLarge": "This workspace has more than 500 requests, more than one export holds, so nothing was exported.",
+    "tooLarge": "This list is larger than one export holds, so nothing was exported. Choose an audit or a status to make it shorter.",
     "nothing": "No request is on the list as it is filtered.",
     "failed": "The export could not be made. Try again."
   }
