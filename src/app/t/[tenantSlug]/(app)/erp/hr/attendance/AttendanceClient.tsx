@@ -34,7 +34,15 @@ function writeLocation(next: Location, today: string, viewChanged: boolean): voi
     window.history.replaceState(window.history.state, '', url.toString());
 }
 
-export function AttendanceClient({ access, today, initialLocation }: { access: HrAccess; today: string; initialLocation: Location }) {
+interface Props {
+    access: HrAccess;
+    today: string;
+    initialLocation: Location;
+    /** The filters in the URL the page was opened with. */
+    initialFilters?: Record<string, string>;
+}
+
+export function AttendanceClient({ access, today, initialLocation, initialFilters }: Props) {
     const t = useHrTimeT();
     const label = useEmploymentLabel();
     const [location, setLocation] = useState(initialLocation);
@@ -78,8 +86,8 @@ export function AttendanceClient({ access, today, initialLocation }: { access: H
             <ListPageShell.Header>
                 <PageHeader title={t('erp.hrTime.attendance.title')} description={t('erp.hrTime.attendance.description')} data-testid="entity-list-header" />
             </ListPageShell.Header>
-            {location.view === 'shifts' && <ShiftsPanel {...shared} personOptions={personOptions} />}
-            {location.view === 'absences' && <AbsencesPanel {...shared} personOptions={personOptions} />}
+            {location.view === 'shifts' && <ShiftsPanel {...shared} personOptions={personOptions} initialFilters={initialFilters} />}
+            {location.view === 'absences' && <AbsencesPanel {...shared} personOptions={personOptions} initialFilters={initialFilters} />}
             {location.view === 'months' && <MonthsPanel {...shared} onMonth={(month) => go({ month })} />}
         </ListPageShell>
     );
