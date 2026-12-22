@@ -1,5 +1,5 @@
 /**
- * Automation rules (Islestone modules A35b and A35d; Islestone's
+ * Automation rules (Islestone modules A35b, A35d and A36a; Islestone's
  * `AutomationRuleRepository.ts`, sub-phase 5.1a, same licensor): what the
  * engine reads and its own bookkeeping, and the rules as people make and
  * change them. Every query names the workspace on top
@@ -32,6 +32,8 @@ const engineRuleSelect = {
     elseRuleId: true,
     nextRuleDelayMinutes: true,
     version: true,
+    scheduleConfigJson: true,
+    nextFireAt: true,
 } satisfies Prisma.PmAutomationRuleSelect;
 
 /** A rule as the engine reads it. */
@@ -58,7 +60,7 @@ export type RuleRow = Prisma.PmAutomationRuleGetPayload<{ select: typeof ruleRow
 /** What a person's save writes. */
 export type RuleWrite = Pick<
     Prisma.PmAutomationRuleUncheckedCreateInput,
-    'name' | 'description' | 'status' | 'triggerEvent' | 'triggerFilterJson' | 'conditionJson' | 'actionType' | 'actionConfigJson' | 'nextRuleId' | 'elseRuleId' | 'nextRuleDelayMinutes' | 'timeoutMinutes' | 'priority'
+    'name' | 'description' | 'status' | 'triggerEvent' | 'triggerFilterJson' | 'conditionJson' | 'scheduleConfigJson' | 'nextFireAt' | 'actionType' | 'actionConfigJson' | 'nextRuleId' | 'elseRuleId' | 'nextRuleDelayMinutes' | 'timeoutMinutes' | 'priority'
 >;
 export type RuleChange = Partial<RuleWrite> & { heldAt?: null; holdReason?: null; consecutiveFailures?: 0; deletedAt?: Date };
 
@@ -84,12 +86,13 @@ export class AutomationRuleRepository {
      * The rules an event may run: On, not on hold, of the event's trigger, and
      * the workspace's own or of the event's project (Islestone's decision
      * 616), the most urgent first. On `(tenantId, triggerEvent, status)`; at
-     * most `take`.
+     * most `take`. With `onlyId`, that rule if it is still one of them (A36a).
      */
-    static async listForEvent(db: PrismaTx, ctx: Ctx, triggerEvent: string, projectId: string | null, take: number): Promise<EngineRule[]> {
+    static async listForEvent(db: PrismaTx, ctx: Ctx, triggerEvent: string, projectId: string | null, take: number, onlyId?: string | null): Promise<EngineRule[]> {
         return db.pmAutomationRule.findMany({
             where: {
                 tenantId: ctx.tenantId,
+                ...(onlyId ? { id: onlyId } : {}),
                 triggerEvent,
                 status: 'ENABLED',
                 heldAt: null,
@@ -131,6 +134,29 @@ export class AutomationRuleRepository {
         });
         if (count > 0) recordNotice(db, ctx.tenantId, noticeOf(rule));
         return count > 0;
+    }
+
+    // ─── On a date or a schedule (A36a) ───────────────────────────────────
+
+    /** The rules that run, of the triggers a schedule drives; the recurring ones only once their time has come. On `(tenantId, triggerEvent, status)`. */
+    static async scheduled(db: PrismaTx, ctx: Ctx, triggerEvents: readonly string[], dueBy: Date | null, take: number): Promise<EngineRule[]> {
+        return db.pmAutomationRule.findMany({
+            where: { tenantId: ctx.tenantId, triggerEvent: { in: [...triggerEvents] }, status: 'ENABLED', heldAt: null, deletedAt: null, ...(dueBy ? { nextFireAt: { lte: dueBy } } : {}) },
+            orderBy: dueBy ? [{ nextFireAt: 'asc' }, { id: 'asc' }] : [{ priority: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }],
+            take,
+            select: engineRuleSelect,
+        });
+    }
+
+    /** Move a recurring rule on from the time read. `false` when another sweep did, or a person changed it. The engine's bookkeeping: no version. */
+    static async claimFire(db: PrismaTx, ctx: Ctx, id: string, read: Date, next: Date | null): Promise<boolean> {
+        const { count } = await db.pmAutomationRule.updateMany({ where: { id, tenantId: ctx.tenantId, nextFireAt: read, status: 'ENABLED', heldAt: null, deletedAt: null }, data: { nextFireAt: next } });
+        return count > 0;
+    }
+
+    /** The recurring rules that are On, on hold or not, but for the one being saved; read under the workspace's rule lock. */
+    static async countRecurringOn(db: PrismaTx, ctx: Ctx, exceptId: string | null): Promise<number> {
+        return db.pmAutomationRule.count({ where: { tenantId: ctx.tenantId, triggerEvent: 'RULE_SCHEDULE_FIRED', status: 'ENABLED', deletedAt: null, ...(exceptId ? { id: { not: exceptId } } : {}) } });
     }
 
     // ─── As people make and change them (A35d) ────────────────────────────

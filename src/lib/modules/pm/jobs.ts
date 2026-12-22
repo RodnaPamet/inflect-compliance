@@ -9,6 +9,7 @@
 import type { AttachmentPurgeOutcome } from '@/app-layer/usecases/pm/attachment-purge';
 import type { EventHandling, RunOutcome } from '@/app-layer/usecases/pm/automation-engine';
 import type { AutomationPurgeOutcome, AutomationSweepOutcome } from '@/app-layer/usecases/pm/automation-maintenance';
+import type { DateSweepOutcome } from '@/app-layer/usecases/pm/automation-schedule';
 import type { RolloverOutcome } from '@/app-layer/usecases/pm/cycle-rollover';
 import type { FileCheckOutcome } from '@/app-layer/usecases/pm/file-check';
 import type { RecordPdfOutcome } from '@/app-layer/usecases/pm/checklist-record-pdf-file';
@@ -282,12 +283,20 @@ export async function runPmAutomationExecutionRun(payload: { tenantId: string; e
     return runExecutionByHand(payload);
 }
 
-/** Every quarter of an hour, end one workspace's stuck executions and queue its waiting events again (`pm-automation-sweep`, A35b). */
+/** Every quarter of an hour, fire one workspace's recurring rules, end its stuck executions and queue its waiting events again (`pm-automation-sweep`, A35b, A36a). */
 export async function runPmAutomationSweep(payload: { tenantId: string }): Promise<AutomationSweepOutcome> {
     const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
     const { sweepWorkspaceAutomation } = await import('@/app-layer/usecases/pm/automation-maintenance');
     const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-automation-sweep' });
     return sweepWorkspaceAutomation(ctx);
+}
+
+/** As a day begins, fire one workspace's automation rules on a date that comes that day (`pm-automation-date-sweep`, A36a). */
+export async function runPmAutomationDateSweep(payload: { tenantId: string }): Promise<DateSweepOutcome> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { fireDateRules } = await import('@/app-layer/usecases/pm/automation-schedule');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-automation-date-sweep' });
+    return fireDateRules(ctx);
 }
 
 /** Purge one workspace's automation executions past 90 days, with the counts and given-up events (`pm-automation-purge`, A35b). */

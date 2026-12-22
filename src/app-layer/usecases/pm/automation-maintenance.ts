@@ -1,17 +1,19 @@
 /**
- * Automation's sweep and purge of one workspace (Islestone module A35b;
+ * Automation's sweep and purge of one workspace (Islestone modules A35b and A36a;
  * Islestone's `jobs/automation.ts`, sub-phase 5.1a, same licensor; its owner
  * decisions 621 to 623 and 628), run as the workspace's system user.
  *
  * Every quarter of an hour (`pm-automation-sweep`; Islestone's watchdog, which
  * ran every five minutes):
  *
- *   1. an execution running past its rule's timeout (15 minutes without one)
+ *   1. the recurring rules whose time has come fire (A36a,
+ *      `automation-schedule.ts`);
+ *   2. an execution running past its rule's timeout (15 minutes without one)
  *      is `TIMED_OUT`, and one nobody claimed in 30 minutes is `FAILED`
  *      `NEVER_STARTED`. What a timed-out one had written stays written, and it
  *      is not run again;
- *   2. an event recorded two minutes ago that nobody is handling is queued
- *      again: the queue was down, or its worker stopped.
+ *   3. an event recorded, or due, two minutes ago that nobody is handling is
+ *      queued again: the queue was down, or its worker stopped.
  *
  * Nightly (`pm-automation-purge`): executions older than 90 days, the hours'
  * counts older than two days and the events given up a week ago, with one
@@ -25,6 +27,7 @@ import { recordAutomationExecution } from '@/lib/pm/automation/metrics';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 
 import { enqueueAutomationEvents } from './automation-enqueue';
+import { fireRecurringRules, type RecurringSweepOutcome } from './automation-schedule';
 
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
@@ -44,7 +47,7 @@ const GIVEN_UP_RETENTION_DAYS = 7;
 const PURGE_PAGE = 1_000;
 const PURGE_PAGES = 100;
 
-export interface AutomationSweepOutcome {
+export interface AutomationSweepOutcome extends RecurringSweepOutcome {
     timedOut: number;
     neverStarted: number;
     /** Events queued again, and those the queue would not take. */
@@ -53,6 +56,7 @@ export interface AutomationSweepOutcome {
 }
 
 export async function sweepWorkspaceAutomation(ctx: RequestContext, now: Date = new Date()): Promise<AutomationSweepOutcome> {
+    const recurring = await fireRecurringRules(ctx, now);
     const ended = await runInPmContext(ctx, async (db) => {
         const running = await AutomationExecutionRepository.runningSince(db, ctx, new Date(now.getTime() - MINUTE_MS), SWEEP_PAGE);
         const late = running.filter((r) => now.getTime() - r.startedAt!.getTime() >= (r.rule.timeoutMinutes ?? AUTOMATION_DEFAULT_TIMEOUT_MINUTES) * MINUTE_MS);
@@ -72,9 +76,9 @@ export async function sweepWorkspaceAutomation(ctx: RequestContext, now: Date = 
     for (const row of ended.timedOut) recordAutomationExecution({ status: 'TIMED_OUT', reason: 'TIMED_OUT', cause: row.triggeredBy });
     for (const row of ended.neverStarted) recordAutomationExecution({ status: 'FAILED', reason: 'NEVER_STARTED', cause: row.triggeredBy });
 
-    const waiting = await runInPmReadContext(ctx, (db) => AutomationEventRepository.waitingIds(db, ctx, new Date(now.getTime() - EVENT_WAITING_MS), now, SWEEP_PAGE));
+    const waiting = await runInPmReadContext(ctx, (db) => AutomationEventRepository.waiting(db, ctx, new Date(now.getTime() - EVENT_WAITING_MS), now, SWEEP_PAGE));
     const queued = await enqueueAutomationEvents(ctx.tenantId, waiting, Math.floor(now.getTime() / (15 * MINUTE_MS)));
-    return { timedOut: ended.timedOut.length, neverStarted: ended.neverStarted.length, queued, notQueued: waiting.length - queued };
+    return { ...recurring, timedOut: ended.timedOut.length, neverStarted: ended.neverStarted.length, queued, notQueued: waiting.length - queued };
 }
 
 export interface AutomationPurgeOutcome {

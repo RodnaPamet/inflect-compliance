@@ -26,7 +26,7 @@ export type AutomationEventItemSource = 'entity' | 'workItemId' | 'none';
 
 export interface AutomationEventSpec {
     /** The `entityType` the event names. */
-    entityType: 'WorkItem' | 'Comment' | 'WorkItemReviewRound' | 'Cycle' | 'IntakeRequest' | 'ChecklistRecord' | 'Page';
+    entityType: 'WorkItem' | 'Comment' | 'WorkItemReviewRound' | 'Cycle' | 'Milestone' | 'IntakeRequest' | 'ChecklistRecord' | 'Page' | 'PmAutomationRule';
     item: AutomationEventItemSource;
 }
 
@@ -67,6 +67,12 @@ export const AUTOMATION_EVENTS = {
     PAGE_RESTORED: { entityType: 'Page', item: 'none' },
     PAGE_EDITED: { entityType: 'Page', item: 'none' },
     PAGE_COMMENT_ADDED: { entityType: 'Page', item: 'none' },
+    // A36a (decision 620): not a change but a rule's own date or schedule, each
+    // recorded for that rule alone (`RULE_SCOPED_AUTOMATION_EVENTS`).
+    WORK_ITEM_DUE: { entityType: 'WorkItem', item: 'entity' },
+    CYCLE_STARTED: { entityType: 'Cycle', item: 'none' },
+    MILESTONE_DUE: { entityType: 'Milestone', item: 'none' },
+    RULE_SCHEDULE_FIRED: { entityType: 'PmAutomationRule', item: 'none' },
 } as const satisfies Record<string, AutomationEventSpec>;
 
 export type AutomationEventName = keyof typeof AUTOMATION_EVENTS;
@@ -76,15 +82,9 @@ export const AUTOMATION_EVENT_NAMES = Object.keys(AUTOMATION_EVENTS) as Automati
 /**
  * Names a later area of the module map records: in the vocabulary, never
  * accepted as a rule's trigger until then (`isKnownAutomationEvent` refuses
- * them). The date triggers and recurring rules, recorded for one rule by
- * their sweeps, come with A36. Source control (Islestone's 5.3) has no area
- * yet.
+ * them). Source control (Islestone's 5.3) has no area yet.
  */
-export const RESERVED_AUTOMATION_EVENTS: Readonly<Record<string, 'A36' | 'later'>> = {
-    WORK_ITEM_DUE: 'A36',
-    CYCLE_STARTED: 'A36',
-    MILESTONE_DUE: 'A36',
-    RULE_SCHEDULE_FIRED: 'A36',
+export const RESERVED_AUTOMATION_EVENTS: Readonly<Record<string, 'later'>> = {
     PULL_REQUEST_OPENED: 'later',
     PULL_REQUEST_MERGED: 'later',
     BRANCH_LINKED: 'later',
@@ -97,6 +97,17 @@ export function isKnownAutomationEvent(name: string): name is AutomationEventNam
 export function isReservedAutomationEvent(name: string): boolean {
     return Object.prototype.hasOwnProperty.call(RESERVED_AUTOMATION_EVENTS, name);
 }
+
+/**
+ * The events recorded for ONE rule (A36a, decision 620): a date trigger comes so
+ * many days from a date, and a recurring rule at its own times, so what one rule
+ * hears is nothing to another. No webhook listens to them
+ * (`src/lib/pm/webhooks/events.ts`); one hears of them by a rule that calls it.
+ */
+export const RULE_SCOPED_AUTOMATION_EVENTS = ['WORK_ITEM_DUE', 'CYCLE_STARTED', 'MILESTONE_DUE', 'RULE_SCHEDULE_FIRED'] as const satisfies readonly AutomationEventName[];
+export type RuleScopedAutomationEventName = (typeof RULE_SCOPED_AUTOMATION_EVENTS)[number];
+
+export const isRuleScopedAutomationEvent = (name: string): name is RuleScopedAutomationEventName => (RULE_SCOPED_AUTOMATION_EVENTS as readonly string[]).includes(name);
 
 /** Does a rule on this event have a work item to test and act on (decision 618)? */
 export function eventHasItem(name: AutomationEventName): boolean {

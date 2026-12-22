@@ -1,14 +1,17 @@
 /**
  * Automation rules and the hourly limits, as people make and change them
- * (Islestone module A35d; Islestone's `usecases/automation-rule.ts`, sub-phases
- * 5.1a and 5.1b, same licensor; its owner decisions 612, 616, 617, 619, 622 and
- * 623).
+ * (Islestone modules A35d and A36a; Islestone's `usecases/automation-rule.ts`,
+ * sub-phases 5.1a, 5.1b and 5.1d, same licensor; its owner decisions 612, 616,
+ * 617, 619, 620, 622, 623 and 632).
  *
  * A signed-in person with `pm_automations.manage` alone writes one. Every save,
  * a first one and a change alike, checks the whole rule again:
  *
  *   - a trigger of the catalogue, a filter over that event's own fields, and
  *     conditions or an action on an item only where the event has one;
+ *   - a schedule of the trigger's own kind on a date or recurring trigger, and
+ *     none on any other; at most 50 recurring rules On, counted under the
+ *     workspace's rule lock (`RECURRING_LIMIT`);
  *   - the action's settings against its one schema, their text sanitised, then
  *     stored encrypted;
  *   - that the person holds every key the rule will act with and every key its
@@ -19,6 +22,8 @@
  *
  * A change names the version read (428 without, 409 on a stale one). A change
  * that only stops a rule is not checked, so a rule can always be stopped.
+ * An On recurring rule's next time is kept while nothing it depends on changes,
+ * so a rename skips no fire, and is worked out again otherwise.
  * Turning one on takes it off hold and starts its count of failures again. Archive is
  * the delete. An audit entry carries ids, the trigger and the action's kind,
  * never the settings.
@@ -40,11 +45,13 @@ import { actionKeysFor, AUTOMATION_READ_KEYS, conditionKeysFor } from '@/lib/pm/
 import { AUTOMATION_EVENT_FIELDS } from '@/lib/pm/automation/event-fields';
 import { eventHasItem, isKnownAutomationEvent, isReservedAutomationEvent } from '@/lib/pm/automation/events';
 import { fieldsOfFilter, isFilterGroup } from '@/lib/pm/automation/filters';
+import { parseScheduleConfig, RECURRING_RULES_MAX, RECURRING_TRIGGER, scheduleKindFor, type ScheduleConfig } from '@/lib/pm/automation/schedule';
 import type { AutomationRuleData, AutomationRuleList, AutomationSettingsData } from '@/lib/pm/automation/types';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
 import { conditionsOf, type RuleConditions } from './automation-conditions';
+import { nextFireFor } from './automation-schedule';
 import { holdsPmKey, refusePm, type PmKey } from './policy';
 
 /** The rules one read lists; a workspace with more is told so. */
@@ -61,12 +68,14 @@ function storedConfig(row: RuleRow): unknown {
 }
 
 export function toRuleData(row: RuleRow): AutomationRuleData {
-    const { heldAt, holdReason, triggerFilterJson, conditionJson, actionConfigJson: _stored, deletedAt: _deleted, ...rest } = row;
+    const { heldAt, holdReason, triggerFilterJson, conditionJson, scheduleConfigJson, nextFireAt, actionConfigJson: _stored, deletedAt: _deleted, ...rest } = row;
     return {
         ...rest,
         held: heldAt && holdReason ? { at: heldAt.toISOString(), reason: holdReason } : null,
         triggerFilter: triggerFilterJson,
         conditions: conditionsOf(conditionJson),
+        scheduleConfig: parseScheduleConfig(scheduleConfigJson),
+        nextFireAt: nextFireAt?.toISOString() ?? null,
         actionConfig: storedConfig(row),
         lastExecutedAt: row.lastExecutedAt?.toISOString() ?? null,
         createdAt: row.createdAt.toISOString(),
@@ -82,6 +91,7 @@ interface PlannedRule {
     triggerEvent: string;
     triggerFilter: unknown;
     conditions: RuleConditions | null;
+    schedule: ScheduleConfig | null;
     action: AutomationActionConfig;
     nextRuleId: string | null;
     elseRuleId: string | null;
@@ -109,7 +119,18 @@ export function checkedAction(actionType: string, raw: unknown): AutomationActio
     }
 }
 
-/** The trigger, its filter, and what may only be asked of an event about an item. */
+/** A date or a recurring trigger names a schedule of its own kind; no other trigger names one. */
+function checkSchedule({ triggerEvent, schedule }: PlannedRule): void {
+    const kind = scheduleKindFor(triggerEvent);
+    if (schedule === null) {
+        if (kind) throw badRequest('This trigger needs its schedule.', { reason: 'SCHEDULE_REQUIRED', triggerEvent });
+        return;
+    }
+    if (!kind) throw badRequest('This trigger takes no schedule.', { reason: 'SCHEDULE_NOT_ALLOWED', triggerEvent });
+    if (schedule.kind !== kind) throw badRequest('The schedule is not one for this trigger.', { reason: 'SCHEDULE_INVALID', triggerEvent });
+}
+
+/** The trigger, its filter and schedule, and what may only be asked of an event about an item. */
 export function checkTrigger(rule: PlannedRule): void {
     const { triggerEvent, triggerFilter, action } = rule;
     if (isReservedAutomationEvent(triggerEvent)) throw badRequest('This trigger is not available yet.', { reason: 'TRIGGER_RESERVED', triggerEvent });
@@ -121,7 +142,10 @@ export function checkTrigger(rule: PlannedRule): void {
         if (unknown.length > 0) throw badRequest("The trigger's filter names a field the event does not carry.", { reason: 'FILTER_FIELD_UNKNOWN', fields: unknown });
     }
     // A cycle is its team's: a project's rule would never hear one.
-    if (triggerEvent === 'CYCLE_COMPLETED' && rule.projectId) throw badRequest("Only a workspace rule hears a cycle's end.", { reason: 'TRIGGER_WORKSPACE_ONLY' });
+    if ((triggerEvent === 'CYCLE_COMPLETED' || triggerEvent === 'CYCLE_STARTED') && rule.projectId) {
+        throw badRequest("Only a workspace rule hears a cycle's start or end.", { reason: 'TRIGGER_WORKSPACE_ONLY' });
+    }
+    checkSchedule(rule);
     if (eventHasItem(triggerEvent)) return;
     if (rule.conditions) throw badRequest('Conditions test a work item, and this trigger has none.', { reason: 'CONDITIONS_NEED_ITEM' });
     if (ITEM_ACTION_TYPES.has(action.actionType)) throw badRequest('This action changes a work item, and this trigger has none.', { reason: 'ACTION_NEEDS_ITEM' });
@@ -168,7 +192,7 @@ async function checkProject(db: PrismaTx, ctx: RequestContext, projectId: string
 }
 
 /** Every check a whole rule passes, a new one and a changed one alike, under the workspace's rule lock. */
-async function checkRule(db: PrismaTx, ctx: RequestContext, ruleId: string | null, rule: PlannedRule): Promise<void> {
+async function checkRule(db: PrismaTx, ctx: RequestContext, ruleId: string | null, rule: PlannedRule, status: string): Promise<void> {
     checkTrigger(rule);
     const keys = [...AUTOMATION_READ_KEYS, ...actionKeysFor(rule.action), ...conditionKeysFor(rule.conditions)];
     if (keys.some((key) => !holdsPmKey(ctx, ...(key as PmKey)))) {
@@ -180,6 +204,9 @@ async function checkRule(db: PrismaTx, ctx: RequestContext, ruleId: string | nul
         await checkProject(db, ctx, rule.action.config.projectId);
     }
     await checkChain(db, ctx, ruleId, rule);
+    if (rule.triggerEvent === RECURRING_TRIGGER && status === 'ENABLED' && (await AutomationRuleRepository.countRecurringOn(db, ctx, ruleId)) >= RECURRING_RULES_MAX) {
+        throw new ConflictError(`A workspace can have ${RECURRING_RULES_MAX} recurring rules turned on.`, { reason: 'RECURRING_LIMIT', limit: RECURRING_RULES_MAX });
+    }
 }
 
 const jsonOrNull = (value: unknown) => (value === null || value === undefined ? Prisma.DbNull : (value as Prisma.InputJsonValue));
@@ -189,6 +216,7 @@ const columnsOf = (rule: PlannedRule) => ({
     triggerEvent: rule.triggerEvent,
     triggerFilterJson: jsonOrNull(rule.triggerFilter),
     conditionJson: jsonOrNull(rule.conditions),
+    scheduleConfigJson: jsonOrNull(rule.schedule),
     actionType: rule.action.actionType,
     actionConfigJson: JSON.stringify(rule.action.config),
     nextRuleId: rule.nextRuleId,
@@ -216,7 +244,7 @@ export async function getAutomationRule(ctx: RequestContext, id: string): Promis
     });
 }
 
-export async function createAutomationRule(ctx: RequestContext, input: CreateAutomationRuleInput): Promise<AutomationRuleData> {
+export async function createAutomationRule(ctx: RequestContext, input: CreateAutomationRuleInput, now: Date = new Date()): Promise<AutomationRuleData> {
     await assertCanManageAutomations(ctx);
     const name = plain(input.name);
     if (!name) throw badRequest('A rule needs a name.', { field: 'name' });
@@ -225,19 +253,22 @@ export async function createAutomationRule(ctx: RequestContext, input: CreateAut
         triggerEvent: input.triggerEvent,
         triggerFilter: input.triggerFilter ?? null,
         conditions: conditionsOf(input.conditions),
+        schedule: input.scheduleConfig ?? null,
         action: checkedAction(input.actionType, input.actionConfig),
         nextRuleId: input.nextRuleId ?? null,
         elseRuleId: input.elseRuleId ?? null,
     };
+    const status = input.status ?? 'DRAFT';
     return runInPmContext(ctx, async (db) => {
         await AutomationRuleRepository.lockWorkspaceRules(db, ctx);
-        await checkRule(db, ctx, null, rule);
+        await checkRule(db, ctx, null, rule, status);
         const row = await AutomationRuleRepository.create(db, ctx, {
             ...columnsOf(rule),
+            nextFireAt: await nextFireFor(db, ctx, { ...rule, status }, now),
             name,
             description: plain(input.description),
             projectId: rule.projectId,
-            status: input.status ?? 'DRAFT',
+            status,
             nextRuleDelayMinutes: input.nextRuleDelayMinutes ?? 0,
             timeoutMinutes: input.timeoutMinutes ?? null,
             priority: input.priority ?? 0,
@@ -275,22 +306,32 @@ const keeping =
         input[key] === undefined ? stored : (input[key] as Exclude<UpdateAutomationRuleInput[K], undefined>);
 
 /** The whole rule a change makes, every check passed. */
-async function checkedChange(db: PrismaTx, ctx: RequestContext, before: RuleRow, input: UpdateAutomationRuleInput): Promise<PlannedRule> {
+async function checkedChange(db: PrismaTx, ctx: RequestContext, before: RuleRow, input: UpdateAutomationRuleInput, status: string): Promise<PlannedRule> {
     const kept = keeping(input);
+    const triggerEvent = kept('triggerEvent', before.triggerEvent);
+    // A schedule the change does not name is kept while the trigger still takes one of its kind.
+    const stored = parseScheduleConfig(before.scheduleConfigJson);
     const rule: PlannedRule = {
         projectId: before.projectId,
-        triggerEvent: kept('triggerEvent', before.triggerEvent),
+        triggerEvent,
+        schedule: kept('scheduleConfig', stored && stored.kind === scheduleKindFor(triggerEvent) ? stored : null),
         triggerFilter: kept('triggerFilter', before.triggerFilterJson),
         conditions: conditionsOf(kept('conditions', before.conditionJson)),
         action: checkedAction(kept('actionType', before.actionType), kept('actionConfig', storedConfig(before))),
         nextRuleId: kept('nextRuleId', before.nextRuleId),
         elseRuleId: kept('elseRuleId', before.elseRuleId),
     };
-    await checkRule(db, ctx, before.id, rule);
+    await checkRule(db, ctx, before.id, rule, status);
     return rule;
 }
 
-export async function updateAutomationRule(ctx: RequestContext, id: string, input: UpdateAutomationRuleInput, expectedVersion: number | undefined): Promise<AutomationRuleData> {
+/** The next time a changed rule fires: the stored one while its schedule and its being On stand. */
+async function nextFireAfter(db: PrismaTx, ctx: RequestContext, before: RuleRow, rule: PlannedRule, status: string, turnedOn: boolean, now: Date): Promise<Date | null> {
+    const stands = !turnedOn && status === before.status && JSON.stringify(parseScheduleConfig(before.scheduleConfigJson)) === JSON.stringify(rule.schedule);
+    return stands && before.nextFireAt ? before.nextFireAt : nextFireFor(db, ctx, { ...rule, status }, now);
+}
+
+export async function updateAutomationRule(ctx: RequestContext, id: string, input: UpdateAutomationRuleInput, expectedVersion: number | undefined, now: Date = new Date()): Promise<AutomationRuleData> {
     await assertCanManageAutomations(ctx, id);
     return runInPmContext(ctx, async (db) => {
         const before = await ruleToChange(db, ctx, id, expectedVersion);
@@ -298,11 +339,13 @@ export async function updateAutomationRule(ctx: RequestContext, id: string, inpu
         const changedFields = Object.keys(input).filter((key) => input[key as keyof UpdateAutomationRuleInput] !== undefined);
         // Only stopping a rule asks nothing of it: it can be stopped whatever has gone since, by whoever manages rules.
         const onlyStops = changedFields.every((field) => field === 'status') && input.status !== 'ENABLED';
-        const columns = onlyStops ? {} : columnsOf(await checkedChange(db, ctx, before, input));
         const status = kept('status', before.status);
         const turnedOn = input.status === 'ENABLED' && (before.status !== 'ENABLED' || before.heldAt !== null);
+        const rule = onlyStops ? null : await checkedChange(db, ctx, before, input, status);
+        const nextFireAt = rule ? await nextFireAfter(db, ctx, before, rule, status, turnedOn, now) : status === 'ENABLED' ? before.nextFireAt : null;
         const after = await AutomationRuleRepository.updateVersioned(db, ctx, id, before.version, {
-            ...columns,
+            ...(rule ? columnsOf(rule) : {}),
+            nextFireAt,
             name: plain(input.name) ?? before.name,
             description: input.description === undefined ? before.description : plain(input.description),
             status,
@@ -340,7 +383,7 @@ export async function archiveAutomationRule(ctx: RequestContext, id: string, exp
     await assertCanManageAutomations(ctx, id);
     return runInPmContext(ctx, async (db) => {
         const before = await ruleToChange(db, ctx, id, expectedVersion);
-        if (!(await AutomationRuleRepository.updateVersioned(db, ctx, id, before.version, { status: 'ARCHIVED', deletedAt: now }))) throw stale(before);
+        if (!(await AutomationRuleRepository.updateVersioned(db, ctx, id, before.version, { status: 'ARCHIVED', deletedAt: now, nextFireAt: null }))) throw stale(before);
         await logEvent(db, ctx, {
             action: 'AUTOMATION_RULE_ARCHIVED',
             entityType: 'PmAutomationRule',

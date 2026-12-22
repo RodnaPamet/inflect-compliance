@@ -387,12 +387,12 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
     {
         model: 'PmAutomationRule',
         fields: ['tenantId', 'triggerEvent', 'status'],
-        justification: "AutomationRuleRepository.listForEvent: the workspace's rules that are On and wait for one event.",
+        justification: "AutomationRuleRepository.listForEvent: the workspace's rules that are On and wait for one event; scheduled and countRecurringOn: those on a date or a schedule (A36a).",
     },
     {
         model: 'AutomationEvent',
         fields: ['tenantId', 'gaveUpAt', 'createdAt'],
-        justification: 'AutomationEventRepository.waitingIds: the events nobody is handling, the oldest first, and the purge of those given up.',
+        justification: 'AutomationEventRepository.waiting: the events nobody is handling, the oldest first, and the purge of those given up.',
     },
     {
         model: 'PmAutomationExecution',
