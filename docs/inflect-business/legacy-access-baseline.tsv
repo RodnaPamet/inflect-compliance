@@ -53,6 +53,8 @@ page	admin/personnel	-	ADMIT	ADMIT	REFUSE
 page	admin/pm	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/calendar-sync	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/files	-	REFUSE	REFUSE	REFUSE
+page	admin/pm/import	-	REFUSE	REFUSE	REFUSE
+page	admin/pm/import/[importId]	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/intake	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/labels	-	REFUSE	REFUSE	REFUSE
 page	admin/pm/project-templates	-	REFUSE	REFUSE	REFUSE

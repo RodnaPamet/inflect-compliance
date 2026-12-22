@@ -115,6 +115,12 @@ export function foldValue(value: string): string {
     return value.trim().replace(/\s+/g, ' ').toLocaleLowerCase('en');
 }
 
+/** Suggested states or types for a file's values: the one of the same name, without regard to case. */
+export function suggestByName(values: readonly string[], live: ReadonlyArray<{ value: string; label: string }>): Record<string, string> {
+    const byName = new Map(live.map((o) => [foldValue(o.label), o.value]));
+    return Object.fromEntries(values.flatMap((v) => (byName.has(foldValue(v)) ? [[foldValue(v), byName.get(foldValue(v))!]] : [])));
+}
+
 /**
  * Suggested targets for headers (decision 739): Jira's and Linear's own export
  * headers, English and Bulgarian. A header seen twice keeps a repeatable
