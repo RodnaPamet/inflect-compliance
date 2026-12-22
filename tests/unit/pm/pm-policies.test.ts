@@ -72,6 +72,10 @@ const fns = (prefix: RegExp) => exportedFns.filter((e) => prefix.test(e.name) &&
 
 /** Exports that decide about a record too, each with its own cases below (`file name`). */
 const TESTED_CASE_BY_CASE: ReadonlySet<string> = new Set<string>([
+    'analytics.ts maySaveDashboard',
+    'analytics.ts mayChangeDashboard',
+    'analytics.ts dashboardDeleteBasis',
+    'analytics.ts dashboardAffordances',
     'comment.ts mayEditComment',
     'comment.ts commentDeleteBasis',
     'comment.ts commentAffordances',
@@ -397,5 +401,41 @@ describe("the PM module's analytics", () => {
         [null, { view: false, share: false, people: false }],
     ] as const)("role %s: %o (A22; the people key is the workspace's administrators')", (role, held) => {
         expect(analytics.analyticsAffordances(ctxOf(role))).toEqual(held);
+    });
+});
+
+describe("the PM module's dashboard rules (A23b)", () => {
+    const { dashboardAffordances, dashboardDeleteBasis, dashboardPageAffordances, mayChangeDashboard, maySaveDashboard } = jest.requireActual('@/app-layer/policies/pm/analytics') as typeof import('@/app-layer/policies/pm/analytics');
+    const mine = (visibility: 'PERSONAL' | 'SHARED') => ({ createdByUserId: 'u-1', visibility });
+    const theirs = (visibility: 'PERSONAL' | 'SHARED') => ({ createdByUserId: 'u-2', visibility });
+    const MEMBER = ctxOf('MEMBER');
+    const VIEWER = ctxOf('VIEWER');
+
+    it.each([
+        ['OWNER', true, true, 'moderation'],
+        ['ADMIN', true, true, 'moderation'],
+        ['MEMBER', true, true, null],
+        ['VIEWER', true, false, null],
+        ['GUEST', false, false, null],
+        [null, false, false, null],
+    ] as const)("role %s: saves a personal one %s, a shared one %s; deletes another's shared one as %s", (role, createPersonal, createShared, basis) => {
+        expect(dashboardPageAffordances(ctxOf(role))).toEqual({ createPersonal, createShared });
+        expect(dashboardDeleteBasis(ctxOf(role), theirs('SHARED'))).toBe(basis);
+        expect(mayChangeDashboard(ctxOf(role), theirs('SHARED'))).toBe(false);
+    });
+
+    it('only the creator changes one, and a shared one (or making one shared) needs the share key', () => {
+        expect(mayChangeDashboard(MEMBER, mine('SHARED'))).toBe(true);
+        expect(mayChangeDashboard(VIEWER, mine('PERSONAL'))).toBe(true);
+        expect(mayChangeDashboard(VIEWER, mine('PERSONAL'), 'SHARED')).toBe(false);
+        expect(mayChangeDashboard(VIEWER, mine('SHARED'))).toBe(false);
+        expect(mayChangeDashboard(NOBODY, mine('PERSONAL'))).toBe(false);
+    });
+
+    it("the creator deletes; the module's admins moderate a shared one, never a personal one", () => {
+        expect(dashboardDeleteBasis(VIEWER, mine('PERSONAL'))).toBe('creator');
+        expect(dashboardDeleteBasis(OWNER, theirs('PERSONAL'))).toBeNull();
+        expect(dashboardAffordances(OWNER, theirs('SHARED'))).toEqual({ change: false, delete: true, share: true });
+        expect(maySaveDashboard(VIEWER, 'SHARED')).toBe(false);
     });
 });

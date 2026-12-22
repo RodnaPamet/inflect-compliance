@@ -148,6 +148,16 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     { name: "forecast: the history's first recorded row, the workspace", methods: ['WorkItemTransitionRepository.firstRecordedAt'], indexes: ['WorkItemTransition_tenantId_projectId_at_idx'], maxBuffers: 100, maxBuffers100k: 1000 },
     { name: 'forecast: the open items per project', methods: ['WorkItemRepository.openCountsByProject'], indexes: ['WorkItem_progress_project_path'], maxBuffers: 350, maxBuffers100k: 7000 },
     { name: "forecast: the record's completions of a project", methods: ['WorkItemTransitionRepository.completionSpanRows'], indexes: ['WorkItemTransition_completions', 'WorkItemTransition_tenantId_workItemId_at_idx'], maxBuffers: 5000, maxBuffers100k: 100000 },
+    // A23b, Islestone's entry and budgets. `DashboardRepository.list` reads no guarded table, so the coverage guard asks
+    // for no method here; its runner calls it.
+    {
+        name: "dashboards: a person's list",
+        methods: [],
+        indexes: [],
+        noIndexBecause: "a workspace's dashboards are a few pages (at most 50 a person; the seed writes none): a sequential scan is the cheapest plan, and the budget holds it small",
+        maxBuffers: 50,
+        maxBuffers100k: 50,
+    },
     // A14: the calendars the timeline reads, one team's and every team's (Islestone's entry and budget).
     {
         name: 'timeline: working calendars',
