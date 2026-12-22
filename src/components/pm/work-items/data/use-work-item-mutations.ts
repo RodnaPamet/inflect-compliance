@@ -56,6 +56,7 @@ export function toRow(item: WorkItemRow): WorkItemRow {
         parentId: item.parentId,
         cycleId: item.cycleId ?? null,
         milestoneId: item.milestoneId ?? null,
+        goalId: item.goalId ?? null,
         waitingOnUserId: item.waitingOnUserId ?? null,
         answerCommentId: item.answerCommentId ?? null,
         recurrenceId: item.recurrenceId ?? null,
@@ -294,6 +295,14 @@ export function useWorkItemMutations() {
             /** Aim the item at a milestone of its project, or clear it (A7b; `PUT`, `If-Match`). */
             setMilestone(item: WorkItemRow, milestoneId: string | null) {
                 return write(item, { milestoneId }, (version) => pmSend<WorkItemDetailData>('PUT', url(`/${item.id}/milestone`), { milestoneId }, { ifMatch: version }));
+            },
+
+            /** Name the item's own goal, or clear it (A16c; `PUT`, `If-Match`); its ancestry is read again. */
+            setGoal(item: WorkItemRow, goalId: string | null) {
+                return write(item, { goalId }, (version) => pmSend<WorkItemDetailData>('PUT', url(`/${item.id}/goal`), { goalId }, { ifMatch: version })).then((saved) => {
+                    if (saved) void cache.revalidatePath(itemPaths(item.id).ancestry);
+                    return saved;
+                });
             },
 
             /** Name whom the open item waits on, or nobody (A10a; `PUT`, `If-Match`). */
