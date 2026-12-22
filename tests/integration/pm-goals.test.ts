@@ -24,7 +24,10 @@
  *   - health: a person's act, never tied to the status, its history from the
  *     audit trail, a key's and a job's refusal audited;
  *   - the purge past the window, every link cleared by the database;
- *   - who may do what, and the audit chain.
+ *   - who may do what, and the audit chain;
+ *   - what the browser's pages read on the server (A16d): the goals and
+ *     initiatives lists, a goal's and an initiative's page with the choices
+ *     and the writes each offers, and the 404s.
  *
  * Islestone's `tests/integration/goals.test.ts` and
  * `goals-progress-health.test.ts`, same licensor, on the module's tables, keys
@@ -45,7 +48,7 @@ import { hashForLookup } from '@/lib/security/encryption';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 import { addDays, dayKey } from '@/app-layer/domain/pm/cycle';
 import { cycleToday } from '@/app-layer/usecases/pm/cycle';
-import { createGoal, deleteGoal, getGoal, listGoals, restoreGoal, setGoalArchived, updateGoal } from '@/app-layer/usecases/pm/goal';
+import { createGoal, deleteGoal, getGoal, listGoals, listViewGoals, restoreGoal, setGoalArchived, updateGoal } from '@/app-layer/usecases/pm/goal';
 import { setGoalHealth, setInitiativeHealth } from '@/app-layer/usecases/pm/goal-health';
 import { GOAL_PURGE_DAYS, purgeWorkspaceGoals } from '@/app-layer/usecases/pm/goal-purge';
 import { lockGoalTree } from '@/app-layer/usecases/pm/goal-tree-lock';
@@ -65,6 +68,17 @@ import { createTeam } from '@/app-layer/usecases/pm/team';
 import { createWorkItem, deleteWorkItem, setWorkItemState } from '@/app-layer/usecases/pm/work-item';
 import { listWorkItemTypes } from '@/app-layer/usecases/pm/work-item-type';
 import { removeTenantMember } from '@/app-layer/usecases/tenant-admin';
+import { goalPageContext, goalsPageContext, initiativePageContext, initiativesPageContext } from '@/lib/pm/server/goal-pages.server';
+
+// The page readers resolve their context from the session; here a test names it.
+let mockCtx: unknown;
+jest.mock('@/app-layer/context', () => ({ ...jest.requireActual('@/app-layer/context'), getTenantCtx: async () => mockCtx }));
+jest.mock('next/navigation', () => ({
+    ...jest.requireActual('next/navigation'),
+    notFound: () => {
+        throw new Error('NEXT_NOT_FOUND');
+    },
+}));
 
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
 const prisma: PrismaClient = prismaTestClient();
@@ -560,6 +574,69 @@ describeFn('the PM goals and initiatives', () => {
             expect(await status(listInitiatives(guest()))).toBe(403);
             expect(await status(getGoal(guest(), g.id))).toBe(403);
             expect(await status(updateInitiative(guest(), 'x', { status: 'STARTED' }))).toBe(403);
+        });
+    });
+
+    describe('what the pages read on the server', () => {
+        const page = <T>(ctx: unknown, read: () => Promise<T>) => {
+            mockCtx = ctx;
+            return read();
+        };
+
+        it('gives the lists with the goals to choose from, and each reader the writes the usecases allow', async () => {
+            const g = await createGoal(owner(), { title: 'Pages goal' });
+            const shelved = await createGoal(owner(), { title: 'Pages shelved goal', status: 'COMPLETED' });
+            await setGoalArchived(owner(), shelved.id, true);
+            const ini = await createInitiative(owner(), { name: 'Pages initiative', goalId: g.id });
+
+            const goals = await page(member(), () => goalsPageContext(A));
+            expect(goals.goals.map((x) => x.id)).toContain(g.id);
+            // An archived goal is neither listed by default nor offered as a choice.
+            expect(goals.goals.map((x) => x.id)).not.toContain(shelved.id);
+            expect(goals.goalOptions.map((x) => x.id)).toEqual((await listViewGoals(member())).goals.map((x) => x.id));
+            expect(goals.goalOptions.map((x) => x.id)).not.toContain(shelved.id);
+            expect(goals.affordances).toMatchObject({ view: true, manage: true, setHealth: true, linkProject: true });
+
+            const initiatives = await page(viewer(), () => initiativesPageContext(A));
+            expect(initiatives.initiatives.map((x) => x.id)).toContain(ini.id);
+            expect(initiatives.affordances).toEqual({ view: true, manage: false, setHealth: false, linkProject: false, setItemGoal: false, createProject: false });
+        });
+
+        it("gives a goal's page, and an initiative's page its projects, the projects to link and the settings link of an owner only", async () => {
+            const g = await createGoal(owner(), { title: 'Pages parent' });
+            const ini = await createInitiative(owner(), { name: 'Pages portfolio', goalId: g.id });
+            const p = await project(ini.id);
+            const archived = await project();
+            await setProjectArchived(owner(), archived, true);
+
+            const goal = await page(member(), () => goalPageContext(A, g.id));
+            expect([goal.detail.goal.id, goal.detail.initiatives.map((x) => x.id)]).toEqual([g.id, [ini.id]]);
+
+            const own = await page(owner(), () => initiativePageContext(A, ini.id));
+            expect(own.detail.projects.map((x) => x.id)).toEqual([p]);
+            expect(own.projects).toEqual(expect.arrayContaining([expect.objectContaining({ id: archived, archived: true })]));
+            expect(own.teams).toContainEqual({ id: teamId, name: 'Core' });
+            expect(own.settings).toBe(true);
+            expect(own.affordances.createProject).toBe(true);
+            const read = await page(viewer(), () => initiativePageContext(A, ini.id));
+            expect([read.settings, read.affordances.createProject, read.affordances.linkProject]).toEqual([false, false, false]);
+        });
+
+        it('is a 404 for a Guest, an unknown or deleted record, and one of another workspace', async () => {
+            const g = await createGoal(owner(), { title: 'Pages gone goal' });
+            const ini = await createInitiative(owner(), { name: 'Pages gone initiative', goalId: g.id });
+            const theirs = await createGoal(as('ownerB', 'OWNER', B), { title: 'Theirs' });
+            const reads: Array<() => Promise<unknown>> = [() => goalsPageContext(A), () => initiativesPageContext(A), () => goalPageContext(A, g.id), () => initiativePageContext(A, ini.id)];
+            for (const read of reads) {
+                await expect(page(guest(), read)).rejects.toThrow('NEXT_NOT_FOUND');
+            }
+            await deleteGoal(owner(), g.id);
+            for (const id of [g.id, theirs.id, 'no-such-goal']) await expect(page(owner(), () => goalPageContext(A, id))).rejects.toThrow('NEXT_NOT_FOUND');
+            for (const id of [ini.id, 'no-such-initiative']) await expect(page(owner(), () => initiativePageContext(A, id))).rejects.toThrow('NEXT_NOT_FOUND');
+        });
+
+        it('lists no goal to choose for a reader without `pm_goals.view`', async () => {
+            expect(await status(listViewGoals(guest()))).toBe(403);
         });
     });
 

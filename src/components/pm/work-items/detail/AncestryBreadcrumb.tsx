@@ -6,22 +6,28 @@
  * decisions 211 and 220): "Goal › Initiative › Project › parents", and, when
  * the item names a goal of its own that is not already on that path, a second
  * line, "Also serves: Goal › Goal". Levels the reader may not see are counted,
- * never named. Read from `GET /pm/work-items/:id/ancestry`; never a
- * description.
+ * never named. Each goal and the initiative link to their pages (A16d). Read
+ * from `GET /pm/work-items/:id/ancestry`; never a description.
  */
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 
+import { ROADMAP_PAGES } from '@/lib/pm/goals/paths';
 import type { AncestryGoal, WorkItemAncestry } from '@/lib/pm/goals/types';
+import { useTenantHref } from '@/lib/tenant-context-provider';
 
 import { useWorkItemAncestry } from '../data/use-work-item-collab';
 
 function GoalTrail({ goals, archivedLabel }: { goals: readonly AncestryGoal[]; archivedLabel: string }) {
+    const tenantHref = useTenantHref();
     return (
         <>
             {goals.map((g, n) => (
                 <span key={g.id}>
                     {n > 0 && <span aria-hidden="true"> › </span>}
-                    <span>{g.title}</span>
+                    <Link href={tenantHref(ROADMAP_PAGES.goal(g.id))} className="hover:underline">
+                        {g.title}
+                    </Link>
                     {g.archived && <span className="text-content-subtle"> ({archivedLabel})</span>}
                 </span>
             ))}
@@ -38,6 +44,7 @@ export function showsDirectLine(a: Pick<WorkItemAncestry, 'goals' | 'directGoals
 
 export function AncestryBreadcrumb({ workItemId, onOpenItem }: { workItemId: string; onOpenItem: (target: { id: string; key: string }) => void }) {
     const tAncestry = useTranslations('modules.pm.workItems.ancestry');
+    const tenantHref = useTenantHref();
     const { data } = useWorkItemAncestry(workItemId);
     if (!data) return null;
     const hasPath = data.goals.length > 0 || data.initiative !== null || data.parents.length > 0;
@@ -55,7 +62,9 @@ export function AncestryBreadcrumb({ workItemId, onOpenItem }: { workItemId: str
                 )}
                 {data.initiative && (
                     <>
-                        <span>{data.initiative.name}</span>
+                        <Link href={tenantHref(ROADMAP_PAGES.initiative(data.initiative.id))} className="hover:underline">
+                            {data.initiative.name}
+                        </Link>
                         {data.initiative.archived && <span className="text-content-subtle"> ({archived})</span>}
                         <span aria-hidden="true"> › </span>
                     </>
