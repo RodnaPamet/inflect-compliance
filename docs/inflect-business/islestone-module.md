@@ -1171,7 +1171,7 @@ sub-phases it brings and its rough size.
 | A36 | Automation triggers, actions and builder | 5.1c–d | L |
 | A37 (built) | Public API v1, idempotent requests, webhooks, project-restricted keys | 5.2 | L |
 | A38 | Slack and comment by email | 5.4 | L |
-| A39 (in five parts; four are built) | Importers: framework, CSV, Jira | 5.5a–b | L |
+| A39 (built, in five parts) | Importers: framework, CSV, Jira | 5.5a–b | L |
 | A40 | Linear importer (new) | 5.5c | M |
 | A41 | Perf: the scale seed's module data, the remaining plan checks, latency scenarios, the Redis and memory measurement | H2 to H5 | M |
 | H | The module's hardening gate before internal workspaces use it daily: Islestone's H-gate checks that apply, the manual screen-reader pass Islestone never ran | — | M |
@@ -5223,7 +5223,7 @@ As built (A39b, the import's pages for CSV):
 - An import a job works on is read again every five seconds while its page is
   open; it sends no change notice. A code the page has no sentence for is shown as
   it is; `tests/unit/pm/import-codes.test.ts` keeps the two lists equal.
-- **Left out**: Jira's connected sites and its mapping, which are A39e.
+- **Left out**: Jira's connected sites and its mapping (built since, in A39e).
 
 As built (A39c, the reader of Jira Cloud; nothing calls it yet):
 - **One way out**: `pm-import/provider-http.ts` sends every request through
@@ -5267,8 +5267,31 @@ As built (A39d, Jira Cloud on the server; its pages are A39e):
 - **Beside Islestone's**: a cycle or milestone deleted here since is made again by
   the next import instead of stopping it; a changelog entry without a new value is
   read as none; the pieces both sources share are `import-chain.ts`.
-- **Left out**: the pages (A39e), an item's imported history on its page included,
-  and Linear (A40). Never run against a real Jira site.
+- **Left out**: the pages (built since, in A39e) and Linear (A40). Never run
+  against a real Jira site.
+
+As built (A39e, Jira's pages, in both languages; A39 is complete with it):
+- **Admin, Import** lists the connected Jira sites above the imports: a token by its
+  last four characters, who connected the site and when it was last used. "Connect
+  Jira" asks for the site, the account's email and an API token, and keeps the
+  dialog open with the server's reason when Jira refuses them. A site whose token
+  Jira refused offers "Connect again" in place of "Import from Jira"; removing one
+  goes through the undo toast.
+- **While only Jira's switch is closed** a site still connected is listed for its
+  removal alone, and nothing is shown once there is none.
+- **"Import from Jira"** takes one of the site's projects, asked of Jira when the
+  dialog opens, and an optional JQL filter, then opens the import's page.
+- **A Jira import's page** is A39b's, with the site, project and filter in place of
+  the file; the mapping of statuses, types, priorities and link types, where "Fill
+  in suggestions" adds only what nobody chose; what the check found beyond the
+  counts; "Read Jira again"; and "Import again" from the same site and project,
+  until the site is removed. Its sentences speak of issues, not of rows.
+- **An item's Activity** shows what its import's source recorded, under "From the
+  import", a page of 100 at a time.
+- The sites, the mapping and the imported history load apart from their pages. An
+  import's page stands on `EntityDetailLayout`, as every record's page does.
+- **Left out**: Linear (A40), and Islestone's own message for a part of the page that
+  fails to load, which the app's error page covers.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
