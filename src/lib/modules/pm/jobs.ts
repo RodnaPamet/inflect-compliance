@@ -60,12 +60,14 @@ export async function runPmIntakePurge(payload: { tenantId: string }): Promise<{
     return purgeDecidedRequests(ctx);
 }
 
-/** Remind one workspace's people of the items due in a week, tomorrow and today (`pm-work-item-due`, A12c). */
-export async function runPmWorkItemDue(payload: { tenantId: string }): Promise<{ items: number; reminders: number }> {
+/** Remind one workspace's people of the items due in a week, tomorrow and today, and of the reviews still waiting for them (`pm-work-item-due`, A12c, A13c). */
+export async function runPmWorkItemDue(payload: { tenantId: string }): Promise<{ items: number; reminders: number; reviewers: number; reviewReminders: number }> {
     const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
-    const { remindWorkspaceDueItems } = await import('@/app-layer/usecases/pm/work-item-due');
+    const { remindWorkspaceDueItems, remindWorkspaceDueReviews } = await import('@/app-layer/usecases/pm/work-item-due');
     const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-work-item-due' });
-    return remindWorkspaceDueItems(ctx);
+    const items = await remindWorkspaceDueItems(ctx);
+    const reviews = await remindWorkspaceDueReviews(ctx);
+    return { ...items, reviewers: reviews.reviewers, reviewReminders: reviews.reminders };
 }
 
 /** Mail one workspace's members their daily digest (`pm-notification-digest`, A12e). */
