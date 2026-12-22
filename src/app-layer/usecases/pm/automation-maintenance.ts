@@ -59,7 +59,7 @@ export async function sweepWorkspaceAutomation(ctx: RequestContext, now: Date = 
     const recurring = await fireRecurringRules(ctx, now);
     const ended = await runInPmContext(ctx, async (db) => {
         const running = await AutomationExecutionRepository.runningSince(db, ctx, new Date(now.getTime() - MINUTE_MS), SWEEP_PAGE);
-        const late = running.filter((r) => now.getTime() - r.startedAt!.getTime() >= (r.rule.timeoutMinutes ?? AUTOMATION_DEFAULT_TIMEOUT_MINUTES) * MINUTE_MS);
+        const late = running.filter((r) => now.getTime() - r.startedAt.getTime() >= (r.timeoutMinutes ?? AUTOMATION_DEFAULT_TIMEOUT_MINUTES) * MINUTE_MS);
         const timedOut: typeof late = [];
         for (const row of late) {
             // guardrail-allow: n+1 — one conditional write per late execution, at most SWEEP_PAGE.
