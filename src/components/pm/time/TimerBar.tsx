@@ -24,7 +24,8 @@ import { TIME_LIMITS, type RunningTimerData } from '@/lib/pm/time/entries';
 import { usePermissions, useTenantHref } from '@/lib/tenant-context-provider';
 
 import { clockText } from './time-format';
-import { timeRefusal, useRunningTimer, useTimeWrites } from './use-time';
+import { useStopTimer } from './use-stop-timer';
+import { timeRefusal, useRunningTimer } from './use-time';
 
 export function TimerBar() {
     const tracks = usePermissions().pm_time?.track === true;
@@ -35,7 +36,7 @@ export function TimerBar() {
 function RunningTimer({ timer }: { timer: RunningTimerData }) {
     const t = useTranslations('modules.pm.time');
     const tenantHref = useTenantHref();
-    const writes = useTimeWrites();
+    const { stop: stopTimer, dialog } = useStopTimer();
     const toast = useToast();
     const [stopping, setStopping] = useState(false);
     // The server's clock, ticking: the browser's moved by the skew the read
@@ -50,7 +51,8 @@ function RunningTimer({ timer }: { timer: RunningTimerData }) {
     const stop = async () => {
         setStopping(true);
         try {
-            if ((await writes.stopTimer()).discarded) toast.success(t('discarded'));
+            const said = await stopTimer(timer.entry.id);
+            if (said) toast.success(said);
         } catch (err) {
             toast.error(timeRefusal(err, t('failed')));
         }
@@ -73,6 +75,7 @@ function RunningTimer({ timer }: { timer: RunningTimerData }) {
             <span className="tabular-nums text-content-default">{clockText(minutes)}</span>
             {capped && <span className="text-xs text-content-warning">{t('bar.capped')}</span>}
             <Button variant="ghost" size="sm" text={t('stopTimer')} loading={stopping} onClick={() => void stop()} />
+            {dialog}
         </div>
     );
 }
