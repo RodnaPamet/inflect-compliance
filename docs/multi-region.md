@@ -15,12 +15,12 @@ database dump, described in [`docs/disaster-recovery.md`](disaster-recovery.md).
 | Layer | Today |
 |-------|-------|
 | **Region** | One VM in one zone of `europe-west1` (Belgium). Every tenant's declared region, `Tenant.region`, is `EUROPE_WEST1`, the column and creation default and the only provisioned region (#5288; [data residency](./data-residency.md)). There is no standby in another zone or region. |
-| **Database** | The `postgres` service (`ghcr.io/rodnapamet/postgres-pgvector:16-alpine`, `postgres:16-alpine` plus pgvector) on the VM, behind PgBouncer. Its data is a Docker volume on the VM's one disk. No replica, no WAL archive (`archive_mode=off`), no point-in-time recovery. |
+| **Database** | The `postgres` service (`ghcr.io/rodnapamet/postgres-pgvector:16-alpine`, `postgres:16-alpine` plus pgvector) on the VM, behind PgBouncer. Its data is a Docker volume on the VM's one disk. No replica. No point-in-time recovery while [continuous backup](./disaster-recovery.md#continuous-backup-off-by-default) is off, which it is. |
 | **Cache and queue** | The `redis` service (`redis:7-alpine`): BullMQ jobs, rate-limit counters and the cache. AOF persistence, on a Docker volume on the same disk. |
 | **Evidence files** | `STORAGE_PROVIDER=local`: a Docker volume on the same disk. There is no object store. |
 | **Secrets and keys** | Host env files on the same disk, including the master KEK (`DATA_ENCRYPTION_KEY`). There is no managed secret store and no cloud KMS key. |
 | **App-layer encryption (Epic B)** | The master KEK wraps a per-tenant DEK on `Tenant.encryptedDek`, and the manifest's fields are encrypted per row. See `docs/epic-b-encryption.md`. The ciphertext lives in the database, so every dump carries it. The key does not travel with it. |
-| **Backups** | One `pg_dump` of the database a night, kept 30 days in an `eu` multi-region bucket. Evidence files and the host env files are not in it. The `Restore drill` workflow restores the newest dump and checks it (`docs/disaster-recovery.md`). |
+| **Backups** | One `pg_dump` of the database a night, kept 30 days in an `eu` multi-region bucket. Evidence files and the host env files are not in it. A continuous backup of the database and the evidence files to the same bucket is built and off. The `Restore drill` workflow restores the newest dump and checks it (`docs/disaster-recovery.md`). |
 
 **Stateful and stateless.** Everything stateful is on the VM's one disk: the
 Postgres volume (with `Tenant.encryptedDek` and the Epic B ciphertext), the

@@ -1,0 +1,16 @@
+#
+# Sundays at 03:35 UTC: after the nightly dump (02:15) and off the hour, away from
+# the scheduled jobs. Persistent=true: a run missed while the VM was down runs at
+# boot.
+#
+[Unit]
+Description=Continuous backup: weekly, Sundays at 03:35 UTC
+
+[Timer]
+OnCalendar=Sun *-*-* 03:35:00 UTC
+AccuracySec=1m
+Persistent=true
+Unit=inflect-continuous-backup-base.service
+
+[Install]
+WantedBy=timers.target

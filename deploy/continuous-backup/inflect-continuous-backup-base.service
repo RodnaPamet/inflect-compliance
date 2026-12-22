@@ -1,0 +1,20 @@
+#
+# Copies the whole database directory to the bucket, for the segments after it to
+# be replayed onto.
+# Started by inflect-continuous-backup-base.timer. Installed and removed only by
+# `VM apply`'s continuous-backup-on and -off.
+#
+# Not sandboxed further than this: it calls docker and gcloud, and a snap-packaged
+# gcloud does not start under NoNewPrivileges.
+#
+[Unit]
+Description=Continuous backup: copy the whole database to the bucket
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /usr/local/lib/inflect-continuous-backup/continuous-backup.sh base
+Nice=10
+MemoryMax=512M
+TimeoutStartSec=7200

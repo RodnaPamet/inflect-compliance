@@ -9,6 +9,9 @@
 #   remote.sh preflight   read-only: is there a recent backup, and is there
 #                         room to restore it?
 #   remote.sh drill       the preflight again, then the restore and its checks
+#   remote.sh continuous  restore the database as it was 15 minutes ago from
+#                         continuous backup, and make the same checks; refuses
+#                         while continuous backup is off
 #   remote.sh cleanup     remove the drill's container and files
 #
 # THE BACKUP. `inflect-db-backup.timer` writes two objects a night to a private
@@ -37,6 +40,9 @@ KEY_FILE="${DRILL_KEY_FILE:-/etc/inflect-db-backup/sa-key.json}"
 WORK_ROOT="${DRILL_WORK_ROOT:-/var/tmp/inflect-restore-drill}"
 LOCK_FILE="${DRILL_LOCK_FILE:-/run/lock/inflect-restore-drill.lock}"
 MEMINFO="${DRILL_MEMINFO:-/proc/meminfo}"
+CONTINUOUS_STATE="${DRILL_CONTINUOUS_STATE:-/var/lib/inflect-continuous-backup}"
+CONTINUOUS_MINUTES_AGO=15
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Not `inflect-…`: the container health reporter watches that prefix.
 DRILL_CONTAINER=restore-drill-pg
 MAX_DUMP_AGE_HOURS=30
@@ -395,6 +401,52 @@ drill() {
     echo "RESTORE DRILL PASSED"
 }
 
+# Every uploaded file the restored database lists must be in the bucket too. The
+# names are customers', so both lists stay in the work directory.
+check_files() {
+    local missing
+    restored <<'SQL' | sort >"$WORK/wanted" || { fail "uploaded files: could not read the list from the copy"; return 0; }
+SELECT "pathKey" FROM "FileRecord" WHERE "storageProvider" = 'local' AND status = 'STORED' AND "deletedAt" IS NULL
+SQL
+    gcloud storage objects list "gs://${BUCKET}/continuous/$(restored_id)/files/**" --format='value(name)' 2>/dev/null \
+        | sed -nE 's#^continuous/[0-9]+/files/[0-9]+/##p' | sort -u >"$WORK/held" || { fail "uploaded files: could not list the bucket"; return 0; }
+    missing="$(comm -23 "$WORK/wanted" "$WORK/held" | wc -l)"
+    if [ ! -s "$WORK/wanted" ]; then
+        info "uploaded files: the restored copy lists none, so there is nothing to compare"
+    elif [ "$missing" -eq 0 ]; then
+        pass "uploaded files: every one the restored copy lists is in the bucket"
+    else
+        fail "uploaded files: ${missing} that the restored copy lists are not in the bucket"
+    fi
+}
+restored_id() { restored <<< 'SELECT system_identifier FROM pg_control_system()'; }
+
+continuous() {
+    exec 8>"$LOCK_FILE"
+    flock -n 8 || die "another drill is running"
+    [ -r "$CONTINUOUS_STATE/config" ] || die "continuous backup is OFF, so there is no chosen minute to restore to. The VM apply action continuous-backup-on turns it on; the drill mode restores the nightly backup"
+    find_services
+    DUMP_BYTES=0
+    check_room
+    [ "$FAILED" -eq 0 ] || die "there is no room to restore safely"
+    # What check_data compares up to.
+    DUMP_EPOCH=$(($(date -u +%s) - CONTINUOUS_MINUTES_AGO * 60))
+    CB_BUCKET="$BUCKET" CB_KEY_FILE="$KEY_FILE" CB_WORK_ROOT="$WORK/time" \
+        bash "$HERE/restore-to-time.sh" --container "$DRILL_CONTAINER" --at "$(date -u -d "@$DUMP_EPOCH" '+%Y-%m-%d %H:%M:%S')"
+    # The checks below read a database of this name.
+    docker exec -i "$DRILL_CONTAINER" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres >/dev/null 2>&1 \
+        <<< "ALTER DATABASE \"${LIVE_DB}\" RENAME TO restored" || die "the restored cluster does not hold the live database"
+    check_schema
+    check_isolation
+    check_data
+    check_encryption
+    check_files
+    cleanup
+    check_production
+    [ "$FAILED" -eq 0 ] || die "the restore from continuous backup did not pass"
+    echo "CONTINUOUS RESTORE DRILL PASSED"
+}
+
 # In a function, so bash has read the whole file before anything runs.
 main() {
     case "${1:?mode}" in
@@ -409,6 +461,12 @@ main() {
             trap 'exit 1' HUP INT TERM PIPE
             open_work
             drill
+            ;;
+        continuous)
+            trap cleanup EXIT
+            trap 'exit 1' HUP INT TERM PIPE
+            open_work
+            continuous
             ;;
         cleanup)
             docker rm -f -v "$DRILL_CONTAINER" >/dev/null 2>&1 || true

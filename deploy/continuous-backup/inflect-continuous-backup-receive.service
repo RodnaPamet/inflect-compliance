@@ -1,0 +1,25 @@
+#
+# Streams the database's changes to a spool on this VM, through a throwaway
+# pg_receivewal container on the running database's own image and network.
+# Installed and removed only by `VM apply`'s continuous-backup-on and -off.
+#
+# Restart=always is the reconnect: when the database's container is replaced or
+# restarted the receiver exits, and this starts it against whichever container
+# is the database then. No start limit, so an outage of any length ends by
+# itself; the replication slot keeps the changes meanwhile, up to its cap.
+#
+[Unit]
+Description=Continuous backup: stream the database's changes to the spool
+After=docker.service
+Wants=docker.service
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/bin/bash /usr/local/lib/inflect-continuous-backup/continuous-backup.sh receive
+ExecStopPost=-/usr/bin/docker rm -f continuous-backup-wal
+Restart=always
+RestartSec=10
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

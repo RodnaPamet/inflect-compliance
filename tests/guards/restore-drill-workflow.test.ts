@@ -54,9 +54,9 @@ describe('the restore drill workflow', () => {
         expect(wf.concurrency['cancel-in-progress']).toBe(false);
     });
 
-    it('takes one input, a choice of two modes, passed as a value', () => {
+    it('takes one input, a choice of three modes, passed as a value', () => {
         expect(Object.keys(wf.on.workflow_dispatch.inputs)).toEqual(['mode']);
-        expect(wf.on.workflow_dispatch.inputs.mode).toMatchObject({ type: 'choice', options: ['preflight', 'drill'] });
+        expect(wf.on.workflow_dispatch.inputs.mode).toMatchObject({ type: 'choice', options: ['preflight', 'drill', 'continuous'] });
         expect(job.steps.filter((s) => s.run).map((s) => s.run)).toEqual(['deploy/restore-drill/vm.sh "$MODE"']);
     });
 
@@ -198,13 +198,14 @@ esac`,
 });
 
 describe('the runner half', () => {
-    function vm(mode: string, o: { preflight?: number; drill?: number; snapshots?: string } = {}) {
+    function vm(mode: string, o: { preflight?: number; drill?: number; continuous?: number; snapshots?: string } = {}) {
         const s = sandbox({
             gcloud: `echo "$*" >> "$LOG"
 case "$*" in
 *"snapshots list"*) ${o.snapshots ?? 'true'} ;;
 *'remote.sh" preflight'*) echo REPORT; exit ${o.preflight ?? 0} ;;
 *'remote.sh" drill'*) exit ${o.drill ?? 0} ;;
+*'remote.sh" continuous'*) exit ${o.continuous ?? 0} ;;
 esac`,
         });
         const p = spawnSync('bash', [path.join(REPO_ROOT, VM), mode], {
@@ -239,6 +240,13 @@ esac`,
         expect(r.status).not.toBe(0);
         expect(r.count('remote.sh" drill')).toBe(1);
         expect(r.count('remote.sh" cleanup')).toBe(1);
+    });
+
+    it('a continuous restore runs once, is cleaned up, and a failed one fails the run', () => {
+        const r = vm('continuous');
+        expect([r.status, r.count('remote.sh" continuous'), r.count('remote.sh" drill'), r.count('remote.sh" cleanup')]).toEqual([0, 1, 0, 1]);
+        const failed = vm('continuous', { continuous: 1 });
+        expect([failed.status, failed.count('remote.sh" continuous')]).toEqual([1, 1]);
     });
 
     it('reports disk snapshots as none, as present, or as UNKNOWN, and never fails on them', () => {
