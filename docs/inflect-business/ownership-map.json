@@ -1309,6 +1309,10 @@
       "owner": "PM",
       "note": "Islestone module A35b: runs a rule's Next or Otherwise rule after the execution it follows."
     },
+    "pm-automation-execution-run": {
+      "owner": "PM",
+      "note": "Islestone module A35d: runs one automation execution a person asked for by hand."
+    },
     "pm-automation-sweep": {
       "owner": "PM",
       "note": "Islestone module A35b: ends one workspace's stuck executions and queues its waiting automation events again."
