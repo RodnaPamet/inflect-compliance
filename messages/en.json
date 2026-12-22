@@ -349,6 +349,7 @@
       "pmProject": "Project",
       "pmMilestones": "Milestones",
       "pmPages": "Pages",
+      "pmPage": "Page",
       "pmForms": "Forms",
       "aiFeatures": "AI features",
       "pmInbox": "Inbox",
@@ -31148,6 +31149,55 @@
           "hideResolved": "Hide resolved ({count})",
           "conversationBy": "Conversation started by {name}",
           "truncated": "This page has more comments than are shown here."
+        },
+        "versions": {
+          "heading": "Versions",
+          "title": "Versions of {title}",
+          "loadingAria": "Loading the page's versions",
+          "current": "Current",
+          "storedAt": "Last saved {when}",
+          "label": "Version {number}",
+          "namedLabel": "Version {number}: {name}",
+          "origin": {
+            "automatic": "Automatic",
+            "saved": "Saved",
+            "beforeRestore": "Before a restore"
+          },
+          "by": "by {name}",
+          "contributors": "Edited by {names}",
+          "contributorCount": "{count, plural, one {# person edited} other {# people edited}}",
+          "none": "No versions yet",
+          "noneHint": "One is made when an editing session goes quiet, every hour while it goes on, and when someone saves one.",
+          "truncated": "Only the newest versions are listed.",
+          "empty": "This version is empty",
+          "loadFailed": "The version could not be loaded.",
+          "save": "Save version",
+          "saveForm": {
+            "title": "Save a version",
+            "description": "Records the page as it is now. Saved versions are kept for the life of the page.",
+            "name": "Name",
+            "nameHint": "Optional, at most 120 characters.",
+            "submit": "Save version",
+            "failed": "The version could not be saved."
+          },
+          "saved": "Saved as version {number}.",
+          "restore": "Restore this version",
+          "restoringToast": "Restoring version {number}",
+          "undo": "Undo",
+          "restored": "Restored version {number}.",
+          "restoredWithBefore": "Restored version {number}. What the page held before is version {before}.",
+          "restoreFailed": "The version could not be restored.",
+          "compareAction": "Compare",
+          "compareHeading": "Compare versions",
+          "closeCompare": "Close comparison",
+          "compare": {
+            "from": "From",
+            "to": "To",
+            "pickTwo": "Pick two different versions to see what changed.",
+            "noChanges": "No changes between {from} and {to}",
+            "bodyLabel": "Changes from {from} to {to}",
+            "failed": "The versions could not be compared."
+          }
         }
       },
       "intake": {
