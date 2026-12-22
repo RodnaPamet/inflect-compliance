@@ -28,8 +28,8 @@
  *
  * Islestone's `tests/integration/goals.test.ts` and
  * `goals-progress-health.test.ts`, same licensor, on the module's tables, keys
- * and contexts. An item's own goal is written by the owning client here until
- * its usecases arrive with the next part.
+ * and contexts. An item's own goal is written by the owning client here; its
+ * usecases (A16b) are `pm-item-goals.test.ts`'s.
  */
 import { PrismaClient, type Role } from '@prisma/client';
 import { randomUUID } from 'crypto';

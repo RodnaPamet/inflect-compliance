@@ -47,7 +47,7 @@ import {
     type TimelineTooLargeDetails,
 } from '@/lib/pm/work-items/timeline';
 
-import { resolveListFiltersInTx, type ListWorkItemsQuery } from './work-item';
+import { assertMayFilterByGoals, resolveListFiltersInTx, type ListWorkItemsQuery } from './work-item';
 import { dateOnly } from './work-item-shared';
 import { resolveWorkingCalendars, type WorkingCalendarSet } from './working-calendar';
 
@@ -90,9 +90,10 @@ function rowOf(r: WorkItemTimelineRow, calendars: WorkingCalendarSet, context: b
 
 export async function getWorkItemTimeline(ctx: RequestContext, query: TimelineQuery = {}): Promise<TimelineData> {
     await assertCanReadWorkItems(ctx);
+    await assertMayFilterByGoals(ctx, query);
     return runInPmReadContext(ctx, async (db) => {
         const v = await visibleProjects(ctx, db);
-        const { listFilters, keyHit } = await resolveListFiltersInTx(db, ctx, query);
+        const { listFilters, keyHit } = await resolveListFiltersInTx(db, ctx, v, query);
 
         // 1. The scope, one past the limit to know it is over it.
         const scope = await WorkItemRepository.listForTimeline(db, ctx, v, listFilters, { take: TIMELINE_ITEM_LIMIT + 1, keyHit });
