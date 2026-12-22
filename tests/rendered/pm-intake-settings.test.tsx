@@ -258,6 +258,65 @@ describe('settings → Intake', () => {
         expect(within(preview).queryByRole('button', { name: 'Send request' })).toBeNull();
     });
 
+    it('offers public access only while public forms are open, and saves the requester rules', async () => {
+        readsFor([]);
+        mockSend.mockResolvedValue({});
+        const { unmount } = renderPage(<IntakeSettings affordances={MANAGE} />);
+        await userEvent.click(await screen.findByRole('button', { name: 'New form for Islands' }));
+        expect(within(await screen.findByRole('dialog', { name: 'New form' })).queryByRole('combobox', { name: 'Who can send requests' })).toBeNull();
+        unmount();
+
+        renderPage(<IntakeSettings affordances={MANAGE} publicForms />);
+        await userEvent.click(await screen.findByRole('button', { name: 'New form for Islands' }));
+        const dialog = await screen.findByRole('dialog', { name: 'New form' });
+        await userEvent.type(within(dialog).getByLabelText(/^Name/), 'Outside');
+        expect(within(dialog).queryByRole('combobox', { name: 'Ask for their name' })).toBeNull();
+        await userEvent.click(within(dialog).getByRole('combobox', { name: 'Who can send requests' }));
+        await userEvent.click(await screen.findByRole('option', { name: 'Anyone with the link' }));
+        await userEvent.click(within(dialog).getByRole('combobox', { name: 'Ask for their email address' }));
+        await userEvent.click(await screen.findByRole('option', { name: 'Required' }));
+        // The preview is the public page's own form.
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Preview' }));
+        const preview = within(dialog).getByRole('region', { name: 'Preview of the form' });
+        expect(within(preview).getByLabelText(/^Your email address/)).toBeInTheDocument();
+        expect(within(preview).queryByLabelText('Leave this field empty')).toBeNull();
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Create form' }));
+        await waitFor(() =>
+            expect(mockSend).toHaveBeenCalledWith(
+                'POST',
+                '/api/t/acme/pm/intake/forms',
+                expect.objectContaining({ name: 'Outside', access: 'PUBLIC', definition: expect.objectContaining({ requester: { name: 'OFF', email: 'REQUIRED' } }) }),
+                {},
+            ),
+        );
+    });
+
+    it("offers a published public form's link while public forms are open, and lets it go back to members when they close", async () => {
+        const PUBLIC: IntakeFormData = { ...FORM, id: 'form-3', name: 'Outside', access: 'PUBLIC', publicId: 'AbCdEfGhIjKlMnOpQrStUv' };
+        readsFor([FORM, PUBLIC, { ...PUBLIC, id: 'form-4', name: 'Hidden', published: false }]);
+        mockSend.mockResolvedValue({});
+        const writeText = jest.fn().mockResolvedValue(undefined);
+        const user = userEvent.setup();
+        Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+        const { unmount } = renderPage(<IntakeSettings affordances={MANAGE} publicForms />);
+        await user.click(await screen.findByRole('button', { name: 'Copy the link to Outside' }));
+        expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/pm-forms/AbCdEfGhIjKlMnOpQrStUv`);
+        expect(screen.queryByRole('button', { name: 'Copy the link to Bug report' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Copy the link to Hidden' })).toBeNull();
+        // The members' page of a public form does not exist, so its name is no link.
+        expect(screen.queryByRole('link', { name: 'Outside' })).toBeNull();
+        unmount();
+
+        renderPage(<IntakeSettings affordances={MANAGE} />);
+        await user.click(await screen.findByRole('button', { name: 'Edit Outside' }));
+        expect(screen.queryByRole('button', { name: 'Copy the link to Outside' })).toBeNull();
+        const dialog = await screen.findByRole('dialog', { name: 'Edit Outside' });
+        await user.click(within(dialog).getByRole('combobox', { name: 'Who can send requests' }));
+        await user.click(await screen.findByRole('option', { name: 'Members of this workspace' }));
+        await user.click(within(dialog).getByRole('button', { name: 'Save form' }));
+        await waitFor(() => expect(mockSend).toHaveBeenCalledWith('PATCH', '/api/t/acme/pm/intake/forms/form-3', expect.objectContaining({ access: 'MEMBERS' }), { ifMatch: 4 }));
+    });
+
     it('offers no write to a reader the server says may not manage', async () => {
         readsFor();
         renderPage(<IntakeSettings affordances={READ_ONLY} />);
@@ -278,7 +337,7 @@ describe('the intake form', () => {
         await userEvent.type(within(form).getByLabelText(/^Title/), 'Crash on save');
         await userEvent.type(within(form).getByLabelText(/^Browser/), 'Firefox');
         await userEvent.click(within(form).getByRole('button', { name: 'Send request' }));
-        await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ title: 'Crash on save', answers: { f1: 'Firefox' } })));
+        await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ title: 'Crash on save', answers: { f1: 'Firefox' } }), { website: '' }));
     });
 
     it("shows the server's refusal and keeps the answers", async () => {
