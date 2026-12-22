@@ -1266,7 +1266,9 @@ api	pm/file-settings	GET	REFUSE	REFUSE	REFUSE
 api	pm/file-settings	PUT	REFUSE	REFUSE	REFUSE
 api	pm/file-usage	GET	REFUSE	REFUSE	REFUSE
 api	pm/files/[attachmentId]	GET	REFUSE	REFUSE	REFUSE
+api	pm/files/[attachmentId]/allow	POST	REFUSE	REFUSE	REFUSE
 api	pm/files/[attachmentId]/content	GET	REFUSE	REFUSE	REFUSE
+api	pm/files/[attachmentId]/recheck	POST	REFUSE	REFUSE	REFUSE
 api	pm/goals	GET	REFUSE	REFUSE	REFUSE
 api	pm/goals	POST	REFUSE	REFUSE	REFUSE
 api	pm/goals/[goalId]	GET	REFUSE	REFUSE	REFUSE
@@ -1338,7 +1340,9 @@ api	pm/pages/[pageId]/comments/[commentId]/resolution	PUT	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/content	GET	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/export	GET	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/files/[attachmentId]	GET	REFUSE	REFUSE	REFUSE
+api	pm/pages/[pageId]/files/[attachmentId]/allow	POST	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/files/[attachmentId]/content	GET	REFUSE	REFUSE	REFUSE
+api	pm/pages/[pageId]/files/[attachmentId]/recheck	POST	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/mentions	GET	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/move	POST	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/restore	POST	REFUSE	REFUSE	REFUSE
