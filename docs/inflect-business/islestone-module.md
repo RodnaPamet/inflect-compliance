@@ -2377,6 +2377,20 @@ As built (A11b, the search read; Islestone's `GET /search`):
   snippet of 120 characters, decrypted under the same visibility and never kept.
 - **The query is never logged** and always a bind parameter.
 
+As built (A11c, the search page and the quick-open; Islestone has the palette
+alone):
+- **The page** `/pm/search` is a plain form whose query is in the address, with
+  up to 25 of each kind, where each matched and a line of the text, and a note
+  when only the most recent texts were searched. The CRM has such a page too.
+- **The palette asks the modules.** A manifest's `search` names a provider
+  (`pm.search`) and its API answers a small neutral shape
+  (`src/lib/search/module-search.ts`), so Platform's palette knows no module's
+  words. The results load with `next/dynamic` on the first search in a
+  workspace that holds a module with one. They are not kept among the recent
+  records and step aside while a kind chip is on.
+- **The lists** say when a `q` matched more texts than are ranked, on the list,
+  the board and My Work (`RecentMatchesNote`).
+
 As built (A13a, reviews on the server; A13 is Islestone's 2.8 in four parts: this
 one, a type's default steps with the Done check, the reminders, the browser;
 its ADR 0009 and decisions 148 to 165):
