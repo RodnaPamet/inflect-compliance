@@ -4713,9 +4713,29 @@ the first part of Islestone's 4.4c):
   and links to the page. An open page hears of its files through the live
   `page` notice (`op: attachments`). A purged page's files go by cascade, and
   the nightly attachment purge deletes their bytes.
-- Left for the parts after it: allowing and re-checking a held file, the pages
-  in the browser, images inside a page's text and on a canvas (Islestone's
+- Left for the parts after it: the pages in the browser, images inside a page's text and on a canvas (Islestone's
   `placement`), and the search of file names.
+
+As built (A32b, "Allow this file" and the re-check on the server; Islestone's
+4.4c, its owner decisions 462, 463 and 520), for a file on an item, a page or a
+comment on either:
+- **Allow** (`POST …/files/:id/allow`, `pm_admin.allow_files`, the module's
+  Owner alone, a person) takes a reason of 10 to 500 characters, kept encrypted.
+  `FILE_ALLOWED` is audited first, with the reason's length and not its words;
+  then the bytes move from `pm-held/` to `pm-files/` and the allowance is written
+  once. An allowed file is downloaded and never previewed, held again or removed
+  for having been held. Nobody is notified; an open page or item hears of it.
+- **Re-check** (`POST …/files/:id/recheck`, whoever sees the file, a person)
+  answers 202 and queues `pm-file-recheck`, one a file and hour. The job runs as
+  that person, re-resolved, and hands the held bytes to the scanner alone, once
+  their size and hash are the ones that were checked. Clean makes the file
+  available and tells the item's watchers; malware in an unchecked file makes it
+  quarantined; anything else leaves it. Only clean writes `checkedAt`, so asking
+  never postpones a held file's removal.
+- **The trigger** `pm.stored_file_write_once` admits those changes and no other
+  (migration `20270125110000_pm_file_recheck`).
+- An attachment's answer says `allowable` and `recheckable`, asked on the server.
+  The buttons come with the browser's part.
 
 As built (A33a, checklists and their versions on the server: Islestone's
 sub-phase 4.5a without its pages):
