@@ -22348,6 +22348,7 @@
       "ELECTRICAL_EQUIPMENT_UPDATED": "Equipment in the library changed",
       "ELECTRICAL_EQUIPMENT_DELETED": "Equipment removed from the library",
       "ELECTRICAL_EQUIPMENT_IMPORTED": "Equipment list imported",
+      "ELECTRICAL_PACK_PDF_FILED": "Electrical design's documentation pack filed as a PDF",
       "TIMESHEET_SUBMITTED": "Timesheet submitted",
       "TIMESHEET_WITHDRAWN": "Timesheet taken back",
       "TIMESHEET_APPROVED": "Timesheet approved",
@@ -35274,6 +35275,28 @@
             "tests": "Test results and commissioning records: these are recorded as checklist records, not in this pack. The string table's measured columns are left to fill in.",
             "datasheets": "Datasheets of components whose files are not attached to this canvas.",
             "underlays": "{count, plural, one {# underlay on the drawing is not drawn in this pack: see the drawing's underlays for why.} other {# underlays on the drawing are not drawn in this pack: see the drawing's underlays for why.}}"
+          },
+          "pdf": {
+            "fileName": "{title} – documentation pack.pdf",
+            "about": "About this pack",
+            "design": "Electrical design",
+            "savedAt": "Drawing last saved (UTC)",
+            "neverSaved": "The drawing has not been saved yet.",
+            "drawingHash": "The drawing's SHA-256",
+            "scale": "Drawn at {percent} % of the canvas's size.",
+            "nothingDrawn": "The drawing has nothing on it yet."
+          },
+          "panel": {
+            "heading": "Pack as a PDF",
+            "hint": "Made from the saved drawing, in the workspace's language, and kept with this canvas.",
+            "absent": "There is no PDF yet.",
+            "make": "Make PDF",
+            "makeAgain": "Make the PDF again",
+            "preparing": "The PDF is being prepared.",
+            "notMade": "The PDF was not made. Try again.",
+            "label": "The documentation pack's PDF",
+            "stale": "The drawing or one of its underlays has changed since this PDF was made.",
+            "failed": "The PDF could not be asked for. Try again."
           }
         }
       },
