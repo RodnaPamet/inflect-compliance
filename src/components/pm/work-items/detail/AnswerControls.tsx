@@ -23,10 +23,10 @@ import { FormField } from '@/components/ui/form-field';
 import { Modal } from '@/components/ui/modal';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
 import { Heading } from '@inflect/ui/components/ui/typography';
-import { itemTextPlainText } from '@/lib/pm/item-text';
 import { isClosedCategory } from '@/lib/pm/work-items/field-sets';
 import type { WorkItemDetailData, WorkItemRow } from '@/lib/pm/work-items/types';
 
+import { ItemRichText } from '../../item-text/ItemRichText';
 import { memberLabel, useMembers, useWorkConfig } from '../data/use-work-config';
 import { useWorkItemMutations } from '../data/use-work-item-mutations';
 
@@ -44,7 +44,7 @@ export function PinnedAnswer({ item, row, canEdit }: { item: WorkItemDetailData;
             <p className="text-xs text-content-muted">
                 {memberLabel(byId.get(answer.authorUserId)) ?? tAnswer('detail.formerMember')} · {formatDateTime(answer.createdAt)}
             </p>
-            {answer.body && <p className="whitespace-pre-wrap break-words text-sm text-content-default">{itemTextPlainText(answer.body)}</p>}
+            <ItemRichText document={answer.body} mentions={answer.mentions} />
             {canEdit && <Button id={`pm-clear-answer-${item.id}`} variant="ghost" size="sm" text={tAnswer('answer.clear')} onClick={() => mutations.clearAnswer(row, answer)} />}
         </section>
     );
