@@ -181,6 +181,15 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
         maxBuffers: 1_250,
         maxBuffers100k: 12_500,
     },
+    // A20d: the export's entries and the people of a week's reminder, Islestone's entries and budgets.
+    {
+        name: "time: a month's export",
+        methods: ['TimeEntryRepository.forExport'],
+        indexes: ['TimeEntry_tenantId_projectId_workDate_idx|TimeEntry_tenantId_userId_workDate_idx|TimeEntry_tenantId_workItemId_workDate_idx|TimeEntry_window_totals_idx'],
+        maxBuffers: 1_250,
+        maxBuffers100k: 12_500,
+    },
+    { name: 'time: who the Monday reminder asks', methods: ['TimeEntryRepository.whoRecordedIn'], indexes: ['TimeEntry_tenantId_userId_workDate_idx|TimeEntry_window_totals_idx'], maxBuffers: 350, maxBuffers100k: 3_500 },
     { name: "time: a page of weeks' sums", methods: ['TimeEntryRepository.sumsForWeeks'], indexes: ['TimeEntry_tenantId_userId_workDate_idx'], maxBuffers: 6_000, maxBuffers100k: 9_000 },
 ];
 
@@ -188,6 +197,8 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
 export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'WorkItemRepository.keysOf':
         "Not a list read: the keys of at most two items by primary key, an intake request's accepted item and merge target (A8).",
+    'WorkItemRepository.keyTitlesByIds':
+        "Not a list read: the time export's items (at most 50,000) by primary key, the ids a sub-select's array so that each is probed by its key; the export's own check reads the entries (A20d).",
     'WorkItemRepository.recurrenceSource':
         "Not a list read: a repeat's source item, one row by primary key, as the nightly job finds it (A7d).",
     'WorkItemRepository.occurrenceExists':
