@@ -14,6 +14,7 @@ import { useMemo } from 'react';
 import { useToast, useToastWithUndo } from '@/components/ui/hooks';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { pmSend } from '@/lib/pm/data/api-client';
+import type { ItemTextDocument } from '@/lib/pm/item-text';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import type { ActivityPage, CommentsPage, LinkRow, RelationsData, WatcherRow, WorkItemDetailData, WorkItemRelationType } from '@/lib/pm/work-items/types';
 
@@ -115,8 +116,8 @@ export function useWorkItemCollab(id: string) {
         }
 
         return {
-            /** A comment's text; the server keeps it as an item-text document by its lines. */
-            addComment(body: string) {
+            /** A comment's text, as the editor's document; the server validates it and records whom it mentions. */
+            addComment(body: ItemTextDocument) {
                 return optimistic<CommentsPage>(paths.comments, (c) => c, () => pmSend('POST', apiUrl(paths.comments), { body })).then((ok) => {
                     if (ok) {
                         void cache.revalidateItem(id);
@@ -125,7 +126,7 @@ export function useWorkItemCollab(id: string) {
                     return ok;
                 });
             },
-            editComment(commentId: string, body: string) {
+            editComment(commentId: string, body: ItemTextDocument) {
                 return optimistic<CommentsPage>(paths.comments, (c) => c, () => pmSend('PATCH', apiUrl(`${paths.comments}/${commentId}`), { body }));
             },
             deleteComment(commentId: string) {
