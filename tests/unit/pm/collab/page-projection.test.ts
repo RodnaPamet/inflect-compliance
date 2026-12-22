@@ -19,21 +19,21 @@ function para(text: string, marks?: unknown[]) {
 }
 
 describe('the page schema', () => {
-    it("holds decision 351's blocks and the references (A26a), and nothing for images, external embeds or checkbox lists", () => {
+    it("holds decision 351's blocks, the references (A26a) and images (A32h), and nothing for external embeds or checkbox lists", () => {
         const nodes = Object.keys(pageSchema().nodes).sort();
         expect(nodes).toEqual(
             [
-                'blockquote', 'bulletList', 'callout', 'codeBlock', 'details', 'detailsContent', 'detailsSummary', 'doc', 'hardBreak', 'heading', 'horizontalRule', 'listItem', 'orderedList',
+                'blockquote', 'bulletList', 'callout', 'codeBlock', 'details', 'detailsContent', 'detailsSummary', 'doc', 'hardBreak', 'heading', 'horizontalRule', 'image', 'listItem', 'orderedList',
                 'pageLink', 'paragraph', 'personMention', 'table', 'tableCell', 'tableHeader', 'tableOfContents', 'tableRow', 'text', 'workItemEmbed', 'workItemMention',
             ].sort(),
         );
         expect(Object.keys(pageSchema().marks).sort()).toEqual(['bold', 'code', 'italic', 'link', 'strike']);
-        expect(PAGE_SCHEMA_REVISION).toBe(2);
+        expect(PAGE_SCHEMA_REVISION).toBe(3);
     });
 
-    it('item text is its own smaller set: no table, toggle, callout, table of contents, work-item chip, embed or page link', () => {
+    it('item text is its own smaller set: no table, toggle, callout, table of contents, image, work-item chip, embed or page link', () => {
         const nodes = Object.keys(getSchema(itemTextSchemaExtensions()).nodes);
-        for (const n of ['table', 'details', 'callout', 'tableOfContents', 'workItemMention', 'workItemEmbed', 'pageLink']) expect(nodes).not.toContain(n);
+        for (const n of ['table', 'details', 'callout', 'tableOfContents', 'image', 'workItemMention', 'workItemEmbed', 'pageLink']) expect(nodes).not.toContain(n);
         for (const n of ['paragraph', 'heading', 'bulletList', 'orderedList', 'blockquote', 'codeBlock', 'horizontalRule', 'hardBreak']) expect(nodes).toContain(n);
         expect(getSchema(pageSchemaExtensions()).nodes.callout).toBeDefined();
     });
@@ -43,6 +43,28 @@ describe('the page schema', () => {
         for (const bad of ['javascript:alert(1)', 'JaVaScRiPt:alert(1)', 'java\tscript:alert(1)', 'data:text/html,x', 'vbscript:x', '//evil.test', '/\\evil.test', 'ftp://x', '', ' ', 'x'.repeat(3000), 42, null]) {
             expect(isAllowedPageUri(bad)).toBe(false);
         }
+    });
+});
+
+describe('images in a page (A32h)', () => {
+    const image = (attrs: Record<string, unknown>) => ({ type: 'image', attrs });
+    const contentOf = (out: ReturnType<typeof projectDocumentJson>) => (out.ok ? out.contentJson.content : null);
+
+    it("keeps an image as its file's id alone, and only a file the page itself holds", () => {
+        const document = { type: 'doc', content: [para('Before'), image({ attachmentId: 'att_own', src: 'https://elsewhere.example/x.png', alt: 'x' }), image({ attachmentId: 'att_other' })] };
+        const out = projectDocumentJson(document, { embeddedIds: new Set(['att_own']) });
+        expect(contentOf(out)).toEqual([para('Before'), { type: 'image', attrs: { attachmentId: 'att_own' } }]);
+        expect(out.drops.nodes).toBe(1);
+        expect(out.ok && out.plainText).toBe('Before');
+        // A page with no embedded file keeps none, and a caller that did not read them keeps any well-formed id.
+        expect(contentOf(projectDocumentJson(document, { embeddedIds: new Set() }))).toEqual([para('Before')]);
+        expect(contentOf(projectDocumentJson(document))).toHaveLength(3);
+    });
+
+    it('drops an image that names no file: an address, a data URI, nothing', () => {
+        const out = projectDocumentJson({ type: 'doc', content: [image({ attachmentId: 'https://elsewhere.example/x.png' }), image({ attachmentId: 'data:image/png;base64,AA==' }), image({}), image({ attachmentId: null })] });
+        expect(contentOf(out)).toEqual([{ type: 'paragraph' }]);
+        expect(out.drops.nodes).toBe(4);
     });
 });
 

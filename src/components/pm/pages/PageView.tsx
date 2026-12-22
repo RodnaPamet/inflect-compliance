@@ -127,7 +127,7 @@ export function PageView({
                 <Heading level={2} id="pm-page-body-heading" className="sr-only">
                     {t('bodyHeading')}
                 </Heading>
-                <PageBodySlot pageId={page.id} kind={page.kind} canvasKind={page.canvasKind} comments={comments} canvas={canvas} onProvider={setConnection} />
+                <PageBodySlot pageId={page.id} kind={page.kind} canvasKind={page.canvasKind} comments={comments} files={detail.files === true} canvas={canvas} onProvider={setConnection} />
             </section>
             <section aria-labelledby="pm-page-subpages-heading" className="space-y-default">
                 <Heading level={2} id="pm-page-subpages-heading">
