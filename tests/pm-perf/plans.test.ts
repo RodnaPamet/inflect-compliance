@@ -33,6 +33,19 @@ import { verifyShape } from '../../scripts/pm-seed-scale/seed';
 import { conditionMisses, judgePlans, type CapturedPlan, type PlanVerdict } from './plan-capture';
 import { epochDayToDate, toEpochDay } from '@/app-layer/domain/pm/schedule/calendar';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { AutomationEventRepository } from '@/app-layer/repositories/pm/AutomationEventRepository';
+import { AutomationExecutionRepository } from '@/app-layer/repositories/pm/AutomationExecutionRepository';
+import { AutomationRuleRepository } from '@/app-layer/repositories/pm/AutomationRuleRepository';
+import { IntakeRepository } from '@/app-layer/repositories/pm/IntakeRepository';
+import { PageVersionRepository } from '@/app-layer/repositories/pm/PageVersionRepository';
+import { PmInboxRepository } from '@/app-layer/repositories/pm/PmInboxRepository';
+import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
+import { TimesheetRepository } from '@/app-layer/repositories/pm/TimesheetRepository';
+import { WebhookRepository } from '@/app-layer/repositories/pm/WebhookRepository';
+import { WorkItemMemberRepository } from '@/app-layer/repositories/pm/WorkItemMemberRepository';
+import { AUTOMATION_ANALYTICS_MAX_ROWS } from '@/app-layer/usecases/pm/automation-analytics';
+import { PAGE_VERSION_COMPACTION_BATCH } from '@/app-layer/usecases/pm/page-version-compaction';
+import { PAGE_VERSION_AUTOMATIC_CAP, PAGE_VERSION_KEEP_ALL_DAYS } from '@/app-layer/domain/pm/page-version';
 import { AttachmentSearchVectorRepository } from '@/app-layer/repositories/pm/AttachmentSearchVectorRepository';
 import { FileRepository, onItem, onPage } from '@/app-layer/repositories/pm/FileRepository';
 import { CommentEmailRepository } from '@/app-layer/repositories/pm/CommentEmailRepository';
@@ -45,6 +58,7 @@ import { ProjectRepository, withTeam } from '@/app-layer/repositories/pm/Project
 import { ReviewRepository } from '@/app-layer/repositories/pm/ReviewRepository';
 import { TimeEntryRepository } from '@/app-layer/repositories/pm/TimeEntryRepository';
 import { listSortSpec, WorkItemRepository, type WorkItemFilters } from '@/app-layer/repositories/pm/WorkItemRepository';
+import { INBOX_COUNT_CAP } from '@/lib/modules/pm/inbox';
 import { SEARCH_MATCH_CAP, SearchVectorRepository } from '@/app-layer/repositories/pm/SearchVectorRepository';
 import { WorkItemRelationRepository } from '@/app-layer/repositories/pm/WorkItemRelationRepository';
 import { WorkloadRepository } from '@/app-layer/repositories/pm/WorkloadRepository';
@@ -138,6 +152,13 @@ interface PerfWorld {
     imported: NonNullable<Awaited<ReturnType<typeof seededImport>>>;
     /** A live comment address that received a reply (A38a). */
     commentAddress: NonNullable<Awaited<ReturnType<typeof seededCommentAddress>>>;
+    /** A41a: every goal, the rule and the webhook with the most in their logs, the page with the most versions, and fifty members. */
+    goalIds: string[];
+    goalProjectIds: string[];
+    ruleId: string;
+    webhookId: string;
+    versionedPageId: string;
+    memberIds: string[];
 }
 
 const page = (order: ListSort = 'manual', cursor?: SortCursor) => ({ limit: 50, sort: listSortSpec(order), cursor, today: new Date() });
@@ -148,6 +169,10 @@ const open = 'BACKLOG,UNSTARTED,STARTED';
 const CONTENT_QUERY = 'задачата проекта';
 /** A word of a twelfth of the seeded file names (`scripts/pm-seed-scale/attachments.ts`). */
 const FILE_NAME_QUERY = 'договор';
+
+const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
+/** The latest day the morning's reminders read. */
+const soon = () => daysAgo(-3);
 
 let w: PerfWorld;
 
@@ -550,6 +575,58 @@ const RUNNERS: Record<string, Runner> = {
     'email comments: the purge page': (db, c) => CommentEmailRepository.purgeableInboundPage(db, c, new Date(Date.now() - 30 * DAY_MS)),
     'email comments: expired addresses': (db, c) => CommentEmailRepository.expiredAddressPage(db, c, new Date()),
     "time: a page of weeks' sums": (db, c) => TimeEntryRepository.sumsForWeeks(db, c, Array.from({ length: 50 }, (_, i) => ({ userId: w.heavyUserId, weekStart: dateOnlyValue(addDays(w.timeWeek, -7 * i)) }))),
+    // ── What grows by use (A41a) ─────────────────────────────────────────
+    'my work: watching': (db, c) => list({ watching: 'me', stateCategory: open })(db, c),
+    'job: review reminders': (db, c) => ReviewRepository.dueReviewCandidates(db, c, soon(), null, 500),
+    'counts: items in a state': async (db, c) => {
+        await TeamRepository.countItemsInState(db, c, w.stateId);
+        await ReviewRepository.itemsInStateRequiringReview(db, c, w.stateId);
+        await WorkItemRepository.lockInState(db, c, w.stateId);
+    },
+    "removal: a member's items": (db, c) => WorkItemMemberRepository.lockItemsNamingMember(db, c.tenantId, w.heavyUserId),
+    "counts: a goal's own items": async (db, c) => WorkItemRepository.countsByGoals(db, c, await visibleProjects(c, db), w.goalIds.slice(0, 1)),
+    "roadmap: the aggregate over the workspace's goals": async (db, c) => WorkItemRepository.roadmapAggregate(db, c, await visibleProjects(c, db), { projectIds: w.goalProjectIds, goalIds: w.goalIds }),
+    "list: a goal's items (its project's or their own)": (db, c) => list({ goalId: 'g', goalScope: { projectIds: [w.projectId, w.bigProjectId], goalIds: w.goalIds.slice(0, 3) } })(db, c),
+    "automations: the dispatcher's rules for an event": (db, c) => AutomationRuleRepository.listForEvent(db, c, 'WORK_ITEM_STATE_CHANGED', w.projectId, 100),
+    'automations: the execution log, newest first': (db, c) => AutomationExecutionRepository.page(db, c, {}, undefined, 51),
+    "automations: a rule's executions": (db, c) => AutomationExecutionRepository.page(db, c, { ruleId: w.ruleId }, undefined, 51),
+    'automations: the figures of 90 days': (db, c) => AutomationExecutionRepository.measuredSince(db, c, daysAgo(90), AUTOMATION_ANALYTICS_MAX_ROWS + 1),
+    'automations: the watchdog and the waiting events': async (db, c) => {
+        await AutomationExecutionRepository.runningSince(db, c, daysAgo(0), 100);
+        await AutomationExecutionRepository.pendingSince(db, c, daysAgo(0), 100);
+        await AutomationEventRepository.waiting(db, c, daysAgo(0), new Date(), 100);
+    },
+    'automations: the purge page': (db, c) => AutomationExecutionRepository.purgePage(db, c, daysAgo(80), 500),
+    "webhooks: a webhook's log, all and failed": async (db, c) => {
+        await WebhookRepository.listPage(db, c.tenantId, w.webhookId, {}, null, 50);
+        await WebhookRepository.listPage(db, c.tenantId, w.webhookId, { status: 'FAILED' }, null, 50);
+    },
+    "webhooks: a week's failed ones, to send again": (db, c) => WebhookRepository.failedInWindow(db, c.tenantId, w.webhookId, daysAgo(7), new Date(), 500),
+    'webhooks: the sweep, and how many are being sent': async (db, c) => {
+        await WebhookRepository.dueBefore(db, c.tenantId, new Date(), 100);
+        await WebhookRepository.lapsedSending(db, c.tenantId, new Date(), 100);
+        await WebhookRepository.countSending(db, c.tenantId, w.webhookId, new Date());
+    },
+    'webhooks: the purge page': (db, c) => WebhookRepository.purgePage(db, c.tenantId, daysAgo(20), 500),
+    "intake: a project's queue and the counts": async (db, c) => {
+        const v = await visibleProjects(c, db);
+        await IntakeRepository.listRequests(db, c, v, { projectId: w.projectId, statuses: ['PENDING'] }, { limit: 50 });
+        await IntakeRepository.countPendingByProject(db, c, v);
+    },
+    'intake: the snoozed to wake': (db, c) => IntakeRepository.listDueSnoozed(db, c, new Date()),
+    'intake: the purge page': (db, c) => IntakeRepository.purgeDecided(db, c, { statuses: ['DECLINED', 'MERGED'], before: daysAgo(30) }),
+    'weeks: to approve, and those decided': async (db, c) => {
+        await TimesheetRepository.page(db, c, { kind: 'SUBMITTED' }, { limit: 50 });
+        await TimesheetRepository.page(db, c, { kind: 'DECIDED', since: daysAgo(90) }, { limit: 50 });
+    },
+    "pages: a page's versions": (db, c) => PageVersionRepository.list(db, c, w.versionedPageId, 200),
+    'job: the page versions to thin': (db, c) => PageVersionRepository.compactionCandidates(db, c, { olderThan: daysAgo(PAGE_VERSION_KEEP_ALL_DAYS), cap: PAGE_VERSION_AUTOMATIC_CAP, afterPageId: null, take: PAGE_VERSION_COMPACTION_BATCH }),
+    'inbox: a page, and the unread count': async (db, c) => {
+        await PmInboxRepository.page(db, c, { view: 'all', take: 51 });
+        await PmInboxRepository.unreadKeys(db, c, INBOX_COUNT_CAP);
+    },
+    "job: the digest's unread notices": (db, c) => PmInboxRepository.unreadSince(db, c, { userIds: w.memberIds, types: ['PM_WORK_ITEM_COMMENTED'], since: daysAgo(1), until: new Date(), take: 500 }),
+    'job: the notice purge page': (db, c) => PmInboxRepository.purgeExpired(db, c, { doneBefore: daysAgo(80), readBefore: daysAgo(85) }, 500),
 };
 
 /** The rows the runners name, read through the owning client from the seed's fixed names. */
@@ -590,7 +667,20 @@ async function loadWorld(tenantId: string, heavyUserId: string): Promise<PerfWor
         ...(await recordsOf(tenantId)),
         imported: await importOf(tenantId),
         commentAddress: await commentAddressOf(tenantId),
+        ...(await growthOf(tenantId)),
     };
+}
+
+/** A41a: the rows the runners over what grows by use name. */
+async function growthOf(tenantId: string): Promise<Pick<PerfWorld, 'goalIds' | 'goalProjectIds' | 'ruleId' | 'webhookId' | 'versionedPageId' | 'memberIds'>> {
+    const goals = await prisma.goal.findMany({ where: { tenantId }, orderBy: { id: 'asc' }, select: { id: true }, take: 100 });
+    const projects = await prisma.project.findMany({ where: { tenantId, deletedAt: null }, orderBy: { id: 'asc' }, select: { id: true }, take: 500 });
+    const members = await prisma.tenantMembership.findMany({ where: { tenantId, status: 'ACTIVE' }, orderBy: { userId: 'asc' }, select: { userId: true }, take: 50 });
+    const [rule] = await prisma.pmAutomationExecution.groupBy({ by: ['ruleId'], where: { tenantId }, _count: { _all: true }, orderBy: [{ _count: { ruleId: 'desc' } }, { ruleId: 'asc' }], take: 1 });
+    const [webhook] = await prisma.webhookDelivery.groupBy({ by: ['webhookId'], where: { tenantId }, _count: { _all: true }, orderBy: [{ _count: { webhookId: 'desc' } }, { webhookId: 'asc' }], take: 1 });
+    const [version] = await prisma.pageVersion.groupBy({ by: ['pageId'], where: { tenantId }, _count: { _all: true }, orderBy: [{ _count: { pageId: 'desc' } }, { pageId: 'asc' }], take: 1 });
+    if (goals.length === 0 || !rule || !webhook || !version) throw new Error('pm-perf: no seeded goals, rules, webhooks or page versions (run the seed again)');
+    return { goalIds: goals.map((g) => g.id), goalProjectIds: projects.map((p) => p.id), ruleId: rule.ruleId, webhookId: webhook.webhookId, versionedPageId: version.pageId, memberIds: members.map((m) => m.userId) };
 }
 
 /** A38a: the address the comment email runners read. */
@@ -700,6 +790,17 @@ afterAll(async () => {
     }
 });
 
+/** Runs what deletes in a transaction that never commits, so the next run reads the same rows. */
+async function undone(run: Runner): Promise<void> {
+    const rollback = new Error('rolled back');
+    await runInPmContext(ctx, async (db) => {
+        await run(db, ctx);
+        throw rollback;
+    }).catch((err: unknown) => {
+        if (err !== rollback) throw err;
+    });
+}
+
 describe(`the PM module's plan checks (${process.env.PM_PERF_SHAPE ?? '10k'})`, () => {
     it('the seed holds its shape', async () => {
         await expect(verifyShape(shape)).resolves.toEqual([]);
@@ -800,7 +901,7 @@ describe(`the PM module's plan checks (${process.env.PM_PERF_SHAPE ?? '10k'})`, 
     for (const q of PM_PLAN_CHECKED_QUERIES) {
         it(`${q.name}: no sequential scan of a guarded table, its indexes, within its budget`, async () => {
             const run = RUNNERS[q.name]!;
-            const plans = await capturePlans(() => (q.locks ? runInPmContext : runInPmReadContext)(ctx, (db) => run(db, ctx)));
+            const plans = await capturePlans(() => (q.deletes ? undone(run) : (q.locks ? runInPmContext : runInPmReadContext)(ctx, (db) => run(db, ctx))));
             const verdict = judgePlans(plans, q.indexes);
             const budget = bufferBudgetAt(q, shape.name);
             trees[q.name] = plans;
@@ -809,7 +910,7 @@ describe(`the PM module's plan checks (${process.env.PM_PERF_SHAPE ?? '10k'})`, 
             expect(verdict.seqScans).toEqual([]);
             expect(verdict.missingIndexes).toEqual([]);
             expect(conditionMisses(plans, q.conditions ?? [])).toEqual([]);
-            if (budget !== null) expect(verdict.buffers).toBeLessThanOrEqual(budget);
+            if (budget !== null) expect(verdict.buffers).toBeLessThanOrEqual(Math.max(budget, q.overBudget?.upTo ?? 0));
         });
     }
 });
