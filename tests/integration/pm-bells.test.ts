@@ -15,11 +15,18 @@
  *     nothing; a muted type writes no row;
  *   - intake: the notify list's readers but the sender; the wake's snoozer;
  *   - each row is the module's (`sourceModule`), links to its page, and is
- *     pushed to the person's open tabs after the commit with its real id.
+ *     pushed to the person's open tabs after the commit with its real id; the
+ *     person's open Inbox hears a change notice that names them only (A28b).
  *
  * Islestone's `tests/integration/work-item-notifications.test.ts` and the
  * bells of its `intake.test.ts`, same licensor.
  */
+const mockPublish = jest.fn(async (..._args: unknown[]) => true);
+jest.mock('@/lib/pm/live/publish', () => ({
+    ...jest.requireActual('@/lib/pm/live/publish'),
+    publishChangeNotices: (...args: unknown[]) => mockPublish(...args),
+}));
+
 import { PrismaClient, type Role } from '@prisma/client';
 import { randomUUID } from 'crypto';
 
@@ -339,6 +346,13 @@ describeFn('the PM bells', () => {
         } finally {
             stop();
         }
+    });
+
+    it('an open Inbox hears that its person’s bells changed, and nothing about them (A28b)', async () => {
+        mockPublish.mockClear();
+        await newItem('Not in the notice', { assigneeId: users.ana });
+        const bells = mockPublish.mock.calls.flatMap((call) => call[1] as Array<{ kind: string }>).filter((n) => n.kind === 'notification');
+        expect(bells).toEqual([{ kind: 'notification', userId: users.ana }]);
     });
 
     it('intake: the notify list’s readers but the sender, then the wake’s snoozer', async () => {
