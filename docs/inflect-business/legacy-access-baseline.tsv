@@ -1458,6 +1458,8 @@ api	pm/recipient-lists/[listId]/members	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/roadmap	GET	REFUSE	REFUSE	REFUSE
 api	pm/search	GET	REFUSE	REFUSE	REFUSE
 api	pm/search-index/rebuild	POST	REFUSE	REFUSE	REFUSE
+api	pm/search/files	GET	REFUSE	REFUSE	REFUSE
+api	pm/search/page-files	GET	REFUSE	REFUSE	REFUSE
 api	pm/search/pages	GET	REFUSE	REFUSE	REFUSE
 api	pm/teams	GET	REFUSE	REFUSE	REFUSE
 api	pm/teams	POST	REFUSE	REFUSE	REFUSE

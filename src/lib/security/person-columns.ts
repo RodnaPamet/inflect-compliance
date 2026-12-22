@@ -287,6 +287,7 @@ export const NOT_PERSON_COLUMNS: Readonly<Record<string, string>> = {
     'WorkingCalendarHoliday.name': "A PM module working calendar holiday's name.",
     'SearchVector.configName': "The name of the text-search configuration a PM module work item's vector was computed with (A11a).",
     'PageSearchVector.configName': "The name of the text-search configuration a PM module page's vector was computed with (A11d).",
+    'AttachmentSearchVector.configName': "The name of the text-search configuration a PM module attachment name's vector was computed with (A32g).",
 
     // ─── Files ───
     'Evidence.fileName': 'An uploaded file name.',
