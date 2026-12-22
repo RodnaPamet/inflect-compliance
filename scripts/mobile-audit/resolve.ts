@@ -184,6 +184,8 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
         ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM page' }),
     [`${T}/pm/analytics/dashboards/[dashboardId]`]: async () =>
         ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM dashboard' }),
+    [`${T}/pm/pages/[pageId]/versions`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM page' }),
     [`${T}/pm/roadmap/goals/[goalId]`]: async () =>
         ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM goal' }),
     [`${T}/pm/roadmap/initiatives/[initiativeId]`]: async () =>
