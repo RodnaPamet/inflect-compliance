@@ -188,9 +188,9 @@ describe("a page's files", () => {
         expect(within(plan!).getByRole('link', { name: 'Download plan.pdf' })).toHaveAttribute('href', `${PAGE}/files/plan?as=download`);
         expect(photo!.querySelector('img')).toHaveAttribute('src', `${PAGE}/files/photo?as=thumbnail`);
         expect(within(bad!).queryByRole('link')).toBeNull();
-        fireEvent.click(await within(bad!).findByRole('button', { name: 'Check bad.exe again' }));
+        fireEvent.click(await within(bad!).findByRole('button', { name: 'Check again: bad.exe' }));
         await waitFor(() => expect(mockSend).toHaveBeenCalledWith('POST', `${PAGE}/files/bad/recheck`, {}));
-        fireEvent.click(within(bad!).getByRole('button', { name: 'Allow bad.exe' }));
+        fireEvent.click(within(bad!).getByRole('button', { name: 'Allow this file: bad.exe' }));
         const dialog = await screen.findByRole('dialog', { name: 'Allow this file' });
         fireEvent.change(within(dialog).getByRole('textbox', { name: /Why this file is safe/ }), { target: { value: 'Our own installer.' } });
         fireEvent.click(within(dialog).getByRole('button', { name: 'Allow this file' }));

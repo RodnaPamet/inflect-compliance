@@ -168,7 +168,7 @@ describe('the PM Cycles page', () => {
         mockReads['/api/t/acme/pm/cycles'] = [NEXT, CURRENT];
         withSWR(<CyclesView title="Cycles" teams={TEAMS} initialCycles={[NEXT, CURRENT]} affordances={{ manageCycles: true, planItems: true }} />);
         await screen.findByRole('link', { name: 'Launch' });
-        fireEvent.click(screen.getByRole('button', { name: 'Delete Launch' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Delete cycle: Launch' }));
         await waitFor(() => expect(screen.queryByRole('link', { name: 'Launch' })).toBeNull());
         expect(fetchMock).not.toHaveBeenCalled();
         const last = customCalls[customCalls.length - 1]!;

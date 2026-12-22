@@ -109,7 +109,7 @@ function Chip({
                 onClick={() => onOpen(item.id)}
                 aria-label={tChip('open', { key: item.key, title: item.title, state: tCategory(`category.${item.stateCategory}`) })}
                 className={cn(
-                    'flex min-w-0 flex-1 items-center gap-1 rounded px-1 py-0.5 text-left text-xs leading-tight',
+                    'flex min-h-6 min-w-0 flex-1 items-center gap-1 rounded px-1 py-0.5 text-left text-xs leading-tight',
                     'hover:bg-bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]',
                     closed ? 'text-content-muted line-through' : 'text-content-default',
                 )}
@@ -125,7 +125,7 @@ function Chip({
                     aria-label={tChip('moveToDate', { key: item.key })}
                     title={tChip('moveToDate', { key: item.key })}
                     className={cn(
-                        'shrink-0 rounded px-0.5 text-xs leading-none text-content-muted',
+                        'size-6 shrink-0 rounded text-xs leading-none text-content-muted',
                         'opacity-0 group-hover/chip:opacity-100 focus-visible:opacity-100',
                         'hover:bg-bg-muted hover:text-content-emphasis focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]',
                     )}
@@ -259,7 +259,7 @@ function DayCell({
                             <Link
                                 href={props.markerHref(m)}
                                 aria-label={m.kind === 'milestone' ? tGrid('milestoneDue', { name: m.label }) : tGrid('projectDue', { name: m.label })}
-                                className="flex min-w-0 items-center gap-1 rounded px-1 text-xs text-content-default hover:bg-bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                                className="flex min-h-6 min-w-0 items-center gap-1 rounded px-1 text-xs text-content-default hover:bg-bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                             >
                                 <span aria-hidden className={cn('inline-block size-2 shrink-0 rotate-45', m.kind === 'milestone' ? 'bg-[var(--content-brand)]' : 'bg-[var(--content-emphasis)]')} />
                                 <span className="truncate">{m.label}</span>
@@ -279,7 +279,7 @@ function DayCell({
                 <button
                     type="button"
                     onClick={() => onSelectDate?.(ymd)}
-                    className="px-1 text-left text-xs text-content-muted hover:text-content-emphasis focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                    className="min-h-6 px-1 text-left text-xs text-content-muted hover:text-content-emphasis focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                 >
                     {tGrid('more', { count: overflow })}
                 </button>

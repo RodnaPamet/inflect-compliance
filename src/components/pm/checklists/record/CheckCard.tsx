@@ -188,7 +188,7 @@ export function CheckCard({ recordId, files, check, readOnly, saving, retrying, 
                         />
                     )
                 ) : (
-                    !readOnly && <Button variant="ghost" size="sm" className="min-h-11" text={stored === '' ? t('addRemark') : t('editRemark')} aria-label={t('remarkOf', { check: check.title })} onClick={() => setRemarkOpen(true)} />
+                    !readOnly && <Button variant="ghost" size="sm" className="min-h-11" text={stored === '' ? t('addRemark') : t('editRemark')} aria-label={stored === '' ? t('addRemarkTo', { check: check.title }) : t('editRemarkTo', { check: check.title })} onClick={() => setRemarkOpen(true)} />
                 ))}
             {files && result && !showEvidence && (evidenceCount > 0 || !readOnly) && (
                 <Button

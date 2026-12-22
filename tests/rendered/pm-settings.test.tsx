@@ -386,10 +386,10 @@ describe("a team's workflow", () => {
         mockSend.mockResolvedValue({});
         renderPage(<WorkflowStatesSettings teamId="team-1" affordances={ALL} />);
         // Alone in its category: nowhere to move.
-        expect(await screen.findByRole('button', { name: 'Move Backlog up' })).toBeDisabled();
-        expect(screen.getByRole('button', { name: 'Move Backlog down' })).toBeDisabled();
-        expect(screen.getByRole('button', { name: 'Move In progress up' })).toBeDisabled();
-        fireEvent.click(screen.getByRole('button', { name: 'Move In review up' }));
+        expect(await screen.findByRole('button', { name: 'Move up: Backlog' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Move down: Backlog' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Move up: In progress' })).toBeDisabled();
+        fireEvent.click(screen.getByRole('button', { name: 'Move up: In review' }));
         await waitFor(() =>
             expect(mockSend).toHaveBeenCalledWith('PATCH', '/api/t/acme/pm/teams/team-1/workflow-states/st-review', { position: { beforeId: 'st-progress' } }),
         );
@@ -398,7 +398,7 @@ describe("a team's workflow", () => {
     it("makes a state the default, and shows the server's refusal of an archive", async () => {
         mockSend.mockResolvedValueOnce({}).mockRejectedValueOnce(refusal('A team keeps one live Done state.'));
         renderPage(<WorkflowStatesSettings teamId="team-1" affordances={ALL} />);
-        fireEvent.click(await screen.findByRole('button', { name: 'Make Backlog the default state' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Make default: Backlog' }));
         await waitFor(() =>
             expect(mockSend).toHaveBeenCalledWith('PATCH', '/api/t/acme/pm/teams/team-1/workflow-states/st-backlog', { isDefault: true }),
         );
@@ -577,8 +577,8 @@ describe('Projects', () => {
         const row = (await screen.findByRole('link', { name: 'Islands' })).closest('tr')!;
         expect(within(row).getByText('14 Mar 2027')).toBeInTheDocument();
         // An archived project's date is read-only.
-        expect(screen.queryByRole('button', { name: 'Change the due date of Old' })).toBeNull();
-        fireEvent.click(screen.getByRole('button', { name: 'Change the due date of Islands' }));
+        expect(screen.queryByRole('button', { name: 'Change due date: Old' })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Change due date: Islands' }));
         const dialog = screen.getByRole('dialog', { name: 'Due date of Islands' });
         expect(await axe(dialog)).toHaveNoViolations();
         fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
@@ -589,7 +589,7 @@ describe('Projects', () => {
     it('saves a project as a template, with its open items when asked (A7c3b)', async () => {
         mockSend.mockResolvedValue(KIT);
         renderPage(<ProjectsSettings affordances={ALL} templates={TEMPLATES} />);
-        fireEvent.click(await screen.findByRole('button', { name: 'Save Islands as a template' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Save as template: Islands' }));
         const dialog = screen.getByRole('dialog');
         expect(within(dialog).getByLabelText(/^Template name/)).toHaveValue('Islands');
         fireEvent.change(within(dialog).getByLabelText(/^Template name/), { target: { value: 'Launch kit' } });
@@ -602,7 +602,7 @@ describe('Projects', () => {
     it('offers "Save as template" only where the server does', async () => {
         renderPage(<ProjectsSettings affordances={ALL} templates={NO_TEMPLATES} />);
         await screen.findByRole('link', { name: 'Islands' });
-        expect(screen.queryByRole('button', { name: 'Save Islands as a template' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Save as template: Islands' })).toBeNull();
     });
 
     it('creates a project from a template and tells what it left out (A7c3b)', async () => {
@@ -633,7 +633,7 @@ describe('Projects', () => {
         expect(await within(row).findByText('Self-serve checkout')).toBeInTheDocument();
         // One archived or deleted since is not listed by name.
         expect(within(screen.getByRole('link', { name: 'Old' }).closest('tr')!).getByText('An initiative no longer offered')).toBeInTheDocument();
-        fireEvent.click(within(row).getByRole('button', { name: 'Change the initiative of Islands' }));
+        fireEvent.click(within(row).getByRole('button', { name: 'Change initiative: Islands' }));
         const dialog = screen.getByRole('dialog', { name: 'Initiative of Islands' });
         expect(await axe(dialog)).toHaveNoViolations();
         await userEvent.click(document.getElementById('pm-project-change-initiative-input')!);
