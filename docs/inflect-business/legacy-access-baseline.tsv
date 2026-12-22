@@ -194,6 +194,11 @@ page	pm	-	REFUSE	REFUSE	REFUSE
 page	pm/[probe]	-	REFUSE	REFUSE	REFUSE
 page	pm/analytics	-	REFUSE	REFUSE	REFUSE
 page	pm/analytics/dashboards/[dashboardId]	-	REFUSE	REFUSE	REFUSE
+page	pm/checklists	-	REFUSE	REFUSE	REFUSE
+page	pm/checklists/[checklistId]	-	REFUSE	REFUSE	REFUSE
+page	pm/checklists/new	-	REFUSE	REFUSE	REFUSE
+page	pm/checklists/records	-	REFUSE	REFUSE	REFUSE
+page	pm/checklists/records/[recordId]	-	REFUSE	REFUSE	REFUSE
 page	pm/cycles	-	REFUSE	REFUSE	REFUSE
 page	pm/cycles/[cycleId]	-	REFUSE	REFUSE	REFUSE
 page	pm/forms	-	REFUSE	REFUSE	REFUSE
@@ -207,6 +212,9 @@ page	pm/pages/[pageId]/print	-	REFUSE	REFUSE	REFUSE
 page	pm/pages/[pageId]/versions	-	REFUSE	REFUSE	REFUSE
 page	pm/projects	-	REFUSE	REFUSE	REFUSE
 page	pm/projects/[projectKey]	-	REFUSE	REFUSE	REFUSE
+page	pm/projects/[projectKey]/checklists	-	REFUSE	REFUSE	REFUSE
+page	pm/projects/[projectKey]/checklists/new	-	REFUSE	REFUSE	REFUSE
+page	pm/projects/[projectKey]/checklists/records	-	REFUSE	REFUSE	REFUSE
 page	pm/projects/[projectKey]/intake	-	REFUSE	REFUSE	REFUSE
 page	pm/projects/[projectKey]/milestones	-	REFUSE	REFUSE	REFUSE
 page	pm/projects/[projectKey]/milestones/[milestoneId]	-	REFUSE	REFUSE	REFUSE
