@@ -1,6 +1,6 @@
 /**
  * The idempotency keys of the PM module's bells (Islestone module A12b to
- * A12e, A31b, A35c, A32a). A key does two things: two writes of the same event collapse on it,
+ * A12e, A31b, A35c, A32). A key does two things: two writes of the same event collapse on it,
  * and, since Platform's notification row has no column for a module's record
  * (owner decision 812), it is where a row says WHAT it is about. The daily
  * digest and the Inbox read that back to ask again whether the person may
@@ -11,7 +11,7 @@
  */
 import { PREFERENCE_RULES, isPreferenceType, type BellAbout } from '@/lib/modules/pm/notification-preferences';
 
-/** What a bell is about: a work item, a page (A26a), an intake request, a person's week of time (A20a), a person whose time off it is (A21a), an event in the person's own calendar (A18b), the workspace's automation rules, or nothing beyond a rule's words (A35c), or one of the workspace's webhooks (A37d). */
+/** What a bell is about: a work item, a page (A26a), a checklist record (A32d), an intake request, a person's week of time (A20a), a person whose time off it is (A21a), an event in the person's own calendar (A18b), the workspace's automation rules, or nothing beyond a rule's words (A35c), or one of the workspace's webhooks (A37d). */
 export interface BellSubject {
     about: BellAbout;
     id: string;
@@ -70,6 +70,8 @@ export const bellKeys = {
     webhookHeld: (tenantId: string, webhookId: string, heldAt: Date, userId: string) => `${tenantId}:PM_WEBHOOK_HELD:${webhookId}:${heldAt.getTime()}:${userId}`,
     /** The same for a file on a page (A32a): its type is about an item unless the key says `page`. */
     fileHeldOnPage: (tenantId: string, type: 'PM_FILE_QUARANTINED' | 'PM_FILE_UNCHECKED', pageId: string, storedFileId: string, userId: string) => `${tenantId}:${type}:page:${pageId}:${storedFileId}:${userId}`,
+    /** The same for a checklist record's evidence (A32d). */
+    fileHeldOnRecord: (tenantId: string, type: 'PM_FILE_QUARANTINED' | 'PM_FILE_UNCHECKED', recordId: string, storedFileId: string, userId: string) => `${tenantId}:${type}:record:${recordId}:${storedFileId}:${userId}`,
     intakeWoken: (tenantId: string, requestId: string, userId: string, day: string) => `${tenantId}:PM_INTAKE_REQUEST_WOKEN:${requestId}:${userId}:${day}`,
 };
 
@@ -78,6 +80,7 @@ export function bellSubject(row: { type: string; dedupeKey: string | null }): Be
     if (!row.dedupeKey || !isPreferenceType(row.type)) return null;
     const parts = row.dedupeKey.split(':');
     if (parts[2] === 'page') return parts[3] ? { about: 'page', id: parts[3] } : null;
+    if (parts[2] === 'record') return parts[3] ? { about: 'checklistRecord', id: parts[3] } : null;
     const id = parts[1] === 'PM_WORK_ITEM_DUE' ? parts[3] : parts[2];
     const about = PREFERENCE_RULES[row.type].about ?? NOTICE_ABOUT.find((a) => a === parts[3]) ?? null;
     return id && about ? { about, id } : null;

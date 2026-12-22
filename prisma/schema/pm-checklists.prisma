@@ -304,6 +304,8 @@ model CheckResult {
   tenant      Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   record      ChecklistRecord @relation(fields: [recordId, tenantId], references: [id, tenantId], onDelete: Cascade)
   check       ChecklistCheck  @relation(fields: [checkId, versionId, tenantId], references: [id, versionId, tenantId], onDelete: NoAction, onUpdate: NoAction)
+  /// Its evidence files (A32d).
+  attachments Attachment[]
 
   @@unique([id, tenantId])
   @@unique([recordId, checkId])
