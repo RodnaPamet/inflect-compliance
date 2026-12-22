@@ -1,7 +1,7 @@
 /**
- * The canvas projection (Islestone module A29a; Islestone's
- * `src/lib/canvas/projection.ts`, sub-phase 4.2b, same licensor; its ADR 0016
- * §3, owner decisions 387 and 389): what the collaboration server's store path
+ * The canvas projection (Islestone module A29a, A30a; Islestone's
+ * `src/lib/canvas/projection.ts`, sub-phases 4.2b and 4.2c, same licensor; its
+ * ADR 0016 §3, owner decisions 387, 389 and 392): what the collaboration server's store path
  * derives from a canvas's Yjs document before it writes anything.
  *
  *   - Every entry of the `records` map is parsed through the canvas schema
@@ -18,6 +18,8 @@
  *   - `content` is the content projection (`PageContent.contentJson`): the
  *     revision, tldraw's store schema as the document's `meta` holds it, and
  *     the validated records sorted by id.
+ *   - `workItemIds` are the work items the kept work item shapes hold, sorted
+ *     and once each, for "Mentioned in pages and canvases" (`PageItemMention`).
  *   - `texts` are the shapes' texts in reading order, for `plainText`: each
  *     top-level shape by its position (top to bottom, then left to right), a
  *     frame followed by what it holds in the same order, then the connectors'
@@ -41,6 +43,7 @@ import {
     parseCanvasRecord,
     shapeText,
     TldrawStoreSchemaSchema,
+    WORK_ITEM_SHAPE_TYPE,
     type CanvasBindingRecord,
     type CanvasCap,
     type CanvasContent,
@@ -64,7 +67,9 @@ export interface CanvasProjection {
     texts: string[];
     drops: CanvasDrops;
     /** The raw counts the caps are measured on. */
-    counts: { shapes: number; bindings: number };
+    counts: { shapes: number; bindings: number; workItemShapes: number };
+    /** The work items the kept work item shapes hold, sorted, once each. */
+    workItemIds: string[];
     /** The first cap the document is past, or `null`. */
     over: CanvasOverCap | null;
     /** The revision the document's `meta` names (`null` when unset or unreadable). */
@@ -79,6 +84,7 @@ export function emptyCanvasDrops(): CanvasDrops {
 export function canvasOverCap(counts: CanvasProjection['counts']): CanvasOverCap | null {
     if (counts.shapes > CANVAS_LIMITS.shapes) return { cap: 'shapes', count: counts.shapes, limit: CANVAS_LIMITS.shapes };
     if (counts.bindings > CANVAS_LIMITS.bindings) return { cap: 'bindings', count: counts.bindings, limit: CANVAS_LIMITS.bindings };
+    if (counts.workItemShapes > CANVAS_LIMITS.workItemShapes) return { cap: 'workItemShapes', count: counts.workItemShapes, limit: CANVAS_LIMITS.workItemShapes };
     return null;
 }
 
@@ -86,12 +92,15 @@ export function canvasOverCap(counts: CanvasProjection['counts']): CanvasOverCap
 export function rawCanvasCounts(entries: Iterable<unknown>): CanvasProjection['counts'] {
     let shapes = 0;
     let bindings = 0;
+    let workItemShapes = 0;
     for (const value of entries) {
         const typeName = value && typeof value === 'object' ? (value as { typeName?: unknown }).typeName : undefined;
-        if (typeName === 'shape') shapes += 1;
-        else if (typeName === 'binding') bindings += 1;
+        if (typeName === 'shape') {
+            shapes += 1;
+            if ((value as { type?: unknown }).type === WORK_ITEM_SHAPE_TYPE) workItemShapes += 1;
+        } else if (typeName === 'binding') bindings += 1;
     }
-    return { shapes, bindings };
+    return { shapes, bindings, workItemShapes };
 }
 
 function readMeta(doc: Y.Doc): { schema: TldrawStoreSchema | null; revision: number | null } {
@@ -180,6 +189,7 @@ export function projectCanvasDoc(doc: Y.Doc, kind: CanvasKind = 'whiteboard'): C
     return {
         content: { revision: CANVAS_SCHEMA_REVISION, schema, records },
         texts: canvasTexts(kept.values(), page?.id ?? null),
+        workItemIds: [...new Set([...kept.values()].flatMap((s) => (s.type === WORK_ITEM_SHAPE_TYPE ? [s.props.workItemId] : [])))].sort(),
         drops,
         counts,
         over: canvasOverCap(counts),
@@ -187,8 +197,8 @@ export function projectCanvasDoc(doc: Y.Doc, kind: CanvasKind = 'whiteboard'): C
     };
 }
 
-/** The shapes' texts in reading order (see the header); empty texts left out. */
-export function canvasTexts(shapes: Iterable<CanvasShapeRecord>, pageId: string | null): string[] {
+/** The shapes in reading order (see the header): each parent's from top to bottom, then left to right, what a shape holds after it, the connectors last. */
+export function canvasReadingOrder(shapes: Iterable<CanvasShapeRecord>, pageId: string | null): CanvasShapeRecord[] {
     const children = new Map<string, CanvasShapeRecord[]>();
     const arrows: CanvasShapeRecord[] = [];
     for (const shape of shapes) {
@@ -200,20 +210,22 @@ export function canvasTexts(shapes: Iterable<CanvasShapeRecord>, pageId: string 
         list.push(shape);
         children.set(shape.parentId, list);
     }
-    const out: string[] = [];
+    const out: CanvasShapeRecord[] = [];
     const walk = (parentId: string) => {
         for (const shape of (children.get(parentId) ?? []).sort(byPosition)) {
-            const text = shapeText(shape).trim();
-            if (text) out.push(text);
+            out.push(shape);
             walk(shape.id);
         }
     };
     if (pageId) walk(pageId);
-    for (const arrow of arrows.sort(byPosition)) {
-        const text = shapeText(arrow).trim();
-        if (text) out.push(text);
-    }
-    return out;
+    return [...out, ...arrows.sort(byPosition)];
+}
+
+/** The shapes' texts in reading order; empty texts left out. */
+export function canvasTexts(shapes: Iterable<CanvasShapeRecord>, pageId: string | null): string[] {
+    return canvasReadingOrder(shapes, pageId)
+        .map((shape) => shapeText(shape).trim())
+        .filter((text) => text !== '');
 }
 
 /** How many records a projection dropped in all (the store's log line). */
