@@ -1,7 +1,9 @@
 /**
- * Due dates of PM work items (Islestone module A2, its reminder windows A12c;
+ * Due dates of PM work items (Islestone module A2, its reminder windows A12c
+ * and those of a review step A13c;
  * Islestone's `src/app-layer/domain/work-item-due.ts` and the windows of its
- * `src/app-layer/notifications/work-item-due.ts`, same licensor). Due dates
+ * `src/app-layer/notifications/work-item-due.ts` and
+ * `src/app-layer/jobs/work-item-due-notification.ts`, same licensor). Due dates
  * are date-only: never pass one through a time zone, only "today".
  */
 
@@ -22,6 +24,17 @@ const MS_PER_DAY = 86_400_000;
 export function dueWindowOn(dueDate: Date, today: Date): DueWindow | null {
     const days = Math.round((dueDate.getTime() - today.getTime()) / MS_PER_DAY);
     return (Object.keys(DUE_WINDOWS) as DueWindow[]).find((w) => DUE_WINDOWS[w] === days) ?? null;
+}
+
+/** When an open review step's pending reviewers are reminded: the day it is due, the working day before, or that it is overdue. */
+export type ReviewDueWindow = 'TODAY' | 'NEXT' | 'OVERDUE';
+
+/** The window a review step due on `dueOn` is on, on its team's calendar (Islestone's owner decision 161), or null. All date-only. */
+export function reviewDueWindowOn(dueOn: Date, today: Date, nextWorkingDay: Date): ReviewDueWindow | null {
+    const due = dueOn.getTime();
+    if (due === today.getTime()) return 'TODAY';
+    if (due < today.getTime()) return 'OVERDUE';
+    return due === nextWorkingDay.getTime() ? 'NEXT' : null;
 }
 
 /** The due dates that are on a window `today`, the soonest first. */
