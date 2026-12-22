@@ -23,6 +23,8 @@ export const TIME_TOTALS_LIMITS = {
     approvedWeeksMax: 100_000,
     /** The most rate rows read for an answer; more is 422 `BILLABLE_RATES_TOO_MANY`. */
     rateRowsMax: 10_000,
+    /** The most entries an export writes; more is 422 `TIME_EXPORT_TOO_LARGE`, never cut. */
+    exportRowsMax: 50_000,
 } as const;
 
 export const TIME_TOTALS_GROUPS = ['project', 'person', 'item', 'week'] as const;
