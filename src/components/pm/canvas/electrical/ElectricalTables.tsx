@@ -15,7 +15,10 @@
  *   - "Download CSV" for each, made here in the browser from the same rows by
  *     the Platform's writer (every text cell neutralised against formula
  *     injection). It is recorded before it is made, as the drawing's own export
- *     is (`recordCanvasExport`); Islestone records none.
+ *     is (`recordCanvasExport`); Islestone records none;
+ *   - "Create work items" from the ticked strings and lines (decision 409),
+ *     where the person may make items on this canvas: a string already linked
+ *     to an item shows its key and has no box.
  *
  * The rows come from `src/lib/pm/electrical/tables.ts`, computed by the editor
  * on every change and never stored. No tldraw here.
@@ -24,15 +27,18 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useId, useMemo, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from '@/components/ui/hooks';
 import { csvForLocale, toCsv } from '@/lib/csv/format-csv';
+import type { CanvasItemRow } from '@/lib/pm/canvas/work-items';
 import { BILL_OF_MATERIALS_FIELDS, type BillOfMaterialsSettings } from '@/lib/pm/electrical/spec';
 import { billOfMaterialsExport, electricalTableLines, stringTableExport, type ElectricalExportTable, type ElectricalTables as Tables } from '@/lib/pm/electrical/tables';
 import { downloadDataUrl } from '@/lib/processes/canvas-export-shared';
 import { Heading } from '@inflect/ui/components/ui/typography';
 
+import { useCanvasItemRefs } from '../CanvasItems';
 import { NumberValue } from './ElectricalFields';
-import { billOfMaterialsWords, stringTableWords, tableLanguage, type ElectricalTranslator } from './table-words';
+import { billOfMaterialsWords, lineItemTitle, stringItemTitle, stringTableWords, tableLanguage, type ElectricalTranslator } from './table-words';
 
 /** Which table a CSV holds. */
 export type ElectricalTableName = 'stringTable' | 'billOfMaterials';
@@ -44,6 +50,11 @@ export interface ElectricalTablesProps {
     editable: boolean;
     /** Record that a table is about to be made a file of; answers the canvas's file name (`<title>.csv`). */
     recordExport: (table: ElectricalTableName) => Promise<{ filename: string }>;
+    /** May the person make work items on this canvas? */
+    mayCreate: boolean;
+    /** How many more work items the canvas takes. */
+    room: number;
+    onCreate: (rows: CanvasItemRow[]) => void;
     onMarginChange: (value: number | undefined) => void;
     onShow: (shapeIds: string[]) => void;
 }
@@ -54,7 +65,7 @@ function tableFilename(filename: string, table: string): string {
     return filename.replace(/\.csv$/, `-${name}.csv`);
 }
 
-export function ElectricalTables({ tables, billSettings, editable, recordExport, onMarginChange, onShow }: ElectricalTablesProps) {
+export function ElectricalTables({ tables, billSettings, editable, recordExport, mayCreate, room, onCreate, onMarginChange, onShow }: ElectricalTablesProps) {
     const tTables = useTranslations('modules.pm.electrical.tables');
     const t = useTranslations('modules.pm.electrical') as unknown as ElectricalTranslator;
     const tTools = useTranslations('modules.pm.pages.canvas.tools');
@@ -67,6 +78,18 @@ export function ElectricalTables({ tables, billSettings, editable, recordExport,
     const language = useMemo(() => tableLanguage(t, locale), [t, locale]);
     const sWords = useMemo(() => stringTableWords(language), [language]);
     const bWords = useMemo(() => billOfMaterialsWords(language), [language]);
+    const refs = useCanvasItemRefs();
+    const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
+    const creating = mayCreate && editable;
+    const tick = (key: string) => ({
+        checked: chosen.has(key),
+        onCheckedChange: (on: boolean | 'indeterminate') => setChosen((prev) => new Set(on === true ? [...prev, key] : [...prev].filter((k) => k !== key))),
+    });
+    // What is ticked and still on the drawing: a string not yet linked, or a line.
+    const rows: CanvasItemRow[] = [
+        ...strings.filter((r) => !r.workItemId && chosen.has(r.id)).map((r) => ({ shapeId: r.id, title: stringItemTitle(t, r) })),
+        ...lines.filter((l) => chosen.has(l.key)).map((l) => ({ line: l.key, title: lineItemTitle(language, l) })),
+    ];
     const download = async (table: ElectricalTableName, heading: string, made: ElectricalExportTable) => {
         try {
             const { filename } = await recordExport(table);
@@ -98,10 +121,13 @@ export function ElectricalTables({ tables, billSettings, editable, recordExport,
                     <ul className="space-y-tight">
                         {strings.map((row) => {
                             const name = row.designation || t(`symbols.${row.symbol}`);
+                            const ref = row.workItemId ? refs.get(row.workItemId) : undefined;
                             return (
                                 <li key={row.id} className="space-y-1 rounded-md border border-border-subtle p-2 text-xs" data-testid="electrical-string-row" data-shape-id={row.id}>
                                     <div className="flex items-center gap-tight">
+                                        {creating && !row.workItemId && <Checkbox size="sm" aria-label={tTables('choose', { name })} {...tick(row.id)} />}
                                         <span className="font-semibold text-content-emphasis">{name}</span>
+                                        {ref?.access === 'read' && <span className="font-mono text-content-muted">{ref.key}</span>}
                                         <Button variant="secondary" size="sm" className="ml-auto" text={tTables('show')} aria-label={tTables('showLabel', { name })} onClick={() => onShow([row.id])} />
                                     </div>
                                     <dl className="grid grid-cols-[auto_1fr] gap-x-tight gap-y-0.5 text-content-default">
@@ -182,6 +208,7 @@ export function ElectricalTables({ tables, billSettings, editable, recordExport,
                             const label = `${quantity} × ${bWords.item(line)}`;
                             return (
                                 <li key={line.key} className="flex items-start gap-tight rounded-md border border-border-subtle p-2 text-xs" data-testid="electrical-bill-line" data-line={line.key}>
+                                    {creating && <Checkbox size="sm" aria-label={tTables('choose', { name: label })} {...tick(line.key)} />}
                                     <span className="min-w-0 flex-1">
                                         <span className="font-semibold text-content-emphasis">{label}</span>
                                         <span className="block text-content-default">{bWords.description(line)}</span>
@@ -194,6 +221,21 @@ export function ElectricalTables({ tables, billSettings, editable, recordExport,
                     </ul>
                 )}
             </section>
+            {creating && (
+                <div className="space-y-tight border-t border-border-subtle pt-2">
+                    <Button
+                        variant="secondary"
+                        size="sm"
+                        text={rows.length > 0 ? tTables('createCount', { count: rows.length }) : tTables('create')}
+                        disabled={rows.length === 0 || rows.length > room}
+                        onClick={() => {
+                            onCreate(rows);
+                            setChosen(new Set());
+                        }}
+                    />
+                    {rows.length > room && <p className="text-xs text-content-error">{tTables('noRoom', { room })}</p>}
+                </div>
+            )}
         </div>
     );
 }
