@@ -5069,6 +5069,21 @@ As built (A34g, an electrical design's print view: the rest of Islestone's sub-p
   `tests/integration/pm-canvas-kind.test.ts`. No browser walk was made, so no printed
   page was looked at.
 
+As built (A34i, the underlay of an electrical design: the rest of Islestone's
+sub-phase 4.6e; its decision 414):
+- **Every image on an electrical design is its underlay**, a photo or a scanned plan of
+  the roof or the site. "Add underlay" in the panel's Plan section, a dropped file and a
+  pasted one are A32h's upload, malware check and asset, so nothing about a file is new
+  and the canvas schema stays at revision 4.
+- **Placed under everything and locked**, one step to undo, so the layouts over it are
+  worked on without moving it. "Unlock" and "Lock" change every underlay at once, one
+  step to undo. "Tidy up" leaves a locked shape where it is, as it did.
+- **Taken only where the electrical tools are offered.** With the workspace's setting off
+  the canvas takes no image; until this part it took one as a whiteboard does, unlocked
+  and on top. The toolbar has no image tool on this kind, as Islestone's.
+- **Tests.** `tests/rendered/pm-electrical-design.test.tsx` on a real tldraw,
+  `tests/rendered/pm-electrical-layout.test.tsx`. No browser walk was made.
+
 As built (A35a, the automation events and their outbox; A35 is Islestone's 5.1a
 and 5.1b in five parts: a, this; b, the engine; c, the "Notify" action and the
 notices about rules; d, making and managing rules, their runs and their limits):
