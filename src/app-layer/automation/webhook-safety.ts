@@ -59,11 +59,24 @@ export interface WebhookUrlVerdict {
     host?: string;
 }
 
+export interface EgressPolicy {
+    /**
+     * Public addresses only, WHATEVER the deployment allowlists (#3328).
+     *
+     * The self-hosted allowlist exists for a destination an administrator
+     * configured. A URL chosen by an anonymous caller (the key directory a
+     * signed request names) configured nothing, and must not become a way to
+     * reach the operator's own network because that network was opened for
+     * somebody else's integration. It only ever narrows.
+     */
+    readonly publicOnly?: boolean;
+}
+
 /**
  * Synchronous structural check: scheme + literal-host + obvious-name blocks.
  * Returns the host so the caller can DNS-resolve and re-check.
  */
-export function checkWebhookUrl(rawUrl: string): WebhookUrlVerdict {
+export function checkWebhookUrl(rawUrl: string, policy: EgressPolicy = {}): WebhookUrlVerdict {
     let url: URL;
     try {
         url = new URL(rawUrl);
@@ -87,10 +100,10 @@ export function checkWebhookUrl(rawUrl: string): WebhookUrlVerdict {
     // becomes the address rather than the name — the host is resolved and
     // EVERY address checked below — which is a stronger test than the suffix,
     // not a weaker one. With no allowlist, nothing changes.
-    if (!egressAllowlistActive() && (host.endsWith('.local') || host.endsWith('.internal'))) {
+    if ((policy.publicOnly || !egressAllowlistActive()) && (host.endsWith('.local') || host.endsWith('.internal'))) {
         return { ok: false, reason: `blocked host ${host}`, host };
     }
-    if (isPrivateAddress(host) && !privateEgressAllowed(host)) {
+    if (isPrivateAddress(host) && (policy.publicOnly || !privateEgressAllowed(host))) {
         return { ok: false, reason: `private address ${host}`, host };
     }
     return { ok: true, host };
@@ -151,8 +164,8 @@ export interface PublicAddressResult {
  * rejected. Throws `SsrfBlockedError` on any failure; returns the resolved
  * addresses so the caller can pin the connection (see `safeFetch`).
  */
-export async function assertPublicAddress(rawUrl: string): Promise<PublicAddressResult> {
-    const verdict = checkWebhookUrl(rawUrl);
+export async function assertPublicAddress(rawUrl: string, policy: EgressPolicy = {}): Promise<PublicAddressResult> {
+    const verdict = checkWebhookUrl(rawUrl, policy);
     if (!verdict.ok || !verdict.host) {
         throw new SsrfBlockedError(verdict.reason ?? 'blocked URL');
     }
@@ -175,7 +188,7 @@ export async function assertPublicAddress(rawUrl: string): Promise<PublicAddress
         // it has — hosted deployment, unset variable, unparseable entry,
         // metadata or loopback — so this reads as the original refusal
         // wherever the allowlist does not positively apply.
-        if (isPrivateAddress(a.address) && !privateEgressAllowed(a.address)) {
+        if (isPrivateAddress(a.address) && (policy.publicOnly || !privateEgressAllowed(a.address))) {
             throw new SsrfBlockedError(`${host} resolves to private address ${a.address}`);
         }
     }
@@ -238,8 +251,8 @@ export class RedirectNotAllowedError extends Error {
  * those get a clear `RedirectNotAllowedError` naming the target, so the fix is
  * to configure the final URL.
  */
-export async function safeFetch(rawUrl: string, init?: RequestInit): Promise<Response> {
-    const { addresses } = await assertPublicAddress(rawUrl);
+export async function safeFetch(rawUrl: string, init?: RequestInit, policy: EgressPolicy = {}): Promise<Response> {
+    const { addresses } = await assertPublicAddress(rawUrl, policy);
     const pinned = addresses.map((a) => ({
         address: a.address,
         family: (a.family === 6 ? 6 : 4) as 4 | 6,

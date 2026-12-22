@@ -14,6 +14,9 @@
  */
 import { sign, type KeyObject } from 'node:crypto';
 
+/** The `tag` every Web Bot Auth REQUEST signature carries, ours and a visitor's alike. */
+export const REQUEST_SIGNATURE_TAG = 'web-bot-auth';
+
 /** One covered component and the value the caller derived for it. */
 export interface CoveredComponent {
     /** Lower-case field name or derived component (`@authority`, `@method`, …). */
