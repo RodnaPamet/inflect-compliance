@@ -183,9 +183,14 @@ describe('an executor that computes a refusal must report one', () => {
             // a later event, and a notice already sent, are counted, and a
             // failed subscription or organization is counted and retried the
             // next day.
-            callSites: 75,
+            // 77 since `module-maintenance-dispatch`, `pm-work-item-purge` and
+            // `pm-work-item-sortkey-rebalance` (Islestone module A2d), which
+            // refuse nothing: a workspace that no longer holds the module is
+            // refused by the registry's admission before the job runs, and a
+            // failure throws.
+            callSites: 78,
             carryingASignal: 15,
-            withoutASignal: 60,
+            withoutASignal: 63,
         });
     });
 

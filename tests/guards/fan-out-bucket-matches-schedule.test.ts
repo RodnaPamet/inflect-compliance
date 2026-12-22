@@ -77,6 +77,8 @@ const DISPATCHERS: ReadonlyArray<{ schedule: string; file: string }> = [
     { schedule: 'identity-leaver-dispatch', file: 'identity-leaver.ts' },
     // Inflect Business P11.3a. Four-hourly cron, four-hourly bucket.
     { schedule: 'module-automation-sweep-dispatch', file: 'module-automation-sweep-dispatch.ts' },
+    // Islestone module A2d: each module's nightly jobs, once a day per workspace.
+    { schedule: 'module-maintenance-dispatch', file: 'module-maintenance-dispatch.ts' },
 ];
 
 /**

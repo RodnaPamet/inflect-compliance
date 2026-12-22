@@ -162,8 +162,11 @@ export const MAIN_PAGES: readonly string[] = [
     '/framework-updates',
     '/issues',
     '/notifications',
-    // The Islestone module's home (module map, F1), a rail destination as above.
+    // The Islestone module's home (module map, F1) and its rail's work items
+    // and projects (A3), rail destinations as above.
     '/pm',
+    '/pm/projects',
+    '/pm/work-items',
     '/policies',
     '/processes',
     '/reports',
@@ -245,6 +248,13 @@ export const SUBPAGES: readonly string[] = [
     '/admin/crm/stock',
     // P10.3b: its delivery-note templates.
     '/admin/crm/delivery-notes',
+    // Islestone module A4a: the PM module's section (decision 822).
+    '/admin/pm',
+    '/admin/pm/teams',
+    '/admin/pm/teams/[teamId]',
+    '/admin/pm/work-item-types',
+    '/admin/pm/labels',
+    '/admin/pm/projects',
     '/admin/members',
     '/admin/notifications',
     '/admin/personnel',
@@ -351,6 +361,11 @@ export const SUBPAGES: readonly string[] = [
     '/crm/people/[personId]',
     // P06.3c: a quote opens from its deal, never from the rail.
     '/crm/quotes/[quoteId]',
+    // Islestone module A3: a PM project's work items open from the module's
+    // Projects page, never from the rail.
+    '/pm/projects/[projectKey]',
+    // A PM work item's page, from a list's sheet or another item.
+    '/pm/work-items/[workItemKey]',
     // P06.3d: the finance queue opens from the CRM home, for finance reviewers.
     '/crm/finance',
     // P07.2b: finance's accounting links open from the finance queue.

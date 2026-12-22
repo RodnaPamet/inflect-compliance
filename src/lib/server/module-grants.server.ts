@@ -807,3 +807,32 @@ export async function assertTenantHoldsModule(
     });
     if (!row || row.deletedAt || !(await tenantMayReadModule(row, module))) throw refuse();
 }
+
+/** At most this many workspaces a module's nightly jobs are enqueued for in one pass. */
+export const MODULE_WORKSPACES_TAKE = 5000;
+
+/**
+ * The live workspaces that hold `module` now, ids in order (Islestone module
+ * A2d): the organizations with a live grant, their live workspaces, then each
+ * workspace's own answer (the release flag and its opt-out). No read at all
+ * while the release flag names no workspace. Bounded; a pass past the bound
+ * reports `truncated`, never a silent cut.
+ */
+export async function listWorkspacesHoldingModule(module: GrantedModuleId): Promise<{ tenantIds: string[]; truncated: boolean }> {
+    if (!moduleNamesAnyWorkspace(module)) return { tenantIds: [], truncated: false };
+    const grants = await prisma.organizationModuleGrant.findMany({
+        where: { module, revokedAt: null },
+        select: { organizationId: true },
+        take: MODULE_WORKSPACES_TAKE,
+    });
+    if (grants.length === 0) return { tenantIds: [], truncated: false };
+    const rows = await prisma.tenant.findMany({
+        where: { organizationId: { in: grants.map((g) => g.organizationId) }, deletedAt: null },
+        orderBy: { id: 'asc' },
+        take: MODULE_WORKSPACES_TAKE + 1,
+        select: { id: true },
+    });
+    const truncated = rows.length > MODULE_WORKSPACES_TAKE;
+    const held = await readHeldModulesByTenantIds(rows.slice(0, MODULE_WORKSPACES_TAKE).map((r) => r.id));
+    return { tenantIds: [...held].filter(([, modules]) => modules.includes(module)).map(([id]) => id).sort(), truncated };
+}

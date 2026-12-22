@@ -42,7 +42,7 @@ jest.mock('@/app-layer/usecases/assistant', () => ({
 import { NextRequest } from 'next/server';
 
 import * as route from '@/app/api/t/[tenantSlug]/assistant/stream/route';
-import { __resetStreamCapacity, MAX_STREAMS_PER_TENANT } from '@/app-layer/ai/assistant/stream-capacity';
+import { __resetStreamCapacity, MAX_STREAMS_PER_TENANT, streamCapacitySnapshot } from '@/app-layer/ai/assistant/stream-capacity';
 import type { AssistantStreamEvent } from '@/app-layer/ai/assistant/stream-events';
 
 
@@ -200,6 +200,28 @@ describe('the concurrent-stream cap refuses the N+1', () => {
             expect(res.status).toBe(200);
             expect(res.body).not.toBeNull();
         }
+    });
+});
+
+describe('a reader that lets go', () => {
+    it('stops the model call and gives the slot back', async () => {
+        // The body is cancelled while the request signal never aborts: the
+        // other way a client goes away. A turn left running is tokens spent on
+        // an answer nobody will read.
+        let upstream: AbortSignal | undefined;
+        streamAssistantMock.mockImplementation((_c, _i, opts: { signal: AbortSignal }) => {
+            upstream = opts.signal;
+            return new Promise(() => {});
+        });
+
+        const res = await route.POST(request() as never, undefined as never);
+        expect(upstream?.aborted).toBe(false);
+        expect(streamCapacitySnapshot().total).toBe(1);
+
+        await res.body?.cancel();
+
+        expect(upstream?.aborted).toBe(true);
+        expect(streamCapacitySnapshot().total).toBe(0);
     });
 });
 

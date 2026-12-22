@@ -1036,6 +1036,12 @@ export interface JobPayloadMap {
     'notification-outbox-flush': NotificationOutboxFlushPayload;
     'audit-outbox-flush': AuditOutboxFlushPayload;
     'module-outbox-dispatch': ModuleOutboxDispatchPayload;
+    /** Islestone module A2d: each module's nightly jobs, once for every live workspace holding it. */
+    'module-maintenance-dispatch': Record<string, never>;
+    /** Islestone module A2d: the PM purge of items and projects deleted past the window, for one workspace. */
+    'pm-work-item-purge': { tenantId: string };
+    /** Islestone module A2d: the PM rewrite of a workspace's long sort keys, keeping their order. */
+    'pm-work-item-sortkey-rebalance': { tenantId: string };
     /** Inflect Business P05.3: send due module task reminders. */
     'task-reminder-dispatch': TaskReminderDispatchPayload;
     /** Inflect Business P05.3: re-derive waiting task reminders. */
@@ -2166,6 +2172,30 @@ export const JOB_DEFAULTS: Record<JobName, {
         backoff: { type: 'fixed', delay: 0 },
         removeOnComplete: 50,
         removeOnFail: 200,
+    },
+    'module-maintenance-dispatch': {
+        // ONE attempt: tomorrow's pass enqueues again, and the per-day job ids
+        // keep a re-run the same day from enqueueing twice.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 30,
+        removeOnFail: 100,
+    },
+    'pm-work-item-purge': {
+        // Retried: each batch is its own transaction and a retry starts from
+        // what is left, so a failed run deletes nothing twice.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-work-item-sortkey-rebalance': {
+        // Retried: each project is one transaction that rewrites its keys in
+        // order, so a retry rewrites only the projects still past the bound.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
     },
     'module-outbox-dispatch': {
         // ONE attempt: the next pass is a minute away and claims with SKIP

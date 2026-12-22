@@ -146,6 +146,15 @@ export const SCHEDULED_JOBS: ScheduleDefinition[] = [
         defaultPayload: {},
     },
     {
+        name: 'module-maintenance-dispatch',
+        // Nightly at 03:25 UTC (Islestone module A2d): each module's nightly
+        // jobs, once a day for every live workspace holding the module. The
+        // module job's own admission is asked again when it runs.
+        pattern: '25 3 * * *',
+        description: "Enqueue each module's nightly jobs (the PM purge and sort-key rebalance) once a day for every live workspace holding the module.",
+        defaultPayload: {},
+    },
+    {
         name: 'module-outbox-dispatch',
         // Every minute (Inflect Business P02.3b): a module's event becomes
         // queued work within a minute of its change committing. A pass with

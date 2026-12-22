@@ -339,6 +339,10 @@
       "crmHome": "CRM",
       "crmFinance": "Finance queue",
       "crmMarketing": "Marketing",
+      "pmProjects": "Projects",
+      "pmWorkItems": "Work items",
+      "pmSettings": "Islestone settings",
+      "pmTeams": "Teams",
       "aiFeatures": "AI features"
     },
     "sections": {
@@ -21678,6 +21682,7 @@
       "WORK_ITEM_WATCHER_REMOVED": "Work item watcher removed",
       "WORK_ITEM_LINKED": "Link added to a work item",
       "WORK_ITEM_UNLINKED": "Link removed from a work item",
+      "WORK_ITEM_PURGED": "Deleted work items purged",
       "EVIDENCE_REQUESTS_EXPORTED": "Evidence requests exported as a spreadsheet",
       "EVIDENCE_REQUEST_RELATED": "Evidence requests related to each other",
       "EVIDENCE_REQUEST_UNRELATED": "Evidence requests no longer related",
@@ -28170,12 +28175,458 @@
     },
     "pm": {
       "nav": {
-        "home": "Home"
+        "home": "Home",
+        "workItems": "Work items",
+        "projects": "Projects"
       },
       "home": {
         "title": "Islestone",
         "description": "Projects, work items and the work around them.",
         "empty": "Your work, your projects and your team's board will appear here as Islestone is set up."
+      },
+      "workItems": {
+        "category": {
+          "BACKLOG": "Backlog",
+          "UNSTARTED": "Unstarted",
+          "STARTED": "Started",
+          "DONE": "Done",
+          "CANCELLED": "Cancelled"
+        },
+        "priority": {
+          "NONE": "No priority",
+          "URGENT": "Urgent",
+          "HIGH": "High",
+          "MEDIUM": "Medium",
+          "LOW": "Low"
+        },
+        "toast": {
+          "conflict": "Someone else changed this work item. You are now seeing their version.",
+          "failed": "That change could not be saved. Try again.",
+          "deleted": "{key} deleted",
+          "undo": "Undo",
+          "restored": "{key} restored",
+          "bulkDeleted": "{count, plural, one {# work item deleted} other {# work items deleted}}",
+          "bulkPartial": "{done} of {total} work items changed; the rest could not be.",
+          "commentDeleted": "Comment deleted",
+          "watcherRemoved": "Watcher removed",
+          "labelRemoved": "Label removed",
+          "relationRemoved": "Relation removed",
+          "linkRemoved": "Link removed"
+        },
+        "detail": {
+          "unassigned": "Unassigned",
+          "unknownMember": "Unknown member",
+          "searchMembers": "Search members…",
+          "noLabels": "No labels",
+          "formerMember": "A former member",
+          "system": "Islestone",
+          "comments": "Comments",
+          "commentPlaceholder": "Write a comment",
+          "postComment": "Comment",
+          "loadFailed": "This could not be loaded. Try again.",
+          "noComments": "No comments yet",
+          "edited": "edited",
+          "editComment": "Edit comment",
+          "save": "Save",
+          "cancel": "Cancel",
+          "edit": "Edit",
+          "delete": "Delete",
+          "activity": "Activity",
+          "relations": "Relations",
+          "hiddenItem": "A work item you cannot see",
+          "remove": "Remove",
+          "removeRelation": "Remove the relation to {key}",
+          "noRelations": "No relations yet",
+          "relationType": "Relation",
+          "relatedItem": "Related work item",
+          "addRelation": "Add relation",
+          "links": "Links",
+          "removeLink": "Remove the link {title}",
+          "noLinks": "No links yet",
+          "linkUrl": "Link address",
+          "linkTitle": "Link title",
+          "addLink": "Add link",
+          "watchers": "Watchers",
+          "unwatch": "Stop watching",
+          "watch": "Watch",
+          "removeWatcher": "Remove {name} from the watchers",
+          "noWatchers": "No watchers yet",
+          "addWatcher": "Add a watcher",
+          "pickWorkItem": "Pick a work item",
+          "searchWorkItems": "Search by key or title…",
+          "notFound": "This work item does not exist, or you cannot see it.",
+          "loading": "Loading the work item…",
+          "properties": "Properties",
+          "saveDescription": "Save description",
+          "noDescription": "No description yet",
+          "editDescription": "Edit description",
+          "tabs": {
+            "overview": "Overview",
+            "sub-items": "Sub-items",
+            "links": "Links",
+            "comments": "Comments",
+            "activity": "Activity"
+          },
+          "archivedProject": "Archived project: read-only",
+          "subItemOf": "Sub-item of",
+          "deleteItem": "Delete work item",
+          "sheetTitle": "Work item",
+          "openFullPage": "Open full page",
+          "sections": "Sections",
+          "loadingAria": "Loading the work item",
+          "linkUrlPlaceholder": "https://"
+        },
+        "filters": {
+          "category": "Category",
+          "state": "State",
+          "priority": "Priority",
+          "type": "Type",
+          "label": "Label",
+          "assignee": "Assignee",
+          "unassigned": "Unassigned",
+          "project": "Project",
+          "due": "Due",
+          "overdue": "Overdue",
+          "next7d": "Due in the next 7 days"
+        },
+        "col": {
+          "key": "Key",
+          "title": "Title",
+          "state": "State",
+          "priority": "Priority",
+          "assignee": "Assignee",
+          "dueDate": "Due",
+          "created": "Created",
+          "updated": "Updated",
+          "type": "Type"
+        },
+        "bulk": {
+          "setState": "Set state",
+          "assign": "Assign selected work items",
+          "delete": "Delete"
+        },
+        "deleted": {
+          "title": "Deleted work items",
+          "description": "Work items deleted in the last 30 days. Restoring one brings back the sub-items deleted with it.",
+          "truncated": "Showing the most recently deleted work items only.",
+          "back": "Back to work items",
+          "empty": "No deleted work items.",
+          "restore": "Restore",
+          "restoreItem": "Restore {key}",
+          "open": "Deleted"
+        },
+        "list": {
+          "title": "Work items",
+          "description": "Every work item in the projects you can see.",
+          "create": "Work item",
+          "searchPlaceholder": "Search work items…",
+          "loadFailed": "The work items could not be loaded. Try again.",
+          "empty": "No work items yet.",
+          "noMatches": "No work items match these filters",
+          "resource": "work item",
+          "resourcePlural": "work items",
+          "loadingAria": "Loading work items",
+          "loadMore": "Load more"
+        },
+        "new": {
+          "title": "New work item",
+          "subItemOf": "A sub-item of {key}.",
+          "noProjects": "There is no open project to add a work item to",
+          "titleRequired": "Give the work item a title.",
+          "cancel": "Cancel",
+          "submit": "Create work item",
+          "discardTitle": "Discard this work item?",
+          "discardBody": "What you typed will be lost.",
+          "discardConfirm": "Discard work item",
+          "keepEditing": "Keep editing"
+        },
+        "fields": {
+          "title": "Title",
+          "description": "Description",
+          "project": "Project",
+          "type": "Type",
+          "state": "State",
+          "priority": "Priority",
+          "assignee": "Assignee",
+          "labels": "Labels",
+          "dueDate": "Due date",
+          "startDate": "Start date"
+        },
+        "projects": {
+          "title": "Projects",
+          "col": {
+            "name": "Name",
+            "key": "Key",
+            "team": "Team",
+            "status": "Status"
+          },
+          "archived": "Archived",
+          "active": "Active",
+          "empty": "No projects yet."
+        },
+        "activity": {
+          "commented": "commented",
+          "stateChangedFromTo": "moved this from {from} to {to}"
+        },
+        "relation": {
+          "blocks": "Blocks",
+          "blockedBy": "Blocked by",
+          "relatesTo": "Relates to",
+          "duplicates": "Duplicates",
+          "duplicatedBy": "Duplicated by",
+          "choice": {
+            "BLOCKS": "Blocks",
+            "BLOCKED_BY": "Blocked by",
+            "RELATES": "Relates to",
+            "DUPLICATES": "Duplicates"
+          }
+        },
+        "subItems": {
+          "title": "Sub-items",
+          "add": "Sub-item",
+          "progress": "{done} of {total} done",
+          "progressLabel": "Sub-items done",
+          "markDone": "Mark {key} done",
+          "empty": "No sub-items yet"
+        },
+        "board": {
+          "label": "Board",
+          "instructions": "To move a card with the keyboard, press Space to pick it up, the arrow keys to move it, Space again to drop it, or Escape to cancel. Press Enter to open it.",
+          "instructionsReadOnly": "Press Enter to open a card.",
+          "cardLabel": "{key}: {title}",
+          "moveTo": "Move {key} to another column",
+          "due": "Due {date}",
+          "assignedTo": "Assigned to {name}",
+          "noAssignee": "No assignee",
+          "noLabel": "No label",
+          "noValue": "Other",
+          "countMore": "{count}+",
+          "addIn": "Add a work item to {column}",
+          "pickedUp": "Picked up {key}.",
+          "moving": "Moving {key}.",
+          "position": "{column}, position {position} of {total}.",
+          "inLane": "Lane {lane}.",
+          "dropped": "Dropped {key} in {column} at position {position}.",
+          "cancelled": "Move cancelled. {key} is back where it was.",
+          "cannotMove": "You cannot move work items.",
+          "teamLacksState": "The work item’s team has no state in {column}.",
+          "announcements": "Board announcements"
+        },
+        "layout": {
+          "label": "Layout",
+          "list": "List",
+          "board": "Board"
+        },
+        "lanes": {
+          "choose": "Swimlanes",
+          "none": "No swimlanes",
+          "assignee": "By assignee",
+          "priority": "By priority",
+          "type": "By type",
+          "label": "By label",
+          "project": "By project"
+        },
+        "myWork": {
+          "description": "Your work items: assigned to you, created by you, watched by you, and due soon.",
+          "count": "{count}",
+          "countMore": "{count}+",
+          "countHint": "Items loaded",
+          "loadMoreIn": "Load more in {section}",
+          "closedHidden": "Done and cancelled items are hidden; choose a category in the filters to show them.",
+          "sections": {
+            "assigned": {
+              "title": "Assigned to me",
+              "empty": "Nothing assigned to you matches these filters."
+            },
+            "created": {
+              "title": "Created by me",
+              "empty": "Nothing you created matches these filters."
+            },
+            "watching": {
+              "title": "Watching",
+              "empty": "Nothing you watch matches these filters."
+            },
+            "dueSoon": {
+              "title": "Due soon",
+              "description": "Your open items that are overdue or due within {days} days.",
+              "empty": "Nothing of yours is overdue or due within {days} days."
+            }
+          },
+          "settings": "Settings"
+        }
+      },
+      "settings": {
+        "title": "Islestone settings",
+        "description": "How this workspace organises its project work: teams and their workflows, work item types and labels.",
+        "readOnly": "You can read these settings. Changing them needs Islestone's admin role.",
+        "sections": {
+          "label": "Settings sections",
+          "count": "{count} in this workspace",
+          "countNone": "None yet",
+          "teams": {
+            "title": "Teams",
+            "body": "Each team owns a workflow of states and the projects it works on.",
+            "open": "Manage teams"
+          },
+          "workItemTypes": {
+            "title": "Work item types",
+            "body": "The kinds of work items, such as Feature, Bug and Chore.",
+            "open": "Manage work item types"
+          },
+          "labels": {
+            "title": "Labels",
+            "body": "Labels for the whole workspace or for one team.",
+            "open": "Manage labels"
+          },
+          "projects": {
+            "title": "Projects",
+            "body": "Each project belongs to a team and gives its work items their keys.",
+            "open": "Manage projects"
+          }
+        },
+        "common": {
+          "name": "Name",
+          "actions": "Actions",
+          "rename": "Rename",
+          "renameNamed": "Rename {name}",
+          "delete": "Delete",
+          "deleteNamed": "Delete {name}",
+          "archive": "Archive",
+          "archiveNamed": "Archive {name}",
+          "unarchive": "Unarchive",
+          "unarchiveNamed": "Unarchive {name}",
+          "archived": "Archived",
+          "active": "Active",
+          "cancel": "Cancel",
+          "save": "Save",
+          "nameRequired": "Give it a name.",
+          "loadFailed": "This list could not be loaded.",
+          "failed": "That did not work. Try again.",
+          "undo": "Undo"
+        },
+        "teams": {
+          "title": "Teams",
+          "description": "A new team comes with a workflow you can change: Backlog, Todo, In progress, In review, Done and Cancelled.",
+          "create": "Team",
+          "createTitle": "New team",
+          "createSubmit": "Create team",
+          "renameTitle": "Rename team",
+          "empty": "No teams yet. A team comes before its first project.",
+          "col": {
+            "name": "Name"
+          },
+          "editWorkflow": "Workflow",
+          "editWorkflowNamed": "Edit the workflow of {name}",
+          "created": "Team {name} created",
+          "deleted": "Team {name} deleted",
+          "resource": "team",
+          "resourcePlural": "teams"
+        },
+        "states": {
+          "title": "{team}: workflow",
+          "description": "A state's category is fixed once it is created. Move a state up or down within its category; the default state is where new work items start.",
+          "notFound": "This team does not exist.",
+          "create": "State",
+          "createTitle": "New workflow state",
+          "createSubmit": "Create state",
+          "renameTitle": "Rename state",
+          "category": "Category",
+          "categoryFixed": "The category cannot be changed later.",
+          "categoryOf": "Category: {category}. It cannot be changed.",
+          "default": "Default",
+          "makeDefault": "Make default",
+          "makeDefaultNamed": "Make {name} the default state",
+          "moveUp": "Move up",
+          "moveUpNamed": "Move {name} up",
+          "moveDown": "Move down",
+          "moveDownNamed": "Move {name} down",
+          "col": {
+            "name": "State",
+            "category": "Category",
+            "status": "Status"
+          },
+          "empty": "This team has no workflow states.",
+          "deleteTitle": "Delete {name}?",
+          "deleteBody": "Any work items in {name} move to the state you choose.",
+          "moveItemsTo": "Move its work items to",
+          "deleteConfirm": "Delete state",
+          "stateInCategory": "{name} ({category})",
+          "deleted": "State {name} deleted",
+          "resource": "state",
+          "resourcePlural": "states"
+        },
+        "types": {
+          "title": "Work item types",
+          "description": "An archived type is kept on existing work items and cannot be chosen for new ones.",
+          "create": "Type",
+          "createTitle": "New work item type",
+          "createSubmit": "Create type",
+          "renameTitle": "Rename type",
+          "empty": "No work item types yet. Feature, Bug and Chore are added with the first team.",
+          "col": {
+            "name": "Name",
+            "status": "Status"
+          },
+          "created": "Type {name} created",
+          "resource": "type",
+          "resourcePlural": "types"
+        },
+        "labels": {
+          "title": "Labels",
+          "description": "A workspace label can go on any work item; a team label only on that team's.",
+          "create": "Label",
+          "createTitle": "New label",
+          "createSubmit": "Create label",
+          "renameTitle": "Rename label",
+          "scope": "Available to",
+          "scopeWorkspace": "The whole workspace",
+          "empty": "No labels yet",
+          "col": {
+            "name": "Name",
+            "scope": "Available to"
+          },
+          "created": "Label {name} created",
+          "deleted": "Label {name} deleted",
+          "resource": "label",
+          "resourcePlural": "labels"
+        },
+        "nav": {
+          "overview": "Settings overview",
+          "teams": "Teams and workflows",
+          "workItemTypes": "Work item types",
+          "labels": "Labels",
+          "projects": "Projects"
+        },
+        "projects": {
+          "title": "Projects",
+          "description": "A project's key prefix numbers its work items (ENG-1, ENG-2). A prefix is never reused.",
+          "create": "Project",
+          "createTitle": "New project",
+          "createSubmit": "Create project",
+          "renameTitle": "Rename project",
+          "team": "Team",
+          "keyPrefix": "Key prefix",
+          "keyPrefixHint": "2 to 10 letters or digits, starting with a letter.",
+          "teamNeeded": "A project belongs to a team, and this workspace has none yet.",
+          "goTeams": "Create a team first",
+          "askAdminForTeam": "Ask an Islestone admin to create one.",
+          "empty": "No projects yet",
+          "col": {
+            "name": "Name",
+            "key": "Key",
+            "team": "Team",
+            "status": "Status"
+          },
+          "created": "Project {name} created",
+          "archiveTitle": "Archive {name}?",
+          "archiveBody": "Its work items stay readable but leave the default lists and the board, and nobody can change them until the project is unarchived.",
+          "archiveTypeToConfirm": "Type {prefix} to confirm",
+          "archiveConfirm": "Archive project",
+          "archivedToast": "Project {name} archived",
+          "unarchivedToast": "Project {name} unarchived",
+          "resource": "project",
+          "resourcePlural": "projects"
+        }
       }
     }
   },

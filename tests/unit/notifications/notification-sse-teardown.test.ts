@@ -14,6 +14,7 @@
  * way a cancelled controller does. The assertions are the two things that
  * leaked: `getNotificationSubscriberCount()` and `jest.getTimerCount()`.
  */
+import { STREAM_LIFETIME_MS, STREAM_VERDICT_MS } from '@/lib/http/stream-guard';
 import {
     __resetNotificationBusForTests,
     getNotificationSubscriberCount,
@@ -67,7 +68,11 @@ const EVENT = {
     read: false, linkUrl: null, createdAt: '2026-11-14T00:00:00.000Z',
 };
 
-const open = (signal: AbortSignal) => notificationStreamResponse(SUB, signal);
+/** What one open stream arms: the heartbeat, the authority re-check and the lifetime. */
+const TIMERS_PER_STREAM = 3;
+
+const open = (signal: AbortSignal, stillAllowed = async () => true) =>
+    notificationStreamResponse(SUB, signal, stillAllowed);
 
 beforeEach(() => {
     jest.useFakeTimers();
@@ -84,11 +89,11 @@ afterEach(() => {
 });
 
 describe('#5624 — a failed enqueue must not disable the teardown', () => {
-    it('subscribes and arms exactly one heartbeat on connect', () => {
+    it('subscribes once and arms exactly its three timers on connect', () => {
         const ac = new AbortController();
         open(ac.signal);
         expect(getNotificationSubscriberCount()).toBe(1);
-        expect(jest.getTimerCount()).toBe(1);
+        expect(jest.getTimerCount()).toBe(TIMERS_PER_STREAM);
     });
 
     it('CONTROL — a plain abort unsubscribes and clears the heartbeat', () => {
@@ -198,13 +203,47 @@ describe('#5624 — a failed enqueue must not disable the teardown', () => {
         open(a.signal);
         open(b.signal);
         expect(getNotificationSubscriberCount()).toBe(2);
-        expect(jest.getTimerCount()).toBe(2);
+        expect(jest.getTimerCount()).toBe(2 * TIMERS_PER_STREAM);
 
         a.abort();
 
         expect(getNotificationSubscriberCount()).toBe(1);
-        expect(jest.getTimerCount()).toBe(1);
+        expect(jest.getTimerCount()).toBe(TIMERS_PER_STREAM);
         b.abort();
         expect(getNotificationSubscriberCount()).toBe(0);
+    });
+});
+
+describe('a stream that ends itself tells the reader, and leaves nothing behind', () => {
+    /** Everything the stream wrote. Only for a stream that has closed. */
+    const written = async (res: Response) => await res.text();
+
+    it('at the end of its lifetime, while its reader is still welcome', async () => {
+        const res = open(new AbortController().signal);
+
+        await jest.advanceTimersByTimeAsync(STREAM_LIFETIME_MS - 1);
+        expect(getNotificationSubscriberCount()).toBe(1);
+        await jest.advanceTimersByTimeAsync(1);
+
+        expect(getNotificationSubscriberCount()).toBe(0);
+        expect(jest.getTimerCount()).toBe(0);
+        const text = await written(res);
+        // The wait before a reconnect is the server's to say, and is never zero.
+        expect(Number(/^retry: (\d+)$/m.exec(text)?.[1])).toBeGreaterThanOrEqual(1_000);
+        expect(text.endsWith('event: end\ndata: {"reason":"expired"}\n\n')).toBe(true);
+    });
+
+    it('when its reader is refused, without the notification that asked', async () => {
+        const res = open(new AbortController().signal, async () => false);
+
+        await jest.advanceTimersByTimeAsync(STREAM_VERDICT_MS);
+        publishNotificationEvent('t1', 'u1', EVENT);
+        await jest.advanceTimersByTimeAsync(0);
+
+        expect(getNotificationSubscriberCount()).toBe(0);
+        expect(jest.getTimerCount()).toBe(0);
+        const text = await written(res);
+        expect(text).not.toContain('"id":"n1"');
+        expect(text.endsWith('event: end\ndata: {"reason":"refused"}\n\n')).toBe(true);
     });
 });

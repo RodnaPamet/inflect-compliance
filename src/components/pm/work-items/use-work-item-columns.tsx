@@ -1,0 +1,60 @@
+'use client';
+
+/**
+ * The PM work-item list's columns (key, title, state, priority, assignee, due
+ * date, and behind the column gear created, updated and type), shared by the
+ * list layout and My Work's sections so every list reads the same (Islestone
+ * module A3; Islestone's `use-work-item-columns.tsx`, same licensor, cut to
+ * A1's fields).
+ */
+import { useTranslations } from 'next-intl';
+import { useMemo } from 'react';
+
+import { createColumns } from '@/components/ui/table';
+import type { WorkItemRow } from '@/lib/pm/work-items/types';
+
+import { PriorityBadge, StateBadge } from './badges';
+import { memberLabel, useMembers, useWorkConfig } from './data/use-work-config';
+
+export function useWorkItemColumns() {
+    const tCols = useTranslations('modules.pm.workItems');
+    const config = useWorkConfig();
+    const { byId: memberById } = useMembers();
+    return useMemo(() => {
+        const memberName = (id: string | null) => (id ? memberLabel(memberById.get(id)) : null);
+        return createColumns<WorkItemRow>([
+            { id: 'key', header: tCols('col.key'), cell: ({ row }) => <span className="font-mono text-xs text-content-muted">{row.original.key}</span> },
+            { id: 'title', header: tCols('col.title'), cell: ({ row }) => <span className="text-content-emphasis">{row.original.title}</span> },
+            { id: 'state', header: tCols('col.state'), cell: ({ row }) => <StateBadge name={config.stateById.get(row.original.stateId)?.name} category={row.original.stateCategory} /> },
+            { id: 'priority', header: tCols('col.priority'), cell: ({ row }) => <PriorityBadge priority={row.original.priority} /> },
+            {
+                id: 'assignee',
+                header: tCols('col.assignee'),
+                cell: ({ row }) => memberName(row.original.assigneeId) ?? <span className="text-content-muted">{tCols('detail.unassigned')}</span>,
+            },
+            { id: 'due', header: tCols('col.dueDate'), cell: ({ row }) => row.original.dueDate ?? '' },
+            { id: 'created', header: tCols('col.created'), cell: ({ row }) => row.original.createdAt.slice(0, 10) },
+            { id: 'updated', header: tCols('col.updated'), cell: ({ row }) => row.original.updatedAt.slice(0, 10) },
+            { id: 'type', header: tCols('col.type'), cell: ({ row }) => config.typeById.get(row.original.typeId)?.name ?? '' },
+        ]);
+    }, [tCols, config, memberById]);
+}
+
+/** The column gear's columns: the six by default, the rest hidden until chosen. */
+export function useWorkItemColumnChoices() {
+    const tChoice = useTranslations('modules.pm.workItems');
+    return useMemo(
+        () => [
+            { id: 'key', label: tChoice('col.key') },
+            { id: 'title', label: tChoice('col.title'), alwaysVisible: true },
+            { id: 'state', label: tChoice('col.state') },
+            { id: 'priority', label: tChoice('col.priority') },
+            { id: 'assignee', label: tChoice('col.assignee') },
+            { id: 'due', label: tChoice('col.dueDate') },
+            { id: 'created', label: tChoice('col.created'), defaultVisible: false },
+            { id: 'updated', label: tChoice('col.updated'), defaultVisible: false },
+            { id: 'type', label: tChoice('col.type'), defaultVisible: false },
+        ],
+        [tChoice],
+    );
+}

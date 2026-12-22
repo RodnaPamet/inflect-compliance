@@ -1,0 +1,36 @@
+import { notFound } from 'next/navigation';
+
+import { WorkConfigProvider } from '@/components/pm/work-items/data/use-work-config';
+import { WorkItemsView } from '@/components/pm/work-items/WorkItemsView';
+import { pmWorkItemPageContext, serverFiltersOf } from '@/lib/pm/server/work-item-pages.server';
+
+export const dynamic = 'force-dynamic';
+
+/**
+ * One PM project's work items, by its key prefix (Islestone module A3;
+ * Islestone's `/projects/<key>`). A project the reader does not see is a 404.
+ */
+export default async function PmProjectPage({
+    params,
+    searchParams,
+}: {
+    params: Promise<{ tenantSlug: string; projectKey: string }>;
+    searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+    const { tenantSlug, projectKey } = await params;
+    const { config, affordances } = await pmWorkItemPageContext(tenantSlug);
+    const project = config.projects.find((p) => p.keyPrefix === projectKey.toUpperCase());
+    if (!project) notFound();
+    return (
+        <WorkConfigProvider config={config} affordances={affordances}>
+            <WorkItemsView
+                scope={{ projectId: project.id, teamId: project.teamId }}
+                title={project.name}
+                description={project.keyPrefix}
+                viewKey={`project:${project.id}`}
+                back={{ smart: true }}
+                serverFilters={serverFiltersOf(await searchParams)}
+            />
+        </WorkConfigProvider>
+    );
+}

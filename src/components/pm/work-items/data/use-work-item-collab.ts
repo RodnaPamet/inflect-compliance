@@ -1,0 +1,207 @@
+'use client';
+
+/**
+ * A PM work item's detail reads and the writes of its sub-resources
+ * (Islestone module A3; Islestone's `use-work-item-collab.ts`, same licensor,
+ * cut to A2's surfaces): comments, watchers, labels, relations and links,
+ * each read on its own key so a write re-reads only what changed. Every write
+ * is optimistic and rolled back on refusal; every removal goes through the
+ * undo toast and is sent when its window closes.
+ */
+import { useTranslations } from 'next-intl';
+import { useMemo } from 'react';
+
+import { useToast, useToastWithUndo } from '@/components/ui/hooks';
+import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
+import { ApiClientError, pmSend } from '@/lib/pm/data/api-client';
+import { useTenantApiUrl } from '@/lib/tenant-context-provider';
+import type { ActivityPage, CommentsPage, LinkRow, RelationsData, WatcherRow, WorkItemDetailData, WorkItemRelationType } from '@/lib/pm/work-items/types';
+
+import { useWorkItemCache, workItemDetailPath } from './work-item-cache';
+
+export const itemPaths = (id: string) => {
+    const base = workItemDetailPath(id);
+    return {
+        item: base,
+        comments: `${base}/comments`,
+        watchers: `${base}/watchers`,
+        relations: `${base}/relations`,
+        links: `${base}/links`,
+        activity: `${base}/activity`,
+        labels: `${base}/labels`,
+    };
+};
+
+export function useWorkItem(id: string | null) {
+    return useTenantSWR<WorkItemDetailData>(id ? itemPaths(id).item : null);
+}
+
+export function useWorkItemComments(id: string) {
+    return useTenantSWR<CommentsPage>(itemPaths(id).comments);
+}
+
+export function useWorkItemWatchers(id: string) {
+    return useTenantSWR<WatcherRow[]>(itemPaths(id).watchers);
+}
+
+export function useWorkItemRelations(id: string) {
+    return useTenantSWR<RelationsData>(itemPaths(id).relations);
+}
+
+export function useWorkItemLinks(id: string) {
+    return useTenantSWR<LinkRow[]>(itemPaths(id).links);
+}
+
+export function useWorkItemActivity(id: string) {
+    return useTenantSWR<ActivityPage>(itemPaths(id).activity);
+}
+
+export function useWorkItemCollab(id: string) {
+    const cache = useWorkItemCache();
+    const apiUrl = useTenantApiUrl();
+    const toast = useToast();
+    const triggerUndo = useToastWithUndo();
+    const t = useTranslations('modules.pm.workItems.toast');
+
+    return useMemo(() => {
+        const paths = itemPaths(id);
+        const reason = (err: unknown) => (err instanceof ApiClientError && err.reason ? err.reason : t('failed'));
+        const fail = (err: unknown) => toast.error(reason(err));
+        const revalidateWatching = () => cache.revalidateLists((f) => !!f.watching);
+
+        /** An optimistic edit of one key, rolled back to its prior value on failure. */
+        async function optimistic<T>(path: string, change: (current: T | undefined) => T | undefined, send: () => Promise<unknown>) {
+            let previous: T | undefined;
+            await cache.setPath<T>(path, (current) => {
+                previous = current;
+                return change(current);
+            });
+            try {
+                await send();
+                void cache.revalidatePath(path);
+                return true;
+            } catch (err) {
+                await cache.setPath<T>(path, () => previous);
+                fail(err);
+                return false;
+            }
+        }
+
+        /** A removal through the undo toast: hidden now, sent when the window closes. */
+        function removeWithUndo<T>(path: string, change: (current: T | undefined) => T | undefined, message: string, send: () => Promise<unknown>, after?: () => void) {
+            let previous: T | undefined;
+            void cache.setPath<T>(path, (current) => {
+                previous = current;
+                return change(current);
+            });
+            triggerUndo({
+                message,
+                undoMessage: t('undo'),
+                action: send,
+                undoAction: () => {
+                    void cache.setPath<T>(path, () => previous);
+                },
+                onCommit: () => {
+                    void cache.revalidatePath(path);
+                    after?.();
+                },
+                onError: (err) => {
+                    void cache.setPath<T>(path, () => previous);
+                    fail(err);
+                },
+            });
+        }
+
+        return {
+            /** A comment's text; the server keeps it as an item-text document by its lines. */
+            addComment(body: string) {
+                return optimistic<CommentsPage>(paths.comments, (c) => c, () => pmSend('POST', apiUrl(paths.comments), { body })).then((ok) => {
+                    if (ok) {
+                        void cache.revalidateItem(id);
+                        void cache.revalidatePath(paths.activity);
+                    }
+                    return ok;
+                });
+            },
+            editComment(commentId: string, body: string) {
+                return optimistic<CommentsPage>(paths.comments, (c) => c, () => pmSend('PATCH', apiUrl(`${paths.comments}/${commentId}`), { body }));
+            },
+            deleteComment(commentId: string) {
+                removeWithUndo<CommentsPage>(
+                    paths.comments,
+                    (c) => c && { ...c, items: c.items.filter((x) => x.id !== commentId) },
+                    t('commentDeleted'),
+                    () => pmSend('DELETE', apiUrl(`${paths.comments}/${commentId}`)),
+                    () => void cache.revalidateItem(id),
+                );
+            },
+
+            watch(userId: string, self: boolean) {
+                return optimistic<WatcherRow[]>(
+                    paths.watchers,
+                    (w) => [...(w ?? []).filter((x) => x.userId !== userId), { userId, createdAt: new Date().toISOString() }],
+                    () => pmSend('POST', apiUrl(self ? paths.watchers : `${paths.watchers}/${userId}`)),
+                ).then((ok) => {
+                    if (ok && self) revalidateWatching();
+                    return ok;
+                });
+            },
+            removeWatcher(userId: string, self: boolean) {
+                removeWithUndo<WatcherRow[]>(
+                    paths.watchers,
+                    (w) => (w ?? []).filter((x) => x.userId !== userId),
+                    t('watcherRemoved'),
+                    () => pmSend('DELETE', apiUrl(self ? paths.watchers : `${paths.watchers}/${userId}`)),
+                    self ? revalidateWatching : undefined,
+                );
+            },
+
+            addLabels(labelIds: string[]) {
+                return optimistic<WorkItemDetailData>(
+                    paths.item,
+                    (d) => d && { ...d, labelIds: [...new Set([...d.labelIds, ...labelIds])] },
+                    () => pmSend('POST', apiUrl(paths.labels), { labelIds }),
+                ).then((ok) => {
+                    cache.revalidateLists();
+                    return ok;
+                });
+            },
+            removeLabel(labelId: string) {
+                removeWithUndo<WorkItemDetailData>(
+                    paths.item,
+                    (d) => d && { ...d, labelIds: d.labelIds.filter((x) => x !== labelId), labels: d.labels.filter((l) => l.id !== labelId) },
+                    t('labelRemoved'),
+                    () => pmSend('DELETE', apiUrl(`${paths.labels}/${labelId}`)),
+                    () => cache.revalidateLists(),
+                );
+            },
+
+            addRelation(type: WorkItemRelationType, toId: string) {
+                return optimistic<RelationsData>(paths.relations, (r) => r, () => pmSend('POST', apiUrl(paths.relations), { type, toId })).then((ok) => {
+                    // A duplicate is moved to its team's cancelled state by the server.
+                    if (ok && type === 'DUPLICATES') void cache.revalidateItem(id);
+                    return ok;
+                });
+            },
+            /** "This item is blocked by `blockerId`": written from the blocker, as "it blocks this item". */
+            addBlockedBy(blockerId: string) {
+                return optimistic<RelationsData>(paths.relations, (r) => r, () => pmSend('POST', apiUrl(itemPaths(blockerId).relations), { type: 'BLOCKS', toId: id }));
+            },
+            removeRelation(relationId: string) {
+                removeWithUndo<RelationsData>(
+                    paths.relations,
+                    (r) => r && { outgoing: r.outgoing.filter((x) => x.id !== relationId), incoming: r.incoming.filter((x) => x.id !== relationId) },
+                    t('relationRemoved'),
+                    () => pmSend('DELETE', apiUrl(`${paths.relations}/${relationId}`)),
+                );
+            },
+
+            addLink(location: string, title: string | null) {
+                return optimistic<LinkRow[]>(paths.links, (l) => l, () => pmSend('POST', apiUrl(paths.links), { type: 'URL', location, ...(title ? { title } : {}) }));
+            },
+            removeLink(linkId: string) {
+                removeWithUndo<LinkRow[]>(paths.links, (l) => (l ?? []).filter((x) => x.id !== linkId), t('linkRemoved'), () => pmSend('DELETE', apiUrl(`${paths.links}/${linkId}`)));
+            },
+        };
+    }, [id, cache, apiUrl, toast, triggerUndo, t]);
+}
