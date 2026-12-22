@@ -17,7 +17,7 @@
 import * as React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { axe } from 'jest-axe';
-import { Toaster } from 'sonner';
+import { toast, Toaster } from 'sonner';
 import { SWRConfig } from 'swr';
 
 /** The copy of either language: `next-intl` is ESM, which jest cannot parse. These messages use only `{name}`. */
@@ -166,11 +166,19 @@ const running = (startedMinutesAgo: number, over: Record<string, unknown> = {}) 
 };
 const refusal = (message: string, reason: string) => ({ status: 409, body: { error: { code: 'CONFLICT', message, details: { reason } } } });
 
+/** A stop refused because the timer's day still holds only `remainingMinutes`. */
+const fullDay = (remainingMinutes: number) => ({
+    status: 409,
+    body: { error: { code: 'CONFLICT', message: remainingMinutes ? `2026-11-27 holds only ${remainingMinutes}m more: a day holds at most 24 hours.` : '2026-11-27 already holds 24 hours of time.', details: { reason: 'DAY_FULL', date: '2026-11-27', remainingMinutes } } },
+});
+
 beforeEach(() => {
     mockLocale = 'en';
     bindDateLocale('en');
     mockReplace.mockClear();
     __resetPendingUndoToastsForTest();
+    // The toasts are kept outside React: one test's Undo is not another's.
+    toast.dismiss();
 });
 
 describe("the item's Time panel", () => {
@@ -427,6 +435,47 @@ describe("the module's timer bar", () => {
         fireEvent.click(within(bar).getByRole('button', { name: 'Stop timer' }));
         expect(await screen.findByText(/holds only 40m more/)).toBeInTheDocument();
         expect(screen.getByTestId('pm-timer-bar')).toBeInTheDocument();
+    });
+
+    it('asks for fewer minutes when the day cannot hold what the timer counted', async () => {
+        let on = true;
+        const calls = installFetch({
+            'GET /pm/time-entries/timer': () => ({ body: { timer: on ? running(90) : null } }),
+            'POST /pm/time-entries/timer/stop': (call) => {
+                if ((call.body as { minutes?: number }).minutes === undefined) return fullDay(40);
+                on = false;
+                return { body: { entry: entry({ id: 'te-run', minutes: 40 }), discarded: false } };
+            },
+        });
+        renderPm(<TimerBar />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Stop timer' }));
+        const dialog = await screen.findByRole('dialog', { name: 'The day is full' });
+        expect(dialog).toHaveTextContent('2026-11-27 holds only 40m more');
+        const spent = within(dialog).getByRole('textbox', { name: /Time spent/ });
+        expect(spent).toHaveValue('40m');
+        expect(await axe(dialog)).toHaveNoViolations();
+        fireEvent.change(spent, { target: { value: '50m' } });
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Record fewer minutes' }));
+        expect(await within(dialog).findByText('Enter between 1 minute and 40m.')).toBeInTheDocument();
+        fireEvent.change(spent, { target: { value: '40m' } });
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Record fewer minutes' }));
+        await waitFor(() => expect(screen.queryByTestId('pm-timer-bar')).toBeNull());
+        expect(sent(calls, 'POST').map((c) => c.body)).toEqual([{}, { minutes: 40 }]);
+    });
+
+    it('offers only to discard the timer when the day holds nothing more, and takes that back on Undo', async () => {
+        const calls = installFetch({ 'GET /pm/time-entries/timer': { body: { timer: running(90) } }, 'POST /pm/time-entries/timer/stop': fullDay(0) });
+        renderPm(<TimerBar />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Stop timer' }));
+        const dialog = await screen.findByRole('dialog', { name: 'The day is full' });
+        expect(within(dialog).queryByRole('textbox')).toBeNull();
+        expect(within(dialog).queryByRole('button', { name: 'Record fewer minutes' })).toBeNull();
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Discard the timer' }));
+        await waitFor(() => expect(screen.queryByTestId('pm-timer-bar')).toBeNull());
+        // Held behind the undo toast: nothing is sent, and Undo brings the timer back.
+        fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+        expect(await screen.findByTestId('pm-timer-bar')).toBeInTheDocument();
+        expect(sent(calls, 'DELETE')).toEqual([]);
     });
 
     it('reads nothing for a Viewer, who records no time', async () => {
