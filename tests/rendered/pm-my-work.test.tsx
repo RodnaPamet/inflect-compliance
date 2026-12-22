@@ -6,6 +6,7 @@
  *   2. Each section shows its rows, its count and its own empty state.
  *   3. "Due soon" names the server's window.
  *   4. The create trigger comes from the server's affordances.
+ *   5. The person's load in one line (A21c), only where the server says they may see workload.
  */
 import * as React from 'react';
 import { render, screen, within } from '@testing-library/react';
@@ -46,8 +47,14 @@ jest.mock('@/lib/tenant-context-provider', () => ({
     useTenantApiUrl: () => (path: string) => `/api/t/acme${path}`,
 }));
 
+const mockWorkloadReads: string[] = [];
 jest.mock('@/lib/hooks/use-tenant-swr', () => ({
     useTenantSWR: (path: string | null) => {
+        if (path?.startsWith('/pm/workload?')) {
+            mockWorkloadReads.push(path);
+            const mine = { userId: 'u-ana', name: 'Ana', active: true, capacity: [2400, 2400], weeklyMinutes: [2400, 2400], timeOffMinutes: [0, 0], timeOffDays: [[], []], allocated: [600, 0], over: [0, 0], share: null, later: 0, noDates: { count: 0, minutes: 0 }, notEstimated: 0, pointsWork: { count: 0, points: 0 } };
+            return { data: { weeks: ['2026-12-21', '2026-12-28'], people: [mine], unassigned: null }, error: undefined, isLoading: false, mutate: jest.fn() };
+        }
         if (path === '/pm/members') return { data: [{ id: 'u-ana', name: 'Ana Petrova', email: 'ana@example.test', image: null }], error: undefined, isLoading: false, mutate: jest.fn() };
         return { data: undefined, error: undefined, isLoading: false, mutate: jest.fn() };
     },
@@ -109,13 +116,13 @@ const MINE: WorkItemRow = {
     updatedAt: '2026-12-18T10:00:00.000Z',
 };
 
-function renderMyWork(opts: { affordances?: WorkItemAffordances; search?: string; settingsHref?: string } = {}) {
+function renderMyWork(opts: { affordances?: WorkItemAffordances; search?: string; settingsHref?: string; showWorkload?: boolean } = {}) {
     mockSearch = opts.search ?? '';
     window.history.replaceState({}, '', `/t/acme/pm${mockSearch ? `?${mockSearch}` : ''}`);
     return render(
         <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
             <WorkConfigProvider config={CONFIG} affordances={opts.affordances ?? ALL}>
-                <MyWorkView userId="u-ana" title="Islestone" description="Your work items" serverFilters={Object.fromEntries(new URLSearchParams(mockSearch))} settingsHref={opts.settingsHref} />
+                <MyWorkView userId="u-ana" title="Islestone" description="Your work items" serverFilters={Object.fromEntries(new URLSearchParams(mockSearch))} settingsHref={opts.settingsHref} showWorkload={opts.showWorkload} />
             </WorkConfigProvider>
         </SWRConfig>,
     );
@@ -231,5 +238,15 @@ describe('My Work', () => {
         renderMyWork({ affordances: READ });
         await within(screen.getByTestId('pm-my-work-assigned')).findByText('Fix the footer');
         expect(screen.queryByRole('link', { name: 'Settings' })).toBeNull();
+    });
+
+    it("says the person's load in one line, and reads none for a person who may not see workload (A21c)", async () => {
+        const { unmount } = renderMyWork();
+        await within(screen.getByTestId('pm-my-work-assigned')).findByText('Fix the footer');
+        expect(mockWorkloadReads).toEqual([]);
+        unmount();
+        renderMyWork({ showWorkload: true });
+        expect(await screen.findByTestId('pm-my-workload-line')).toHaveTextContent('This week 10h of 40h · next week 0h of 40h');
+        expect(new Set(mockWorkloadReads)).toEqual(new Set(['/pm/workload?weeks=2&userId=me']));
     });
 });
