@@ -595,6 +595,23 @@ ONE person out — per-user or one device — of an OWNER or AI_ADMIN needs
 owner decision, 2026-10-25); Revoke All does not ask it, being the incident
 lever.
 
+**An open stream answers to the authority that opened it.** A
+`text/event-stream` response outlives the check that admitted it, so the bell's
+stream, the run tail and the assistant's turn each hold `guardStream`
+(`src/lib/http/stream-guard.ts`) over `streamAuthority`
+(`src/app-layer/stream-authority.ts`: the session row, `sessionVersion`, the
+ACTIVE membership, or the key and its agent, and the route's permission). It
+asks before anything is delivered on an answer older than 5 seconds, and once a
+minute while idle, and ends the stream after 15 minutes; a refusal and an
+unreadable answer both end it. It never touches `lastActiveAt`: an open tab is
+not a person at work. PM's change notices, A2A and MCP `subscriptions/listen`
+keep their own re-checks. A new stream holds the guard or names its own in
+`tests/guards/open-streams-reask-authority.test.ts`.
+
+**Personal notifications are a person's.** Listing, marking and streaming them
+refuse an API key and an agent (`assertActingAsPerson`, 403 `NOT_A_PERSON`),
+whatever the key's scopes: a key's `userId` is its creator, not its holder.
+
 **C.4 — Audit event streaming.** Every committed audit row is
 fired through `streamAuditEvent` into a per-tenant in-memory
 buffer (lazy-imported by `appendAuditEntry` so cold-start cost is
@@ -981,7 +998,12 @@ because it runs after the lock.
 
 **Invitation flow.** Admin POSTs to `/api/t/:slug/admin/invites` →
 `createInviteToken` creates a 256-bit base64url token with 7-day
-expiry. User clicks `/invite/<token>` → preview page → "Sign in to
+expiry. The token is in the returned link (`url`) and nowhere else: the row
+holds its SHA-256 (`tokenHash`, physical column `token`,
+`src/lib/auth/invite-token.ts`), as `OrgInvite`'s does, and no write or listing
+returns even that (`INVITE_SELECT` / `ORG_INVITE_SELECT`). So a link is shown
+once, and sending it again is inviting the address again, which mints a new
+one. User clicks `/invite/<token>` → preview page → "Sign in to
 accept" sets a 10-min HttpOnly cookie and redirects to `/login`.
 After OAuth, the signIn callback reads the cookie and calls
 `redeemInvite`. Step 1 (atomic claim) commits standalone so
@@ -1445,7 +1467,10 @@ credential (a password or another provider link): the password and the other lin
 every session is revoked and reset links are spent, audited `AUTH_UNVERIFIED_ACCOUNT_CLAIMED`. An
 account with no competing credential is only stamped verified. MFA enrolments are kept. Do not
 widen the trusted providers or drop the claim: an unverified registration is somebody else's
-address until proved.
+address until proved. It vouches only for the `email` claim it sent, so that claim must equal the
+stored address (`oauthVouchesForAddress`). An OAuth sign-in never continues the session already in
+the browser: the adapter's `getUser` answers nobody and `linkAccount` takes only the user it just
+created (`src/lib/auth/oauth-account-adapter.ts`). Do not restore linking while signed in there.
 
 **SSO sign-in goes through NextAuth, and its session reaches one workspace.**
 The SAML and OIDC callbacks do not mint a session. They verify the identity
@@ -3631,8 +3656,25 @@ each one careless edit from being undone:
   pairing and the journal are.
 - **It has its own connection, so it has its own rung.** Do not move the two tools
   onto the grant endpoint: the rung is per connection, and a tenant at AUTOMATIC
-  for grants would be at AUTOMATIC for disables. `endpointBindingRefusal` refuses
-  a token whose connection is configured for a different endpoint.
+  for grants would be at AUTOMATIC for disables.
+- **Both outbound endpoints admit only a token Inflect issued for that connection
+  and that endpoint** (`src/lib/integrations/outbound-endpoint.ts`,
+  `authenticateGrantCaller`). The credential sits in the connection's secret, a
+  field a form can write, so the stored value alone proves nothing:
+  `mintMcpServerToken` (OWNER, "Issue token" on the connection's external-write
+  page) also stores a SHA-256 over the endpoint path and the secret in
+  `IntegrationConnection.outboundTokenHash`, and a caller is admitted only on
+  that digest. That usecase is the column's ONE writer
+  (`tests/guards/outbound-token-hash-single-writer.test.ts`), and no form,
+  import or save reaches it. A typed value is `token_not_issued`; a token for
+  the other endpoint is `wrong_endpoint`. The write tools also ask the rung
+  (`outboundWriteRefusal`) and act only at PROPOSE_ONLY or AUTOMATIC.
+- **What an owner decided about a server ends when the connection calls another
+  one.** The rung, pins, parameter sets and prior-state pairings are keyed by
+  the connection and name no address, so a save that changes the address sets
+  the rung to DISABLED and removes the rest in its own transaction
+  (`resetExternalWriteForNewAddress`), and the dispatch and the reconcile refuse
+  a journal row whose `endpointUrl` is not the connection's current one.
 - **The request opens rows and sends nothing.** DISABLED reads nothing; DRY_RUN
   `recordIntent`; PROPOSE_ONLY `createAgentProposal` (EXTERNAL_WRITE, prior state
   in the payload, `agentId` null); AUTOMATIC `openAutomaticExternalWrite` under
@@ -7154,6 +7196,49 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   touched. The forward-only trigger holds the same for any writer: no raise
   while held, a hold keeps its start, only an `OPERATOR` write clears it, and
   a CHECK keeps the hold no later than `lastEventAt`.
+- **A subscription's term moves by the calendar; the daily lifecycle pass
+  only tells people and ends what nobody will pay** (P12.2c,
+  `src/lib/billing/module-lifecycle.ts`, job `module-subscription-lifecycle`,
+  07:35 UTC). Nothing has to run for a trial to end or a grace to lapse: the
+  gate reads the term on every request. The pass ENDS a subscription lapsed
+  read-only for `MODULE_LIFECYCLE.readOnlyDaysBeforeEnd` (30) days whose
+  payment is not held, through the one writer as a `LIFECYCLE` `ENDED` event
+  (`offboardLapsedModuleSubscription`, event id
+  `lifecycle:ended:<subscription>:v<version>`, so a second pass or a stale
+  row ends nothing twice); a SUSPENDED or held subscription is never ended
+  by it, and the plan-change brake pauses it. `LIFECYCLE` is not an
+  operator provider: the platform route's schema still takes SANDBOX and
+  OPERATOR only. NOTHING IS PURGED, then or when the exit window closes: a
+  purge is a retention decision. The pass also decides each module's notice
+  once per organization (`moduleNoticesOf`: trial ending, either grace,
+  read-only with its end day or until paid, suspended, ended, export
+  closing; nothing while any covering subscription is ACTIVE) and rings a
+  `GENERAL` bell, `sourceModule` NULL, once per notice
+  (`MODULE_LIFECYCLE:` dedupe key with the notice's stored anchor) for the
+  ACTIVE owners and admins of every workspace the module was given
+  (`readModuleTermAudience`, the gate file's read: released, granted, not
+  revoked); a workspace that opted out hears only about the export. The
+  brake does not pause notices.
+- **An organization's owner may start a module's trial; paid checkout stays
+  off** (P12.2d, `startModuleTrialAsOwner` and `readModulePlansForOrganization`
+  in `usecases/module-subscriptions.ts`, routes `/api/org/:slug/module-plans`
+  GET and `/module-plans/trials` POST, both `canManageModules`; the trial is
+  the ORG_OWNER's alone, refused to an org admin with an `ORG_AUTHZ_DENIED`
+  row). A trial is a `SANDBOX` `TRIAL_STARTED` event through the one writer,
+  audited `by: 'organization-owner'` with the owner as actor, event id
+  `owner-trial:<org>:<commandId>`: the same command replays its first answer
+  (a double click included, which re-sends at the recorded time), and the
+  same id for another offer is 409 `MODULE_TRIAL_COMMAND_REUSED`. The pure
+  `moduleTrialRefusal` (`src/lib/billing/module-trial.ts`) asks in order: an
+  Audit edition, self-hosted billing, every module of the offer granted to
+  the organization (`readOrganizationGrantedModules`), and no subscription,
+  of any state, on an offer sharing a module, so a module is tried ONCE
+  whichever offer carried it (a CRM trial then Business is refused). A trial
+  carries no seat count, and the plan-change brake pauses it.
+  `MODULE_PAID_CHECKOUT_ACTIVE` (`src/lib/billing/module-checkout-brake.ts`)
+  is `false` and the plans read reports `paidCheckout: 'OFF'`: no price, no
+  provider and no Stripe mapping exists until the paid terms (U07) are
+  approved.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

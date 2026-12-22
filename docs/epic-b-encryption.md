@@ -97,6 +97,18 @@ tells you which of the three causes you are looking at.
 
 **Also encrypted by the legacy PII middleware** (`src/lib/security/pii-middleware.ts`): email, name, phone, OAuth tokens, MFA secrets. Epic B leaves that layer untouched.
 
+**Nested writes.** Prisma runs the middleware once, for the outermost
+model, so a write inside another write (`task.update({ data: { comments: {
+update: … } } })`) is encrypted only because the middleware walks to it. The
+rule is that a nested write is encrypted exactly as the same write made
+directly on the model it reaches. It holds for every form Prisma accepts:
+`create`, `createMany`, `connectOrCreate`, `update` with or without `where`,
+`updateMany` and `upsert`, each as one item or a list, and a value given as
+`{ set: … }`. The model at the end of each relation comes from Prisma's own
+data model (`src/lib/db/schema-relations.ts`), so a new model or relation needs
+no registration. A `where` is never changed, and neither are the keys inside a
+JSON value.
+
 **Deliberately NOT encrypted** (see manifest comments for reasoning):
 
 | Field class | Why plaintext |
@@ -345,6 +357,8 @@ Grep the structured log stream for these keys when troubleshooting:
 | `tests/unit/encryption-middleware.test.ts` (29) | Manifest, write path, read path, nested relations, idempotency, null/empty safety |
 | `tests/unit/encryption-middleware.perf.test.ts` (8) | Work per query shape, counted not timed: one decryption per encrypted field on detail / list / list+includes reads, one encryption per field on a nested `createMany`, zero crypto for a model with no manifest fields, and decryption count linear in row count |
 | `tests/unit/encryption-middleware.tenant-dek.test.ts` (21) | Tenant-DEK write/read, v1/v2 dispatch, cross-tenant isolation, bypass-source fallback, recursion guard |
+| `tests/unit/db/nested-write-encryption.test.ts` | Every relation in the schema, in every nested-write form, encrypts what a direct write on the same model encrypts and nothing else |
+| `tests/integration/nested-write-encryption.test.ts` | The same against real Postgres: the stored column is ciphertext and reads back as written |
 | `tests/unit/encryption-dual-key.test.ts` (9) | Dual-KEK fallback during master-key rotation, three-generation round-trip |
 | `tests/unit/tenant-keys.test.ts` (20) | DEK primitives: generate/wrap/unwrap, round-trip, length + privacy invariants |
 | `tests/unit/tenant-key-manager.test.ts` (13) | Runtime layer: createTenantWithDek, ensureTenantDek, getTenantDek, LRU cache |

@@ -6,9 +6,8 @@
  *      nobody parses never turns red). `continue-on-error` stands only on the
  *      judge step, and only while the marker stands.
  *   2. Off unless switched on: a scheduled run does nothing unless the
- *      product's switch for "ragas" answers true (owner decision 2026-11-27);
- *      every later step reads the first step's
- *      decision. Schedule and dispatch only.
+ *      product's switch for "ragas" answers true (owner decision 2026-11-27); every later step reads
+ *      the first step's decision. Schedule and dispatch only, one at a time.
  *   3. The model key reaches ONE process, the metering proxy: it is read in the
  *      first step (presence only) and the judge step (which hands it to the
  *      proxy and unsets it), never job env, and the judge container is given
@@ -35,14 +34,22 @@
  *      off; never the app image.
  *   6. The plan fits the share: the planned night (every set case judged at
  *      the judge's model and answered by the product at the assistant's model,
- *      plus the sentinels), at the cost meter's prices, inside the ragas share
- *      (USD 4.00, D-EV-11 as amended 2026-11-17), each model one the share
+ *      plus the sentinels and the distractor pass), at the cost meter's prices,
+ *      inside the ragas share (evals/cost-meter/shares.json), each model one the share
  *      lists and the answer model the assistant's own default; the judge's and the assistant's
  *      per-call output bounds inside the cap the workflow starts the proxy with.
+ *   7. The distractor pass (Ragas 3.1) comes after the record, through the
+ *      same proxy, over a copy: it replaces the record only when the record's
+ *      own schema accepts it (tests/unit/rag-distractor-pass.test.ts runs the
+ *      step), and a pass that measured nothing fails the run after the record
+ *      was uploaded and held to its floors.
  */
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
+
+import { parseRagDistractors } from '@/lib/ai/evals/rag-distractors';
+import { checkRagEvaluationSet } from '@/lib/ai/evals/rag-record';
 
 import { codeOf } from '../helpers/source-blocks';
 
@@ -54,8 +61,12 @@ const WORKFLOW_SRC = read('.github/workflows/rag-eval.yml');
 type Step = { id?: string; name?: string; if?: string; env?: Record<string, string>; run?: string; uses?: string; 'continue-on-error'?: boolean };
 const WORKFLOW = yaml.load(WORKFLOW_SRC) as {
     on: Record<string, unknown>;
+    concurrency?: unknown;
     permissions: Record<string, string>;
-    jobs: { 'rag-eval': { env: Record<string, string>; services: Record<string, { image: string }>; steps: Step[] } };
+    jobs: {
+        'rag-eval': { env: Record<string, string>; services: Record<string, { image: string }>; outputs: Record<string, string>; steps: Step[] };
+        issue: { steps: Step[] };
+    };
 };
 const JOB = WORKFLOW.jobs['rag-eval'];
 const step = (id: string) => JOB.steps.find((s) => s.id === id || s.name === id);
@@ -126,6 +137,10 @@ describe('off unless switched on', () => {
     it('is reachable only by schedule and dispatch', () => {
         expect(Object.keys(WORKFLOW.on).sort()).toEqual(['schedule', 'workflow_dispatch']);
     });
+
+    it('never overlaps another run, so one share has one meter', () => {
+        expect(WORKFLOW.concurrency).toEqual({ group: 'rag-eval', 'cancel-in-progress': false });
+    });
 });
 
 describe('the model key reaches the metering proxy and nothing else', () => {
@@ -185,6 +200,46 @@ describe('the model key reaches the metering proxy and nothing else', () => {
         expect(run).toContain('if [ "$answer_status" = "5" ]; then');
         // There is no answer route to call: nothing in the step names a URL for one.
         expect(run).not.toMatch(/answer-url|RAG_EVAL_ANSWER_URL/);
+    });
+});
+
+describe('the distractor pass costs the run its green, never the record (Ragas 3.1)', () => {
+    const run = step('judge')?.run ?? '';
+    const at = (needle: string) => {
+        const i = run.indexOf(needle);
+        if (i < 0) throw new Error(`the judge step has no "${needle}"`);
+        return i;
+    };
+
+    it('builds the distractor tenant from the committed documents', () => {
+        expect(step('Build the corpus (answer, probe and filler tenants)')?.run).toContain('--distractors evals/rag/distractors/seed-policies.json');
+    });
+
+    it('asks and scores after the record is written and before the proxy goes, through the proxy, never holding the key', () => {
+        const ask = at('scripts/rag-eval/answer.ts --pass distractors');
+        const score = at('-m inflect_rag.noise');
+        expect(ask).toBeGreaterThan(at('--out /out/record.json'));
+        expect(score).toBeGreaterThan(ask);
+        expect(score).toBeLessThan(at('kill "$proxy"'));
+        const command = run.slice(run.lastIndexOf('ANTHROPIC_API_KEY=', ask), ask);
+        expect(command).toMatch(/^ANTHROPIC_API_KEY=held-by-the-metering-proxy /);
+        const container = run.slice(run.lastIndexOf('docker run', score), at('--out /out/record-with-pass.json'));
+        expect(container).not.toMatch(/\s(-e|--env|--env-file)\s/);
+        expect(container).toContain('--proxy http://127.0.0.1:8787');
+        expect(container).toContain('--record /out/record.json');
+    });
+
+    it('fails the run on a failed pass, after the record was uploaded and held to its floors', () => {
+        const names = JOB.steps.map((s) => s.name);
+        const require_ = step('Require the distractor pass (Ragas 3.1)');
+        expect(require_?.if).toBe("steps.key.outputs.present == 'true' && steps.judge.outputs.distractor_pass == 'failed'");
+        expect(require_?.run).toMatch(/^exit 1$/m);
+        expect(names.indexOf(require_?.name)).toBeGreaterThan(names.indexOf('Hold the floors (D-L4-9, D-EV-12)'));
+        // The issue job says so too, from the output the judge step gave.
+        expect(JOB.outputs.distractor_pass).toBe('${{ steps.judge.outputs.distractor_pass }}');
+        const issue = WORKFLOW.jobs.issue.steps.find((s) => s.name === 'Open or update the RAG eval issue');
+        expect(issue?.env?.DISTRACTOR_PASS).toBe('${{ needs.rag-eval.outputs.distractor_pass }}');
+        expect(issue?.run).toContain('[ "$DISTRACTOR_PASS" != "failed" ]');
     });
 });
 
@@ -385,9 +440,16 @@ describe('the plan fits the ragas share of the shared cap (D-EV-2, D-EV-11)', ()
     };
     const judgeCase = () => cost({ ...budget.plannedCase, model: budget.judge.model });
 
-    it('the planned night — every case judged and answered by the product, and the sentinels judged — costs no more than the share', () => {
-        const night = set.cases.length * (judgeCase() + cost(budget.plannedAnswer)) + budget.sentinelCases * judgeCase();
+    it('the planned night — every case judged and answered by the product, the sentinels judged, and the distractor pass — costs no more than the share', () => {
+        const pass = budget.distractorCases * (cost({ ...budget.plannedDistractorCase, model: budget.judge.model }) + cost(budget.plannedAnswer));
+        const night = set.cases.length * (judgeCase() + cost(budget.plannedAnswer)) + budget.sentinelCases * judgeCase() + pass;
         expect(night).toBeLessThanOrEqual(shares.shares.ragas.usd);
+        // The pass is planned for every case it asks, and stays a small part of the night.
+        const checked = checkRagEvaluationSet(set);
+        if (!checked.ok) throw new Error(checked.detail);
+        expect(budget.distractorCases).toBe(parseRagDistractors(JSON.parse(read('evals/rag/distractors/seed-policies.json')), checked.set).caseIds.length);
+        expect(pass).toBeGreaterThan(0);
+        expect(pass).toBeLessThan(1);
         // The answers are in the plan, and measured, not left out.
         expect(budget.plannedAnswer.inputTokens).toBeGreaterThan(0);
         expect(budget.plannedAnswer.basis).toMatch(/^Measured \d{4}-\d{2}-\d{2}/);

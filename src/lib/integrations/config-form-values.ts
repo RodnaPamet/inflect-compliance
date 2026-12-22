@@ -174,3 +174,23 @@ export function isConnectionNameCharacterRefusal(body: unknown): boolean {
         (details as { reason?: unknown }).reason === CONNECTION_NAME_INVALID_CHARACTERS
     );
 }
+
+/** The refusal of a save or a Test that would send a stored credential to another host. */
+export const STORED_CREDENTIAL_HOST_CHANGED = 'STORED_CREDENTIAL_HOST_CHANGED' as const;
+
+/**
+ * Whether a save or a Test was refused because the connection's address changed
+ * and its stored credential was not typed again, so the form can say what to do
+ * in the reader's language.
+ */
+export function isStoredCredentialHostRefusal(body: unknown): boolean {
+    if (!body || typeof body !== 'object') return false;
+    const error = (body as { error?: unknown }).error;
+    if (!error || typeof error !== 'object') return false;
+    const details = (error as { details?: unknown }).details;
+    return (
+        !!details &&
+        typeof details === 'object' &&
+        (details as { reason?: unknown }).reason === STORED_CREDENTIAL_HOST_CHANGED
+    );
+}

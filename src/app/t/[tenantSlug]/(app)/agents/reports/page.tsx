@@ -13,6 +13,7 @@ import { getProberKeysView } from '@/app-layer/usecases/agent-prober-keys';
 import { getProbeApproverKeysView } from '@/app-layer/usecases/probe-approver-keys';
 import { NotFoundError } from '@/lib/errors/types';
 import { listAgentBehaviourAnomalies } from '@/app-layer/usecases/agent-behaviour-fingerprint-read';
+import { getRagEvaluationHistory, mayReadRagEvaluationHistory } from '@/app-layer/usecases/rag-evaluation-history';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
 import { mayReadAgentActivity, mayReadAgentInventory } from '@/lib/permissions';
 
@@ -60,6 +61,14 @@ import { ReportsClient } from './ReportsClient';
  * report (`getThirdPartyAppInventory`). Behind the same inventory gate as the
  * harness tab, read only when asked for, read-only, and with no scan stated as
  * a condition rather than an empty state, for the harness tab's reasons below.
+ *
+ * ── THE EVALUATIONS TAB (Ragas 3.3) ─────────────────────────────────
+ *
+ * `?tab=evaluations`: what the committed Ragas records measured of this
+ * deployment's search and answers. It is about the platform, not about this
+ * workspace, so it is offered only to a workspace of an operator organization
+ * (`mayReadRagEvaluationHistory`), on top of this page's gate; anybody else
+ * naming it is shown the pack.
  *
  * ── THE HARNESS TAB (#3687) ─────────────────────────────────────────
  *
@@ -124,6 +133,7 @@ export default async function AgentReportsPage({
     // keeps on that key, so a reader who holds this page through the view key
     // alone is not offered a button its route would refuse.
     const canExport = Boolean(ctx.appPermissions?.evidence?.edit) && canInvestigate;
+    const canReadEvaluations = await mayReadRagEvaluationHistory(ctx);
 
     // AFTER the gate, and only for the tab asked for.
     const query = (await searchParams) ?? {};
@@ -144,6 +154,23 @@ export default async function AgentReportsPage({
                 canInvestigate={canInvestigate}
                 canSetOrphanPass={Boolean(ctx.appPermissions?.admin?.tenant_lifecycle)}
                 canExport={canExport}
+                canReadEvaluations={canReadEvaluations}
+            />
+        );
+    }
+    if (requestedTab === 'evaluations' && canReadEvaluations) {
+        const evaluations = await getRagEvaluationHistory(ctx);
+        return (
+            <ReportsClient
+                tab="evaluations"
+                tenantSlug={resolved.tenantSlug}
+                evaluations={evaluations}
+                canReviewProposals={canReviewProposals}
+                canCompose={canCompose}
+                canInvestigate={canInvestigate}
+                canSetOrphanPass={Boolean(ctx.appPermissions?.admin?.tenant_lifecycle)}
+                canExport={canExport}
+                canReadEvaluations={canReadEvaluations}
             />
         );
     }
@@ -186,6 +213,7 @@ export default async function AgentReportsPage({
                 canInvestigate={canInvestigate}
                 canSetOrphanPass={Boolean(ctx.appPermissions?.admin?.tenant_lifecycle)}
                 canExport={canExport}
+                canReadEvaluations={canReadEvaluations}
             />
         );
     }
@@ -207,6 +235,7 @@ export default async function AgentReportsPage({
                 canInvestigate={canInvestigate}
                 canSetOrphanPass={Boolean(ctx.appPermissions?.admin?.tenant_lifecycle)}
                 canExport={canExport}
+                canReadEvaluations={canReadEvaluations}
             />
         );
     }
@@ -225,6 +254,7 @@ export default async function AgentReportsPage({
                 canInvestigate={canInvestigate}
                 canSetOrphanPass={Boolean(ctx.appPermissions?.admin?.tenant_lifecycle)}
                 canExport={canExport}
+                canReadEvaluations={canReadEvaluations}
             />
         );
     }
@@ -260,6 +290,7 @@ export default async function AgentReportsPage({
                 canInvestigate={canInvestigate}
                 canSetOrphanPass={Boolean(ctx.appPermissions?.admin?.tenant_lifecycle)}
                 canExport={canExport}
+                canReadEvaluations={canReadEvaluations}
             />
         );
     }
@@ -286,6 +317,7 @@ export default async function AgentReportsPage({
             canInvestigate={canInvestigate}
                 canSetOrphanPass={Boolean(ctx.appPermissions?.admin?.tenant_lifecycle)}
             canExport={canExport}
+            canReadEvaluations={canReadEvaluations}
         />
     );
 }

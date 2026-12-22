@@ -15,18 +15,31 @@
  *     a second access reader would be a second answer to "may this workspace
  *     use the module", which the module gate exists to give once;
  *   - the event command has exactly one caller, a platform-key route outside
- *     the tenant and organization trees that checks the key before it calls.
+ *     the tenant and organization trees that checks the key before it calls;
+ *   - the platform's own schedule (P12.2c) ends a lapsed subscription and
+ *     reads the subscriptions for it through two commands of the writer,
+ *     called by the lifecycle job alone, and never calls the event command
+ *     itself: its `LIFECYCLE` provider is the writer's to name;
+ *   - an organization owner's trial (P12.2d, the sandbox checkout) is started
+ *     through one command of the writer, called by the owner's trial route
+ *     alone, which takes `canManageModules`; the command asks for an owner
+ *     before it calls the event command, and names `SANDBOX` and
+ *     `TRIAL_STARTED` itself, so the route chooses neither.
  *
  * The behaviour is in `tests/integration/module-subscriptions.test.ts`.
  */
 import { repoFiles, repoRelative } from '../helpers/repo-files';
-import { codeOf } from '../helpers/source-blocks';
+import { codeOf, functionBodyOf } from '../helpers/source-blocks';
 import * as fs from 'node:fs';
 
 const WRITER = 'src/app-layer/usecases/module-subscriptions.ts';
 const PLATFORM_ROUTE = 'src/app/api/admin/organizations/[slug]/module-subscriptions/route.ts';
 /** The module gate: the one reader of the subscriptions for access (P12.1b). */
 const ACCESS_READER = 'src/lib/server/module-grants.server.ts';
+/** The daily lifecycle pass (P12.2c). */
+const LIFECYCLE_JOB = 'src/app-layer/jobs/module-subscription-lifecycle.ts';
+/** The owner's trial (P12.2d). */
+const OWNER_TRIAL_ROUTE = 'src/app/api/org/[orgSlug]/module-plans/trials/route.ts';
 
 const sources = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] })
     .map(repoRelative)
@@ -86,5 +99,33 @@ describe('the module subscription tables', () => {
         expect(writeAt).toBeGreaterThan(keyAt);
         expect(route.indexOf('verifyPlatformApiKey(req)')).toBeGreaterThan(-1);
         expect(route).not.toMatch(/\b(getTenantCtx|getLegacyCtx|getOrgCtx|getServerSession|auth\(\))/);
+    });
+
+    it('the schedule ends and reads subscriptions through the writer, from the lifecycle job alone', () => {
+        for (const command of ['offboardLapsedModuleSubscription', 'readModuleSubscriptionsForLifecycle']) {
+            const callers = sources
+                .filter((s) => s.rel !== WRITER && new RegExp(`\\b${command}\\b`).test(s.code))
+                .map((s) => s.rel);
+            expect({ command, callers }).toEqual({ command, callers: [LIFECYCLE_JOB] });
+        }
+        // The provider the platform route may name stays the operator's two.
+        const writer = sources.find((s) => s.rel === WRITER)?.code ?? '';
+        expect(writer).toMatch(/OPERATOR_BILLING_PROVIDERS = \['SANDBOX', 'OPERATOR'\] as const/);
+    });
+
+    it("an owner's trial goes through the writer, from the owner's trial route alone, an owner asked first", () => {
+        const callers = sources
+            .filter((s) => s.rel !== WRITER && /\bstartModuleTrialAsOwner\b/.test(s.code))
+            .map((s) => s.rel);
+        expect(callers).toEqual([OWNER_TRIAL_ROUTE]);
+        const route = sources.find((s) => s.rel === OWNER_TRIAL_ROUTE)?.code ?? '';
+        expect(route).toContain("requireOrgPermission<{ orgSlug: string }>('canManageModules'");
+        const command = functionBodyOf(sources.find((s) => s.rel === WRITER)?.code ?? '', 'startModuleTrialAsOwner');
+        const ownerAt = command.indexOf('isOrgOwner(ctx.orgRole)');
+        const writeAt = command.indexOf('recordModuleBillingEvent(');
+        expect(ownerAt).toBeGreaterThan(-1);
+        expect(writeAt).toBeGreaterThan(ownerAt);
+        expect(command).toContain("provider: 'SANDBOX'");
+        expect(command).toContain("kind: 'TRIAL_STARTED'");
     });
 });

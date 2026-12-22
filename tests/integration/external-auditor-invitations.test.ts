@@ -18,6 +18,7 @@ import { MembershipStatus, PrismaClient, Role } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { DB_AVAILABLE } from './db-helper';
 import { prismaTestClient } from '../helpers/db';
+import { inviteTokenOf } from '../helpers/invite-link';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
 import { hashForLookup } from '@/lib/security/encryption';
@@ -96,7 +97,7 @@ describeFn('External auditor invitations (real DB)', () => {
 
     it('writes the invitation and its grant together; redemption moves the grant to the membership', async () => {
         const person = await userFor('auditor1');
-        const { invite, grantId } = await inviteExternalAuditor(admin, {
+        const { invite, url, grantId } = await inviteExternalAuditor(admin, {
             email: person.email,
             grant: grant({ scopeMode: 'CYCLES', cycleIds: [cycleId] }),
         });
@@ -112,7 +113,7 @@ describeFn('External auditor invitations (real DB)', () => {
         ]);
         expect(onInvite.cycles.map((c) => c.auditCycleId)).toEqual([cycleId]);
 
-        const result = await redeemInvite({ token: invite.token, userId: person.id, userEmail: person.email });
+        const result = await redeemInvite({ token: inviteTokenOf(url), userId: person.id, userEmail: person.email });
         expect(result.role).toBe('EXTERNAL_AUDITOR');
 
         const membership = await prisma.tenantMembership.findUniqueOrThrow({
@@ -155,12 +156,12 @@ describeFn('External auditor invitations (real DB)', () => {
 
         // Invited while not yet a member, then made one by another path.
         const later = await userFor('later');
-        const { invite, grantId } = await inviteExternalAuditor(admin, { email: later.email, grant: grant() });
+        const { url, grantId } = await inviteExternalAuditor(admin, { email: later.email, grant: grant() });
         await prisma.tenantMembership.create({
             data: { tenantId: A, userId: later.id, role: Role.READER, status: MembershipStatus.ACTIVE },
         });
         await expect(
-            redeemInvite({ token: invite.token, userId: later.id, userEmail: later.email }),
+            redeemInvite({ token: inviteTokenOf(url), userId: later.id, userEmail: later.email }),
         ).rejects.toMatchObject({ status: 409 });
         const kept = await prisma.tenantMembership.findUniqueOrThrow({
             where: { tenantId_userId: { tenantId: A, userId: later.id } },
@@ -187,8 +188,8 @@ describeFn('External auditor invitations (real DB)', () => {
 
     it('a change replaces the grant; revoking stamps it, keeps the membership, and is final', async () => {
         const person = await userFor('auditor2');
-        const { invite, grantId } = await inviteExternalAuditor(admin, { email: person.email, grant: grant() });
-        await redeemInvite({ token: invite.token, userId: person.id, userEmail: person.email });
+        const { url, grantId } = await inviteExternalAuditor(admin, { email: person.email, grant: grant() });
+        await redeemInvite({ token: inviteTokenOf(url), userId: person.id, userEmail: person.email });
 
         const expiresAt = new Date(Date.now() + 60 * DAY);
         await updateExternalAuditorGrant(admin, grantId, {
@@ -225,12 +226,12 @@ describeFn('External auditor invitations (real DB)', () => {
 
     it('revoking a pending invitation’s grant revokes the invitation too', async () => {
         const person = await userFor('auditor3');
-        const { invite, grantId } = await inviteExternalAuditor(admin, { email: person.email, grant: grant() });
+        const { invite, url, grantId } = await inviteExternalAuditor(admin, { email: person.email, grant: grant() });
         await revokeExternalAuditorGrant(admin, grantId);
         const inv = await prisma.tenantInvite.findUniqueOrThrow({ where: { id: invite.id }, select: { revokedAt: true } });
         expect(inv.revokedAt).not.toBeNull();
         await expect(
-            redeemInvite({ token: invite.token, userId: person.id, userEmail: person.email }),
+            redeemInvite({ token: inviteTokenOf(url), userId: person.id, userEmail: person.email }),
         ).rejects.toMatchObject({ status: 410 });
     });
 

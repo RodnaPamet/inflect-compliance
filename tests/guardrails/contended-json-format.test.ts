@@ -222,12 +222,16 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // monthly restore of the production backup. A mid-file insert before
         // `retriever-benchmark.yml:bench` ('res' < 'ret'), +5/-0; the two
         // freshness entries above it were reworded and no other key moved.
+        // Updated 2026-12-22 for `rag-eval-on-revision.yml:decide` (Ragas 3.2),
+        // which opens the issue saying a measurement is due. A mid-file insert
+        // before `rag-eval.yml:rag-eval` ('-' < '.'), +5/-0; that entry was
+        // reworded and no other key moved.
         // Updated 2026-12-22 for the jobs that write what a package-running job
         // found, each inserted beside that job: `garak.yml:issue`,
-        // `parse-fidelity.yml:issue`, `rag-eval.yml:issue` and
-        // `override-freshness.yml:propose`. Four mid-file inserts, no existing
-        // key moved.
-        keyOrderSha: '752deb51440e7c7b2b343db1d459560529d2acee8afd885fd206add7597949a2',
+        // `parse-fidelity.yml:issue`, `rag-eval.yml:issue`,
+        // `rag-eval-on-revision.yml:issue` and `override-freshness.yml:propose`.
+        // Five mid-file inserts, no existing key moved.
+        keyOrderSha: 'cf4b772fabe7ba65f027229867e86756437c7ccbc28f4c472395ac104078c02e',
     },
     'docs/_status/doc-classification.json': {
         indent: 4,

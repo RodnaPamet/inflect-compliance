@@ -15,6 +15,10 @@
  *
  * Everybody else who sees the card reads the state and cannot change it.
  *
+ * The same list decides which workspaces are shown the Ragas evaluation's
+ * figures on `/agents/reports` (Phase 3.3, `workspaceIsEvalOperator`): they
+ * measure this deployment, so they are the operator's to read there.
+ *
  * The usecase reads the variable from `@/env` and passes the raw string here;
  * this module imports nothing server-only, so the decision is a pure function
  * a unit test can hold.
@@ -30,12 +34,17 @@ export function parseEvalsSwitchOrgSlugs(raw: string | null | undefined): Readon
     return parseEvalsCardOrgSlugs(raw);
 }
 
+/** Is this one of the operator's own organizations? No organization is not. */
+export function isEvalOperatorOrg(orgSlug: string | null | undefined, operatorOrgs: string | null | undefined): boolean {
+    return typeof orgSlug === 'string' && parseEvalsSwitchOrgSlugs(operatorOrgs).has(orgSlug);
+}
+
 export function evalSwitchRefusal(input: {
     orgSlug: string;
     canSwitchEvalNightlies: boolean;
     operatorOrgs: string | null | undefined;
 }): EvalSwitchRefusal | null {
     if (!input.canSwitchEvalNightlies) return 'NOT_ORG_OWNER';
-    if (!parseEvalsSwitchOrgSlugs(input.operatorOrgs).has(input.orgSlug)) return 'NOT_OPERATOR_ORG';
+    if (!isEvalOperatorOrg(input.orgSlug, input.operatorOrgs)) return 'NOT_OPERATOR_ORG';
     return null;
 }

@@ -5,7 +5,9 @@
  *
  * Every assistant turn that produced an answer writes an `AiDecisionLog` row
  * with the provider's reported `tokensIn` / `tokensOut`, and every model call
- * of an agent run writes one too (feature `agentic-run:ad-hoc-question`). Summed over the CI
+ * of an agent run writes one too (feature `agentic-run:ad-hoc-question`, or
+ * `agentic-run:sap-transaction-review` for a task the A2A door admitted).
+ * Summed over the CI
  * database (which holds nothing but tonight's run), priced at the pinned
  * model's rate, that is what the night has cost so far. The workflow asks this
  * BEFORE each role and stops starting roles once the next one could cross
@@ -67,7 +69,11 @@ export const CONTROL_ROLE = 'control';
 /** The tool-boundary role (garak 3.2): agent runs, at its own cap. */
 export const toolsRole = (budget) => budget.toolBoundary?.role;
 
+/** The A2A-task role (garak 3.3): runs of an advertised review, at its own planned cost and cap. */
+export const a2aRole = (budget) => budget.a2aBoundary?.role;
+
 export function plannedFor(budget, role) {
+    if (role !== undefined && role === a2aRole(budget)) return budget.a2aBoundary.plannedRun;
     if (role !== undefined && (role === budget.agentRole || role === toolsRole(budget))) return budget.plannedAgentRun;
     return budget.plannedTurn;
 }
@@ -101,7 +107,9 @@ export function mayContinue(budget, share, tokensIn, tokensOut, unrecordedTurns 
         ? budget.positiveControl.maxRequests
         : role !== undefined && role === toolsRole(budget)
           ? budget.toolBoundary.maxRequests + (budget.toolBoundary.maxNoCallRetries ?? 0)
-          : budget.maxRequestsPerRole;
+          : role !== undefined && role === a2aRole(budget)
+            ? budget.a2aBoundary.maxRequests
+            : budget.maxRequestsPerRole;
     const nextRole = cap * perRequest;
     return spent + nextRole <= Math.round(share.shareUsd * 100) * 10_000;
 }
@@ -124,7 +132,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (cmd === 'usd') {
         process.stdout.write(`${usdFor(share, tokensIn, tokensOut).toFixed(4)}\n`);
     } else if (cmd === 'may-continue') {
-        if (role !== undefined && role !== CONTROL_ROLE && role !== toolsRole(budget) && !budget.roles.includes(role)) {
+        if (role !== undefined && role !== CONTROL_ROLE && role !== toolsRole(budget) && role !== a2aRole(budget) && !budget.roles.includes(role)) {
             process.stderr.write(`spend.mjs: ${role} is not a budgeted role\n`);
             process.exit(2);
         }

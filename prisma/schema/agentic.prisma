@@ -3894,8 +3894,7 @@ model A2aPushSubscription {
   /// The peer's own token, echoed in `X-A2A-Notification-Token` so the peer can
   /// tell our pushes from anyone else's. Encrypted (Epic B manifest). NOT named
   /// `token`: the manifest encrypts a field NAME on every model outside it, and
-  /// `VerificationToken`, `TenantInvite` and `OrgInvite` are looked up by
-  /// their `token` column.
+  /// `VerificationToken` is looked up by its `token` column.
   notificationToken String?
   /// The id of the peer's TASK message that set it. Every push's RESULT
   /// receipt answers that message.
@@ -4246,6 +4245,18 @@ model AgentProfileVersion {
   outputKind                AgentProfileOutputKind
   /// `PROFILE_TRIGGERS`: ASK, AUTOMATION, TEST_RUN; CHECK, non-empty.
   allowedTriggers           String[]
+  /// THE PERSONA SOURCE MARK (agent personas, Step 2; decision D3 of
+  /// `docs/agent-personas.md`): the persona this version started from, its
+  /// catalogue version, and the hash of what that persona was
+  /// (`personaComparableHash`, `src/lib/agentic/personas/source-mark.ts`).
+  /// All three or none (CHECK). Written by the save from Inflect's catalogue,
+  /// never from the caller, and carried forward from the latest version when a
+  /// profile is edited; frozen with the rest of the version (trigger); not in
+  /// the content hash. "Edited from the persona" is derived by hashing the
+  /// version's own settings in the same shape, never stored.
+  personaKey                String?
+  personaVersion            Int?
+  personaContentHash        String?
 
   status            AgentProfileVersionStatus @default(DRAFT)
   authoredByUserId  String

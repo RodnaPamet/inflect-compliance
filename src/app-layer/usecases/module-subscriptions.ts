@@ -46,10 +46,20 @@
  * ═══ WHO MAY SEND ONE ═══
  *
  * The platform operator, on the platform key, with a `SANDBOX` or `OPERATOR`
- * event (the route). Paid checkout is not built (U07 open, its safe default:
- * sandbox plans, checkout off), so no `STRIPE` event has a caller yet. An
+ * event (the route). An organization OWNER, for one kind only: a trial of an
+ * offer, as a `SANDBOX` event (`startModuleTrialAsOwner`, P12.2d, the sandbox
+ * checkout), named on its audit row. Paid checkout is not built and stays off
+ * (`MODULE_PAID_CHECKOUT_ACTIVE`; U07 open, its safe default: sandbox plans,
+ * checkout off), so no `STRIPE` event has a caller yet. An
  * audit-edition organization is refused (409 `MODULE_NOT_OFFERED_TO_EDITION`),
  * as a module grant is.
+ *
+ * The platform's own schedule sends one kind (P12.2c): `ENDED`, from the
+ * `LIFECYCLE` provider, for a subscription left read-only
+ * `MODULE_LIFECYCLE.readOnlyDaysBeforeEnd` after its grace, through
+ * `offboardLapsedModuleSubscription` and the same command, so the event log,
+ * the lock, the stale rule and the brake apply to it as to any other event.
+ * Nothing else here is called by the schedule but the lifecycle read.
  *
  * ═══ AUDITED ═══
  *
@@ -72,14 +82,17 @@ import {
     type ModuleOffer,
 } from '@prisma/client';
 import prisma from '@/lib/prisma';
-import { ConflictError, notFound } from '@/lib/errors/types';
+import { ConflictError, forbidden, notFound } from '@/lib/errors/types';
 import { appendOrgAuditEntry } from '@/lib/audit/org-audit-writer';
 import { logger } from '@/lib/observability/logger';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
-import { getBillingMode } from '@/lib/billing/billing-mode';
+import { getBillingMode, type BillingMode } from '@/lib/billing/billing-mode';
 import { MODULE_PLAN_CHANGES_ACTIVE } from '@/lib/billing/module-plan-brake';
+import { MODULE_PAID_CHECKOUT_ACTIVE } from '@/lib/billing/module-checkout-brake';
+import { moduleTrialRefusal, type ModuleTrialRefusal } from '@/lib/billing/module-trial';
 import {
     MODULE_OFFERS,
+    MODULE_PLAN_DEFAULTS,
     OFFER_MODULES,
     commercialTermsOf,
     type ModuleCommercialTerm,
@@ -91,7 +104,16 @@ import {
     type ModuleBillingEventKindId,
     type ModuleBillingPlan,
 } from '@/lib/billing/module-subscription-transitions';
-import { GRANTED_MODULES } from '@/lib/modules/gate';
+import {
+    offboardingEventId,
+    offboardingEventTime,
+    offboardingOf,
+    type LifecycleSubscriptionFacts,
+} from '@/lib/billing/module-lifecycle';
+import { GRANTED_MODULES, type GrantedModuleId } from '@/lib/modules/gate';
+import { isOrgOwner } from '@/lib/org-roles';
+import { readOrganizationGrantedModules } from '@/lib/server/module-grants.server';
+import type { OrgContext } from '../types';
 import { MODULE_NOT_OFFERED_TO_EDITION } from './org-module-grants';
 
 /** The refusal code for a provider event id already used for another event. */
@@ -118,6 +140,12 @@ export interface ModuleBillingEventInput {
     readonly graceDays?: number | null;
     readonly exitWindowDays?: number | null;
     readonly requestId?: string | null;
+    /**
+     * The organization owner who sent the event themselves (P12.2d, a trial
+     * from the plans screen); `null` or absent for the platform operator and
+     * the schedule. Names the actor on the audit row, never the fingerprint.
+     */
+    readonly actorUserId?: string | null;
 }
 
 export interface ModuleSubscriptionView {
@@ -371,14 +399,15 @@ export async function recordModuleBillingEvent(input: ModuleBillingEventInput): 
     const { plan, before, after } = written;
     if (plan.outcome === 'APPLIED') {
         try {
+            const owner = input.actorUserId ?? null;
             await appendOrgAuditEntry({
                 organizationId: org.id,
-                actorUserId: null,
-                actorType: 'SYSTEM',
+                actorUserId: owner,
+                actorType: owner === null ? 'SYSTEM' : 'USER',
                 targetUserId: null,
                 action: 'ORG_MODULE_SUBSCRIPTION_CHANGED',
                 detailsJson: {
-                    by: 'platform-operator',
+                    by: owner !== null ? 'organization-owner' : input.provider === 'LIFECYCLE' ? 'lifecycle' : 'platform-operator',
                     provider: input.provider,
                     providerEventId: input.providerEventId,
                     offer: input.offer,
@@ -493,4 +522,346 @@ export async function getOrganizationModuleSubscriptionsAsPlatform(input: {
             subscriptionVersion: e.subscriptionVersion,
         })),
     };
+}
+
+// ─── The organization's own plans (P12.2d) ──────────────────────────
+
+/** The refusal code when somebody other than an organization owner starts a trial. */
+export const MODULE_TRIAL_OWNER_ONLY = 'MODULE_TRIAL_OWNER_ONLY' as const;
+
+/** The refusal code for a trial command id already used for another offer. */
+export const MODULE_TRIAL_COMMAND_REUSED = 'MODULE_TRIAL_COMMAND_REUSED' as const;
+
+/** The refusal code when the writer recorded the trial and did not start it. */
+export const MODULE_TRIAL_NOT_STARTED = 'MODULE_TRIAL_NOT_STARTED' as const;
+
+/**
+ * Each trial refusal as the command answers it, with its sentence. A switch
+ * of literal sentences, not a table, so the error dictionary's collector
+ * finds every one to translate.
+ */
+function trialRefusalError(refusal: ModuleTrialRefusal): ConflictError {
+    switch (refusal) {
+        case 'NOT_OFFERED':
+            return new ConflictError('An audit-edition organization is not offered a module.', {
+                reason: MODULE_NOT_OFFERED_TO_EDITION,
+            });
+        case 'SELF_HOSTED':
+            return new ConflictError(
+                'A self-hosted deployment holds every granted module in full; there is nothing to try.',
+                { reason: 'MODULE_TRIAL_SELF_HOSTED' },
+            );
+        case 'NOT_GRANTED':
+            return new ConflictError('This organization has not been granted every module of this plan.', {
+                reason: 'MODULE_TRIAL_NOT_GRANTED',
+            });
+        case 'ALREADY_SUBSCRIBED':
+            return new ConflictError('This organization has already tried or bought a module of this plan.', {
+                reason: 'MODULE_TRIAL_ALREADY_USED',
+            });
+    }
+}
+
+/**
+ * The organization's plans are an owner's or admin's (`canManageModules`).
+ * The routes ask it through `requireOrgPermission`, which audits a refusal;
+ * asked again here so no other caller reads or starts a plan without it.
+ */
+function assertMayManagePlans(ctx: OrgContext): void {
+    if (!ctx.permissions.canManageModules) {
+        throw forbidden('Only an organization owner or admin can manage module plans.');
+    }
+}
+
+/** The provider event id of an owner's trial: one per organization and command. */
+export function ownerTrialEventId(organizationId: string, commandId: string): string {
+    return `owner-trial:${organizationId}:${commandId}`;
+}
+
+export interface ModuleOfferPlanView {
+    readonly offer: ModuleOfferId;
+    readonly modules: GrantedModuleId[];
+    /** The organization's subscription to the offer, or `null` when it has none. */
+    readonly subscription: ModuleSubscriptionView | null;
+    /** Why a trial of the offer would be refused now; `null` when one may start. */
+    readonly trialRefusal: ModuleTrialRefusal | null;
+}
+
+export interface OrganizationModulePlansView {
+    readonly organizationSlug: string;
+    readonly billingMode: BillingMode;
+    /** Paid checkout is off until its terms are approved (U07): plans are bought through the platform operator. */
+    readonly paidCheckout: 'OFF' | 'AVAILABLE';
+    /** Whether the reader may start a trial: an organization owner. An admin reads the plans. */
+    readonly canStartTrials: boolean;
+    /** The days a trial runs, then its grace, before the module turns read-only. */
+    readonly trial: { readonly trialDays: number; readonly graceDays: number };
+    /** The commercially governed modules granted to the organization now. */
+    readonly granted: GrantedModuleId[];
+    readonly offers: ModuleOfferPlanView[];
+    /** Each granted module's commercial term now. Eligibility only: the workspace's own switch still decides. */
+    readonly terms: ModuleCommercialTerm[];
+}
+
+async function readTrialFacts(organizationId: string) {
+    const [edition, granted, rows] = await Promise.all([
+        readTenantEdition({ organizationId }),
+        readOrganizationGrantedModules(organizationId),
+        prisma.organizationModuleSubscription.findMany({
+            where: { organizationId },
+            select: SUBSCRIPTION_SELECT,
+            take: MODULE_OFFERS.length,
+        }),
+    ]);
+    return {
+        edition,
+        billingMode: getBillingMode(),
+        granted,
+        rows,
+        subscribedOffers: rows.map((r) => r.offer as ModuleOfferId),
+    };
+}
+
+/**
+ * The organization's module plans as its owners and admins read them: each
+ * offer, the organization's subscription to it, whether a trial would start
+ * now, and the terms the subscriptions give. The route takes
+ * `canManageModules`; only an owner is offered a trial (`canStartTrials`).
+ */
+export async function readModulePlansForOrganization(ctx: OrgContext): Promise<OrganizationModulePlansView> {
+    assertMayManagePlans(ctx);
+    const facts = await readTrialFacts(ctx.organizationId);
+    return {
+        organizationSlug: ctx.orgSlug,
+        billingMode: facts.billingMode,
+        paidCheckout: MODULE_PAID_CHECKOUT_ACTIVE ? 'AVAILABLE' : 'OFF',
+        canStartTrials: isOrgOwner(ctx.orgRole),
+        trial: { trialDays: MODULE_PLAN_DEFAULTS.trialDays, graceDays: MODULE_PLAN_DEFAULTS.graceDays },
+        granted: facts.granted,
+        offers: MODULE_OFFERS.map((offer) => ({
+            offer,
+            modules: [...OFFER_MODULES[offer]],
+            subscription: viewOf(facts.rows.find((r) => r.offer === offer) ?? null),
+            trialRefusal: moduleTrialRefusal({ offer, ...facts }),
+        })),
+        terms: commercialTermsOf(facts.rows, new Date(), facts.billingMode, facts.granted),
+    };
+}
+
+async function auditTrialRefusal(ctx: OrgContext, offer: ModuleOfferId): Promise<void> {
+    try {
+        await appendOrgAuditEntry({
+            organizationId: ctx.organizationId,
+            actorUserId: ctx.userId,
+            actorType: 'USER',
+            action: 'ORG_AUTHZ_DENIED',
+            detailsJson: { reason: MODULE_TRIAL_OWNER_ONLY, orgRole: ctx.orgRole, offer },
+            requestId: ctx.requestId,
+        });
+    } catch (err) {
+        logger.warn('audit: failed to record ORG_AUTHZ_DENIED', {
+            component: 'module-subscriptions',
+            requestId: ctx.requestId,
+            organizationId: ctx.organizationId,
+            error: err instanceof Error ? err.message : String(err),
+        });
+    }
+}
+
+export interface ModuleTrialResult {
+    readonly offer: ModuleOfferId;
+    /** True when this command had already started the trial; nothing was written. */
+    readonly duplicate: boolean;
+    readonly subscription: ModuleSubscriptionView | null;
+}
+
+/**
+ * Start a trial of one offer, as the organization's owner (the sandbox
+ * checkout, P12.2d). It is a `TRIAL_STARTED` event from the `SANDBOX`
+ * provider through the one writer, so the event log, the organization's lock,
+ * the brake and the audit row apply as to the operator's events; the row
+ * names the owner (`by: 'organization-owner'`).
+ *
+ * A command id makes it safe to send again: the event id is the
+ * organization's and the command's, and a second send replays the first
+ * event's time, so the writer answers it as a duplicate; two sends at the same
+ * moment leave one event, the later answered as the first's repeat. The same
+ * command id for another offer is refused (409 `MODULE_TRIAL_COMMAND_REUSED`).
+ *
+ * Asked in this order: an owner (403 `MODULE_TRIAL_OWNER_ONLY`, with an
+ * `ORG_AUTHZ_DENIED` row), a replay, then `moduleTrialRefusal` (409). The
+ * writer decides again under the organization's lock, and a trial it records
+ * without starting (another command started the same offer's trial a moment
+ * earlier: `TRIAL_ALREADY_USED`) is 409 `MODULE_TRIAL_NOT_STARTED` with the
+ * writer's code. Two trials of offers sharing a module started at the same
+ * moment by two commands may both start; each then ends on its own. The
+ * trial counts no seats: the platform operator sets them when the plan is
+ * bought.
+ */
+export async function startModuleTrialAsOwner(
+    ctx: OrgContext,
+    input: { readonly offer: ModuleOfferId; readonly commandId: string },
+): Promise<ModuleTrialResult> {
+    assertMayManagePlans(ctx);
+    if (!isOrgOwner(ctx.orgRole)) {
+        await auditTrialRefusal(ctx, input.offer);
+        throw forbidden('Only an organization owner starts a module trial.', { reason: MODULE_TRIAL_OWNER_ONLY });
+    }
+    const providerEventId = ownerTrialEventId(ctx.organizationId, input.commandId);
+    const send = (occurredAt: Date) =>
+        recordModuleBillingEvent({
+            organizationSlug: ctx.orgSlug,
+            provider: 'SANDBOX',
+            providerEventId,
+            offer: input.offer,
+            kind: 'TRIAL_STARTED',
+            occurredAt,
+            actorUserId: ctx.userId,
+            requestId: ctx.requestId,
+        });
+    /** The time this command's trial was recorded at, or `null` before it was. */
+    const recordedAt = async (): Promise<Date | null> => {
+        const prior = await prisma.moduleBillingEvent.findUnique({
+            where: { provider_providerEventId: { provider: 'SANDBOX', providerEventId } },
+            select: { organizationId: true, offer: true, kind: true, occurredAt: true },
+        });
+        if (!prior) return null;
+        if (prior.organizationId !== ctx.organizationId || prior.offer !== input.offer || prior.kind !== 'TRIAL_STARTED') {
+            throw new ConflictError('This command was already used to start another trial.', {
+                reason: MODULE_TRIAL_COMMAND_REUSED,
+            });
+        }
+        return prior.occurredAt;
+    };
+
+    let priorAt = await recordedAt();
+    if (!priorAt) {
+        const refusal = moduleTrialRefusal({ offer: input.offer, ...(await readTrialFacts(ctx.organizationId)) });
+        // A subscription found here may be this very command's, recorded by
+        // a send of it that committed a moment ago: that is a repeat.
+        if (refusal === 'ALREADY_SUBSCRIBED') priorAt = await recordedAt();
+        if (refusal !== null && !priorAt) {
+            throw trialRefusalError(refusal);
+        }
+    }
+    let result: ModuleBillingEventResult;
+    if (priorAt) {
+        result = await send(priorAt);
+    } else {
+        try {
+            result = await send(new Date());
+        } catch (err) {
+            // The same command sent twice at once (a double click): the other
+            // send recorded it first, at its own time, so this one's content
+            // differs only in the time. Answer it as the first send's repeat.
+            const reason = err instanceof ConflictError ? (err.details as { reason?: string } | undefined)?.reason : undefined;
+            const reused = reason === MODULE_BILLING_EVENT_ID_REUSED;
+            const racedAt = reused ? await recordedAt() : null;
+            if (!racedAt) throw err;
+            result = await send(racedAt);
+        }
+    }
+    if (result.outcome !== 'APPLIED') {
+        // A command that lost a race to another trial of a shared module is
+        // refused by the writer under its lock, with the writer's own code
+        // (an older event, a trial already used). The owner is told the
+        // refusal the rule gives now, which names why.
+        const refusal = moduleTrialRefusal({ offer: input.offer, ...(await readTrialFacts(ctx.organizationId)) });
+        if (refusal !== null) throw trialRefusalError(refusal);
+        throw new ConflictError('The trial was not started.', { reason: MODULE_TRIAL_NOT_STARTED, code: result.code });
+    }
+    return { offer: input.offer, duplicate: result.duplicate, subscription: result.subscription };
+}
+
+// ─── The lifecycle schedule (P12.2c) ────────────────────────────────
+
+/** A subscription as the lifecycle job reads it: its facts, its organization and its version. */
+export interface LifecycleSubscriptionRow extends LifecycleSubscriptionFacts {
+    readonly id: string;
+    readonly organizationId: string;
+    readonly organizationSlug: string;
+    readonly lastEventAt: Date;
+    readonly version: number;
+}
+
+/**
+ * One page of every organization's subscriptions, by id, for the lifecycle
+ * job (`module-subscription-lifecycle`). A suspended subscription carries the
+ * time of its latest applied suspension, read from the event log in one
+ * grouped read for the page, which names its suspension notice.
+ */
+export async function readModuleSubscriptionsForLifecycle(
+    afterId: string | null,
+    take: number,
+): Promise<LifecycleSubscriptionRow[]> {
+    const rows = await prisma.organizationModuleSubscription.findMany({
+        where: afterId === null ? {} : { id: { gt: afterId } },
+        select: { ...SUBSCRIPTION_SELECT, organizationId: true, organization: { select: { slug: true } } },
+        orderBy: { id: 'asc' },
+        take,
+    });
+    const suspended = rows.filter((r) => r.status === 'SUSPENDED');
+    const suspensions =
+        suspended.length === 0
+            ? []
+            : await prisma.moduleBillingEvent.groupBy({
+                  by: ['organizationId', 'offer'],
+                  where: {
+                      organizationId: { in: [...new Set(suspended.map((r) => r.organizationId))] },
+                      kind: 'SUSPENDED',
+                      outcome: 'APPLIED',
+                  },
+                  _max: { occurredAt: true },
+              });
+    const suspendedAt = (organizationId: string, offer: string): Date | null =>
+        suspensions.find((g) => g.organizationId === organizationId && g.offer === offer)?._max.occurredAt ?? null;
+    return rows.map((r) => ({
+        id: r.id,
+        organizationId: r.organizationId,
+        organizationSlug: r.organization.slug,
+        offer: r.offer,
+        status: r.status,
+        seats: r.seats,
+        trialEndsAt: r.trialEndsAt,
+        graceEndsAt: r.graceEndsAt,
+        endedAt: r.endedAt,
+        exportUntil: r.exportUntil,
+        paymentHeldSince: r.paymentHeldSince,
+        suspendedAt: r.status === 'SUSPENDED' ? suspendedAt(r.organizationId, r.offer) : null,
+        lastEventAt: r.lastEventAt,
+        version: r.version,
+    }));
+}
+
+/** What the schedule did with one subscription due to be ended. */
+export type ModuleOffboardingOutcome =
+    /** Not due: in use, not lapsed long enough, held, or suspended. */
+    | 'NOT_DUE'
+    /** Due, and ended now. */
+    | 'ENDED'
+    /** Due, and the writer did not end it (a later event, the event already sent today). */
+    | 'NOT_ENDED';
+
+/**
+ * End a subscription left read-only too long (`offboardingOf`), as an `ENDED`
+ * event from the `LIFECYCLE` provider with the default exit window. The
+ * caller asks the plan-change brake first; with it on, the writer refuses.
+ */
+export async function offboardLapsedModuleSubscription(
+    row: LifecycleSubscriptionRow,
+    now: Date,
+): Promise<{ readonly outcome: ModuleOffboardingOutcome; readonly result: ModuleBillingEventResult | null }> {
+    const due = offboardingOf(row, now);
+    if (due === null) return { outcome: 'NOT_DUE', result: null };
+    const result = await recordModuleBillingEvent({
+        organizationSlug: row.organizationSlug,
+        provider: 'LIFECYCLE',
+        providerEventId: offboardingEventId(row.id, row.version),
+        offer: row.offer as ModuleOfferId,
+        kind: 'ENDED',
+        occurredAt: offboardingEventTime(due.dueAt, now, row.lastEventAt),
+        requestId: 'job:module-subscription-lifecycle',
+    });
+    const ended = !result.duplicate && result.outcome === 'APPLIED' && result.subscription?.status === 'ENDED';
+    return { outcome: ended ? 'ENDED' : 'NOT_ENDED', result };
 }

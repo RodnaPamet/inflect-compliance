@@ -457,6 +457,89 @@ export class WorkItemRepository {
         return db.workItemKeyAlias.createMany({ data: rows.map((r) => ({ tenantId: ctx.tenantId, ...r })) });
     }
 
+    // ── The purge and the rebalance (A2d) ──────────────────────────────
+
+    /** Items deleted before `before`, a batch at a time (the purge, on `WorkItem_deletedAt_idx`). */
+    static async purgeableIds(db: PrismaTx, ctx: RequestContext, before: Date, take: number) {
+        const rows = await db.workItem.findMany({ where: { tenantId: ctx.tenantId, deletedAt: { lt: before } }, orderBy: { id: 'asc' }, take, select: { id: true } });
+        return rows.map((r) => r.id);
+    }
+
+    /** A purge batch and every row still pointing at one of its items as a parent, locked in id order in one statement. */
+    static async lockPurgeBatch(db: PrismaTx, ctx: RequestContext, ids: readonly string[]): Promise<LockedWorkItemIds> {
+        const unique = [...new Set(ids)];
+        if (unique.length === 0) return mintLockedWorkItemIds([]);
+        const rows = await db.$queryRaw<Array<{ id: string }>>`
+            SELECT "id" FROM pm."WorkItem"
+             WHERE "tenantId" = ${ctx.tenantId}
+               AND ("id" = ANY(${unique}::text[]) OR "parentId" = ANY(${unique}::text[]))
+             ORDER BY "id"
+               FOR UPDATE`;
+        return mintLockedWorkItemIds(rows.map((r) => r.id));
+    }
+
+    /**
+     * Hard-delete a locked batch, detaching a surviving child first so the
+     * deferred parent check never sees a live child of a removed parent.
+     * Relations, labels, comments, watchers and links cascade.
+     */
+    static async hardDelete(db: PrismaTx, ctx: RequestContext, locked: LockedWorkItemIds, ids: readonly string[]) {
+        if (ids.length === 0) return 0;
+        if (!ids.every((id) => isLocked(locked, id))) throw badRequest('hardDelete: the batch is not locked');
+        await db.workItem.updateMany({
+            where: { tenantId: ctx.tenantId, id: { in: [...locked] }, parentId: { in: [...ids] }, NOT: { id: { in: [...ids] } } },
+            data: { parentId: null },
+        });
+        const result = await db.workItem.deleteMany({ where: { tenantId: ctx.tenantId, id: { in: [...ids] } } });
+        return result.count;
+    }
+
+    /** Projects deleted before `before`, a batch at a time. */
+    static async purgeableProjectIds(db: PrismaTx, ctx: RequestContext, before: Date, take: number) {
+        const rows = await db.project.findMany({ where: { tenantId: ctx.tenantId, deletedAt: { lt: before } }, orderBy: { id: 'asc' }, take, select: { id: true } });
+        return rows.map((r) => r.id);
+    }
+
+    /** A purged project's items, deleted or not, a batch at a time. */
+    static async projectItemIds(db: PrismaTx, ctx: RequestContext, projectId: string, take: number) {
+        const rows = await db.workItem.findMany({ where: { tenantId: ctx.tenantId, projectId }, orderBy: { id: 'asc' }, take, select: { id: true } });
+        return rows.map((r) => r.id);
+    }
+
+    /** A purged project and everything it holds, by its cascades (its items are gone first). */
+    static async hardDeleteProject(db: PrismaTx, ctx: RequestContext, projectId: string) {
+        const result = await db.project.deleteMany({ where: { id: projectId, tenantId: ctx.tenantId, deletedAt: { not: null } } });
+        return result.count;
+    }
+
+    /**
+     * Projects with a key past the bound, deleted items included (at most 100
+     * a run). Asked per project (the workspace's projects, then one index-only
+     * probe of each project's keys), so the read stays on a project index
+     * rather than scanning the table for one workspace's rows.
+     */
+    static async projectsNeedingRebalance(db: PrismaTx, ctx: RequestContext, bound: number) {
+        const rows = await db.$queryRaw<Array<{ projectId: string }>>`
+            SELECT p."id" AS "projectId" FROM pm."Project" p
+             WHERE p."tenantId" = ${ctx.tenantId}
+               AND EXISTS (SELECT 1 FROM pm."WorkItem" w
+                            WHERE w."tenantId" = p."tenantId" AND w."projectId" = p."id" AND length(w."sortKey") > ${bound})
+             ORDER BY p."id"
+             LIMIT 100`;
+        return rows.map((r) => r.projectId);
+    }
+
+    /** Every item of a project in order, deleted ones included, a page at a time. */
+    static async orderedPageIncludingDeleted(db: PrismaTx, ctx: RequestContext, projectId: string, after: CursorPayload | undefined, take: number) {
+        const order = LIST_ORDERS.manual;
+        return db.workItem.findMany({
+            where: { tenantId: ctx.tenantId, projectId, ...(after ? (buildKeysetWhere(order, after) as Prisma.WorkItemWhereInput) : {}) },
+            orderBy: keysetOrderBy(order) as Prisma.WorkItemOrderByWithRelationInput[],
+            take,
+            select: { id: true, sortKey: true },
+        });
+    }
+
     /** A new key for one row of a restored group (the caller holds the project's sequence row and the group). */
     static async rewriteSortKey(db: PrismaTx, ctx: RequestContext, locked: LockedWorkItemIds, id: string, sortKey: string) {
         if (!isLocked(locked, id)) throw badRequest('rewriteSortKey: the row is not locked');

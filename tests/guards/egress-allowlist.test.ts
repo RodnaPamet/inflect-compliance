@@ -288,4 +288,18 @@ describe('the guard honours the allowlist without dropping its other checks', ()
             SsrfBlockedError,
         );
     });
+
+    it('is ignored for a caller that asks for public addresses only', async () => {
+        // The allowlist is for destinations an administrator configured. A URL
+        // named by an anonymous request (a visiting agent's key directory)
+        // configured nothing, so that caller opts out of it, name and address.
+        configure({ cidrs: '10.0.0.0/8' });
+        expect(checkWebhookUrl('https://10.1.2.3/x', { publicOnly: true }).ok).toBe(false);
+        expect(checkWebhookUrl('https://mcp.corp.internal/x', { publicOnly: true }).ok).toBe(false);
+        mockLookup.mockResolvedValue([{ address: '10.4.5.6', family: 4 }]);
+        await expect(assertPublicAddress('https://harmless.example.com/x')).resolves.toBeDefined();
+        await expect(assertPublicAddress('https://harmless.example.com/x', { publicOnly: true })).rejects.toThrow(
+            SsrfBlockedError,
+        );
+    });
 });

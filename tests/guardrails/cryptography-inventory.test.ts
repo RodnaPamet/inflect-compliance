@@ -63,6 +63,9 @@ const CLASSIFIED_SITES: Readonly<Record<string, string>> = {
     'src/lib/web-bot-auth/message-signature.ts': 'PK-10',
     'src/lib/web-bot-auth/sign.ts': 'PK-10',
     'src/lib/web-bot-auth/directory.ts': 'PK-10',
+    // The other direction: a visiting agent's signature, a label only.
+    'src/lib/web-bot-auth/verify.ts': 'PK-19',
+    'src/lib/web-bot-auth/directory-reader.ts': 'PK-19',
     // Algorithms a third party chooses: step 8.
     'src/lib/security/oidc-client.ts': 'PK-11',
     'src/lib/security/saml-client.ts': 'PK-12',

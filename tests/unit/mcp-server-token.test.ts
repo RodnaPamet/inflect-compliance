@@ -23,12 +23,12 @@
  *      this is one key in it. Writing a fresh object would silently drop
  *      whatever else is there.
  */
-const updateMock = jest.fn(async () => ({}));
+const updateMock = jest.fn(async () => ({ count: 1 }));
 const findFirstMock = jest.fn();
 const logEventMock = jest.fn(async () => undefined);
 jest.mock('@/lib/db-context', () => ({
     runInTenantContext: (_c: unknown, fn: (db: unknown) => unknown) =>
-        fn({ integrationConnection: { findFirst: findFirstMock, update: updateMock } }),
+        fn({ integrationConnection: { findFirst: findFirstMock, updateMany: updateMock } }),
 }));
 jest.mock('@/app-layer/events/audit', () => ({
     logEvent: (...a: unknown[]) => logEventMock(...(a as [])),
@@ -53,18 +53,24 @@ jest.mock('@/lib/security/tenant-sealed', () => ({
 import {
     describeMintRefusal,
     GRANT_TOKEN_SECRET_BYTES,
-    mintMcpServerToken,
+    mintMcpServerToken as mintAt,
 } from '@/app-layer/usecases/mcp-server-token';
+import { GRANT_ENDPOINT_PATH, outboundTokenHash } from '@/lib/integrations/outbound-endpoint';
+import { SERVICE_PRINCIPAL_ENDPOINT_PATH } from '@/lib/agentic/service-principal-disable';
 import { makeRequestContext } from '../helpers/make-context';
 
 const ctx = makeRequestContext('OWNER', { tenantId: 'tenant-A' });
 const CONN = 'ckz1abc234def';
+const APP = 'https://app.example.test';
+const URL_CONFIG = { url: `${APP}${GRANT_ENDPOINT_PATH}` };
+const mintMcpServerToken = (c: typeof ctx, id: string) => mintAt(c, id, `${APP}/`);
 
 const row = (over: Record<string, unknown> = {}) => ({
     id: CONN,
     provider: 'mcp-server',
     secretEncrypted: null,
-    configJson: {},
+    configJson: URL_CONFIG,
+    updatedAt: new Date('2026-12-01T00:00:00Z'),
     ...over,
 });
 
@@ -188,7 +194,7 @@ describe('a token that would never be sent is refused at mint time', () => {
             findFirstMock.mockResolvedValue(
                 where === 'secrets'
                     ? row({ secretEncrypted: JSON.stringify({ [field]: 'x' }) })
-                    : row({ configJson: { [field]: 'x' } }),
+                    : row({ configJson: { ...URL_CONFIG, [field]: 'x' } }),
             );
             const out = await mintMcpServerToken(ctx, CONN);
             expect(out.ok).toBe(false);
@@ -198,11 +204,9 @@ describe('a token that would never be sent is refused at mint time', () => {
         },
     );
 
-    it('refuses the shape the REAL production connection has', async () => {
-        // Not a hypothetical. The one `mcp-server` connection in production
-        // points at Microsoft's own server with `clientId` and `tenantId` in
-        // config and no OAuth secrets — the exact combination the first version
-        // of this check waved through.
+    it('refuses a connection to another server, whatever else it holds', async () => {
+        // A token issued here means nothing to a server that is not ours, and
+        // the connection would send it there.
         findFirstMock.mockResolvedValue(
             row({
                 configJson: {
@@ -213,7 +217,8 @@ describe('a token that would never be sent is refused at mint time', () => {
             }),
         );
         const out = await mintMcpServerToken(ctx, CONN);
-        expect(out.ok === false && out.refusal.kind).toBe('oauth_configured');
+        expect(out.ok === false && out.refusal.kind).toBe('not_own_endpoint');
+        expect(updateMock).not.toHaveBeenCalled();
     });
 
     it('the sentence says what to DO about it, not just that it failed', async () => {
@@ -229,7 +234,7 @@ describe('a token that would never be sent is refused at mint time', () => {
         findFirstMock.mockResolvedValue(
             where === 'secrets'
                 ? row({ secretEncrypted: JSON.stringify({ [field]: '   ' }) })
-                : row({ configJson: { [field]: '   ' } }),
+                : row({ configJson: { ...URL_CONFIG, [field]: '   ' } }),
         );
         const out = await mintMcpServerToken(ctx, CONN);
         expect(out.ok).toBe(true);
@@ -251,6 +256,42 @@ describe('the wrong connection is refused, naming which', () => {
         const out = await mintMcpServerToken(ctx, CONN);
         expect(out.ok === false && out.refusal.kind).toBe('not_found');
         expect(updateMock).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['another deployment', `https://other.example.test${GRANT_ENDPOINT_PATH}`],
+        ['a path that only starts like one', `${APP}${GRANT_ENDPOINT_PATH}/extra`],
+        ['a host that only ends like this one', `https://not-app.example.test${GRANT_ENDPOINT_PATH}`],
+        ['no address', ''],
+        ['an address that does not parse', 'not a url'],
+    ])('refuses a connection that calls %s', async (_label, url) => {
+        findFirstMock.mockResolvedValue(row({ configJson: { url } }));
+        const out = await mintMcpServerToken(ctx, CONN);
+        expect(out.ok === false && out.refusal.kind).toBe('not_own_endpoint');
+        expect(updateMock).not.toHaveBeenCalled();
+    });
+});
+
+describe('what the endpoint will recognise the token by', () => {
+    it.each([GRANT_ENDPOINT_PATH, SERVICE_PRINCIPAL_ENDPOINT_PATH] as const)(
+        'stores the digest of the secret for %s, and never the secret beside it',
+        async (path) => {
+            findFirstMock.mockResolvedValue(row({ configJson: { url: `${APP}${path}/` } }));
+            const out = await mintMcpServerToken(ctx, CONN);
+            const secret = (out.ok ? out.token : '').slice('Bearer '.length + CONN.length + 1);
+            const [write] = updateMock.mock.calls[0] as unknown as [
+                { where: Record<string, unknown>; data: Record<string, unknown> },
+            ];
+            expect(write.data.outboundTokenHash).toBe(outboundTokenHash(path, secret));
+            // Written only onto the row the address was read from.
+            expect(write.where).toEqual({ id: CONN, tenantId: 'tenant-A', updatedAt: row().updatedAt });
+        },
+    );
+
+    it('issues nothing when the connection changed while it was being issued', async () => {
+        updateMock.mockResolvedValueOnce({ count: 0 });
+        await expect(mintMcpServerToken(ctx, CONN)).rejects.toThrow(/changed while the token/);
+        expect(logEventMock).not.toHaveBeenCalled();
     });
 });
 

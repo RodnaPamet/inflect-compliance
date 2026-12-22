@@ -37,11 +37,18 @@ jest.mock('@/lib/security/encryption', () => ({
 }));
 
 import {
-    authenticateGrantCaller,
+    authenticateGrantCaller as authenticateAt,
     describeGrantAuthRefusal,
     MCP_SERVER_PROVIDER,
     type GrantAuthRefusal,
 } from '@/app-layer/usecases/entra-grant-auth';
+import { GRANT_ENDPOINT_PATH, outboundTokenHash } from '@/lib/integrations/outbound-endpoint';
+import { SERVICE_PRINCIPAL_ENDPOINT_PATH } from '@/lib/agentic/service-principal-disable';
+
+/** The grant endpoint asking, which is every case here but the endpoint ones. */
+const authenticateGrantCaller = (header: string | null) => authenticateAt(header, GRANT_ENDPOINT_PATH);
+
+const URL_CONFIG = { url: `https://app.example.test${GRANT_ENDPOINT_PATH}` };
 
 const CONN = 'ckz1abc234def';
 /** The value the comparison is made AGAINST, so the test can present a wrong one. */
@@ -53,7 +60,9 @@ const row = (over: Record<string, unknown> = {}) => ({
     name: 'Grant endpoint',
     provider: MCP_SERVER_PROVIDER,
     isEnabled: true,
+    configJson: URL_CONFIG,
     secretEncrypted: JSON.stringify({ authorization: `${CONN}.${SECRET}` }),
+    outboundTokenHash: outboundTokenHash(GRANT_ENDPOINT_PATH, SECRET),
     ...over,
 });
 
@@ -110,7 +119,10 @@ describe('the secret is everything after the FIRST dot', () => {
         // A `split('.')` implementation would compare only `secret` here and
         // accept a caller who knew nothing but the prefix.
         findUniqueMock.mockResolvedValue(
-            row({ secretEncrypted: JSON.stringify({ authorization: `${CONN}.${DOTTED}` }) }),
+            row({
+                secretEncrypted: JSON.stringify({ authorization: `${CONN}.${DOTTED}` }),
+                outboundTokenHash: outboundTokenHash(GRANT_ENDPOINT_PATH, DOTTED),
+            }),
         );
         const r = await authenticateGrantCaller(`Bearer ${CONN}.${DOTTED}`);
         expect(r.ok).toBe(true);
@@ -222,6 +234,54 @@ describe('every refusal names itself and declares whether it can be attributed',
 });
 
 // ═════════════════════════════════════════════════════════════════════
+// 3a. ISSUED BY INFLECT, FOR THIS ENDPOINT
+// ═════════════════════════════════════════════════════════════════════
+
+describe('the credential must be one Inflect issued for the endpoint asking', () => {
+    const CORRECT = `Bearer ${CONN}.${SECRET}`;
+
+    it.each([
+        ['no issued token on record', { outboundTokenHash: null }],
+        ['an empty record', { outboundTokenHash: '' }],
+        ['a record of another token', { outboundTokenHash: outboundTokenHash(GRANT_ENDPOINT_PATH, 'another') }],
+        [
+            'a record of the same secret for the other endpoint',
+            { outboundTokenHash: outboundTokenHash(SERVICE_PRINCIPAL_ENDPOINT_PATH, SECRET) },
+        ],
+    ])('refuses the stored value with %s', async (_label, over) => {
+        findUniqueMock.mockResolvedValue(row(over));
+        const r = await authenticateGrantCaller(CORRECT);
+        expect(!r.ok && r.refusal).toEqual({ kind: 'token_not_issued', attributable: true, tenantId: 'tenant-A' });
+    });
+
+    it.each([
+        ['another server', { url: 'https://example.test/mcp' }],
+        ['a path below the endpoint', { url: `https://app.example.test${GRANT_ENDPOINT_PATH}/x` }],
+        ['nothing', {}],
+    ])('refuses a connection configured for %s', async (_label, configJson) => {
+        findUniqueMock.mockResolvedValue(row({ configJson }));
+        const r = await authenticateGrantCaller(CORRECT);
+        expect(!r.ok && r.refusal.kind).toBe('wrong_endpoint');
+    });
+
+    it('refuses the grant connection at the other endpoint', async () => {
+        findUniqueMock.mockResolvedValue(row());
+        const r = await authenticateAt(CORRECT, SERVICE_PRINCIPAL_ENDPOINT_PATH);
+        expect(!r.ok && r.refusal.kind).toBe('wrong_endpoint');
+    });
+
+    it.each([
+        ['AUTOMATIC', 'AUTOMATIC'],
+        [null, 'DISABLED'],
+        ['a retired rung', 'DISABLED'],
+    ])('reports the rung %s as %s', async (stored, expected) => {
+        findUniqueMock.mockResolvedValue(row({ externalWriteMode: stored }));
+        const r = await authenticateGrantCaller(CORRECT);
+        expect(r.ok && r.writeMode).toBe(expected);
+    });
+});
+
+// ═════════════════════════════════════════════════════════════════════
 // 3b. THE ONE PROPERTY THIS FILE CANNOT TEST BY BEHAVIOUR
 // ═════════════════════════════════════════════════════════════════════
 
@@ -276,10 +336,14 @@ describe('describeGrantAuthRefusal — every kind, distinct, and leaking nothing
         { kind: 'wrong_provider', attributable: true, tenantId: 't' },
         { kind: 'disabled', attributable: true, tenantId: 't' },
         { kind: 'no_stored_token', attributable: true, tenantId: 't' },
+        { kind: 'oauth_shadows_static', attributable: true, tenantId: 't' },
+        { kind: 'not_in_edition', attributable: true, tenantId: 't' },
         { kind: 'secret_mismatch', attributable: true, tenantId: 't' },
+        { kind: 'wrong_endpoint', attributable: true, tenantId: 't' },
+        { kind: 'token_not_issued', attributable: true, tenantId: 't' },
     ];
 
-    it('covers all seven kinds with no empty string', () => {
+    it('covers every kind with no empty string', () => {
         // The `never` arm makes an unhandled kind a compile error; this proves
         // no handled kind returns nothing.
         for (const r of ALL) {
@@ -368,7 +432,7 @@ describe('a connection configured for OAuth cannot be authenticated by its stati
     });
 
     it('still accepts when all four OAuth fields are absent — the control', async () => {
-        findUniqueMock.mockResolvedValue(row({ configJson: { url: 'https://example.test/mcp' } }));
+        findUniqueMock.mockResolvedValue(row({ configJson: { ...URL_CONFIG } }));
         const result = await authenticateGrantCaller(CORRECT);
         expect(result.ok).toBe(true);
     });
@@ -378,7 +442,7 @@ describe('a connection configured for OAuth cannot be authenticated by its stati
         // left blank. Treating those as "configured" would refuse every
         // static-secret connection saved through that form.
         findUniqueMock.mockResolvedValue(
-            row({ configJson: { tenantId: '', clientId: '   ' } }),
+            row({ configJson: { ...URL_CONFIG, tenantId: '', clientId: '   ' } }),
         );
         const result = await authenticateGrantCaller(CORRECT);
         expect(result.ok).toBe(true);

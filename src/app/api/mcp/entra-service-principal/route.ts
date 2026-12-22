@@ -27,19 +27,19 @@
  * for time-bounded grants would be at `AUTOMATIC` for disabling principals in
  * the same breath, with the grant's seven days of evidence standing in for the
  * disable's. As a sibling, the disable is reached through its OWN connection,
- * which climbs its own ladder from `DISABLED`; and `endpointBindingRefusal`
- * refuses a token whose connection names a different endpoint, so the grant
- * connection's credential cannot reach this one.
+ * which climbs its own ladder from `DISABLED`; and a token is issued for one
+ * endpoint's path, so the grant connection's credential cannot reach this one.
  *
  * ═══ THE GATE IS THE TOKEN, AS ON THE GRANT ENDPOINT ═══
  *
  * Nothing in the permission system can express "our own dispatch", so there is
  * no `requirePermission` here (`docs/agentic-iam-roadmap.md`, "Token-gated
- * endpoints"). The credential is `<connectionId>.<secret>`, authenticated by
- * the same `authenticateGrantCaller`, and the tenant comes from the connection
+ * endpoints"). The credential is the `<connectionId>.<secret>` Inflect issued,
+ * authenticated by the same `authenticateGrantCaller`, and the tenant comes from the connection
  * row it names — authenticated, never asserted. Every refusal that can be
  * attributed to a tenant writes the `AUTHZ_DENIED` row `requirePermission`
- * would have written; the ones that cannot are logged.
+ * would have written; the ones that cannot are logged. The disable also asks the
+ * connection's rung, so a connection at which no write is sent changes nothing.
  *
  * ═══ THE GRAPH PERMISSION THE CONNECTION'S APP NEEDS ═══
  *
@@ -56,7 +56,9 @@ import { NextRequest } from 'next/server';
 
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { jsonResponse } from '@/lib/api-response';
-import { notFound, unauthorized } from '@/lib/errors/types';
+import { notFound } from '@/lib/errors/types';
+import type { ExternalWriteMode } from '@/lib/integrations/external-write-ladder';
+import { outboundWriteRefusal } from '@/lib/integrations/outbound-endpoint';
 import { logger } from '@/lib/observability/logger';
 import { appendAuditEntryOrQueue } from '@/lib/audit';
 import { buildSystemContext } from '@/app-layer/context-system';
@@ -74,15 +76,15 @@ import {
 } from '@/lib/mcp/protocol';
 import {
     SERVICE_PRINCIPAL_DISABLE_TOOL,
+    SERVICE_PRINCIPAL_ENDPOINT_PATH,
     SERVICE_PRINCIPAL_READ_TOOL,
 } from '@/lib/agentic/service-principal-disable';
 import {
     authenticateGrantCaller,
-    describeGrantAuthRefusal,
+    grantAuthRefused,
 } from '@/app-layer/usecases/entra-grant-auth';
 import {
     disableServicePrincipal,
-    endpointBindingRefusal,
     readServicePrincipalState,
 } from '@/app-layer/usecases/entra-service-principal-dispatch';
 import type { RequestContext } from '@/app-layer/types';
@@ -192,6 +194,7 @@ async function recordRefusal(refused: {
 
 async function callTool(
     ctx: RequestContext,
+    caller: { readonly connectionId: string; readonly writeMode: ExternalWriteMode },
     name: string,
     rawArgs: unknown,
 ): Promise<McpToolResult> {
@@ -200,6 +203,17 @@ async function callTool(
         typeof args.servicePrincipalId === 'string' ? args.servicePrincipalId.trim() : '';
 
     if (name === DISABLE_TOOL) {
+        // THE RUNG, asked here as well as by the dispatch, before anything is
+        // read. In-band, so the dispatch settles the row with the reason.
+        const refused = outboundWriteRefusal(caller.writeMode);
+        if (refused) {
+            await recordRefusal({
+                tenantId: ctx.tenantId,
+                kind: 'write_not_permitted_at_rung',
+                connectionId: caller.connectionId,
+            });
+            return refusal(refused);
+        }
         const outcome = await disableServicePrincipal(ctx, { servicePrincipalId });
         return outcome.ok ? ok({ disabled: true }) : refusal(outcome.refused);
     }
@@ -220,14 +234,14 @@ export const POST = withApiErrorHandling(async (req: NextRequest) => {
     // TRANSPORT AUTH FIRST, before the body is read.
     const header = req.headers.get('authorization');
     const named = /^Bearer\s+([^.\s]+)\./i.exec(header ?? '');
-    const auth = await authenticateGrantCaller(header);
+    const auth = await authenticateGrantCaller(header, SERVICE_PRINCIPAL_ENDPOINT_PATH);
     if (!auth.ok) {
         await recordRefusal({
             tenantId: auth.refusal.attributable ? auth.refusal.tenantId : null,
             kind: auth.refusal.kind,
             connectionId: named ? named[1] : null,
         });
-        throw unauthorized(describeGrantAuthRefusal(auth.refusal));
+        throw grantAuthRefused(auth.refusal);
     }
 
     // SYSTEM, not delegated: there is no User row behind this call.
@@ -236,17 +250,6 @@ export const POST = withApiErrorHandling(async (req: NextRequest) => {
         job: 'entra-service-principal-endpoint',
         discriminator: auth.connectionId,
     });
-
-    // THE CONNECTION MUST NAME THIS ENDPOINT, still before the body is read.
-    const binding = await endpointBindingRefusal(ctx, auth.connectionId);
-    if (binding) {
-        await recordRefusal({
-            tenantId: auth.tenantId,
-            kind: 'wrong_endpoint',
-            connectionId: auth.connectionId,
-        });
-        throw unauthorized(binding);
-    }
 
     let payload: unknown;
     try {
@@ -261,7 +264,7 @@ export const POST = withApiErrorHandling(async (req: NextRequest) => {
         // UNFILTERED: the only caller is our own dispatch, which resolved what
         // it may send before opening a socket.
         listTools: () => [...TOOLS],
-        callTool: (name, args) => callTool(ctx, name, args),
+        callTool: (name, args) => callTool(ctx, auth, name, args),
         // NO RESOURCES, stated rather than omitted — see the grant endpoint.
         listResources: () => [],
         readResource: () => {

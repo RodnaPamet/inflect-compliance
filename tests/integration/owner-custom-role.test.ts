@@ -24,7 +24,6 @@
  */
 import { readFileSync } from 'fs';
 import * as path from 'path';
-import { randomBytes } from 'crypto';
 
 import { DB_AVAILABLE } from './db-helper';
 import { prismaTestClient } from '../helpers/db';
@@ -40,6 +39,7 @@ import {
     redeemInvite,
     redeemPendingInvitesByEmail,
 } from '@/app-layer/usecases/tenant-invites';
+import { mintInviteToken } from '@/lib/auth/invite-token';
 import { BUILT_IN_SCOPE_REFUSAL, OWNER_TIER_CLEAR_REFUSAL } from '@/lib/roles';
 
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
@@ -363,13 +363,13 @@ describeFn('an OWNER never carries a custom role (real DB, two tenants)', () => 
 
         // An invite row written around `createInviteToken` (or before the custom
         // role was assigned) still materialises no OWNER-with-custom-role.
-        const token = randomBytes(32).toString('base64url');
+        const { token, tokenHash } = mintInviteToken();
         const invite = await prisma.tenantInvite.create({
             data: {
                 tenantId: a.tenantId,
                 email: emailOf('invite-person'),
                 role: 'OWNER',
-                token,
+                tokenHash,
                 invitedById: a.ownerUserId,
                 expiresAt: new Date(Date.now() + 60 * 60 * 1000),
             },
@@ -383,7 +383,7 @@ describeFn('an OWNER never carries a custom role (real DB, two tenants)', () => 
         // Re-arm it: the sign-in path skips it BEFORE claiming, so it stays pending.
         await prisma.tenantInvite.update({
             where: { id: invite.id },
-            data: { acceptedAt: null, token: randomBytes(32).toString('base64url') },
+            data: { acceptedAt: null, tokenHash: mintInviteToken().tokenHash },
         });
         await expect(
             redeemPendingInvitesByEmail({ userId: person.id, userEmail: emailOf('invite-person') }),

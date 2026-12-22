@@ -1,0 +1,197 @@
+/**
+ * The PM module's nightly jobs (Islestone module A2d): the purge of items and
+ * projects deleted past the window, the sort-key rebalance, and the Platform
+ * fan-out that enqueues both once a day for every workspace holding PM.
+ *
+ * The workspace A holds PM (the release flag names it and its organization
+ * holds the grant); B is in the same organization but not named by the flag,
+ * so it holds nothing and the fan-out never enqueues for it.
+ */
+import { PrismaClient } from '@prisma/client';
+import { randomUUID } from 'crypto';
+
+const enqueued: Array<{ name: string; payload: unknown; jobId?: string }> = [];
+jest.mock('@/app-layer/jobs/queue', () => ({
+    ...jest.requireActual('@/app-layer/jobs/queue'),
+    enqueue: jest.fn(async (name: string, payload: unknown, opts?: { jobId?: string }) => {
+        enqueued.push({ name, payload, jobId: opts?.jobId });
+        return { id: opts?.jobId ?? name };
+    }),
+}));
+
+import { prismaTestClient } from '../helpers/db';
+import { makeRequestContext } from '../helpers/make-context';
+import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
+import { DB_AVAILABLE } from './db-helper';
+import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
+import { hashForLookup } from '@/lib/security/encryption';
+import { createTeam } from '@/app-layer/usecases/pm/team';
+import { createProject, deleteProject } from '@/app-layer/usecases/pm/project';
+import { listWorkItemTypes } from '@/app-layer/usecases/pm/work-item-type';
+import { createWorkItem, deleteWorkItem, listWorkItems } from '@/app-layer/usecases/pm/work-item';
+import { addComment } from '@/app-layer/usecases/pm/work-item-collab';
+import { addWorkItemRelation } from '@/app-layer/usecases/pm/work-item-relations';
+import { WORK_ITEM_PURGE_DAYS } from '@/app-layer/usecases/pm/work-item-purge';
+import { SORT_KEY_REBALANCE_LENGTH } from '@/app-layer/domain/pm/fractional-index';
+import { runPmSortKeyRebalance, runPmWorkItemPurge } from '@/lib/modules/pm/jobs';
+import { runModuleMaintenanceDispatch } from '@/app-layer/jobs/module-maintenance-dispatch';
+import { DAILY_BUCKET_MS, dispatchJobId } from '@/app-layer/jobs/fan-out';
+
+const describeFn = DB_AVAILABLE ? describe : describe.skip;
+const prisma: PrismaClient = prismaTestClient();
+jest.setTimeout(120_000);
+
+const SUITE = randomUUID().slice(0, 8);
+const A = `pm-pg-a-${SUITE}`;
+const B = `pm-pg-b-${SUITE}`;
+const ORG = `pm-pg-org-${SUITE}`;
+let ownerId = '';
+let orgId = '';
+const savedFlag = process.env.MODULE_PREVIEW_PM_TENANTS;
+const DAY = 86_400_000;
+
+function owner() {
+    const moduleRoles = { PM: 'OWNER' };
+    return makeRequestContext('OWNER', {
+        tenantId: A,
+        tenantSlug: A,
+        userId: ownerId,
+        heldModules: ['PM'],
+        moduleRoles,
+        appPermissions: withModuleRoles(getPermissionsForRole('OWNER'), moduleRoles as never),
+    });
+}
+
+/** Move a deletion back past the window, as time passing would. */
+async function ageDeletion(where: { id: { in: string[] } }, days: number) {
+    await prisma.workItem.updateMany({ where: { tenantId: A, ...where }, data: { deletedAt: new Date(Date.now() - days * DAY) } });
+}
+
+describeFn('the PM nightly jobs', () => {
+    let teamId = '';
+    let typeId = '';
+
+    beforeAll(async () => {
+        process.env.MODULE_PREVIEW_PM_TENANTS = A;
+        orgId = (await prisma.organization.create({ data: { name: ORG, slug: ORG } })).id;
+        for (const t of [A, B]) await prisma.tenant.create({ data: { id: t, name: t, slug: t, organizationId: orgId } });
+        await prisma.organizationModuleGrant.create({ data: { organizationId: orgId, module: 'PM' } });
+        const email = `pm-pg-owner-${SUITE}@example.com`;
+        ownerId = (await prisma.user.create({ data: { email, emailHash: hashForLookup(email) } })).id;
+        await prisma.tenantMembership.create({ data: { tenantId: A, userId: ownerId, role: 'OWNER' } });
+        const team = await createTeam(owner(), { name: 'Core' });
+        teamId = team.id;
+        typeId = (await listWorkItemTypes(owner()))[0].id;
+    });
+
+    afterAll(async () => {
+        if (savedFlag === undefined) delete process.env.MODULE_PREVIEW_PM_TENANTS;
+        else process.env.MODULE_PREVIEW_PM_TENANTS = savedFlag;
+        await deleteAuditRowsForTenants(prisma, [A, B]);
+        await prisma.tenant.updateMany({ where: { id: { in: [A, B] } }, data: { deletedAt: new Date() } });
+        await prisma.workItem.updateMany({ where: { tenantId: { in: [A, B] } }, data: { assigneeId: null } });
+        await prisma.tenantMembership.deleteMany({ where: { tenantId: { in: [A, B] } } });
+        await prisma.tenant.deleteMany({ where: { id: { in: [A, B] } } });
+        await deleteAuditRowsForUsers(prisma, [`sys_${A}`, `sys_${B}`]);
+        await prisma.user.deleteMany({ where: { id: { in: [`sys_${A}`, `sys_${B}`] } } });
+        await deleteOrgAuditRowsForOrganizations(prisma, [orgId]);
+        await prisma.organization.deleteMany({ where: { id: orgId } });
+        await deleteAuditRowsForUsers(prisma, [ownerId]);
+        await prisma.user.deleteMany({ where: { id: ownerId } });
+        await prisma.$disconnect();
+    });
+
+    it('the purge removes items deleted past the window with what hangs off them, and keeps the rest', async () => {
+        const ctx = owner();
+        const projectId = (await createProject(ctx, { teamId, name: 'Purge', keyPrefix: 'PUR' })).id;
+        const parent = await createWorkItem(ctx, { projectId, typeId, title: 'Old parent' });
+        const child = await createWorkItem(ctx, { projectId, typeId, title: 'Old child', parentId: parent.id });
+        const recent = await createWorkItem(ctx, { projectId, typeId, title: 'Recently deleted' });
+        const live = await createWorkItem(ctx, { projectId, typeId, title: 'Live' });
+        await addComment(ctx, parent.id, { body: 'A comment the purge takes' });
+        await addWorkItemRelation(ctx, live.id, { type: 'RELATES', toId: parent.id });
+        await deleteWorkItem(ctx, parent.id);
+        await deleteWorkItem(ctx, recent.id);
+        await ageDeletion({ id: { in: [parent.id, child.id] } }, WORK_ITEM_PURGE_DAYS + 1);
+        await ageDeletion({ id: { in: [recent.id] } }, WORK_ITEM_PURGE_DAYS - 1);
+
+        const outcome = await runPmWorkItemPurge({ tenantId: A });
+
+        expect(outcome).toEqual({ items: 2, projects: 0 });
+        const left = await prisma.workItem.findMany({ where: { tenantId: A, projectId }, select: { id: true } });
+        expect(left.map((r) => r.id).sort()).toEqual([recent.id, live.id].sort());
+        expect(await prisma.pmComment.count({ where: { tenantId: A, workItemId: parent.id } })).toBe(0);
+        expect(await prisma.workItemRelation.count({ where: { tenantId: A, OR: [{ fromId: parent.id }, { toId: parent.id }] } })).toBe(0);
+        const audit = await prisma.auditLog.findFirst({ where: { tenantId: A, action: 'WORK_ITEM_PURGED' }, orderBy: { createdAt: 'desc' } });
+        expect(audit?.detailsJson).toMatchObject({ category: 'data_lifecycle', operation: 'purged', recordCount: 2, graceDays: WORK_ITEM_PURGE_DAYS });
+        // Nothing left past the window: a second run deletes nothing and writes no entry.
+        const before = await prisma.auditLog.count({ where: { tenantId: A, action: 'WORK_ITEM_PURGED' } });
+        expect(await runPmWorkItemPurge({ tenantId: A })).toEqual({ items: 0, projects: 0 });
+        expect(await prisma.auditLog.count({ where: { tenantId: A, action: 'WORK_ITEM_PURGED' } })).toBe(before);
+    });
+
+    it('the purge removes a project deleted past the window with all its items, live ones included', async () => {
+        const ctx = owner();
+        const projectId = (await createProject(ctx, { teamId, name: 'Gone', keyPrefix: 'GON' })).id;
+        const items = [];
+        for (let i = 0; i < 3; i++) items.push(await createWorkItem(ctx, { projectId, typeId, title: `Item ${i}` }));
+        await addComment(ctx, items[0]!.id, { body: 'Goes with the project' });
+        await deleteProject(ctx, projectId);
+        const kept = (await createProject(ctx, { teamId, name: 'Kept deleted', keyPrefix: 'KEP' })).id;
+        await deleteProject(ctx, kept);
+        await prisma.project.updateMany({ where: { tenantId: A, id: projectId }, data: { deletedAt: new Date(Date.now() - (WORK_ITEM_PURGE_DAYS + 1) * DAY) } });
+
+        const outcome = await runPmWorkItemPurge({ tenantId: A });
+
+        expect(outcome).toEqual({ items: 3, projects: 1 });
+        expect(await prisma.project.count({ where: { tenantId: A, id: projectId } })).toBe(0);
+        expect(await prisma.workItem.count({ where: { tenantId: A, projectId } })).toBe(0);
+        expect(await prisma.project.count({ where: { tenantId: A, id: kept } })).toBe(1);
+    });
+
+    it('the rebalance rewrites long keys in their order, deleted rows included, and leaves short ones alone', async () => {
+        const ctx = owner();
+        const projectId = (await createProject(ctx, { teamId, name: 'Order', keyPrefix: 'ORD' })).id;
+        const ids: string[] = [];
+        for (let i = 0; i < 6; i++) ids.push((await createWorkItem(ctx, { projectId, typeId, title: `Row ${i}` })).id);
+        await deleteWorkItem(ctx, ids[2]!);
+        // Long keys that keep the creation order, as many placements between neighbours would leave.
+        for (const [i, id] of ids.entries()) {
+            await prisma.workItem.update({ where: { id }, data: { sortKey: `a${'V'.repeat(SORT_KEY_REBALANCE_LENGTH)}${i}` } });
+        }
+        const versions = await prisma.workItem.findMany({ where: { id: { in: ids } }, select: { id: true, version: true } });
+        const shortProject = (await createProject(ctx, { teamId, name: 'Short', keyPrefix: 'SHO' })).id;
+        const short = await createWorkItem(ctx, { projectId: shortProject, typeId, title: 'Untouched' });
+
+        const outcome = await runPmSortKeyRebalance({ tenantId: A });
+
+        expect(outcome).toEqual({ projects: 1, items: 6 });
+        const rows = await prisma.workItem.findMany({ where: { id: { in: ids } }, select: { id: true, sortKey: true, version: true } });
+        expect(rows.every((r) => r.sortKey.length <= SORT_KEY_REBALANCE_LENGTH)).toBe(true);
+        expect([...rows].sort((x, y) => (x.sortKey < y.sortKey ? -1 : x.sortKey > y.sortKey ? 1 : 0)).map((r) => r.id)).toEqual(ids);
+        // A rewrite of the order changes what no view shows, so no version moves.
+        expect(rows.map((r) => [r.id, r.version]).sort()).toEqual(versions.map((r) => [r.id, r.version]).sort());
+        expect((await prisma.workItem.findUnique({ where: { id: short.id }, select: { sortKey: true } }))!.sortKey).toBe(short.sortKey);
+        const live = await listWorkItems(ctx, { projectId });
+        expect(live.items.map((i) => i.id)).toEqual(ids.filter((_, i) => i !== 2));
+        expect(await runPmSortKeyRebalance({ tenantId: A })).toEqual({ projects: 0, items: 0 });
+    });
+
+    it('the fan-out enqueues each nightly job once a day for a workspace holding PM, never for one that does not', async () => {
+        enqueued.length = 0;
+        const now = new Date('2026-12-18T03:25:00Z');
+        await runModuleMaintenanceDispatch(now);
+        const mine = enqueued.filter((e) => [A, B].includes((e.payload as { tenantId: string }).tenantId));
+        expect(mine.map((e) => e.name).sort()).toEqual(['pm-work-item-purge', 'pm-work-item-sortkey-rebalance']);
+        expect(mine.every((e) => (e.payload as { tenantId: string }).tenantId === A)).toBe(true);
+        expect(mine.map((e) => e.jobId).sort()).toEqual([
+            dispatchJobId('pm-work-item-purge', A, DAILY_BUCKET_MS, now.getTime()),
+            dispatchJobId('pm-work-item-sortkey-rebalance', A, DAILY_BUCKET_MS, now.getTime()),
+        ].sort());
+        // Later the same day the ids repeat, so the queue keeps one of each.
+        enqueued.length = 0;
+        await runModuleMaintenanceDispatch(new Date('2026-12-18T22:00:00Z'));
+        const again = enqueued.filter((e) => (e.payload as { tenantId: string }).tenantId === A).map((e) => e.jobId).sort();
+        expect(again).toEqual(mine.map((e) => e.jobId).sort());
+    });
+});

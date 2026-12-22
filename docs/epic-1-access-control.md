@@ -90,8 +90,11 @@ Both explicitly `false` for ADMIN and below.
 Admin clicks "Invite" in /admin/members
     → POST /api/t/:slug/admin/invites { email, role }
     → createInviteToken generates 256-bit base64url token
-    → TenantInvite row: { email, role, token, expiresAt = +7d,
-                           invitedById, acceptedAt:null, revokedAt:null }
+    → TenantInvite row: { email, role, tokenHash = SHA-256(token),
+                           expiresAt = +7d, invitedById,
+                           acceptedAt:null, revokedAt:null }
+    → Response: { invite, url } — the link is shown here once and emailed;
+      the listing never returns it, and inviting again makes a new one
     → Audit: MEMBER_INVITED
 
 Invitee opens email, clicks /invite/<token>
@@ -108,7 +111,8 @@ User completes OAuth
     → redeemInvite runs in two steps:
          Step 1 (standalone commit): atomic claim —
            UPDATE TenantInvite SET acceptedAt = now()
-           WHERE token = X AND acceptedAt IS NULL AND revokedAt IS NULL
+           WHERE tokenHash = SHA-256(X) AND acceptedAt IS NULL
+             AND revokedAt IS NULL
              AND expiresAt > now()
            Count 0? → fetch to produce 404/410 error.
            Count 1? → invite is now claimed.
