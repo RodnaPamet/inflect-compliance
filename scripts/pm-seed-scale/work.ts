@@ -32,6 +32,9 @@
  * twelve holidays around today, as Islestone's seed writes them.
  *
  * A15: blocks relations within each project (`./relations.ts`).
+ *
+ * A21b: each team's estimate unit, estimates on the items, and the members'
+ * capacity and time off (`./workload.ts`).
  */
 import { randomUUID } from 'node:crypto';
 
@@ -40,7 +43,7 @@ import type { RequestContext } from '@/app-layer/types';
 import { createCustomField, listCustomFields } from '@/app-layer/usecases/pm/custom-field';
 import { createLabel } from '@/app-layer/usecases/pm/label';
 import { createProject } from '@/app-layer/usecases/pm/project';
-import { createTeam } from '@/app-layer/usecases/pm/team';
+import { createTeam, updateTeam } from '@/app-layer/usecases/pm/team';
 import { addTeamHolidays, addWorkspaceHolidays, setTeamWorkingCalendar, setWorkspaceWorkingCalendar } from '@/app-layer/usecases/pm/working-calendar';
 import { keysBetween } from '@/app-layer/domain/pm/fractional-index';
 import { runWithAuditContext } from '@/lib/audit-context';
@@ -52,6 +55,7 @@ import { stream, zipf } from './random';
 import { seedRelations, verifyRelations } from './relations';
 import { memberEmail } from './shapes';
 import { seedTimeEntries, verifyTimeEntries } from './time';
+import { estimateFor, seedCapacityAndTimeOff, seedEstimateUnit, verifyWorkload } from './workload';
 
 const DAY = 86_400_000;
 const CHUNK = 2_000;
@@ -148,14 +152,17 @@ async function ownerContext(tenantId: string, slug: string): Promise<{ ctx: Requ
 }
 
 /** The configuration, through the usecases; what exists is read back. */
-async function ensureConfiguration(tenantId: string, slug: string, projects: number): Promise<World> {
+async function ensureConfiguration(tenantId: string, slug: string, count: number, projects: number): Promise<World> {
     const { ctx, writerIds } = await ownerContext(tenantId, slug);
     const teams: World['teams'] = [];
     for (const [t, name] of TEAMS.entries()) {
         if (t > 0 && projects <= 3) break;
         // guardrail-allow: n+1 — a seed reads or makes two teams, once.
         let team = await prisma.team.findFirst({ where: { tenantId, name }, select: { id: true } });
-        if (!team) team = { id: (await createTeam(ctx, { name })).id };
+        if (!team) {
+            team = { id: (await createTeam(ctx, { name })).id };
+            await updateTeam(ctx, team.id, { estimateUnit: seedEstimateUnit(t, count) });
+        }
         // guardrail-allow: n+1 — as above.
         const states = await prisma.workflowState.findMany({ where: { tenantId, teamId: team.id }, select: { id: true, name: true, category: true }, take: 50 });
         const labels: string[] = [];
@@ -279,6 +286,9 @@ interface Row {
     parentId: string | null;
     sortKey: string;
     dueDate: Date | null;
+    /** A21b: the estimate in the team's unit, or none. */
+    estimateMinutes: number | null;
+    estimatePoints: number | null;
     startedAt: Date | null;
     completedAt: Date | null;
     cancelledAt: Date | null;
@@ -323,6 +333,7 @@ function planRows(w: World, slug: string, count: number, now: Date): Row[] {
         const cycleRng = stream(slug, `cycles:${p}`);
         const milestoneRng = stream(slug, `milestones:${p}`);
         const waitingRng = stream(slug, `waiting:${p}`);
+        const estimateRng = stream(slug, `estimates:${p}`);
         const past = team.cycles.filter((c) => c.past);
         const open = team.cycles.filter((c) => !c.past);
         for (const [j, i] of indices.entries()) {
@@ -373,6 +384,7 @@ function planRows(w: World, slug: string, count: number, now: Date): Row[] {
                 parentId,
                 sortKey: keys[j]!,
                 dueDate,
+                ...estimateFor(estimateRng, seedEstimateUnit(project.teamIndex, count), count),
                 startedAt: state.category === 'STARTED' || state.category === 'DONE' ? createdAt : null,
                 completedAt: state.category === 'DONE' ? createdAt : null,
                 cancelledAt: state.category === 'CANCELLED' ? createdAt : null,
@@ -393,21 +405,24 @@ async function insertRows(tenantId: string, rows: readonly Row[]): Promise<void>
     await prisma.$executeRaw`
         INSERT INTO "pm"."WorkItem" ("id", "tenantId", "projectId", "teamId", "number", "typeId", "title", "stateId", "stateCategory",
             "priority", "assigneeId", "createdByUserId", "parentId", "sortKey", "dueDate", "startedAt", "completedAt", "cancelledAt",
-            "version", "createdAt", "updatedAt", "deletedAt", "deletedByUserId", "deletionId", "cycleId", "milestoneId", "waitingOnUserId")
+            "version", "createdAt", "updatedAt", "deletedAt", "deletedByUserId", "deletionId", "cycleId", "milestoneId", "waitingOnUserId",
+            "estimateMinutes", "estimatePoints")
         SELECT t."id", ${tenantId}, t."projectId", t."teamId", t."number", t."typeId", t."title", t."stateId",
                t."stateCategory"::"pm"."WorkflowStateCategory", t."priority"::"pm"."WorkItemPriority", t."assigneeId",
                t."createdByUserId", t."parentId", t."sortKey", t."dueDate"::date, t."startedAt", t."completedAt", t."cancelledAt",
-               1, t."createdAt", t."createdAt", t."deletedAt", t."deletedByUserId", t."deletionId", t."cycleId", t."milestoneId", t."waitingOnUserId"
+               1, t."createdAt", t."createdAt", t."deletedAt", t."deletedByUserId", t."deletionId", t."cycleId", t."milestoneId", t."waitingOnUserId",
+               t."estimateMinutes", t."estimatePoints"
           FROM unnest(${col('id')}::text[], ${col('projectId')}::text[], ${col('teamId')}::text[], ${col('number')}::int[],
                       ${col('typeId')}::text[], ${col('title')}::text[], ${col('stateId')}::text[], ${col('stateCategory')}::text[],
                       ${col('priority')}::text[], ${col('assigneeId')}::text[], ${col('createdByUserId')}::text[], ${col('parentId')}::text[],
                       ${col('sortKey')}::text[], ${col('dueDate')}::timestamptz[], ${col('startedAt')}::timestamptz[],
                       ${col('completedAt')}::timestamptz[], ${col('cancelledAt')}::timestamptz[], ${col('createdAt')}::timestamptz[],
                       ${col('deletedAt')}::timestamptz[], ${col('deletedByUserId')}::text[], ${col('deletionId')}::text[],
-                      ${col('cycleId')}::text[], ${col('milestoneId')}::text[], ${col('waitingOnUserId')}::text[])
+                      ${col('cycleId')}::text[], ${col('milestoneId')}::text[], ${col('waitingOnUserId')}::text[],
+                      ${col('estimateMinutes')}::int[], ${col('estimatePoints')}::int[])
             AS t("id", "projectId", "teamId", "number", "typeId", "title", "stateId", "stateCategory", "priority", "assigneeId",
                  "createdByUserId", "parentId", "sortKey", "dueDate", "startedAt", "completedAt", "cancelledAt", "createdAt",
-                 "deletedAt", "deletedByUserId", "deletionId", "cycleId", "milestoneId", "waitingOnUserId")`;
+                 "deletedAt", "deletedByUserId", "deletionId", "cycleId", "milestoneId", "waitingOnUserId", "estimateMinutes", "estimatePoints")`;
     const labelled = rows.filter((r) => r.labelId);
     if (labelled.length > 0) {
         await prisma.$executeRaw`
@@ -435,7 +450,7 @@ async function insertRows(tenantId: string, rows: readonly Row[]): Promise<void>
  * owner first, for the seeds that follow.
  */
 export async function ensureWorkItems(tenantId: string, slug: string, count: number, projects: number): Promise<readonly string[]> {
-    const w = await ensureConfiguration(tenantId, slug, projects);
+    const w = await ensureConfiguration(tenantId, slug, count, projects);
     const existing = await prisma.workItem.count({ where: { tenantId } });
     if (existing > 0) return w.writerIds;
     const rows = planRows(w, slug, count, new Date());
@@ -476,6 +491,8 @@ export async function ensureWorkItems(tenantId: string, slug: string, count: num
     await seedTimeEntries(tenantId, slug, w.writerIds, w.writerIds[0]!);
     // A15: what blocks what.
     await seedRelations(tenantId, slug, w.writerIds[0]!);
+    // A21b: who has how many hours, and who is away when.
+    await seedCapacityAndTimeOff(tenantId, slug, w.writerIds, w.teams[0]!.id);
     return w.writerIds;
 }
 
@@ -567,6 +584,8 @@ export async function verifyWork(tenantId: string, slug: string, count: number, 
         problems.push(...(await verifyTimeEntries(tenantId, slug)));
         // A15: about three blocks relations in ten items, none of them a cycle.
         problems.push(...(await verifyRelations(tenantId, slug)));
+        // A21b: estimates, capacity and time off.
+        problems.push(...(await verifyWorkload(tenantId, slug, count)));
     }
     return problems;
 }
