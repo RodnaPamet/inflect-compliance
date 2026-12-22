@@ -19846,7 +19846,18 @@
       "toggleTheme": "Toggle theme",
       "signOut": "Sign out"
     },
-    "searchFailed": "Search failed. Try again in a moment."
+    "searchFailed": "Search failed. Try again in a moment.",
+    "moduleKinds": {
+      "PM": {
+        "workItem": "Work items",
+        "project": "Projects"
+      }
+    },
+    "matchedIn": {
+      "description": "In the description",
+      "comment": "In a comment"
+    },
+    "recentMatches": "Many descriptions and comments match: showing the best of the most recent ones. Titles and keys are searched in full."
   },
   "shortcuts": {
     "title": "Keyboard shortcuts",
@@ -28937,7 +28948,8 @@
         "inbox": "Inbox",
         "roadmap": "Roadmap",
         "analytics": "Analytics",
-        "workload": "Workload"
+        "workload": "Workload",
+        "search": "Search"
       },
       "home": {
         "title": "Islestone",
@@ -29132,7 +29144,8 @@
           "resource": "work item",
           "resourcePlural": "work items",
           "loadingAria": "Loading work items",
-          "loadMore": "Load more"
+          "loadMore": "Load more",
+          "recentMatches": "Many descriptions and comments match this search: showing the most recent of those matches. Titles and keys are searched in full."
         },
         "new": {
           "title": "New work item",
@@ -32609,6 +32622,26 @@
             "loading": "Reading {key}…",
             "loadFailed": "The item could not be read. Try again."
           }
+        }
+      },
+      "search": {
+        "title": "Search",
+        "description": "Work items by title, key, description and comment, and projects by name and key, among what you can see.",
+        "loadingAria": "Loading the search",
+        "label": "Words, a phrase in quotes, or a key",
+        "placeholder": "Search work items and projects…",
+        "submit": "Search",
+        "hint": "Type a word, a phrase in quotes, or a key such as WEB-12.",
+        "emptyTitle": "Nothing found",
+        "emptyDescription": "Nothing you can see matches “{query}”.",
+        "capped": "The best {count} are shown. Narrow the search to see others.",
+        "group": {
+          "workItem": "Work items",
+          "project": "Projects"
+        },
+        "matchedIn": {
+          "description": "In the description",
+          "comment": "In a comment"
         }
       },
       "hereNow": {
