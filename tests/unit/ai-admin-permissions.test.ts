@@ -59,11 +59,13 @@ const EXPECTED_AI_ADMIN: { [D in keyof PermissionSet]: PermissionSet[D] } = {
     // Agent memory is about agents (Step 4, owner decisions 2026-12-20): all three.
     agent_memory: { recall: true, view: true, manage: true },
     // No role holds a restricted key (U20).
-    erp: { payroll_view: false, bank_view: false, treasury_view: false },
+    erp: { payroll_view: false, bank_view: false, treasury_view: false, medical_view: false },
     // READER's CRM read, and no CRM write (Inflect Business P03.1a).
     crm: { view: true, leads_manage: false, accounts_manage: false, team_manage: false, import: false, forms_manage: false, deals_manage: false, quotes_approve: false, finance_review: false, mail_review: false, campaigns_manage: false, campaigns_approve: false, fulfilment: false },
     // READER's ERP books read, and no ERP write (Inflect Business P14.1a).
     erp_accounting: { view: true, records_manage: false, accounting_manage: false, accounting_approve: false, filings_manage: false },
+    // READER's own leave and team dates (Inflect Business P22), nothing of HR.
+    erp_hr: { view: false, manage: false, approve: false, team_view: true },
     // The PM module's keys come from a person's role in the module, never from
     // an inflect role (owner decision 802): AI_ADMIN's set holds none of them.
     pm: { view: false, export: false },
