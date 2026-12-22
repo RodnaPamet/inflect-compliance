@@ -1100,6 +1100,8 @@ export interface JobPayloadMap {
     'pm-file-recheck': { tenantId: string; storedFileId: string; attachmentId: string; requestedByUserId: string };
     /** Islestone module A32f: draw a completed checklist record's PDF and file it on the record; `rerender` once more, when its check could not finish. */
     'pm-checklist-record-pdf': { tenantId: string; recordId: string; rerender?: boolean };
+    /** Islestone module A34j: draw an electrical design's documentation pack and file it on its canvas, as the person who asked. */
+    'pm-electrical-pack-pdf': { tenantId: string; pageId: string; requestedByUserId: string };
     /** Islestone module A31a: queue a workspace's due file checks, end its abandoned uploads and delete its removed files' bytes. */
     'pm-file-sweep': { tenantId: string };
     /** Islestone module A31a: purge a workspace's attachments removed or held past the window, and the files nothing names. */
@@ -2530,6 +2532,15 @@ export const JOB_DEFAULTS: Record<JobName, {
         backoff: { type: 'exponential', delay: 60_000 },
         removeOnComplete: 100,
         removeOnFail: 500,
+    },
+    'pm-electrical-pack-pdf': {
+        // ONE attempt, as in Islestone: the person who asked sees that none came
+        // and may ask again. Its id names the canvas, so a canvas has at most one
+        // on its way, and it is not kept: a kept one would swallow the next request.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: true,
+        removeOnFail: true,
     },
     'pm-file-sweep': {
         // ONE attempt: the next quarter of an hour takes what this one left.
