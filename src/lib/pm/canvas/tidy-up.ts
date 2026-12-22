@@ -1,8 +1,8 @@
 /**
  * "Tidy up": a canvas's shapes laid out in layers, left to right or top to
- * bottom (Islestone module A30c; Islestone's `src/lib/canvas/auto-layout.ts` and
- * `components/canvas/auto-layout-host.ts`, sub-phase 4.2d, same licensor, both
- * adapted from this repository's process canvas; its owner decisions 381 and
+ * bottom (Islestone module A30c, A34d; Islestone's `src/lib/canvas/auto-layout.ts`
+ * and `components/canvas/auto-layout-host.ts`, sub-phases 4.2d and 4.6a, same
+ * licensor, both adapted from this repository's process canvas; its owner decisions 381 and
  * 522). The layout itself is that canvas's own
  * (`src/lib/processes/canvas-auto-layout.ts`, dagre), which keeps a group's
  * centre where it was; this file decides what is a group and what moves.
@@ -12,15 +12,19 @@
  *   - The groups: the shapes directly on the canvas, and each frame's own,
  *     laid out inside their frame. The deepest go first: a frame grows to hold
  *     its tidied children, never shrinks, and is then laid out at its new size.
- *   - What moves: every shape but a connector, which follows its ends. What
- *     orders them: each connector bound at both ends, lifted to the shapes of
- *     the group that hold those ends.
+ *   - What moves: every shape but a connector or a conductor, which follow
+ *     their ends, and a locked shape, which stays and counts for nothing. What
+ *     orders them: each connector or conductor bound at both ends, lifted to the
+ *     shapes of the group that hold those ends.
  *   - One change of the canvas and one step to undo.
  *
  * It names no tldraw: the editor is typed by what is read of it. Loaded with
  * `import()` by the editor when a person tidies, so dagre is in no first load.
  */
+import type { TERMINAL_BINDING_TYPE } from '@/lib/pm/electrical/spec';
 import { computeAutoLayout, type AutoLayoutDirection } from '@/lib/processes/canvas-auto-layout';
+
+import { isLine, isPlaced, LINES } from './lines';
 
 export type TidyDirection = AutoLayoutDirection;
 
@@ -99,20 +103,21 @@ interface ShapeLike {
     x: number;
     y: number;
     parentId: string;
+    isLocked?: boolean;
     /** A frame's own size (`props.w`, `props.h`); other shapes are read by their bounds. */
     props?: { w?: number; h?: number };
 }
 interface BindingLike {
     fromId: string;
     toId: string;
-    props: { terminal?: unknown };
+    props: { terminal?: unknown; end?: unknown };
 }
 /** The editor, as far as "Tidy up" reads and writes it. */
 export interface TidyEditorLike {
     getCurrentPageShapes(): ShapeLike[];
     getSelectedShapes(): ShapeLike[];
     getShapePageBounds(id: never): { w: number; h: number } | undefined;
-    getBindingsFromShape(shape: never, type: 'arrow'): BindingLike[];
+    getBindingsFromShape(shape: never, type: 'arrow' | typeof TERMINAL_BINDING_TYPE): BindingLike[];
     markHistoryStoppingPoint(name?: string): unknown;
     run(fn: () => void): unknown;
     updateShapes(partials: never): unknown;
@@ -120,9 +125,9 @@ export interface TidyEditorLike {
 
 export type TidyUpScope = 'selection' | 'canvas';
 
-/** The selection's shapes to tidy, or the whole canvas when fewer than two are selected (not connectors). */
+/** The selection's shapes to tidy, or the whole canvas when fewer than two that can be placed are selected. */
 export function tidyUpScope(editor: TidyEditorLike): TidyUpScope {
-    return editor.getSelectedShapes().filter((s) => s.type !== 'arrow').length >= 2 ? 'selection' : 'canvas';
+    return editor.getSelectedShapes().filter(isPlaced).length >= 2 ? 'selection' : 'canvas';
 }
 
 /** Lay out the canvas or the selection (see the header); answers how many shapes moved or grew. */
@@ -130,7 +135,7 @@ export function runTidyUp(editor: TidyEditorLike, direction: AutoLayoutDirection
     const all = editor.getCurrentPageShapes();
     const byId = new Map(all.map((s) => [s.id, s] as const));
     const scope = tidyUpScope(editor);
-    const chosen = new Set((scope === 'selection' ? editor.getSelectedShapes() : all).filter((s) => s.type !== 'arrow').map((s) => s.id));
+    const chosen = new Set((scope === 'selection' ? editor.getSelectedShapes() : all).filter(isPlaced).map((s) => s.id));
 
     // The groups: each parent's chosen children.
     const groups = new Map<string, ShapeLike[]>();
@@ -153,15 +158,14 @@ export function runTidyUp(editor: TidyEditorLike, direction: AutoLayoutDirection
         for (let s = byId.get(id); s; s = byId.get(s.parentId)) n += 1;
         return n;
     };
-    const connectors = all
-        .filter((s) => s.type === 'arrow')
-        .map((arrow) => {
-            const ends = editor.getBindingsFromShape(arrow as never, 'arrow');
-            const start = ends.find((b) => b.props.terminal === 'start')?.toId;
-            const end = ends.find((b) => b.props.terminal === 'end')?.toId;
-            return start && end ? { start, end } : null;
-        })
-        .filter((c): c is { start: string; end: string } => c !== null);
+    const connectors = all.flatMap((line) => {
+        const how = LINES[line.type];
+        if (!how) return [];
+        const ends = editor.getBindingsFromShape(line as never, how.binding);
+        const start = ends.find((b) => b.props[how.end] === 'start')?.toId;
+        const end = ends.find((b) => b.props[how.end] === 'end')?.toId;
+        return start && end ? [{ start, end }] : [];
+    });
 
     /** Every change by shape id: a new position, a frame's new size, or both. */
     const updates = new Map<string, { id: string; type: string; x?: number; y?: number; props?: { w: number; h: number } }>();
@@ -195,7 +199,7 @@ export function runTidyUp(editor: TidyEditorLike, direction: AutoLayoutDirection
             // The frame grows to hold its tidied children and never shrinks (decision 522).
             const tidied = nodes.map((n) => ({ ...n, ...(placed.get(n.id) ?? {}) }));
             const others = all
-                .filter((s) => s.parentId === parentId && s.type !== 'arrow' && !members.has(s.id))
+                .filter((s) => s.parentId === parentId && !isLine(s) && !members.has(s.id))
                 .map((s) => ({ id: s.id, ...at(s), ...sizeOf(s) }));
             const frameSize = { w: parent.props?.w ?? sizeOf(parent).w, h: parent.props?.h ?? sizeOf(parent).h };
             const fit = fitFrameToChildren(frameSize, tidied, others);

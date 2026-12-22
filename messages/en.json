@@ -32063,7 +32063,12 @@
               "draw": "Drawing",
               "line": "Line",
               "workItem": "Work item",
-              "end": "Connector end"
+              "islestone-electrical": "Symbol",
+              "islestone-conductor": "Conductor",
+              "islestone-title-block": "Title block",
+              "islestone-array-layout": "Array layout",
+              "end": "Connector end",
+              "conductorEnd": "Conductor end"
             }
           }
         },
@@ -34201,16 +34206,40 @@
       "electrical": {
         "symbols": {
           "pv-module": "PV module",
+          "pv-string": "PV string",
+          "pv-array": "PV array",
           "optimiser": "Optimiser",
           "combiner-box": "Combiner box",
+          "fuse": "Fuse",
+          "isolator": "Isolator",
+          "spd": "Surge protective device",
           "inverter": "Inverter",
           "hybrid-inverter": "Hybrid inverter",
           "charge-controller": "Charge controller",
           "battery": "Battery",
+          "breaker": "Circuit breaker",
+          "rcd": "Residual current device",
+          "rcbo": "RCBO",
+          "contactor": "Contactor",
+          "changeover-switch": "Changeover switch",
+          "distribution-board": "Distribution board",
+          "busbar": "Busbar",
           "meter": "Meter",
+          "current-transformer": "Current transformer",
           "monitoring-device": "Monitoring device",
+          "grid-connection": "Grid connection point",
+          "mv-transformer": "MV transformer",
+          "ring-main-unit": "Ring main unit",
+          "mv-switchgear": "MV switchgear",
+          "mv-circuit-breaker": "MV circuit breaker",
+          "mv-current-transformer": "MV current transformer",
+          "protection-relay": "Protection relay",
+          "mv-grid-connection": "MV grid connection point",
           "generator": "Generator",
-          "ev-charger": "EV charger"
+          "load": "Load",
+          "ev-charger": "EV charger",
+          "earth-electrode": "Earth electrode",
+          "earthing-terminal": "Main earthing terminal"
         },
         "fields": {
           "pmaxWp": "Maximum power (STC)",
@@ -34294,6 +34323,23 @@
             "AC1": "Single-phase",
             "AC3": "Three-phase"
           }
+        },
+        "inspector": {
+          "conductor": "Conductor",
+          "arrayLayout": "Array layout"
+        },
+        "titleBlock": {
+          "heading": "Title block",
+          "project": "Project",
+          "site": "Site",
+          "designer": "Designer",
+          "revision": "Revision",
+          "date": "Date"
+        },
+        "layout": {
+          "notToScale": "Not to scale",
+          "tilt": "tilt {value}°",
+          "azimuth": "azimuth {value}°"
         }
       },
       "import": {
