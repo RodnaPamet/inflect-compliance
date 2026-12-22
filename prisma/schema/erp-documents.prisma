@@ -252,10 +252,14 @@ model ErpDueReminder {
   customerId       String
   /// The only channel: `TEST_SINK`.
   channel          String
-  /// QUEUED until the sink accepted it, then SENT.
+  /// QUEUED until the sink accepted it, then SENT; WITHDRAWN when the
+  /// item was settled, disputed or changed before delivery (P16.H).
   deliveryStatus   String    @default("QUEUED")
   deliveryRef      String?
   deliveredAt      DateTime?
+  /// SETTLED, DISPUTED or AMOUNT_CHANGED, only when WITHDRAWN.
+  withdrawnReason  String?
+  withdrawnAt      DateTime?
   asOfDay          DateTime  @db.Date
   createdByUserId  String?
   createdAt        DateTime  @default(now())
