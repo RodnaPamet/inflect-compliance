@@ -58,6 +58,7 @@ import {
     PM_INTAKE_PUBLIC_SUBMIT_LIMIT,
     PM_INTAKE_PUBLIC_SUBMIT_HOURLY_LIMIT,
     PM_INTAKE_CONFIRM_LIMIT,
+    PM_INTAKE_EMAIL_WEBHOOK_LIMIT,
 } from '@/lib/security/rate-limit';
 import { NextRequest, NextResponse } from 'next/server';
 
@@ -558,6 +559,9 @@ describe('Preset policy sanity', () => {
         ['PM_INTAKE_PUBLIC_SUBMIT_LIMIT', PM_INTAKE_PUBLIC_SUBMIT_LIMIT, 5, 60 * 1000, undefined],
         ['PM_INTAKE_PUBLIC_SUBMIT_HOURLY_LIMIT', PM_INTAKE_PUBLIC_SUBMIT_HOURLY_LIMIT, 30, 60 * 60 * 1000, undefined],
         ['PM_INTAKE_CONFIRM_LIMIT', PM_INTAKE_CONFIRM_LIMIT, 10, 60 * 1000, undefined],
+        // Islestone module A9c — the inbound email provider's webhook: every
+        // delivery comes from its few addresses, so this only bounds abuse.
+        ['PM_INTAKE_EMAIL_WEBHOOK_LIMIT', PM_INTAKE_EMAIL_WEBHOOK_LIMIT, 300, 60 * 1000, undefined],
     ];
 
     it('the pinned table covers every preset the module exports', () => {
