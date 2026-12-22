@@ -1164,8 +1164,8 @@ sub-phases it brings and its rough size.
 | A29 (built) | Canvas: the kind, schema, binding, editing | 4.2a–b | L |
 | A30 (built) | Work items on the canvas, tidy up, versions, export | 4.2c–d | L |
 | A31 (built, in three parts; file names in search are left) | Files: storage, the file check, uploads, attachments on items and comments | 4.4a–b | L |
-| A32 | Attachments on pages and canvases, allow and re-check | 4.4c | M |
-| A33 (built; files on a result, the filed PDF and the emails follow A31b) | Checklists, records, sign-offs, PDFs | 4.5 | L |
+| A32 (five parts are built; images inside a page or a canvas, the filed PDF and file names in search are left) | Attachments on pages and canvases, allow and re-check, a check's evidence | 4.4c | M |
+| A33 (built; files on a result came with A32, the filed PDF and the emails are left) | Checklists, records, sign-offs, PDFs | 4.5 | L |
 | A34 | Electrical design | 4.6 | L |
 | A35 (in five parts; four are built) | Automation engine | 5.1a–b | L |
 | A36 | Automation triggers, actions and builder | 5.1c–d | L |
@@ -4779,6 +4779,18 @@ Islestone's 4.5b):
   without a result answers `RESULT_REQUIRED`; the file check that settles the last
   gap asks nobody to sign, because the sign-off's bells are not written yet.
 
+As built (A32e, that evidence in the browser, in English and Bulgarian):
+- **On a check's card**, below the remark: open where the check asks for evidence
+  and has none, otherwise behind a button that counts the files, so a long
+  record reads no other check's. It is the item's own list and uploads over the
+  record's addresses, a held file's two acts included.
+- **"Evidence needed"** is offered on every check where the deployment attaches
+  files. Closed (`PM_FILES`), the record says nothing of files
+  (`ChecklistRecordData.files`), and the editor offers the rule only to turn it
+  off.
+- Difference from Islestone: the picker does not ask for the camera, so a phone
+  offers its camera and its files both.
+
 As built (A33a, checklists and their versions on the server: Islestone's
 sub-phase 4.5a without its pages):
 - **Four tables, the module's own** (`Checklist`, `ChecklistVersion`,
@@ -4836,10 +4848,8 @@ the browser):
   browser's storage; one that met a newer result is shown beside it.
 - **On a work item**: the records run against it, and the check it was opened
   from. The settings' project templates count their checklists.
-- **Two controls wait.** "Evidence needed" is shown only on a check that already
-  asks for it, to turn it off (A31b brings the files, below the remark in
-  `CheckCard.tsx`), and the recipient list is kept as it is and not offered until
-  the completed record's email.
+- **One control waits**: the recipient list is kept as it is and not offered until
+  the completed record's email. ("Evidence needed" came with A32e, above.)
 
 As built (A33d, a record's PDF: Islestone's sub-phase 4.5c, drawn when asked):
 - **"Download the PDF" on a completed record** draws it with the Platform's PDF
@@ -4850,10 +4860,10 @@ As built (A33d, a record's PDF: Islestone's sub-phase 4.5c, drawn when asked):
   none.
 - **As its reader sees the record**: a work item they may not see is not named.
   Each export is recorded with the content hash.
-- **What waits for A31b**: Islestone files the PDF once, as an attachment of the
-  record, checks it like any file and emails it to the recipient list. The job
-  files what `renderChecklistRecordPdf` draws; the photos and files on a result are
-  drawn there below its remark.
+- **What waits for a later part of A32**: Islestone files the PDF once, as an
+  attachment of the record, checks it like any file and emails it to the recipient
+  list. The job files what `renderChecklistRecordPdf` draws; the photos and files on
+  a result are drawn there below its remark.
 
 As built (A35a, the automation events and their outbox; A35 is Islestone's 5.1a
 and 5.1b in five parts: a, this; b, the engine; c, the "Notify" action and the
