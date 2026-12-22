@@ -564,6 +564,10 @@ model Tenant {
   // A12g: recipient lists.
   pmRecipientLists          RecipientList[]
   pmRecipientListMembers    RecipientListMember[]
+  // A13: reviews.
+  pmReviewRounds            WorkItemReviewRound[]
+  pmReviewSteps             WorkItemReviewStep[]
+  pmReviewers               WorkItemReviewer[]
 
   @@index([organizationId])
   /// Per-region operational scans (e.g. "list every EU tenant").
@@ -1628,6 +1632,7 @@ model User {
   pmCreatedWorkItemLinks     WorkItemLink[]     @relation("PmWorkItemLinkCreator")
   pmSavedViews               SavedView[]        @relation("PmSavedViewCreator")
   pmTimeEntries              TimeEntry[]        @relation("PmTimeEntryPerson")
+  pmReviewers                WorkItemReviewer[] @relation("PmWorkItemReviewerPerson")
 
   @@schema("public")
 }
