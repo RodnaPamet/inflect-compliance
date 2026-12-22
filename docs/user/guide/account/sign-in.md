@@ -80,7 +80,7 @@ Type your email address in the box at the bottom and click **{{ui:login.resend}}
 
 - You go to the page you were trying to open, if you were sent here from one, for example by a link in an email.
 - Otherwise, with one workspace you go straight to its dashboard. With several, you choose one: see [Choose a workspace](workspaces.md).
-- If your workspace requires a code from an authenticator app, you are asked for it next.
+- You are then asked for a code from your authenticator app, or to set one up if this is your first time. This applies to every way of signing in.
 - If your workspace requires single sign-on and you signed in another way, you come back here with **{{ui:login.errors.ssoRequired}}** and the single sign-on form open.
 
 ## Empty and error states

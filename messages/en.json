@@ -6528,11 +6528,12 @@
       "mfaPolicyTooltipAria": "About the MFA policy",
       "mfaPolicyTooltip": "Applies tenant-wide on the next login. Switching to Required forces everyone who isn't enrolled into the enrolment flow before they can access any page.",
       "mfaPolicyDesc": "Configure whether MFA is required, optional, or disabled for your organization.",
+      "mfaEverySignInRequired": "Everyone gives an MFA code once at every sign-in, whatever this setting says. The options below decide whether this workspace also asks people who gave that code in another workspace.",
       "mfaClientsAlwaysRequired": "Client people always sign in with MFA, whatever this setting says.",
       "policy": {
         "DISABLED": {
           "label": "Disabled",
-          "description": "MFA is not checked at sign-in, even for users who have enrolled. Users can still set up an authenticator app, and existing enrollments are kept."
+          "description": "This workspace adds no MFA check of its own at sign-in, even for users who have enrolled. Users can still set up an authenticator app, and existing enrollments are kept."
         },
         "OPTIONAL": {
           "label": "Optional",
@@ -17139,7 +17140,7 @@
     "invalidCode": "Invalid code. Please check your authenticator app and try again.",
     "verifyFailed": "Verification failed. Please try again.",
     "enrollRequiredTitle": "Set up multi-factor authentication",
-    "enrollRequiredBody": "This workspace requires multi-factor authentication. Set up an authenticator app to continue.",
+    "enrollRequiredBody": "Signing in needs a code from an authenticator app, such as Microsoft Authenticator or Google Authenticator. Set one up to continue.",
     "setUpMfa": "Set up MFA",
     "verifyTitle": "Verify it's you",
     "verifyBody": "Enter the 6-digit code from your authenticator app to continue.",
@@ -17164,7 +17165,7 @@
     "enrolled": "Enrolled",
     "notEnrolled": "Not Enrolled",
     "enrolledSince": "Enrolled since {date}",
-    "orgRequires": "Your organization requires MFA. You must enroll to continue using the application.",
+    "orgRequires": "Signing in needs MFA. Set up an authenticator app to continue.",
     "starting": "Starting...",
     "removeMfa": "Remove MFA",
     "setUpAuthTitle": "Set Up Authenticator App",

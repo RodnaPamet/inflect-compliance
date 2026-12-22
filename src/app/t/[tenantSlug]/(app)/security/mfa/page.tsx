@@ -7,12 +7,15 @@
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { apiErrorMessage } from '@/lib/api-error';
 import { MFA_CHALLENGE_REQUIRED } from '@/lib/auth/mfa-refusals';
+import { sanitizeRedirectPath } from '@/lib/auth/redirect-path';
+import { refreshSessionCookie } from '@/lib/auth/refresh-session-cookie';
 import { Card, cardVariants } from '@/components/ui/card';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { cn } from '@inflect/ui/lib/cn';
 
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
 import { Button } from '@/components/ui/button';
@@ -54,6 +57,9 @@ export default function UserMfaPage() {
             : policy;
     const apiUrl = useTenantApiUrl();
     const tenantHref = useTenantHref();
+    // Set by the sign-in challenge, which sends somebody not yet enrolled here:
+    // the page they were on their way to.
+    const next = useSearchParams()?.get('next') ?? null;
     const [status, setStatus] = useState<MfaStatus | null>(null);
     const [step, setStep] = useState<Step>('status');
     const [enrollment, setEnrollment] = useState<EnrollmentResult | null>(null);
@@ -125,6 +131,14 @@ export default function UserMfaPage() {
             });
             const data = await res.json();
             if (data.success) {
+                // The server counted that code as this session's MFA pass. The
+                // edge reads the pass from the cookie, so rewrite it before
+                // anything else, then carry on with the sign-in it held up.
+                await refreshSessionCookie();
+                if (next) {
+                    window.location.href = sanitizeRedirectPath(next);
+                    return;
+                }
                 setSuccess(t('enrolledSuccess'));
                 setStep('status');
                 setEnrollment(null);

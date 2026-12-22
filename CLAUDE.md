@@ -1410,6 +1410,16 @@ All structured logging, tracing, and metrics flow through `src/lib/observability
 
 NextAuth v4.24.15 (stable, exact-pinned in `package.json`) is configured in `src/auth.ts`. Providers: Google OAuth, Microsoft Entra ID (via the v4 `azure-ad` provider — same OAuth endpoints, Microsoft renamed the product), enterprise SSO — SAML and OIDC (via `src/app/api/auth/sso/saml/` and `src/app/api/auth/sso/oidc/`), and Credentials. The JWT carries `tenantId`, `role`, `mfaPending`, `memberships[]`, and the Epic C.3 `userSessionId`. Token refresh logic lives in `src/lib/auth/refresh.ts`.
 
+**Every sign-in owes one code** (owner decision, 2026-12-22;
+`src/lib/auth/second-factor-floor.ts`), whatever the method and whatever a workspace's policy
+says: `everySignInOwesACode()` holds `mfaPending` at the PRIMARY workspace from the sign-in, and
+a workspace's `mfaPolicy` only adds its own ask to it. It is not read from the database, so a
+failed policy read lets nobody through. One code per sign-in: the other workspaces go on asking
+by their own policy, a verified first enrolment records this session's pass
+(`verifyMfaEnrollment`), and a primary that changes mid-session asks only when the session has
+passed nowhere. `MFA_REQUIRED_FOR_EVERYONE=0` is the rollback; unset is ON except under
+`AUTH_TEST_MODE=1`, and that file is its only reader.
+
 **MFA is asked of every workspace a session can reach** (`src/lib/auth/workspace-mfa.ts`).
 `mfaPending` is the PRIMARY workspace's flag (the oldest membership): it holds the whole
 session at that workspace's challenge. Every OTHER workspace whose policy wants a code
