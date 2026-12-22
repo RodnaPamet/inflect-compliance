@@ -6,7 +6,7 @@
  * Expected figures are counted here from the calendar and the acts made, never
  * read back from the code under test.
  */
-import { Role } from '@prisma/client';
+import { Role, type PrismaClient } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext } from '@/lib/db/rls-middleware';
@@ -16,7 +16,7 @@ import { addCalendarDays, isWorkingDay } from '@/lib/working-days';
 import { prismaTestClient } from '../helpers/db';
 import { asDate, openHrWorkspace, todayPlus, type EmployInput, type HrWorkspace } from '../helpers/erp-hr-fixtures';
 
-const brake = { handoff: true, approval: true };
+const brake = { handoff: true, approval: true, reminders: true };
 jest.mock('@/lib/erp/hr/brakes', () => ({
     get ERP_EMPLOYMENT_HANDOFF_ACTIVE() {
         return brake.handoff;
@@ -25,8 +25,14 @@ jest.mock('@/lib/erp/hr/brakes', () => ({
         return brake.approval;
     },
 }));
+jest.mock('@/lib/tasks/reminder-brake', () => ({
+    get TASK_REMINDER_DISPATCH_ACTIVE() {
+        return brake.reminders;
+    },
+}));
 
-import { cancelAbsence, createAbsence, decideAbsence, listAbsences, recordAbsence } from '@/app-layer/usecases/erp/hr/absences';
+import { dispatchTaskReminders } from '@/app-layer/jobs/task-reminder-dispatch';
+import { cancelAbsence, decideAbsence, listAbsences, recordAbsence } from '@/app-layer/usecases/erp/hr/absences';
 import { changeContract } from '@/app-layer/usecases/erp/hr/contracts';
 import { registeredHiresInTx } from '@/app-layer/usecases/erp/hr/event-views';
 import { cancelEmployment, createEmployment, endEmployment, getEmployment, linkEmploymentAccount, startEmployment, terminateEmployment } from '@/app-layer/usecases/erp/hr/employments';
@@ -40,7 +46,7 @@ import { listHrSteps } from '@/app-layer/usecases/erp/hr/steps';
 import { approveSubmission, prepareSubmission, readSubmissionPayload, stepSubmission } from '@/app-layer/usecases/erp/hr/submissions';
 import { readTimeEmploymentsInTx } from '@/app-layer/usecases/erp/hr/time-employments';
 
-const prisma = prismaTestClient();
+const prisma: PrismaClient = prismaTestClient();
 jest.setTimeout(270_000);
 
 const TODAY = todayPlus(0);
@@ -105,11 +111,11 @@ async function approvedLeave(s: Scene, employmentId: string, from: string, to: s
 }
 const approveAsPreviewed = async (ctx: RequestContext, period = NOVEMBER) => {
     const m = await getTimeMonth(ctx, period);
-    return approveTimeMonth(ctx, period, { expectedRevision: m.revision, contentHash: m.contentHash });
+    return approveTimeMonth(ctx, period, { expectedRevision: m.revision, contentHash: m.contentHash ?? '' });
 };
 const reopen = async (ctx: RequestContext, period = NOVEMBER) => {
     const last = await prisma.erpTimeMonthApproval.findFirstOrThrow({ where: { tenantId: ctx.tenantId, periodCode: period }, orderBy: { revision: 'desc' } });
-    return reopenTimeMonth(ctx, period, { expectedVersion: last.version, reopenCause: 'A shift was missing' });
+    return reopenTimeMonth(ctx, period, { expectedVersion: last.version, reopenCause: 'LATE_TIME_ENTRY' });
 };
 const paid = async (s: Scene, period = NOVEMBER) => {
     const { lines, revision } = await readApprovedTimeForPayroll(s.payroll, { bookId: s.ws.bookId, periodCode: period });
@@ -135,6 +141,7 @@ afterAll(async () => {
 afterEach(() => {
     brake.handoff = true;
     brake.approval = true;
+    brake.reminders = true;
 });
 
 describe('a contract changed after time was counted under it', () => {
@@ -360,14 +367,17 @@ describe('the register rules', () => {
         };
         const e = await file(s, event.id, live, undefined, 'APPROVED');
         const under = (authorityId: string) => reasonOf(step(s.hr, e, { step: 'HAND_OFF', authorityId }));
+        const revoked = await variant({});
+        await prisma.erpNapAuthority.update({ where: { id: revoked }, data: { status: 'REVOKED', revokedAt: new Date(), revokedByUserId: dead.activatedByUserId, revocationCode: 'WITHDRAWN', version: 3 } });
         expect({
             absent: await under(randomUUID()),
             expired: await under(await variant({ validFrom: asDate(todayPlus(-30)), validTo: asDate(todayPlus(-1)) })),
             notYet: await under(await variant({ validFrom: asDate(todayPlus(2)) })),
             service: await under(await variant({ services: ['VAT_RETURN'] })),
+            revoked: await under(revoked),
         }).toEqual({
             absent: 'no reason (404): Authority not found.', expired: 'ERP_NAP_AUTHORITY_EXPIRED',
-            notYet: 'ERP_NAP_AUTHORITY_NOT_YET_VALID', service: 'ERP_NAP_AUTHORITY_SERVICE',
+            notYet: 'ERP_NAP_AUTHORITY_NOT_YET_VALID', service: 'ERP_NAP_AUTHORITY_SERVICE', revoked: 'ERP_NAP_AUTHORITY_REVOKED',
         });
         expect(await under(live)).toBe('accepted');
     });
@@ -438,5 +448,468 @@ describe('withdrawing an employment and its events', () => {
         expect(await audits()).toBe(2);
         // The refused record is evidence and stays.
         expect(await prisma.erpEmploymentSubmission.count({ where: { employmentId: made.id, status: 'REJECTED' } })).toBe(1);
+    });
+});
+
+describe('paid leave, once', () => {
+    it('leaves the balance and reaches payroll once through retries, races, a change of mind and a reopened month', async () => {
+        const s = await scene('leave-once');
+        const e = await employ(s, '2026-08-03', { annualLeaveDays: 30 });
+        const ledger = async () => {
+            const rows = await prisma.erpLeaveEntry.findMany({ where: { employmentId: e.id }, take: 50 });
+            const read = await runInTenantContext(s.hr, (db) => readLeaveLedgerInTx(db, s.ws.tenantId, e.id));
+            expect(JSON.stringify(read)).toContain('TAKEN');
+            return { ...count(rows.map((r) => r.entryKind)), sum: rows.reduce((n, r) => n + r.days, 0) };
+        };
+        for (let round = 1; round <= 3; round += 1) {
+            const commandId = randomUUID();
+            // A double click, ten times over.
+            const asked = await Promise.all(Array.from({ length: 10 }, () => recordAbsence(s.hr, leaveOf(e.id, '2026-11-09', '2026-11-13', commandId))));
+            expect(new Set(asked.map((a) => a.id)).size).toBe(1);
+            expect(await reasonOf(recordAbsence(s.hr, leaveOf(e.id, '2026-11-09', '2026-11-12', commandId)))).toBe('ERP_HR_COMMAND_REUSED');
+            const [{ id, version }] = asked;
+            const decided = await Promise.all(Array.from({ length: 10 }, () => reasonOf(decideAbsence(s.second, id, { approve: true, expectedVersion: version }))));
+            expect(decided).toContain('accepted');
+            expect(decided.filter((r) => r.startsWith('no reason'))).toEqual([]);
+            expect(await ledger()).toEqual({ TAKEN: round, ...(round > 1 ? { RETURNED: round - 1 } : {}), sum: -5 });
+            expect((await readLeaveBalance(s.hr, e.id)).taken).toBe(5);
+            if (round === 3) break;
+            const now = await prisma.erpAbsence.findUniqueOrThrow({ where: { id } });
+            const undone = await Promise.all(Array.from({ length: 10 }, () => reasonOf(cancelAbsence(s.hr, id, { expectedVersion: now.version }))));
+            expect(undone.filter((r) => r.startsWith('no reason'))).toEqual([]);
+            expect(await ledger()).toEqual({ TAKEN: round, RETURNED: round, sum: 0 });
+        }
+
+        await work(s, e.id, workingDays('2026-11-01', '2026-11-30').filter((d) => d < '2026-11-09' || d > '2026-11-13'));
+        await approveAsPreviewed(s.second);
+        const first = await paid(s);
+        // 21 working days in November 2026, five of them on leave.
+        expect(first).toEqual({ revision: 1, lines: [['REGULAR', 16 * 480, 16, 0, 0], ['PAID_LEAVE', 5 * 480, 5, 0, 0]] });
+        expect(await paid(s)).toEqual(first);
+        const away = await prisma.erpAbsence.findFirstOrThrow({ where: { employmentId: e.id, absenceStatus: 'APPROVED' } });
+        expect(await reasonOf(cancelAbsence(s.hr, away.id, { expectedVersion: away.version }))).toMatch(/^ERP_(HR|TIME)_/);
+
+        await reopen(s.second);
+        expect(await reasonOf(paid(s))).toBe('ERP_HR_MONTH_NOT_APPROVED');
+        await approveAsPreviewed(s.second);
+        // The same time approved again: the whole figure, and no change to pay a second time.
+        expect(await paid(s)).toEqual({ ...first, revision: 2 });
+        expect((await readLeaveBalance(s.hr, e.id)).taken).toBe(5);
+    });
+
+    it('never approves more leave than there is when requests are decided at once', async () => {
+        const s = await scene('leave-race');
+        const e = await employ(s, '2026-08-03');
+        // 8 of 20 days are earned by the year end; each request takes 5.
+        const { available } = await readLeaveBalance(s.hr, e.id);
+        expect(available).toBe(8);
+        const weeks = ['2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23'];
+        const asked = await Promise.all(weeks.map((w) => createAbsenceAs(s, e.id, w)));
+        expect(count(asked)).toEqual({ accepted: 1, ERP_HR_LEAVE_INSUFFICIENT: 3 });
+    });
+});
+const createAbsenceAs = (s: Scene, employmentId: string, monday: string) => reasonOf(recordAbsence(s.hr, leaveOf(employmentId, monday, addCalendarDays(monday, 4))));
+
+describe('backdated changes and duplicates', () => {
+    it('places an amendment by its day, wherever in the history it falls', async () => {
+        const s = await scene('backdated');
+        const e = await employ(s, '2026-08-03');
+        await work(s, e.id, ['2026-08-03']);
+        const at = (signedOn: string, effectiveFrom: string, dailyMinutes: number) => reasonOf(change(s.hr, e.id, { signedOn, effectiveFrom, dailyMinutes }));
+        expect({
+            later: await at('2026-12-01', '2026-12-01', 360),
+            between: await at('2026-10-01', '2026-10-01', 420),
+            onTheStart: await at('2026-08-03', '2026-08-03', 420),
+            beforeTheStart: await at('2026-08-01', '2026-08-01', 420),
+            beforeTheRegister: await at('2025-05-30', '2025-05-31', 420),
+            signedAhead: await at(todayPlus(1), todayPlus(2), 420),
+            sameDayTwice: await at('2026-10-01', '2026-10-01', 300),
+        }).toMatchObject({ later: 'accepted', between: 'accepted', onTheStart: 'ERP_HR_CONTRACT_ORDER', beforeTheStart: 'ERP_HR_CONTRACT_ORDER', beforeTheRegister: 'ERP_FIELD_INVALID', signedAhead: 'ERP_FIELD_INVALID' });
+        expect(await reasonOf(hire(s, { signedOn: '2025-05-31', effectiveFrom: '2025-06-02' }))).toBe('ERP_HR_BEFORE_THE_REGISTER');
+        const [seen] = await runInTenantContext(s.hr, (db) => readTimeEmploymentsInTx(db, s.ws.tenantId, { id: e.id }, 2));
+        const on = (day: string) => [...seen.versions].filter((v) => v.effectiveFrom <= day).sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? -1 : a.effectiveFrom > b.effectiveFrom ? 1 : a.revision - b.revision)).pop()?.dailyMinutes;
+        // The later amendment still holds from its own day.
+        expect([on('2026-09-30'), on('2026-10-01'), on('2026-12-01')]).toEqual([480, 300, 360]);
+        const events = await prisma.erpEmploymentEvent.findMany({ where: { employmentId: e.id, eventKind: 'AMENDMENT' }, orderBy: { createdAt: 'asc' }, take: 10 });
+        // Three days from the signing, off the weekend: 1 December is a Tuesday, 1 October a Thursday.
+        expect(events.map((x) => x.submitBy.toISOString().slice(0, 10))).toEqual(['2026-12-04', '2026-10-05', '2026-10-05']);
+    });
+
+    it('refuses a change that reaches an approved month, and takes one that starts after it', async () => {
+        const s = await scene('approved-reach');
+        const e = await employ(s, '2026-11-30');
+        await work(s, e.id, ['2026-11-30']);
+        await approveAsPreviewed(s.second);
+        const at = (day: string, over: Partial<ContractTermsInput> = {}, corrects?: string) => reasonOf(change(s.hr, e.id, { signedOn: '2026-11-30', effectiveFrom: day, ...over }, corrects));
+        expect(await at('2026-11-30', { signedOn: '2026-11-27', dailyMinutes: 240 }, e.contractVersionId)).toBe('ERP_TIME_MONTH_APPROVED');
+        // A title is not time.
+        expect(await at('2026-11-30', { signedOn: '2026-11-27', positionTitle: 'Bookkeeper' }, e.contractVersionId)).toBe('accepted');
+        expect(await at('2026-12-01', { dailyMinutes: 240 })).toBe('accepted');
+        expect((await paid(s)).lines).toEqual([['REGULAR', 480, 1, 0, 0]]);
+    });
+
+    it('takes one of several changes made at once, and one command once', async () => {
+        const s = await scene('at-once');
+        const e = await employ(s, MONDAY);
+        const { version } = await getEmployment(s.hr, e.id);
+        const correction = (over: Partial<ContractTermsInput>, commandId: string = randomUUID()) => changeContract(s.hr, e.id, {
+            changeKind: 'CORRECTION', correctsVersionId: e.contractVersionId, expectedVersion: version, commandId,
+            terms: { ...FIXTURE_TERMS, signedOn: '2026-10-30', effectiveFrom: MONDAY, ...over },
+        });
+        const raced = await Promise.all([1, 2, 3, 4, 5].map((n) => reasonOf(correction({ positionTitle: `Title ${n}` }))));
+        expect(count(raced)).toEqual({ accepted: 1, ERP_STALE_VERSION: 4 });
+        expect(await reasonOf(change(s.hr, e.id, { signedOn: '2026-10-30', effectiveFrom: MONDAY }, e.contractVersionId))).toBe('ERP_HR_VERSION_CORRECTED');
+        const commandId = randomUUID();
+        const same = { signedOn: '2026-12-01', effectiveFrom: '2026-12-01', dailyMinutes: 360 };
+        const now = await getEmployment(s.hr, e.id);
+        const amend = (dailyMinutes: number) => changeContract(s.hr, e.id, { changeKind: 'AMENDMENT', expectedVersion: now.version, commandId, terms: { ...FIXTURE_TERMS, ...same, dailyMinutes } });
+        const clicks = await Promise.all(Array.from({ length: 8 }, () => amend(360).then((r) => r.replayed)));
+        expect(clicks.filter((replayed) => !replayed)).toHaveLength(1);
+        expect(await reasonOf(amend(300))).toBe('ERP_HR_COMMAND_REUSED');
+        expect(await prisma.erpEmploymentContractVersion.count({ where: { employmentId: e.id } })).toBe(3);
+        expect(await prisma.erpEmploymentEvent.count({ where: { employmentId: e.id, eventKind: 'AMENDMENT' } })).toBe(1);
+    });
+
+    it('opens one employment and one termination however often they are sent', async () => {
+        const s = await scene('duplicate');
+        const e = await employ(s, MONDAY);
+        const input = await hireInput(s, { effectiveFrom: todayPlus(6) });
+        const made = await Promise.all(Array.from({ length: 8 }, () => createEmployment(s.payroll, input)));
+        expect(new Set(made.map((m) => m.id)).size).toBe(1);
+        expect(made.filter((m) => !m.replayed)).toHaveLength(1);
+        expect(await reasonOf(createEmployment(s.payroll, { ...input, contract: { ...input.contract, annualLeaveDays: 25 } }))).toMatch(/_REUSED$/);
+        expect(await prisma.erpEmploymentEvent.count({ where: { employmentId: made[0].id } })).toBe(1);
+
+        const { version } = await getEmployment(s.hr, e.id);
+        const ends = await Promise.all(Array.from({ length: 8 }, (_, i) => reasonOf(terminateEmployment(i % 2 ? s.hr : s.second, e.id, { occurredOn: TODAY, effectiveOn: todayPlus(i), terminationGround: 'MUTUAL_AGREEMENT', expectedVersion: version }))));
+        expect(count(ends)).toEqual({ accepted: 1, ERP_STALE_VERSION: 7 });
+        expect(await prisma.erpEmploymentEvent.count({ where: { employmentId: e.id, eventKind: 'TERMINATION' } })).toBe(1);
+    });
+});
+
+describe('shifts', () => {
+    it('refuses overlaps across midnight and a month end, and counts the night for the month it began in', async () => {
+        const s = await scene('midnight');
+        const e = await employ(s, '2026-11-30');
+        const night = shift(e.id, '2026-11-30', { startMinute: 1320, endMinute: 1860, breakMinutes: 60 });
+        const { id } = await recordShift(s.hr, night);
+        const over = (workedOn: string, startMinute: number, endMinute: number) => reasonOf(recordShift(s.hr, shift(e.id, workedOn, { startMinute, endMinute, breakMinutes: 0 })));
+        expect({
+            intoTheMorning: await over('2026-12-01', 419, 600),
+            within: await over('2026-12-01', 60, 120),
+            eveningBefore: await over('2026-11-30', 1200, 1321),
+            touchingAfter: await over('2026-12-01', 420, 480),
+            touchingBefore: await over('2026-11-30', 1260, 1320),
+        }).toEqual({ intoTheMorning: 'ERP_HR_SHIFT_OVERLAP', within: 'ERP_HR_SHIFT_OVERLAP', eveningBefore: 'ERP_HR_SHIFT_OVERLAP', touchingAfter: 'accepted', touchingBefore: 'accepted' });
+        const all = await prisma.erpShift.findMany({ where: { employmentId: e.id, shiftStatus: 'RECORDED' }, take: 10 });
+        await approveShifts(s.second, { shiftIds: all.map((x) => x.id) });
+        expect(all.map((x) => x.id)).toContain(id);
+        await approveAsPreviewed(s.second);
+        // 22:00 to 07:00 less an hour, and the hour before it: 540 minutes, 480 of them the contract's.
+        expect((await paid(s)).lines).toEqual([['REGULAR', 480, 1, 0, 0], ['OVERTIME', 60, 0, 0, 0], ['NIGHT', 480, 0, 0, 0]]);
+    });
+
+    it('records two shifts of one time once when they arrive together', async () => {
+        const s = await scene('shift-race');
+        const e = await employ(s, MONDAY);
+        for (let round = 0; round < 3; round += 1) {
+            const day = addCalendarDays(MONDAY, round);
+            const raced = await Promise.all(Array.from({ length: 10 }, (_, i) => reasonOf(recordShift(s.hr, shift(e.id, day, { startMinute: 540 + i })))));
+            expect(count(raced)).toEqual({ accepted: 1, ERP_HR_SHIFT_OVERLAP: 9 });
+            const commandId = randomUUID();
+            const again = await Promise.all(Array.from({ length: 10 }, () => recordShift(s.hr, shift(e.id, day, { startMinute: 0, endMinute: 60, breakMinutes: 0, commandId }))));
+            expect(new Set(again.map((x) => x.id)).size).toBe(1);
+        }
+        expect(await prisma.erpShift.count({ where: { employmentId: e.id } })).toBe(6);
+    });
+
+    it('counts a weekend and a public holiday, and refuses a break as long as the shift', async () => {
+        const s = await scene('weekend');
+        const e = await employ(s, '2026-08-31');
+        // Saturday; Sunday 6 September is Unification Day and Monday the 7th its day off.
+        await work(s, e.id, ['2026-08-31', '2026-09-05', '2026-09-06', '2026-09-07']);
+        expect(await reasonOf(recordShift(s.hr, shift(e.id, '2026-09-08', { startMinute: 540, endMinute: 600, breakMinutes: 60 })))).toBe('ERP_HR_SHIFT_TIMES_INVALID');
+        const { lines } = await getTimeMonth(s.payroll, '2026-09');
+        expect(lines.map((l) => [l.payCode, l.minutes, l.days])).toEqual([['REGULAR', 480, 1], ['OVERTIME', 960, 0], ['HOLIDAY', 960, 0]]);
+    });
+
+    it('plans every working day once across a year end, a leap day and both changes of the clocks', async () => {
+        const s = await scene('calendar');
+        const authorityId = await s.ws.addAuthority();
+        const nights = await hire(s, { effectiveFrom: '2027-10-20', workDays: [1, 2, 3, 4, 5, 6, 7], startMinute: 1320 });
+        const e = await step(s.hr, await file(s, nights.events[0].id, authorityId), { step: 'ACCEPTED', ...protocol('cal') });
+        await step(s.hr, e, { step: 'EMPLOYEE_COPY', employeeCopyOn: TODAY });
+        for (let from = '2027-10-20'; from <= '2028-04-05'; from = addCalendarDays(from, 60)) {
+            const to = addCalendarDays(from, 59) < '2028-04-05' ? addCalendarDays(from, 59) : '2028-04-05';
+            const commandId = randomUUID();
+            const plans = await Promise.all([1, 2, 3].map(() => planShifts(s.hr, { employmentId: nights.id, from, to, commandId })));
+            expect(plans.filter((x) => !x.replayed)).toHaveLength(1);
+        }
+        const rows = await prisma.erpShift.findMany({ where: { employmentId: nights.id }, orderBy: { startsAt: 'asc' }, take: 500 });
+        const holidays = (d: string) => !isWorkingDay(d) && new Date(`${d}T00:00:00Z`).getUTCDay() % 6 !== 0;
+        const planned = rows.map((r) => r.workedOn.toISOString().slice(0, 10));
+        expect(new Set(planned).size).toBe(planned.length);
+        for (const d of ['2027-10-30', '2027-10-31', '2027-12-31', '2028-02-28', '2028-02-29', '2028-03-25', '2028-03-26']) expect(planned).toContain(d);
+        expect(planned.filter(holidays)).toEqual([]);
+        expect(days('2027-10-20', '2028-04-05').filter((d) => !planned.includes(d) && isWorkingDay(d))).toEqual([]);
+        const hour = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Sofia', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+        expect(new Set(rows.map((r) => hour.format(r.startsAt)))).toEqual(new Set(['22:00']));
+        expect(new Set(rows.map((r) => (r.endsAt.getTime() - r.startsAt.getTime()) / 60_000))).toEqual(new Set([540]));
+    });
+});
+
+describe('termination', () => {
+    it('waits for leave and work after the last day, gives leave back once, and can be withdrawn until it ended', async () => {
+        const s = await scene('ending');
+        const e = await employ(s, '2026-08-03');
+        const away = await approvedLeave(s, e.id, '2026-12-29', '2026-12-31');
+        const worked = await recordShift(s.hr, shift(e.id, '2026-12-19'));
+        await recordShift(s.hr, shift(e.id, '2027-01-05', { shiftKind: 'PLANNED' }));
+        const version = async () => (await getEmployment(s.hr, e.id)).version;
+        const end = async (effectiveOn: string) => reasonOf(terminateEmployment(s.hr, e.id, { occurredOn: '2026-12-18', effectiveOn, terminationGround: 'MUTUAL_AGREEMENT', expectedVersion: await version() }));
+        const before = await readLeaveBalance(s.hr, e.id);
+
+        expect(await end('2026-12-30')).toBe('ERP_HR_TIME_AFTER_END');
+        await cancelAbsence(s.hr, away.id, { expectedVersion: away.version });
+        expect((await readLeaveBalance(s.hr, e.id)).taken).toBe(before.taken - 3);
+        expect(await end('2026-12-18')).toBe('ERP_HR_TIME_AFTER_END');
+        await voidShift(s.hr, worked.id, { expectedVersion: worked.version });
+        expect(await end('2026-12-18')).toBe('accepted');
+        const ending = await prisma.erpEmploymentEvent.findFirstOrThrow({ where: { employmentId: e.id, eventKind: 'TERMINATION' } });
+        // Seven days from Friday 18 December are Christmas Day; Monday the 28th stands in for Saturday's holiday.
+        expect(ending.submitBy.toISOString().slice(0, 10)).toBe('2026-12-29');
+        expect({
+            worked: await reasonOf(recordShift(s.hr, shift(e.id, '2026-12-21'))),
+            planned: await reasonOf(recordShift(s.hr, shift(e.id, '2027-01-06', { shiftKind: 'PLANNED' }))),
+            away: await reasonOf(recordAbsence(s.hr, leaveOf(e.id, '2026-12-21', '2026-12-21'))),
+            amended: await reasonOf(change(s.hr, e.id, { signedOn: '2026-12-21', effectiveFrom: '2026-12-21', dailyMinutes: 240 })),
+        }).toEqual({ worked: 'ERP_HR_SHIFT_AFTER_END', planned: 'ERP_HR_SHIFT_AFTER_END', away: 'ERP_HR_ABSENCE_OUTSIDE_EMPLOYMENT', amended: 'ERP_HR_AFTER_END' });
+
+        const undone = await Promise.all(Array.from({ length: 6 }, () => reasonOf(cancelEmploymentEvent(s.hr, ending.id, { expectedVersion: ending.version }))));
+        expect(count(undone)).toEqual({ accepted: 6 });
+        expect(await prisma.auditLog.count({ where: { tenantId: s.ws.tenantId, action: 'ERP_EMPLOYMENT_EVENT_CANCELLED' } })).toBe(1);
+        expect(await getEmployment(s.hr, e.id)).toMatchObject({ status: 'ACTIVE', endedOn: null });
+        expect(await reasonOf(recordShift(s.hr, shift(e.id, '2026-12-21')))).toBe('accepted');
+
+        expect(await end('2026-12-21')).toBe('accepted');
+        await endEmployment(s.hr, e.id, { expectedVersion: await version() });
+        const second = await prisma.erpEmploymentEvent.findFirstOrThrow({ where: { employmentId: e.id, eventKind: 'TERMINATION', status: 'OPEN' } });
+        expect(await reasonOf(cancelEmploymentEvent(s.hr, second.id, { expectedVersion: second.version }))).toBe('ERP_HR_EMPLOYMENT_ENDED');
+        expect(await getEmployment(s.hr, e.id)).toMatchObject({ status: 'ENDED', endedOn: '2026-12-21' });
+    });
+});
+
+describe('months', () => {
+    /** Six working days, Monday 23 to Monday 30 November, all worked. */
+    const WEEK = workingDays('2026-11-23', '2026-11-30');
+    const SATURDAY = '2026-11-28';
+
+    it('pays a late change as an adjustment of the revision before it, each once', async () => {
+        const s = await scene('late');
+        const e = await employ(s, WEEK[0]);
+        await work(s, e.id, WEEK);
+        await approveAsPreviewed(s.second);
+        expect((await paid(s)).lines).toEqual([['REGULAR', 6 * 480, 6, 0, 0]]);
+        const late = shift(e.id, SATURDAY);
+        expect(await reasonOf(recordShift(s.hr, late))).toBe('ERP_TIME_MONTH_APPROVED');
+        const first = await prisma.erpShift.findFirstOrThrow({ where: { employmentId: e.id }, orderBy: { startsAt: 'asc' } });
+        expect(await reasonOf(voidShift(s.hr, first.id, { expectedVersion: first.version }))).toBe('ERP_TIME_MONTH_APPROVED');
+
+        await reopen(s.second);
+        const stale = await getTimeMonth(s.second, NOVEMBER);
+        const added = await recordShift(s.hr, late);
+        await approveShifts(s.second, { shiftIds: [added.id] });
+        expect(await reasonOf(approveTimeMonth(s.second, NOVEMBER, { expectedRevision: stale.revision, contentHash: stale.contentHash ?? '' }))).toBe('ERP_HR_MONTH_PREVIEW_CHANGED');
+        await approveAsPreviewed(s.second);
+        const second = [['REGULAR', 6 * 480, 6, 0, 0], ['OVERTIME', 480, 0, 480, 0]];
+        expect(await paid(s)).toEqual({ revision: 2, lines: second });
+
+        // Saturday was not worked, and Monday was leave after all.
+        await reopen(s.second);
+        const { version } = await prisma.erpShift.findUniqueOrThrow({ where: { id: added.id } });
+        await voidShift(s.hr, added.id, { expectedVersion: version });
+        await voidShift(s.hr, first.id, { expectedVersion: first.version });
+        await approvedLeave(s, e.id, WEEK[0], WEEK[0]);
+        await approveAsPreviewed(s.second);
+        expect(await paid(s)).toEqual({ revision: 3, lines: [['REGULAR', 5 * 480, 5, -480, -1], ['OVERTIME', 0, 0, -480, 0], ['PAID_LEAVE', 480, 1, 480, 1]] });
+        const written = (await getTimeMonth(s.payroll, NOVEMBER, { revision: 2 })).lines.map((l) => [l.payCode, l.minutes, l.days, l.adjustedMinutes, l.adjustedDays]);
+        expect(written).toEqual(second);
+    });
+
+    it('approves nothing for a month nobody was employed in', async () => {
+        const s = await scene('nobody');
+        await employ(s, '2026-12-01');
+        const m = await getTimeMonth(s.second, NOVEMBER);
+        expect({ lines: m.lines, blockers: m.blockers, hash: m.contentHash, can: m.can.approve }).toEqual({ lines: [], blockers: [], hash: null, can: false });
+        expect(await reasonOf(approveTimeMonth(s.second, NOVEMBER, { expectedRevision: 0, contentHash: 'x'.repeat(64) }))).toBe('ERP_HR_MONTH_EMPTY');
+        expect(await reasonOf(paid(s))).toBe('ERP_HR_MONTH_NOT_APPROVED');
+        expect(await prisma.erpTimeMonthApproval.count({ where: { tenantId: s.ws.tenantId } })).toBe(0);
+    });
+
+    it('approves exactly what was previewed while a shift is recorded, or not at all', async () => {
+        const s = await scene('approve-race');
+        const e = await employ(s, WEEK[0]);
+        await work(s, e.id, WEEK);
+        const wins = { month: 0, shift: 0 };
+        for (let round = 0; round < 40 && (round < 8 || wins.month * wins.shift === 0); round += 1) {
+            const seen = await getTimeMonth(s.second, NOVEMBER);
+            expect(seen.can.approve).toBe(true);
+            const approve = (ctx: RequestContext) => reasonOf(approveTimeMonth(ctx, NOVEMBER, { expectedRevision: seen.revision, contentHash: seen.contentHash ?? '' }));
+            const evening = shift(e.id, WEEK[round % 6], { startMinute: 1100 + round * 5, endMinute: 1105 + round * 5, breakMinutes: 0 });
+            const add = () => reasonOf(recordShift(s.hr, evening));
+            const [added, ...approved] = await (round % 2 ? Promise.all([add(), approve(s.second), approve(s.hr)]) : Promise.all([approve(s.second), approve(s.hr), add()]).then(([x, y, z]) => [z, x, y]));
+            const shifts = await prisma.erpShift.findMany({ where: { employmentId: e.id }, take: 50 });
+            if (added === 'accepted') {
+                wins.shift += 1;
+                expect(count(approved)).toEqual({ ERP_HR_MONTH_BLOCKED: 2 });
+                await approveShifts(s.second, { shiftIds: shifts.filter((x) => x.shiftStatus === 'RECORDED').map((x) => x.id) });
+            } else {
+                wins.month += 1;
+                expect(added).toBe('ERP_TIME_MONTH_APPROVED');
+                expect(count(approved)).toEqual({ accepted: 1, ERP_HR_MONTH_ALREADY_APPROVED: 1 });
+                expect((await paid(s)).lines.reduce((n, [, minutes]) => n + Number(minutes), 0)).toBe(6 * 480 + 5 * (shifts.length - 6));
+                await reopen(s.second);
+            }
+        }
+        expect(wins.month).toBeGreaterThan(0);
+        expect(wins.shift).toBeGreaterThan(0);
+    });
+
+    it('pays a restricted person whose lines the approver is not shown', async () => {
+        const s = await scene('hidden');
+        const plain = await employ(s, '2026-11-30');
+        const hidden = await employ(s, '2026-11-27');
+        await work(s, plain.id, ['2026-11-30']);
+        await work(s, hidden.id, ['2026-11-27', '2026-11-30']);
+        await prisma.erpEmployment.update({ where: { id: hidden.id }, data: { version: { increment: 1 }, restrictedAt: new Date(), restrictionBasis: 'HR_REQUEST', restrictedByUserId: s.payroll.userId } });
+        const seen = await getTimeMonth(s.second, NOVEMBER);
+        expect(seen.lines.map((l) => l.employmentId)).toEqual([plain.id]);
+        await approveAsPreviewed(s.second);
+        expect((await paid(s)).lines).toEqual([['REGULAR', 480, 1, 0, 0], ['REGULAR', 960, 2, 0, 0]]);
+    });
+});
+
+describe('pausing and coming back', () => {
+    it('keeps protocols, records and approved hours readable while paused, and gives the same rows after', async () => {
+        const s = await scene('recovery');
+        const authorityId = await s.ws.addAuthority();
+        const e = await employ(s, '2026-11-30');
+        await work(s, e.id, ['2026-11-30']);
+        await approveAsPreviewed(s.second);
+        const approved = await paid(s);
+        const done = await hire(s, { effectiveFrom: todayPlus(6) });
+        await step(s.hr, await file(s, done.events[0].id, authorityId), { step: 'ACCEPTED', ...protocol('kept') });
+        const waiting = await hire(s, { effectiveFrom: todayPlus(6) });
+        const ready = await file(s, waiting.events[0].id, authorityId, undefined, 'APPROVED');
+        const other = await hire(s, { effectiveFrom: todayPlus(6) });
+        const out = await file(s, other.events[0].id, authorityId, undefined, 'READY');
+
+        brake.handoff = false;
+        brake.approval = false;
+        brake.reminders = false;
+        const kept = (await getEmployment(s.hr, done.id)).events[0].submissions[0];
+        expect(kept).toMatchObject({ status: 'ACCEPTED', protocolReference: 'PR-H3-kept' });
+        expect((await readSubmissionPayload(s.payroll, kept.id)).intact).toBe(true);
+        expect(await runInTenantContext(s.hr, (db) => registeredHiresInTx(db, s.ws.tenantId, [done.id, waiting.id]))).toEqual(new Set([done.id]));
+        expect(await paid(s)).toEqual(approved);
+        expect((await listTimeMonths(s.hr)).items.find((m) => m.periodCode === NOVEMBER)).toMatchObject({ state: 'APPROVED', revision: 1 });
+        expect((await listAbsences(s.hr)).items).toEqual([]);
+        // New work stops by name; a result that arrives for a record already out is still taken.
+        expect(await reasonOf(step(s.hr, ready, { step: 'HAND_OFF', authorityId }))).toBe('ERP_HR_HANDOFF_PAUSED');
+        const received = await step(s.hr, out, { step: 'RECEIPT', portalReference: 'IN-PAUSED', receivedOn: TODAY });
+        await step(s.hr, received, { step: 'ACCEPTED', ...protocol('while-paused') });
+
+        // Reopening is a recorded act with a named cause; approving again waits.
+        await reopen(s.second);
+        const row = await prisma.erpTimeMonthApproval.findFirstOrThrow({ where: { tenantId: s.ws.tenantId } });
+        expect(row).toMatchObject({ approvalStatus: 'REOPENED', reopenCause: 'LATE_TIME_ENTRY', reopenedByUserId: s.second.userId });
+        await expect(prisma.erpTimeMonthApproval.create({
+            data: { tenantId: row.tenantId, bookId: row.bookId, periodCode: '2026-10', revision: 1, contentHash: 'a'.repeat(64), approvedByUserId: s.second.userId, approvalStatus: 'REOPENED' },
+        })).rejects.toThrow();
+        expect(await reasonOf(approveAsPreviewed(s.second))).toBe('ERP_HR_MONTH_APPROVAL_PAUSED');
+        expect(await prisma.erpTimeMonthApproval.count({ where: { tenantId: s.ws.tenantId } })).toBe(1);
+
+        // Reminders waiting through the pause ring once after it.
+        const rings = () => prisma.notification.count({ where: { tenantId: s.ws.tenantId } });
+        const next = await prisma.taskReminder.findFirstOrThrow({ where: { tenantId: s.ws.tenantId, status: 'PENDING' }, orderBy: { fireAt: 'asc' } });
+        const later = new Date(next.fireAt.getTime() + 60_000);
+        const reminders = await prisma.taskReminder.count({ where: { tenantId: s.ws.tenantId, status: 'PENDING', fireAt: { lte: later } } });
+        expect(reminders).toBeGreaterThan(0);
+        await dispatchTaskReminders({ tenantId: s.ws.tenantId, now: later });
+        expect(await rings()).toBe(0);
+
+        brake.handoff = true;
+        brake.approval = true;
+        brake.reminders = true;
+        const again = await getTimeMonth(s.second, NOVEMBER);
+        const clicks = await Promise.all(Array.from({ length: 6 }, () => reasonOf(approveTimeMonth(s.second, NOVEMBER, { expectedRevision: again.revision, contentHash: again.contentHash ?? '' }))));
+        expect(count(clicks)).toEqual({ accepted: 1, ERP_HR_MONTH_ALREADY_APPROVED: 5 });
+        expect(await paid(s)).toEqual({ ...approved, revision: 2 });
+        const handed = await Promise.all(Array.from({ length: 6 }, () => step(s.hr, ready, { step: 'HAND_OFF', authorityId })));
+        expect(new Set(handed.map((h) => `${last(h).id} ${last(h).status} ${last(h).version}`)).size).toBe(1);
+        expect(await prisma.erpEmploymentSubmission.count({ where: { employmentId: waiting.id } })).toBe(1);
+        await Promise.all([1, 2, 3].map(() => dispatchTaskReminders({ tenantId: s.ws.tenantId, now: later })));
+        const rung = await rings();
+        await dispatchTaskReminders({ tenantId: s.ws.tenantId, now: later });
+        expect(rung).toBeGreaterThan(0);
+        expect(rung).toBeLessThanOrEqual(reminders);
+        expect(await rings()).toBe(rung);
+        await prisma.notification.deleteMany({ where: { tenantId: s.ws.tenantId } });
+    });
+});
+
+describe('writers against each other', () => {
+    it('finish or refuse by name, and never deadlock', async () => {
+        const s = await scene('locks');
+        const authorityId = await s.ws.addAuthority();
+        const account = await s.ws.addMember('employee', Role.READER);
+        const seen: string[] = [];
+        const people: Array<Awaited<ReturnType<typeof employ>>> = [];
+        while (people.length < 6) people.push(await employ(s, '2026-11-27', { annualLeaveDays: 60 }));
+        for (const e of people) await work(s, e.id, ['2026-11-27', '2026-11-30']);
+        for (const [round, e] of people.entries()) {
+            const made = await hire(s);
+            const accepted = await step(s.hr, await file(s, made.events[0].id, authorityId), { step: 'ACCEPTED', ...protocol(`lock-${round}`) });
+            if (round % 2) await step(s.hr, accepted, { step: 'EMPLOYEE_COPY', employeeCopyOn: TODAY });
+            const asked = await recordAbsence(s.hr, leaveOf(e.id, '2026-12-29', '2026-12-29'));
+            const now = await getEmployment(s.hr, e.id);
+            const hired = await getEmployment(s.hr, made.id);
+            const m = await getTimeMonth(s.second, NOVEMBER);
+            expect(m.can.approve).toBe(true);
+            const acts = [
+                () => recordShift(s.hr, shift(e.id, '2026-11-28')),
+                () => recordShift(s.second, shift(e.id, '2026-12-21')),
+                () => recordAbsence(s.hr, leaveOf(e.id, '2026-12-22', '2026-12-23')),
+                () => decideAbsence(s.second, asked.id, { approve: true, expectedVersion: asked.version }),
+                () => cancelAbsence(s.hr, asked.id, { expectedVersion: asked.version }),
+                () => recordOpeningLeave(s.hr, e.id, { openingDays: 3, asOf: '2026-11-27' }),
+                () => change(s.hr, e.id, { signedOn: '2026-12-01', effectiveFrom: '2026-12-01', dailyMinutes: 360 }),
+                () => terminateEmployment(s.hr, e.id, { occurredOn: TODAY, effectiveOn: TODAY, terminationGround: 'MUTUAL_AGREEMENT', expectedVersion: now.version }),
+                () => linkEmploymentAccount(s.hr, e.id, { accountUserId: account, expectedVersion: now.version }),
+                () => step(s.hr, accepted, { step: 'EMPLOYEE_COPY', employeeCopyOn: TODAY }),
+                () => startEmployment(s.hr, made.id, { actualStartOn: TODAY, expectedVersion: hired.version }),
+                () => change(s.hr, made.id, { signedOn: TODAY, effectiveFrom: todayPlus(20), dailyMinutes: 360 }),
+                () => approveTimeMonth(s.second, NOVEMBER, { expectedRevision: m.revision, contentHash: m.contentHash ?? '' }),
+                () => reopenTimeMonth(s.second, NOVEMBER, { expectedVersion: 1, reopenCause: 'PAYROLL_QUERY' }),
+            ];
+            const order = acts.map((_, i) => acts[(i * 3 + round) % acts.length]);
+            seen.push(...await Promise.all(order.map((act) => reasonOf(act()))));
+            const ending = await prisma.erpEmploymentEvent.findFirst({ where: { employmentId: e.id, eventKind: 'TERMINATION', status: 'OPEN' } });
+            if (ending) {
+                seen.push(...await Promise.all([
+                    reasonOf(cancelEmploymentEvent(s.hr, ending.id, { expectedVersion: ending.version })),
+                    reasonOf(prepareSubmission(s.hr, ending.id)),
+                    reasonOf(recordShift(s.hr, shift(e.id, TODAY))),
+                    reasonOf(recordShift(s.hr, shift(e.id, todayPlus(6), { shiftKind: 'PLANNED' }))),
+                ]));
+            }
+            if ((await getTimeMonth(s.second, NOVEMBER)).state === 'APPROVED') await reopen(s.second);
+            const waiting = await prisma.erpShift.findMany({ where: { employmentId: e.id, shiftStatus: 'RECORDED', shiftKind: 'WORKED' }, take: 20 });
+            if (waiting.length > 0) await approveShifts(s.second, { shiftIds: waiting.map((x) => x.id) });
+        }
+        const tally = count(seen);
+        expect(Object.keys(tally).filter((r) => r.startsWith('no reason'))).toEqual([]);
+        // Who wins differs by run; that work still gets done does not.
+        expect(tally.accepted).toBeGreaterThan(20);
     });
 });
