@@ -21,7 +21,12 @@ import { formatDate } from '@inflect/ui/lib/format-date';
 import type { DayText, ModuleNotificationSentence, ModuleNotificationSentences } from '@/lib/modules/notification-sentences';
 import { fillSentence, parseSentence, type StockTranslator } from '@/lib/notifications/sentence-template';
 
-const sentences = <K extends string>(m: Record<K, ModuleNotificationSentence>): Readonly<Record<K, ModuleNotificationSentence>> => m;
+import type { PreferenceType } from './notification-preferences';
+
+/** A sentence of a type a member can choose about (A12e): a type with no preference has no sentence. */
+type PmSentence = ModuleNotificationSentence & { readonly type: PreferenceType };
+
+const sentences = <K extends string>(m: Record<K, PmSentence>): Readonly<Record<K, PmSentence>> => m;
 
 export const PM_BELLS = sentences({
     PM_WORK_ITEM_ASSIGNED: { type: 'PM_WORK_ITEM_ASSIGNED', title: 'You were assigned a work item', body: '{label} is now yours.' },

@@ -43,13 +43,50 @@ export class PmMemberRepository {
         return activeAmong(db, ctx, userIds, false, (role) => may(pmPermissionsForRole(role)));
     }
 
-    /** A member's own name, for a sentence about what they did (A12d), or null when they gave none. */
-    static async nameOf(db: PrismaTx, ctx: RequestContext, userId: string): Promise<string | null> {
-        const member = await db.tenantMembership.findUnique({
-            where: { tenantId_userId: { tenantId: ctx.tenantId, userId } },
-            select: { user: { select: { name: true } } },
+    /** Whether `userId` is an ACTIVE member with any role in the module, their membership locked `FOR KEY SHARE` (A12e: before a row about themselves). */
+    static async lockMembership(db: PrismaTx, ctx: RequestContext, userId: string): Promise<boolean> {
+        return (await activeAmong(db, ctx, [userId], true, () => true)).has(userId);
+    }
+
+    /** Of `userIds`, each member's name and address, for a bell or an email to them or about what they did (A12d, A12e). */
+    static async contactsOf(db: PrismaTx, ctx: RequestContext, userIds: readonly string[]): Promise<Map<string, { name: string | null; email: string }>> {
+        const unique = [...new Set(userIds)];
+        if (unique.length === 0) return new Map();
+        const members = await db.tenantMembership.findMany({
+            where: { tenantId: ctx.tenantId, userId: { in: unique } },
+            take: unique.length,
+            select: { userId: true, user: { select: { name: true, email: true } } },
         });
-        return member?.user.name?.trim() || null;
+        return new Map(members.map((m) => [m.userId, { name: m.user.name?.trim() || null, email: m.user.email }]));
+    }
+
+    /**
+     * One page of the ACTIVE members holding a role in the module, by user id,
+     * with that role, its keys and where to write to them (the daily digest,
+     * A12e). `scanned` counts the memberships read, so a page of people with no
+     * role is not taken for the last.
+     */
+    static async rolePage(db: PrismaTx, ctx: RequestContext, afterUserId: string | null, take: number) {
+        const members = await db.tenantMembership.findMany({
+            where: { tenantId: ctx.tenantId, status: 'ACTIVE', ...(afterUserId ? { userId: { gt: afterUserId } } : {}) },
+            orderBy: { userId: 'asc' },
+            take,
+            select: { userId: true, role: true, customRole: { select: { baseRole: true } }, user: { select: { name: true, email: true } } },
+        });
+        const stored = members.length === 0 ? [] : await db.tenantModuleRole.findMany({
+            where: { tenantId: ctx.tenantId, module: 'PM', userId: { in: members.map((m) => m.userId) } },
+            select: { userId: true, role: true },
+        });
+        const pmRoleOf = new Map(stored.map((r) => [r.userId, r.role]));
+        return {
+            scanned: members.length,
+            last: members.at(-1)?.userId ?? null,
+            people: members.flatMap((m) => {
+                const role = resolvePmRole(pmRoleOf.get(m.userId) ?? null, m.customRole?.baseRole ?? m.role);
+                if (role === null) return [];
+                return [{ userId: m.userId, name: m.user.name?.trim() || null, email: m.user.email, role, permissions: pmPermissionsForRole(role) }];
+            }),
+        };
     }
 
     /**
