@@ -1164,7 +1164,7 @@ sub-phases it brings and its rough size.
 | A29 (built) | Canvas: the kind, schema, binding, editing | 4.2a–b | L |
 | A30 (built) | Work items on the canvas, tidy up, versions, export | 4.2c–d | L |
 | A31 (built, in three parts; file names in search came with A32) | Files: storage, the file check, uploads, attachments on items and comments | 4.4a–b | L |
-| A32 (seven parts are built; images inside a page or a canvas are left) | Attachments on pages and canvases, allow and re-check, a check's evidence | 4.4c | M |
+| A32 (built, in eight parts) | Attachments on pages and canvases, allow and re-check, a check's evidence | 4.4c | M |
 | A33 (built; files on a result and the filed PDF came with A32, the emails are left) | Checklists, records, sign-offs, PDFs | 4.5 | L |
 | A34 (in parts; the core, the equipment library, the canvas's shapes and the editor's tools are built) | Electrical design | 4.6 | L |
 | A35 (built, in five parts) | Automation engine | 5.1a–b | L |
@@ -2981,7 +2981,7 @@ As built (A24a, pages and their tree, on the server):
   its two indexes came with the module's search configuration (A11d).
 - **Left for their areas**: the project archive, delete and restore notices for
   open pages (A25); mentions, watchers, comments and the comment key's use
-  (A26); versions and export (A27); canvases (A29, built); files on pages (A32);
+  (A26); versions and export (A27); canvases (A29, built); files on pages (A32, built);
   automation events (A35).
 - The scale seed has Islestone's page trees (a page per ten items and ten a
   project in the workspace's tree, up to five deep, some deleted), and the tree
@@ -3016,7 +3016,7 @@ deploy files; c, the editor in the browser):
 - **One page schema for the browser and the server** (`lib/pm/pages/schema.ts`,
   revision 1; Islestone's decision 351): text blocks, lists, a plain code
   block, tables, toggles, callouts and a table of contents. References to
-  people, items and pages come with A26, images with A32; each raises the
+  people, items and pages came with A26, images with A32h; each raised the
   revision, and no stored state changes. Links keep only the sanitiser's
   schemes and same-origin paths, one rule shared with item text.
 - **Nothing a client wrote is trusted** (`lib/pm/pages/projection.ts`): a store
@@ -3132,7 +3132,7 @@ As built (A25c, the editor in the browser; A25 is complete):
   `@tiptap/suggestion` is not carried.
 - **Left out, with their areas**: mentions, chips, embeds, page links, "Create
   work item" and comments (A26), versions and export (A27), "Here now" (A28c),
-  images (A32), and Islestone's end-to-end test of two browsers, which needs
+  images (A32h), and Islestone's end-to-end test of two browsers, which needs
   the service started beside the app in the end-to-end jobs.
 
 As built (A26a, mentions, embeds and links on the server; A26 is Islestone's
@@ -4714,7 +4714,7 @@ the first part of Islestone's 4.4c):
   `page` notice (`op: attachments`). A purged page's files go by cascade, and
   the nightly attachment purge deletes their bytes.
 - Left for the parts after it: the browser (A32c), images inside a page's text
-  and on a canvas (Islestone's `placement`), and the search of file names.
+  and on a canvas (A32h), and the search of file names (A32g).
 
 As built (A32b, "Allow this file" and the re-check on the server; Islestone's
 4.4c, its owner decisions 462, 463 and 520), for a file on an item, a page or a
@@ -4755,8 +4755,8 @@ Islestone's 4.4c components):
 - Differences from Islestone: the dialog says the reason is kept with the file,
   where theirs says the audit trail, because here the trail holds its length
   alone; a page takes a paste, as an item does.
-- Not here yet: images inside a page's text and on a canvas. The search of file
-  names came with A32g.
+- The search of file names came with A32g, images inside a page's text and on a
+  canvas with A32h.
 
 As built (A32d, evidence of a check result, on the server: the evidence half of
 Islestone's 4.5b):
@@ -4832,6 +4832,38 @@ its owner decisions 452 and 477):
   while files are closed (`PM_FILES`).
 - **Not searched**: a check's evidence and a record's filed PDF (Islestone's
   decision 477), and an image inside a page's text.
+
+As built (A32h, images in a page's text and on a canvas: the rest of Islestone's
+4.4c, its owner decisions 457 and 536):
+- **A file of the page, not among its files.** An image is an attachment of the
+  page or canvas with the placement `EMBEDDED` (migrations `20270131120000` and
+  `20270131120100`; a CHECK keeps it to pages), at most 200 each, apart from the
+  200 listed files. PNG, JPEG, GIF and WebP alone: the malware check refuses any
+  other content. The page's file read answers them under `embedded`. A person
+  removes one from the text or the canvas, never as a file
+  (`ATTACHMENT_EMBEDDED`), because the content's versions still name it.
+- **The content holds the file's id alone.** The page schema is at revision 3
+  with the node `image`; the canvas schema is at revision 4 with tldraw's image
+  shape and its asset, on either kind of canvas, whose `src` is `islestone-file:<id>`. The store path of
+  each reads the page's own embedded ids first and drops, counted, an image that
+  names any other file, an address or a `data:` URI. A canvas at revision 3 is
+  carried to 4 when it is loaded; a tab still on 3 opens it read-only.
+- **In the browser**, where the server says the person may attach: "Image" in the
+  toolbar and the slash menu, the canvas's media tool, a drop, a paste, and on a
+  canvas "Replace". A page shows "Checking…" where the image will be; a canvas
+  places the shape once the check let the file through. Every reader is given the
+  preview copy from the page's own route; the alternative text in a page is the
+  file's name.
+- An image whose preview copy is not made within ten minutes is answered without
+  one, and shown as not available.
+- Differences from Islestone: the node and the drop and paste handling are written
+  here over Tiptap's core, so no package is added; an export to Markdown and a
+  version's compare say "[Image]" where theirs says nothing; several images stand
+  in the order they were chosen.
+- **Not here**: an image copied from another canvas, a caption or an alternative
+  text of one's own in a page, "Check again" and "Allow this file" beside a held
+  image (the routes take it; Islestone the same), and removing the bytes of an
+  image no version names any more (it goes with its page).
 
 As built (A33a, checklists and their versions on the server: Islestone's
 sub-phase 4.5a without its pages):
@@ -4975,7 +5007,7 @@ sub-phases 4.6a, 4.6d, 4.6e, 4.6f and 4.6h, the parts its shapes need):
   no record of revision 2 changes (`schema-upgrade.ts`). A terminal binding is kept
   only on a terminal its symbol has in the drawing's line style, one for each end. A tab
   opened before the release reads such a canvas and does not write to it until it is
-  reloaded. Islestone's revision 3, images, is not here.
+  reloaded. Islestone's revision 3, images, is revision 4 here (A32h).
 - **The editor** registers the shapes for both kinds (`src/components/pm/canvas/electrical/`)
   and gives an electrical design select, hand, text and Frame. Each shape says what it
   is to a screen reader, in the reader's language. Tidy up orders symbols by their
