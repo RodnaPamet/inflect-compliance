@@ -214,8 +214,9 @@ export async function workspaceStillAsksThisSession(args: {
  *
  * For an act on the whole account, which opens every workspace, where
  * `workspaceStillAsksThisSession` is about one. Every ACTIVE membership outside
- * the claim is read and asked as sign-in would have asked it. A complete claim
- * was asked in full at sign-in, so it costs no query.
+ * a cut-short claim is read and asked under its own policy, one the claim left
+ * out for another reason (it enforces SSO, or its Entra gate refused this
+ * sign-in) included. A complete claim costs no query.
  */
 export async function workspacesPastTheClaimStillAsk(args: {
     userId: string;

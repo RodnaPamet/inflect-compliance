@@ -143,7 +143,7 @@ declare module 'next-auth' {
             mfaPendingTenantIds?: string[];
             /** R-1: all active memberships, for the tenant picker and middleware gate. */
             memberships?: MembershipEntry[];
-            /** True when `memberships` is a capped subset, so workspaces past it were never asked for a code. */
+            /** True when `memberships` is a capped subset: the account belongs to workspaces it does not name. */
             membershipsTruncated?: boolean;
             /** Org-layer memberships, for the org-route middleware gate. */
             orgMemberships?: OrgMembershipEntry[];

@@ -2,10 +2,9 @@
  * A password change asks for the code of every workspace that wants one, also
  * when the session's membership claim is cut short, against the real tables.
  *
- * The claim names at most `MAX_JWT_MEMBERSHIPS` workspaces, so sign-in asked
- * the ones past it for nothing. The new password opens those too: the route
- * reads them from the database and asks each as sign-in would have. A complete
- * claim already answered for every workspace, so it costs no membership read.
+ * The claim names at most `MAX_JWT_MEMBERSHIPS` workspaces, and the new password
+ * opens every one: the route reads the others from the database and asks each
+ * under its own policy. A complete claim costs no membership read.
  */
 import { NextRequest } from 'next/server';
 import type { PrismaClient } from '@prisma/client';
