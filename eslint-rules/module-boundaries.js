@@ -217,6 +217,10 @@ const FOREIGN_APP_LAYER = {
             reason: "A18a: the typed failures (a refused token, a throttle) Platform's calendar transport throws, which the module's run tells apart.",
         },
         {
+            path: 'src/app-layer/integrations/bounded-fetch',
+            reason: "A18b: the one deadline of every outbound integration call, given to `safeFetch` when the read-back follows Graph's page links.",
+        },
+        {
             path: 'src/app-layer/integrations/providers/calendar/token',
             reason: "A18a: Platform's calendar OAuth client (PKCE, the code exchange, the refresh, the reused sign-in app). The module passes its own narrower Google scope.",
         },

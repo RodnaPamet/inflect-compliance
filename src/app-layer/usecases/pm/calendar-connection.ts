@@ -31,7 +31,7 @@ import type { RequestContext } from '@/app-layer/types';
 import { ConflictError, NotFoundError } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
 import { CONNECT_STATE_COOKIE, newStateNonce, sealCalendarState } from '@/lib/pm/calendar-sync/oauth-state';
-import { CALENDAR_PROVIDERS, CALENDAR_SYNC_ITEM_LIMIT, type MyCalendarSyncView, type ProviderUnavailableReason } from '@/lib/pm/calendar-sync/types';
+import { CALENDAR_PROVIDERS, CALENDAR_SYNC_ITEM_LIMIT, type CalendarConnectionAction, type MyCalendarSyncView, type ProviderUnavailableReason } from '@/lib/pm/calendar-sync/types';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { assertTenantHoldsModule } from '@/lib/server/module-grants.server';
 
@@ -187,4 +187,52 @@ export async function disconnectCalendar(ctx: RequestContext, provider: Calendar
     });
     await enqueueTeardowns(ctx.tenantId, [connection.id]);
     return { state: 'DISCONNECTING' };
+}
+
+/**
+ * What the member asks of a connection (A18b; Islestone's decision 232), on
+ * their own connection only:
+ *
+ *   - `resync` (a CONNECTED connection): the events the member deleted in the
+ *     calendar are pushed again, and the read starts over (Google's cursor
+ *     cleared); everything else is as the next run finds it.
+ *   - `recreate` (a CALENDAR_REMOVED connection): back to CONNECTED with no
+ *     calendar; the run makes a new "Islestone" calendar and pushes into it.
+ *
+ * Both are audited and queue a run; neither calls a provider here. A connection
+ * in another state is a 409 naming it; the workspace's switch and the provider
+ * are asked as at connect.
+ */
+export async function actOnCalendarConnection(ctx: RequestContext, provider: CalendarProvider, action: CalendarConnectionAction): Promise<{ state: 'CONNECTED'; resynced: number }> {
+    await assertCanConnectCalendar(ctx);
+    const { existing } = await connectable(ctx, provider);
+    if (!existing) throw new NotFoundError('No calendar is connected for this provider.');
+    const resync = action === 'resync';
+    if (existing.state !== (resync ? 'CONNECTED' : 'CALENDAR_REMOVED')) {
+        const about = { reason: 'CALENDAR_CONNECTION_STATE', state: existing.state };
+        if (resync) throw new ConflictError('Only a connected calendar can be resynced.', about);
+        throw new ConflictError('The Islestone calendar was not deleted; there is nothing to recreate.', about);
+    }
+    const resynced = await runInPmContext(ctx, async (db) => {
+        let dropped = 0;
+        if (resync) {
+            dropped = await CalendarSyncRepository.dropRemovedInCalendar(db, ctx, existing.id);
+            await CalendarSyncRepository.setCursor(db, ctx, existing.id, null);
+        } else if ((await CalendarSyncRepository.markRecreating(db, ctx, existing.id)) === 0) {
+            throw new ConflictError('The calendar could not be recreated: connect it again.', { reason: 'CALENDAR_CONNECTION_STATE', state: existing.state });
+        }
+        await logEvent(db, ctx, {
+            action: resync ? 'CALENDAR_RESYNCED' : 'CALENDAR_RECREATED',
+            entityType: 'CalendarConnection',
+            entityId: existing.id,
+            details: resync ? 'Asked to resync a calendar' : 'Asked to recreate the Islestone calendar',
+            detailsJson: resync
+                ? { category: 'entity_lifecycle', entityName: 'CalendarConnection', operation: 'updated', summary: 'resync' }
+                : { category: 'status_change', entityName: 'CalendarConnection', fromStatus: 'CALENDAR_REMOVED', toStatus: 'CONNECTED' },
+            metadata: { provider, ...(resync ? { eventsPutBack: dropped } : {}) },
+        });
+        return dropped;
+    });
+    await enqueueConnectionSync(ctx.tenantId, [existing.id]);
+    return { state: 'CONNECTED', resynced };
 }

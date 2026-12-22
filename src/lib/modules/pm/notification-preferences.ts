@@ -25,9 +25,9 @@ export interface PreferenceChoice {
 /**
  * What a bell is about, a page's body or a comment on it both `page` (A26a). A submitted timesheet is somebody else's week, for
  * whoever approves weeks; `ownWeek` is the reader's own (A20a), and so is
- * `ownTimeOff` (A21a).
+ * `ownTimeOff` (A21a), and `ownCalendar` an event in the calendar they connected (A18b).
  */
-export type BellAbout = 'workItem' | 'page' | 'intakeRequest' | 'timesheet' | 'ownWeek' | 'ownTimeOff';
+export type BellAbout = 'workItem' | 'page' | 'intakeRequest' | 'timesheet' | 'ownWeek' | 'ownTimeOff' | 'ownCalendar';
 
 interface PreferenceRule {
     /** What a member with no row of their own gets. */
@@ -74,6 +74,7 @@ export const PREFERENCE_RULES = rules({
     PM_TIMESHEET_APPROVED: { default: { inApp: true, email: 'OFF' }, immediate: false, digest: 'bells', about: 'ownWeek' },
     PM_TIMESHEET_REMINDER: { default: { inApp: true, email: 'OFF' }, immediate: false, digest: 'bells', about: 'ownWeek' },
     PM_TIME_OFF_CHANGED_BY_OTHER: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'ownTimeOff' },
+    PM_CALENDAR_CHANGE_NOT_APPLIED: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'ownCalendar' },
 });
 
 export type PreferenceType = keyof typeof PREFERENCE_RULES;
