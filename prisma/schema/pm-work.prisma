@@ -138,6 +138,9 @@ model Project {
   intakeNotifyMembers IntakeNotifyMember[]
   intakeForms         IntakeForm[]
   intakeRequests      IntakeRequest[]
+  /// A9c: the project's blocked senders and received emails' deliveries.
+  intakeBlockedSenders IntakeBlockedSender[]
+  intakeInboundEmails  IntakeInboundEmail[]
   /// A24: the project's pages.
   pages               Page[]
   /// A19c: the time recorded in the project.

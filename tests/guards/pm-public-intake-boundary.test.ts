@@ -16,6 +16,11 @@
  * 3. The edge opens a path, not a method (`PUBLIC_API_REGEXES`), so each route
  *    file exports a POST and nothing else, and its POST calls its gate before
  *    its usecase.
+ * 4. The inbound email webhook (A9c, `POST /api/pm-email/resend`) is held the
+ *    same way to its own usecase (`usecases/pm/intake-email.ts`) and gate
+ *    (`admitResendWebhook`), and the gate to its order: the deployment's
+ *    switch, the per-IP limit, the capped body, the signature, and only then a
+ *    parse.
  *
  * The population comes from git; each check is proved against planted
  * sources, so it cannot pass by checking nothing.
@@ -24,7 +29,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 import { REPO_ROOT, repoRelativeFiles } from '../helpers/repo-files';
-import { codeOf, declarationOf } from '../helpers/source-blocks';
+import { codeOf, declarationOf, functionBodyOf } from '../helpers/source-blocks';
 
 const PUBLIC_ROOTS = ['src/app/pm-forms/', 'src/app/api/pm-intake/', 'src/lib/pm/intake/public/', 'src/components/pm/intake/public/'];
 const USECASE = 'src/app-layer/usecases/pm/intake-public.ts';
@@ -127,5 +132,61 @@ describe('the two public routes', () => {
 
     it('the method check sees every way a file can export one', () => {
         expect(methodsOf('export const GET = f;\nexport async function POST() {}\nexport { h as DELETE };')).toEqual(['GET', 'POST', 'DELETE']);
+    });
+});
+
+const WEBHOOK = { file: 'src/app/api/pm-email/resend/route.ts', gate: 'admitResendWebhook', usecase: 'receiveInboundEmailEvent' } as const;
+const WEBHOOK_USECASE = '@/app-layer/usecases/pm/intake-email';
+/** What the gate does, in the order it must do it. */
+const GATE_STEPS = [/!isPmInboundEmailOpen\s*\(\s*\)/, /enforceRateLimit\s*\(/, /await\s+readCappedBody\s*\(/, /verifySvixSignature\s*\(/, /WEBHOOK_SIGNATURE_REFUSED/, /JSON\.parse\s*\(/];
+
+/** The steps of a gate's body that are missing or come before an earlier one. */
+function outOfOrder(body: string): string[] {
+    const bad: string[] = [];
+    let last = -1;
+    for (const step of GATE_STEPS) {
+        const at = body.search(step);
+        if (at <= last) bad.push(step.source);
+        else last = at;
+    }
+    return bad;
+}
+
+describe('the inbound email webhook (A9c)', () => {
+    it('is the one route under /api/pm-email, exports a POST alone, and gates it before its usecase', () => {
+        expect(ALL.filter((f) => f.startsWith('src/app/api/pm-email/'))).toEqual([WEBHOOK.file]);
+        const { src } = read(WEBHOOK.file);
+        expect(methodsOf(src)).toEqual(['POST']);
+        expect(importsOf(src).filter((i) => i.startsWith('@/app-layer/'))).toEqual([WEBHOOK_USECASE]);
+        const body = codeOf(declarationOf(src, 'POST'));
+        const gateAt = body.search(new RegExp(`await\\s+${WEBHOOK.gate}\\s*\\(`));
+        const usecaseAt = body.search(new RegExp(`${WEBHOOK.usecase}\\s*\\(`));
+        expect(gateAt).toBeGreaterThan(-1);
+        expect(usecaseAt).toBeGreaterThan(gateAt);
+        expect(body.slice(gateAt, usecaseAt)).toMatch(/if\s*\(\s*admitted\.answer\s*\)\s*return\s+admitted\.answer/);
+    });
+
+    it('its gate asks the switch, the limit, the capped body and the signature before it parses anything', () => {
+        const body = codeOf(functionBodyOf(read('src/lib/pm/intake/email/http.ts').src, 'admitResendWebhook'));
+        expect(outOfOrder(body)).toEqual([]);
+        expect(body).not.toMatch(/\breq\.(?:json|text|formData|arrayBuffer)\s*\(/);
+    });
+
+    it('the order check catches a parse before the signature and a missing limit', () => {
+        const good = 'if (!isPmInboundEmailOpen()) return; enforceRateLimit(r); await readCappedBody(r); verifySvixSignature({}); throw WEBHOOK_SIGNATURE_REFUSED; JSON.parse(b);';
+        expect(outOfOrder(good)).toEqual([]);
+        expect(outOfOrder(good.replace('verifySvixSignature({});', '').replace('JSON.parse(b);', 'JSON.parse(b); verifySvixSignature({});'))).not.toEqual([]);
+        expect(outOfOrder(good.replace('enforceRateLimit(r);', ''))).not.toEqual([]);
+    });
+
+    it('its library reads no session and no database, and the one application file it uses is the guarded fetch', () => {
+        const files = ALL.filter((f) => f.startsWith('src/lib/pm/intake/email/'));
+        expect(files.length).toBeGreaterThan(8);
+        const bad = files.map(read).flatMap(({ file, src }) =>
+            importsOf(src)
+                .filter((i) => (i.startsWith('@/app-layer/') && i !== '@/app-layer/automation/webhook-safety') || FORBIDDEN.some((re) => re.test(i)))
+                .map((i) => `${file} imports ${i}`),
+        );
+        expect(bad).toEqual([]);
     });
 });

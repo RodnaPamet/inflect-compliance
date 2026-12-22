@@ -260,6 +260,9 @@ const RICH_TEXT_COVERAGE: Readonly<
     WorkItemTemplate: { usecases: ['src/lib/pm/item-text-sanitize.ts'], sanitizer: 'sanitizePlainText' },
     // A9b — a public form's request passes the same cleanTitle, cleanText and
     // storedAnswersOf, and its requester's name cleanRequesterName (requester-name.ts).
+    // A9c — an emailed request passes the same cleanTitle and cleanText, a
+    // later email on it cleanText, both in intake-request.ts.
+    IntakeFollowUp: { usecases: ['src/app-layer/usecases/pm/intake-request.ts'], sanitizer: 'sanitizePlainText' },
     IntakeRequest: { usecases: ['src/app-layer/usecases/pm/intake-request.ts', 'src/lib/pm/intake/requester-name.ts'], sanitizer: 'sanitizePlainText' },
     // A7c2 — a project template's texts: names through sanitizePlainText, descriptions through the same door.
     ProjectTemplate: { usecases: ['src/app-layer/usecases/pm/project-template.ts'], sanitizer: 'sanitizePlainText' },

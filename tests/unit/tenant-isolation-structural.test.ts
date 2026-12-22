@@ -296,6 +296,13 @@ describe('Structural Guard: Tenant Isolation Conventions', () => {
             // workspace as its system user (`usecases/pm/intake-public.ts`).
             // Mirrors `crm-intake`.
             'pm-intake',
+            // Islestone module A9c — `/api/pm-email/resend`, the inbound email
+            // provider's webhook. The caller is a machine with a signature
+            // over the body; the workspace comes from the project row found by
+            // the recipient address's unguessable token; everything after that
+            // runs in that workspace as its system user
+            // (`usecases/pm/intake-email.ts`).
+            'pm-email',
         ]);
 
         // Legacy routes are allowed as documented thin wrappers

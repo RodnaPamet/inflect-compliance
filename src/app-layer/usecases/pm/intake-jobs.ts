@@ -13,11 +13,14 @@
  * - The purge (`pm-intake-purge`): decided requests whose decision is older
  *   than the window (90 days; spam 7) are hard-deleted in batches, with one
  *   counts-only `INTAKE_REQUESTS_PURGED` entry per batch. The work item an
- *   accepted request became is untouched.
+ *   accepted request became is untouched. It also deletes the inbound email
+ *   deliveries (A9c) older than 30 days, with one counts-only
+ *   `INTAKE_INBOUND_EMAILS_PURGED` entry.
  */
 import { dayKey } from '@/app-layer/domain/pm/cycle';
-import { INTAKE_PURGE_DAYS, INTAKE_SPAM_PURGE_DAYS } from '@/app-layer/domain/pm/intake';
+import { INBOUND_RETENTION_DAYS, INTAKE_PURGE_DAYS, INTAKE_SPAM_PURGE_DAYS } from '@/app-layer/domain/pm/intake';
 import { logEvent } from '@/app-layer/events/audit';
+import { IntakeEmailRepository } from '@/app-layer/repositories/pm/IntakeEmailRepository';
 import { IntakeRepository, INTAKE_JOB_BATCH } from '@/app-layer/repositories/pm/IntakeRepository';
 import type { RequestContext } from '@/app-layer/types';
 import { todayClock } from '@/lib/pm/clock';
@@ -93,5 +96,23 @@ export async function purgeDecidedRequests(ctx: RequestContext, now: Date = new 
             if (n < INTAKE_JOB_BATCH) break;
         }
     }
+    await runInPmContext(ctx, async (db) => {
+        const count = await IntakeEmailRepository.purgeInbound(db, ctx, new Date(now.getTime() - INBOUND_RETENTION_DAYS * MS_PER_DAY));
+        if (count === 0) return;
+        await logEvent(db, ctx, {
+            action: 'INTAKE_INBOUND_EMAILS_PURGED',
+            entityType: 'IntakeInboundEmail',
+            entityId: ctx.tenantId,
+            details: `Purged ${count} inbound email deliveries`,
+            detailsJson: {
+                category: 'data_lifecycle',
+                operation: 'purged',
+                recordCount: count,
+                model: 'IntakeInboundEmail',
+                reason: 'inbound_retention',
+                graceDays: INBOUND_RETENTION_DAYS,
+            },
+        });
+    });
     return { purged };
 }
