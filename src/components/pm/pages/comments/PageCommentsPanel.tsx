@@ -76,10 +76,10 @@ function AnchorLine({ anchor, bridge, onReveal }: { anchor: CommentAnchor | null
     );
 }
 
-export default function PageCommentsPanel({ pageId, bridge: slot }: { pageId: string; bridge: CommentBridgeSlot }) {
+export default function PageCommentsPanel({ pageId, bridge: slot }: { pageId: string; /** `null` on a canvas (A29b): its comments are on the whole of it, so none names a piece of text. */ bridge: CommentBridgeSlot | null }) {
     const t = useTranslations('modules.pm.pages.comments');
     const toast = useToast();
-    const bridge = useMemo(() => bridgeOf(slot), [slot]);
+    const bridge = useMemo(() => bridgeOf(slot ?? {}), [slot]);
     const { data, error, writes } = usePageComments(pageId);
     const { byId } = useMembers();
     // Read again whenever the editor arrives or its document changes: the quoted text is the live one.
@@ -184,7 +184,7 @@ export default function PageCommentsPanel({ pageId, bridge: slot }: { pageId: st
                 <Heading level={3} id={headingId} className="sr-only">
                     {t('conversationBy', { name })}
                 </Heading>
-                <AnchorLine anchor={root.anchor} bridge={bridge} onReveal={() => root.anchor && bridge.editor()?.reveal(root.anchor)} />
+                {slot && <AnchorLine anchor={root.anchor} bridge={bridge} onReveal={() => root.anchor && bridge.editor()?.reveal(root.anchor)} />}
                 <ul className="space-y-default">{[root, ...replies].map(commentView)}</ul>
                 {writing?.kind === 'reply' && writing.rootId === root.id ? (
                     <Composer label={t('replyLabel')} submitText={t('reply')} onCancel={stop} onSubmit={(body) => closing(writes.add({ body, parentCommentId: root.id }))} />
@@ -213,15 +213,15 @@ export default function PageCommentsPanel({ pageId, bridge: slot }: { pageId: st
             {data.mayComment &&
                 (writing?.kind === 'new' ? (
                     <div className="space-y-tight">
-                        <p className="text-xs text-content-muted">{writing.anchor ? t('commentingOn') : t('wholePage')}</p>
+                        {slot && <p className="text-xs text-content-muted">{writing.anchor ? t('commentingOn') : t('wholePage')}</p>}
                         {writing.quote && <blockquote className={QUOTE_CLASS}>{writing.quote}</blockquote>}
                         <Composer label={t('newLabel')} submitText={t('comment')} onCancel={stop} onSubmit={(body) => closing(writes.add({ body, ...(writing.anchor ? { anchor: writing.anchor } : {}) }))} />
                     </div>
                 ) : (
                     <div className="flex flex-wrap gap-tight">
                         {/* On press the page keeps its selection: focus does not move. */}
-                        <Button variant="secondary" size="sm" text={t('onSelection')} onMouseDown={(e) => e.preventDefault()} onClick={startOnSelection} />
-                        <Button variant="secondary" size="sm" text={t('onWholePage')} onClick={() => setWriting({ kind: 'new', anchor: null, quote: null })} />
+                        {slot && <Button variant="secondary" size="sm" text={t('onSelection')} onMouseDown={(e) => e.preventDefault()} onClick={startOnSelection} />}
+                        <Button variant="secondary" size="sm" text={slot ? t('onWholePage') : t('onCanvas')} onClick={() => setWriting({ kind: 'new', anchor: null, quote: null })} />
                     </div>
                 ))}
             {conversations.length === 0 && <p className="text-sm text-content-muted">{t('none')}</p>}
