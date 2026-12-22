@@ -179,7 +179,7 @@ describe('Revoke All User Sessions', () => {
         expect(calls('POST /security/sessions/revoke-all')).toHaveLength(1);
     });
 
-    it('says how many could be signed out of this workspace only', async () => {
+    it('says how many lost only the sessions opened here, and what ends their access', async () => {
         const user = userEvent.setup();
         mount({
             'POST /security/sessions/revoke-all': () =>
@@ -193,7 +193,7 @@ describe('Revoke All User Sessions', () => {
         );
 
         expect(
-            await screen.findByText(/active members\. .*signed out of this workspace only/),
+            await screen.findByText(/active members\. .*lost only the sessions opened for this workspace.*deactivate them/),
         ).toBeInTheDocument();
     });
 });

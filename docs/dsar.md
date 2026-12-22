@@ -165,8 +165,8 @@ Two deviations from the original brief, both flagged: (a) `DataSubjectRequest`
 carries **no `tenantId`** — a DSAR is user-scoped/cross-tenant, and a `tenantId`
 column would (correctly) pull the table into the RLS-coverage requirement; the
 relevant tenants are derived from the user's memberships at execution time.
-`recordedInTenantId` names the workspace that recorded the request (NULL on
-older ones). It has no foreign key, because the request outlives the workspace.
+`recordedInTenantId` names the workspace that recorded the request (an
+older one takes it from the audit row its recording wrote). It has no foreign key, because the request outlives the workspace.
 (b) The interactive intake (HTTP route + verification email) sequences with the
 export pipeline (Stage 2) rather than landing as a non-executing stub here.
 

@@ -12,6 +12,8 @@
  * RUN: npx jest tests/integration/admin-reach-follows-membership-agreement.test.ts
  */
 import { randomUUID } from 'crypto';
+import { readFileSync } from 'fs';
+import * as path from 'path';
 import type { PrismaClient } from '@prisma/client';
 import { DB_AVAILABLE } from './db-helper';
 import { prismaTestClient } from '../helpers/db';
@@ -334,6 +336,31 @@ describeFn('an administrator’s platform-wide acts follow the person’s agreem
 
             expect(await readPersonReach(w.tenantId, w.person.id)).toBe('THIS_WORKSPACE');
         });
+    });
+
+    // A request recorded before the column existed names no workspace. The
+    // migration reads it off the audit row, so the claim above does not take
+    // an open request out of the register that has to answer it.
+    it('keeps a request recorded before the migration in the register that took it', async () => {
+        const w = await workplace('ACCEPTED_AN_INVITATION');
+        const old = await recordDsarRequest(w.ctx, { userId: w.person.id, type: 'EXPORT' });
+        await prisma.dataSubjectRequest.update({ where: { id: old.id }, data: { recordedInTenantId: null } });
+
+        const sql = readFileSync(
+            path.join(process.cwd(), 'prisma/migrations/20261222110000_membership_records_agreement/migration.sql'),
+            'utf8',
+        );
+        const backfill = /^UPDATE "DataSubjectRequest"[^;]*;/m.exec(sql);
+        expect(backfill).not.toBeNull();
+        await prisma.$executeRawUnsafe(`${backfill![0].slice(0, -1)} AND r."id" = $1`, old.id);
+
+        await prisma.user.update({ where: { id: w.person.id }, data: { passwordHash: 'x' } });
+        await claimAccountForVerifiedEmail({
+            userId: w.person.id, email: w.person.email, method: 'google',
+            keep: { provider: 'google', providerAccountId: 'g' },
+        });
+
+        expect((await listDsarRequests(w.ctx)).map((r) => r.id)).toContain(old.id);
     });
 
     function orgCtx(w: { orgId: string; ctx: RequestContext }): OrgContext {

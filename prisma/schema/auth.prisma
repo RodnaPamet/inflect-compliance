@@ -2718,8 +2718,8 @@ model DataSubjectRequest {
   /// request would hit `decryptWithKeyOrPrevious`, which THROWS on failure.
   /// The read would crash rather than degrade. Sanitised on write instead.
   fulfilmentNotes    String?
-  /// The workspace that recorded the request; NULL on one older than the
-  /// column. A workspace whose member has not agreed to belong to it sees only
+  /// The workspace that recorded the request. One older than the column took
+  /// it from the audit row its recording wrote. A workspace whose member has not agreed to belong to it sees only
   /// the requests recorded there. A plain id, no foreign key: the request
   /// outlives the workspace.
   recordedInTenantId String?

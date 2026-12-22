@@ -69,6 +69,12 @@ the table's row policy.
 - **Existing rows count as accepted.** Nothing changes for today's members. The
   value comes from a column default that is dropped in the same migration, so no
   row is rewritten and no trigger fires.
+- **Existing requests take their workspace from the audit trail.** An account
+  claim withdraws `acceptedAt`, and a request that named no workspace would then
+  have left the register that has to answer it. Every recording wrote a
+  `DSAR_REQUESTED` row, so the migration reads the workspace off it.
+- **A claim runs before the sign-in's invitation is redeemed.** The other order
+  withdrew the record of the workspace the person had just joined.
 - **NULL is the safe value.** A writer that forgets the column, or a container
   still running the previous release, makes a member with the narrower reach. The
   person accepting an invitation adds the record later. An ACTIVE member cannot be

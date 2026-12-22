@@ -16,6 +16,23 @@
 -- A row the previous release writes while both run has no value and reads as
 -- not agreed.
 
+-- The workspace that recorded a data-subject request. A plain id with no
+-- foreign key: the request outlives the workspace, as evidence.
+--
+-- Requests recorded before this column take it from the audit row their
+-- recording wrote, so a workspace keeps the requests it took when a member's
+-- agreement is later withdrawn (an account claimed by the owner of its
+-- address). First in the file, so the audit trail is read before the
+-- membership tables are locked.
+ALTER TABLE "DataSubjectRequest" ADD COLUMN "recordedInTenantId" TEXT;
+UPDATE "DataSubjectRequest" r
+   SET "recordedInTenantId" = a."tenantId"
+  FROM "AuditLog" a
+ WHERE a."entity" = 'DataSubjectRequest'
+   AND a."action" = 'DSAR_REQUESTED'
+   AND a."entityId" = r."id"
+   AND r."recordedInTenantId" IS NULL;
+
 ALTER TABLE "TenantMembership" ADD COLUMN "acceptedAt" TIMESTAMP(3) DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "TenantMembership" ALTER COLUMN "acceptedAt" DROP DEFAULT;
 
@@ -27,11 +44,6 @@ ALTER TABLE "OrgMembership" ALTER COLUMN "acceptedAt" DROP DEFAULT;
 -- An invitation the workspace's identity provider asked for. Its id is the
 -- SCIM resource id of the person it invites, before and after they accept.
 ALTER TABLE "TenantInvite" ADD COLUMN "scimProvisionedAt" TIMESTAMP(3);
-
--- The workspace that recorded a data-subject request. NULL on every request
--- recorded before this migration. A plain id with no foreign key: the request
--- outlives the workspace, as evidence.
-ALTER TABLE "DataSubjectRequest" ADD COLUMN "recordedInTenantId" TEXT;
 
 -- A workspace sees a request of one of its ACTIVE members when that member
 -- agreed to belong to it, or when the request was recorded there. The same
