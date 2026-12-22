@@ -59,6 +59,14 @@ export async function runPmIntakePurge(payload: { tenantId: string }): Promise<{
     return purgeDecidedRequests(ctx);
 }
 
+/** Remind one workspace's people of the items due in a week, tomorrow and today (`pm-work-item-due`, A12c). */
+export async function runPmWorkItemDue(payload: { tenantId: string }): Promise<{ items: number; reminders: number }> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { remindWorkspaceDueItems } = await import('@/app-layer/usecases/pm/work-item-due');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-work-item-due' });
+    return remindWorkspaceDueItems(ctx);
+}
+
 /** Purge one workspace's page groups deleted past the window (`pm-page-purge`, A24). */
 export async function runPmPagePurge(payload: { tenantId: string }): Promise<PagePurgeOutcome> {
     const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');

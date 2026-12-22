@@ -1,7 +1,7 @@
 /**
- * The PM module's bells in words (Islestone module A12b; Islestone's copy in
- * `src/app-layer/notifications/{assignment,watcher,intake}.ts`, same
- * licensor): the English each row stores, and how it is read back in the
+ * The PM module's bells in words (Islestone module A12b, A12c; Islestone's copy
+ * in `src/app-layer/notifications/{assignment,watcher,work-item-due,intake}.ts`,
+ * same licensor): the English each row stores, and how it is read back in the
  * reader's language. Reached by the platform only through
  * `src/lib/modules/notification-sentences.ts`; the module's writer
  * (`src/app-layer/notifications/pm/bells.ts`) fills these same templates.
@@ -26,6 +26,13 @@ const sentences = <K extends string>(m: Record<K, ModuleNotificationSentence>): 
 export const PM_BELLS = sentences({
     PM_WORK_ITEM_ASSIGNED: { type: 'PM_WORK_ITEM_ASSIGNED', title: 'You were assigned a work item', body: '{label} is now yours.' },
     PM_WORK_ITEM_WAITING_ON: { type: 'PM_WORK_ITEM_WAITING_ON', title: 'A work item is waiting on you', body: '{label} is waiting on you.' },
+    // The due reminder (A12c): one type, so one switch, in the assignee's words and in those of the person it waits on.
+    PM_WORK_ITEM_DUE_WEEK: { type: 'PM_WORK_ITEM_DUE', title: 'Work item due in one week', body: '{label} is due in one week.' },
+    PM_WORK_ITEM_DUE_DAY: { type: 'PM_WORK_ITEM_DUE', title: 'Work item due tomorrow', body: '{label} is due tomorrow.' },
+    PM_WORK_ITEM_DUE_TODAY: { type: 'PM_WORK_ITEM_DUE', title: 'Work item due today', body: '{label} is due today.' },
+    PM_WORK_ITEM_WAITING_ON_DUE_WEEK: { type: 'PM_WORK_ITEM_DUE', title: 'Waiting on you: due in one week', body: '{label} is waiting on you and is due in one week.' },
+    PM_WORK_ITEM_WAITING_ON_DUE_DAY: { type: 'PM_WORK_ITEM_DUE', title: 'Waiting on you: due tomorrow', body: '{label} is waiting on you and is due tomorrow.' },
+    PM_WORK_ITEM_WAITING_ON_DUE_TODAY: { type: 'PM_WORK_ITEM_DUE', title: 'Waiting on you: due today', body: '{label} is waiting on you and is due today.' },
     PM_WORK_ITEM_WATCH_UPDATE: { type: 'PM_WORK_ITEM_WATCH_UPDATE', title: 'Watched work item updated', body: '{label}: {detail}' },
     PM_INTAKE_REQUEST_RECEIVED: { type: 'PM_INTAKE_REQUEST_RECEIVED', title: 'New intake request', body: '{project}: "{title}" arrived in intake.' },
     PM_INTAKE_REQUEST_WOKEN: { type: 'PM_INTAKE_REQUEST_WOKEN', title: 'Snoozed request is back', body: '{project}: "{title}" is back in intake.' },
@@ -143,6 +150,7 @@ function watchBody(body: string, t: StockTranslator, day: DayText): string | nul
 
 export const PM_NOTIFICATION_SENTENCES: ModuleNotificationSentences = {
     sentences: PM_BELLS,
+    typeTitles: { PM_WORK_ITEM_DUE: { key: 'PM_WORK_ITEM_DUE', title: 'Work item due' } },
     localize(row, tTitles, tBodies, day = formatDate) {
         for (const kind of Object.keys(PM_BELLS) as PmBellKind[]) {
             const s = PM_BELLS[kind];
