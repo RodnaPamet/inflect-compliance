@@ -386,7 +386,9 @@ DEK) envelope — the middleware dispatches per-value on read.
 **GAP-03 — production fail-fast.** The master KEK is REQUIRED in
 production. Three independent checks each refuse to start a prod
 process whose `DATA_ENCRYPTION_KEY` is missing, shorter than 32
-chars, or equal to the documented dev fallback:
+chars, equal to the documented dev fallback, or still a template's
+placeholder (`isPlaceholderEncryptionKey`; the primary key only, so a
+deployment can rotate off one):
 
   1. zod schema in `src/env.ts` — fires at module load, `superRefine`
      on the field reads `process.env.NODE_ENV` directly.
