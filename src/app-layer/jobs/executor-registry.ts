@@ -1210,7 +1210,8 @@ executorRegistry.register('pm-search-index-rebuild', async (payload) => {
         // The admin who asked left or lost the key: nothing ran, and a retry would not change it.
         return makeResult('pm-search-index-rebuild', startedAt, startMs, 0, 0, 0, { tenantId, status: run.outcome }, { status: 'ERROR', errorMessage: 'search index rebuild: refused', noRetry: true });
     }
-    const written = run.result.descriptions + run.result.comments;
+    const { descriptions, comments, pageBodies, pageComments, fileNames } = run.result;
+    const written = descriptions + comments + pageBodies + pageComments + fileNames;
     return makeResult('pm-search-index-rebuild', startedAt, startMs, written, written, 0, { tenantId, ...run.result }, { status: 'PASSED' });
 });
 

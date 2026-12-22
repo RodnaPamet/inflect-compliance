@@ -13,7 +13,7 @@
 import type { GrantedModuleId } from '@/lib/modules/gate';
 
 /** Each module's providers, as its manifest names them. */
-export const MODULE_SEARCH_PROVIDERS: Partial<Record<GrantedModuleId, readonly string[]>> = { PM: ['pm.search', 'pm.search.pages'] };
+export const MODULE_SEARCH_PROVIDERS: Partial<Record<GrantedModuleId, readonly string[]>> = { PM: ['pm.search', 'pm.search.pages', 'pm.search.files', 'pm.search.page-files'] };
 
 /** The API path under `/api/t/<slug>/` a provider answers on. */
 export const moduleSearchPath = (provider: string): string => provider.replaceAll('.', '/');

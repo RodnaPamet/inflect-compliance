@@ -102,6 +102,8 @@ export type FileUploadRow = Prisma.FileUploadGetPayload<{ select: typeof uploadS
 
 const storedFileSelect = {
     id: true,
+    // What its search vector is built from when it is attached (A32g).
+    fileName: true,
     storageKey: true,
     provider: true,
     byteCount: true,
