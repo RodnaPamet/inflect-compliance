@@ -1202,6 +1202,11 @@ api	pm/analytics/waiting	GET	REFUSE	REFUSE	REFUSE
 api	pm/billable-rates	GET	REFUSE	REFUSE	REFUSE
 api	pm/billable-rates/[rateId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/billable-rates/workspace	PUT	REFUSE	REFUSE	REFUSE
+api	pm/calendar-sync-settings	GET	REFUSE	REFUSE	REFUSE
+api	pm/calendar-sync-settings	PUT	REFUSE	REFUSE	REFUSE
+api	pm/calendar-sync/connect	POST	REFUSE	REFUSE	REFUSE
+api	pm/calendar-sync/connections	GET	REFUSE	REFUSE	REFUSE
+api	pm/calendar-sync/connections	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/change-notices	GET	REFUSE	REFUSE	REFUSE
 api	pm/cycles	GET	REFUSE	REFUSE	REFUSE
 api	pm/cycles	POST	REFUSE	REFUSE	REFUSE
@@ -1863,6 +1868,7 @@ flat	org	POST	UNGATED	UNGATED	UNGATED
 flat	org/invite/[token]	GET	UNGATED	UNGATED	UNGATED
 flat	org/invite/[token]	POST	UNGATED	UNGATED	UNGATED
 flat	org/invite/[token]/start-signin	GET	UNGATED	UNGATED	UNGATED
+flat	pm-calendar/callback	GET	REFUSE	REFUSE	REFUSE
 flat	pm-email/resend	POST	REFUSE	REFUSE	REFUSE
 flat	pm-intake/confirm	POST	REFUSE	REFUSE	REFUSE
 flat	pm-intake/forms/[publicId]	POST	REFUSE	REFUSE	REFUSE
