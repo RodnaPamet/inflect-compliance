@@ -34,6 +34,7 @@ import { PrismaSyncMappingStore } from '../integrations/prisma-sync-store';
 import { PrismaLocalStore } from '../integrations/prisma-local-store';
 import { extractSignature, verifyHmacSha256, verifyGitHubSignature } from '../integrations/webhook-crypto';
 import { openTenantSecret } from '@/lib/security/tenant-sealed';
+import { equalInConstantTime } from '@/lib/security/webhook-admission';
 import { logger } from '@/lib/observability/logger';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { getPermissionsForRole } from '@/lib/permissions';
@@ -139,12 +140,6 @@ function getWebhookSecret(secrets: Record<string, unknown>): string | null {
         }
     }
     return null;
-}
-
-/** Compared as digests, so neither the content nor the length shows in the time. */
-function equalInConstantTime(a: string, b: string): boolean {
-    const digest = (value: string) => crypto.createHash('sha256').update(value, 'utf8').digest();
-    return crypto.timingSafeEqual(digest(a), digest(b));
 }
 
 /** Verify a delivery's signature with one connection's secret. Fails closed. */

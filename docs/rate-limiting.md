@@ -201,6 +201,7 @@ anything of the delivery is read:
 | Route | Scope |
 |-------|-------|
 | `/api/integrations/webhooks/<provider>` | `integration-webhook` |
+| `/api/webhooks/sharepoint` (the subscription handshake included) | `sharepoint-webhook` |
 
 `WEBHOOK_INBOUND_LIMIT` is a containment ceiling, not a per-customer budget: a
 provider delivers for all of its customers from a few addresses. A 429 carries

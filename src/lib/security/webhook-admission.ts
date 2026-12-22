@@ -6,7 +6,7 @@
  * `withApiErrorHandling` (`src/lib/errors/route-exemptions.ts`), so the default
  * mutation limit does not reach them and they ask for these two themselves.
  */
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'crypto';
 import { NextResponse, type NextRequest } from 'next/server';
 import { readCappedBody } from '@/lib/http/read-capped-body';
 import { WEBHOOK_INBOUND_LIMIT } from '@/lib/security/rate-limit';
@@ -47,4 +47,10 @@ export async function admitWebhook(req: NextRequest, scope: string): Promise<Web
     const read = await readCappedBody(req, WEBHOOK_MAX_BODY_BYTES);
     if (!read.ok) return { ok: false, response: webhookBodyTooLarge() };
     return { ok: true, rawBody: read.body };
+}
+
+/** Compared as digests, so neither the content nor the length shows in the time. */
+export function equalInConstantTime(a: string, b: string): boolean {
+    const digest = (value: string) => createHash('sha256').update(value, 'utf8').digest();
+    return timingSafeEqual(digest(a), digest(b));
 }
