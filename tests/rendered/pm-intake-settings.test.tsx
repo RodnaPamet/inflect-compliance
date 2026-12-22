@@ -382,13 +382,13 @@ describe('settings → Intake', () => {
         await user.click(await screen.findByRole('button', { name: 'Copy the email address of Islands' }));
         expect(writeText).toHaveBeenCalledWith('abcdefghjkmn@in.example.com');
 
-        await user.click(screen.getByRole('button', { name: 'Generate a new email address for Islands' }));
+        await user.click(screen.getByRole('button', { name: 'Generate a new address: Islands' }));
         const confirm = screen.getByRole('group', { name: 'Confirm a new address' });
         expect(within(confirm).getByText(/stops working at once/)).toBeInTheDocument();
         expect(await axe(container)).toHaveNoViolations();
         await user.click(within(confirm).getByRole('button', { name: 'Keep it' }));
         expect(mockSend).not.toHaveBeenCalled();
-        await user.click(screen.getByRole('button', { name: 'Generate a new email address for Islands' }));
+        await user.click(screen.getByRole('button', { name: 'Generate a new address: Islands' }));
         await user.click(screen.getByRole('button', { name: 'Replace the address' }));
         await waitFor(() => expect(mockSend).toHaveBeenCalledWith('POST', '/api/t/acme/pm/projects/p-1/intake/email-address', undefined, {}));
         expect(mockToasts).toContainEqual({ kind: 'success', message: 'Islands has a new email address.' });
