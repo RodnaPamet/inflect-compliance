@@ -74,6 +74,7 @@ export const MODULE_TASK_SELECT = {
     visibleToUserId: true,
     completedAt: true,
     sourceModule: true,
+    createKey: true,
     createdAt: true,
     updatedAt: true,
     links: { select: { entityType: true, entityId: true } },
