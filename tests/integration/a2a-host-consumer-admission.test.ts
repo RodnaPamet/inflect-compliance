@@ -33,6 +33,7 @@ jest.mock('@/env', () => {
 });
 
 import { prismaTestClient, resetDatabase } from '../helpers/db';
+import { API_MUTATION_LIMIT, API_READ_LIMIT, clearAllRateLimits } from '@/lib/security/rate-limit';
 import { buildSystemContext } from '@/app-layer/context-system';
 import { makeRequestContext } from '../helpers/make-context';
 import {
@@ -1004,8 +1005,22 @@ describe('a host consumer message, end to end (#5317)', () => {
     });
 });
 
+/** The limiter is off in tests; these cases ask for it, over an empty store. */
+async function withRateLimits(run: () => Promise<void>): Promise<void> {
+    const before = process.env.RATE_LIMIT_ENABLED;
+    process.env.RATE_LIMIT_ENABLED = '1';
+    clearAllRateLimits();
+    try {
+        await run();
+    } finally {
+        clearAllRateLimits();
+        if (before === undefined) delete process.env.RATE_LIMIT_ENABLED;
+        else process.env.RATE_LIMIT_ENABLED = before;
+    }
+}
+
 describe('the HTTP+JSON binding (#6124): host consumers only, through the same core', () => {
-    const rest = async (method: 'GET' | 'POST' | 'DELETE', restPath: string, opts: { token?: string | null; version?: string; body?: string } = {}) => {
+    const rest = async (method: 'GET' | 'POST' | 'DELETE', restPath: string, opts: { token?: string | null; version?: string; body?: string; address?: string } = {}) => {
         const { NextRequest } = await import('next/server');
         const route = await import('@/app/api/a2a/[tenantSlug]/rest/[...path]/route');
         const url = new URL(`https://app.inflect.test/api/a2a/${T1}/rest/${restPath}`);
@@ -1013,6 +1028,7 @@ describe('the HTTP+JSON binding (#6124): host consumers only, through the same c
         const token = opts.token === undefined ? tokenFor(T1) : opts.token;
         if (token) headers.authorization = `Bearer ${token}`;
         if (opts.version) headers['a2a-version'] = opts.version;
+        if (opts.address) headers['x-real-ip'] = opts.address;
         const req = new NextRequest(url, { method, headers, ...(opts.body !== undefined ? { body: opts.body } : {}) });
         const ctx = { params: Promise.resolve({ tenantSlug: T1, path: url.pathname.split('/rest/')[1].split('/') }) };
         return route[method](req, ctx);
@@ -1103,6 +1119,23 @@ describe('the HTTP+JSON binding (#6124): host consumers only, through the same c
         ]);
     });
 
+    it('a GET over its address\'s budget is 429, and records nothing further', async () => {
+        const denied = () => prisma.auditLog.count({ where: { tenantId: T1, action: 'AUTHZ_DENIED' } });
+        await withRateLimits(async () => {
+            const address = '198.51.100.21';
+            for (let i = 0; i < API_READ_LIMIT.maxAttempts; i++) {
+                await rest('GET', 'nothing/here', { address });
+            }
+            const before = await denied();
+            const res = await rest('GET', 'tasks/any', { token: null, address });
+            expect([res.status, (await res.json()).error.status]).toEqual([429, 'RESOURCE_EXHAUSTED']);
+            expect(Number(res.headers.get('retry-after'))).toBeGreaterThan(0);
+            expect(await denied()).toBe(before);
+            // Another address keeps its own budget.
+            expect((await rest('GET', 'tasks/any', { token: null, address: '198.51.100.22' })).status).toBe(401);
+        });
+    });
+
     it('a path that names no operation is 404 and reaches no core', async () => {
         const before = await prisma.hostConsumerMessage.count({ where: { tenantId: T1 } });
         const res = await rest('GET', 'nothing/here');
@@ -1126,8 +1159,10 @@ describe('the gRPC binding (#6124): a real listener, a real client, the same cor
     };
     const identity = (b: Buffer) => b;
 
-    const metadataFor = (opts: { token?: string | null; version?: string }) => {
+    type CallOpts = { token?: string | null; version?: string; headers?: Record<string, string> };
+    const metadataFor = (opts: CallOpts) => {
         const md = new grpc.Metadata();
+        for (const [name, value] of Object.entries(opts.headers ?? {})) md.set(name, value);
         const token = opts.token === undefined ? tokenFor(T1) : opts.token;
         if (token) md.set('authorization', `Bearer ${token}`);
         if (opts.version) md.set('a2a-version', opts.version);
@@ -1140,7 +1175,7 @@ describe('the gRPC binding (#6124): a real listener, a real client, the same cor
         return { ok: false, code: err.code, details: bin instanceof Buffer ? decodeGrpcStatusDetails(bin) : null };
     };
 
-    const unary = (name: string, request: unknown, opts: { token?: string | null; version?: string; raw?: Buffer } = {}) =>
+    const unary = (name: string, request: unknown, opts: CallOpts & { raw?: Buffer } = {}) =>
         new Promise<Outcome>((resolve) => {
             const m = method(name);
             client.makeUnaryRequest(m.path, identity, identity, opts.raw ?? m.encodeRequest(request), metadataFor(opts), (err, value) => {
@@ -1149,7 +1184,7 @@ describe('the gRPC binding (#6124): a real listener, a real client, the same cor
             });
         });
 
-    const stream = (name: string, request: unknown, opts: { token?: string | null } = {}) =>
+    const stream = (name: string, request: unknown, opts: CallOpts = {}) =>
         new Promise<{ events: unknown[]; end: Outcome }>((resolve) => {
             const m = method(name);
             const events: unknown[] = [];
@@ -1265,6 +1300,59 @@ describe('the gRPC binding (#6124): a real listener, a real client, the same cor
         ]);
         expect(reasonOf(await unary('SendMessage', null, { raw: Buffer.from([0xff, 0xff, 0xff]) }))).toEqual([grpc.status.INVALID_ARGUMENT, null]);
         expect(await prisma.hostConsumerMessage.count({ where: { tenantId: T1 } })).toBe(before);
+    });
+
+    it('an address over its budget is RESOURCE_EXHAUSTED, and nothing further is recorded', async () => {
+        const denied = () => prisma.auditLog.count({ where: { tenantId: T1, action: 'AUTHZ_DENIED' } });
+        const anonymous = (headers: Record<string, string>) => unary('GetTask', { tenant: T1, id: 'any' }, { token: null, headers });
+        await withRateLimits(async () => {
+            const before = await denied();
+            for (let i = 0; i < API_MUTATION_LIMIT.maxAttempts; i++) {
+                expect(reasonOf(await anonymous({ 'x-real-ip': '198.51.100.31' }))[0]).toBe(grpc.status.UNAUTHENTICATED);
+            }
+            const atLimit = await denied();
+            expect(atLimit).toBe(before + API_MUTATION_LIMIT.maxAttempts);
+
+            // A header the caller itself can add to buys no second budget.
+            const over = await anonymous({ 'x-real-ip': '198.51.100.31', 'x-forwarded-for': '203.0.113.200' });
+            expect(reasonOf(over)).toEqual([grpc.status.RESOURCE_EXHAUSTED, null]);
+            // A stream is a call like any other.
+            const streamed = await stream('SubscribeToTask', { tenant: T1, id: 'any' }, { token: null, headers: { 'x-real-ip': '198.51.100.31' } });
+            expect(reasonOf(streamed.end)[0]).toBe(grpc.status.RESOURCE_EXHAUSTED);
+            expect(await denied()).toBe(atLimit);
+
+            // Another address keeps its own budget.
+            expect(reasonOf(await anonymous({ 'x-real-ip': '198.51.100.32' }))[0]).toBe(grpc.status.UNAUTHENTICATED);
+        });
+    });
+
+    it('a call that names no proxy address is counted against its own socket', async () => {
+        await withRateLimits(async () => {
+            const codes: unknown[] = [];
+            // `x-real-ip` that is not an address is not a key to be varied.
+            for (let i = 0; i <= API_MUTATION_LIMIT.maxAttempts; i++) {
+                const res = await unary('GetTask', { id: 'any' }, { token: null, headers: { 'x-real-ip': `not-an-address-${i}` } });
+                codes.push(reasonOf(res)[0]);
+            }
+            expect(codes.slice(0, -1).every((c) => c === grpc.status.INVALID_ARGUMENT)).toBe(true);
+            expect(codes.at(-1)).toBe(grpc.status.RESOURCE_EXHAUSTED);
+        });
+    });
+
+    it('records a request id only when it has the shape of one', async () => {
+        const refusedWith = async (requestId: string) => {
+            await unary('GetTask', { tenant: T1, id: 'any' }, { token: null, headers: { 'x-request-id': requestId } });
+            const row = await prisma.auditLog.findFirst({
+                where: { tenantId: T1, action: 'AUTHZ_DENIED' },
+                orderBy: { createdAt: 'desc' },
+                select: { requestId: true },
+            });
+            return row?.requestId;
+        };
+        const good = `req-${crypto.randomUUID()}`;
+        expect(await refusedWith(good)).toBe(good);
+        expect(await refusedWith('x'.repeat(4000))).toMatch(/^[0-9a-f-]{36}$/);
+        expect(await refusedWith('free text, with spaces')).toMatch(/^[0-9a-f-]{36}$/);
     });
 
     it('a token for one workspace does not reach another by naming it', async () => {

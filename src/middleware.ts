@@ -3,6 +3,7 @@ import { editionHome, editionRefusalSlug, orgEditionHome, orgEditionRefusalSlug 
 import { moduleRefusalFor } from '@/lib/modules/tenant-modules';
 import { explicitPolicyHome, modulePolicyRefusalSlug } from '@/lib/modules/policy';
 import { getToken } from 'next-auth/jwt';
+import { requestIdOrNew } from '@/lib/observability/request-id';
 import { checkAuthRateLimit } from '@/lib/rate-limit/authRateLimit';
 import {
     checkApiReadRateLimit,
@@ -664,8 +665,8 @@ export default async function middleware(
     const cspReportOnly = isCspReportOnly(process.env.CSP_REPORT_ONLY);
     const cspHeaderName = getCspHeaderName(cspReportOnly);
 
-    // ── Request ID (reuse from upstream or generate) ──
-    const requestId = req.headers.get('x-request-id') || crypto.randomUUID();
+    // ── Request ID (reuse the caller's when it has an id's shape, or generate) ──
+    const requestId = requestIdOrNew(req.headers.get('x-request-id'));
 
     // ── Pass nonce to server components via request header ──
     const requestHeaders = new Headers(req.headers);

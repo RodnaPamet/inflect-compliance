@@ -12,6 +12,8 @@ spray attack does not consume the read budget for legitimate users.
 |------|--------|--------|------------|-----------|
 | **Auth** | tiered (10/30/60 per min) | 10/min for sign-in callbacks; 30/min for session probes; 60/min for `/csrf` and `/providers` | Edge middleware | `(IP, ua-hash)` |
 | **Mutation** | `API_MUTATION_LIMIT` | 60 per minute | Node route handlers via `withApiErrorHandling` | `(IP, userId)` |
+| **A2A gRPC** (the `a2a-grpc` service) | the mutation preset | 60 calls per minute | The gRPC listener, before a call is decoded | `(IP)` — see *The A2A doors* below |
+| **A2A HTTP+JSON reads** (`GET /api/a2a/<tenant>/rest/...`) | the read preset | 120 per minute | Node route handler | `(IP)` — see *The A2A doors* below |
 | **Read** | `API_READ_LIMIT` | 120 per minute | Edge middleware | `(IP, userId, tenantSlug)` for a browser session; **`(IP, key-digest)` plus a shared `(IP)` bucket for an `iflk_` API-key request** — see *API-key callers* below |
 | **MCP** (`/api/mcp` only, in place of the mutation tier) | `MCP_PER_KEY_LIMIT` + `MCP_IP_CEILING_LIMIT` | 60 JSON-RPC messages per minute per key; 600 requests per minute per IP | Node route handler | `(apiKeyId)` after authentication; `(IP)` before it — see *The MCP endpoint* below |
 
@@ -27,6 +29,8 @@ budget.
 |------|--------------------------|--------------------|---------|
 | Auth | `src/lib/rate-limit/authRateLimit.ts` | same file | Upstash + memory fallback |
 | Mutation | `src/lib/security/rate-limit.ts` (`API_MUTATION_LIMIT`) | `src/lib/security/rate-limit-middleware.ts::withRateLimit` | in-process Map (Node runtime) |
+| A2A gRPC | `src/lib/security/rate-limit.ts` (the mutation preset) | `src/lib/agentic/a2a/grpc-server.ts` | in-process Map (the `a2a-grpc` process) |
+| A2A HTTP+JSON reads | `src/lib/security/rate-limit.ts` (the read preset) | `src/app/api/a2a/[tenantSlug]/rest/[...path]/route.ts` via `enforceRateLimit` | in-process Map (Node runtime) |
 | Read | `src/lib/security/rate-limit.ts` (`API_READ_LIMIT`) | `src/lib/rate-limit/apiReadRateLimit.ts` | Upstash + memory fallback |
 | MCP | `src/lib/security/rate-limit.ts` (`MCP_PER_KEY_LIMIT`, `MCP_IP_CEILING_LIMIT`) | `src/app/api/mcp/route.ts` via `enforceApiKeyRateLimit` and `withApiErrorHandling` | in-process Map (Node runtime) |
 
@@ -143,6 +147,28 @@ Two differences from the session path, both deliberate:
 - **The scope carries a digest, never the token.** `checkApiReadRateLimit` logs
   its scope at WARN on a 429, and a truncated key in a log line is a credential
   in a log line.
+
+## The A2A doors
+
+Every A2A door reaches one core, and that core writes an audit row on the
+workspace's trail for a caller it refuses. So each door counts callers by
+address before it asks the core, and a refused call over the budget is neither
+looked up nor recorded.
+
+- **JSON-RPC, the token endpoint, invitations and every other POST or DELETE**
+  under `/api/a2a` have the mutation tier, as every route has.
+- **A GET on the HTTP+JSON binding** is a read outside `/api/t/`, so neither the
+  mutation tier nor the edge read tier matches it. The route applies
+  the read preset itself (scope `a2a-rest-read`) and answers over it with a
+  429 `RESOURCE_EXHAUSTED` in the binding's own error shape, with `Retry-After`.
+- **The gRPC listener** runs in its own process and passes through no HTTP
+  wrapper. It applies the mutation preset (scope `a2a-grpc`) to every call,
+  reads and streams included, and answers over it with `RESOURCE_EXHAUSTED`.
+
+The gRPC listener's address is the `x-real-ip` header, which Caddy SETS to the
+address that connected to it, replacing any value the caller sent. It does not
+read `x-forwarded-for`. A call without a usable `x-real-ip` (the container's own
+healthcheck) is counted against its socket's address, in a bucket of its own.
 
 ## The MCP endpoint
 
