@@ -4,8 +4,9 @@
  * create, update, state, assign, delete, restore and sub-items. Moves,
  * reorders, relations, labels on an item and the bulk verbs are A2b2;
  * comments, watchers, links, the Activity and the jobs A2c. Every later
- * area's branch (automation) arrives with its area: a description's search
- * vector is written in the transaction that writes it (A11a), and an item's goal and the goal filters came with A16b. The field-set checks
+ * area's branch came with its area: a description's search vector is written
+ * in the transaction that writes it (A11a), an item's goal and the goal
+ * filters with A16b, and each change records its automation event (A35a). The field-set checks
  * (A10b) are `field-set.ts`'s, asked here by every create, update, assign and
  * waiting-on write.
  *
@@ -80,6 +81,7 @@ import { DEFAULT_SORT_DIRECTION, isListSort, LIST_SORTS, type SortDirection } fr
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { isTenantSystemUserId } from '@/lib/tenant-system-user';
 
+import { recordAutomationEvent, recordWorkItemEvent } from './automation-events';
 import { ringAssigned, ringDue, ringWaitingOn, ringWatchers } from './bells';
 import { itemTextFromInput, itemTextFromStored, NO_MENTIONS, tokenAllowance, type ItemText, type ItemTextInput } from './item-text';
 import { recordMentionsInTx, writesAsPerson } from './mention';
@@ -874,6 +876,12 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
             ...opts.metadata,
         },
     });
+    recordAutomationEvent(db, ctx, {
+        event: 'WORK_ITEM_CREATED',
+        entityId: row.id,
+        stableKey: row.id,
+        data: { projectId: project.id, teamId: project.teamId, version: row.version, typeId: type.id, stateId: state.id, stateCategory: state.category, priority: row.priority, assigneeId: row.assigneeId, parentId: row.parentId },
+    });
     if (mentions && descriptionText) await recordMentionsInTx(db, ctx, { workItemId: row.id, key, commentId: null }, descriptionText.mentionIds);
     ringAssigned(db, ctx, row.id, row.assigneeId, opts.recurrence !== undefined);
     ringWaitingOn(db, ctx, row.id, row.waitingOnUserId);
@@ -1012,6 +1020,12 @@ export async function insertTemplateItemInTx(
             ...copiedReviewDefaultsMetadata(reviewDefaults),
         },
     });
+    recordAutomationEvent(db, ctx, {
+        event: 'WORK_ITEM_CREATED',
+        entityId: row.id,
+        stableKey: row.id,
+        data: { projectId: project.id, teamId: project.teamId, version: row.version, typeId: sub.typeId, stateId: state.id, stateCategory: state.category, priority: row.priority, assigneeId: null, parentId: sub.parentId },
+    });
     return { row, key, skipped: checked.skipped };
 }
 
@@ -1120,6 +1134,7 @@ export async function updateWorkItem(ctx: RequestContext, id: string, input: Upd
             detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields, ...origin },
             metadata: { changedFields, ...origin },
         });
+        recordWorkItemEvent(db, ctx, 'WORK_ITEM_UPDATED', before, { changed: changedFields });
         if (text !== undefined) await recordMentionsInTx(db, ctx, { workItemId: id, key: keyOf(before), commentId: null }, text?.mentionIds ?? []);
         // The watchers hear of new dates only: a title or description edit rings nobody but whom it mentions.
         const moved = (from: Date | null, to: Date | null | undefined) => (to === undefined || dateOnly(from) === dateOnly(to) ? undefined : dateOnly(to));
@@ -1134,11 +1149,11 @@ export async function updateWorkItem(ctx: RequestContext, id: string, input: Upd
 
 // ─── State ────────────────────────────────────────────────────────────────
 
-/** The state change's audit entry and its watchers' bell (inside the transaction; the bell is written after it). */
+/** The state change's audit entry, its automation event and its watchers' bell (inside the transaction; the bell is written after it). */
 export async function applyStateAudit(
     db: PrismaTx,
     ctx: RequestContext,
-    item: { id: string; number: number; project: { keyPrefix: string } },
+    item: { id: string; number: number; projectId: string; teamId: string; project: { keyPrefix: string } },
     from: { id: string; name: string; category: WorkflowStateCategory },
     to: { id: string; name: string; category: WorkflowStateCategory },
 ) {
@@ -1150,6 +1165,7 @@ export async function applyStateAudit(
         detailsJson: { category: 'custom', event: 'state_changed', fromStateId: from.id, toStateId: to.id, fromCategory: from.category, toCategory: to.category },
         metadata: { fromStateId: from.id, toStateId: to.id },
     });
+    recordWorkItemEvent(db, ctx, 'WORK_ITEM_STATE_CHANGED', item, { fromStateId: from.id, toStateId: to.id, fromCategory: from.category, toCategory: to.category });
     ringWatchers(db, ctx, item.id, 'state_changed', watchPhrase('state', { from: from.name, to: to.name }));
     syncCalendars(db, ctx, { workItemIds: [item.id] });
 }
@@ -1199,6 +1215,7 @@ export async function assignWorkItem(ctx: RequestContext, id: string, input: { a
             detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['assigneeId'] },
             metadata: { fromAssigneeId: item.assigneeId, toAssigneeId: input.assigneeId },
         });
+        recordWorkItemEvent(db, ctx, 'WORK_ITEM_ASSIGNED', item, { fromAssigneeId: item.assigneeId, toAssigneeId: input.assigneeId });
         // A person never reviews their own work: the new assignee's pending reviews are withdrawn (A13a).
         await withdrawNewAssigneeRows(db, ctx, v, [item], input.assigneeId);
         ringAssigned(db, ctx, id, input.assigneeId);
@@ -1247,6 +1264,7 @@ export async function setWorkItemWaitingOn(ctx: RequestContext, id: string, inpu
             detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['waitingOnUserId'] },
             metadata: { fromUserId: item.waitingOnUserId, toUserId: input.userId },
         });
+        recordWorkItemEvent(db, ctx, 'WORK_ITEM_WAITING_ON_CHANGED', item, { fromUserId: item.waitingOnUserId, toUserId: input.userId });
         ringWaitingOn(db, ctx, id, input.userId);
         if (input.userId) ringDue(db, ctx, id, item.dueDate);
         ringWatchers(db, ctx, id, 'updated', watchPhrase(input.userId ? 'waitingOnChanged' : 'waitingOnCleared'));
@@ -1288,6 +1306,7 @@ export async function deleteWorkItem(ctx: RequestContext, id: string) {
             detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'deleted' },
             metadata: { key: keyOf(item), typeId: item.typeId, deletionId, subtreeCount: count },
         });
+        recordWorkItemEvent(db, ctx, 'WORK_ITEM_DELETED', item, { deletionId }, `${id}:deleted:${deletionId}`);
         return { deleted: true, deletionId, count };
     });
 }
@@ -1370,6 +1389,7 @@ export async function restoreWorkItem(ctx: RequestContext, id: string) {
                 detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'restored' },
                 metadata: { deletionId: item.deletionId, restoredCount: count, sortKeysReplaced: rekeyed },
             });
+            recordWorkItemEvent(db, ctx, 'WORK_ITEM_RESTORED', item, { deletionId: item.deletionId }, `${id}:restored:${item.deletionId}`);
             return { restored: true, count };
         });
     return projectId ? inProjectSequenceQueue(ctx.tenantId, projectId, restore) : restore();

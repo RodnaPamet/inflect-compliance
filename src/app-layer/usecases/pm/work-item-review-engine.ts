@@ -47,6 +47,7 @@ import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError } from '@/lib/errors/types';
 import { todayClock } from '@/lib/pm/clock';
 
+import { recordAutomationEvent, recordWorkItemEvent } from './automation-events';
 import { ringReviewCompleted, ringReviewRequested, ringReviewReturned, ringReviewStalled } from './bells';
 import { keyOf } from './work-item-shared';
 import { resolveWorkingCalendars } from './working-calendar';
@@ -246,6 +247,7 @@ async function waitOnAssigneeAfterRound(db: PrismaTx, ctx: RequestContext, v: Pr
         detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['waitingOnUserId'], summary: reason },
         metadata: { fromUserId: item.waitingOnUserId, toUserId: item.assigneeId, reason },
     });
+    recordWorkItemEvent(db, ctx, 'WORK_ITEM_WAITING_ON_CHANGED', item, { fromUserId: item.waitingOnUserId, toUserId: item.assigneeId });
 }
 
 /**
@@ -264,6 +266,7 @@ export async function clearWaitingOnForRound(db: PrismaTx, ctx: RequestContext, 
         detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['waitingOnUserId'], summary: 'review_round_opened' },
         metadata: { fromUserId: item.waitingOnUserId, toUserId: null, reason: 'review_round_opened' },
     });
+    recordWorkItemEvent(db, ctx, 'WORK_ITEM_WAITING_ON_CHANGED', item, { fromUserId: item.waitingOnUserId, toUserId: null });
 }
 
 async function auditRoundEnded(
@@ -282,6 +285,16 @@ async function auditRoundEnded(
         detailsJson: { category: 'custom', event: 'review_round_ended', roundId: round.id, roundNumber: round.number, reason, ...extra },
         metadata: { roundId: round.id, reason },
     });
+    // A round's end by its own verdict is an automation event; a withdrawal, a
+    // close and a delete are not (the item's own events say so).
+    if (reason === 'COMPLETED' || reason === 'RETURNED') {
+        recordAutomationEvent(db, ctx, {
+            event: reason === 'COMPLETED' ? 'REVIEW_ROUND_COMPLETED' : 'REVIEW_ROUND_RETURNED',
+            entityId: round.id,
+            stableKey: `${round.id}:${reason}`,
+            data: { projectId: item.projectId, workItemId: item.id, roundNumber: round.number },
+        });
+    }
 }
 
 /**
