@@ -20972,6 +20972,7 @@
       "AI_RISK_SUGGESTIONS_DISMISSED": "AI risk suggestions dismissed",
       "AI_RISK_SUGGESTIONS_GENERATED": "AI risk suggestions generated",
       "AI_SYSTEM_CLASSIFIED": "AI system classified",
+      "AI_SYSTEM_PURPOSE_FILLED": "AI system purpose filled from a persona",
       "AI_SYSTEM_REGISTERED": "AI system registered",
       "ALL_TENANT_SESSIONS_REVOKED": "All tenant sessions revoked",
       "API_KEY_CREATED": "API key created",

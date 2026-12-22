@@ -4377,6 +4377,22 @@ that are each one careless edit from being undone:
     and make the source `UNPARSEABLE`. Reading an unseen option as its default
     would raise a finding the code does not support, or hide one it does.
 
+**An agent persona is a starting point for a profile, adopted in one place**
+(`docs/agent-personas.md`; `src/lib/agentic/personas/`, eight personas). Rules
+that are each one careless edit from being undone:
+
+  - **`adoptPersona` (`usecases/agent-persona-adoption.ts`) is the only caller
+    that passes `createAgentProfile` a source**, so the person check, the
+    version-as-shown check and the brake cannot be gone around. It grants
+    nothing: an ungranted tool is refused by name, never dropped. It fills
+    `AiSystem.purpose` only where it is empty and the version is the persona
+    unedited, in the profile's transaction.
+  - **The source mark is the catalogue's, frozen, and never decides anything.**
+    "Edited" is derived from it. Changing a persona's text or settings raises its
+    `version` (a unit test pins each `key@version` to its hash).
+  - **`AGENT_PERSONAS_ACTIVE` (`personas/brake.ts`) is a plain literal** both
+    functions ask first; false until Step 5 releases it in a change of its own.
+
 **An agent profile is what the agent should DO, never what it may reach**
 (Step 1a, #4143; `usecases/agent-profiles.ts` is the only writer,
 `usecases/agent-profile-runs.ts` the resolver). Rules that are each one careless
