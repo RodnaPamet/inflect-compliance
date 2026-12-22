@@ -22232,6 +22232,7 @@
       "PAGE_RESTORED": "Page restored",
       "PAGE_MENTIONED": "People mentioned on a page",
       "PAGE_MENTIONS_REMOVED": "Mentions removed from a page",
+      "PAGE_EXPORTED": "Page exported",
       "PAGE_VERSION_SAVED": "Page version saved",
       "PAGE_VERSION_RESTORED": "Page version restored",
       "PAGE_WATCHER_ADDED": "Page watcher added",
@@ -31237,6 +31238,13 @@
             "bodyLabel": "Changes from {from} to {to}",
             "failed": "The versions could not be compared."
           }
+        },
+        "exportMarkdown": "Download Markdown",
+        "print": {
+          "print": "Print",
+          "opensInNewTab": "(opens in a new tab)",
+          "storedAt": "Last saved {when}",
+          "empty": "This page is empty"
         }
       },
       "intake": {
