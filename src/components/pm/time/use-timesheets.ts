@@ -53,6 +53,8 @@ export const TIMESHEET_PATHS = {
     act: (id: string, act: 'approve' | 'reopen' | 'return' | 'withdraw') => `/pm/timesheets/${encodeURIComponent(id)}/${act}`,
     settings: '/pm/time-settings',
     totals: (filter: TimeTotalsFilter, groupBy: TimeTotalsGroupBy) => `/pm/time-totals?${totalsQuery(filter)}&groupBy=${groupBy}`,
+    /** The entries behind the filter as CSV: a download, never read through the cache. */
+    export: (filter: TimeTotalsFilter) => `/pm/time-totals/export?${totalsQuery(filter)}`,
     rates: '/pm/billable-rates',
     rate: (id: string) => `/pm/billable-rates/${encodeURIComponent(id)}`,
     ratesOf: (scope: RateScope) =>
