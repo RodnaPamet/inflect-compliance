@@ -13,8 +13,8 @@
  * streamed person's context is rebuilt the way a job resolves a member
  * (`resolveMemberContext`: an ACTIVE membership, the workspace's held modules,
  * the module role), and a stream whose person left, lost `pm.view`, or whose
- * workspace stopped holding PM ends with `access`; one whose keys changed ends
- * with `changed`, so the client reconnects with a new viewer. A revoked
+ * workspace stopped holding PM ends with `access`; one whose keys or projects
+ * changed ends with `changed`, so the client reconnects with a new viewer. A revoked
  * sign-in session is refused when the stream renews (every 15 minutes, by the
  * route's own sign-in check), not by this re-check.
  *
@@ -22,6 +22,7 @@
  */
 import type { RequestContext } from '@/app-layer/types';
 import { resolveMemberContext } from '@/app-layer/context-system';
+import { resolveProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { forbidden, UnauthorizedError } from '@/lib/errors/types';
 import { noticeReaches, pmNoticeKeysOf, type NoticeViewer } from '@/lib/pm/live/notice-filter';
 
@@ -42,15 +43,12 @@ export async function openChangeNoticeStream(ctx: RequestContext, sessionId: str
     }
     if (!sessionId) throw new UnauthorizedError('A change-notice stream needs a sign-in session.');
     await assertPm(ctx, ['pm', 'view'], 'PmChangeNoticeStream');
-    return {
-        viewer: {
-            userId: ctx.userId,
-            keys: pmNoticeKeysOf(ctx.appPermissions),
-            // Every role that reads the module sees every live project until
-            // project grants exist (Islestone's 8.4); A2 brings the policy.
-            visibility: { kind: 'ALL' },
-        },
-    };
+    return { viewer: viewerOf(ctx) };
+}
+
+/** Whom a stream writes for: the keys and the projects of the person's module role, by the same policy every read asks. */
+function viewerOf(ctx: RequestContext): NoticeViewer {
+    return { userId: ctx.userId, keys: pmNoticeKeysOf(ctx.appPermissions), visibility: resolveProjectVisibility(ctx) };
 }
 
 export type RecheckVerdict = 'ok' | 'access' | 'changed';
@@ -82,8 +80,7 @@ export async function recheckChangeNoticeStreams(
         if (!(ctx.heldModules ?? []).includes('PM')) return 'access';
         const view = (ctx.appPermissions as unknown as Record<string, Record<string, boolean> | undefined>)?.pm?.view === true;
         if (!view) return 'access';
-        const keys = pmNoticeKeysOf(ctx.appPermissions);
-        return JSON.stringify(keys) === JSON.stringify(h.viewer.keys) ? 'ok' : 'changed';
+        return JSON.stringify(viewerOf(ctx)) === JSON.stringify(h.viewer) ? 'ok' : 'changed';
     });
 }
 
