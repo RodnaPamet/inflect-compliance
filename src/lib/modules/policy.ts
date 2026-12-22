@@ -181,8 +181,10 @@ export const EXPLICIT_FLAT_API_FAMILIES: Readonly<Record<string, readonly string
  *   pm-calendar/callback  where Google and Microsoft return after a member
  *                         connects their calendar (Islestone module A18a);
  *                         each redirects to one fixed URI.
+ *   pm-chat/slack/…       where Slack returns after the app was installed, and
+ *                         after a member signed in to link their account (A38b).
  */
-export const MODULE_FLAT_API_PATHS: readonly string[] = ['pm-calendar/callback'];
+export const MODULE_FLAT_API_PATHS: readonly string[] = ['pm-calendar/callback', 'pm-chat/slack/callback', 'pm-chat/slack/identity-callback'];
 
 /**
  * The segments after a prefix, or `null` when the path is not canonical (a

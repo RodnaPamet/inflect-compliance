@@ -58,7 +58,6 @@ const DELIVERIES = 'src/app-layer/notifications/pm/deliveries.ts';
  */
 const AWAITING: readonly string[] = [
     'PM_CHAT_CHANNEL_REMOVED',
-    'PM_CHAT_CONNECTION_STOPPED',
     'PM_CHECKLIST_RECORD_COMPLETED',
     'PM_CHECKLIST_SIGN_OFF_REQUESTED',
 ];
