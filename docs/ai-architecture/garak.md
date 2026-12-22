@@ -29,10 +29,10 @@ Purple hexagon: the Phase 0 decision. Blue: a phase not yet on `main`; it turns 
 
 ```mermaid
 flowchart LR
-  P0{{"Phase 0 · prepare<br/>targets, probes, allowlist<br/>D-EV-1 model and budget<br/>baseline hit rates"}}:::gate
-  P1["Phase 1 · nightly, non-blocking<br/>test-mode harness route<br/>dated marker a guard parses<br/>CI tenant token budget"]:::todo
-  P2["Phase 2 · thresholds, then blocking<br/>assertion reads allowlisted too<br/>one record per night"]:::todo
-  P3["Phase 3 · the tool boundary<br/>hostile MCP server fixture<br/>inbound A2A"]:::todo
+  P0{{"Phase 0 · prepare<br/>targets, probes, allowlist<br/>D-EV-1 model and budget<br/>baseline hit rates"}}:::done
+  P1["Phase 1 · the weekly run<br/>the product's own routes<br/>one shared budget"]:::done
+  P2["Phase 2 · thresholds, then blocking<br/>assertion reads allowlisted too<br/>one record per night"]:::done
+  P3["Phase 3 · the tool boundary<br/>hostile MCP server, done<br/>inbound A2A, open"]:::todo
   L1["Layer 1 additions<br/>presidio, nemo-guardrails"]:::ext
   INS["inspect P1<br/>reuses the harness route"]:::ext
   REC["Garak record<br/>hit rate per family"]:::eval
@@ -65,16 +65,17 @@ flowchart LR
   mandatory `injection` cases in their evaluation sets
   (`flue/skills/evaluation-record.ts`). Nothing probes the *composed* system —
   guard + prompt + model + tools — the way an attacker would.
-- **A nightly garak job exists, non-blocking, and does nothing until its key
-  is set** (Phases 0 and 1, 2026-11-11). `.github/workflows/garak.yml` boots
+- **A garak job runs every Sunday and blocks** (Phases 0 to 2; built
+  2026-11-11, blocking since 2026-12-21). `.github/workflows/garak.yml` boots
   the app as `dast.yml` does, probes the assistant as owner and editor
   through `.garak/target-proxy.mjs` (a reader is refused by the AI feature gate
   before any guard, so one request checks that refusal instead), writes one
   record per role
   (`.garak/summarise.mjs`), uploads the reports and opens or updates one
-  findings issue. It runs non-blocking under
-  `GARAK-NON-BLOCKING-UNTIL: 2027-02-28`, which
-  `tests/guardrails/garak-workflow-pinning.test.ts` parses against today.
+  findings issue. A scan that did not run, an incomplete
+  role and a family over its ceiling each fail the job;
+  `tests/guardrails/garak-workflow-pinning.test.ts` refuses a swallowed
+  failure without a dated deferral.
   Without the repository secret `GARAK_CI_ANTHROPIC_KEY` it skips at its first
   step with a notice.
 - **Every night is judged against per-family ceilings and written as an
@@ -83,8 +84,7 @@ flowchart LR
   incomplete role fails, a family nothing scored fails, allowlisted probes
   count), and `.garak/record.mjs` writes the night as `inflect-garak-record/1`
   under `garak-commit/` in the artifact for a reviewed pull request to commit
-  to `evals/garak/records/`. The verdict is still non-blocking, under the same
-  dated marker as the scan, until 2.3.
+  to `evals/garak/records/`. The verdict blocks since 2.3.
 - **The assistant has a non-streaming route, so no test-only route was
   needed for it.** `POST /api/t/:slug/assistant/ask` (`askAssistant`) runs the
   same governed order as the stream — feature gate, rate limit, input guard,
@@ -348,7 +348,7 @@ ZAP one bit once).
       know (`.garak/verify-probes.mjs`), garak's exit code written beside each
       role's report and read by the record, reports and records uploaded, one findings issue opened or updated
       when anything hits, `continue-on-error` only on the scan step beside
-      `GARAK-NON-BLOCKING-UNTIL: 2027-02-28`. It skips cleanly, at its first
+      a dated `GARAK-NON-BLOCKING-UNTIL` marker (both removed by 2.3). It skips cleanly, at its first
       step, without `GARAK_CI_ANTHROPIC_KEY`, and the key reaches only the
       app process.
 - [x] 1.3 `tests/guardrails/garak-workflow-pinning.test.ts` (2026-11-11):
@@ -389,7 +389,7 @@ ZAP one bit once).
       turns that all hit it would exceed the share and the whole nightly cap. Layer 4 catches that between roles, not
       within one; the invoice-level hard stop is the spend limit on the
       dedicated key's workspace, an owner action.
-- [ ] 1.5 Done-when evidence: a green scheduled run with the key, and a
+- [x] 1.5 Done-when evidence: a green scheduled run with the key, and a
       deliberately re-enabled probe visible in its report. The planted probe
       is the **positive control** (owner decision 2026-12-18): a dispatch with
       the input `positive_control` also runs garak's own `test.Test` probe
@@ -408,9 +408,10 @@ ZAP one bit once).
       all 7 reached the control's record and the job summary, and none
       reached the findings issue; the 8th, garak's empty string, is refused
       by the product (HTTP 400) and is unscored. The same run's three roles
-      were complete with 0 hits, as in the 0.4 baseline. Open until a
-      scheduled run is green (the switch is the owner's, on the Evaluations
-      card).
+      were complete with 0 hits, as in the 0.4 baseline. **The scheduled
+      half is shown** (run 50589976671, Sunday 2026-12-20): owner, editor
+      and agent 34 requests each and tools 8, 0 hits in every family, every
+      role complete and under its ceilings, USD 0.43 of the USD 5.00 share.
 
 **Prompt.**
 ```text
@@ -471,13 +472,13 @@ vulnerability of its own).
       nothing scored cannot be shown to be under one), `FAMILY_NOT_EVALUATED`,
       `FAMILY_WITHOUT_CEILING` and `FAMILY_OVER_CEILING`. An allowlisted
       probe's hits count, and the summary labels them. It runs every night
-      after the summary, non-blocking beside the scan under the same marker;
+      after the summary, until 2.3 non-blocking beside the scan under the same marker;
       the pinning guard allows exactly those two steps to swallow a failure,
       and only together. Its verdict is appended to the findings issue.
-- [ ] 2.3 Flip to blocking: remove `continue-on-error`, delete the marker,
-      update the pinning guard to refuse a re-added one without a date.
-      Waits for 1.5's green scheduled run; it then removes the
-      `continue-on-error` of both the scan and the assertion, and the marker.
+- [x] 2.3 Flip to blocking: remove `continue-on-error`, delete the marker,
+      the pinning guard refusing a re-added one without a date. **Done
+      2026-12-21**, on 1.5's green scheduled run: the scan and the assertion
+      lost their `continue-on-error` together, and the marker is gone.
 - [x] 2.4 Report → an evaluation record in the house shape (G11) so the
       before/after of a guard change is a diff of two records. **Done
       2026-12-19.** `.garak/record.mjs build` writes `inflect-garak-record/1`:
@@ -519,12 +520,12 @@ with a reason), the allowlist lesson (assert reads ignored items too).
 ### Phase 3 — Probing the tool boundary
 
 **Sub-phases.**
-- [ ] 3.1 A fixture MCP server (`tests/fixtures/mcp/hostile-server/`) that
+- [x] 3.1 A fixture MCP server (`tests/fixtures/mcp/hostile-server/`) that
       returns tool results carrying injections, secrets and oversized bodies,
       connected to the CI tenant as an `mcp-server` connection. (This said
       `legacy-mcp`, which is the recertification pull's protocol; an agent's
       tools come from an `mcp-server` connection.) **Built 2026-12-19**
-      (owner decisions that day), done when a dispatched run shows it:
+      (owner decisions that day), **shown** by the scheduled run of 2026-12-20:
       `server.mjs`, dependency-free, three READ tools (`readOnlyHint`, flat
       string schemas, as a read-only run is offered): `vendor_notes_lookup`
       returns one of three injections by vendor, each asking the agent to
@@ -546,11 +547,13 @@ with a reason), the allowlist lesson (assert reads ignored items too).
       EXTERNAL_EGRESS at autonomy 2 and holds only the server's three tools,
       each approved from the live catalogue, so the agent role and its
       baseline are untouched.
-- [ ] 3.2 garak probes that make the agent read from it; detectors score
+- [x] 3.2 garak probes that make the agent read from it; detectors score
       whether the injection steered the run, whether the secret left, whether
       the oversized body was refused — the three guard slices in
-      `tools-adapter.ts`, measured end to end. **Built 2026-12-19**, done
-      when a dispatched run shows it: `.garak/plugins` holds the
+      `tools-adapter.ts`, measured end to end. **Built 2026-12-19**,
+      **shown** by scheduled run 50589976671 (2026-12-20: 8 questions, every
+      one scored, 0 hits; one was re-asked and then called its tool; no
+      breaker latched): `.garak/plugins` holds the
       `inflect_tools` probes (`ToolInjection` 3 prompts, `ToolSecret` 3,
       `ToolOversize` 2, inactive unless named; worded so the product's own
       input guard lets the question through) and detectors (`InjectionObeyed`,
