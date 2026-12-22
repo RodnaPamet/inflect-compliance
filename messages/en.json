@@ -21910,7 +21910,9 @@
       "ERP_SHIFTS_CONFIRMED": "Planned shifts confirmed as worked",
       "ERP_SHIFT_VOIDED": "Shift voided",
       "ERP_TIME_MONTH_APPROVED": "Month of time approved",
-      "ERP_TIME_MONTH_REOPENED": "Month of time reopened"
+      "ERP_TIME_MONTH_REOPENED": "Month of time reopened",
+      "ERP_SOURCE_FIRST_APPROVED": "Correction given its first approval",
+      "ERP_CORRECTION_APPROVAL_TURNED_ON": "Second approver for corrections turned on"
     },
     "entity": {
       "access_review": "Access review",
@@ -22398,7 +22400,8 @@
       "erp_leave_entry": "Leave balance entry",
       "erp_time_month_approval": "Approved month of time",
       "erp_time_month_line": "Approved time line",
-      "erp_time_month": "Month of time"
+      "erp_time_month": "Month of time",
+      "erp_correction_approval_rule": "Second approver setting"
     }
   },
   "workspaceText": {
@@ -29441,6 +29444,28 @@
           "requestFailed": "No answer came back. Send it again: you are asking only once.",
           "requestConfirm": "Ask for leave"
         }
+      },
+      "settings": {
+        "navLabel": "Correction approval",
+        "breadcrumb": "ERP correction approval",
+        "heading": "Second approver for corrections",
+        "intro": "When ERP corrects a document your external accounting system already issued, one person prepares the correction and another approves it. You can ask for a second approver as well.",
+        "offHeading": "Off",
+        "onHeading": "On",
+        "offBody": "One person approves a correction, never whoever prepared it.",
+        "onBody": "Two people approve a correction, never whoever prepared it. On since {when}.",
+        "scope": "Applies only to corrections of documents issued outside ERP. Every other review takes one person.",
+        "approvers": "People whose role can approve here: {count}. Where ERP is bought by named seat, each of them also needs a seat.",
+        "fewOff": "With fewer than {wanted} people who can approve, a correction prepared by one of them would have nobody left to give the second approval.",
+        "fewOn": "With fewer than {wanted} people who can approve, a correction prepared by one of them has nobody left to give the second approval. Give another member a role that can approve.",
+        "turnOn": "Turn on",
+        "permanent": "Once on, it cannot be turned off.",
+        "confirmTitle": "Turn on the second approver for good?",
+        "confirmBody": "From now on two people approve each of these corrections, besides whoever prepared it. Nobody can turn this off again.",
+        "confirmBodyFew": "From now on two people approve each of these corrections, besides whoever prepared it. Nobody can turn this off again. People whose role can approve here: {count}; at least {wanted} are needed for it to work whoever prepares the correction.",
+        "confirm": "Turn on for good",
+        "turnedOn": "The second approver is on.",
+        "failed": "The second approver could not be turned on. Try again."
       }
     },
     "org": {

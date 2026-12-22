@@ -735,7 +735,11 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // confirmation (the step dialog's discard arm is destructive, not primary)
 // and "Draft the reversal" in the reversal dialog. The journal page's header
 // steps (Post, Discard, Reverse) are secondary; each opens its dialog.
-// 2026-12-22 — Inflect Business P22 employment records: 241 -> 251. Ten are
+//
+// 2026-12-22 (241 → 242): ERP's correction approval (P16.H). "Turn on" is the
+// page's one act; the confirmation it opens is the shared dialog's own button.
+//
+// 2026-12-22 — Inflect Business P22 employment records: 242 -> 252. Ten are
 // earned. The commits: the shared employment dialog's submit (HrDialog, which
 // every contract, statutory and register act uses), and the record-absence,
 // record-shift, plan-shifts, reopen-month and request-leave dialogs, one each.
@@ -743,7 +747,7 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // page, "Record start" on an employment ready to start, and "Approve month" on
 // a month with nothing in its way. The attendance tabs' "Shift" and "Absence"
 // triggers, every row act and every step are secondary or ghost.
-const MAX_PRIMARY_COUNT = 251;
+const MAX_PRIMARY_COUNT = 252;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

@@ -29,6 +29,7 @@ import { sanitizePlainText } from '@/lib/security/sanitize';
 import { dateAsDay, dayAsDate, EURO_CHANGEOVER_DATE, isCalendarDay, periodOfDay } from '@/lib/erp/books';
 import {
     contractFor,
+    correctsExternalDocument,
     ERP_SOURCE_MAX_LINES,
     ERP_VAT_RATES_BP,
     holdFor,
@@ -42,6 +43,7 @@ import {
 } from '@/lib/erp/routing';
 import { ERP_ROUTING_INTAKE_ACTIVE } from '@/lib/erp/routing-brake';
 import { readPolicyInForceInTx } from './books';
+import { correctionNeedsSecondApproverInTx } from './correction-approval';
 import { assertErp, assertErpPerson, erpStaleVersion, isErpRecordId } from './policy';
 
 const SOURCE_REF = /^[A-Za-z0-9._:-]{1,64}$/;
@@ -61,7 +63,7 @@ const routeSelect = {
 const bindingSelect = {
     id: true, bookId: true, routeId: true, issuer: true, sourceKind: true, sourceRef: true, sourceRevision: true,
     sourceHash: true, contractVersion: true, eventId: true, documentDay: true, currency: true, grossMinor: true,
-    status: true, holdCode: true, externalDocumentRef: true, reviewCode: true, reviewedByUserId: true, reviewedAt: true,
+    status: true, holdCode: true, externalDocumentRef: true, firstApprovedByUserId: true, firstApprovedAt: true, reviewCode: true, reviewedByUserId: true, reviewedAt: true,
     boundByUserId: true, version: true, createdAt: true,
 } satisfies Prisma.ErpRoutedSourceSelect;
 
@@ -262,7 +264,7 @@ export async function bindErpSource(ctx: RequestContext, input: ErpSourceInput) 
         if (!period) throw new ConflictError('The document day is in a period this book has not opened.', { reason: 'ERP_PERIOD_NOT_OPEN' });
         const route = routeInForce(await readRoutes(db, ctx, input.bookId), input.documentDay);
         if (!route) throw new ConflictError('No issuer is in force on the document day.', { reason: 'ERP_NO_ROUTE' });
-        const holdCode = holdFor({ periodStatus: period.status, earlierIssuer: prior[0]?.issuer ?? null, issuer: route.issuer });
+        const holdCode = holdFor({ periodStatus: period.status, earlier: prior, issuer: route.issuer });
         const binding = await db.erpRoutedSource.create({
             data: {
                 tenantId: ctx.tenantId, bookId: input.bookId, routeId: route.id, issuer: route.issuer,
@@ -355,6 +357,12 @@ export async function recordErpExternalResult(
 /**
  * Decide a held source: confirm it on its route, or void it. Never by who
  * bound it (usecase and CHECK).
+ *
+ * Where the workspace asks for a second approver, ERP's own correction of
+ * something the external issuer already issued takes two: the first
+ * confirmation is recorded and the source stays held
+ * (`awaitsSecondApproval`), and somebody else's confirms it. Voiding takes
+ * one, since nothing is then issued.
  */
 export async function reviewErpRoutedSource(
     ctx: RequestContext,
@@ -371,29 +379,49 @@ export async function reviewErpRoutedSource(
         await lockBook(db, b.bookId);
         const fresh = await readBinding(db, ctx, bindingId);
         if (fresh.status === 'REVIEWED' && fresh.reviewCode === input.decision && fresh.reviewedByUserId === ctx.userId) {
-            return { ...bindingView(fresh), replayed: true };
+            return { ...bindingView(fresh), awaitsSecondApproval: false, replayed: true };
         }
         if (fresh.boundByUserId === ctx.userId) {
             throw new ConflictError('A held source is reviewed by somebody other than who bound it.', { reason: 'ERP_ROUTING_SELF_REVIEW' });
         }
+        if (fresh.status === 'HELD_FOR_REVIEW' && input.decision === 'CONFIRMED' && fresh.firstApprovedByUserId === ctx.userId && input.expectedVersion === fresh.version - 1) {
+            return { ...bindingView(fresh), awaitsSecondApproval: true, replayed: true };
+        }
         if (fresh.version !== input.expectedVersion) throw erpStaleVersion('routed source', bindingView(fresh));
         if (fresh.status !== 'HELD_FOR_REVIEW') throw new ConflictError('This source is not held for review.', { reason: 'ERP_SOURCE_STATE' });
-        if (input.decision === 'CONFIRMED' && fresh.holdCode === 'CROSSES_CUTOVER') {
+        if (input.decision === 'CONFIRMED') {
+            const earlier = await db.erpRoutedSource.findMany({
+                where: {
+                    tenantId: ctx.tenantId, sourceKind: fresh.sourceKind, sourceRef: fresh.sourceRef, sourceRevision: { lt: fresh.sourceRevision },
+                },
+                orderBy: { sourceRevision: 'desc' }, take: 50, select: bindingSelect,
+            });
             // A correction across the cutover is confirmed on its new issuer
             // only once every earlier revision sent to the other issuer has
-            // settled, so the two issuers never both hold the source open.
-            const inFlight = await db.erpRoutedSource.findFirst({
-                where: {
-                    tenantId: ctx.tenantId, sourceKind: fresh.sourceKind, sourceRef: fresh.sourceRef,
-                    sourceRevision: { lt: fresh.sourceRevision }, issuer: { not: fresh.issuer },
-                    status: { in: ['ROUTED', 'HELD_FOR_REVIEW'] },
-                },
-                select: { id: true, sourceRevision: true },
-            });
+            // settled, whatever it is held for, so the two issuers never both
+            // hold the source open.
+            const inFlight = earlier.find((e) => e.issuer !== fresh.issuer && (e.status === 'ROUTED' || e.status === 'HELD_FOR_REVIEW'));
             if (inFlight) {
                 throw new ConflictError('An earlier revision is still open with the other issuer; settle it first.', {
                     reason: 'ERP_EARLIER_REVISION_IN_FLIGHT', bindingId: inFlight.id, sourceRevision: inFlight.sourceRevision,
                 });
+            }
+            if (correctsExternalDocument({ issuer: fresh.issuer, earlier }) && (await correctionNeedsSecondApproverInTx(db, ctx.tenantId))) {
+                if (fresh.firstApprovedByUserId === ctx.userId) {
+                    throw new ConflictError('You gave the first approval; somebody else gives the second.', { reason: 'ERP_ROUTING_SECOND_APPROVER' });
+                }
+                if (fresh.firstApprovedByUserId === null) {
+                    const first = await db.erpRoutedSource.update({
+                        where: { id: fresh.id },
+                        data: { firstApprovedByUserId: ctx.userId, firstApprovedAt: now, version: fresh.version + 1 },
+                        select: bindingSelect,
+                    });
+                    await logEvent(db, ctx, {
+                        action: 'ERP_SOURCE_FIRST_APPROVED', entityType: 'ErpRoutedSource', entityId: first.id,
+                        detailsJson: { category: 'custom', event: 'erp_source_first_approved', holdCode: first.holdCode },
+                    });
+                    return { ...bindingView(first), awaitsSecondApproval: true, replayed: false };
+                }
             }
         }
         const done = await db.erpRoutedSource.update({
@@ -405,7 +433,7 @@ export async function reviewErpRoutedSource(
             action: 'ERP_SOURCE_REVIEWED', entityType: 'ErpRoutedSource', entityId: done.id,
             detailsJson: { category: 'custom', event: 'erp_source_reviewed', decision: input.decision, holdCode: done.holdCode },
         });
-        return { ...bindingView(done), replayed: false };
+        return { ...bindingView(done), awaitsSecondApproval: false, replayed: false };
     });
 }
 
