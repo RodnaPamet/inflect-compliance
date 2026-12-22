@@ -14,6 +14,7 @@
 import * as React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { Editor } from '@tiptap/react';
 import { SWRConfig } from 'swr';
 
 jest.mock('next-intl', () => {
@@ -34,6 +35,18 @@ jest.mock('next-intl', () => {
         return t;
     };
     return { useTranslations: (ns: string) => make(ns), useLocale: () => 'en' };
+});
+
+// The description's editor (A12d2), its chunk loaded at once.
+jest.mock('next/dynamic', () => (load: () => Promise<React.ComponentType>) => {
+    const Lazy = React.lazy(async () => ({ default: await load() }));
+    return function Dynamic(props: Record<string, unknown>) {
+        return (
+            <React.Suspense fallback={null}>
+                <Lazy {...props} />
+            </React.Suspense>
+        );
+    };
 });
 
 jest.mock('next/navigation', () => ({
@@ -107,6 +120,17 @@ const OLD: WorkItemTemplateData = { ...BUG, id: 'tpl-old', name: 'Old', subItems
 const LIVE = '/pm/projects/p-web/item-templates';
 const EVERY = '/pm/projects/p-web/item-templates?includeArchived=true';
 
+// jsdom lays nothing out, so a Range has no boxes; the editor asks for them to scroll to the caret.
+beforeAll(() => {
+    Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+    Range.prototype.getBoundingClientRect = () => new DOMRect();
+});
+/** The description's text box, once its editor has loaded. */
+const descriptionBox = async (id: string) => {
+    await waitFor(() => expect(document.getElementById(id)).toHaveAttribute('role', 'textbox'));
+    return document.getElementById(id) as HTMLElement & { editor: Editor };
+};
+
 const fetchMock = jest.fn();
 beforeEach(() => {
     fetchMock.mockReset();
@@ -132,7 +156,7 @@ describe('the create dialog from a template', () => {
         await userEvent.click(document.getElementById('pm-work-item-template-input')!);
         await userEvent.click(await screen.findByRole('option', { name: 'Bug report' }));
         expect((document.getElementById('pm-work-item-title-input') as HTMLInputElement).value).toBe('A bug');
-        expect((document.getElementById('pm-work-item-description-input') as HTMLTextAreaElement).value).toBe('Steps to reproduce');
+        expect((await descriptionBox('pm-work-item-description-input')).textContent).toBe('Steps to reproduce');
         expect(screen.getByText(/sub-items and field values are added/)).toBeInTheDocument();
         await act(async () => {
             fireEvent.click(document.getElementById('pm-work-item-create-submit')!);
@@ -151,7 +175,8 @@ describe('the create dialog from a template', () => {
         await userEvent.click(document.getElementById('pm-work-item-template-input')!);
         await userEvent.click(await screen.findByRole('option', { name: 'Bug report' }));
         fireEvent.change(document.getElementById('pm-work-item-title-input')!, { target: { value: 'Mine' } });
-        fireEvent.change(document.getElementById('pm-work-item-description-input')!, { target: { value: '' } });
+        const description = await descriptionBox('pm-work-item-description-input');
+        act(() => void description.editor.commands.clearContent(true));
         await act(async () => {
             fireEvent.click(document.getElementById('pm-work-item-create-submit')!);
         });
@@ -205,7 +230,7 @@ describe('the item templates manager', () => {
         fetchMock.mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify(BUG) });
         renderWith(<ItemTemplatesManager open onOpenChange={jest.fn()} projectId="p-web" teamId="t-core" projectName="Website" />);
         fireEvent.click(screen.getByRole('button', { name: 'Edit Bug report' }));
-        expect((document.getElementById('pm-tpl-description') as HTMLTextAreaElement).value).toBe('Steps to reproduce');
+        expect((await descriptionBox('pm-tpl-description')).textContent).toBe('Steps to reproduce');
         fireEvent.change(document.getElementById('pm-tpl-due')!, { target: { value: '9999' } });
         await act(async () => {
             fireEvent.click(document.getElementById('pm-tpl-save-btn')!);
