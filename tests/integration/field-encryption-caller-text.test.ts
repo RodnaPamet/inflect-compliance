@@ -17,6 +17,7 @@ import { randomUUID } from 'crypto';
 import type { PrismaClient } from '@prisma/client';
 import { DB_AVAILABLE } from './db-helper';
 import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
+import { elapseDekHold } from '../helpers/dek-rotation';
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
 import prisma from '@/lib/prisma';
@@ -222,6 +223,7 @@ describeFn('text that looks like an envelope is stored and read as text', () => 
         await inTenant((db) => db.taskComment.createMany({ data: rows }));
 
         await rotateTenantDek({ tenantId, initiatedByUserId: userId });
+        await elapseDekHold(prisma, tenantId);
         const swept = await runTenantDekRotation({ tenantId, initiatedByUserId: userId });
 
         expect(swept.totalErrors).toBe(0);

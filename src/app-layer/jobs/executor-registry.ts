@@ -647,6 +647,15 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         ? null
         : await (await import('../usecases/agent-365-work-iq-tool-review')).deleteExpiredWorkIqToolLists();
 
+    // Workspace key rotations whose previous key may now be retired: the sweep
+    // is enqueued again, checks every value and drops the key. A dry run
+    // enqueues nothing.
+    const heldKeyRotations = payload.dryRun
+        ? null
+        : await (await import('./tenant-dek-rotation')).resumeHeldDekRotations({
+            tenantId: payload.tenantId,
+        });
+
     // #2747 — tenants deleted from the org plane. Runs LAST, after the
     // per-model purges above: those work on `deletedAt` per row and would
     // otherwise be scanning tables this is about to empty wholesale.
@@ -690,6 +699,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
             webhookRulesSealed,
             agentVisitPurge, retentionResults, tenantPurge, managedAgentsCleanup, codeSandboxes, workIqTokensExpired, workIqToolListsExpired,
             fileReleases,
+            heldKeyRotations,
         },
     );
 });
@@ -1575,6 +1585,7 @@ executorRegistry.register('tenant-dek-rotation', async (payload, ctx) => {
         {
             tenantId: r.tenantId,
             previousEncryptedDekCleared: r.previousEncryptedDekCleared,
+            previousDekHeldUntil: r.previousDekHeldUntil,
             perField: r.perField,
             totalErrors: r.totalErrors,
             jobRunId: r.jobRunId,
