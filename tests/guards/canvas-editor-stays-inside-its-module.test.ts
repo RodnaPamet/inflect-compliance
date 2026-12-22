@@ -31,13 +31,14 @@
  *
  * ═══ THE BOW-TIE CANVAS IS A SEPARATE FEATURE AND IS ALLOWED ═══
  *
- * THREE features in this repo use the same rendering library, not one:
+ * FOUR features in this repo use a canvas library, not one:
  *
  *   1. the process canvas — the module this guard bounds;
  *   2. the bow-tie risk canvas (`risks/[riskId]/BowTie*.tsx`);
- *   3. the traceability graph explorer (`components/ui/GraphExplorer.tsx`).
+ *   3. the traceability graph explorer (`components/ui/GraphExplorer.tsx`);
+ *   4. the Islestone module's canvas (`components/pm/canvas/`, on tldraw).
  *
- * (2) and (3) are listed as known exceptions rather than silently matched. Two
+ * (2), (3) and (4) are listed as known exceptions rather than silently matched. Two
  * consequences worth knowing before planning a migration: "drop the dependency
  * when zero files import it" is NOT reachable by migrating the process canvas
  * alone, and if a migration ever moves (3) onto a licensed editor it lands in
@@ -79,6 +80,14 @@ const ALLOWED_OUTSIDE: readonly string[] = [
     // exists, and if the editor here ever becomes tldraw the licence question
     // returns for this file first.
     'src/components/ui/GraphExplorer.tsx',
+    // THE ISLESTONE MODULE'S CANVAS (A29b) — a page of the PM module, which has
+    // its own per-workspace gate, on the same tldraw and the same licence terms:
+    // the watermark shows. `CanvasEditor.tsx` is its only door to tldraw and is
+    // reached only through `next/dynamic`, from a page of kind CANVAS, so no
+    // shared chunk holds the editor (`pm-canvas-editor-single-seam.test.ts`).
+    'src/components/pm/canvas/CanvasEditor.tsx',
+    // Names tldraw's icons; its one import of tldraw is a type, erased at build.
+    'src/components/pm/canvas/tldraw-icons.ts',
 ];
 
 function walk(dir: string, out: string[] = []): string[] {
