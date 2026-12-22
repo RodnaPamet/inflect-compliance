@@ -78,10 +78,10 @@ export function MedicalPanel({ absenceId, mayEdit, onSaved }: { absenceId: strin
                         <Textarea id="hr-medical-note" rows={3} value={draft.note} onChange={(e) => setDraft({ ...draft, note: e.target.value })} />
                     </FormField>
                     <div className="flex flex-wrap justify-end gap-compact">
-                        <Button variant="secondary" size="sm" onClick={() => setDraft(null)} disabled={saving}>
+                        <Button variant="ghost" size="sm" onClick={() => setDraft(null)} disabled={saving}>
                             {t('erp.hrTime.common.cancel')}
                         </Button>
-                        <Button variant="primary" size="sm" onClick={() => void save()} disabled={saving} loading={saving} id="hr-medical-save">
+                        <Button variant="secondary" size="sm" onClick={() => void save()} disabled={saving} loading={saving} id="hr-medical-save">
                             {t('erp.hrTime.medical.save')}
                         </Button>
                     </div>
