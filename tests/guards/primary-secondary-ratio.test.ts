@@ -729,7 +729,13 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // primary is earned: "Open workspace" on the review shown after a workspace
 // is created by module, its one way on. The form it replaces on screen keeps
 // its own "Create workspace"; the two are never shown together.
-const MAX_PRIMARY_COUNT = 237;
+// 2026-12-22 — Inflect Business P15.3b ERP ledger screens: 237 -> 241. Four
+// primaries are earned, one per commit: "Journal" on the journal list (the
+// list's one create), "Save draft" in the journal entry, "Post" in the post
+// confirmation (the step dialog's discard arm is destructive, not primary)
+// and "Draft the reversal" in the reversal dialog. The journal page's header
+// steps (Post, Discard, Reverse) are secondary; each opens its dialog.
+const MAX_PRIMARY_COUNT = 241;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 
