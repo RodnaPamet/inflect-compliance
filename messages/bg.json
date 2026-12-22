@@ -21259,6 +21259,8 @@
       "PM_WORK_ITEM_WAITING_ON_DUE_WEEK": "Изчаква вас: срокът изтича след седмица",
       "PM_WORK_ITEM_WAITING_ON_DUE_DAY": "Изчаква вас: срокът изтича утре",
       "PM_WORK_ITEM_WAITING_ON_DUE_TODAY": "Изчаква вас: срокът изтича днес",
+      "PM_WORK_ITEM_MENTIONED_COMMENT": "Споменаха ви",
+      "PM_WORK_ITEM_MENTIONED_DESCRIPTION": "Споменаха ви",
       "PM_WORK_ITEM_WATCH_UPDATE": "Промяна в наблюдаван работен елемент",
       "PM_INTAKE_REQUEST_RECEIVED": "Нова заявка",
       "PM_INTAKE_REQUEST_WOKEN": "Отложена заявка се върна",
@@ -22143,6 +22145,8 @@
       "CRM_RULE_TEMPLATE_ROLLED_BACK": "Върнато е прилагане на шаблон за правило",
       "COMMENT_DELETED": "Изтрит коментар",
       "COMMENT_MODERATED": "Коментар, изтрит от администратор",
+      "WORK_ITEM_MENTIONED": "Споменаване в работен елемент",
+      "WORK_ITEM_MENTIONS_REMOVED": "Премахнато споменаване в работен елемент",
       "WORK_ITEM_WATCHER_ADDED": "Добавен наблюдател на работен елемент",
       "WORK_ITEM_WATCHER_REMOVED": "Премахнат наблюдател на работен елемент",
       "WORK_ITEM_LINKED": "Добавена връзка към работен елемент",
@@ -22701,7 +22705,8 @@
       "working_calendar": "Работен календар",
       "working_calendar_holiday": "Почивен ден в работен календар",
       "audit_evidence_request_relation": "Свързани заявки за доказателства",
-      "time_entry": "Запис за време"
+      "time_entry": "Запис за време",
+      "mention": "Споменаване"
     }
   },
   "workspaceText": {
@@ -23492,9 +23497,12 @@
       "PM_WORK_ITEM_WAITING_ON_DUE_WEEK": "{label} изчаква вас, а срокът му изтича след седмица.",
       "PM_WORK_ITEM_WAITING_ON_DUE_DAY": "{label} изчаква вас, а срокът му изтича утре.",
       "PM_WORK_ITEM_WAITING_ON_DUE_TODAY": "{label} изчаква вас, а срокът му изтича днес.",
+      "PM_WORK_ITEM_MENTIONED_COMMENT": "{who} ви спомена в коментар към {label}.",
+      "PM_WORK_ITEM_MENTIONED_DESCRIPTION": "{who} ви спомена в описанието на {label}.",
       "PM_WORK_ITEM_WATCH_UPDATE": "{label}: {detail}",
       "PM_INTAKE_REQUEST_RECEIVED": "{project}: \"{title}\" пристигна при заявките.",
       "PM_INTAKE_REQUEST_WOKEN": "{project}: \"{title}\" отново е при заявките.",
+      "pmSomebody": "Някой",
       "pmDetail": {
         "commented": "нов коментар",
         "answered": "има отбелязан отговор",
