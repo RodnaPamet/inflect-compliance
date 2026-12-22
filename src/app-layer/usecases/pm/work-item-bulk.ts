@@ -31,6 +31,7 @@ import { isClosedCategory, type FieldValues } from '@/lib/pm/work-items/field-se
 import { ringAssigned, ringDue, ringWatchers } from './bells';
 import { checkWrite, loadFieldSets } from './field-set';
 import { applyStateAudit, assertActiveMember } from './work-item';
+import { assertReviewAllowsDone } from './work-item-review-defaults';
 import { endOpenRoundsOnClose, withdrawNewAssigneeRows } from './work-item-review-engine';
 import { assertProjectWritable, assertStartNotAfterDue, dateOnly, keyOf, parseDateOnly } from './work-item-shared';
 
@@ -181,6 +182,8 @@ export async function bulkSetWorkItemState(ctx: RequestContext, input: { workIte
             if (err) throw badRequest(stateRefusalPrefix(item) + formatStateTransitionError(err), { reason: err.kind, workItemId: item.id });
             planned.push({ item, from: from!, to });
         }
+        // The type may require its review to finish before Done (A13b): all or nothing.
+        await assertReviewAllowsDone(db, ctx, planned.map((p) => ({ item: p.item, fromCategory: p.from.category, toCategory: p.to.category })));
         const now = new Date();
         for (const p of planned) {
             const effects = stateTransitionEffects(p.from.category, p.to.category, p.item, now);
