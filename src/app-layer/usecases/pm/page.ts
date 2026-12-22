@@ -1,8 +1,8 @@
 /**
  * The PM module's pages and their tree (Islestone module A24; Islestone's
  * `src/app-layer/usecases/page.ts`, sub-phase 4.1a, same licensor; its owner
- * decisions 339 and 341 to 344, ADR 0015 §1). Its watchers (A26), automation
- * events (A35) and canvases (A29) arrive with their own parts of the module.
+ * decisions 339 and 341 to 344, ADR 0015 §1). Its automation events (A35) and
+ * canvases (A29) arrive with their own parts of the module.
  *
  *   - Two kinds of tree, one table: a project's (`projectId` set) and the
  *     workspace's (`projectId` NULL). A page's parent is in its own tree;
@@ -26,7 +26,8 @@
  *     a live, unarchived project. There is no page archive: an archived
  *     project makes its pages read-only. The purge is `page-purge.ts`.
  *   - Creating a page writes the row and its empty `PageContent` in one
- *     transaction; the body is A25's.
+ *     transaction, and its creator watches it (A26a; its decision 364); the
+ *     body is A25's.
  *   - Reads take `pm_pages.view`, creates `.create`, renames and moves
  *     `.edit`, deletes, restores and the Deleted list `.delete`. Every write
  *     is audited with the transaction client, naming the page; titles are
@@ -40,6 +41,8 @@ import { keyBetween } from '@/app-layer/domain/pm/fractional-index';
 import { MAX_PAGE_DEPTH, pageGroupRoots, pageMoveRefusal, subpageFits } from '@/app-layer/domain/pm/page-tree';
 import { assertCanCreatePages, assertCanDeletePages, assertCanEditPages, assertCanReadPages, pageAffordances } from '@/app-layer/policies/pm/page';
 import { visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { PageWatcherRepository } from '@/app-layer/repositories/pm/PageWatcherRepository';
+import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { PageRepository, PAGE_SUBTREE_CAP, type PageRow, type PageTreeSpot } from '@/app-layer/repositories/pm/PageRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
 import type { PrismaTx } from '@/lib/db-context';
@@ -316,6 +319,27 @@ function inPageTree<T>(ctx: RequestContext, fn: (db: PrismaTx) => Promise<T>): P
     );
 }
 
+/** The audit entry of one person following a page, or stopping. */
+export async function logPageWatch(db: PrismaTx, ctx: RequestContext, page: { id: string; title: string }, userId: string, change: { watching: boolean; reason?: 'created' | 'mentioned' | 'commented' }): Promise<void> {
+    const why = change.reason ? ` (${change.reason})` : '';
+    await logEvent(db, ctx, {
+        action: change.watching ? 'PAGE_WATCHER_ADDED' : 'PAGE_WATCHER_REMOVED',
+        entityType: 'Page',
+        entityId: page.id,
+        details: `${change.watching ? 'Watching' : 'Stopped watching'} the page ${page.title}${why}`,
+        detailsJson: {
+            category: 'relationship',
+            operation: change.watching ? 'linked' : 'unlinked',
+            sourceEntity: 'Page',
+            sourceId: page.id,
+            targetEntity: 'TenantMembership',
+            targetId: userId,
+            relation: 'watcher',
+        },
+        metadata: { watcherUserId: userId, self: userId === ctx.userId, ...(change.reason ? { reason: change.reason } : {}) },
+    });
+}
+
 export interface CreatePageInput {
     projectId: string | null;
     parentId?: string | null;
@@ -327,7 +351,7 @@ export interface CreatePageInput {
 /**
  * Create a page in a tree, under an optional parent (it must fit), at a place
  * among its siblings (last by default), with its empty content row, audited
- * `PAGE_CREATED`.
+ * `PAGE_CREATED`. The creator watches it.
  */
 export async function createPage(ctx: RequestContext, input: CreatePageInput): Promise<PageData> {
     await assertCanCreatePages(ctx);
@@ -343,13 +367,16 @@ export async function createPage(ctx: RequestContext, input: CreatePageInput): P
         }
         const sortKey = await placementKey(db, ctx, { projectId, parentId }, input);
         const page = await PageRepository.create(db, ctx, { projectId, parentId, title, sortKey });
+        // Read FOR KEY SHARE like every row that names a member; the workspace's system user is none.
+        const creator = await PmMemberRepository.pageReadersAmong(db, ctx, projectId, [ctx.userId], true);
+        await PageWatcherRepository.addMany(db, ctx, page.id, [...creator]);
         await logEvent(db, ctx, {
             action: 'PAGE_CREATED',
             entityType: 'Page',
             entityId: page.id,
             details: `Created page ${title}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'Page', operation: 'created', summary: 'PAGE_CREATED' },
-            metadata: { projectId, parentId },
+            metadata: { projectId, parentId, creatorWatching: creator.size > 0 },
         });
         return toPageDto(page);
     });

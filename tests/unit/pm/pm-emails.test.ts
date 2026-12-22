@@ -63,7 +63,7 @@ describe('the PM intake requester emails', () => {
     });
 
     it('refuses a type it has no template for, and a missing field', async () => {
-        await expect(buildPmEmail('PM_PAGE_MENTIONED', {}, 'en')).rejects.toThrow('no template for PM_PAGE_MENTIONED');
+        await expect(buildPmEmail('PM_NO_SUCH_TYPE' as never, {}, 'en')).rejects.toThrow('no template for PM_NO_SUCH_TYPE');
         await expect(buildPmEmail('PM_INTAKE_ACCEPTED', { formName: 'x' }, 'en')).rejects.toThrow('needs reference');
     });
 });
@@ -139,6 +139,15 @@ describe("the PM emails to members (A12e)", () => {
         expect(en.bodyText).toBe('Hi Ana,\n\nBoris returned your timesheet. Open it to see why.\n\n  Week of Dec 14, 2026\n\nOpen your week: https://app.example/t/a/pm/time?week=2026-12-14');
         expect((await buildPmEmail('PM_TIMESHEET_RETURNED', { ...fields, reopened: 'yes' }, 'en')).bodyText).toContain('reopened');
         for (const who of ['Boris', null]) expect((await buildPmEmail('PM_TIMESHEET_RETURNED', { ...fields, who }, 'bg')).bodyText).toMatch(/върн/);
+    });
+
+    it("a page's mention names who and the page, never its text (A26a)", async () => {
+        const fields = { name: 'Ana', who: 'Boris', label: 'Launch plan', link: 'https://app.example/t/a/pm/pages/p1' };
+        const en = await buildPmEmail('PM_PAGE_MENTIONED', fields, 'en');
+        expect(en.subject).toBe('Mentioned on the page Launch plan');
+        expect(en.bodyText).toBe('Hi Ana,\n\nBoris mentioned you on a page:\n\n  Launch plan\n\nOpen the page: https://app.example/t/a/pm/pages/p1');
+        const bg = await buildPmEmail('PM_PAGE_MENTIONED', { ...fields, who: null }, 'bg');
+        expect(bg.bodyText).toContain('Някой ви спомена на страница:');
     });
 
     it('the digest groups the items due and words each bell in the workspace language', async () => {
