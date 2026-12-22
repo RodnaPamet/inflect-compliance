@@ -11,8 +11,10 @@
 import { z } from 'zod';
 import type { RequestContext } from '../types';
 import { runInTenantContext } from '@/lib/db-context';
-import { badRequest, forbidden, notFound } from '@/lib/errors/types';
+import { badRequest, conflict, forbidden, notFound } from '@/lib/errors/types';
 import { logEvent } from '../events/audit';
+import { appendAuditEntry } from '@/lib/audit';
+import { emailKey } from '@/lib/identity/email-key';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { PERSONNEL_ROSTER_CAP } from '@/lib/personnel-roster';
 import type { Prisma } from '@prisma/client';
@@ -121,11 +123,54 @@ export async function getEmployee(ctx: RequestContext, id: string) {
     );
 }
 
+/**
+ * A TERMINATED row is what the leaver pass disables directory accounts for,
+ * whatever the row's source, so recording one by hand takes the key every
+ * leaver surface takes. The other statuses start no pass and stay with
+ * `personnel.manage`.
+ */
+async function assertMayRecordTerminated(ctx: RequestContext): Promise<void> {
+    if (ctx.appPermissions?.admin?.tenant_lifecycle) return;
+    await appendAuditEntry({
+        tenantId: ctx.tenantId,
+        userId: ctx.userId,
+        actorType: ctx.apiKeyId ? 'API_KEY' : 'USER',
+        entity: 'Tenant',
+        entityId: ctx.tenantId,
+        action: 'AUTHZ_DENIED',
+        requestId: ctx.requestId,
+        detailsJson: {
+            category: 'access',
+            event: 'authz_denied',
+            reason: 'terminated_employee_is_owner_tier',
+            required: 'admin.tenant_lifecycle',
+        },
+    }).catch(() => undefined);
+    throw forbidden('Only an owner can add a person as already terminated.', {
+        reason: 'TERMINATED_EMPLOYEE_IS_OWNER_TIER',
+    });
+}
+
 export async function createEmployee(ctx: RequestContext, data: z.infer<typeof CreateEmployeeSchema>) {
     if (!ctx.permissions?.canAdmin && !ctx.appPermissions?.personnel?.manage) {
         throw forbidden('You do not have permission to manage personnel.');
     }
+    if (data.status === 'TERMINATED') await assertMayRecordTerminated(ctx);
     return runInTenantContext(ctx, async (db) => {
+        // One address is one employee whatever its casing: the account link is
+        // made on `emailKey`, and two rows on one key link to nothing, so the
+        // leaver pass would act for neither. The unique index compares exactly.
+        // The stored value stays as typed, because the HRIS upsert finds a row
+        // by the feed's own spelling.
+        const key = emailKey(data.workEmail);
+        await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`employee-email:${ctx.tenantId}:${key}`}))`;
+        const taken = await db.$queryRaw<Array<{ id: string }>>`
+            SELECT "id" FROM "Employee"
+            WHERE "tenantId" = ${ctx.tenantId} AND lower(btrim("workEmail")) = ${key}
+            LIMIT 1`;
+        if (taken.length > 0) {
+            throw conflict('An employee with this work email is already on the roster.');
+        }
         const employee = await db.employee.create({
             data: {
                 tenantId: ctx.tenantId,

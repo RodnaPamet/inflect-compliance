@@ -20,24 +20,24 @@
  *
  * Pure + deterministic.
  */
+import { HIDDEN_TEXT_MARKER, revealHiddenText } from '@/lib/text/invisible-chars';
+
 import { EGRESS_RULES, type GuardSeverity } from './patterns';
 import type { GuardVerdict, ScanResult } from './injection-scanner';
 
 const SEVERITY_RANK: Record<GuardSeverity, number> = { low: 0, medium: 1, high: 2 };
 
 /**
- * Case-preserving fold for egress: strip zero-width chars, decode embedded
- * base64/hex blobs (append plaintext), collapse whitespace — but keep case.
+ * Case-preserving fold for egress: read hidden characters, decode embedded
+ * base64 blobs (append plaintext), collapse whitespace — but keep case.
  */
 function foldForEgress(input: string): string {
-    // Strip the invisible characters FIRST (#5305). The decode below used to
-    // run against the raw text, so a base64-wrapped secret split by a
-    // zero-width character never matched the alphabet and was never decoded,
-    // though a reader dropping the invisible characters sees it whole.
-    let out = input.replace(
-        new RegExp('[\\u00AD\\u200B-\\u200F\\u202A-\\u202E\\u2060\\u2066-\\u2069\\uFEFF]', 'g'),
-        '',
-    );
+    // Read the hidden characters FIRST (#5305). The decode below used to run
+    // against the raw text, so a base64-wrapped secret split by a zero-width
+    // character never matched the alphabet and was never decoded, though a
+    // reader dropping the invisible characters sees it whole. No egress rule
+    // reads the marker, so it goes too.
+    let out = revealHiddenText(input).replaceAll(HIDDEN_TEXT_MARKER, '');
     const stripped = out;
     // Append base64 decodings (mirrors normalize.ts but case-preserving).
     const b64 = /[A-Za-z0-9+/]{16,}={0,2}/g;
@@ -45,7 +45,7 @@ function foldForEgress(input: string): string {
     let m: RegExpExecArray | null;
     while ((m = b64.exec(stripped)) !== null) {
         const blob = m[0];
-        if (blob.replace(/=+$/, '').length % 4 === 1) continue;
+        if (blob.replace(/={1,2}$/, '').length % 4 === 1) continue;
         try {
             const decoded = Buffer.from(blob, 'base64').toString('utf8');
             if (/^[\x09\x0a\x0d\x20-\x7e]{4,}$/.test(decoded)) extra.push(decoded);

@@ -35,6 +35,7 @@ import {
     hashForLookup,
     isEncryptedValue,
 } from '@/lib/security/encryption';
+import { parseSchemaModels } from '../helpers/prisma-schema-models';
 
 function makeDeps(options?: {
     batches?: Array<Array<{ id: string; value: string }>>;
@@ -452,17 +453,26 @@ describe('PII_BACKFILL_MANIFEST', () => {
         // Anchor known triples — a schema rename or accidental
         // deletion fails this test, prompting the migration to land
         // alongside the manifest update.
-        expect(triples).toContain('User.email->emailEncrypted+emailHash');
-        expect(triples).toContain('User.name->nameEncrypted');
         expect(triples).toContain('VendorContact.email->emailEncrypted+emailHash');
         expect(triples).toContain('VendorContact.name->nameEncrypted');
         expect(triples).toContain('VendorContact.phone->phoneEncrypted');
         expect(triples).toContain('NotificationOutbox.toEmail->toEmailEncrypted');
-        expect(triples).toContain(
-            'UserIdentityLink.emailAtLinkTime->emailAtLinkTimeEncrypted+emailAtLinkTimeHash',
-        );
         expect(triples).toContain('Account.access_token->accessTokenEncrypted');
         expect(triples).toContain('Account.refresh_token->refreshTokenEncrypted');
+    });
+
+    // A row whose plaintext column was dropped fails its SELECT, so the whole
+    // run reports errors and exits 1 even when there is nothing to do.
+    test('names only columns the database has', () => {
+        const columns = new Map(
+            parseSchemaModels().map((m) => [m.name, new Set(m.fields.map((f) => f.dbColumn))]),
+        );
+        const missing = PII_BACKFILL_MANIFEST.flatMap((t) =>
+            [t.plaintextColumn, t.encryptedColumn, ...(t.hashColumn ? [t.hashColumn] : [])]
+                .filter((c) => !columns.get(t.model)?.has(c))
+                .map((c) => `${t.model}.${c}`),
+        );
+        expect(missing).toEqual([]);
     });
 });
 

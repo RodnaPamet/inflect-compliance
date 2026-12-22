@@ -47,7 +47,9 @@ const mockDb = {
     accessReview: { findFirst: jest.fn(), updateMany: jest.fn() },
     identityAccountLink: { findMany: jest.fn() },
     task: { create: jest.fn() },
-    user: { findUnique: jest.fn() },
+    // `findMany` answers whose account a decided row is: nobody's here.
+    user: { findUnique: jest.fn(), findMany: jest.fn(async () => []) },
+    legacyIdentityAlias: { findMany: jest.fn(async () => []) },
     fileRecord: { create: jest.fn() },
     // The reviewer-membership check every create path asks first.
     tenantMembership: { findFirst: jest.fn() },
