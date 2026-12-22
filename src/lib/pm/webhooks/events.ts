@@ -2,11 +2,13 @@
  * What a webhook may listen to, in the names a receiver reads (Islestone module
  * A37c; Islestone's `src/lib/webhooks/events.ts`, same licensor).
  *
- * The keys are the automation event catalogue's (the module map, A35), and a
- * delivery's `type` is the public name beside it: a workflow state is a status
- * in public. A checklist's events come with A33. `webhook.test` is "Send
- * test"'s: never chosen, never an event's. Client-safe.
+ * The keys are the automation event catalogue's (A35), all of them and no
+ * other, by type: a new event has to be named here. A delivery's `type` is the
+ * public name beside it: a workflow state is a status in public. `webhook.test`
+ * is "Send test"'s: never chosen, never an event's. Client-safe.
  */
+import type { AutomationEventName } from '@/lib/pm/automation/events';
+
 export const WEBHOOK_PUBLIC_EVENT_NAMES = {
     WORK_ITEM_CREATED: 'work_item.created',
     WORK_ITEM_UPDATED: 'work_item.updated',
@@ -31,6 +33,12 @@ export const WEBHOOK_PUBLIC_EVENT_NAMES = {
     CYCLE_COMPLETED: 'cycle.completed',
     INTAKE_REQUEST_RECEIVED: 'intake_request.received',
     INTAKE_REQUEST_DECIDED: 'intake_request.decided',
+    CHECKLIST_RECORD_STARTED: 'checklist_record.started',
+    CHECK_RESULT_RECORDED: 'check_result.recorded',
+    CHECKLIST_SECTION_SIGNED: 'checklist_section.signed_off',
+    CHECKLIST_RECORD_MOVED: 'checklist_record.moved',
+    CHECKLIST_RECORD_COMPLETED: 'checklist_record.completed',
+    CHECKLIST_RECORD_CANCELLED: 'checklist_record.cancelled',
     PAGE_CREATED: 'page.created',
     PAGE_RENAMED: 'page.renamed',
     PAGE_MOVED: 'page.moved',
@@ -38,7 +46,7 @@ export const WEBHOOK_PUBLIC_EVENT_NAMES = {
     PAGE_RESTORED: 'page.restored',
     PAGE_EDITED: 'page.edited',
     PAGE_COMMENT_ADDED: 'page_comment.added',
-} as const;
+} as const satisfies Record<AutomationEventName, string>;
 
 export type WebhookEventName = keyof typeof WEBHOOK_PUBLIC_EVENT_NAMES;
 
