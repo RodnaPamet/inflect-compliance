@@ -7171,6 +7171,29 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   touched. The forward-only trigger holds the same for any writer: no raise
   while held, a hold keeps its start, only an `OPERATOR` write clears it, and
   a CHECK keeps the hold no later than `lastEventAt`.
+- **A subscription's term moves by the calendar; the daily lifecycle pass
+  only tells people and ends what nobody will pay** (P12.2c,
+  `src/lib/billing/module-lifecycle.ts`, job `module-subscription-lifecycle`,
+  07:35 UTC). Nothing has to run for a trial to end or a grace to lapse: the
+  gate reads the term on every request. The pass ENDS a subscription lapsed
+  read-only for `MODULE_LIFECYCLE.readOnlyDaysBeforeEnd` (30) days whose
+  payment is not held, through the one writer as a `LIFECYCLE` `ENDED` event
+  (`offboardLapsedModuleSubscription`, event id
+  `lifecycle:ended:<subscription>:v<version>`, so a second pass or a stale
+  row ends nothing twice); a SUSPENDED or held subscription is never ended
+  by it, and the plan-change brake pauses it. `LIFECYCLE` is not an
+  operator provider: the platform route's schema still takes SANDBOX and
+  OPERATOR only. NOTHING IS PURGED, then or when the exit window closes: a
+  purge is a retention decision. The pass also decides each module's notice
+  once per organization (`moduleNoticesOf`: trial ending, either grace,
+  read-only with its end day or until paid, suspended, ended, export
+  closing; nothing while any covering subscription is ACTIVE) and rings a
+  `GENERAL` bell, `sourceModule` NULL, once per notice
+  (`MODULE_LIFECYCLE:` dedupe key with the notice's stored anchor) for the
+  ACTIVE owners and admins of every workspace the module was given
+  (`readModuleTermAudience`, the gate file's read: released, granted, not
+  revoked); a workspace that opted out hears only about the export. The
+  brake does not pause notices.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

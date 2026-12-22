@@ -8,8 +8,8 @@
  * assignment, evidence review, vendor review and posture alerts, incident
  * reporting deadlines, an automation SLA breach, a SCIM AI-admin
  * deactivation, a framework update, an accepted A2A invitation, a comment
- * or reply on a control, evidence, a finding or an audit checklist item, and
- * an evidence request's events.
+ * or reply on a control, evidence, a finding or an audit checklist item, an
+ * evidence request's events, and a module's commercial term (P12.2c).
  *
  * A row is written once, at emit time, for a recipient whose language the
  * server does not know (the UI locale is a per-browser cookie), so it carries
@@ -160,6 +160,50 @@ export const STOCK_NOTIFICATIONS = sentences({
         type: 'GENERAL',
         title: '{name} accepted your A2A invitation',
         body: 'Read its agent card and approve it to start exchanging tasks. Nothing is exchanged until you do.',
+    },
+    // A module's commercial term, told to a workspace's owners and admins by
+    // the daily lifecycle job (Inflect Business P12.2c). `{module}` is the
+    // module's name (CRM, ERP), `{date}` a calendar day (YYYY-MM-DD, UTC).
+    // The two read-only kinds share a title; the body tells them apart.
+    MODULE_TRIAL_ENDING: {
+        type: 'GENERAL',
+        title: '{module} trial ends soon',
+        body: 'The {module} trial ends on {date}. Activate a plan to keep using it.',
+    },
+    MODULE_TRIAL_GRACE: {
+        type: 'GENERAL',
+        title: '{module} trial has ended',
+        body: 'The {module} trial has ended. Full use continues until {date}; after that it can only be read.',
+    },
+    MODULE_PAYMENT_GRACE: {
+        type: 'GENERAL',
+        title: '{module} payment failed',
+        body: 'A payment for {module} did not go through. Full use continues until {date}; after that it can only be read.',
+    },
+    MODULE_READ_ONLY: {
+        type: 'GENERAL',
+        title: '{module} is read-only',
+        body: '{module} can be read but not changed until its plan is paid. Unpaid, it ends on {date}.',
+    },
+    MODULE_READ_ONLY_UNTIL_PAID: {
+        type: 'GENERAL',
+        title: '{module} is read-only',
+        body: '{module} can be read but not changed until its payment is settled.',
+    },
+    MODULE_SUSPENDED: {
+        type: 'GENERAL',
+        title: '{module} is suspended',
+        body: '{module} was suspended and can be read but not changed. Contact support to restore it.',
+    },
+    MODULE_ENDED: {
+        type: 'GENERAL',
+        title: '{module} has ended',
+        body: '{module} is no longer available in this workspace. An owner can export its records until {date}.',
+    },
+    MODULE_EXPORT_CLOSING: {
+        type: 'GENERAL',
+        title: '{module} export closes soon',
+        body: 'An owner can export the {module} records until {date}. After that the export closes.',
     },
 });
 
