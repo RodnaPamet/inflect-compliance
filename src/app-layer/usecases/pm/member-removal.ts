@@ -28,7 +28,8 @@
  *
  * Since A19d the second pass also stops and records the member's running timer
  * (after the membership's lock, so one started between the passes is stopped
- * too); their time entries stay.
+ * too); their time entries stay. Since A23b it also deletes their personal
+ * dashboards; their shared ones stay.
  *
  * The rows are reached whether or not the workspace still holds PM, because
  * the key refuses the delete either way: the module's row policy
@@ -44,6 +45,7 @@ import { ReviewRepository } from '@/app-layer/repositories/pm/ReviewRepository';
 import { WorkItemMemberRepository } from '@/app-layer/repositories/pm/WorkItemMemberRepository';
 import type { PrismaTx } from '@/lib/db-context';
 
+import { deletePersonalDashboardsOfRemovedMember } from './dashboard';
 import { stopTimerOfRemovedMemberInTx } from './time-entry';
 import { withdrawReviewerRowsOfUser } from './work-item-review-engine';
 
@@ -199,6 +201,9 @@ export const pmMemberRemovalHook: MemberRemovalHook = {
     },
     afterMembershipLock: async (db, ctx, member) => {
         await clearPmRowsNamingMember(db, ctx, member, 2);
-        await withPmRowsVisible(db, () => stopTimerOfRemovedMemberInTx(db, ctx, member.userId));
+        await withPmRowsVisible(db, async () => {
+            await stopTimerOfRemovedMemberInTx(db, ctx, member.userId);
+            await deletePersonalDashboardsOfRemovedMember(db, ctx, member.membershipId, member.userId);
+        });
     },
 };
