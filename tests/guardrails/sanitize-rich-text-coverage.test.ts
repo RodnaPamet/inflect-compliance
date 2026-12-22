@@ -350,6 +350,10 @@ const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
         'is the encoded state of the collaborative editor, never HTML; contentJson and plainText are built from it by ' +
         'src/lib/pm/pages/projection.ts, which keeps only the page schema\'s nodes, marks and checked attributes, drops a ' +
         'link outside the sanitiser\'s schemes, and stores no projection of a document the schema refuses.',
+    PageVersion:
+        'contentJson is a copy of PageContent\'s, taken by the same store path (storePageContent, held to one caller by ' +
+        'pm-page-version-write-seam) from the projection it has just validated; no usecase writes text into it, and a ' +
+        'restore validates it against the page schema again (Islestone module A27a).',
     CrmImportRow:
         'stagedCells is a CSV row exactly as received (Inflect Business P03.3), a JSON array of strings ' +
         'kept so the row can be planned again and sent back in the reject list. Sanitising it would change ' +
