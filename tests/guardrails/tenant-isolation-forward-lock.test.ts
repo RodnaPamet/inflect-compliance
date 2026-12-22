@@ -82,6 +82,7 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     ErpCostEvent: 'tests/integration/erp-stock-database-guards.test.ts',
     ErpBillMatch: 'tests/integration/erp-bill-match.test.ts',
     ErpBillMatchLine: 'tests/integration/erp-bill-match.test.ts',
+    ErpBillOrderStatement: 'tests/integration/erp-bill-needs-match.test.ts',
     ErpStockTransfer: 'tests/integration/erp-stock-transfer-guards.test.ts',
     ErpStockTransferLine: 'tests/integration/erp-stock-transfer-guards.test.ts',
     ErpStockException: 'tests/integration/erp-stock-transfer-guards.test.ts',

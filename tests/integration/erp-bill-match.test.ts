@@ -7,7 +7,8 @@
  * delivery is billed once, however many bills name it at once; a blocked or
  * disputed bill does not post, by the usecase or by hand, until a second
  * person accepts it; a dispute is not lifted by matching again; a bill nobody
- * matched posts as before; nothing here moves stock; each act takes its key;
+ * matched posts as before while its supplier has no open order (what an open
+ * one asks is `erp-bill-needs-match`); nothing here moves stock; each act takes its key;
  * another workspace and one without ERP reach nothing.
  */
 import { randomUUID } from 'crypto';
@@ -183,7 +184,8 @@ describe('release gate', () => {
     });
 
     test('a bill nobody matched posts as before, and so does one that agrees', async () => {
-        expect((await post(await bill(1000))).replayed).toBe(false);
+        const { id: neverOrdered } = await createErpSupplier(clerk, { legalName: 'Synthetic Office OOD', countryCode: 'BG' });
+        expect((await post(await bill(1000, neverOrdered))).replayed).toBe(false);
         const order = await ordered('10', '10');
         const b = await bill(2500);
         const agreed = await match(asks(order, b, '10', '25.00'));

@@ -761,7 +761,12 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // 2026-12-22 — Inflect Business P25.3e: 264 -> 263. The sales order dialogs
 // use the ERP stock screens' dialog shell, so their own shell and its primary
 // are gone; closing an order and the confirmation rule add none.
-const MAX_PRIMARY_COUNT = 263;
+//
+// 2026-12-22 — Inflect Business P25.3f, a bill and its supplier's open order:
+// 263 -> 265. Two primaries are earned, each a dialog's one commit: say that a
+// bill is not for goods on an order, and confirm somebody else's statement.
+// The waiting list's own acts are secondary; each opens its dialog.
+const MAX_PRIMARY_COUNT = 265;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

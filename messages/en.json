@@ -21907,6 +21907,8 @@
       "ERP_BILL_MATCH_PROPOSED": "Supplier bill matched to its purchase order",
       "ERP_BILL_MATCH_ACCEPTED": "Bill match accepted by a second person",
       "ERP_BILL_MATCH_DISPUTED": "Bill match disputed",
+      "ERP_BILL_ORDER_STATED": "Supplier bill stated not to be for an order",
+      "ERP_BILL_ORDER_STATEMENT_CONFIRMED": "Statement about a supplier bill confirmed",
       "ERP_STOCK_TRANSFER_DISPATCHED": "Warehouse transfer sent",
       "ERP_STOCK_TRANSFER_RECEIVED": "Warehouse transfer received",
       "ERP_STOCK_EXCEPTION_REPORTED": "Missing stock reported",
@@ -22424,6 +22426,7 @@
       "erp_cost_event": "Cost event",
       "erp_bill_match": "Bill match",
       "erp_bill_match_line": "Bill match line",
+      "erp_bill_order_statement": "Bill statement",
       "erp_stock_transfer": "Warehouse transfer",
       "erp_stock_transfer_line": "Warehouse transfer line",
       "erp_stock_exception": "Missing stock report",
@@ -29823,6 +29826,12 @@
           "NOT_ORDERED": "Not ordered",
           "OTHER": "Another reason"
         },
+        "statementCode": {
+          "SERVICE": "A service",
+          "RENT_OR_UTILITIES": "Rent or utilities",
+          "GOODS_NOT_ORDERED": "Goods nobody ordered",
+          "OTHER": "Another reason"
+        },
         "skip": {
           "ORDER_PENDING": "an order for it is already waiting.",
           "ITEM_ARCHIVED": "the item is archived.",
@@ -30058,6 +30067,34 @@
             "net": "Enter an amount with at most two decimals on line {line}."
           },
           "stale": "This bill was compared again meanwhile. Check your figures and compare it once more."
+        },
+        "waiting": {
+          "title": "{count, plural, one {# bill waits for its order} other {# bills wait for their orders}}",
+          "description": "These suppliers have open orders. Compare each bill with its order, or say that it is not for goods on an order. It cannot be posted before that.",
+          "figures": "{net} without VAT. Payment due {day}.",
+          "orders": "Open orders: {orders}",
+          "moreOrders": "and {count, plural, one {# more} other {# more}}",
+          "stated": "{name} said this is not for an order: {reason}. A second person confirms it.",
+          "compare": "Compare with an order",
+          "notForOrder": "Not for an order",
+          "confirm": "Confirm",
+          "more": "More approved bills are not posted yet than are checked here. The ones due first come first.",
+          "loadFailed": "The bills that wait for an order could not be read. Reload the page."
+        },
+        "statement": {
+          "title": "Bill {bill} is not for an order",
+          "description": "The bill can then be posted without comparing it. Your name and reason are kept and cannot be changed.",
+          "reason": "What the bill is for",
+          "note": "What it is",
+          "needNote": "Say what the bill is for.",
+          "secondPerson": "Somebody else who may approve purchases confirms this before the bill is posted.",
+          "submit": "Save",
+          "saved": "Saved. The bill can be posted.",
+          "savedWaits": "Saved. A second person confirms it before the bill is posted.",
+          "confirmTitle": "Confirm: bill {bill} is not for an order",
+          "confirmDescription": "The bill can be posted once you confirm. Your name is kept.",
+          "confirmSubmit": "Confirm",
+          "confirmed": "Confirmed. The bill can be posted."
         },
         "tolerances": {
           "title": "Allowed differences",

@@ -849,6 +849,9 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ErpBillMatchLine:
         'usecases/erp/bill-matches.ts reads one match\'s lines (equality on tenantId and matchId, ORDER BY lineNo, take 100), served ' +
         'by the unique [tenantId, matchId, purchaseOrderLineId].',
+    ErpBillOrderStatement:
+        'usecases/erp/purchasing-screens.ts::listErpBillsWaitingForOrder reads the statements of the bills it lists (equality on ' +
+        'tenantId, billId in at most 200, take-bounded), served by the unique [tenantId, billId].',
     // ── ERP's transfers and missing units (Inflect Business P25.2b) ──
     ErpStockTransfer:
         'usecases/erp/stock-transfers.ts pages transfers (equality on tenantId, optional status and either end, transferNumber below a ' +

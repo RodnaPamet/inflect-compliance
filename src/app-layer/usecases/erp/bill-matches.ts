@@ -13,8 +13,10 @@
  * person accepts it, so proposing the bill again never lifts one.
  *
  * A match is proposed again when more has arrived or a line was wrong: the
- * new one replaces it, and the old one stays. A bill nobody matched posts as
- * it did before (it may be rent). Nothing here moves stock or posts anything.
+ * new one replaces it, and the old one stays. A bill nobody matched posts only
+ * while its supplier has no open order, or once a person said it is not for
+ * one (P25.3f, `bill-order-needs.ts`). Nothing here moves stock or posts
+ * anything.
  *
  * Every write takes the bill's book lock first, the one its posting takes, so
  * a bill is never blocked between its journal and its stamp, then the order's
@@ -159,11 +161,11 @@ export async function listErpBillMatches(ctx: RequestContext, query: ErpBillMatc
 // ─── What both writes ask first ───────────────────────────────────────────
 
 /**
- * The bill under its book's lock: approved, and not in the ledger. A posting
- * writes its journal before it stamps the bill, each under this lock, so a
- * journal already written is a posting.
+ * An approved bill under its book's lock, and whether it is in the ledger;
+ * null when it is not approved. A posting writes its journal before it stamps
+ * the bill, each under this lock, so a journal already written is a posting.
  */
-async function lockUnpostedBill(db: PrismaTx, ctx: RequestContext, billId: string) {
+export async function lockBillInTx(db: PrismaTx, ctx: RequestContext, billId: string) {
     const read = () => db.erpSupplierBill.findFirst({
         where: { id: billId, tenantId: ctx.tenantId },
         select: { id: true, bookId: true, supplierId: true, status: true, currency: true, netMinor: true, dueDay: true, journalId: true },
@@ -172,15 +174,23 @@ async function lockUnpostedBill(db: PrismaTx, ctx: RequestContext, billId: strin
     if (!named) throw notFound('Supplier bill not found.');
     await db.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `erp-book:${named.bookId}`);
     const bill = await read();
-    if (!bill || bill.status !== 'APPROVED' || !bill.currency || bill.netMinor === null || !bill.dueDay) {
-        throw new ConflictError('Only an approved bill is matched.', { reason: 'ERP_BILL_STATE' });
-    }
-    const posting = bill.journalId !== null || await db.erpSourceEvent.findFirst({
+    if (!bill || bill.status !== 'APPROVED' || !bill.currency || bill.netMinor === null || !bill.dueDay) return { bill: null, posted: false };
+    const posted = bill.journalId !== null || (await db.erpSourceEvent.findFirst({
         where: { tenantId: ctx.tenantId, bookId: bill.bookId, sourceSystem: ERP_BILLS_SOURCE_SYSTEM, sourceId: bill.id, journal: { status: { not: 'DISCARDED' } } },
         select: { id: true },
-    });
-    if (posting) throw new ConflictError('The bill is posted. Its match does not change any more.', { reason: 'ERP_BILL_POSTED' });
-    return { id: bill.id, supplierId: bill.supplierId, currency: bill.currency, netMinor: bill.netMinor, dueDay: bill.dueDay };
+    })) !== null;
+    return {
+        bill: { id: bill.id, supplierId: bill.supplierId, currency: bill.currency, netMinor: bill.netMinor, dueDay: bill.dueDay },
+        posted,
+    };
+}
+
+/** The bill a match is written about: approved, and not in the ledger. */
+async function lockUnpostedBill(db: PrismaTx, ctx: RequestContext, billId: string) {
+    const { bill, posted } = await lockBillInTx(db, ctx, billId);
+    if (!bill) throw new ConflictError('Only an approved bill is matched.', { reason: 'ERP_BILL_STATE' });
+    if (posted) throw new ConflictError('The bill is posted. Its match does not change any more.', { reason: 'ERP_BILL_POSTED' });
+    return bill;
 }
 
 /** One task per match that waits for a person, due with the bill. */

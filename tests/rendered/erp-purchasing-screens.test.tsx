@@ -14,6 +14,9 @@
  *      dismissed only with a reason.
  *   5. A bill's lines start empty and are typed; a bill held by its match says
  *      it is blocked from posting; its proposer is offered no acceptance.
+ *   6. A bill that waits because its supplier has an open order is listed with
+ *      those orders; what it is for is said under one command id, and a second
+ *      person confirms it by version.
  */
 import * as React from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
@@ -141,6 +144,7 @@ import { PurchaseOrderSheet } from '@/app/t/[tenantSlug]/(app)/erp/purchasing/Pu
 import { PurchaseOrderModal } from '@/app/t/[tenantSlug]/(app)/erp/purchasing/PurchaseOrderModal';
 import { ReorderProposalSheet } from '@/app/t/[tenantSlug]/(app)/erp/purchasing/reorder/ReorderProposalSheet';
 import { BillMatchSheet } from '@/app/t/[tenantSlug]/(app)/erp/purchasing/bill-matches/BillMatchSheet';
+import { BillsWaiting } from '@/app/t/[tenantSlug]/(app)/erp/purchasing/bill-matches/BillsWaiting';
 import { MatchBillModal } from '@/app/t/[tenantSlug]/(app)/erp/purchasing/bill-matches/MatchBillModal';
 import { purchaseOrderListPath } from '@/lib/erp/purchasing-ui';
 
@@ -481,5 +485,70 @@ describe('a bill and its order', () => {
             body: { billId: 'b1', purchaseOrderId: 'o1', expectedRevision: 2, lines: [{ purchaseOrderLineId: 'l1', quantity: '5', net: '600.00' }], commandId: expect.any(String) },
         });
         expect(onDone).toHaveBeenCalledWith('m9');
+    });
+
+    const waitingBill = (over: Record<string, unknown> = {}) => ({
+        id: 'b7', billNumber: 'INV-707', supplier: { legalName: 'Balkan Paper' }, dueDay: '2026-05-10', currency: 'EUR', netMinor: 60000, need: 'MATCH_OR_STATE',
+        orders: [{ id: 'o1', label: 'PO-0012', status: 'APPROVED', reasons: ['EXPECTED'] }], orderCount: 1, statement: null,
+        can: { compare: true, state: true, confirm: false },
+        ...over,
+    });
+    const onCompare = jest.fn();
+    const onWaitingDone = jest.fn();
+    const onWaitingStale = jest.fn();
+    const openWaiting = (items: unknown[], more = false) =>
+        render(<BillsWaiting waiting={{ items, more } as never} failed={false} onCompare={onCompare} onDone={onWaitingDone} onStale={onWaitingStale} />);
+
+    it('shows nothing while no bill waits', () => {
+        openWaiting([]);
+        expect(byId('erp-bills-waiting')).toBeNull();
+    });
+
+    it('lists a bill that waits, with its open orders and only the acts the server offers', () => {
+        openWaiting([waitingBill(), waitingBill({ id: 'b8', orderCount: 3, can: { compare: false, state: false, confirm: false } })]);
+        const row = screen.getByTestId('erp-bill-waiting-b7');
+        expect(row.textContent).toContain('INV-707 · Balkan Paper');
+        expect(row.textContent).toContain('Open orders: PO-0012');
+        fireEvent.click(within(row).getByText('Compare with an order'));
+        expect(onCompare).toHaveBeenCalledWith(expect.objectContaining({ id: 'b7' }));
+        const other = screen.getByTestId('erp-bill-waiting-b8');
+        expect(other.textContent).toContain('and 2 more');
+        expect(within(other).queryAllByRole('button')).toHaveLength(0);
+    });
+
+    it('says what a bill is for once, a repeated send keeping its command, and that a second person confirms', async () => {
+        openWaiting([waitingBill()]);
+        fireEvent.click(screen.getByTestId('erp-bill-waiting-state-b7'));
+        await click('erp-bill-statement-submit');
+        expect(byId('erp-bill-statement-error')).not.toBeNull();
+        choose('erp-bill-statement-reason', 'OTHER');
+        expect(screen.getByText(/Somebody else who may approve purchases confirms this/)).toBeTruthy();
+        await click('erp-bill-statement-submit');
+        expect(byId('erp-bill-statement-error')?.textContent).toBe('Say what the bill is for.');
+        typeIn('erp-bill-statement-note', 'A broken shelf');
+        fetchMock.mockImplementationOnce(() => Promise.reject(new Error('offline')));
+        await click('erp-bill-statement-submit');
+        fetchMock.mockImplementationOnce(() => respond(201, { statement: { stands: false }, replayed: false }));
+        await click('erp-bill-statement-submit');
+        expect(sent(0)).toEqual({
+            url: '/api/t/acme/erp/supplier-bills/b7/order-statement', body: { reasonCode: 'OTHER', note: 'A broken shelf', commandId: expect.any(String) },
+        });
+        expect(sent(1)).toEqual(sent(0));
+        expect(onWaitingDone).toHaveBeenCalledWith('Saved. A second person confirms it before the bill is posted.');
+    });
+
+    it('confirms what somebody else said, naming the version on screen, and reads again when it moved', async () => {
+        openWaiting([waitingBill({ need: 'CONFIRM', statement: { reasonCode: 'OTHER', statedByUserId: 'u-ivan', version: 1, note: 'A broken shelf' }, can: { compare: false, state: false, confirm: true } })]);
+        expect(screen.getByTestId('erp-bill-waiting-b7').textContent).toContain('Ivan Kolev said this is not for an order: Another reason.');
+        fireEvent.click(screen.getByTestId('erp-bill-waiting-confirm-b7'));
+        expect(byId('erp-bill-statement-words')?.textContent).toBe('A broken shelf');
+        fetchMock.mockImplementationOnce(() => respond(409, { error: { code: 'CONFLICT', message: 'moved', details: { reason: 'ERP_STALE_VERSION' } } }));
+        await click('erp-bill-statement-confirm');
+        expect(onWaitingStale).toHaveBeenCalledTimes(1);
+        expect(onWaitingDone).not.toHaveBeenCalled();
+        fetchMock.mockImplementationOnce(() => respond(200, { stands: true }));
+        await click('erp-bill-statement-confirm');
+        expect(sent(1)).toEqual({ url: '/api/t/acme/erp/supplier-bills/b7/order-statement/confirm', body: { expectedVersion: 1 } });
+        expect(onWaitingDone).toHaveBeenCalledTimes(1);
     });
 });

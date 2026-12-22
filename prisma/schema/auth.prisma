@@ -475,6 +475,7 @@ model Tenant {
   erpCostEvents                 ErpCostEvent[]
   erpBillMatches                ErpBillMatch[]
   erpBillMatchLines             ErpBillMatchLine[]
+  erpBillOrderStatements        ErpBillOrderStatement[]
   erpStockTransfers               ErpStockTransfer[]
   erpStockTransferLines           ErpStockTransferLine[]
   erpStockExceptions              ErpStockException[]

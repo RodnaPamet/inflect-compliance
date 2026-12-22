@@ -17,6 +17,10 @@
  * (the journals replay and the document is stamped). A journal touching a
  * restricted account stays a draft for a second person, as P15 decides.
  *
+ * A bill's posting is also where its purchase order is asked about: a match
+ * that waits for a review holds it (P25.3b), and so does an open order of its
+ * supplier that nobody compared it with (P25.3f). Neither writes anything.
+ *
  * A person posts (`erp.accounting_manage`): an API key, an agent or a job is
  * refused. The posting brake (`ERP_POSTING_ACTIVE`) stops new journals;
  * replays and reads continue.
@@ -36,6 +40,7 @@ import {
     type ErpPostingEffect,
     type PlannedPosting,
 } from '@/lib/erp/document-posting';
+import { assertBillNeedsNoMatch } from './bill-order-needs';
 import { postErpSourceEvent } from './journals';
 import { ERP_SALES_SOURCE_SYSTEM, getErpSalesDocument } from './sales-documents';
 import { getErpSupplierBill } from './supplier-bills';
@@ -242,8 +247,7 @@ export async function postErpSalesDocument(ctx: RequestContext, documentId: stri
 /**
  * A bill matched to a purchase order posts only while no difference waits for
  * a second person (P25.3b, bill-matches.ts). Asked under the book's lock, which
- * a match takes too; the database holds the same. A bill nobody matched is not
- * about an order, and posts.
+ * a match takes too; the database holds the same.
  */
 async function assertNoMatchHolds(db: PrismaTx, ctx: RequestContext, billId: string): Promise<void> {
     const held = await db.erpBillMatch.findFirst({
@@ -316,6 +320,7 @@ export async function postErpSupplierBill(ctx: RequestContext, billId: string, i
         if (now?.status !== 'APPROVED') throw new ConflictError('Only an approved bill is posted.', { reason: 'ERP_BILL_STATE' });
         await assertNoMatchHolds(db, ctx, bill.id);
         await assertMatchedGoodsAreKept(db, ctx, bill.id);
+        await assertBillNeedsNoMatch(db, ctx, bill);
     };
     const effects = await postPlan(
         ctx, bill.bookId,

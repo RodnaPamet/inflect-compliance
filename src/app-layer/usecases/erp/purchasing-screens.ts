@@ -18,13 +18,15 @@ import { NotFoundError } from '@/lib/errors/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { permissionsForMembership } from '@/lib/permissions';
 import { billMatchDecisionAllowed } from '@/lib/erp/bill-match';
+import { billOrderNeed } from '@/lib/erp/bill-order-need';
 import { purchaseOrderLabel, purchaseStepAllowed } from '@/lib/erp/purchasing';
 import { formatQuantity, quantityOf } from '@/lib/erp/quantity';
 import { ERP_STOCK_WRITES_ACTIVE } from '@/lib/erp/stock-brake';
 import { readModuleTaskInTx } from '@/app-layer/usecases/task-module';
 import { getErpBillMatch, listErpBillMatches, type ErpBillMatchListQuery, type ErpBillMatchView } from './bill-matches';
+import { readOpenOrdersInTx } from './bill-order-needs';
 import { ERP_BILLS_SOURCE_SYSTEM } from './document-posting';
-import { assertErpInventory, assertErpInventoryPerson, holdsErpInventoryKey, isErpPerson } from './policy';
+import { assertErpInventory, assertErpInventoryPerson, holdsErpInventoryKey, holdsErpKey, isErpPerson } from './policy';
 import { getErpPurchaseOrder, listErpPurchaseOrders, type ErpPurchaseOrderListQuery, type ErpPurchaseOrderView } from './purchase-orders';
 import { readOpenStockWindowInTx } from './stock-activations';
 
@@ -305,6 +307,65 @@ export async function getErpBillMatchForDesk(ctx: RequestContext, matchId: strin
     });
 }
 export type ErpBillMatchDeskView = Awaited<ReturnType<typeof getErpBillMatchForDesk>>;
+
+/**
+ * The bills that would not post now because their supplier has an open order
+ * (P25.3f): each with those orders, what was said about it, and what this
+ * reader may do. A bill whose match is held is not here; it waits in the
+ * matches' own list. Oldest due first, among the first bills read.
+ */
+export async function listErpBillsWaitingForOrder(ctx: RequestContext) {
+    await assertErpInventory(ctx, 'view', 'ErpSupplierBill');
+    const person = isErpPerson(ctx);
+    const buys = person && holdsErpInventoryKey(ctx, 'purchasing');
+    const states = person && holdsErpKey(ctx, 'accounting_manage');
+    const decides = person && holdsErpInventoryKey(ctx, 'approve');
+    return runInTenantContext(ctx, async (db) => {
+        const rows = await db.erpSupplierBill.findMany({
+            where: { tenantId: ctx.tenantId, status: 'APPROVED', journalId: null }, orderBy: [{ dueDay: 'asc' }, { id: 'asc' }], take: BILLS_MAX + 1,
+            select: { id: true, bookId: true, journalId: true, supplierId: true, billNumber: true, dueDay: true, currency: true, netMinor: true },
+        });
+        const bills = rows.slice(0, BILLS_MAX);
+        const ids = bills.map((b) => b.id);
+        const openOrders = await readOpenOrdersInTx(db, ctx, bills.map((b) => b.supplierId));
+        const matched = new Set((await db.erpBillMatch.findMany({
+            where: { tenantId: ctx.tenantId, live: true, billId: { in: ids } }, take: BILLS_MAX, select: { billId: true },
+        })).map((m) => m.billId));
+        const statements = new Map((await db.erpBillOrderStatement.findMany({
+            where: { tenantId: ctx.tenantId, billId: { in: ids } }, take: BILLS_MAX,
+            select: { billId: true, reasonCode: true, orderStatementNote: true, statedByUserId: true, confirmedByUserId: true, version: true },
+        })).map((s) => [s.billId, s]));
+        const posted = await postedBills(db, ctx, bills);
+        const waiting = bills.filter((b) => !matched.has(b.id) && !posted.has(b.id)).flatMap((b) => {
+            const statement = statements.get(b.id) ?? null;
+            const open = openOrders(b.supplierId, b.currency);
+            const need = billOrderNeed({ openOrders: open.total, matchState: null, statement });
+            return need === 'NONE' ? [] : [{ bill: b, statement, open, need }];
+        });
+        const suppliers = await supplierNames(db, ctx, waiting.map((w) => w.bill.supplierId));
+        return {
+            items: waiting.map(({ bill, statement, open, need }) => ({
+                id: bill.id, billNumber: bill.billNumber, supplier: suppliers.get(bill.supplierId) ?? null, dueDay: bill.dueDay?.toISOString().slice(0, 10) ?? null,
+                currency: bill.currency, netMinor: bill.netMinor, need,
+                orders: open.orders, orderCount: open.total,
+                statement: statement && {
+                    reasonCode: statement.reasonCode, statedByUserId: statement.statedByUserId, version: statement.version,
+                    /** What OTHER means, for whoever states or decides. */
+                    note: states || decides ? statement.orderStatementNote : null,
+                },
+                can: {
+                    compare: buys,
+                    state: states && statement === null,
+                    confirm: decides && need === 'CONFIRM' && statement?.statedByUserId !== ctx.userId,
+                },
+            })),
+            /** More approved bills are unposted than were read. */
+            more: rows.length > bills.length,
+        };
+    });
+}
+export type ErpBillsWaiting = Awaited<ReturnType<typeof listErpBillsWaitingForOrder>>;
+export type ErpBillWaiting = ErpBillsWaiting['items'][number];
 
 /**
  * The bills a match can be proposed for: approved, not in the ledger, and not

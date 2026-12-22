@@ -1157,6 +1157,7 @@ api	erp/purchasing/bill-matches	POST	REFUSE	REFUSE	REFUSE
 api	erp/purchasing/bill-matches/[matchId]	GET	REFUSE	REFUSE	REFUSE
 api	erp/purchasing/bill-matches/[matchId]/decision	POST	REFUSE	REFUSE	REFUSE
 api	erp/purchasing/bills-to-match	GET	REFUSE	REFUSE	REFUSE
+api	erp/purchasing/bills-waiting	GET	REFUSE	REFUSE	REFUSE
 api	erp/purchasing/orders	GET	REFUSE	REFUSE	REFUSE
 api	erp/purchasing/orders	POST	REFUSE	REFUSE	REFUSE
 api	erp/purchasing/orders/[orderId]	GET	REFUSE	REFUSE	REFUSE
@@ -1214,6 +1215,9 @@ api	erp/supplier-bills	POST	REFUSE	REFUSE	REFUSE
 api	erp/supplier-bills/[billId]	GET	REFUSE	REFUSE	REFUSE
 api	erp/supplier-bills/[billId]/approve	POST	REFUSE	REFUSE	REFUSE
 api	erp/supplier-bills/[billId]/file	GET	REFUSE	REFUSE	REFUSE
+api	erp/supplier-bills/[billId]/order-statement	GET	REFUSE	REFUSE	REFUSE
+api	erp/supplier-bills/[billId]/order-statement	POST	REFUSE	REFUSE	REFUSE
+api	erp/supplier-bills/[billId]/order-statement/confirm	POST	REFUSE	REFUSE	REFUSE
 api	erp/supplier-bills/[billId]/post	POST	REFUSE	REFUSE	REFUSE
 api	erp/supplier-bills/[billId]/reject	POST	REFUSE	REFUSE	REFUSE
 api	erp/suppliers	GET	REFUSE	REFUSE	REFUSE

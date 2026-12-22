@@ -19,7 +19,7 @@ import { repoFiles, repoRelative } from '../helpers/repo-files';
 import { codeOf } from '../helpers/source-blocks';
 
 const WRITER = 'src/app-layer/usecases/erp/stock-journal.ts';
-const DOCUMENTS = ['sales-documents', 'supplier-bills', 'document-posting', 'journals', 'open-items', 'bill-matches', 'routing'].map((f) => `src/app-layer/usecases/erp/${f}.ts`);
+const DOCUMENTS = ['sales-documents', 'supplier-bills', 'document-posting', 'journals', 'open-items', 'bill-matches', 'bill-order-needs', 'bill-order-statements', 'routing'].map((f) => `src/app-layer/usecases/erp/${f}.ts`);
 
 const sources = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] })
     .map(repoRelative)

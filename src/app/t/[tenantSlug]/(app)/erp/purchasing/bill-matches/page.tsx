@@ -1,7 +1,7 @@
 import { getTranslations } from 'next-intl/server';
 import { getTenantCtx } from '@/app-layer/context';
 import { holdsErpInventoryKey } from '@/app-layer/usecases/erp/policy';
-import { listErpBillMatchesNamed, readErpPurchasingDesk } from '@/app-layer/usecases/erp/purchasing-screens';
+import { listErpBillMatchesNamed, listErpBillsWaitingForOrder, readErpPurchasingDesk } from '@/app-layer/usecases/erp/purchasing-screens';
 import { getErpPurchasingPolicy } from '@/app-layer/usecases/erp/supplier-terms';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
 import { toWire } from '@/lib/erp/ledger-ui';
@@ -30,15 +30,17 @@ export default async function ErpBillMatchesPage({
         return <ForbiddenPage message={t('forbidden')} />;
     }
     const state = oneOf(BILL_MATCH_STATE_VALUES, firstParam(sp.state));
-    const [desk, policy, page] = await Promise.all([
+    const [desk, policy, page, waiting] = await Promise.all([
         readErpPurchasingDesk(ctx),
         getErpPurchasingPolicy(ctx),
         listErpBillMatchesNamed(ctx, { state, limit: PURCHASING_PAGE_SIZE }),
+        listErpBillsWaitingForOrder(ctx),
     ]);
     return (
         <BillMatchesClient
             desk={toWire(desk)}
             initialPolicy={toWire(policy)}
+            initialWaiting={toWire(waiting)}
             initial={toWire(page)}
             initialPath={billMatchListPath({ state })}
             serverFilters={setFilters({ state })}

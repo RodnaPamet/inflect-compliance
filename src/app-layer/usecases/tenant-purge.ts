@@ -175,6 +175,8 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     // P25.3b: why a bill was let into the books, or held; ids are plain.
     'ErpBillMatch',
     'ErpBillMatchLine',
+    // P25.3f: who said a bill was not for an order, and who confirmed it.
+    'ErpBillOrderStatement',
     // P25.2b: transfers, what each sent, and the units that went missing on
     // the way. Their only keys are to each other and to the tombstone.
     'ErpStockException',

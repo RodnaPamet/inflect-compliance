@@ -3,7 +3,8 @@
 /**
  * The bills compared with their orders (Inflect Business P25.3d1). A bill
  * whose comparison is blocked or disputed cannot be posted, and every place
- * it is named says so. The tolerances a comparison is judged by are shown
+ * it is named says so. The bills that wait for a comparison, because their
+ * supplier has an open order, are named first (P25.3f). The tolerances a comparison is judged by are shown
  * above the list; each comparison keeps the ones it was judged by.
  */
 import { useCallback, useMemo, useState } from 'react';
@@ -20,7 +21,7 @@ import { createColumns } from '@/components/ui/table';
 import { TableTitleCell } from '@/components/ui/table-title-cell';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { Shop } from '@inflect/ui/components/ui/icons/glyphs/shop';
-import type { ErpBillMatchListRow, ErpPurchasingDesk } from '@/app-layer/usecases/erp/purchasing-screens';
+import type { ErpBillMatchListRow, ErpBillsWaiting, ErpPurchasingDesk } from '@/app-layer/usecases/erp/purchasing-screens';
 import type { ErpPurchasingPolicyView } from '@/app-layer/usecases/erp/supplier-terms';
 import type { Wire } from '@/lib/erp/ledger-ui';
 import { BILL_MATCH_STATE_VARIANT, billMatchListPath, matchHoldsBill, percentText, plainAmountText, purchaseMoneyText } from '@/lib/erp/purchasing-ui';
@@ -31,15 +32,18 @@ import { useErpList, type ErpPage } from '../_shared/use-erp-list';
 import { useOpenRecord, usePurchasingT } from '../_shared/use-purchasing-ui';
 import { BILL_MATCH_FILTER_KEYS, buildBillMatchFilters } from '../filter-defs';
 import { BillMatchSheet } from './BillMatchSheet';
+import { BillsWaiting } from './BillsWaiting';
 import { MatchBillModal } from './MatchBillModal';
 import { TolerancesModal } from './TolerancesModal';
 
 type Row = Wire<ErpBillMatchListRow>;
 type PolicyWire = Wire<ErpPurchasingPolicyView>;
+type WaitingWire = Wire<ErpBillsWaiting>;
 
 interface Props {
     desk: Wire<ErpPurchasingDesk>;
     initialPolicy: PolicyWire;
+    initialWaiting: WaitingWire;
     initial: ErpPage<Row>;
     initialPath: string;
     serverFilters: Record<string, string>;
@@ -68,7 +72,7 @@ export function BillMatchesClient(props: Props) {
     );
 }
 
-function BillMatchesInner({ desk, initialPolicy, initial, initialPath, initialMatchId }: Props) {
+function BillMatchesInner({ desk, initialPolicy, initialWaiting, initial, initialPath, initialMatchId }: Props) {
     const t = usePurchasingT();
     const locale = useLocale();
     const toast = useToast();
@@ -78,6 +82,8 @@ function BillMatchesInner({ desk, initialPolicy, initial, initialPath, initialMa
     const [matching, setMatching] = useState<MatchStart | null>(null);
     const [settingPolicy, setSettingPolicy] = useState(false);
     const { data: policy = initialPolicy, mutate: rereadPolicy } = useTenantSWR<PolicyWire>('/erp/purchasing/policy', { fallbackData: initialPolicy });
+    const waiting = useTenantSWR<WaitingWire>('/erp/purchasing/bills-waiting', { fallbackData: initialWaiting });
+    const rereadWaiting = useCallback(() => void waiting.mutate(), [waiting]);
 
     const matchState = state.state?.[0];
     const path = billMatchListPath({ state: matchState });
@@ -165,6 +171,16 @@ function BillMatchesInner({ desk, initialPolicy, initial, initialPath, initialMa
             banner={
                 <div className="space-y-default">
                     <PurchasingNav active="matches" />
+                    <BillsWaiting
+                        waiting={waiting.data ?? initialWaiting}
+                        failed={waiting.error !== undefined}
+                        onCompare={(bill) => setMatching({ billId: bill.id, purchaseOrderId: bill.orderCount === 1 ? bill.orders[0].id : null })}
+                        onDone={(message) => {
+                            rereadWaiting();
+                            toast.success(message);
+                        }}
+                        onStale={rereadWaiting}
+                    />
                     <div className="flex flex-wrap items-center gap-compact text-sm text-content-muted" id="erp-purchasing-tolerances">
                         <span className="min-w-0">
                             {t('tolerances.inForce', {
@@ -225,9 +241,13 @@ function BillMatchesInner({ desk, initialPolicy, initial, initialPath, initialMa
                     onDone={(matchId) => {
                         setMatching(null);
                         list.reload();
+                        rereadWaiting();
                         open(matchId);
                     }}
-                    onStale={list.reload}
+                    onStale={() => {
+                        list.reload();
+                        rereadWaiting();
+                    }}
                 />
             )}
             {settingPolicy && (

@@ -237,6 +237,37 @@ model ErpBillMatchLine {
   @@schema("public")
 }
 
+/// A person's statement that a supplier's bill is not for goods on an order
+/// (P25.3f), so it posts although its supplier has an open one. Once per bill,
+/// written once (trigger); GOODS_NOT_ORDERED and OTHER count only when a
+/// second person confirmed them. An accounting record (U21): retained by the
+/// tenant purge, so everything it names is a plain id.
+model ErpBillOrderStatement {
+  id                 String    @id @default(cuid())
+  tenantId           String
+  billId             String
+  /// SERVICE, RENT_OR_UTILITIES, GOODS_NOT_ORDERED or OTHER.
+  reasonCode         String
+  /// What OTHER means, in the person's words. Encrypted; in no audit row.
+  orderStatementNote String?
+  statedByUserId     String
+  /// The second person: who and when.
+  confirmedByUserId  String?
+  confirmedAt        DateTime?
+  commandId          String
+  commandHash        String
+  version            Int       @default(1)
+  createdAt          DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, billId])
+  @@unique([tenantId, commandId])
+  @@index([tenantId, createdAt])
+  @@schema("public")
+}
+
 /// When an item is running low in a warehouse, and how much to buy then
 /// (P25.1c). One rule per warehouse and item; both never change (trigger).
 /// Quantities are in the item's base unit.

@@ -21,6 +21,7 @@ import { postErpSupplierBill } from '@/app-layer/usecases/erp/document-posting';
 import { approveErpPurchaseOrder, createErpPurchaseOrder, submitErpPurchaseOrder } from '@/app-layer/usecases/erp/purchase-orders';
 import { receiveErpPurchaseOrder } from '@/app-layer/usecases/erp/purchase-receipts';
 import { decideErpBillMatch, proposeErpBillMatch } from '@/app-layer/usecases/erp/bill-matches';
+import { stateErpBillNotForOrder } from '@/app-layer/usecases/erp/bill-order-statements';
 import {
     getErpBillMatchForDesk, getErpPurchaseOrderForDesk, listErpBillMatchesNamed, listErpBillsToMatch, listErpPurchaseOrdersNamed, readErpPurchasingDesk,
 } from '@/app-layer/usecases/erp/purchasing-screens';
@@ -91,6 +92,7 @@ afterAll(async () => {
     const files = await prisma.erpSupplierBill.findMany({ where: { tenantId: { in: world.tenants } }, select: { fileRecordId: true } });
     await world.tearDown([
         (q) => prisma.erpBillMatch.deleteMany(q),
+        (q) => prisma.erpBillOrderStatement.deleteMany(q),
         (q) => prisma.erpOpenItem.deleteMany(q),
         (q) => prisma.erpSourceEvent.deleteMany(q),
         (q) => prisma.erpJournalLine.deleteMany(q),
@@ -206,6 +208,8 @@ describe('a bill, from waiting to posted', () => {
         const b = await bill();
         const offered = async () => (await listErpBillsToMatch(clerk)).items.map((x) => x.id);
         expect(await offered()).toContain(b.id);
+        // The supplier has open orders, so somebody says what the bill is for (P25.3f).
+        await stateErpBillNotForOrder(clerk, b.id, { reasonCode: 'SERVICE', commandId: stockCommand() });
         await postErpSupplierBill(clerk, b.id, { expectedVersion: b.version, payableAccount: '401', vatAccount: '4531' });
         expect(await offered()).not.toContain(b.id);
     });
