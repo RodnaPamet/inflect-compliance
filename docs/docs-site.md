@@ -169,3 +169,10 @@ The sites share one Starlight project's dependencies, `site/package.json` and
 its lockfile, kept apart from the application's dependency tree. Dependabot
 updates them weekly. The generator runs with the application's own
 dependencies, which the workflow installs first.
+
+`site/package.json` overrides one package, `css-what`, to a release with the
+fixes for its three published advisories: `css-select` and `svgo`, which bring
+it in, still ask for the version before. The sites do not turn on Astro's SVG
+optimizer, so the build never loads it. Remove the override when `css-select`
+and `svgo` ask for `css-what` 8 themselves. Dependabot does not move an
+override.

@@ -2,6 +2,7 @@
  * Control Test usecases — test plan lifecycle, test run execution, evidence linking.
  */
 import { RequestContext } from '../../types';
+import { FileRepository } from '../../repositories/FileRepository';
 import { TestPlanRepository } from '../../repositories/TestPlanRepository';
 import { TestRunRepository } from '../../repositories/TestRunRepository';
 import { TestEvidenceRepository } from '../../repositories/TestEvidenceRepository';
@@ -865,7 +866,7 @@ export async function linkEvidenceToRun(ctx: RequestContext, runId: string, inpu
                 where: { id: input.fileId, tenantId: ctx.tenantId },
                 select: { sha256: true },
             });
-            if (!file) {
+            if (!file || !(await FileRepository.holdForAttach(db, ctx.tenantId, [input.fileId]))) {
                 throw badRequest('The referenced file does not exist in this tenant.');
             }
             sha256Hash = file.sha256 ?? null;
@@ -1010,6 +1011,9 @@ export async function createAutomatedTestRun(
                   })
                 : [];
             const fileById = new Map(files.map((f) => [f.id, f]));
+            if (!(await FileRepository.holdForAttach(db, ctx.tenantId, fileIds))) {
+                throw badRequest('The referenced file does not exist in this tenant.');
+            }
             for (const ev of input.evidenceLinks) {
                 let sha256Hash: string | null = null;
                 if (ev.kind === 'FILE') {

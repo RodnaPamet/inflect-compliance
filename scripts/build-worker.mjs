@@ -208,4 +208,14 @@ await build({
     outfile: 'dist/knowledge-backfill.mjs',
 });
 
-console.log('✓ built dist/knowledge-backfill.mjs + dist/dsar-erase.mjs + dist/worker.mjs + dist/scheduler.mjs + dist/a2a-grpc.mjs + dist/a2a-grpc-healthcheck.mjs + dist/seed-self-assessments.mjs + dist/seed-policy-templates.mjs + dist/seed-risk-templates.mjs + dist/seed-vendor-questionnaires.mjs + dist/seed-control-template-tasks.mjs + dist/seed-framework-catalogs.mjs + dist/sync-framework-libraries.mjs + dist/backfill-task-checklists.mjs + dist/decrypt-legacy-dsr-fields.mjs + dist/catalog-check.mjs');
+// The command that encrypts values which begin with an envelope prefix and are
+// not envelopes (docs/epic-b-encryption.md, "Values that begin with a prefix").
+// Run by hand in the `worker` container as
+// `node dist/seal-prefixed-text.mjs [--confirm]`.
+await build({
+    ...common,
+    entryPoints: ['scripts/seal-prefixed-text-main.ts'],
+    outfile: 'dist/seal-prefixed-text.mjs',
+});
+
+console.log('✓ built dist/seal-prefixed-text.mjs + dist/knowledge-backfill.mjs + dist/dsar-erase.mjs + dist/worker.mjs + dist/scheduler.mjs + dist/a2a-grpc.mjs + dist/a2a-grpc-healthcheck.mjs + dist/seed-self-assessments.mjs + dist/seed-policy-templates.mjs + dist/seed-risk-templates.mjs + dist/seed-vendor-questionnaires.mjs + dist/seed-control-template-tasks.mjs + dist/seed-framework-catalogs.mjs + dist/sync-framework-libraries.mjs + dist/backfill-task-checklists.mjs + dist/decrypt-legacy-dsr-fields.mjs + dist/catalog-check.mjs');

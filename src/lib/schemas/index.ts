@@ -902,10 +902,26 @@ const EvidenceRequestFirmFieldsSchema = z
     })
     .strict();
 
+/** A list route's comma-separated values, each checked by `item`; at most 200. */
+const commaList = <T extends z.ZodType<unknown, string>>(item: T) =>
+    z
+        .string()
+        .min(1)
+        .max(13_000)
+        .transform((v) => v.split(','))
+        .pipe(z.array(item).max(200));
+
+/** Several audits and statuses at once, as a list past its cap asks for them (4UH); shared with the client's list. */
+export const EvidenceRequestListNarrowingShape = {
+    auditIds: commaList(z.string().min(1).max(64)).optional(),
+    statuses: commaList(EvidenceRequestStatusSchema).optional(),
+};
+
 export const EvidenceRequestListQuerySchema = z
     .object({
         auditId: z.string().min(1).max(64).optional(),
         status: EvidenceRequestStatusSchema.optional(),
+        ...EvidenceRequestListNarrowingShape,
         mine: z.enum(['REQUESTER', 'REQUESTEE']).optional(),
         overdue: z.enum(['true', 'false']).optional(),
         firmField1: z.string().min(1).max(64).optional(),
@@ -974,11 +990,12 @@ export const UpdateEvidenceRequestSchema = z
         firmFields: EvidenceRequestFirmFieldsSchema.optional(),
         release: EvidenceRequestReleaseSchema.nullable().optional(),
         restrictions: EvidenceRequestRestrictionsSchema.optional(),
+        expectedUpdatedAt: z.string().datetime().optional(),
     })
     .strict()
     .openapi('EvidenceRequestUpdateRequest', {
         description:
-            'A requester changes a draft, open or returned request. Lists of people replace the stored ones; `primaryRequesterId` / `primaryRequesteeId` move a side\'s primary to one of its people, and a side whose primary is removed takes the next person in order. `firmFields` sets the audit firm\'s request fields, a live value of each named field. On a draft, `release` sets the day it opens by itself (null takes the date off). In an audit firm\'s client workspace, `restrictions` sets the switches it names on the client and keeps the others.',
+            'A requester changes a draft, open or returned request. Lists of people replace the stored ones; `primaryRequesterId` / `primaryRequesteeId` move a side\'s primary to one of its people, and a side whose primary is removed takes the next person in order. `firmFields` sets the audit firm\'s request fields, a live value of each named field. On a draft, `release` sets the day it opens by itself (null takes the date off). In an audit firm\'s client workspace, `restrictions` sets the switches it names on the client and keeps the others. `expectedUpdatedAt` is the `updatedAt` of the request the edit was made from: one changed since is refused with a 409 (`EVIDENCE_REQUEST_CHANGED`), and nothing is saved.',
     });
 
 export const OpenEvidenceRequestsSchema = z

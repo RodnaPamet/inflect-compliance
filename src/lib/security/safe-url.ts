@@ -44,6 +44,21 @@ export function normaliseHref(raw: string | null | undefined): string | null {
 }
 
 /**
+ * A link a person typed, as it may be stored and rendered: a path inside this
+ * app, or an http(s) address. Anything else is null, so callers refuse it at
+ * save and render no link for it.
+ *
+ * An allowlist where `isSafeHref` is a blocklist. `//host` and `/\host` are
+ * refused too: a browser reads both as another site, not as a path here.
+ */
+export function inAppOrWebHref(raw: string | null | undefined): string | null {
+    if (!raw) return null;
+    const href = raw.replace(URL_IGNORED_CHARS, '').trim();
+    if (/^https?:\/\//i.test(href)) return URL.canParse(href) ? href : null;
+    return /^\/(?![/\\])/.test(href) ? href : null;
+}
+
+/**
  * Canonical anchor attrs for opening a user-supplied URL in a new
  * tab. Satisfies WCAG 2.1 + reverse-tabnabbing mitigation in one call.
  */

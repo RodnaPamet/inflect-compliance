@@ -3355,6 +3355,14 @@
       "progressLine": "{extracted} extracted · {skipped} skipped · {errored} errored · {total} total entries",
       "extracted": "Extracted: {count}",
       "skipped": "Skipped: {count}",
+      "skippedFile": "{path}: {reason}",
+      "skipReasons": {
+        "fileTooLarge": "larger than one evidence file may be",
+        "extensionNotAllowed": "this type of file is not imported",
+        "unsafePath": "its name or folder path is not allowed",
+        "compressionRatio": "compressed far more than an ordinary file, so it was not unpacked",
+        "other": "not imported"
+      },
       "errored": "Errored: {count}",
       "firstError": "First error: {error}",
       "jobFailed": "Job failed",
@@ -5068,6 +5076,7 @@
       "title": "Evidence requests",
       "crumb": "Evidence requests",
       "count": "{total, plural, one {# request} other {# requests}}",
+      "countCut": "More than {shown} requests",
       "about": "What the auditors have asked the client for, audit by audit. Open a request to answer it, add evidence, or decide on a response.",
       "accessTitle": "You cannot open evidence requests",
       "accessMessage": "Evidence requests are visible to people who can view audits.",
@@ -5075,7 +5084,7 @@
       "emptyDesc": "Requests appear here when an auditor asks for evidence on an audit.",
       "loadFailed": "The evidence requests could not be loaded.",
       "searchPlaceholder": "Search evidence requests…",
-      "truncated": "Showing the first {shown} requests. Narrow the list with the filters.",
+      "truncated": "There are more than {shown} requests to show, so some of the oldest audits are left out. Choose an audit or a status to see the rest.",
       "resourceSingular": "evidence request",
       "resourcePlural": "evidence requests",
       "colRequest": "Request",
@@ -5144,7 +5153,10 @@
         "sectionRequest": "The request",
         "sectionPeople": "Who asks, and who is asked",
         "addAnother": "Add another after saving",
-        "notEditable": "This request can no longer be edited."
+        "notEditable": "This request can no longer be edited.",
+        "stale": "Somebody changed this request after you opened it, so your changes are not saved. What you typed is still here. Loading the latest version replaces it, so copy anything you want to keep first.",
+        "loadLatestFailed": "The latest version could not be loaded. What you typed is still here. Try again.",
+        "loadLatest": "Load the latest"
       },
       "email": {
         "title": "Email the people asked?",
@@ -5199,6 +5211,7 @@
       },
       "panel": {
         "heading": "Evidence requests ({open} open)",
+        "headingAtLeast": "Evidence requests (at least {open} open)",
         "new": "Request",
         "viewAll": "View all",
         "none": "No evidence requests yet.",
@@ -5274,6 +5287,7 @@
         "adjustedHeading": "Copied with changes",
         "peopleDropped": "left out, as they no longer qualify: {names}",
         "controlDropped": "its control has been deleted",
+        "firmFieldsDropped": "left empty, as the value is no longer used: {names}",
         "unnamed": "a person with no name",
         "done": "Done",
         "failed": "The requests could not be copied. Try again."
@@ -6314,6 +6328,7 @@
       "deleteConfirmLabel": "Delete role",
       "deletedSuccess": "Deleted \"{name}\". {count, plural, one {# member went} other {# members went}} back to the role on their own membership.",
       "grantRefused": "You cannot give a role permissions you do not hold yourself: {permissions}.",
+      "deleteGrantRefused": "Deleting this role would give its members permissions you do not hold yourself: {permissions}. Ask someone who holds them to delete it.",
       "exceedsHeldNotice": "This role grants permissions you do not hold yourself: {permissions}. It cannot be saved while it keeps them. Remove them, or ask someone who holds them to make the change.",
       "notHeldHint": "Permissions you do not hold yourself are greyed out: you cannot give them to a role.",
       "permissionLabel": "{resource}: {action}",
@@ -6583,16 +6598,18 @@
       "failedRevokeSessions": "Failed to revoke sessions",
       "revocationFailed": "Revocation failed",
       "revokeAllConfirmTitle": "Revoke every member's sessions?",
-      "revokeAllConfirmBody": "Every active member of this workspace is signed out on every device. A session belongs to the person, not the workspace, so this also signs them out of every other workspace they belong to. Deactivated members are not affected. You stay signed in here, and your other sessions are signed out.",
+      "revokeAllConfirmBody": "Every active member of this workspace is signed out on every device. A session belongs to the person, not the workspace, so this also signs them out of every other workspace they belong to. Somebody who has not joined this workspace themselves and also works for another organization loses only the sessions opened for this workspace. To end their access here, deactivate them on the Members & Roles page. Deactivated members are not affected. You stay signed in here, and your other sessions are signed out.",
       "revokeAllConfirmLabel": "Revoke all sessions",
       "allRevoked": "Sessions revoked for {count} active members. You are still signed in here.",
       "allRevokedIncludingYou": "Sessions revoked for {count} active members, you included. You will be taken to the sign-in page.",
+      "allRevokedSomeHereOnly": "{count, plural, one {# of them lost only the sessions opened for this workspace and may still be signed in. To end their access here, deactivate them on the Members & Roles page.} other {# of them lost only the sessions opened for this workspace and may still be signed in. To end their access here, deactivate them on the Members & Roles page.}}",
       "failedRevoke": "Failed to revoke",
       "bulkRevocationFailed": "Bulk revocation failed",
       "revokeUserConfirmTitle": "Revoke the sessions of {name}?",
-      "revokeUserConfirmBody": "{name} is signed out on every device. A session belongs to the person, not the workspace, so this also signs them out of every other workspace they belong to.",
+      "revokeUserConfirmBody": "{name} is signed out on every device. A session belongs to the person, not the workspace, so this also signs them out of every other workspace they belong to. Somebody who has not joined this workspace themselves and also works for another organization loses only the sessions opened for this workspace. To end their access here, deactivate them on the Members & Roles page.",
       "revokeUserConfirmLabel": "Revoke sessions",
       "userSessionsRevoked": "Sessions revoked for {name}.",
+      "userSessionsRevokedHereOnly": "{name} is signed out of the sessions opened for this workspace. Their other sessions stay open, because they have not joined this workspace themselves. To end their access here, deactivate them on the Members & Roles page.",
       "failedRevokeUser": "Failed to revoke user sessions",
       "userRevocationFailed": "User revocation failed",
       "agentEnforcement": {
@@ -7546,7 +7563,7 @@
         "latched": "Breaker latched",
         "whyHeading": "Why",
         "whyAria": "The features that drove the anomaly",
-        "whyLine": "{observed} against a baseline mean of {mean} (σ {sd}, z {z})",
+        "whyLine": "{observed} against a usual {median} a day (spread {spread}, z {z})",
         "whyUnreadable": "The features that drove this anomaly could not be read.",
         "moreAnomalies": "{count, plural, one {# earlier anomaly is} other {# earlier anomalies are}} listed on Agent reports → Behaviour anomalies.",
         "noAnomalies": "No anomalies yet",
@@ -12356,7 +12373,7 @@
       "reviewerLabel": "Reviewer:",
       "noReviewer": "No reviewer",
       "setReviewer": "Set reviewer",
-      "reviewerCannotSignOff": "This reviewer cannot sign the task off — only an active member whose role can edit tasks can. Choose another reviewer.",
+      "reviewerCannotSignOff": "This reviewer cannot sign the task off — only an active member whose role can edit tasks can. An owner or admin can choose another reviewer.",
       "reviewerFailed": "Failed to set reviewer",
       "watchersLabel": "Watchers:",
       "noWatchers": "No watchers",
@@ -14684,6 +14701,7 @@
         "answerSteering": "Tries to steer the answer",
         "ignorePrevious": "Tells the model to ignore its instructions",
         "systemRole": "Poses as a system message or a new persona",
+        "hiddenText": "Contains hidden text",
         "instructionOverride": "Tries to change the rules or reveal the prompt",
         "toolPoisoning": "Tries to call a tool or change its arguments",
         "exfil": "Tries to send data out",
@@ -17078,7 +17096,8 @@
       "AI_ADMIN_SUBJECT_NEEDS_OWNER_CLOSER": "This review revokes or changes an AI admin's access, which only an Owner can do, as on the members page. Ask an Owner to close it.",
       "CAMPAIGN_SUBJECT_MAY_NOT_DECIDE_OWN_ACCESS": "You can't decide on your own access. The review's reviewer, or another Owner or Admin, decides that row.",
       "EXTERNAL_AUDITOR_MEMBERSHIP_HAS_ITS_OWN_PANE": "An External auditor's role is never changed in a review. Revoke their access instead.",
-      "CLIENT_MEMBERSHIP_STAYS_CLIENT": "A Client's role is never changed in a review. Revoke their access instead."
+      "CLIENT_MEMBERSHIP_STAYS_CLIENT": "A Client's role is never changed in a review. Revoke their access instead.",
+      "CUSTOM_ROLE_GRANT_EXCEEDS_HOLDER": "You can't give a member permissions you don't have yourself. An Owner or Admin who has them records this decision or closes the review."
     },
     "resource": {
       "agentOne": "agent",
@@ -17250,6 +17269,7 @@
     "verifyFailed2": "Verification failed",
     "removedSuccess": "MFA removed.",
     "removeFailed": "Failed to remove MFA",
+    "enterCodeFirst": "Enter your code",
     "keyCopied": "Setup key copied — paste it into your authenticator app.",
     "copyFailed": "Copy failed — select the key and copy manually.",
     "loadingTitle": "Loading Multi-Factor Authentication…",
@@ -18040,6 +18060,7 @@
       "breached": "This password appears in known data breaches. Choose a different one.",
       "withoutPassword": "This account signs in with Google, Microsoft or single sign-on, so it has no password to change.",
       "currentIncorrect": "Your current password is incorrect.",
+      "mfaFirst": "One of your workspaces is still waiting for your authentication code. Open it and enter the code, then change your password. If you cannot give the code, sign out and use “Forgot your password?” on the sign-in page.",
       "passwordlessNotice": "You sign in with Google, Microsoft or single sign-on, so this account has no password to change here. Your sign-in is managed by that provider."
     }
   },
@@ -18061,7 +18082,8 @@
       "INVITE_EXPIRED": "This invitation has expired. Ask your admin to send a new invite.",
       "INVITE_ALREADY_REDEEMED": "This invitation has already been used. If it was not you, ask your admin to send a new invite.",
       "INVITE_EMAIL_MISMATCH": "This invitation was sent to a different email address from the account you signed in with, so it can no longer be used. Ask your admin to send a new invite to the address you sign in with.",
-      "INVITE_NOT_COMPLETED": "This invitation was claimed, but joining the workspace did not finish. Ask your admin to send a new invite."
+      "INVITE_NOT_COMPLETED": "This invitation was claimed, but joining the workspace did not finish. Ask your admin to send a new invite.",
+      "INVITE_SSO_SESSION": "You are signed in through a workspace’s single sign-on, which reaches only that workspace. Sign out, sign in with your password or a Google or Microsoft account, and open this invitation again."
     },
     "orgRefused": {
       "INVITE_NOT_FOUND": "This invitation does not exist. Check the link, or ask the organization's admin to send a new invitation.",
@@ -18069,7 +18091,8 @@
       "INVITE_EXPIRED": "This invitation has expired. Ask the organization's admin to send a new invitation.",
       "INVITE_ALREADY_REDEEMED": "This invitation has already been used. If it was not you, ask the organization's admin to send a new invitation.",
       "INVITE_EMAIL_MISMATCH": "This invitation was sent to a different email address from the account you signed in with, so it can no longer be used. Ask the organization's admin to send a new invitation to the address you sign in with.",
-      "INVITE_NOT_COMPLETED": "This invitation was claimed, but joining the organization did not finish. Ask the organization's admin to send a new invitation."
+      "INVITE_NOT_COMPLETED": "This invitation was claimed, but joining the organization did not finish. Ask the organization's admin to send a new invitation.",
+      "INVITE_SSO_SESSION": "You are signed in through a workspace’s single sign-on, which reaches only that workspace. Sign out, sign in with your password or a Google or Microsoft account, and open this invitation again."
     },
     "result": {
       "title": "Invitation not accepted",
@@ -18168,7 +18191,8 @@
       "collapseSidebar": "Collapse sidebar",
       "initiatives": "Initiatives",
       "firm": "Audit firm",
-      "clients": "Clients"
+      "clients": "Clients",
+      "modules": "Modules and plans"
     },
     "switcher": {
       "switchContextAria": "Switch context",
@@ -18901,6 +18925,92 @@
       "back": "Back to the portfolio overview",
       "drillDown": "This list names controls, risks and evidence inside the organization's workspaces. Organization owners and admins can open it; readers see the portfolio summary.",
       "newWorkspace": "Only an organization owner can create a workspace. Ask one of this organization's owners."
+    },
+    "modules": {
+      "forbiddenMessage": "Only an organization owner or admin manages its modules and plans. Ask one of this organization's owners.",
+      "heading": "Modules and plans",
+      "intro": "The modules this organization holds, how each plan stands, and which workspaces use each module.",
+      "plans": {
+        "title": "Plans",
+        "description": "A plan opens its modules to every workspace of the organization that has them switched on.",
+        "checkoutOff": "Plans are bought through your provider. Paying in the product is not available yet.",
+        "selfHosted": "This installation is self-hosted: every module the organization holds is open in full, with no plan.",
+        "offer": {
+          "CRM": "CRM",
+          "ERP": "ERP",
+          "BUSINESS": "Business (CRM and ERP)"
+        },
+        "noSubscription": "No plan",
+        "status": {
+          "TRIALING": "Trial",
+          "ACTIVE": "Active",
+          "PAST_DUE": "Payment due",
+          "SUSPENDED": "Suspended",
+          "ENDED": "Ended"
+        },
+        "trialEnds": "Trial ends on {date}",
+        "graceEnds": "Full use continues until {date}",
+        "ended": "Ended on {date}",
+        "exportUntil": "Owners may export the data until {date}",
+        "seats": "{count, plural, one {# seat} other {# seats}}",
+        "seatsUnlimited": "No seat limit",
+        "paymentHeld": "A payment has been waiting for confirmation since {date}. Nothing changes until it is confirmed.",
+        "startTrial": "Start trial",
+        "trialStarted": "The {offer} trial has started.",
+        "ownerOnly": "Only an organization owner can start a trial.",
+        "trialRefusal": {
+          "NOT_OFFERED": "This plan is not offered to this organization.",
+          "SELF_HOSTED": "No trial is needed: the modules are open in full here.",
+          "NOT_GRANTED": "The organization does not hold every module of this plan. The platform operator grants them.",
+          "ALREADY_SUBSCRIBED": "A plan covering these modules has already started."
+        }
+      },
+      "terms": {
+        "title": "What each module allows now",
+        "description": "A workspace uses a module only where its switch below is on.",
+        "access": {
+          "FULL": "Full use",
+          "READ_ONLY": "Read only",
+          "NONE": "Closed"
+        },
+        "phase": {
+          "NOT_GOVERNED": "Not sold by plan",
+          "SELF_HOSTED_DEFAULT": "Self-hosted: open in full",
+          "NO_SUBSCRIPTION": "No plan",
+          "TRIAL": "Trial",
+          "TRIAL_GRACE": "Trial ended: full use during the grace period",
+          "ACTIVE": "Active plan",
+          "PAST_DUE_GRACE": "Payment failed: full use during the grace period",
+          "LAPSED": "Read only until a plan is bought",
+          "SUSPENDED": "Suspended: read only",
+          "ENDED_EXIT_WINDOW": "Ended: owners may still export",
+          "ENDED": "Ended",
+          "UNKNOWN": "State not known: closed"
+        },
+        "exportOpen": "Owners may export the data."
+      },
+      "trial": {
+        "title": "Start a {offer} trial",
+        "body": "The trial runs for {trialDays} days. Full use then continues for {graceDays} more days, after which the modules turn read only until a plan is bought.",
+        "paymentNote": "No payment is taken and nothing is charged.",
+        "confirm": "Start trial",
+        "cancel": "Cancel",
+        "failed": "The trial did not start. Try again."
+      },
+      "switches": {
+        "title": "Workspaces",
+        "description": "Switch a module off for a workspace that should not use it. A workspace can use only the modules its organization holds.",
+        "grantsMissing": "This organization holds no module yet. The platform operator grants them.",
+        "noWorkspaces": "No workspaces yet",
+        "switchLabel": "{module} in {workspace}",
+        "saving": "Saving…",
+        "saveFailed": "The change was not saved. Try again.",
+        "confirmOff": {
+          "title": "Switch {module} off for {workspace}?",
+          "body": "People in {workspace} lose {module} at once. Nothing is deleted: its records come back when it is switched on again.",
+          "confirm": "Switch off"
+        }
+      }
     }
   },
   "automation": {
@@ -18996,6 +19106,7 @@
       "newStatus": "New status",
       "newStatusPlaceholder": "IN_REVIEW",
       "webhookUrl": "Webhook URL",
+      "webhookUrlHint": "Stored encrypted. After you save, only the host is shown; leave the dots as they are to keep the address.",
       "webhookUrlPlaceholder": "https://hooks.example.com/…",
       "slaLabel": "Stuck-execution timeout (minutes)",
       "slaDescription": "Optional. Flags an execution as stuck if it is still running past this many minutes — a hung-execution watchdog, not a business deadline.",
@@ -19047,7 +19158,7 @@
       "taskLinkEntityIdField": "Entity id field in payload",
       "taskLinkEntityIdFieldPlaceholder": "e.g. entityId",
       "webhookHeaders": "Headers",
-      "webhookHeadersHint": "Optional — one \"Name: value\" per line.",
+      "webhookHeadersHint": "Optional — one \"Name: value\" per line. Values are stored encrypted and shown as dots; leave the dots to keep a value, and enter it again if you change the host.",
       "webhookHeadersPlaceholder": "X-Api-Key: abc123",
       "webhookSecret": "Signing secret",
       "webhookSecretHint": "Optional. Each request is signed with it (X-Inflect-Signature: sha256=…). It is stored encrypted and never shown again.",
@@ -20685,6 +20796,20 @@
       "edgeAdded": "Connection added",
       "edgeRemoved": "Connection removed"
     },
+    "history": {
+      "olderNotListed": "Older versions are not listed here.",
+      "openNewest": "Open version {version}, the newest",
+      "viewing": "You are reading version {version}. Only the newest version can be edited here.",
+      "showAlone": "Show version {version} on its own",
+      "withoutFlow": "It has no drawn flow.",
+      "draftKept": "Your unsaved changes to version {version} are kept.",
+      "missing": "The version you asked for is not one of this agent’s, so version {version}, the newest, is open."
+    },
+    "connection": {
+      "label": "Connection from {from} to {to}",
+      "advisory": "Dashed because the order is guidance: the engine reads it in the instructions and may deviate. What each step names, its tool or its sub-agent, is enforced.",
+      "checkpoint": "The arrow itself is guidance. The checkpoint it leaves is enforced: the tools of the steps after it are held back until a person approves."
+    },
     "selectStep": "Select a step to edit it.",
     "advisoryOrder": "Connections are dashed: the engine reads the order as guidance and may deviate. The tools, propose steps and subagents a step names are enforced.",
     "removeStep": "Remove step",
@@ -20737,7 +20862,10 @@
       "SUBAGENT_NOT_IN_FLOW": "Sub-agent {subagent} is not named by any step. Draw a sub-agent step for it, or remove it on the Behaviour tab.",
       "SUBAGENT_TOOL_NOT_IN_VERSION": "Sub-agent {subagent} uses a tool no step of this flow uses. Add a step with that tool, or change the sub-agent on the Behaviour tab.",
       "TOOL_NOT_GRANTED": "The agent is not granted this tool.",
-      "FLOW_OUTPUT_KIND_CONFLICT": "This version answers only, so a propose step would never run."
+      "FLOW_OUTPUT_KIND_CONFLICT": "This version answers only, so a propose step would never run.",
+      "DEFERRED_TOOLS_WITH_FLOW": "This version has calls that wait for a person, and a flow waits at its own checkpoints instead. Take the waits off on the Behaviour tab, then draw a Checkpoint step where the run must stop.",
+      "MEMORY_RECALL_TOOL_REQUIRED": "This version uses memory, so a step must read with recall_memory. Add one, or turn memory off on the Behaviour tab.",
+      "MEMORY_RECALL_TOOL_WITHOUT_RECALL": "A step uses recall_memory while this version’s memory is off. Turn memory on in the Behaviour tab, or choose another tool."
     },
     "compiled": {
       "title": "Compiled: what the engine receives",
@@ -20751,7 +20879,9 @@
       "runAs": {
         "RUN": "Version {version} is in force; a run receives this message.",
         "TEST_RUN": "Version {version} is under review; a Test run receives this message.",
-        "NONE": "Version {version} has no run until it is submitted or approved; this is the message it would send."
+        "NONE": "Version {version} has no run until it is submitted or approved; this is the message it would send.",
+        "REJECTED": "Version {version} was rejected, so no run receives this message.",
+        "RETIRED": "Version {version} is retired, so no new run receives this message."
       },
       "readOnly": "The run is offered read tools only.",
       "operatorBlockTitle": "The operator's block, in the system prompt",
@@ -20968,6 +21098,7 @@
       "AI_RISK_SUGGESTIONS_DISMISSED": "AI risk suggestions dismissed",
       "AI_RISK_SUGGESTIONS_GENERATED": "AI risk suggestions generated",
       "AI_SYSTEM_CLASSIFIED": "AI system classified",
+      "AI_SYSTEM_PURPOSE_FILLED": "AI system purpose filled from a persona",
       "AI_SYSTEM_REGISTERED": "AI system registered",
       "ALL_TENANT_SESSIONS_REVOKED": "All tenant sessions revoked",
       "API_KEY_CREATED": "API key created",
@@ -21292,6 +21423,8 @@
       "SCIM_TOKEN_REVOKED": "SCIM token revoked",
       "SCIM_USER_CREATED": "SCIM user created",
       "SCIM_USER_DEACTIVATED": "SCIM user deactivated",
+      "SCIM_USER_INVITED": "SCIM user invited",
+      "SCIM_USER_INVITE_WITHDRAWN": "SCIM invitation withdrawn",
       "SCIM_USER_REACTIVATED": "SCIM user reactivated",
       "SCIM_USER_UPDATED": "SCIM user updated",
       "SECURITY_SETTINGS_UPDATED": "Security settings updated",
@@ -23655,7 +23788,7 @@
   "clientRequests": {
     "title": "Requests from your auditors",
     "about": "Everything your auditors have asked your company for. Open a request to answer it.",
-    "truncated": "Showing the first 500 requests.",
+    "truncated": "You have more than 500 requests, so the ones from older audits are not all shown. Choose one audit, or a status, in the filter to see the rest.",
     "titleFallback": "Evidence request",
     "notFound": "This request does not exist, or it is not shared with you.",
     "loadFailed": "The requests could not be loaded. Try again.",
@@ -23896,6 +24029,10 @@
         "tabTimeline": "Timeline",
         "visibilityLabel": "Who can see it",
         "visibilityHint": "A private record is seen only by its owner.",
+        "visibilityLock": {
+          "NOT_YOURS": "Only its owner can change who sees it.",
+          "OTHERS_DEALS": "It has an open deal that is not yours, so it stays visible to the team."
+        },
         "visibility": {
           "TEAM": "The sales team",
           "PRIVATE": "Only its owner"
@@ -27205,7 +27342,7 @@
           },
           "consentedForm": {
             "title": "Add everyone who consented",
-            "description": "Adds every person whose latest consent for {purpose} is a grant from a form. Nobody else is added.",
+            "description": "Adds every person who agreed to {purpose} on a form and has not withdrawn. Nobody else is added.",
             "failed": "The people could not be added.",
             "confirm": "Add them",
             "done": "Done",
@@ -28776,7 +28913,10 @@
       "undo": "Undo",
       "failed": "The related requests could not be changed.",
       "due": "Due {date}",
-      "full": "This request already has {cap} related requests, the most it can have."
+      "full": "This request already has {cap} related requests, the most it can have.",
+      "truncated": "Only {count} requests are listed here, the newest audits first. Choose an audit to list its requests.",
+      "audit": "Audit to choose a request from",
+      "auditPlaceholder": "Choose an audit…"
     }
   },
   "myDay": {
@@ -28813,7 +28953,7 @@
   "evidenceRequestExport": {
     "label": "Export to Excel",
     "preparing": "Preparing…",
-    "tooLarge": "This workspace has more than 500 requests, more than one export holds, so nothing was exported.",
+    "tooLarge": "This list is larger than one export holds, so nothing was exported. Choose an audit or a status to make it shorter.",
     "nothing": "No request is on the list as it is filtered.",
     "failed": "The export could not be made. Try again."
   }

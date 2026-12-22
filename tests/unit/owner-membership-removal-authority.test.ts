@@ -61,6 +61,8 @@ function membershipDb(membership: { role: string; status?: string }, owners = 2)
         $executeRawUnsafe: jest.fn().mockResolvedValue(0),
         tenantMembership: {
             findFirst: jest.fn().mockResolvedValue(row),
+            // Nobody here was given restricted access, a line of defence or a module role.
+            findMany: jest.fn().mockResolvedValue([]),
             count: jest.fn().mockResolvedValue(owners),
             update: jest.fn(async (args: { data: Record<string, unknown> }) => ({ ...row, ...args.data })),
             delete: jest.fn().mockResolvedValue(row),

@@ -26,6 +26,7 @@ const mockTx = {
     evidence: { findFirst: jest.fn() },
     controlTestPlan: { findFirst: jest.fn(), update: jest.fn() },
     controlTestRun: { create: jest.fn(), update: jest.fn() },
+    $queryRaw: jest.fn(),
 } as any;
 
 jest.mock('@/lib/db-context', () => ({
@@ -67,6 +68,7 @@ beforeEach(() => {
     jest.clearAllMocks();
     runRepo.getById.mockResolvedValue({ id: 'run-1', status: 'IN_PROGRESS', testPlanId: 'p-1' });
     mockTx.fileRecord.findFirst.mockResolvedValue({ sha256: 'sha-abc' });
+    mockTx.$queryRaw.mockResolvedValue([{ id: 'f-1' }]);
     mockTx.evidence.findFirst.mockResolvedValue({ id: 'ev-1' });
     evidenceRepo.link.mockResolvedValue({ id: 'link-1' });
 });
@@ -95,6 +97,13 @@ describe('linkEvidenceToRun — FILE kind', () => {
         await expect(
             linkEvidenceToRun(ctx(), 'run-1', { kind: 'FILE', fileId: 'other-tenants-file' }),
         ).rejects.toThrow(/does not exist in this tenant/);
+        expect(evidenceRepo.link).not.toHaveBeenCalled();
+    });
+
+    it('REFUSES a file deleted since it was read', async () => {
+        mockTx.$queryRaw.mockResolvedValue([]);
+        await expect(linkEvidenceToRun(ctx(), 'run-1', { kind: 'FILE', fileId: 'f-1' }))
+            .rejects.toThrow(/does not exist in this tenant/);
         expect(evidenceRepo.link).not.toHaveBeenCalled();
     });
 

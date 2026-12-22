@@ -42,6 +42,15 @@ jest.mock('@/lib/edition/tenant-edition', () => ({
     readTenantEditions: async (ids: readonly string[]) => new Map(ids.map((id) => [id, 'COMPLIANCE'])),
 }));
 
+// How far a SCIM act reaches a person is read from several tables, and proven
+// against the database in
+// tests/integration/admin-reach-follows-membership-agreement.test.ts. Here it
+// reaches everybody, so each case below is about its own rule.
+jest.mock('@/lib/auth/membership-agreement', () => ({
+    readPersonReach: async () => 'EVERYWHERE',
+    belongingToAnotherCustomer: async () => new Set(),
+}));
+
 jest.mock('@/lib/prisma', () => ({
     __esModule: true,
     default: {
@@ -54,12 +63,41 @@ jest.mock('@/lib/prisma', () => ({
             update: jest.fn(),
             count: jest.fn(),
         },
+        // Nobody here was invited through SCIM, unless a case says so.
+        tenantInvite: {
+            findFirst: jest.fn(async () => null),
+            findMany: jest.fn(async () => []),
+            findUnique: jest.fn(async () => null),
+        },
+        tenant: { findUnique: jest.fn(async () => ({ organizationId: 'org-1' })) },
         $transaction: jest.fn(),
     },
 }));
 
+// A status change runs in a transaction of its own workspace, which also clears
+// what was given to the membership. That is proven against the database in
+// tests/integration/owner-grants-end-with-the-membership.test.ts; here nobody
+// was given anything, and the status write is the same spied delegate.
+jest.mock('@/lib/db-context', () => ({
+    ...jest.requireActual('@/lib/db-context'),
+    runInTenantContext: async (_ctx: unknown, fn: (tx: unknown) => unknown) =>
+        fn({
+            $executeRawUnsafe: async () => 0,
+            tenantMembership: {
+                update: jest.requireMock('@/lib/prisma').default.tenantMembership.update,
+                findMany: async () => [],
+            },
+        }),
+}));
+
 jest.mock('@/lib/audit/audit-writer', () => ({
     appendAuditEntry: jest.fn().mockResolvedValue(undefined),
+}));
+
+const mockInviteThroughScim = jest.fn();
+jest.mock('@/app-layer/usecases/tenant-invites', () => ({
+    ...jest.requireActual('@/app-layer/usecases/tenant-invites'),
+    inviteThroughScim: (...args: unknown[]) => mockInviteThroughScim(...args),
 }));
 
 import {
@@ -274,13 +312,15 @@ describe('scimCreateUser — idempotency + reactivation', () => {
         expect(observedStatus).toBe('DEACTIVATED');
     });
 
-    it('attaches existing-user (e.g. cross-tenant member) with new membership in caller tenant', async () => {
+    it('adds an account its organization already has as a member, at once', async () => {
         mockUserFindUnique.mockResolvedValueOnce({
             id: 'shared-user', email: 'shared@b.com', name: 'Shared',
             createdAt: new Date(), updatedAt: new Date(),
         } as never);
-        // No existing membership in caller tenant.
+        // No membership in the caller's tenant, and one in a sibling workspace.
         mockMembershipFindUnique.mockResolvedValueOnce(null);
+        const joinedAt = new Date('2026-01-01T00:00:00Z');
+        mockMembershipFindFirst.mockResolvedValueOnce({ acceptedAt: joinedAt } as never);
         mockMembershipCreate.mockResolvedValueOnce({
             id: 'm-new', status: 'ACTIVE', role: 'READER',
         } as never);
@@ -289,17 +329,51 @@ describe('scimCreateUser — idempotency + reactivation', () => {
             userName: 'shared@b.com',
         }, 'https://x');
 
+        // The tie is asked of the caller's own organization.
+        expect(mockMembershipFindFirst.mock.calls[0][0]?.where).toMatchObject({
+            userId: 'shared-user',
+            tenantId: { not: 'tenant-A' },
+            status: 'ACTIVE',
+            tenant: { organizationId: 'org-1', deletedAt: null },
+        });
         expect(mockMembershipCreate).toHaveBeenCalledWith(
             expect.objectContaining({
                 data: expect.objectContaining({
                     tenantId: 'tenant-A',
                     userId: 'shared-user',
+                    acceptedAt: joinedAt,
                 }),
             }),
         );
-        // Regression: a refactor that bailed on "user already exists"
-        // would prevent shared users (e.g. consultants on multiple
-        // tenants) from being provisioned via SCIM into a new tenant.
+    });
+
+    // The invitation itself, and everything it answers, is proven against the
+    // database in tests/integration/scim-existing-account-joins-by-invitation.test.ts.
+    it('makes no membership for an account with no tie to the workspace', async () => {
+        mockUserFindUnique.mockResolvedValueOnce({
+            id: 'someone', email: 'someone@b.com', name: 'Their Own Name',
+            createdAt: new Date(), updatedAt: new Date(),
+        } as never);
+        mockMembershipFindUnique.mockResolvedValueOnce(null);
+        mockMembershipFindFirst.mockResolvedValueOnce(null);
+        const now = new Date();
+        mockInviteThroughScim.mockResolvedValueOnce({
+            invite: {
+                id: 'inv-1', email: 'someone@b.com', role: 'READER',
+                createdAt: now, updatedAt: now, expiresAt: now, acceptedAt: null, revokedAt: null,
+            },
+            url: null,
+            known: false,
+        });
+
+        const res = await scimCreateUser(scimCtx('tenant-A'), { userName: 'someone@b.com' }, 'https://x');
+
+        expect(mockMembershipCreate).not.toHaveBeenCalled();
+        expect(mockInviteThroughScim).toHaveBeenCalledWith(
+            expect.objectContaining({ tenantId: 'tenant-A', email: 'someone@b.com', role: 'READER', invite: true }),
+        );
+        expect(res.user).toMatchObject({ id: 'inv-1', userName: 'someone@b.com', active: false });
+        expect(JSON.stringify(res.user)).not.toContain('Their Own Name');
     });
 });
 

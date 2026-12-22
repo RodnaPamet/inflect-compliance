@@ -13,7 +13,7 @@ import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, notFound } from '@/lib/errors/types';
 import { nameKey } from '@/lib/crm/normalize';
-import { assertCrm, assertMayEditRecord, resolveRecordOwner, visiblePersonWhere, visibleRecordWhere } from './policy';
+import { assertCrm, assertMayEditRecord, assertMayPlaceRecord, resolveRecordOwner, visiblePersonWhere, visibleRecordWhere } from './policy';
 import { appendTimeline, crmEmail, crmName, crmPhone, pageSize, staleVersion } from './records';
 
 /** At most this many accounts listed on a person's profile. */
@@ -169,7 +169,10 @@ export interface UpdateCrmPersonInput {
     ownerUserId?: string | null;
 }
 
-/** Change a person the caller may see; a private one only by its owner. */
+/**
+ * Change a person the caller may see; a private one only by its owner, and
+ * who sees or owns a team one only by its owner or a sales manager.
+ */
 export async function updateCrmPerson(
     ctx: RequestContext,
     personId: string,
@@ -192,6 +195,9 @@ export async function updateCrmPerson(
         const visibility = input.visibility ?? person.visibility;
         if (input.visibility !== undefined || input.ownerUserId !== undefined) {
             const requested = input.ownerUserId !== undefined ? input.ownerUserId : person.ownerUserId;
+            if (visibility !== person.visibility || requested !== person.ownerUserId) {
+                await assertMayPlaceRecord(ctx, 'CrmPerson', person);
+            }
             data.visibility = visibility;
             data.ownerUserId =
                 requested === person.ownerUserId && visibility === 'TEAM'

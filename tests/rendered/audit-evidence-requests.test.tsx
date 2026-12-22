@@ -102,6 +102,7 @@ function row(over: Partial<EvidenceRequestRow> = {}): EvidenceRequestRow {
         evidence: [],
         createdByUserId: 'auditor-1',
         createdAt: '2026-12-01T09:00:00.000Z',
+        updatedAt: '2026-12-01T09:00:00.000Z',
         openedAt: '2026-12-01T09:05:00.000Z',
         submittedAt: null,
         submittedByUserId: null,
@@ -293,6 +294,12 @@ describe('the audit pane', () => {
         );
         expect(document.getElementById('copy-forward-evidence-requests-btn')).toBeNull();
         expect(document.getElementById('audit-evidence-request-link-c')?.getAttribute('href')).toBe('/t/acme/audits/requests/c');
+    });
+
+    it('says the count is of the requests read when there are more (4UH)', () => {
+        swr.mockReturnValue({ data: { ...list, truncated: true }, isLoading: false, mutate: jest.fn() });
+        render(<AuditRequestsPanel tenantSlug="acme" auditId="a-1" readOnly={false} mayDoFieldwork />);
+        expect(screen.getByText('Evidence requests (at least 2 open)')).toBeTruthy();
     });
 
     it('offers no Request off the fieldwork floor, or on a completed audit', () => {

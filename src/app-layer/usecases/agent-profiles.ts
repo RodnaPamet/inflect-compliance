@@ -961,23 +961,38 @@ export interface CreatedAgentProfileVersion {
     supersededVersion: number | null;
 }
 
+/** What an adoption tells `createAgentProfile` beside the version itself. */
+export interface PersonaAdoptionSource {
+    /** The persona the version started from; its version and hash are the catalogue's. */
+    readonly personaKey: string;
+    /**
+     * A write that belongs to the adoption, run in the profile's own
+     * transaction once the version is inserted: both land, or neither does.
+     * Told whether the saved version differs from the persona, by the hash the
+     * mark is compared with, so "edited" has one meaning.
+     */
+    readonly alongside?: (db: PrismaTx, saved: { edited: boolean }) => Promise<void>;
+}
+
 /**
  * A new profile for an agent, with version 1 at DRAFT authored by the caller.
  *
  * `source.personaKey` marks the version as adopted from that persona (agent
  * personas, Step 2): the mark's version and hash are read from the catalogue
  * by `personaSourceMarkFor`, never taken from the caller, and the input itself
- * is checked like any other. Only the adoption usecase passes it (Step 3).
+ * is checked like any other. Only the adoption usecase passes a source
+ * (`usecases/agent-persona-adoption.ts`, Step 3).
  */
 export async function createAgentProfile(
     ctx: RequestContext,
     agentId: string,
     input: AgentProfileVersionInput,
-    source: { personaKey: string } | null = null,
+    source: PersonaAdoptionSource | null = null,
 ): Promise<CreatedAgentProfileVersion> {
     await assertMayManageProfiles(ctx);
     const mark = source ? personaSourceMarkFor(source.personaKey) : null;
     const prepared = prepareVersion(input);
+    const adoption = mark ? { ...mark, edited: personaComparableHash(comparableFieldsOf(prepared)) !== mark.personaContentHash } : null;
     const codeDecision = await codeDecisionFor(ctx, prepared.toolNames);
     try {
         return await runInTenantContext(ctx, async (db) => {
@@ -996,6 +1011,7 @@ export async function createAgentProfile(
                 select: { id: true },
             });
             const created = await insertVersion(db, ctx, profile.id, 1, prepared, mark);
+            if (adoption) await source?.alongside?.(db, { edited: adoption.edited });
             await logEvent(db, ctx, {
                 action: 'AGENT_PROFILE_CREATED',
                 entityType: 'AgentProfile',
@@ -1031,7 +1047,7 @@ export async function createAgentProfile(
                         },
                         outputKind: prepared.outputKind,
                         allowedTriggers: prepared.allowedTriggers,
-                        persona: mark ? { key: mark.personaKey, version: mark.personaVersion } : null,
+                        persona: adoption ? { key: adoption.personaKey, version: adoption.personaVersion, edited: adoption.edited } : null,
                     },
                 },
             });

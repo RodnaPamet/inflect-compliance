@@ -283,6 +283,9 @@ const ADMIN_ONLY_ROUTES = [
     // Canvas 3.2 (2026-12-10): where the flow's boxes sit, read and saved
     // under the same register key; a layout, never a version.
     'admin/agents/[agentId]/profile/flow-layout/route.ts',
+    // Agent personas, Step 3 (2026-12-21): the personas an agent could adopt, and
+    // adopting one as its first profile version, under the same register key.
+    'admin/agents/[agentId]/profile/personas/route.ts',
     // The versioned runtime policy card (Agentic 5) — its own key,
     // `admin.agent_policy_card`, and the WIDEST of the three: a card declares
     // the permitted tools, the data rung, the autonomy rung and both action

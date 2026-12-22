@@ -11,7 +11,8 @@
 #   remote.sh <check>
 #
 #   containers           each container's name, image, state and start time,
-#                        and the image digest the app and worker run
+#                        the image digest the app and worker run, and the
+#                        digest and version of the connection pooler
 #   library-sync         the counts from the last library and crosswalk sync
 #   log-errors           error and fatal log lines in the last 24 hours, counted
 #                        per container and component (or job), with each
@@ -615,6 +616,17 @@ containers)
         id="$(need "$svc")"
         echo "| $svc | $(docker inspect -f '{{.State.StartedAt}}' "$id") | $(docker inspect -f '{{.Image}}' "$id") |"
     done
+    # The pooler's Compose line names a moving tag, so the table above does not
+    # say which release runs. RepoDigests is the registry's own name for it, the
+    # one a pin is written from; the version is the program's own first line.
+    pooler="$(need pgbouncer)"
+    img="$(docker inspect -f '{{.Image}}' "$pooler")"
+    dig="$(docker inspect -f '{{.RepoDigests}}' "$img" | tr ' []' '\n' | grep -F 'edoburu/pgbouncer@' | head -n 1 | sed 's/.*@//' || true)"
+    echo
+    echo "## Connection pooler"
+    echo
+    echo "Image digest: ${dig:-none recorded}"
+    echo "Version: $(docker exec "$pooler" pgbouncer --version | head -n 1)"
     ;;
 
 library-sync)

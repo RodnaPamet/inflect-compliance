@@ -17,17 +17,12 @@
 
 import * as Sentry from '@sentry/nextjs';
 import { getRequestContext } from './context';
+import { redactUrl } from './redact-url';
+import { maskCapabilitySegments } from './vital-route';
 
 // ── State ──
 
 let _initialized = false;
-
-// ── Sensitive URL query params to redact ──
-
-const SENSITIVE_PARAMS = new Set([
-    'code', 'state', 'token', 'access_token', 'refresh_token',
-    'id_token', 'client_secret', 'secret', 'SAMLResponse', 'RelayState',
-]);
 
 // ── Errors to ignore (expected / handled) ──
 
@@ -36,24 +31,6 @@ const IGNORED_ERROR_PATTERNS = [
     'NEXT_NOT_FOUND',
     'DYNAMIC_SERVER_USAGE',
 ];
-
-/**
- * Redact sensitive query parameters from a URL string.
- */
-function redactUrl(url: string): string {
-    try {
-        const parsed = new URL(url, 'http://placeholder');
-        for (const param of SENSITIVE_PARAMS) {
-            if (parsed.searchParams.has(param)) {
-                parsed.searchParams.set(param, '[Redacted]');
-            }
-        }
-        // Return without the placeholder origin if original was relative
-        return url.startsWith('http') ? parsed.toString() : `${parsed.pathname}${parsed.search}`;
-    } catch {
-        return url;
-    }
-}
 
 /**
  * Initialize Sentry SDK. Safe to call multiple times — only initializes once.
@@ -199,6 +176,13 @@ export function initSentry(): void {
             // coverage it did not have and cost me a wrong risk assessment.
             if (event.user) {
                 delete event.user.ip_address;
+            }
+
+            // The SDK names an event after its route, or after the raw path
+            // when it knows no route.
+            if (event.transaction) {
+                // `GET /path`: the path alone is masked, from its first slash.
+                event.transaction = event.transaction.replace(/\/\S*/, maskCapabilitySegments);
             }
 
             // Redact breadcrumb URLs

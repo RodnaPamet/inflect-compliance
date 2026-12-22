@@ -3,6 +3,7 @@
  */
 import {
     isPublicPath,
+    PUBLIC_ASSET_DIRS,
     isApiRoute,
     isAdminPath,
     checkAdminAccess,
@@ -10,6 +11,7 @@ import {
     sanitizeRedirectPath,
     buildLoginRedirect,
 } from '@/lib/auth/guard';
+import { repoRelativeFiles } from '../helpers/repo-files';
 
 // ─── isPublicPath ───
 
@@ -28,8 +30,10 @@ describe('isPublicPath', () => {
         ['/robots.txt', true],
         ['/sitemap.xml', true],
         ['/logo.png', true],
-        ['/fonts/inter.woff2', true],
         ['/icon.svg', true],
+        // The directories `public/` serves, whole.
+        ['/swagger-ui/swagger-ui.css', true],
+        ['/vendor/tldraw/3.15.6/fonts/IBMPlexSans-Medium.woff2', true],
         // Invite acceptance must be reachable by signed-out users.
         ['/invite/abc123', true],
         ['/invite/org/abc123', true],
@@ -55,8 +59,36 @@ describe('isPublicPath', () => {
         // it lives under `/api/org/<slug>/invites/` (plural, slug-scoped).
         ['/api/org/acme/invites', false],
         ['/api/org/acme/invites/inv_123', false],
+        // A file extension makes nothing public outside the static files: the
+        // last segment of these is a record id or a slug, whatever it ends in.
+        ['/t/acme/risks/a.json', false],
+        ['/t/acme.png', false],
+        ['/api/t/acme/processes/p1/snapshots/3.json', false],
+        ['/api/t/acme/risks/a.png', false],
+        ['/api/evidence/ev-1.css', false],
+        ['/org/acme/clients.svg', false],
+        ['/api/org/acme.js', false],
+        ['/account/security.json', false],
+        ['/swagger-ui-other/x.css', false],
     ])('"%s" → %s (protected)', (path, expected) => {
         expect(isPublicPath(path)).toBe(expected);
+    });
+
+    it('names every directory public/ serves an extension from, and no app route', () => {
+        // The edge knows static files by where they live, so a new directory
+        // under `public/` has to be named in the guard, and an app route's
+        // root never may be.
+        const publicDirs = new Set(
+            repoRelativeFiles()
+                .map((f) => f.split('/'))
+                .filter((parts) => parts[0] === 'public' && parts.length > 2)
+                .map((parts) => parts[1]),
+        );
+        expect(publicDirs.size).toBeGreaterThan(0);
+        expect([...PUBLIC_ASSET_DIRS].sort()).toEqual([...publicDirs].map((d) => `/${d}/`).sort());
+        for (const dir of PUBLIC_ASSET_DIRS) {
+            expect(repoRelativeFiles().filter((f) => f.startsWith(`src/app${dir}`))).toEqual([]);
+        }
     });
 });
 

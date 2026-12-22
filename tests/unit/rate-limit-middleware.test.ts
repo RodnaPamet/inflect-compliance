@@ -50,8 +50,10 @@ import {
 // is absent from.
 import {
     TENANT_CREATE_LIMIT,
+    MFA_WRONG_CODE_LIMIT,
     CRM_INTAKE_SUBMIT_LIMIT,
     CRM_INTAKE_READ_LIMIT,
+    SCIM_REINVITE_LIMIT,
     CRM_QUOTE_DOCUMENT_READ_LIMIT,
     CRM_BOOKING_LINK_READ_LIMIT,
     CRM_BOOKING_LINK_ACT_LIMIT,
@@ -522,11 +524,16 @@ describe('Preset policy sanity', () => {
             undefined,
         ],
         ['INVITE_REDEEM_LIMIT', INVITE_REDEEM_LIMIT, 10, 60 * 1000, undefined],
+        // What one person receives from a SCIM client that withdraws and asks
+        // again, so it is keyed by the address and counted per day.
+        ['SCIM_REINVITE_LIMIT', SCIM_REINVITE_LIMIT, 5, 24 * 60 * 60 * 1000, undefined],
         // #6287 — a folder dump into an external NIS2 assessment is hundreds of
         // one-file requests; its own scope, so it spends no other budget.
         ['NIS2_EXTERNAL_UPLOAD_LIMIT', NIS2_EXTERNAL_UPLOAD_LIMIT, 300, 60 * 1000, undefined],
         ['MFA_VERIFY_LIMIT', MFA_VERIFY_LIMIT, 5, 15 * 60 * 1000, 5 * 60 * 1000],
         ['MFA_ENROLL_VERIFY_LIMIT', MFA_ENROLL_VERIFY_LIMIT, 10, 15 * 60 * 1000, undefined],
+        // WRONG codes only, per person across every workspace.
+        ['MFA_WRONG_CODE_LIMIT', MFA_WRONG_CODE_LIMIT, 10, 60 * 60 * 1000, 30 * 60 * 1000],
         // #3869 — the first preset meant to bind a PERSON rather than an IP.
         // No external anchor, so pinned to what it is. `undefined` lockout is
         // the point rather than an omission: a person who asks too fast should

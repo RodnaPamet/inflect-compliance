@@ -105,6 +105,7 @@ jobs:
                   vuln-type: "os,library"
                   trivyignores: ".trivyignore"
                   timeout: "15m"
+                  cache: "false" # the default restores the Trivy binary itself
 
             # After the scan, not before: the build and the smoke test run the
             # image's own packages, so the runner is not signed in to the
@@ -243,4 +244,5 @@ jobs:
                   vuln-type: "os,library"
                   trivyignores: ".trivyignore"
                   timeout: "15m"
+                  cache: "false" # the default restores the Trivy binary itself
                   skip-setup-trivy: true
