@@ -16,8 +16,7 @@
  *     a changed result sends the result's.
  *
  * Nothing here decides who may write: every control follows the read's `viewer`, asked
- * on the server. A result's files (Islestone's `useCheckResultEvidence` and
- * `useEvidenceRemoval`) join here with A31b.
+ * on the server. A result's files are `use-check-evidence.ts`'s (A32e).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSWRConfig } from 'swr';

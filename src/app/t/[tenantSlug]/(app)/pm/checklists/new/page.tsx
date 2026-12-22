@@ -10,5 +10,5 @@ export const dynamic = 'force-dynamic';
 export default async function PmNewChecklistPage({ params }: { params: Promise<{ tenantSlug: string }> }) {
     const { tenantSlug } = await params;
     const ctx = await newChecklistContext(tenantSlug, null);
-    return <ChecklistEditor initial={null} project={null} canManage={ctx.canManage} types={ctx.types} back={{ smart: true }} />;
+    return <ChecklistEditor initial={null} project={null} canManage={ctx.canManage} files={ctx.files} types={ctx.types} back={{ smart: true }} />;
 }

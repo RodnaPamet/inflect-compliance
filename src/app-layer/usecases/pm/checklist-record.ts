@@ -82,6 +82,7 @@ import {
 } from '@/lib/pm/checklists/record-types';
 import { sectionGates } from '@/lib/pm/checklists/section-gates';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
+import { isPmFilesOpen } from '@/lib/pm/files/config';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
 import { recordChecklistEvent } from './automation-events';
@@ -386,6 +387,7 @@ async function viewOf(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, h
         newerVersionNumber: header.status === 'STARTED' && header.checklistCurrentVersionNumber > header.versionNumber ? header.checklistCurrentVersionNumber : null,
         sections,
         removed,
+        ...(isPmFilesOpen() ? { files: true as const } : {}),
         missing: header.status === 'STARTED' ? j.problems : [],
         people,
         viewer: {
