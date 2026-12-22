@@ -1068,6 +1068,10 @@ export interface JobPayloadMap {
     'pm-comment-email-sweep': { tenantId: string };
     /** Islestone module A38a: delete a workspace's emailed replies past 30 days, and its expired reply addresses. */
     'pm-comment-email-purge': { tenantId: string };
+    /** Islestone module A38b: Slack stopped a workspace's connection, as of a moment. */
+    'pm-chat-event': { tenantId: string; connectionId: string; kind: 'app_uninstalled' | 'tokens_revoked'; at: string };
+    /** Islestone module A38b: take the app out of a disconnected Slack workspace, then its token, links and row. */
+    'pm-chat-teardown': { tenantId: string; connectionId: string };
     /** Islestone module A24: purge a workspace's PM pages deleted past the window. */
     'pm-page-purge': { tenantId: string };
     /** Islestone module A24: rewrite a workspace's long PM page sort keys. */
@@ -2342,6 +2346,21 @@ export const JOB_DEFAULTS: Record<JobName, {
         // Retried: a row already deleted is not found again.
         attempts: 3,
         backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-chat-event': {
+        // Retried: local writes alone, and a connection already stopped changes nothing.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 10_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-chat-teardown': {
+        // Retried: Slack may throttle or be down, and an app taken out before is
+        // told apart. The connection waits in DISCONNECTING meanwhile.
+        attempts: 5,
+        backoff: { type: 'exponential', delay: 30_000 },
         removeOnComplete: 100,
         removeOnFail: 500,
     },
