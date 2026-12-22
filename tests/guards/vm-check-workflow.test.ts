@@ -1278,7 +1278,7 @@ esac`);
         fs.writeFileSync(path.join(bin, 'getent'), GETENT, { mode: 0o755 });
         const nodeDir = path.dirname(process.execPath);
         const p = spawnSync('bash', [path.join(REPO_ROOT, 'deploy/vm-check/remote.sh'), 'audit-domain'], {
-            env: { PATH: `${bin}:${nodeDir}:/usr/bin:/bin`, FAKE_ROOT: root, DNS_IP: '34.140.180.255', ...env },
+            env: { NODE_ENV: 'test', PATH: `${bin}:${nodeDir}:/usr/bin:/bin`, FAKE_ROOT: root, DNS_IP: '34.140.180.255', ...env },
             encoding: 'utf8',
         });
         fs.rmSync(root, { recursive: true, force: true });
