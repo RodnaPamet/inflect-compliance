@@ -21233,6 +21233,10 @@
       "PM_TIMESHEET_REOPENED": "Timesheet reopened",
       "PM_TIMESHEET_APPROVED": "Timesheet approved",
       "PM_TIMESHEET_REMINDER": "Timesheet to submit",
+      "PM_TIME_OFF_SET_MANY": "Time off changed for you",
+      "PM_TIME_OFF_SET": "Time off changed for you",
+      "PM_TIME_OFF_REMOVED_MANY": "Time off changed for you",
+      "PM_TIME_OFF_REMOVED": "Time off changed for you",
       "TASK_ASSIGNED": "You were assigned a task",
       "CONTROL_ASSIGNED": "You were assigned a control",
       "RISK_ASSIGNED": "You were assigned a risk",
@@ -22145,6 +22149,11 @@
       "TIME_ENTRY_DELETED": "Time entry deleted",
       "BILLABLE_RATE_SET": "Billable rate set",
       "BILLABLE_RATE_REMOVED": "Billable rate removed",
+      "WORKLOAD_SETTINGS_SET": "Default capacity changed",
+      "MEMBER_CAPACITY_SET": "Member's capacity set",
+      "MEMBER_CAPACITY_REMOVED": "Member's capacity change removed",
+      "TIME_OFF_SET": "Time off recorded",
+      "TIME_OFF_REMOVED": "Time off removed",
       "TIMESHEET_SUBMITTED": "Timesheet submitted",
       "TIMESHEET_WITHDRAWN": "Timesheet taken back",
       "TIMESHEET_APPROVED": "Timesheet approved",
@@ -22737,6 +22746,9 @@
       "billable_rate": "Billable rate",
       "timesheet": "Timesheet",
       "tenant_time_settings": "Time tracking settings",
+      "tenant_workload_settings": "Workload settings",
+      "member_capacity": "Member's capacity",
+      "time_off": "Time off",
       "mention": "Mention"
     }
   },
@@ -23545,6 +23557,10 @@
       "PM_TIMESHEET_REOPENED": "{who} reopened your approved timesheet for the week of {week}. Open it to see why.",
       "PM_TIMESHEET_APPROVED": "{who} approved your timesheet for the week of {week}.",
       "PM_TIMESHEET_REMINDER": "You recorded time in the week of {week}. Submit your timesheet for it.",
+      "PM_TIME_OFF_SET_MANY": "{who} recorded time off for you on {count} dates from {from} to {to}.",
+      "PM_TIME_OFF_SET": "{who} recorded time off for you on {days}.",
+      "PM_TIME_OFF_REMOVED_MANY": "{who} removed your time off on {count} dates from {from} to {to}.",
+      "PM_TIME_OFF_REMOVED": "{who} removed your time off on {days}.",
       "pmSomebody": "Someone",
       "pmDetail": {
         "commented": "new comment",
@@ -31326,7 +31342,8 @@
           "PM_TIMESHEET_SUBMITTED": "Timesheets to approve",
           "PM_TIMESHEET_RETURNED": "Your timesheet returned",
           "PM_TIMESHEET_APPROVED": "Your timesheet approved",
-          "PM_TIMESHEET_REMINDER": "Your timesheet to submit"
+          "PM_TIMESHEET_REMINDER": "Your timesheet to submit",
+          "PM_TIME_OFF_CHANGED_BY_OTHER": "Your time off changed by somebody else"
         },
         "preferences": {
           "title": "Notification preferences",

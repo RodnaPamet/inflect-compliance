@@ -21233,6 +21233,10 @@
       "PM_TIMESHEET_REOPENED": "Отворен отново отчет за работното време",
       "PM_TIMESHEET_APPROVED": "Одобрен отчет за работното време",
       "PM_TIMESHEET_REMINDER": "Неподаден отчет за работното време",
+      "PM_TIME_OFF_SET_MANY": "Промяна във вашите отсъствия",
+      "PM_TIME_OFF_SET": "Промяна във вашите отсъствия",
+      "PM_TIME_OFF_REMOVED_MANY": "Промяна във вашите отсъствия",
+      "PM_TIME_OFF_REMOVED": "Промяна във вашите отсъствия",
       "TASK_ASSIGNED": "Възложена ви е задача",
       "CONTROL_ASSIGNED": "Възложена ви е контрола",
       "RISK_ASSIGNED": "Възложен ви е риск",
@@ -22145,6 +22149,11 @@
       "TIME_ENTRY_DELETED": "Изтрит запис за време",
       "BILLABLE_RATE_SET": "Зададена ставка за фактуриране",
       "BILLABLE_RATE_REMOVED": "Премахната ставка за фактуриране",
+      "WORKLOAD_SETTINGS_SET": "Променен капацитет по подразбиране",
+      "MEMBER_CAPACITY_SET": "Зададен капацитет на член",
+      "MEMBER_CAPACITY_REMOVED": "Премахната промяна на капацитета на член",
+      "TIME_OFF_SET": "Записано отсъствие",
+      "TIME_OFF_REMOVED": "Премахнато отсъствие",
       "TIMESHEET_SUBMITTED": "Подаден отчет за работното време",
       "TIMESHEET_WITHDRAWN": "Оттеглен отчет за работното време",
       "TIMESHEET_APPROVED": "Одобрен отчет за работното време",
@@ -22737,6 +22746,9 @@
       "billable_rate": "Ставка за фактуриране",
       "timesheet": "Отчет за работното време",
       "tenant_time_settings": "Настройки за отчитане на времето",
+      "tenant_workload_settings": "Настройки за натоварването",
+      "member_capacity": "Капацитет на член",
+      "time_off": "Отсъствие",
       "mention": "Споменаване"
     }
   },
@@ -23545,6 +23557,10 @@
       "PM_TIMESHEET_REOPENED": "{who} отвори отново одобрения ви отчет за работното време за седмицата от {week}. Отворете го, за да видите защо.",
       "PM_TIMESHEET_APPROVED": "{who} одобри отчета ви за работното време за седмицата от {week}.",
       "PM_TIMESHEET_REMINDER": "Записали сте време за седмицата от {week}. Подайте отчета си за нея.",
+      "PM_TIME_OFF_SET_MANY": "{who} записа ваше отсъствие за {count} дати от {from} до {to}.",
+      "PM_TIME_OFF_SET": "{who} записа ваше отсъствие на {days}.",
+      "PM_TIME_OFF_REMOVED_MANY": "{who} премахна ваше отсъствие за {count} дати от {from} до {to}.",
+      "PM_TIME_OFF_REMOVED": "{who} премахна ваше отсъствие на {days}.",
       "pmSomebody": "Някой",
       "pmDetail": {
         "commented": "нов коментар",
@@ -31326,7 +31342,8 @@
           "PM_TIMESHEET_SUBMITTED": "Отчети за работното време за одобрение",
           "PM_TIMESHEET_RETURNED": "Върнат ваш отчет за работното време",
           "PM_TIMESHEET_APPROVED": "Одобрен ваш отчет за работното време",
-          "PM_TIMESHEET_REMINDER": "Ваш отчет за работното време за подаване"
+          "PM_TIMESHEET_REMINDER": "Ваш отчет за работното време за подаване",
+          "PM_TIME_OFF_CHANGED_BY_OTHER": "Ваше отсъствие, променено от друг"
         },
         "preferences": {
           "title": "Предпочитания за известия",
