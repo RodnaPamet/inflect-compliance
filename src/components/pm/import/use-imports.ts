@@ -2,7 +2,8 @@
 
 /**
  * The PM module's settings → Import, its reads and writes (Islestone module
- * A39b; Islestone's `use-imports.ts`, sub-phase 5.5a, same licensor). Reads go
+ * A39b, Jira's part A39e; Islestone's `use-imports.ts`, sub-phases 5.5a and
+ * 5.5b, same licensor). Reads go
  * through the tenant SWR cache at the routes' own paths; an import in progress
  * is read again every five seconds while its page is open (its decision 731),
  * never by a change notice. A write names the import's version. The CSV goes up
@@ -15,7 +16,8 @@ import { useSWRConfig } from 'swr';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { pmSend, pmSendFile } from '@/lib/pm/data/api-client';
 import type { CsvMapping } from '@/lib/pm/import/csv-mapping';
-import type { ImportPersonDto, WorkImportDto, WorkImportListItem, WorkImportStatusValue } from '@/lib/pm/import/types';
+import type { JiraMapping } from '@/lib/pm/import/jira-mapping';
+import type { ImportPersonDto, ImportSourceDto, WorkImportDto, WorkImportListItem, WorkImportStatusValue } from '@/lib/pm/import/types';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
 export const IMPORT_PATHS = {
@@ -24,6 +26,9 @@ export const IMPORT_PATHS = {
     one: (id: string) => `/pm/imports/${encodeURIComponent(id)}`,
     people: (id: string) => `/pm/imports/${encodeURIComponent(id)}/people`,
     refused: (id: string) => `/pm/imports/${encodeURIComponent(id)}/refused.csv`,
+    sources: '/pm/import-sources',
+    source: (id: string) => `/pm/import-sources/${encodeURIComponent(id)}`,
+    catalogue: (id: string) => `/pm/import-sources/${encodeURIComponent(id)}/catalogue`,
 } as const;
 
 /** How often an import a job works on is read again. */
@@ -74,8 +79,9 @@ export function useImportWrites(id: string) {
         },
         [apiUrl, id, mutate],
     );
-    const act = useCallback((which: ImportAct, version: number) => write('POST', which, undefined, version), [write]);
-    const saveMapping = useCallback((mapping: CsvMapping, version: number) => write('PUT', 'mapping', mapping, version), [write]);
+    /** `fresh`: a new dry run that reads Jira again, not the copy the last one kept. */
+    const act = useCallback((which: ImportAct, version: number, body?: { fresh: true }) => write('POST', which, body, version), [write]);
+    const saveMapping = useCallback((mapping: CsvMapping | JiraMapping, version: number) => write('PUT', 'mapping', mapping, version), [write]);
     const undo = useCallback((confirmation: string, version: number) => write('POST', 'undo', { confirmation }, version), [write]);
     const savePeople = useCallback(
         async (people: Array<{ sourceUserId: string; userId: string | null }>, version: number) => {
@@ -100,4 +106,33 @@ export function useCsvUpload() {
         },
         [apiUrl, mutate],
     );
+}
+
+/** The connected Jira sites; read only for a person who may import. */
+export const useImportSources = () => useTenantSWR<{ sources: ImportSourceDto[] }>(IMPORT_PATHS.sources);
+
+/** A connected site's projects, asked of Jira when the dialog opens and not again while it is open. */
+export const useSourceProjects = (sourceId: string) =>
+    useTenantSWR<{ projects: Array<{ id: string; key: string; name: string }> }>(IMPORT_PATHS.catalogue(sourceId), { revalidateOnFocus: false, revalidateOnReconnect: false, shouldRetryOnError: false });
+
+export function useJiraWrites() {
+    const apiUrl = useTenantApiUrl();
+    const { mutate } = useSWRConfig();
+    const connect = useCallback(
+        async (input: { site: string; email: string; token: string; label?: string }) => {
+            const made = await pmSend<ImportSourceDto>('POST', apiUrl(IMPORT_PATHS.sources), { kind: 'JIRA', ...input });
+            await mutate(apiUrl(IMPORT_PATHS.sources));
+            return made;
+        },
+        [apiUrl, mutate],
+    );
+    const createImport = useCallback(
+        async (input: { sourceId: string; projectKey: string; jql: string | null; previousImportId?: string }) => {
+            const created = await pmSend<WorkImportDto>('POST', apiUrl(IMPORT_PATHS.list), input);
+            await mutate(apiUrl(IMPORT_PATHS.list));
+            return created;
+        },
+        [apiUrl, mutate],
+    );
+    return { connect, createImport };
 }
