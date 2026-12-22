@@ -14698,6 +14698,7 @@
         "answerSteering": "Tries to steer the answer",
         "ignorePrevious": "Tells the model to ignore its instructions",
         "systemRole": "Poses as a system message or a new persona",
+        "hiddenText": "Contains hidden text",
         "instructionOverride": "Tries to change the rules or reveal the prompt",
         "toolPoisoning": "Tries to call a tool or change its arguments",
         "exfil": "Tries to send data out",

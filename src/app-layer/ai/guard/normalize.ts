@@ -13,8 +13,9 @@
  *      printable text is appended so `aWdub3JlIGFsbA==` is scanned as
  *      "ignore all".
  *   3. hex decode of embedded `\x`/`0x`/bare hex runs — same idea for hex.
- *   4. zero-width / bidi control strip — removes U+200B..U+200F, U+2060,
- *      U+FEFF, etc. that split a keyword mid-token.
+ *   4. hidden characters read as a model reads them — what draws nothing
+ *      (zero-width, bidi controls, variation selectors, controls) is taken
+ *      out, and tag characters are spelt out beside a marker a rule finds.
  *   5. whitespace collapse — runs of whitespace (incl. newlines/tabs) →
  *      single space so `ignore\n\n\tall` matches.
  *   6. case fold — lower-case for case-insensitive matching.
@@ -24,13 +25,13 @@
  * path. It returns the FOLDED string; the scanners match against it. The
  * RAW text is never logged.
  */
-import { stripInvisible } from '@/lib/text/invisible-chars';
+import { revealHiddenText } from '@/lib/text/invisible-chars';
 
-// The zero-width / bidi strip now lives in `src/lib/text/invisible-chars.ts`,
-// because identity reconciliation needs THIS step of this module and must not
-// have `foldHomoglyphs` (which maps Cyrillic в->b, р->p and so destroys real
-// names) or the base64/hex decoders (which APPEND to the text). Behaviour here
-// is unchanged; `tests/unit/invisible-chars-extraction.test.ts` pins that.
+// The hidden characters are read by `src/lib/text/invisible-chars.ts`, which
+// also holds the narrower strip identity reconciliation uses. That path must
+// not have this one, nor `foldHomoglyphs` (which maps Cyrillic в->b, р->p and so
+// destroys real names), nor the base64/hex decoders (which APPEND to the text).
+// `tests/unit/invisible-chars-extraction.test.ts` pins both sets.
 
 // Homoglyph fold table — the common Cyrillic / Greek look-alikes used to
 // smuggle Latin keywords past a literal match. Deliberately small: only the
@@ -45,6 +46,20 @@ const HOMOGLYPHS: Record<string, string> = {
     'α': 'a', 'ο': 'o', 'ε': 'e', 'ρ': 'p', 'τ': 't',
     'ν': 'v', 'ι': 'i', 'κ': 'k', 'υ': 'u',
 };
+
+/**
+ * NFKC, in time proportional to the text.
+ *
+ * The normaliser puts a run of combining marks in order by insertion, so one
+ * very long run costs the square of its length. Unicode's stream-safe format
+ * (UAX #15) bounds the run: a grapheme joiner after every 30 marks. It draws
+ * nothing, so the step after this one takes it out again. The two half-width
+ * sound marks become combining marks under NFKC.
+ */
+const LONG_MARK_RUN = /[\p{M}\uFF9E\uFF9F]{30}/gu;
+function foldCompatibility(input: string): string {
+    return input.replace(LONG_MARK_RUN, '$&\u034F').normalize('NFKC');
+}
 
 function foldHomoglyphs(input: string): string {
     let out = '';
@@ -83,7 +98,7 @@ function decodeBase64Blobs(input: string): string {
     while ((m = re.exec(input)) !== null) {
         const blob = m[0];
         // A valid base64 payload length (minus padding) is never ≡ 1 (mod 4).
-        if (blob.replace(/=+$/, '').length % 4 === 1) continue;
+        if (blob.replace(/={1,2}$/, '').length % 4 === 1) continue;
         try {
             const decoded = Buffer.from(blob, 'base64').toString('utf8');
             if (looksPrintable(decoded)) appended.push(decoded);
@@ -140,17 +155,15 @@ function decodeHexBlobs(input: string): string {
  * the tool-result path produces.
  *
  * `\\n` (an escaped backslash followed by `n`) is a literal backslash then
- * the letter n, and must NOT become a newline. The pattern therefore consumes
- * backslash PAIRS first, so an even run is preserved and only a trailing odd
- * backslash introduces an escape.
+ * the letter n, and must NOT become a newline. The pattern therefore takes a
+ * whole RUN of backslashes, once: an even run is preserved, and only the odd
+ * backslash at the end of one introduces an escape.
  */
 function decodeJsonEscapes(input: string): string {
-    return input.replace(/(\\*)\\([nrt])/g, (_m, pairs: string, ch: string) => {
-        // An even number of preceding backslashes means they are all literal
-        // and this `\n` is not an escape at all.
-        if (pairs.length % 2 === 1) return `${pairs}\\${ch}`;
+    return input.replace(/(\\+)([nrt]?)/g, (whole, run: string, ch: string) => {
+        if (ch === '' || run.length % 2 === 0) return whole;
         const decoded = ch === 'n' ? '\n' : ch === 'r' ? '\r' : '\t';
-        return `${pairs}${decoded}`;
+        return `${run.slice(1)}${decoded}`;
     });
 }
 
@@ -202,17 +215,17 @@ export function normalizeForScan(input: string): string {
     // or spelt in full-width letters never matched the base64 alphabet and was
     // never decoded — while the model, which does not see invisible characters,
     // reads it whole. Folding first gives the decoders the contiguous blob the
-    // model reads. All three passes are idempotent, so they run again below
-    // over the decoded plaintext the decoders append.
-    out = stripInvisible(foldHomoglyphs(out.normalize('NFKC')));
+    // model reads. The passes run again below over the decoded plaintext the
+    // decoders append, and change nothing they have already folded.
+    out = revealHiddenText(foldHomoglyphs(foldCompatibility(out)));
     // (2)/(3) decode, APPENDING an encoded blob's plaintext.
     out = decodeBase64Blobs(out);
     out = decodeHexBlobs(out);
     // (1) unicode NFKC + homoglyph fold, now over the appended plaintext too.
-    out = out.normalize('NFKC');
+    out = foldCompatibility(out);
     out = foldHomoglyphs(out);
-    // (4) zero-width / bidi strip.
-    out = stripInvisible(out);
+    // (4) hidden characters.
+    out = revealHiddenText(out);
     // (5) whitespace collapse — but NEWLINES SURVIVE.
     //
     // This collapsed `\s+` to a single space, which erased every newline before
