@@ -3,12 +3,13 @@
  * Islestone's `scripts/seed-scale/workload.ts`, sub-phase 3.5b, same licensor,
  * its volumes), so the Workload page's reads meet real volume:
  *
- *   - **Estimate units**: every team in hours; at 100k the second team in
- *     points, so both kinds are read.
- *   - **Estimates** on 60 % of the items, drawn from a stream of their own:
- *     hours from 30 minutes to 3 days, points on a Fibonacci scale. At 100k on
- *     half of them: the hours team holds three quarters of the items there, and
- *     its counted work stays under the read's bound of 20,000.
+ *   - **Estimate units**: at 10k the one team in hours; at 100k the first
+ *     three teams in hours, the fourth in points and the fifth not at all (the
+ *     20,000-item project is the fifth's, so the counted work stays under the
+ *     read's bound of 20,000).
+ *   - **Estimates** on 60 % of the items of a team that estimates, drawn from
+ *     a stream of their own: hours from 30 minutes to 3 days, points on a
+ *     Fibonacci scale.
  *   - **Capacity** rows for a quarter of the members (a third of those part
  *     time, some on the first team's calendar): one from a Monday in the past
  *     and one from a Monday in the next weeks.
@@ -26,29 +27,28 @@ import { padTimeOffType, TIME_OFF_TYPES } from '@/lib/pm/workload/time-off';
 import { prisma } from '@/lib/prisma';
 
 import { stream, type Rng } from './random';
+import { teamOfProject, type Shape } from './shapes';
 
 const WITH_CAPACITY = 0.25;
 const PART_TIME = 1 / 3;
 const WITH_TIME_OFF = 0.5;
 const TIME_OFF_DATES = 25;
 const PART_DAYS = 0.3;
-/** From this many items on, the seed is the 100k shape's. */
-const LARGE = 50_000;
+/** Share of a team's items carrying an estimate in its unit. */
+const ESTIMATED = 0.6;
 
 const ESTIMATE_MINUTES = [30, 60, 90, 120, 180, 240, 360, 480, 720, 960, 1440] as const;
 const ESTIMATE_POINTS = [1, 2, 3, 5, 8, 13] as const;
 
-/** A team's estimate unit by its index, in a workspace of `count` items. */
-export function seedEstimateUnit(teamIndex: number, count: number): EstimateUnit {
-    return teamIndex > 0 && count >= LARGE ? 'POINTS' : 'HOURS';
+/** A team's estimate unit by its index (Islestone's): hours at 10k; hours, hours, hours, points, none at 100k. */
+export function seedEstimateUnit(teamIndex: number): EstimateUnit | null {
+    if (teamIndex < 3) return 'HOURS';
+    return teamIndex === 3 ? 'POINTS' : null;
 }
 
-/** The share of items carrying an estimate, in a workspace of `count` items. */
-export const estimatedShare = (count: number): number => (count >= LARGE ? 0.5 : 0.6);
-
 /** The estimate columns of the next item of `rng`'s stream. */
-export function estimateFor(rng: Rng, unit: EstimateUnit, count: number): { estimateMinutes: number | null; estimatePoints: number | null } {
-    if (!rng.chance(estimatedShare(count))) return { estimateMinutes: null, estimatePoints: null };
+export function estimateFor(rng: Rng, unit: EstimateUnit | null): { estimateMinutes: number | null; estimatePoints: number | null } {
+    if (unit === null || !rng.chance(ESTIMATED)) return { estimateMinutes: null, estimatePoints: null };
     return unit === 'HOURS' ? { estimateMinutes: rng.pick(ESTIMATE_MINUTES), estimatePoints: null } : { estimateMinutes: null, estimatePoints: rng.pick(ESTIMATE_POINTS) };
 }
 
@@ -95,15 +95,15 @@ export async function seedCapacityAndTimeOff(tenantId: string, slug: string, wri
         await prisma.memberCapacity.createMany({ data: capacity });
         await prisma.timeOff.createMany({ data: timeOff });
     });
-    await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."MemberCapacity"');
-    await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."TimeOff"');
+    await prisma.$executeRawUnsafe('VACUUM (ANALYZE, PARALLEL 0) "pm"."MemberCapacity"');
+    await prisma.$executeRawUnsafe('VACUUM (ANALYZE, PARALLEL 0) "pm"."TimeOff"');
 }
 
 /** What the estimates, capacity and time off promise, as problems (none when they hold). */
-export async function verifyWorkload(tenantId: string, slug: string, count: number): Promise<string[]> {
+export async function verifyWorkload(tenantId: string, slug: string, shape: Shape): Promise<string[]> {
     const problems: string[] = [];
     const estimated = await prisma.workItem.count({ where: { tenantId, OR: [{ estimateMinutes: { not: null } }, { estimatePoints: { not: null } }] } });
-    const expected = count * estimatedShare(count);
+    const expected = ESTIMATED * shape.projects.reduce((sum, size, p) => sum + (seedEstimateUnit(teamOfProject(shape, p)) === null ? 0 : size), 0);
     if (estimated < expected * 0.8 || estimated > expected * 1.2) problems.push(`${slug} has ${estimated} estimated items, about ${Math.round(expected)} expected`);
     const [row] = await prisma.$queryRaw<Array<{ people: bigint; dates: bigint; plain: bigint; lengths: bigint; capacity: bigint }>>`
         SELECT count(DISTINCT "userId") AS people, count(*) AS dates,
