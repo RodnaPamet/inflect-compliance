@@ -141,7 +141,8 @@ indexes: a search would read the whole workspace. The PM module's searches
 `SECURITY DEFINER` functions in the schema `pm`, owned by `app_search_definer`:
 
 - The role is `NOLOGIN`, `BYPASSRLS`, has no members, and may read only the
-  columns the functions name: never a description or a comment's text.
+  columns the functions name: never a description, a page's content or a
+  comment's text.
 - Inside a function no policy applies, so **the body is the isolation**. Each
   one reads the workspace from `app.tenant_id` (never an argument) and the
   held modules from `app.held_modules`, returns nothing when either is missing,

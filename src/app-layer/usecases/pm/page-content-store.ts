@@ -23,7 +23,8 @@
  * hourly rules, and the saved and before-restore ones the collaboration
  * server's private port asked for, each audited as the person who asked
  * (`PAGE_VERSION_SAVED`, `PAGE_VERSION_RESTORED`: ids and numbers, never a
- * name or text).
+ * name or text). A changed body's search vector is replaced in the same
+ * transaction (A11d, `PageSearchVectorRepository`; its decision 347).
  *
  * It is a file of its own because it loads the editor's schema. That is
  * Tiptap through `@tiptap/react`, a client module `next build` refuses in a
@@ -38,6 +39,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { PageContentRepository, type LockedPageContent } from '@/app-layer/repositories/pm/PageContentRepository';
 import { PageItemMentionRepository } from '@/app-layer/repositories/pm/PageItemMentionRepository';
 import { PageRepository } from '@/app-layer/repositories/pm/PageRepository';
+import { PageSearchVectorRepository } from '@/app-layer/repositories/pm/PageSearchVectorRepository';
 import { PageVersionRepository } from '@/app-layer/repositories/pm/PageVersionRepository';
 import type { PrismaTx } from '@/lib/db-context';
 import { runInPmContext } from '@/lib/pm/db-context';
@@ -197,6 +199,11 @@ export async function storePageContent(input: {
             versioning: { editingSince: plan.editingSince, contributorIds: plan.contributorIds },
         });
         if (!ok) return false;
+        // The body's search vector (A11d), from the validated projection and in this transaction. Only when the content
+        // changed, so its time stays when a person last wrote the text; a state that does not project keeps it.
+        if (projection.ok && newContentJson !== null && newContentJson !== locked.contentJson) {
+            await PageSearchVectorRepository.replaceForSource(db, sys, { pageId: input.pageId, commentId: null }, projection.plainText);
+        }
         versions = await writePlannedVersions(db, sys, { pageId: input.pageId, plan, requests, requesters, locked, after: newest?.number ?? 0 });
         const page = references ? await PageRepository.getAny(db, sys, input.pageId) : null;
         if (references && page && !page.deletedAt) {
