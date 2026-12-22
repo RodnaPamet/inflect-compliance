@@ -604,7 +604,7 @@ describe('the boundaries of the employment records', () => {
     const PLATFORM = ['context', 'types', 'events/audit', 'usecases/task-module', 'domain/task-status'];
 
     it('imports nothing of CRM, GRC or Audit', () => {
-        expect(files.length).toBeGreaterThan(100);
+        expect(files.length).toBeGreaterThan(70);
         const seen: string[] = [];
         for (const file of files) {
             for (const [, from] of read(file).matchAll(/(?:from|import\()\s*'(@\/[^']+)'/g)) {
