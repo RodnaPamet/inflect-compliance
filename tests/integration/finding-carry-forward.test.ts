@@ -21,6 +21,7 @@ import type { RequestContext } from '@/app-layer/types';
 
 const prisma: PrismaClient = prismaTestClient();
 const T = 'finding-carry-forward-t1';
+const ADMIN_EMAIL = 'admin@finding-carry-forward.test';
 
 let ctx: RequestContext;
 
@@ -33,14 +34,14 @@ async function clear() {
     await prisma.tenantMembership.deleteMany({ where: { tenantId: T } });
     await deleteAuditRowsForTenants(prisma, [T]);
     await prisma.tenant.deleteMany({ where: { id: T } });
-    await prisma.user.deleteMany({ where: { email: { endsWith: '@finding-carry-forward.test' } } });
+    // The e-mail column is encrypted, so the person is found by its lookup hash.
+    await prisma.user.deleteMany({ where: { emailHash: hashForLookup(ADMIN_EMAIL) } });
 }
 
 beforeAll(async () => {
     await clear();
     await prisma.tenant.create({ data: { id: T, name: T, slug: T } });
-    const email = 'admin@finding-carry-forward.test';
-    const user = await prisma.user.create({ data: { email, emailHash: hashForLookup(email) } });
+    const user = await prisma.user.create({ data: { email: ADMIN_EMAIL, emailHash: hashForLookup(ADMIN_EMAIL) } });
     await prisma.tenantMembership.create({ data: { tenantId: T, userId: user.id, role: Role.ADMIN } });
     ctx = makeRequestContext('ADMIN', { tenantId: T, tenantSlug: T, userId: user.id });
 });
