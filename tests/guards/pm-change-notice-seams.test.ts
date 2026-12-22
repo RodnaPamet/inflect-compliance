@@ -87,6 +87,8 @@ const EXEMPT: Record<string, string> = {
         'the nightly purge of items deleted more than 30 days ago: no live view shows them, and the Deleted view reads its list again on its next notice or focus',
     'src/app-layer/repositories/pm/WorkItemRepository.ts#hardDeleteProject':
         'the nightly purge of a project deleted more than 30 days ago, after its items: no live view shows it',
+    'src/app-layer/repositories/pm/WorkItemRepository.ts#tombstoneProject':
+        'the same purge leaving a tombstone of a deleted project that time entries name (Islestone decision 281): no live view shows it',
     'src/app-layer/repositories/pm/PageRepository.ts#purge':
         'the nightly purge of pages deleted more than 30 days ago (A24): no live view shows them, and the Deleted list reads its tree again on its next notice or focus',
     'src/app-layer/repositories/pm/PageContentRepository.ts#store':

@@ -1490,10 +1490,10 @@ export class WorkItemRepository {
         return result.count;
     }
 
-    /** Projects deleted before `before` that hold no time (A19c), a batch at a time. */
+    /** Projects deleted before `before` and not yet purged, a batch at a time: a tombstone is never picked again. */
     static async purgeableProjectIds(db: PrismaTx, ctx: RequestContext, before: Date, take: number) {
         const rows = await db.project.findMany({
-            where: { tenantId: ctx.tenantId, deletedAt: { lt: before }, timeEntries: { none: {} } },
+            where: { tenantId: ctx.tenantId, deletedAt: { lt: before }, purgedAt: null },
             orderBy: { id: 'asc' },
             take,
             select: { id: true },
@@ -1509,8 +1509,39 @@ export class WorkItemRepository {
 
     /** A purged project and everything it holds, by its cascades (its items are gone first). */
     static async hardDeleteProject(db: PrismaTx, ctx: RequestContext, projectId: string) {
-        const result = await db.project.deleteMany({ where: { id: projectId, tenantId: ctx.tenantId, deletedAt: { not: null } } });
+        const result = await db.project.deleteMany({ where: { id: projectId, tenantId: ctx.tenantId, deletedAt: { not: null }, purgedAt: null } });
         return result.count;
+    }
+
+    /**
+     * Leave a tombstone of a deleted project whose items are gone but which
+     * time entries name (Islestone's `tombstoneProject`, its owner decisions
+     * 281 and 305). In the caller's transaction: the time entries' link is
+     * deferred, the row is deleted, so every child goes by the cascades the
+     * database declares, and it is inserted again under the same id with its
+     * name, key prefix and stamps, marked `purgedAt`, with no team, due date or
+     * initiative; at the commit the deferred check finds it. Its billable rates
+     * are written back under their own ids, so its entries' amounts do not
+     * change. Raw SQL: the purge's one counts-only audit entry records it.
+     */
+    static async tombstoneProject(db: PrismaTx, ctx: RequestContext, projectId: string, now: Date): Promise<number> {
+        await db.$executeRaw`SET CONSTRAINTS pm."TimeEntry_projectId_tenantId_fkey" DEFERRED`;
+        // As JSON, whole rows: what comes back is what was there, a column added later included.
+        const [rates] = await db.$queryRaw<Array<{ rows: string | null }>>`
+            SELECT jsonb_agg(to_jsonb(r))::text AS "rows" FROM pm."BillableRate" r WHERE r."tenantId" = ${ctx.tenantId} AND r."projectId" = ${projectId}`;
+        const [row] = await db.$queryRaw<
+            Array<{ id: string; name: string; keyPrefix: string; version: number; archivedAt: Date | null; deletedAt: Date; deletedByUserId: string | null; createdAt: Date }>
+        >`DELETE FROM pm."Project"
+           WHERE "id" = ${projectId} AND "tenantId" = ${ctx.tenantId} AND "deletedAt" IS NOT NULL AND "purgedAt" IS NULL
+          RETURNING "id", "name", "keyPrefix", "version", "archivedAt", "deletedAt", "deletedByUserId", "createdAt"`;
+        if (!row) return 0;
+        await db.$executeRaw`
+            INSERT INTO pm."Project" ("id", "tenantId", "teamId", "name", "keyPrefix", "version", "archivedAt", "deletedAt", "deletedByUserId", "purgedAt", "createdAt", "updatedAt")
+            VALUES (${row.id}, ${ctx.tenantId}, NULL, ${row.name}, ${row.keyPrefix}, ${row.version + 1}, ${row.archivedAt}, ${row.deletedAt}, ${row.deletedByUserId}, ${now}, ${row.createdAt}, ${now})`;
+        if (rates?.rows) {
+            await db.$executeRaw`INSERT INTO pm."BillableRate" SELECT * FROM jsonb_populate_recordset(NULL::pm."BillableRate", ${rates.rows}::jsonb)`;
+        }
+        return 1;
     }
 
     /**
