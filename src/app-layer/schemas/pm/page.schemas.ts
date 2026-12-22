@@ -87,3 +87,6 @@ export const ResolvePageCommentSchema = z.object({ resolved: z.boolean() }).stri
 // ── A27a: versions ──
 
 export const SavePageVersionSchema = z.object({ name: z.string().max(PAGE_VERSION_NAME_MAX * 2).nullish() }).strict();
+
+/** `GET /pm/pages/:id/export` (A27c; Islestone's decision 365): Markdown alone; the print view is the browser's PDF. */
+export const PageExportQuerySchema = z.object({ format: z.literal('md') }).strict();
