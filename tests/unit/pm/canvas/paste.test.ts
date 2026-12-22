@@ -5,7 +5,7 @@
  */
 import { keepCanvasShapes } from '@/lib/pm/canvas/paste';
 
-import { ARROW, BINDING_END, FRAME, GEO, NOTE } from '../../../fixtures/pm-canvas/records';
+import { ARROW, BINDING_END, FRAME, GEO, NOTE, WORK_ITEM } from '../../../fixtures/pm-canvas/records';
 
 const shape = (id: string, type: string, parentId = 'page:page') => ({ id, type, parentId });
 const ids = (list: ReadonlyArray<{ id: string }>) => list.map((s) => s.id);
@@ -32,6 +32,12 @@ describe('shapes copied from another tldraw canvas', () => {
         expect(content.bindings).toEqual([{ type: 'arrow', fromId: 'shape:arrow', toId: 'shape:a' }]);
         expect(content.rootShapeIds).toEqual(['shape:a', 'shape:arrow']);
         expect(content.assets).toEqual([]);
+    });
+
+    it("keeps a work item's shape, never another canvas's of the same name (A30a)", () => {
+        const other = { ...WORK_ITEM, id: 'shape:other', props: { ticket: 'https://elsewhere.example/7' } };
+        const { content, dropped } = keepCanvasShapes({ shapes: [WORK_ITEM, other], rootShapeIds: [WORK_ITEM.id, other.id], assets: [] });
+        expect({ kept: ids(content.shapes), roots: content.rootShapeIds, dropped }).toEqual({ kept: [WORK_ITEM.id], roots: [WORK_ITEM.id], dropped: 1 });
     });
 
     it('leaves out what a shape it does not hold held, at any depth, whatever the order', () => {
