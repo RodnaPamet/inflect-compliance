@@ -16,6 +16,7 @@ import type { PrismaClient } from '@prisma/client';
 import { enqueue } from '../jobs/queue';
 import { UPDATE_STATUS_TARGETS } from '@/lib/automation/status-allowlist';
 import { safeFetch, SsrfBlockedError, RedirectNotAllowedError } from './webhook-safety';
+import { inAppOrWebHref } from '@/lib/security/safe-url';
 import { isNotificationsEnabled } from '../notifications/settings';
 import { TERMINAL_TASK_STATUSES, isTerminalStatus } from '../domain/task-status';
 import { createTask as createTaskUsecase, setTaskStatus } from '../usecases/task';
@@ -344,7 +345,7 @@ async function notifyUser(
             type: 'GENERAL',
             title: rule.name,
             message: cfg.message ?? rule.name,
-            linkUrl: cfg.linkUrl ?? null,
+            linkUrl: inAppOrWebHref(cfg.linkUrl),
             ...(owner ? { sourceModule: owner } : {}),
         })),
         skipDuplicates: true,
