@@ -326,7 +326,11 @@ and on every webhook a body read through a stream that ends at
 integration delivery is stored only after a connection's secret verifies it, with
 an allow-list of headers; an unverified one leaves a hash, a size and an outcome,
 bounded per provider and hour (`webhook-processor.ts`). `data-lifecycle` deletes
-both by age (90 and 7 days).
+both by age (90 and 7 days). A delivery STARTS a check and is never its result:
+the processor queues the automation runner for the keys it concerns and writes no
+execution or evidence itself, and every reader of recent results leaves out a
+recorded delivery (`DELIVERY_ONLY_EXECUTION`,
+`src/app-layer/integrations/execution-rows.ts`).
 
 **Read tier** (GAP-17). Tenant-scoped GETs on `/api/t/<slug>/...` go
 through `API_READ_LIMIT` (120/min) at the Edge middleware via

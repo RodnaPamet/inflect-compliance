@@ -7,8 +7,9 @@
  *      also what resolves the tenant (never trust the caller)
  *   3. Persist the event (IntegrationWebhookEvent) under that tenant
  *   4. Dispatch to provider handler
- *   5. Create Evidence when provider emits evidence-worthy results
- *   6. Create IntegrationExecution records for check results
+ *   5. Start the checks the delivery is about (`automation-runner` job). A
+ *      delivery is never itself a check's result, so this module writes no
+ *      IntegrationExecution and no Evidence
  *
  * SECURITY:
  *   - Tenant ID is resolved from IntegrationConnection, never from request
@@ -24,7 +25,6 @@
  * @module usecases/webhook-processor
  */
 import { sideDoorTenantWhere } from '@/lib/edition/edition';
-import { EvidenceType } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import '../integrations/bootstrap'; // populate the provider registry in THIS module graph (see usecases/integrations)
 import { registry, integrationRegistry } from '../integrations/registry';
@@ -36,10 +36,10 @@ import { extractSignature, verifyHmacSha256, verifyGitHubSignature } from '../in
 import { openTenantSecret } from '@/lib/security/tenant-sealed';
 import { equalInConstantTime } from '@/lib/security/webhook-admission';
 import { logger } from '@/lib/observability/logger';
-import { sanitizePlainText } from '@/lib/security/sanitize';
 import { getPermissionsForRole } from '@/lib/permissions';
 import crypto from 'crypto';
 import { buildSystemContext } from '../context-system';
+import { enqueue } from '../jobs/queue';
 
 /** Dedup window: ignore duplicate payloads within this period */
 const DEDUP_WINDOW_MS = 5 * 60 * 1000; // 5 minutes
@@ -76,7 +76,7 @@ export interface WebhookInput {
 }
 
 export type WebhookResult =
-    | { status: 'processed'; eventId: string; executionsCreated: number; evidenceCreated: number }
+    | { status: 'processed'; eventId: string; checksStarted: string[] }
     // No `eventId` when the outcome was not recorded: an unverified delivery past
     // the hourly bound.
     | { status: 'ignored'; eventId?: string; reason: string }
@@ -274,7 +274,7 @@ async function recordUnverifiedDelivery(delivery: {
  * Process an incoming webhook event end-to-end.
  *
  * This is the primary entry point called by the webhook route handler.
- * It handles every step from signature verification through evidence creation.
+ * It handles every step from signature verification to starting the checks.
  */
 export async function processIncomingWebhook(input: WebhookInput): Promise<WebhookResult> {
     const { provider, rawBody, headers } = input;
@@ -461,8 +461,7 @@ export async function processIncomingWebhook(input: WebhookInput): Promise<Webho
 
     // 8. Dispatch to provider handler if it supports webhooks
     let processResult: WebhookProcessResult = { status: 'ignored' };
-    let executionsCreated = 0;
-    let evidenceCreated = 0;
+    let checksStarted: string[] = [];
 
     if (webhookHandler) {
         try {
@@ -481,90 +480,22 @@ export async function processIncomingWebhook(input: WebhookInput): Promise<Webho
                 }
             );
 
-            // 8. Create executions/evidence for triggered automation keys
+            // 8a. Start the checks the delivery is about.
             //
-            // The event type is the sender's own text — the body's `action` or
-            // `event_type`, persisted unchanged at step 6a — so it is sanitised
-            // before it goes into an Evidence row. So is the automation key: the
-            // provider returns it, and it equals a key a tenant typed on a
-            // control. The provider name is a registry key (step 1).
-            const evidenceEventType = sanitizePlainText(event.eventType) || 'unknown';
-            if (processResult.triggeredKeys && processResult.triggeredKeys.length > 0) {
-                for (const automationKey of processResult.triggeredKeys) {
-                    // Find controls with this automationKey in the tenant
-                    const controls = await prisma.control.findMany({
-                        where: {
-                            tenantId: matchedConnection.tenantId,
-                            automationKey,
-                            deletedAt: null,
-                        },
-                        select: { id: true, name: true },
-                    });
-
-                    for (const control of controls) {
-                        // Create execution record
-                        const execution = await prisma.integrationExecution.create({
-                            data: {
-                                tenantId: matchedConnection.tenantId,
-                                connectionId: matchedConnection.id,
-                                provider,
-                                automationKey,
-                                controlId: control.id,
-                                status: 'PASSED',
-                                triggeredBy: 'webhook',
-                                resultJson: { source: 'webhook', eventId: event.id },
-                                completedAt: new Date(),
-                            },
-                        });
-                        executionsCreated++;
-
-                        // Create evidence for the check result
-                        const evidence = await prisma.evidence.create({
-                            data: {
-                                tenantId: matchedConnection.tenantId,
-                                // Webhook-created evidence is text-based; EvidenceType enum uses FILE/LINK/TEXT.
-                                // Map to TEXT as the semantically closest value for automation-generated content.
-                                type: EvidenceType.TEXT,
-                                title: `[${provider}] Webhook: ${sanitizePlainText(automationKey)}`,
-                                content: `Automated evidence from ${provider} webhook event.\nEvent type: ${evidenceEventType}\nExecution ID: ${execution.id}`,
-                                category: 'integration',
-                                // SUBMITTED, not APPROVED.
-                                //
-                                // APPROVED here put automation-authored rows
-                                // into the compliance record as reviewed
-                                // evidence without any human ever seeing them —
-                                // and it bypassed the evidence state machine
-                                // outright: `EVIDENCE_TRANSITIONS` allows
-                                // APPROVED only from SUBMITTED, and only via
-                                // `reviewEvidence`, which additionally enforces
-                                // segregation of duties. A direct write is not
-                                // a shortcut through that gate, it is a hole in
-                                // it. For a GRC product this is a
-                                // record-integrity defect, not a UX one.
-                                //
-                                // SUBMITTED rather than DRAFT because the
-                                // content IS complete — nobody is still
-                                // authoring it — so it belongs in the review
-                                // queue, which is exactly what SUBMITTED means
-                                // here. With no submitter recorded, the
-                                // no-self-approval rule leaves any reviewer
-                                // eligible.
-                                status: 'SUBMITTED',
-                            },
-                        });
-                        await prisma.evidenceControlLink.create({
-                            data: {
-                                tenantId: matchedConnection.tenantId,
-                                evidenceId: evidence.id,
-                                controlId: control.id,
-                                createdByUserId: null,
-                            },
-                        });
-                        evidenceCreated++;
-                    }
-                }
+            // A delivery says something changed at the provider. It does not
+            // say what the check would answer, so nothing here writes a result
+            // or evidence: the automation runner reads the provider and stores
+            // what it finds. One job per stored delivery, so a retry of this
+            // step cannot start the same checks twice.
+            const automationKeys = [...new Set(processResult.triggeredKeys ?? [])];
+            if (automationKeys.length > 0) {
+                await enqueue(
+                    'automation-runner',
+                    { tenantId: matchedConnection.tenantId, delivery: { eventId: event.id, automationKeys } },
+                    { jobId: `automation-delivery-${event.id}` },
+                );
+                checksStarted = automationKeys;
             }
-
         } catch (err) {
             const errorMessage = err instanceof Error ? err.message : String(err);
             logger.error('Webhook processing error in ProviderImpl', {
@@ -630,7 +561,7 @@ export async function processIncomingWebhook(input: WebhookInput): Promise<Webho
             }
         } catch (err) {
             // Sync orchestrator failures are logged but do NOT fail the webhook.
-            // The webhook's primary job (persist event, run provider checks, create evidence)
+            // The webhook's primary job (persist event, start the provider's checks)
             // has already succeeded above. Sync is a best-effort follow-on step.
             logger.error('Sync orchestrator dispatch failed', {
                 component: 'integrations',
@@ -659,14 +590,12 @@ export async function processIncomingWebhook(input: WebhookInput): Promise<Webho
         eventId: event.id,
         tenantId: matchedConnection.tenantId,
         status: finalStatus,
-        executionsCreated,
-        evidenceCreated,
+        checksStarted,
     });
 
     return {
         status: 'processed',
         eventId: event.id,
-        executionsCreated,
-        evidenceCreated,
+        checksStarted,
     };
 }

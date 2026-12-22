@@ -780,7 +780,12 @@ describe('listExecutionsForConnection — bound', () => {
 
         await listExecutionsForConnection(makeRequestContext('READER'), 'conn-1');
         expect(findMany.mock.calls[0][0].take).toBe(50);
-        expect(findMany.mock.calls[0][0].where).toStrictEqual({ tenantId: 'tenant-1', connectionId: 'conn-1' });
+        expect(findMany.mock.calls[0][0].where).toStrictEqual({
+            tenantId: 'tenant-1',
+            connectionId: 'conn-1',
+            // A recorded delivery is not a check that ran.
+            NOT: { triggeredBy: 'webhook', jobRunId: null },
+        });
 
         await listExecutionsForConnection(makeRequestContext('READER'), 'conn-1', { limit: 3 });
         expect(findMany.mock.calls[1][0].take).toBe(3);

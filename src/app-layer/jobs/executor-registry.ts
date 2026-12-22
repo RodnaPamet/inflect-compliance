@@ -486,6 +486,7 @@ executorRegistry.register('automation-runner', async (payload) => {
     const r = await runScheduledAutomations({
         tenantId: payload.tenantId,
         dryRun: payload.dryRun,
+        delivery: payload.delivery,
     });
     return makeResult(
         'automation-runner', startedAt, startMs,

@@ -71,9 +71,26 @@ Control.frequency = "DAILY"
 6. Check the payload's SHA-256 hash against that tenant's last 5 minutes
 7. Persist IntegrationWebhookEvent under the tenant (status: received)
 8. Dispatch to provider.handleWebhook()
-9. Create IntegrationExecution + Evidence for triggered keys
+9. Queue one automation-runner job for the triggered keys (named by the event)
 10. Update event status (processed / ignored / error)
 ```
+
+### A delivery starts a check; it is not the result
+
+A provider's message says that something changed, not what the check would
+answer, and its body is what the sender wrote. So a delivery writes no
+`IntegrationExecution` and no `Evidence`. `handleWebhook()` returns the
+automation keys the message concerns (it compares the message's repository, and
+the branch where it names one, with the connection's own), and the automation
+runner then asks the provider for each control with that key that is set up for
+automated checks (`evidenceSource = INTEGRATION`, applicable). The verdict it
+stores carries `triggeredBy: 'webhook'` and `jobRunId: 'webhook-<event id>'`, so
+a retried job repeats no check that already answered.
+
+A `webhook` row with no `jobRunId` is a delivery recorded before this rule. No
+reader counts it: not the scheduler's recent-result check, not connection
+freshness, not a control's check history (`DELIVERY_ONLY_EXECUTION` in
+`src/app-layer/integrations/execution-rows.ts`).
 
 ### What a delivery leaves behind
 
@@ -115,7 +132,8 @@ can suppress another one.
    - evidenceSource = INTEGRATION
    - frequency ≠ AD_HOC
    - nextDueAt ≤ now (or null = never run)
-   - no execution within current frequency window (idempotency)
+   - no PASSED or FAILED result within the current frequency window, and no
+     check that started in the last hour and is still running (idempotency)
 3. For each due control:
    - Resolve provider from registry
    - Find active IntegrationConnection
@@ -134,7 +152,7 @@ can suppress another one.
 | MONTHLY | 30 days |
 | QUARTERLY | 90 days |
 | ANNUALLY | 365 days |
-| AD_HOC | Manual only |
+| AD_HOC | Not scheduled: run by hand, or by a provider's delivery |
 
 ## GitHub Integration Example
 
