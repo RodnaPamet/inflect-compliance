@@ -604,6 +604,11 @@ model Tenant {
   pmReviewers               WorkItemReviewer[]
   pmTypeReviewSteps         WorkItemTypeReviewStep[]
   pmTypeReviewStepReviewers WorkItemTypeReviewStepReviewer[]
+  // A33: checklists and their versions.
+  pmChecklists              Checklist[]
+  pmChecklistVersions       ChecklistVersion[]
+  pmChecklistSections       ChecklistSection[]
+  pmChecklistChecks         ChecklistCheck[]
 
   @@index([organizationId])
   /// Per-region operational scans (e.g. "list every EU tenant").
