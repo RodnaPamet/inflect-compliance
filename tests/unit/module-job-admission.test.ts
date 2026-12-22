@@ -69,8 +69,9 @@ describe('moduleOfJobName', () => {
         // P11.3a: the sweep of its automation rules.
         // Islestone A2d: PM's purge and sort-key rebalance, enqueued per
         // workspace by Platform's nightly module-maintenance-dispatch; A6b
-        // its cycle rollover, A7d its repeats, A8 its intake's wake and purge
-        // and A24 its pages' purge and rebalance, enqueued the same way.
+        // its cycle rollover, A7d its repeats, A8 its intake's wake and purge,
+        // A12c its due reminders and A24 its pages' purge and rebalance,
+        // enqueued the same way.
         expect(moduleJobs).toEqual([
             'pm-work-item-purge',
             'pm-work-item-sortkey-rebalance',
@@ -78,6 +79,7 @@ describe('moduleOfJobName', () => {
             'pm-work-item-recurrence',
             'pm-intake-snooze-wake',
             'pm-intake-purge',
+            'pm-work-item-due',
             'pm-page-purge',
             'pm-page-sortkey-rebalance',
             'crm-deal-stage-changed',
