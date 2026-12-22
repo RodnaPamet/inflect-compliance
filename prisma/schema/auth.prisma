@@ -596,6 +596,7 @@ model Tenant {
   pmAutomationEvents        AutomationEvent[]
   pmAutomationExecutions    PmAutomationExecution[]
   pmAutomationCreatedItems  AutomationCreatedWorkItem[]
+  pmAutomationReviewSteps   AutomationReviewStepAddition[]
   pmAutomationSettings      TenantAutomationSettings?
   pmAutomationUsage         TenantAutomationUsage[]
   pmApiKeyProjectLimits     ApiKeyProjectLimit[]
