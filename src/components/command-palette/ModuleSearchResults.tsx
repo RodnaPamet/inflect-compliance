@@ -23,7 +23,7 @@ import { MODULE_SEARCH_PROVIDERS, moduleSearchPath, type ModuleSearchAnswer, typ
 import { __SEARCH_TUNING__ } from './use-entity-search';
 
 /** A hit found in a text, not in its title or key: the row says where. */
-const TEXT_SOURCES: ReadonlySet<string> = new Set(['description', 'comment', 'body']);
+const TEXT_SOURCES: ReadonlySet<string> = new Set(['description', 'comment', 'body', 'attachment']);
 
 export interface ModuleSearchStatus {
     loading: boolean;
@@ -50,9 +50,11 @@ async function ask(tenantSlug: string, provider: string, query: string, signal: 
     return (await res.json()) as ModuleSearchAnswer;
 }
 
-/** One module's answers as one: the hits in the providers' order, and the note when any of them asks for it. */
+/** One module's answers as one: the hits in the providers' order, each record once, and the note when any of them asks for it. */
 function together(answers: readonly ModuleSearchAnswer[]): ModuleSearchAnswer {
-    return { hits: answers.flatMap((a) => a.hits), meta: { contentMatchesBounded: answers.some((a) => a.meta.contentMatchesBounded && a.hits.length > 0) } };
+    const found = new Map<string, ModuleSearchHit>();
+    for (const hit of answers.flatMap((a) => a.hits)) if (!found.has(`${hit.type}:${hit.id}`)) found.set(`${hit.type}:${hit.id}`, hit);
+    return { hits: [...found.values()], meta: { contentMatchesBounded: answers.some((a) => a.meta.contentMatchesBounded && a.hits.length > 0) } };
 }
 
 /** The hits of one answer by kind, in the order each kind first appears (the API ranks). */
