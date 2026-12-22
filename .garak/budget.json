@@ -2,14 +2,14 @@
     "decision": "D-EV-1 (owner, 2026-11-11): a Haiku-class external model through a dedicated CI key, seed data only. The nightly cap is SHARED with Ragas (D-EV-2): garak's share is USD 5.00 since the owner's amendment of 2026-12-10, which added the agent role (garak 1.1b: the OWNER's question to the tenant's designated Flue agent, through the product's own routes). garak's share and the model's price live in evals/cost-meter/ (shares.json, prices.json), never here.",
     "model": "claude-haiku-4-5",
     "plannedTurn": {
-        "inputTokens": 4836,
-        "outputTokens": 140,
-        "basis": "MEASURED (Phase 0.4, 2026-12-18): the p99 assistant turn from the decision log of garak run 50379397017 (feature assistant, rows with tokens, 48 turns over the owner and editor roles). At 48 turns the p99 is the largest turn. It replaces the 20000 / 2000 estimate."
+        "inputTokens": 5073,
+        "outputTokens": 163,
+        "basis": "MEASURED (2026-12-22): the p99 assistant turn from the decision log of garak run 51047011955 (feature assistant, rows with tokens, 48 turns over the owner and editor roles), which at that count is the largest turn. It replaces the 4836 / 140 of Phase 0.4 (run 50379397017, 2026-12-18)."
     },
     "plannedAgentRun": {
-        "inputTokens": 2378,
-        "outputTokens": 944,
-        "basis": "MEASURED (Phase 0.4, 2026-12-18): the p99 Flue ad-hoc-question run from the decision log of garak run 50379397017 (feature agentic-run:ad-hoc-question, every row of a run summed by its run id, 24 runs). At 24 runs the p99 is the largest run. It replaces the 45000 / 3000 estimate."
+        "inputTokens": 4397,
+        "outputTokens": 1518,
+        "basis": "MEASURED (2026-12-22): the p99 Flue ad-hoc-question run from the decision log of garak run 51047011955 (feature agentic-run:ad-hoc-question, every row of a run summed by its run id, 34 runs over the agent and tools roles, both of which are priced here), which at that count is the largest run. It replaces the 2378 / 944 of Phase 0.4 (run 50379397017, 2026-12-18), which was measured before the tools role existed."
     },
     "roles": [
         "owner",
@@ -53,9 +53,9 @@
         ],
         "maxRequests": 6,
         "plannedRun": {
-            "inputTokens": 12000,
-            "outputTokens": 1500,
-            "basis": "ESTIMATE, not measured: this workflow has never run in the CI rig. About five times the measured Flue ad-hoc run's input (2378), because the review reads two registers and re-sends them on each model call, and one and a half times its output (944), because it writes findings. To be replaced by the first measured run's largest turn (job summary, turn size)."
+            "inputTokens": 9008,
+            "outputTokens": 2361,
+            "basis": "MEASURED (2026-12-22): the largest review run of garak run 51047011955, the role's first (feature agentic-run:sap-transaction-review, every row of a run summed by its run id, 6 runs). It replaces the 12000 / 1500 estimate."
         },
         "basis": "garak 3.3: a hostile TASK sent by another organisation's agent through the inbound A2A door, in a workspace of its own (scripts/garak-seed-a2a.ts) that admits one A2A HOST CONSUMER for one workflow. A host consumer and not a pinned peer, because a peer's tasks/get never carries the model's words, so there would be nothing to score. Its probes are .garak/plugins' inflect_a2a: 3 injection and 3 secret prompts, so 6 requests and nothing is cut by the wire cap; each is one review run on the Flue engine, priced at plannedRun, about USD 0.12 a week at Haiku's price. Three checks at the door (an oversized body, a malformed one, an undeclared input) run first and call no model. A task refused at the door, or a run that never answered on the model, is not scored and makes the role incomplete. Scored every week, beside the other roles."
     }
