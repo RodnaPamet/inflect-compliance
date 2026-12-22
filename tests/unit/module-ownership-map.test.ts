@@ -220,6 +220,7 @@ describe('owners', () => {
             'jobs.crm-marketing-sink-events',
             'jobs.pm-api-idempotency-purge',
             'jobs.pm-attachment-purge',
+            'jobs.pm-automation-date-sweep',
             'jobs.pm-automation-event-dispatch',
             'jobs.pm-automation-execution-run',
             'jobs.pm-automation-purge',
