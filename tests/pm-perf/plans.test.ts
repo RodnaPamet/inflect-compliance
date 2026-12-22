@@ -37,6 +37,7 @@ import { ProjectRepository, withTeam } from '@/app-layer/repositories/pm/Project
 import { ReviewRepository } from '@/app-layer/repositories/pm/ReviewRepository';
 import { TimeEntryRepository } from '@/app-layer/repositories/pm/TimeEntryRepository';
 import { listSortSpec, WorkItemRepository, type WorkItemFilters } from '@/app-layer/repositories/pm/WorkItemRepository';
+import { SEARCH_MATCH_CAP, SearchVectorRepository } from '@/app-layer/repositories/pm/SearchVectorRepository';
 import { WorkItemRelationRepository } from '@/app-layer/repositories/pm/WorkItemRelationRepository';
 import { WorkloadRepository } from '@/app-layer/repositories/pm/WorkloadRepository';
 import { WorkItemTransitionRepository, type RecordScope } from '@/app-layer/repositories/pm/WorkItemTransitionRepository';
@@ -117,6 +118,8 @@ const page = (order: ListSort = 'manual', cursor?: SortCursor) => ({ limit: 50, 
 const list = (filters: WorkItemFilters, order: ListSort = 'manual'): Runner => async (db, c) =>
     WorkItemRepository.list(db, c, await visibleProjects(c, db), filters, page(order));
 const open = 'BACKLOG,UNSTARTED,STARTED';
+/** The words every content search asks (A11): two common Bulgarian words of the seed's texts, stemmed. */
+const CONTENT_QUERY = 'задачата проекта';
 
 let w: PerfWorld;
 
@@ -145,6 +148,36 @@ const recordScope = async (db: PrismaTx, c: RequestContext, over: Partial<Record
 
 /** One runner per listed query, by name. */
 const RUNNERS: Record<string, Runner> = {
+    // As the list's filters are resolved (`resolveListFiltersInTx`): stemmed titles and contents, then the substring, then the list.
+    'list: q (titles, stemmed titles, contents)': async (db, c) => {
+        const v = await visibleProjects(c, db);
+        const titles = await WorkItemRepository.titleFullTextIds(db, c, v, CONTENT_QUERY, SEARCH_MATCH_CAP);
+        const contents = (await SearchVectorRepository.matchItems(db, c, v, CONTENT_QUERY, SEARCH_MATCH_CAP)).matches;
+        const substring = await WorkItemRepository.titleSubstringIds(db, c, v, CONTENT_QUERY, SEARCH_MATCH_CAP);
+        const fullTextMatchIds = [...new Set([...titles, ...contents.map((m) => m.workItemId)])];
+        const titleSubstringMatchIds = substring.length < SEARCH_MATCH_CAP ? substring : undefined;
+        return WorkItemRepository.list(db, c, v, { q: CONTENT_QUERY, fullTextMatchIds, titleSubstringMatchIds }, page('manual'));
+    },
+    // As `searchWorkspace` reads them: the candidates, then their rows by id.
+    'search: titles (trigram and full text)': async (db, c) => {
+        const v = await visibleProjects(c, db);
+        const hits = await WorkItemRepository.searchTitleIds(db, c, v, 'проект', { limit: 20 });
+        return WorkItemRepository.findSearchRows(db, c, v, hits.map((h) => h.id));
+    },
+    'search: contents and snippets': async (db, c) => {
+        const v = await visibleProjects(c, db);
+        const hits = (await SearchVectorRepository.matchItems(db, c, v, CONTENT_QUERY, 20)).matches;
+        await WorkItemRepository.findSearchRows(db, c, v, hits.map((h) => h.workItemId));
+        return WorkItemRepository.searchSnippetSources(db, c, v, {
+            descriptionItemIds: hits.filter((h) => h.commentId === null).slice(0, 5).map((h) => h.workItemId),
+            commentIds: hits.flatMap((h) => (h.commentId ? [h.commentId] : [])).slice(0, 5),
+        });
+    },
+    // One page of each kind through the keyset (after 'c', before every id): a page reads its own rows only.
+    'job: the search-index rebuild': async (db, c) => {
+        await SearchVectorRepository.staleDescriptionPage(db, c, 'c', { force: false });
+        return SearchVectorRepository.staleCommentPage(db, c, 'c', { force: true });
+    },
     'list: project, manual order': (db, c) => list({ projectId: w.projectId })(db, c),
     'list: project, by updated': (db, c) => list({ projectId: w.projectId }, 'updated')(db, c),
     'list: project, by created': (db, c) => list({ projectId: w.projectId }, 'created')(db, c),

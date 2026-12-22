@@ -126,6 +126,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/recipient-lists/[listId]/archive',
         'pm/recipient-lists/[listId]/members',
         'pm/roadmap',
+        'pm/search-index/rebuild',
         'pm/teams',
         'pm/teams/[teamId]',
         'pm/teams/[teamId]/cycle-schedule',
@@ -269,8 +270,8 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         actions.map((action) => `${domain}.${action}`),
     ),
     roleLayer: PM_ROLE_LAYER,
-    jobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance', 'pm-cycle-rollover', 'pm-work-item-recurrence', 'pm-intake-snooze-wake', 'pm-intake-purge', 'pm-intake-email-fetch', 'pm-work-item-due', 'pm-notification-digest', 'pm-notification-purge', 'pm-page-purge', 'pm-page-sortkey-rebalance', 'pm-page-version-compaction', 'pm-goal-purge', 'pm-timesheet-reminder', 'pm-calendar-sync-dispatch', 'pm-calendar-sync-connection', 'pm-calendar-teardown', 'pm-file-check', 'pm-file-sweep', 'pm-attachment-purge'],
-    nightlyJobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance', 'pm-cycle-rollover', 'pm-work-item-recurrence', 'pm-intake-snooze-wake', 'pm-intake-purge', 'pm-work-item-due', 'pm-notification-digest', 'pm-notification-purge', 'pm-page-purge', 'pm-page-sortkey-rebalance', 'pm-page-version-compaction', 'pm-goal-purge', 'pm-timesheet-reminder', 'pm-attachment-purge'],
+    jobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance', 'pm-cycle-rollover', 'pm-work-item-recurrence', 'pm-intake-snooze-wake', 'pm-intake-purge', 'pm-intake-email-fetch', 'pm-work-item-due', 'pm-notification-digest', 'pm-notification-purge', 'pm-page-purge', 'pm-page-sortkey-rebalance', 'pm-page-version-compaction', 'pm-search-index-rebuild', 'pm-goal-purge', 'pm-timesheet-reminder', 'pm-calendar-sync-dispatch', 'pm-calendar-sync-connection', 'pm-calendar-teardown', 'pm-file-check', 'pm-file-sweep', 'pm-attachment-purge'],
+    nightlyJobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance', 'pm-cycle-rollover', 'pm-work-item-recurrence', 'pm-intake-snooze-wake', 'pm-intake-purge', 'pm-work-item-due', 'pm-notification-digest', 'pm-notification-purge', 'pm-page-purge', 'pm-page-sortkey-rebalance', 'pm-page-version-compaction', 'pm-search-index-rebuild', 'pm-goal-purge', 'pm-timesheet-reminder', 'pm-attachment-purge'],
     // A person reads the due reminder (A12c) and the digest (A12e), so they come at Islestone's hours: the reminder when
     // Platform's own task reminder does, the digest once the reminders have rung, and Monday's
     // timesheet reminder (A20d) at 09:20.

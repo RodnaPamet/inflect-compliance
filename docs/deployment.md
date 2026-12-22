@@ -1165,14 +1165,27 @@ image's superuser; if the VM's `.env.prod` names another role, run
 that carries the migration, and its own statement is then a no-op. Check
 which role the URL names before that apply; the repository cannot see it.
 
+**The Bulgarian dictionary.** The image also carries the bgOffice Hunspell
+files the PM module's search configuration `pm.pm_bg_en` is made of (Islestone
+module A11, owner decision 841). The migration
+`20270116100000_pm_search_configuration` refuses a server without them, with a
+message naming the two actions above, and a refused migration keeps `app` from
+starting. So the VM's Postgres must run an image with the dictionary BEFORE the
+release that carries it: run `postgres-refresh-preflight`, then
+`postgres-refresh`, then merge. Afterwards the startup checks of `app` and
+`worker` and the `search` check of `/api/readyz` ask for it only while a
+workspace holds the PM module.
+
 **Rolling back.** Point the line tag at the previous build
 (`docker buildx imagetools create -t ghcr.io/rodnapamet/postgres-pgvector:16-alpine
 ghcr.io/rodnapamet/postgres-pgvector:<previous build tag>`) and run
 `postgres-refresh`, which then sees a registry digest that differs from the
 running one, or revert the reference to `postgres:16-alpine` and apply (a
-changed `image:` line is one `apply` does act on). Either keeps the volume. Once a migration has run `CREATE EXTENSION vector`, the official image
-can still start on the volume, but any query touching a `vector` column fails
-until an image with the extension returns.
+changed `image:` line is one `apply` does act on). Either keeps the volume.
+Once a migration has run `CREATE EXTENSION vector`, the official image can
+still start on the volume, but any query touching a `vector` column fails until
+an image with the extension returns. The same holds for the dictionary: without
+it no PM description or comment can be written or searched.
 
 ### `deploy/.env.prod.example` describes a different deployment
 
