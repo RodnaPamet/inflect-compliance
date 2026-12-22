@@ -139,6 +139,7 @@ const SILENT_WRITERS: Readonly<Record<string, string>> = {
 const AUDITED_WITHOUT_EVENT: Readonly<Record<string, string>> = {
     'import-run.ts writeRows WORK_ITEM_RESTORED': 'An import again: no rule runs on what an import wrote or brought back, as in Islestone (its decision 734).',
     'work-item-collab.ts addImportedCommentInTx COMMENT_ADDED': "A comment an import brought: no rule runs on it, as in Islestone (its decision 734).",
+    'work-item-relations.ts addImportedRelationInTx WORK_ITEM_RELATION_ADDED': 'A relation an import brought: no rule runs on it, as in Islestone (its decision 734).',
 };
 
 interface Source {

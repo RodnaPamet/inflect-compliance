@@ -1171,7 +1171,7 @@ sub-phases it brings and its rough size.
 | A36 | Automation triggers, actions and builder | 5.1c–d | L |
 | A37 (built) | Public API v1, idempotent requests, webhooks, project-restricted keys | 5.2 | L |
 | A38 | Slack and comment by email | 5.4 | L |
-| A39 (in five parts; the first three are built) | Importers: framework, CSV, Jira | 5.5a–b | L |
+| A39 (in five parts; four are built) | Importers: framework, CSV, Jira | 5.5a–b | L |
 | A40 | Linear importer (new) | 5.5c | M |
 | A41 | Perf: the scale seed's module data, the remaining plan checks, latency scenarios, the Redis and memory measurement | H2 to H5 | M |
 | H | The module's hardening gate before internal workspaces use it daily: Islestone's H-gate checks that apply, the manual screen-reader pass Islestone never ran | — | M |
@@ -5239,6 +5239,34 @@ As built (A39c, the reader of Jira Cloud; nothing calls it yet):
   tokens (`ImportSource`), an item's history from its source (`ImportedChange`), the
   plan and the run of a Jira import, its attachments through A31's upload path, and
   its switch. The shapes were never read against a real site.
+
+As built (A39d, Jira Cloud on the server; its pages are A39e):
+- **Off everywhere** until the deployment sets `PM_IMPORT_JIRA=1` beside
+  `PM_IMPORTS=1`; in production it also needs `PM_FILES=1`, for a store and a
+  malware check. Listing and removing a connected site ask for the imports' switch
+  alone, so a stored token can always be removed.
+- **A connected site** (`ImportSource`) keeps an Atlassian account's email and API
+  token, encrypted under the workspace's key; an answer shows the token's last four
+  characters. The token is checked at Jira before it is stored, and destroyed when
+  the site is removed, when the member who gave it leaves, or after 30 days unused
+  (`pm-import-source-expiry`, nightly, whatever the switch says).
+- **An import** is of one project, or of what a JQL filter finds in it, through
+  A39a's chain: the dry run reads the project a page at a time into the staged copy
+  and plans items, comments, cycles of the sprints still ahead, milestones of the
+  versions, relations and attachments; the import writes the same counts. A 429 makes
+  it wait as long as Jira asked. A new dry run reads Jira again only when asked to.
+- **An item's history** in Jira becomes `ImportedChange`: encrypted, written once,
+  shown and never replayed (`GET work-items/[id]/imported-changes`).
+- **An attachment** goes through A31's upload path: the workspace's limits, the
+  staging directory, the malware check; nobody opens it before. No watcher hears of
+  it (Islestone's decision 734); a file the check holds rings who ran the import.
+- **Besides `pm_admin.manage`** and the items' keys, a Jira import asks for the
+  cycles' and the projects' keys, since it makes cycles and milestones.
+- **Beside Islestone's**: a cycle or milestone deleted here since is made again by
+  the next import instead of stopping it; a changelog entry without a new value is
+  read as none; the pieces both sources share are `import-chain.ts`.
+- **Left out**: the pages (A39e), an item's imported history on its page included,
+  and Linear (A40). Never run against a real Jira site.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
