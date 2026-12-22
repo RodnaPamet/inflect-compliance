@@ -5058,10 +5058,27 @@ As built (A34f, work items from an electrical design: the rest of Islestone's su
   its item where a shape becomes one. The Tables view offers it for ticked strings and
   lines. A line has no shape: the request names it by its key (`line`, 400
   `LINE_NOT_ELECTRICAL` on a whiteboard) and its item gets a shape of its own.
-- **Not here yet.** The print view, the documentation pack (4.6g), and the underlay (a
-  photo under the array layouts), which waits for images on canvases.
 - **Tests.** `tests/rendered/pm-electrical-{panel,tables,design}.test.tsx`,
   `tests/integration/pm-canvas-work-items.test.ts`.
+
+As built (A34g, an electrical design's print view: the rest of Islestone's sub-phase
+4.6d; its decisions 407 and 408):
+- **The page's own print view** (`/pm/pages/:id/print`, A27c) shows, for an electrical
+  design while the workspace's setting is on, a notice of what the tables are, the title
+  block, the drawing, the string table with its measured columns left empty, and the bill
+  of materials. The tables are read on the server from the stored drawing by the functions
+  the side panel runs. No check's result is printed. With the setting off it is the
+  drawing's words, as before. The Tables view links to it.
+- **The drawing** is the Versions screen's read-only preview, so tldraw stays behind its
+  one door and its watermark is printed with it. Its frame has one size on screen and on
+  paper, the room on the app's A4 landscape page. Islestone's frame is as wide as the
+  window and another height on paper: tldraw fits a drawing when it is drawn, not again
+  for the printer, so a wide drawing could be cut off there.
+- **Recorded** as every print is: `PAGE_EXPORTED`, format `print`, in the transaction that
+  read the drawing.
+- **Tests.** `tests/rendered/pm-electrical-print.test.tsx`,
+  `tests/integration/pm-canvas-kind.test.ts`. No browser walk was made, so no printed
+  page was looked at.
 
 As built (A35a, the automation events and their outbox; A35 is Islestone's 5.1a
 and 5.1b in five parts: a, this; b, the engine; c, the "Notify" action and the
