@@ -217,12 +217,35 @@ Scopes use the format `resource:action`:
 | `policies:admin` | policies.approve |
 | `admin:write` | admin.manage, admin.members, admin.sso, admin.scim |
 | `processes:read` | No REST permission. It is the resource scope of the MCP tool `propose_process_map` (#5055): a propose key carries it so it never needs `processes:write`, which would let it overwrite maps over REST |
+| `pm:read` | Islestone's configuration in the PM module's public API: projects, teams, statuses, types, labels, cycles, members |
+| `pm_work_items:read` / `:write` / `:delete`, `pm_comments:write` | Work items in the PM module's public API; see below |
 | `mcp:read` / `mcp:propose` | Capability scopes for `/api/mcp`: they set no permission flag. `mcp:read` admits the read tools, `mcp:propose` the propose-not-commit tools; each tool still needs its own resource scope |
 
 `VALID_SCOPES` in `src/lib/auth/api-key-auth.ts` is the full list; the table
 above is the shape, not the inventory. Two scopes are granted only by their
 own name — `admin:agent_registry_view` and `audits:workpaper_view` — and no
 `*` or `<resource>:*` key carries them (`WILDCARD_EXCLUDED_ACTIONS`).
+
+### Module scopes and project limits
+
+A module with roles of its own (PM, Islestone) has its own closed list of
+scopes (`src/lib/modules/pm/contract/api-keys.ts`). They work differently from
+the rest:
+
+- **Named one by one.** There is no `pm:*`, and `*` carries none of them.
+- **Never more than the person who made the key.** The key holds what its scopes
+  name AND what its creator's role in the module holds at that moment
+  (`src/lib/auth/api-key-modules.ts`). A narrower role narrows the key at its
+  next request; a creator who leaves the workspace ends it there.
+- **Made by a person.** A key cannot make one, a key bound to an agent cannot
+  hold one, and a scope the maker's own role lacks is a 400 (`SCOPE_NOT_HELD`).
+- **One door.** The key reaches `/api/t/<slug>/pm/v1/…` and no other path of the
+  module, whatever its scopes (`api-key-path-scope.ts`, reason
+  `module_public_api_only`).
+- **Limited to projects, if asked.** `moduleLimits: { PM: { projectIds: [...] } }`
+  names up to 50 projects the maker sees. It is set when the key is made; to
+  change it, make another key. A project that is deleted only shrinks what the
+  key sees, and a key whose projects are all gone sees none.
 
 ### MCP keys and the exchanged token
 
