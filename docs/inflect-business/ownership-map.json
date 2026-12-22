@@ -1289,6 +1289,10 @@
       "owner": "PM",
       "note": "Islestone module A32f: draws a completed checklist record's PDF and files it on the record. Nothing while PM_FILES is closed."
     },
+    "pm-electrical-pack-pdf": {
+      "owner": "PM",
+      "note": "Islestone module A34j: draws an electrical design's documentation pack and files it on its canvas, as the person who asked. Nothing while PM_FILES is closed."
+    },
     "pm-file-sweep": {
       "owner": "PM",
       "note": "Islestone module A31a: queues one workspace's due file checks and checklist PDFs, ends its abandoned uploads and deletes its removed files' bytes. Nothing while PM_FILES is closed."

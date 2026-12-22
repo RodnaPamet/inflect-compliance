@@ -1166,7 +1166,7 @@ sub-phases it brings and its rough size.
 | A31 (built, in three parts; file names in search came with A32) | Files: storage, the file check, uploads, attachments on items and comments | 4.4a–b | L |
 | A32 (built, in eight parts) | Attachments on pages and canvases, allow and re-check, a check's evidence | 4.4c | M |
 | A33 (built; files on a result and the filed PDF came with A32, the emails are left) | Checklists, records, sign-offs, PDFs | 4.5 | L |
-| A34 (in parts; the core, the equipment library, the canvas's shapes and the editor's tools are built) | Electrical design | 4.6 | L |
+| A34 (built, in ten parts) | Electrical design | 4.6 | L |
 | A35 (built, in five parts) | Automation engine | 5.1a–b | L |
 | A36 (built, in four parts) | Automation triggers, actions and builder, and the rules as a flow | 5.1c–d | L |
 | A37 (built) | Public API v1, idempotent requests, webhooks, project-restricted keys | 5.2 | L |
@@ -5103,6 +5103,43 @@ but its PDF; its decisions 408 and 593):
   asks for it, and is named under the drawing with why.
 - **Tests.** `tests/unit/pm/electrical/pack.test.ts`,
   `tests/rendered/pm-electrical-print.test.tsx`,
+  `tests/integration/pm-electrical-pack.test.ts`. No browser walk was made.
+
+As built (A34j, the documentation pack's PDF: the rest of Islestone's sub-phase 4.6g;
+its decisions 408, 417 and 591 to 596):
+- **"Make PDF"** in the Tables view asks the server for the pack as a file
+  (`POST /pages/{pageId}/electrical-pdf`, `pm_pages.edit`, a person only: a key and an
+  agent are refused), recorded as `PAGE_EXPORTED` with the format `pdf`. It is refused on
+  a canvas that is no electrical design, while the workspace's setting is off, in an
+  archived project and where the deployment keeps no files.
+- **Drawn by the job `pm-electrical-pack-pdf`** as the person who asked, resolved again
+  when it runs, and asked again where the file is stored. It names a work item only when
+  that person may read it, and says "No access" otherwise. One PDF of a canvas is on its
+  way at a time: asking again meanwhile queues nothing.
+- **The drawing is vector**, drawn with PDFKit from the stored records on a page of its
+  own (`pack-drawing.ts`) with the module's symbols; tldraw is not involved, so there is
+  no watermark to keep. Text is drawn as text: no stored value becomes a link, a script
+  or a path. An underlay is its file's checked preview copy, encoded again for its
+  printed size, at most 20 of them and within a total read; one that is not drawn is
+  named with why.
+- **In the workspace's language**, with the report kit's cover, headers and fonts. The
+  kit's tables take headings that wrap (`wrapHeader`), and a column is never narrower
+  than its heading's longest word.
+- **One live PDF a canvas**, a `GENERATED` attachment of the page, filed by the code that
+  files a checklist record's (`generated-file.ts`) and taken by the malware check like
+  any upload. A second takes the place of the first. It is read through its canvas by
+  whoever reads the canvas, is not listed among the canvas's files, and nobody removes
+  it: a removal answers 409 `ATTACHMENT_GENERATED`. The database holds one live row a
+  page (`Attachment_one_live_generated_per_page`).
+- **Held by the check, it is made again**: the person who asked is told as for any file,
+  and the panel offers neither to let it out nor to check it again (decision 596).
+- **Stale** when the drawing was stored again after the one it was drawn from, or an
+  underlay it drew is gone or one it waited for can be drawn. The PDF keeps what it was
+  drawn from (`Attachment.packSourceJson`: the drawing's save time and its underlays'
+  ids). Islestone compares the PDF's own time instead, which misses a save made while the
+  PDF is being drawn.
+- **Tests.** `tests/unit/pm/electrical/pack-pdf.test.ts`,
+  `tests/rendered/pm-electrical-pack-panel.test.tsx`,
   `tests/integration/pm-electrical-pack.test.ts`. No browser walk was made.
 
 As built (A35a, the automation events and their outbox; A35 is Islestone's 5.1a

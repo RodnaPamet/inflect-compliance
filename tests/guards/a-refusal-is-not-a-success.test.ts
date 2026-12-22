@@ -286,8 +286,11 @@ describe('an executor that computes a refusal must report one', () => {
             // stopped changes nothing and says so, a teardown while Slack is
             // closed waits, and a Slack that fails or refuses the deployment's
             // own app throws.
-            callSites: 124,
-            carryingASignal: 24,
+            // 118 since `pm-electrical-pack-pdf` (Islestone module A34j). Somebody who
+            // may no longer ask, and a missing store, are errors that are not
+            // retried; a canvas with no pack to draw any more is PASSED in words.
+            callSites: 125,
+            carryingASignal: 25,
             withoutASignal: 100,
         });
     });
