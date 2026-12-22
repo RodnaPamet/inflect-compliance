@@ -1249,6 +1249,8 @@ api	pm/change-notices	GET	REFUSE	REFUSE	REFUSE
 api	pm/chat/accounts	GET	REFUSE	REFUSE	REFUSE
 api	pm/chat/accounts/[identityId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/chat/accounts/link	POST	REFUSE	REFUSE	REFUSE
+api	pm/chat/channels	GET	REFUSE	REFUSE	REFUSE
+api	pm/chat/channels/[channelId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/chat/connections	GET	REFUSE	REFUSE	REFUSE
 api	pm/chat/connections	POST	REFUSE	REFUSE	REFUSE
 api	pm/chat/connections/[connectionId]	DELETE	REFUSE	REFUSE	REFUSE

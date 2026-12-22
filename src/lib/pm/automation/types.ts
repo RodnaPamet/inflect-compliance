@@ -163,4 +163,6 @@ export interface AutomationPageAffordances {
     manage: boolean;
     /** Of the keys a rule may act, test or read with, those the viewer holds ("pm_work_items.edit"): the builder names the others. */
     heldKeys: string[];
+    /** Point a rule at a Slack channel: Slack is open on the deployment and the viewer manages integrations (A38e). */
+    chatChannels: boolean;
 }
