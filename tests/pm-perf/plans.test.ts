@@ -32,7 +32,7 @@ import { verifyShape } from '../../scripts/pm-seed-scale/seed';
 import { conditionMisses, judgePlans, type CapturedPlan, type PlanVerdict } from './plan-capture';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { FileRepository, onItem, onPage } from '@/app-layer/repositories/pm/FileRepository';
-import { ImportedEntityRepository, ImportStagedRepository } from '@/app-layer/repositories/pm/ImportRepository';
+import { ImportedChangeRepository, ImportedEntityRepository, ImportStagedRepository } from '@/app-layer/repositories/pm/ImportRepository';
 import { ChecklistRecordRepository } from '@/app-layer/repositories/pm/ChecklistRecordRepository';
 import { ChecklistRepository } from '@/app-layer/repositories/pm/ChecklistRepository';
 import { DashboardRepository } from '@/app-layer/repositories/pm/DashboardRepository';
@@ -495,6 +495,14 @@ const RUNNERS: Record<string, Runner> = {
         const ids = (await ImportedEntityRepository.firstWrittenBy(db, c, w.imported.importId, 'WORK_ITEM', null, 100)).map((e) => e.recordId);
         await WorkItemRepository.importStates(db, c, v, ids);
         return WorkItemRepository.liveChildrenOf(db, c, v, ids);
+    },
+    "imports: an item's imported changes": async (db, c) => {
+        await ImportedChangeRepository.forItem(db, c, w.imported.changedItemId, null, 101);
+        return ImportedEntityRepository.sourceOfItem(db, c, w.imported.changedItemId);
+    },
+    'imports: the files a page of items holds': async (db, c) => {
+        const ids = (await ImportedEntityRepository.firstWrittenBy(db, c, w.imported.importId, 'WORK_ITEM', null, 100)).map((e) => e.recordId);
+        return FileRepository.countOwnOfItems(db, c, [w.attachedItemId, ...ids]);
     },
     "time: a page of weeks' sums": (db, c) => TimeEntryRepository.sumsForWeeks(db, c, Array.from({ length: 50 }, (_, i) => ({ userId: w.heavyUserId, weekStart: dateOnlyValue(addDays(w.timeWeek, -7 * i)) }))),
 };
