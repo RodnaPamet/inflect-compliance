@@ -370,6 +370,32 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
         maxBuffers100k: 5000,
         locks: true,
     },
+    // ── The checklist records (A33b): Islestone's entries of the same names (its owner decision 528), its 10k budgets
+    // unchanged. The records list reads `ChecklistRecord`, which is not guarded (a workspace holds hundreds), then its
+    // counts. A record's read is without its files until they join (A31b): the entry gains `evidenceOf` and Islestone's
+    // `Attachment` index then. A record's own rows do not grow with the workspace, so the 100k budgets stay near the 10k
+    // ones; the nightly 100k run measures them.
+    {
+        name: 'checklist records: the list and its counts',
+        methods: ['ChecklistRecordRepository.countsFor'],
+        indexes: ['CheckResult_tenantId_recordId_idx|CheckResult_recordId_checkId_key'],
+        maxBuffers: 550,
+        maxBuffers100k: 700,
+    },
+    {
+        name: 'checklist record: its results (300 checks)',
+        methods: ['ChecklistRecordRepository.results'],
+        indexes: ['CheckResult_tenantId_recordId_idx|CheckResult_recordId_checkId_key'],
+        maxBuffers: 300,
+        maxBuffers100k: 600,
+    },
+    {
+        name: 'checklist records: against an item, and "Opened from"',
+        methods: ['ChecklistRecordRepository.resultsNamingItem'],
+        indexes: ['CheckResult_tenantId_workItemId_idx'],
+        maxBuffers: 40,
+        maxBuffers100k: 60,
+    },
 ];
 
 /** A repository method that reads a guarded table and is not a list query, with why. */
