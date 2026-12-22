@@ -60,7 +60,9 @@ export default async function ErpLedgerPage({
         }
     }
     const serverFilters: Record<string, string> = {};
-    if (book) serverFilters.book = book.id;
+    // Only what the URL says: the browser reads its filters from the URL, so a
+    // book the server chose by itself would be a filter only the server has.
+    if (book && asked === book.id) serverFilters.book = book.id;
     if (from) serverFilters.from = from;
     if (to) serverFilters.to = to;
     if (currency) serverFilters.currency = currency;
