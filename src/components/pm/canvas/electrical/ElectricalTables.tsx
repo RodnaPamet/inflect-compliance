@@ -19,7 +19,8 @@
  *   - "Create work items" from the ticked strings and lines (decision 409),
  *     where the person may make items on this canvas: a string already linked
  *     to an item shows its key and has no box;
- *   - the print view, which holds both beside the drawing (A34g).
+ *   - the print view, which holds both beside the drawing (A34g), and the
+ *     documentation pack's (A34h).
  *
  * The rows come from `src/lib/pm/electrical/tables.ts`, computed by the editor
  * on every change and never stored. No tldraw here.
@@ -244,10 +245,16 @@ export function ElectricalTables({ pageId, tables, billSettings, editable, recor
                     {rows.length > room && <p className="text-xs text-content-error">{tTables('roomLeft', { room })}</p>}
                 </div>
             )}
-            <a href={tenantHref(`/pm/pages/${encodeURIComponent(pageId)}/print`)} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
-                {t('print.open')}
-                <span className="sr-only"> {tPrint('opensInNewTab')}</span>
-            </a>
+            <div className="flex flex-wrap gap-tight">
+                <a href={tenantHref(`/pm/pages/${encodeURIComponent(pageId)}/print`)} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
+                    {t('print.open')}
+                    <span className="sr-only"> {tPrint('opensInNewTab')}</span>
+                </a>
+                <a href={tenantHref(`/pm/pages/${encodeURIComponent(pageId)}/print?view=pack`)} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
+                    {t('pack.open')}
+                    <span className="sr-only"> {tPrint('opensInNewTab')}</span>
+                </a>
+            </div>
         </div>
     );
 }
