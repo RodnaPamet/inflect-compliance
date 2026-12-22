@@ -142,3 +142,12 @@ export const AUTOMATION_PATHS = {
     analytics: (days: number) => `/pm/automation-analytics?days=${days}`,
     settings: '/pm/automation-settings',
 } as const;
+
+/** The module's automation pages, below `/t/<slug>`. A rule opens over the list, an execution over the ledger. */
+export const AUTOMATION_PAGES = {
+    rules: '/pm/automations',
+    rule: (id: string) => `/pm/automations?rule=${encodeURIComponent(id)}`,
+    executions: '/pm/automations/executions',
+    execution: (id: string) => `/pm/automations/executions?execution=${encodeURIComponent(id)}`,
+    analytics: '/pm/automations/analytics',
+} as const;
