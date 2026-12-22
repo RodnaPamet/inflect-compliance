@@ -56,6 +56,8 @@ To take back a link, click **{{ui:audits.evidenceRequests.evidence.unlink}}**. Y
 - **{{ui:audits.evidenceRequests.transition.RETURN}}** sends it back to the people asked. Give a **{{ui:audits.evidenceRequests.act.reasonLabel}}**; they see it.
 - **{{ui:audits.evidenceRequests.transition.REOPEN}}** sends an accepted request back, also with a reason.
 
+Your decision is about the answer you read. If the people asked take it back and submit again while the page is open, the page says so: click **{{ui:audits.evidenceRequests.resubmitted.show}}** and read it, and then you can accept or return it.
+
 ### Send a draft
 
 Click **{{ui:audits.evidenceRequests.transition.OPEN}}**. You are asked whether to email the people asked: **{{ui:audits.evidenceRequests.email.send}}** or **{{ui:audits.evidenceRequests.email.skip}}**.

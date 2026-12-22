@@ -1205,7 +1205,11 @@ new tenant-membership creation path).
   with `expectedUpdatedAt`, and a request that moved since is refused 409
   `EVIDENCE_REQUEST_CHANGED`, so whatever changes what a form would put back
   moves `updatedAt`; every client write locks the request's row first
-  (`lockVisibleRequest`); a list cut at 500 is read again with the audits and
+  (`lockVisibleRequest`), and so do the auditors' steps and evidence links
+  (`lockRequest`); a decision names the submission it was made on
+  (`expectedSubmittedAt`: another one is 409 `EVIDENCE_REQUEST_CHANGED`, and an
+  ACCEPT that names none is refused while the client holds items on the
+  request), which the page sends from `useReadSubmission`; a list cut at 500 is read again with the audits and
   statuses chosen applied by the database (`listNarrowing`), newest audit first,
   and an export judges its cap after that; an act over many requests writes them
   together (`createEvidenceRequestsInTx`) under `REQUEST_BULK_TX`; what is due

@@ -5158,6 +5158,11 @@
         "back": "Back",
         "opened": "{count, plural, one {# request sent.} other {# requests sent.}}"
       },
+      "resubmitted": {
+        "title": "This request was submitted again",
+        "body": "The response changed after you opened this page. Read what was submitted now before you accept or return it.",
+        "show": "Show what was submitted"
+      },
       "act": {
         "returnTitle": "Return to the people asked",
         "reopenTitle": "Reopen the accepted request",
