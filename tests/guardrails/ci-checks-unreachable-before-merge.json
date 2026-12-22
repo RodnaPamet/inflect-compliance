@@ -139,6 +139,11 @@
         "reason": "Opens, updates or closes the parse-fidelity regression issue from what the nightly docling job reported, so it runs only after that job, on a schedule or a dispatch. It holds `issues: write` and runs no package.",
         "coveredBy": "tests/guards/workflow-package-code-holds-no-write-token.test.ts runs on every PR and fails if package code is put beside the issue token; tests/unit/parse-fidelity.test.ts holds both permission blocks. RESIDUAL: the issue calls themselves run only when the nightly runs."
     },
+    "pm-perf.yml:latency": {
+        "kind": "never",
+        "reason": "Nightly latency run of the PM module (Islestone module A41b). It seeds the scale shape, builds the app and times its pages and reads one after another; the build and the seed take most of an hour, and a time is only worth comparing with another taken on the same quiet kind of runner.",
+        "coveredBy": "PARTIAL: tests/unit/pm/latency-harness.test.ts runs on every pull request and holds the budget file, that a scenario which measured nothing fails the run, the verdict's rules and that every scenario has a runner; tests/guards/app-build-heap-bound.test.ts holds the job's build. The times themselves are known only nightly."
+    },
     "pm-perf.yml:plans": {
         "kind": "never",
         "reason": "Nightly plan checks of the PM module (Islestone module map, F3; owner decision 830 chose nightly). It seeds the scale shape into a fresh Postgres, which is the slow part, and judges query plans against buffer budgets measured at that shape; running it per PR would seed per PR.",
