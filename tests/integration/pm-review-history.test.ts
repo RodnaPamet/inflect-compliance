@@ -121,6 +121,7 @@ describeFn('an earlier round is never rewritten, whatever the sequence', () => {
         await prisma.tenant.updateMany({ where: { id: A }, data: { deletedAt: new Date() } });
         await prisma.workItem.updateMany({ where: { tenantId: A }, data: { assigneeId: null, waitingOnUserId: null } });
         await prisma.notification.deleteMany({ where: { tenantId: A } });
+        await prisma.notificationOutbox.deleteMany({ where: { tenantId: A } });
         await prisma.tenantModuleRole.deleteMany({ where: { tenantId: A } });
         await prisma.tenantMembership.deleteMany({ where: { tenantId: A } });
         await prisma.tenant.deleteMany({ where: { id: A } });
