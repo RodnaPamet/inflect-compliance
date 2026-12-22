@@ -3032,7 +3032,7 @@ As built (A19d2, time in the browser):
 - **Not here**: a way to state fewer minutes at Stop, or to discard a running
   timer. The server takes both; Islestone's browser offers neither. The week's
   timesheet and its status, everyone's totals and the project's billable default
-  are A20's.
+  came with A20c.
 - **Tests**: `tests/rendered/pm-time.test.tsx` (both languages, axe),
   `tests/unit/pm/time-week-grid.test.ts`, and the page's read in
   `tests/integration/pm-time-entries.test.ts`.
@@ -3079,7 +3079,7 @@ day is full; f, the tombstone of a purged project; g, the export as Excel):
   (`pm_time.approve`; waiting weeks oldest first, or those decided in 12 weeks)
   and `/pm/timesheets/[timesheetId]` with its entries.
 - **Left out**: Islestone's business metric of decisions, as A19c left out the
-  timer's. The links in the bells lead to pages that part c adds.
+  timer's. The links in the bells lead to pages that came with A20c.
 
 As built (A20b, billable rates and time totals on the server; Islestone's 3.4d
 without its export):
@@ -3118,6 +3118,32 @@ without its export):
 - **Left out**: Islestone's project tombstone. A deleted project somebody
   recorded time in is still kept whole (A19c), so its totals keep its name. The
   export is part d.
+
+As built (A20c, timesheets, totals and rates in the browser):
+- **The Time entry** has tabs (`TimeTabs`): My time, Timesheets for
+  `pm_time.approve`, Time totals for `pm_time.view`. The rail's entry now shows
+  to every role that sees time; a Viewer, who has no week of their own, is taken
+  from `/pm/time` on to Time totals, as Islestone's entry opens there.
+- **My time** carries the week's status line (`TimesheetStatusLine`): Submit,
+  Take back, who decided and the explanation of a return. An empty week asks
+  first. A submitted or approved week offers no change. The line says nothing
+  while approval is off and the week was never submitted.
+- **Timesheets** (`/pm/time/timesheets`): waiting or decided weeks; a row opens
+  the week read-only, with Approve, Return or Reopen as the server offers them
+  for that week. A return and a reopening need an explanation.
+- **Time totals** (`/pm/time/totals`): the month so far, narrowed by dates,
+  project, person and billable, added up four ways. The amount column stands
+  only where the answer carries rates.
+- **Settings → Time tracking** (`/admin/pm/time-tracking`): approval, the list
+  that hears of a submitted week, and for a rates holder the currency, the
+  workspace's rate and members' rates. A project's rates and billable default
+  open from its page and from settings → Projects ("Time").
+- **The entry dialog** starts billable as the item's project has it; for an item
+  still to pick it says the project's default applies and sends nothing.
+- **An amount is read in either notation**: "120,50" is 120.50. Islestone drops
+  every comma, which would have set a Bulgarian reader's rate a hundred times
+  too high.
+- **Tests**: `tests/rendered/pm-timesheets.test.tsx` (both languages, axe).
 
 As built (A15a, the timeline's read and the change of dates on the server; A15
 is Islestone's 3.1b and 3.1c, in two parts: a, this; b, the browser):

@@ -268,6 +268,7 @@ export const SUBPAGES: readonly string[] = [
     '/admin/pm/project-templates',
     '/admin/pm/intake',
     '/admin/pm/recipient-lists',
+    '/admin/pm/time-tracking',
     '/admin/pm/working-calendars',
     '/admin/pm/working-calendars/[teamId]',
     '/admin/members',
@@ -386,6 +387,9 @@ export const SUBPAGES: readonly string[] = [
     // Islestone module A12e: a person's own notification preferences, from the
     // digest's email and the Inbox (A12f).
     '/pm/inbox/notification-preferences',
+    // Islestone module A20c: tabs of the Time entry.
+    '/pm/time/timesheets',
+    '/pm/time/totals',
     // Islestone module A8d: a PM project's Intake opens from settings → Intake.
     '/pm/projects/[projectKey]/intake',
     // Islestone module A7b: a PM project's milestones open from its page, a
