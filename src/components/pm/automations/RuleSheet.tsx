@@ -31,7 +31,7 @@ import { formatDateTime } from '@inflect/ui/lib/format-date';
 import { ExecutionStatusBadge, RuleStatusBadge } from './automation-parts';
 import { actionWords, conditionCount, filterWords, keyWords, statusKey, triggerWords } from './rule-words';
 import { automationRefusal, useAutomationRule, useAutomationWrites, useRecentExecutions } from './use-automations';
-import { useRuleNames } from './use-rule-names';
+import { MANAGES_WEBHOOKS, useRuleNames } from './use-rule-names';
 
 export interface RuleSheetProps {
     ruleId: string;
@@ -84,7 +84,7 @@ function RuleDetails({ rule, rules, affordances, canBuild, onOpenRule, onEdit, o
     const t = useTranslations('modules.pm.automations');
     const toast = useToast();
     const writes = useAutomationWrites();
-    const names = useRuleNames(rules);
+    const names = useRuleNames(rules, affordances.heldKeys.includes(MANAGES_WEBHOOKS));
     const [busy, setBusy] = useState(false);
     const action = parseActionConfig(rule.actionType, rule.actionConfig);
     const keys = action ? actionKeysFor(action).map(keyName) : [];
