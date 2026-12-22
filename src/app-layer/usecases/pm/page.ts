@@ -69,6 +69,7 @@ import {
     type PageSearchHit,
     type PageTreeKey,
 } from '@/lib/pm/pages/types';
+import { SEARCH_ROW_CAP, normaliseSearchQuery } from '@/lib/pm/search/query';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
 import { inPageTreeQueue, lockPageTree } from './page-tree-lock';
@@ -273,20 +274,32 @@ export async function getPage(ctx: RequestContext, id: string): Promise<PageDeta
     });
 }
 
+/** The visibility of one tree, so that the match's bound is not spent on other projects' pages: never wider than `v`. */
+function narrowedToTree(v: ProjectVisibility, projectId: string | null | undefined): ProjectVisibility {
+    if (projectId === undefined) return v;
+    if (projectId === null || (v.kind === 'GRANTED' && !v.projectIds.includes(projectId))) return { kind: 'GRANTED', projectIds: [] };
+    return { kind: 'GRANTED', projectIds: [projectId] };
+}
+
 /**
  * Pages by title in the trees the caller reads, or in one of them (the move
  * dialog's parent search). An archived project's pages are left out, though
- * they are readable, as the work-item list leaves its items out. Fewer than
- * {@link PAGE_SEARCH_MIN} characters find nothing.
+ * they are readable, as the work-item list leaves its items out. The match is
+ * the search's (A11d): the title holds the text or all its words, stemmed, the
+ * best first. Fewer than {@link PAGE_SEARCH_MIN} characters find nothing.
  */
 export async function searchPageTitles(ctx: RequestContext, rawQuery: string, ref?: PageTreeKey): Promise<{ pages: PageSearchHit[] }> {
     await assertCanReadPages(ctx);
-    const text = rawQuery.replace(/\s+/g, ' ').trim();
+    const text = normaliseSearchQuery(rawQuery.replace(/\s+/g, ' '));
     if (text.length < PAGE_SEARCH_MIN) return { pages: [] };
     return runInPmReadContext(ctx, async (db) => {
         const v = await visibleProjects(ctx, db);
-        const projectId = ref === undefined ? undefined : ref.kind === 'project' ? ref.projectId : null;
-        return { pages: await PageRepository.searchTitles(db, ctx, v, text, { projectId, take: PAGE_SEARCH_TAKE }) };
+        const wanted = ref === undefined ? undefined : ref.kind === 'project' ? ref.projectId : null;
+        const within = narrowedToTree(v, wanted);
+        const ids = await PageRepository.searchTitleIds(db, ctx, within, text, { limit: SEARCH_ROW_CAP });
+        const rows = new Map((await PageRepository.findSearchRows(db, ctx, within, ids.map((i) => i.id))).map((r) => [r.id, r] as const));
+        const pages = ids.flatMap((i) => rows.get(i.id) ?? []).filter((r) => wanted === undefined || r.projectId === wanted);
+        return { pages: pages.slice(0, PAGE_SEARCH_TAKE) };
     });
 }
 
