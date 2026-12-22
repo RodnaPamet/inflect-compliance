@@ -14,6 +14,7 @@ import type { AutomationEventName } from './events';
 const WORK_ITEM = ['projectId', 'teamId', 'version'] as const;
 const PAGE = ['projectId', 'kind'] as const;
 const INTAKE = ['projectId', 'channel', 'status', 'formId', 'workItemId', 'declineReason'] as const;
+const CHECKLIST = ['projectId', 'checklistId', 'workItemId'] as const;
 const REVIEW = ['projectId', 'workItemId', 'roundNumber'] as const;
 
 export const AUTOMATION_EVENT_FIELDS: Readonly<Record<AutomationEventName, readonly string[]>> = {
@@ -40,6 +41,12 @@ export const AUTOMATION_EVENT_FIELDS: Readonly<Record<AutomationEventName, reado
     CYCLE_COMPLETED: ['projectId', 'teamId'],
     INTAKE_REQUEST_RECEIVED: INTAKE,
     INTAKE_REQUEST_DECIDED: INTAKE,
+    CHECKLIST_RECORD_STARTED: [...CHECKLIST, 'versionNumber'],
+    CHECK_RESULT_RECORDED: [...CHECKLIST, 'checkKey', 'result'],
+    CHECKLIST_SECTION_SIGNED: [...CHECKLIST, 'sectionKey', 'signerUserId'],
+    CHECKLIST_RECORD_MOVED: [...CHECKLIST, 'fromVersionNumber', 'toVersionNumber'],
+    CHECKLIST_RECORD_COMPLETED: CHECKLIST,
+    CHECKLIST_RECORD_CANCELLED: CHECKLIST,
     PAGE_CREATED: [...PAGE, 'parentId'],
     PAGE_RENAMED: PAGE,
     PAGE_MOVED: [...PAGE, 'parentId', 'fromProjectId'],
