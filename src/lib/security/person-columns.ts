@@ -281,6 +281,7 @@ export const NOT_PERSON_COLUMNS: Readonly<Record<string, string>> = {
     'WebhookDelivery.eventName': 'The name of the event a PM module webhook delivery carries (A37c).',
     'ProjectIntake.emailToken': "The random local part of a PM module project's intake address (A9c): a mailbox, not a person's. Redacted in the diff as a token.",
     'IntakeInboundEmail.emailId': "The mail provider's id of a received email (A9c).",
+    'InboundCommentEmail.emailId': "The mail provider's id of a received reply (A38a).",
     'Initiative.name': "A PM module initiative's name.",
     'ProjectTemplate.name': "A PM module project template's name.",
     'WorkingCalendar.name': "A PM module working calendar's name, chosen by a module Admin.",
