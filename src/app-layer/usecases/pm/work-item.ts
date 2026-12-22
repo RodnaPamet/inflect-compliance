@@ -37,6 +37,7 @@ import { LabelRepository } from '@/app-layer/repositories/pm/LabelRepository';
 import { MentionRepository } from '@/app-layer/repositories/pm/MentionRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
+import { ReviewRepository } from '@/app-layer/repositories/pm/ReviewRepository';
 import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
 import { CommentRepository, WorkItemWatcherRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
 import { WorkItemTypeRepository } from '@/app-layer/repositories/pm/WorkItemTypeRepository';
@@ -83,6 +84,7 @@ import { assertMilestoneOfProject } from './milestone';
 import { writeInitialCustomFieldValues } from './custom-field';
 import { assertFieldWrite, checkCreate, checkTypeChange, checkWrite, ESTIMATE_UNIT_IF_RULED, loadFieldSet, type LoadedFieldSet } from './field-set';
 import { estimateWriteFor } from './work-item-estimate';
+import { endOpenRoundsOnClose, withdrawNewAssigneeRows } from './work-item-review-engine';
 import { loadUsableTemplate, peopleNamedBy, templateSource, templateUseContextInTx } from './work-item-template';
 import { inProjectSequenceQueue } from './project-sequence-queue';
 import { lockWorkItemGraph } from './work-item-graph-lock';
@@ -147,6 +149,13 @@ export async function assertActiveMember(db: PrismaTx, ctx: RequestContext, user
 /** Naming whom a closed item waits on is refused: its work is over (A10a; owner decision 104). */
 function refuseWaitingOnClosed(): ConflictError {
     return new ConflictError('A closed work item waits on nobody. Reopen it first.', { reason: 'ITEM_CLOSED' });
+}
+
+/** Whom an item under review waits on is its open step's reviewers (A13a). */
+function refuseWaitingOnReviewed(): ConflictError {
+    return new ConflictError("A review round is open: the item waits on its open step's reviewers. Add a reviewer, skip the step or withdraw the round instead.", {
+        reason: 'REVIEW_ROUND_OPEN',
+    });
 }
 
 /**
@@ -1003,6 +1012,7 @@ export async function setWorkItemState(ctx: RequestContext, id: string, input: {
         const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, { stateId: to.id, stateCategory: to.category, ...effects });
         if (count === 0) await throwWriteConflict(db, ctx, v, id);
         await applyStateAudit(db, ctx, item, from!, to);
+        if (isClosedCategory(to.category)) await endOpenRoundsOnClose(db, ctx, [id], 'ITEM_CLOSED');
         return readWorkItem(db, ctx, v, id);
     });
 }
@@ -1031,6 +1041,8 @@ export async function assignWorkItem(ctx: RequestContext, id: string, input: { a
             detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['assigneeId'] },
             metadata: { fromAssigneeId: item.assigneeId, toAssigneeId: input.assigneeId },
         });
+        // A person never reviews their own work: the new assignee's pending reviews are withdrawn (A13a).
+        await withdrawNewAssigneeRows(db, ctx, v, [item], input.assigneeId);
         ringAssigned(db, ctx, id, input.assigneeId);
         if (input.assigneeId) ringDue(db, ctx, id, item.dueDate);
         ringWatchers(db, ctx, id, 'assigned', watchPhrase(input.assigneeId ? 'assigneeChanged' : 'assigneeCleared'));
@@ -1046,7 +1058,9 @@ export async function assignWorkItem(ctx: RequestContext, id: string, input: { a
  * change: `If-Match` is optional and the version increases. It never makes
  * the person accountable (ADR 0003 §1) and never makes them a watcher.
  * Naming a person on a closed item is refused. The person named and the
- * item's watchers are rung (A12b); the due reminder is a later part of A12.
+ * item's watchers are rung (A12b). While a review round is open the item
+ * waits on its open step's reviewers, so a person is named by adding a
+ * reviewer: 409 `REVIEW_ROUND_OPEN` (A13a; Islestone's decision 153).
  */
 export async function setWorkItemWaitingOn(ctx: RequestContext, id: string, input: { userId: string | null }, expectedVersion?: number) {
     await assertCanEditWorkItems(ctx, id);
@@ -1057,6 +1071,8 @@ export async function setWorkItemWaitingOn(ctx: RequestContext, id: string, inpu
         await WorkItemRepository.lockForWrite(db, ctx, [id]);
         const item = await loadWritableItem(db, ctx, v, id);
         if (item.waitingOnUserId === input.userId) return readWorkItem(db, ctx, v, id);
+        // Read under the item's lock, which a round's opening takes too.
+        if (await ReviewRepository.hasOpenRound(db, ctx, id)) throw refuseWaitingOnReviewed();
         await assertFieldWrite(db, ctx, item, { waitingOnUserId: input.userId });
         if (input.userId) {
             if (isClosedCategory(item.stateCategory)) throw refuseWaitingOnClosed();
@@ -1092,6 +1108,8 @@ async function softDeleteSubtrees(db: PrismaTx, ctx: RequestContext, rootIds: re
     // Every row of the subtrees, locked in id order before anything is written.
     const locked = await WorkItemRepository.lockForWrite(db, ctx, subtree.map((r) => r.id));
     const deletionId = randomUUID();
+    // An open review round ends with its item; a restore does not reopen it (A13a).
+    await endOpenRoundsOnClose(db, ctx, locked, 'ITEM_DELETED');
     const count = await WorkItemRepository.softDelete(db, ctx, locked, deletionId, new Date());
     return { deletionId, count };
 }

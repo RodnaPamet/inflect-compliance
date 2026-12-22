@@ -14,10 +14,12 @@ import type { PrismaTx } from '@/lib/db-context';
 export class WorkItemMemberRepository {
     /**
      * Lock every item that names `userId` (its assignee, the person it waits
-     * on, or a person value of one of its fields), deleted ones included, in id order, in one
-     * statement, so the removal takes its item locks in a single order.
+     * on, or a person value of one of its fields) and `alsoIds` (the items
+     * whose review still asks them, read through `ReviewRepository`, the
+     * reviewer table's one seam; A13a), deleted ones included, in id order, in
+     * one statement, so the removal takes its item locks in a single order.
      */
-    static async lockItemsNamingMember(db: PrismaTx, tenantId: string, userId: string): Promise<string[]> {
+    static async lockItemsNamingMember(db: PrismaTx, tenantId: string, userId: string, alsoIds: readonly string[] = []): Promise<string[]> {
         const rows = await db.$queryRaw<Array<{ id: string }>>`
             SELECT w."id" FROM pm."WorkItem" w
              WHERE w."tenantId" = ${tenantId}
@@ -26,7 +28,9 @@ export class WorkItemMemberRepository {
                    UNION
                    SELECT b."id" FROM pm."WorkItem" b WHERE b."tenantId" = ${tenantId} AND b."waitingOnUserId" = ${userId}
                    UNION
-                   SELECT v."workItemId" FROM pm."CustomFieldValue" v WHERE v."tenantId" = ${tenantId} AND v."userId" = ${userId})
+                   SELECT v."workItemId" FROM pm."CustomFieldValue" v WHERE v."tenantId" = ${tenantId} AND v."userId" = ${userId}
+                   UNION
+                   SELECT unnest(${[...new Set(alsoIds)]}::text[]))
              ORDER BY w."id"
                FOR UPDATE OF w`;
         return rows.map((r) => r.id);
