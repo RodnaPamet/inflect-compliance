@@ -45,7 +45,7 @@ import {
 import { logEvent } from '../events/audit';
 import { assertCanAdmin } from '../policies/common';
 import type { RequestContext } from '../types';
-import { assertMayAuthorizeHrisFeed } from './hris-feed-trust';
+import { assertMayAuthorizeHrisFeed } from './identity-connection-trust';
 
 /** The provider id, spelled once. */
 const WORKDAY_PROVIDER = 'workday';

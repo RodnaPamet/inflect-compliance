@@ -1733,15 +1733,21 @@ sequence.
 | `IdentityAccountLink` | `identity-account-link.ts::reconcileIdentityAccountLinks`, whose ONLY caller is `reconcileLinksAfterSync` inside `runIdentitySyncJob` |
 | `Employee` | `personnel.ts::createEmployee` (MANUAL), `personnel.ts::setEmployeeManager` (the `managerEmployeeId` COLUMN only, #2492) and `hris-sync.ts` (HRIS). There is still **no update path** for an employee's status outside HRIS sync — the manager path cannot reach that column, and `tests/guards/employee-status-single-write-seam.test.ts` fails if it ever does, or if a third file starts writing an `Employee` row at all |
 
-**Choosing the HRIS feed is Owner-tier while either direction is above DISABLED**
-(`usecases/hris-feed-trust.ts`, reason `HRIS_FEED_IS_OWNER_TIER`, a 403 and an
-`AUTHZ_DENIED` row). Both passes act on what that feed reports, so creating or
-switching on an HRIS connection, or changing any of its configuration or its
-credential, then needs `admin.tenant_lifecycle`. Naming one, its write-back
-opt-in, preparing one switched off, sync, Test and switching one OFF (the brake)
-stay on `admin.manage`. Every writer of an HRIS connection asks it: the
-connection upsert, inside its own transaction, and the Workday and OrangeHRM
-consents, at the start and again before the code is spent.
+**Choosing the systems the passes act on is Owner-tier while either direction is
+above DISABLED** (`usecases/identity-connection-trust.ts`, reason
+`IDENTITY_CONNECTION_IS_OWNER_TIER`, a 403 and an `AUTHZ_DENIED` row): the HRIS
+connection both passes believe, and the directory connection they write through
+(`WRITABLE_IDENTITY_PROVIDERS`). Creating or switching one on, changing any of
+its configuration or its credential, or granting a directory
+`writesEnabled` / `joinerWritesEnabled` then needs `admin.tenant_lifecycle`.
+Naming one, the settings only its own checks read (`NOT_A_TRUST_FIELD`; a field
+not listed there is held), an HRIS write-back opt-in, preparing one switched off,
+sync and Test stay on `admin.manage`, and so do the two brakes, withdrawing a
+write grant and switching one OFF. Every writer asks it: the connection upsert,
+inside its own transaction, and the Workday and OrangeHRM consents, at the start
+and again before the code is spent. While both directions are DISABLED an ADMIN
+sets all of it up, so the write-policy page names each enabled feed and
+directory, and what the directory permits, before an owner widens.
 
 **The link reconcile lives in the JOB, not the usecase.** `runIdentitySync` (which
 the manual "Sync now" route calls) enumerates the directory; `runIdentitySyncJob`

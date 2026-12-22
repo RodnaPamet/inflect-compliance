@@ -64,7 +64,7 @@ import {
 } from '@/app-layer/integrations/cloud-posture/provider-staleness';
 import { reportPostureProviderStaleness } from './posture-provider-staleness';
 import { resetExternalWriteForNewAddress } from './external-write-policy';
-import { assertMayChangeHrisFeed, hrisFeedTrustChanges } from './hris-feed-trust';
+import { assertMayChangeIdentityConnection, identityTrustChanges } from './identity-connection-trust';
 import { STORED_CREDENTIAL_HOST_CHANGED } from '@/lib/integrations/config-form-values';
 
 /** Providers whose connection-level sync runs a directory/account sync. */
@@ -111,11 +111,11 @@ const SECURITY_WEAKENING_FLAGS = ['allowSelfSignedTls', 'insecureSkipVerify', 'd
  * bounded to a set of updates; what could not be recovered was WHICH update
  * granted it. That is the same question the TLS list exists to answer.
  *
- * `writesEnabled` is the key on both directory providers
- * (`active-directory/index.ts:397`, `entra-id/index.ts:202`);
+ * `writesEnabled` is the leaver's key on both directory providers and
+ * `joinerWritesEnabled` the joiner's (each provider's `write-direction.ts`);
  * `writeBackEnabled` is the HRIS equivalent (`hris/write-back.ts`).
  */
-const WRITE_AUTHORITY_FLAGS = ['writesEnabled', 'writeBackEnabled'] as const;
+const WRITE_AUTHORITY_FLAGS = ['writesEnabled', 'joinerWritesEnabled', 'writeBackEnabled'] as const;
 
 /**
  * Both lists, because the audit field carries both.
@@ -465,9 +465,9 @@ export async function upsertIntegrationConnection(
                 input.configJson != null
                     ? carryUsecaseWrittenKeys(existing.configJson, validatedConfig)
                     : undefined;
-            await assertMayChangeHrisFeed(db, ctx, {
+            await assertMayChangeIdentityConnection(db, ctx, {
                 connectionId: existing.id,
-                fields: hrisFeedTrustChanges({
+                fields: identityTrustChanges({
                     provider: existing.provider,
                     stored: existing,
                     willBeEnabled,
@@ -594,9 +594,9 @@ export async function upsertIntegrationConnection(
         }
 
         // Create new
-        await assertMayChangeHrisFeed(db, ctx, {
+        await assertMayChangeIdentityConnection(db, ctx, {
             connectionId: null,
-            fields: hrisFeedTrustChanges({
+            fields: identityTrustChanges({
                 provider: input.provider,
                 stored: null,
                 willBeEnabled,

@@ -49,9 +49,9 @@ jest.mock('@/app-layer/usecases/integrations', () => ({
 
 // Reads the tenant's write policy; held against a real database in
 // tests/integration/hris-feed-trust.test.ts.
-const hrisFeedHeldMock = jest.fn(async (_ctx: unknown) => false);
-jest.mock('@/app-layer/usecases/hris-feed-trust', () => ({
-    isHrisFeedHeldFromCaller: (ctx: unknown) => hrisFeedHeldMock(ctx),
+const heldProvidersMock = jest.fn(async (_ctx: unknown): Promise<string[]> => []);
+jest.mock('@/app-layer/usecases/identity-connection-trust', () => ({
+    listProvidersHeldFromCaller: (ctx: unknown) => heldProvidersMock(ctx),
 }));
 
 import { NextRequest } from 'next/server';

@@ -30,7 +30,7 @@ jest.mock('@/app-layer/integrations/providers/orangehrm/token', () => ({
 }));
 
 import { removeIntegrationConnection, upsertIntegrationConnection } from '@/app-layer/usecases/integrations';
-import { isHrisFeedHeldFromCaller, listEnabledHrisFeeds } from '@/app-layer/usecases/hris-feed-trust';
+import { listEnabledIdentityConnections, listProvidersHeldFromCaller } from '@/app-layer/usecases/identity-connection-trust';
 import { completeWorkdayConsent, workdayConsentTarget } from '@/app-layer/usecases/workday-connection-consent';
 import {
     completeOrangeHrmConsent,
@@ -41,7 +41,7 @@ const prisma: PrismaClient = prismaTestClient();
 
 const TENANT = 'hris-feed-trust';
 const CALLER_EMAIL = 'caller@hris-feed-trust.test';
-const REFUSED = { status: 403, details: { reason: 'HRIS_FEED_IS_OWNER_TIER' } };
+const REFUSED = { status: 403, details: { reason: 'IDENTITY_CONNECTION_IS_OWNER_TIER' } };
 
 let userId: string;
 
@@ -107,7 +107,7 @@ async function expectRefused(act: () => Promise<unknown>, fields: string[], id?:
     expect(rows[0].detailsJson).toMatchObject({
         category: 'access',
         event: 'authz_denied',
-        reason: 'hris_feed_is_owner_tier',
+        reason: 'identity_connection_is_owner_tier',
         required: 'admin.tenant_lifecycle',
         fields,
     });
@@ -335,15 +335,17 @@ describe('while both directions are Disabled', () => {
 });
 
 describe('what the pages are told', () => {
-    it('the integrations page: whether a save would be held from this caller', async () => {
-        expect(await isHrisFeedHeldFromCaller(as('ADMIN'))).toBe(false);
+    it('the integrations page: the HR systems a save would be held for, from this caller', async () => {
+        expect(await listProvidersHeldFromCaller(as('ADMIN'))).toEqual([]);
         await setLadder({ joiner: 'DRY_RUN' });
-        expect(await isHrisFeedHeldFromCaller(as('ADMIN'))).toBe(true);
-        expect(await isHrisFeedHeldFromCaller(as('OWNER'))).toBe(false);
+        expect(await listProvidersHeldFromCaller(as('ADMIN'))).toEqual(
+            expect.arrayContaining(['bamboohr', 'workday', 'orangehrm']),
+        );
+        expect(await listProvidersHeldFromCaller(as('OWNER'))).toEqual([]);
     });
 
     it('the write policy page: the HR system switched on, and no other connection', async () => {
-        expect(await listEnabledHrisFeeds(as('OWNER'))).toEqual([]);
+        expect((await listEnabledIdentityConnections(as('OWNER'))).hrisFeeds).toEqual([]);
         await seedConnection();
         await seedConnection({ provider: 'orangehrm', configJson: ORANGE_CONFIG, isEnabled: false });
         await upsertIntegrationConnection(as('OWNER'), {
@@ -352,6 +354,8 @@ describe('what the pages are told', () => {
             configJson: { owner: 'acme', repo: 'app' },
             secrets: { token: 'typed-secret' },
         });
-        expect(await listEnabledHrisFeeds(as('OWNER'))).toEqual([{ name: 'HR feed', provider: 'workday' }]);
+        expect((await listEnabledIdentityConnections(as('OWNER'))).hrisFeeds).toEqual([
+            { name: 'HR feed', provider: 'workday' },
+        ]);
     });
 });

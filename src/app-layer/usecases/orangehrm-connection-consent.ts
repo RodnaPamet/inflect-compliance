@@ -36,7 +36,7 @@ import { ORANGEHRM_PROVIDER_ID } from '@/app-layer/integrations/providers/orange
 import { logEvent } from '../events/audit';
 import { assertCanAdmin } from '../policies/common';
 import type { RequestContext } from '../types';
-import { assertMayAuthorizeHrisFeed } from './hris-feed-trust';
+import { assertMayAuthorizeHrisFeed } from './identity-connection-trust';
 
 interface ConnectionCredentials {
     client: OrangeHrmOAuthClient;
