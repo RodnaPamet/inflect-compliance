@@ -239,6 +239,7 @@ describe('owners', () => {
             'jobs.pm-comment-email-purge',
             'jobs.pm-comment-email-sweep',
             'jobs.pm-cycle-rollover',
+            'jobs.pm-electrical-pack-pdf',
             'jobs.pm-file-check',
             'jobs.pm-file-recheck',
             'jobs.pm-file-sweep',
