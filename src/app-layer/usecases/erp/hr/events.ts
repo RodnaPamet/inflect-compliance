@@ -25,7 +25,7 @@ import { moduleTasksChanged } from '../../task-module';
 import { erpPageSize, erpStaleVersion, isErpRecordId } from '../policy';
 import { eventCancelRefusal, needsEscalation, readEventViewsInTx } from './event-views';
 import { assertErpHr, openEmploymentWhere } from './policy';
-import { actorId, asHrRefusal, lockEmploymentInTx, lockTimeMonthsInTx, todayIn } from './records';
+import { actorId, asHrRefusal, lockEmploymentInTx, lockTimeMonthsInTx, pageGone, todayIn } from './records';
 import { openStepsInTx, settleStepsInTx } from './steps';
 
 export interface EmploymentEventInput {
@@ -141,7 +141,7 @@ export async function listEmploymentEvents(ctx: RequestContext, query: EventList
                       select: { id: true, status: true, submitBy: true },
                   })
                 : null;
-            if (!after) throw badRequest('That page is no longer there. Read the list from the start.', { reason: 'ERP_FIELD_INVALID', field: 'cursor' });
+            if (!after) throw pageGone();
             const later = STATUS_ORDER.slice(STATUS_ORDER.indexOf(after.status) + 1);
             and.push({
                 OR: [

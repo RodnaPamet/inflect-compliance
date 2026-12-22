@@ -116,6 +116,10 @@ export function requireDay(value: unknown, field: string): string {
     return value;
 }
 
+/** A page starts after a record the caller may open; any other cursor says nothing about its record. */
+export const pageGone = () =>
+    badRequest('That page is no longer there. Read the list from the start.', { reason: 'ERP_FIELD_INVALID', field: 'cursor' });
+
 /** The person acting. The gate has already refused anybody who is not one. */
 export function actorId(ctx: RequestContext): string {
     return ctx.userId as string;

@@ -26,7 +26,7 @@ import {
 } from './employment-views';
 import { cancelOpenEventsInTx, owedWhere, recordEmploymentEventInTx } from './events';
 import { assertErpHr, assertPayrollView, holdsPayrollView, openEmploymentWhere } from './policy';
-import { actorId, asHrRefusal, lockEmploymentInTx, lockTimeMonthsInTx, requireDay, todayIn } from './records';
+import { actorId, asHrRefusal, lockEmploymentInTx, lockTimeMonthsInTx, pageGone, requireDay, todayIn } from './records';
 import { checkStatutory, lockStatutoryInTx, sameStatutory, statutoryRecordInTx, writeStatutoryInTx } from './statutory';
 
 /** The only kind of employment this build may keep: a private-sector labour contract. */
@@ -71,12 +71,21 @@ export async function listEmployments(ctx: RequestContext, query: EmploymentList
             const range = query.deadline === 'LATE' ? { lt: dayAsDate(today) } : { gte: dayAsDate(today), lte: dayAsDate(addCalendarDays(today, 1)) };
             and.push({ events: { some: owedWhere(range) } });
         }
+        if (query.cursor !== undefined) {
+            const after = isErpRecordId(query.cursor)
+                ? await db.erpEmployment.findFirst({
+                      where: { id: query.cursor, tenantId: ctx.tenantId, ...openEmploymentWhere(ctx) },
+                      select: { id: true, createdAt: true },
+                  })
+                : null;
+            if (!after) throw pageGone();
+            and.push({ OR: [{ createdAt: { lt: after.createdAt } }, { createdAt: after.createdAt, id: { lt: after.id } }] });
+        }
         const rows = await db.erpEmployment.findMany({
             where: { tenantId: ctx.tenantId, ...openEmploymentWhere(ctx), AND: and },
             select: employmentSelect,
             orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
             take: take + 1,
-            ...(isErpRecordId(query.cursor) ? { cursor: { id: query.cursor }, skip: 1 } : {}),
         });
         const page = rows.slice(0, take);
         return {

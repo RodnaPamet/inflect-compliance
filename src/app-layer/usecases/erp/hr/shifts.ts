@@ -20,7 +20,7 @@ import { eachDay, isScheduledDay, versionInForce, type ContractTerms } from '@/l
 import type { HrPage, ShiftKind, ShiftStatus, ShiftView } from '@/lib/erp/hr/wire';
 import { assertErpCommandId, erpFingerprint, erpPageSize, erpStaleVersion, isErpRecordId, recordErpDenial } from '../policy';
 import { assertErpHr, holdsHrKey, openEmploymentWhere } from './policy';
-import { actorId, asHrRefusal, employeeNamesInTx, lockTimeMonthsInTx, requireDay } from './records';
+import { actorId, asHrRefusal, employeeNamesInTx, lockTimeMonthsInTx, pageGone, requireDay } from './records';
 import { readTimeEmploymentsInTx, type TimeEmployment } from './time-employments';
 
 /** The longest span one planning command covers. */
@@ -109,9 +109,25 @@ export async function listShifts(ctx: RequestContext, query: ShiftListQuery = {}
     const to = query.to === undefined ? null : requireDay(query.to, 'to');
     const take = erpPageSize(query.limit);
     return runInTenantContext(ctx, async (db) => {
+        const after = isErpRecordId(query.cursor)
+            ? await db.erpShift.findFirst({
+                  where: { id: query.cursor, tenantId: ctx.tenantId, employment: openEmploymentWhere(ctx) },
+                  select: { id: true, workedOn: true, startsAt: true },
+              })
+            : null;
+        if (query.cursor !== undefined && !after) throw pageGone();
         const rows = await db.erpShift.findMany({
             where: {
                 tenantId: ctx.tenantId,
+                ...(after
+                    ? {
+                          OR: [
+                              { workedOn: { lt: after.workedOn } },
+                              { workedOn: after.workedOn, startsAt: { lt: after.startsAt } },
+                              { workedOn: after.workedOn, startsAt: after.startsAt, id: { lt: after.id } },
+                          ],
+                      }
+                    : {}),
                 employment: openEmploymentWhere(ctx),
                 ...(query.employmentId ? { employmentId: query.employmentId } : {}),
                 ...(query.kind ? { shiftKind: query.kind } : {}),
@@ -121,7 +137,6 @@ export async function listShifts(ctx: RequestContext, query: ShiftListQuery = {}
                     : {}),
             },
             orderBy: [{ workedOn: 'desc' }, { startsAt: 'desc' }, { id: 'desc' }],
-            ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
             take: take + 1,
             select: shiftSelect,
         });
