@@ -45,6 +45,20 @@ jest.mock('@/lib/prisma', () => ({
     },
 }));
 
+// How far the act reaches each person is read from several tables, and proven
+// against the database in
+// tests/integration/admin-reach-follows-membership-agreement.test.ts.
+// Here it is everybody, unless a case names who is limited.
+const mockLimitedHere: string[] = [];
+jest.mock('@/lib/auth/membership-agreement', () => ({
+    readPersonReach: async (_tenantId: string, userId: string) =>
+        mockLimitedHere.includes(userId) ? 'THIS_WORKSPACE' : 'EVERYWHERE',
+    splitByReach: async (_tenantId: string, userIds: readonly string[]) => ({
+        everywhere: userIds.filter((id) => !mockLimitedHere.includes(id)),
+        thisWorkspace: userIds.filter((id) => mockLimitedHere.includes(id)),
+    }),
+}));
+
 jest.mock('../../../src/app-layer/events/audit', () => ({
     logEvent: jest.fn().mockResolvedValue(undefined),
 }));
@@ -79,6 +93,7 @@ const liveOwnRow = (overrides: Record<string, unknown> = {}) =>
 
 beforeEach(() => {
     jest.clearAllMocks();
+    mockLimitedHere.length = 0;
     mockUserUpdate.mockResolvedValue({ id: 'user-1', sessionVersion: 2 } as never);
     mockUserUpdateMany.mockResolvedValue({ count: 0 } as never);
     mockSessionUpdateMany.mockResolvedValue({ count: 0 } as never);
@@ -287,7 +302,7 @@ describe('revokeAllTenantSessions', () => {
 
         const result = await revokeAllTenantSessions(ctx, 'sess-current');
 
-        expect(result).toEqual({ usersAffected: 3, currentSessionKept: true });
+        expect(result).toEqual({ usersAffected: 3, usersLimitedToThisWorkspace: 0, currentSessionKept: true });
         // The caller is NOT in the version bump: it would end this session too.
         expect(mockUserUpdateMany).toHaveBeenCalledWith({
             where: { id: { in: ['u1', 'u3'] } },
@@ -308,7 +323,7 @@ describe('revokeAllTenantSessions', () => {
 
         const result = await revokeAllTenantSessions(makeRequestContext('ADMIN'), 'sess-current');
 
-        expect(result).toEqual({ usersAffected: 2, currentSessionKept: true });
+        expect(result).toEqual({ usersAffected: 2, usersLimitedToThisWorkspace: 0, currentSessionKept: true });
         expect(mockUserUpdateMany).toHaveBeenCalledWith({
             where: { id: { in: ['u1', 'u2'] } },
             data: { sessionVersion: { increment: 1 } },
@@ -323,11 +338,44 @@ describe('revokeAllTenantSessions', () => {
 
         const result = await revokeAllTenantSessions(makeRequestContext('ADMIN'), null);
 
-        expect(result).toEqual({ usersAffected: 2, currentSessionKept: false });
+        expect(result).toEqual({ usersAffected: 2, usersLimitedToThisWorkspace: 0, currentSessionKept: false });
         expect(mockUserUpdateMany).toHaveBeenCalledWith({
             where: { id: { in: ['u1', 'user-1'] } },
             data: { sessionVersion: { increment: 1 } },
         });
+    });
+});
+
+describe('a person this workspace may not reach everywhere', () => {
+    it('is signed out of this workspace only, and the result says so', async () => {
+        mockLimitedHere.push('other');
+        mockMembershipFindUnique.mockResolvedValueOnce({ id: 'm1', role: 'READER' } as never);
+
+        const result = await revokeUserSessions(makeRequestContext('ADMIN', { tenantId: 'tenant-A' }), 'other');
+
+        expect(result).toEqual({ userId: 'other', newSessionVersion: null, reach: 'THIS_WORKSPACE' });
+        expect(mockUserUpdate).not.toHaveBeenCalled();
+        expect(mockSessionUpdateMany).toHaveBeenCalledTimes(1);
+        expect(mockSessionUpdateMany).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: { tenantId: 'tenant-A', userId: { in: ['other'] }, revokedAt: null },
+            }),
+        );
+    });
+
+    it('is counted apart in Revoke All', async () => {
+        mockLimitedHere.push('u2');
+        mockMembershipFindMany.mockResolvedValueOnce([{ userId: 'u1' }, { userId: 'u2' }] as never);
+
+        const result = await revokeAllTenantSessions(makeRequestContext('ADMIN', { tenantId: 'tenant-A' }), null);
+
+        expect(result).toMatchObject({ usersAffected: 2, usersLimitedToThisWorkspace: 1 });
+        expect(mockUserUpdateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: { in: ['u1'] } } }));
+        expect(mockSessionUpdateMany).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: { tenantId: 'tenant-A', userId: { in: ['u2'] }, revokedAt: null },
+            }),
+        );
     });
 });
 

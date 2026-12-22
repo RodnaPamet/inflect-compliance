@@ -256,6 +256,7 @@
   "An A2A peer invitation is revoked by a person, not by an API key": "Покана към партньор за A2A се отменя от човек, а не от API ключ",
   "An API key cannot approve the risk appetite; a person must": "API ключ не може да одобри апетита за риск; трябва да го направи човек",
   "An API key has no bell to switch.": "API ключът няма уведомления, които да превключва.",
+  "An API key is created by a person, never by another key, an agent or a job.": "API ключ се създава от човек, а не от друг ключ, агент или задача.",
   "An EVIDENCE proposal is CREATE-shaped: it asks for new evidence and names no existing record.": "Предложението за доказателство е за създаване: то иска ново доказателство и не посочва съществуващ запис.",
   "An EXTERNAL_WRITE proposal is CREATE-shaped: its prior state travels in the payload, because there is no record of ours to diff it against.": "Предложението за външен запис е за създаване: предишното му състояние се предава в съдържанието, защото няма наш запис, с който да се сравни.",
   "An OWNER_DEPARTED kill is engaged only by the owner-orphan pass.": "Авариен стоп поради напуснал отговорник се задейства само от проверката за агенти без отговорник.",

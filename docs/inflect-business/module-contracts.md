@@ -616,7 +616,11 @@ explicitly, with an audit row.
   not an External auditor or a Client, in a workspace that holds ERP; taking
   away is always allowed. Every change writes `MEMBER_RESTRICTED_ACCESS_CHANGED`
   naming the member by id. Two database CHECKs hold the list to the known keys
-  and keep it off the two confined roles.
+  and keep it off the two confined roles. The list ends with the membership:
+  whatever ends or brings back a membership empties it in the same transaction
+  and names what it held in the act's audit row
+  (`usecases/membership-standing.ts`), so a person who returns holds a key only
+  once an owner grants it again.
 - **New keys use the same list.** The phases that build the data (P20 bank,
   P22 to P24 payroll) add their keys (for example preparing or releasing a
   payroll run) to `RESTRICTED_PERMISSION_KEYS` and the CHECK in one migration,
