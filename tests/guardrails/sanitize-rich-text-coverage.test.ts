@@ -294,6 +294,8 @@ const RICH_TEXT_COVERAGE: Readonly<
     // wrote: each through `plain` (sanitizePlainText) in the one writer,
     // `recordStatementInTx`.
     ErpBankStatementLine: { usecases: ['src/app-layer/usecases/erp/bank-statements.ts'], sanitizer: 'sanitizePlainText' },
+    // P20.2 — a person's note on a bank match, sanitised in `proposeErpBankMatch`.
+    ErpBankMatch: { usecases: ['src/app-layer/usecases/erp/bank-matches.ts'], sanitizer: 'sanitizePlainText' },
     // `EvidenceReview.comment` is the reviewer's rationale — including the
     // MANDATORY rejection reason. It is decrypted by the evidence UI, the owner
     // notification, the audit trail, PDF export and the audit-pack share link,

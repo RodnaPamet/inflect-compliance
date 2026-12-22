@@ -172,6 +172,11 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     'ErpBankMovement',
     'ErpBankFeedConnection',
     'ErpBankFeedCheckpoint',
+    // P20.2: what a bank transaction was said to have paid, by whom, who
+    // decided it and the journal it made, with both of its sides.
+    'ErpBankMatch',
+    'ErpBankMatchMovement',
+    'ErpBankMatchTarget',
     'ExternalWriteJournal',
     'IdentityWriteJournal',
     'Incident',

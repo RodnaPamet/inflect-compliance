@@ -11,6 +11,7 @@ import {
     BANK_FILE_DELIMITERS,
     BANK_FILE_ENCODINGS,
 } from '@/lib/erp/bank-file';
+import { BANK_REJECTION_CODES, BANK_TARGET_KINDS } from '@/lib/erp/bank-matching';
 
 /** The largest statement upload, form fields included. */
 export const ERP_BANK_UPLOAD_MAX_BYTES = 2 * 1024 * 1024 + 64 * 1024;
@@ -90,3 +91,42 @@ export const ErpBankFeedRevokeBody = z.object({ expectedVersion: version }).stri
 export const ErpBankFeedSettleBody = z
     .object({ expectedVersion: version, action: z.enum(['ROLL_BACK', 'ACCEPT_GAP']), checkpointId: id.nullable().optional() })
     .strict();
+
+export const ErpBankMovementsQuery = z
+    .object({ bankAccountId: id.optional(), state: z.enum(['OPEN', 'ALL']).optional(), limit: z.coerce.number().int().min(1).max(100).optional(), cursor: id.optional() })
+    .strict();
+
+export const ErpBankMatchesQuery = z
+    .object({
+        status: z.enum(['PROPOSED', 'APPROVED', 'REJECTED', 'UNMATCH_REQUESTED', 'UNMATCHED', 'RETURNED']).optional(),
+        limit: z.coerce.number().int().min(1).max(100).optional(),
+        cursor: id.optional(),
+    })
+    .strict();
+
+const matchMovement = z.object({ movementId: id, amount: balance.optional(), rate: z.string().min(1).max(20).optional() }).strict();
+const matchTarget = z
+    .object({
+        kind: z.enum(BANK_TARGET_KINDS),
+        amount: balance.optional(),
+        openItemId: id.optional(),
+        customerId: id.optional(),
+        supplierId: id.optional(),
+        accountCode: z.string().min(1).max(32).optional(),
+        documentRef: z.string().max(60).nullable().optional(),
+        returnsMatchId: id.optional(),
+    })
+    .strict();
+
+export const ErpBankMatchBody = z
+    .object({
+        commandId,
+        movements: z.array(matchMovement).min(1).max(100),
+        targets: z.array(matchTarget).max(100),
+        entryDay: day.optional(),
+        fiscalReceiptRef: z.string().max(60).nullable().optional(),
+        note: z.string().max(1000).nullable().optional(),
+    })
+    .strict();
+
+export const ErpBankMatchRejectBody = z.object({ expectedVersion: version, rejectionCode: z.enum(BANK_REJECTION_CODES) }).strict();

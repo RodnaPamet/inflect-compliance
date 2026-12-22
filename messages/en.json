@@ -21879,7 +21879,9 @@
       "ERP_BANK_FEED_REVOKED": "Bank feed consent revoked",
       "ERP_BANK_FEED_GAP_FOUND": "Gap found in a bank feed",
       "ERP_BANK_FEED_GAP_ACCEPTED": "Gap in a bank feed accepted",
-      "ERP_BANK_FEED_ROLLED_BACK": "Bank feed rolled back to a checkpoint"
+      "ERP_BANK_FEED_ROLLED_BACK": "Bank feed rolled back to a checkpoint",
+      "ERP_BANK_MATCH_PROPOSED": "Bank match proposed",
+      "ERP_BANK_MATCH_REJECTED": "Bank match rejected"
     },
     "entity": {
       "access_review": "Access review",
@@ -22363,7 +22365,10 @@
       "erp_bank_statement_line": "Bank statement line",
       "erp_bank_movement": "Bank transaction",
       "erp_bank_feed_connection": "Bank feed",
-      "erp_bank_feed_checkpoint": "Bank feed checkpoint"
+      "erp_bank_feed_checkpoint": "Bank feed checkpoint",
+      "erp_bank_match": "Bank match",
+      "erp_bank_match_movement": "Bank match transaction",
+      "erp_bank_match_target": "Bank match target"
     }
   },
   "workspaceText": {

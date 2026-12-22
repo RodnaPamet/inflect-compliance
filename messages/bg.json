@@ -21879,7 +21879,9 @@
       "ERP_BANK_FEED_REVOKED": "Оттеглено съгласие за банков канал",
       "ERP_BANK_FEED_GAP_FOUND": "Открита липса в банков канал",
       "ERP_BANK_FEED_GAP_ACCEPTED": "Приета липса в банков канал",
-      "ERP_BANK_FEED_ROLLED_BACK": "Банков канал върнат до контролна точка"
+      "ERP_BANK_FEED_ROLLED_BACK": "Банков канал върнат до контролна точка",
+      "ERP_BANK_MATCH_PROPOSED": "Предложено банково равнение",
+      "ERP_BANK_MATCH_REJECTED": "Отхвърлено банково равнение"
     },
     "entity": {
       "access_review": "Преглед на достъпа",
@@ -22363,7 +22365,10 @@
       "erp_bank_statement_line": "Ред от банково извлечение",
       "erp_bank_movement": "Банкова транзакция",
       "erp_bank_feed_connection": "Банков канал",
-      "erp_bank_feed_checkpoint": "Контролна точка на банков канал"
+      "erp_bank_feed_checkpoint": "Контролна точка на банков канал",
+      "erp_bank_match": "Банково равнение",
+      "erp_bank_match_movement": "Транзакция в банково равнение",
+      "erp_bank_match_target": "Предназначение в банково равнение"
     }
   },
   "workspaceText": {

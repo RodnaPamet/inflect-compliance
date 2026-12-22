@@ -151,7 +151,7 @@ export interface KeptItem {
 }
 
 /** The due days of the documents whose billing journals wrote these items. */
-async function dueDaysOf(db: PrismaTx, ctx: RequestContext, journalIds: readonly string[]): Promise<Map<string, string | null>> {
+export async function dueDaysOf(db: PrismaTx, ctx: RequestContext, journalIds: readonly string[]): Promise<Map<string, string | null>> {
     const due = new Map<string, string | null>();
     if (journalIds.length === 0) return due;
     const sources = await db.erpSourceEvent.findMany({

@@ -203,6 +203,7 @@ model ErpBankMovement {
   tenant  Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   account ErpBankAccount         @relation(fields: [bankAccountId], references: [id], onDelete: NoAction)
   lines   ErpBankStatementLine[]
+  matches ErpBankMatchMovement[]
 
   @@unique([tenantId, firstLineId])
   @@index([bankAccountId])
@@ -294,5 +295,128 @@ model ErpBankFeedCheckpoint {
   @@unique([connectionId, sequence])
   @@index([tenantId, connectionId])
   @@index([statementId])
+  @@schema("public")
+}
+
+/// What a person (or an agent, for a person to decide) says one or more bank
+/// transactions paid. PROPOSED posts nothing. A different person with the
+/// approver's key APPROVES it, which writes one journal and its allocations in
+/// one transaction, or REJECTS it. An approved match is undone only by a
+/// requested and separately approved unmatch, which writes a linked reversal
+/// and reopens what it settled; a payment the bank returned marks it RETURNED.
+model ErpBankMatch {
+  id                      String    @id @default(cuid())
+  tenantId                String
+  /// Plain id of the book.
+  bookId                  String
+  /// `PROPOSED`, `APPROVED`, `REJECTED`, `UNMATCH_REQUESTED`, `UNMATCHED` or `RETURNED`.
+  matchStatus             String    @default("PROPOSED")
+  /// `PERSON` or `AGENT`.
+  proposalSource          String
+  /// The person who proposed it; for an agent's, the person who put it forward.
+  proposedByUserId        String
+  /// Why the evidence points here (closed codes), worked out by the server.
+  reasonCodes             String[]
+  matchScore              Int
+  /// The day it posts on: the latest booking day of its transactions, or later.
+  entryDay                DateTime  @db.Date
+  /// The book's currency on that day; every target is in it.
+  currency                String
+  /// The cash effect in it, signed: the transactions' sum and the targets'.
+  bookMinor               Int
+  /// The fiscal receipt's own reference, when there is one. Distinct from the
+  /// invoice and the payment, and no proof of any filing.
+  fiscalReceiptRef        String?
+  /// The proposer's note (encrypted).
+  matchNote               String?
+  commandId               String
+  commandHash             String
+  decidedByUserId         String?
+  decidedAt               DateTime?
+  /// A closed code when REJECTED.
+  rejectionCode           String?
+  /// Plain id of the posted journal.
+  journalId               String?
+  /// The unmatch: why (a closed code), its day, who asked and who approved.
+  unmatchCode             String?
+  unmatchDay              DateTime? @db.Date
+  unmatchRequestedByUserId String?
+  unmatchRequestedAt      DateTime?
+  unmatchedByUserId       String?
+  unmatchedAt             DateTime?
+  /// Plain id of the linked reversal.
+  reversalJournalId       String?
+  /// Plain id of the match that recorded the bank's return of it.
+  returnedByMatchId       String?
+  version                 Int       @default(1)
+  createdAt               DateTime  @default(now())
+
+  tenant    Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  movements ErpBankMatchMovement[]
+  targets   ErpBankMatchTarget[]
+
+  @@unique([tenantId, commandId])
+  @@index([tenantId, bookId, matchStatus, createdAt])
+  @@index([tenantId, journalId])
+  @@schema("public")
+}
+
+/// How much of one bank transaction a match takes, and what that is in the
+/// book's currency. Several matches may share a transaction; together, those
+/// in the books never take more than it holds. Written once.
+model ErpBankMatchMovement {
+  id         String   @id @default(cuid())
+  tenantId   String
+  matchId    String
+  movementId String
+  position   Int
+  /// Signed, in the transaction's currency, with the transaction's sign.
+  takenMinor Int
+  /// Book-currency units per unit of the transaction's currency.
+  rate       String
+  /// `takenMinor` at that rate, signed.
+  bookMinor  Int
+  createdAt  DateTime @default(now())
+
+  tenant   Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  match    ErpBankMatch    @relation(fields: [matchId], references: [id], onDelete: NoAction)
+  movement ErpBankMovement @relation(fields: [movementId], references: [id], onDelete: NoAction)
+
+  @@unique([matchId, movementId])
+  @@index([tenantId, movementId])
+  @@index([movementId])
+  @@schema("public")
+}
+
+/// What a match's money paid, one row per thing: an open item, an amount kept
+/// on a counterparty's account, or a fee, discount, exchange difference,
+/// transfer or other account. Signed as cash: money in is positive. Written
+/// once.
+model ErpBankMatchTarget {
+  id             String   @id @default(cuid())
+  tenantId       String
+  matchId        String
+  position       Int
+  /// `OPEN_ITEM`, `ON_ACCOUNT`, `FEE`, `DISCOUNT`, `FX_DIFFERENCE`,
+  /// `TRANSFER`, `OTHER` or `RETURN`.
+  targetKind     String
+  signedMinor    Int
+  /// Plain id of the open item settled.
+  openItemId     String?
+  /// Plain id of the customer or supplier, on their control account.
+  customerId     String?
+  supplierId     String?
+  /// Plain id of the ledger account it posts to.
+  accountId      String
+  documentRef    String?
+  /// Plain id of the approved match the bank returned, on a RETURN.
+  returnsMatchId String?
+  createdAt      DateTime @default(now())
+
+  tenant Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  match  ErpBankMatch @relation(fields: [matchId], references: [id], onDelete: NoAction)
+
+  @@unique([matchId, position])
+  @@index([tenantId, openItemId])
   @@schema("public")
 }

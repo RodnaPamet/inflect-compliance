@@ -150,6 +150,9 @@ type Del = (q: { where: { tenantId: { in: string[] } } }) => Promise<unknown>;
 /** What a bank suite removes, in order, before the ledger world's own tables. */
 export function bankTables(prisma: PrismaClient): Del[] {
     return [
+        (q) => prisma.erpBankMatchTarget.deleteMany(q),
+        (q) => prisma.erpBankMatchMovement.deleteMany(q),
+        (q) => prisma.erpBankMatch.deleteMany(q),
         (q) => prisma.erpBankFeedCheckpoint.deleteMany(q),
         (q) => prisma.erpBankFeedConnection.deleteMany(q),
         (q) => prisma.erpBankStatementLine.deleteMany(q),

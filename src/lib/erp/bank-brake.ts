@@ -13,3 +13,10 @@
  * checkpoint.
  */
 export const ERP_BANK_FEEDS_ACTIVE = true;
+
+/**
+ * `false` stops automatic matching: no suggestion is worked out, and no agent
+ * proposal is taken or put forward (409 `ERP_BANK_MATCHING_PAUSED`). A person
+ * still matches by hand, and approving, rejecting and unmatching stay open.
+ */
+export const ERP_BANK_MATCHING_ACTIVE = true;
