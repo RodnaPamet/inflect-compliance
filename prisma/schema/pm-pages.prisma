@@ -12,8 +12,9 @@
 //  the length, group and size CHECKs, the two partial tree indexes, the
 //  grants, and row-level security with the module-visibility policy.
 //
-//  A page's kind (text or canvas, A29), its versions (A27), watchers, item
-//  mentions and comments (A26) and attachments (A32) join with their areas.
+//  Its watchers and the work items its text names are A26a's (migration
+//  `20270109100000_pm_page_mentions`). A page's kind (text or canvas, A29),
+//  its versions (A27) and attachments (A32) join with their areas.
 // ─────────────────────────────────────────────────────────────────
 
 /// A page (Islestone's ADR 0006 "Page"; never Doc, Document, Wiki, Note or
@@ -54,6 +55,10 @@ model Page {
   parent   Page?        @relation("PageTree", fields: [parentId, tenantId], references: [id, tenantId], onDelete: NoAction, onUpdate: NoAction)
   children Page[]       @relation("PageTree")
   content  PageContent?
+  /// A26a: whom its body mentions, who follows it, and the work items it names.
+  mentions     Mention[]
+  watchers     PageWatcher[]
+  itemMentions PageItemMention[]
 
   @@unique([id, tenantId])
   /// Target for the comments and mentions that must match a page's tree (A26).
@@ -101,5 +106,44 @@ model PageContent {
   /// The one-to-one relation's target.
   @@unique([pageId, tenantId])
   @@index([tenantId])
+  @@schema("pm")
+}
+
+/// Who follows a page (A26a; Islestone's ADR 0006 "Page watcher", its owner
+/// decision 364): its creator, everybody it mentions, and anyone who may read
+/// it and asks to. An ACTIVE member when written; leaves with the membership.
+model PageWatcher {
+  tenantId  String
+  pageId    String
+  userId    String
+  createdAt DateTime @default(now())
+
+  tenant Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  page   Page             @relation(fields: [pageId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  member TenantMembership @relation("PmPageWatcherMember", fields: [tenantId, userId], references: [tenantId, userId], onDelete: Cascade)
+
+  @@id([tenantId, pageId, userId])
+  /// A person's watched pages, and the membership's cascade.
+  @@index([tenantId, userId])
+  @@schema("pm")
+}
+
+/// A work item a page's body names, as a chip or an embed (A26a; Islestone's
+/// ADR 0006 "Item mention", its owner decision 353): what an item's "Mentioned
+/// in pages" reads. Worked out from the validated document each time the page
+/// is stored, and written by that store alone.
+model PageItemMention {
+  tenantId    String
+  pageId      String
+  workItemId  String
+  firstSeenAt DateTime @default(now())
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  page     Page     @relation(fields: [pageId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  workItem WorkItem @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@id([tenantId, pageId, workItemId])
+  /// An item's pages, and the item's cascade.
+  @@index([tenantId, workItemId])
   @@schema("pm")
 }

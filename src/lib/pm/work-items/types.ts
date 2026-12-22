@@ -386,9 +386,12 @@ export interface RelationsData {
 
 export interface LinkRow {
     id: string;
-    type: 'URL' | 'PULL_REQUEST' | 'COMMIT';
+    /** `PAGE`: `location` is the page's id, `title` its current title, null with `access: 'none'` for a page the reader may not see (A26a). */
+    type: 'URL' | 'PULL_REQUEST' | 'COMMIT' | 'PAGE';
     location: string;
     title: string | null;
+    /** On a `PAGE` link only. */
+    access?: 'read' | 'none';
     createdByUserId: string;
     createdAt: string;
 }

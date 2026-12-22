@@ -11,8 +11,8 @@
  *   - **Deleted pages**: about 3 % of the leaves, each its own delete group,
  *     a few days to a few weeks ago (inside the purge window).
  *   - Every page has its `PageContent` row, empty as a create writes it. The
- *     bodies, comments, mentions and search vectors of Islestone's seed come
- *     with their areas (A25 to A27).
+ *     work items and people they name are `./references.ts` (A26a); the bodies
+ *     and search vectors of Islestone's seed come with their area (A27).
  *
  * Written once a workspace, in bulk through the owning client, as the items
  * are; every draw comes from a named stream of its own, so the items' rows are

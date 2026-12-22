@@ -1,7 +1,8 @@
 /**
  * The page editor's schema, shared by the browser and the collaboration
- * server (Islestone module A25; Islestone's `src/lib/pages/schema.ts`,
- * sub-phase 4.1b, same licensor; its owner decisions 345 and 351).
+ * server (Islestone module A25, A26a; Islestone's `src/lib/pages/schema.ts`,
+ * sub-phases 4.1b and 4.1c, same licensor; its owner decisions 345, 351, 353
+ * and 354).
  *
  * One list of Tiptap extensions defines every node, mark and attribute a page
  * may hold. The editor (`src/components/pm/pages/editor/`) adds only what
@@ -18,14 +19,22 @@
  *     table of contents (the module's `tableOfContents` node, computed when
  *     shown, never stored as text). Headings carry the `id` / `data-toc-id`
  *     attributes the table-of-contents extension gives them.
+ *   - **References** (Islestone's ADR 0005 §6.3): a person mention
+ *     (`personMention`, item text's own node), a work-item chip
+ *     (`workItemMention`), a work-item embed (`workItemEmbed`, a block) and a
+ *     page link (`pageLink`), each storing an `id` and nothing else. What a
+ *     reader sees is read each time under what they may see
+ *     (`GET /pm/work-items/refs`, `GET /pm/pages/refs`), so a chip shows the
+ *     current name, key, title or state, and what a reader may not see reads
+ *     "No access". A person mention is recorded only as the write of the person
+ *     whose client inserted it (the collaboration server's store path).
  *   - **Links** keep only the sanitiser's schemes (`http`, `https`, `mailto`,
  *     `tel`) and same-origin paths (`isAllowedPageUri`): the link extension
  *     calls it when it renders, parses and pastes, so a link another client
  *     wrote with another scheme is neither rendered nor followed, and the
  *     server's projection drops the mark (`./projection.ts`).
  *
- * Person mentions, work-item chips and embeds and page links join with A26,
- * images with A32; each raises `PAGE_SCHEMA_REVISION`. Adding a node needs no
+ * Images join with A32 and raise `PAGE_SCHEMA_REVISION`. Adding a node needs no
  * change to a stored state. The projections record the revision they were
  * built with (`PageContent.schemaRevision`).
  *
@@ -42,10 +51,11 @@ import { TableKit } from '@tiptap/extension-table';
 import { Details, DetailsContent, DetailsSummary } from '@tiptap/extension-details';
 import { TableOfContents } from '@tiptap/extension-table-of-contents';
 
-import { hardenedLink } from '../item-text-schema';
+import { PersonMention, hardenedLink } from '../item-text-schema';
+import { isRefId } from '../ref-id';
 
 /** The node set's revision. Bump with any change to the extensions below. */
-export const PAGE_SCHEMA_REVISION = 1;
+export const PAGE_SCHEMA_REVISION = 2;
 
 /** The Yjs fragment a page's content lives in (Collaboration's default). */
 export const PAGE_FRAGMENT = 'default';
@@ -112,6 +122,59 @@ export const TableOfContentsBlock = Node.create({
  */
 export const HeadingAnchors = TableOfContents.extend({ name: 'headingAnchors' });
 
+/** The reference nodes, by name: each stores `id` alone (ADR 0005 §6.3). */
+export const REFERENCE_NODES = ['personMention', 'workItemMention', 'workItemEmbed', 'pageLink'] as const;
+export type ReferenceNode = (typeof REFERENCE_NODES)[number];
+
+export function isReferenceNode(name: string): name is ReferenceNode {
+    return (REFERENCE_NODES as readonly string[]).includes(name);
+}
+
+/**
+ * A reference node: an atom holding one `id` (a work item's or a page's),
+ * never a key or a title. `data-*` names it in HTML; nothing in it is text, so
+ * a projection's plain text holds none of it.
+ */
+function referenceNode(name: Exclude<ReferenceNode, 'personMention'>, tag: 'span' | 'div', block: boolean) {
+    const marker = `data-${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
+    return Node.create({
+        name,
+        group: block ? 'block' : 'inline',
+        inline: !block,
+        atom: true,
+        selectable: true,
+        draggable: block,
+        addAttributes() {
+            return {
+                id: {
+                    default: null,
+                    parseHTML: (el: HTMLElement) => {
+                        const id = el.getAttribute('data-id');
+                        return isRefId(id) ? id : null;
+                    },
+                    renderHTML: (attrs: { id?: unknown }) => (isRefId(attrs.id) ? { 'data-id': attrs.id } : {}),
+                },
+            };
+        },
+        parseHTML() {
+            return [{ tag: `${tag}[${marker}]` }];
+        },
+        renderHTML({ HTMLAttributes }) {
+            return [tag, mergeAttributes(HTMLAttributes, { [marker]: '' })];
+        },
+        renderText() {
+            return '';
+        },
+    });
+}
+
+/** A work item as an inline chip, by id (decision 353). */
+export const WorkItemMention = referenceNode('workItemMention', 'span', false);
+/** A work item as a block, by id (decision 353). */
+export const WorkItemEmbed = referenceNode('workItemEmbed', 'div', true);
+/** Another page, by id: shown with its current title. */
+export const PageLink = referenceNode('pageLink', 'span', false);
+
 /** Every node, mark and attribute a page may hold (decision 351). The editor binds history to Yjs, so Tiptap's own undo is off. */
 export function pageSchemaExtensions(): Extensions {
     return [
@@ -130,5 +193,9 @@ export function pageSchemaExtensions(): Extensions {
         HeadingAnchors.configure({ anchorTypes: ['heading'] }),
         TableOfContentsBlock,
         Callout,
+        PersonMention,
+        WorkItemMention,
+        WorkItemEmbed,
+        PageLink,
     ];
 }

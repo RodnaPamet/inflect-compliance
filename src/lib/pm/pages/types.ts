@@ -124,3 +124,20 @@ export interface StoredPageContentData {
     content: Record<string, unknown> | null;
     contentUpdatedAt: string | null;
 }
+
+/** At most this many ids in one page refs read (`GET /pm/pages/refs?ids=`, A26a). */
+export const PAGE_REFS_MAX = 100;
+
+/** A page link's chip: the page's current title, or "No access" alike for a missing, deleted or unreadable page (A26a). */
+export type PageRefData = { id: string; access: 'read'; title: string; projectId: string | null } | { id: string; access: 'none' };
+
+/** The people a page's body has recorded: a person chip is drawn only for these (A26a). */
+export interface PageMentionsData {
+    mentions: string[];
+}
+
+/** Whether the caller follows a page, and how many people do (A26a). */
+export interface PageWatchData {
+    watching: boolean;
+    watchers: number;
+}

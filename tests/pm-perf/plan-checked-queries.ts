@@ -42,6 +42,12 @@ export interface PlanCheckedQuery {
     locks?: true;
     /** Why no index is required, when `indexes` is empty (a reason, never "too hard"). */
     noIndexBecause?: string;
+    /**
+     * Tables this query may read whole at the 10k shape alone, where they are so
+     * few disk pages that a sequential scan is the cheapest plan, and why. Every
+     * other table, the indexes and the buffers are judged as ever.
+     */
+    smallAt10k?: { tables: readonly string[]; because: string };
     /** Indexes that must be searched on their searched column (`IndexCondition` in plan-capture.ts). */
     conditions?: ReadonlyArray<{ index: string; operator: string }>;
     /**
@@ -168,6 +174,17 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     // the breadcrumb that finds its top (10k, 2026-12-22). The budget is twice that, by the same rule; the plan is the same.
     { name: 'pages: a subtree (delete, move)', methods: ['PageRepository.subtree'], indexes: ['Page_tenantId_parentId_idx'], maxBuffers: 300, maxBuffers100k: 1000 },
     { name: "pages: a tree's Deleted list", methods: ['PageRepository.listDeletedRoots'], indexes: ['Page_tenantId_projectId_parentId_sortKey_idx'], maxBuffers: 50, maxBuffers100k: 500 },
+    // A26a: what pages name (`scripts/pm-seed-scale/references.ts`), Islestone's entries and budgets (its issue #137).
+    {
+        name: 'pages: "Mentioned in pages" (the most named item)',
+        methods: ['PageItemMentionRepository.pagesNaming'],
+        indexes: ['PageItemMention_tenantId_workItemId_idx'],
+        // 45 buffers at 10k, 2026-12-22: the item's 34 rows by the index, then the pages hashed.
+        smallAt10k: { tables: ['Page'], because: "every page of the 10k workspaces is 31 disk pages, fewer than the item's 34 pages cost by their key" },
+        maxBuffers: 350,
+        maxBuffers100k: 2000,
+    },
+    { name: 'refs: work items (100 ids)', methods: ['WorkItemRepository.refsByIds'], indexes: ['WorkItem_pkey|WorkItem_id_tenantId_key'], maxBuffers: 290, maxBuffers100k: 290 },
     // A19c and A19d: time, Islestone's entries and budgets.
     { name: "time: a person's week", methods: ['TimeEntryRepository.listForPerson'], indexes: ['TimeEntry_tenantId_userId_workDate_idx'], maxBuffers: 300, maxBuffers100k: 900 },
     {
@@ -279,6 +296,7 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'PageRepository.getAny': 'Not a list read: one page by primary key, the gate of every page read and write (A24).',
     'PageRepository.lockForWrite': 'Not a list read: the given pages by primary key, locked in id order (A24).',
     'PageRepository.recordProjectScopeNotices': "Not a list read: the ids of one project's live pages on `Page_live_project_tree`, at most 2,000, when the project is archived, deleted or restored, for its change notices (A25).",
+    'PageRepository.refsByIds': "Not a list read: the titles of the page ids a chips' batch, an item's links or a page of bells names (at most 100), by primary key; at 10k the planner reads the 31 disk pages of `Page` instead, which is cheaper (A26a).",
     'PageRepository.siblingKeys': 'Not a list read: at most two named siblings by primary key, a placement (A24).',
     'PageRepository.neighbourKey': "Not a list read: one row, the nearest live sibling key of one parent, on `Page_live_project_tree` or `Page_live_workspace_tree` (A24).",
     'PageRepository.keyTaken': "Not a list read: an existence probe, one row, among one parent's live children: a restore's placement (A24).",

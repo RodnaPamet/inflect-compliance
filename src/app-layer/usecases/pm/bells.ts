@@ -5,7 +5,7 @@
  *
  * A usecase says what happened, inside its transaction and next to its audit
  * entry (`ringAssigned`, `ringWaitingOn`, `ringDue`, `ringMentioned`, `ringReview…`,
- * `ringWatchers`, `ringIntakeReceived`, `ringIntakeWoken`, `ringTimesheet…`, `ringTimeOffChanged`). Nothing is written there: the
+ * `ringWatchers`, `ringPageMentioned`, `ringIntakeReceived`, `ringIntakeWoken`, `ringTimesheet…`, `ringTimeOffChanged`). Nothing is written there: the
  * bells of one transaction are gathered and written together after it
  * commits, in a transaction of their own, so a rolled-back change rings
  * nobody and a bell that fails never undoes the change (`deferAfterCommit`
@@ -34,11 +34,12 @@ import { dueWindowOn, type DueWindow, type ReviewDueWindow } from '@/app-layer/d
 import { formatKey } from '@/app-layer/domain/pm/work-item-key';
 import { isClosedCategory } from '@/app-layer/domain/pm/workflow-state';
 import { writePmBells, type PmBell } from '@/app-layer/notifications/pm/bells';
-import { mailPmNotices, mailTimesheetReturned, type PmMailNotice } from '@/app-layer/notifications/pm/mail';
+import { mailPageMentioned, mailPmNotices, mailTimesheetReturned, type PmMailNotice } from '@/app-layer/notifications/pm/mail';
 import { resolveListRecipients } from '@/app-layer/notifications/pm/recipient-list';
 import { resolveTenantSlugForLinks, tenantPageLink } from '@/app-layer/notifications/tenant-link';
 import { resolveProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { IntakeRepository } from '@/app-layer/repositories/pm/IntakeRepository';
+import { PageRepository } from '@/app-layer/repositories/pm/PageRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
 import type { DueReviewRow } from '@/app-layer/repositories/pm/ReviewRepository';
@@ -331,6 +332,51 @@ export async function remindReviewsDue(db: PrismaTx, ctx: RequestContext, due: R
             return { kind: REVIEW_DUE_KINDS[window], userId: row.userId, params: { label, step: row.step.name }, linkUrl, dedupeKey: bellKeys.reviewDue(ctx.tenantId, window, row.workItem.id, row.stepId, row.userId) };
         });
     return (await writePmBells(db, ctx.tenantId, bells)).count;
+}
+
+// ─── Pages ────────────────────────────────────────────────────────────────
+
+/** A page as its bells and emails name it, while whoever acts still reads it; null once it is gone. */
+async function pageForBells(db: PrismaTx, ctx: RequestContext, pageId: string) {
+    const [page] = await PageRepository.refsByIds(db, ctx, resolveProjectVisibility(ctx), [pageId]);
+    return page ? { ...page, path: tenantPageLink(await resolveTenantSlugForLinks(db, ctx), `/pm/pages/${encodeURIComponent(page.id)}`) } : null;
+}
+
+/**
+ * A page newly mentions these people (A26a): `recordPageMentionsInTx` names
+ * them, as the write of `ctx`'s person, never that person. Each who may still
+ * read the page hears who and which page, never the text, once a day per page,
+ * with an email at once unless they chose otherwise.
+ */
+export function ringPageMentioned(db: PrismaTx, ctx: RequestContext, pageId: string, userIds: readonly string[]): void {
+    if (userIds.length === 0) return;
+    deferAfterCommit(db, ctx.tenantId, () =>
+        runInPmContext(ctx, async (after) => {
+            const page = await pageForBells(after, ctx, pageId);
+            const readers = page ? await PmMemberRepository.pageReadersAmong(after, ctx, page.projectId, userIds, false) : new Set<string>();
+            if (!page || readers.size === 0) return;
+            const contacts = await PmMemberRepository.contactsOf(after, ctx, [...readers, ctx.userId]);
+            const who = contacts.get(ctx.userId)?.name ?? null;
+            const day = new Date().toISOString().slice(0, 10);
+            const { deliveryOf } = await writePmBells(
+                after,
+                ctx.tenantId,
+                [...readers].map((userId) => ({
+                    kind: 'PM_PAGE_MENTIONED' as const,
+                    userId,
+                    params: { who: who ?? SOMEBODY, page: page.title },
+                    linkUrl: page.path,
+                    dedupeKey: bellKeys.pageMentioned(ctx.tenantId, page.id, userId, day),
+                })),
+            );
+            for (const userId of readers) {
+                const to = contacts.get(userId);
+                if (!to || page.path === null || deliveryOf(userId, 'PM_PAGE_MENTIONED').email !== 'IMMEDIATE') continue;
+                // guardrail-allow: n+1 — one outbox row per person told, deduplicated per address, page and day.
+                await mailPageMentioned(after, ctx, page, to, { who, path: page.path });
+            }
+        }).then(() => undefined),
+    );
 }
 
 // ─── Intake ───────────────────────────────────────────────────────────────
