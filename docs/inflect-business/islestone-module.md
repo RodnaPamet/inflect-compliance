@@ -1174,7 +1174,7 @@ sub-phases it brings and its rough size.
 | A39 (built, in five parts) | Importers: framework, CSV, Jira | 5.5a–b | L |
 | A40 (built, in two parts) | Linear importer (new) | 5.5c | M |
 | A41 (built) | Perf: the scale seed's module data, the remaining plan checks, latency scenarios, the Redis and memory measurement | H2 to H5 | M |
-| H | The module's hardening gate before internal workspaces use it daily: Islestone's H-gate checks that apply, the manual screen-reader pass Islestone never ran | — | M |
+| H (built but for what a person runs, in twelve parts) | The module's hardening gate before internal workspaces use it daily: Islestone's H-gate checks that apply, the manual screen-reader pass Islestone never ran (its script is written, not run) | H1 to H5 | M |
 
 As built (A1):
 - **The model.** `prisma/schema/pm-work.prisma`, every declaration
@@ -5927,6 +5927,103 @@ after a collection:
   authorised against the database, and the wait for one of the pool's 25
   connections passed five seconds. In waves of twenty all opened. It matters when
   the collaboration server restarts under many tabs.
+
+As built (H, the hardening gate: Islestone's Hardening H1 to H5, read for this module;
+performance is A41's):
+
+Each item was taken to the test that proves it here, and the test was read. **New** marks
+what this part wrote. P is the platform's own proof, which the module's routes and pages
+pass through like any other.
+
+| Gate | Item | Where it is proven |
+|---|---|---|
+| H1 | No read or write crosses workspaces, on every table, as the database role | **New** `pm-two-workspaces`: the 105 tables of schema `pm`, taken from the catalogue, as `app_user`; read, change, delete, insert, hand over, no workspace bound, no module. Beside it the areas' own isolation tests and `rls-coverage` (P) |
+| H1 | Lockout, revocation that signs out, an invitation burnt on a mismatch | P: `auth-brute-force`, `invite-redemption` (its case 2). **New** `session-revocation-signs-out`, through the real session route: the platform's own revocation tests compared numbers and never asked it. In the module: **new** `pm-access-loss`, `pm-page-collaboration` |
+| H1 | Another workspace's slug refused | **New** `pm-permission-matrix`: a person outside the workspace gets one same refusal on every route |
+| H1 | DAST nightly and blocking; dependency audit and container scan blocking | P: `dast-workflow-pinning`, `security-gate-strictness`. **Open:** the scanned workspace does not hold the module, so its pages and routes are not scanned |
+| H1 | First-load budget per route; no server variables in the client | P: `bundle-size-budget` measures every route (the module's are in `tenant-default`), `client-reachable-modules-import-no-server-env` |
+| H1 | axe on the shell and the primitives | P: `tests/e2e/a11y.spec.ts` and the primitives' rendered tests. The module's pages: axe in their rendered tests |
+| H1 | A restore performed and written down | P: the monthly `Restore drill` workflow (`docs/deployment.md`). Schema `pm` is in the same dump |
+| H2 | List, board, search and timeline speed at size | A41 |
+| H2 | Reordering, key allocation and bulk updates under parallel writers | **New** `pm-work-item-concurrency`. The rest came with their areas: page tree, goals, timeline, time entries, checklists, files |
+| H2 | Every role against every route | **New** `pm-permission-matrix`: 439 route methods, a table judged by hand, eight people, a workspace without the module, a key limited to a project. A guest holds nothing until Islestone 8.4 (decisions 204, 820); the suite fails when that changes |
+| H2 | A required field refused to a caller that skips the form | `pm-field-sets` (every field, on every path that writes it), `pm-api-idempotency` (through the public API) |
+| H2 | An earlier review round never rewritten | `pm-review-history` (random sequences; each ended round compared as it ended) |
+| H2 | Drag and drop by keyboard, spoken | `pm-work-item-board` (each step, and focus after), `pm-calendar`, the timeline's schedule table. jsdom only; the browser check is **open** below |
+| H2 | Public forms and email intake fuzzed: injection, size, floods | `intake-public-fuzz`, `intake-email-fuzz`, `intake-email-sender-fuzz`; at the routes `pm-intake-public`, `pm-intake-email` |
+| H2 | Browser tests in isolated workspaces | P: `e2e-isolation`. The module has no browser flow here: **open** |
+| H3 | Scheduler: cycles, input order, time zones and clock changes | `schedule-properties`, `timeline-properties`, `schedule-timezones` (each zone in its own process) |
+| H3 | An 85 % forecast holds about 85 % of the time | `forecast/backtest`; its bound was wide (over 65 % on one history). **New** in it: over forty histories and 1,509 forecasts, 88 % held (95 % dates: 95 %, even-chance dates: 60 %, for a date met on the day holds) |
+| H3 | One seed, one forecast; a short history is never a date | `forecast/simulate`, `forecast/timezones` |
+| H3 | A 5,000-item timeline in budget | A41 |
+| H3 | Calendar sync: revoked tokens, duplicates, deleted events | `pm-calendar-sync`, `pm-calendar-read-back` |
+| H4 | Who loses access is cut off | **New** `pm-access-loss`: real acts, through the notices, to an open page, canvas, room and live connection, each closed or made read-only within 8 seconds. Removed, deactivated, role or module role narrowed, signed out, page deleted with its sub-pages or moved, project archived or deleted, item deleted. Without a notice (Redis away): collaboration ends within the token's minute (`pm-collab-server`), the live connection within its minute's re-check, and at 15 minutes for a session signed out |
+| H4 | Size caps; connection and message limits | `pm-collab-server` (message, page, per person, per workspace, upgrades an address), `pm-canvas-collab` |
+| H4 | Collaborative content sanitised before an export or an email | `page-projection`, `canvas/projection`, `page-markdown`, `comment-email-lib`; a forged update end to end in `pm-collab-server` and `pm-canvas-collab`. **New** in `pm-canvas-collab` and `pm-page-print`: a stored document that no store path wrote reaches the download, a version's Markdown, the print and the pack with nothing in it that runs |
+| H4 | Two people saving a canvas | `pm-canvas-collab` (interleaved, offline and back, a server's write under a live editor). **New** in it: both change one shape, one removes what the other moves, binds or wires, on a whiteboard and an electrical design |
+| H4 | Uploads: spoofing, size, malware, links that end | `pm-files` (type by the bytes, a program refused, EICAR quarantined, limits), `pm-attachments` (a link of 301 seconds, another person's, another file's: 403) |
+| H4 | The canvas library pinned | `tldraw-pinned` (3.15.6 exactly) |
+| H5 | Every outbound request through the safe fetch; private addresses and rebinding refused | **New** `pm-network-egress` over the module's files; `webhook-safety`, `webhook-safety-dispatcher-egress` (P). See the fault below |
+| H5 | Receivers refuse bad signatures and replays | `pm-intake-email` and `pm-chat` (bad, missing, old and early signatures; the same event twice does one thing) |
+| H5 | Importers: 50,000 items, an interrupted run, a second run, counts as the check said | `pm-import-csv`, **now** at any size by `IMPORT_CSV_ROWS`. Run once at 50,000 rows (CSV, one project, 22 December 2026, on a shared 16 GB machine), 11 of 11 passed: the check took 54 seconds; the run was stopped after two chunks, resumed, given an old chunk again and met by a closed switch, then finished in 26 minutes (about 32 rows a second); 49,500 items, 500 refused rows and 2,000 comments, as the check said; the same file again wrote nothing (2 minutes 24 seconds, its check included). The chunks ran in the test's own process, not in a worker that is killed. The daily run stays at 600 rows. Jira and Linear prove the same at their fixtures' size (`pm-import-jira`, `pm-import-linear`) |
+| H5 | Automation: loop, flood, a failing action, budgets | `pm-automation-engine` (the same rule twice in a cascade, depth, the hour's limits, ten failures) |
+| H5 | Tokens encrypted, revoked on disconnect | `pm-calendar-sync`, `pm-chat` (Slack asked first), `pm-import-sources`. A calendar's token is destroyed and not revoked at Google, by Islestone's decision 236: revoking would end the person's sign-in with Google too |
+| H5 | The public API's contract; limits keyed on the verified key | `pm-api-v1`, `api-v1-routes`, `api-v1-door` (each key by itself, whatever its address), `pm-api-idempotency` |
+
+**A fault found and mended:** the platform's outbound guard judged an address by its
+spelling. An IPv6 address carrying a private IPv4 one (`[::ffff:169.254.169.254]`,
+`[64:ff9b::a9fe:a9fe]`) passed, and a NAME beginning with "fc" or "fd" was refused. It now
+reads the address and compares ranges (`webhook-safety.ts`, for every caller).
+
+**Accessibility, the last walk's leftovers:**
+- A control's name now holds the label it shows, said first: "Move up: Backlog", where it
+  was "Move Backlog up". Some forty messages, in both languages, held by
+  `pm-label-in-name.test.ts` over every labelled control of the module. A workload cell
+  reads "34h of 40h", in its name too.
+- A calendar's chips, markers and "+2 more", and a page's title in the tree, are 24 px high.
+- The dashboard's Counts already scrolls by keyboard (A23d; the walk ran on an older build).
+- A calendar day is named "8 December 2026: 3 items due". The chips inside are controls of
+  their own, so axe's name rule, off by default, still lists the day; its visible label is
+  the number, which the name holds.
+- **Platform's, not touched:** a table's row on a phone is a button that holds links and
+  a checkbox (`DataTable`'s cards: Goals, Initiatives, a cycle); links in those cards under
+  24 px; the account menu's name without its initials; no "skip to content" link.
+- **Packages':** the opacity slider without a name (tldraw); rows of the timeline and
+  roadmap chart with `aria-expanded` outside a tree grid (SVAR). The schedule table beside
+  each chart is the way for a screen reader.
+
+**Open, for a person or a later part:**
+1. The screen-reader pass below. Nobody has run it, here or in Islestone.
+2. The module in the nightly DAST scan and in one browser flow: both seed a workspace that
+   does not hold it. Islestone's `board-accessibility.spec.ts` is the flow to port first.
+3. The 50,000-row import at night: Islestone has a scheduled job for it, this repository
+   none. By hand: `IMPORT_CSV_ROWS=50000 npx jest --selectProjects node --maxWorkers=1
+   tests/integration/pm-import-csv.test.ts -t 'one large file'`.
+
+**The screen-reader pass** (about two hours a reader). Readers: NVDA with Chrome and with
+Firefox on Windows, VoiceOver with Safari on macOS; one of them also in Bulgarian. Workspace:
+a project with 60 items in Todo and a few in the other states, two assignees, one type whose
+review must finish before Done, one milestone, one text page, one canvas, one dashboard.
+Write down what is spoken word for word (NVDA: Tools, Speech Viewer; VoiceOver: the caption
+panel). A difference from "listen for" is an issue.
+
+| # | Page | Do | Listen for |
+|---|---|---|---|
+| 1 | Any, `/pm` | The list of landmarks, then of headings | One main region; one heading of level 1; the module's navigation named |
+| 2 | Project, Board | Tab to a card | Its key and title, "button", then the instructions |
+| 3 | Board | Space, Down, Right, Space | "Picked up WEB-1. Todo, position 1 of N."; "Moving WEB-1. …" with each arrow; "Dropped WEB-1 in In progress at position 1."; focus still on the card |
+| 4 | Board | Space, Right, Escape | "Move cancelled. WEB-1 is back where it was." |
+| 5 | Board | Drop the item under review into Done | The drop, then the refusal in full; the card back in its column, focused |
+| 6 | Board | "Load more" at the end of Todo; then "Move WEB-1 to another column" | Focus on the first new card; the menu and its options; the drop |
+| 7 | Project, Calendar | Arrows through the days; Enter; "Move to date" in the panel | "8 December 2026: 3 items due"; the panel's heading "Due 8 December 2026"; the dialog's title, then the new date |
+| 8 | Project, Timeline | "Show as", Table; "Change dates" of a row | The chart's description names the table; each cell with its column; which items move later |
+| 9 | An item | Change the state; send for review; add a comment naming a person | The new state; each step with its reviewers; the list of people, and the name under the arrow |
+| 10 | A text page | "/" on an empty line, arrows, Enter; then have a second person type | "Insert" and each block's name; nothing spoken for the other person's typing |
+| 11 | A canvas | Tab into it; select a shape that is a work item; then the print view | The tools by name; "Open WEB-1"; in the print view every shape's text, in order |
+| 12 | Workload | Arrows over the cells; Enter | "Ada, week of 30 Nov 2026, allocated: 46h of 32h, over by 14h"; the sheet's title and its items |
+| 13 | A dashboard | Tab through the widgets; arrows in Counts | Each widget's title once; Counts scrolls; each chart's one sentence |
+| 14 | Admin, Import | Send a file with mistakes; run the check | The error at its field; the counts; the import's progress without repeating every second |
+| 15 | A public form, signed out | Leave a required answer empty; send | The question's name with "required"; focus on the first mistake; the thanks after sending |
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
