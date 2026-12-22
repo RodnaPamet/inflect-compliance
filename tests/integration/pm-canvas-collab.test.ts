@@ -20,11 +20,16 @@
  *   - a client on a different tldraw schema cannot write;
  *   - a canvas past its shapes cap is not stored: its editors are told and
  *     closed, and the next load is what was stored;
+ *   - a work item's shape: what it holds is stored for "Mentioned in pages and
+ *     canvases" and the search, read by each reader as they may see the item, and
+ *     capped on its own; a canvas a revision behind is carried over on load
+ *     (A30a; Islestone's 4.2c, decisions 387, 389, 392 and 396);
  *   - a canvas's awareness carries the person, idle, and a sanitised pointer and
  *     selection only.
  */
 import type { PrismaClient, Role } from '@prisma/client';
 import { randomUUID } from 'crypto';
+import * as Y from 'yjs';
 
 import { storeCanvasContent } from '@/app-layer/usecases/pm/canvas-content-store';
 import { createPage, getPage } from '@/app-layer/usecases/pm/page';
@@ -33,8 +38,13 @@ import { addPageComment } from '@/app-layer/usecases/pm/page-comment';
 import { storePageContent } from '@/app-layer/usecases/pm/page-content-store';
 import { exportPageMarkdown, printPage } from '@/app-layer/usecases/pm/page-export';
 import { getPageVersionContent, listPageVersions, restorePageVersion, savePageVersion } from '@/app-layer/usecases/pm/page-version';
+import { createProject } from '@/app-layer/usecases/pm/project';
+import { createTeam } from '@/app-layer/usecases/pm/team';
+import { createWorkItem } from '@/app-layer/usecases/pm/work-item';
+import { listPagesMentioningItem } from '@/app-layer/usecases/pm/work-item-refs';
+import { createWorkItemType } from '@/app-layer/usecases/pm/work-item-type';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
-import { CANVAS_LIMITS, CANVAS_META_MAP, CANVAS_RECORDS_MAP, CANVAS_SCHEMA_REVISION } from '@/lib/pm/canvas/schema';
+import { CANVAS_LIMITS, CANVAS_META_MAP, CANVAS_META_REVISION, CANVAS_META_TLDRAW_SCHEMA, CANVAS_RECORDS_MAP, CANVAS_SCHEMA_REVISION } from '@/lib/pm/canvas/schema';
 import { bindCanvas, type CanvasBinding, type CanvasBindingStatus, type CanvasRecordLike, type CanvasStoreLike } from '@/lib/pm/canvas/yjs-binding';
 import { signInternalRequest } from '@/lib/pm/collab/internal';
 import { createInternalServer } from '@/lib/pm/collab/internal-server';
@@ -43,7 +53,7 @@ import { pageDocumentName } from '@/lib/pm/collab/token';
 import { runInPmReadContext } from '@/lib/pm/db-context';
 import { hashForLookup } from '@/lib/security/encryption';
 
-import { ARROW, BINDING_END, BINDING_START, FRAME, GEO, LISTS_NOTE, LISTS_PLAIN_TEXT, NOTE, richText, TEXT } from '../fixtures/pm-canvas/records';
+import { ARROW, BINDING_END, BINDING_START, DOCUMENT, FRAME, GEO, LISTS_NOTE, LISTS_PLAIN_TEXT, NOTE, PAGE, richText, TEXT, WORK_ITEM } from '../fixtures/pm-canvas/records';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
@@ -489,6 +499,56 @@ describeFn('a PM canvas', () => {
         await waitFor(() => again.store.has(NOTE.id), 'the reload');
         expect(again.doc.getMap(CANVAS_RECORDS_MAP).has('shape:x0')).toBe(false);
         expect(again.status()?.mode).toBe('editing');
+    });
+
+    it("keeps the items its shapes hold, for the item, the search and each reader's text, and lets go of one removed (A30a)", async () => {
+        const team = await createTeam(as('olive'), { name: 'Canvas items' });
+        const project = await createProject(as('olive'), { teamId: team.id, name: 'Canvas items', keyPrefix: 'CVI' });
+        const type = await createWorkItemType(as('olive'), { name: 'Task of the canvas' });
+        const item = await createWorkItem(as('olive'), { projectId: project.id, typeId: type.id, title: 'Write the brief' });
+        const page = await canvas('Items');
+        const a = await canvasClient('max', page.id);
+        const gone = { ...WORK_ITEM, id: 'shape:gone', y: 200, props: { ...WORK_ITEM.props, workItemId: 'cmnosuchitem' } };
+        put(a, { ...WORK_ITEM, props: { ...WORK_ITEM.props, workItemId: item.id } }, gone, NOTE);
+        const named = () => prisma.pageItemMention.findMany({ where: { tenantId: A, pageId: page.id } });
+        await waitFor(async () => (await named()).length > 0, 'the mentions');
+        expect((await named()).map((m) => m.workItemId)).toEqual([item.id]);
+        expect((await listPagesMentioningItem(as('vic'), item.id)).pages.map((p) => [p.id, p.kind])).toEqual([[page.id, 'CANVAS']]);
+        expect(await prisma.pageSearchVector.count({ where: { tenantId: A, pageId: page.id } })).toBeGreaterThan(0);
+        expect((await exportPageMarkdown(as('vic'), page.id, 'en')).body).toMatch(/- A sticky\n- .*CVI-1.*\n- No access\n$/);
+        await a.store.remove([WORK_ITEM.id] as never);
+        await waitFor(async () => (await named()).length === 0, 'the mention gone');
+    });
+
+    it('a canvas past its work item shapes cap is not stored, and says which (A30a, decision 389)', async () => {
+        const page = await canvas('Full of items');
+        const a = await canvasClient('mia', page.id);
+        const f = raw('max', page.id);
+        await waitFor(() => f.provider.isSynced, 'the forger synced');
+        const over = CANVAS_LIMITS.workItemShapes + 1;
+        f.doc.transact(() => {
+            for (let i = 0; i < over; i++) f.doc.getMap(CANVAS_RECORDS_MAP).set(`shape:w${i}`, { ...WORK_ITEM, id: `shape:w${i}` });
+        });
+        await waitFor(() => a.stateless.some((s) => s.includes('canvas-full')), 'the notice');
+        expect(JSON.parse(a.stateless.find((s) => s.includes('canvas-full'))!)).toEqual({ type: 'canvas-full', cap: 'workItemShapes', count: over, limit: CANVAS_LIMITS.workItemShapes });
+        expect((await storedIds(page.id)).filter((id) => id.startsWith('shape:'))).toEqual([]);
+    });
+
+    it('a canvas stored a revision behind is carried over when it is next opened, and written on (A30a, decision 387)', async () => {
+        const page = await canvas('From before work items');
+        const old = new Y.Doc();
+        old.transact(() => {
+            for (const record of [DOCUMENT, PAGE, NOTE]) old.getMap(CANVAS_RECORDS_MAP).set(record.id, record);
+            old.getMap(CANVAS_META_MAP).set(CANVAS_META_REVISION, 1);
+            old.getMap(CANVAS_META_MAP).set(CANVAS_META_TLDRAW_SCHEMA, { schemaVersion: 2, sequences: { 'com.tldraw.shape.note': 9 } });
+        });
+        expect((await storeCanvasContent({ tenantId: A, pageId: page.id, state: Y.encodeStateAsUpdate(old), auditFor: [] })).stored).toBe(true);
+        const a = await canvasClient('max', page.id);
+        expect(a.status()?.mode).toBe('editing');
+        put(a, WORK_ITEM);
+        await waitFor(async () => (await storedIds(page.id)).includes(WORK_ITEM.id), 'the store');
+        expect(await storedIds(page.id)).toContain(NOTE.id);
+        expect(a.doc.getMap(CANVAS_META_MAP).get(CANVAS_META_REVISION)).toBe(CANVAS_SCHEMA_REVISION);
     });
 
     it("a canvas's awareness carries the person, idle and a sanitised pointer and selection, nothing else", async () => {
