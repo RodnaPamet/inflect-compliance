@@ -192,6 +192,9 @@ const REVIEWED: Record<string, { major: number }> = {
     '@tiptap/y-tiptap': { major: 3 },
     '@hocuspocus/server': { major: 4 },
     '@hocuspocus/provider': { major: 4 },
+    // Reviewed 2026-12-22 for the PM module's time export (Islestone module
+    // A20g): it writes a file from users' own text, and reads none.
+    'write-excel-file': { major: 4 },
 };
 
 /** Major of a caret/tilde/plain semver range (`^8.0.7` → 8). */
