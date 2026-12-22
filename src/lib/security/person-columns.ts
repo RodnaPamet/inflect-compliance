@@ -269,6 +269,7 @@ export const NOT_PERSON_COLUMNS: Readonly<Record<string, string>> = {
     'WorkItemReviewStep.name': "A PM module work item's review step's name (A13a).",
     'Checklist.name': "A PM module checklist's name (A33a).",
     'ChecklistVersion.name': "The name a PM module checklist's version was saved under (A33a).",
+    'ChecklistRecord.name': "A PM module checklist record's optional name, such as the day it was run (A33b).",
     'WorkItemTypeReviewStep.name': "A PM module work item type's default review step's name (A13b).",
     'IntakeForm.name': "A PM module project intake form's name.",
     'RecipientList.name': "A PM module recipient list's name; its people are member ids (A12g).",
