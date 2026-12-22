@@ -5242,6 +5242,29 @@ review step"; c, the builder, the templates and the sentences; d, the flow view)
 - **"Run now"** runs a rule on a due date on an item named, as any rule about an item.
 - Until c the builder does not offer the four; a rule on one shows its trigger.
 
+As built (A36b, "Call webhook" and "Add review step"; the rest of Islestone's 5.1d
+actions, with their forms in the builder):
+- **"Add review step"** (Islestone's decision 627) puts one step after those the
+  item's review has, or plans a first round. On an open round it waits its turn.
+  Once a rule and round: `AutomationReviewStepAddition` (schema `pm`) is written in
+  the step's own transaction and never changed or deleted by a request, so a person
+  who takes the step away does not get it back. A closed item gets none
+  (`ITEM_CLOSED`, skipped). Checked as a person's steps are, by the same usecase
+  file (`appendWorkItemReviewStep`), and audited as a change of the steps.
+- **"Call webhook"** (its decision 659) names a webhook of Settings, never an
+  address, and queues one delivery on A37's engine, keyed by the execution: signing,
+  retries, the log and "Send again" are the webhook's. The body is the event's own,
+  with the item's names and `actor.kind` `automation`. The webhook need not listen
+  for the event.
+- **A webhook that is Off, on hold or by now another project's** fails the execution
+  (`WEBHOOK_OFF`, `WEBHOOK_HELD`, `WEBHOOK_OUT_OF_SCOPE`); a deleted one also puts
+  the rule on hold (`SETTING_GONE`).
+- **Who may point a rule at one**: whoever saves the rule needs
+  `pm_integrations.manage`, also on a later change of it. The rule never holds that
+  key, and queueing asks none. A workspace's rule calls a workspace's webhook alone;
+  a project's rule may call its own project's too.
+- A viewer who may not read webhooks sees "Call a webhook", without its name.
+
 As built (A37a, API keys with the module's scopes, limited to projects; A37 is
 Islestone's 5.2a to c in three parts: a, this; b, the public API and idempotent
 requests; c, webhooks, which need A35's events):

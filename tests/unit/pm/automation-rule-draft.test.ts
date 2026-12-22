@@ -101,6 +101,8 @@ describe('a saved rule through the form', () => {
         ['ASSIGN', { assignee: { kind: 'creator' } }],
         ['ASSIGN', { assignee: { kind: 'nobody' } }],
         ['ADD_COMMENT', { body: 'Returned: {title}' }],
+        ['ADD_REVIEW_STEP', { name: 'Safety', mode: 'ANY', dueInWorkingDays: 5, memberIds: ['u1'], recipientListIds: ['l1'] }],
+        ['WEBHOOK', { webhookId: 'w1' }],
     ])('reads the %s it writes: %j', (actionType, actionConfig) => {
         const parsed = parseActionConfig(actionType, actionConfig);
         expect(parsed).not.toBeNull();
@@ -135,6 +137,9 @@ describe("the form's own checks", () => {
         expect(draftKeys(goal, [...reads, 'pm_work_items.edit', 'pm_goals.view']).missing).toEqual([]);
         const notice = draftFromRule(rule({ actionType: 'NOTIFY', actionConfig: { words: 'x', roles: ['ASSIGNEE'] }, conditions: { goalId: ['g1'] } }));
         expect(draftKeys(notice, reads)).toEqual({ needs: [], missing: ['pm_goals.view'] });
+        // A webhook asks its saver for the right to manage webhooks, which the rule never acts with.
+        const calls = draftFromRule(rule({ actionType: 'WEBHOOK', actionConfig: { webhookId: 'w1' }, conditions: null }));
+        expect(draftKeys(calls, reads)).toEqual({ needs: [], missing: ['pm_integrations.manage'] });
     });
 
     it('runs on an item only for a trigger about the item itself, and has an item for a comment', () => {
@@ -150,7 +155,7 @@ describe('what the pages offer', () => {
     const viewer = (role: 'OWNER' | 'ADMIN' | 'MEMBER' | 'GUEST') => automationPageAffordances({ appPermissions: withModuleRoles(getPermissionsForRole('READER'), { PM: role }) });
 
     it('lets Owners and Admins make rules with every key one may need, and Members read them', () => {
-        const every = ['pm_goals.view', 'pm_projects.view', 'pm_work_items.assign', 'pm_work_items.comment', 'pm_work_items.create', 'pm_work_items.edit', 'pm_work_items.view'];
+        const every = ['pm_goals.view', 'pm_integrations.manage', 'pm_projects.view', 'pm_work_items.assign', 'pm_work_items.comment', 'pm_work_items.create', 'pm_work_items.edit', 'pm_work_items.view'];
         const owner = viewer('OWNER');
         expect({ manage: owner.manage, held: [...owner.heldKeys].sort() }).toEqual({ manage: true, held: every });
         expect(viewer('ADMIN').manage).toBe(true);
