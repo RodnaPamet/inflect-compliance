@@ -1720,6 +1720,7 @@
     "pm-analytics.prisma": "PM",
     "pm-automation.prisma": "PM",
     "pm-cycles.prisma": "PM",
+    "pm-electrical.prisma": "PM",
     "pm-imports.prisma": "PM",
     "pm-intake.prisma": "PM",
     "pm-fields.prisma": "PM",
