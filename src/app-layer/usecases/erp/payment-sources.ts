@@ -95,7 +95,7 @@ export async function askedUnderKeysInTx(
     }));
 }
 
-const refuse = (reason: string, message: string, l: { position: number; obligationId: string | null }): never => {
+const conflict = (reason: string, message: string, l: { position: number; obligationId: string | null }): never => {
     throw new ConflictError(message, { reason, itemId: l.obligationId, position: l.position });
 };
 
@@ -117,11 +117,11 @@ export async function assertSourcesPayableInTx(
     const lineOf = (id: string) => lines.find((l) => l.obligationId === id) as (typeof lines)[number];
 
     const [doubted] = await doubtedAmountsInTx(db, ctx, amounts);
-    if (doubted !== undefined) refuse('ERP_DECLARATION_DISPUTED', 'The filing of the month this pays is in doubt. Close that dispute first.', lineOf(doubted));
+    if (doubted !== undefined) conflict('ERP_DECLARATION_DISPUTED', 'The filing of the month this pays is in doubt. Close that dispute first.', lineOf(doubted));
 
     const salaries = amounts.filter((a) => a.obligationSource === SALARY_PAYMENT_SOURCE);
     if (salaries.length === 0) return;
-    const gone = (a: { id: string }) => refuse('ERP_PAYROLL_INSTRUCTION_GONE', 'A salary this batch pays was taken back. Take it out of the batch.', lineOf(a.id));
+    const gone = (a: { id: string }) => conflict('ERP_PAYROLL_INSTRUCTION_GONE', 'A salary this batch pays was taken back. Take it out of the batch.', lineOf(a.id));
     const keys = salaries.map((a) => a.sourceKey);
     const source = await db.erpSalaryInstruction.findMany({ where: { tenantId: ctx.tenantId, instructionKey: { in: keys } }, select: { runId: true, instructionKey: true }, take: keys.length });
     const payable = new Map<string, PayableInstruction>();
@@ -137,11 +137,11 @@ export async function assertSourcesPayableInTx(
         if (!now) return gone(a);
         const paidBefore = asked.filter((o) => o.sourceKey === a.sourceKey && o.id !== a.id).reduce((n, o) => n + o.settledMinor, 0);
         if (now.refusal !== null || a.amountMinor + paidBefore !== now.amountMinor) {
-            refuse('ERP_PAYROLL_INSTRUCTION_NOT_PAYABLE', 'Payroll no longer asks for one of these salaries. Take it out of the batch.', lineOf(a.id));
+            conflict('ERP_PAYROLL_INSTRUCTION_NOT_PAYABLE', 'Payroll no longer asks for one of these salaries. Take it out of the batch.', lineOf(a.id));
         }
         const payee = payees.find((p) => p.id === a.payeeId);
         if (payee?.payeeKind !== 'EMPLOYEE' || payee.payeeAccountHash !== erpIbanHash(now.iban) || (now.accountChangedAt !== null && (payee.decidedAt === null || payee.decidedAt < now.accountChangedAt))) {
-            refuse('ERP_PAYROLL_INSTRUCTION_ACCOUNT', 'The account of one of these salaries changed. Check the payee again first.', lineOf(a.id));
+            conflict('ERP_PAYROLL_INSTRUCTION_ACCOUNT', 'The account of one of these salaries changed. Check the payee again first.', lineOf(a.id));
         }
     }
 }
