@@ -138,6 +138,8 @@ model Project {
   intakeNotifyMembers IntakeNotifyMember[]
   intakeForms         IntakeForm[]
   intakeRequests      IntakeRequest[]
+  /// A12g: the project's recipient lists.
+  recipientLists      RecipientList[]
   /// A9c: the project's blocked senders and received emails' deliveries.
   intakeBlockedSenders IntakeBlockedSender[]
   intakeInboundEmails  IntakeInboundEmail[]
