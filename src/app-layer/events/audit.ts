@@ -25,6 +25,18 @@ export interface AuditEventPayload {
 }
 
 /**
+ * What a PM automation rule's execution writes says so (Islestone module A35b;
+ * its owner decision 617): `via: 'automation'`, the rule and the execution, ids
+ * only, beside the workspace's system user and `actorType: 'JOB'`. Every other
+ * context's metadata is returned unchanged.
+ */
+export function withAutomationStamp(ctx: Pick<RequestContext, 'pmAutomation'>, metadata: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
+    const mark = ctx.pmAutomation;
+    if (!mark) return metadata;
+    return { ...metadata, via: 'automation', ruleId: mark.ruleId, executionId: mark.executionId };
+}
+
+/**
  * Centralized audit event writer.
  * Routes through appendAuditEntry() for hash-chained, per-tenant audit logging.
  *
@@ -35,7 +47,8 @@ export interface AuditEventPayload {
  */
 export async function logEvent(_db: PrismaTx, ctx: RequestContext, payload: AuditEventPayload): Promise<void> {
     // Sanitize metadata to avoid accidental secret leak
-    const safeMetadata = payload.metadata ? JSON.parse(JSON.stringify(payload.metadata)) : undefined;
+    const metadata = withAutomationStamp(ctx, payload.metadata);
+    const safeMetadata = metadata ? JSON.parse(JSON.stringify(metadata)) : undefined;
 
     // Build combined details for backward compat
     const standardContext = { requestId: ctx.requestId, ...safeMetadata };

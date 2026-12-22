@@ -370,6 +370,32 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
         fields: ['tenantId', 'commentId'],
         justification: "The page comment's cascade, and the removal of a deleted comment's vector (A11d).",
     },
+    // ── The PM module's automation (Islestone module A35) ──────────
+    {
+        model: 'PmAutomationRule',
+        fields: ['tenantId', 'triggerEvent', 'status'],
+        justification: "AutomationRuleRepository.listForEvent: the workspace's rules that are On and wait for one event.",
+    },
+    {
+        model: 'AutomationEvent',
+        fields: ['tenantId', 'gaveUpAt', 'createdAt'],
+        justification: 'AutomationEventRepository.waitingIds: the events nobody is handling, the oldest first, and the purge of those given up.',
+    },
+    {
+        model: 'PmAutomationExecution',
+        fields: ['tenantId', 'status', 'startedAt'],
+        justification: 'AutomationExecutionRepository.runningSince and pendingSince: the executions that never ended, read every quarter of an hour.',
+    },
+    {
+        model: 'PmAutomationExecution',
+        fields: ['tenantId', 'createdAt'],
+        justification: "AutomationExecutionRepository.purgePage: a workspace's executions past the window, the oldest first.",
+    },
+    {
+        model: 'PmAutomationExecution',
+        fields: ['tenantId', 'rootExecutionId', 'ruleId', 'entityId'],
+        justification: 'AutomationExecutionRepository.ranUnderRoot: whether a rule already ran for an entity in a cascade.',
+    },
     // ── The PM module's time entries (Islestone module A19c) ───────
     {
         model: 'TimeEntry',
