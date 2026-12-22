@@ -50,6 +50,8 @@ describe('the PM notification preferences', () => {
             PM_TIMESHEET_REMINDER: 'OFF',
             PM_TIME_OFF_CHANGED_BY_OTHER: 'OFF',
             PM_CALENDAR_CHANGE_NOT_APPLIED: 'OFF',
+            PM_FILE_QUARANTINED: 'OFF',
+            PM_FILE_UNCHECKED: 'OFF',
         });
     });
 
@@ -120,6 +122,8 @@ describe("a bell's key", () => {
         expect(about('PM_TIMESHEET_REMINDER', bellKeys.timesheetReminder('t', DAY, 'u'))).toEqual({ about: 'ownWeek', id: DAY });
         expect(about('PM_TIME_OFF_CHANGED_BY_OTHER', bellKeys.timeOffChanged('t', 'u', 'set', 'req-1'))).toEqual({ about: 'ownTimeOff', id: 'u' });
         expect(about('PM_CALENDAR_CHANGE_NOT_APPLIED', bellKeys.calendarChange('t', 'event-1', 'u', DAY))).toEqual({ about: 'ownCalendar', id: 'event-1' });
+        expect(about('PM_FILE_QUARANTINED', bellKeys.fileHeld('t', 'PM_FILE_QUARANTINED', 'item-1', 'file-1', 'u'))).toEqual(item);
+        expect(about('PM_FILE_UNCHECKED', bellKeys.fileHeld('t', 'PM_FILE_UNCHECKED', 'item-1', 'file-1', 'u'))).toEqual(item);
     });
 
     it('says nothing for a row with no key, or of a type the module does not write', () => {

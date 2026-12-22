@@ -223,6 +223,7 @@
     "react-hook-form": "^7.92.0",
     "react-window": "^2.5.4",
     "sanitize-html": "^2.18.2",
+    "sharp": "0.35.5",
     "sonner": "^2.0.8",
     "stripe": "^23.2.0",
     "swr": "^2.5.1",

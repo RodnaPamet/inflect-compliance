@@ -107,6 +107,10 @@ describe('what the module stores reads back', () => {
         PM_CALENDAR_CHANGE_START_AFTER_DUE: { label: LABEL },
         PM_CALENDAR_CHANGE_PROJECT_ARCHIVED: { label: LABEL },
         PM_CALENDAR_CHANGE_MILESTONE: { label: LABEL },
+        PM_FILE_QUARANTINED: { label: LABEL },
+        PM_FILE_QUARANTINED_OWNERS: { label: LABEL },
+        PM_FILE_UNCHECKED: { label: LABEL },
+        PM_FILE_UNCHECKED_OWNERS: { label: LABEL },
     };
 
     it.each(Object.entries(PARAMS))('%s', (kind, params) => {
