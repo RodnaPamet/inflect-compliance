@@ -201,6 +201,7 @@ page	pm/inbox/notification-preferences	-	REFUSE	REFUSE	REFUSE
 page	pm/intake	-	REFUSE	REFUSE	REFUSE
 page	pm/pages	-	REFUSE	REFUSE	REFUSE
 page	pm/pages/[pageId]	-	REFUSE	REFUSE	REFUSE
+page	pm/pages/[pageId]/versions	-	REFUSE	REFUSE	REFUSE
 page	pm/projects	-	REFUSE	REFUSE	REFUSE
 page	pm/projects/[projectKey]	-	REFUSE	REFUSE	REFUSE
 page	pm/projects/[projectKey]/intake	-	REFUSE	REFUSE	REFUSE
