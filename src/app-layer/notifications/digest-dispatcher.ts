@@ -13,6 +13,7 @@
  *   2. Within tenant, group by ownerUserId
  *   3. Items without ownerUserId go to tenant admins
  *   4. One digest email per owner per category per day
+ *   5. A client user (role CLIENT) is never sent one: see `resolveRecipients`
  *
  * Deduplication:
  *   Uses the existing dedupeKey pattern: {tenantId}:{type}:{email}:{digest}:{YYYY-MM-DD}
@@ -64,6 +65,11 @@ export interface DispatchDigestResult {
      * which had happened.
      */
     removedTenantItems: number;
+    /**
+     * Items whose owner is a client user, left out on purpose. Not
+     * `unroutable`: that one means an owner nobody could be found for.
+     */
+    clientItems: number;
     /** Per-tenant breakdown */
     tenants: Record<string, { enqueued: number; skipped: number; suppressed?: boolean; removed?: boolean }>;
 }
@@ -72,8 +78,6 @@ export interface RecipientInfo {
     userId: string;
     email: string;
     name: string;
-    /** A Client: told only of what it was asked for (`DueItem.askedOfOwner`). */
-    isClient?: boolean;
 }
 
 // ─── Recipient Resolution ───────────────────────────────────────────
@@ -104,17 +108,24 @@ const recipientKey = (tenantId: string, userId: string) => `${tenantId}:${userId
  * into one entry and leak the second tenant's deadlines to them.
  *
  * An ACTIVE membership is not enough by itself: a person who left and came back
- * as an External auditor or a Client is ACTIVE, still named on the records they
- * had, and can open none of them. An External auditor is not a recipient at
- * all; a Client is one for the evidence it was asked for (`isClient`).
+ * as an External auditor is ACTIVE, still named on the records they had, and can
+ * open none of them, so an External auditor is not a recipient at all.
  *
  * Still ONE query, not one per tenant — a read inside the caller's loop would
  * trip the N+1 guardrail.
+ *
+ * A CLIENT membership is returned apart, never as a recipient (Infleqt Audit
+ * 4UH). A person at the audited company is asked for evidence, so an evidence
+ * request names them, but a digest is the firm's own: every link in it opens a
+ * firm page a Client is refused. The emails a Client does get are the audit
+ * roadmap's decisions 73-76, and the Monday summary is the one they switch off.
  */
 async function resolveRecipients(
     pairs: Array<{ tenantId: string; userId: string }>,
-): Promise<Map<string, RecipientInfo>> {
-    if (pairs.length === 0) return new Map();
+): Promise<{ recipients: Map<string, RecipientInfo>; clients: Set<string> }> {
+    const recipients = new Map<string, RecipientInfo>();
+    const clients = new Set<string>();
+    if (pairs.length === 0) return { recipients, clients };
 
     const memberships = await prisma.tenantMembership.findMany({
         where: {
@@ -129,14 +140,15 @@ async function resolveRecipients(
         },
     });
 
-    const result = new Map<string, RecipientInfo>();
     for (const m of memberships) {
-        if (m.user.email) {
-            result.set(recipientKey(m.tenantId, m.user.id), {
+        const key = recipientKey(m.tenantId, m.user.id);
+        if (m.role === 'CLIENT') {
+            clients.add(key);
+        } else if (m.user.email) {
+            recipients.set(key, {
                 userId: m.user.id,
                 email: m.user.email,
                 name: m.user.name ?? m.user.email.split('@')[0],
-                isClient: m.role === 'CLIENT',
             });
         }
     }
@@ -145,17 +157,17 @@ async function resolveRecipients(
     // owner as `unroutable`, which is indistinguishable from "this user was
     // deleted". Log the count so an operator can tell a healthy offboarding
     // from a broken lookup.
-    const dropped = pairs.length - result.size;
+    const dropped = pairs.length - recipients.size - clients.size;
     if (dropped > 0) {
-        logger.info('digest recipients dropped — no active membership that receives digests', {
+        logger.info('digest recipients dropped — no active membership', {
             component: 'digest-dispatcher',
             requested: pairs.length,
-            resolved: result.size,
+            resolved: recipients.size,
             dropped,
         });
     }
 
-    return result;
+    return { recipients, clients };
 }
 
 /**
@@ -348,6 +360,7 @@ export async function dispatchDigest(
             unroutable: 0,
             suppressed: 0,
             removedTenantItems: 0,
+            clientItems: 0,
             totalItems: 0,
             tenants: {},
         };
@@ -358,6 +371,7 @@ export async function dispatchDigest(
     let skipped = 0;
     let unroutable = 0;
     let suppressed = 0;
+    let clientItems = 0;
     const tenants: DispatchDigestResult['tenants'] = {};
 
     // Collect all unique tenant IDs
@@ -422,7 +436,7 @@ export async function dispatchDigest(
             ownerPairs.push({ tenantId, userId });
         }
     }
-    const recipients = await resolveRecipients(ownerPairs);
+    const { recipients, clients } = await resolveRecipients(ownerPairs);
 
     // Process owned items (grouped by user)
     for (const [tenantId, tenantMap] of byOwner) {
@@ -430,29 +444,30 @@ export async function dispatchDigest(
         if (!tenants[tenantId]) tenants[tenantId] = { enqueued: 0, skipped: 0 };
         const tenantSlug = slugs.get(tenantId) ?? tenantId;
 
-        for (const [userId, ownedItems] of tenantMap) {
-            const recipient = recipients.get(recipientKey(tenantId, userId));
-            const userItems = !recipient
-                ? []
-                : recipient.isClient ? ownedItems.filter((i) => i.askedOfOwner) : ownedItems;
-            const withheld = ownedItems.length - userItems.length;
-            if (withheld > 0) {
+        for (const [userId, userItems] of tenantMap) {
+            const key = recipientKey(tenantId, userId);
+            if (clients.has(key)) {
+                clientItems += userItems.length;
+                continue;
+            }
+            const recipient = recipients.get(key);
+            if (!recipient) {
                 // Either the user is gone, or — the common case — they are no
                 // longer an active member of THIS tenant, or their role does
                 // not open the item. Their items are not re-routed to admins:
                 // `groupItems` already classified them as owned, and an
                 // offboarded owner's deadlines becoming admin mail on the night
                 // of deactivation would be its own surprise.
-                unroutable += withheld;
+                unroutable += userItems.length;
                 logger.warn('digest recipient not resolvable', {
                     component: 'digest-dispatcher',
                     category,
                     tenantId,
                     userId,
-                    itemCount: withheld,
+                    itemCount: userItems.length,
                 });
+                continue;
             }
-            if (!recipient || userItems.length === 0) continue;
 
             const result = await enqueueDigest(
                 tenantId, category, recipient, tenantSlug, userItems, now, 'OWNER',
@@ -509,11 +524,12 @@ export async function dispatchDigest(
         skipped,
         suppressed,
         removedTenantItems,
+        clientItems,
         unroutable,
     });
 
     return {
-        enqueued, skipped, unroutable, suppressed, removedTenantItems,
+        enqueued, skipped, unroutable, suppressed, removedTenantItems, clientItems,
         totalItems: items.length, tenants,
     };
 }

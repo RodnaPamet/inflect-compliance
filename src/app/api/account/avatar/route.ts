@@ -7,7 +7,8 @@
  * user can never write another's avatar. Account-level, not
  * tenant-scoped; no `requirePermission` (mirrors `/api/auth/change-password`).
  * A session opened by one workspace's single sign-on may change it only
- * while the account belongs to nothing else (`assertAccountWideWriteInScope`).
+ * while the account belongs to nothing else, and one still held at its MFA
+ * challenge may not at all (`assertAccountWideWriteInScope`).
  *
  * The image arrives already resized + EXIF-stripped + webp-encoded by
  * the client `<canvas>` round-trip; `uploadOwnAvatar` validates the
@@ -74,7 +75,11 @@ async function readCappedBody(req: NextRequest, cap: number): Promise<Uint8Array
 export const POST = withApiErrorHandling(async (req: NextRequest) => {
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) throw unauthorized();
-    await assertAccountWideWriteInScope({ userId: session.user.id, ssoTenantId: session.user.ssoTenantId });
+    await assertAccountWideWriteInScope({
+        userId: session.user.id,
+        ssoTenantId: session.user.ssoTenantId,
+        mfaPending: session.user.mfaPending,
+    });
 
     // The body is capped while it is read; only then is it parsed as a form.
     const body = await readCappedBody(req, AVATAR_BODY_CAP);
@@ -104,7 +109,11 @@ export const POST = withApiErrorHandling(async (req: NextRequest) => {
 export const DELETE = withApiErrorHandling(async () => {
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) throw unauthorized();
-    await assertAccountWideWriteInScope({ userId: session.user.id, ssoTenantId: session.user.ssoTenantId });
+    await assertAccountWideWriteInScope({
+        userId: session.user.id,
+        ssoTenantId: session.user.ssoTenantId,
+        mfaPending: session.user.mfaPending,
+    });
 
     await removeOwnAvatar(session.user.id);
     return jsonResponse({ success: true });

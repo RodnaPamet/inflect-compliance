@@ -359,6 +359,9 @@ const AGENTIC_API_ROUTES: readonly string[] = [
     // Canvas 3.2 (2026-12-10) — where the flow's boxes sit. The editor calls it
     // after a move; a route the editor reaches for, not a destination.
     't/[tenantSlug]/admin/agents/[agentId]/profile/flow-layout/route.ts',
+    // Agent personas, Step 3 (2026-12-21) — the personas an agent could adopt,
+    // and adopting one. Data for the Behaviour tab's picker (Step 4), not a page.
+    't/[tenantSlug]/admin/agents/[agentId]/profile/personas/route.ts',
     // P11.3c (Inflect Business, U25) — the lightweight agent builder: a sibling
     // of admin/agents over the register's own usecases, for module workspaces.
     // Its page, /admin/agent-builder (P11.3c2b), calls each of them.

@@ -23,6 +23,7 @@ const prisma: PrismaClient = prismaTestClient();
 const A = 'evreq-csv-a';
 const B = 'evreq-csv-b';
 const EMAIL = '@evreq-csv.test';
+const PEOPLE = ['auditor', 'auditor2', 'client', 'client2', 'reader', 'outsider'];
 
 const people: Record<string, string> = {};
 const ctx: Record<string, RequestContext> = {};
@@ -40,7 +41,8 @@ async function clear() {
     }
     await deleteAuditRowsForTenants(prisma, [A, B]);
     await prisma.tenant.deleteMany({ where: { id: { in: [A, B] } } });
-    await prisma.user.deleteMany({ where: { email: { endsWith: EMAIL } } });
+    // By hash: the address is encrypted, so no match on it finds anybody.
+    await prisma.user.deleteMany({ where: { emailHash: { in: PEOPLE.map((k) => hashForLookup(`${k}${EMAIL}`)) } } });
 }
 
 async function person(key: string, tenantId: string, role: Role) {

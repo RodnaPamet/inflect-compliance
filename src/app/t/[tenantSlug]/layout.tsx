@@ -1,6 +1,10 @@
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
+import { headers } from 'next/headers';
 import { unstable_noStore as noStore } from 'next/cache';
 import { auth } from '@/auth';
+import { PATHNAME_HEADER } from '@/lib/auth/guard';
+import { mfaChallengeSlug } from '@/lib/auth/session-mfa';
+import { isWorkspaceMfaRefusal } from '@/lib/auth/workspace-mfa';
 import { getTenantServerContext } from '@/lib/server/tenant-context.server';
 import { TenantProvider } from '@/lib/tenant-context-provider';
 import { PaletteScopeBridge } from '@/components/command-palette/PaletteScopeBridge';
@@ -15,7 +19,7 @@ export const dynamic = 'force-dynamic';
 /**
  * Tenant-scoped layout.
  * Resolves tenant context from URL slug and wraps children with TenantProvider.
- * If user has no membership → 404.
+ * If user has no membership → 404. If the session still owes an MFA code → the challenge.
  *
  * ARCHITECTURAL NOTE: This layout is the security boundary for tenant permission isolation.
  * It uses noStore() + force-dynamic to guarantee per-request freshness — permissions are
@@ -51,8 +55,17 @@ export default async function TenantLayout({
             ssoTenantId: session.user.ssoTenantId,
             signInMethod: session.user.signInMethod,
             entraGateDeniedTenantIds: session.user.entraGateDeniedTenantIds,
+            mfa: session.user,
+            pathname: (await headers()).get(PATHNAME_HEADER),
         });
-    } catch {
+    } catch (err) {
+        // The edge sends a pending session to its challenge first; this is the
+        // same answer for a request it did not hold. A pending primary holds
+        // the whole session, so its challenge comes before this workspace's.
+        if (isWorkspaceMfaRefusal(err)) {
+            const owed = session.user.mfaPending === true ? mfaChallengeSlug(session.user) : null;
+            redirect(`/t/${owed ?? tenantSlug}/auth/mfa`);
+        }
         notFound();
     }
 

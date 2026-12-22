@@ -209,6 +209,21 @@ describe('the workspace tags and the list', () => {
         expect((await listWorkspaceRequestTags(ctx.lead)).tags.map((t) => t.key)).toContain('draft only');
         expect((await listWorkspaceRequestTags(ctx.reader)).tags.map((t) => t.key)).not.toContain('draft only');
     });
+
+    it('cancelling a draft does not publish its tags; a request that was sent keeps its own', async () => {
+        const draft = await newRequest('Dropped draft', false);
+        await addRequestTag(ctx.lead, draft, 'Never sent');
+        await transitionEvidenceRequest(ctx.lead, draft, { transition: 'CANCEL' });
+        const sent = await newRequest('Sent, then dropped', true);
+        await addRequestTag(ctx.lead, sent, 'Was sent');
+        await transitionEvidenceRequest(ctx.lead, sent, { transition: 'CANCEL' });
+
+        const keys = async (c: RequestContext) => (await listWorkspaceRequestTags(c)).tags.map((t) => t.key);
+        expect(await keys(ctx.lead)).toEqual(expect.arrayContaining(['never sent', 'was sent']));
+        const reader = await keys(ctx.reader);
+        expect(reader).toContain('was sent');
+        expect(reader).not.toContain('never sent');
+    });
 });
 
 describe('copying forward', () => {

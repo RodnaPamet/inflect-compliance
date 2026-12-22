@@ -34,6 +34,7 @@ const B = 'client-bell-it-b';
 const C = 'client-bell-it-c';
 const ORG = 'client-bell-it-org';
 const EMAIL = '@client-bell-it.test';
+const PEOPLE = ['auditor', 'client', 'bystander', 'outsider', 'cAuditor', 'cAnswer'];
 
 const people: Record<string, string> = {};
 const ctx: Record<string, RequestContext> = {};
@@ -54,7 +55,8 @@ async function clear() {
     await deleteAuditRowsForTenants(prisma, [A, B, C]);
     await prisma.tenant.deleteMany({ where: { id: { in: [A, B, C] } } });
     await prisma.organization.deleteMany({ where: { id: ORG } });
-    await prisma.user.deleteMany({ where: { email: { endsWith: EMAIL } } });
+    // By hash: the address is encrypted, so no match on it finds anybody.
+    await prisma.user.deleteMany({ where: { emailHash: { in: PEOPLE.map((k) => hashForLookup(`${k}${EMAIL}`)) } } });
 }
 
 async function member(key: string, tenantId: string, role: Role, clientLevel?: ClientLevel) {

@@ -376,12 +376,39 @@ encrypted columns outside it. Add a model here ⇒ its manifest
 fields encrypt on every write and decrypt on every read
 transparently.
 
+**A write to one of these fields is always sealed; its text is never
+asked.** What a caller hands over is text, also when it begins with
+`v1:` or `v2:`. Never bring back a "skip it, it is already encrypted"
+test on a write (`isEncryptedValue` answers for a value read RAW out of
+a column, and for nothing else). Code that must store an envelope as it
+is, the rotation sweeps and the backfills, writes with raw SQL, which the
+extension does not see. A value is sealed once because Prisma copies the
+arguments for each extension, one operation records which field of which
+object it sealed (`SealRecord`), and a client carries each encryption
+layer once; so no column may be named by two layers
+(`tests/guardrails/encryption-layers-own-disjoint-columns.test.ts`). A
+read opens the same fields a write seals, through real relations only,
+and only a value with the SHAPE of an envelope (`isSealedEnvelope`): a
+shorter or malformed one is text and is returned as stored, and one with
+the shape that does not decrypt still refuses the read. Rows written
+before this rule that begin with a prefix are repaired with
+`scripts/seal-prefixed-text.ts` (dry run by default;
+`docs/epic-b-encryption.md`, "Values that begin with a prefix"), which is
+run once before the next key rotation, because a rotation counts such a
+value as an error and does not finish.
+
 Key hierarchy: `DATA_ENCRYPTION_KEY` (master KEK) wraps a per-tenant
 DEK on `Tenant.encryptedDek`. New tenants get a DEK at creation via
 `createTenantWithDek` (from `src/lib/security/tenant-key-manager.ts`);
 existing tenants get one via `scripts/generate-tenant-deks.ts`.
 Ciphertexts carry `v1:` (global KEK, legacy) or `v2:` (per-tenant
 DEK) envelope — the middleware dispatches per-value on read.
+A wrapped DEK has two forms and `unwrapDek` reads both: `v1:`, and `dk1:`
+under a derivation of its own (`wrapKeyMaterial`). Which one is WRITTEN is
+the constant `DEK_WRAPPED_UNDER_OWN_KEY` in
+`src/lib/security/dek-wrap-activation.ts`, `false` until every container
+reads the new form; turning it on is a one-line change of its own, and the
+next master-key rotation then re-wraps every existing DEK.
 
 **GAP-03 — production fail-fast.** The master KEK is REQUIRED in
 production. Three independent checks each refuse to start a prod
@@ -1155,7 +1182,7 @@ new tenant-membership creation path).
   and a sign-out, and one navigation link, Requests (3b).
   **Its requests** (3b, #6237; owner decisions 61-66):
   `usecases/client-evidence-requests.ts`, each act behind `getClientCtx` and the
-  2b scope. The home is the grouped request list (4Ua, #6444: `RequestGroups`, shared with the auditor's list; by audit, folding; "My" / "Team" requests, one switch with the dashboard; accepted hidden until shown), with My Day beside it (4Ud, #6447: `usecases/evidence-request-my-day.ts`, the auditor's `getMyDay` and the client's `getClientMyDay`; late, due today and the next seven days in the person's own zone, working days from `src/lib/working-days.ts`, Bulgarian holidays included); the firm keeps notes on a request (4Ue, #6448: `AuditEvidenceRequestNote`, one writer `usecases/evidence-request-notes.ts`, fieldwork only, each note its author's to edit or delete, `noteText` encrypted, never selected by a client read); the firm attaches template files for the client to download (4Uf, #6449: `AuditEvidenceRequestTemplate`, one writer `usecases/evidence-request-templates.ts`, changed under the request's own edit rule, its record shared only by copy-forward and deleted with its last holder, a download writing no audit row but still the egress ledger); the firm names three request fields once for all its clients (4Ug, #6450: `AuditFirmRequestField` / `…Value`, organization rows, one writer `usecases/firm-request-fields.ts` for the firm's owners and admins, read by a workspace only through `lib/audit-evidence-requests/firm-fields.ts`; a request's `firmFieldValue1Id`..`3Id` hold a live value of its own firm's field in that slot, held by a SECURITY DEFINER trigger; values retire, never delete; clients read them); the firm tags its requests (4Uh, #6451: `AuditEvidenceRequestTag`, one writer `usecases/evidence-request-tags.ts`, created by typing and offered from the tags the workspace's own requests carry, one per request by its lower-case key, put on and taken off by fieldwork at any status, copied forward always, never selected by a client read); each side of a request has a primary (4Ui, #6452: `isPrimary` on the requester and requestee rows, exactly one while the side has anybody, held by the database alone (partial unique index, a row added to an empty side becomes it, deleting it promotes the next by `createdAt`, a move checked at commit); a writer only moves it, through the request's edit (`primaryRequesterId` / `primaryRequesteeId`), firm only; a label and an order, never a recipient rule; the client sees both); a draft may carry a release date (4Uj, #6453: `releaseOn` and three companion columns on the request, set together, a draft's only, cleared by trigger whenever a request leaves draft; set by somebody who could open it now, in the form, on the page or for many drafts of one audit (`POST …/evidence-requests/release`), taken off by whoever may edit it; the hourly `evidence-request-release` job opens it from 08:00 that day in `NOTIFICATIONS_TZ` through `openEvidenceRequests` AS ITS SCHEDULER, re-read by `resolveMemberContextWithReason`, one act per audit, scheduler and email choice, and `release.dueOn` refuses a draft somebody changed meanwhile; a release that cannot be done clears the date, keeps `releaseFailedOn` / `releaseFailure` from a closed list and bells the requesters and the scheduler, never retried; copy-forward never copies it); each firm person may switch one request's bell (4Uk, #6454: `AuditEvidenceRequestBell`, one writer `usecases/evidence-request-bells.ts`, GET/PUT `…/evidence-requests/:id/bell`; no row is DEFAULT, today's rules; ON hears every step and comment of that request whatever decision 69's general switch says; OFF hears nothing from it, due reminders and a failed release included; read by every bell writer of a request through `notifications/evidence-request-bells.ts`, and counted only while its person is an ACTIVE firm member holding `audits.view`; a Client holds none, so one asked is always told; never copied forward); the firm restricts one request on the client (4Ul, #6455: three columns, `restrictClientVisibility` / `…Downloads` / `…Colleagues`, all off by default; `src/lib/audit-evidence-requests/restrictions.ts`; read by the 2b rule set as `ClientRequestFacts.restrictions`: with visibility only the client users asked see it, `clientEvidenceRequestWhere` included, so a manager not asked loses it everywhere; with downloads a Client downloads only its own uploads (`assertClientMayDownloadItem`, a colleague's file offered by name only, `canDownload`), the firm's templates and the firm's side untouched; with colleagues no Client adds colleagues (`CLIENT_REQUEST_COLLEAGUES_LOCKED`); set by whoever may edit the request at any status before acceptance (`restrictionRefusal`, a submitted request included), in the form, on create and edit, and `PUT …/evidence-requests/:id/restrictions`, audit edition only, each change audited `EVIDENCE_REQUEST_RESTRICTIONS_CHANGED` with before and after; copied forward; a Client sees which apply and changes none); each item a client adds carries a description (4Um, #6456: `itemDescription`, encrypted, at most 500 characters, refused rather than cut; given with the upload or link and changed only by its adder under `clientItemRemovalRefusal`'s rule, `describeClientRequestItem`, POST `…/client/requests/:id/items/:itemId/description`, the tenth write template, audited `EVIDENCE_REQUEST_CLIENT_ITEM_DESCRIBED` without the text; shown on both sides, a name-only file included; acceptance copies it into the Evidence row's description before the provenance sentence, and the freeze trigger then admits only a re-wrap); both lists export what they show as an Excel file (4Un, #6457: `usecases/evidence-request-export.ts`, narrowed by the list's own functions in `lib/audit-evidence-requests/list-filter.ts` from the state the button sends, so the file and the screen cannot differ; a Client's read is `readClientRequestsForExport` under the 2b scope, never a note, a tag or a draft; the firm's notes go in as a count; a list past the 500-request read refuses, never exports part; the auditors' one-audit CSV is unchanged); the firm relates requests to each other (4Uo, #6458: `AuditEvidenceRequestRelation`, one row per pair in id order (CHECK), any two requests of the workspace whatever their audits, one writer `usecases/evidence-request-relations.ts`, audit edition only, fieldwork links and unlinks at any status while neither audit is closed, at most 20 a request, never copied forward, firm only: the Related tab is on the auditor's page and no client read selects one); an audit's request titles and descriptions take a find and replace (4Up, #6459: `previewEvidenceRequestReplace` / `replaceInEvidenceRequests`, pure rules in `lib/audit-evidence-requests/find-replace.ts`, the text found literally, case ignored unless asked; each request decided by the edit rule, so only the caller's own drafts, open and returned requests change and the rest are listed with a reason; the apply names each request with its preview's fingerprint and a compare-and-set, so a request changed since is skipped, never changed blind; audited per request as an edit (`via: 'find_replace'`) plus `EVIDENCE_REQUESTS_REPLACED`, at most 500 at once, nobody told, audit edition only); the request page is the shared `RequestPageBody` (4Ub, #6445: facts column, folding description, Documents / Discussion / History tabs, the next step in the header via `ActionCluster`), and a client's read carries the requesters and a `history` built by `requestHistory` (`src/lib/audit-evidence-requests/history.ts`) from the same stamps the auditor's tab reads, never the drafting; an
+  2b scope. The home is the grouped request list (4Ua, #6444: `RequestGroups`, shared with the auditor's list; by audit, folding; "My" / "Team" requests, one switch with the dashboard; accepted hidden until shown), with My Day beside it (4Ud, #6447: `usecases/evidence-request-my-day.ts`, the auditor's `getMyDay` and the client's `getClientMyDay`; late, due today and the next seven days in the person's own zone, working days from `src/lib/working-days.ts`, Bulgarian holidays included); the firm keeps notes on a request (4Ue, #6448: `AuditEvidenceRequestNote`, one writer `usecases/evidence-request-notes.ts`, fieldwork only, each note its author's to edit or delete, `noteText` encrypted, never selected by a client read); the firm attaches template files for the client to download (4Uf, #6449: `AuditEvidenceRequestTemplate`, one writer `usecases/evidence-request-templates.ts`, changed under the request's own edit rule, its record shared only by copy-forward and deleted with its last holder, a download writing no audit row but still the egress ledger); the firm names three request fields once for all its clients (4Ug, #6450: `AuditFirmRequestField` / `…Value`, organization rows, one writer `usecases/firm-request-fields.ts` for the firm's owners and admins, read by a workspace only through `lib/audit-evidence-requests/firm-fields.ts`; a request's `firmFieldValue1Id`..`3Id` hold a live value of its own firm's field in that slot, held by a SECURITY DEFINER trigger; values retire, never delete; clients read them); the firm tags its requests (4Uh, #6451: `AuditEvidenceRequestTag`, one writer `usecases/evidence-request-tags.ts`, created by typing and offered from the tags the workspace's own requests carry, one per request by its lower-case key, put on and taken off by fieldwork at any status, copied forward always, never selected by a client read); each side of a request has a primary (4Ui, #6452: `isPrimary` on the requester and requestee rows, exactly one while the side has anybody, held by the database alone (partial unique index, a row added to an empty side becomes it, deleting it promotes the next by `createdAt`, a move checked at commit); a writer only moves it, through the request's edit (`primaryRequesterId` / `primaryRequesteeId`), firm only; a label and an order, never a recipient rule; the client sees both); a draft may carry a release date (4Uj, #6453: `releaseOn` and three companion columns on the request, set together, a draft's only, cleared by trigger whenever a request leaves draft; set by somebody who could open it now, in the form, on the page or for many drafts of one audit (`POST …/evidence-requests/release`), taken off by whoever may edit it; the hourly `evidence-request-release` job opens it from 08:00 that day in `NOTIFICATIONS_TZ` through `openEvidenceRequests` AS ITS SCHEDULER, re-read by `resolveMemberContextWithReason`, one act per audit, scheduler and email choice, and `release.dueOn` refuses a draft somebody changed meanwhile; a release that cannot be done clears the date, keeps `releaseFailedOn` / `releaseFailure` from a closed list and bells the requesters and the scheduler, never retried; copy-forward never copies it); each firm person may switch one request's bell (4Uk, #6454: `AuditEvidenceRequestBell`, one writer `usecases/evidence-request-bells.ts`, GET/PUT `…/evidence-requests/:id/bell`; no row is DEFAULT, today's rules; ON hears every step and comment of that request whatever decision 69's general switch says; OFF hears nothing from it, due reminders and a failed release included; read by every bell writer of a request through `notifications/evidence-request-bells.ts`, and counted only while its person is an ACTIVE firm member holding `audits.view`; a Client holds none, so one asked is always told; never copied forward); the firm restricts one request on the client (4Ul, #6455: three columns, `restrictClientVisibility` / `…Downloads` / `…Colleagues`, all off by default; `src/lib/audit-evidence-requests/restrictions.ts`; read by the 2b rule set as `ClientRequestFacts.restrictions`: with visibility only the client users asked see it, `clientEvidenceRequestWhere` included, so a manager not asked loses it everywhere; with downloads a Client downloads only its own uploads (`assertClientMayDownloadItem`, a colleague's file offered by name only, `canDownload`), the firm's templates and the firm's side untouched; with colleagues no Client adds colleagues (`CLIENT_REQUEST_COLLEAGUES_LOCKED`); set by whoever may edit the request at any status before acceptance (`restrictionRefusal`, a submitted request included), in the form, on create and edit, and `PUT …/evidence-requests/:id/restrictions`, audit edition only, each change audited `EVIDENCE_REQUEST_RESTRICTIONS_CHANGED` with before and after; copied forward; a Client sees which apply and changes none); each item a client adds carries a description (4Um, #6456: `itemDescription`, encrypted, at most 500 characters, refused rather than cut; given with the upload or link and changed only by its adder under `clientItemRemovalRefusal`'s rule, `describeClientRequestItem`, POST `…/client/requests/:id/items/:itemId/description`, the tenth write template, audited `EVIDENCE_REQUEST_CLIENT_ITEM_DESCRIBED` without the text; shown on both sides, a name-only file included; acceptance copies it into the Evidence row's description before the provenance sentence, and the freeze trigger then admits only a re-wrap); both lists export what they show as an Excel file (4Un, #6457: `usecases/evidence-request-export.ts`, narrowed by the list's own functions in `lib/audit-evidence-requests/list-filter.ts` from the state the button sends, so the file and the screen cannot differ; a Client's read is `readClientRequestsForExport` under the 2b scope, never a note, a tag or a draft; the firm's notes go in as a count; a list past the 500-request read refuses, never exports part; the auditors' one-audit CSV is unchanged); the firm relates requests to each other (4Uo, #6458: `AuditEvidenceRequestRelation`, one row per pair in id order (CHECK), any two requests of the workspace whatever their audits, one writer `usecases/evidence-request-relations.ts`, audit edition only, fieldwork links and unlinks at any status while the audit of the request acted FROM is live (this year's request may name one of last year's completed audit), at most 20 a request, never copied forward, firm only: the Related tab is on the auditor's page and no client read selects one); an audit's request titles and descriptions take a find and replace (4Up, #6459: `previewEvidenceRequestReplace` / `replaceInEvidenceRequests`, pure rules in `lib/audit-evidence-requests/find-replace.ts`, the text found literally, case ignored unless asked; each request decided by the edit rule, so only the caller's own drafts, open and returned requests change and the rest are listed with a reason; the apply names each request with its preview's fingerprint and a compare-and-set, so a request changed since is skipped, never changed blind; audited per request as an edit (`via: 'find_replace'`) plus `EVIDENCE_REQUESTS_REPLACED`, at most 500 at once, nobody told, audit edition only); the request page is the shared `RequestPageBody` (4Ub, #6445: facts column, folding description, Documents / Discussion / History tabs, the next step in the header via `ActionCluster`), and a client's read carries the requesters and a `history` built by `requestHistory` (`src/lib/audit-evidence-requests/history.ts`) from the same stamps the auditor's tab reads, never the drafting; an
   item is an upload or a web link (`AuditEvidenceRequestClientItem`, `webAddress`
   encrypted, CHECK `…_kind_shape`, frozen by trigger), held on the request ALONE
   until an acceptance promotes each into the register (`promoteClientItemsInTx`
@@ -1171,6 +1198,19 @@ new tenant-membership creation path).
   (`listClientRequestComments` / `addClientRequestComment` in `comments.ts`).
   `ctx.client` is a permission bag to `route-authorization-graph`, so keep the
   scope asserts reading it inline, as `ctx.externalAudit`'s are.
+  **What the request screens hold** (4UH, #6460; both products, decision 171):
+  a request never sent is the auditors' own, cancelled or not (`neverSent` /
+  `NEVER_SENT_WHERE` in `lib/audit-evidence-requests/rules.ts`; never test
+  `status === 'DRAFT'` for visibility); an edit form sends only what changed
+  with `expectedUpdatedAt`, and a request that moved since is refused 409
+  `EVIDENCE_REQUEST_CHANGED`, so whatever changes what a form would put back
+  moves `updatedAt`; every client write locks the request's row first
+  (`lockVisibleRequest`); a list cut at 500 is read again with the audits and
+  statuses chosen applied by the database (`listNarrowing`), newest audit first,
+  and an export judges its cap after that; an act over many requests writes them
+  together (`createEvidenceRequestsInTx`) under `REQUEST_BULK_TX`; what is due
+  in an audit is due only while it is live (`LIVE_AUDIT_STATUSES` in
+  `lib/audit-lifecycle.ts`).
   **Its colleagues** (3c, #6238; decisions 67-70): a manager adds colleagues on
   the request page (`addClientRequestColleagues`, the seventh write template),
   only adding, ACTIVE Clients only, five at most; each one added gets the
@@ -1452,6 +1492,14 @@ Do not narrow it back to the primary. The membership claim is capped, so a works
 cap is never asked at sign-in and the edge cannot hold it: `getTenantCtx` asks it instead
 (`workspaceStillAsksThisSession`), refusing an API request and sending a page to that
 workspace's challenge until this session passes it. A workspace in the claim costs no query.
+The edge is not the only holder of a pending primary: `getTenantCtx`, `getLegacyCtx`,
+`getTenantServerContext`, `getOrgCtx` and `getOrgServerContext` refuse it too
+(`src/lib/auth/session-mfa.ts`), except on the challenge and enrolment paths. A route that
+builds no context asks for itself: the password change and `/api/org` refuse while any
+workspace's code is owed (`sessionOwesAnyCode`), an account-wide name or photo write while the
+primary's is (`assertAccountWideWriteInScope`). And a static file is public by WHERE it lives
+(the root, `/_next`, `PUBLIC_ASSET_DIRS`), never by its extension: a page or API path may end
+in `.json`.
 
 **A challenge pass belongs to the session that answered it** (`verifyMfaChallenge`). The pass
 is recorded on that session's own `UserSession.mfaPassedTenantIds`, and the jwt callback clears
@@ -1461,6 +1509,11 @@ token's `iat`, so the real person passing the challenge also cleared an older pa
 session. A code is accepted once: `lastAcceptedTotpStep` records the step of the last accepted
 code (enrolment included), and the claim is a conditional `updateMany` on a LATER step. Do not go
 back to a time comparison, and do not accept a pass for a request that names no live session.
+A verified authenticator is never started over, and its owner removes it only in a session that
+gave THAT workspace's code; the membership claim does not answer for one's own removal, because
+the authenticator may have been added since sign-in. Codes are counted per person and workspace,
+and wrong ones also per person across all workspaces, which no correct code clears
+(`MFA_WRONG_CODE_LIMIT`).
 
 **An OAuth email counts only when its provider vouches for it** (`src/lib/auth/oauth-email-trust.ts`,
 owner decisions 2026-11-12). The `signIn` callback links a Google or Microsoft sign-in to an
@@ -1493,7 +1546,9 @@ identity provider is configured by that tenant's admin and can assert any
 email, so its session carries only that tenant's membership and no org
 memberships, and `getTenantCtx` / `getLegacyCtx` / `getTenantServerContext` /
 `getOrgCtx` / `getOrgServerContext` refuse anything else. The hand-off links
-no account and redeems no invite. Do not widen the scope to "every tenant the
+no account and redeems no invite, and the session neither lists nor creates an
+organization nor accepts an invitation (`src/lib/account/sso-scope.ts`, asked
+before the invitation is claimed). Do not widen the scope to "every tenant the
 account belongs to": that is the cross-tenant takeover the scope exists to stop.
 The round trip is BOUND to the browser that started it (`src/lib/auth/sso-flow.ts`):
 `/start` seals the flow, PKCE verifier included, into an HMAC-signed HttpOnly
@@ -4365,6 +4420,22 @@ that are each one careless edit from being undone:
     passed in, spread or computed are `null` facts, never the SDK's defaults,
     and make the source `UNPARSEABLE`. Reading an unseen option as its default
     would raise a finding the code does not support, or hide one it does.
+
+**An agent persona is a starting point for a profile, adopted in one place**
+(`docs/agent-personas.md`; `src/lib/agentic/personas/`, eight personas). Rules
+that are each one careless edit from being undone:
+
+  - **`adoptPersona` (`usecases/agent-persona-adoption.ts`) is the only caller
+    that passes `createAgentProfile` a source**, so the person check, the
+    version-as-shown check and the brake cannot be gone around. It grants
+    nothing: an ungranted tool is refused by name, never dropped. It fills
+    `AiSystem.purpose` only where it is empty and the version is the persona
+    unedited, in the profile's transaction.
+  - **The source mark is the catalogue's, frozen, and never decides anything.**
+    "Edited" is derived from it. Changing a persona's text or settings raises its
+    `version` (a unit test pins each `key@version` to its hash).
+  - **`AGENT_PERSONAS_ACTIVE` (`personas/brake.ts`) is a plain literal** both
+    functions ask first; false until Step 5 releases it in a change of its own.
 
 **An agent profile is what the agent should DO, never what it may reach**
 (Step 1a, #4143; `usecases/agent-profiles.ts` is the only writer,

@@ -157,26 +157,22 @@ describeFn('notices about a workspace\'s records are not addressed to a confined
                     now: new Date('2026-06-12T09:00:00Z'),
                 });
                 expect(await mailed(category)).toEqual(['editor']);
-                // Reported, as a departed owner's items are, rather than dropped in silence.
-                expect(result.unroutable).toBe(2);
+                // Both are reported rather than dropped in silence: a Client's apart,
+                // the External auditor's as a departed owner's are.
+                expect(result.clientItems).toBe(1);
+                expect(result.unroutable).toBe(1);
             },
         );
 
-        it('a Client is still sent the evidence requests asked of it, and nothing else', async () => {
+        it('a digest is the firm\'s own: a Client is counted apart, and is not sent even what it was asked for', async () => {
             const result = await dispatchDigest({
                 category: 'DEADLINE_DIGEST',
-                items: [
-                    due('RISK', people.client),
-                    { ...due('AUDIT_EVIDENCE_REQUEST', people.client), askedOfOwner: true },
-                    { ...due('AUDIT_EVIDENCE_REQUEST', people.externalAuditor), askedOfOwner: true },
-                ],
+                items: [due('RISK', people.client), due('AUDIT_EVIDENCE_REQUEST', people.client)],
                 now: new Date('2026-06-12T09:00:00Z'),
             });
-            expect(await mailed('DEADLINE_DIGEST')).toEqual(['client']);
-            const [row] = await prisma.notificationOutbox.findMany({ where: { tenantId: A } });
-            expect(row.bodyText).toContain('A AUDIT_EVIDENCE_REQUEST of the workspace');
-            expect(row.bodyText).not.toContain('A RISK of the workspace');
-            expect(result.unroutable).toBe(2);
+            expect(await mailed('DEADLINE_DIGEST')).toEqual([]);
+            expect(result.clientItems).toBe(2);
+            expect(result.unroutable).toBe(0);
         });
 
         it('an expiring control exception reminds its accepter and approver only while they are in the product', async () => {

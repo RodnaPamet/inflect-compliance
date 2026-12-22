@@ -46,6 +46,8 @@ let activeOwner: UserFixture;
 let departedOwner: UserFixture;
 let owner: UserFixture; // OWNER role — the admin-fallback case
 let crossTenant: UserFixture; // ACTIVE in B, DEACTIVATED in A
+let client: UserFixture; // a person at the audited company, ACTIVE in A as a CLIENT
+let external: UserFixture; // an External auditor, ACTIVE in A
 
 async function makeUser(label: string): Promise<UserFixture> {
     const email = `${SUITE}-${label}@example.test`;
@@ -62,7 +64,13 @@ async function join(
     status: MembershipStatus,
 ) {
     await globalPrisma.tenantMembership.create({
-        data: { tenantId, userId: user.userId, role, status },
+        data: {
+            tenantId,
+            userId: user.userId,
+            role,
+            status,
+            ...(role === Role.CLIENT ? { clientLevel: 'MANAGER' as const } : {}),
+        },
     });
 }
 
@@ -82,6 +90,8 @@ async function seed() {
     departedOwner = await makeUser('departed');
     owner = await makeUser('owner');
     crossTenant = await makeUser('cross');
+    client = await makeUser('client');
+    external = await makeUser('external');
 
     await join(activeOwner, TENANT_A, Role.EDITOR, MembershipStatus.ACTIVE);
     // The offboarded employee: the membership is gone, the entity columns
@@ -92,6 +102,8 @@ async function seed() {
     // recipient map collapses into one entry.
     await join(crossTenant, TENANT_A, Role.EDITOR, MembershipStatus.DEACTIVATED);
     await join(crossTenant, TENANT_B, Role.EDITOR, MembershipStatus.ACTIVE);
+    await join(client, TENANT_A, Role.CLIENT, MembershipStatus.ACTIVE);
+    await join(external, TENANT_A, Role.EXTERNAL_AUDITOR, MembershipStatus.ACTIVE);
 }
 
 async function teardown() {
@@ -113,7 +125,7 @@ async function teardown() {
             tenantIds,
         );
     });
-    const userIds = [activeOwner, departedOwner, owner, crossTenant]
+    const userIds = [activeOwner, departedOwner, owner, crossTenant, client, external]
         .filter(Boolean)
         .map((u) => u.userId);
     if (userIds.length > 0) {
@@ -176,6 +188,28 @@ describeFn('digest recipients — membership scoping', () => {
         // And the drop is reported rather than silent.
         expect(result.unroutable).toBe(1);
     });
+
+    // Infleqt Audit 4UH: every link in a digest opens a firm page a Client is
+    // refused, and the Monday summary is the one email it can switch off.
+    it.each(['DEADLINE_DIGEST', 'EVIDENCE_EXPIRY_DIGEST', 'VENDOR_RENEWAL_DIGEST'] as const)(
+        'sends a %s to the firm\'s own people, and to neither confined role',
+        async (category) => {
+            const result = await dispatchDigest({
+                category,
+                items: [
+                    dueItem(TENANT_A, client.userId, 'Asked of the client'),
+                    dueItem(TENANT_A, activeOwner.userId, 'Asked by the firm'),
+                    dueItem(TENANT_A, external.userId, 'Somebody else'),
+                ],
+                now: new Date('2026-06-12T09:00:00Z'),
+            });
+
+            expect(await queuedRecipients(TENANT_A)).toEqual([activeOwner.email]);
+            // A Client is left out on purpose, so it is not reported as an owner
+            // nobody could find; an External auditor opens no record of the firm's.
+            expect(result).toMatchObject({ enqueued: 1, clientItems: 1, unroutable: 1 });
+        },
+    );
 
     it('does not leak tenant A deadlines to someone only active in tenant B', async () => {
         await dispatchDigest({

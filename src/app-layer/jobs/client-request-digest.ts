@@ -5,8 +5,10 @@
  * Every Monday each ACTIVE client user in an audit-edition workspace who has
  * not switched it off (`TenantMembership.clientWeeklySummary`) is emailed the
  * requests still waiting for them: OPEN or RETURNED, asked of them, in an audit
- * that is not deleted. Overdue first, then by due date. Written in the
- * workspace's default language (decision 74).
+ * that is not deleted and still planned or in progress (4UH): a completed or
+ * cancelled audit is read-only, so nothing in it waits for anybody. Overdue
+ * first, then by due date. Written in the workspace's default language
+ * (decision 74).
  *
  * Sent only when something is waiting: an empty summary is no news, and zero
  * is never reported as "all done". The dedupe key names the run-day, so a
@@ -15,6 +17,7 @@
  * A request's description is never in the email, only its number and title.
  */
 import type { PrismaClient, Prisma } from '@prisma/client';
+import { LIVE_AUDIT_STATUSES } from '@/lib/audit-lifecycle';
 import { logger } from '@/lib/observability/logger';
 import { enqueueEmail } from '../notifications/enqueue';
 import { dayKeyInTz } from '../notifications/task-due';
@@ -91,7 +94,7 @@ export async function processClientRequestDigest(
         where: {
             tenantId: { in: tenants },
             status: { in: ['OPEN', 'RETURNED'] },
-            audit: { deletedAt: null },
+            audit: { deletedAt: null, status: { in: [...LIVE_AUDIT_STATUSES] } },
             requestees: { some: { userId: { in: people } } },
         },
         select: {

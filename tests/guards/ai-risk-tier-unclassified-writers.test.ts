@@ -105,6 +105,7 @@ const SEAM_METHODS: Readonly<Record<string, string>> = {
     createProvisional: 'writes UNCLASSIFIED — the only method that stores it; takes no tier, proved below; one caller',
     classifyProvisional: 'writes; takes the classifier’s tier type, proved below; matches only an UNCLASSIFIED entry',
     linkRequirements: 'writes requirement links only; takes no tier',
+    fillEmptyPurpose: 'writes `purpose` only, where the entry states none; takes no tier, proved below',
 };
 
 export function staticMethodsOf(code: string): string[] {
@@ -219,6 +220,11 @@ describe('only the provisional store can hold it, by type', () => {
     type NoTier = Extract<LinkParams, { riskTier?: unknown }> extends never ? true : never;
     const noTier: NoTier = true;
 
+    // Nor does `fillEmptyPurpose`, which a persona's adoption calls.
+    type FillParams = Parameters<typeof AiSystemRepository.fillEmptyPurpose>[number];
+    type FillNoTier = Extract<FillParams, { riskTier?: unknown }> extends never ? true : never;
+    const fillNoTier: FillNoTier = true;
+
     it('AiSystemRepository.create takes a classified tier only', () => {
         expect(proof).toBe(true);
     });
@@ -233,6 +239,10 @@ describe('only the provisional store can hold it, by type', () => {
 
     it('AiSystemRepository.linkRequirements takes no tier at all', () => {
         expect(noTier).toBe(true);
+    });
+
+    it('AiSystemRepository.fillEmptyPurpose takes no tier at all', () => {
+        expect(fillNoTier).toBe(true);
     });
 });
 

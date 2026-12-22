@@ -9,7 +9,8 @@
  * Only OPEN and RETURNED requests are reminded: those are what the list calls
  * overdue. A draft tells nobody, a submitted request waits on the requesters,
  * and an accepted or cancelled one is finished. A soft-deleted audit's
- * requests are skipped.
+ * requests are skipped, and so are a completed or cancelled audit's: it is
+ * read-only, so nobody can answer them (4UH; owner decision, in both products).
  *
  * Both sides are reminded (owner decisions, #6040): every requester and every
  * person asked who is still an ACTIVE member of the tenant. The dedupe key
@@ -23,6 +24,7 @@
  * run-day, so a re-run the same day sends nothing twice.
  */
 import type { PrismaClient, Prisma } from '@prisma/client';
+import { LIVE_AUDIT_STATUSES } from '@/lib/audit-lifecycle';
 import { logger } from '@/lib/observability/logger';
 import { MS_PER_DAY, classifyDueWindow, dayKeyInTz, startOfUtcDay, type TaskDueWindow } from '../notifications/task-due';
 import { enqueueEmail } from '../notifications/enqueue';
@@ -86,7 +88,7 @@ export async function processEvidenceRequestDueNotifications(
     const utcMidnight = startOfUtcDay(now);
     const where: Prisma.AuditEvidenceRequestWhereInput = {
         status: { in: ['OPEN', 'RETURNED'] },
-        audit: { deletedAt: null },
+        audit: { deletedAt: null, status: { in: [...LIVE_AUDIT_STATUSES] } },
         // A removed workspace keeps its memberships ACTIVE (#3178): its people
         // are not reminded, and not emailed.
         tenant: { deletedAt: null },

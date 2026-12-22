@@ -159,6 +159,15 @@ export function resetRateLimit(key: string): void {
 }
 
 /**
+ * Give back the latest attempt charged to a key, when it turned out not to be
+ * one the key counts. Charging first and giving back keeps a burst of
+ * concurrent requests inside the limit; recording afterwards would not.
+ */
+export function refundRateLimitAttempt(key: string): void {
+    store.get(key)?.timestamps.pop();
+}
+
+/**
  * For testing: clear all rate limit state.
  */
 export function clearAllRateLimits(): void {
@@ -185,11 +194,28 @@ export function rateLimitKeyCount(): number {
 // and prefer tighter-than-you-think limits — the middleware returns
 // a clean 429 + Retry-After, not an opaque error.
 
-/** MFA verify: 5 attempts per 15 minutes, 5 min lockout after exhaustion */
+/**
+ * MFA verify, per person AND workspace: 5 attempts per 15 minutes, 5 min
+ * lockout after exhaustion. Each workspace's authenticator is its own, so a
+ * correct code there clears that workspace's count and no other.
+ */
 export const MFA_VERIFY_LIMIT: RateLimitConfig = {
     maxAttempts: 5,
     windowMs: 15 * 60 * 1000,     // 15 minutes
     lockoutMs: 5 * 60 * 1000,     // 5 minute lockout
+};
+
+/**
+ * WRONG MFA codes, per person across every workspace: 10 per hour, 30 min
+ * lockout after exhaustion. No correct code clears it, so passing one
+ * workspace's challenge buys no further attempts at another's. A correct code
+ * is not counted (`refundRateLimitAttempt`): a member of many workspaces
+ * enters one in each.
+ */
+export const MFA_WRONG_CODE_LIMIT: RateLimitConfig = {
+    maxAttempts: 10,
+    windowMs: 60 * 60 * 1000,
+    lockoutMs: 30 * 60 * 1000,
 };
 
 /** MFA enrollment verify: 10 attempts per 15 minutes */
