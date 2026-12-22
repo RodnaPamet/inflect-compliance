@@ -3182,6 +3182,24 @@ A12d):
   server and its private port running), `tests/unit/pm/page-version.test.ts`,
   `page-markdown.test.ts`, `tests/guards/pm-page-version-write-seam.test.ts`.
 
+As built (A27b, page versions in the browser):
+- **The page** (`/pm/pages/:id/versions`, "Versions" in a page's header, for
+  every reader): the list with "Current" at its head, each version's origin, time
+  and people (named only for a reader of work items, else counted), and the chosen
+  one drawn read-only.
+- **A version is drawn as a stored page is** (`editor/DrawnPage.tsx`, taken out of
+  A25's `StoredPageText`): the schema's own extensions, each reference read for
+  the reader now. A mention in it is a chip only while the page has it recorded,
+  else plain text.
+- **"Restore this version"** goes through the undo toast: sent when its window
+  closes. "Save version" and "Restore" stand only where the server offered them.
+- **The compare** is a line diff of the two Markdown texts, "Current" as a side
+  like any version. It shares the policies' `VersionDiff` chunk; that component
+  itself takes every version's text at once. It and Tiptap load on demand.
+- **Not here.** Live refresh of the list (A28): it re-reads after its own writes
+  and on focus. Canvases (A29).
+- **Tests.** `tests/rendered/pm-page-versions.test.tsx`.
+
 As built (A19a, estimates on the server; A19 is Islestone's 3.4a and 3.4b in
 four parts: a, estimates on the server; b, estimates in the browser; c, time
 entries on the server; d, timers and time in the browser):
