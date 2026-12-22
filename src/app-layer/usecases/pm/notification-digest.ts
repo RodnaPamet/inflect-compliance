@@ -13,8 +13,10 @@
  * Everything is asked again when the digest is built, never trusted from the
  * bell: the person is an ACTIVE member with a role in the module; each item is
  * live, in a live, unarchived project their role sees; a bell about a request
- * goes only to somebody who still reads intake, and a bell whose record is
- * gone is dropped. The email carries keys, titles, dates and the bells' own
+ * goes only to somebody who still reads intake, one about a submitted
+ * timesheet to whoever still approves weeks, one about the reader's own week
+ * while they still record time (A20a), and a bell whose record is gone is
+ * dropped. The email carries keys, titles, dates and the bells' own
  * sentences, never a description or a comment.
  *
  * Members are read in pages, each page's bells and items in one read each. A
@@ -37,7 +39,7 @@ import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemReposito
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import type { DueGroup } from '@/lib/modules/pm/notice-emails';
-import { DUE_TYPE, PREFERENCE_TYPES, resolveDelivery, type PreferenceType } from '@/lib/modules/pm/notification-preferences';
+import { DUE_TYPE, PREFERENCE_TYPES, resolveDelivery, type BellAbout, type PreferenceType } from '@/lib/modules/pm/notification-preferences';
 import { runInPmContext } from '@/lib/pm/db-context';
 
 import { dueToday } from './bells';
@@ -55,7 +57,8 @@ interface Reader {
     due: boolean;
     bellTypes: ReadonlySet<PreferenceType>;
     visibility: ProjectVisibility;
-    readsIntake: boolean;
+    /** Whether they may still read what a bell not about an item is about. */
+    reads: Readonly<Record<Exclude<BellAbout, 'workItem'>, boolean>>;
 }
 
 const sees = (r: Reader, projectId: string) => r.visibility.kind === 'ALL' || r.visibility.projectIds.includes(projectId);
@@ -89,7 +92,7 @@ export async function mailWorkspaceDigests(ctx: RequestContext, now: Date = new 
                         due: daily.includes(DUE_TYPE),
                         bellTypes: new Set(daily.filter((t) => t !== DUE_TYPE)),
                         visibility: resolveProjectVisibility({ moduleRoles: { PM: p.role } }),
-                        readsIntake: p.permissions.pm_intake.view,
+                        reads: { intakeRequest: p.permissions.pm_intake.view, timesheet: p.permissions.pm_time.approve, ownWeek: p.permissions.pm_time.track },
                     },
                 ];
             });
@@ -128,7 +131,7 @@ async function mailPage(db: PrismaTx, ctx: RequestContext, readers: readonly Rea
         const mine = bells.filter((b) => {
             const subject = b.userId === reader.userId && reader.bellTypes.has(b.type as PreferenceType) ? bellSubject(b) : null;
             if (!subject) return false;
-            if (subject.about === 'intakeRequest') return reader.readsIntake;
+            if (subject.about !== 'workItem') return reader.reads[subject.about];
             const projectId = projectOf.get(subject.id);
             return projectId !== undefined && sees(reader, projectId);
         });
