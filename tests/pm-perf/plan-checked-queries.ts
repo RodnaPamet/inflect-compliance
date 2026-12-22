@@ -416,6 +416,24 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
         maxBuffers: 40,
         maxBuffers100k: 60,
     },
+    // The filed PDF (A32f). Its evidence: Islestone's entry and budgets; the condition holds that the attachments are
+    // probed by result (its issue #219), never walked for the workspace. The sweep's read is the port's own, over every
+    // completed record of the seed, where the job asks for the last day's.
+    {
+        name: 'checklist record PDF: its evidence files (300 checks)',
+        methods: ['ChecklistRecordRepository.evidenceFilesOf'],
+        indexes: ['CheckResult_tenantId_recordId_idx|CheckResult_recordId_checkId_key', 'Attachment_tenantId_checkResultId_idx'],
+        conditions: [{ index: 'Attachment_tenantId_checkResultId_idx', operator: '"checkResultId" = ' }],
+        maxBuffers: 200,
+        maxBuffers100k: 1500,
+    },
+    {
+        name: 'checklist record PDFs: those to file, or to draw once more',
+        methods: ['ChecklistRecordRepository.pdfsDue'],
+        indexes: ['ChecklistRecord_tenantId_status_completedAt_idx', 'Attachment_generated_pdfs|Attachment_one_live_generated_per_record|Attachment_tenantId_checklistRecordId_idx'],
+        maxBuffers: 500,
+        maxBuffers100k: 600,
+    },
     // ── Imports (A39a): Islestone's entries of its 5.5a and their budgets. The import's own tables are not guarded, so
     // only the undo's walk names a method; each runner reads what its name says ──
     // The chunk's records: Islestone's budgets are 160 and 200, on Postgres 17, which reads the ids of one array in one walk
@@ -475,6 +493,7 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'ChecklistRecordRepository.recordOfResult': "Not a list read: one check result's record by primary key (an evidence file's read, its bell and its re-check, A32d).",
     'ChecklistRecordRepository.liveResultOf': "Not a list read: one check's result on one record, on CheckResult_recordId_checkId_key (A32d).",
     'ChecklistRecordRepository.evidenceTarget': "Not a list read: one check result by primary key, joined to its record, check, section and project by theirs, its record's sign-offs on their own index (whether its evidence may change, A32d).",
+    'FileRepository.listRecordPdfs': "Not a list read: one checklist record's PDFs, at most two, on Attachment_tenantId_checklistRecordId_idx (A32f).",
     'FileRepository.placeOfFile': "Not a list read: one stored file's first live attachment on Attachment_tenantId_storedFileId_idx, else its upload (a held file's bell, A31b).",
     'FileRepository.attachmentsOfFile': "Not a list read: one stored file's attachments on Attachment_tenantId_storedFileId_idx, at most FILE_SWEEP_PAGE (a check's outcome, A31a).",
     'FileRepository.countOwn': "Not a list read: one item's or page's live attachments on Attachment_tenantId_workItemId_createdAt_idx or Attachment_tenantId_pageId_createdAt_idx and its uploads on their way, counted when an upload starts (A31a).",
