@@ -201,9 +201,12 @@ describe('an executor that computes a refusal must report one', () => {
             // 83 since `pm-page-purge` and `pm-page-sortkey-rebalance`
             // (Islestone module A24), which refuse nothing: a page restored
             // first is not deleted or counted, and a failure throws.
-            callSites: 84,
+            // 84 since `pm-work-item-due` (Islestone module A12c), which refuses
+            // nothing: a person who may no longer see an item is not reminded,
+            // a reminder already written is not counted, and a failure throws.
+            callSites: 85,
             carryingASignal: 15,
-            withoutASignal: 69,
+            withoutASignal: 70,
         });
     });
 
