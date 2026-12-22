@@ -35,6 +35,8 @@ describe('the private port', () => {
         await expect(applyPageChange(change, refusedConnection, base)).rejects.toMatchObject({ status: 503 });
         for (const status of [401, 403, 500]) await expect(applyPageChange(change, answering(status), base)).rejects.toMatchObject({ status: 503 });
         await expect(applyPageChange(change, answering(400), base)).rejects.toBeInstanceOf(CollaborationRefusedError);
+        // Operations a canvas does not take (A29a): refused whole, nothing changed.
+        await expect(applyPageChange(change, answering(422), base)).rejects.toMatchObject({ status: 409, refusal: 'content' });
         // A version the page does not hold (A27a): refused, and the usecase says it as a 404.
         await expect(applyPageChange(change, answering(404), base)).rejects.toMatchObject({ status: 409, refusal: 'not_found' });
         // A 200 that is not an answer of this port is not taken for one.
@@ -50,7 +52,7 @@ describe('the private port', () => {
         expect(seen).toEqual(['http://collab:1235/internal/pages/p1/apply', 'true']);
     });
 
-    it('takes three kinds of change, strictly', () => {
+    it('takes four kinds of change, strictly', () => {
         const base = { tenantId: 't1', pageId: 'p1', actorUserId: 'u1' };
         const replace = { kind: 'replace', contentJson: { type: 'doc' } };
         expect(PageChangeSchema.safeParse({ ...base, change: replace }).success).toBe(true);
@@ -61,6 +63,10 @@ describe('the private port', () => {
         expect(PageChangeSchema.safeParse({ ...base, change: { kind: 'saveVersion', name: 'x'.repeat(121) } }).success).toBe(false);
         expect(PageChangeSchema.safeParse({ ...base, change: { kind: 'restoreVersion', versionId: 'v1' } }).success).toBe(true);
         expect(PageChangeSchema.safeParse({ ...base, change: { kind: 'restoreVersion', versionId: 'v1', contentJson: {} } }).success).toBe(false);
+        const remove = { op: 'remove', ids: ['shape:a'] };
+        expect(PageChangeSchema.safeParse({ ...base, change: { kind: 'canvas', operations: [remove] } }).success).toBe(true);
+        expect(PageChangeSchema.safeParse({ ...base, change: { kind: 'canvas', operations: [] } }).success).toBe(false);
+        expect(PageChangeSchema.safeParse({ ...base, change: { kind: 'canvas', operations: [{ ...remove, extra: 1 }] } }).success).toBe(false);
         expect(PageChangeSchema.safeParse({ ...base, pageId: '../x', change: replace }).success).toBe(false);
     });
 });

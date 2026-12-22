@@ -9,10 +9,11 @@
  *      database's rows in bulk).
  *   2. `PageRepository` only creates the row (`pageContent.create`), never
  *      updates, upserts or deletes it.
- *   3. `PageContentRepository.store` is called by one function,
- *      `storePageContent` (`src/app-layer/usecases/pm/page-content-store.ts`),
- *      which only the collaboration server calls, from its store hook; so no
- *      route, job or usecase writes a page's state or projections.
+ *   3. `PageContentRepository.store` is called by one function a page kind,
+ *      `storePageContent` (`src/app-layer/usecases/pm/page-content-store.ts`)
+ *      for a text page and `storeCanvasContent` (`canvas-content-store.ts`, A29a)
+ *      for a canvas, which only the collaboration server calls, from its store
+ *      hook; so no route, job or usecase writes a page's state or projections.
  *   4. What loads the editor's schema (Tiptap, a client module `next build`
  *      refuses in a route's graph, dynamic import or not) is imported by the
  *      page editor's components, the collaboration server and each other, and
@@ -30,6 +31,7 @@ import { repoFiles, repoRelative } from '../helpers/repo-files';
 const SEAM = 'src/app-layer/repositories/pm/PageContentRepository.ts';
 const CREATOR = 'src/app-layer/repositories/pm/PageRepository.ts';
 const USECASE = 'src/app-layer/usecases/pm/page-content-store.ts';
+const CANVAS_USECASE = 'src/app-layer/usecases/pm/canvas-content-store.ts';
 const SERVER = 'src/lib/pm/collab/server.ts';
 
 interface Source {
@@ -72,7 +74,7 @@ function callers(sources: readonly Source[], callee: RegExp, word: string): stri
 }
 
 const storeCallers = (sources: readonly Source[]) => callers(sources, /PageContentRepository\.store$/, 'PageContentRepository');
-const usecaseCallers = (sources: readonly Source[]) => callers(sources, /(^|\.)storePageContent$/, 'storePageContent');
+const usecaseCallers = (sources: readonly Source[]) => [...callers(sources, /(^|\.)storePageContent$/, 'storePageContent'), ...callers(sources, /(^|\.)storeCanvasContent$/, 'storeCanvasContent')];
 
 /** The modules that load Tiptap on the server's side, and who may import each. */
 const EDITOR_SIDE = 'src/components/pm/pages/editor/';
@@ -82,6 +84,7 @@ const SCHEMA_LOADERS: Readonly<Record<string, readonly string[]>> = {
     'pm/pages/schema-revision': [EDITOR_SIDE, 'src/lib/pm/pages/projection.ts', ...SERVER_SIDE],
     'pm/pages/projection': [USECASE, ...SERVER_SIDE],
     'usecases/pm/page-content-store': SERVER_SIDE,
+    'usecases/pm/canvas-content-store': SERVER_SIDE,
     'pm/collab/server': SERVER_SIDE,
     'pm/collab/internal-server': [],
 };
@@ -114,9 +117,10 @@ describe("a page's content: one writer", () => {
         expect(creatorWrites(SOURCES)).toEqual([]);
     });
 
-    it('only storePageContent stores, and only the collaboration server may call it', () => {
-        expect(storeCallers(SOURCES)).toEqual([`${USECASE}#storePageContent`]);
+    it('only the store path of each page kind stores, and only the collaboration server calls it', () => {
+        expect(storeCallers(SOURCES)).toEqual([`${CANVAS_USECASE}#storeCanvasContent`, `${USECASE}#storePageContent`]);
         expect(usecaseCallers(SOURCES).filter((c) => !c.startsWith(`${SERVER}#`))).toEqual([]);
+        expect(usecaseCallers(SOURCES)).toHaveLength(2);
     });
 
     it("nothing the app is built from, but the page editor, loads the editor's schema", () => {
@@ -130,7 +134,7 @@ describe('the detectors, on planted sources', () => {
     const planted: Source[] = [
         { rel: SEAM, text: 'export class PageContentRepository { static async store(db) { return db.pageContent.updateMany({}); } }' },
         { rel: CREATOR, text: 'export class PageRepository { static async create(db) { await db.pageContent.create({}); await db.pageContent.update({}); } }' },
-        { rel: 'src/app-layer/usecases/pm/restore.ts', text: 'export async function restoreFast(db) { await PageContentRepository.store(db, {}, "p", {}); await storePageContent({}); }' },
+        { rel: 'src/app-layer/usecases/pm/restore.ts', text: 'export async function restoreFast(db) { await PageContentRepository.store(db, {}, "p", {}); await storePageContent({}); await storeCanvasContent({}); }' },
         { rel: 'src/app/api/sneaky/route.ts', text: 'export const q = Prisma.sql`UPDATE "pm"."PageContent" SET "yjsState" = NULL`;' },
     ];
 
@@ -138,7 +142,7 @@ describe('the detectors, on planted sources', () => {
         expect(tableTouchers(planted)).toEqual(['src/app/api/sneaky/route.ts']);
         expect(creatorWrites(planted)).toEqual(['update']);
         expect(storeCallers(planted)).toEqual(['src/app-layer/usecases/pm/restore.ts#restoreFast']);
-        expect(usecaseCallers(planted)).toEqual(['src/app-layer/usecases/pm/restore.ts#restoreFast']);
+        expect(usecaseCallers(planted)).toEqual(['src/app-layer/usecases/pm/restore.ts#restoreFast', 'src/app-layer/usecases/pm/restore.ts#restoreFast']);
     });
 
     it('flags a static, a dynamic and a relative import of a schema loader, and not a type', () => {
