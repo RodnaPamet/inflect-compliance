@@ -28,7 +28,8 @@
 //  lives in migration `20270115100000_pm_files`, a page's in
 //  `20270125100100_pm_page_files`, a check result's in
 //  `20270125120100_pm_check_result_files`, a checklist record's in
-//  `20270131100100_pm_checklist_record_pdf`, and the names' vectors in
+//  `20270131100100_pm_checklist_record_pdf`, a page's PDF in
+//  `20270207100000_pm_page_pack_pdf`, and the names' vectors in
 //  `20270131110000_pm_attachment_search`.
 // ─────────────────────────────────────────────────────────────────
 
@@ -67,8 +68,9 @@ enum AttachmentParent {
 
 /// How a file stands on its parent: LISTED among its attachments; EMBEDDED, an
 /// image inside a page's text or on a canvas (A32h), kept with the content and
-/// never listed; or GENERATED, a checklist record's PDF, which the module made
-/// itself (A32f) and nobody removes.
+/// never listed; or GENERATED, a PDF the module made itself, which nobody
+/// removes: a checklist record's (A32f), or an electrical design's documentation
+/// pack on its canvas (A34j).
 enum AttachmentPlacement {
   LISTED
   GENERATED
@@ -171,9 +173,14 @@ model Attachment {
   /// CHECKLIST_RECORD: the completed record this is the PDF of (A32f). One live
   /// GENERATED file a record (a partial unique index, in SQL).
   checklistRecordId String?
-  /// Only a checklist record's file is GENERATED, and it is always so; only a
-  /// page's own is EMBEDDED (CHECK).
+  /// A checklist record's file is always GENERATED; a page's own may be, one live
+  /// one a page (a partial unique index, in SQL), and only a page's is EMBEDDED
+  /// (CHECK).
   placement         AttachmentPlacement @default(LISTED)
+  /// What a page's PDF was made from (A34j): `{savedAt, drawn, waiting}`, when the
+  /// drawing it shows was stored, and the attachment ids of the underlays it drew
+  /// and of those it could not draw yet. On that PDF's row alone (CHECK).
+  packSourceJson    Json?
   /// An actor stamp, no FK.
   createdByUserId   String
   createdAt         DateTime            @default(now())
@@ -209,7 +216,7 @@ model Attachment {
 
 /// The stemmed words of one listed attachment's name, on an item, a page or a
 /// comment on either (A32g; Islestone's decision 452). Never a check result's
-/// (its decision 477) nor a checklist record's PDF's. Written only by
+/// (its decision 477) nor a PDF's the module made. Written only by
 /// `AttachmentSearchVectorRepository`, in the transaction that attaches or
 /// removes the file, and by the `pm-search-index-rebuild` job.
 model AttachmentSearchVector {

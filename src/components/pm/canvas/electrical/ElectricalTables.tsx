@@ -20,7 +20,7 @@
  *     where the person may make items on this canvas: a string already linked
  *     to an item shows its key and has no box;
  *   - the print view, which holds both beside the drawing (A34g), and the
- *     documentation pack's (A34h).
+ *     documentation pack's (A34h), with the pack as a PDF (A34j).
  *
  * The rows come from `src/lib/pm/electrical/tables.ts`, computed by the editor
  * on every change and never stored. No tldraw here.
@@ -43,6 +43,7 @@ import { Heading } from '@inflect/ui/components/ui/typography';
 
 import { useCanvasItemRefs } from '../CanvasItems';
 import { NumberValue } from './ElectricalFields';
+import { ElectricalPackPanel } from './ElectricalPackPanel';
 import { billOfMaterialsWords, lineItemTitle, stringItemTitle, stringTableWords, tableLanguage, type ElectricalTranslator } from './table-words';
 
 /** Which table a CSV holds. */
@@ -255,6 +256,7 @@ export function ElectricalTables({ pageId, tables, billSettings, editable, recor
                     <span className="sr-only"> {tPrint('opensInNewTab')}</span>
                 </a>
             </div>
+            <ElectricalPackPanel pageId={pageId} />
         </div>
     );
 }
