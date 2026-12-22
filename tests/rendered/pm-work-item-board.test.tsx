@@ -192,6 +192,13 @@ describe('the PM board', () => {
         expect(reads).toContain('/api/t/acme/pm/work-items?projectId=p-web&stateId=s-doing&order=manual&limit=50');
     });
 
+    it('shows no count in a column until its first answer, so that a column still loading does not say 0', async () => {
+        mockApiGet.mockImplementation(() => new Promise(() => {}));
+        renderBoard();
+        await waitFor(() => expect(mockApiGet).toHaveBeenCalled());
+        expect(column('Todo')).not.toHaveTextContent('0');
+    });
+
     it('moves a card to the next column by keyboard, announcing each step, and sends the version read', async () => {
         renderBoard();
         await screen.findByText('Fix the footer');

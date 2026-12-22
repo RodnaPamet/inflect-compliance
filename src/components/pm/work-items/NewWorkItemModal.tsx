@@ -29,6 +29,7 @@ import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { Textarea } from '@/components/ui/textarea';
+import { useMediaQuery } from '@inflect/ui/components/ui/hooks/use-media-query';
 import { ApiClientError } from '@/lib/pm/data/api-client';
 import { itemTextPlainText } from '@/lib/pm/item-text';
 import type { CustomFieldValueData } from '@/lib/pm/work-items/custom-fields';
@@ -147,6 +148,17 @@ export function NewWorkItemModal({
         wasOpen.current = open;
     }, [open, blank]);
 
+    // Typing starts in the title. Not `autoFocus`: that takes the focus before
+    // the dialog has noted its opener, and closing then leaves the focus on no
+    // control at all. On a phone the sheet itself keeps it (no keyboard rises).
+    const { isMobile } = useMediaQuery();
+    const titleRef = useRef<HTMLInputElement>(null);
+    useEffect(() => {
+        if (!open || isMobile) return;
+        const frame = requestAnimationFrame(() => titleRef.current?.focus());
+        return () => cancelAnimationFrame(frame);
+    }, [open, isMobile]);
+
     const dirty = form.title.trim() !== '' || form.description.trim() !== '';
     const teamId = config.projectById.get(form.projectId)?.teamId ?? '';
     // A closed item waits on nobody (A10a): into a closed state, none is offered or sent.
@@ -161,7 +173,8 @@ export function NewWorkItemModal({
     const requiredFields = liveFields.filter((f) => isRequired(`cf:${f.id}`));
 
     const requestClose = () => {
-        if (dirty && !submitting) setConfirmDiscard(true);
+        if (submitting) return;
+        if (dirty) setConfirmDiscard(true);
         else onOpenChange(false);
     };
     const set = <K extends keyof FormState>(key: K, value: FormState[K]) => {
@@ -302,7 +315,7 @@ export function NewWorkItemModal({
                     if (!next) requestClose();
                 }}
                 title={t('new.title')}
-                preventDefaultClose={dirty}
+                preventDefaultClose={submitting}
                 onClose={requestClose}
             >
                 <Modal.Header title={t('new.title')} description={initial?.parentKey ? t('new.subItemOf', { key: initial.parentKey }) : undefined} />
@@ -322,7 +335,7 @@ export function NewWorkItemModal({
                                 </FormField>
                             )}
                             <FormField label={t('fields.title')} required>
-                                <Input id="pm-work-item-title-input" value={form.title} onChange={(e) => set('title', e.target.value)} autoFocus maxLength={500} />
+                                <Input id="pm-work-item-title-input" value={form.title} onChange={(e) => set('title', e.target.value)} ref={titleRef} maxLength={500} />
                             </FormField>
                             {offered('description') && (
                                 <FormField label={t('fields.description')} required={isRequired('description')}>

@@ -16,6 +16,7 @@ import { useTranslations } from 'next-intl';
 import { useCallback, useMemo, useState } from 'react';
 
 import { Heading } from '@inflect/ui/components/ui/typography';
+import { formatDate, formatDateTime } from '@inflect/ui/lib/format-date';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import type { PageHeaderBack } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
@@ -103,7 +104,7 @@ function RequestDetail({
                     ))}
                 </dl>
             )}
-            {request.status === 'SNOOZED' && request.snoozedUntil && <p className="text-sm text-content-muted">{t('detail.snoozedUntil', { date: request.snoozedUntil })}</p>}
+            {request.status === 'SNOOZED' && request.snoozedUntil && <p className="text-sm text-content-muted">{t('detail.snoozedUntil', { date: formatDate(request.snoozedUntil) })}</p>}
             {request.status === 'ACCEPTED' && request.workItemKey && (
                 <p className="text-sm">
                     {t('detail.acceptedAs')}{' '}
@@ -259,7 +260,7 @@ export function IntakeView({
                                         onClick={() => select(r.id)}
                                     >
                                         <span className="block truncate text-sm font-medium text-content-emphasis">{r.title}</span>
-                                        <span className="block text-xs text-content-muted">{[p?.keyPrefix, r.formName, r.createdAt.slice(0, 10)].filter(Boolean).join(' · ')}</span>
+                                        <span className="block text-xs text-content-muted">{[p?.keyPrefix, r.formName, formatDate(r.createdAt)].filter(Boolean).join(' · ')}</span>
                                     </button>
                                 </li>
                             );
