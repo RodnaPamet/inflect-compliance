@@ -137,6 +137,7 @@ const ON_DEMAND_JOBS: Readonly<Record<string, string>> = {
     'pm-notification-purge': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
     'pm-page-purge': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
     'pm-page-sortkey-rebalance': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
+    'pm-page-version-compaction': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
     'pm-timesheet-reminder': 'enqueued nightly by module-maintenance-dispatch, delayed until 09:20 in NOTIFICATIONS_TZ, once per live workspace holding PM',
     'pm-goal-purge': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
     'crm-deal-stage-changed': 'published from the CRM outbox by module-outbox-dispatch, one job per deal-stage event',

@@ -1309,6 +1309,10 @@
       "owner": "PM",
       "note": "Islestone module A24: rewrites one workspace's long page sort keys, keeping their order."
     },
+    "pm-page-version-compaction": {
+      "owner": "PM",
+      "note": "Islestone module A27a: thins one workspace's automatic page versions by age, keeping the saved and before-restore ones."
+    },
     "pm-work-item-recurrence": {
       "owner": "PM",
       "note": "Islestone module A7d: makes one workspace's repeats' due occurrences, each as its rule's owner re-resolved, or holds the rule with its reason."
