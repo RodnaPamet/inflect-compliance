@@ -1247,6 +1247,8 @@ api	pm/pages	POST	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]	GET	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]	DELETE	REFUSE	REFUSE	REFUSE
+api	pm/pages/[pageId]/collaboration-token	POST	REFUSE	REFUSE	REFUSE
+api	pm/pages/[pageId]/content	GET	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/move	POST	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]/restore	POST	REFUSE	REFUSE	REFUSE
 api	pm/pages/deleted	GET	REFUSE	REFUSE	REFUSE

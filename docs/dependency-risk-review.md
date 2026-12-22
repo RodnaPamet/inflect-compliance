@@ -721,6 +721,53 @@ decision 199) and recorded it as a known risk; the question is open here.
 `npm audit --omit=dev --audit-level=moderate` reports 0 findings after the
 install, and `npm run license:check` passes.
 
+## Review — 2026-12-22 — collaboration on a PM page
+
+Reviewed on ground (b), it parses untrusted input, for the first two: every
+byte a person's editor sends is a Yjs update.
+
+### `yjs` — `13.6.33` (exact), `y-protocols` — `1.0.7` (exact)
+
+The CRDT a page's body is held in and the sync and awareness messages around
+it, for the PM module's page editor (Islestone module A25; Islestone's
+decisions 339 and 345, where the same versions ship). MIT, as is their one
+runtime dependency, `lib0` 0.2.121 (which brings `isomorphic.js` 0.2.5, MIT).
+
+**Where they are used.** `src/lib/pm/pages/projection.ts` (server), the
+collaboration server and the page editor. No other code reads them.
+
+**Exposure.** A state is never trusted: `projectState` walks it against the
+page schema, checks every attribute and link, caps the depth, and stores no
+projection of a document the schema refuses. The server caps a message at 1 MB
+and a stored state at 4 MB.
+
+**Why the pin is exact.** The browser and the server must read one encoding,
+and two copies of Yjs in one process break its type checks.
+`tests/guards/pm-tiptap-through-react.test.ts` holds both: exact pins, one copy
+of each in the lockfile.
+
+### `@tiptap/y-tiptap` — `3.3.1`, `@tiptap/extension-table`, `-details`, `-table-of-contents` — `3.35.1` (all exact)
+
+Tiptap's binding between Yjs and ProseMirror, and the three node extensions the
+page schema adds (tables, toggles, heading anchors). MIT. The extensions are at
+the version the lockfile already resolves for the rest of Tiptap; they bring
+one more package, `@tiptap/extension-text-style` 3.35.1 (MIT), a peer of the
+table's.
+
+### Summary — 2026-12-22, collaboration
+
+| Package | Classification | Version | Decision |
+|---------|----------------|---------|----------|
+| `yjs` | `dependencies` ✓ | `13.6.33` exact | Adopt; parses untrusted input |
+| `y-protocols` | `dependencies` ✓ | `1.0.7` exact | Adopt; parses untrusted input |
+| `@tiptap/y-tiptap` | `dependencies` ✓ | `3.3.1` exact | Adopt |
+| `@tiptap/extension-table` | `dependencies` ✓ | `3.35.1` exact | Adopt |
+| `@tiptap/extension-details` | `dependencies` ✓ | `3.35.1` exact | Adopt |
+| `@tiptap/extension-table-of-contents` | `dependencies` ✓ | `3.35.1` exact | Adopt |
+
+`npm audit --omit=dev --audit-level=moderate` reports 0 findings after the
+install, and `npm run license:check` passes.
+
 ## Re-running this review
 
 When auditing the next batch of dependencies, copy the per-package
