@@ -84,6 +84,7 @@ import { assertMilestoneOfProject } from './milestone';
 import { writeInitialCustomFieldValues } from './custom-field';
 import { assertFieldWrite, checkCreate, checkTypeChange, checkWrite, ESTIMATE_UNIT_IF_RULED, loadFieldSet, type LoadedFieldSet } from './field-set';
 import { estimateWriteFor } from './work-item-estimate';
+import { assertReviewAllowsDone, copiedReviewDefaultsMetadata, copyTypeReviewDefaultsInTx } from './work-item-review-defaults';
 import { endOpenRoundsOnClose, withdrawNewAssigneeRows } from './work-item-review-engine';
 import { loadUsableTemplate, peopleNamedBy, templateSource, templateUseContextInTx } from './work-item-template';
 import { inProjectSequenceQueue } from './project-sequence-queue';
@@ -722,6 +723,8 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     const customFieldIds = await writeInitialCustomFieldValues(db, ctx, { id: row.id, projectId: project.id }, plan.customFields ?? {});
     const key = formatKey(project.keyPrefix, number);
     const creatorWatching = await watchIfAnswerShown(db, ctx, fieldSet, row.id);
+    // The type's default review steps, round 1 PLANNED (A13b).
+    const reviewDefaults = await copyTypeReviewDefaultsInTx(db, ctx, { id: row.id, typeId: type.id, assigneeId: row.assigneeId, stateCategory: state.category, key });
     await logEvent(db, ctx, {
         action: 'WORK_ITEM_CREATED',
         entityType: 'WorkItem',
@@ -741,6 +744,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
             ...(fromTemplate ? { templateId: input.templateId, ...(fromTemplate.skipped.length ? { templateSkipped: fromTemplate.skipped } : {}) } : {}),
             ...(checked.skipped.length ? { fieldSetSkipped: checked.skipped } : {}),
             ...(creatorWatching ? { creatorWatching: true } : {}),
+            ...copiedReviewDefaultsMetadata(reviewDefaults),
             ...opts.metadata,
         },
     });
@@ -859,6 +863,8 @@ export async function insertTemplateItemInTx(
     if (sub.labelIds && sub.labelIds.length > 0) await LabelRepository.attach(db, ctx, row.id, [...sub.labelIds]);
     const key = formatKey(project.keyPrefix, number);
     const creatorWatching = await watchIfAnswerShown(db, ctx, loaded, row.id);
+    // The type's default review steps, round 1 PLANNED (A13b).
+    const reviewDefaults = await copyTypeReviewDefaultsInTx(db, ctx, { id: row.id, typeId: sub.typeId, assigneeId: null, stateCategory: state.category, key });
     await logEvent(db, ctx, {
         action: 'WORK_ITEM_CREATED',
         entityType: 'WorkItem',
@@ -874,6 +880,7 @@ export async function insertTemplateItemInTx(
             ...(sub.projectTemplateId ? { projectTemplateId: sub.projectTemplateId } : {}),
             ...(checked.skipped.length ? { fieldSetSkipped: checked.skipped } : {}),
             ...(creatorWatching ? { creatorWatching: true } : {}),
+            ...copiedReviewDefaultsMetadata(reviewDefaults),
         },
     });
     return { row, key, skipped: checked.skipped };
@@ -1008,6 +1015,8 @@ export async function setWorkItemState(ctx: RequestContext, id: string, input: {
         if (!to) throw notFound('Workflow state not found');
         const err = checkWorkflowStateTransition(from!, to);
         if (err) throw badRequest(formatStateTransitionError(err), { reason: err.kind });
+        // The type may require its review to finish before Done (A13b).
+        await assertReviewAllowsDone(db, ctx, [{ item, fromCategory: from!.category, toCategory: to.category }]);
         const effects = stateTransitionEffects(from!.category, to.category, item);
         const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, { stateId: to.id, stateCategory: to.category, ...effects });
         if (count === 0) await throwWriteConflict(db, ctx, v, id);

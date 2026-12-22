@@ -2359,6 +2359,24 @@ its ADR 0009 and decisions 148 to 165):
   rules, as `app_user`), `pm-review-api.test.ts`, `pm-review-history.test.ts`;
   guards `pm-review-close-paths` and `pm-review-response-seam`.
 
+As built (A13b, a type's default review steps and the Done check, on the
+server; Islestone's 2.8c, its decisions 149 and 158 to 160):
+- **Defaults.** Two tables (migration `20261230110000_pm_type_review_steps`)
+  hold a type's steps and the active members each names, read with
+  `pm_projects.view` and replaced as a whole with `pm_admin.manage` at
+  `work-item-types/:typeId/review-steps`. Every create path copies them into
+  the new item's round 1, planned and never sent; a later change of the
+  defaults changes no item. The item's assignee, and anyone who may not review
+  it, is not copied, and the create's audit entry says so.
+- **The Done check.** `WorkItemType.reviewRequiredForDone`: an item of such a
+  type moves into Done only once its newest round with steps has completed, a
+  409 `REVIEW_INCOMPLETE` otherwise, for everyone and on every path: single,
+  bulk (all or nothing), the board, the answer, a state's delete and a create
+  into Done. Cancelling is never held.
+- **Not here.** A default step that names a recipient list (A12g).
+- **Tests.** `tests/integration/pm-review-defaults.test.ts`; guards
+  `pm-review-done-paths` and `pm-review-defaults-copy-paths`.
+
 As built (A14a, the scheduling engine; A14 is Islestone's 3.1a in three parts:
 a, the engine; b, working calendars and a project's due date on the server;
 c, their pages):
