@@ -8,6 +8,9 @@
 /** At most this many attachments on one item or page, uploads on their way counted. */
 export const ATTACHMENTS_PER_PARENT = 200;
 
+/** At most this many files are one check result's evidence, uploads on their way counted (Islestone's 4.5b; A32d). */
+export const EVIDENCE_PER_CHECK_RESULT = 20;
+
 /** At most this many files one comment takes when it is sent. */
 export const COMMENT_UPLOADS_MAX = 20;
 
@@ -71,6 +74,14 @@ export interface WorkItemAttachmentsData {
     attachments: AttachmentData[];
     /** Whether the reader may attach to the item, and to a comment they write on it; both false where a start would be refused. */
     viewer: { attach: boolean; attachToComment: boolean };
+}
+
+/** One check result's evidence (A32d). */
+export interface CheckResultEvidenceData {
+    /** The result the files belong to; null while the check has none, and then nothing can be attached yet. */
+    checkResultId: string | null;
+    attachments: AttachmentData[];
+    viewer: { attach: boolean };
 }
 
 /** Where a page's upload goes (A32a): the page itself, or the comment being written on it. */
