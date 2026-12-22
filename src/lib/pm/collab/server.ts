@@ -60,7 +60,8 @@
  * document takes no more. Its awareness holds who, idle, a pointer and the
  * selected shapes, nothing else. A canvas stored under an older schema is carried
  * to this one when it is loaded, before any client syncs it (A30a,
- * `upgradeCanvasDoc`). It names nobody and keeps no version yet.
+ * `upgradeCanvasDoc`). It names nobody, and keeps versions as a text page does
+ * (A30b, its decision 395).
  *
  * Logs carry page ids, sizes and reasons; never an update, a projection, a
  * name or a token.
@@ -73,7 +74,7 @@ import * as Y from 'yjs';
 import type { PageKind } from '@prisma/client';
 
 import type { PageVersionRequest } from '@/app-layer/domain/pm/page-version';
-import { storeCanvasContent } from '@/app-layer/usecases/pm/canvas-content-store';
+import { storeCanvasContent, type CanvasStoreOutcome } from '@/app-layer/usecases/pm/canvas-content-store';
 import { authorizeCollaboration, loadPageContentState } from '@/app-layer/usecases/pm/page-collaboration';
 import { storePageContent } from '@/app-layer/usecases/pm/page-content-store';
 import { authorizeItemPresence } from '@/app-layer/usecases/pm/work-item-presence';
@@ -197,6 +198,14 @@ interface DocState {
     seenMentions: Set<string>;
     /** Versions asked for and not yet stored (A27a). */
     pending: Array<{ request: PageVersionRequest; resolve: (outcome: VersionOutcome) => void }>;
+}
+
+/** Tell whoever asked for a version what the store that ran made of it. */
+function answerPending(pending: DocState['pending'], outcome: Pick<CanvasStoreOutcome, 'stored' | 'versions'>): void {
+    pending.forEach((p, i) => {
+        const version = outcome.versions.find((v) => v.request === i);
+        p.resolve({ stored: outcome.stored, version: version ? { id: version.id, number: version.number } : null });
+    });
 }
 
 function connectionKey(socketId: string, documentName: string): string {
@@ -408,15 +417,27 @@ export function createCollabServer(options: CollabServerOptions): CollabServer {
         state: Uint8Array;
         vector: Uint8Array;
         contributors: readonly string[];
+        /** The versions asked for since the last store, and what answers them when this one fails. */
+        pending: DocState['pending'];
+        failPending: () => void;
         contentChanged: boolean;
         started: number;
     }): Promise<void> {
-        const { pageId, s, state, contributors } = input;
+        const { pageId, s, state, contributors, pending } = input;
         const due = auditWindow.takeDue(pageId, [...contributors], now());
         const stored = (outcome: 'stored' | 'refused' | 'failed') => recordCollabStore({ outcome, durationMs: now() - input.started, stateBytes: state.byteLength });
         try {
-            const outcome = await storeCanvasContent({ tenantId: input.tenantId, pageId, state, auditFor: due, contentChanged: input.contentChanged });
+            const outcome = await storeCanvasContent({
+                tenantId: input.tenantId,
+                pageId,
+                state,
+                auditFor: due,
+                contributors,
+                versionRequests: pending.map((p) => p.request),
+                contentChanged: input.contentChanged,
+            });
             if (outcome.over) {
+                input.failPending();
                 auditWindow.release(pageId, due);
                 s.overCap = true;
                 recordCollabRefusal(`canvas_${outcome.over.cap}`);
@@ -429,6 +450,7 @@ export function createCollabServer(options: CollabServerOptions): CollabServer {
                 }
                 return;
             }
+            answerPending(pending, outcome);
             s.lastVector = input.vector;
             for (const c of contributors) s.contributors.delete(c);
             stored(outcome.stored ? 'stored' : 'refused');
@@ -437,6 +459,7 @@ export function createCollabServer(options: CollabServerOptions): CollabServer {
                 logger.info('pm collab: stored a canvas without the records the schema refused', { component: 'pm-collab', pageId, ...outcome.drops });
             }
         } catch (err) {
+            input.failPending();
             auditWindow.release(pageId, due);
             stored('failed');
             logger.error('pm collab: a canvas store failed', { component: 'pm-collab', pageId, error: err instanceof Error ? err.message : String(err) });
@@ -654,9 +677,7 @@ export function createCollabServer(options: CollabServerOptions): CollabServer {
             // A deletion alone leaves the state vector as it was, so its editor says it (Islestone reads the vector only).
             const contentChanged = !unchanged || contributors.length > 0;
             if (s.kind === 'CANVAS') {
-                // The private port refuses a canvas's save or restore; one that got here is answered, never kept waiting.
-                failPending();
-                await storeCanvas({ ...named, document, s, state, vector, contributors, contentChanged, started });
+                await storeCanvas({ ...named, document, s, state, vector, contributors, pending, failPending, contentChanged, started });
                 return;
             }
             const due = auditWindow.takeDue(named.pageId, contributors, now());
@@ -672,10 +693,7 @@ export function createCollabServer(options: CollabServerOptions): CollabServer {
                     versionRequests: pending.map((p) => p.request),
                     contentChanged,
                 });
-                pending.forEach((p, i) => {
-                    const version = outcome.versions.find((v) => v.request === i);
-                    p.resolve({ stored: outcome.stored, version: version ? { id: version.id, number: version.number } : null });
-                });
+                answerPending(pending, outcome);
                 // A content that did not project records nobody: its new mentions are asked again by the next store.
                 if (outcome.projected) s.seenMentions = mentions.seen;
                 s.lastVector = vector;
