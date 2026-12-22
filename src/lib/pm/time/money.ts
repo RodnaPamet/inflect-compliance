@@ -51,18 +51,27 @@ export function minorToDecimal(minor: number, currency: string): string {
 }
 
 /**
- * A typed amount in major units ("120", "120.5", "1,200.50") as whole minor
- * units of `currency`, or `null` when it is not a non-negative amount with at
- * most the currency's digits, or above `RATE_MINOR_MAX`.
+ * What a person typed as an amount, in minor units; `null` for what is no
+ * amount, holds more decimals than the currency has, or is over the cap. Both
+ * ways of writing one are read, since a Bulgarian reader's decimal mark is the
+ * comma: "1,234.50", "1.234,50", "1 234,50", "120,5". A lone comma before
+ * three digits groups them ("1,234"), as Islestone reads it.
  */
 export function parseMoney(text: string, currency: string): number | null {
     const digits = minorDigits(currency);
-    const clean = text.trim().replace(/[,\s]/g, '');
-    const m = /^(\d+)(?:\.(\d*))?$/.exec(clean);
-    if (!m) return null;
-    const fraction = m[2] ?? '';
+    const clean = text.replace(/\s/g, '');
+    if (!/^\d[\d.,]*$/.test(clean)) return null;
+    const comma = clean.lastIndexOf(',');
+    const dot = clean.lastIndexOf('.');
+    const loneComma = dot < 0 && comma >= 0 && clean.indexOf(',') === comma && clean.length - comma - 1 !== 3;
+    const mark = dot >= 0 && dot > comma ? '.' : dot >= 0 || loneComma ? ',' : null;
+    const at = mark === null ? -1 : clean.lastIndexOf(mark);
+    const grouped = at < 0 ? clean : clean.slice(0, at);
+    const fraction = at < 0 ? '' : clean.slice(at + 1);
+    // Digits, or groups of three split by the mark that is not the decimal one.
+    if (!/^(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,3}(?:\.\d{3})+)$/.test(grouped) || (mark !== null && grouped.includes(mark))) return null;
     if (fraction.length > digits) return null;
-    const whole = Number(m[1]);
+    const whole = Number(grouped.replace(/[.,]/g, ''));
     const minor = whole * 10 ** digits + (fraction.length > 0 ? Number(fraction.padEnd(digits, '0')) : 0);
     if (!Number.isSafeInteger(minor) || minor > RATE_MINOR_MAX) return null;
     return minor;

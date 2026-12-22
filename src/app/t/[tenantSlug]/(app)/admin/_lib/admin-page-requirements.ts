@@ -160,6 +160,7 @@ export const ADMIN_PAGE_REQUIREMENTS = {
     '/admin/pm/project-templates': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
     '/admin/pm/intake': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
     '/admin/pm/recipient-lists': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
+    '/admin/pm/time-tracking': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
     '/admin/pm/working-calendars': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
     '/admin/pm/working-calendars/[teamId]': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
     // `listAgentCredentials` asserts `canAdmin`.
