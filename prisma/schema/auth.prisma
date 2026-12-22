@@ -573,6 +573,9 @@ model Tenant {
   pmWorkloadSettings        TenantWorkloadSettings?
   pmMemberCapacities        MemberCapacity[]
   pmTimeOff                 TimeOff[]
+  // A23b: dashboards and their widgets.
+  pmDashboards              Dashboard[]
+  pmDashboardWidgets        DashboardWidget[]
   // A12d: mentions.
   pmMentions                Mention[]
   // A12e: each member's notification preferences.
