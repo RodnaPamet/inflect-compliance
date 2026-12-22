@@ -162,7 +162,7 @@ export function PaymentBatchClient({ initial, prepare, payroll }: { initial: Pay
     const next = batchNextStep(batch, viewerId);
     const meta: MetaItem[] = [
         { kind: 'status', label: t('erp.payments.colStatus'), value: t(`erp.payments.status.${batch.status}`), variant: PAYMENT_BATCH_STATUS_VARIANT[batch.status], id: 'erp-payment-batch-status' },
-        { label: t('erp.payments.colTotal'), value: <span className="tabular-nums">{bankAmountText(batch.total, batch.currency, locale)}</span> },
+        { label: t('erp.payments.colTotal'), value: <span className="tabular-nums">{batch.total === null ? t('erp.paymentMaster.amounts.withheld') : bankAmountText(batch.total, batch.currency, locale)}</span> },
         { label: t('erp.payments.colDay'), value: formatDate(batch.executionDay) },
         // A long account name wraps: the strip keeps a value on one line, which a phone cuts off.
         { label: t('erp.payments.colAccount'), value: <span className="whitespace-normal">{[batch.bankAccount.label, accountTailText(batch.bankAccount.tail)].filter(Boolean).join(' · ') || '—'}</span> },
