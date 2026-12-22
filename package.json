@@ -274,7 +274,7 @@
     "tailwindcss": "^4.3.1",
     "ts-jest": "^29.4.15",
     "tsx": "^4.23.15",
-    "typescript": "^5.5.0",
+    "typescript": "^7.1.2",
     "web-bot-auth": "0.3.0"
   },
   "lint-staged": {
