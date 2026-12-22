@@ -9,7 +9,7 @@
  */
 import type { WorkflowStateCategory, WorkItemPriority } from '@prisma/client';
 
-import type { ReviewSummary } from '@/app-layer/domain/pm/review-steps';
+import type { ReviewOutcomeValue, ReviewRoundStatusValue, ReviewStepModeValue, ReviewSummary } from '@/app-layer/domain/pm/review-steps';
 import type { ViewGoal, ViewInitiative } from '@/lib/pm/goals/types';
 import type { ItemTextDocument } from '@/lib/pm/item-text';
 import type { CustomFieldType, CustomFieldValueData } from '@/lib/pm/work-items/custom-fields';
@@ -17,7 +17,7 @@ import type { EstimateUnitValue } from '@/lib/pm/work-items/estimate';
 import type { FieldSetEntry } from '@/lib/pm/work-items/field-sets';
 import type { PmSavedViewConfig } from '@/lib/pm/work-items/saved-view';
 
-export type { WorkflowStateCategory, WorkItemPriority };
+export type { ReviewOutcomeValue, ReviewRoundStatusValue, ReviewStepModeValue, ReviewSummary, WorkflowStateCategory, WorkItemPriority };
 
 /** The categories in their life-cycle order (ADR 0002 §3 of Islestone). */
 export const WORKFLOW_STATE_CATEGORIES: readonly WorkflowStateCategory[] = ['BACKLOG', 'UNSTARTED', 'STARTED', 'DONE', 'CANCELLED'];
@@ -432,4 +432,91 @@ export interface WorkItemSeriesData {
     occurrenceOf: { id: string; key: string; occurrenceOn: string | null } | null;
     /** Whether the viewer may set, change or stop the repeat (asked on the server). */
     viewer: { set: boolean; stop: boolean };
+}
+
+// ─── Reviews (A13) ────────────────────────────────────────────────────────
+
+export type ReviewStepStatusValue = 'PENDING' | 'OPEN' | 'COMPLETED' | 'RETURNED' | 'SKIPPED' | 'WITHDRAWN';
+
+/** One reviewer row of a step, as `GET …/pm/work-items/:id/review` returns it (A13a). */
+export interface ReviewerData {
+    userId: string;
+    outcome: ReviewOutcomeValue | null;
+    respondedAt: string | null;
+    /** Decrypted for readers of the item. */
+    responseText: string | null;
+    /** The item's version when they responded: a later version is "changed since signed off". */
+    itemVersionAt: number | null;
+    withdrawnAt: string | null;
+    withdrawnReason: string | null;
+}
+
+export interface ReviewStepData {
+    id: string;
+    position: number;
+    name: string;
+    mode: ReviewStepModeValue;
+    dueInWorkingDays: number;
+    status: ReviewStepStatusValue;
+    openedAt: string | null;
+    /** `YYYY-MM-DD`, set once when the step opens. */
+    dueOn: string | null;
+    endedAt: string | null;
+    skippedByUserId: string | null;
+    skipReason: string | null;
+    reviewers: ReviewerData[];
+    pendingUserIds: string[];
+    /** Open with nobody still asked: flagged, never completed. */
+    noReviewersLeft: boolean;
+}
+
+export interface ReviewRoundData {
+    id: string;
+    number: number;
+    status: ReviewRoundStatusValue;
+    version: number;
+    startedAt: string | null;
+    startedByUserId: string | null;
+    endedAt: string | null;
+    endedByUserId: string | null;
+    endReason: string | null;
+    steps: ReviewStepData[];
+}
+
+/** What the review section offers the viewer, decided on the server (`reviewAffordances`). */
+export interface ReviewViewerAffordances {
+    editSteps: boolean;
+    send: boolean;
+    withdraw: boolean;
+    skip: boolean;
+    respondStepId: string | null;
+}
+
+/** `GET …/pm/work-items/:id/review`, and the answer of every review write. */
+export interface WorkItemReviewData {
+    workItemId: string;
+    itemVersion: number;
+    /** Newest first; the live round, when there is one, is first. */
+    rounds: ReviewRoundData[];
+    /** While a round is open, the open step's pending reviewers. */
+    waitingOnReviewerIds: string[];
+    viewer: ReviewViewerAffordances;
+}
+
+/** One default review step of a type (A13b), and the members it names. */
+export interface TypeReviewStepData {
+    id: string;
+    position: number;
+    name: string;
+    mode: ReviewStepModeValue;
+    dueInWorkingDays: number;
+    memberIds: string[];
+}
+
+/** `GET`/`PUT …/pm/work-item-types/:typeId/review-steps` (A13b). */
+export interface TypeReviewStepsData {
+    typeId: string;
+    /** Review must finish before an item of this type moves to Done; cancelling is never held. */
+    reviewRequiredForDone: boolean;
+    steps: TypeReviewStepData[];
 }
