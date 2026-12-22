@@ -64,6 +64,7 @@ import {
 } from '@/app-layer/integrations/cloud-posture/provider-staleness';
 import { reportPostureProviderStaleness } from './posture-provider-staleness';
 import { resetExternalWriteForNewAddress } from './external-write-policy';
+import { lockHrisConnections } from './hris-connection-lock';
 import { assertMayChangeIdentityConnection, identityTrustChanges } from './identity-connection-trust';
 import { STORED_CREDENTIAL_HOST_CHANGED } from '@/lib/integrations/config-form-values';
 
@@ -441,6 +442,10 @@ export async function upsertIntegrationConnection(
     const willBeEnabled = input.isEnabled ?? true;
 
     const saved = await runInTenantContext(ctx, async (db) => {
+        // Before anything is read: the count of enabled HRIS connections below
+        // holds only against saves that have finished.
+        if (willBeEnabled && isHrisProviderId(input.provider)) await lockHrisConnections(db, ctx.tenantId);
+
         if (input.id) {
             // Update existing
             const existing = await db.integrationConnection.findFirst({

@@ -1749,6 +1749,11 @@ and again before the code is spent. While both directions are DISABLED an ADMIN
 sets all of it up, so the write-policy page names each enabled feed and
 directory, and what the directory permits, before an owner widens.
 
+**One enabled HRIS connection per tenant is held under a lock.** A save that
+leaves one enabled takes `lockHrisConnections` (`usecases/hris-connection-lock.ts`,
+an advisory transaction lock) before it reads anything, because the check counts
+other rows and then writes its own. Switching one off never waits for it.
+
 **The link reconcile lives in the JOB, not the usecase.** `runIdentitySync` (which
 the manual "Sync now" route calls) enumerates the directory; `runIdentitySyncJob`
 enumerates *and then* reconciles links. So a manual sync fills the roster and
