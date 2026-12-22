@@ -1222,6 +1222,9 @@ api	pm/dashboards/[dashboardId]	GET	REFUSE	REFUSE	REFUSE
 api	pm/dashboards/[dashboardId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/dashboards/[dashboardId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/dashboards/[dashboardId]/widgets	PUT	REFUSE	REFUSE	REFUSE
+api	pm/file-settings	GET	REFUSE	REFUSE	REFUSE
+api	pm/file-settings	PUT	REFUSE	REFUSE	REFUSE
+api	pm/file-usage	GET	REFUSE	REFUSE	REFUSE
 api	pm/goals	GET	REFUSE	REFUSE	REFUSE
 api	pm/goals	POST	REFUSE	REFUSE	REFUSE
 api	pm/goals/[goalId]	GET	REFUSE	REFUSE	REFUSE
@@ -1386,6 +1389,10 @@ api	pm/timesheets/[timesheetId]/reopen	POST	REFUSE	REFUSE	REFUSE
 api	pm/timesheets/[timesheetId]/return	POST	REFUSE	REFUSE	REFUSE
 api	pm/timesheets/[timesheetId]/withdraw	POST	REFUSE	REFUSE	REFUSE
 api	pm/timesheets/week	GET	REFUSE	REFUSE	REFUSE
+api	pm/uploads	POST	REFUSE	REFUSE	REFUSE
+api	pm/uploads/[uploadId]	HEAD	REFUSE	REFUSE	REFUSE
+api	pm/uploads/[uploadId]	PATCH	REFUSE	REFUSE	REFUSE
+api	pm/uploads/[uploadId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/views	GET	REFUSE	REFUSE	REFUSE
 api	pm/views	POST	REFUSE	REFUSE	REFUSE
 api	pm/views/[viewId]	GET	REFUSE	REFUSE	REFUSE

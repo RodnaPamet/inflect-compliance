@@ -81,6 +81,7 @@ const TESTED_CASE_BY_CASE: ReadonlySet<string> = new Set<string>([
     'comment.ts commentDeleteBasis',
     'comment.ts commentAffordances',
     'comment.ts isMarkedAnswer',
+    'file.ts assertCanAttach',
     'recipient-list.ts assertCanManageListsOf',
     'review.ts reviewStandingBasis',
     'review.ts isOwnWork',
@@ -213,6 +214,28 @@ describe("the PM module's calendar sync (A18a; Islestone's decisions 234 and 235
         );
         expect(refused).toEqual(['NOT_A_PERSON', 'NOT_A_PERSON', 'NOT_A_PERSON']);
         expect(mockAudit).toHaveBeenCalledTimes(3);
+    });
+});
+
+describe("the PM module's files (A31a; Islestone's decisions 453 and 456)", () => {
+    const file = jest.requireActual('@/app-layer/policies/pm/file') as typeof import('@/app-layer/policies/pm/file');
+    const ROLES = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER', 'GUEST', null] as const;
+    const holders = async (assert: (ctx: ReturnType<typeof ctxOf>) => Promise<void>) => {
+        const asked = await Promise.all(ROLES.map((role) => assert(ctxOf(role)).then(() => role, () => 'refused')));
+        return asked.filter((r) => r !== 'refused');
+    };
+
+    it("attaching to an item takes the item's edit key, attaching to a comment being written the comment's", async () => {
+        expect(await holders((ctx) => file.assertCanAttach(ctx, 'WORK_ITEM', 'item-1'))).toEqual(['OWNER', 'ADMIN', 'MEMBER']);
+        const comment = await holders((ctx) => file.assertCanAttach(ctx, 'COMMENT', 'item-1'));
+        const mayComment = ROLES.filter((role) => ctxOf(role).appPermissions.pm_work_items?.comment === true);
+        expect(comment).toEqual(mayComment);
+        expect(mockAudit).toHaveBeenCalledTimes(ROLES.length * 2 - 3 - mayComment.length);
+    });
+
+    it('the limits and the usage are an administrator’s', async () => {
+        expect(await holders(file.assertCanManageFileSettings)).toEqual(['OWNER', 'ADMIN']);
+        expect(await holders(file.assertCanReadFileSettings)).toEqual(ROLES.filter((role) => ctxOf(role).appPermissions.pm_admin?.view === true));
     });
 });
 
