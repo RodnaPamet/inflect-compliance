@@ -5,6 +5,7 @@
  * writable project), and the 404-versus-409 re-read after a versioned write.
  */
 import type { RequestContext } from '@/app-layer/types';
+import { reviewSummaryOf } from '@/app-layer/domain/pm/review-steps';
 import { formatKey } from '@/app-layer/domain/pm/work-item-key';
 import type { ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import type { CustomFieldValueRow } from '@/app-layer/repositories/pm/CustomFieldRepository';
@@ -63,7 +64,7 @@ export function customFieldsOf(values: readonly CustomFieldValueRow[] | undefine
 
 /** The list and response shape of a work item. */
 export function toWorkItemDto(row: WorkItemListRow) {
-    const { project, labels, startDate, dueDate, customFieldValues, occurrenceOn, repeat, ...all } = row;
+    const { project, labels, startDate, dueDate, customFieldValues, occurrenceOn, repeat, reviewRounds, ...all } = row;
     // A row read with its description never carries the stored text out here:
     // the detail read answers the description as a document.
     const { description: _text, descriptionJson: _json, ...rest } = all as typeof all & { description?: unknown; descriptionJson?: unknown };
@@ -81,6 +82,15 @@ export function toWorkItemDto(row: WorkItemListRow) {
         occurrenceOn: dateOnly(occurrenceOn),
         /** The item has a repeat set on it (A7d). */
         repeats: repeat !== null,
+        /** Where the item's review stands (A13d): the list's column and the board card's mark. */
+        review: reviewSummaryOf(
+            reviewRounds.map((r) => ({
+                number: r.number,
+                status: r.status,
+                stepCount: r._count.steps,
+                steps: r.steps.map((s) => ({ name: s.name, dueOn: dateOnly(s.dueOn), pendingCount: s._count.reviewers })),
+            })),
+        ),
     };
 }
 

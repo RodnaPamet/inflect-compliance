@@ -31,12 +31,14 @@ describe('the saved-view configuration', () => {
         expect(parsed.filters).toEqual({ priority: ['HIGH'], 'cf.abc123': ['set'] });
         expect(PmSavedViewConfigSchema.parse({ laneBy: 'cf:abc123' }).laneBy).toBe('cf:abc123');
         // A10a: the waiting-on filter and lanes are saved like the assignee's.
+        // A13d: and the reviewer filter; its people are never a lane.
+        expect(PmSavedViewConfigSchema.parse({ filters: { reviewerId: ['u1', 'me'] } }).filters).toEqual({ reviewerId: ['u1', 'me'] });
         const waiting = PmSavedViewConfigSchema.parse({ filters: { waitingOnId: ['u1', 'none'] }, laneBy: 'waitingOn' });
         expect(waiting).toMatchObject({ filters: { waitingOnId: ['u1', 'none'] }, laneBy: 'waitingOn' });
     });
 
     it('refuses an unknown filter, order, lane or member', () => {
-        expect(PmSavedViewConfigSchema.safeParse({ filters: { reviewerId: ['x'] } }).success).toBe(false);
+        expect(PmSavedViewConfigSchema.safeParse({ filters: { reviewStepId: ['x'] } }).success).toBe(false);
         expect(PmSavedViewConfigSchema.safeParse({ filters: { 'cf.a b': ['x'] } }).success).toBe(false);
         expect(PmSavedViewConfigSchema.safeParse({ sort: 'title' }).success).toBe(false);
         expect(PmSavedViewConfigSchema.safeParse({ laneBy: 'goal' }).success).toBe(false);
