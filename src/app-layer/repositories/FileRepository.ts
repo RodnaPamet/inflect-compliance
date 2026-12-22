@@ -567,6 +567,6 @@ export class FileRepository {
     // R5-P1 #1 — `isFileOwnedByTenant` was removed. It treated a match on the
     // caller-writable `Evidence.content` as proof of file ownership, which let
     // an attacker "own" any tenant's pathKey by filing an evidence row pointing
-    // at it. `downloadFile` now resolves ownership through the tenant-scoped
-    // FileRecord directly (+ assertTenantKey), so the method is gone entirely.
+    // at it. A file is served only through the record that holds it, resolved in
+    // the caller's tenant, so the method is gone entirely.
 }

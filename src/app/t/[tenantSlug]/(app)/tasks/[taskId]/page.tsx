@@ -85,9 +85,9 @@ const buildTypeLabels = (t: (k: string) => string): Record<string, string> => ({
 // Every option here MUST resolve in `<EntityPicker>` — an offered target the
 // picker can't fetch renders an empty dropdown and cannot be linked.
 // `FILE` is deliberately absent: `TaskLinkEntityType` accepts it, but there is
-// no file LIST endpoint (only `/files/{fileName}` by-name and a per-evidence
-// download), so it can't be picked. Files are attached through the Evidence
-// tab instead. Re-add it here the day a file list endpoint exists.
+// no file LIST endpoint (a file is reached through the record that holds it),
+// so it can't be picked. Files are attached through the Evidence tab instead.
+// Re-add it here the day a file list endpoint exists.
 //
 // `FRAMEWORK_REQUIREMENT` is absent for the same reason: the picker only
 // resolves it when the caller supplies a `frameworkKey` in `extraQuery` (there

@@ -19,8 +19,8 @@
  *
  * The supported types cover the union of task-link and vendor-link
  * targets — every `TaskLinkEntityType` the API accepts EXCEPT `FILE`,
- * which has no list endpoint (only `/files/{fileName}` by-name fetch and
- * a per-evidence download), so it is not offered as a link target:
+ * which has no list endpoint (a file is reached through the record that
+ * holds it), so it is not offered as a link target:
  *
  *   • CONTROL                — code/annexId + name
  *   • RISK                   — key (RSK-N) + title

@@ -168,16 +168,13 @@ describe('LocalStorageProvider', () => {
         });
     });
 
-    describe('presigned URLs (local fallback)', () => {
-        it('createSignedDownloadUrl returns API path', async () => {
-            const url = await provider.createSignedDownloadUrl('tenants/t1/file.pdf');
-            expect(url).toContain('/api/files/');
+    describe('presigned URLs (S3 only)', () => {
+        it('has no signed download URL', async () => {
+            await expect(provider.createSignedDownloadUrl('tenants/t1/file.pdf')).rejects.toThrow(/no signed URL/);
         });
 
-        it('createSignedUploadUrl returns API path', async () => {
-            const result = await provider.createSignedUploadUrl('tenants/t1/file.pdf');
-            expect(result.url).toContain('/api/files/upload');
-            expect(result.method).toBe('PUT');
+        it('has no signed upload URL', async () => {
+            await expect(provider.createSignedUploadUrl('tenants/t1/file.pdf')).rejects.toThrow(/no signed URL/);
         });
     });
 });

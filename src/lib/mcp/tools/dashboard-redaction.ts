@@ -126,7 +126,8 @@ export const ACTIVITY_DOMAIN_ENTITIES = {
     'evidence.view': [
         'Evidence', 'EvidenceAssetLink', 'EvidenceControlLink', 'EvidenceReview',
         'EvidenceRiskLink', 'EvidenceTag', 'FileRecord',
-        // `logEvent` spelling of a file download (`usecases/file.ts`).
+        // The entity of a file download recorded by storage key. Nothing writes it
+        // any more, and the trail keeps the rows that did.
         'File',
     ],
     'policies.view': [

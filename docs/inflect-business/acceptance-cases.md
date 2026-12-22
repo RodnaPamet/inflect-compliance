@@ -56,7 +56,7 @@ gate. The run is recorded in the review record for P00.H.
 | Explicit, empty | The Platform surfaces: account settings and recovery, the admin console, tasks, calendar and notifications | Every module root and every GRC or Audit route, cached results, deep links, new exports, delayed jobs | Platform lead |
 | Revoked module | The other modules keep working | The revoked module on every surface, including a job queued before revocation | Platform lead |
 | OWNER or ADMIN without payroll keys | Workspace administration as today | Salaries, personal identifiers, bank details | Platform lead, with the owner |
-| GRC-only caller on a shared surface | GRC tasks, files and evidence as today | CRM or ERP records through `/api/tasks`, `/api/files`, MCP `list_tasks`, the assistant, the audit stream or a webhook | Platform lead |
+| GRC-only caller on a shared surface | GRC tasks, files and evidence as today | CRM or ERP records through `/api/tasks`, an evidence file download, MCP `list_tasks`, the assistant, the audit stream or a webhook | Platform lead |
 
 For each new case the closing test is one uniquely named restricted record
 per tenant, checked absent from every unauthorized surface, including

@@ -101,10 +101,12 @@ const { fileName, size } = await uploadFile(file);
 ```
 
 ### Retrieving Files
-File retrieval expects a `/api/files/[fileName]` endpoint. The `getFile` method removes path segments like `../` to ensure users cannot break out of the upload directory.
+No route takes a storage key. A file is served by the download of the record that holds it, which decides who may read it: evidence files go through `serveEvidenceFileInTx` in `src/app-layer/usecases/evidence.ts` (permission, holder rule, scan status, retention, audit row). The bytes are then read from the provider named on the `FileRecord`.
 ```typescript
-import { getFile } from '@/lib/storage';
+import { getProviderByName, assertTenantKey } from '@/lib/storage';
 
-const fileData = await getFile(params.fileName);
-if (!fileData) return new NextResponse('Not found', { status: 404 });
+assertTenantKey(fileRecord.pathKey, ctx.tenantId);
+const provider = getProviderByName(fileRecord.storageProvider);
+const stream = provider.readStream(fileRecord.pathKey);
 ```
+On S3 the caller is redirected to a short-lived signed URL instead. The local provider has no signed URL and throws if asked for one.

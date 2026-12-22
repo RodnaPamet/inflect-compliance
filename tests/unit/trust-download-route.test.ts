@@ -299,9 +299,9 @@ describe('trust-center download — reads with the provider that wrote the bytes
     });
 
     it('refuses a locally-stored file instead of handing out a URL that cannot work', async () => {
-        // The local provider's "signed URL" is /api/files/<key>, which calls
-        // getLegacyCtx — an authenticated route an anonymous trust-center
-        // visitor cannot open. Serving it would spend the use on a dead link.
+        // The local provider has no signed URL: its files are streamed by
+        // authenticated routes an anonymous trust-center visitor cannot open.
+        // Going on would spend the use on nothing.
         findUniqueMock.mockResolvedValue({ ...servable, storageProvider: 'local' });
 
         const res = await GET(req(), ctx);
