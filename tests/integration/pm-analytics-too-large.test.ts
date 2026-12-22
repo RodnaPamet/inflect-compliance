@@ -19,6 +19,7 @@ jest.mock('@/lib/pm/analytics/types', () => ({
 }));
 
 import { getDurations, getFlow, getThroughput } from '@/app-layer/usecases/pm/analytics';
+import { getForecast } from '@/app-layer/usecases/pm/analytics-forecast';
 import { getTimeWaiting } from '@/app-layer/usecases/pm/analytics-waiting';
 import { sendWorkItemReview, setWorkItemReviewSteps } from '@/app-layer/usecases/pm/work-item-review';
 
@@ -56,6 +57,11 @@ describeFn('the PM analytics bounds', () => {
         expect(narrow.leadTime.count).toBe(3);
         expect(narrow.pointsNewestOnly).toBe(true);
         expect(narrow.points.map((x) => x.completedOn)).toEqual(['2031-03-13', '2031-03-12']);
+    });
+
+    it("refuses a forecast whose history holds more completions than the bound", async () => {
+        await w.item('still open', 'UNSTARTED', w.projectId);
+        await expect(getForecast(w.as('owner'), { projectId: w.projectId }, NOW)).rejects.toMatchObject({ status: 422, details: { reason: 'ANALYTICS_TOO_LARGE', what: 'completions', count: 4, limit: 3 } });
     });
 
     it('refuses a flow over more items than the bound, and a filter on current values selecting more', async () => {
