@@ -40,7 +40,9 @@ import {
     journalTotals,
     minorAsText,
     normaliseAccountCode,
+    openingMismatches,
     parseAmountMinor,
+    parseSignedMinor,
     RESERVED_SOURCE_SYSTEMS,
     SOURCE_CODE,
     type ErpControlKindValue,
@@ -452,7 +454,7 @@ async function fullView(db: PrismaTx, ctx: RequestContext, journalId: string) {
         where: { tenantId: ctx.tenantId, reversesJournalId: journalId, status: { not: 'DISCARDED' } },
         select: { id: true, status: true, number: true },
     });
-    return { ...journalView(journal), lines: lines.map(lineView), reversal };
+    return { ...journalView(journal), lines: lines.map(lineView), reversal, openingReview: openingReview(journal, lines) };
 }
 export type ErpJournalDetail = Awaited<ReturnType<typeof fullView>>;
 
@@ -660,38 +662,92 @@ export async function reverseErpJournal(
     return { ...result.view, replayed: result.replayed };
 }
 
-// ─── Openings (used by P15.1b) ────────────────────────────────────────────
+// ─── Openings (P15.1b) ────────────────────────────────────────────────────
 
-/** An opening's control totals: per control account code, the expected balance. */
-export type ErpOpeningControlTotals = Record<string, string>;
+/** An opening's control totals: per control account code, its balance in minor units, a debit positive. */
+type OpeningControlTotals = Record<string, number>;
+
+function openingReview(journal: { kind: string; controlTotalsJson: unknown }, lines: readonly LineRow[]) {
+    if (journal.kind !== 'OPENING') return null;
+    const declared = (journal.controlTotalsJson ?? {}) as OpeningControlTotals;
+    const mismatches = openingMismatches(
+        lines.map((l) => ({ accountCode: l.account.code, controlKind: l.account.controlKind, debitMinor: l.debitMinor, creditMinor: l.creditMinor })),
+        declared,
+    );
+    return { matched: mismatches.length === 0, mismatches };
+}
 
 /**
- * An opening posts only when the open items its control lines create sum,
- * per control account, to the control totals the import declared.
+ * An opening posts only when its open receivables and payables sum, per
+ * control account, to the balances the import declared: until then it stays
+ * a draft in review.
  */
 async function assertOpeningMatches(db: PrismaTx, ctx: RequestContext, journal: JournalRow): Promise<void> {
-    const declared = (journal.controlTotalsJson ?? {}) as ErpOpeningControlTotals;
-    const lines = await readLines(db, ctx, journal.id);
-    const actual = new Map<string, bigint>();
-    for (const l of lines) {
-        if (l.account.controlKind === 'NONE') continue;
-        actual.set(l.account.code, (actual.get(l.account.code) ?? BigInt(0)) + BigInt(l.debitMinor - l.creditMinor));
-    }
-    const codes = new Set([...actual.keys(), ...Object.keys(declared)]);
-    const mismatches: { accountCode: string; declared: string | null; lines: string }[] = [];
-    for (const code of [...codes].sort()) {
-        const expected = declared[code];
-        const got = actual.get(code) ?? BigInt(0);
-        if (expected === undefined || BigInt(expected) !== got) {
-            mismatches.push({ accountCode: code, declared: expected === undefined ? null : minorAsText(BigInt(expected)), lines: minorAsText(got) });
-        }
-    }
-    if (mismatches.length > 0) {
-        throw new ConflictError('The opening\'s control lines do not match its control totals.', { reason: 'ERP_OPENING_UNMATCHED', mismatches });
+    const review = openingReview(journal, await readLines(db, ctx, journal.id));
+    if (review && !review.matched) {
+        throw new ConflictError('The opening\'s control lines do not match its control totals.', { reason: 'ERP_OPENING_UNMATCHED', mismatches: review.mismatches });
     }
 }
 
-export const _openingInternals = { planJournal, insertDraft, lockBook, readOpenBook, fullView, postDraftInTx, readJournal };
+export interface ErpOpeningInput extends ErpJournalContent {
+    /**
+     * The balance of every receivable and payable control account the opening
+     * touches, as the prior books show it: signed decimal text, a debit
+     * positive (`{"411": "240.00", "401": "-90.00"}`).
+     */
+    controlTotals?: Record<string, string>;
+}
+
+/**
+ * Import a book's opening balances as an OPENING journal draft. Receivables
+ * and payables come in as one line per open item (customer or supplier and
+ * document); the import also declares each control account's balance, and a
+ * draft whose open items do not sum to it stays in review (posting refuses
+ * `ERP_OPENING_UNMATCHED`). The same opening imported again changes nothing;
+ * a different one beside a live opening is refused. An opening is restricted:
+ * a second person who may approve posts it.
+ */
+export async function importErpOpening(ctx: RequestContext, bookId: string, input: ErpOpeningInput) {
+    await assertErp(ctx, 'accounting_manage', 'ErpBook', bookId);
+    const declared: OpeningControlTotals = {};
+    for (const [rawCode, text] of Object.entries(input.controlTotals ?? {})) {
+        const code = normaliseAccountCode(rawCode);
+        const minor = parseSignedMinor(text);
+        if (!code || minor === null) invalid(`controlTotals.${rawCode}`, 'A control total is an account code and signed decimal text with at most two decimals.');
+        declared[code] = minor;
+    }
+    const payloadHash = erpFingerprint({ bookId, entryDate: input.entryDate, documentDate: input.documentDate ?? input.entryDate, memo: input.memo ?? null, lines: input.lines, controlTotals: declared });
+    const result = await runInTenantContext(ctx, async (db) => {
+        await readOpenBook(db, ctx, bookId);
+        await lockBook(db, bookId);
+        const live = await db.erpJournal.findFirst({
+            where: { tenantId: ctx.tenantId, bookId, kind: 'OPENING', status: { not: 'DISCARDED' } },
+            select: { id: true, status: true, commandHash: true },
+            orderBy: { createdAt: 'desc' },
+        });
+        if (live) {
+            if (live.commandHash === payloadHash) return { view: await fullView(db, ctx, live.id), replayed: true };
+            if (live.status === 'POSTED') {
+                throw new ConflictError('This book already has an opening.', { reason: 'ERP_OPENING_EXISTS', journalId: live.id });
+            }
+            throw new ConflictError('This book has an opening in review. Discard it before importing another.', { reason: 'ERP_OPENING_IN_REVIEW', journalId: live.id });
+        }
+        const earlier = await db.erpJournal.count({ where: { tenantId: ctx.tenantId, bookId, kind: 'OPENING' } });
+        const plan = await planJournal(db, ctx, bookId, input, { controlAllowed: () => true, forceRestricted: true });
+        const id = await insertDraft(db, ctx, bookId, plan, {
+            kind: 'OPENING', commandKey: `opening:${earlier + 1}`, commandHash: payloadHash, controlTotalsJson: declared,
+        }, () => ({
+            eventId: `opening:${bookId}:${earlier + 1}`, sourceSystem: 'OPENING', documentType: 'BALANCES', sourceId: bookId,
+            revision: earlier + 1, effectType: 'OPENING', subledger: 'NONE', payloadHash,
+        }));
+        const view = await fullView(db, ctx, id);
+        await logEvent(db, ctx, { action: 'ERP_OPENING_IMPORTED', entityType: 'ErpJournal', entityId: id, detailsJson: auditDetails('erp_opening_imported', {
+            bookId, lineCount: view.lineCount, total: view.total, currency: view.currency, matched: view.openingReview?.matched ?? true,
+        }) });
+        return { view, replayed: false };
+    });
+    return { ...result.view, replayed: result.replayed };
+}
 
 // ─── Source documents ─────────────────────────────────────────────────────
 

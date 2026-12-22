@@ -87,6 +87,17 @@ export const ErpJournalDraftBody = z
     })
     .strict();
 
+/** A book's opening balances (P15.1b): the same opening again replays it. */
+export const ErpOpeningImportBody = z
+    .object({
+        entryDate: day,
+        documentDate: day.optional(),
+        memo: z.string().max(1000).nullable().optional(),
+        lines: z.array(ErpJournalLineBody).min(2).max(200),
+        controlTotals: z.record(z.string().min(1).max(20), z.string().max(20)).optional(),
+    })
+    .strict();
+
 export const ErpJournalVersionBody = z.object({ expectedVersion: z.number().int().min(1) }).strict();
 
 export const ErpJournalReversalBody = z
