@@ -375,6 +375,10 @@ async function stepColumns(
         case 'ACCEPTED':
         case 'REJECTED':
             refuseUnlessBetween(facts.protocolOn, s.receivedOn, today, 'protocolOn');
+            // A protocol answers one record: the refusal's own never clears the record that answers it.
+            if (e.submissions.some((x) => x.id !== s.id && x.protocolReference === facts.protocolReference)) {
+                throw new ConflictError('That protocol already answered another record of this event.', { reason: 'ERP_HR_PROTOCOL_USED' });
+            }
             return {
                 ...facts,
                 resultRecordedAt: now,
