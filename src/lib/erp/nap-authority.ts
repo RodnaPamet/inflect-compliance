@@ -17,6 +17,8 @@
  * @module lib/erp/nap-authority
  */
 
+import { datasetKindOf } from './filing/contract';
+
 /** The НАП services the register knows. */
 export const ERP_FILING_SERVICES = [
     'VAT_RETURN',
@@ -109,11 +111,12 @@ export function expiryRemindersDue(a: NapAuthorityFacts, today: string): number[
 }
 
 /**
- * A filing period label: `YYYY-MM` for a monthly service, `YYYY` for an
- * annual one.
+ * A filing period label: `YYYY-MM` for a monthly service and `YYYY` for an
+ * annual one. A SAF-T file is monthly, annual (assets) or for a range of days
+ * asked for (stock), `YYYY-MM-DD..YYYY-MM-DD`.
  */
 export function isFilingPeriodFor(service: ErpFilingServiceCode, label: unknown): label is string {
     if (typeof label !== 'string') return false;
-    const annual = service === 'CIT_ANNUAL_RETURN';
-    return annual ? /^\d{4}$/.test(label) : /^\d{4}-(0[1-9]|1[0-2])$/.test(label);
+    if (service === 'CIT_ANNUAL_RETURN' || service === 'SAF_T') return datasetKindOf(service, label) !== null;
+    return /^\d{4}-(0[1-9]|1[0-2])$/.test(label);
 }

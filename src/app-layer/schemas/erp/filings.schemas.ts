@@ -21,7 +21,7 @@ export const ErpFilingCreateBody = z
     .object({
         bookId: z.string().max(40),
         service,
-        periodLabel: z.string().max(7),
+        periodLabel: z.string().max(22),
         deadline: day,
         channel: z.enum(['PORTAL_HANDOFF', 'NAP_DIRECT']).optional(),
         authorityId: z.string().max(40).nullable().optional(),

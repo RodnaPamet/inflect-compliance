@@ -22449,6 +22449,17 @@
       "erp_statement_signature": "Подпис върху финансов отчет",
       "erp_publication_package": "Пакет за публикуване",
       "erp_correction_approval_rule": "Настройка за втори одобряващ",
+      "erp_filing_scope": "Решение за подаване на декларация",
+      "erp_filing_approver_setting": "Настройка за одобрение на данъчни декларации",
+      "erp_cit_year": "Данни за корпоративния данък за година",
+      "erp_cit_entry": "Запис за корпоративния данък",
+      "erp_saft_profile": "Данни на дружеството за одитния файл",
+      "erp_saft_party": "Данни на контрагент за одитния файл",
+      "erp_saft_mapping": "Съответствие на код за одитния файл",
+      "erp_filing_packet": "Подготвена данъчна декларация",
+      "erp_filing_packet_part": "Файл от данъчна декларация",
+      "erp_filing_attempt": "Подаване на данъчна декларация",
+      "erp_filing_attempt_event": "Стъпка от подаване на данъчна декларация",
       "erp_tax_approver_setting": "Настройка за одобрение на ДДС"
     }
   },

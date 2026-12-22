@@ -22449,6 +22449,17 @@
       "erp_statement_signature": "Signature on financial statements",
       "erp_publication_package": "Publication package",
       "erp_correction_approval_rule": "Second approver setting",
+      "erp_filing_scope": "Filing scope decision",
+      "erp_filing_approver_setting": "Second approver setting for tax filings",
+      "erp_cit_year": "Corporate tax facts of a year",
+      "erp_cit_entry": "Corporate tax entry",
+      "erp_saft_profile": "SAF-T company details",
+      "erp_saft_party": "SAF-T partner details",
+      "erp_saft_mapping": "SAF-T code mapping",
+      "erp_filing_packet": "Prepared tax filing",
+      "erp_filing_packet_part": "File of a tax filing",
+      "erp_filing_attempt": "Submission of a tax filing",
+      "erp_filing_attempt_event": "Step of a tax filing submission",
       "erp_tax_approver_setting": "VAT approval setting"
     }
   },
