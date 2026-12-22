@@ -1,6 +1,6 @@
 /**
  * The idempotency keys of the PM module's bells (Islestone module A12b to
- * A12e, A31b). A key does two things: two writes of the same event collapse on it,
+ * A12e, A31b, A35c). A key does two things: two writes of the same event collapse on it,
  * and, since Platform's notification row has no column for a module's record
  * (owner decision 812), it is where a row says WHAT it is about. The daily
  * digest and the Inbox read that back to ask again whether the person may
@@ -11,11 +11,15 @@
  */
 import { PREFERENCE_RULES, isPreferenceType, type BellAbout } from '@/lib/modules/pm/notification-preferences';
 
-/** What a bell is about: a work item, a page (A26a), an intake request, a person's week of time (A20a), a person whose time off it is (A21a), or an event in the person's own calendar (A18b). */
+/** What a bell is about: a work item, a page (A26a), an intake request, a person's week of time (A20a), a person whose time off it is (A21a), an event in the person's own calendar (A18b), the workspace's automation rules, or nothing beyond a rule's words (A35c). */
 export interface BellSubject {
     about: BellAbout;
     id: string;
 }
+
+/** What a rule's notice may be about, as its key says it (A35c). */
+const NOTICE_ABOUT = ['workItem', 'page', 'ruleWords'] as const satisfies readonly BellAbout[];
+export type NoticeAbout = (typeof NOTICE_ABOUT)[number];
 
 export const bellKeys = {
     /** Assigned or waiting on: once a day per item and person, so assigned away and back is one bell. */
@@ -51,6 +55,17 @@ export const bellKeys = {
     calendarChange: (tenantId: string, clientEventId: string, userId: string, movedTo: string) => `${tenantId}:PM_CALENDAR_CHANGE_NOT_APPLIED:${clientEventId}:${userId}:${movedTo}`,
     /** A file the malware check holds (A31b): once per file and person, whatever happens to its item. */
     fileHeld: (tenantId: string, type: 'PM_FILE_QUARANTINED' | 'PM_FILE_UNCHECKED', itemId: string, storedFileId: string, userId: string) => `${tenantId}:${type}:${itemId}:${storedFileId}:${userId}`,
+    /**
+     * An automation rule's notice (A35c): once per execution and person. It says itself what it is
+     * about: the item or the page of the event, or nothing beyond the rule's words, where `id` is the event's entity.
+     */
+    automationNotice: (tenantId: string, about: NoticeAbout, id: string, executionId: string, userId: string) => `${tenantId}:PM_AUTOMATION_NOTICE:${id}:${about}:${executionId}:${userId}`,
+    /** A rule put on hold (A35c): once per hold, told apart by the version it left the rule at. */
+    ruleHeld: (tenantId: string, ruleId: string, version: number, userId: string) => `${tenantId}:PM_AUTOMATION_RULE_HELD:${ruleId}:${version}:${userId}`,
+    /** An hour's limit reached (A35c): once per hour, for the workspace (`workspace`) or one rule (its id). */
+    limitReached: (tenantId: string, of: string, hour: string, userId: string) => `${tenantId}:PM_AUTOMATION_LIMIT_REACHED:${of}:${hour}:${userId}`,
+    /** Whoever made some rules left (A35c): once per person who left. */
+    ruleAuthorLeft: (tenantId: string, leaverId: string, userId: string) => `${tenantId}:PM_AUTOMATION_AUTHOR_LEFT:${leaverId}:${userId}`,
     intakeWoken: (tenantId: string, requestId: string, userId: string, day: string) => `${tenantId}:PM_INTAKE_REQUEST_WOKEN:${requestId}:${userId}:${day}`,
 };
 
@@ -59,5 +74,6 @@ export function bellSubject(row: { type: string; dedupeKey: string | null }): Be
     if (!row.dedupeKey || !isPreferenceType(row.type)) return null;
     const parts = row.dedupeKey.split(':');
     const id = parts[1] === 'PM_WORK_ITEM_DUE' ? parts[3] : parts[2];
-    return id ? { about: PREFERENCE_RULES[row.type].about, id } : null;
+    const about = PREFERENCE_RULES[row.type].about ?? NOTICE_ABOUT.find((a) => a === parts[3]) ?? null;
+    return id && about ? { about, id } : null;
 }
