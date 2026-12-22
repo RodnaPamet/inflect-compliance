@@ -57,6 +57,12 @@ export const WATCH_PHRASES = {
     cycle: 'cycle {name}',
     milestoneCleared: 'milestone cleared',
     milestone: 'milestone {name}',
+    estimateCleared: 'estimate cleared',
+    estimatePoint: 'estimate 1 point',
+    estimatePoints: 'estimate {points} points',
+    estimateHoursMinutes: 'estimate {hours}h {minutes}m',
+    estimateHours: 'estimate {hours}h',
+    estimateMinutes: 'estimate {minutes}m',
 } as const;
 
 export type WatchPhrase = keyof typeof WATCH_PHRASES;
@@ -65,6 +71,16 @@ const PHRASES = Object.keys(WATCH_PHRASES) as WatchPhrase[];
 
 /** One phrase, filled, as the row stores it. */
 export const watchPhrase = (phrase: WatchPhrase, params: Readonly<Record<string, string>> = {}): string => fillSentence(WATCH_PHRASES[phrase], params);
+
+/** The item's new estimate in its team's unit, in words the reader's side can read back (A19d). */
+export function estimatePhrase(unit: 'POINTS' | 'HOURS', value: number | null): string {
+    if (value === null) return watchPhrase('estimateCleared');
+    if (unit === 'POINTS') return value === 1 ? watchPhrase('estimatePoint') : watchPhrase('estimatePoints', { points: String(value) });
+    const hours = String(Math.floor(value / 60));
+    const minutes = String(value % 60);
+    if (value < 60) return watchPhrase('estimateMinutes', { minutes });
+    return minutes === '0' ? watchPhrase('estimateHours', { hours }) : watchPhrase('estimateHoursMinutes', { hours, minutes });
+}
 
 /** Several date changes made in one edit, in one bell. */
 export const DATE_CHANGE_SEPARATOR = ', ';
