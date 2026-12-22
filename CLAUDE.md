@@ -979,7 +979,12 @@ because it runs after the lock.
 
 **Invitation flow.** Admin POSTs to `/api/t/:slug/admin/invites` →
 `createInviteToken` creates a 256-bit base64url token with 7-day
-expiry. User clicks `/invite/<token>` → preview page → "Sign in to
+expiry. The token is in the returned link (`url`) and nowhere else: the row
+holds its SHA-256 (`tokenHash`, physical column `token`,
+`src/lib/auth/invite-token.ts`), as `OrgInvite`'s does, and no write or listing
+returns even that (`INVITE_SELECT` / `ORG_INVITE_SELECT`). So a link is shown
+once, and sending it again is inviting the address again, which mints a new
+one. User clicks `/invite/<token>` → preview page → "Sign in to
 accept" sets a 10-min HttpOnly cookie and redirects to `/login`.
 After OAuth, the signIn callback reads the cookie and calls
 `redeemInvite`. Step 1 (atomic claim) commits standalone so
@@ -3629,8 +3634,25 @@ each one careless edit from being undone:
   pairing and the journal are.
 - **It has its own connection, so it has its own rung.** Do not move the two tools
   onto the grant endpoint: the rung is per connection, and a tenant at AUTOMATIC
-  for grants would be at AUTOMATIC for disables. `endpointBindingRefusal` refuses
-  a token whose connection is configured for a different endpoint.
+  for grants would be at AUTOMATIC for disables.
+- **Both outbound endpoints admit only a token Inflect issued for that connection
+  and that endpoint** (`src/lib/integrations/outbound-endpoint.ts`,
+  `authenticateGrantCaller`). The credential sits in the connection's secret, a
+  field a form can write, so the stored value alone proves nothing:
+  `mintMcpServerToken` (OWNER, "Issue token" on the connection's external-write
+  page) also stores a SHA-256 over the endpoint path and the secret in
+  `IntegrationConnection.outboundTokenHash`, and a caller is admitted only on
+  that digest. That usecase is the column's ONE writer
+  (`tests/guards/outbound-token-hash-single-writer.test.ts`), and no form,
+  import or save reaches it. A typed value is `token_not_issued`; a token for
+  the other endpoint is `wrong_endpoint`. The write tools also ask the rung
+  (`outboundWriteRefusal`) and act only at PROPOSE_ONLY or AUTOMATIC.
+- **What an owner decided about a server ends when the connection calls another
+  one.** The rung, pins, parameter sets and prior-state pairings are keyed by
+  the connection and name no address, so a save that changes the address sets
+  the rung to DISABLED and removes the rest in its own transaction
+  (`resetExternalWriteForNewAddress`), and the dispatch and the reconcile refuse
+  a journal row whose `endpointUrl` is not the connection's current one.
 - **The request opens rows and sends nothing.** DISABLED reads nothing; DRY_RUN
   `recordIntent`; PROPOSE_ONLY `createAgentProposal` (EXTERNAL_WRITE, prior state
   in the payload, `agentId` null); AUTOMATIC `openAutomaticExternalWrite` under
@@ -7175,6 +7197,26 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   (`readModuleTermAudience`, the gate file's read: released, granted, not
   revoked); a workspace that opted out hears only about the export. The
   brake does not pause notices.
+- **An organization's owner may start a module's trial; paid checkout stays
+  off** (P12.2d, `startModuleTrialAsOwner` and `readModulePlansForOrganization`
+  in `usecases/module-subscriptions.ts`, routes `/api/org/:slug/module-plans`
+  GET and `/module-plans/trials` POST, both `canManageModules`; the trial is
+  the ORG_OWNER's alone, refused to an org admin with an `ORG_AUTHZ_DENIED`
+  row). A trial is a `SANDBOX` `TRIAL_STARTED` event through the one writer,
+  audited `by: 'organization-owner'` with the owner as actor, event id
+  `owner-trial:<org>:<commandId>`: the same command replays its first answer
+  (a double click included, which re-sends at the recorded time), and the
+  same id for another offer is 409 `MODULE_TRIAL_COMMAND_REUSED`. The pure
+  `moduleTrialRefusal` (`src/lib/billing/module-trial.ts`) asks in order: an
+  Audit edition, self-hosted billing, every module of the offer granted to
+  the organization (`readOrganizationGrantedModules`), and no subscription,
+  of any state, on an offer sharing a module, so a module is tried ONCE
+  whichever offer carried it (a CRM trial then Business is refused). A trial
+  carries no seat count, and the plan-change brake pauses it.
+  `MODULE_PAID_CHECKOUT_ACTIVE` (`src/lib/billing/module-checkout-brake.ts`)
+  is `false` and the plans read reports `paidCheckout: 'OFF'`: no price, no
+  provider and no Stripe mapping exists until the paid terms (U07) are
+  approved.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

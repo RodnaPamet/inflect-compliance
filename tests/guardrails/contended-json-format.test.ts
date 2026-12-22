@@ -222,7 +222,11 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // monthly restore of the production backup. A mid-file insert before
         // `retriever-benchmark.yml:bench` ('res' < 'ret'), +5/-0; the two
         // freshness entries above it were reworded and no other key moved.
-        keyOrderSha: '07e20df07fb1a2906ec63257b8d4251d4b8f1eeb8c62dfb0ae56e0dfaf86104e',
+        // Updated 2026-12-22 for `rag-eval-on-revision.yml:decide` (Ragas 3.2),
+        // which opens the issue saying a measurement is due. A mid-file insert
+        // before `rag-eval.yml:rag-eval` ('-' < '.'), +5/-0; that entry was
+        // reworded and no other key moved.
+        keyOrderSha: '9cfbfd4b53e05dd7d2dc6fc64518c5f3486c0e5610242e44b0c7242b1d2a082d',
     },
     'docs/_status/doc-classification.json': {
         indent: 4,

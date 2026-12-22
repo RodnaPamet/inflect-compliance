@@ -47,6 +47,7 @@ def build_record(
     spend_usd: float,
     cases: Sequence[Mapping[str, Any]],
     ran_at: str,
+    corpus_hash: str | None = None,
 ) -> dict:
     if status not in ("COMPLETE", "BUDGET_EXHAUSTED"):
         raise ValueError(f"status {status}")
@@ -67,5 +68,6 @@ def build_record(
         # The meter's settled sum, rounded to the micro-dollar it counts in.
         "spendUsd": round(float(spend_usd), 6),
         "probeCorpus": retrieval["probeCorpus"],
+        **({"corpusHash": corpus_hash} if corpus_hash else {}),
         "cases": out_cases,
     }

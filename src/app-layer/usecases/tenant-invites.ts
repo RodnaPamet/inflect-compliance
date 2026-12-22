@@ -18,9 +18,8 @@
 import { coerceEdition, type ProductEdition } from '@/lib/edition/edition';
 import { editionAdmitsTenantRole } from '@/lib/edition/roles';
 import { assertEditionAdmitsTenantRole, readTenantEdition, readTenantEditions } from '@/lib/edition/tenant-edition';
-import { randomBytes } from 'crypto';
 import { isClientLevel, type ClientLevel } from '@/lib/client/scope-rules';
-import type { Role, TenantInvite } from '@prisma/client';
+import type { Prisma, Role } from '@prisma/client';
 import { RequestContext } from '../types';
 import {
     assertCanManageMembers,
@@ -32,6 +31,7 @@ import { runInTenantContext } from '@/lib/db-context';
 import { notFound, badRequest, forbidden, gone, internal, ConflictError } from '@/lib/errors/types';
 import { prisma } from '@/lib/prisma';
 import { hashForLookup } from '@/lib/security/encryption';
+import { hashInviteToken, mintInviteToken } from '@/lib/auth/invite-token';
 import {
     BUILT_IN_SCOPE_REFUSAL,
     builtInScopeRoleMessage,
@@ -65,12 +65,40 @@ import {
  */
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
-// ─── createInviteToken ───────────────────────────────────────────────
+// ─── What a caller is given ─────────────────────────────────────────
+
+/**
+ * Every field of an invitation but its token's hash. A write and a listing
+ * select this, so nothing the link could be made from or matched against
+ * leaves the usecase in a row.
+ */
+const INVITE_SELECT = {
+    id: true,
+    tenantId: true,
+    email: true,
+    role: true,
+    clientLevel: true,
+    invitedById: true,
+    expiresAt: true,
+    acceptedAt: true,
+    revokedAt: true,
+    createdAt: true,
+    updatedAt: true,
+} as const satisfies Prisma.TenantInviteSelect;
+
+export type InviteRecord = Prisma.TenantInviteGetPayload<{ select: typeof INVITE_SELECT }>;
 
 export interface CreateInviteResult {
-    invite: TenantInvite;
+    invite: InviteRecord;
+    /**
+     * The invitation's link, relative. It is given here once: the database
+     * keeps only the token's hash, so showing or sending the link again means
+     * inviting the address again, which makes a new one.
+     */
     url: string;
 }
+
+// ─── createInviteToken ───────────────────────────────────────────────
 
 /**
  * Mint a new TenantInvite row and return the invite + a relative URL.
@@ -124,7 +152,7 @@ export async function createInviteToken(
     await assertEditionAdmitsTenantRole({ tenantId: ctx.tenantId }, input.role);
 
     const normalizedEmail = input.email.toLowerCase().trim();
-    const token = randomBytes(32).toString('base64url');
+    const { token, tokenHash } = mintInviteToken();
     const expiresAt = new Date(Date.now() + INVITE_TTL_MS);
 
     // The seats asked for are checked before the transaction (whether each
@@ -205,7 +233,7 @@ export async function createInviteToken(
                 tenantId: ctx.tenantId,
                 email: normalizedEmail,
                 role: input.role,
-                token,
+                tokenHash,
                 invitedById: ctx.userId,
                 expiresAt,
             },
@@ -214,12 +242,13 @@ export async function createInviteToken(
                 // A reused row of a closed Client invitation keeps no level
                 // (CHECK "TenantInvite_client_level_iff_client").
                 clientLevel: null,
-                token,
+                tokenHash,
                 invitedById: ctx.userId,
                 expiresAt,
                 revokedAt: null,
                 acceptedAt: null,
             },
+            select: INVITE_SELECT,
         });
 
         const seatModules = seatPlan ? await reserveInviteSeatsInTx(db, seatPlan, inv) : [];
@@ -252,7 +281,7 @@ export async function createInviteToken(
     });
 
     recordInviteSent();
-    return { invite, url: `/invite/${invite.token}` };
+    return { invite, url: `/invite/${token}` };
 }
 
 /** The inviting workspace's facts a seat plan needs. */
@@ -321,7 +350,7 @@ export async function writeClientInviteInTx(
     email: string,
     level: ClientLevel,
     now: Date,
-): Promise<TenantInvite> {
+): Promise<CreateInviteResult> {
     assertCanManageMembers(ctx);
     if (!isClientLevel(level)) throw badRequest('Choose a level for this person: manager or contributor.');
     const normalizedEmail = email.toLowerCase().trim();
@@ -365,7 +394,7 @@ export async function writeClientInviteInTx(
         await releaseInviteReservationsInTx(db, prior.id, 'INVITE_REPLACED');
     }
 
-    const token = randomBytes(32).toString('base64url');
+    const { token, tokenHash } = mintInviteToken();
     const expiresAt = new Date(now.getTime() + INVITE_TTL_MS);
     const inv = await db.tenantInvite.upsert({
         where: { tenantId_email: { tenantId: ctx.tenantId, email: normalizedEmail } },
@@ -374,19 +403,20 @@ export async function writeClientInviteInTx(
             email: normalizedEmail,
             role: CLIENT,
             clientLevel: level,
-            token,
+            tokenHash,
             invitedById: ctx.userId,
             expiresAt,
         },
         update: {
             role: CLIENT,
             clientLevel: level,
-            token,
+            tokenHash,
             invitedById: ctx.userId,
             expiresAt,
             revokedAt: null,
             acceptedAt: null,
         },
+        select: INVITE_SELECT,
     });
 
     await logEvent(db, ctx, {
@@ -405,7 +435,7 @@ export async function writeClientInviteInTx(
     });
 
     recordInviteSent();
-    return inv;
+    return { invite: inv, url: `/invite/${token}` };
 }
 
 // ─── External auditor invitations (#6044) ────────────────────────────
@@ -451,7 +481,7 @@ export async function writeExternalAuditorInviteInTx(
     ctx: RequestContext,
     email: string,
     now: Date,
-): Promise<TenantInvite> {
+): Promise<CreateInviteResult> {
     assertCanManageMembers(ctx);
     const normalizedEmail = email.toLowerCase().trim();
 
@@ -499,7 +529,7 @@ export async function writeExternalAuditorInviteInTx(
         await releaseInviteReservationsInTx(db, prior.id, 'INVITE_REPLACED');
     }
 
-    const token = randomBytes(32).toString('base64url');
+    const { token, tokenHash } = mintInviteToken();
     const expiresAt = new Date(now.getTime() + INVITE_TTL_MS);
     const inv = await db.tenantInvite.upsert({
         where: { tenantId_email: { tenantId: ctx.tenantId, email: normalizedEmail } },
@@ -507,19 +537,20 @@ export async function writeExternalAuditorInviteInTx(
             tenantId: ctx.tenantId,
             email: normalizedEmail,
             role: EXTERNAL_AUDITOR,
-            token,
+            tokenHash,
             invitedById: ctx.userId,
             expiresAt,
         },
         update: {
             role: EXTERNAL_AUDITOR,
             clientLevel: null,
-            token,
+            tokenHash,
             invitedById: ctx.userId,
             expiresAt,
             revokedAt: null,
             acceptedAt: null,
         },
+        select: INVITE_SELECT,
     });
 
     await logEvent(db, ctx, {
@@ -538,7 +569,7 @@ export async function writeExternalAuditorInviteInTx(
     });
 
     recordInviteSent();
-    return inv;
+    return { invite: inv, url: `/invite/${token}` };
 }
 
 /** Revoke a still-pending invite, inside the caller's transaction. True when one was. */
@@ -614,7 +645,8 @@ export async function revokeInvite(
 
 /**
  * List pending (non-expired, non-revoked, non-accepted) invites for
- * the calling tenant.
+ * the calling tenant. Whoever may read this list may not thereby accept an
+ * invitation on it, so it carries no link and nothing one could be made from.
  */
 export async function listPendingInvites(ctx: RequestContext) {
     assertCanViewAdminSettings(ctx);
@@ -627,7 +659,8 @@ export async function listPendingInvites(ctx: RequestContext) {
                 revokedAt: null,
                 expiresAt: { gt: new Date() },
             },
-            include: {
+            select: {
+                ...INVITE_SELECT,
                 invitedBy: { select: { id: true, name: true } },
             },
             orderBy: { createdAt: 'desc' },
@@ -663,7 +696,7 @@ export async function previewInviteByToken(
     sessionEmail: string | null,
 ): Promise<InvitePreview | null> {
     const invite = await prisma.tenantInvite.findUnique({
-        where: { token },
+        where: { tokenHash: hashInviteToken(token) },
         include: {
             tenant: { select: { name: true, slug: true, organization: { select: { productEdition: true } } } },
         },
@@ -720,7 +753,7 @@ export async function inviteSignInOutcome(input: {
     userEmail: string;
 }): Promise<InviteSignInOutcome> {
     const invite = await prisma.tenantInvite.findUnique({
-        where: { token: input.token },
+        where: { tokenHash: hashInviteToken(input.token) },
         select: {
             tenantId: true,
             email: true,
@@ -788,6 +821,8 @@ export async function redeemInvite(input: {
     userId: string;
     userEmail: string;
 }): Promise<RedeemResult> {
+    const tokenHash = hashInviteToken(input.token);
+
     // Step 1 runs standalone so that email-mismatch (step 3) BURNS the
     // invite — the throw in step 3 must NOT roll back the claim. If we
     // put everything in a single $transaction, Prisma would undo the
@@ -800,7 +835,7 @@ export async function redeemInvite(input: {
     // and get count=0.
     const claim = await prisma.tenantInvite.updateMany({
         where: {
-            token: input.token,
+            tokenHash,
             acceptedAt: null,
             revokedAt: null,
             expiresAt: { gt: new Date() },
@@ -811,7 +846,7 @@ export async function redeemInvite(input: {
     if (claim.count !== 1) {
         // Look up why for a precise error message.
         const inv = await prisma.tenantInvite.findUnique({
-            where: { token: input.token },
+            where: { tokenHash },
             select: { acceptedAt: true, revokedAt: true, expiresAt: true },
         });
         if (!inv) throw notFound('Invite not found', { reason: 'INVITE_NOT_FOUND' satisfies InviteRefusal });
@@ -823,7 +858,7 @@ export async function redeemInvite(input: {
 
     // ── Step 2: re-fetch to get all needed fields ─────────────────
     const invite = await prisma.tenantInvite.findUnique({
-        where: { token: input.token },
+        where: { tokenHash },
         select: {
             id: true,
             tenantId: true,
