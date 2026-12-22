@@ -1159,6 +1159,16 @@ executorRegistry.register('pm-notification-digest', async (payload) => {
     return makeResult('pm-notification-digest', startedAt, startMs, r.members, r.digests, 0, { tenantId, members: r.members, digests: r.digests });
 });
 
+// Islestone module A12g: enqueued nightly by module-maintenance-dispatch.
+executorRegistry.register('pm-notification-purge', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmNotificationPurge } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmNotificationPurge({ tenantId });
+    return makeResult('pm-notification-purge', startedAt, startMs, r.purged, r.purged, 0, { tenantId, purged: r.purged });
+});
+
 // Islestone module A9c: one received email, enqueued by the inbound webhook.
 executorRegistry.register('pm-intake-email-fetch', async (payload) => {
     const startedAt = new Date().toISOString();

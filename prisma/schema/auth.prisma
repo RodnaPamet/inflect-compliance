@@ -562,6 +562,9 @@ model Tenant {
   pmMentions                Mention[]
   // A12e: each member's notification preferences.
   pmNotificationPreferences PmNotificationPreference[]
+  // A12g: recipient lists.
+  pmRecipientLists          RecipientList[]
+  pmRecipientListMembers    RecipientListMember[]
 
   @@index([organizationId])
   /// Per-region operational scans (e.g. "list every EU tenant").
@@ -1250,6 +1253,8 @@ model TenantMembership {
   pmMentions          Mention[]            @relation("PmMentionMember")
   // A12e: this member's choices of what the PM module tells them.
   pmNotificationPreferences PmNotificationPreference[] @relation("PmNotificationPreferenceMember")
+  // A12g: the PM recipient lists this member is on.
+  pmRecipientLists          RecipientListMember[]      @relation("PmRecipientListMembership")
 
   @@unique([tenantId, userId])
   /// #2356 batch 3 — the composite an FK from a tenant-scoped child
