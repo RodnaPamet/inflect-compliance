@@ -122,7 +122,7 @@ export async function issueDeviceToken(ctx: RequestContext, data: z.infer<typeof
             entityType: 'TenantDeviceToken',
             entityId: token.id,
             details: `Issued device token: ${token.name}`,
-            detailsJson: { category: 'security', entityName: 'TenantDeviceToken', operation: 'created', summary: `Issued device token: ${token.name}` },
+            detailsJson: { category: 'access', entityName: 'TenantDeviceToken', operation: 'created', summary: `Issued device token: ${token.name}` },
         });
         // plaintext returned once; never stored.
         return { ...token, plaintext };
@@ -147,7 +147,7 @@ export async function revokeDeviceToken(ctx: RequestContext, id: string, now: Da
                 entityType: 'TenantDeviceToken',
                 entityId: id,
                 details: 'Revoked device token',
-                detailsJson: { category: 'security', entityName: 'TenantDeviceToken', operation: 'revoked', summary: 'Revoked device token' },
+                detailsJson: { category: 'access', entityName: 'TenantDeviceToken', operation: 'revoked', summary: 'Revoked device token' },
             });
         }
         return { revoked: res.count > 0 };
