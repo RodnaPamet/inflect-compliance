@@ -221,4 +221,6 @@ export interface CanvasPageItems {
     projectId: string | null;
     /** The workspace's work configuration, only where "Create work items" is offered. */
     create: { config: WorkItemViewConfig; affordances: WorkItemAffordances } | null;
+    /** An electrical design's panel is shown beside it (A34e): the canvas is one and the workspace's setting is on. */
+    electrical: boolean;
 }

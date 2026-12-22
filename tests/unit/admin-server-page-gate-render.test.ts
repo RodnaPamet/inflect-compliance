@@ -387,6 +387,7 @@ import PmWebhooksSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/webhooks
 import PmWebhookDeliveriesPage from '@/app/t/[tenantSlug]/(app)/admin/pm/webhooks/[webhookId]/page';
 import PmImportSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/import/page';
 import PmImportPage from '@/app/t/[tenantSlug]/(app)/admin/pm/import/[importId]/page';
+import PmElectricalDesignSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/electrical-design/page';
 import PmElectricalEquipmentSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/electrical-equipment/page';
 import PmWorkloadSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/workload/page';
 import PmRecipientListsSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/recipient-lists/page';
@@ -467,6 +468,7 @@ const PAGES: Record<string, unknown> = {
     '/admin/pm/webhooks/[webhookId]': PmWebhookDeliveriesPage,
     '/admin/pm/import': PmImportSettingsPage,
     '/admin/pm/import/[importId]': PmImportPage,
+    '/admin/pm/electrical-design': PmElectricalDesignSettingsPage,
     '/admin/pm/electrical-equipment': PmElectricalEquipmentSettingsPage,
     '/admin/privacy': PrivacyPage,
     '/admin/rbac': RbacPage,
@@ -685,7 +687,7 @@ describe('audit log — paged, so an entry older than one page can be reached', 
 });
 
 describe("the PM module's settings — its own Admins' (Islestone module A4a, decision 822)", () => {
-    const PM_PAGES = ['/admin/pm', '/admin/pm/teams', '/admin/pm/teams/[teamId]', '/admin/pm/work-item-types', '/admin/pm/work-item-types/[typeId]', '/admin/pm/work-item-types/[typeId]/review-steps', '/admin/pm/labels', '/admin/pm/projects', '/admin/pm/project-templates', '/admin/pm/intake', '/admin/pm/recipient-lists', '/admin/pm/calendar-sync', '/admin/pm/time-tracking', '/admin/pm/working-calendars', '/admin/pm/working-calendars/[teamId]', '/admin/pm/workload', '/admin/pm/files', '/admin/pm/webhooks', '/admin/pm/webhooks/[webhookId]', '/admin/pm/import', '/admin/pm/import/[importId]', '/admin/pm/electrical-equipment'] as const;
+    const PM_PAGES = ['/admin/pm', '/admin/pm/teams', '/admin/pm/teams/[teamId]', '/admin/pm/work-item-types', '/admin/pm/work-item-types/[typeId]', '/admin/pm/work-item-types/[typeId]/review-steps', '/admin/pm/labels', '/admin/pm/projects', '/admin/pm/project-templates', '/admin/pm/intake', '/admin/pm/recipient-lists', '/admin/pm/calendar-sync', '/admin/pm/time-tracking', '/admin/pm/working-calendars', '/admin/pm/working-calendars/[teamId]', '/admin/pm/workload', '/admin/pm/files', '/admin/pm/webhooks', '/admin/pm/webhooks/[webhookId]', '/admin/pm/import', '/admin/pm/import/[importId]', '/admin/pm/electrical-design', '/admin/pm/electrical-equipment'] as const;
     /** A built-in membership holding `moduleRole` in the PM module. */
     const withPmRole = (role: string, moduleRole: 'ADMIN' | 'MEMBER' | null) =>
         makeRequestContext(role, {
@@ -728,8 +730,8 @@ describe("the PM module's settings — its own Admins' (Islestone module A4a, de
             } else if (route === '/admin/pm/import/[importId]') {
                 // What may be done to the import is asked where it is read (A39b).
                 expect(el.props).toMatchObject({ importId: 'import-1', open: false });
-            } else if (route === '/admin/pm/electrical-equipment') {
-                // Adding, changing, importing and deleting are `pm_admin.manage` (A34c).
+            } else if (route === '/admin/pm/electrical-design' || route === '/admin/pm/electrical-equipment') {
+                // Turning it on and off (A34e), and the library's changes (A34c), are `pm_admin.manage`.
                 expect(el.props.canManage).toBe(true);
             } else if (route === '/admin/pm/time-tracking') {
                 // The rates' section is `pm_time.rates`, which the module's Admins hold (A20c).

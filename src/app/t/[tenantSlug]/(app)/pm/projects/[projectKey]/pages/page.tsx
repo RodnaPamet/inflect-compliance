@@ -13,6 +13,6 @@ export const dynamic = 'force-dynamic';
 export default async function PmProjectPagesPage({ params }: { params: Promise<{ tenantSlug: string; projectKey: string }> }) {
     const { tenantSlug, projectKey } = await params;
     const t = await getTranslations('modules.pm.pages');
-    const { scope, children, affordances, trees } = await pageTreePageContext(tenantSlug, decodeURIComponent(projectKey), t('workspaceTitle'));
-    return <PageTreeView scope={scope} initialChildren={children} affordances={affordances} trees={trees} back={{ smart: true }} />;
+    const { scope, children, affordances, trees, electricalDesign } = await pageTreePageContext(tenantSlug, decodeURIComponent(projectKey), t('workspaceTitle'));
+    return <PageTreeView scope={scope} initialChildren={children} affordances={affordances} trees={trees} electricalDesign={electricalDesign} back={{ smart: true }} />;
 }

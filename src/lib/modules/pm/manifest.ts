@@ -335,7 +335,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
     // The module's section of the admin console (A4a; decision 822): its own
     // Admins' pages, behind `pm_admin.view`. Its writes are the `pm/` config
     // routes above, which take `pm_admin.manage`.
-    adminPages: ['admin/pm', 'admin/pm/calendar-sync', 'admin/pm/electrical-equipment', 'admin/pm/files', 'admin/pm/import', 'admin/pm/import/[importId]', 'admin/pm/intake', 'admin/pm/labels', 'admin/pm/project-templates', 'admin/pm/projects', 'admin/pm/recipient-lists', 'admin/pm/teams', 'admin/pm/teams/[teamId]', 'admin/pm/time-tracking', 'admin/pm/webhooks', 'admin/pm/webhooks/[webhookId]', 'admin/pm/work-item-types', 'admin/pm/work-item-types/[typeId]', 'admin/pm/work-item-types/[typeId]/review-steps', 'admin/pm/working-calendars', 'admin/pm/working-calendars/[teamId]', 'admin/pm/workload'],
+    adminPages: ['admin/pm', 'admin/pm/calendar-sync', 'admin/pm/electrical-design', 'admin/pm/electrical-equipment', 'admin/pm/files', 'admin/pm/import', 'admin/pm/import/[importId]', 'admin/pm/intake', 'admin/pm/labels', 'admin/pm/project-templates', 'admin/pm/projects', 'admin/pm/recipient-lists', 'admin/pm/teams', 'admin/pm/teams/[teamId]', 'admin/pm/time-tracking', 'admin/pm/webhooks', 'admin/pm/webhooks/[webhookId]', 'admin/pm/work-item-types', 'admin/pm/work-item-types/[typeId]', 'admin/pm/work-item-types/[typeId]/review-steps', 'admin/pm/working-calendars', 'admin/pm/working-calendars/[teamId]', 'admin/pm/workload'],
     adminApis: [],
     adminNavigation: [
         { href: 'admin/pm', labelKey: 'pm.settings.nav.overview', permission: 'pm_admin.view' },
@@ -353,6 +353,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         { href: 'admin/pm/files', labelKey: 'pm.settings.nav.files', permission: 'pm_admin.view' },
         { href: 'admin/pm/webhooks', labelKey: 'pm.settings.nav.webhooks', permission: 'pm_admin.view' },
         { href: 'admin/pm/import', labelKey: 'pm.settings.nav.import', permission: 'pm_admin.view' },
+        { href: 'admin/pm/electrical-design', labelKey: 'pm.settings.nav.electricalDesign', permission: 'pm_admin.view' },
         { href: 'admin/pm/electrical-equipment', labelKey: 'pm.settings.nav.electricalEquipment', permission: 'pm_admin.view' },
     ],
     orgPages: ['pm'],

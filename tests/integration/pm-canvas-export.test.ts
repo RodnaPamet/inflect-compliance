@@ -7,6 +7,8 @@
  *   - a reader records one `PAGE_EXPORTED` with the format and what was taken,
  *     and is answered the file's name; the entry says neither the title nor a
  *     word of the drawing;
+ *   - an electrical design's tables are recorded as CSV in the same way (A34e),
+ *     and a whiteboard has none;
  *   - a text page, a page the reader cannot see, a deleted one and a body that
  *     says anything else are refused, and nothing is recorded.
  */
@@ -14,6 +16,7 @@ import { PrismaClient, type Role } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { NextRequest } from 'next/server';
 
+import { setElectricalDesignSettings } from '@/app-layer/usecases/pm/electrical-design-settings';
 import { createPage, deletePage } from '@/app-layer/usecases/pm/page';
 import { recordCanvasExport } from '@/app-layer/usecases/pm/page-export';
 import { createProject } from '@/app-layer/usecases/pm/project';
@@ -113,6 +116,20 @@ describeFn("the export of a canvas's drawing", () => {
         ]);
         expect(JSON.stringify(entries)).not.toMatch(/Идеи|идеи|пролет/);
         expect((await verifyAuditChain(tenantId)).valid).toBe(true);
+    });
+
+    it("records an electrical design's table as CSV, and none of a whiteboard, which has no tables", async () => {
+        await setElectricalDesignSettings(as('owner'), { enabled: true });
+        const roof = (await createPage(as('owner'), { projectId: null, title: 'Покрив', kind: 'CANVAS', canvasKind: 'ELECTRICAL_DESIGN' })).id;
+        const res = await post('viewer', roof, { format: 'csv', scope: 'billOfMaterials' });
+        expect([res.status, await res.json()]).toEqual([201, { filename: 'покрив.csv' }]);
+        const entries = await exportsOf();
+        expect(entries.at(-1)).toMatchObject({ userId: users.viewer, entityId: roof, metadataJson: { format: 'csv', scope: 'billOfMaterials' } });
+
+        await expect(recordCanvasExport(as('viewer'), w.canvas!, { format: 'csv', scope: 'stringTable' })).rejects.toMatchObject({ status: 400, details: { reason: 'NOT_AN_ELECTRICAL_DESIGN' } });
+        // Each format takes its own scopes.
+        expect([(await post('viewer', roof, { format: 'csv', scope: 'canvas' })).status, (await post('viewer', roof, { format: 'png', scope: 'stringTable' })).status]).toEqual([400, 400]);
+        expect(await exportsOf()).toHaveLength(entries.length);
     });
 
     it('is refused of a text page, a page the reader cannot see, a deleted one and an unknown format, and nothing is recorded', async () => {

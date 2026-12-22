@@ -170,6 +170,7 @@ export const ADMIN_PAGE_REQUIREMENTS = {
     '/admin/pm/webhooks/[webhookId]': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
     '/admin/pm/import': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
     '/admin/pm/import/[importId]': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
+    '/admin/pm/electrical-design': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
     '/admin/pm/electrical-equipment': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
     // `listAgentCredentials` asserts `canAdmin`.
     '/admin/mcp': { keys: ['admin.view'], tier: 'canAdmin' },

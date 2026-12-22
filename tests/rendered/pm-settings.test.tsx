@@ -227,6 +227,7 @@ describe('the landing page', () => {
         expect(within(nav).getByRole('link', { name: 'Manage files' })).toHaveAttribute('href', '/t/acme/admin/pm/files');
         expect(within(nav).getByRole('link', { name: 'Manage webhooks' })).toHaveAttribute('href', '/t/acme/admin/pm/webhooks');
         expect(within(nav).getByRole('link', { name: 'Manage imports' })).toHaveAttribute('href', '/t/acme/admin/pm/import');
+        expect(within(nav).getByRole('link', { name: 'Open electrical design settings' })).toHaveAttribute('href', '/t/acme/admin/pm/electrical-design');
         expect(within(nav).getByRole('link', { name: 'Open the equipment library' })).toHaveAttribute('href', '/t/acme/admin/pm/electrical-equipment');
         expect(screen.queryByText(/You can read these settings/)).toBeNull();
         expect(await axe(container)).toHaveNoViolations();

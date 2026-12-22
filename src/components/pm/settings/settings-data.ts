@@ -132,6 +132,7 @@ export const PM_SETTINGS_PAGES = {
     webhooks: '/admin/pm/webhooks',
     webhook: (webhookId: string) => `/admin/pm/webhooks/${encodeURIComponent(webhookId)}`,
     import: '/admin/pm/import',
+    electricalDesign: '/admin/pm/electrical-design',
     electricalEquipment: '/admin/pm/electrical-equipment',
     workload: '/admin/pm/workload',
     workingCalendars: '/admin/pm/working-calendars',

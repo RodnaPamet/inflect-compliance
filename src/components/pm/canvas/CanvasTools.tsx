@@ -19,7 +19,7 @@ import { useId, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Popover } from '@/components/ui/popover';
-import type { CanvasExport } from '@/lib/pm/canvas/export-record';
+import type { CanvasDrawingExport } from '@/lib/pm/canvas/export-record';
 import type { TidyDirection } from '@/lib/pm/canvas/tidy-up';
 import type { CanvasAffordances } from '@/lib/pm/canvas/work-items';
 
@@ -71,7 +71,7 @@ export function CanvasTools({
     /** How many shapes are selected, and how many of them are no connector. */
     selected: { all: number; movable: number };
     onTidyUp: (direction: TidyDirection) => void;
-    onExport: (format: CanvasExport['format'], theme: 'light' | 'dark') => void;
+    onExport: (format: CanvasDrawingExport['format'], theme: 'light' | 'dark') => void;
 }) {
     const tTools = useTranslations('modules.pm.pages.canvas.tools');
     if (!affordances.tidyUp && !affordances.export) return null;
