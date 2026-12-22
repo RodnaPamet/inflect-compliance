@@ -849,6 +849,29 @@ exact versions Islestone pins, its decisions 453 and 454, adopted by decisions
 | **Input** | A person's image, only after the malware check called it clean and its bytes say PNG, JPEG, GIF or WebP: an SVG never reaches it. An image above 100 million pixels is refused before it is decoded; an animation's first frame is read. A failure to read leaves the file without a preview. |
 | **Decision** | **Adopt**, exact. The advisories against its libraries (libvips, librsvg) are answered by moving the pin and the override together. |
 
+### `@uppy/core` — `6.3.2`, `@uppy/tus` — `6.0.1` (both exact)
+
+| Aspect | Finding |
+|--------|---------|
+| **Purpose** | The browser's half of an upload: a queue of files and the tus client that sends them in chunks and resumes (Islestone module A31c; its decision 453). |
+| **Usage** | One file, `src/components/pm/work-items/data/use-uploads.ts`, by a dynamic import the first time a person chooses a file (`tests/guards/pm-attachments-client-seam.test.ts`). Neither draws anything: no dashboard, drop zone or remote source is installed. |
+| **Classification** | `dependencies` ✓: the page runs them. |
+| **Licence** | MIT, as are `tus-js-client` 4.3.1, `@transloadit/prettier-bytes`, `p-queue`, `p-retry` and most of the rest of the 24 packages they bring; `js-base64` is BSD-3-Clause, `mime-match` and `custom-error-instance` ISC, `type-fest` MIT or CC0-1.0. `combine-errors` names no licence in its `package.json`; its tarball carries the MIT text. |
+| **Input** | The file the person chose and this app's own answers. The endpoint is this app's; the client follows the `Location` it answers with. |
+| **Decision** | **Adopt**, exact. |
+
+### `pdfjs-dist` — `6.5.438` (exact)
+
+| Aspect | Finding |
+|--------|---------|
+| **Purpose** | A PDF's preview: its first five pages drawn in the browser (Islestone module A31c; its decisions 459 and 461). |
+| **Usage** | One file, `src/components/pm/work-items/attachments/PdfPages.tsx`, by a dynamic import when a person opens a PDF. Its worker is a committed copy of the package's own (`public/vendor/pdfjs/<version>/`, `npm run pdfjs:vendor`), held to it byte for byte by `tests/guards/pm-pdfjs-worker-vendored.test.ts`. |
+| **Classification** | `dependencies` ✓: the page runs it. |
+| **Licence** | Apache-2.0. Its optional `@napi-rs/canvas` (MIT) is for Node, which nothing here uses it in. |
+| **Input** | A person's PDF, only after the malware check called it clean, parsed in the reader's browser and never on the server. This version has no `eval` path; no annotation layer is drawn, so no script, form or link of the document works. The page's policy admits nothing new for it. |
+| **Size** | About 38 MB in `node_modules`, and 66 MB for the optional canvas's two Linux builds. The production image carries `node_modules`, so it grows by that. The browser loads about 475 KB of library and 1.3 MB of worker, once, and only for a preview. |
+| **Decision** | **Adopt**, exact. |
+
 ### Summary — 2026-12-22, files
 
 | Package | Classification | Version | Decision |
@@ -857,6 +880,9 @@ exact versions Islestone pins, its decisions 453 and 454, adopted by decisions
 | `@tus/server` | `dependencies` ✓ | `2.4.7` exact | Adopt; parses untrusted input |
 | `@tus/file-store` | `dependencies` ✓ | `2.1.2` exact | Adopt |
 | `sharp` | `dependencies` ✓ | `0.35.5` exact | Adopt; parses untrusted input |
+| `@uppy/core` | `dependencies` ✓ | `6.3.2` exact | Adopt |
+| `@uppy/tus` | `dependencies` ✓ | `6.0.1` exact | Adopt |
+| `pdfjs-dist` | `dependencies` ✓ | `6.5.438` exact | Adopt; parses untrusted input, in the browser alone |
 
 ## Re-running this review
 
