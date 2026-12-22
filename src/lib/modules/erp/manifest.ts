@@ -81,9 +81,10 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
         'erp/suppliers/[supplierId]/vendor',
         'erp/units',
     ],
-    adminPages: [],
-    adminApis: [],
-    adminNavigation: [],
+    // ERP's section of the one admin console (U24, P16.H).
+    adminPages: ['admin/erp'],
+    adminApis: ['admin/erp/correction-approval'],
+    adminNavigation: [{ href: 'admin/erp', labelKey: 'erp.settings.navLabel', permission: 'erp_accounting.accounting_approve' }],
     orgPages: ['erp'],
     orgApis: [],
     navigation: [

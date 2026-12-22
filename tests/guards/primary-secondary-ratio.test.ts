@@ -735,7 +735,10 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // confirmation (the step dialog's discard arm is destructive, not primary)
 // and "Draft the reversal" in the reversal dialog. The journal page's header
 // steps (Post, Discard, Reverse) are secondary; each opens its dialog.
-const MAX_PRIMARY_COUNT = 241;
+//
+// 2026-12-22 (241 → 242): ERP's correction approval (P16.H). "Turn on" is the
+// page's one act; the confirmation it opens is the shared dialog's own button.
+const MAX_PRIMARY_COUNT = 242;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 
