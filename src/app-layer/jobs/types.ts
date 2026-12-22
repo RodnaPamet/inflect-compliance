@@ -1061,6 +1061,8 @@ export interface JobPayloadMap {
     'pm-page-sortkey-rebalance': { tenantId: string };
     /** Islestone module A27a: thin a workspace's automatic PM page versions. */
     'pm-page-version-compaction': { tenantId: string };
+    /** Islestone module A11a: a workspace's PM search vectors that are missing or of an older revision; with a requester, every one, as that admin. */
+    'pm-search-index-rebuild': { tenantId: string; force?: boolean; requestedByUserId?: string };
     /** Islestone module A20d: on a Monday, remind a workspace's people of last week's time they have not submitted. */
     'pm-timesheet-reminder': { tenantId: string };
     /** Islestone module A16: purge a workspace's PM goals and initiatives deleted past the window. */
@@ -2313,6 +2315,14 @@ export const JOB_DEFAULTS: Record<JobName, {
     'pm-page-version-compaction': {
         // Retried: one page a transaction, deleting only what the rule names,
         // so a retry finds only what is left.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-search-index-rebuild': {
+        // Retried: one page a transaction, each source written over its own
+        // row, so a retry writes only what is still missing or of an older revision.
         attempts: 3,
         backoff: { type: 'exponential', delay: 60_000 },
         removeOnComplete: 100,
