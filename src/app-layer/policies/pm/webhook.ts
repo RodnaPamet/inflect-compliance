@@ -7,7 +7,10 @@
  */
 import type { RequestContext } from '@/app-layer/types';
 import { isPersonContext } from '@/app-layer/request-context-kind';
-import { assertPm, refusePm } from '@/app-layer/usecases/pm/policy';
+import { assertPm, holdsPmKey, refusePm } from '@/app-layer/usecases/pm/policy';
+
+/** Whether the caller reads and changes webhooks: asked of a bell about one (A37d). */
+export const mayManageWebhooks = (ctx: RequestContext): boolean => holdsPmKey(ctx, 'pm_integrations', 'manage');
 
 /** The module gate and `pm_integrations.manage`, a refusal audited. */
 export const assertCanReadWebhooks = (ctx: RequestContext, webhookId = '-') => assertPm(ctx, ['pm_integrations', 'manage'], 'Webhook', webhookId);

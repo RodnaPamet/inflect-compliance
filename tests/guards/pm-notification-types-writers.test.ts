@@ -64,7 +64,6 @@ const AWAITING: readonly string[] = [
     'PM_EMAIL_COMMENT_NOT_POSTED',
     'PM_IMPORT_COMPLETED',
     'PM_IMPORT_FAILED',
-    'PM_WEBHOOK_HELD',
     'PM_WORK_ITEM_COMMENTED',
 ];
 
