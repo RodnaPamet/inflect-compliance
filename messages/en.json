@@ -31443,7 +31443,8 @@
           "gap": {
             "NEEDS_NEW_ANSWER": "Needs a new answer: this check no longer allows Not applicable.",
             "WORK_ITEM_REQUIRED": "A failed check needs a work item.",
-            "EVIDENCE_REQUIRED": "Evidence is needed. Files cannot be added to a check yet: mark it Not applicable, or save a version of the checklist without this rule.",
+            "EVIDENCE_REQUIRED": "Evidence is needed: add a photo or a file.",
+            "EVIDENCE_CLOSED": "Evidence is needed. Files cannot be added to a check yet: mark it Not applicable, or save a version of the checklist without this rule.",
             "EVIDENCE_CHECKING": "A file is still being checked.",
             "EVIDENCE_HELD": "A file was held by the file check. Remove it or add another."
           },
@@ -31491,6 +31492,15 @@
           "resultOf": "Result of {check}",
           "remarkOf": "Remark on {check}",
           "remarkPlaceholder": "What you found",
+          "evidence": {
+            "add": "Add evidence",
+            "addTo": "Add evidence to {check}",
+            "show": "{count, plural, one {# evidence file} other {# evidence files}}",
+            "showOf": "{count, plural, one {# evidence file} other {# evidence files}} of {check}",
+            "of": "Evidence of {check}",
+            "none": "No evidence yet.",
+            "loadFailed": "The evidence could not be loaded."
+          },
           "addRemark": "Add a remark",
           "editRemark": "Edit the remark",
           "showGuidance": "Show guidance",
