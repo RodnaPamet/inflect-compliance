@@ -21438,6 +21438,10 @@
       "PM_WEBHOOK_HELD_PROJECT": "Webhook on hold",
       "PM_WEBHOOK_HELD_URL": "Webhook on hold",
       "PM_CHAT_CONNECTION_STOPPED": "Slack is disconnected",
+      "PM_CHAT_CHANNEL_REMOVED": "Automation posts to a Slack channel stopped",
+      "PM_CHAT_CHANNEL_REMOVED_GONE": "Automation posts to a Slack channel stopped",
+      "PM_CHAT_CHANNEL_REMOVED_ARCHIVED": "Automation posts to a Slack channel stopped",
+      "PM_CHAT_CHANNEL_REMOVED_SHARED": "Automation posts to a Slack channel stopped",
       "PM_AUTOMATION_NOTICE": "Automation notice",
       "PM_AUTOMATION_RULE_HELD_FAILURES": "Automation rule on hold",
       "PM_AUTOMATION_RULE_HELD_PROJECT": "Automation rule on hold",
@@ -21709,6 +21713,9 @@
       "CHAT_DISCONNECTED": "Slack disconnected",
       "CHAT_TORN_DOWN": "Slack connection removed",
       "CHAT_STOPPED": "Slack stopped the connection",
+      "CHAT_CHANNEL_ADDED": "Slack channel added",
+      "CHAT_CHANNEL_REMOVED": "Slack channel removed",
+      "CHAT_CHANNEL_SHARED": "Slack channel shared outside",
       "CHAT_ACCOUNT_LINKED": "Slack account linked",
       "CHAT_ACCOUNT_UNLINKED": "Slack account unlinked",
       "CHAT_ACCOUNTS_ENDED": "Linked Slack accounts ended",
@@ -23119,6 +23126,7 @@
       "email_comment_address": "Reply address for comments",
       "inbound_comment_email": "Emailed reply to a comment",
       "chat_connection": "Slack connection",
+      "chat_channel": "Slack channel",
       "chat_identity": "Linked Slack account",
       "checklist": "Checklist",
       "checklist_version": "Checklist version",
@@ -24035,6 +24043,10 @@
       "PM_WEBHOOK_HELD_PROJECT": "The webhook \"{webhook}\" ({host}) is on hold: its project is archived or deleted. It receives nothing until somebody turns it on again.",
       "PM_WEBHOOK_HELD_URL": "The webhook \"{webhook}\" ({host}) is on hold: its address is not a public https address. It receives nothing until somebody turns it on again.",
       "PM_CHAT_CONNECTION_STOPPED": "Slack no longer accepts the connection to \"{slack}\": the app was removed there, or its access ended. Connect Slack again to use it.",
+      "PM_CHAT_CHANNEL_REMOVED": "Islestone is no longer in a Slack channel that automation rules post to, so nothing is posted there. Invite it and add the channel again, or change the rules.",
+      "PM_CHAT_CHANNEL_REMOVED_GONE": "Slack no longer finds a channel that automation rules post to, so nothing is posted there. Change the rules that name it.",
+      "PM_CHAT_CHANNEL_REMOVED_ARCHIVED": "A Slack channel that automation rules post to was archived, so nothing is posted there. Change the rules that name it.",
+      "PM_CHAT_CHANNEL_REMOVED_SHARED": "A Slack channel that automation rules post to is shared with another organisation, so nothing is posted there. Change the rules that name it.",
       "PM_AUTOMATION_NOTICE": "{words} (rule \"{rule}\")",
       "PM_AUTOMATION_RULE_HELD_FAILURES": "The rule \"{rule}\" is on hold: it failed ten times in a row.",
       "PM_AUTOMATION_RULE_HELD_PROJECT": "The rule \"{rule}\" is on hold: its project is archived or deleted.",
@@ -30732,7 +30744,7 @@
           },
           "chat": {
             "title": "Chat",
-            "body": "The Slack workspaces members create work items from and see previews in, and who linked an account.",
+            "body": "The Slack workspaces members create work items from and see previews in, who linked an account, and the channels automation rules post to.",
             "open": "Manage chat"
           },
           "timeTracking": {
@@ -33040,6 +33052,7 @@
           "PM_IMPORT_FAILED": "Your import stopped with a failure",
           "PM_WEBHOOK_HELD": "Webhooks put on hold",
           "PM_CHAT_CONNECTION_STOPPED": "Slack disconnected",
+          "PM_CHAT_CHANNEL_REMOVED": "Slack channels rules can no longer post to",
           "PM_AUTOMATION_NOTICE": "Notices from automation rules",
           "PM_AUTOMATION_RULE_HELD": "Automation rules put on hold",
           "PM_AUTOMATION_LIMIT_REACHED": "Automation limits reached",
@@ -34108,6 +34121,9 @@
           "filterCondition": "{field} {operator} {value}",
           "actionUnreadable": "An action that cannot be read",
           "notify": "Notify {who}",
+          "notifyChannels": "Notify {who} and post to {channels}",
+          "postToChannels": "Post to {channels}",
+          "aChatChannel": "a Slack channel",
           "createFromTemplate": "Create a work item from a template in {project}",
           "createItem": "Create \"{title}\" in {project}",
           "setTo": "Set the {field} to {name}",
@@ -34266,7 +34282,7 @@
           "pm_work_items_assign": "assign work items",
           "pm_work_items_comment": "comment on work items",
           "pm_work_items_create": "create work items",
-          "pm_integrations_manage": "manage webhooks"
+          "pm_integrations_manage": "manage integrations"
         },
         "hold": {
           "REPEATED_FAILURES": "It failed ten times in a row. Turn it on again once its cause is fixed.",
@@ -34456,6 +34472,7 @@
           "useNamed": "Use {name}",
           "categories": {
             "notices": "Notices",
+            "channels": "Slack channels",
             "assignment": "Assignment",
             "reviews": "Reviews",
             "checklists": "Checklists"
@@ -34475,6 +34492,16 @@
               "name": "Flag new urgent items",
               "description": "When an urgent work item is created, notify its assignee and watchers.",
               "text": "Urgent: {key} {title}"
+            },
+            "newItemsToChannel": {
+              "name": "Post new work items to a channel",
+              "description": "When a work item is created, post it to a Slack channel. Choose the channel, and a project if only its items are wanted.",
+              "text": "New: {key} {title}"
+            },
+            "doneToChannel": {
+              "name": "Post finished work items to a channel",
+              "description": "When a work item moves to a Done state, post it to a Slack channel. Choose the channel.",
+              "text": "Done: {key} {title}"
             },
             "unassignedToCreator": {
               "name": "Assign new items to their creator",
@@ -34532,6 +34559,11 @@
           "pickPeople": "Choose people…",
           "lists": "Recipient lists",
           "pickLists": "Choose lists…",
+          "channels": "Slack channels",
+          "pickChannels": "Choose channels…",
+          "channelsHint": "The words are also posted to these channels, at most {max}, with the work item's key, title, state, assignee, due date and project. A channel is added from Slack.",
+          "channelStopped": "#{name} (takes no posts)",
+          "channelsNeedKey": "This rule also posts to Slack channels. Only someone who manages integrations can change it, while Slack is connected.",
           "createProject": "In project",
           "pickProject": "Choose a project…",
           "template": "Item template",
@@ -34599,6 +34631,7 @@
             "trigger": "A trigger.",
             "triggerNeedsWorkspace": "This trigger is heard by a workspace rule only: choose another, or no project.",
             "action": "The action's required fields.",
+            "chatChannel": "A Slack channel to post to.",
             "conditionsNeedItem": "This trigger names no work item: remove the conditions.",
             "actionNeedsItem": "This trigger names no work item: choose Notify, Call webhook or Create work item.",
             "rolesNeedItem": "This trigger names no work item: notify people or lists, not roles.",
@@ -34950,7 +34983,17 @@
             "projectGone": "This project or type is no longer available to you.",
             "invalid": "Islestone could not accept this. Check the type, the title and the description.",
             "notConnected": "This Slack workspace is not connected to Islestone.",
-            "help": "\"/islestone new\" and a title opens the form to create a work item. \"/islestone link\" links your Islestone account. \"Create work item\" on a message's menu creates one from that message."
+            "help": "\"/islestone new\" and a title opens the form to create a work item. \"/islestone link\" links your Islestone account. \"/islestone channel add\" and \"/islestone channel remove\", in a channel, let automation rules post there or stop them. \"Create work item\" on a message's menu creates one from that message.",
+            "channelAdded": "Islestone may now post to this channel. An Owner or Admin chooses it in an automation rule's Notify action.",
+            "channelAlreadyAdded": "This channel is already added to Islestone.",
+            "channelNotAChannel": "Run \"/islestone channel add\" in the channel you want Islestone to post to.",
+            "channelInviteFirst": "Invite Islestone to this channel first (\"/invite @Islestone\"), then run \"/islestone channel add\" again.",
+            "channelShared": "This channel is shared with another organisation, so Islestone does not post to it.",
+            "channelArchived": "This channel is archived.",
+            "channelLimit": "This workspace already has as many Slack channels as it can. Remove one in the Islestone settings first.",
+            "channelNotAllowed": "Only someone who manages integrations in Islestone can add and remove channels.",
+            "channelRemoved": "Islestone will no longer post to this channel.",
+            "channelNotAdded": "This channel is not added to Islestone."
           },
           "preview": {
             "open": "Open in Islestone",
@@ -34965,7 +35008,7 @@
         },
         "settings": {
           "title": "Chat",
-          "description": "Connect Slack so members can create work items from messages and see previews of links to work items.",
+          "description": "Connect Slack so members can create work items from messages and see previews of links to work items, and automation rules can post to channels.",
           "closed": "Slack is not available on this deployment.",
           "managersOnly": "Only Owners and Admins can see and change chat connections.",
           "standing": "Each member links their own Slack account. Everything done from Slack is done as that member, with their permissions.",
@@ -34999,7 +35042,7 @@
           "removeLink": "Remove",
           "removeLinkOf": "Remove the linked account of {name}",
           "loadMore": "Load more",
-          "disconnectBody": "Disconnecting removes Islestone from this Slack workspace and removes every member's linked account. Work items already created stay.",
+          "disconnectBody": "Disconnecting removes Islestone from this Slack workspace and removes every member's linked account and every channel rules post to. Work items already created stay.",
           "disconnect": "Disconnect",
           "disconnectOf": "Disconnect {name}",
           "outcome": {
@@ -35012,6 +35055,29 @@
             "limit": "This workspace already has as many Slack connections as it can.",
             "disconnecting": "This Slack workspace is still being disconnected. Try again in a few minutes.",
             "wrong_app": "That install was of another Slack app."
+          },
+          "channels": {
+            "title": "Channels rules post to",
+            "body": "Automation rules can post to these Slack channels from their Notify action. To add one, invite Islestone to it in Slack (\"/invite @Islestone\") and run \"/islestone channel add\" there. You need a linked account and the permission to manage integrations. A channel shared with another organisation is never added.",
+            "loadFailed": "The Slack channels could not be loaded.",
+            "empty": "No channel added yet",
+            "name": "#{name}",
+            "state": {
+              "POSTING": "Rules can post here",
+              "SHARED_OUTSIDE": "Shared with another organisation: nothing is posted",
+              "CONNECTION_STOPPED": "Its Slack connection is stopped: nothing is posted",
+              "NOT_IN_CHANNEL": "Islestone is not in the channel: nothing is posted",
+              "CHANNEL_NOT_FOUND": "Slack no longer finds the channel: nothing is posted",
+              "ARCHIVED": "Archived in Slack: nothing is posted"
+            },
+            "addedBy": "Added by {name}, {when}",
+            "formerMember": "a former member",
+            "rulesUnset": "No rule posts here yet",
+            "rules": "{count, plural, one {# rule posts here} other {# rules post here}}: {where}",
+            "workspaceRules": "the workspace's rules",
+            "elsewhere": "projects you cannot see",
+            "remove": "Remove",
+            "removeOf": "Remove the channel {name}"
           }
         },
         "accounts": {
@@ -35049,6 +35115,7 @@
         "web": {
           "disconnected": "Disconnecting {name}",
           "removedLink": "Removed the linked account of {name}",
+          "removedChannel": "Removed the channel {name}",
           "formerMember": "a former member",
           "unlinked": "Unlinked your account in {name}",
           "undo": "Undo",

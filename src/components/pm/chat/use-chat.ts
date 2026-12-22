@@ -1,11 +1,11 @@
 'use client';
 
 /**
- * Slack's reads and writes in the browser (Islestone module A38d; Islestone's
+ * Slack's reads and writes in the browser (Islestone modules A38d and A38e; Islestone's
  * `components/chat/data/use-chat.ts`, sub-phase 5.4a, same licensor; its ADR
  * 0022): Settings → Chat and a person's linked accounts. Reads go through
  * `useTenantSWR` at the routes' own paths, writes through `pmSend`.
- * "Disconnect", removing a member's link and "Unlink" go through the undo toast:
+ * "Disconnect", removing a member's link or a channel and "Unlink" go through the undo toast:
  * the page shows the change at once and the DELETE is sent when the window
  * closes. "Connect Slack" and "Link" answer Slack's URL, which the browser
  * navigates to. Nothing here decides who may write: the server does.
@@ -19,7 +19,7 @@ import { leaveFor } from '@/components/pm/calendar-sync/navigate';
 import { useToast, useToastWithUndo } from '@/components/ui/hooks';
 import { apiGet } from '@/lib/api-client';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
-import type { ChatConnectionData, ChatIdentityData, ChatIdentityPage, ChatSettingsView, MyChatAccount, MyChatAccountsView } from '@/lib/pm/chat/types';
+import type { ChatChannelData, ChatChannelsView, ChatConnectionData, ChatIdentityData, ChatIdentityPage, ChatSettingsView, MyChatAccount, MyChatAccountsView } from '@/lib/pm/chat/types';
 import { ApiClientError, pmSend } from '@/lib/pm/data/api-client';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
@@ -27,6 +27,8 @@ export const CHAT_PATHS = {
     connections: '/pm/chat/connections',
     connection: (id: string) => `/pm/chat/connections/${encodeURIComponent(id)}`,
     linkedTo: (id: string) => `/pm/chat/connections/${encodeURIComponent(id)}/accounts`,
+    channels: '/pm/chat/channels',
+    channel: (id: string) => `/pm/chat/channels/${encodeURIComponent(id)}`,
     mine: '/pm/chat/accounts',
     link: '/pm/chat/accounts/link',
     account: (identityId: string) => `/pm/chat/accounts/${encodeURIComponent(identityId)}`,
@@ -37,6 +39,8 @@ const refusal = (err: unknown, fallback: string): string => (err instanceof ApiC
 
 /** The connected Slack workspaces; nothing is read unless `enabled`. */
 export const useChatSettings = (enabled: boolean) => useTenantSWR<ChatSettingsView>(enabled ? CHAT_PATHS.connections : null);
+/** The Slack channels rules may post to (A38e), for whoever manages integrations; nothing is read unless `enabled`. */
+export const useChatChannels = (enabled: boolean) => useTenantSWR<ChatChannelsView>(enabled ? CHAT_PATHS.channels : null);
 /** The person's own accounts; nothing is read unless `enabled`. */
 export const useMyChatAccounts = (enabled: boolean) => useTenantSWR<MyChatAccountsView>(enabled ? CHAT_PATHS.mine : null);
 
@@ -68,6 +72,7 @@ export function useChatWrites() {
     return useMemo(() => {
         const settingsKey = apiUrl(CHAT_PATHS.connections);
         const mineKey = apiUrl(CHAT_PATHS.mine);
+        const channelsKey = apiUrl(CHAT_PATHS.channels);
 
         /** Leaves for the Slack URL a route answers, or answers the refusal. */
         const leaveThrough = async (path: string, body?: unknown): Promise<string | null> => {
@@ -118,6 +123,15 @@ export function useChatWrites() {
                     show: () => void setPages((pages) => pages?.map((p) => ({ ...p, identities: p.identities.filter((i) => i.id !== linked.id) })), { revalidate: false }),
                     putBack: () => void setPages(),
                     reread: () => Promise.all([setPages(), mutate(settingsKey)]),
+                });
+            },
+
+            /** "Remove" on a channel rules post to: the row leaves at once. */
+            removeChannel(channel: ChatChannelData) {
+                removeWithUndo(t('removedChannel', { name: `#${channel.name}` }), CHAT_PATHS.channel(channel.id), {
+                    show: () => void mutate<ChatChannelsView>(channelsKey, (data) => data && { ...data, channels: data.channels.filter((c) => c.id !== channel.id) }, { revalidate: false }),
+                    putBack: () => void mutate(channelsKey),
+                    reread: () => mutate(channelsKey),
                 });
             },
 
