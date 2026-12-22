@@ -1167,7 +1167,7 @@ sub-phases it brings and its rough size.
 | A32 | Attachments on pages and canvases, allow and re-check | 4.4c | M |
 | A33 (built; files on a result, the filed PDF and the emails follow A31b) | Checklists, records, sign-offs, PDFs | 4.5 | L |
 | A34 | Electrical design | 4.6 | L |
-| A35 (in four parts; three are built) | Automation engine | 5.1a–b | L |
+| A35 (in five parts; four are built) | Automation engine | 5.1a–b | L |
 | A36 | Automation triggers, actions and builder | 5.1c–d | L |
 | A37 (in three parts; the first two are built, and the third's server) | Public API v1, idempotent requests, webhooks, project-restricted keys | 5.2 | L |
 | A38 | Slack and comment by email | 5.4 | L |
@@ -4772,7 +4772,7 @@ As built (A33d, a record's PDF: Islestone's sub-phase 4.5c, drawn when asked):
   drawn there below its remark.
 
 As built (A35a, the automation events and their outbox; A35 is Islestone's 5.1a
-and 5.1b in four parts: a, this; b, the engine; c, the "Notify" action and the
+and 5.1b in five parts: a, this; b, the engine; c, the "Notify" action and the
 notices about rules; d, making and managing rules, their runs and their limits):
 - **An event is written in the transaction of the change it describes**, to the
   module's own outbox (`pm."AutomationEvent"`, decision 811), in one statement at
@@ -4839,7 +4839,7 @@ As built (A35b, the engine: `src/app-layer/usecases/pm/automation-*.ts`,
   is the first quarter-hour job behind no deployment switch (`ALWAYS`).
 - **Left out**: every usecase and route that makes, turns on, tries or reads a
   rule (d); the triggers, actions and builder of 5.1c and 5.1d (A36). The tables
-  hold what those need. Until d a rule is a row a test writes.
+  hold what those need.
 
 As built (A35c, what automation tells people):
 - **"Notify"** is the fifth action: the rule's own words, 280 characters at most,
@@ -4861,6 +4861,41 @@ As built (A35c, what automation tells people):
 - **A member's removal** gained a step after its commit: Platform's
   `MemberRemovalHook.afterCommit`, which cannot undo the removal. A deactivation
   tells nobody: the person is still a member.
+
+As built (A35d, rules as people make, try and read them; the server):
+- **Routes** under `/api/t/<slug>/pm`: `automation-rules` (list, make; one: read,
+  change, archive), its `dry-run` and `re-trigger`, `automation-executions` (list
+  by rule, status or cascade; one: read, cancel), `automation-settings` (the hourly
+  limits) and `automation-analytics` (7, 30 or 90 days). `pm_automations.view`
+  reads, `pm_automations.manage` writes, and a write is a signed-in person's.
+- **Every save checks the whole rule**, a change and a turning on like a first
+  save: the trigger and its filter's fields, conditions and actions that need an
+  item, the action's settings, the project, and the chain of Next and Otherwise
+  rules under the workspace's rule lock. Something gone since refuses the save.
+  A change that only stops a rule is not checked: Islestone checks it too, so a
+  rule whose follower was archived, or whose keys its manager lacks, could not be
+  turned off there.
+- **The saver's own keys.** Whoever saves a rule holds the keys its action will act
+  with and its conditions read by, or the save is a 403 `ACTION_KEY_MISSING` with
+  an `AUTHZ_DENIED` entry (Islestone answered 400). Turning on a rule somebody else
+  made asks the same.
+- **Versions**: a change and an archive name the version read (428 without, 409
+  with the rule as it is). Turning a rule on takes it off hold and starts its count
+  of failures again. The limits' version is 0 until somebody sets them.
+- **A run by hand** ("Run again", "Run now") is written by the person's request as
+  a PENDING execution that names them and holds the event, and
+  `pm-automation-execution-run` runs it; Islestone sent the event through its queue.
+  The request answers the execution's id. "Run again" is refused when the rule no
+  longer hears the event, where Islestone ran nothing and said nothing.
+- **A cancel** ends what has not ended. An execution cancelled before its job never
+  acts; a running action is not interrupted, and its result is not recorded.
+- **"Test"** writes nothing and reads the item as the person asking.
+- **A cycle's end** (`CYCLE_COMPLETED`) is refused as a project rule's trigger: the
+  event names no project, so such a rule would never run.
+- **Left out**: the pages (e): the list, the rule's sheet, the builder's form, the
+  templates, the log, the figures, the navigation entry, and "Automation: <rule>"
+  in an item's Activity. Until e the bells of c open a page that is not there. The
+  triggers, actions and flow view of 5.1c and 5.1d are A36.
 
 As built (A37a, API keys with the module's scopes, limited to projects; A37 is
 Islestone's 5.2a to c in three parts: a, this; b, the public API and idempotent
