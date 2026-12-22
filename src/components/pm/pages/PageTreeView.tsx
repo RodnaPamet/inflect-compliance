@@ -4,7 +4,7 @@
  * A PM page tree's own view (Islestone module A24; Islestone's
  * `components/pages/PageTreeView.tsx`, sub-phase 4.1a, same licensor; its owner
  * decision 341): Workspace pages, or a project's Pages. Its top level, each
- * page expandable, "Page" (a new one) and the row actions where the server
+ * page expandable, "Page" and "Canvas" (a new one, A29b) and the row actions where the server
  * offered them (`pageAffordances`, asked on the server: never a role or a key
  * here), and, for a holder of `pm_pages.delete`, the tree's Deleted list with
  * "Restore" for each deleted group's root.
@@ -60,7 +60,15 @@ export function PageTreeView({
                 description: scope.kind === 'project' ? t('projectDescription', { project: scope.name }) : t('workspaceDescription'),
                 ...(back ? { back } : {}),
                 actions: affordances.create ? (
-                    <Button variant="primary" icon={<Plus className="size-4" aria-hidden />} text={t('new')} onClick={() => setTitleTarget({ mode: 'create', tree, parentId: null })} />
+                    <span className="flex flex-wrap gap-tight">
+                        <Button
+                            variant="secondary"
+                            icon={<Plus className="size-4" aria-hidden />}
+                            text={t('newCanvas')}
+                            onClick={() => setTitleTarget({ mode: 'create', tree, parentId: null, kind: 'CANVAS' })}
+                        />
+                        <Button variant="primary" icon={<Plus className="size-4" aria-hidden />} text={t('new')} onClick={() => setTitleTarget({ mode: 'create', tree, parentId: null })} />
+                    </span>
                 ) : undefined,
             }}
             data-testid="pm-page-tree"
