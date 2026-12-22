@@ -161,14 +161,17 @@ function renderSheet(affordances: WorkItemAffordances = ALL, config: WorkItemVie
         ],
         pageInfo: { hasNextPage: false },
     };
-    return render(
-        <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-            <WorkConfigProvider config={config} affordances={affordances}>
-                <WorkItemDetail workItemId="w-1" variant="sheet" />
-            </WorkConfigProvider>
-        </SWRConfig>,
-    );
+    return render(sheet(affordances, config));
 }
+
+const cacheOf = () => new Map();
+const sheet = (affordances: WorkItemAffordances = ALL, config: WorkItemViewConfig = CONFIG) => (
+    <SWRConfig value={{ provider: cacheOf, dedupingInterval: 0 }}>
+        <WorkConfigProvider config={config} affordances={affordances}>
+            <WorkItemDetail workItemId="w-1" variant="sheet" />
+        </WorkConfigProvider>
+    </SWRConfig>
+);
 
 // jsdom lays nothing out, so a Range has no boxes; the editor asks for them to scroll to the caret.
 beforeAll(() => {
@@ -216,6 +219,19 @@ describe('the PM work-item detail', () => {
         expect(init.method).toBe('PATCH');
         expect((init.headers as Record<string, string>)['If-Match']).toBe('"4"');
         expect(JSON.parse(init.body as string)).toEqual({ title: 'Fix the footer links' });
+    });
+
+    it('keeps a title being typed when a live re-read brings somebody else\'s, and saves it against the version it began from (A28b)', async () => {
+        const view = renderSheet();
+        const input = () => document.getElementById('pm-title-w-1') as HTMLInputElement;
+        fireEvent.change(input(), { target: { value: 'Fix the footer links' } });
+        mockReads['/pm/work-items/w-1'] = { ...ITEM, title: 'Fix the page footer', version: 5 };
+        view.rerender(sheet());
+        expect(input().value).toBe('Fix the footer links');
+        fetchMock.mockResolvedValue({ ok: false, status: 409, text: async () => JSON.stringify({ error: { code: 'VERSION_CONFLICT', message: 'x' } }) });
+        await act(async () => void fireEvent.blur(input()));
+        const [, init] = fetchMock.mock.calls[0]! as [string, RequestInit];
+        expect((init.headers as Record<string, string>)['If-Match']).toBe('"4"');
     });
 
     it.each([

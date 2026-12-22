@@ -17,7 +17,7 @@ export default async function PmMilestonePage({ params }: { params: Promise<{ te
         decodeURIComponent(milestoneId),
     );
     return (
-        <WorkConfigProvider config={config} affordances={workItemAffordances}>
+        <WorkConfigProvider config={config} affordances={workItemAffordances} live>
             <MilestoneView project={project} initialMilestone={milestone} affordances={affordances} savedViews={savedViews} forecast={forecast} back={{ smart: true }} />
         </WorkConfigProvider>
     );
