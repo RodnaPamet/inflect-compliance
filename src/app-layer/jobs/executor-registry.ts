@@ -1148,6 +1148,16 @@ executorRegistry.register('pm-work-item-due', async (payload) => {
     return makeResult('pm-work-item-due', startedAt, startMs, r.items, r.reminders, 0, { tenantId, items: r.items, reminders: r.reminders });
 });
 
+// Islestone module A12e: the PM daily digest of one workspace, after the due reminders (`nightlyJobTimes`).
+executorRegistry.register('pm-notification-digest', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmNotificationDigest } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmNotificationDigest({ tenantId });
+    return makeResult('pm-notification-digest', startedAt, startMs, r.members, r.digests, 0, { tenantId, members: r.members, digests: r.digests });
+});
+
 // Islestone module A9c: one received email, enqueued by the inbound webhook.
 executorRegistry.register('pm-intake-email-fetch', async (payload) => {
     const startedAt = new Date().toISOString();
