@@ -174,6 +174,8 @@ export interface ChecklistRecordData extends Omit<ChecklistRecordSummary, 'start
     newerVersionNumber: number | null;
     sections: ChecklistRecordSectionData[];
     removed: ChecklistRecordRemovedResult[];
+    /** Whether this deployment attaches files (`PM_FILES`): without it a check offers no evidence and asks for none. */
+    files?: true;
     /** What completion still refuses, in the order the server answers it; empty when it may complete. */
     missing: CompletionProblem[];
     /** Display names of every person the record names. */
