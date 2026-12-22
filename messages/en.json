@@ -28996,7 +28996,7 @@
           "waitingOn": "By waiting on"
         },
         "myWork": {
-          "description": "Your work items: assigned to you, created by you, watched by you, and due soon.",
+          "description": "Your work items: assigned to you, waiting on you, created by you, watched by you, and due soon.",
           "count": "{count}",
           "countMore": "{count}+",
           "countHint": "Items loaded",
@@ -29006,6 +29006,10 @@
             "assigned": {
               "title": "Assigned to me",
               "empty": "Nothing assigned to you matches these filters."
+            },
+            "waitingOn": {
+              "title": "Waiting on me",
+              "empty": "Nothing open waits on you and matches these filters."
             },
             "created": {
               "title": "Created by me",
