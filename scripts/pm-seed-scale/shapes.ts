@@ -19,19 +19,47 @@ export interface Shape {
     name: ShapeName;
     /** The heavy workspace's slug; its sibling is `<slug>-sib`. */
     slug: string;
-    /** Members of the heavy workspace, the owner included. */
+    /** Members of each workspace, the owner included. */
     members: number;
-    /** Members of the sibling workspace, the owner included. */
-    siblingMembers: number;
-    /** The work items A1 seeds in the heavy workspace (Islestone's volume). */
-    workItems: number;
+    /** Teams of each workspace; projects are dealt to them in turn, the largest to the last (`teamOfProject`). */
+    teams: number;
+    /** Items per project, the largest first; the sum is each workspace's size. */
+    projects: readonly number[];
 }
 
+const repeat = (n: number, size: number): number[] => Array.from({ length: n }, () => size);
+
+/**
+ * Islestone's shapes (its owner decision 170): ten projects of 1,000 items at
+ * 10k, and at 100k one of 20,000 beside nineteen that share the other 80,000.
+ *
+ * Both workspaces of a shape have the same size, as Islestone's have: the
+ * budgets and indexes of the plan checks were decided on such a pair. With a
+ * sibling of a tenth, as this seed had until its 100k run was first judged,
+ * one workspace holds ten elevenths of every table, a read of the workspace is
+ * a read of the table, and a sequential scan is then rightly the cheapest plan.
+ */
 export const SHAPES: Readonly<Record<ShapeName, Shape>> = {
-    mini: { name: 'mini', slug: 'pm-perf-mini', members: 6, siblingMembers: 3, workItems: 500 },
-    '10k': { name: '10k', slug: 'pm-perf-10k', members: 60, siblingMembers: 10, workItems: 10_000 },
-    '100k': { name: '100k', slug: 'pm-perf-100k', members: 300, siblingMembers: 30, workItems: 100_000 },
+    mini: { name: 'mini', slug: 'pm-perf-mini', members: 6, teams: 1, projects: [300, 100, 100] },
+    '10k': { name: '10k', slug: 'pm-perf-10k', members: 60, teams: 1, projects: repeat(10, 1_000) },
+    '100k': { name: '100k', slug: 'pm-perf-100k', members: 300, teams: 5, projects: [20_000, ...repeat(10, 4_211), ...repeat(9, 4_210)] },
 };
+
+/** The work items of one workspace of a shape. */
+export function shapeItemCount(shape: Shape): number {
+    return shape.projects.reduce((sum, size) => sum + size, 0);
+}
+
+/** The team of project `p`: the largest project is the last team's, the others are dealt in turn. */
+export function teamOfProject(shape: Shape, p: number): number {
+    return (p + shape.teams - 1) % shape.teams;
+}
+
+/** `AA`, `AB`, … `ZZ`: a project's key prefix by its index (Islestone's `prefixFor`). */
+export function projectPrefix(p: number): string {
+    const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    return `${letters[Math.floor(p / 26)]}${letters[p % 26]}`;
+}
 
 /** The organization every shape's workspaces belong to; it holds PM. */
 export const PM_PERF_ORG_SLUG = 'pm-perf-org';

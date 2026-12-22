@@ -52,7 +52,7 @@ export async function ensurePageComments(tenantId: string, slug: string, writerI
             await prisma.pmComment.createMany({ data: data.slice(at, at + CHUNK) });
         }
     });
-    await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."PmComment"');
+    await prisma.$executeRawUnsafe('VACUUM (ANALYZE, PARALLEL 0) "pm"."PmComment"');
 }
 
 /** The busy page: the one with the most comments. */
