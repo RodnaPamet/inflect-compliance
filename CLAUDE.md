@@ -1258,7 +1258,11 @@ new tenant-membership creation path).
   with `expectedUpdatedAt`, and a request that moved since is refused 409
   `EVIDENCE_REQUEST_CHANGED`, so whatever changes what a form would put back
   moves `updatedAt`; every client write locks the request's row first
-  (`lockVisibleRequest`); a list cut at 500 is read again with the audits and
+  (`lockVisibleRequest`), and so do the auditors' steps and evidence links
+  (`lockRequest`); a decision names the submission it was made on
+  (`expectedSubmittedAt`: another one is 409 `EVIDENCE_REQUEST_CHANGED`, and an
+  ACCEPT that names none is refused while the client holds items on the
+  request), which the page sends from `useReadSubmission`; a list cut at 500 is read again with the audits and
   statuses chosen applied by the database (`listNarrowing`), newest audit first,
   and an export judges its cap after that; an act over many requests writes them
   together (`createEvidenceRequestsInTx`) under `REQUEST_BULK_TX`; what is due
@@ -1579,7 +1583,8 @@ The edge is not the only holder of a pending primary: `getTenantCtx`, `getLegacy
 `getTenantServerContext`, `getOrgCtx` and `getOrgServerContext` refuse it too
 (`src/lib/auth/session-mfa.ts`), except on the challenge and enrolment paths. A route that
 builds no context asks for itself: the password change and `/api/org` refuse while any
-workspace's code is owed (`sessionOwesAnyCode`), an account-wide name or photo write while the
+workspace's code is owed (`sessionOwesAnyCode`; the password change also reads the workspaces
+past a cut-short claim, `workspacesPastTheClaimStillAsk`), an account-wide name or photo write while the
 primary's is (`assertAccountWideWriteInScope`). And a static file is public by WHERE it lives
 (the root, `/_next`, `PUBLIC_ASSET_DIRS`), never by its extension: a page or API path may end
 in `.json`.

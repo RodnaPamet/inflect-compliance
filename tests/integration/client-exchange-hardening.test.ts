@@ -153,8 +153,8 @@ describe('a client upload is read only through its own request (decision 55)', (
         // No evidence record holds it yet, so the register's read has nothing to serve.
         await expect(downloadEvidenceFile(ctx.auditor, fileRecordId)).rejects.toMatchObject({ status: 404 });
 
-        await submitClientEvidenceRequest(ctx.ana, r1, { responseNote: 'Attached.' });
-        await transitionEvidenceRequest(ctx.auditor, r1, { transition: 'ACCEPT' });
+        const { submittedAt } = await submitClientEvidenceRequest(ctx.ana, r1, { responseNote: 'Attached.' });
+        await transitionEvidenceRequest(ctx.auditor, r1, { transition: 'ACCEPT', expectedSubmittedAt: submittedAt! });
         // Accepted, it is register evidence: the register reads it, a Client still does not.
         await expect(downloadEvidenceFile(ctx.auditor, fileRecordId)).resolves.toMatchObject({ mode: 'stream' });
         await expect(downloadEvidenceFile(ctx.ana, fileRecordId)).rejects.toMatchObject({ status: 403 });

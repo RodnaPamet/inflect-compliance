@@ -596,7 +596,7 @@ export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind;
     'src/app/t/[tenantSlug]/(app)/admin/rbac/page.tsx': reader('BEHAVIOUR', 'Role options and labels'),
     'src/app/t/[tenantSlug]/(app)/admin/roles/page.tsx': reader('BEHAVIOUR', 'Role options and labels'),
     'src/app/t/[tenantSlug]/(app)/admin/security/page.tsx': reader('BEHAVIOUR', 'Shows a firm-only section'),
-    'src/app/t/[tenantSlug]/(app)/audits/requests/[requestId]/RequestDetailClient.tsx': reader('BEHAVIOUR', 'Offers the Related tab only in the audit edition; the server refuses it elsewhere'),
+    'src/app/t/[tenantSlug]/(app)/audits/requests/[requestId]/RequestDetailClient.tsx': reader('BEHAVIOUR', 'Offers the Related tab only in the audit edition (the server refuses it elsewhere), and says there that the client will read a draft\'s discussion'),
     'src/app/t/[tenantSlug]/(app)/audits/requests/_components/AuditRequestsPanel.tsx': reader('BEHAVIOUR', 'Offers copy forward only where the gate admits it'),
     'src/app/t/[tenantSlug]/(app)/audits/requests/_components/RequestFormPage.tsx': reader('BEHAVIOUR', 'Offers the client restrictions on a new request only in the audit edition; the server refuses them elsewhere'),
     'src/app/t/[tenantSlug]/(app)/layout.tsx': reader('RULE', 'The (app) layout applies editionAdmitsTenantPath'),

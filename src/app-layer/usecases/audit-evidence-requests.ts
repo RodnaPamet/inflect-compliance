@@ -482,6 +482,20 @@ async function loadRequest(db: PrismaTx, ctx: RequestContext, requestId: string)
 }
 
 /**
+ * The request for a step or a change to its evidence, its row locked until the
+ * transaction ends, as the client's writes lock it (`lockVisibleRequest`): what
+ * is on the request and its status are read together, so nothing lands on a
+ * response somebody is submitting or deciding.
+ */
+async function lockRequest(db: PrismaTx, ctx: RequestContext, requestId: string): Promise<RequestRow> {
+    await db.$queryRaw`
+        SELECT "id" FROM "AuditEvidenceRequest"
+        WHERE "id" = ${requestId} AND "tenantId" = ${ctx.tenantId}
+        FOR UPDATE`;
+    return loadRequest(db, ctx, requestId);
+}
+
+/**
  * A request the caller may see, as its id and the people on each side (Infleqt
  * Audit 4Uk's bell). A draft the caller may not see reads as missing, as in
  * every other read; the caller asks `assertCanReadEvidenceRequests` first.
@@ -1592,6 +1606,26 @@ export interface TransitionInput {
     reason?: string | null;
     /** SUBMIT: the client's note on what they provided. */
     responseNote?: string | null;
+    /**
+     * The `submittedAt` of the response the decision was made on. A client may
+     * take a response back and submit another; its items change only while it
+     * is back with them, so the time names exactly what was read. ACCEPT must
+     * give it when the client provided anything.
+     */
+    expectedSubmittedAt?: string;
+}
+
+/** A decision on another response than the one now on the request is refused. */
+function assertDecidesOnThisSubmission(row: RequestRow, input: TransitionInput): void {
+    if (input.expectedSubmittedAt) {
+        if (new Date(input.expectedSubmittedAt).getTime() !== row.submittedAt?.getTime()) throwChanged();
+        return;
+    }
+    if (input.transition === 'ACCEPT' && row.clientItems.length > 0) {
+        throw badRequest('Reload this evidence request and read what the client provided before you accept it.', {
+            reason: 'SUBMISSION_NOT_NAMED',
+        });
+    }
 }
 
 export async function transitionEvidenceRequest(
@@ -1601,9 +1635,10 @@ export async function transitionEvidenceRequest(
 ): Promise<EvidenceRequestView> {
     assertCanReadEvidenceRequests(ctx);
     const view = await runInTenantContext(ctx, async (db) => {
-        const row = await loadRequest(db, ctx, requestId);
+        const row = await lockRequest(db, ctx, requestId);
         const reason = cleanText(input.reason);
         await assertCanTransitionEvidenceRequest(ctx, requestId, factsOf(row), input.transition, reason);
+        assertDecidesOnThisSubmission(row, input);
         const now = new Date();
         let data: Prisma.AuditEvidenceRequestUpdateManyMutationInput;
         switch (input.transition) {
@@ -1634,6 +1669,7 @@ export async function transitionEvidenceRequest(
                 // ACCEPT re-asserts the submitter in the claim, so a re-submission
                 // in between cannot turn an acceptance into accepting your own.
                 ...(input.transition === 'ACCEPT' ? { submittedByUserId: { not: ctx.userId } } : {}),
+                ...(input.expectedSubmittedAt ? { submittedAt: new Date(input.expectedSubmittedAt) } : {}),
             },
             data,
         });
@@ -1805,7 +1841,7 @@ export async function linkEvidenceToRequest(
 ): Promise<EvidenceRequestView> {
     assertCanReadEvidenceRequests(ctx);
     return runInTenantContext(ctx, async (db) => {
-        const row = await loadRequest(db, ctx, requestId);
+        const row = await lockRequest(db, ctx, requestId);
         await assertCanLinkEvidence(ctx, requestId, factsOf(row));
         const evidence = await db.evidence.findFirst({
             where: { id: evidenceId, tenantId: ctx.tenantId, deletedAt: null },
@@ -1848,7 +1884,7 @@ export async function unlinkEvidenceFromRequest(
 ): Promise<EvidenceRequestView> {
     assertCanReadEvidenceRequests(ctx);
     return runInTenantContext(ctx, async (db) => {
-        const row = await loadRequest(db, ctx, requestId);
+        const row = await lockRequest(db, ctx, requestId);
         await assertCanLinkEvidence(ctx, requestId, factsOf(row));
         const removed = await db.auditEvidenceRequestEvidence.deleteMany({
             where: { tenantId: ctx.tenantId, requestId, evidenceId },
