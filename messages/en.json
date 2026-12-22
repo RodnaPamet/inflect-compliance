@@ -31240,6 +31240,25 @@
             "placeThem": "Place them",
             "dependencyAdded": "{from} now blocks {to}.",
             "dependencyFailed": "The dependency could not be added. Try again."
+          },
+          "tools": {
+            "label": "Canvas tools",
+            "tidyUp": "Tidy up",
+            "tidySelection": "Tidies the {count, number} selected shapes",
+            "tidyCanvas": "Tidies the whole canvas",
+            "leftToRight": "Left to right",
+            "topToBottom": "Top to bottom",
+            "nothingToTidy": "There is nothing to tidy: the shapes are already in place.",
+            "tidyFailed": "The canvas could not be tidied. Try again.",
+            "export": "Export",
+            "exportSelection": "Exports {count, plural, one {# selected shape} other {# selected shapes}}",
+            "exportCanvas": "Exports the whole canvas",
+            "pngLight": "PNG, light",
+            "pngDark": "PNG, dark",
+            "svgLight": "SVG, light",
+            "svgDark": "SVG, dark",
+            "nothingToExport": "There is nothing on this canvas to export.",
+            "exportFailed": "The canvas could not be exported. Try again."
           }
         },
         "editor": {

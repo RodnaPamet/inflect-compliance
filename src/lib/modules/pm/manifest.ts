@@ -64,6 +64,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/notification-preferences',
         'pm/pages',
         'pm/pages/[pageId]',
+        'pm/pages/[pageId]/canvas/export',
         'pm/pages/[pageId]/canvas/work-items',
         'pm/pages/[pageId]/collaboration-token',
         'pm/pages/[pageId]/comments',
