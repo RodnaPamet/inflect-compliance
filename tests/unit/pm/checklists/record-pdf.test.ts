@@ -20,7 +20,8 @@ import { picturesOf } from '@/app-layer/usecases/pm/checklist-record-pdf-file';
 
 import { workspaceTranslator } from '@/lib/i18n/workspace-text';
 import { reportWording } from '@/lib/pdf/wording';
-import { PDF_IMAGES_MAX, renderChecklistRecordPdf, pdfText, RECORD_PDF_NAMESPACE, type ChecklistRecordPdfInput } from '@/lib/pm/checklists/record-pdf';
+import { PDF_IMAGES_MAX, renderChecklistRecordPdf, RECORD_PDF_NAMESPACE, type ChecklistRecordPdfInput } from '@/lib/pm/checklists/record-pdf';
+import { pdfText } from '@/lib/pm/pdf-draw';
 import type { ChecklistRecordData, ChecklistRecordResultData } from '@/lib/pm/checklists/record-types';
 
 import { readPdf } from '../../../helpers/read-pdf';
