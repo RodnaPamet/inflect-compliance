@@ -87,6 +87,22 @@ describe('middleware reachability — token/slug-authed public API routes (H1)',
         expect((await middleware(req('GET', `/api/pm-intake/forms/${id}/requests`), {} as any)).status).toBe(401);
     });
 
+    // A9b2: the pages those posts come from share their meters.
+    it('the PM public intake pages reach their pages with no session, metered with their posts', async () => {
+        const id = 'AbCdEfGhIjKlMnOpQrStUv';
+        const token = 'C'.repeat(43);
+        for (const path of [`/pm-forms/${id}`, `/pm-forms/confirm/${token}?lang=bg`]) {
+            const res = await middleware(req('GET', path), {} as any);
+            expect(res.status).not.toBe(401);
+            expect(res.headers.get('location')).toBeNull();
+        }
+        const keys = (checkApiReadRateLimit as jest.Mock).mock.calls.map((c) => c[2] as string);
+        expect(keys).toEqual(['pmintakeform', 'pmintakeconfirm']);
+
+        (checkApiReadRateLimit as jest.Mock).mockResolvedValueOnce({ ok: false, response: new Response(null, { status: 429 }) });
+        expect((await middleware(req('GET', `/pm-forms/${id}`), {} as any)).status).toBe(429);
+    });
+
     it('a CRM booking link page over its limit is refused before it renders', async () => {
         const limited = new Response(null, { status: 429 });
         (checkApiReadRateLimit as jest.Mock).mockResolvedValueOnce({ ok: false, response: limited });

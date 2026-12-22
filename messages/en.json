@@ -29523,7 +29523,19 @@
             "addField": "Add a field",
             "preview": "Preview",
             "hidePreview": "Hide the preview",
-            "previewLabel": "Preview of the form"
+            "previewLabel": "Preview of the form",
+            "access": "Who can send requests",
+            "accessMembers": "Members of this workspace",
+            "accessPublic": "Anyone with the link",
+            "accessMembersHint": "Members send requests from the Forms page.",
+            "accessPublicHint": "Anyone with the link can send a request without signing in. The link reveals nothing about this workspace.",
+            "askName": "Ask for their name",
+            "askEmail": "Ask for their email address",
+            "ask": {
+              "OFF": "Do not ask",
+              "OPTIONAL": "Optional",
+              "REQUIRED": "Required"
+            }
           },
           "kind": {
             "SHORT_TEXT": "Short text",
@@ -29534,7 +29546,11 @@
             "NUMBER": "Number",
             "URL": "Web address",
             "CHECKBOX": "Checkbox"
-          }
+          },
+          "accessMembers": "Members",
+          "accessPublic": "Public",
+          "copyLinkNamed": "Copy the link to {name}",
+          "linkCopied": "Link copied."
         },
         "workingCalendars": {
           "title": "Working calendars",
@@ -29792,7 +29808,27 @@
           "allForms": "All forms",
           "failed": "The request could not be sent.",
           "in": "A request to {project}",
-          "loadingAria": "Loading the form"
+          "loadingAria": "Loading the form",
+          "requesterName": "Your name",
+          "requesterEmail": "Your email address",
+          "wantsUpdates": "Email me about this request",
+          "wantsUpdatesHint": "We ask you to confirm the address first. The emails never repeat what you wrote.",
+          "trap": "Leave this field empty",
+          "refusal": {
+            "title": "Give a title.",
+            "option": "Choose one of the options.",
+            "options": "Choose from the options.",
+            "date": "Give a real date.",
+            "number": "Give a number.",
+            "numberTooLarge": "The number is too large.",
+            "url": "Give a web address starting with http:// or https://.",
+            "name": "Give your name.",
+            "email": "Give your email address.",
+            "emailShape": "Give an email address.",
+            "emailForUpdates": "Give an email address to get updates.",
+            "required": "Answer this question.",
+            "answer": "Check this answer."
+          }
         },
         "forms": {
           "description": "Send a request to a project through one of its forms.",
@@ -29876,7 +29912,7 @@
           "failed": "The request could not be declined.",
           "reason": "Reason",
           "explanation": "Explanation for the requester",
-          "explanationHint": "Shown with the request to whoever sent it.",
+          "explanationHint": "Sent to an outside requester who confirmed their address.",
           "remark": "Internal remark",
           "remarkHint": "Only people who triage see it."
         },
@@ -29925,7 +29961,33 @@
           "mergedIntoRequest": "Merged into another request.",
           "mergedCount": "{count, plural, one {# request is merged into this one.} other {# requests are merged into this one.}}",
           "remark": "Internal remark",
-          "actions": "Triage"
+          "actions": "Triage",
+          "outsider": "Someone outside the workspace",
+          "email": "Email address",
+          "updates": "Email updates"
+        },
+        "publicForm": {
+          "sent": "Your request was sent.",
+          "reference": "Reference: {reference}",
+          "confirmPending": "We sent you an email. Confirm your address from it to get updates about this request.",
+          "confirmed": "You will get updates about this request by email.",
+          "failed": "The request could not be sent. Try again.",
+          "resting": "This form is not taking requests right now. Try again later.",
+          "reload": "This page is out of date. Reload it and send the request again.",
+          "refused": "The request was not accepted. Check your answers and send it again."
+        },
+        "publicConfirm": {
+          "heading": "Confirm your email address",
+          "body": "Press the button to get emails about the request you sent.",
+          "button": "Confirm my address",
+          "done": "Thank you. Your address is confirmed: you will get updates about your request.",
+          "invalid": "This link is not valid or has expired.",
+          "failed": "The address could not be confirmed. Try again."
+        },
+        "updates": {
+          "NONE": "Not asked for",
+          "ASKED": "Asked for; the address is not confirmed yet",
+          "CONFIRMED": "Confirmed"
         }
       },
       "emails": {

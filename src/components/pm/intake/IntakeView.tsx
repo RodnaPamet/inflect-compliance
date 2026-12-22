@@ -2,8 +2,8 @@
 
 /**
  * The PM module's Intake page (Islestone module A8; Islestone's
- * `IntakeView.tsx`, same licensor, without the public form's requester, the
- * email follow-ups and the files, which come with A9 and A31), workspace-wide
+ * `IntakeView.tsx`, same licensor, without the email follow-ups and the
+ * files, which come with A9c and A31), workspace-wide
  * or one project's: the requests of a view (New, Snoozed, Spam, Decided) on
  * the left and the selected request on the right, with the triage actions the
  * server offers (`IntakeAffordances`). The selection is in the URL
@@ -52,7 +52,10 @@ function RequestDetail({
     const project = config.projectById.get(request.projectId);
     const open = request.status === 'PENDING' || request.status === 'SNOOZED';
     const reopenable = request.status === 'SNOOZED' || request.status === 'DECLINED' || request.status === 'MERGED';
-    const requester = request.requesterUserId ? (memberLabel(byId.get(request.requesterUserId)) ?? t('detail.unknownMember')) : t('detail.noRequester');
+    // A public request (A9b2) names its requester as they gave themselves, if they did.
+    const requester = request.requesterUserId
+        ? (memberLabel(byId.get(request.requesterUserId)) ?? t('detail.unknownMember'))
+        : (request.requesterName ?? request.requesterEmail ?? (request.channel === 'PUBLIC_FORM' ? t('detail.outsider') : t('detail.noRequester')));
 
     const reopen = async () => {
         try {
@@ -89,6 +92,18 @@ function RequestDetail({
                             {request.formName ? ` · ${request.formName}` : ''}
                         </dd>
                     </div>
+                    {request.requesterEmail && (
+                        <div className="col-span-2">
+                            <dt className="text-xs text-content-muted">{t('detail.email')}</dt>
+                            <dd className="break-all text-content-emphasis">{request.requesterEmail}</dd>
+                        </div>
+                    )}
+                    {request.channel === 'PUBLIC_FORM' && (
+                        <div className="col-span-2">
+                            <dt className="text-xs text-content-muted">{t('detail.updates')}</dt>
+                            <dd className="text-content-emphasis">{t(`updates.${request.requesterUpdates}`)}</dd>
+                        </div>
+                    )}
                 </dl>
             </div>
             {request.body && <p className="whitespace-pre-wrap text-sm text-content-default">{request.body}</p>}
