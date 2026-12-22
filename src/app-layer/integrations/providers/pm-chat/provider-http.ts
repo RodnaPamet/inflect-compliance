@@ -31,6 +31,7 @@ export const SLACK_METHODS = [
     'chat.getPermalink',
     'conversations.info',
     'chat.unfurl',
+    'chat.postMessage',
 ] as const;
 export type SlackMethod = (typeof SLACK_METHODS)[number];
 
