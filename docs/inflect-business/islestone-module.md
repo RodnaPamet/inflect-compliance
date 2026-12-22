@@ -1646,8 +1646,8 @@ As built (A6a, cycles, schedules and the transition record):
   the current window and the upcoming ones. Status is derived, "today" the
   date in `NOTIFICATIONS_TZ` through the clock seam. A move to another team
   clears the cycle in the same `UPDATE`.
-- **Seed and plan checks**: twelve fortnightly cycles a team, half closed,
-  and about a third of the items in one; "counts: cycles" and "cycle delete:
+- **Seed and plan checks**: 26 fortnightly cycles a team, half closed,
+  and about half of the items in one; "counts: cycles" and "cycle delete:
   its items" at Islestone's budgets.
 - **Cut to A6a**: the burn-up and the nightly rollover are A6b's; the Cycles
   pages and an item's cycle in the views are A6c's.
@@ -2886,9 +2886,7 @@ As built (A24a, pages and their tree, on the server):
   automation events (A35).
 - The scale seed has Islestone's page trees (a page per ten items and ten a
   project in the workspace's tree, up to five deep, some deleted), and the tree
-  reads its six plan checks, five at its budgets. The subtree walk's is 300
-  buffers, not 100: this seed's deepest page is under a page of 49, and the
-  walk reads about three buffers a page (148 measured).
+  reads its six plan checks at its budgets.
 
 As built (A24b, the page trees and a page in the browser):
 - **Two trees, one component** (`PageTreeView`, `PageTreeList`):
@@ -3858,10 +3856,8 @@ As built (A22a, the flow measures on the server; A22 is Islestone's 3.6a and
 - **A cycle's burn-up** is the same sweep now (`domain/pm/analytics/flow.ts`),
   its days cut in the zone of its team's working calendar (decision 316), no
   longer in `NOTIFICATIONS_TZ` whatever the team's calendar says.
-- **Plan checks**: Islestone's six entries and budgets. A label filter over a
-  whole workspace reads the table on this seed, with Islestone's covering index
-  (`WorkItem_tenantId_id_covering`) or without it, so the index was not added
-  and the check asks a label with an assignee.
+- **Plan checks**: Islestone's six entries and budgets. Islestone's covering
+  index (`WorkItem_tenantId_id_covering`) came with the 100,000-item run (below).
 - **Left out**: arrivals and the importer's rows (A39), and the reads only
   forecasting asks (A23).
 
@@ -3904,6 +3900,26 @@ As built (A22c, the Analytics page; A22 is complete):
 - **The shared `TimeSeriesChart`** takes an `ariaLabel`: its svg was an image
   with no name, which axe refuses once a chart draws. The cycle page's burn-up
   gives one too.
+
+As built (the plan checks at 100,000 work items; `npm run seed:pm-scale --
+--shape 100k`, first run 2026-12-22):
+- **The seed has Islestone's shape now**: two workspaces of the same size, ten
+  projects of 1,000 items at 10k, one of 20,000 beside nineteen of about 4,210
+  at 100k, five teams there, 26 cycles a team, seven items in ten described
+  (encrypted), and ids as long as the application's. It had given one workspace
+  ten elevenths of every table and one project half the items, so a read of one
+  workspace was rightly a read of the whole table. Eleven checks failed at
+  100,000 items on that seed and one at 10,000.
+- **The checks read what Islestone's read** (one cycle, one milestone, a label
+  alone, the timeline's full context), on statistics taken from every row.
+- **One index**: `WorkItem_tenantId_id_covering` (migration `20270111100000`;
+  Islestone's decision 499), for a filter on an item's current values. It is a
+  covering index, which Prisma cannot declare, so the drift check's residue
+  names it. With the same columns as keys instead, the workload reads took it
+  and read four times as much.
+- **Budgets that are not Islestone's** (300 and 290, 5,100 and 51,000): the
+  references (420 and 450) and the time on counted items (15,000 and 88,000).
+  Postgres 16 walks the index once for every id of a list; Islestone runs 17.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.

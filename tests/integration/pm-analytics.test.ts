@@ -210,6 +210,12 @@ describeFn('the PM analytics reads', () => {
         expect(setAside.setAside).toEqual(['stateCategory', 'due']);
     });
 
+    it("holds the label filter's index, the project and the team in it and not among its keys (Islestone's decision 499)", async () => {
+        const [row] = await prisma.$queryRaw<Array<{ def: string }>>`
+            SELECT indexdef::text AS def FROM pg_indexes WHERE schemaname = 'pm' AND indexname = 'WorkItem_tenantId_id_covering'`;
+        expect(row?.def).toBe('CREATE INDEX "WorkItem_tenantId_id_covering" ON pm."WorkItem" USING btree ("tenantId", id) INCLUDE ("projectId", "teamId")');
+    });
+
     it("counts an archived project's history but not its open items now, and never a deleted project's", async () => {
         const ws = await getThroughput(owner, { ...WINDOW, bin: 'day' }, NOW);
         // a, b and the archived project's o; never g (its project is deleted).
