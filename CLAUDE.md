@@ -7308,6 +7308,24 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   is `false` and the plans read reports `paidCheckout: 'OFF'`: no price, no
   provider and no Stripe mapping exists until the paid terms (U07) are
   approved.
+- **The organization's modules page shows the plans and the switches, and
+  decides nothing itself** (P12.3a, `/org/:slug/modules`, the Manage group's
+  "Modules and plans", shown and served only with `canManageModules`; the
+  page answers `OrgForbiddenPage` before it reads anything). It reads, on the
+  server, `readModulePlansForOrganization` and `getOrgModuleSettings`, and
+  renders three things from them: each offer's plan (status, trial and grace
+  ends, the exit window, seats, a payment hold), each module's term (access
+  and phase, as the gate reads it), and one switch per workspace and granted
+  module (the U26 opt-out). "Start trial" is offered exactly where the read's
+  `trialRefusal` is null and `canStartTrials` (an org owner) is true, and the
+  refusal is shown by its code otherwise; the dialog keeps one command id per
+  opening, so a retry replays the first answer (`owner-trial:<org>:<id>`).
+  Switching a module off asks first (nothing is deleted; the records come
+  back when it is on again), switching on saves at once, both through
+  `PUT /api/org/:slug/modules`, and a refusal is shown in that workspace's
+  row. Paid checkout reads as off (`paidCheckout: 'OFF'`) and self-hosted
+  billing as every held module open in full; no price is shown. The org edition rule is an
+  allowlist, so an Audit firm never reaches the page.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,
