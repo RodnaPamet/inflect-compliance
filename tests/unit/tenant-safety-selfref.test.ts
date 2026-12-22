@@ -458,6 +458,10 @@ describe('GUARDRAIL: Prisma schema has no unregistered self-referencing models',
             // lineage chain); not exportable, RLS-isolated + same-tenant checks
             // on the evidence replace-file usecase.
             'FileRecord',
+            // Inflect Business P15.1a — ErpAccount.parentId (the chart of
+            // accounts tree); ERP is not part of the export/import system,
+            // RLS-isolated + a same-book parent check in the account usecase.
+            'ErpAccount',
         ]);
 
         // Parse model blocks

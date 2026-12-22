@@ -236,6 +236,7 @@ describe('owners', () => {
             'schemaFiles.crm-marketing.prisma',
             'schemaFiles.crm-orders.prisma',
             'schemaFiles.crm.prisma',
+            'schemaFiles.erp-ledger.prisma',
             'schemaFiles.erp.prisma',
             'schemaFiles.pm-work.prisma',
         ]);
