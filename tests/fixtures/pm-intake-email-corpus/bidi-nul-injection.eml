@@ -1,0 +1,7 @@
+From: "Mallory ‮evil‬" <mallory@attacker.example>
+Subject: Urgent
+	invoice ‮gpj.exe​‍ =?utf-8?Q?=00=0D=0ABcc:_victim@example.com?=
+Content-Type: text/html; charset=utf-8
+
+<scr<script>ipt>alert(1)</scr</script>ipt><p>P{NUL}ay&#x20;now</p>&lt;img src=x onerror=alert(2)&gt;
+<svg onload=alert(3)><a href="javascript:alert(4)">link</a>‮⁦​

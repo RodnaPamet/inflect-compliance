@@ -2120,6 +2120,69 @@ As built (A9b2, the public form pages and the builder's public settings):
   asked for and confirmed email updates; the decline dialog says who is sent
   the explanation.
 
+As built (A9c1, intake by email and blocked senders, on the server;
+Islestone's 2.6c):
+- **A project's address**: `<token>@<PM_INTAKE_EMAIL_DOMAIN>`, twelve random
+  characters, minted when `emailEnabled` is first turned on
+  (`PUT …/pm/projects/<id>/intake`), kept while it is off and replaced by
+  `POST …/pm/projects/<id>/intake/email-address`, which retires the old one at
+  once. No audit entry holds it. Off in production until `PM_INTAKE_EMAIL=1`,
+  which refuses to start without `PM_RESEND_API_KEY` and a `whsec_`
+  `PM_RESEND_WEBHOOK_SECRET`; closed, an address cannot be turned on (409
+  `INBOUND_EMAIL_CLOSED`) and the webhook reads nothing.
+- **The webhook** (`POST /api/pm-email/resend`, one exact path in
+  `PUBLIC_API_REGEXES`), in Islestone's order (`lib/pm/intake/email/http.ts`,
+  then `usecases/pm/intake-email.ts`): the switch; 300 a minute per IP; a
+  256 KB body read through a capped stream (413); the Svix signature over the
+  raw bytes, within five minutes (401 `WEBHOOK_SIGNATURE_REFUSED`); only then a
+  parse. The address is found by one indexed read under
+  `runWithoutRls({ reason: 'webhook-ingest' })`. An unknown, retired or closed
+  address, an archived or deleted project and a workspace that is deleted or
+  does not hold PM in full store nothing, and every verified delivery is
+  answered the same 200. Under the project's intake row lock: a repeat (by the
+  delivery's id or the email's) is a no-op, or enqueues one still pending
+  again; 30 emails an hour and 300 a day per address and 10 an hour per sender
+  on it, then the blocks, record a `DROPPED` row; anything else a `PENDING` one
+  and `pm-intake-email-fetch`. Nothing is fetched in the request.
+- **The job** retrieves the email from Resend's API, downloads the raw message
+  from its signed URL (three host suffixes, `safeFetch`, 10 MB) and parses it
+  (`lib/pm/intake/email/`: Islestone's linear parsers, #194 and #221, with
+  their fuzz tests drawn from fixed seeds). An auto-reply, a bounce or list
+  mail is dropped and never answered. A message is stored once, by its
+  Message-ID's hash. Five attempts, then the delivery is `FAILED`.
+- **The sender**: only the topmost `Authentication-Results` of the configured
+  server (`PM_INTAKE_EMAIL_AUTHSERV_ID`) is believed. A `VERIFIED` one is sent
+  `PM_INTAKE_RECEIVED_ACK`, counts as a confirmed address for A9a's notices
+  (worded "sent by email", with no form's name) and names the active member
+  whose sign-in address it is. Anyone else is stored and never written to.
+- **Follow-ups** (`IntakeFollowUp`): an email to the request's reply address,
+  `<token>+r<replyToken>@…`, from its own requester is added to it and brings a
+  snoozed one back; to a decided one it is dropped; from anyone else it is a
+  new request.
+- **Blocked senders** (`IntakeBlockedSender`): on a project or across the
+  workspace, under `pm_intake.manage`, kept only as the address's keyed hash
+  (`requesterAddressHash`), so a list shows where and when and finds one by the
+  address typed (a POST, so it is in no URL). `declineIntakeRequest` takes
+  `blockSender` with spam. A blocked address is dropped at the webhook and at
+  the job; on a public form it is asked after the form's lock and before the
+  daily caps, and answered as a taken request would be.
+- **The tables** (migration `20261227100000_pm_intake_email`): the two above
+  and `IntakeInboundEmail` (ids, codes and the sender's hash, never an address,
+  a subject or a text), with the module's four policies; seven columns on
+  `IntakeRequest` and `ProjectIntake`; nine CHECKs, and
+  `IntakeRequest_outside_names_no_member` replaced by one that lets a
+  `VERIFIED` email name a member.
+- **Changed from Islestone**: Platform's `NotificationOutbox` has no
+  `Reply-To`, so the acknowledgement says the reply address in its text (a
+  question for the owner). A subject that sanitising empties becomes "no
+  subject", a last attempt that cannot store settles `STORE_FAILED`, and the
+  purge takes deliveries of 30 days whatever their state: in Islestone the
+  first two left a delivery pending for good. A project archived or deleted
+  after the webhook is dropped at the job too.
+- **Built later**: an email's attachments, only counted (with the files, A31);
+  a comment by reply email (A38); a recipient list (2.7e); automation events
+  (A35).
+
 As built (A10a, waiting on):
 - **The person an item waits on**: `WorkItem.waitingOnUserId`, beside the
   assignee and never instead of them, keyed `(waitingOnUserId, tenantId)` to

@@ -127,6 +127,16 @@ export async function register() {
                 console.error('[startup] FATAL: ' + sentinel.reason);
                 process.exit(1);
             }
+
+            // The PM module's inbound email opened without its provider's
+            // credentials (Islestone module A9c).
+            const { checkProductionPmIntakeEmail } = await import('@/lib/security/startup-pm-intake-email-check');
+            const inboundEmail = checkProductionPmIntakeEmail(process.env);
+            if (!inboundEmail.ok) {
+
+                console.error('[startup] FATAL: ' + inboundEmail.reason);
+                process.exit(1);
+            }
         }
 
         // GAP-05 — Next 15's bundler resolves `await import('node:events')`
