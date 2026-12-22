@@ -373,6 +373,42 @@ afterAll(async () => {
 });
 
 describe('sending a campaign', () => {
+    it('a form sent in after a withdrawal brings nobody back, in CRM or at the sink', async () => {
+        const { purposeKey, people, campaign, revisionId } = await approvedCampaign(901, 2);
+        const form = await consentForm(purposeKey);
+        const [leaver] = people;
+        await recordCrmConsentWithdrawal(await seller(), { channel: 'EMAIL', value: address(leaver.n), purposeKey, code: 'UNSUBSCRIBED' });
+        await grant(form, address(leaver.n));
+        await pump(T1);
+        const recipient = await prisma.crmCampaignRecipient.findFirstOrThrow({ where: { tenantId: T1, campaignId: campaign.id, personId: leaver.id } });
+        const kinds = await prisma.crmMarketingSinkEntry.findMany({
+            where: { tenantId: T1, contactHash: recipient.contactHash! },
+            orderBy: { sequence: 'asc' },
+            select: { kind: true },
+        });
+        expect(kinds.map((k) => k.kind)).toEqual(['GRANTED', 'WITHDRAWN', 'GRANTED']);
+
+        const asked = await runInTenantContext(await marketer(), (db) =>
+            submitCampaignMessageToSinkInTx(db, T1, {
+                deliveryKey: `later-form-${SUITE}`,
+                campaignId: campaign.id,
+                revisionId,
+                purposeKey,
+                language: 'bg',
+                contactHash: recipient.contactHash!,
+                testUserId: null,
+                renderedHash: campaignHashOf('later-form'),
+            }),
+        );
+        expect(asked).toEqual({ kind: 'REFUSED', code: 'WITHDRAWN_AT_PROVIDER' });
+
+        await start(campaign.id, campaign.version);
+        await drain(T1);
+        const mine = (await deliveriesOf(campaign.id)).map((d) => [d.status, d.outcomeCode]);
+        expect(mine).toHaveLength(2);
+        expect(mine).toEqual(expect.arrayContaining([['ACCEPTED', null], ['SKIPPED', 'WITHDRAWN_FOR_PURPOSE']]));
+    });
+
     it('sends to seven of ten after a later withdrawal and a restore from before it, held until a person releases it', async () => {
         const { purposeKey, people, campaign, revisionId } = await approvedCampaign(1, 10, [1, 2]);
         const recipients = await prisma.crmCampaignRecipient.findMany({ where: { tenantId: T1, campaignId: campaign.id }, orderBy: { position: 'asc' } });

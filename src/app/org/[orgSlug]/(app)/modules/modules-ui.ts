@@ -1,0 +1,58 @@
+/**
+ * The organization's modules page (Inflect Business P12.3a): the badge each
+ * plan status, module access and commercial phase reads as, and the command
+ * id a trial is started with.
+ *
+ * Every map is keyed by the server's own union, so a status, an access level
+ * or a phase the server gains fails `tsc` here until it is given a badge.
+ */
+import type { StatusBadgeVariant } from '@/components/ui/status-badge';
+import type {
+    CommercialAccess,
+    CommercialPhase,
+    ModuleSubscriptionStatusId,
+} from '@/lib/billing/module-plans';
+
+export const SUBSCRIPTION_STATUS_BADGE: Readonly<Record<ModuleSubscriptionStatusId, StatusBadgeVariant>> = {
+    TRIALING: 'info',
+    ACTIVE: 'success',
+    PAST_DUE: 'warning',
+    SUSPENDED: 'error',
+    ENDED: 'neutral',
+};
+
+export const ACCESS_BADGE: Readonly<Record<CommercialAccess, StatusBadgeVariant>> = {
+    FULL: 'success',
+    READ_ONLY: 'warning',
+    NONE: 'neutral',
+};
+
+/** How each commercial phase reads beside a module's access. */
+export const PHASE_BADGE: Readonly<Record<CommercialPhase, StatusBadgeVariant>> = {
+    NOT_GOVERNED: 'neutral',
+    SELF_HOSTED_DEFAULT: 'success',
+    NO_SUBSCRIPTION: 'neutral',
+    TRIAL: 'info',
+    TRIAL_GRACE: 'warning',
+    ACTIVE: 'success',
+    PAST_DUE_GRACE: 'warning',
+    LAPSED: 'warning',
+    SUSPENDED: 'error',
+    ENDED_EXIT_WINDOW: 'warning',
+    ENDED: 'neutral',
+    UNKNOWN: 'error',
+};
+
+/**
+ * A fresh command id for one opening of the trial dialog. It is kept while
+ * the dialog stays open, so a retry after a lost answer replays the first
+ * trial instead of asking for another. The route accepts letters, digits,
+ * `-` and `_`, up to 100 characters.
+ */
+export function newTrialCommandId(): string {
+    const c = globalThis.crypto;
+    if (c && typeof c.randomUUID === 'function') return `module-trial-${c.randomUUID()}`;
+    const bytes = new Uint8Array(16);
+    c.getRandomValues(bytes);
+    return `module-trial-${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`;
+}

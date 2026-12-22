@@ -37,7 +37,7 @@ import { publishNotificationEvent } from '@/lib/notifications/notification-bus';
 import { STOCK_NOTIFICATIONS, recordLabel, stockNotificationText } from '@/lib/notifications/stock-notifications';
 import { evidenceRequestLabel } from '@/lib/audit-evidence-requests/rules';
 import { insertedNotificationIds } from './inserted-ids';
-import { clientRequestPath, readClientUserIds } from './client-links';
+import { clientHomePath, clientRequestPath, readClientUserIds } from './client-links';
 import { dayKeyInTz, type TaskDueWindow } from './task-due';
 
 export type EvidenceRequestStepKind =
@@ -142,7 +142,9 @@ export function buildEvidenceRequestDueDedupeKey(
  * Write one bell per recipient and publish each row actually inserted.
  * `dedupeKeyFor` decides the step or due key shape. A recipient who is a
  * Client is sent to the client's own request page (Infleqt Audit 3e); everybody
- * else to the auditors'.
+ * else to the auditors'. A cancelled request is not a Client's to read
+ * (decision 44), so its page answers "not found" to them: that bell leads to
+ * their request list instead (4UH).
  */
 export async function createEvidenceRequestNotifications(
     db: Pick<PrismaClient, 'notification' | 'tenantMembership'>,
@@ -156,6 +158,10 @@ export async function createEvidenceRequestNotifications(
     const title = STOCK_NOTIFICATIONS[kind].title;
     const message = stockNotificationText(kind, { label: evidenceRequestBellLabel(target) });
     const firmLink = `/t/${target.tenantSlug}/audits/requests/${target.requestId}`;
+    const clientLink =
+        kind === 'EVIDENCE_REQUEST_CANCELLED'
+            ? clientHomePath(target.tenantSlug)
+            : clientRequestPath(target.tenantSlug, target.requestId);
     const clients = await readClientUserIds(db, target.tenantId, recipientUserIds);
 
     const rows = recipientUserIds.map((userId) => ({
@@ -164,7 +170,7 @@ export async function createEvidenceRequestNotifications(
         type: 'EVIDENCE_REQUEST_UPDATE' as const,
         title,
         message,
-        linkUrl: clients.has(userId) ? clientRequestPath(target.tenantSlug, target.requestId) : firmLink,
+        linkUrl: clients.has(userId) ? clientLink : firmLink,
         dedupeKey: dedupeKeyFor(userId),
     }));
 

@@ -25,11 +25,14 @@ import { runInTenantContext } from '@/lib/db-context';
 import { ConflictError } from '@/lib/errors/types';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import {
+    CLIENT_FINISHED_STATUSES,
     CLIENT_REQUEST_FILTER_KEYS,
+    FINISHED_STATUSES,
     REQUEST_FILTER_KEYS,
     filterClientRequests,
     filterRequests,
     inListOrder,
+    listNarrowing,
     primaryOf,
     type ListExportState,
 } from '@/lib/audit-evidence-requests/list-filter';
@@ -105,7 +108,12 @@ export async function exportEvidenceRequestsWorkbook(
     query: RequestExportQuery,
     locale: Locale,
 ): Promise<RequestExportFile> {
-    const { requests: all, truncated } = await listEvidenceRequests(ctx, {});
+    // Narrowed by the audits and statuses chosen before the read's cap is
+    // judged, so a short list exports however many requests the workspace has.
+    const { requests: all, truncated } = await listEvidenceRequests(
+        ctx,
+        listNarrowing(query.state, query.showFinished, FINISHED_STATUSES),
+    );
     if (truncated) throw tooLarge();
     const requests = inListOrder(
         filterRequests(all, query.state, query.search, ctx.userId, { view: query.view, showFinished: query.showFinished }),
@@ -275,8 +283,10 @@ export async function exportClientEvidenceRequestsWorkbook(
     locale: Locale,
 ): Promise<RequestExportFile> {
     const requests = inListOrder(
-        await readClientRequestsForExport(ctx, (rows) =>
-            filterClientRequests(rows, query.state, query.search, { view: query.view, showFinished: query.showFinished }),
+        await readClientRequestsForExport(
+            ctx,
+            listNarrowing(query.state, query.showFinished, CLIENT_FINISHED_STATUSES),
+            (rows) => filterClientRequests(rows, query.state, query.search, { view: query.view, showFinished: query.showFinished }),
         ),
     );
     if (requests.length === 0) throw nothingToExport();

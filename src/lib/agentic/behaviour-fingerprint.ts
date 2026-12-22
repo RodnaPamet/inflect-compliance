@@ -28,20 +28,34 @@
  * ledger read. That allowlist is what keeps this a behaviour detector and
  * not a content reader (roadmap hardening G10).
  *
- * ## The statistic: rolling mean and σ, upward only
+ * ## The statistic: rolling median and MAD, upward only
  *
- * The roadmap's Phase 0 names "a rolling mean/σ per feature", and this is that,
- * with three suppressions borrowed from the breaker's false-positive lessons:
+ * The breaker's own robust pair (`median`, `medianAbsoluteDeviation`), for the
+ * breaker's own reason: ONE unusual day among the learning days inflates a mean
+ * and a σ enough to hide the next anomaly. Phase 0 measured it
+ * (`docs/implementation-notes/2026-12-22-agent-fingerprint-decision.md`): a mean
+ * and σ found 97 of 100 tripled days on a steady agent, and 3 of 100 once its
+ * baseline held one 8× day. Four conditions keep normal days quiet:
  *
  *   1. NO VERDICT WITHOUT A BASELINE. Fewer than `BASELINE_MIN_DAYS` active
  *      baseline days is `LEARNING` — a recorded verdict, never a finding.
- *   2. A σ FLOOR. A flat history has σ = 0, and every deviation from it is an
- *      infinite z. The floor (`max(SD_FLOOR_ABSOLUTE, SD_FLOOR_RATIO × mean)`)
- *      turns "an agent that read exactly 10 things every day reads 11" back
- *      into the non-event it is.
+ *   2. A SPREAD FLOOR. A flat history has a MAD of 0, and every deviation from
+ *      it is an infinite z. The floor (`max(SPREAD_FLOOR_ABSOLUTE,
+ *      SPREAD_FLOOR_RATIO × median)`) turns "an agent that read exactly 10
+ *      things every day reads 11" back into the non-event it is.
  *   3. AN ABSOLUTE DELTA PER FEATURE. A z alone fires on every quiet agent
  *      (2 → 6 is a tripling); a feature contributes only when it also moved by
  *      at least its `MIN_ABSOLUTE_DELTA`.
+ *   4. A NEW PEAK. A MAD describes the middle of the days and says nothing of
+ *      their tail, so on its own it flags an uneven agent's ordinary busy days.
+ *      A feature contributes only when the day is also `PEAK_MULTIPLE` times
+ *      the SECOND-highest of the last `BASELINE_PEAK_DAYS` baseline days. The
+ *      second, not the highest, so that one unusual day cannot hide the next.
+ *
+ * What it does not see: an agent that is busy one day a week or at month end.
+ * Its first busy day is judged anomalous and so never enters the baseline, and
+ * every later one is judged against a baseline without it. The note has the
+ * figures. A person accepting the behaviour does not cure it.
  *
  * Only UPWARD departures score. An agent that did less than usual is not a
  * threat this control exists for; an agent that went quiet needs no stop.
@@ -61,6 +75,8 @@
  * moved by a person's "accept as new normal" on the fingerprint panel
  * (`acceptAgentBehaviourBaseline`) — one decision, one column, both detectors.
  */
+
+import { median, medianAbsoluteDeviation } from './circuit-breaker';
 
 // ─── Vocabulary ─────────────────────────────────────────────────────
 
@@ -137,8 +153,12 @@ export type AnomalyTier = (typeof ANOMALY_TIERS)[number];
 
 /** Active baseline days required before any judgement. Two weeks of a daily agent. */
 export const BASELINE_MIN_DAYS = 14;
-/** The most recent baseline days the mean and σ are computed over. */
+/** The most recent baseline days the median and the spread are computed over. */
 export const BASELINE_MAX_DAYS = 28;
+/** The most recent baseline days the new-peak condition looks over: two month ends of a daily agent. */
+export const BASELINE_PEAK_DAYS = 62;
+/** A driving day is at least this many times the second-highest of those days. */
+export const PEAK_MULTIPLE = 1.5;
 /**
  * How far back a baseline day may be. An agent active twice a month would
  * otherwise judge today against last year.
@@ -150,10 +170,12 @@ export const Z_FINDING = 4;
 /** Threshold B: a z at or above this latches the breaker (when the latch is on). */
 export const Z_LATCH = 8;
 
-/** σ floor: never below this many units… */
-export const SD_FLOOR_ABSOLUTE = 1;
-/** …nor below this share of the mean. */
-export const SD_FLOOR_RATIO = 0.1;
+/** The MAD of normally spread days, times this, is their σ: it puts a z on the usual scale. */
+export const MAD_TO_SIGMA = 1.4826;
+/** Spread floor: never below this many units… */
+export const SPREAD_FLOOR_ABSOLUTE = 1;
+/** …nor below this share of the median. */
+export const SPREAD_FLOOR_RATIO = 0.1;
 
 /**
  * The smallest upward move each feature must make to contribute, whatever its
@@ -175,11 +197,13 @@ export const MIN_ABSOLUTE_DELTA: FingerprintFeatures = Object.freeze({
 export interface FeatureReading {
     readonly feature: FingerprintFeature;
     readonly observed: number;
-    readonly mean: number;
-    readonly sd: number;
-    /** Upward z against the floored σ. Negative departures read as 0. */
+    /** The agent's usual day: the median of its baseline days. */
+    readonly median: number;
+    /** The floored spread the z divides by. */
+    readonly spread: number;
+    /** Upward z against the floored spread. Negative departures read as 0. */
     readonly z: number;
-    /** Whether this feature cleared both its z (threshold A) and its absolute delta. */
+    /** Whether this feature cleared its z (threshold A), its absolute delta and its own recent peak. */
     readonly driving: boolean;
 }
 
@@ -204,25 +228,22 @@ export function isActiveDay(f: FingerprintFeatures): boolean {
     return FINGERPRINT_FEATURES.some((k) => f[k] > 0);
 }
 
-function mean(values: readonly number[]): number {
-    return values.reduce((s, v) => s + v, 0) / values.length;
+/** The floored spread every z divides by. */
+export function flooredSpread(mad: number, centre: number): number {
+    return Math.max(MAD_TO_SIGMA * mad, SPREAD_FLOOR_ABSOLUTE, SPREAD_FLOOR_RATIO * centre);
 }
 
-/** Population σ. The baseline IS the population it describes. */
-function sd(values: readonly number[], m: number): number {
-    return Math.sqrt(values.reduce((s, v) => s + (v - m) * (v - m), 0) / values.length);
-}
-
-/** The floored σ every z divides by. */
-export function flooredSd(rawSd: number, m: number): number {
-    return Math.max(rawSd, SD_FLOOR_ABSOLUTE, SD_FLOOR_RATIO * m);
+/** The second-highest value: the agent's own recent peak, less any one exceptional day. */
+function secondHighest(values: readonly number[]): number {
+    return [...values].sort((a, b) => b - a)[1] ?? 0;
 }
 
 /**
  * Score one agent-day against its baseline.
  *
  * `baseline` is the agent's prior IN-BASELINE days, any order; only the most
- * recent `BASELINE_MAX_DAYS` are used, so the caller may over-read. Each entry
+ * recent `BASELINE_PEAK_DAYS` are used (the median and the spread read the most
+ * recent `BASELINE_MAX_DAYS` of those), so the caller may over-read. Each entry
  * carries its `day` (`YYYY-MM-DD`) so "most recent" is decided here, not by
  * whatever order the read returned.
  */
@@ -230,9 +251,10 @@ export function scoreDay(input: {
     readonly today: FingerprintFeatures;
     readonly baseline: readonly { readonly day: string; readonly features: FingerprintFeatures }[];
 }): DayScore {
-    const history = [...input.baseline]
+    const recent = [...input.baseline]
         .sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0))
-        .slice(0, BASELINE_MAX_DAYS);
+        .slice(0, BASELINE_PEAK_DAYS);
+    const history = recent.slice(0, BASELINE_MAX_DAYS);
 
     if (history.length < BASELINE_MIN_DAYS) {
         return {
@@ -248,12 +270,15 @@ export function scoreDay(input: {
 
     const readings: FeatureReading[] = FINGERPRINT_FEATURES.map((feature) => {
         const values = history.map((h) => h.features[feature]);
-        const m = mean(values);
-        const s = flooredSd(sd(values, m), m);
+        const centre = median(values);
+        const spread = flooredSpread(medianAbsoluteDeviation(values), centre);
         const observed = input.today[feature];
-        const z = Math.max(0, (observed - m) / s);
-        const driving = z >= Z_FINDING && observed - m >= MIN_ABSOLUTE_DELTA[feature];
-        return { feature, observed, mean: m, sd: s, z, driving };
+        const z = Math.max(0, (observed - centre) / spread);
+        const driving =
+            z >= Z_FINDING
+            && observed - centre >= MIN_ABSOLUTE_DELTA[feature]
+            && observed >= PEAK_MULTIPLE * secondHighest(recent.map((h) => h.features[feature]));
+        return { feature, observed, median: centre, spread, z, driving };
     });
 
     const drivers = readings.filter((r) => r.driving).sort((a, b) => b.z - a.z);
@@ -404,15 +429,15 @@ export function round2(v: number): number {
 export function driversForStorage(drivers: readonly FeatureReading[]): {
     feature: FingerprintFeature;
     observed: number;
-    mean: number;
-    sd: number;
+    median: number;
+    spread: number;
     z: number;
 }[] {
     return drivers.map((d) => ({
         feature: d.feature,
         observed: d.observed,
-        mean: round2(d.mean),
-        sd: round2(d.sd),
+        median: round2(d.median),
+        spread: round2(d.spread),
         z: round2(d.z),
     }));
 }
@@ -428,7 +453,7 @@ export function anomalyFindingText(input: {
     baselineDays: number;
 }): { title: string; description: string } {
     const why = input.drivers
-        .map((d) => `${d.feature} ${d.observed} against a mean of ${round2(d.mean)} (z ${round2(d.z)})`)
+        .map((d) => `${d.feature} ${d.observed} against a usual ${round2(d.median)} (z ${round2(d.z)})`)
         .join('; ');
     return {
         title: `Agent behaviour anomaly: ${input.agentName}`,

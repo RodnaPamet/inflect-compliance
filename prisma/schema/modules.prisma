@@ -215,9 +215,10 @@ model ModuleOutboxEvent {
 /// default from the inflect role (decision 817), inflect's OWNER is always
 /// the module's OWNER, and a confined membership (EXTERNAL_AUDITOR, CLIENT)
 /// holds none: a trigger refuses its row, and refuses moving a membership
-/// that has one into a confined role. The row goes with the membership;
-/// withdrawing the module leaves it, and the grant brings it back as it was.
-/// One writer, from deploy 2 (P5); none in deploy 1.
+/// that has one into a confined role. The row ends with the membership, whether
+/// that is deleted (the foreign key) or deactivated
+/// (`usecases/membership-standing.ts`); withdrawing the module leaves it, and
+/// the grant brings it back as it was. One writer, `usecases/module-roles.ts`.
 model TenantModuleRole {
   tenantId  String
   userId    String

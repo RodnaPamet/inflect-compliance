@@ -308,6 +308,8 @@ function wireTransactionPassthrough() {
         const fn = cb as (tx: unknown) => Promise<unknown>;
         return fn({
             $executeRawUnsafe: executeRawUnsafeMock,
+            // No workspace membership to end: what was given to one is cleared with it.
+            tenantMembership: { findMany: async () => [] },
             orgMembership: {
                 update: orgMembershipUpdateMock,
                 delete: orgMembershipDeleteMock,

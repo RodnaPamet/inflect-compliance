@@ -15,6 +15,7 @@ import { env } from '@/env';
 import { logger } from '@/lib/observability/logger';
 import { badRequest, tenantIsolationViolation } from '@/lib/errors/types';
 import type { StorageProvider, StorageProviderType } from './types';
+import { isTenantPrefix } from './tenant-prefix';
 
 // Re-export types for consumers
 export type {
@@ -23,6 +24,7 @@ export type {
     WriteResult,
     WriteOptions,
     HeadResult,
+    PrefixDeleteResult,
     DownloadUrlOptions,
     UploadUrlOptions,
     SignedUploadTarget,
@@ -196,6 +198,32 @@ export function buildTenantObjectKey(
     const safe = sanitizeFileName(originalName);
 
     return `tenants/${tenantId}/${domain}/${yyyy}/${mm}/${uuid}_${safe}`;
+}
+
+/**
+ * The prefix every object of one tenant is stored under, for
+ * `StorageProvider.deletePrefix`. Refuses an id that is not one plain path
+ * segment: the prefix decides what a purge deletes.
+ */
+export function tenantObjectPrefix(tenantId: string): string {
+    const prefix = `tenants/${tenantId}/`;
+    if (!isTenantPrefix(prefix)) {
+        throw badRequest('tenantId is not usable as a storage prefix');
+    }
+    return prefix;
+}
+
+/**
+ * The providers that may hold a tenant's objects: the configured one, and the
+ * others this deployment can reach, because moving from one provider to
+ * another leaves the old objects where they were written.
+ */
+export function storageProvidersInReach(): StorageProviderType[] {
+    return [...new Set<StorageProviderType>([
+        (env.STORAGE_PROVIDER || 's3') as StorageProviderType,
+        'local',
+        ...(env.S3_BUCKET ? (['s3'] as const) : []),
+    ])];
 }
 
 /**

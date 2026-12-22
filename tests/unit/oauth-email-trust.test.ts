@@ -47,6 +47,18 @@ const db: any = {
             return 'passwordResetToken.updateMany';
         }),
     },
+    tenantMembership: {
+        updateMany: jest.fn((args: any) => {
+            state.ops.push(`tenantMembership.updateMany:${JSON.stringify(args)}`);
+            return 'tenantMembership.updateMany';
+        }),
+    },
+    orgMembership: {
+        updateMany: jest.fn((args: any) => {
+            state.ops.push(`orgMembership.updateMany:${JSON.stringify(args)}`);
+            return 'orgMembership.updateMany';
+        }),
+    },
     $transaction: jest.fn(async (ops: unknown[]) => ops),
 };
 
@@ -120,6 +132,14 @@ describe('claiming an account whose email nobody verified', () => {
         expect(state.ops[0]).toContain('"emailVerified"');
         expect(state.ops).toEqual(
             expect.arrayContaining(['account.deleteOthers', 'userSession.revoke', 'passwordResetToken.spend']),
+        );
+        // Who joined these workspaces was recorded before the address was proved.
+        const notJoined = JSON.stringify({ where: { userId: 'u1' }, data: { acceptedAt: null } });
+        expect(state.ops).toEqual(
+            expect.arrayContaining([
+                `tenantMembership.updateMany:${notJoined}`,
+                `orgMembership.updateMany:${notJoined}`,
+            ]),
         );
         expect(db.$transaction).toHaveBeenCalledTimes(1);
         expect(recordUnverifiedAccountClaimed).toHaveBeenCalledWith(

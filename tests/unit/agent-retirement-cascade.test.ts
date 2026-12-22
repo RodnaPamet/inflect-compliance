@@ -195,7 +195,7 @@ describe('applyRetirementCascadeInTx — the predicates', () => {
             reason: 'agent_retired',
             toStatus: 'WITHDRAWN',
         });
-        const cascade = (mockLogEvent.mock.calls[0][2].detailsJson as { cascade: Record<string, unknown> }).cascade;
+        const cascade = mockLogEvent.mock.calls[0][2].detailsJson?.cascade as Record<string, unknown>;
         expect(cascade).toMatchObject({ evidenceArtefactsWithdrawn: 2, evidenceBasis: 'PER_AGENT_OPEN_PERIODS' });
     });
 
@@ -248,7 +248,7 @@ describe('writeRetirementAuditRows — one row per effect that changed something
         // Nothing open to withdraw, so no evidence row — its zero is on the summary.
         expect(actions).not.toContain('AGENT_RETIREMENT_EVIDENCE_WITHDRAWN');
         expect(actions).toContain('AGENT_RETIRED');
-        const cascade = (mockLogEvent.mock.calls[0][2].detailsJson as { cascade: Record<string, unknown> }).cascade;
+        const cascade = mockLogEvent.mock.calls[0][2].detailsJson?.cascade as Record<string, unknown>;
         expect(cascade.ownershipTransferCancelled).toBeNull();
     });
 });

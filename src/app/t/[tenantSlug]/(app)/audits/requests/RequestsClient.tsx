@@ -15,7 +15,7 @@
  * "Export to Excel" saves the requests on screen with their details (4Un);
  * the CSV export takes one audit: choose it in the audit filter.
  */
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
@@ -60,7 +60,14 @@ import { useToast } from '@/components/ui/hooks';
 import type { MyDay } from '@/app-layer/usecases/evidence-request-my-day';
 import { MyDayRail, MyDaySummary } from '@/components/evidence-requests/MyDayPanel';
 import { ExportExcelButton } from '@/components/evidence-requests/ExportExcelButton';
-import { filterRequests, listExportQuery, primaryOf } from '@/lib/audit-evidence-requests/list-filter';
+import {
+    FINISHED_STATUSES,
+    filterRequests,
+    listExportQuery,
+    listNarrowing,
+    listNarrowingQuery,
+    primaryOf,
+} from '@/lib/audit-evidence-requests/list-filter';
 
 /**
  * The list's narrowing (filters, search, My/Team, "Show accepted and
@@ -131,13 +138,18 @@ export function RequestsClient({
     const query = useTenantSWR<EvidenceRequestListPayload>(EVIDENCE_REQUESTS_ENDPOINT);
     const rows = useMemo(() => query.data?.requests ?? [], [query.data]);
     const audits = useMemo(() => {
-        const seen = new Map<string, string>();
+        // A list cut at the read cap names its audits apart: the rows miss the oldest.
+        const seen = new Map<string, string>((query.data?.audits ?? []).map((a) => [a.id, a.title]));
         for (const r of rows) seen.set(r.auditId, r.auditTitle);
         return [...seen].map(([id, title]) => ({ id, title })).sort((a, b) => a.title.localeCompare(b.title));
-    }, [rows]);
-    const firmFields = useMemo(() => firmFieldFilters(rows), [rows]);
-    const tags = useMemo(() => rowTags(rows), [rows]);
-    const primaries = useMemo(() => rowPrimaries(rows, tAudits('evidenceRequests.detail.someone')), [rows, tAudits]);
+    }, [query.data, rows]);
+    // The people, tags and field values the filters offer: those of every row
+    // read, the rows a cut list read again for a filter included.
+    const [narrowedRows, setNarrowedRows] = useState<readonly EvidenceRequestRow[]>([]);
+    const offered = useMemo(() => (narrowedRows.length > 0 ? [...rows, ...narrowedRows] : rows), [rows, narrowedRows]);
+    const firmFields = useMemo(() => firmFieldFilters(offered), [offered]);
+    const tags = useMemo(() => rowTags(offered), [offered]);
+    const primaries = useMemo(() => rowPrimaries(offered, tAudits('evidenceRequests.detail.someone')), [offered, tAudits]);
     const filters = useMemo(
         () =>
             buildRequestFilters(
@@ -160,6 +172,7 @@ export function RequestsClient({
                 tenantSlug={tenantSlug}
                 query={query}
                 rows={rows}
+                onNarrowedRows={setNarrowedRows}
                 filters={filters}
                 mayImport={mayImport}
                 defaultView={defaultView}
@@ -172,7 +185,8 @@ export function RequestsClient({
 function RequestsInner({
     tenantSlug,
     query,
-    rows: allRows,
+    rows: readRows,
+    onNarrowedRows,
     filters,
     mayImport,
     defaultView,
@@ -184,6 +198,8 @@ function RequestsInner({
     myDay?: MyDay;
     query: ReturnType<typeof useTenantSWR<EvidenceRequestListPayload>>;
     rows: EvidenceRequestRow[];
+    /** The rows a cut list read again for the filters chosen (4UH). */
+    onNarrowedRows: (rows: readonly EvidenceRequestRow[]) => void;
     filters: ReturnType<typeof buildRequestFilters>;
 }) {
     const t = useTranslations('audits');
@@ -199,6 +215,24 @@ function RequestsInner({
     const listHref = `/t/${tenantSlug}/audits/requests` + (listQuery ? '?' + listQuery : '');
     const showDetails = switches.showDetails;
     const toast = useToast();
+
+    // Past the read cap (4UH) the browser holds only part of the requests, so
+    // the audits and statuses chosen are read again from the server: a filter
+    // then brings back rows the first read left out. Below it, one read does.
+    const cut = query.data?.truncated === true;
+    const narrowing = cut ? listNarrowingQuery(listNarrowing(state, switches.showFinished, FINISHED_STATUSES)) : '';
+    const narrowed = useTenantSWR<EvidenceRequestListPayload>(narrowing ? `${EVIDENCE_REQUESTS_ENDPOINT}?${narrowing}` : null, {
+        // Never the last filter's answer under this one: it would read as "no requests".
+        keepPreviousData: false,
+    });
+    const narrowedRows = narrowing ? narrowed.data?.requests : undefined;
+    const allRows = narrowedRows ?? readRows;
+    const stillCut = cut && (narrowedRows ? narrowed.data?.truncated === true : true);
+    const loading = query.isLoading || (narrowing !== '' && narrowed.isLoading);
+    const failed = query.error ?? (narrowing ? narrowed.error : undefined);
+    useEffect(() => {
+        if (narrowedRows) onNarrowedRows(narrowedRows);
+    }, [narrowedRows, onNarrowedRows]);
 
     // A release date for drafts chosen in one audit's table (4Uj). Only drafts
     // the viewer may open now are sent; the server asks again, all or none.
@@ -242,6 +276,7 @@ function RequestsInner({
             toast.success(t('evidenceRequests.release.scheduled', { count: releaseIds.length }));
             setReleaseIds(null);
             void query.mutate();
+            if (narrowing) void narrowed.mutate();
         } catch {
             setReleaseError(t('evidenceRequests.act.failed'));
         } finally {
@@ -421,7 +456,7 @@ function RequestsInner({
         [t, statusLabel, rowHref, showDetails, fieldNames, anyTags],
     );
 
-    const loadError = query.error ? extractMutationError(query.error, t('evidenceRequests.loadFailed')) : undefined;
+    const loadError = failed ? extractMutationError(failed, t('evidenceRequests.loadFailed')) : undefined;
 
     return (
         <EntityListPage<EvidenceRequestRow>
@@ -433,7 +468,9 @@ function RequestsInner({
                     { label: t('evidenceRequests.crumb') },
                 ],
                 title: t('evidenceRequests.title'),
-                count: t('evidenceRequests.count', { total: allRows.length }),
+                count: cut
+                    ? t('evidenceRequests.countCut', { shown: readRows.length })
+                    : t('evidenceRequests.count', { total: allRows.length }),
                 actions:
                     exportAudit || mayImport || allRows.length > 0 ? (
                         <div className="flex flex-wrap gap-tight">
@@ -513,9 +550,15 @@ function RequestsInner({
                         {t('evidenceRequests.about')}
                         {!exportAudit && allRows.length > 0 && <> {t('evidenceRequests.exportHint')}</>}
                     </InlineNotice>
-                    {query.data?.truncated && (
+                    {stillCut && (
                         <InlineNotice variant="warning" data-testid="evidence-requests-truncated">
                             {t('evidenceRequests.truncated', { shown: allRows.length })}
+                        </InlineNotice>
+                    )}
+                    {/* The rows of the first read stay when the narrowed one fails, so the failure is said beside them. */}
+                    {!query.error && failed && rows.length > 0 && (
+                        <InlineNotice variant="error" data-testid="evidence-requests-narrow-failed">
+                            {loadError}
                         </InlineNotice>
                     )}
                 </div>
@@ -528,7 +571,7 @@ function RequestsInner({
                     rowHref={rowHref}
                     onNavigate={guardedPush}
                     batchActions={batchActions}
-                    loading={query.isLoading}
+                    loading={loading}
                     error={loadError}
                     resourceName={(plural) =>
                         plural ? t('evidenceRequests.resourcePlural') : t('evidenceRequests.resourceSingular')

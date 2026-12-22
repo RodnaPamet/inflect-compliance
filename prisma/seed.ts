@@ -149,17 +149,17 @@ async function main() {
     await prisma.tenantMembership.upsert({
         where: { tenantId_userId: { tenantId: tenant.id, userId: editor.id } },
         update: {},
-        create: { tenantId: tenant.id, userId: editor.id, role: 'EDITOR' },
+        create: { tenantId: tenant.id, userId: editor.id, role: 'EDITOR', acceptedAt: new Date() },
     });
     await prisma.tenantMembership.upsert({
         where: { tenantId_userId: { tenantId: tenant.id, userId: reader.id } },
         update: {},
-        create: { tenantId: tenant.id, userId: reader.id, role: 'READER' },
+        create: { tenantId: tenant.id, userId: reader.id, role: 'READER', acceptedAt: new Date() },
     });
     await prisma.tenantMembership.upsert({
         where: { tenantId_userId: { tenantId: tenant.id, userId: auditor.id } },
         update: {},
-        create: { tenantId: tenant.id, userId: auditor.id, role: 'AUDITOR' },
+        create: { tenantId: tenant.id, userId: auditor.id, role: 'AUDITOR', acceptedAt: new Date() },
     });
     console.log('✅ Tenant memberships created');
 
@@ -225,6 +225,7 @@ async function main() {
             organizationId: organization.id,
             userId: ciso.id,
             role: 'ORG_OWNER',
+            acceptedAt: new Date(),
         },
     });
     // The seeded organization's owner (#4576): tenant management under the
@@ -256,6 +257,7 @@ async function main() {
                 userId: ciso.id,
                 role: 'AUDITOR',
                 provisionedByOrgId: organization.id,
+                acceptedAt: new Date(),
             },
         });
         if (result.provisionedByOrgId === organization.id) provisioned++;
@@ -292,7 +294,7 @@ async function main() {
     await prisma.orgMembership.upsert({
         where: { organizationId_userId: { organizationId: firm.id, userId: partner.id } },
         update: {},
-        create: { organizationId: firm.id, userId: partner.id, role: 'ORG_OWNER' },
+        create: { organizationId: firm.id, userId: partner.id, role: 'ORG_OWNER', acceptedAt: new Date() },
     });
     let clientWorkspace = await prisma.tenant.findUnique({ where: { slug: 'acme-client' } });
     if (!clientWorkspace) {
@@ -314,7 +316,7 @@ async function main() {
     await prisma.tenantMembership.upsert({
         where: { tenantId_userId: { tenantId: clientWorkspace.id, userId: clientUser.id } },
         update: {},
-        create: { tenantId: clientWorkspace.id, userId: clientUser.id, role: 'CLIENT', clientLevel: 'MANAGER' },
+        create: { tenantId: clientWorkspace.id, userId: clientUser.id, role: 'CLIENT', clientLevel: 'MANAGER', acceptedAt: new Date() },
     });
     console.log('✅ Audit firm:', firm.name, '— client workspace', clientWorkspace.slug, '(Client:', clientUser.email + ')');
 

@@ -436,9 +436,8 @@ export async function runKeyRotation(
             //
             // `pii-middleware` writes its own `*Encrypted` columns with v1
             // `encryptField`, and they are NOT in `ENCRYPTED_FIELDS`, so this
-            // loop never saw them and no other job rewrites them
-            // (`scripts/backfill-encryption.ts` skips anything already
-            // encrypted). The runbook then says to remove
+            // loop never saw them and no other job rewrites them. The runbook
+            // then says to remove
             // `DATA_ENCRYPTION_KEY_PREVIOUS` once the job reports zero v1
             // rows — a report that was true of the manifest and false of the
             // database — after which `decryptOnRead` nulls every mapped PII

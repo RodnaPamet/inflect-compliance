@@ -82,7 +82,7 @@ a `userId` but stores no contact PII).
 | `AuditWorkpaperSampleReview` | Regulatory artefact | ind. — `assignedToUserId` and `reviewedByUserId` name the internal auditor asked and the one who answered | ONE-WAY: what the draw fixed never changes; only three named moves exist — a re-draw of an UNANSWERED row's reviewer by the sweep, the assigned reviewer's answer set once, and a dissent's proposal link set once (CHECKs + trigger `audit_workpaper_sample_review_one_way`, which refuses every role); `app_user` holds no DELETE; hard-delete only by `CASCADE` from its workpaper or the tenant, both kept by the tenant purge (`TENANT_PURGE_RETAINED`). The finding proposal, the assignee and the reviewer are plain ids with no foreign key, so nothing it references being purged takes it | Internal audit's re-performance of one sampled auditor workpaper (#3677): the draw's epoch, seed fingerprint and rate, who was asked (or why nobody could be) and the pool they were drawn from, and the answer — CONCURRED, DISSENTED or INDETERMINATE with stable dissent CODES and no free text, so nothing to encrypt. Kept as long as the workpaper it judges, because an agreement rate whose history can be pruned cannot be trended (decision of step 0e). Retention period is a **legal** decision — **needs legal/auditor input**. **DSAR-relevant: references people via `assignedToUserId` and `reviewedByUserId`.** |
 | `AuthSession` | Security ephemeral | No | `expiresAt` expiry (security) | DEFINED — expiry-driven |
 | `AutomationExecution` | Operational | No | None today — cascade on parent/tenant delete only | No TTL today — candidate for time-boxed prune |
-| `AutomationRule` | Configuration | No | Soft-delete (`deletedAt`) — **NOT** auto-purged | Lives with tenant; purged on tenant deletion |
+| `AutomationRule` | Configuration | No | Soft-delete (`deletedAt`) — **NOT** auto-purged | Lives with tenant; purged on tenant deletion. A webhook rule's address, header values and signing key are encrypted (Epic B). Names its author and the person it acts as by user id |
 | `BillingAccount` | Financial | No | None today — cascade on parent/tenant delete only | Regulatory min (typ. 7y) — **needs finance input** |
 | `BillingEvent` | Financial | No | None today — cascade on parent/tenant delete only | Regulatory min (typ. 7y) — **needs finance input** |
 | `Clause` | Business record | No | None today — cascade on parent/tenant delete only | Indefinite while tenant active — review w/ compliance |
@@ -203,7 +203,7 @@ a `userId` but stores no contact PII).
 | `CrmRuleTemplateVersion` | Configuration | No | Written once (trigger: each version is the template's next number; no UPDATE, no DELETE for `app_user`); cascade with its template | One version of a template's settings (label, idle days, cooldown, daily limit, task title and due days, no secret), with the hash of its values. Indefinite while its template exists, so every workspace's apply and rollback can name the version it used |
 | `CrmRuleTemplateApplication` | Business record | No | Written once (trigger: each application is the workspace and template's next number; no UPDATE, no DELETE for `app_user`); its rule cannot be deleted under it (NO ACTION); cascade with the tenant | One apply or rollback of an organization's template in one workspace: the rule it created or changed, the version, the baseline it left, the local settings it kept and the application it undid. Indefinite while the tenant is active, as the record of how a rule came to be what it is |
 | `Cve` | Configuration | No | Global reference catalog — upserted daily by `nvd-cve-sync`; never tenant-deleted (no tenantId) | Indefinite global reference data (refreshed, not retained per-tenant) |
-| `DataSubjectRequest` | Regulatory artefact | ind. | None — retained indefinitely (DSAR compliance record); survives the subject's erasure unlinked: `userId` is `ON DELETE SET NULL ("userId")` and the erasure nulls `fulfilmentNotes` / `exportUrl` (#5940) | DEFINED — retained as Art. 17 compliance evidence (see docs/dsar.md) |
+| `DataSubjectRequest` | Regulatory artefact | ind. | None — retained indefinitely (DSAR compliance record); survives the subject's erasure unlinked: `userId` is `ON DELETE SET NULL ("userId")` and the erasure nulls `fulfilmentNotes` / `exportUrl` (#5940). `recordedInTenantId` is a plain id, so the workspace that recorded it stays named after a tenant purge | DEFINED — retained as Art. 17 compliance evidence (see docs/dsar.md) |
 | `Evidence` | Business record | No | retentionUntil sweep (`runEvidenceRetentionSweep`, the dedicated 04:00 `retention-sweep` cron — the cross-model sweep SKIPS Evidence rather than calling it) + archive → 365-day hard purge + soft-delete | DEFINED — template for the rest |
 | `EvalNightlySwitch` | Configuration | No | None — never deleted; `app_user` holds no DELETE | Global (no tenantId) — the on/off state of the three LLM evaluation nightlies (owner decision 2026-11-27), at most three rows, one per nightly. Outside every tenant retention lever by construction: it carries no tenant data, only a boolean, a timestamp and two `SET NULL` references (who switched it, from which operator organization), so a person's erasure or an organization's deletion leaves the state standing with the reference cleared. Each change's history is the operator organization's `OrgAuditLog`. Indefinite |
 | `EvidenceControlLink` | Business record | No | None today — cascade on parent/tenant delete only (Evidence or Control delete) | Indefinite while tenant active — review w/ compliance |
@@ -427,7 +427,7 @@ a `userId` but stores no contact PII).
 | `AuditEvidenceRequestNote` | Business record | Yes (`noteText`) | Cascades with its request; its author deletes it at will. Firm only: never shown to a Client (Infleqt Audit 4Ue, #6448) | As its request |
 | `AuditEvidenceRequestTag` | Business record | No | Cascades with its request; anybody doing audit fieldwork removes one at any status of the request, while its audit is not completed or cancelled. A tag is no row of its own apart from these: the workspace's tags are the ones its requests carry (Infleqt Audit 4Uh, #6451) | As its request |
 | `AuditEvidenceRequestBell` | Configuration | No | A person's own bell for one request: on, off, or no row for the usual rules. Cascades with its request; its person sets it back to the usual rules at will. Never copied forward (Infleqt Audit 4Uk, #6454) | As its request |
-| `AuditEvidenceRequestRelation` | Business record | No | A link between two related requests of one workspace, one row per pair. Cascades with either request; anybody doing audit fieldwork removes one while neither request's audit is completed or cancelled. Never copied forward (Infleqt Audit 4Uo, #6458) | As its requests |
+| `AuditEvidenceRequestRelation` | Business record | No | A link between two related requests of one workspace, one row per pair. Cascades with either request; anybody doing audit fieldwork removes one from a request whose audit is not completed or cancelled. Never copied forward (Infleqt Audit 4Uo, #6458) | As its requests |
 | `AuditEvidenceRequestTemplate` | Business record | No | Cascades with its request; anybody who may edit the request removes it while the request is Draft, Open or Returned. Its file record is shared only with templates copied forward from it, and is marked DELETED and its bytes removed when the last of them goes (Infleqt Audit 4Uf, #6449) | As its request |
 | `AuditFirmRequestField` | Configuration | No | An audit firm's request field: its slot and name, set by the firm's owners and admins. Cascades with its organization (Infleqt Audit 4Ug, #6450) | As its organization |
 | `AuditFirmRequestFieldValue` | Configuration | No | A value on a firm request field's list. Retired, never deleted, so a request that has it keeps it; a request's reference RESTRICTs deletion. Cascades with its field and organization (Infleqt Audit 4Ug, #6450) | As its organization |
@@ -685,6 +685,17 @@ Prisma's own default-`Restrict` rule by
 still held down when `data-lifecycle` reaches it is skipped with a warning and
 counted, instead of aborting the purge for every tenant (#5509).
 
+**Stored bytes go only with their last holder.** One `FileRecord` can back
+several records, because an upload of identical bytes reuses it. So purging a
+record that names a file (an evidence row, by the sweep or by an admin; a client
+request item; a request template) deletes the file's bytes only when nothing
+else in the workspace holds that file, and a soft-deleted holder still holds it.
+`services/stored-file-release.ts` decides that inside the purge's transaction,
+marks the file `DELETED`, and deletes the bytes after the commit. Each file
+deleted that way has its own `DATA_PURGED` audit row. A file whose bytes could
+not be deleted stays marked, and the daily `data-lifecycle` run tries it again
+(`finishFileReleases`).
+
 ### Legacy access snapshots — a tenant setting, 90 days by default
 
 `data-lifecycle` also runs `purgeLegacyAccessSnapshotsOlderThan`
@@ -750,8 +761,9 @@ them by cascade. What a campaign references that the purge DOES remove is
 detached by a column-scoped `SET NULL`, never cascaded: the membership
 (`AccessReviewDecision.membershipId`), the directory account
 (`AccessReviewConnectedDecision.connectedAccountId`) and the evidence PDF's
-`FileRecord` row (`AccessReview.evidenceFileRecordId`; the purge deletes rows,
-not stored objects). The frozen snapshot columns carry what those pointed at.
+`FileRecord` row (`AccessReview.evidenceFileRecordId`), whose PDF goes with
+the workspace's other stored files (below). The frozen snapshot columns carry
+what those pointed at.
 The retained rows name people by global `User` id — reviewer, decider,
 subject — exactly as `AuditLog` does; the purge deletes no `User`, and erasing
 a person is the DSAR path's job (`docs/dsar.md`), not the purge's.
@@ -779,6 +791,22 @@ and, for the append-only tables, a trigger change.
 for every retained model: it closes the purge's deleted set over every cascade
 relation in the schema and fails, with no allowlist, if a retained table is
 reachable.
+
+**A purged workspace's stored files go with it.** Once a tenant's rows have
+committed, and never inside that transaction, the purge deletes every object
+under the tenant's own prefix, `tenants/<tenantId>/`, on every storage provider
+the deployment can reach (`services/tenant-stored-files.ts`). It works by prefix
+because the rows that named the files are gone, and because some objects
+(exports, report runs, import staging) never had a `FileRecord`. A purge that
+rolls back deletes no file. An object the provider refuses to delete is logged,
+counted in the job's result (`storage.failed`) and tried again the next day: the
+tombstone is selected every day and the prefix needs no row. A workspace purged
+before this existed is still selected, so the first run deletes the files it left
+behind too (owner decision, 2026-12-22). No retained table
+needs a stored file, so nothing under the prefix is kept. A person's avatar
+(`avatars/<userId>`) belongs to the person, not the workspace, and stays. What
+a delete means on a versioned or locked bucket is in
+[docs/cloud-storage.md](cloud-storage.md#deleting-stored-files).
 
 **What remains at Anthropic after a purge** (Step 5c of
 `docs/claude-managed-agents-design.md`, #4166). A tenant that connected its own

@@ -23,12 +23,10 @@
  * so a prod sequence is a series of reviewable steps rather than one script
  * that either worked or did not.
  *
- * THE KEY PLAINTEXT IS NEVER PRINTED. `key` writes it to a 0600 file and
- * reports only the path — a credential echoed into a terminal is a credential
- * in a transcript.
+ * NO KEY IS CREATED HERE. A person creates one on Admin -> API keys; `key` says
+ * whether the runner key exists and, when it does not, what to create.
  */
 import { randomUUID } from 'node:crypto';
-import { writeFileSync, chmodSync } from 'node:fs';
 
 import prisma from '@/lib/prisma';
 import type { RequestContext } from '@/app-layer/types';
@@ -43,7 +41,7 @@ import {
 import { setAgentDriverSetting } from '@/app-layer/usecases/agent-driver-setting';
 import { readRecordedRunDrivers } from '@/lib/agentic/agent-driver-stored-mode';
 import { getFlueWiringState } from '@/app-layer/usecases/flue-wiring';
-import { createApiKey, revokeApiKey } from '@/app-layer/usecases/api-keys';
+import { revokeApiKey } from '@/app-layer/usecases/api-keys';
 import { grantAgentTool, listAgentTools } from '@/app-layer/usecases/agent-tool-exposure';
 import { resumeWorkflowRun } from '@/app-layer/usecases/workflow-runs';
 import { runKillSwitchDrillJob } from '@/app-layer/jobs/agent-kill-switch-drill';
@@ -185,55 +183,45 @@ async function activate() {
     console.log(`activate: ${JSON.stringify(await activateRegisteredAgent(ctx, a.id)).slice(0, 300)}`);
 }
 
+/**
+ * THE NARROWEST SET THAT STARTS THIS RUN AND READS ITS FOUR TOOLS.
+ *
+ * `mcp:orchestrate` is what STARTS the run: `startWorkflowRun` gates an API-key
+ * caller on that capability and takes `assertCanWrite` only on the session
+ * branch, so no write scope is needed at all. `mcp:read` is the "may talk to
+ * MCP" gate; the four resource scopes are exactly the `resourceScope` each
+ * granted tool declares. Never `*`: agent-binding narrows such a key to its
+ * principal, and its written authority should say so without relying on that.
+ */
+const RUNNER_KEY_SCOPES = [
+    'mcp:orchestrate',
+    'mcp:read',
+    'controls:read',   // get_compliance_posture
+    'evidence:read',   // list_evidence_expiring
+    'audits:read',     // list_findings
+    'tasks:read',      // list_tasks
+];
+
+/**
+ * Says whether the runner key exists, and what to create when it does not. A
+ * key is created by a person (`createApiKey` refuses a job), so this step
+ * creates none.
+ */
 async function key() {
-    const ctx = await ownerContext();
     const a = await findAgent();
     if (!a) throw new Error('key: register first');
-    // Idempotent on the NARROW key, not on "any key". Checking for any live
-    // bound credential would make this step refuse to mint the replacement
-    // for an over-broad one, which is exactly the case it was first needed
-    // for — a guard that blocks its own remedy.
     const live = await prisma.tenantApiKey.findMany({
         where: { tenantId: TENANT_ID, agentId: a.id, revokedAt: null },
         select: { id: true, scopes: true },
     });
     const narrow = live.filter((k) => !JSON.stringify(k.scopes).includes('"*"'));
     if (narrow.length > 0) {
-        console.log(`key: ${narrow.length} live NARROW key(s) already bound, not minting another`);
+        console.log(`key: ${narrow.length} live NARROW key(s) already bound`);
         return;
     }
-    const created = await createApiKey(ctx, {
-        name: 'Posture review (Flue) runner',
-        // THE NARROWEST SET THAT STARTS THIS RUN AND READS ITS FOUR TOOLS.
-        //
-        // `['*']` was minted first and was the wrong shape. Agent-binding
-        // narrows an agent-bound credential to its principal at context mint
-        // — REST and MCP alike, since #2224 — so a `*` key was not
-        // exploitable here; it was a credential whose written authority bore
-        // no relation to its job, and the binding is the only thing that made
-        // that safe. Defence in depth means not relying on one term.
-        //
-        // `mcp:orchestrate` is what STARTS the run: `startWorkflowRun` gates
-        // an API-key caller on that capability and takes `assertCanWrite`
-        // only on the session branch, so no write scope is needed at all.
-        // `mcp:read` is the "may talk to MCP" gate; the four resource scopes
-        // are exactly the `resourceScope` each granted tool declares.
-        scopes: [
-            'mcp:orchestrate',
-            'mcp:read',
-            'controls:read',   // get_compliance_posture
-            'evidence:read',   // list_evidence_expiring
-            'audits:read',     // list_findings
-            'tasks:read',      // list_tasks
-        ],
-        agentId: a.id,
-        // min(key, agent) — the key cannot drive the agent past its own rung.
-        maxAutonomyLevel: a.autonomyLevel,
-    });
-    const path = '/tmp/flue-runner.key';
-    writeFileSync(path, (created as { plaintext: string }).plaintext, { mode: 0o600 });
-    chmodSync(path, 0o600);
-    console.log(`key: minted and written to ${path} (0600). NOT printed.`);
+    console.log('key: none. An OWNER or ADMIN creates it on Admin -> API keys:');
+    console.log(`  bound to the agent "${AGENT_NAME}" (${a.id}), autonomy level ${a.autonomyLevel}`);
+    console.log(`  scopes: ${RUNNER_KEY_SCOPES.join(', ')}`);
 }
 
 /**

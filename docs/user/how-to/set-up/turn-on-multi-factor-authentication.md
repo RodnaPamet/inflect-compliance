@@ -53,7 +53,7 @@ Every sign-in already asks for one code. This setting matters for people who bel
 - Members with MFA see {{ui:mfa.verifyTitle}} and enter a code.
 - Members without MFA see {{ui:mfa.enrollRequiredTitle}}. They click **{{ui:mfa.setUpMfa}}** and follow the steps above. They cannot open any other page until they finish.
 - While the policy is {{ui:admin.security.policy.REQUIRED.label}}, nobody sees **{{ui:mfa.removeMfa}}**, so nobody can remove their own MFA. Under the other policies you can remove it, and you are asked to set it up again at your next sign-in.
-- To make everyone sign in again, click **{{ui:admin.security.revokeAll}}** on the same page and click **{{ui:admin.security.revokeAllConfirmLabel}}** in the dialog. This signs out every active member of the workspace, and signs them out of every other workspace they belong to as well. You stay signed in on the browser you used. To be asked for a code yourself, sign out and sign in again.
+- To make everyone sign in again, click **{{ui:admin.security.revokeAll}}** on the same page and click **{{ui:admin.security.revokeAllConfirmLabel}}** in the dialog. This signs out every active member of the workspace, and signs them out of every other workspace they belong to as well. A member who has not joined this workspace themselves and also works for another organization loses only the sessions opened for this workspace. You stay signed in on the browser you used. To be asked for a code yourself, sign out and sign in again.
 
 ## If something goes wrong
 

@@ -55,6 +55,7 @@ async function main(): Promise<void> {
                 userId: user.id,
                 role: 'OWNER',
                 status: 'ACTIVE',
+                acceptedAt: new Date(),
             },
         });
 
@@ -82,6 +83,7 @@ async function main(): Promise<void> {
                     organizationId: org.id,
                     userId: user.id,
                     role,
+                    acceptedAt: new Date(),
                 },
             });
             orgMembershipId = om.id;
