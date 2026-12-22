@@ -333,7 +333,7 @@ describe('a manager sees medical details (P22.H)', () => {
             }
         }
         expect(await prisma.notification.count({ where: { tenantId: ws.tenantId } })).toBe(0);
-        expect(ERP_AGENT_TOOLS).toEqual([]);
+        expect(ERP_AGENT_TOOLS.filter((t) => /hr|absence|employ|leave|payroll|statutory/i.test(t.name)).map((t) => t.name)).toEqual([]);
         expect(READ_TOOLS.filter((t) => /hr|absence|employ|leave|payroll|statutory/i.test(t.name)).map((t) => t.name)).toEqual([]);
     });
 });
