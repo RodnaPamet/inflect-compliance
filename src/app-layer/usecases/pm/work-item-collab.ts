@@ -17,39 +17,46 @@
  *     `ANSWER_LOCKED`; the trigger `comment_answer_not_deleted` behind it);
  *   - watching and unwatching are mutations and are audited; watching another
  *     person takes `pm_work_items.edit`, oneself `pm_work_items.view`;
- *   - links are `WorkItemLink` rows (a URL, pull request or commit);
+ *   - links are `WorkItemLink` rows: a URL, pull request or commit, or a page
+ *     (A26a; Islestone's decision 353), which stores the page's id and shows its
+ *     current title, or "No access", under the reader's own visibility;
  *   - an item's Activity merges its `WORK_ITEM_*` audit entries with its live
  *     comments, newest first, one keyset page over `(createdAt, id)`; the
  *     entries name changed fields, never a description or a comment's text.
  *
- * Islestone's later branches (attachments, search vectors, automation events,
- * page links) wait for their areas.
+ * Islestone's later branches (attachments, search vectors, automation events)
+ * wait for their areas.
  */
 import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
+import { mayReadPages } from '@/app-layer/policies/pm/page';
 import { commentAffordances, commentDeleteBasis, isMarkedAnswer, mayEditComment } from '@/app-layer/policies/pm/comment';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanCommentOnWorkItems, assertCanEditWorkItems, assertCanReadWorkItems, mayEditWorkItems } from '@/app-layer/policies/pm/work-item';
 import { MentionRepository } from '@/app-layer/repositories/pm/MentionRepository';
 import { ACTIVITY_ORDER, WorkItemActivityRepository } from '@/app-layer/repositories/pm/WorkItemActivityRepository';
 import { COMMENT_ORDER, CommentRepository, WorkItemLinkRepository, WorkItemWatcherRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
+import { PageRepository } from '@/app-layer/repositories/pm/PageRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
-import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
+import { WorkItemRepository, type WorkItemGateRow } from '@/app-layer/repositories/pm/WorkItemRepository';
+import type { PrismaTx } from '@/lib/db-context';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { watchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { clampLimit, computeKeysetPage, decodeCursor, InvalidCursorError } from '@/lib/pm/pagination';
+import { isRefId } from '@/lib/pm/ref-id';
 import { sanitizePlainText, sanitizeUrlText } from '@/lib/security/sanitize';
 
 import { ringWatchers } from './bells';
 import { answerShownInTx } from './field-set';
 import { itemTextFromInput, itemTextFromStored, tokenAllowance, type ItemText, type ItemTextInput } from './item-text';
 import { recordMentionsInTx, writesAsPerson } from './mention';
+import { loadReadablePage } from './page';
 import { refusePm } from './policy';
 import { keyOf, loadVisibleItem, loadWritableItem } from './work-item-shared';
 
-/** The link types a person adds here (a page link arrives with pages). */
-export const WORK_ITEM_LINK_TYPES = ['URL', 'PULL_REQUEST', 'COMMIT'] as const;
+/** The link types a person adds here. `PAGE` takes a page's id (A26a). */
+export const WORK_ITEM_LINK_TYPES = ['URL', 'PULL_REQUEST', 'COMMIT', 'PAGE'] as const;
 export type WorkItemLinkType = (typeof WORK_ITEM_LINK_TYPES)[number];
 
 // ─── Comments ─────────────────────────────────────────────────────────────
@@ -240,17 +247,66 @@ export async function removeWatcher(ctx: RequestContext, workItemId: string, use
 
 // ─── Links ────────────────────────────────────────────────────────────────
 
+/** An item's links. A page link carries the page's current title and `access`: `none`, with no title, for a page the caller may not read. */
 export async function listWorkItemLinks(ctx: RequestContext, workItemId: string) {
     await assertCanReadWorkItems(ctx, workItemId);
     return runInPmReadContext(ctx, async (db) => {
-        await loadVisibleItem(db, ctx, await visibleProjects(ctx, db), workItemId);
-        return WorkItemLinkRepository.listByWorkItem(db, ctx, workItemId);
+        const v = await visibleProjects(ctx, db);
+        await loadVisibleItem(db, ctx, v, workItemId);
+        const links = await WorkItemLinkRepository.listByWorkItem(db, ctx, workItemId);
+        const pageIds = mayReadPages(ctx) ? links.filter((l) => l.type === 'PAGE').map((l) => l.location) : [];
+        const titles = new Map((await PageRepository.refsByIds(db, ctx, v, pageIds)).map((p) => [p.id, p.title]));
+        return links.map((l) => {
+            if (l.type !== 'PAGE') return l;
+            const title = titles.get(l.location);
+            return title === undefined ? { ...l, title: null, access: 'none' as const } : { ...l, title, access: 'read' as const };
+        });
+    });
+}
+
+/**
+ * "Link a page" (A26a): the caller must read the page, or it is a 404 as if
+ * absent. No title is stored, and a page linked twice is one link.
+ */
+async function addPageLink(ctx: RequestContext, workItemId: string, pageId: string) {
+    if (!isRefId(pageId)) throw badRequest('A page link names a page.', { reason: 'PAGE_ID' });
+    if (!mayReadPages(ctx)) throw notFound('Page not found', { reason: 'PAGE_NOT_FOUND' });
+    return runInPmContext(ctx, async (db) => {
+        const v = await visibleProjects(ctx, db);
+        const item = await loadWritableItem(db, ctx, v, workItemId);
+        const { page } = await loadReadablePage(db, ctx, v, pageId);
+        const existing = await WorkItemLinkRepository.pageLink(db, ctx, workItemId, page.id);
+        const link = existing ?? (await WorkItemLinkRepository.link(db, ctx, workItemId, { type: 'PAGE', location: page.id, title: null }));
+        if (!existing) await logLinked(db, ctx, item, link, { pageId: page.id });
+        return { ...link, title: page.title, access: 'read' as const };
+    });
+}
+
+const LINK_NOUNS: Readonly<Record<WorkItemLinkType, string>> = { URL: 'a URL', PULL_REQUEST: 'a PULL_REQUEST', COMMIT: 'a COMMIT', PAGE: 'a page' };
+
+async function logLinked(db: PrismaTx, ctx: RequestContext, item: WorkItemGateRow, link: { id: string; type: string }, metadata?: Record<string, unknown>): Promise<void> {
+    await logEvent(db, ctx, {
+        action: 'WORK_ITEM_LINKED',
+        entityType: 'WorkItem',
+        entityId: item.id,
+        details: `Linked ${keyOf(item)} to ${LINK_NOUNS[link.type as WorkItemLinkType]}`,
+        detailsJson: {
+            category: 'relationship',
+            operation: 'linked',
+            sourceEntity: 'WorkItem',
+            sourceId: item.id,
+            targetEntity: 'WorkItemLink',
+            targetId: link.id,
+            relation: link.type,
+        },
+        ...(metadata ? { metadata } : {}),
     });
 }
 
 export async function addWorkItemLink(ctx: RequestContext, workItemId: string, input: { type: WorkItemLinkType; location: string; title?: string | null }) {
     await assertCanEditWorkItems(ctx, workItemId);
     if (!(WORK_ITEM_LINK_TYPES as readonly string[]).includes(input.type)) throw badRequest('Unknown link type.', { reason: 'LINK_TYPE' });
+    if (input.type === 'PAGE') return addPageLink(ctx, workItemId, input.location.trim());
     // A URL is percent-encoded rather than run through `sanitizePlainText`,
     // which would decode `&region=` into `®ion=`.
     const location = sanitizeUrlText(input.location);
@@ -259,21 +315,7 @@ export async function addWorkItemLink(ctx: RequestContext, workItemId: string, i
     return runInPmContext(ctx, async (db) => {
         const item = await loadWritableItem(db, ctx, await visibleProjects(ctx, db), workItemId);
         const link = await WorkItemLinkRepository.link(db, ctx, workItemId, { type: input.type, location, title });
-        await logEvent(db, ctx, {
-            action: 'WORK_ITEM_LINKED',
-            entityType: 'WorkItem',
-            entityId: workItemId,
-            details: `Linked ${keyOf(item)} to a ${input.type}`,
-            detailsJson: {
-                category: 'relationship',
-                operation: 'linked',
-                sourceEntity: 'WorkItem',
-                sourceId: workItemId,
-                targetEntity: 'WorkItemLink',
-                targetId: link.id,
-                relation: input.type,
-            },
-        });
+        await logLinked(db, ctx, item, link);
         return link;
     });
 }
