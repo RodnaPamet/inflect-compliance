@@ -190,6 +190,8 @@ const REVIEWED: Record<string, { major: number }> = {
     yjs: { major: 13 },
     'y-protocols': { major: 1 },
     '@tiptap/y-tiptap': { major: 3 },
+    '@hocuspocus/server': { major: 4 },
+    '@hocuspocus/provider': { major: 4 },
 };
 
 /** Major of a caret/tilde/plain semver range (`^8.0.7` → 8). */

@@ -33,6 +33,7 @@ import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { logEvent } from '../events/audit';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { notFound, badRequest, forbidden, ConflictError } from '@/lib/errors/types';
+import { announceAccessChange } from '@/lib/modules/access-changes';
 import type { Role } from '@prisma/client';
 import {
     BUILT_IN_SCOPE_REFUSAL,
@@ -251,7 +252,7 @@ export async function updateTenantMemberRole(
 ) {
     assertRoleChangeRequested(ctx, input.role);
 
-    return runInTenantContext(ctx, async (db) => {
+    const changed = await runInTenantContext(ctx, async (db) => {
         // First, before the membership is read and the owners counted (#5388).
         await lockTenantOwners(db, ctx.tenantId);
         const membership = await findActiveMembership(db, ctx, input.membershipId);
@@ -277,6 +278,8 @@ export async function updateTenantMemberRole(
         await logRoleChange(db, ctx, membership, input.role, updated.id);
         return updated;
     });
+    await announceAccessChange(ctx.tenantId, [changed.user.id]);
+    return changed;
 }
 
 /**
@@ -303,7 +306,7 @@ export async function updateTenantMemberRoleAndCustomRole(
     assertRoleChangeRequested(ctx, input.role);
     assertCanManageMembers(ctx);
 
-    return runInTenantContext(ctx, async (db) => {
+    const changed = await runInTenantContext(ctx, async (db) => {
         // First, before the membership is read and the owners counted (#5388).
         await lockTenantOwners(db, ctx.tenantId);
         const membership = await findActiveMembership(db, ctx, input.membershipId);
@@ -335,6 +338,8 @@ export async function updateTenantMemberRoleAndCustomRole(
         });
         return updated;
     });
+    await announceAccessChange(ctx.tenantId, [changed.user.id]);
+    return changed;
 }
 
 /** The role change's checks that need no database: the caller and the role asked for. */
@@ -534,7 +539,7 @@ export async function deactivateTenantMember(
 ) {
     assertCanManageMembers(ctx);
 
-    return runInTenantContext(ctx, async (db) => {
+    const deactivated = await runInTenantContext(ctx, async (db) => {
         // First, before the membership is read and the owners counted (#5388).
         await lockTenantOwners(db, ctx.tenantId);
         const membership = await findActiveMembership(db, ctx, input.membershipId);
@@ -594,6 +599,8 @@ export async function deactivateTenantMember(
 
         return deactivated;
     });
+    await announceAccessChange(ctx.tenantId, [deactivated.user.id]);
+    return deactivated;
 }
 
 /**
@@ -611,7 +618,7 @@ export async function removeTenantMember(
 ) {
     assertCanManageMembers(ctx);
 
-    return runInTenantContext(ctx, async (db) => {
+    const removed = await runInTenantContext(ctx, async (db) => {
         // First, before the membership is read and the owners counted (#5388).
         await lockTenantOwners(db, ctx.tenantId);
         const membership = await db.tenantMembership.findFirst({
@@ -691,6 +698,8 @@ export async function removeTenantMember(
 
         return { id: membership.id, userId: membership.userId };
     });
+    await announceAccessChange(ctx.tenantId, [removed.userId]);
+    return removed;
 }
 
 // ─── Tenant Admin Settings ───

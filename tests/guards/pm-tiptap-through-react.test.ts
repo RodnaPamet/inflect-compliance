@@ -13,7 +13,8 @@
  *   - the lockfile holds one version of every `@tiptap/*` package at the root
  *     (tldraw's own nested copies are its own; `@tiptap/y-tiptap` has its own
  *     version line), and what the page schema and the Yjs binding need is
- *     pinned exactly (module map, decision 828).
+ *     pinned exactly (module map, decision 828), the collaboration server and
+ *     its client among it.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -26,6 +27,8 @@ const declared: Record<string, string> = { ...pkg.dependencies, ...pkg.devDepend
 
 /** What the two processes must read alike: an exact pin, never a range. */
 const EXACT = [
+    '@hocuspocus/provider',
+    '@hocuspocus/server',
     '@tiptap/extension-details',
     '@tiptap/extension-table',
     '@tiptap/extension-table-of-contents',
@@ -61,7 +64,7 @@ describe('Tiptap through @tiptap/react', () => {
         expect([...new Set(root.map(([, v]) => v.version))]).toHaveLength(1);
         expect(root[0]![1].version).toMatch(/^3\./);
         // Two copies of Yjs in one process break its type checks.
-        for (const name of ['yjs', 'y-protocols', 'lib0', '@tiptap/y-tiptap']) {
+        for (const name of ['yjs', 'y-protocols', 'lib0', '@tiptap/y-tiptap', '@hocuspocus/common']) {
             expect({ name, copies: Object.keys(lock.packages).filter((p) => p.endsWith(`node_modules/${name}`)) }).toEqual({ name, copies: [`node_modules/${name}`] });
         }
     });
