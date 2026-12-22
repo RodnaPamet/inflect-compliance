@@ -1,7 +1,8 @@
 /**
- * The file check (Islestone module A31a; Islestone's `file-check.ts`,
- * sub-phase 4.4a, same licensor; its ADR 0017 and owner decisions 450, 454,
- * 462 and 463), run by the `pm-file-check` job as the workspace's system user.
+ * The file check (Islestone modules A31a and A31b; Islestone's
+ * `file-check.ts` and `attachment-effects.ts`, sub-phases 4.4a and 4.4b, same
+ * licensor; its ADR 0017 and owner decisions 450, 454, 458, 462 and 463), run by
+ * the `pm-file-check` job as the workspace's system user.
  *
  * One run handles one upload, in this order; nothing that reads or writes
  * bytes runs inside a transaction:
@@ -24,6 +25,8 @@
  *   6. **Promote** (the usage row locked first): the answer written once while
  *      the file is still PENDING, the reservation moved to the stored bytes,
  *      and the audit entry, of ids, byte counts and the check, never the name.
+ *      The item's watchers hear of an available file and the uploader of a held
+ *      one (`./bells.ts`), and an image's copies are queued (A31b).
  *   7. The staged bytes are deleted.
  *
  * A file deleted while it was checked (its item purged) is noticed at the
@@ -40,6 +43,7 @@ import type { RequestContext } from '@/app-layer/types';
 import { internal } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
+import { previewKindOf } from '@/lib/pm/files/attachments';
 import { stagedUploadPath } from '@/lib/pm/files/config';
 import { DETECTION_HEAD_BYTES, detectContentType, refusedFile } from '@/lib/pm/files/detect';
 import { assertPmFileKey, storedFileKey } from '@/lib/pm/files/keys';
@@ -47,6 +51,8 @@ import { promote, release, remove, type FileUsage } from '@/lib/pm/files/limits'
 import { resolveScanner, scanTimeoutMs, type FileScanner } from '@/lib/pm/files/scanner';
 import { configuredFileStore, providerOf } from '@/lib/pm/files/storage';
 
+import { ringAttached, ringFileHeld } from './bells';
+import { queueFileThumbnail } from './file-thumbnail';
 import { auditAttached, makeFileInTx, removeStagedUpload } from './file-upload';
 
 /** The waits before each retry of a check that gave no answer (minutes). */
@@ -169,6 +175,8 @@ async function storeAndPromote(ctx: RequestContext, { file }: Claimed, bytes: Bu
         const attachments = await FileRepository.attachmentsOfFile(db, ctx, file.id);
         if (answer.check === 'CLEAN') {
             for (const attachment of attachments) await auditAttached(db, ctx, attachment, file);
+            const own = attachments.find((a) => a.parent === 'WORK_ITEM' && a.deletedAt === null);
+            if (own) ringAttached(db, ctx, own.workItemId, file.uploadedByUserId, now);
             return true;
         }
         await FileRepository.markUploadsHeld(db, ctx, file.id, answer.check);
@@ -187,9 +195,13 @@ async function storeAndPromote(ctx: RequestContext, { file }: Claimed, bytes: Bu
                 ...(answer.signature ? { signature: answer.signature.slice(0, 200) } : {}),
             },
         });
+        ringFileHeld(db, ctx, answer.check, file);
         return true;
     });
-    if (promoted) return answer.check;
+    if (promoted) {
+        if (answer.check === 'CLEAN' && previewKindOf(contentType) === 'image') await queueFileThumbnail(ctx.tenantId, file.id);
+        return answer.check;
+    }
     // Another run answered (the row stands, on this same key) or the file was deleted (its object must go too).
     if (!(await runInPmReadContext(ctx, (db) => FileRepository.file(db, ctx, file.id)))) await store.delete(key);
     return 'GONE';
