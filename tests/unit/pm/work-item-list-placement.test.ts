@@ -4,7 +4,7 @@
  * where `placeRow` puts it. Pure, so the optimistic views agree with the
  * server's answer that replaces them.
  */
-import { clientOrdered, compareRows, listQueryString, normaliseFilters, rowBelongs, waitsOnMe } from '@/components/pm/work-items/data/list-filters';
+import { clientOrdered, compareRows, filtersByReviewer, listQueryString, normaliseFilters, rowBelongs, waitsOnMe } from '@/components/pm/work-items/data/list-filters';
 import { placeRow, removeRowFromPages } from '@/components/pm/work-items/data/work-item-cache';
 import type { WorkItemPage, WorkItemRow } from '@/lib/pm/work-items/types';
 
@@ -74,6 +74,12 @@ describe('the PM list filters', () => {
         expect(waitsOnMe({ waitingOnId: 'u-ada,me' })).toBe(true);
         expect(waitsOnMe({ waitingOnId: 'u-ada' })).toBe(false);
         expect(waitsOnMe({})).toBe(false);
+        // A13d: reviewers are not on the row, so the server decides; the row keeps its place.
+        expect(rowBelongs({ reviewerId: 'me' }, row('a', 'a0'))).toBe('unknown');
+        expect(rowBelongs({ reviewerId: 'u-bob', stateCategory: 'DONE' }, row('a', 'a0'))).toBe('no');
+        expect(listQueryString({ reviewerId: 'u-bob,me', projectId: 'p' })).toBe('projectId=p&reviewerId=u-bob%2Cme');
+        expect(filtersByReviewer({ reviewerId: 'me' })).toBe(true);
+        expect(filtersByReviewer({ waitingOnId: 'me' })).toBe(false);
         // A facet that fails decides, whatever the client cannot tell.
         expect(rowBelongs({ q: 'footer', stateCategory: 'DONE' }, row('a', 'a0'))).toBe('no');
     });
