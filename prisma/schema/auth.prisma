@@ -630,6 +630,9 @@ model Tenant {
   pmChecklistRecords        ChecklistRecord[]
   pmCheckResults            CheckResult[]
   pmChecklistSignOffs       ChecklistSignOff[]
+  // A34: electrical design's setting and equipment library.
+  pmElectricalDesignSettings TenantElectricalDesignSettings?
+  pmElectricalEquipment     ElectricalEquipment[]
 
   @@index([organizationId])
   /// Per-region operational scans (e.g. "list every EU tenant").
