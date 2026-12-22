@@ -69,7 +69,7 @@ export async function listPageAttachments(ctx: RequestContext, pageId: string): 
         const names = await uploadersOf(db, ctx, rows);
         const mayChange = mayChangePageFiles(ctx, page);
         const open = await attachingIsOpen(db, ctx);
-        return { attachments: rows.map((r) => attachmentDataOf(r, names, mayChange)), viewer: { attach: open && mayChange, attachToComment: open && mayAttachToPageComment(ctx, page) } };
+        return { attachments: rows.map((r) => attachmentDataOf(ctx, r, names, mayChange)), viewer: { attach: open && mayChange, attachToComment: open && mayAttachToPageComment(ctx, page) } };
     });
 }
 

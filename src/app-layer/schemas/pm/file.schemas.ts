@@ -6,7 +6,7 @@
  */
 import { z } from 'zod';
 
-import { FILE_READS, PAGE_UPLOAD_TARGETS } from '@/lib/pm/files/attachments';
+import { ALLOW_REASON_MAX, FILE_READS, PAGE_UPLOAD_TARGETS } from '@/lib/pm/files/attachments';
 
 const Bytes = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 
@@ -18,6 +18,9 @@ export const FileReadQuerySchema = z.object({ as: z.enum(FILE_READS).default('do
 
 /** `GET /pm/files/:id/content` (A31b): the token the download redirect wrote. */
 export const FileContentQuerySchema = z.object({ token: z.string().min(1).max(128) });
+
+/** `POST …/allow` (A32b): the usecase holds the length once the text is sanitised. */
+export const AllowFileSchema = z.object({ reason: z.string().min(1).max(ALLOW_REASON_MAX * 4) }).strict();
 
 /** A tus creation's `Upload-Metadata`: the file's name and what it is attached to. */
 export const UploadMetadataSchema = z.object({ filename: z.string().min(1).max(1024), parent: z.enum(['WORK_ITEM', 'COMMENT']), workItemId: z.string().min(1).max(64) });

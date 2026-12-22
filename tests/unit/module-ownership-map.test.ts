@@ -230,6 +230,7 @@ describe('owners', () => {
             'jobs.pm-calendar-teardown',
             'jobs.pm-cycle-rollover',
             'jobs.pm-file-check',
+            'jobs.pm-file-recheck',
             'jobs.pm-file-sweep',
             'jobs.pm-file-thumbnail',
             'jobs.pm-goal-purge',
