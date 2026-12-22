@@ -42,8 +42,17 @@ import { prosemirrorJSONToYXmlFragment, yXmlFragmentToProsemirrorJSON } from '@t
 
 import { isAllowedPageUri } from '../link-uri';
 import { isRefId } from '../ref-id';
-import { HEADING_ID, PAGE_FRAGMENT, isReferenceNode, normaliseCalloutTone, pageSchemaExtensions } from './schema';
+import { HEADING_ID, PAGE_FRAGMENT, PAGE_IMAGE, isReferenceNode, normaliseCalloutTone, pageSchemaExtensions } from './schema';
 import { pageRevisionStanding } from './schema-revision';
+
+/**
+ * What a projection is checked against beyond the schema (A32h): the page's own
+ * embedded files, which the store path reads. Absent, an image needs only a
+ * well-formed id.
+ */
+export interface ProjectionChecks {
+    embeddedIds?: ReadonlySet<string>;
+}
 
 /** Deeper nesting than this is dropped: no page needs it, and it bounds the walk. */
 export const MAX_DEPTH = 48;
@@ -122,6 +131,8 @@ function checkNodeAttr(type: string, name: string, value: string | number | bool
         case 'workItemEmbed.id':
         case 'pageLink.id':
             return isRefId(value) ? value : undefined;
+        case 'image.attachmentId':
+            return isRefId(value) ? value : undefined;
         case 'codeBlock.language':
             return undefined; // plain code blocks only (decision 351)
         case 'tableCell.colspan':
@@ -175,7 +186,7 @@ function walkMarks(schema: Schema, raw: unknown, drops: ProjectionDrops): JSONCo
     return out.length > 0 ? out : undefined;
 }
 
-function walkNode(schema: Schema, raw: unknown, depth: number, drops: ProjectionDrops): JSONContent | null {
+function walkNode(schema: Schema, raw: unknown, depth: number, drops: ProjectionDrops, checks: ProjectionChecks): JSONContent | null {
     if (!raw || typeof raw !== 'object') return null;
     const node = raw as { type?: unknown; text?: unknown; attrs?: unknown; marks?: unknown; content?: unknown };
     const type = typeof node.type === 'string' ? node.type : '';
@@ -202,17 +213,26 @@ function walkNode(schema: Schema, raw: unknown, depth: number, drops: Projection
         drops.nodes += 1;
         return null;
     }
+    // An image names one of the page's own embedded files or is nothing (A32h).
+    if (type === PAGE_IMAGE) {
+        const id = out.attrs?.attachmentId;
+        if (!isRefId(id) || (checks.embeddedIds && !checks.embeddedIds.has(id))) {
+            drops.nodes += 1;
+            return null;
+        }
+        return { type, attrs: { attachmentId: id } };
+    }
     if (Array.isArray(node.content)) {
-        const content = walkChildren(schema, node.content, depth + 1, drops);
+        const content = walkChildren(schema, node.content, depth + 1, drops, checks);
         if (content.length > 0) out.content = content;
     }
     return out;
 }
 
-function walkChildren(schema: Schema, raw: readonly unknown[], depth: number, drops: ProjectionDrops): JSONContent[] {
+function walkChildren(schema: Schema, raw: readonly unknown[], depth: number, drops: ProjectionDrops, checks: ProjectionChecks): JSONContent[] {
     const out: JSONContent[] = [];
     for (const child of raw) {
-        const walked = walkNode(schema, child, depth, drops);
+        const walked = walkNode(schema, child, depth, drops, checks);
         if (walked) out.push(walked);
     }
     return out;
@@ -230,11 +250,11 @@ export function plainTextOf(doc: PMNode): string {
  * Walk raw ProseMirror JSON (from a fragment, or a request) against the page
  * schema and build the projections. Never throws on bad input.
  */
-export function projectDocumentJson(raw: unknown): Projection {
+export function projectDocumentJson(raw: unknown, checks: ProjectionChecks = {}): Projection {
     const schema = pageSchema();
     const drops = emptyDrops();
     const rootContent = raw && typeof raw === 'object' && Array.isArray((raw as { content?: unknown }).content) ? ((raw as { content: unknown[] }).content) : [];
-    const content = walkChildren(schema, rootContent, 1, drops);
+    const content = walkChildren(schema, rootContent, 1, drops, checks);
     const json: JSONContent = { type: 'doc', content: content.length > 0 ? content : [{ type: 'paragraph' }] };
     let node: PMNode;
     try {
@@ -247,17 +267,17 @@ export function projectDocumentJson(raw: unknown): Projection {
 }
 
 /** The projections of a Yjs document's page fragment. */
-export function projectDoc(doc: Y.Doc): Projection {
+export function projectDoc(doc: Y.Doc, checks: ProjectionChecks = {}): Projection {
     if (pageRevisionStanding(doc) === 'newer') return { ok: false, drops: emptyDrops(), reason: 'NEWER_SCHEMA' };
-    return projectDocumentJson(yXmlFragmentToProsemirrorJSON(doc.getXmlFragment(PAGE_FRAGMENT)));
+    return projectDocumentJson(yXmlFragmentToProsemirrorJSON(doc.getXmlFragment(PAGE_FRAGMENT)), checks);
 }
 
 /** The projections of an encoded Yjs state (an update from `Y.encodeStateAsUpdate`). */
-export function projectState(state: Uint8Array): Projection {
+export function projectState(state: Uint8Array, checks: ProjectionChecks = {}): Projection {
     const doc = new Y.Doc({ gc: true });
     try {
         Y.applyUpdate(doc, state);
-        return projectDoc(doc);
+        return projectDoc(doc, checks);
     } finally {
         doc.destroy();
     }
