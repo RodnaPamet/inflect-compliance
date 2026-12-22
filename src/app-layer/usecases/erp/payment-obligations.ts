@@ -374,7 +374,7 @@ function assertPayeeLive(payee: { payeeStatus: string }): void {
 function auditFacts(o: ErpPaymentObligationRow) {
     return {
         bookId: o.bookId, obligationKind: o.obligationKind, sourceRevision: o.sourceRevision, dueDay: dateAsDay(o.dueDay), currency: o.currency,
-        ...(o.obligationKind === 'PAYROLL' ? {} : { amount: minorAsText(o.amountMinor), payeeId: o.payeeId, sourceKey: o.sourceKey, filingId: o.filingId }),
+        ...(o.obligationKind === 'PAYROLL' ? {} : { ...(o.obligationSource === MANUAL_PAYMENT_SOURCE ? { amount: minorAsText(o.amountMinor) } : {}), payeeId: o.payeeId, sourceKey: o.sourceKey, filingId: o.filingId }),
     };
 }
 
