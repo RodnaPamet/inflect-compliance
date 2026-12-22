@@ -280,6 +280,8 @@ model ErpBook {
   filings  ErpFilingObligation[]
   issuerRoutes   ErpIssuerRoute[]
   routedSources  ErpRoutedSource[]
+  accounts        ErpAccount[]
+  dimensionValues ErpDimensionValue[]
   tenant   Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, code])

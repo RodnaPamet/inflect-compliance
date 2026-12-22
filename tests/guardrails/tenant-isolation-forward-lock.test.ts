@@ -42,6 +42,8 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     ErpBook: 'tests/integration/erp-books.test.ts',
     ErpFiscalPeriod: 'tests/integration/erp-books.test.ts',
     ErpAccountingPolicy: 'tests/integration/erp-books.test.ts',
+    ErpAccount: 'tests/integration/erp-ledger-accounts.test.ts',
+    ErpDimensionValue: 'tests/integration/erp-ledger-accounts.test.ts',
     ErpFilingObligation: 'tests/integration/erp-filings.test.ts',
     ErpNapAuthority: 'tests/integration/erp-filings.test.ts',
     ErpIssuerRoute: 'tests/integration/erp-routing.test.ts',

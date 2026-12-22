@@ -941,6 +941,12 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ErpAccountingPolicy:
         'usecases/erp/books.ts reads one book\'s policy revisions (equality on tenantId and bookId, optionally status, ' +
         'ORDER BY revision or effectiveFrom, take 500), served by [tenantId, bookId, status] and the unique [bookId, revision].',
+    ErpAccount:
+        'usecases/erp/ledger-accounts.ts::listErpAccounts reads one book\'s chart (equality on tenantId and bookId, optional kind ' +
+        'or controlKind, ORDER BY code, take 2001), served by [tenantId, bookId, code].',
+    ErpDimensionValue:
+        'usecases/erp/ledger-accounts.ts::listErpDimensionValues reads one book\'s values (equality on tenantId and bookId, ' +
+        'optional dimension, ORDER BY dimension, code, take 2001), served by [tenantId, bookId, dimension].',
     // ── The PM module's work configuration (Islestone module A2a) ──
     Team:
         'repositories/pm/TeamRepository.ts lists a workspace\'s teams (equality on tenantId, ORDER BY name, id, take 200), ' +
