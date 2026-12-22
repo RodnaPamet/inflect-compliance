@@ -5864,9 +5864,10 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
 - **A module task is written only by its module** (P05.1b, U23). The
   generic task usecases refuse a module task by name (409
   `MODULE_TASK_OWN_ROUTES`: edit, status, assign, delete, every bulk verb,
-  links, comments, watchers, evidence and the checklist), through
-  `refuseModuleTaskWrite` in `usecases/task-module.ts`, the Platform writer a
-  module calls. `bindModuleTaskWriter` names the module for the transaction
+  links, comments, watchers, evidence (an upload naming the task included)
+  and the checklist), through `refuseModuleTaskWrite` in
+  `usecases/task-module.ts`, the Platform writer a module calls.
+  `bindModuleTaskWriter` names the module for the transaction
   (`app.task_writer_module`, only for a held module and a person), and the
   RESTRICTIVE `module_task_writer_*` policies on `Task` and its three
   children admit an `app_user` write of a module row only under that name.
@@ -5896,8 +5897,8 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `crm_private_note_author` against `app.user_id`, the OWNER included),
   never on the timeline, and no audit row carries the body; the import
   reversal learns only WHICH accounts carry one, through the SECURITY
-  DEFINER `crm_accounts_with_private_notes`. The legacy due email skips
-  module tasks (`sourceModule: null`), so a CRM task is reminded only by
+  DEFINER `crm_accounts_with_private_notes`. The legacy due email and
+  deadline digest skip module tasks (`sourceModule: null`), so a CRM task is reminded only by
   P05.3's per-due-version notices. The routes (P05.1c) are `crm/tasks`
   (GET list, POST create), `crm/tasks/[taskId]` (GET, PATCH title and
   description) and one POST per command (`start`, `complete`, `reopen`,

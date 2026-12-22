@@ -32,7 +32,6 @@ import { TERMINAL_TASK_STATUSES } from '../domain/task-status';
 import { openRiskStatusFilter } from '../domain/risk-status';
 import { CONTROL_TEST_ELIGIBILITY } from '../domain/control-test-due';
 import { appendAuditEntry } from '@/lib/audit';
-import { keepRowsOfHeldModules } from '@/lib/server/module-grants.server';
 
 // ─── Configuration ──────────────────────────────────────────────────
 
@@ -280,9 +279,7 @@ async function scanTasks(
     };
     if (tenantId) where.tenantId = tenantId;
 
-    // The owning client is not bound to any workspace's modules, so a module's
-    // task is kept only where its workspace holds the module now (P02.3).
-    const tasks = await keepRowsOfHeldModules(await scanBothSides(
+    const tasks = await scanBothSides(
         'TASK',
         1000,
         now,
@@ -290,19 +287,20 @@ async function scanTasks(
         capped,
         (range, order, take) =>
             prisma.task.findMany({
-                where: { ...where, dueAt: range },
+                // A module's task is reminded by its module, once per due
+                // version (Inflect Business P05.3), never by this digest.
+                where: { ...where, sourceModule: null, dueAt: range },
                 select: {
                     id: true,
                     tenantId: true,
                     title: true,
                     dueAt: true,
                     assigneeUserId: true,
-                    sourceModule: true,
                 },
                 orderBy: { dueAt: order },
                 take,
             }),
-    ));
+    );
 
     const items: DueItem[] = [];
     for (const t of tasks) {

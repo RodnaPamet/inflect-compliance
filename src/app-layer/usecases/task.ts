@@ -1838,6 +1838,7 @@ export async function unlinkTaskEvidence(
 ) {
     assertCanWriteTasks(ctx);
     const outcome = await runInTenantContext(ctx, async (db) => {
+        await assertTaskInTenant(db, ctx, taskId);
         const evidence = await db.evidence.findFirst({
             where: { id: evidenceId, taskId, tenantId: ctx.tenantId },
             select: { id: true },

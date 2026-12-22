@@ -13,6 +13,7 @@ import { CreateEvidenceSchema, UpdateEvidenceSchema } from '@/lib/schemas';
 import { evidenceContentRole, isEvidenceContentEditable } from '@/lib/evidence-content';
 import { sanitizePlainText, sanitizeUrlText } from '@/lib/security/sanitize';
 import { resolveTenantSlugForLinks, tenantPageLink } from '../notifications/tenant-link';
+import { refuseModuleTaskWrite } from './task-module';
 
 /**
  * Epic D.2 three-state preserving wrapper over `sanitizePlainText`.
@@ -1063,9 +1064,10 @@ export async function uploadEvidenceFile(
         if (taskId) {
             const task = await db.task.findFirst({
                 where: { id: taskId, tenantId: ctx.tenantId },
-                select: { id: true },
+                select: { id: true, sourceModule: true },
             });
             if (!task) throw badRequest('INVALID_TASK', 'Task not found or belongs to a different tenant');
+            refuseModuleTaskWrite([task]);
         }
 
         // Validate risk belongs to the same tenant
