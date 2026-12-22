@@ -21836,6 +21836,7 @@
       "ERP_HR_ABSENCE_RECORDED": "Absence recorded",
       "ERP_HR_ABSENCE_DECIDED": "Absence decided",
       "ERP_HR_ABSENCE_CANCELLED": "Absence cancelled",
+      "ERP_HR_RESTRICTED_NOTE_READ": "Restricted absence details read",
       "ERP_HR_RESTRICTED_NOTE_SAVED": "Restricted absence details saved",
       "ERP_HR_LEAVE_OPENING_RECORDED": "Opening leave balance recorded",
       "ERP_SHIFT_RECORDED": "Shift recorded",

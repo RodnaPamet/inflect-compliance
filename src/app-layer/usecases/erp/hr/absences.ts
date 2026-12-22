@@ -153,16 +153,17 @@ async function workingDaysInTx(db: PrismaTx, tenantId: string, e: TimeEmployment
 const commandReused = () =>
     new ConflictError('This command id was already used for something else.', { reason: 'ERP_HR_COMMAND_REUSED' });
 
-/** An audit row says an absence changed: its dates and days, never its kind or its state. */
+/**
+ * An audit row says an absence changed, never whose or when. Sickness has no
+ * decision row, so a name or a date here would tell a reader of the audit log
+ * who was ill. HR finds the record by its id.
+ */
 async function logAbsence(db: PrismaTx, ctx: RequestContext, action: string, row: AbsenceRow): Promise<void> {
     await logEvent(db, ctx, {
         action,
         entityType: 'ErpAbsence',
         entityId: row.id,
-        detailsJson: {
-            category: 'custom', event: action.toLowerCase(), kind: 'ABSENCE', employmentNumber: row.employment.employmentNumber,
-            startsOn: dateAsDay(row.startsOn), endsOn: dateAsDay(row.endsOn), workingDays: row.workingDays,
-        },
+        detailsJson: { category: 'custom', event: action.toLowerCase(), kind: 'ABSENCE' },
     });
 }
 
@@ -417,7 +418,20 @@ export async function readMedical(ctx: RequestContext, absenceId: string): Promi
     await assertErpHr(ctx, 'view', 'ErpAbsence');
     // Before the record is looked up, so the refusal says nothing about it.
     await assertMedicalView(ctx);
-    return runInTenantContext(ctx, async (db) => medicalView(await findSicknessInTx(db, ctx, absenceId)));
+    return runInTenantContext(ctx, async (db) => {
+        const row = await findSicknessInTx(db, ctx, absenceId);
+        // As a save is recorded: that somebody read one, not which absence is sickness.
+        await logEvent(db, ctx, {
+            action: 'ERP_HR_RESTRICTED_NOTE_READ',
+            entityType: 'ErpAbsence',
+            entityId: 'restricted',
+            detailsJson: {
+                category: 'custom', event: 'erp_hr_restricted_note_read',
+                recordRef: keyedChangeDigest('erp-hr-restricted-note', row.id),
+            },
+        });
+        return medicalView(row);
+    });
 }
 
 /** Save the certificate and the note; a field left out keeps what is there. A month approved for payroll does not stop it. */

@@ -21836,6 +21836,7 @@
       "ERP_HR_ABSENCE_RECORDED": "Записано отсъствие",
       "ERP_HR_ABSENCE_DECIDED": "Взето решение за отсъствие",
       "ERP_HR_ABSENCE_CANCELLED": "Отменено отсъствие",
+      "ERP_HR_RESTRICTED_NOTE_READ": "Прочетени ограничени данни за отсъствие",
       "ERP_HR_RESTRICTED_NOTE_SAVED": "Записани ограничени данни за отсъствие",
       "ERP_HR_LEAVE_OPENING_RECORDED": "Записан начален остатък от отпуск",
       "ERP_SHIFT_RECORDED": "Записана смяна",
