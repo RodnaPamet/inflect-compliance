@@ -2353,8 +2353,7 @@ its ADR 0009 and decisions 148 to 165):
   switch), returned, and completed; a watcher hears each response unless one of
   these told them. 11 of the module's 21 bell types still wait for their area.
 - **Not here.** A step that names a recipient list (A12g, with the lists); the
-  emails for a request and a return (A12e); the automation events (A35); the
-  time a step waited, for analytics (A22).
+  automation events (A35); the time a step waited, for analytics (A22).
 - **Tests.** `tests/integration/pm-review-record.test.ts` (the database's own
   rules, as `app_user`), `pm-review-api.test.ts`, `pm-review-history.test.ts`;
   guards `pm-review-close-paths` and `pm-review-response-seam`.
@@ -2386,8 +2385,24 @@ As built (A13c, the review reminders; Islestone's decision 161):
   live item, a live, unarchived project; pages of 500, one write a page.
 - **Words and switch.** `PM_WORK_ITEM_REVIEW_DUE`, "Review due", in three
   sentences. 10 of the module's 21 bell types still wait for their area.
-- **Not here.** The daily email of due reviews (A12e).
 - **Tests.** `tests/integration/pm-review-due-reminders.test.ts`.
+
+As built (A13d1, reviews in each person's notification choices, the emails and
+the digest; Islestone's 2.8a, its decision 161):
+- **Four kinds a person chooses about** (A12e's one table): a review asked of
+  them and an item returned, by email at once; a review due, in the digest; a
+  completed round, in the bell only. "At once" is offered for the first two,
+  and the CHECK `PmNotificationPreference_immediate_types` says the same
+  (migration `20270102100000_pm_review_notification_preferences`).
+- **Two emails**, "Your review is requested" and "A work item was returned", in
+  the workspace's language, each naming the item, the step and who, never the
+  response's text. A step left with nobody rings under the kind of a request
+  and is not mailed, as in Islestone.
+- **The bells' keys** hold the item's id where every bell of an item does, so
+  the Inbox and the digest ask again whether the reader may see it.
+- **Tests.** `tests/unit/pm/notification-preferences.test.ts`,
+  `tests/unit/pm/pm-emails.test.ts`,
+  `tests/integration/pm-notification-preferences.test.ts`.
 
 As built (A14a, the scheduling engine; A14 is Islestone's 3.1a in three parts:
 a, the engine; b, working calendars and a project's due date on the server;

@@ -8,7 +8,8 @@
  *     caller only and audited, a reset, the refusals, the workspace's ceiling;
  *   - the writer asks each person: a type somebody switched off rings the
  *     others and not them;
- *   - the emails at once (assigned, waiting on, mentioned): by default, one for
+ *   - the emails at once (assigned, waiting on, mentioned, a review asked, an
+ *     item returned): by default, one for
  *     everything one action assigned, never when the person chose daily or off
  *     or the workspace switched email off, and still when only the bell is off;
  *   - the daily digest: who gets one, what is in it, what is left out, once a
@@ -41,6 +42,7 @@ import { createTeam } from '@/app-layer/usecases/pm/team';
 import { assignWorkItem, createWorkItem, deleteWorkItem, setWorkItemState, setWorkItemWaitingOn } from '@/app-layer/usecases/pm/work-item';
 import { bulkAssignWorkItems } from '@/app-layer/usecases/pm/work-item-bulk';
 import { addComment, addWatcher } from '@/app-layer/usecases/pm/work-item-collab';
+import { respondToReviewStep, sendWorkItemReview, setWorkItemReviewSteps, skipReviewStep } from '@/app-layer/usecases/pm/work-item-review';
 import { listWorkItemTypes } from '@/app-layer/usecases/pm/work-item-type';
 import { listWorkflowStates } from '@/app-layer/usecases/pm/workflow-state';
 import { verifyAuditChain } from '@/lib/audit';
@@ -80,6 +82,7 @@ describeFn('the PM notification preferences', () => {
     let teamId = '';
     let projectId = '';
     let typeId = '';
+    let typeName = '';
 
     beforeAll(async () => {
         process.env.MODULE_PREVIEW_PM_TENANTS = `${A},${B}`;
@@ -96,7 +99,7 @@ describeFn('the PM notification preferences', () => {
         await prisma.tenantModuleRole.create({ data: { tenantId: A, userId: users.roleless!, module: 'PM', role: 'GUEST' } });
         teamId = (await createTeam(owner(), { name: 'Core' })).id;
         projectId = (await createProject(owner(), { teamId, name: 'Choices', keyPrefix: 'CHO' })).id;
-        typeId = (await listWorkItemTypes(owner()))[0]!.id;
+        ({ id: typeId, name: typeName } = (await listWorkItemTypes(owner()))[0]!);
     });
 
     const clean = async () => {
@@ -140,7 +143,10 @@ describeFn('the PM notification preferences', () => {
         it('refuses "at once" for a type that does not offer it, and a type that is not the module’s', async () => {
             await expect(prisma.pmNotificationPreference.create({ data: row({ type: 'PM_WORK_ITEM_WATCH_UPDATE', emailDelivery: 'IMMEDIATE' }) })).rejects.toThrow(/PmNotificationPreference_immediate_types/);
             await expect(prisma.pmNotificationPreference.create({ data: row({ type: 'TASK_ASSIGNED' }) })).rejects.toThrow(/PmNotificationPreference_module_types/);
-            for (const type of ['PM_WORK_ITEM_ASSIGNED', 'PM_WORK_ITEM_WAITING_ON', 'PM_WORK_ITEM_MENTIONED'] as const) {
+            for (const type of ['PM_WORK_ITEM_REVIEW_COMPLETED', 'PM_WORK_ITEM_REVIEW_DUE'] as const) {
+                await expect(prisma.pmNotificationPreference.create({ data: row({ type, emailDelivery: 'IMMEDIATE' }) })).rejects.toThrow(/PmNotificationPreference_immediate_types/);
+            }
+            for (const type of ['PM_WORK_ITEM_ASSIGNED', 'PM_WORK_ITEM_WAITING_ON', 'PM_WORK_ITEM_MENTIONED', 'PM_WORK_ITEM_REVIEW_REQUESTED', 'PM_WORK_ITEM_REVIEW_RETURNED'] as const) {
                 await expect(prisma.pmNotificationPreference.create({ data: row({ type, emailDelivery: 'IMMEDIATE' }) })).resolves.toBeDefined();
             }
         });
@@ -276,6 +282,31 @@ describeFn('the PM notification preferences', () => {
             expect((await mailed()).map((m) => m.split(':')[0])).toEqual(['ana']);
         });
 
+        it('a review asked of a person and an item returned are emailed by default, never the response’s text; a completed round is not', async () => {
+            const step = { name: 'Legal', mode: 'ALL' as const, dueInWorkingDays: 2, memberIds: [users.ana!, users.vera!] };
+            const item = await newItem('Contract', { assigneeId: users.boris });
+            const planned = await setWorkItemReviewSteps(owner(), item.id, { steps: [step] });
+            await clean();
+            await choose('vera', 'PM_WORK_ITEM_REVIEW_REQUESTED', true, 'DAILY');
+            const sent = await sendWorkItemReview(owner(), item.id, planned.rounds[0]!.version);
+            expect(await rung()).toEqual(['ana', 'vera']);
+            expect(await mailed()).toEqual([`ana: Your review is requested: [${item.key}] Contract (${typeName})`]);
+            await respondToReviewStep(as('ana'), item.id, sent.rounds[0]!.steps[0]!.id, { outcome: 'RETURNED', text: 'The secret clause' });
+            const rows = await prisma.notificationOutbox.findMany({ where: { tenantId: A, type: 'PM_WORK_ITEM_REVIEW_RETURNED' } });
+            expect(rows.map((r) => r.toEmail).sort()).toEqual([address('boris'), address('owner')]);
+            expect(rows[0]!.bodyText).toContain('Ana returned a work item at the review step "Legal":');
+            expect(rows[0]!.bodyText).toContain(`https://app.example/t/${A}/pm/work-items/${item.key}`);
+            expect(rows.map((r) => `${r.subject}${r.bodyText}${r.bodyHtml}`).join()).not.toContain('secret');
+
+            // The next round, whose only step nobody has to answer any more, completes in the bell only.
+            await clean();
+            const again = await sendWorkItemReview(owner(), item.id);
+            await prisma.notificationOutbox.deleteMany({ where: { tenantId: A } });
+            await skipReviewStep(as('boris'), item.id, again.rounds[0]!.steps[0]!.id);
+            expect(await prisma.notification.count({ where: { tenantId: A, type: 'PM_WORK_ITEM_REVIEW_COMPLETED' } })).toBe(1);
+            expect(await mailed()).toEqual([]);
+        });
+
         it('an API key’s assignment names nobody', async () => {
             await newItem('By key', { assigneeId: users.ana }, { ...owner(), apiKeyId: 'key-1' } as never);
             expect((await prisma.notificationOutbox.findFirst({ where: { tenantId: A } }))!.bodyText).toContain('You were assigned a work item:');
@@ -289,7 +320,7 @@ describeFn('the PM notification preferences', () => {
         const HOUR = 3_600_000;
         const bell = (key: string, type: NotificationType, itemId: string, message: string, over: Record<string, unknown> = {}) => {
             const day = String(over.day ?? 'd');
-            const dedupeKey = type.startsWith('PM_INTAKE') ? bellKeys.intakeReceived(A, itemId, `${users[key]}-${message}`) : bellKeys.watched(A, itemId, users[key]!, 'commented', `${message}-${day}`);
+            const dedupeKey = type === 'PM_WORK_ITEM_REVIEW_DUE' ? bellKeys.reviewDue(A, 'TODAY', itemId, `step-${message}`, users[key]!) : type.startsWith('PM_INTAKE') ? bellKeys.intakeReceived(A, itemId, `${users[key]}-${message}`) : bellKeys.watched(A, itemId, users[key]!, 'commented', `${message}-${day}`);
             return prisma.notification.create({
                 data: { tenantId: A, userId: users[key]!, type, title: 'Watched work item updated', message, sourceModule: 'PM', dedupeKey, createdAt: new Date(MORNING.getTime() - HOUR), ...over },
             });
@@ -333,6 +364,9 @@ describeFn('the PM notification preferences', () => {
             await bell('ana', 'PM_WORK_ITEM_WATCH_UPDATE', today, 'Old', { createdAt: new Date(MORNING.getTime() - 30 * HOUR) });
             await bell('ana', 'PM_WORK_ITEM_WATCH_UPDATE', ids.Deleted!.id, 'About a deleted item');
             await bell('ana', 'PM_WORK_ITEM_WATCH_UPDATE', ids['On the shelf']!.id, 'About a shelved item');
+            await bell('ana', 'PM_WORK_ITEM_REVIEW_DUE', today, 'A review due');
+            await bell('ana', 'PM_WORK_ITEM_REVIEW_DUE', ids.Deleted!.id, 'A review of a deleted item');
+            await bell('ana', 'PM_WORK_ITEM_REVIEW_COMPLETED', today, 'A completed review');
             await bell('ana', 'PM_WORK_ITEM_ASSIGNED', today, 'At once already');
             await bell('ana', 'PM_WORK_ITEM_DUE', today, 'Due bell');
             await bell('ana', 'PM_WORK_ITEM_WATCH_UPDATE', today, 'Another module', { sourceModule: null });
@@ -347,18 +381,19 @@ describeFn('the PM notification preferences', () => {
 
             await mailWorkspaceDigests(await system(), MORNING);
             const digest = (await digestOf('ana'))!;
-            expect(digest.subject).toBe('Your daily digest: 4 work items due, 2 notifications');
+            expect(digest.subject).toBe('Your daily digest: 4 work items due, 3 notifications');
             for (const said of [
                 `[${ids.Overdue!.key}] Overdue, due Mar 8, 2031`,
                 `[${ids.Today!.key}] Today, due Mar 10, 2031 https://app.example/t/${A}/pm/work-items/${ids.Today!.key}`,
                 `[${ids['In a week']!.key}] In a week`,
                 `[${ids['Waits on Ana']!.key}] Waits on Ana, due Mar 11, 2031 (waiting on you)`,
                 'Fresh',
+                'A review due',
                 'A request for Ana',
             ]) {
                 expect(digest.bodyText).toContain(said);
             }
-            for (const left of ['In a month', 'Closed', 'Deleted', 'On the shelf', 'Read', 'Done', 'Old', 'deleted item', 'shelved item', 'At once already', 'Due bell', 'Another module']) {
+            for (const left of ['In a month', 'Closed', 'Deleted', 'On the shelf', 'Read', 'Done', 'Old', 'deleted item', 'shelved item', 'A completed review', 'At once already', 'Due bell', 'Another module']) {
                 expect(digest.bodyText).not.toContain(left);
             }
             // A Viewer does not read intake, so their only daily bell is left out and there is nothing to send.
