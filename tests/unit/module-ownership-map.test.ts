@@ -232,6 +232,7 @@ describe('owners', () => {
             'jobs.pm-calendar-sync-connection',
             'jobs.pm-calendar-sync-dispatch',
             'jobs.pm-calendar-teardown',
+            'jobs.pm-chat-channel-post',
             'jobs.pm-chat-event',
             'jobs.pm-chat-preview',
             'jobs.pm-chat-teardown',
