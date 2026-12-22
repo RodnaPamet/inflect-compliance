@@ -5086,6 +5086,28 @@ sub-phase 4.6e; its decision 414):
 - **Tests.** `tests/rendered/pm-electrical-design.test.tsx` on a real tldraw,
   `tests/rendered/pm-electrical-layout.test.tsx`. No browser walk was made.
 
+As built (A34h, an electrical design's documentation pack: Islestone's sub-phase 4.6g
+but its PDF; its decisions 408 and 593):
+- **What it is.** The design documentation IEC 62446-1 asks for, as far as the canvas
+  holds it: the title block, the system data, the drawing, the string table with its
+  measured columns left to fill in, the equipment by section with its values, the
+  protective earth conductors, the equipment list and the canvas's files as its
+  datasheets. It ends with what it does not hold. It says that it is no declaration of
+  conformity, and it prints no check's result: a sum is of the values a person typed, and
+  is marked partial when a symbol lacks one.
+- **Read, never stored**, from the drawing's records by one pure function
+  (`src/lib/pm/electrical/pack.ts`), worded in one place for the page and the PDF
+  (`pack-words.ts`).
+- **Printed** at the page's own print address with `?view=pack`, linked from the Tables
+  view, and recorded as `PAGE_EXPORTED` with the format `pack`. A page that is no
+  electrical design, or one while the setting is off, prints as it does without it.
+- **An underlay is drawn only from its file's checked preview copy.** One that is being
+  checked, held, or without such a copy is left out of the drawing, so the browser never
+  asks for it, and is named under the drawing with why.
+- **Tests.** `tests/unit/pm/electrical/pack.test.ts`,
+  `tests/rendered/pm-electrical-print.test.tsx`,
+  `tests/integration/pm-electrical-pack.test.ts`. No browser walk was made.
+
 As built (A35a, the automation events and their outbox; A35 is Islestone's 5.1a
 and 5.1b in five parts: a, this; b, the engine; c, the "Notify" action and the
 notices about rules; d, making and managing rules, their runs and their limits):

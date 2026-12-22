@@ -543,6 +543,8 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'FileRepository.placeOfFile': "Not a list read: one stored file's first live attachment on Attachment_tenantId_storedFileId_idx, else its upload (a held file's bell, A31b).",
     'FileRepository.attachmentsOfFile': "Not a list read: one stored file's attachments on Attachment_tenantId_storedFileId_idx, at most FILE_SWEEP_PAGE (a check's outcome, A31a).",
     'FileRepository.embeddedIdsOfPage': "Not a list read: one page's embedded images, ids alone, at most EMBEDDED_PER_PAGE, on Attachment_tenantId_pageId_createdAt_idx (a page's or canvas's store, A32h).",
+    'FileRepository.packFilesOfPage': "Not a list read: one canvas's listed files, at most ATTACHMENTS_PER_PARENT, on Attachment_tenantId_pageId_createdAt_idx, as listPageAttachments' (an electrical design's documentation pack, A34h).",
+    'FileRepository.underlayFilesOfPage': "Not a list read: the embedded images one drawing names, by primary key, at most EMBEDDED_PER_PAGE (an electrical design's documentation pack, A34h).",
     'FileRepository.countOwn': "Not a list read: one item's or page's live attachments on Attachment_tenantId_workItemId_createdAt_idx or Attachment_tenantId_pageId_createdAt_idx and its uploads on their way, counted when an upload starts (A31a).",
     'FileRepository.deleteAttachmentsOfFiles': "Not a list read: a page of removed stored files' attachments on Attachment_tenantId_storedFileId_idx, returning their items and pages for the change notices (A31a, A32a).",
     'FileRepository.deleteUnattachedFiles': "Not a list read: a purge or sweep page's stored files by primary key, each probed on Attachment_tenantId_storedFileId_idx (A31a).",
