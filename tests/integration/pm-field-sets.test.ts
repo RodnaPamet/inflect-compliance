@@ -145,6 +145,7 @@ describeFn('field sets', () => {
         await prisma.workItem.updateMany({ where: { tenantId: A }, data: { assigneeId: null, waitingOnUserId: null } });
         // The bells the writes above rang (A12b).
         await prisma.notification.deleteMany({ where: { tenantId: A } });
+        await prisma.notificationOutbox.deleteMany({ where: { tenantId: A } });
         await prisma.tenantMembership.deleteMany({ where: { tenantId: A } });
         await prisma.tenant.deleteMany({ where: { id: A } });
         await deleteOrgAuditRowsForOrganizations(prisma, [orgId]);

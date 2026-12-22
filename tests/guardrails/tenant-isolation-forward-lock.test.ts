@@ -415,6 +415,8 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     TimeEntry: 'tests/integration/pm-time-entries.test.ts',
     // PM A12d — who a comment or a description mentions.
     Mention: 'tests/integration/pm-mentions.test.ts',
+    // PM A12e — what each member hears about.
+    PmNotificationPreference: 'tests/integration/pm-notification-preferences.test.ts',
 };
 
 /**

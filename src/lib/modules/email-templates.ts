@@ -17,10 +17,14 @@ import type { EmailNotificationType } from '@prisma/client';
 import type { Locale } from '@/lib/locale-constants';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 
-/** A module email's payload: its module and the fields its template reads, all plain values. */
+/** The fields a module's template reads: plain values, or a list of lines of plain values (a digest's items). */
+export type ModuleEmailLine = Readonly<Record<string, string | null>>;
+export type ModuleEmailFields = Readonly<Record<string, string | null | readonly ModuleEmailLine[]>>;
+
+/** A module email's payload: its module and the fields its template reads. */
 export interface ModuleEmailPayload {
     readonly module: GrantedModuleId;
-    readonly fields: Readonly<Record<string, string | null>>;
+    readonly fields: ModuleEmailFields;
 }
 
 export interface ModuleEmailContent {

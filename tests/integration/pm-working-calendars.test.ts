@@ -120,6 +120,7 @@ describeFn('the PM working calendars', () => {
         await prisma.tenant.updateMany({ where: { id: { in: [A, B, C] } }, data: { deletedAt: new Date() } });
         // The bells the writes above rang (A12b).
         await prisma.notification.deleteMany({ where: { tenantId: { in: [A, B, C] } } });
+        await prisma.notificationOutbox.deleteMany({ where: { tenantId: { in: [A, B, C] } } });
         await prisma.tenantMembership.deleteMany({ where: { tenantId: { in: [A, B, C] } } });
         await prisma.tenant.deleteMany({ where: { id: { in: [A, B, C] } } });
         await deleteOrgAuditRowsForOrganizations(prisma, [orgId]);

@@ -94,6 +94,7 @@ describeFn('the PM nightly jobs', () => {
         await prisma.workItem.updateMany({ where: { tenantId: { in: [A, B] } }, data: { assigneeId: null } });
         // The bells the writes above rang (A12b).
         await prisma.notification.deleteMany({ where: { tenantId: { in: [A, B] } } });
+        await prisma.notificationOutbox.deleteMany({ where: { tenantId: { in: [A, B] } } });
         await prisma.tenantMembership.deleteMany({ where: { tenantId: { in: [A, B] } } });
         await prisma.tenant.deleteMany({ where: { id: { in: [A, B] } } });
         await deleteAuditRowsForUsers(prisma, [`sys_${A}`, `sys_${B}`]);
@@ -238,7 +239,7 @@ describeFn('the PM nightly jobs', () => {
         const now = new Date('2026-12-18T03:25:00Z');
         await runModuleMaintenanceDispatch(now);
         const mine = enqueued.filter((e) => [A, B].includes((e.payload as { tenantId: string }).tenantId));
-        expect(mine.map((e) => e.name).sort()).toEqual(['pm-cycle-rollover', 'pm-intake-purge', 'pm-intake-snooze-wake', 'pm-page-purge', 'pm-page-sortkey-rebalance', 'pm-work-item-due', 'pm-work-item-purge', 'pm-work-item-recurrence', 'pm-work-item-sortkey-rebalance']);
+        expect(mine.map((e) => e.name).sort()).toEqual(['pm-cycle-rollover', 'pm-intake-purge', 'pm-intake-snooze-wake', 'pm-notification-digest', 'pm-page-purge', 'pm-page-sortkey-rebalance', 'pm-work-item-due', 'pm-work-item-purge', 'pm-work-item-recurrence', 'pm-work-item-sortkey-rebalance']);
         expect(mine.every((e) => (e.payload as { tenantId: string }).tenantId === A)).toBe(true);
         expect(mine.map((e) => e.jobId).sort()).toEqual([
             dispatchJobId('pm-work-item-purge', A, DAILY_BUCKET_MS, now.getTime()),
@@ -248,11 +249,15 @@ describeFn('the PM nightly jobs', () => {
             dispatchJobId('pm-intake-purge', A, DAILY_BUCKET_MS, now.getTime()),
             dispatchJobId('pm-work-item-sortkey-rebalance', A, DAILY_BUCKET_MS, now.getTime()),
             dispatchJobId('pm-work-item-due', A, DAILY_BUCKET_MS, now.getTime()),
+            dispatchJobId('pm-notification-digest', A, DAILY_BUCKET_MS, now.getTime()),
             dispatchJobId('pm-page-purge', A, DAILY_BUCKET_MS, now.getTime()),
             dispatchJobId('pm-page-sortkey-rebalance', A, DAILY_BUCKET_MS, now.getTime()),
         ].sort());
-        // The due reminder waits for 08:00 in NOTIFICATIONS_TZ; the rest run with the pass.
-        expect(mine.filter((e) => e.delay !== undefined).map((e) => [e.name, e.delay])).toEqual([['pm-work-item-due', delayUntilLocalTime('08:00', now, env.NOTIFICATIONS_TZ)]]);
+        // The due reminder waits for 08:00 in NOTIFICATIONS_TZ and the digest for 08:10; the rest run with the pass.
+        expect(mine.filter((e) => e.delay !== undefined).map((e) => [e.name, e.delay]).sort()).toEqual([
+            ['pm-notification-digest', delayUntilLocalTime('08:10', now, env.NOTIFICATIONS_TZ)],
+            ['pm-work-item-due', delayUntilLocalTime('08:00', now, env.NOTIFICATIONS_TZ)],
+        ]);
         // Later the same day the ids repeat, so the queue keeps one of each.
         enqueued.length = 0;
         await runModuleMaintenanceDispatch(new Date('2026-12-18T22:00:00Z'));
