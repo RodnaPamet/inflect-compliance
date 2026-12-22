@@ -63,18 +63,18 @@ export async function stockReviewWorld(prisma: PrismaClient, world: LedgerWorld,
     const sendBack = (order: ErpPurchaseOrderView, binId: string, quantity: string) =>
         returnErpPurchaseOrderToSupplier(clerk, order.id, { lines: [{ orderLineId: order.lines[0].id, binId, quantity }], commandId: stockCommand() });
 
-    /** An approved bill of the supplier for this much without VAT, not posted. */
-    async function bill(netMinor: number) {
+    /** An approved bill of the supplier for this much without VAT, not posted. A company outside VAT asks for a rate of 0. */
+    async function bill(netMinor: number, vatRateBp = 2000) {
         const number = String(8_000_000 + ++billSeq);
-        const vat = Math.round(netMinor / 5);
+        const vat = Math.round((netMinor * vatRateBp) / 10_000);
         const bytes = Buffer.from([
             'SUPPLIER_VAT: BG123456789 @9800', `NUMBER: ${number} @9900`, `DATE: ${billDay} @9700`, `DUE: ${dueDay} @9500`, 'CURRENCY: EUR @9900',
-            `TOTAL_NET: ${money(netMinor)}`, `TOTAL_VAT: ${money(vat)}`, `TOTAL: ${money(netMinor + vat)} @9600`, `LINE: 2000 ${money(netMinor)} @9400`,
+            `TOTAL_NET: ${money(netMinor)}`, `TOTAL_VAT: ${money(vat)}`, `TOTAL: ${money(netMinor + vat)} @9600`, `LINE: ${vatRateBp} ${money(netMinor)} @9400`,
         ].join('\n'), 'utf8');
         const { bill: captured } = await captureErpSupplierBill(clerk, { bookId: await book(), supplierId, commandId: stockCommand(), mimeType: 'text/plain', bytes });
         return approveErpSupplierBill(controller, captured.id, {
             expectedVersion: captured.version, billNumber: number, documentDay: billDay, dueDay, currency: 'EUR',
-            lines: [{ vatRateBp: 2000, net: money(netMinor) }], total: money(netMinor + vat), iban: null, expenseAccountCode: '602', acknowledgedFlags: captured.captureFlags,
+            lines: [{ vatRateBp, net: money(netMinor) }], total: money(netMinor + vat), iban: null, expenseAccountCode: '602', acknowledgedFlags: captured.captureFlags,
         });
     }
     /** The bill said to be for this much of the order's first line, at 2.50 each unless told. */

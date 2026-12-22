@@ -21,6 +21,7 @@ import { assertErp, assertErpCommandId, assertErpPerson, erpFingerprint, erpPage
 import { asJson, cleanPeriodCode, cleanTaxRef, lockTaxBook, oneOf, readTaxBook } from '../tax-support';
 import { refreshCloseRunInTx } from './items';
 import type { ImportedBalance, ImportedPendingItem } from './sources/external';
+import { assertStockIsStatedInTx } from './stock-costed';
 import { assertVersion, commandReused, workingRunOfPeriodInTx } from './support';
 import { approvedAloneInTx } from './approver';
 
@@ -125,6 +126,7 @@ export async function importErpCloseBalances(ctx: RequestContext, input: CloseIm
         if (input.asOfDay !== dateAsDay(period.endsOn)) {
             throw badRequest('The balances are read as of the last day of the month.', { reason: 'ERP_CLOSE_IMPORT_DAY', asOfDay: dateAsDay(period.endsOn) });
         }
+        await assertStockIsStatedInTx(db, ctx.tenantId, book.id, sourceCode, dateAsDay(period.endsOn));
         await assertAccountsOfSource(db, ctx, book.id, sourceCode, balances);
         const last = await db.erpCloseImport.findFirst({
             where: { tenantId: ctx.tenantId, bookId: book.id, periodCode, sourceCode }, orderBy: { revision: 'desc' }, select: { id: true, revision: true, importStatus: true, version: true },
@@ -180,8 +182,9 @@ export async function decideErpCloseImport(
         if (row.version !== expectedVersion) throw erpStaleVersion('close import', importView(row));
         const approvedAlone = approve ? await approvedAloneInTx(db, ctx, bookId, row.preparedByUserId) : false;
         if (approvedAlone === null) return { selfApproval: true as const };
-        const period = await db.erpFiscalPeriod.findFirst({ where: { tenantId: ctx.tenantId, bookId, periodCode: row.periodCode }, select: { status: true } });
+        const period = await db.erpFiscalPeriod.findFirst({ where: { tenantId: ctx.tenantId, bookId, periodCode: row.periodCode }, select: { status: true, endsOn: true } });
         if (approve && period?.status !== 'OPEN') throw new ConflictError('This period is closed.', { reason: 'ERP_PERIOD_CLOSED' });
+        if (approve && period) await assertStockIsStatedInTx(db, ctx.tenantId, bookId, row.sourceCode, dateAsDay(period.endsOn));
         const now = new Date();
         if (approve) {
             const earlier = await db.erpCloseImport.findFirst({

@@ -221,6 +221,8 @@ export interface SaftStockMovementLine {
 export interface SaftStockMovement {
     readonly reference: string;
     readonly day: string;
+    /** The day it was booked on, where that is another. */
+    readonly postedDay?: string;
     /** A code of НАП's stock movements. */
     readonly type: string;
     readonly documentType: string;

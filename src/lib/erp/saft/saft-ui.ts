@@ -134,6 +134,7 @@ export const SAFT_GAP_GOAL: Readonly<Record<SaftGapCode, SaftGapGoal>> = {
     PARTY_NUMBER: { place: { view: 'parties', party: 'CUSTOMER' } },
     VAT_DECISION_MISSING: { page: 'tax' },
     STOCK_SOURCE_MISSING: null,
+    STOCK_KIND_UNKNOWN: { place: { view: 'codes', kind: 'ACCOUNT' } },
 };
 
 /** What a period's documents ask a person to look at. None of them stops the file by itself. */
@@ -141,7 +142,7 @@ export const isSaftWarning = (code: string): code is SaftWarningCode => SAFT_WAR
 export const isSaftGap = (code: string): code is SaftGapCode => Object.hasOwn(SAFT_GAP_GOAL, code);
 
 /** The gaps whose subjects are codes a person knows. The others name records by id, which says nothing on a page. */
-export const SAFT_GAPS_NAMING_CODES: ReadonlySet<string> = new Set(['ACCOUNT_UNMAPPED', 'VAT_TREATMENT_UNMAPPED', 'UNIT_UNMAPPED', 'ITEM_UNMAPPED', 'ASSET_CLASS_UNMAPPED']);
+export const SAFT_GAPS_NAMING_CODES: ReadonlySet<string> = new Set(['ACCOUNT_UNMAPPED', 'VAT_TREATMENT_UNMAPPED', 'UNIT_UNMAPPED', 'ITEM_UNMAPPED', 'ASSET_CLASS_UNMAPPED', 'STOCK_KIND_UNKNOWN']);
 
 // ─── Codes ─────────────────────────────────────────────────────────────
 
@@ -247,7 +248,7 @@ export const SAFT_TIE_SECTIONS = {
     purchases: ['PURCHASES_COUNT', 'PURCHASES_NET', 'PURCHASES_VAT', 'PURCHASES_LEDGER', 'VAT_RETURN_FULL_CREDIT', 'VAT_RETURN_PARTIAL_CREDIT'],
     payments: ['PAYMENT_LINES', 'PAYMENTS_IN', 'PAYMENTS_OUT'],
     assets: ['ASSET_BALANCE'],
-    stock: ['STOCK_LINES', 'STOCK_RECEIVED', 'STOCK_ISSUED'],
+    stock: ['STOCK_LINES', 'STOCK_RECEIVED', 'STOCK_ISSUED', 'STOCK_OPENING_VALUE', 'STOCK_CLOSING_VALUE'],
 } as const;
 export type SaftTieSection = keyof typeof SAFT_TIE_SECTIONS;
 export const SAFT_SECTION_ORDER = Object.keys(SAFT_TIE_SECTIONS) as SaftTieSection[];

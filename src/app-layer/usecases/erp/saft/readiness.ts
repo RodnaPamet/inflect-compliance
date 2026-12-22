@@ -20,7 +20,8 @@ import { loadSaftCompanyInTx, saftSpanOf } from './company';
 import { SaftFindings } from './findings';
 import { monthGapScan } from './monthly-build';
 import { findSaftMonthInTx, findSaftYearInTx } from './period';
-import { saftStockRegistry } from './stock-source';
+import { stockGapScan } from './stock-build';
+import { saftStockRegistry, type SaftStockSource } from './stock-source';
 
 /** Records one transaction reads, and transactions one answer takes. A larger period is answered in part, and says so. */
 const READ_AT_ONCE = 500;
@@ -87,17 +88,21 @@ export async function getErpSaftReadiness(ctx: RequestContext, input: { bookId: 
         return at.stage >= stages.length;
     };
 
-    await runInTenantContext(ctx, async (db) => {
+    const scope = { tenantId, bookId: input.bookId, ...filingPeriodBounds(periodLabel) };
+    const stock = await runInTenantContext(ctx, async (db): Promise<SaftStockSource | null> => {
         const book = await readTaxBook(db, ctx, input.bookId);
         if (datasetKind === 'ON_DEMAND') {
-            const scope = { tenantId, bookId: book.id, ...filingPeriodBounds(periodLabel) };
-            if (!(await saftStockRegistry.source?.reconciled(db, scope))) findings.block('STOCK_SOURCE_MISSING');
+            const { source } = saftStockRegistry;
+            if (await source?.reconciled(db, scope)) return source;
+            findings.block('STOCK_SOURCE_MISSING');
         } else {
             const locked = datasetKind === 'MONTHLY' ? await findSaftMonthInTx(db, tenantId, book.id, periodLabel) : await findSaftYearInTx(db, tenantId, book.id, periodLabel);
             if (!locked) findings.block('PERIOD_NOT_LOCKED', periodLabel);
         }
+        return null;
     });
-    const complete = datasetKind === 'ON_DEMAND' ? true
+    const stockScan = stock && stockGapScan(stock, scope);
+    const complete = datasetKind === 'ON_DEMAND' ? stockScan === null || await scan(stockScan.empty(), stockScan.stages)
         : datasetKind === 'MONTHLY' ? await scan(monthGapScan.empty(), monthGapScan.stages) : await scan(yearGapScan.empty(), yearGapScan.stages);
     const gaps = gapsOf(findings);
     return { periodLabel, datasetKind, ready: complete && gaps.length === 0, complete, gaps, warnings: warningsOf(findings) };

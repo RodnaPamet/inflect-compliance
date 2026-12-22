@@ -215,3 +215,56 @@ function bookPlan(valuing: StockValuing, row: OrderLineRow, plan: BillPlan, move
         purchaseOrderLineId: row.id, from: { role: 'RECEIVED' }, refs: { billMatchLineId: plan.variance.matchLineId },
     });
 }
+
+export interface UnsettledBillLine {
+    readonly orderLineId: string;
+    readonly orderNumber: number;
+    readonly lineNo: number;
+}
+
+const UNSETTLED_PAGE = 500;
+
+/**
+ * Order lines whose posted bills the next run would book something for, on a
+ * day up to `untilDay`. A bill that waits for its goods is not one of them:
+ * goods billed and still on their way are an ordinary month's end, and stand
+ * on the account for goods received and not billed until they arrive.
+ */
+export async function readUnsettledBills(db: PrismaTx, tenantId: string, bookId: string, untilDay: string, named: number): Promise<{ lines: UnsettledBillLine[]; count: number }> {
+    const due: string[] = [];
+    for (let after = ''; ;) {
+        const ids = await readOrderLinesToSettle(db, tenantId, bookId, after, UNSETTLED_PAGE); // guardrail-allow: n+1 — whole pages of the order lines a run would look at.
+        if (ids.length > 0) due.push(...await dueOf(db, tenantId, bookId, ids, untilDay)); // guardrail-allow: n+1 — the same page, read as one set.
+        if (ids.length < UNSETTLED_PAGE) break;
+        after = ids[ids.length - 1];
+    }
+    if (due.length === 0) return { lines: [], count: 0 };
+    const lines = await db.erpPurchaseOrderLine.findMany({
+        where: { tenantId, id: { in: due } }, orderBy: [{ order: { orderNumber: 'asc' } }, { lineNo: 'asc' }], take: named, select: { id: true, lineNo: true, order: { select: { orderNumber: true } } },
+    });
+    return { lines: lines.map((l) => ({ orderLineId: l.id, orderNumber: l.order.orderNumber, lineNo: l.lineNo })), count: due.length };
+}
+
+/** Of these order lines, the ones a run could book now. The questions are `bookPlan`'s own. */
+async function dueOf(db: PrismaTx, tenantId: string, bookId: string, ids: readonly string[], untilDay: string): Promise<string[]> {
+    const planned = (await readOrderLines(db, tenantId, bookId, ids)).map((row) => ({ row, plan: planOrderLineBills(row.order, row.parts) }))
+        .filter(({ plan }) => [...plan.clear, ...plan.undo, ...(plan.variance ? [plan.variance] : [])].some((x) => x.day <= untilDay));
+    if (planned.length === 0) return [];
+    const standing = await db.$queryRawUnsafe<{ id: string; pool: boolean; policy: boolean; waiting: boolean }[]>(
+        `SELECT pl."id", EXISTS (SELECT 1 FROM "ErpValuePool" p WHERE p."tenantId" = $1 AND p."bookId" = $2 AND p."warehouseId" = o."warehouseId" AND p."itemId" = pl."itemId") AS "pool",
+                EXISTS (SELECT 1 FROM "ErpCostPolicy" c WHERE c."tenantId" = $1 AND c."bookId" = $2 AND c."policyStatus" = 'APPROVED'
+                          AND (c."costClassId" IS NULL OR c."costClassId" = (SELECT k."costClassId" FROM "ErpItemCostClass" k WHERE k."tenantId" = $1 AND k."itemId" = pl."itemId"))) AS "policy",
+                EXISTS (SELECT 1 FROM "ErpCostHold" h WHERE h."tenantId" = $1 AND h."bookId" = $2 AND h."warehouseId" = o."warehouseId" AND h."itemId" = pl."itemId" AND h."clearedByEntryId" IS NULL) AS "waiting"
+           FROM "ErpPurchaseOrderLine" pl JOIN "ErpPurchaseOrder" o ON o."tenantId" = $1 AND o."id" = pl."orderId" WHERE pl."tenantId" = $1 AND pl."id" = ANY($3::text[])`,
+        tenantId, bookId, planned.map(({ row }) => row.id),
+    );
+    const byId = new Map(standing.map((s) => [s.id, s]));
+    const { onTheWay } = await readMovedGoods(db, tenantId, bookId, [...new Set(planned.map(({ row }) => row.itemId))]);
+    return planned.flatMap(({ row, plan }) => {
+        const s = byId.get(row.id);
+        if (!s || (!s.pool && !s.policy)) return [];
+        const clears = [...plan.clear, ...plan.undo].some((x) => x.day <= untilDay);
+        const varies = plan.variance !== null && plan.variance.day <= untilDay && !s.waiting && !onTheWay.has(row.itemId) && (s.pool || clears);
+        return clears || varies ? [row.id] : [];
+    });
+}

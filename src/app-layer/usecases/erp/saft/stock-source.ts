@@ -1,13 +1,15 @@
 /**
- * Where the stock file's figures come from (Inflect Business P19). No stock
- * ledger exists yet, so nothing is registered and the file on demand is
- * refused. A source is registered only once its quantities and values are
- * reconciled to the general ledger: a stock count nobody tied to the books is
- * not something to file.
+ * Where the stock file's figures come from (Inflect Business P19). A source
+ * is registered only once its quantities and values are reconciled to the
+ * general ledger: a stock count nobody tied to the books is not something to
+ * file. ERP's own stock is the one (P26.2); a book with no warehouse in it has
+ * none, and its file is refused.
  */
 import type { PrismaTx } from '@/lib/db-context';
 import type { SaftProductRecord, SaftStockMovement, SaftStockPosition } from '@/lib/erp/saft/records';
 import type { SaftStockTotals } from '@/lib/erp/saft/write-on-demand';
+import type { SaftCompany } from './company';
+import { erpStockLedgerSource } from './stock-ledger-source';
 
 export interface SaftStockScope {
     readonly tenantId: string;
@@ -30,12 +32,15 @@ export interface SaftStockSource {
     fingerprint(db: PrismaTx, scope: SaftStockScope): Promise<string>;
     /** What the movements add up to, read before any of them is written. */
     totals(db: PrismaTx, scope: SaftStockScope): Promise<SaftStockTotals>;
+    /** What the ledger holds on the stock accounts before the scope and at its end, for the positions to be held against. */
+    values?(db: PrismaTx, scope: SaftStockScope, company: SaftCompany): Promise<{ readonly openingMinor: bigint; readonly closingMinor: bigint }>;
     /** Codes of НАП's stock movements the scope uses. */
     movementTypes(db: PrismaTx, scope: SaftStockScope): Promise<readonly string[]>;
-    products(db: PrismaTx, scope: SaftStockScope, after: string | null): Promise<SaftStockPage<SaftProductRecord>>;
-    positions(db: PrismaTx, scope: SaftStockScope, after: string | null): Promise<SaftStockPage<SaftStockPosition>>;
-    movements(db: PrismaTx, scope: SaftStockScope, after: string | null): Promise<SaftStockPage<SaftStockMovement>>;
+    // A page reports what the company still has to supply on `company.findings`; the file is not written while anything is.
+    products(db: PrismaTx, scope: SaftStockScope, after: string | null, company: SaftCompany): Promise<SaftStockPage<SaftProductRecord>>;
+    positions(db: PrismaTx, scope: SaftStockScope, after: string | null, company: SaftCompany): Promise<SaftStockPage<SaftStockPosition>>;
+    movements(db: PrismaTx, scope: SaftStockScope, after: string | null, company: SaftCompany): Promise<SaftStockPage<SaftStockMovement>>;
 }
 
 /** The one that is registered. Set in a reviewed change, never by configuration. */
-export const saftStockRegistry: { readonly source: SaftStockSource | null } = { source: null };
+export const saftStockRegistry: { readonly source: SaftStockSource | null } = { source: erpStockLedgerSource };
