@@ -33878,7 +33878,8 @@
           "turnOn": "Turn on",
           "archive": "Archive",
           "recent": "Recent executions",
-          "recentEmpty": "This rule has not run yet"
+          "recentEmpty": "This rule has not run yet",
+          "nextFire": "Next: {at}"
         },
         "tools": {
           "heading": "Test and run",
@@ -34176,7 +34177,8 @@
             "conditionsNeedItem": "This trigger names no work item: remove the conditions.",
             "actionNeedsItem": "This trigger names no work item: choose Notify, Call webhook or Create work item.",
             "rolesNeedItem": "This trigger names no work item: notify people or lists, not roles.",
-            "createElsewhere": "A project's rule creates items in its own project only."
+            "createElsewhere": "A project's rule creates items in its own project only.",
+            "schedule": "The schedule: how many days, or on which days."
           },
           "saved": "Rule saved",
           "created": "Rule created",
@@ -34198,6 +34200,60 @@
           "pickWebhook": "Choose a webhook…",
           "webhookHint": "A webhook from Settings, Webhooks: the workspace's, or this rule's project's. Its retries, signing and delivery log are the webhook's.",
           "webhookNeedsKey": "Only someone who manages webhooks can point a rule at one."
+        },
+        "schedule": {
+          "dateLegend": "When, from the date",
+          "dateHint": "Once for each item, cycle or milestone and its date, from a daily check shortly after midnight.",
+          "whenLabel": "Day",
+          "when": {
+            "before": "Days before",
+            "on": "On the day",
+            "after": "Days after"
+          },
+          "days": "Days",
+          "daysHint": "1 to {max}.",
+          "recurringLegend": "Schedule",
+          "recurringHint": "At most once a day. A recurring rule names no work item: it can notify, call a webhook or create a work item.",
+          "frequencyLabel": "Repeats",
+          "frequency": {
+            "DAILY": "Every day",
+            "WORKING_DAYS": "Every working day",
+            "WEEKLY": "Some days of the week",
+            "MONTHLY": "One day a month"
+          },
+          "time": "Time",
+          "weekdaysLabel": "Days of the week",
+          "weekdays": {
+            "1": "Monday",
+            "2": "Tuesday",
+            "3": "Wednesday",
+            "4": "Thursday",
+            "5": "Friday",
+            "6": "Saturday",
+            "7": "Sunday"
+          },
+          "everyWeekday": {
+            "1": "Monday",
+            "2": "Tuesday",
+            "3": "Wednesday",
+            "4": "Thursday",
+            "5": "Friday",
+            "6": "Saturday",
+            "7": "Sunday"
+          },
+          "dayOfMonth": "Day of the month",
+          "lastDay": "The last day",
+          "zoneHint": "In the working calendar's time zone: the project's team's for a project rule, the workspace's otherwise.",
+          "words": {
+            "onTheDay": "On the day",
+            "daysBefore": "{days, plural, one {# day} other {# days}} before",
+            "daysAfter": "{days, plural, one {# day} other {# days}} after",
+            "daily": "Every day at {time}",
+            "workingDays": "Every working day at {time}",
+            "weekly": "Every {days} at {time}",
+            "monthly": "On day {day} of each month at {time}",
+            "monthlyLast": "On the last day of each month at {time}"
+          }
         }
       },
       "workload": {
