@@ -33,7 +33,9 @@ import { conditionMisses, judgePlans } from './plan-capture';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { TimeEntryRepository } from '@/app-layer/repositories/pm/TimeEntryRepository';
 import { listSortSpec, WorkItemRepository, type WorkItemFilters } from '@/app-layer/repositories/pm/WorkItemRepository';
+import { WorkItemRelationRepository } from '@/app-layer/repositories/pm/WorkItemRelationRepository';
 import { WorkItemTransitionRepository } from '@/app-layer/repositories/pm/WorkItemTransitionRepository';
+import { getWorkItemTimeline } from '@/app-layer/usecases/pm/work-item-timeline';
 import { resolveWorkingCalendars } from '@/app-layer/usecases/pm/working-calendar';
 import { addDays, dateOnlyValue, weekStartOf } from '@/lib/pm/time/week';
 import { sortValuesOf, type SortCursor } from '@/lib/pm/pagination';
@@ -42,6 +44,7 @@ import { CommentRepository } from '@/app-layer/repositories/pm/WorkItemCollabRep
 import { PageRepository, PAGE_SUBTREE_CAP } from '@/app-layer/repositories/pm/PageRepository';
 import { PAGE_CHILDREN_PAGE } from '@/lib/pm/pages/types';
 import { SEEDED } from '../../scripts/pm-seed-scale/work';
+import { TIMELINE_CONTEXT_LIMIT, TIMELINE_ITEM_LIMIT } from '@/lib/pm/work-items/timeline';
 import { SORT_KEY_REBALANCE_LENGTH } from '@/app-layer/domain/pm/fractional-index';
 import { bufferBudgetAt, PM_PLAN_CHECKED_QUERIES } from './plan-checked-queries';
 
@@ -74,6 +77,9 @@ interface PerfWorld {
     milestoneIds: string[];
     /** The big project's team, which has its own working calendar (A14). */
     teamId: string;
+    /** An item that blocks others, and a hundred items of its project (A15). */
+    blockingId: string;
+    blockedIds: string[];
     /** `projectId`'s first top-level page with subpages, and one of its deepest pages (A24). */
     pageParentId: string;
     pageLeafId: string;
@@ -155,6 +161,17 @@ const RUNNERS: Record<string, Runner> = {
         await WorkItemRepository.projectsNeedingRebalance(db, c, SORT_KEY_REBALANCE_LENGTH);
         return WorkItemRepository.orderedPageIncludingDeleted(db, c, w.projectId, undefined, 500);
     },
+    // A15: a project's timeline, and what its first blocking item pushes (every candidate asked for, as a change of 100 does).
+    'timeline: scope, count and context': async (db, c) => {
+        const v = await visibleProjects(c, db);
+        const rows = await WorkItemRepository.listForTimeline(db, c, v, { projectId: w.projectId }, { take: TIMELINE_ITEM_LIMIT + 1 });
+        await WorkItemRepository.countForTimeline(db, c, v, { projectId: w.projectId });
+        // At 10k the full 500 context rows are one item in twenty: reading the table whole (510 buffers measured) is
+        // rightly cheaper than 500 look-ups, so a hundred are asked for there.
+        const context = shape.name === '10k' ? 100 : TIMELINE_CONTEXT_LIMIT;
+        return WorkItemRepository.timelineContextRows(db, c, v, rows.slice(0, context).map((r) => r.id), TIMELINE_CONTEXT_LIMIT);
+    },
+    'timeline: what an item pushes': (db, c) => WorkItemRelationRepository.liveBlocksReach(db, c, w.blockingId, w.blockedIds),
     'timeline: working calendars': async (db, c) => {
         await resolveWorkingCalendars(db, c, [w.teamId]);
         return resolveWorkingCalendars(db, c);
@@ -223,10 +240,22 @@ async function loadWorld(tenantId: string, heavyUserId: string): Promise<PerfWor
         milestoneId: milestones[0]!.id,
         milestoneIds: milestones.map((x) => x.id),
         teamId: big.teamId,
+        ...(await blocksOf(tenantId, small.id)),
         ...(await pagesOf(tenantId, small.id)),
         timeWeek: addDays(weekStartOf(new Date().toISOString().slice(0, 10)), -14),
         timeItemId: timed!.workItemId!,
     };
+}
+
+/** A15: the project's first item that blocks another, and the next hundred items it may push. */
+async function blocksOf(tenantId: string, projectId: string): Promise<Pick<PerfWorld, 'blockingId' | 'blockedIds'>> {
+    const from = await prisma.workItem.findFirstOrThrow({
+        where: { tenantId, projectId, deletedAt: null, relationsFrom: { some: { type: 'BLOCKS' } } },
+        orderBy: { number: 'asc' },
+        select: { id: true, number: true },
+    });
+    const later = await prisma.workItem.findMany({ where: { tenantId, projectId, number: { gt: from.number } }, orderBy: { number: 'asc' }, select: { id: true }, take: 100 });
+    return { blockingId: from.id, blockedIds: later.map((x) => x.id) };
 }
 
 /** A24: the project's first top-level page that has subpages, and one of its deepest live pages. */
@@ -282,6 +311,18 @@ describe(`the PM module's plan checks (${process.env.PM_PERF_SHAPE ?? '10k'})`, 
 
     it('every listed query has a runner, and every runner a listed query', () => {
         expect(Object.keys(RUNNERS).sort()).toEqual(PM_PLAN_CHECKED_QUERIES.map((q) => q.name).sort());
+    });
+
+    // Islestone's budget (docs/porting/maps/3.1.md, "Performance"): the module gate's own reads are not the timeline's.
+    it("the timeline's read asks the module's tables at most 8 statements, context rows included", async () => {
+        let context = 0;
+        const plans = await capturePlans(async () => {
+            context = (await getWorkItemTimeline(ctx, { projectId: w.projectId, stateCategory: open })).rows.filter((r) => r.context).length;
+        });
+        expect(context).toBeGreaterThan(0);
+        const statements = plans.filter((p) => /\bpm"?\."/.test(p.query)).length;
+        expect(statements).toBeGreaterThanOrEqual(6);
+        expect(statements).toBeLessThanOrEqual(8);
     });
 
     for (const q of PM_PLAN_CHECKED_QUERIES) {
