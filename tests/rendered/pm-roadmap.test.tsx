@@ -59,9 +59,9 @@ describe('the table (the accessible equivalent)', () => {
         installFetch({ [ROUTE]: { body: ROADMAP } });
         const { container } = renderTimeline(<RoadmapView filters={{}} />);
         const table = await screen.findByTestId('pm-roadmap-table');
-        const launch = await within(table).findByRole('link', { name: 'Open the timeline of Launch' });
+        const launch = await within(table).findByRole('link', { name: 'Open timeline: Launch' });
         expect(launch).toHaveAttribute('href', '/t/acme/pm/work-items?layout=timeline&initiativeId=i1');
-        expect(within(table).getByRole('link', { name: 'Open the timeline of Beta' })).toHaveAttribute('href', '/t/acme/pm/projects/BET?layout=timeline');
+        expect(within(table).getByRole('link', { name: 'Open timeline: Beta' })).toHaveAttribute('href', '/t/acme/pm/projects/BET?layout=timeline');
         expect(within(table).getByText(/1 late milestone; Finishes after the initiative's due date/)).toBeInTheDocument();
         expect(within(table).getByText('No initiative')).toBeInTheDocument();
         expect(within(table).getAllByText('At risk').length).toBeGreaterThan(0);
