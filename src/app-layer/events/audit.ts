@@ -1,7 +1,17 @@
 import { PrismaTx } from '@/lib/db-context';
 import { RequestContext } from '../types';
 import { appendAuditEntry } from '@/lib/audit';
-import { validateAuditDetailsJson } from '../schemas/json-columns.schemas';
+import { validateAuditDetailsJson, type AuditDetailsJson } from '../schemas/json-columns.schemas';
+
+/**
+ * The structured payload. `category` is required and closed: `logEvent` refuses
+ * a payload without a known one, inside the caller's transaction, so an
+ * omission would undo the write it describes. The type says so at compile time.
+ */
+export type AuditEventDetails = {
+    category: AuditDetailsJson['category'];
+    [key: string]: unknown;
+};
 
 export interface AuditEventPayload {
     action: string;
@@ -9,7 +19,7 @@ export interface AuditEventPayload {
     entityId: string;
     details?: string;
     /** Structured event payload — source of truth for machine-readable audit */
-    detailsJson?: Record<string, unknown>;
+    detailsJson?: AuditEventDetails;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     metadata?: Record<string, any>; // Must be safe/non-secret
 }

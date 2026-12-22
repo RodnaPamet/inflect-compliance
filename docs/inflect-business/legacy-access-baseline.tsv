@@ -1645,6 +1645,7 @@ org-page	evidence	-	N/A	ADMIT	REFUSE
 org-page	initiatives	-	N/A	ADMIT	REFUSE
 org-page	initiatives/[initiativeId]	-	N/A	ADMIT	REFUSE
 org-page	members	-	N/A	ADMIT	ADMIT
+org-page	modules	-	N/A	ADMIT	REFUSE
 org-page	pm	-	N/A	REFUSE	REFUSE
 org-page	risks	-	N/A	ADMIT	REFUSE
 org-page	settings	-	N/A	ADMIT	ADMIT

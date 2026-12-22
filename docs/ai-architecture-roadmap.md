@@ -104,7 +104,7 @@ flowchart LR
 
   subgraph L2["LAYER 2 · Orchestration and workflow"]
     direction TB
-    LF["Agent-flow canvas on tldraw<br/>draw, save as draft, preview built;<br/>runs on the Tool Runner; Langflow not adopted"]:::partial
+    LF["Agent-flow canvas on tldraw<br/>draw, review, run and replay, all phases done;<br/>runs on the Tool Runner; Langflow not adopted"]:::done
     FL["Flue<br/>phases 1-3 shipped"]:::done
     CV["Canvas, rule builder,<br/>agent profiles (ours)"]:::done
   end
@@ -112,9 +112,9 @@ flowchart LR
   subgraph L1["LAYER 1 · Security, guards and alignment"]
     direction TB
     AG["AI Guard (ours)<br/>injection + egress"]:::done
-    MO["NVIDIA Morpheus<br/>CPU detector built, off by default"]:::partial
+    MO["NVIDIA Morpheus<br/>CPU detector built and measured,<br/>off by default"]:::partial
     NG["NeMo Guardrails<br/>provider seam built; no server;<br/>parked 2026-12-21"]:::partial
-    NC["NemoClaw<br/>reference only; runtime declined"]:::partial
+    NC["NemoClaw<br/>reference only; its two policy<br/>tightenings are in"]:::partial
     PR["Microsoft Presidio<br/>EN + BG record; PiiDetector seam;<br/>parked 2026-12-21"]:::partial
     WB["Web Bot Auth (added)<br/>vendor monitor signs, honours robots.txt;<br/>trust center counts verified agents;<br/>not yet registered"]:::partial
     MA["Mastercard Agent Pay (added)<br/>spending authority on the register;<br/>paying agents discovered"]:::partial
@@ -204,7 +204,7 @@ Of the residuals from the 2026-10-09 audit of Flue Phase 1 (made against
   Flue and the Tool Runner. A `flag` verdict on run input refuses the run at
   admission; it does not park it for review (owner, 2026-11-12, D-L1-16).
 - **The behaviour circuit breaker is hourly, and a daily fingerprint is built
-  beside it** (Morpheus Phase 1, partly). The breaker already watches an
+  beside it** (Morpheus Phases 0 and 1). The breaker already watches an
   agent's hourly window (`AgentBehaviourWindow`: `PROPOSAL_RATE`, `TOOL_MIX`,
   `REJECTION_RATE`, `GUARD_BLOCK`); the gap was daily signals (read volume,
   tokens, runs, active hours). The `agent-fingerprint` job (01:53 UTC, in the
@@ -213,8 +213,11 @@ Of the residuals from the 2026-10-09 audit of Flue Phase 1 (made against
   z ≥ 4 raises a finding and z ≥ 8 latches the existing breaker with
   `BEHAVIOUR_ANOMALY`. It is off by default under `AGENT_BEHAVIOUR_DETECTOR` +
   `AGENT_BEHAVIOUR_DETECTOR_TENANTS`, with `AGENT_BEHAVIOUR_DETECTOR_LATCH` as a
-  third key for the latch, and its thresholds are written down with reasons
-  but not measured (Morpheus Phase 0.2's seeded check is open). Its surface
+  third key for the latch. It was measured on synthetic agents on 2026-12-22
+  (Phase 0.2) and moved from a mean and σ to a median and MAD: about two false
+  findings a year on a steady agent, and it still flags an agent that is busy
+  one day a week or at month end nearly every time, so the latch key stays off
+  for those. Its surface
   (Phase 1.3, 2026-11-12) shows the fingerprint on the agent page and in
   reports, and a person can accept a new baseline as normal, also for an agent
   with no breaker row.
@@ -339,8 +342,14 @@ Of the residuals from the 2026-10-09 audit of Flue Phase 1 (made against
 - **Inspect scores drawn flows** (5.5, 2026-12-11): task set version 2 adds
   five Tool Runner tasks (a flow cannot widen tools, a read-only flow proposes
   nothing, a checkpoint parks the run, an unapproved edit does not run,
-  `LOCAL_ONLY` is unchanged by a flow); no record of them exists yet.
-- Phase 5 is complete. Phase 2 and the stored layout record (3.2) are done. [`langflow.md`](./ai-architecture/langflow.md) plans it in the
+  `LOCAL_ONLY` is unchanged by a flow). All five passed on 2026-12-18
+  (`evals/inspect/records/tool-runner-2026-12-18T16-17-39Z.json`, task set
+  version 4).
+- **The editor keeps its history** (3.1 and 4.3, 2026-12-22): a panel lists the
+  agent's versions and opens any of them to read, each connection says why it is
+  dashed, and an end-to-end test proves draw, save, submit and a second
+  person's review and approval.
+- All five phases are complete. [`langflow.md`](./ai-architecture/langflow.md) plans it in the
   product as a second editor for the agent profile (D-L2-1, decided
   2026-10-29); Langflow itself is not adopted.
 - The process canvas is switching drawing engines tenant by tenant, from
@@ -1024,8 +1033,8 @@ completion.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Presidio | 1 | [`presidio.md`](./ai-architecture/presidio.md) | 3 | Phase 0 done: D-L1-1's scope, an EN + BG fixture corpus, Bulgarian recognisers, the first precision/recall record ([note](./implementation-notes/2026-11-11-pii-redaction-decision.md)); Phase 1.2–1.4 built: the `PiiDetector` seam on the in-deployment dial, fail-closed egress use, record mount gate; 1.1 (the `presidio` container) open; no detector deployed. **Parked by the owner 2026-12-21 (D-L1-18)** | 0 | 3 | — |
 | NeMo Guardrails | 1 | [`nemo-guardrails.md`](./ai-architecture/nemo-guardrails.md) | 3 | Phase 0's done-when met: F5 closed, D-L1-2 decided; 0.2 (the rail-by-rail list) and 0.3 (the garak baseline) open. Phase 1 seam built (1.1, 1.2, 1.4, 1.5: `GuardProvider`, worst-of, a fail-closed NeMo client); 1.3 (the server and its rails) open; nothing runs. **Parked by the owner 2026-12-21 (D-L1-18)** | 0 | 3, LLM-backed rails by API key | — |
-| Morpheus | 1 | [`morpheus.md`](./ai-architecture/morpheus.md) | 3 / optional (GPU, Phase 2) | Phase 0 — signal defined; seeded check (0.2) open. Phase 1's sub-phases built (1.1–1.4): the `agent-fingerprint` CPU detector, off by default under three keys, and its surface with a person's "accept as new normal" (1.3, 2026-11-12); the done-when waits on thresholds measured on the seed tenant | — | 1, the CPU detector | — |
-| NemoClaw | 1 | [`nemoclaw.md`](./ai-architecture/nemoclaw.md) | 3 | Phase 0 done; reference-only, runtime and router declined (D-L1-4, 2026-11-11, [note](./implementation-notes/2026-11-11-ai-roadmap-decision-completions.md)); the runtime half and the code refusal reversed in Inflect's own form (D-L1-17, 2026-12-19, [design](./agent-code-execution-design.md)); Phase 1 — two collector-policy tightenings | 0 | 1 | — |
+| Morpheus | 1 | [`morpheus.md`](./ai-architecture/morpheus.md) | 3 / optional (GPU, Phase 2) | Phases 0 and 1 done (2026-12-22): the `agent-fingerprint` CPU detector, measured on synthetic agents ([note](./implementation-notes/2026-12-22-agent-fingerprint-decision.md)), off by default under three keys, with its surface and a person's "accept as new normal". CPU detector shipped; Morpheus dormant until one tenant's pass passes 60 seconds or a signal daily counts cannot carry is wanted | 1 | — | — |
+| NemoClaw | 1 | [`nemoclaw.md`](./ai-architecture/nemoclaw.md) | 3 | Phase 0 done; reference-only, runtime and router declined (D-L1-4, 2026-11-11, [note](./implementation-notes/2026-11-11-ai-roadmap-decision-completions.md)); the runtime half and the code refusal reversed in Inflect's own form (D-L1-17, 2026-12-19, [design](./agent-code-execution-design.md)); Phase 1 — both collector-policy tightenings built, and in the containment proof (1.1–1.3, 2026-12-22); one real collection per cloud (1.4) waits on the cloud-posture connections (#6467) | 0 | 1.4 | 1.4: the owner's cloud connections (#6467) |
 | Web Bot Auth (added 2026-10-30, not in v6) | 1 | [`web-bot-auth.md`](./ai-architecture/web-bot-auth.md) | 1 (sign the crawler) / 3 (verify at the door) | Phase 0's sub-phases done; its done-when waits for the outcome metric to be observed in production. Phase 1 done but for 1.4's standing CI validator job: the deployment Ed25519 key, set in production 2026-11-13, and the signed key directory, whose proof covers `content-digest` since 2026-12-21 and is accepted by Cloudflare's validator 0.9.0. Phase 2 partly (2.1–2.3): the vendor monitor signs through `botFetch`, honours robots.txt and its crawl-delay, and names itself on `/bots/vendor-monitor`. 2.4 waits only for the operator's registration, and 2.5 (the 14-day measurement) follows it. Phase 3 done (3.1–3.5, 2026-12-21): the public trust center verifies signed agents after answering, labels only, and counts them by operator | — | 3 | — |
 | Mastercard Agent Pay (added 2026-10-30, not in v6) | 1 | [`mastercard-agent-pay.md`](./ai-architecture/mastercard-agent-pay.md) | 2 (register) / 3 (discover, evidence) / 4 (Mastercard API, if access) | Phase 0 partly: the card-number refusal in code (0.4); 0.2, 0.3 and 0.5 done in substance, their boxes to be ticked in the child now that D-L1-8 to D-L1-10 are initialled here; 0.1 (primary sources, a conversation with Mastercard) open. Phase 1 done: spending authority on the register (1.1, 1.2, 1.3, 1.5, 1.6), four-eyes, refused at activation, suspended by a kill, with its routes, its card on the agent's page and its governance-pack inventory row (2026-11-20, #5333); 1.4 built (2026-11-20): the pack section (and with it 3.3) and the withdrawal on all four of the owner's grounds, the last confirmed by the reviewer rather than read from a scan. Phase 2 partly (2.1–2.3, 2.5, 2026-11-12): the scanner finds agents whose code can pay (contract `/4`, DPIA amendment signed) and `SPENDING_AGENT_UNDECLARED` is raised and closed only by a reviewed envelope or a person; 2.4 unblocked 2026-12-21 by Web Bot Auth 3.1–3.2 | — | 3 (4 waits on access) | — |
 | Agent-flow canvas (Langflow's box) | 2 | [`langflow.md`](./ai-architecture/langflow.md) | 2 (view, author, preview) / 3 (run) | Phase 1 done: a flow as data on the profile version, refused on every engine until Phase 5. Phase 2 done: the read-only agent view, its entry points (2.3) and the diff for form-edited versions (2.4). Phase 3 (the editor, saving a DRAFT version) and Phase 4 (the engine's own run message beside the flow) built 2026-11-12; 3.2's stored layout record built 2026-12-10 (one record per profile, outside every version, owner decisions that day); 3.1's history sidebar not reused. Phase 5 partly: 5.2 built 2026-12-10 (a flow of read, propose and synthesis steps runs on the Tool Runner, its steps in the operator's block); 5.6 built 2026-12-10 (the sub-agent step names one of the version's own sub-agents, exact match, owner decision that day); 5.1 built 2026-12-10 (a checkpoint holds the later steps' tools back and parks the run for a person's Resume, seven-day window; owner decisions that day), the Tool Runner's brake flipped 2026-12-11; 5.3 built 2026-12-11 (a canvas agent step's rule follows the profile's version in force, owner decision that day); 5.4 built 2026-12-11 (a run replayed on the agent view, the version it pinned, a step it went back to shown out of order, live, with a flow checkpoint's Resume inline; owner decisions that day); 5.5 built 2026-12-11 (five Inspect tasks for flows, task set version 2, Tool Runner only; the checkpoint task scores the park, the edit task the version that ran; owner decisions that day). Langflow not adopted | 2 | 5 | — |
@@ -1082,7 +1091,7 @@ timeline
     Wave 2 : Inspect 0-3, governed-run records and model comparison, 0 and 2 done
            : Models chosen by records, nemotron-reasoning 3
            : ARES 0-3
-           : Agent-flow canvas 1-4, view every agent, author, preview, 1-2 done, 3-4 built
+           : Agent-flow canvas 1-4, view every agent, author, preview, done
            : Agent Pay 0-1, spending authority on the register, 1 partly built
   section Guards
     Wave 3 : Presidio 0-3, PII redaction, 0 done, 1 seam built, parked
@@ -1123,8 +1132,8 @@ flowchart LR
   RX1["W1 · role axis<br/>worker by API key, done"]:::done
   IS2["W2 · Inspect 0-3"]:::partial
   NR3["W2 · models chosen<br/>by records"]:::todo
-  AF1["W2 · Agent-flow canvas 1-4<br/>view, author, preview"]:::partial
-  AF4["W3 · Agent-flow canvas 5<br/>run and replay"]:::todo
+  AF1["W2 · Agent-flow canvas 1-4<br/>view, author, preview"]:::done
+  AF4["W3 · Agent-flow canvas 5<br/>run and replay"]:::done
   PR2["W3 · Presidio 0-3"]:::partial
   NG2["W3 · NeMo 0-3"]:::partial
   GA2["W3 · Garak 2-3"]:::partial

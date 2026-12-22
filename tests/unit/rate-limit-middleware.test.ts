@@ -53,6 +53,7 @@ import {
     MFA_WRONG_CODE_LIMIT,
     CRM_INTAKE_SUBMIT_LIMIT,
     CRM_INTAKE_READ_LIMIT,
+    SCIM_REINVITE_LIMIT,
     CRM_QUOTE_DOCUMENT_READ_LIMIT,
     CRM_BOOKING_LINK_READ_LIMIT,
     CRM_BOOKING_LINK_ACT_LIMIT,
@@ -523,6 +524,9 @@ describe('Preset policy sanity', () => {
             undefined,
         ],
         ['INVITE_REDEEM_LIMIT', INVITE_REDEEM_LIMIT, 10, 60 * 1000, undefined],
+        // What one person receives from a SCIM client that withdraws and asks
+        // again, so it is keyed by the address and counted per day.
+        ['SCIM_REINVITE_LIMIT', SCIM_REINVITE_LIMIT, 5, 24 * 60 * 60 * 1000, undefined],
         // #6287 — a folder dump into an external NIS2 assessment is hundreds of
         // one-file requests; its own scope, so it spends no other budget.
         ['NIS2_EXTERNAL_UPLOAD_LIMIT', NIS2_EXTERNAL_UPLOAD_LIMIT, 300, 60 * 1000, undefined],

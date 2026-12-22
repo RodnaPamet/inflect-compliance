@@ -475,6 +475,33 @@ describe('custom roles page — Delete', () => {
         await waitForId('roles-success');
     });
 
+    it('a refused delete names what members would get back by label, not by key', async () => {
+        mount({
+            viewer: 'ADMIN',
+            list: ok([role('cr-1', 'Compliance Lead', 'EDITOR', { _count: { memberships: 1 } })]),
+            del: {
+                ok: false,
+                status: 403,
+                body: {
+                    error: {
+                        code: 'FORBIDDEN',
+                        message: 'Cannot grant permissions you do not hold: admin.scim.',
+                        details: { reason: 'CUSTOM_ROLE_GRANT_EXCEEDS_HOLDER', exceeded: ['admin.scim'] },
+                    },
+                },
+            },
+        });
+        await screen.findByText('Compliance Lead');
+        fireEvent.click(byId('delete-role-cr-1')!);
+        const dialog = await screen.findByRole('dialog');
+        fireEvent.click(within(dialog).getByRole('button', { name: R.deleteConfirmLabel }));
+        const notice = await waitForId('roles-error');
+        expect(notice).toHaveTextContent(
+            R.deleteGrantRefused.replace('{permissions}', permissionLabel('admin', 'scim')),
+        );
+        expect(notice).not.toHaveTextContent('admin.scim');
+    });
+
     it('the member warning says members go back to their own membership role, not the base role', () => {
         // The delete clears `customRoleId`; a membership then resolves to its
         // OWN role (`resolveTenantContext`), not the custom role's base.

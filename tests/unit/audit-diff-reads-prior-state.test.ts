@@ -152,3 +152,32 @@ describe('operations the diff deliberately does not touch', () => {
         expect(buildDiffJson(op, { department: 'Eng' }, AFTER, { department: 'Sales' })).toBeNull();
     });
 });
+
+describe('a webhook rule\'s configuration', () => {
+    const clear = { url: 'https://hooks.example.com/in?key=k-1', method: 'POST', headers: { 'X-Key': 'k-2' }, secretRef: 'k-3' };
+    const masked = { url: 'https://hooks.example.com/••••••••', method: 'POST', headers: { 'X-Key': '••••••••' } };
+
+    it('is recorded masked, in what it was and in what it became', () => {
+        // The prior row is one stored before the address was sealed.
+        const diff = buildDiffJson(
+            'update',
+            { actionConfigJson: masked },
+            { actionType: 'WEBHOOK', actionConfigJson: clear },
+            { actionType: 'WEBHOOK', actionConfigJson: clear },
+            'AutomationRule',
+        );
+        expect(diff?.changedFields).toEqual(['actionConfigJson']);
+        expect(diff?.before).toEqual({ actionConfigJson: masked });
+        expect(diff?.after).toEqual({ actionConfigJson: masked });
+    });
+
+    it('of another action type is recorded as it is', () => {
+        const row = { actionType: 'CREATE_TASK', actionConfigJson: { title: 'Look' } };
+        const diff = buildDiffJson('update', { actionConfigJson: { title: 'Look' } }, row, {
+            ...row,
+            actionConfigJson: { title: 'Earlier' },
+        }, 'AutomationRule');
+        expect(diff?.before).toEqual({ actionConfigJson: { title: 'Earlier' } });
+        expect(diff?.after).toEqual({ actionConfigJson: { title: 'Look' } });
+    });
+});

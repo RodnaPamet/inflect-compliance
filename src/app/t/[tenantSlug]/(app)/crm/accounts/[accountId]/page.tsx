@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import { getTenantCtx } from '@/app-layer/context';
-import { getCrmAccount } from '@/app-layer/usecases/crm/accounts';
+import { getCrmAccount, readCrmAccountVisibilityLock } from '@/app-layer/usecases/crm/accounts';
 import { listCrmAccountDeals } from '@/app-layer/usecases/crm/deals';
 import { holdsCrmKey } from '@/app-layer/usecases/crm/policy';
 import { nextCrmAccountTask } from '@/app-layer/usecases/crm/tasks';
@@ -53,6 +53,7 @@ export default async function CrmAccountPage({ params }: { params: Promise<{ ten
             timeline={timeline.items.map(timelineRowOf)}
             timelineCapped={timeline.nextCursor !== null}
             mayEdit={mayEdit}
+            visibilityLock={mayEdit ? await readCrmAccountVisibilityLock(ctx, account) : 'NOT_YOURS'}
             deals={deals.items.map(dealRowOf)}
             dealsTruncated={deals.truncated}
             mayCreateDeal={holdsCrmKey(ctx, 'deals_manage')}
