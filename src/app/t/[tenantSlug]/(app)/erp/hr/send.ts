@@ -6,7 +6,7 @@
  *
  * Client-safe: `fetch` and the shared API error reader, nothing else.
  *
- * @module lib/erp/hr/send
+ * @module app/t/[tenantSlug]/(app)/erp/hr/send
  */
 import { apiErrorMessage } from '@/lib/api-error';
 

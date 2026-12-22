@@ -269,11 +269,13 @@ describe('an OWNER grants and takes away', () => {
             payroll_view: false,
             bank_view: false,
             treasury_view: false,
+            medical_view: false,
         });
         await setMembershipRestrictedAccess(ctxAs(T1, 'ownerA'), memberships[T1].adminWithKey, { keys: ['erp.bank_view'] });
         expect((await resolveTenantContext({ tenantId: T1 }, users[T1].adminWithKey)).appPermissions.erp).toEqual({
             payroll_view: false,
             bank_view: true,
+            medical_view: false,
             treasury_view: false,
         });
     });
@@ -326,7 +328,7 @@ describe('a workspace that does not hold ERP (P02.2b)', () => {
     const grant = (tenantId: string) =>
         prisma.tenantMembership.update({
             where: { id: memberships[tenantId].editor },
-            data: { restrictedAccess: ['erp.payroll_view', 'erp.bank_view', 'erp.treasury_view'] },
+            data: { restrictedAccess: ['erp.payroll_view', 'erp.bank_view', 'erp.treasury_view', 'erp.medical_view'] },
         });
 
     it('reads every restricted key false, a stored grant included, and holds no module', async () => {
