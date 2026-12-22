@@ -1289,6 +1289,22 @@
       "owner": "PM",
       "note": "Islestone module A31a: purges one workspace's attachments removed or held past the window, and the files nothing names."
     },
+    "pm-automation-event-dispatch": {
+      "owner": "PM",
+      "note": "Islestone module A35b: runs one workspace's automation rules that listen to one recorded event."
+    },
+    "pm-automation-rule-chain-dispatch": {
+      "owner": "PM",
+      "note": "Islestone module A35b: runs a rule's Next or Otherwise rule after the execution it follows."
+    },
+    "pm-automation-sweep": {
+      "owner": "PM",
+      "note": "Islestone module A35b: ends one workspace's stuck executions and queues its waiting automation events again."
+    },
+    "pm-automation-purge": {
+      "owner": "PM",
+      "note": "Islestone module A35b: purges one workspace's automation executions past 90 days, the hours' counts and the events given up."
+    },
     "pm-calendar-teardown": {
       "owner": "PM",
       "note": "Islestone module A18a: removes one connection's events, then the empty calendar, then the token. Nothing while PM_CALENDAR_SYNC is closed."
