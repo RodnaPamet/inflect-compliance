@@ -23,8 +23,9 @@
  * moments an agent's standing as an auditor is being granted: when it BECOMES
  * an auditor (registered as one, or amended into one) and when an auditor goes
  * ACTIVE. Any LATER change that breaks it — an ownership transfer, a new agent
- * registered to the auditor's owner, the owner's line moved off SECOND, another
- * auditor of the same owner unmarked — raises a finding against the auditor
+ * registered to the auditor's owner, the owner's line moved off SECOND, the
+ * owner's membership ended, another auditor of the same owner unmarked — raises
+ * a finding against the auditor
  * and does not suspend it: the issue asks for a finding, and the changes that
  * cause a break are accountable acts (a transfer, an OWNER's declaration) that
  * a refusal would block.
@@ -136,6 +137,7 @@ export const AUDITOR_INDEPENDENCE_FINDING_TYPE = 'NONCONFORMITY' as const;
 export type IndependenceBreakTrigger =
     | 'OWNERSHIP_TRANSFER'
     | 'LINE_OF_DEFENCE_CHANGE'
+    | 'OWNER_MEMBERSHIP_ENDED'
     | 'AGENT_REGISTERED'
     | 'AUDITOR_UNMARKED';
 
@@ -149,6 +151,7 @@ const REASON_TEXT: Record<AuditorIndependenceReason, string> = {
 const TRIGGER_TEXT: Record<IndependenceBreakTrigger, string> = {
     OWNERSHIP_TRANSFER: 'an ownership transfer',
     LINE_OF_DEFENCE_CHANGE: "a change to the owner's line of defence",
+    OWNER_MEMBERSHIP_ENDED: "the end of the owner's membership",
     AGENT_REGISTERED: 'a new agent registered to the same owner',
     AUDITOR_UNMARKED: 'another agent of the same owner no longer being an auditor',
 };

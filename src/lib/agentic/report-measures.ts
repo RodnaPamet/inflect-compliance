@@ -130,6 +130,19 @@ export const MEASURE_BASES = [
      * nothing, and a drawn but unreviewed workpaper is not a concurrence.
      */
     'NO_CONCLUDED_WORKPAPER_REVIEWS',
+    /**
+     * No agent was found able to pay without a declared limit, and no trusted
+     * scanner reads agent code, which is the only way one is found (Agent Pay
+     * 3.2). Nobody looked, so the count of none says nothing.
+     */
+    'NO_PAYMENT_DISCOVERY_SCAN',
+    /**
+     * The same count of none, where a scanner was meant to look and fell short
+     * in the window: it sent nothing, did not read its sources in full, or
+     * reported in a form that does not say whether code can pay. Distinct from
+     * the basis above because the remedy is: repair the scan, not set one up.
+     */
+    'PAYMENT_DISCOVERY_INCOMPLETE',
 ] as const;
 
 export type MeasureBasis = (typeof MEASURE_BASES)[number];

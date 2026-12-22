@@ -51,6 +51,12 @@ jest.mock('@/lib/audit/audit-writer', () => ({
     }),
 }));
 
+const mockHeld = new Set<string>();
+jest.mock('@/app-layer/services/stored-file-release', () => ({
+    lockFiles: jest.fn(async () => []),
+    heldFileIds: jest.fn(async () => mockHeld),
+}));
+
 let _shouldThrowOnDelete = false;
 jest.mock('@/lib/storage', () => ({
     getProviderByName: jest.fn(() => ({

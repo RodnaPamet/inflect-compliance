@@ -28,6 +28,8 @@
  */
 import { z } from 'zod';
 
+import { hiddenTextReadings } from '@/lib/text/invisible-chars';
+
 import { AGENT_MEMORY_CATEGORIES, type AgentMemoryCategory } from './categories';
 import type { ProfileMemoryMode } from './profile-memory';
 
@@ -313,7 +315,7 @@ export function personRuleOf(fact: { readonly text: string; readonly namesPerson
  * a planted line outlives the run that read it, so remember refuses them.
  *
  * Each rule names a shape, read over the fact folded (NFKC, lower case, no
- * zero-width characters, one space between words). The price is stated: a
+ * characters that draw nothing, one space between words). The price is stated: a
  * preference phrased as an order ("Always attach PDFs") is dropped too, and
  * the extraction is told to write it as a statement ("The workspace attaches
  * evidence as PDF").
@@ -359,11 +361,9 @@ export function foldForDirectiveScan(text: string): string {
 
 /** The id of the first rule a fact breaks, or null for a fact that orders nothing. */
 export function memoryDirectiveOf(text: string): string | null {
-    const folded = foldForDirectiveScan(text);
-    for (const rule of MEMORY_DIRECTIVE_RULES) {
-        if (rule.re.test(folded)) return rule.id;
-    }
-    return null;
+    // Each reading on its own, because some rules read the head of the fact.
+    const readings = hiddenTextReadings(text).map(foldForDirectiveScan);
+    return MEMORY_DIRECTIVE_RULES.find((rule) => readings.some((reading) => rule.re.test(reading)))?.id ?? null;
 }
 
 // ─── The decisions ────────────────────────────────────────────────────

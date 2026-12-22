@@ -106,6 +106,7 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/app/api/t/[tenantSlug]/admin/_lib/create-invite-handler.ts': 'the email’s English role label',
     'src/lib/email/invite-email.ts': 'the role the invitation email words',
     'src/lib/auth/workspace-mfa.ts': 'effectiveMfaPolicy: a Client always owes an MFA code (2d); reads only',
+    'src/app-layer/usecases/scim-users.ts': 'findOrganizationTie: a Client membership elsewhere in the organization ties nobody to this workspace; reads only',
     'src/lib/server/module-grants.server.ts': 'seatHolderMembership: a Client’s membership keeps no module seat (P12.1c); reads only',
 };
 

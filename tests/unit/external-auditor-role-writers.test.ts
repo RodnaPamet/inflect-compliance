@@ -103,6 +103,7 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     // external auditor found it"), which happens to share the spelling.
     'src/app/t/[tenantSlug]/(app)/tasks/[taskId]/page.tsx': 'finding source label, not a role',
     'src/app/t/[tenantSlug]/(app)/tasks/_form/NewTaskFields.tsx': 'finding source option, not a role',
+    'src/app-layer/usecases/scim-users.ts': 'findOrganizationTie: an External auditor membership elsewhere in the organization ties nobody to this workspace; reads only',
     'src/lib/server/module-grants.server.ts': 'seatHolderMembership: an External auditor’s membership keeps no module seat (P12.1c); reads only',
 };
 

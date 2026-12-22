@@ -15,6 +15,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { randomUUID } from 'crypto';
 import { DB_URL, DB_AVAILABLE } from './db-helper';
 import { hashForLookup } from '@/lib/security/encryption';
+import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
 import { makeRequestContext } from '../helpers/make-context';
 import { createTask, setTaskStatus, bulkSetTaskStatus, updateTask, assignTask, addTaskWatcher, addTaskComment } from '@/app-layer/usecases/task';
 import { TENANT_TX_OPTIONS } from '@/lib/db/concurrency-limits';
@@ -34,6 +35,8 @@ let ctxReviewer: ReturnType<typeof makeRequestContext>;
  *  editor escaping sign-off; ctxActor is an OWNER (canAdmin), who is
  *  deliberately allowed to override. */
 let ctxEditor: ReturnType<typeof makeRequestContext>;
+/** Somebody else who could review: a review handed over names this member. */
+let secondReviewerId = '';
 
 async function makeUser(label: string): Promise<string> {
     const email = `${TAG}-${label}@example.test`;
@@ -53,16 +56,19 @@ describeFn('task reviewer gate + watcher fan-out (integration)', () => {
         ctxActor = makeRequestContext('OWNER', { tenantId: TENANT, tenantSlug: TENANT, userId: actorId });
         ctxReviewer = makeRequestContext('OWNER', { tenantId: TENANT, tenantSlug: TENANT, userId: reviewerId });
         ctxEditor = makeRequestContext('EDITOR', { tenantId: TENANT, tenantSlug: TENANT, userId: actorId });
+        secondReviewerId = await makeUser('second-reviewer');
     });
 
     afterAll(async () => {
         try {
+            await deleteAuditRowsForTenants(db, [TENANT]);
             for (const t of ['Notification', 'TaskWatcher', 'TaskComment', 'Task']) {
                 await db.$executeRawUnsafe(`DELETE FROM "${t}" WHERE "tenantId" = $1`, TENANT);
             }
             await db.$executeRawUnsafe(`DELETE FROM "TenantMembership" WHERE "tenantId" = $1`, TENANT);
             await db.$executeRawUnsafe(`DELETE FROM "User" WHERE "id" = ANY($1)`, [actorId, reviewerId, leaverId]);
             await db.$executeRawUnsafe(`DELETE FROM "Tenant" WHERE "id" = $1`, TENANT);
+            await db.user.deleteMany({ where: { id: secondReviewerId } });
         } catch (e) { void e; }
         await db.$disconnect().catch(() => {});
     });
@@ -157,11 +163,36 @@ describeFn('task reviewer gate + watcher fan-out (integration)', () => {
         expect(cleared.reviewerUserId).toBeNull();
     });
 
-    it('the reviewer may still be changed freely BEFORE the task reaches review', async () => {
-        const task = await createTask(ctxActor, { title: 'Pre-review', type: 'TASK', reviewerUserId: reviewerId });
-        // Still OPEN — review isn't required yet, so an editor can adjust it.
-        const cleared = await updateTask(ctxEditor, task.id, { reviewerUserId: null });
-        expect(cleared.reviewerUserId).toBeNull();
+    it.each([
+        ['stepped back out of review', ['IN_REVIEW', 'IN_PROGRESS']],
+        ['reopened after sign-off', ['IN_REVIEW', 'RESOLVED', 'IN_PROGRESS']],
+        ['not yet submitted for review', []],
+    ] as const)('a task %s keeps its reviewer against an editor, and still needs the sign-off', async (_label, steps) => {
+        const task = await createTask(ctxActor, { title: 'Kept reviewer', type: 'TASK', reviewerUserId: reviewerId });
+        for (const status of steps) {
+            const by = status === 'RESOLVED' ? ctxReviewer : ctxEditor;
+            await setTaskStatus(by, task.id, status, status === 'RESOLVED' ? 'Done' : undefined);
+        }
+
+        await expect(updateTask(ctxEditor, task.id, { reviewerUserId: null })).rejects.toThrow(/reviewer or an admin/i);
+        await expect(updateTask(ctxEditor, task.id, { reviewerUserId: secondReviewerId })).rejects.toThrow(/reviewer or an admin/i);
+        await expect(setTaskStatus(ctxEditor, task.id, 'RESOLVED', 'Done')).rejects.toThrow(/has a reviewer/i);
+        await expect(bulkSetTaskStatus(ctxEditor, [task.id], 'CLOSED', 'Done')).rejects.toThrow(/reviewer/i);
+        expect((await db.task.findUniqueOrThrow({ where: { id: task.id } })).reviewerUserId).toBe(reviewerId);
+    });
+
+    it('an editor names the first reviewer, and an edit that re-sends the current one passes', async () => {
+        const task = await createTask(ctxActor, { title: 'First reviewer', type: 'TASK' });
+        await updateTask(ctxEditor, task.id, { reviewerUserId: reviewerId });
+        const edited = await updateTask(ctxEditor, task.id, { title: 'Renamed', reviewerUserId: reviewerId });
+        expect(edited).toMatchObject({ title: 'Renamed', reviewerUserId: reviewerId });
+    });
+
+    it('the reviewer hands the review to somebody else', async () => {
+        const task = await createTask(ctxActor, { title: 'Handed off', type: 'TASK', reviewerUserId: reviewerId });
+        const asReviewer = makeRequestContext('EDITOR', { tenantId: TENANT, tenantSlug: TENANT, userId: reviewerId });
+        const moved = await updateTask(asReviewer, task.id, { reviewerUserId: secondReviewerId });
+        expect(moved.reviewerUserId).toBe(secondReviewerId);
     });
 
     it('rejects self-review — reviewer must differ from assignee (create, update, assign)', async () => {

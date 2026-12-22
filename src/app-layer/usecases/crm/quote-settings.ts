@@ -3,7 +3,9 @@
  * every quote, the defaults a new revision starts from, and (P06.2) when a
  * revision needs a commercial approval. One row per
  * workspace, made on first use. Every CRM user reads them (a quote names its
- * seller); a sales manager (`crm.team_manage`) changes them. A change never
+ * seller); a sales manager (`crm.team_manage`) changes them, and the approval
+ * limits only in person, because they decide when an approval, itself never a
+ * key's, is needed. A change never
  * moves a revision already written: each revision copies the seller when it
  * is written.
  */
@@ -11,10 +13,10 @@ import type { Prisma } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { logEvent } from '@/app-layer/events/audit';
-import { badRequest, internal } from '@/lib/errors/types';
+import { badRequest, forbidden, internal } from '@/lib/errors/types';
 import { formatBpAsPercent } from '@/lib/crm/quote-pricing';
 import type { QuoteSellerSnapshot } from '@/lib/crm/quote-content';
-import { assertCrm } from './policy';
+import { assertCrm, recordDenial } from './policy';
 import { staleVersion } from './records';
 import { percentField, quoteText } from './quote-values';
 
@@ -116,6 +118,11 @@ export async function updateCrmQuoteSettings(
     input: UpdateCrmQuoteSettingsInput,
 ): Promise<CrmQuoteSettingsView> {
     await assertCrm(ctx, 'team_manage', 'CrmQuoteSettings');
+    const movesLimits = input.approvalDiscountPercent !== undefined || input.approvalForCustomLines !== undefined;
+    if (movesLimits && (ctx.apiKeyId || !ctx.userId)) {
+        await recordDenial(ctx, 'CrmQuoteSettings', ctx.tenantId, 'CRM_QUOTE_LIMITS_NEED_A_PERSON');
+        throw forbidden('The quote approval limits are changed by a person, not a key.', { reason: 'CRM_QUOTE_LIMITS_NEED_A_PERSON' });
+    }
     if (input.defaultValidityDays !== undefined
         && (!Number.isInteger(input.defaultValidityDays) || input.defaultValidityDays < 1 || input.defaultValidityDays > 365)) {
         throw badRequest('An offer stands for 1 to 365 days.', { reason: 'CRM_QUOTE_VALIDITY_INVALID' });

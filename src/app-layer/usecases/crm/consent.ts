@@ -5,9 +5,9 @@
  * A seller, an import or a merge can only WITHDRAW (database CHECK
  * `CrmConsentEvent_grant_evidence`); a grant comes only from the prospect's
  * own form submission. The facts are per contact point (its keyed hash, never
- * the address) and purpose, and the latest fact decides
- * (`consentEligibility`), so a later withdrawal always overrides an earlier
- * grant, and an earlier grant never revives a later withdrawal.
+ * the address) and purpose, and a withdrawal outranks every grant, earlier or
+ * later (`consentEligibility`): a form sent in after a withdrawal is recorded
+ * and does not make the address sendable again.
  */
 import type { CrmContactChannel } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
@@ -52,12 +52,12 @@ function purposeOf(value: string, allowEvery: boolean): string {
 }
 
 /**
- * The facts that decide a contact point's eligibility for `purposeKey`: the
- * latest that applies (a grant for the purpose, or a withdrawal from it or
- * from every purpose). The database orders exactly as `consentEligibility`
- * does (instant, then WITHDRAWN before GRANTED by the enum's order, then id),
- * so one row decides, and no length of history can push a withdrawal out of
- * the read.
+ * The fact that decides a contact point's eligibility for `purposeKey`, of
+ * those that apply (a grant for the purpose, or a withdrawal from it or from
+ * every purpose). The database orders exactly as `consentEligibility` does
+ * (WITHDRAWN before GRANTED by the enum's order, then instant, then id), so
+ * one row decides, and no length of history can push a withdrawal out of the
+ * read.
  */
 export async function readDecidingConsentFacts(
     db: PrismaTx,
@@ -73,7 +73,7 @@ export async function readDecidingConsentFacts(
             contactHash,
             OR: [{ purposeKey }, { kind: 'WITHDRAWN', purposeKey: CRM_EVERY_PURPOSE }],
         },
-        orderBy: [{ occurredAt: 'desc' }, { kind: 'desc' }, { id: 'desc' }],
+        orderBy: [{ kind: 'desc' }, { occurredAt: 'desc' }, { id: 'desc' }],
         take: 1,
         select: { id: true, purposeKey: true, kind: true, occurredAt: true, withdrawalCode: true },
     });

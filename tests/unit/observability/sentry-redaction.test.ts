@@ -26,6 +26,7 @@ type SentryEvent = {
     };
     breadcrumbs?: Array<{ data?: Record<string, unknown> }>;
     user?: { id?: string; ip_address?: string };
+    transaction?: string;
 };
 type BeforeSend = (
     event: SentryEvent,
@@ -168,6 +169,19 @@ describe('beforeSend — request url redaction', () => {
         expect(out?.request?.url).toBe(
             '/api/auth/callback/google?code=%5BRedacted%5D&state=%5BRedacted%5D&safe=1',
         );
+    });
+
+    it('redacts a link credential in the PATH, in the url, the event name and a breadcrumb', () => {
+        const linkValue = 'Ab3-x9_Qz1LmNoPqRsTuVwXyZ0123456789abcdEFG';
+        const out = beforeSend()({
+            transaction: `GET /invite/${linkValue}`,
+            request: { url: `https://app.example.com/audit/shared/${linkValue}?page=2` },
+            breadcrumbs: [{ data: { url: `/api/trust/download/${linkValue}` } }],
+        });
+
+        expect(out?.transaction).toBe('GET /invite/[token]');
+        expect(out?.request?.url).toBe('https://app.example.com/audit/shared/[token]?page=2');
+        expect(out?.breadcrumbs?.[0].data?.url).toBe('/api/trust/download/[token]');
     });
 
     it('leaves a url that carries no sensitive param byte-identical', () => {
