@@ -1170,7 +1170,7 @@ sub-phases it brings and its rough size.
 | A35 (built, in five parts) | Automation engine | 5.1a–b | L |
 | A36 (built, in four parts) | Automation triggers, actions and builder, and the rules as a flow | 5.1c–d | L |
 | A37 (built) | Public API v1, idempotent requests, webhooks, project-restricted keys | 5.2 | L |
-| A38 (in parts; comment by email, Slack's connection, creating from a message and previews are built, its pages and posts are left) | Slack and comment by email | 5.4 | L |
+| A38 (in parts; comment by email, Slack's connection, its pages, creating from a message and previews are built, its posts to channels are left) | Slack and comment by email | 5.4 | L |
 | A39 (built, in five parts) | Importers: framework, CSV, Jira | 5.5a–b | L |
 | A40 (built, in two parts) | Linear importer (new) | 5.5c | M |
 | A41 | Perf: the scale seed's module data, the remaining plan checks, latency scenarios, the Redis and memory measurement | H2 to H5 | M |
@@ -5626,6 +5626,20 @@ server; the rest of its 5.4a, its owner decisions 706 to 709, 712, 783 and 786):
   name, and `nameEncrypted` is also a column of `User` and `VendorContact` that another
   layer seals (`encryption-layers-own-disjoint-columns`). `ChatIdentity` gains an index
   on the person, whom a sign-out everywhere is asked by.
+
+As built (A38d, Slack's two pages; the pages of its 5.4a):
+- **Settings, Chat** (`/admin/pm/chat`, `pm_admin.view`; what it reads and does,
+  `pm_integrations.manage`): "Connect Slack", each Slack workspace with its state,
+  last activity and who linked an account (read when opened, a page at a time),
+  "Remove" on a link and "Disconnect", both through the undo toast. One that Slack
+  stopped says that connecting again brings it back, and does not count to the five.
+- **Linked accounts** (`/pm/inbox/linked-accounts`, `pm_work_items.view`, for
+  oneself): what a link lets Slack do, "Link" and "Unlink". The notification
+  preferences lead to it where the deployment opened Slack; so do Slack's prompts.
+- **Both** say how a round trip to Slack ended (`?slack=`, a closed list), and, while
+  Slack is closed, only that it is not available, reading nothing.
+- **Changed from Islestone**: its `/account/chat` is a page of the Inbox, where the
+  person's own preferences are; a card's "Link" is not the page's primary button.
 
 As built (A39a, the importer's framework with CSV on the server; its pages are
 A39b, Jira A39c to A39e):
