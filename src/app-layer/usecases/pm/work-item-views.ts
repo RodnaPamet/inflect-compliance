@@ -20,6 +20,7 @@ import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository
 import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
 import { WorkItemTypeRepository } from '@/app-layer/repositories/pm/WorkItemTypeRepository';
 import { runInPmReadContext } from '@/lib/pm/db-context';
+import { isPmFilesOpen } from '@/lib/pm/files/config';
 import { viewCyclesInTx } from './cycle';
 import { fieldSetEntriesForViewsInTx } from './field-set';
 import { viewGoalsInTx } from './goal';
@@ -92,5 +93,6 @@ export function workItemAffordances(ctx: Pick<RequestContext, 'appPermissions'>)
         manageCustomFields: mayManageCustomFields(ctx),
         nameGoals: mayEditWorkItems(ctx) && mayReadGoals(ctx),
         time: { view: mayViewTime(ctx), track: mayTrackTime(ctx) },
+        ...(isPmFilesOpen() ? { files: true } : {}),
     };
 }
