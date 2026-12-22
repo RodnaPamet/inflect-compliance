@@ -311,6 +311,8 @@ POST/PUT/DELETE/PATCH by default. Stricter presets (`LOGIN_LIMIT`,
 `API_KEY_CREATE_LIMIT`, `EMAIL_DISPATCH_LIMIT`) are applied via
 `{ rateLimit: { config, scope } }` options on specific routes. Keyed `(scope, IP)` — the key shape is `<scope>:ip:<ip>:<actor>`, but `actor` is `anon` on every route except `agents/questions`, the only one that supplies the optional `getUserId` resolver, so co-NAT'd users share a budget. Storage: in-process Map (Node runtime).
 
+Two A2A doors do not get this tier from the wrapper and count callers themselves, by address, before anything is looked up or recorded: the gRPC listener (`API_MUTATION_LIMIT`, scope `a2a-grpc`, keyed on the `x-real-ip` Caddy SETS, else the socket's own address; over it is RESOURCE_EXHAUSTED) and a GET on the HTTP+JSON binding (`API_READ_LIMIT`, scope `a2a-rest-read`). A new door to a core that writes an audit row for a refused caller does the same.
+
 `/api/mcp` replaces this tier with two budgets, because a hosted MCP client calls from its provider's egress addresses and an IP-keyed bucket would make every customer agent hosted there share one. Before authentication, `MCP_IP_CEILING_LIMIT` (600/min per IP, scope `mcp-ip`) is containment. After it, `MCP_PER_KEY_LIMIT` (60/min) is keyed on the VERIFIED `apiKeyId` with no IP, through `enforceApiKeyRateLimit`, and charged per JSON-RPC message, all or nothing, so a batch cannot carry more than a minute's budget. It is charged BEFORE the invocation is built (`verifyMcpCredential`, then the charge, then `completeMcpAuthentication`): building it sends a live `tools/list` to every external connection the agent is granted, and a malformed request is charged one unit and builds nothing (#4205). Never key a budget on a digest of a presented token after the fact: it is the value an unauthenticated caller varies.
 
 **Read tier** (GAP-17). Tenant-scoped GETs on `/api/t/<slug>/...` go
@@ -963,7 +965,10 @@ and a kill state that cannot be read fails the request. Before it, only the
 MCP funnel read the agent, so killing or suspending an agent left its key
 reading over REST. It does NOT hold a key to its agent's tool grants on REST:
 REST reach is still the key's scopes intersected with its principal. So a key
-meant for `/api/mcp` carries only the scopes its grants need.
+meant for `/api/mcp` carries only the scopes its grants need. `/api/mcp` asks the
+same two questions of everything it answers with content: a tool call, a resource
+and its list, templates and completions, a prompt, and each poll of a
+subscription (`assertAgentNotStopped` in `src/lib/mcp/authorize.ts`).
 
 **A key can be made to reach MCP tools only through an exchanged token** (#5004).
 `TenantApiKey.requiresTokenExchange` is set at creation (only on a key with an MCP
@@ -2983,6 +2988,14 @@ carries tasks both ways with one pinned peer. Fifteen rules in it are easy to un
   `adapterFor` runs BEFORE the read/write split, so every send takes the ladder
   whatever the tool declares. Nothing is sent from the call; the dispatch pass is
   the only sender, through `wirePost`.
+- **A stopped agent's queued write does not leave** (`agentStopRefusalAtSend`,
+  `usecases/external-write-agent-stop.ts`, asked by every sender of a journalled
+  external write: the dispatch pass, the A2A send, the in-run Work IQ send). A
+  platform or tenant kill holds every row; an agent kill, or an agent that is not
+  ACTIVE, holds a row no person approved, and for an A2A task an agent kill holds
+  an approved one too. A held row settles FAILED by name and is never sent later;
+  a kill state that cannot be read sends nothing. The orphan pass's own
+  service-principal disable is the one exemption. A new sender asks it too.
 - **`ctx.a2aInbound` only narrows.** A peer-started run's external writes are
   clamped to `PROPOSE_ONLY` (`clampForInboundA2a`, R17) and it gets no A2A send
   (R14). `executeFrom` restores it from `WorkflowRun.inboundPeerId`; a resume
@@ -3106,6 +3119,9 @@ AI_ADMIN and AUDITOR hold it. Three rules in it are easy to undo:
 `TenantSecuritySettings`, set on Admin → AI features under
 `admin.tenant_lifecycle`, never by an API key or an agent):
 
+- **Only a person decides a proposal.** Approve, reject and bulk reject ask
+  `assertPersonDecides` first: an API key, a context acting for an agent and a job
+  are refused (`agent_proposal_human_review_required`, with an `AUTHZ_DENIED` row).
 - **A composed request needs another approver** while
   `agentComposeNeedsSecondApprover` is on, its default. `/agents/compose` writes
   `AgentProposal.composedByUserId`, and `approveAgentProposal` refuses that user
@@ -3512,8 +3528,11 @@ from being undone:
 - **Attribution is our binding, never the record's claim.** A receipt is the
   agent's whose SUBMITTING key is bound to it (`mcpKeyId` → `TenantApiKey.agentId`,
   read at emission — so a verb that re-binds a key must first stamp receipts at
-  ingest), never pipelock's `agent_id` (its namespace, a run nonce at worst,
-  sender-chosen on an unverified receipt). A decision is `AiDecisionLog.agentId`,
+  ingest), never pipelock's `agent_id` (its namespace, sender-chosen on an
+  unverified receipt; the run nonce is never stored as one). One verified receipt
+  is one row and one audit entry: `signatureDigest`, over the DECODED signature,
+  is unique per tenant, and posting it again returns the stored row (200,
+  `replayed`) with the first submission's attribution. A decision is `AiDecisionLog.agentId`,
   stamped by `logAiDecision` from `ctx.agentId ?? null` and in the append-only
   trigger's column set. It has no FK on purpose: the log survives a tenant purge.
 - **One read, cut in memory.** The per-agent facts are partitions of the
