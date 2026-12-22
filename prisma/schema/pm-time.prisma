@@ -8,7 +8,13 @@
 //  the one running timer per person, the CHECKs, row-level security with the
 //  module-visibility policy, the grants) lives in migration
 //  `20261225110000_pm_time_entries`. Timers are started and stopped from
-//  A19d; the week's timesheet, its freeze trigger and rates are A20's.
+//  A19d.
+//
+//  A20a (Islestone's 3.4c; its ADR 0012 §5 and owner decisions 256, 268 to
+//  270 and 276): a person's week submitted and decided, and the workspace's
+//  time tracking settings. A submitted or approved week's entries do not
+//  change: the trigger `time_entry_week_frozen`, with the CHECKs, in
+//  migration `20270104100000_pm_timesheets`.
 // ─────────────────────────────────────────────────────────────────
 
 /// How an entry came to be: typed by hand, or counted by a timer (A19d).
@@ -69,5 +75,72 @@ model TimeEntry {
   @@index([tenantId, workItemId, workDate])
   /// A project's time (the purge's hold; A20's totals).
   @@index([tenantId, projectId, workDate])
+  @@schema("pm")
+}
+
+/// Where a submitted week stands (Islestone's decisions 256 and 270). A week
+/// with no row was never submitted.
+enum TimesheetStatus {
+  SUBMITTED
+  APPROVED
+  RETURNED
+  WITHDRAWN
+
+  @@schema("pm")
+}
+
+/// One person's Monday-to-Sunday week, once submitted for approval (A20a). A
+/// decision is history: `app_user` holds no DELETE.
+model Timesheet {
+  id                String          @id @default(cuid())
+  tenantId          String
+  /// The person whose week it is. FK → `User`, RESTRICT. No FK to the
+  /// membership: a removed member's weeks stay.
+  userId            String
+  /// The Monday that starts the week (CHECK), date-only.
+  weekStart         DateTime        @db.Date
+  status            TimesheetStatus
+  /// When the person last submitted it.
+  submittedAt       DateTime
+  /// When it was approved, returned or reopened; NULL while SUBMITTED or WITHDRAWN.
+  decidedAt         DateTime?
+  /// Who decided it: an actor stamp, no FK; never the week's own person (CHECK).
+  decidedByUserId   String?
+  /// Why it was returned or reopened. ENCRYPTED (manifest), sanitised, 1 to
+  /// 2,000 characters (checked on the plaintext in the usecase); set exactly
+  /// while RETURNED (CHECK). Never audited, logged or notified.
+  returnExplanation String?
+  /// Optimistic concurrency for the acts (`If-Match`).
+  version           Int             @default(1)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation("PmTimesheetPerson", fields: [userId], references: [id], onDelete: Restrict)
+
+  /// One per person and week; also a person's weeks.
+  @@unique([tenantId, userId, weekStart])
+  @@unique([id, tenantId])
+  /// The weeks waiting for a decision, oldest first, and the decided ones.
+  @@index([tenantId, status, weekStart])
+  @@schema("pm")
+}
+
+/// A workspace's time tracking settings (A20a); no row is the defaults.
+model TenantTimeSettings {
+  tenantId                String   @id
+  /// "Timesheets need approval" (decision 268): off until an Admin of the module turns it on.
+  approvalRequired        Boolean  @default(false)
+  /// The workspace recipient list told of submitted weeks (decision 269);
+  /// none: whoever holds `pm_time.approve`. `ON DELETE SET NULL
+  /// ("approvalRecipientListId")` in SQL.
+  approvalRecipientListId String?
+  version                 Int      @default(1)
+  updatedAt               DateTime @updatedAt
+
+  tenant                Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  approvalRecipientList RecipientList? @relation(fields: [approvalRecipientListId, tenantId], references: [id, tenantId], onDelete: SetNull, onUpdate: NoAction)
+
+  @@index([tenantId, approvalRecipientListId])
   @@schema("pm")
 }

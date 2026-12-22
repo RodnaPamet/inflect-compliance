@@ -10,7 +10,10 @@
  *   - The running timer is the person's one entry whose `minutes` is NULL
  *     (the partial unique `TimeEntry_one_timer_per_person`).
  *
- * A week's sums, the totals, the export and the frozen rates arrive with A20.
+ *   - A person's week summed (A20a) reads the person's index, a page of weeks one
+ *     lateral read of it each.
+ *
+ * The totals, the export and the frozen rates arrive with A20b.
  */
 import { Prisma, type TimeEntrySource } from '@prisma/client';
 
@@ -119,6 +122,56 @@ export class TimeEntryRepository {
             take: page.limit + 1,
             select: { ...timeEntrySelect, user: { select: { name: true } } },
         });
+    }
+
+    /**
+     * The person's week in one statement (A20a): finished minutes, billable
+     * minutes and entries dated in `[from, to]`, and whether a timer counts on
+     * one of its days (decision 263: such a week is not submitted).
+     */
+    static async weekSums(db: PrismaTx, ctx: Ctx, userId: string, from: Date, to: Date): Promise<{ minutes: number; billableMinutes: number; entries: number; timerOn: boolean }> {
+        const rows = await db.$queryRaw<Array<{ minutes: bigint | null; billable: bigint | null; entries: bigint; timer: boolean | null }>>(Prisma.sql`
+            SELECT SUM(t."minutes") AS minutes,
+                   SUM(t."minutes") FILTER (WHERE t."billable") AS billable,
+                   COUNT(t."minutes") AS entries,
+                   BOOL_OR(t."minutes" IS NULL) AS timer
+              FROM pm."TimeEntry" t
+             WHERE t."tenantId" = ${ctx.tenantId}
+               AND t."userId" = ${userId}
+               AND t."workDate" BETWEEN ${from}::date AND ${to}::date`);
+        const row = rows[0];
+        return { minutes: Number(row?.minutes ?? 0), billableMinutes: Number(row?.billable ?? 0), entries: Number(row?.entries ?? 0), timerOn: row?.timer === true };
+    }
+
+    /**
+     * The sums of several people's weeks in one statement (the Timesheets
+     * page, A20a): finished minutes, billable minutes and entries per
+     * `(userId, weekStart)` pair, each week seven days from its Monday.
+     */
+    static async sumsForWeeks(db: PrismaTx, ctx: Ctx, weeks: ReadonlyArray<{ userId: string; weekStart: Date }>): Promise<Map<string, { minutes: number; billableMinutes: number; entries: number }>> {
+        const out = new Map<string, { minutes: number; billableMinutes: number; entries: number }>();
+        if (weeks.length === 0) return out;
+        // One lateral read per week, each on the person's index (a join over every week at once let the planner
+        // walk the workspace's dates instead). The week's last day is passed, not computed: under row-level
+        // security `"weekStart" + 6` (a function that is not LEAKPROOF) stays a filter, and the scan would walk
+        // every later entry of the person.
+        const rows = await db.$queryRaw<Array<{ userId: string; weekStart: Date; minutes: bigint | null; billable: bigint | null; entries: bigint }>>(Prisma.sql`
+            SELECT w."userId", w."weekStart", s.minutes, s.billable, s.entries
+              FROM unnest(${weeks.map((w) => w.userId)}::text[], ${weeks.map((w) => w.weekStart)}::date[], ${weeks.map((w) => new Date(w.weekStart.getTime() + 6 * 86_400_000))}::date[]) AS w("userId", "weekStart", "weekEnd")
+             CROSS JOIN LATERAL (
+                   SELECT SUM(t."minutes") AS minutes,
+                          SUM(t."minutes") FILTER (WHERE t."billable") AS billable,
+                          COUNT(t."minutes") AS entries
+                     FROM pm."TimeEntry" t
+                    WHERE t."tenantId" = ${ctx.tenantId}
+                      AND t."userId" = w."userId"
+                      AND t."workDate" BETWEEN w."weekStart" AND w."weekEnd"
+                      AND t."minutes" IS NOT NULL
+                   ) s`);
+        for (const r of rows) {
+            out.set(`${r.userId}:${r.weekStart.toISOString().slice(0, 10)}`, { minutes: Number(r.minutes ?? 0), billableMinutes: Number(r.billable ?? 0), entries: Number(r.entries) });
+        }
+        return out;
     }
 
     static async create(db: PrismaTx, ctx: Ctx, data: TimeEntryInsert): Promise<TimeEntryRow> {
