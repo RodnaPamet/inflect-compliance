@@ -3404,10 +3404,20 @@ As built (A20d, the export and the Monday reminder):
   preferences page, no email by default. A module's nightly job has an hour but
   no weekday, so it is enqueued every morning and reads nothing except on a
   Monday.
-- **Left out**: the Excel file Islestone also offers, whose writer
-  (`write-excel-file`) this repository does not have; and the extra rate limit
-  Islestone puts on the export, since the platform's limits here are the read
-  tier's 120 a minute for every read.
+- **Left out**: the extra rate limit Islestone puts on the export, since the
+  platform's limits here are the read tier's 120 a minute for every read. The
+  Excel file came with A20g.
+
+As built (A20g, the time export as Excel; Islestone's 3.4d and decision 275):
+- **The same export, `&format=xlsx`**: one sheet with the CSV's rows, columns
+  and language, days as dates and hours, minutes and money as numbers. A text
+  is never a formula and carries the CSV's prefix. CSV stays the answer when no
+  format is named. The audit row names the format.
+- **Written by `write-excel-file` 4.1.1**, pinned as Islestone pins it, in one
+  file (`src/lib/pm/time/export-xlsx.ts`); its review is in
+  `docs/dependency-risk-review.md`. The platform's own `write-xlsx.ts` holds no
+  dates and no number formats.
+- **Time totals** offers "Export CSV" and "Export Excel".
 
 As built (A20f, the project tombstone; Islestone's 3.4c and 3.4d, its decisions
 281 and 305):
