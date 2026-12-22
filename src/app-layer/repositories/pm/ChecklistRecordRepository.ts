@@ -214,6 +214,11 @@ export class ChecklistRecordRepository {
         return rows.map(headerOf);
     }
 
+    /** The workspace's name, for a record's PDF (A33d). */
+    static async workspaceNameOf(db: PrismaTx, ctx: Ctx): Promise<string> {
+        return (await db.tenant.findUnique({ where: { id: ctx.tenantId }, select: { name: true } }))?.name ?? '';
+    }
+
     /** How many records were run against an item, whatever their project's visibility says (the item is visible). */
     static async countForItem(db: PrismaTx, ctx: Ctx, workItemId: string): Promise<number> {
         return db.checklistRecord.count({ where: { tenantId: ctx.tenantId, workItemId } });
