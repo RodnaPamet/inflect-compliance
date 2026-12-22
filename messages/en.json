@@ -21280,6 +21280,7 @@
       "PM_TIMESHEET_RETURNED": "Timesheet returned",
       "PM_TIMESHEET_REOPENED": "Timesheet reopened",
       "PM_TIMESHEET_APPROVED": "Timesheet approved",
+      "PM_TIMESHEET_REMINDER": "Timesheet to submit",
       "TASK_ASSIGNED": "You were assigned a task",
       "CONTROL_ASSIGNED": "You were assigned a control",
       "RISK_ASSIGNED": "You were assigned a risk",
@@ -22203,6 +22204,7 @@
       "TIMESHEET_APPROVED": "Timesheet approved",
       "TIMESHEET_RETURNED": "Timesheet returned",
       "TIMESHEET_REOPENED": "Timesheet reopened",
+      "TIME_EXPORTED": "Time entries exported",
       "TIME_SETTINGS_SET": "Time tracking settings changed",
       "CYCLE_COMPLETED": "Cycle completed",
       "CYCLE_CREATED": "Cycle created",
@@ -23595,6 +23597,7 @@
       "PM_TIMESHEET_RETURNED": "{who} returned your timesheet for the week of {week}. Open it to see why.",
       "PM_TIMESHEET_REOPENED": "{who} reopened your approved timesheet for the week of {week}. Open it to see why.",
       "PM_TIMESHEET_APPROVED": "{who} approved your timesheet for the week of {week}.",
+      "PM_TIMESHEET_REMINDER": "You recorded time in the week of {week}. Submit your timesheet for it.",
       "pmSomebody": "Someone",
       "pmDetail": {
         "commented": "new comment",
@@ -30792,7 +30795,26 @@
           "resourcePlural": "groups",
           "total": "Total {time}, billable {billable}, {entries, plural, one {# entry} other {# entries}}",
           "noRateTotal": "{time} billable with no rate",
-          "noCurrency": "No currency is set, so there are no amounts"
+          "noCurrency": "No currency is set, so there are no amounts",
+          "export": "Export",
+          "exportTooLarge": "An export holds at most {max, number} entries. Choose a shorter range to export it."
+        },
+        "export": {
+          "yes": "Yes",
+          "no": "No",
+          "col": {
+            "date": "Date",
+            "person": "Person",
+            "project": "Project",
+            "item": "Work item",
+            "title": "Title",
+            "hours": "Hours",
+            "minutes": "Minutes",
+            "billable": "Billable",
+            "rateIn": "Rate ({currency} per hour)",
+            "amountIn": "Amount ({currency})",
+            "description": "Description"
+          }
         },
         "rates": {
           "removed": "Rate removed",
@@ -31285,7 +31307,8 @@
           "PM_INTAKE_REQUEST_WOKEN": "Snoozed intake requests back",
           "PM_TIMESHEET_SUBMITTED": "Timesheets to approve",
           "PM_TIMESHEET_RETURNED": "Your timesheet returned",
-          "PM_TIMESHEET_APPROVED": "Your timesheet approved"
+          "PM_TIMESHEET_APPROVED": "Your timesheet approved",
+          "PM_TIMESHEET_REMINDER": "Your timesheet to submit"
         },
         "preferences": {
           "title": "Notification preferences",
