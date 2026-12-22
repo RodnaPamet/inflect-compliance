@@ -61,6 +61,8 @@ export interface AttachmentData {
     createdAt: string;
     /** Who attached it; `name` null for a person who left the workspace. */
     createdBy: { id: string; name: string | null };
+    /** The module made it itself (a checklist record's PDF, A32f): nobody attached it and nobody removes it. */
+    generated?: true;
     /** The reader may remove it, asked on the server. */
     removable: boolean;
     /** An owner let it out without a clean check (A32b): it is `available`, downloaded only, and says so. */
