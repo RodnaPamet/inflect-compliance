@@ -145,13 +145,6 @@ policy, or for an enrollment never finished, no code is asked for. With the
 floor on, somebody who removes their authenticator sets one up again at their
 next sign-in, which is how a person moves to a new phone.
 
-A verified enrollment is never started over: `enroll/start` answers 409 until it
-is removed. Removing one's own needs a session that gave this workspace's code
-(its `UserSession` row lists the workspace), so a session opened before the
-authenticator was added passes the challenge first; the refusal names
-`MFA_CHALLENGE_REQUIRED` and the page links to the challenge. Under a DISABLED
-policy, or for an enrollment never finished, no code is asked for.
-
 ## Session Revocation
 
 **Strategy**: two mechanisms, both checked by the JWT callback in `src/auth.ts`, which throws `SessionRevokedError` on either.
