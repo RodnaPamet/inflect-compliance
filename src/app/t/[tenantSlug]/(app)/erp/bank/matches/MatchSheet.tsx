@@ -116,7 +116,7 @@ export function MatchSheet({
                                         })}
                                     </span>
                                 </div>
-                                {(match.can.decide || match.can.requestUnmatch || match.can.decideUnmatch) && (
+                                {(match.can.decide || match.can.withdraw || match.can.requestUnmatch || match.can.decideUnmatch) && (
                                     <div className="flex flex-wrap gap-compact" id="erp-bank-match-actions">
                                         {match.can.decide && (
                                             <>
@@ -127,6 +127,11 @@ export function MatchSheet({
                                                     {t('erp.bankWork.matches.step.reject')}
                                                 </Button>
                                             </>
+                                        )}
+                                        {match.can.withdraw && (
+                                            <Button variant="secondary" onClick={() => setStep('withdraw')} id="erp-bank-match-withdraw">
+                                                {t('erp.bankWork.matches.step.withdraw')}
+                                            </Button>
                                         )}
                                         {match.can.requestUnmatch && (
                                             <Button variant="secondary" onClick={() => setStep('unmatch')} id="erp-bank-match-unmatch">

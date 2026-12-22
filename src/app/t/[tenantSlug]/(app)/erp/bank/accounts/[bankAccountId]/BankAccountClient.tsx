@@ -79,7 +79,8 @@ export function BankAccountClient({
         },
         { label: t('erp.bank.account.metaNumber'), value: `•••• ${account.identifierTail}` },
         { label: t('erp.bank.account.metaCurrency'), value: account.currency },
-        { label: t('erp.bank.account.metaLedgerAccount'), value: `${account.ledgerAccountCode ?? ''} ${account.ledgerAccountLabel ?? ''}`.trim() || '—' },
+        // A long account name wraps: the strip keeps a value on one line, which a phone cuts off.
+        { label: t('erp.bank.account.metaLedgerAccount'), value: <span className="whitespace-normal">{`${account.ledgerAccountCode ?? ''} ${account.ledgerAccountLabel ?? ''}`.trim() || '—'}</span> },
     ];
 
     return (

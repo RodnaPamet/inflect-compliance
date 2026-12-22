@@ -35,6 +35,7 @@ import {
 } from '@/lib/erp/bank-match-ui';
 import { newErpCommandId } from '@/lib/erp/ledger-ui';
 import { erpSend } from '@/lib/erp/send-ui';
+import { bringIntoView } from '../bring-into-view';
 import { HandMatchModal } from './HandMatchModal';
 import { SuggestionCard, type SuggestionAct } from './SuggestionCard';
 
@@ -136,23 +137,29 @@ export function TransactionSheet({
     const description = movement ? (movement.payer ?? movement.reference ?? undefined) : undefined;
     const firstLikely = suggestions.findIndex((s) => s.certainty === 'STRONG');
 
+    const waiting = waitingId && (
+        <div key={waitingId} ref={bringIntoView}>
+            <InlineNotice variant={proposedId ? 'success' : 'info'} id="erp-bank-transaction-waiting">
+                {t(proposedId ? 'erp.bankWork.transactions.proposed' : 'erp.bankWork.transactions.waiting')}{' '}
+                <Link href={tenantHref(`/erp/bank/matches?match=${waitingId}`)} prefetch={false} className="underline">
+                    {t('erp.bankWork.transactions.openMatch')}
+                </Link>
+            </InlineNotice>
+        </div>
+    );
+
     return (
         <Sheet open onOpenChange={(next) => !next && onClose()} size="lg" title={title}>
             <Sheet.Header title={title} description={description} />
             <Sheet.Body>
                 <div className="space-y-section" id="erp-bank-transaction">
-                    {waitingId && (
-                        <InlineNotice variant={proposedId ? 'success' : 'info'} id="erp-bank-transaction-waiting">
-                            {t(proposedId ? 'erp.bankWork.transactions.proposed' : 'erp.bankWork.transactions.waiting')}{' '}
-                            <Link href={tenantHref(`/erp/bank/matches?match=${waitingId}`)} prefetch={false} className="underline">
-                                {t('erp.bankWork.transactions.openMatch')}
-                            </Link>
-                        </InlineNotice>
-                    )}
+                    {!(proposedId && mayAct) && waiting}
                     {error && (
-                        <InlineNotice variant="error" id="erp-bank-transaction-error">
-                            {error}
-                        </InlineNotice>
+                        <div ref={bringIntoView}>
+                            <InlineNotice variant="error" id="erp-bank-transaction-error">
+                                {error}
+                            </InlineNotice>
+                        </div>
                     )}
 
                     {movement && (
@@ -210,6 +217,8 @@ export function TransactionSheet({
                             {read.data?.itemsTruncated && <p className="text-xs text-content-muted">{t('erp.bankWork.transactions.itemsTruncated')}</p>}
                             {mayAct && movement && (
                                 <div className="space-y-compact">
+                                    {/* A match just proposed is said here: the closing dialog gives the button below its focus back, so this is in sight. */}
+                                    {proposedId && waiting}
                                     <Button variant="secondary" onClick={() => setHand(EMPTY_HAND_FORM)} id="erp-bank-match-by-hand">
                                         {t('erp.bankWork.transactions.byHand')}
                                     </Button>

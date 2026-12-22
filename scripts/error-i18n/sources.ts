@@ -38,6 +38,14 @@ export const ERROR_FACTORIES: ReadonlySet<string> = new Set([
     'gone',
 ]);
 
+/**
+ * Local helpers that wrap a factory and take the field first:
+ * `invalid(field, message, …)`, as the ERP usecases write a refused field.
+ * The message is their second argument; without this the sentence reaches a
+ * person in English whatever language they read.
+ */
+export const FIELD_ERROR_HELPERS: ReadonlySet<string> = new Set(['invalid']);
+
 /** The error classes whose first constructor argument is the message. */
 export const ERROR_CLASSES: ReadonlySet<string> = new Set([
     'ValidationError',
@@ -143,8 +151,9 @@ export function collectErrorSources(files: readonly string[] = sourceFiles()): E
         const visit = (node: ts.Node): void => {
             if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
                 const name = calleeName(node);
-                const wanted = ts.isNewExpression(node) ? ERROR_CLASSES.has(name ?? '') : ERROR_FACTORIES.has(name ?? '');
-                const first = node.arguments?.[0];
+                const fieldFirst = ts.isCallExpression(node) && ts.isIdentifier(node.expression) && FIELD_ERROR_HELPERS.has(name ?? '');
+                const wanted = fieldFirst || (ts.isNewExpression(node) ? ERROR_CLASSES.has(name ?? '') : ERROR_FACTORIES.has(name ?? ''));
+                const first = node.arguments?.[fieldFirst ? 1 : 0];
                 // A route that answers a refusal itself: `jsonResponse({ error: '…' }, …)`.
                 if (name === 'jsonResponse' && first && ts.isObjectLiteralExpression(first)) {
                     for (const property of first.properties) {

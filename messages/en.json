@@ -28874,6 +28874,7 @@
           "step": {
             "approve": "Approve",
             "reject": "Reject",
+            "withdraw": "Withdraw",
             "unmatch": "Ask to unmatch",
             "approveUnmatch": "Approve the unmatch",
             "declineUnmatch": "Decline the unmatch"
@@ -28881,6 +28882,7 @@
           "stepDesc": {
             "approve": "Approving posts the match to the ledger and settles what it paid.",
             "reject": "The books stay as they are and the money can be matched again.",
+            "withdraw": "You take back your proposal. The books stay as they are and the money can be matched again.",
             "unmatch": "A second person decides. If they agree, the journal is reversed and what was paid is open again.",
             "approveUnmatch": "The journal is reversed on the day asked for, and what was paid is open again.",
             "declineUnmatch": "The match stays approved and the books stay as they are."
@@ -28888,6 +28890,7 @@
           "done": {
             "approve": "The match is approved and posted. The new balances are below.",
             "reject": "The match is rejected.",
+            "withdraw": "The proposal is withdrawn.",
             "unmatch": "The unmatch is asked for. Somebody else decides it.",
             "approveUnmatch": "The match is undone and its journal reversed.",
             "declineUnmatch": "The match stays approved."
@@ -28988,6 +28991,8 @@
           "ledgerAccount": "Ledger account",
           "ledgerAccountDesc": "A bank account in the chart of accounts. Each one takes one bank account.",
           "noLedgerAccounts": "This book has no ledger account for a bank. Add one to the chart of accounts first.",
+          "noFreeLedgerAccounts": "No ledger account for a bank is free in this currency. Each one takes one bank account.",
+          "ledgerAccountsFailed": "The ledger accounts could not be read. Close this and try again.",
           "need": {
             "label": "Name the bank account.",
             "identifier": "Enter the account number.",
@@ -29236,7 +29241,8 @@
           "providerSynthetic": "Synthetic test bank",
           "scope": "Allows",
           "scopeRead": "Reading statements, never payments",
-          "lastSuccess": "Last read",
+          "lastSuccess": "Last successful reading",
+          "lastSuccessNone": "None yet",
           "lastTry": "Last attempt",
           "readNow": "Read now",
           "pause": "Pause",
@@ -29267,7 +29273,7 @@
           "acceptGap": "Accept gap",
           "checkpointsHeading": "Checkpoints",
           "checkpointsBody": "Each statement the feed read, newest first. Rolling back reads the later ones again. Transactions already held are not added twice.",
-          "checkpointsNone": "Nothing has been read yet.",
+          "checkpointsNone": "No statement has been read yet.",
           "revokeTitle": "Revoke this consent?",
           "revokeBody": "The feed stops for good. What it read stays. A new feed needs a new consent.",
           "revoked": "The consent is revoked.",

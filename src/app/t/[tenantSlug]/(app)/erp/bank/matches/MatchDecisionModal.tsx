@@ -2,10 +2,11 @@
 
 /**
  * One step on a bank match (Inflect Business P20.3): approve or reject it,
- * ask for it to be undone, or decide that request. Each step names the
- * version on screen. A match changed or decided meanwhile is read again and
- * the person acts again; any other refusal, a self-approval included, is
- * shown in the server's words.
+ * take back one's own proposal (the server's rejection, made by its proposer),
+ * ask for it to be undone, or decide that request. Each step names the version
+ * on screen. A match changed or decided meanwhile is read again and the person
+ * acts again; any other refusal, a self-approval included, is shown in the
+ * server's words.
  */
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
@@ -20,11 +21,12 @@ import { BANK_REJECTION_CODES, BANK_UNMATCH_CODES } from '@/lib/erp/bank-matchin
 import type { BankMatchAnswer } from '@/lib/erp/bank-match-ui';
 import { erpSend } from '@/lib/erp/send-ui';
 
-export type MatchStep = 'approve' | 'reject' | 'unmatch' | 'approveUnmatch' | 'declineUnmatch';
+export type MatchStep = 'approve' | 'reject' | 'withdraw' | 'unmatch' | 'approveUnmatch' | 'declineUnmatch';
 
 const ROUTE: Record<MatchStep, string> = {
     approve: 'approve',
     reject: 'reject',
+    withdraw: 'reject',
     unmatch: 'unmatch',
     approveUnmatch: 'unmatch-decision',
     declineUnmatch: 'unmatch-decision',
@@ -52,8 +54,9 @@ export function MatchDecisionModal({
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
+    const rejects = step === 'reject' || step === 'withdraw';
     const codes =
-        step === 'reject'
+        rejects
             ? BANK_REJECTION_CODES.map((c) => ({ value: c as string, label: t(`erp.bankWork.matches.rejection.${c}`) }))
             : step === 'unmatch'
               ? BANK_UNMATCH_CODES.map((c) => ({ value: c as string, label: t(`erp.bankWork.matches.unmatchReason.${c}`) }))
@@ -69,7 +72,7 @@ export function MatchDecisionModal({
             return;
         }
         const extra =
-            step === 'reject'
+            rejects
                 ? { rejectionCode: code }
                 : step === 'unmatch'
                   ? { unmatchCode: code, unmatchDay: day }
@@ -116,7 +119,10 @@ export function MatchDecisionModal({
                                 id="erp-bank-match-code"
                                 options={codes}
                                 selected={codes.find((o) => o.value === code) ?? null}
-                                setSelected={(o) => setCode(o?.value ?? '')}
+                                setSelected={(o) => {
+                                    setCode(o?.value ?? '');
+                                    setError(null);
+                                }}
                                 placeholder={t('erp.bankWork.matches.reasonPlaceholder')}
                                 matchTriggerWidth
                                 buttonProps={{ className: 'w-full' }}
@@ -131,7 +137,10 @@ export function MatchDecisionModal({
                                 className="w-full"
                                 align="start"
                                 value={parseYMD(day)}
-                                onChange={(next) => setDay(toYMD(next) ?? '')}
+                                onChange={(next) => {
+                                    setDay(toYMD(next) ?? '');
+                                    setError(null);
+                                }}
                                 disabledDays={earliest ? { before: earliest } : undefined}
                             />
                         </FormField>

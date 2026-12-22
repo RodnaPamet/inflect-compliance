@@ -420,6 +420,8 @@ export async function matchView(db: PrismaTx, ctx: RequestContext, k: ErpBankMat
         reversalJournalId: k.reversalJournalId, returnedByMatchId: k.returnedByMatchId, version: k.version, createdAt: k.createdAt,
         can: {
             decide: proposed && approver && k.proposedByUserId !== ctx.userId,
+            /** Whoever proposed a match may take it back while it waits; it is recorded as a rejection. */
+            withdraw: proposed && person && holdsErpKey(ctx, 'accounting_manage') && k.proposedByUserId === ctx.userId,
             requestUnmatch: k.matchStatus === 'APPROVED' && person && holdsErpKey(ctx, 'accounting_manage'),
             decideUnmatch: k.matchStatus === 'UNMATCH_REQUESTED' && approver && k.unmatchRequestedByUserId !== ctx.userId,
         },

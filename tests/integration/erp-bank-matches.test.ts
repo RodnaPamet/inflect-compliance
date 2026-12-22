@@ -98,21 +98,21 @@ test('a proposal shows the balances it would leave, and posts nothing', async ()
         status: 'PROPOSED', source: 'PERSON', entryDay: '2026-02-10', currency: 'EUR', cash: '300.00', note: 'Paid in part', reasons: ['REFERENCE', 'AMOUNT_PARTIAL', 'COUNTERPARTY_NAME', 'DATE_NEAR'],
         movements: [{ taken: '300.00', unmatchedAfter: '0.00', bankAccountLabel: 'Main account' }],
         targets: [{ kind: 'OPEN_ITEM', openNow: '480.00', openAfter: '180.00', counterpartyName: 'Buyer OOD', accountCode: CODES.receivable }],
-        bankBalances: [{ before: '1000.00', after: '1300.00' }], journalId: null, can: { decide: false, requestUnmatch: false },
+        bankBalances: [{ before: '1000.00', after: '1300.00' }], journalId: null, can: { decide: false, withdraw: true, requestUnmatch: false },
         // Three references, and none of them says anything was filed.
         references: { documents: [first.doc.documentNumber], payments: ['PART'], fiscalReceipt: 'FR-000123', filingStatus: 'NOT_PROVEN' },
     });
     expect(await propose({ commandId, fiscalReceiptRef: 'FR-000123', note: 'Paid <b>in part</b>' })).toMatchObject({ replayed: true, match: { id: match.id } });
     expect(await reasonOf(propose({ commandId }))).toBe('ERP_BANK_MATCH_COMMAND_REUSED');
     expect(await prisma.erpJournal.count({ where: { tenantId: w.T1 } })).toBe(journals);
-    expect(await getErpBankMatch(await w.ctxOf(w.T1, 'owner'), match.id)).toMatchObject({ can: { decide: true } });
+    expect(await getErpBankMatch(await w.ctxOf(w.T1, 'owner'), match.id)).toMatchObject({ can: { decide: true, withdraw: false } });
     expect((await listErpBankMovements(await w.ctxOf(w.T1, 'clerk'), b.bookId, { state: 'ALL' })).items.find((m) => m.externalId === 'PART')).toMatchObject({ remaining: '300.00', pendingMatchIds: [match.id] });
 
     // The proposer may withdraw it; the transaction is unmatched still.
     const clerk = await w.ctxOf(w.T1, 'clerk');
     expect(await reasonOf(rejectErpBankMatch(clerk, match.id, { expectedVersion: 1, rejectionCode: 'BORED' }))).toBe('ERP_FIELD_INVALID');
     expect(await reasonOf(rejectErpBankMatch(clerk, match.id, { expectedVersion: 7, rejectionCode: 'OTHER' }))).toBe('ERP_STALE_VERSION');
-    expect(await rejectErpBankMatch(clerk, match.id, { expectedVersion: 1, rejectionCode: 'WRONG_ITEM' })).toMatchObject({ replayed: false, match: { status: 'REJECTED', rejectionCode: 'WRONG_ITEM' } });
+    expect(await rejectErpBankMatch(clerk, match.id, { expectedVersion: 1, rejectionCode: 'WRONG_ITEM' })).toMatchObject({ replayed: false, match: { status: 'REJECTED', rejectionCode: 'WRONG_ITEM', can: { decide: false, withdraw: false } } });
     expect(await rejectErpBankMatch(clerk, match.id, { expectedVersion: 1, rejectionCode: 'WRONG_ITEM' })).toMatchObject({ replayed: true });
     expect(await reasonOf(rejectErpBankMatch(clerk, match.id, { expectedVersion: 2, rejectionCode: 'OTHER' }))).toBe('ERP_BANK_MATCH_DECIDED');
     const listed = await listErpBankMatches(clerk, b.bookId, { status: 'REJECTED' });

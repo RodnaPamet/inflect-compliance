@@ -31,6 +31,7 @@ import {
 } from '@/lib/erp/bank-ui';
 import { erpSend } from '@/lib/erp/send-ui';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
+import { DialogError } from '../../DialogError';
 import type { BankProfileWire } from './ImportStatementModal';
 
 const DELIMITER_NAME = { ',': 'comma', ';': 'semicolon', '\t': 'tab' } as const;
@@ -67,8 +68,12 @@ export function MappingProfileModal({
     }
     if (!open && wasOpen) setWasOpen(false);
 
-    const change = (patch: Partial<MappingForm>) => setForm((f) => ({ ...f, ...patch }));
-    const nameColumn = (column: BankFileColumn, header: string) => setForm((f) => ({ ...f, columns: { ...f.columns, [column]: header } }));
+    const edit = (next: (f: MappingForm) => MappingForm) => {
+        setForm(next);
+        setError(null);
+    };
+    const change = (patch: Partial<MappingForm>) => edit((f) => ({ ...f, ...patch }));
+    const nameColumn = (column: BankFileColumn, header: string) => edit((f) => ({ ...f, columns: { ...f.columns, [column]: header } }));
 
     async function submit() {
         const built = mappingBody(form);
@@ -162,8 +167,8 @@ export function MappingProfileModal({
                                 onChange={(e) => change({ headerLine: e.target.value })}
                             />
                         </FormField>
-                        {choice('amountStyle', t('erp.bank.mapping.amountStyle'), 'erp-bank-mapping-style', ERP_BANK_AMOUNT_STYLES.map((s) => ({ value: s, label: t(`erp.bank.mapping.style.${s}`) })))}
                     </div>
+                    {choice('amountStyle', t('erp.bank.mapping.amountStyle'), 'erp-bank-mapping-style', ERP_BANK_AMOUNT_STYLES.map((s) => ({ value: s, label: t(`erp.bank.mapping.style.${s}`) })))}
                     <div className="space-y-tight">
                         <Heading level={3}>{t('erp.bank.mapping.columnsHeading')}</Heading>
                         <p className="text-sm text-content-muted">{t('erp.bank.mapping.columnsBody')}</p>
@@ -184,13 +189,9 @@ export function MappingProfileModal({
                         )}
                         {ERP_BANK_OPTIONAL_COLUMNS.map((c) => columnField(c, false))}
                     </div>
-                    {error && (
-                        <p className="text-sm text-content-error" role="alert" id="erp-bank-mapping-error">
-                            {error}
-                        </p>
-                    )}
                 </div>
             </Modal.Body>
+            {error && <DialogError id="erp-bank-mapping-error">{error}</DialogError>}
             <Modal.Footer>
                 <Modal.Actions>
                     <Button variant="ghost" onClick={onClose} disabled={saving}>

@@ -90,7 +90,7 @@ function MatchesInner({ initialBookId, initial, initialPath, initialMatchId, fil
                     cell: ({ row }) => {
                         const { documents, kinds } = row.original;
                         const text = documents.length > 0 ? documents.join(', ') : [...new Set(kinds)].map((k) => t(`erp.bankWork.matches.targetKind.${k}`)).join(', ');
-                        return <span className="line-clamp-1 text-content-default">{text || t('erp.bankWork.matches.ownTransfer')}</span>;
+                        return <span className="line-clamp-2 max-w-xs whitespace-normal break-words text-content-default">{text || t('erp.bankWork.matches.ownTransfer')}</span>;
                     },
                 },
                 {

@@ -16,6 +16,7 @@ import { Modal } from '@/components/ui/modal';
 import { erpSend } from '@/lib/erp/send-ui';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
+import { DialogError } from './DialogError';
 
 const KINDS = ['IBAN', 'LOCAL'] as const;
 type IdentifierKind = (typeof KINDS)[number];
@@ -24,11 +25,14 @@ const BLANK = { label: '', identifierKind: 'IBAN' as IdentifierKind, identifier:
 
 export function ConnectBankAccountModal({
     bookId,
+    connectedLedgerAccountIds,
     open,
     onClose,
     onDone,
 }: {
     bookId: string;
+    /** Ledger accounts that already carry a bank account; each one takes one. */
+    connectedLedgerAccountIds: readonly string[];
     open: boolean;
     onClose: () => void;
     /** The account was connected: its id. */
@@ -48,23 +52,40 @@ export function ConnectBankAccountModal({
     }
     if (!open && wasOpen) setWasOpen(false);
 
-    const accounts = useTenantSWR<{ items: Array<{ code: string; label: string }>; truncated: boolean }>(
+    const accounts = useTenantSWR<{ items: Array<{ id: string; code: string; label: string; currency: string | null }>; truncated: boolean }>(
         open ? `/erp/books/${bookId}/accounts?kind=POSTING&controlKind=BANK` : null,
     );
-    const accountOptions: ComboboxOption[] = useMemo(
-        () => (accounts.data?.items ?? []).map((a) => ({ value: a.code, label: `${a.code} · ${a.label}` })),
-        [accounts.data],
+    // Only the ledger accounts the server would take: free, and kept in this currency or in none.
+    const currency = form.currency.trim().toUpperCase();
+    const accountOptions: ComboboxOption[] | undefined = useMemo(
+        () =>
+            accounts.isLoading
+                ? undefined
+                : (accounts.data?.items ?? [])
+                      .filter((a) => !connectedLedgerAccountIds.includes(a.id) && (a.currency === null || a.currency === currency))
+                      .map((a) => ({ value: a.code, label: `${a.code} · ${a.label}` })),
+        [accounts.data, accounts.isLoading, connectedLedgerAccountIds, currency],
     );
+    const ledgerDesc = accounts.error
+        ? 'ledgerAccountsFailed'
+        : !accounts.data || (accountOptions?.length ?? 0) > 0
+          ? 'ledgerAccountDesc'
+          : accounts.data.items.length === 0
+            ? 'noLedgerAccounts'
+            : 'noFreeLedgerAccounts';
     const kindOptions: ComboboxOption[] = KINDS.map((k) => ({ value: k, label: t(`erp.bank.connect.kind_${k}`) }));
-    const change = (patch: Partial<typeof BLANK>) => setForm((f) => ({ ...f, ...patch }));
+    const change = (patch: Partial<typeof BLANK>) => {
+        setForm((f) => ({ ...f, ...patch }));
+        setError(null);
+    };
 
     async function submit() {
         const body = {
             label: form.label.trim(),
             identifierKind: form.identifierKind,
             identifier: form.identifier.trim(),
-            currency: form.currency.trim().toUpperCase(),
-            ledgerAccountCode: form.ledgerAccountCode,
+            currency,
+            ledgerAccountCode: accountOptions?.some((o) => o.value === form.ledgerAccountCode) ? form.ledgerAccountCode : '',
         };
         const missing = !body.label
             ? 'label'
@@ -139,26 +160,22 @@ export function ConnectBankAccountModal({
                     </FormField>
                     <FormField
                         label={t('erp.bank.connect.ledgerAccount')}
-                        description={accounts.data && accounts.data.items.length === 0 ? t('erp.bank.connect.noLedgerAccounts') : t('erp.bank.connect.ledgerAccountDesc')}
+                        description={t(`erp.bank.connect.${ledgerDesc}`)}
                         required
                     >
                         <Combobox
                             id="erp-bank-connect-ledger"
                             options={accountOptions}
-                            selected={accountOptions.find((o) => o.value === form.ledgerAccountCode) ?? null}
+                            selected={accountOptions?.find((o) => o.value === form.ledgerAccountCode) ?? null}
                             setSelected={(o) => change({ ledgerAccountCode: o?.value ?? '' })}
                             matchTriggerWidth
                             buttonProps={{ className: 'w-full' }}
                             caret
                         />
                     </FormField>
-                    {error && (
-                        <p className="text-sm text-content-error" role="alert" id="erp-bank-connect-error">
-                            {error}
-                        </p>
-                    )}
                 </div>
             </Modal.Body>
+            {error && <DialogError id="erp-bank-connect-error">{error}</DialogError>}
             <Modal.Footer>
                 <Modal.Actions>
                     <Button variant="ghost" onClick={onClose} disabled={saving}>

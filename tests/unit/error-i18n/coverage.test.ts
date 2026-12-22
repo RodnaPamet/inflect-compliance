@@ -3,9 +3,10 @@
  * (#5996, owner decisions 2026-11-29).
  *
  * The population is `collectErrorSources()`: the first argument of every
- * error factory and error class call outside the machine-only paths, plus the
- * messages the error envelope writes itself. A message held in a variable is
- * not in it, and the runtime returns such a message as it is.
+ * error factory and error class call outside the machine-only paths, the
+ * second of a helper that names the field first (`invalid`), plus the messages
+ * the error envelope writes itself. A message held in a variable is not in it,
+ * and the runtime returns such a message as it is.
  *
  * Three rules:
  *   - every translation's source is still raised somewhere (no stale entries);
@@ -33,6 +34,8 @@ describe('the error dictionary', () => {
         // A walk that found nothing would pass every rule below.
         expect(sources.length).toBeGreaterThan(500);
         expect(sourceSet.has('Control not found')).toBe(true);
+        // Raised through a local helper that takes the field first.
+        expect(sourceSet.has('That is not a valid IBAN.')).toBe(true);
     });
 
     it('holds no translation whose sentence is no longer raised', () => {

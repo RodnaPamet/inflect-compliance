@@ -52,7 +52,7 @@ export function OutstandingTable({ rows, currency }: { rows: OutstandingRow[]; c
                     cell: ({ row }) => (
                         <span className="flex flex-col">
                             <span className="text-content-default">{row.original.payer ?? '—'}</span>
-                            <span className="line-clamp-2 text-xs text-content-muted">{row.original.narrative ?? row.original.reference ?? ''}</span>
+                            <span className="line-clamp-2 max-w-md whitespace-normal break-words text-xs text-content-muted">{row.original.narrative ?? row.original.reference ?? ''}</span>
                         </span>
                     ),
                 },
@@ -176,7 +176,7 @@ export function PreviewLinesTable({ rows, currency }: { rows: PreviewRow[]; curr
                     cell: ({ row }) => (
                         <span className="flex flex-col">
                             <span className="text-content-default">{row.original.payer ?? '—'}</span>
-                            <span className="line-clamp-1 text-xs text-content-muted">{row.original.narrative ?? row.original.reference ?? ''}</span>
+                            <span className="line-clamp-2 max-w-56 whitespace-normal break-words text-xs text-content-muted">{row.original.narrative ?? row.original.reference ?? ''}</span>
                         </span>
                     ),
                 },

@@ -18,6 +18,7 @@ import { Modal } from '@/components/ui/modal';
 import { ERP_BANK_CONSENT_MAX_DAYS } from '@/lib/erp/bank-ui';
 import { erpSend } from '@/lib/erp/send-ui';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
+import { DialogError } from '../../DialogError';
 import type { BankFeedWire } from './BankAccountClient';
 
 export function ConnectFeedModal({ bankAccountId, open, onClose, onConnected }: { bankAccountId: string; open: boolean; onClose: () => void; onConnected: (feed: BankFeedWire) => void }) {
@@ -86,13 +87,9 @@ export function ConnectFeedModal({ bankAccountId, open, onClose, onConnected }: 
                             disabledDays={[{ before: addUtcDays(today, 1) }, { after: addUtcDays(today, ERP_BANK_CONSENT_MAX_DAYS) }]}
                         />
                     </FormField>
-                    {error && (
-                        <p className="text-sm text-content-error" role="alert" id="erp-bank-feed-connect-error">
-                            {error}
-                        </p>
-                    )}
                 </div>
             </Modal.Body>
+            {error && <DialogError id="erp-bank-feed-connect-error">{error}</DialogError>}
             <Modal.Footer>
                 <Modal.Actions>
                     <Button variant="ghost" onClick={onClose} disabled={saving}>

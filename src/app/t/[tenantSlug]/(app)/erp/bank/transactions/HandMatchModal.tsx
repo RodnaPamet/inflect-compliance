@@ -51,6 +51,7 @@ import {
 } from '@/lib/erp/bank-match-ui';
 import { newErpCommandId } from '@/lib/erp/ledger-ui';
 import { erpSend } from '@/lib/erp/send-ui';
+import { DialogError } from '../DialogError';
 
 interface OpenItemWire extends Omit<HandOpenItem, 'open'> {
     owed: string;
@@ -81,10 +82,10 @@ async function readParties(url: (path: string) => string, path: '/erp/customers'
     return found;
 }
 
-/** The parties of the workspace, `CUSTOMER:<id>` or `SUPPLIER:<id>`; empty until they are read. */
-function useParties(open: boolean): ComboboxOption[] {
+/** The parties of the workspace, `CUSTOMER:<id>` or `SUPPLIER:<id>`; undefined until they are read. */
+function useParties(open: boolean): ComboboxOption[] | undefined {
     const apiUrl = useTenantApiUrl();
-    const [parties, setParties] = useState<ComboboxOption[]>([]);
+    const [parties, setParties] = useState<ComboboxOption[]>();
     useEffect(() => {
         if (!open) return;
         let live = true;
@@ -97,7 +98,7 @@ function useParties(open: boolean): ComboboxOption[] {
                 ]);
             })
             // The items still show their documents without the names.
-            .catch(() => undefined);
+            .catch(() => live && setParties([]));
         return () => {
             live = false;
         };
@@ -164,9 +165,11 @@ export function HandMatchModal({
     const totals = handTotals(form, ctx);
     const money = (text: string) => bankAmountText(text, ctx.bookCurrency, locale);
 
-    const partyName = (key: string) => parties.find((p) => p.value === key)?.label ?? null;
+    const partyName = (key: string) => parties?.find((p) => p.value === key)?.label ?? null;
     const itemLabel = (item: HandOpenItem) =>
         [item.documentRef ?? t('erp.bankWork.transactions.noDocument'), partyName(`${item.counterparty}:${item.counterpartyId}`), money(item.open)].filter(Boolean).join(' · ');
+    // Undefined while either list is being read, so the picker says it is reading rather than that nothing is open.
+    const itemsReading = customerItems.isLoading || supplierItems.isLoading;
     const itemOptions: ComboboxOption[] = [...items.values()]
         .filter((i) => i.currency === ctx.bookCurrency && !isZeroAmount(i.open) && !form.items.some((l) => l.openItemId === i.id))
         .map((i) => ({ value: i.id, label: itemLabel(i) }));
@@ -175,18 +178,24 @@ export function HandMatchModal({
         label: t(`erp.bankWork.transactions.lineKind.${k}`),
     }));
     const directionOptions: ComboboxOption[] = (['IN', 'OUT'] as const).map((d) => ({ value: d, label: t(`erp.bankWork.transactions.direction.${d}`) }));
-    const accountOptions = (line: HandOtherLine): ComboboxOption[] => {
+    const accountOptions = (line: HandOtherLine): ComboboxOption[] | undefined => {
         const source = line.kind !== 'ON_ACCOUNT' ? plain : line.party.startsWith('SUPPLIER') ? payable : receivable;
+        if (source.isLoading) return undefined;
         return (source.data?.items ?? [])
             .filter((a) => !a.restricted && a.requiredDimensions.length === 0)
             .map((a) => ({ value: a.code, label: `${a.code} · ${a.label}` }));
     };
 
-    const change = (patch: Partial<HandForm>) => setForm((current) => ({ ...current, ...patch }));
+    // A correction takes the refusal back: it was about the form as it stood.
+    const edit = (next: (current: HandForm) => HandForm) => {
+        setForm(next);
+        setError(null);
+    };
+    const change = (patch: Partial<HandForm>) => edit((current) => ({ ...current, ...patch }));
     const changeItem = (index: number, patch: Partial<HandItemLine>) =>
-        setForm((current) => ({ ...current, items: current.items.map((l, i) => (i === index ? { ...l, ...patch } : l)) }));
+        edit((current) => ({ ...current, items: current.items.map((l, i) => (i === index ? { ...l, ...patch } : l)) }));
     const changeOther = (index: number, patch: Partial<HandOtherLine>) =>
-        setForm((current) => ({ ...current, others: current.others.map((l, i) => (i === index ? { ...l, ...patch } : l)) }));
+        edit((current) => ({ ...current, others: current.others.map((l, i) => (i === index ? { ...l, ...patch } : l)) }));
 
     async function submit() {
         const built = handMatchBody(form, ctx, commandId);
@@ -206,7 +215,7 @@ export function HandMatchModal({
     }
 
     const title = t('erp.bankWork.transactions.byHand');
-    const description = t('erp.bankWork.transactions.byHandDesc', { amount: bankAmountText(movement.remaining, movement.currency, locale) });
+    const description = t('erp.bankWork.transactions.byHandDesc', { amount: bankAmountText(unsignedText(movement.remaining), movement.currency, locale) });
     return (
         <Modal
             showModal={open}
@@ -286,7 +295,7 @@ export function HandMatchModal({
                                                 {t('erp.bankWork.transactions.remove')}
                                             </Button>
                                         </div>
-                                        <p className="text-xs tabular-nums text-content-muted">
+                                        <p className="text-xs tabular-nums text-content-muted first-letter:uppercase">
                                             {left === null
                                                 ? t('erp.bankWork.transactions.need.itemTooMuch')
                                                 : isZeroAmount(left)
@@ -300,7 +309,7 @@ export function HandMatchModal({
                         <FormField label={t('erp.bankWork.transactions.addItem')}>
                             <Combobox
                                 id="erp-bank-hand-add-item"
-                                options={itemOptions}
+                                options={itemsReading ? undefined : itemOptions}
                                 selected={null}
                                 setSelected={(option) => {
                                     const item = option ? items.get(option.value) : undefined;
@@ -339,7 +348,7 @@ export function HandMatchModal({
                                                     <Combobox
                                                         id={`erp-bank-hand-line-party-${index}`}
                                                         options={parties}
-                                                        selected={parties.find((p) => p.value === line.party) ?? null}
+                                                        selected={parties?.find((p) => p.value === line.party) ?? null}
                                                         setSelected={(o) => changeOther(index, { party: o?.value ?? '', accountCode: '' })}
                                                         matchTriggerWidth
                                                         buttonProps={{ className: 'w-full' }}
@@ -351,7 +360,7 @@ export function HandMatchModal({
                                                 <Combobox
                                                     id={`erp-bank-hand-line-account-${index}`}
                                                     options={accountChoices}
-                                                    selected={accountChoices.find((o) => o.value === line.accountCode) ?? null}
+                                                    selected={accountChoices?.find((o) => o.value === line.accountCode) ?? null}
                                                     setSelected={(o) => changeOther(index, { accountCode: o?.value ?? '' })}
                                                     matchTriggerWidth
                                                     buttonProps={{ className: 'w-full' }}
@@ -420,31 +429,27 @@ export function HandMatchModal({
                             <Textarea id="erp-bank-hand-note" value={form.note} onChange={(e) => change({ note: e.target.value })} maxLength={1000} rows={2} />
                         </FormField>
                     </section>
-
-                    <div aria-live="polite" id="erp-bank-hand-totals">
-                        {totals ? (
-                            <dl className="grid grid-cols-3 gap-compact text-sm tabular-nums">
-                                {(['cash', 'paid', 'difference'] as const).map((key) => (
-                                    <div key={key} className="min-w-0">
-                                        <dt className="text-content-muted">{t(`erp.bankWork.transactions.total.${key}`)}</dt>
-                                        <dd className={key === 'difference' && !totals.balanced ? 'font-medium text-content-warning' : 'font-medium text-content-emphasis'}>
-                                            {money(totals[key])}
-                                        </dd>
-                                    </div>
-                                ))}
-                            </dl>
-                        ) : (
-                            <p className="text-sm text-content-muted">{t(foreign ? 'erp.bankWork.transactions.need.rate' : 'erp.bankWork.transactions.need.amount')}</p>
-                        )}
-                        {totals && !totals.balanced && <p className="mt-1 text-xs text-content-muted">{t('erp.bankWork.transactions.need.balance')}</p>}
-                    </div>
-                    {error && (
-                        <p className="text-sm text-content-error" role="alert" id="erp-bank-hand-error">
-                            {error}
-                        </p>
-                    )}
                 </div>
             </Modal.Body>
+            {/* Outside the scrolling form: the difference decides whether the match can be proposed. */}
+            <div aria-live="polite" id="erp-bank-hand-totals" className="shrink-0 border-t border-border-subtle px-5 py-3">
+                {totals ? (
+                    <dl className="flex flex-wrap justify-between gap-x-default gap-y-tight text-sm tabular-nums">
+                        {(['cash', 'paid', 'difference'] as const).map((key) => (
+                            <div key={key} className="min-w-0">
+                                <dt className="text-content-muted">{t(`erp.bankWork.transactions.total.${key}`)}</dt>
+                                <dd className={key === 'difference' && !totals.balanced ? 'font-medium text-content-warning' : 'font-medium text-content-emphasis'}>
+                                    {money(totals[key])}
+                                </dd>
+                            </div>
+                        ))}
+                    </dl>
+                ) : (
+                    <p className="text-sm text-content-muted">{t(foreign ? 'erp.bankWork.transactions.need.rate' : 'erp.bankWork.transactions.need.amount')}</p>
+                )}
+                {totals && !totals.balanced && <p className="mt-1 text-xs text-content-muted">{t('erp.bankWork.transactions.need.balance')}</p>}
+            </div>
+            {error && <DialogError id="erp-bank-hand-error">{error}</DialogError>}
             <Modal.Footer>
                 <Modal.Actions>
                     <Button variant="ghost" onClick={onClose} disabled={saving}>

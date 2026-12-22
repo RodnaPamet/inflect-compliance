@@ -116,13 +116,13 @@ function TransactionsInner({ books, initialBookId, initialAccounts, initial, ini
                     id: 'payer',
                     header: t('erp.bankWork.transactions.colPayer'),
                     accessorFn: (r) => r.payer ?? '',
-                    cell: ({ row }) => <span className="line-clamp-1 text-content-default">{row.original.payer ?? '—'}</span>,
+                    cell: ({ row }) => <span className="line-clamp-2 max-w-48 whitespace-normal break-words text-content-default">{row.original.payer ?? '—'}</span>,
                 },
                 {
                     id: 'reference',
                     header: t('erp.bankWork.transactions.colReference'),
                     accessorFn: (r) => r.reference ?? r.narrative ?? '',
-                    cell: ({ row }) => <span className="line-clamp-1 text-content-muted">{row.original.reference ?? row.original.narrative ?? '—'}</span>,
+                    cell: ({ row }) => <span className="line-clamp-2 max-w-56 whitespace-normal break-words text-content-muted">{row.original.reference ?? row.original.narrative ?? '—'}</span>,
                 },
                 {
                     id: 'amount',

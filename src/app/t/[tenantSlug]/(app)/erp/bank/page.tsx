@@ -40,7 +40,8 @@ export default async function ErpBankPage({
             books={books.map((b) => ({ id: b.id, code: b.code, entityLabel: b.entityLabel, status: b.status, canConnect: erpBankAffordances(ctx, b).manage }))}
             initialBookId={book?.id ?? null}
             initial={overview ? toWire(overview) : null}
-            serverFilters={book ? { book: book.id } : {}}
+            // Only what the URL carries: the browser reads its filters from there.
+            serverFilters={book && asked === book.id ? { book: book.id } : {}}
         />
     );
 }

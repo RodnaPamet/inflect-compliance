@@ -265,7 +265,14 @@ describe('the bank overview', () => {
     });
 
     it('connects an account and opens it, showing a refusal first', async () => {
-        mockSwrStore.set('/erp/books/b1/accounts?kind=POSTING&controlKind=BANK', { items: [{ code: '503', label: 'Bank' }], truncated: false });
+        mockSwrStore.set('/erp/books/b1/accounts?kind=POSTING&controlKind=BANK', {
+            items: [
+                { id: 'acc-503', code: '503', label: 'Bank', currency: 'EUR' },
+                { id: 'acc-504', code: '504', label: 'Second bank', currency: null },
+                { id: 'acc-505', code: '505', label: 'Dollar bank', currency: 'USD' },
+            ],
+            truncated: false,
+        });
         render(<BankOverviewClient {...props(true)} />);
         await click(need('erp-bank-connect'));
         await click(need('erp-bank-connect-save'));
@@ -274,14 +281,17 @@ describe('the bank overview', () => {
         fireEvent.change(need('erp-bank-connect-label'), { target: { value: ' Second ' } });
         fireEvent.change(need('erp-bank-connect-identifier'), { target: { value: 'BG80BNBG96611020345678' } });
         fireEvent.change(need('erp-bank-connect-currency'), { target: { value: 'eur' } });
-        fireEvent.change(screen.getByTestId('erp-bank-connect-ledger'), { target: { value: '503' } });
+        // One bank account is kept in one ledger account, in its own currency: 503 is taken and 505 holds dollars.
+        const offered = within(screen.getByTestId('erp-bank-connect-ledger')).getAllByRole('option').map((o) => (o as HTMLOptionElement).value);
+        expect(offered).toEqual(['__none', '504']);
+        fireEvent.change(screen.getByTestId('erp-bank-connect-ledger'), { target: { value: '504' } });
         fetchMock.mockReturnValueOnce(respond(409, refusal('ERP_BANK_ACCOUNT_EXISTS', 'That account is already connected.')));
         await click(need('erp-bank-connect-save'));
         expect(need('erp-bank-connect-error').textContent).toBe('That account is already connected.');
         fetchMock.mockReturnValueOnce(respond(201, { id: 'ba9' }));
         await click(need('erp-bank-connect-save'));
         expect(sentTo(1)).toBe('/api/t/acme/erp/books/b1/bank-accounts');
-        expect(sentBody(1)).toEqual({ label: 'Second', identifierKind: 'IBAN', identifier: 'BG80BNBG96611020345678', currency: 'EUR', ledgerAccountCode: '503' });
+        expect(sentBody(1)).toEqual({ label: 'Second', identifierKind: 'IBAN', identifier: 'BG80BNBG96611020345678', currency: 'EUR', ledgerAccountCode: '504' });
         expect(mockPush).toHaveBeenCalledWith('/t/acme/erp/bank/accounts/ba9');
     });
 });

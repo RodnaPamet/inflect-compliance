@@ -178,7 +178,7 @@ export function FeedPanel({
                             </Heading>
                             <FeedBadge feed={feed} />
                         </div>
-                        <dl className="grid gap-compact text-sm md:grid-cols-[auto_1fr]" id="erp-bank-feed-facts">
+                        <dl className="grid grid-cols-[auto_1fr] gap-compact text-sm" id="erp-bank-feed-facts">
                             <dt className="text-content-muted">{t('erp.bank.feed.provider')}</dt>
                             <dd>{t('erp.bank.feed.providerSynthetic')}</dd>
                             <dt className="text-content-muted">{t('erp.bank.feed.scope')}</dt>
@@ -188,7 +188,7 @@ export function FeedPanel({
                             <dt className="text-content-muted">{t('erp.bank.feed.consentExpires')}</dt>
                             <dd>{formatDate(feed.consent.expiresOn)}</dd>
                             <dt className="text-content-muted">{t('erp.bank.feed.lastSuccess')}</dt>
-                            <dd>{feed.lastSuccessAt ? formatDateTime(feed.lastSuccessAt) : t('erp.bank.feedState.NEVER_READ')}</dd>
+                            <dd>{feed.lastSuccessAt ? formatDateTime(feed.lastSuccessAt) : t('erp.bank.feed.lastSuccessNone')}</dd>
                             {/* A reading that did not succeed is told too, or the date above would read as the last try. */}
                             {feed.lastRead && feed.lastRead.outcome && feed.lastRead.at !== feed.lastSuccessAt && (
                                 <>

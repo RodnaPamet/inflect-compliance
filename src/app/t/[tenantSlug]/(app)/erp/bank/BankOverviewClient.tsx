@@ -185,6 +185,7 @@ function OverviewInner({ books, initialBookId, initial, defs }: Props & { defs: 
         [t, locale, today],
     );
 
+    const connectedLedgerAccountIds = useMemo(() => (overview?.accounts ?? []).map((r) => r.account.ledgerAccountId), [overview]);
     const query = bookId ? `&book=${bookId}` : '';
     const unmatchedCount = (overview?.accounts ?? []).reduce((n, a) => n + a.unmatchedCount, 0);
     const overdueValue = (side: BankOverviewWire['overdue']['customers']) =>
@@ -289,6 +290,7 @@ function OverviewInner({ books, initialBookId, initial, defs }: Props & { defs: 
             {bookId && (
                 <ConnectBankAccountModal
                     bookId={bookId}
+                    connectedLedgerAccountIds={connectedLedgerAccountIds}
                     open={connecting}
                     onClose={() => setConnecting(false)}
                     onDone={(bankAccountId) => {

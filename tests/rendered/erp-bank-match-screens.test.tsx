@@ -197,7 +197,7 @@ function match(over: Partial<BankMatchWire> = {}): BankMatchWire {
         bankBalances: [{ bankAccountId: 'ba1', label: 'Main account', before: '500.00', after: '600.00' }],
         references: { documents: ['INV-7'], payments: ['EXT-m1'], fiscalReceipt: null, filingStatus: 'NOT_PROVEN' },
         decidedByUserId: null, decidedAt: null, rejectionCode: null, journalId: null, unmatch: null, reversalJournalId: null, returnedByMatchId: null,
-        version: 4, createdAt: '2026-03-11T08:00:00.000Z', can: { decide: false, requestUnmatch: false, decideUnmatch: false }, ...over,
+        version: 4, createdAt: '2026-03-11T08:00:00.000Z', can: { decide: false, withdraw: false, requestUnmatch: false, decideUnmatch: false }, ...over,
     } as unknown as BankMatchWire;
 }
 
@@ -489,7 +489,7 @@ describe('one match', () => {
         render(<MatchSheet matchId="k1" nameOf={names} onClose={jest.fn()} onOpenMatch={jest.fn()} onChanged={onChanged} />);
         return onChanged;
     };
-    const steps = ['approve', 'reject', 'unmatch', 'approve-unmatch', 'decline-unmatch'];
+    const steps = ['approve', 'reject', 'withdraw', 'unmatch', 'approve-unmatch', 'decline-unmatch'];
     const offered = () => steps.filter((s) => byId(`erp-bank-match-${s}`) !== null);
 
     it('shows the evidence, what stays open, the balance and three references that prove no filing', () => {
@@ -505,9 +505,10 @@ describe('one match', () => {
     });
 
     it.each([
-        [match({ can: { decide: true, requestUnmatch: false, decideUnmatch: false } }), ['approve', 'reject']],
-        [match({ status: 'APPROVED', bankBalances: null, can: { decide: false, requestUnmatch: true, decideUnmatch: false } }), ['unmatch']],
-        [match({ status: 'UNMATCH_REQUESTED', bankBalances: null, can: { decide: false, requestUnmatch: false, decideUnmatch: true } }), ['approve-unmatch', 'decline-unmatch']],
+        [match({ can: { decide: true, withdraw: false, requestUnmatch: false, decideUnmatch: false } }), ['approve', 'reject']],
+        [match({ status: 'APPROVED', bankBalances: null, can: { decide: false, withdraw: false, requestUnmatch: true, decideUnmatch: false } }), ['unmatch']],
+        [match({ status: 'UNMATCH_REQUESTED', bankBalances: null, can: { decide: false, withdraw: false, requestUnmatch: false, decideUnmatch: true } }), ['approve-unmatch', 'decline-unmatch']],
+        [match({ can: { decide: false, withdraw: true, requestUnmatch: false, decideUnmatch: false } }), ['withdraw']],
         [match(), []],
     ])('offers exactly the steps the server lets this person take (%#)', (m, expected) => {
         show(m);
@@ -519,7 +520,7 @@ describe('one match', () => {
         expect(byId('erp-bank-match-waiting').textContent).toBe('You asked for this. Somebody else has to decide it.');
     });
 
-    const decidable = match({ can: { decide: true, requestUnmatch: false, decideUnmatch: false } });
+    const decidable = match({ can: { decide: true, withdraw: false, requestUnmatch: false, decideUnmatch: false } });
 
     it('approves with the version on screen, then shows the new balances and the journal', async () => {
         const onChanged = show(decidable);
@@ -552,8 +553,23 @@ describe('one match', () => {
         expect(sentBody()).toEqual({ expectedVersion: 4, rejectionCode: 'WRONG_AMOUNT' });
     });
 
+    it('lets the person who proposed a match withdraw it, with a reason', async () => {
+        show(match({ proposedByUserId: 'u-ivo', can: { decide: false, withdraw: true, requestUnmatch: false, decideUnmatch: false } }));
+        expect(byId('erp-bank-match-waiting')).not.toBeNull();
+        await click(byId('erp-bank-match-withdraw'));
+        await click(byId('erp-bank-match-confirm'));
+        expect(byId('erp-bank-match-step-error').textContent).toBe('Choose a reason.');
+        choose('erp-bank-match-code', 'WRONG_ITEM');
+        fetchMock.mockReturnValueOnce(respond(200, { match: match({ status: 'REJECTED' }), replayed: false }));
+        await click(byId('erp-bank-match-confirm'));
+        expect(fetchMock.mock.calls[0][0]).toBe('/api/t/acme/erp/bank-matches/k1/reject');
+        expect(sentBody()).toEqual({ expectedVersion: 4, rejectionCode: 'WRONG_ITEM' });
+        expect(byId('erp-bank-match-notice').textContent).toContain('withdrawn');
+        expect(offered()).toEqual([]);
+    });
+
     it('asks to unmatch with a reason and a day', async () => {
-        show(match({ status: 'APPROVED', bankBalances: null, can: { decide: false, requestUnmatch: true, decideUnmatch: false } }));
+        show(match({ status: 'APPROVED', bankBalances: null, can: { decide: false, withdraw: false, requestUnmatch: true, decideUnmatch: false } }));
         await click(byId('erp-bank-match-unmatch'));
         choose('erp-bank-match-code', 'WRONG_ACCOUNT');
         fireEvent.change(screen.getByTestId('erp-bank-match-unmatch-day'), { target: { value: '2026-03-15' } });
@@ -567,7 +583,7 @@ describe('one match', () => {
         ['approve-unmatch', 'APPROVE'],
         ['decline-unmatch', 'DECLINE'],
     ])('decides an unmatch request (%s)', async (button, decision) => {
-        show(match({ status: 'UNMATCH_REQUESTED', bankBalances: null, can: { decide: false, requestUnmatch: false, decideUnmatch: true } }));
+        show(match({ status: 'UNMATCH_REQUESTED', bankBalances: null, can: { decide: false, withdraw: false, requestUnmatch: false, decideUnmatch: true } }));
         await click(byId(`erp-bank-match-${button}`));
         fetchMock.mockReturnValueOnce(respond(200, { match: match({ status: 'APPROVED' }), replayed: false }));
         await click(byId('erp-bank-match-confirm'));

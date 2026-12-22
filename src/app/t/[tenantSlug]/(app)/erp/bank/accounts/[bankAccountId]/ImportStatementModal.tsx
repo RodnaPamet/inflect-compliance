@@ -27,6 +27,8 @@ import { newErpCommandId, type Wire } from '@/lib/erp/ledger-ui';
 import { erpSendForm, type ErpSendResult } from '@/lib/erp/send-ui';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
+import { bringIntoView } from '../../bring-into-view';
+import { DialogError } from '../../DialogError';
 import type { BankReconciliationWire } from './BankAccountClient';
 import { PreviewLinesTable, type StatementPreviewWire } from './BankAccountTables';
 import { MappingProfileModal } from './MappingProfileModal';
@@ -61,6 +63,8 @@ export function ImportStatementModal({
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [mapping, setMapping] = useState<{ profile: BankProfileWire | null } | null>(null);
+    // The picker forgets the name it shows while the profile dialog replaces this one.
+    const [pickerForgot, setPickerForgot] = useState(false);
     const [wasOpen, setWasOpen] = useState(false);
 
     if (open && !wasOpen) {
@@ -71,6 +75,7 @@ export function ImportStatementModal({
         setPreview(null);
         setError(null);
         setMapping(null);
+        setPickerForgot(false);
     }
     if (!open && wasOpen) setWasOpen(false);
 
@@ -88,6 +93,11 @@ export function ImportStatementModal({
             setCommandId(newErpCommandId('erp-statement'));
             setSent(false);
         }
+    }
+
+    function openMapping(which: BankProfileWire | null) {
+        setPickerForgot(true);
+        setMapping({ profile: which });
     }
 
     function refusalText(result: Extract<ErpSendResult<unknown>, { ok: false }>): string {
@@ -146,11 +156,14 @@ export function ImportStatementModal({
                 <Modal.Header title={title} description={description} />
                 <Modal.Body>
                     <div className="space-y-default">
-                        <FormField label={t('erp.bank.import.file')} description={form.file ? t('erp.bank.import.chosen', { name: form.file.name }) : undefined} required>
+                        <FormField label={t('erp.bank.import.file')} description={form.file && pickerForgot ? t('erp.bank.import.chosen', { name: form.file.name }) : undefined} required>
                             <FilePicker
                                 inputId="erp-bank-import-file"
                                 accept=".csv,.txt,.tsv,text/csv,text/plain,text/tab-separated-values"
-                                onFileChange={(file) => change({ file })}
+                                onFileChange={(file) => {
+                                    setPickerForgot(false);
+                                    change({ file });
+                                }}
                                 chooseLabel={t('erp.bank.import.choose')}
                                 disabled={busy}
                             />
@@ -163,7 +176,7 @@ export function ImportStatementModal({
                             >
                                 <Combobox
                                     id="erp-bank-import-profile"
-                                    options={profileOptions}
+                                    options={profiles.isLoading ? undefined : profileOptions}
                                     selected={profileOptions.find((o) => o.value === form.profileId) ?? null}
                                     setSelected={(o) => change({ profileId: o?.value ?? '' })}
                                     matchTriggerWidth
@@ -172,11 +185,11 @@ export function ImportStatementModal({
                                 />
                             </FormField>
                             <div className="flex flex-wrap gap-tight">
-                                <Button variant="ghost" size="sm" onClick={() => setMapping({ profile: null })} disabled={busy} id="erp-bank-import-new-profile">
+                                <Button variant="ghost" size="sm" onClick={() => openMapping(null)} disabled={busy} id="erp-bank-import-new-profile">
                                     {t('erp.bank.import.newProfile')}
                                 </Button>
                                 {profile && (
-                                    <Button variant="ghost" size="sm" onClick={() => setMapping({ profile })} disabled={busy} id="erp-bank-import-edit-profile">
+                                    <Button variant="ghost" size="sm" onClick={() => openMapping(profile)} disabled={busy} id="erp-bank-import-edit-profile">
                                         {t('erp.bank.import.editProfile')}
                                     </Button>
                                 )}
@@ -209,7 +222,7 @@ export function ImportStatementModal({
                             </FormField>
                         </div>
                         {preview && (
-                            <div className="space-y-compact" id="erp-bank-import-preview" aria-live="polite">
+                            <div className="space-y-compact" id="erp-bank-import-preview" aria-live="polite" ref={bringIntoView}>
                                 <p className="text-sm text-content-default">
                                     {t('erp.bank.import.counts', { count: preview.lineCount, new: preview.counts.new, same: preview.counts.same, review: preview.counts.review })}
                                 </p>
@@ -219,13 +232,9 @@ export function ImportStatementModal({
                                 )}
                             </div>
                         )}
-                        {error && (
-                            <p className="text-sm text-content-error" role="alert" id="erp-bank-import-error">
-                                {error}
-                            </p>
-                        )}
                     </div>
                 </Modal.Body>
+                {error && <DialogError id="erp-bank-import-error">{error}</DialogError>}
                 <Modal.Footer>
                     <Modal.Actions>
                         <Button variant="ghost" onClick={onClose} disabled={busy}>
