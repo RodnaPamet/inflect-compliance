@@ -4,7 +4,7 @@
  * `intake-jobs.ts`, same licensor).
  *
  * A usecase says what happened, inside its transaction and next to its audit
- * entry (`ringAssigned`, `ringWaitingOn`, `ringDue`, `ringMentioned`,
+ * entry (`ringAssigned`, `ringWaitingOn`, `ringDue`, `ringMentioned`, `ringReview…`,
  * `ringWatchers`, `ringIntakeReceived`, `ringIntakeWoken`). Nothing is written there: the
  * bells of one transaction are gathered and written together after it
  * commits, in a transaction of their own, so a rolled-back change rings
@@ -17,12 +17,14 @@
  * actor is never rung about what they did themselves. An assignment made by
  * an API key, an agent or a job is not the person's own act, so a repeat's
  * nightly copy does ring the owner it is assigned to. A due reminder is about
- * the date, not the act, so it reaches the actor too.
+ * the date, not the act, so it reaches the actor too, and so does a review step
+ * nobody is left to answer (A13a), which waits on its owners to act.
  *
  * Each person's own choice, under the workspace's settings, is asked by the
  * writer (A12e). An assignment, "waiting on" and a mention are also emailed,
  * in the same transaction as their bells, to whoever takes that type at once
- * (`mailPmNotices`); a choice of the digest leaves the bell to it.
+ * (`mailPmNotices`); a choice of the digest leaves the bell to it. A review's
+ * bells are in the app only.
  */
 import { epochDayToDate, todayIn } from '@/app-layer/domain/pm/schedule/calendar';
 import { bellKeys } from '@/app-layer/domain/pm/bell-key';
@@ -53,9 +55,22 @@ import { deferAfterCommit } from '@/lib/pm/live/collector';
 // ─── Work items ───────────────────────────────────────────────────────────
 
 /** What kind of change a watcher hears about (Islestone's `WatcherActivityKind`). */
-export type WatcherActivity = 'commented' | 'state_changed' | 'assigned' | 'updated' | 'answered';
+export type WatcherActivity = 'commented' | 'state_changed' | 'assigned' | 'updated' | 'answered' | 'reviewed';
+
+/** What a review tells one person: its sentence, whom it reaches, and the row it is about (`about`), rung once each. */
+interface ReviewEvent {
+    kind: 'PM_WORK_ITEM_REVIEW';
+    workItemId: string;
+    sentence: 'PM_WORK_ITEM_REVIEW_REQUESTED' | 'PM_WORK_ITEM_REVIEW_STALLED' | 'PM_WORK_ITEM_REVIEW_RETURNED' | 'PM_WORK_ITEM_REVIEW_COMPLETED';
+    userIds: readonly string[];
+    about: string;
+    /** Whom the sentence names (`who`); null when they are gone; absent when it names nobody. */
+    byUserId?: string | null;
+    params: Readonly<Record<string, string>>;
+}
 
 type WorkItemEvent =
+    | ReviewEvent
     | { kind: 'PM_WORK_ITEM_ASSIGNED' | 'PM_WORK_ITEM_WAITING_ON'; workItemId: string; userId: string; unattended?: boolean }
     | { kind: 'PM_WORK_ITEM_DUE'; workItemId: string }
     | { kind: 'PM_WORK_ITEM_MENTIONED'; workItemId: string; commentId: string | null; userId: string }
@@ -111,13 +126,51 @@ export function ringMentioned(db: PrismaTx, ctx: RequestContext, workItemId: str
     for (const userId of userIds) gather(db, ctx, { kind: 'PM_WORK_ITEM_MENTIONED', workItemId, commentId, userId });
 }
 
+/** A review step as its bells name it. */
+interface ReviewStepRef {
+    id: string;
+    name: string;
+}
+
+/**
+ * A review step opened, or a person was added to an open one (A13a): its
+ * reviewers are asked, by whoever sent the round. Nobody is rung for a review
+ * they asked of themselves in this act.
+ */
+export function ringReviewRequested(db: PrismaTx, ctx: RequestContext, workItemId: string, step: ReviewStepRef, userIds: readonly string[], byUserId: string | null): void {
+    const asked = userIds.filter((id) => !(id === ctx.userId && id === byUserId));
+    gatherReview(db, ctx, { workItemId, sentence: 'PM_WORK_ITEM_REVIEW_REQUESTED', userIds: asked, about: step.id, byUserId, params: { step: step.name } });
+}
+
+/** An open review step has nobody left to answer: its owners hear it, the one whose act left it so included, since it waits on them. */
+export function ringReviewStalled(db: PrismaTx, ctx: RequestContext, workItemId: string, step: ReviewStepRef, ownerIds: readonly string[]): void {
+    gatherReview(db, ctx, { workItemId, sentence: 'PM_WORK_ITEM_REVIEW_STALLED', userIds: ownerIds, about: step.id, params: { step: step.name } });
+}
+
+/** A reviewer returned the item: its assignee and whoever sent the round hear who and at which step, never the text. */
+export function ringReviewReturned(db: PrismaTx, ctx: RequestContext, workItemId: string, step: ReviewStepRef, ownerIds: readonly string[]): void {
+    const userIds = ownerIds.filter((id) => id !== ctx.userId);
+    gatherReview(db, ctx, { workItemId, sentence: 'PM_WORK_ITEM_REVIEW_RETURNED', userIds, about: step.id, byUserId: ctx.userId, params: { step: step.name } });
+}
+
+/** A round completed: the item's assignee and whoever sent the round hear it. */
+export function ringReviewCompleted(db: PrismaTx, ctx: RequestContext, workItemId: string, round: { id: string; number: number }, ownerIds: readonly string[]): void {
+    const userIds = ownerIds.filter((id) => id !== ctx.userId);
+    gatherReview(db, ctx, { workItemId, sentence: 'PM_WORK_ITEM_REVIEW_COMPLETED', userIds, about: round.id, params: { round: String(round.number) } });
+}
+
+function gatherReview(db: PrismaTx, ctx: RequestContext, event: Omit<ReviewEvent, 'kind'>): void {
+    if (event.userIds.length > 0) gather(db, ctx, { kind: 'PM_WORK_ITEM_REVIEW', ...event });
+}
+
 /**
  * Something happened to the item its watchers want to hear: a phrase of
  * `watchPhrase` / `dateChangePhrase`, never a comment's or a description's
  * text. `eventId` names an event of its own (a comment); every other change
  * is told apart by the item's version. A title or description edit rings
  * nobody: a bell for every save teaches people to ignore the bell. `skip`: the
- * people the same write mentions, who hear that instead.
+ * people the same write mentions, who hear that instead; a person the same
+ * write tells about the item's review hears that instead too.
  */
 export function ringWatchers(
     db: PrismaTx,
@@ -137,15 +190,17 @@ async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItem
         const watched = [...new Set(events.filter((e) => e.kind === 'PM_WORK_ITEM_WATCH_UPDATE').map((e) => e.workItemId))].filter((id) => items.has(id));
         const watchers = (await WorkItemWatcherRepository.listByWorkItemIds(db, ctx, watched)).filter((w) => w.userId !== ctx.userId);
         const due = [...new Set(events.filter((e) => e.kind === 'PM_WORK_ITEM_DUE').map((e) => e.workItemId))].flatMap((id) => items.get(id) ?? []);
-        const named = events.flatMap((e) => ('userId' in e ? [e.userId] : []));
+        const named = events.flatMap((e) => ('userId' in e ? [e.userId] : 'userIds' in e ? e.userIds : []));
         const reachable = await PmMemberRepository.activeUserIds(db, ctx, [...named, ...watchers.map((w) => w.userId), ...due.flatMap(duePeople)]);
         if (reachable.size === 0) return;
 
         const slug = await resolveTenantSlugForLinks(db, ctx);
         const day = new Date().toISOString().slice(0, 10);
         // Whom an act names is told who did it; a job and a key are nobody.
-        const contacts = named.length > 0 ? await PmMemberRepository.contactsOf(db, ctx, [...named, ctx.userId]) : new Map();
+        const senders = events.flatMap((e) => (e.kind === 'PM_WORK_ITEM_REVIEW' && e.byUserId ? [e.byUserId] : []));
+        const contacts = named.length > 0 ? await PmMemberRepository.contactsOf(db, ctx, [...named, ...senders, ctx.userId]) : new Map();
         const by: string | null = contacts.get(ctx.userId)?.name ?? null;
+        const toldOfReview = (itemId: string, userId: string) => events.some((e) => e.kind === 'PM_WORK_ITEM_REVIEW' && e.workItemId === itemId && e.userIds.includes(userId));
         const bells: PmBell[] = dueBells(ctx, due, dueToday(), reachable, slug);
         const mails: PmMailNotice[] = [];
         for (const e of events) {
@@ -165,6 +220,13 @@ async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItem
                 mails.push({ kind: e.kind, ...mailed, who: by, commentId: e.commentId });
                 continue;
             }
+            if (e.kind === 'PM_WORK_ITEM_REVIEW') {
+                const params = { label, ...e.params, ...(e.byUserId === undefined ? {} : { who: contacts.get(e.byUserId ?? '')?.name ?? SOMEBODY }) };
+                for (const userId of e.userIds) {
+                    if (reachable.has(userId)) bells.push({ kind: e.sentence, userId, params, linkUrl, dedupeKey: `${ctx.tenantId}:${e.sentence}:${e.about}:${userId}` });
+                }
+                continue;
+            }
             if (e.kind !== 'PM_WORK_ITEM_WATCH_UPDATE') {
                 if (!reachable.has(e.userId)) continue;
                 bells.push({ kind: e.kind, userId: e.userId, params: { label }, linkUrl, dedupeKey: bellKeys.named(ctx.tenantId, e.kind, item.id, e.userId, day) });
@@ -172,7 +234,7 @@ async function writeWorkItemBells(ctx: RequestContext, events: readonly WorkItem
                 continue;
             }
             for (const w of watchers) {
-                if (w.workItemId !== item.id || !reachable.has(w.userId) || e.skip?.includes(w.userId)) continue;
+                if (w.workItemId !== item.id || !reachable.has(w.userId) || e.skip?.includes(w.userId) || toldOfReview(item.id, w.userId)) continue;
                 bells.push({
                     kind: e.kind,
                     userId: w.userId,
