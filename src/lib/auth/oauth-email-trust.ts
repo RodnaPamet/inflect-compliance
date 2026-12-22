@@ -21,6 +21,10 @@
  *     works.
  *   - Any other provider: not trusted. Fail closed.
  *
+ * Either way it is the address in this sign-in's `email` claim that is vouched
+ * for, so the callback asks `oauthVouchesForAddress`, which compares it with
+ * the address the account holds.
+ *
  * ── Claiming an account whose email was never verified ────────────────
  *
  * Email verification at registration is off by default, so a password
@@ -41,6 +45,7 @@
  */
 import { runWithoutRls } from '@/lib/db/rls-middleware';
 import { recordUnverifiedAccountClaimed } from '@/lib/auth/security-events';
+import { emailKey } from '@/lib/identity/email-key';
 
 type Profile = Record<string, unknown> | null | undefined;
 
@@ -54,6 +59,23 @@ export function oauthEmailIsVerified(provider: string, profile: Profile): boolea
     if (provider === 'google') return profile.email_verified === true;
     if (provider === 'microsoft-entra-id') return claimIsTrue(profile.xms_edov);
     return false;
+}
+
+/**
+ * Whether this sign-in proves the person owns `address`, the one the account
+ * holds. The provider vouches for the `email` claim it sent and for no other
+ * address, so the two must be the same. An account keeps the address it was
+ * created with while the provider account linked to it reports another, and a
+ * Microsoft sign-in may take its address from the sign-in name instead, which
+ * `xms_edov` says nothing about.
+ */
+export function oauthVouchesForAddress(
+    provider: string,
+    profile: Profile,
+    address: string | null | undefined,
+): boolean {
+    const reported = typeof profile?.email === 'string' ? emailKey(profile.email) : null;
+    return reported !== null && reported === emailKey(address) && oauthEmailIsVerified(provider, profile);
 }
 
 export interface ClaimInput {
