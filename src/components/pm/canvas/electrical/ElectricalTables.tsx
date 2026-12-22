@@ -29,6 +29,7 @@ import { useId, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from '@/components/ui/hooks';
+import { ShadedRow } from '@/components/ui/shaded-row';
 import { csvForLocale, toCsv } from '@/lib/csv/format-csv';
 import type { CanvasItemRow } from '@/lib/pm/canvas/work-items';
 import { BILL_OF_MATERIALS_FIELDS, type BillOfMaterialsSettings } from '@/lib/pm/electrical/spec';
@@ -123,7 +124,7 @@ export function ElectricalTables({ tables, billSettings, editable, recordExport,
                             const name = row.designation || t(`symbols.${row.symbol}`);
                             const ref = row.workItemId ? refs.get(row.workItemId) : undefined;
                             return (
-                                <li key={row.id} className="space-y-1 rounded-md border border-border-subtle p-2 text-xs" data-testid="electrical-string-row" data-shape-id={row.id}>
+                                <ShadedRow as="li" padding="sm" key={row.id} className="space-y-1 text-xs" data-testid="electrical-string-row" data-shape-id={row.id}>
                                     <div className="flex items-center gap-tight">
                                         {creating && !row.workItemId && <Checkbox size="sm" aria-label={tTables('choose', { name })} {...tick(row.id)} />}
                                         <span className="font-semibold text-content-emphasis">{name}</span>
@@ -167,7 +168,7 @@ export function ElectricalTables({ tables, billSettings, editable, recordExport,
                                         <dt className="text-content-muted">{sWords.header.cables}</dt>
                                         <dd>{row.cables.map(sWords.cable).join('; ') || tTables('none')}</dd>
                                     </dl>
-                                </li>
+                                </ShadedRow>
                             );
                         })}
                     </ul>
@@ -207,7 +208,7 @@ export function ElectricalTables({ tables, billSettings, editable, recordExport,
                             const note = bWords.note(line);
                             const label = `${quantity} × ${bWords.item(line)}`;
                             return (
-                                <li key={line.key} className="flex items-start gap-tight rounded-md border border-border-subtle p-2 text-xs" data-testid="electrical-bill-line" data-line={line.key}>
+                                <ShadedRow as="li" padding="sm" key={line.key} className="flex items-start gap-tight text-xs" data-testid="electrical-bill-line" data-line={line.key}>
                                     {creating && <Checkbox size="sm" aria-label={tTables('choose', { name: label })} {...tick(line.key)} />}
                                     <span className="min-w-0 flex-1">
                                         <span className="font-semibold text-content-emphasis">{label}</span>
@@ -215,7 +216,7 @@ export function ElectricalTables({ tables, billSettings, editable, recordExport,
                                         {note && <span className="block text-content-muted">{note}</span>}
                                     </span>
                                     <Button variant="secondary" size="sm" text={tTables('show')} aria-label={tTables('showLabel', { name: label })} onClick={() => onShow(ids)} />
-                                </li>
+                                </ShadedRow>
                             );
                         })}
                     </ul>
