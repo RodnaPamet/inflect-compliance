@@ -25,7 +25,9 @@ import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { AUTOMATION_EVENTS } from '@/lib/pm/automation/events';
 import type { AutomationEventDataMap, AutomationEventInput, PageEventName, WorkItemEventBase, WorkItemEventName } from '@/lib/pm/automation/event-contracts';
-import { deferBeforeCommit } from '@/lib/pm/live/collector';
+import { deferAfterCommit, deferBeforeCommit } from '@/lib/pm/live/collector';
+
+import { enqueueAutomationEvents } from './automation-enqueue';
 
 /** What each open transaction has said so far, by its client. */
 const GATHERED = new WeakMap<object, NewAutomationEvent[]>();
@@ -39,7 +41,8 @@ function gather(db: PrismaTx, ctx: RequestContext, event: NewAutomationEvent): v
     const events = [event];
     deferBeforeCommit(db, ctx.tenantId, async () => {
         GATHERED.delete(db);
-        await AutomationEventRepository.insertHeard(db, ctx, events);
+        const ids = await AutomationEventRepository.insertHeard(db, ctx, events);
+        if (ids.length > 0) deferAfterCommit(db, ctx.tenantId, async () => void (await enqueueAutomationEvents(ctx.tenantId, ids)));
     });
     GATHERED.set(db, events);
 }
@@ -55,9 +58,9 @@ function stamped(ctx: RequestContext, input: Omit<AutomationEventInput, 'stableK
         actorUserId: ctx.userId || null,
         actorType: ctx.actorType ?? 'USER',
         data,
-        rootExecutionId: null,
-        sourceExecutionId: null,
-        depth: 0,
+        rootExecutionId: ctx.pmAutomation?.rootExecutionId ?? null,
+        sourceExecutionId: ctx.pmAutomation?.executionId ?? null,
+        depth: ctx.pmAutomation ? ctx.pmAutomation.depth + 1 : 0,
     };
 }
 

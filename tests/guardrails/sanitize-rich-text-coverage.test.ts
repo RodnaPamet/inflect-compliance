@@ -408,9 +408,10 @@ const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
         'used only as a crypto key — never rendered, never user rich text. ' +
         'Sanitising it would corrupt the signature.',
     PmAutomationRule:
-        'actionConfigJson has no writer yet: A35a makes the table, for the outbox ' +
-        'to ask who listens. A35b writes it, each text through sanitizePlainText, ' +
-        'and moves this entry to RICH_TEXT_COVERAGE.',
+        'actionConfigJson has no writer yet: A35a made the table, for the outbox ' +
+        'to ask who listens, and the engine (A35b) only reads it, putting each text ' +
+        'through sanitizePlainText as it writes it. The usecase that saves a rule ' +
+        '(A35d) moves this entry to RICH_TEXT_COVERAGE.',
     UserCalendarConnection:
         'tokenEncrypted is the OAuth payload a provider issued (access token, ' +
         'refresh token, expiry) as machine-built JSON. Never typed by a person, ' +
