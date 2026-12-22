@@ -947,6 +947,13 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ErpDimensionValue:
         'usecases/erp/ledger-accounts.ts::listErpDimensionValues reads one book\'s values (equality on tenantId and bookId, ' +
         'optional dimension, ORDER BY dimension, code, take 2001), served by [tenantId, bookId, dimension].',
+    ErpJournal:
+        'usecases/erp/journals.ts::listErpJournals reads one book\'s journals (equality on tenantId and bookId, optional status, ' +
+        'kind or period, ORDER BY createdAt, id, a page of at most 101), served by [tenantId, bookId, status, entryDate]; the ' +
+        'reversal and command look-ups are served by [reversesJournalId] and the unique [bookId, commandKey].',
+    ErpJournalLine:
+        'usecases/erp/journals.ts reads one journal\'s lines (equality on tenantId and journalId, ORDER BY lineNo, take 200), ' +
+        'served by the unique [journalId, lineNo].',
     // ── The PM module's work configuration (Islestone module A2a) ──
     Team:
         'repositories/pm/TeamRepository.ts lists a workspace\'s teams (equality on tenantId, ORDER BY name, id, take 200), ' +

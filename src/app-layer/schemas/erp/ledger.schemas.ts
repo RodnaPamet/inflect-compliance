@@ -52,3 +52,57 @@ export const ErpDimensionValueChangeBody = z
     .strict();
 
 export const ErpDimensionValueListQuery = z.object({ dimension: dimension.optional() }).strict();
+
+// ─── Journals (P15.2a) ────────────────────────────────────────────────────
+
+const amount = z.string().max(20);
+const optionalCode = z.string().max(20).nullable().optional();
+const recordId = z.string().max(64).nullable().optional();
+
+export const ErpJournalLineBody = z
+    .object({
+        accountCode: z.string().max(30),
+        side: z.enum(['DEBIT', 'CREDIT']),
+        amount,
+        currency: z.string().max(3).optional(),
+        rate: z.string().max(20).optional(),
+        costCenter: optionalCode,
+        project: optionalCode,
+        department: optionalCode,
+        customerId: recordId,
+        supplierId: recordId,
+        documentRef: z.string().max(120).nullable().optional(),
+        memo: z.string().max(600).nullable().optional(),
+    })
+    .strict();
+
+export const ErpJournalDraftBody = z
+    .object({
+        commandId: z.string().min(8).max(200),
+        entryDate: day,
+        documentDate: day.optional(),
+        memo: z.string().max(1000).nullable().optional(),
+        correctsJournalId: recordId,
+        lines: z.array(ErpJournalLineBody).min(2).max(200),
+    })
+    .strict();
+
+export const ErpJournalVersionBody = z.object({ expectedVersion: z.number().int().min(1) }).strict();
+
+export const ErpJournalReversalBody = z
+    .object({
+        commandId: z.string().min(8).max(200),
+        entryDate: day,
+        memo: z.string().max(1000).nullable().optional(),
+    })
+    .strict();
+
+export const ErpJournalListQuery = z
+    .object({
+        status: z.enum(['DRAFT', 'POSTED', 'DISCARDED']).optional(),
+        kind: z.enum(['MANUAL', 'OPENING', 'SOURCE', 'REVERSAL']).optional(),
+        periodCode: z.string().regex(/^\d{4}-\d{2}$/).optional(),
+        limit: z.coerce.number().int().min(1).max(100).optional(),
+        cursor: z.string().max(64).optional(),
+    })
+    .strict();
