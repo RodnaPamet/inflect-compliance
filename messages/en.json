@@ -34383,7 +34383,7 @@
           "empty": "The library holds none yet",
           "choose": "Choose equipment",
           "search": "Search manufacturers and models…",
-          "noMatch": "No equipment matches.",
+          "noMatch": "No equipment matches",
           "failed": "The entry could not be read. Try again."
         },
         "symbols": {
@@ -34804,7 +34804,7 @@
               "reason": {
                 "looseEnd": "The conductor has a loose end.",
                 "loop": "The circuit closes on itself, so the current cannot be told.",
-                "noSource": "What feeds this conductor cannot be told from the drawing (a load circuit, or no grid connection or input on the other side).",
+                "sourceNotDrawn": "What feeds this conductor cannot be told from the drawing (a load circuit, or no grid connection or input on the other side).",
                 "optimiser": "Optimisers set this circuit's current.",
                 "mediumVoltage": "A medium-voltage conductor: these checks do not judge voltage drop on the medium-voltage side."
               }
@@ -34818,7 +34818,7 @@
               "formula": "The RCD on the inverter's AC circuit is of the type its manufacturer asks for (B covers A)",
               "reason": {
                 "noneRequired": "The inverter's manufacturer asks for no RCD type.",
-                "noRcd": "The inverter's manufacturer asks for an RCD type, and none is drawn on its AC circuit."
+                "rcdNotDrawn": "The inverter's manufacturer asks for an RCD type, and none is drawn on its AC circuit."
               }
             },
             "spdVoltage": {
@@ -34916,7 +34916,7 @@
             "string": "Mount and connect string {name}{modules}",
             "line": "Supply {quantity} × {item}: {description}"
           },
-          "noRoom": "This canvas takes {room, plural, one {# more work item} other {# more work items}}."
+          "roomLeft": "This canvas takes {room, plural, one {# more work item} other {# more work items}}."
         },
         "layout": {
           "hint": "A grid of modules on the plan. Its size follows the module size and the drawing's scale; without both it is drawn not to scale.",

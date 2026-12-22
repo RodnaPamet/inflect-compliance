@@ -114,7 +114,7 @@ describe('runElectricalChecks', () => {
         const small = runElectricalChecks(filled({ inv: { maxAcCurrentA: 30 } }).build(), BASIS);
         expect(only(small, 'breakerInverter').status).toBe('warning');
         const noRcd = runElectricalChecks(filled({ rcd: null }).build(), BASIS);
-        expect(only(noRcd, 'rcdType')).toMatchObject({ status: 'warning', reason: 'noRcd', subjects: ['shape:inv'] });
+        expect(only(noRcd, 'rcdType')).toMatchObject({ status: 'warning', reason: 'rcdNotDrawn', subjects: ['shape:inv'] });
         expect(only(runElectricalChecks(filled({ rcd: { rcdType: 'AC' } }).build(), BASIS), 'rcdType').status).toBe('warning');
         expect(only(runElectricalChecks(filled({ inv: { requiredRcdType: 'B' }, rcd: { rcdType: 'A' } }).build(), BASIS), 'rcdType').status).toBe('warning');
         expect(only(runElectricalChecks(filled({ inv: { requiredRcdType: 'B' }, rcd: { rcdType: 'B' } }).build(), BASIS), 'rcdType').status).toBe('withinLimits');
@@ -177,7 +177,7 @@ describe('runElectricalChecks', () => {
             drawing().symbol('shape:inv', 'inverter', INVERTER).symbol('shape:load', 'load', { acConnection: 'AC1' }).wire('shape:w', ['shape:inv', 'ac'], ['shape:load', 'ac'], 'AC1', CABLE_AC).build(),
             BASIS,
         );
-        expect(only(offGrid, 'voltageDrop')).toMatchObject({ status: 'notChecked', reason: 'noSource' });
+        expect(only(offGrid, 'voltageDrop')).toMatchObject({ status: 'notChecked', reason: 'sourceNotDrawn' });
         const optimised = runElectricalChecks(
             drawing()
                 .symbol('shape:pv', 'pv-module', MODULE)
