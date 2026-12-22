@@ -376,6 +376,8 @@ const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
     WebhookDelivery:
         'payloadJson is the JSON body a webhook delivery sends (Islestone module A37c), built from ids, enum values and a work item\'s already ' +
         'sanitised title; it is signed, so a changed byte would break the signature. A page shows it as text.',
+    ChatChannel:
+        "channelNameEncrypted is a Slack channel's name (Islestone module A38e), plain text, sanitised in usecases/pm/chat-channel.ts.",
     ChatConnection:
         "tokenEncrypted is Slack's bot token (Islestone module A38b), read by the teardown alone and carried by no response; workspaceNameEncrypted " +
         "is the Slack workspace's name, plain text, sanitised in usecases/pm/chat-connection.ts.",
