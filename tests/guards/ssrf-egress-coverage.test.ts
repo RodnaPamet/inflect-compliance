@@ -117,6 +117,15 @@ const SINKS: { file: string; reason: string; noBareFetchOf: string }[] = [
         noBareFetchOf: 'fetch(cardUrl',
     },
     {
+        // Web Bot Auth Phase 3: the one sink here whose URL nobody configured.
+        // It is read out of a header an ANONYMOUS visitor sent to a public
+        // page, so it also passes `publicOnly`: the self-hosted private-address
+        // allowlist is for destinations an administrator entered.
+        file: 'src/lib/web-bot-auth/directory-reader.ts',
+        reason: "A visiting agent's key directory: the host is named by an unauthenticated request.",
+        noBareFetchOf: 'fetch(url',
+    },
+    {
         // Web Bot Auth Phase 2: the bot seam. The vendor monitor's TLS grade
         // requests a vendor domain anybody who can edit a vendor types, from
         // inside the deployment, every night; since Phase 2 it does so only

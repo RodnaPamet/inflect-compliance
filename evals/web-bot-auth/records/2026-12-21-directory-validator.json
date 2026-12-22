@@ -1,0 +1,133 @@
+{
+    "record": "web-bot-auth key directory, judged by Cloudflare's published validator",
+    "roadmap": "docs/ai-architecture/web-bot-auth.md, step 1.4",
+    "date": "2026-12-21",
+    "oracle": {
+        "crate": "http-signature-directory",
+        "version": "0.9.0",
+        "source": "https://github.com/cloudflare/web-bot-auth",
+        "builtWith": "cargo install http-signature-directory --version 0.9.0"
+    },
+    "how": "The bytes signedDirectoryResponse() returned were served, unchanged, by a throwaway TLS server on loopback with a throwaway CA, and the validator was pointed at its origin. It fetched the well-known path itself. Nothing left the machine and no Inflect identity was used: both keys are published test keys.",
+    "authority": "localhost:45845",
+    "now": 1797889117,
+    "accepted": [
+        {
+            "name": "one key",
+            "seedsHex": [
+                "9f8362f87a484a954e6e740c5b4c0e84229139a20aa8ab56ff66586f6a7d29c5"
+            ],
+            "headers": {
+                "Content-Type": "application/http-message-signatures-directory+json",
+                "Cache-Control": "public, max-age=300, no-transform",
+                "Content-Digest": "sha-256=:DXwJNthRyEwzbr761WSLdJB7FHEiqyvZIcfzuEVaSwc=:",
+                "Signature-Input": "binding0=(\"@authority\";req \"content-digest\");created=1797889117;expires=1797892717;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"http-message-signatures-directory\"",
+                "Signature": "binding0=:c13vvzHEPcGrIHJ7acqAk5UgY2f9hgIOnzdObDhmziBNtr2dNzOEgFxlpejG6s+dc/k0VDyQafzTF8GXjYcMAg==:"
+            },
+            "body": "{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"JrQLj5P_89iXES9-vFgrIy29clF9CC_oPPsw3c5D0bs\"}]}",
+            "exitCode": 0,
+            "verdict": {
+                "success": true,
+                "message": "HTTP signature directory is valid!",
+                "details": {
+                    "url": "https://localhost:45845/.well-known/http-message-signatures-directory",
+                    "keys_count": 1,
+                    "validated_keys": [
+                        {
+                            "thumbprint": "poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U",
+                            "valid": true,
+                            "signature_verified": true,
+                            "raw_key_data": {
+                                "kty": "OKP",
+                                "crv": "Ed25519",
+                                "x": "JrQLj5P_89iXES9-vFgrIy29clF9CC_oPPsw3c5D0bs"
+                            },
+                            "error": null
+                        }
+                    ],
+                    "errors": [],
+                    "warnings": []
+                }
+            }
+        },
+        {
+            "name": "current and previous key during a rotation",
+            "seedsHex": [
+                "9f8362f87a484a954e6e740c5b4c0e84229139a20aa8ab56ff66586f6a7d29c5",
+                "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60"
+            ],
+            "headers": {
+                "Content-Type": "application/http-message-signatures-directory+json",
+                "Cache-Control": "public, max-age=300, no-transform",
+                "Content-Digest": "sha-256=:wEI4L0uHO19nt1mCqdhMcZROdpPVsEMOy7ipgJd3Nm0=:",
+                "Signature-Input": "binding0=(\"@authority\";req \"content-digest\");created=1797889117;expires=1797892717;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"http-message-signatures-directory\", binding1=(\"@authority\";req \"content-digest\");created=1797889117;expires=1797892717;keyid=\"kPrK_qmxVWaYVA9wwBF6Iuo3vVzz7TxHCTwXBygrS4k\";alg=\"ed25519\";tag=\"http-message-signatures-directory\"",
+                "Signature": "binding0=:oIgNNkMPw+JaMmx+7zp/9rcvRtx0GhGVYjUkgz7zvTMD2vSM5Gbqtv84/sNcw3bAUiLnrrVAkpIApoeD+XJOAQ==:, binding1=:aA33K1RA02msS2Q+jA/Sf24pgEmHWzTxV8L/vR/nGmU4iOXeutCBFhiQ4/JU4BREPi0VCSrR+2m/m/RrDfChDA==:"
+            },
+            "body": "{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"JrQLj5P_89iXES9-vFgrIy29clF9CC_oPPsw3c5D0bs\"},{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}]}",
+            "exitCode": 0,
+            "verdict": {
+                "success": true,
+                "message": "HTTP signature directory is valid!",
+                "details": {
+                    "url": "https://localhost:45845/.well-known/http-message-signatures-directory",
+                    "keys_count": 2,
+                    "validated_keys": [
+                        {
+                            "thumbprint": "poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U",
+                            "valid": true,
+                            "signature_verified": true,
+                            "raw_key_data": {
+                                "kty": "OKP",
+                                "crv": "Ed25519",
+                                "x": "JrQLj5P_89iXES9-vFgrIy29clF9CC_oPPsw3c5D0bs"
+                            },
+                            "error": null
+                        },
+                        {
+                            "thumbprint": "kPrK_qmxVWaYVA9wwBF6Iuo3vVzz7TxHCTwXBygrS4k",
+                            "valid": true,
+                            "signature_verified": true,
+                            "raw_key_data": {
+                                "kty": "OKP",
+                                "crv": "Ed25519",
+                                "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+                            },
+                            "error": null
+                        }
+                    ],
+                    "errors": [],
+                    "warnings": []
+                }
+            }
+        }
+    ],
+    "refused": [
+        {
+            "name": "the response as served before this change (authority only, no digest)",
+            "headers": {
+                "Content-Type": "application/http-message-signatures-directory+json",
+                "Cache-Control": "public, max-age=300, no-transform",
+                "Signature-Input": "binding0=(\"@authority\";req);created=1797889117;expires=1797892717;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"http-message-signatures-directory\"",
+                "Signature": "binding0=:zG+ts6Urwhk7KqlkC9ljM+524OyOdekFZW9KrsHhx5dOWU5HgskK3nUbPb0kja7wWNlh1XJKsq0M43zHQPH7CQ==:"
+            },
+            "exitCode": 1,
+            "errors": [
+                "Key poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U: missing Content-Digest"
+            ]
+        },
+        {
+            "name": "signed for another authority",
+            "headers": {
+                "Content-Type": "application/http-message-signatures-directory+json",
+                "Cache-Control": "public, max-age=300, no-transform",
+                "Content-Digest": "sha-256=:DXwJNthRyEwzbr761WSLdJB7FHEiqyvZIcfzuEVaSwc=:",
+                "Signature-Input": "binding0=(\"@authority\";req \"content-digest\");created=1797889117;expires=1797892717;keyid=\"poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U\";alg=\"ed25519\";tag=\"http-message-signatures-directory\"",
+                "Signature": "binding0=:UXV2UpSAoLC1uZuuevNEkbzxQ/cXxuq19zDVMx29/4fjdY0AMwMA2M48HzT7wo9VhBOjwRBED35708+8TNx3Cw==:"
+            },
+            "exitCode": 1,
+            "errors": [
+                "Key poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U: signature verification failed: ed25519 signature verification failed"
+            ]
+        }
+    ]
+}

@@ -9234,6 +9234,16 @@
       "confirmTitle": "Publish this page to the public internet?",
       "confirmDesc": "Anyone will be able to open this page at {path}, with no sign-in. Check that everything on it is safe to publish.",
       "confirmLabel": "Publish the trust center",
+      "agentVisits": {
+        "title": "Signed agent visits",
+        "intro": "Some AI agents and crawlers sign their requests, so a site can check who sent them. Each request with a verified signature to the public page, for access to a document or to download one counts as one visit. Only the counts are kept, and a signature never opens a document on request.",
+        "empty": "No signed agent has visited in the last {days} days. Agents and bots that do not sign are not counted here, so this does not mean that none came.",
+        "total": "{count, plural, one {# visit} other {# visits}} in the last {days} days",
+        "visits": "{count, plural, one {# visit} other {# visits}}",
+        "other": "Operators past a day's limit, not named",
+        "more": "{count, plural, one {# more operator is} other {# more operators are}} not listed.",
+        "addressNote": "The address is where the operator publishes its signing key. Inflect checks the signature, not who runs the address."
+      },
       "gated": {
         "title": "Documents on request",
         "intro": "Documents a visitor has to ask for, such as a SOC 2 report or a penetration test summary. The public page lists them by name, and nobody can open one until you approve their request.",
@@ -20197,7 +20207,7 @@
       "userAgentLabel": "Every request carries this User-Agent:",
       "robotsToken": "Its robots.txt product token is {token}.",
       "fetchesHeading": "What it fetches",
-      "fetchesRobots": "https://<your domain>/robots.txt, read first. If it disallows the monitor, nothing else on that origin is requested.",
+      "fetchesRobots": "https://<your domain>/robots.txt, read first. If it disallows the monitor, nothing else on that origin is requested. A Crawl-delay is honoured: requests to that origin are spaced by it, and an origin that asks for more than 30 seconds is not requested again in that check.",
       "fetchesHomepage": "One GET of your homepage, following at most five redirects, to read its response headers (HSTS, CSP and similar). The page body is never read or stored.",
       "fetchesBreach": "One query to the public Have I Been Pwned breach catalogue about your domain. Your own site is not contacted for this.",
       "schedule": "It runs once a day, at about 02:00 UTC, and also whenever an organisation that monitors your domain asks for a fresh check. Each organisation's check is separate, so a domain monitored by several organisations is checked once for each. A check reads robots.txt and then the homepage, retrying a failed request once.",
@@ -20751,7 +20761,15 @@
       "EVIDENCE_REQUEST_DUE_WEEK": "Evidence request due in one week",
       "EVIDENCE_REQUEST_DUE_DAY": "Evidence request due tomorrow",
       "EVIDENCE_REQUEST_DUE_TODAY": "Evidence request due today",
-      "EVIDENCE_REQUEST_RELEASE_FAILED": "Evidence request not released"
+      "EVIDENCE_REQUEST_RELEASE_FAILED": "Evidence request not released",
+      "MODULE_TRIAL_ENDING": "{module} trial ends soon",
+      "MODULE_TRIAL_GRACE": "{module} trial has ended",
+      "MODULE_PAYMENT_GRACE": "{module} payment failed",
+      "MODULE_READ_ONLY": "{module} is read-only",
+      "MODULE_READ_ONLY_UNTIL_PAID": "{module} is read-only",
+      "MODULE_SUSPENDED": "{module} is suspended",
+      "MODULE_ENDED": "{module} has ended",
+      "MODULE_EXPORT_CLOSING": "{module} export closes soon"
     }
   },
   "auditCodes": {
@@ -21884,6 +21902,7 @@
       "treatment_milestone": "Treatment milestone",
       "trust_center": "Trust center",
       "trust_center_access_request": "Trust center access request",
+      "trust_center_agent_visit_day": "Trust center agent visits",
       "trust_center_document": "Trust center document",
       "user": "User",
       "user_calendar_connection": "User calendar connection",
@@ -22890,7 +22909,15 @@
       "EVIDENCE_REQUEST_DUE_WEEK": "{label} is due in one week.",
       "EVIDENCE_REQUEST_DUE_DAY": "{label} is due tomorrow.",
       "EVIDENCE_REQUEST_DUE_TODAY": "{label} is due today.",
-      "EVIDENCE_REQUEST_RELEASE_FAILED": "{label} was not released on its date. Open it to see why."
+      "EVIDENCE_REQUEST_RELEASE_FAILED": "{label} was not released on its date. Open it to see why.",
+      "MODULE_TRIAL_ENDING": "The {module} trial ends on {date}. Activate a plan to keep using it.",
+      "MODULE_TRIAL_GRACE": "The {module} trial has ended. Full use continues until {date}; after that it can only be read.",
+      "MODULE_PAYMENT_GRACE": "A payment for {module} did not go through. Full use continues until {date}; after that it can only be read.",
+      "MODULE_READ_ONLY": "{module} can be read but not changed until its plan is paid. Unpaid, it ends on {date}.",
+      "MODULE_READ_ONLY_UNTIL_PAID": "{module} can be read but not changed until its payment is settled.",
+      "MODULE_SUSPENDED": "{module} was suspended and can be read but not changed. Contact support to restore it.",
+      "MODULE_ENDED": "{module} is no longer available in this workspace. An owner can export its records until {date}.",
+      "MODULE_EXPORT_CLOSING": "An owner can export the {module} records until {date}. After that the export closes."
     }
   },
   "agentMetrics": {

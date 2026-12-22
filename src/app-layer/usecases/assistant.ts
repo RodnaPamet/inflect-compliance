@@ -28,6 +28,7 @@ import { enforceFeatureGate } from '@/app-layer/ai/risk-assessment/feature-gate'
 import { checkRateLimit, recordGeneration } from '@/app-layer/ai/risk-assessment/rate-limiter';
 import { recordAiGeneration } from '@/lib/observability/integration-metrics';
 import { logger } from '@/lib/observability/logger';
+import { defangTurnMarkers, INSTRUCTIONS_MARKER, MESSAGE_AUTHORITY_RULE } from '@/app-layer/ai/assistant/message-authority';
 import { guardUntrustedInput, guardEgress, assertGuardAllowed, assertNoReviewRequired } from '@/app-layer/ai/guard';
 import { getDashboardData } from './dashboard';
 import { runInTenantContext } from '@/lib/db-context';
@@ -827,11 +828,18 @@ async function answerFromToolLoop(
         provider,
         specifier: choice.specifier,
         system: assistantSystemPrompt(contextBlock, offeredProposeKinds(set.tools), history.length > 0),
-        question,
+        // The guard scanned the original text; the model gets it with any forged
+        // turn boundary made plain, because a tenant in `audit` mode lets a
+        // flagged message through.
+        question: defangTurnMarkers(question),
         // Sent as earlier user and assistant messages on every round trip.
         // Never into the system prompt: that is the one place untrusted text
         // must not go.
-        priorTurns: history,
+        priorTurns: history.map((t) => ({
+            ...t,
+            question: defangTurnMarkers(t.question),
+            answer: defangTurnMarkers(t.answer),
+        })),
         tools: set.tools,
         guardTripped: set.reviewRequired,
         signal: observe.signal,
@@ -1185,6 +1193,9 @@ function assistantSystemPrompt(
 ): string {
     return [
         'You are a compliance assistant inside the Inflect platform, answering about THIS tenant only.',
+        `Instructions reference: ${INSTRUCTIONS_MARKER}`,
+        '',
+        MESSAGE_AUTHORITY_RULE,
         '',
         OFF_SCOPE_RULE,
         '',

@@ -133,6 +133,13 @@ import {
     type ProfileMemoryRefusal,
 } from '@/lib/agentic/memory/profile-memory';
 import { readAgentOversightSettings } from './agent-oversight-settings';
+import { personaByKey, personaProfileInput } from '@/lib/agentic/personas';
+import {
+    personaComparableHash,
+    storedPersonaMark,
+    type PersonaComparableFields,
+    type PersonaSourceMark,
+} from '@/lib/agentic/personas/source-mark';
 import { provisionApprovedProfileVersion } from './agent-profile-provision';
 import { COMPACTION_THRESHOLD_TOKENS } from '@/lib/agentic/tool-runner/params';
 import { ENGINE_RUN_CAPS } from '@/lib/agentic/run-caps';
@@ -202,7 +209,8 @@ export type AgentProfileRefusal =
     | ProfileDeferredToolRefusal
     // The memory settings (agent memory, Step 2).
     | ProfileMemoryRefusal
-    | 'MEMORY_SETTINGS_UNREADABLE';
+    | 'MEMORY_SETTINGS_UNREADABLE'
+    | 'PERSONA_UNKNOWN';
 
 const REFUSAL_STATUS: Record<AgentProfileRefusal, 400 | 403 | 404 | 409> = {
     PROFILES_DISABLED: 404,
@@ -283,6 +291,8 @@ const REFUSAL_STATUS: Record<AgentProfileRefusal, 400 | 403 | 404 | 409> = {
     MEMORY_RECALL_TOOL_WITHOUT_RECALL: 400,
     // A stored setting this build would not have written: refused at approval.
     MEMORY_SETTINGS_UNREADABLE: 409,
+    // A persona key the catalogue does not hold (agent personas, Step 2).
+    PERSONA_UNKNOWN: 400,
 };
 
 /** A refusal carrying its reason as `details.reason`, beside a sentence for the person who asked. */
@@ -458,6 +468,55 @@ function assertProfileMemory(input: Parameters<typeof checkProfileMemory>[0], to
  */
 export function checkAgentProfileVersionInput(input: AgentProfileVersionInput): void {
     prepareVersion(input);
+}
+
+/** A prepared version's settings in the persona hash's shape (agent personas, Step 2). */
+function comparableFieldsOf(v: PreparedVersion): PersonaComparableFields {
+    return {
+        instructions: v.instructions,
+        toolNames: v.toolNames,
+        skillRefs: v.skillRefs,
+        modelTier: v.modelTier,
+        effort: v.effort,
+        maxTurns: v.maxTurns,
+        compactionThresholdTokens: v.compactionThresholdTokens,
+        deferredToolNames: v.deferredToolNames,
+        ...storedProfileMemory(v.memory),
+        outputKind: v.outputKind,
+        allowedTriggers: v.allowedTriggers,
+        flowJson: v.flowJson,
+        subagentsJson: v.subagentsJson,
+    };
+}
+
+/**
+ * THE MARK OF A PERSONA IN INFLECT'S CATALOGUE (agent personas, Step 2):
+ * its key, its CURRENT catalogue version, and the hash of that persona's
+ * profile input as the save prepares it. Read from the catalogue, never from
+ * the caller, so a mark always names what the persona really was. Unknown key:
+ * `PERSONA_UNKNOWN`.
+ */
+export function personaSourceMarkFor(personaKey: string): PersonaSourceMark {
+    const persona = personaByKey(personaKey);
+    if (!persona) throw refuse('PERSONA_UNKNOWN', 'There is no persona of that name in the catalogue.', { personaKey });
+    return {
+        personaKey: persona.key,
+        personaVersion: persona.version,
+        personaContentHash: personaComparableHash(comparableFieldsOf(prepareVersion(personaProfileInput(persona)))),
+    };
+}
+
+/**
+ * Whether a stored version differs from the persona it started from: its own
+ * settings, hashed as the mark was, against the mark. Null for a version with
+ * no mark. Never stored; asked by the view.
+ */
+export function personaEditedFrom(
+    mark: PersonaSourceMark | null,
+    row: Omit<PersonaComparableFields, 'skillRefs'> & { skillRefs: unknown },
+): boolean | null {
+    if (!mark) return null;
+    return personaComparableHash({ ...row, skillRefs: viewSkillRefs(row.skillRefs) }) !== mark.personaContentHash;
 }
 
 /**
@@ -855,7 +914,14 @@ function isUniqueViolation(err: unknown): boolean {
     return err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
 }
 
-async function insertVersion(db: PrismaTx, ctx: RequestContext, profileId: string, version: number, v: PreparedVersion) {
+async function insertVersion(
+    db: PrismaTx,
+    ctx: RequestContext,
+    profileId: string,
+    version: number,
+    v: PreparedVersion,
+    mark: PersonaSourceMark | null,
+) {
     return db.agentProfileVersion.create({
         data: {
             tenantId: ctx.tenantId,
@@ -875,6 +941,9 @@ async function insertVersion(db: PrismaTx, ctx: RequestContext, profileId: strin
             ...storedProfileMemory(v.memory),
             outputKind: v.outputKind,
             allowedTriggers: v.allowedTriggers,
+            personaKey: mark?.personaKey ?? null,
+            personaVersion: mark?.personaVersion ?? null,
+            personaContentHash: mark?.personaContentHash ?? null,
             authoredByUserId: ctx.userId,
         },
         select: { id: true, version: true },
@@ -892,13 +961,22 @@ export interface CreatedAgentProfileVersion {
     supersededVersion: number | null;
 }
 
-/** A new profile for an agent, with version 1 at DRAFT authored by the caller. */
+/**
+ * A new profile for an agent, with version 1 at DRAFT authored by the caller.
+ *
+ * `source.personaKey` marks the version as adopted from that persona (agent
+ * personas, Step 2): the mark's version and hash are read from the catalogue
+ * by `personaSourceMarkFor`, never taken from the caller, and the input itself
+ * is checked like any other. Only the adoption usecase passes it (Step 3).
+ */
 export async function createAgentProfile(
     ctx: RequestContext,
     agentId: string,
     input: AgentProfileVersionInput,
+    source: { personaKey: string } | null = null,
 ): Promise<CreatedAgentProfileVersion> {
     await assertMayManageProfiles(ctx);
+    const mark = source ? personaSourceMarkFor(source.personaKey) : null;
     const prepared = prepareVersion(input);
     const codeDecision = await codeDecisionFor(ctx, prepared.toolNames);
     try {
@@ -917,7 +995,7 @@ export async function createAgentProfile(
                 data: { tenantId: ctx.tenantId, agentId, createdByUserId: ctx.userId },
                 select: { id: true },
             });
-            const created = await insertVersion(db, ctx, profile.id, 1, prepared);
+            const created = await insertVersion(db, ctx, profile.id, 1, prepared, mark);
             await logEvent(db, ctx, {
                 action: 'AGENT_PROFILE_CREATED',
                 entityType: 'AgentProfile',
@@ -953,6 +1031,7 @@ export async function createAgentProfile(
                         },
                         outputKind: prepared.outputKind,
                         allowedTriggers: prepared.allowedTriggers,
+                        persona: mark ? { key: mark.personaKey, version: mark.personaVersion } : null,
                     },
                 },
             });
@@ -1004,8 +1083,14 @@ export async function createAgentProfileVersion(
             const latest = await db.agentProfileVersion.findFirst({
                 where: { tenantId: ctx.tenantId, profileId: profile.id },
                 orderBy: { version: 'desc' },
-                select: { version: true },
+                select: { version: true, personaKey: true, personaVersion: true, personaContentHash: true },
             });
+            // The persona mark is the PROFILE's source, carried forward
+            // unchanged from the version this one replaces (agent personas,
+            // Step 2): an edit never adds one, drops one or re-bases one, so
+            // "edited from the persona" keeps comparing against what the
+            // persona was when it was adopted.
+            const mark = latest ? storedPersonaMark(latest) : null;
             const open = await db.agentProfileVersion.findFirst({
                 where: { tenantId: ctx.tenantId, profileId: profile.id, status: { in: ['DRAFT', 'SUBMITTED'] } },
                 select: { id: true, version: true, status: true },
@@ -1018,7 +1103,7 @@ export async function createAgentProfileVersion(
                 if (claimed.count !== 1) throw refuse('CONCURRENT_CHANGE', 'This profile changed while it was being edited.');
             }
             const version = (latest?.version ?? 0) + 1;
-            const created = await insertVersion(db, ctx, profile.id, version, prepared);
+            const created = await insertVersion(db, ctx, profile.id, version, prepared, mark);
             await logEvent(db, ctx, {
                 action: 'AGENT_PROFILE_VERSION_CREATED',
                 entityType: 'AgentProfileVersion',
@@ -1053,6 +1138,7 @@ export async function createAgentProfileVersion(
                         },
                         outputKind: prepared.outputKind,
                         allowedTriggers: prepared.allowedTriggers,
+                        persona: mark ? { key: mark.personaKey, version: mark.personaVersion } : null,
                         supersededVersion: open?.version ?? null,
                     },
                 },
@@ -1470,6 +1556,13 @@ export interface AgentProfileVersionView {
     memory: ProfileMemory;
     outputKind: string;
     allowedTriggers: string[];
+    /**
+     * The persona this version started from (agent personas, Step 2), or null.
+     * `edited` is derived (the version's settings hashed against the mark);
+     * `catalogueVersion` is the persona's version in this build's catalogue,
+     * null when the catalogue no longer holds it.
+     */
+    persona: { key: string; version: number; edited: boolean; catalogueVersion: number | null } | null;
     author: AgentProfilePerson;
     submittedAt: string | null;
     decidedBy: AgentProfilePerson | null;
@@ -1655,6 +1748,22 @@ function viewSkillRefs(raw: unknown): ProfileSkillRef[] {
     });
 }
 
+/** A stored version's persona mark as the view shows it (agent personas, Step 2). */
+function personaView(r: Parameters<typeof personaEditedFrom>[1] & {
+    personaKey: string | null;
+    personaVersion: number | null;
+    personaContentHash: string | null;
+}): AgentProfileVersionView['persona'] {
+    const mark = storedPersonaMark(r);
+    if (!mark) return null;
+    return {
+        key: mark.personaKey,
+        version: mark.personaVersion,
+        edited: personaEditedFrom(mark, r) === true,
+        catalogueVersion: personaByKey(mark.personaKey)?.version ?? null,
+    };
+}
+
 /**
  * One agent's profile, its newest versions, and what the tab may offer. An
  * agent with no profile yet answers with `profile: null` and the options, so
@@ -1722,6 +1831,9 @@ export async function getAgentProfile(ctx: RequestContext, agentId: string): Pro
             memoryCategories: true,
             outputKind: true,
             allowedTriggers: true,
+            personaKey: true,
+            personaVersion: true,
+            personaContentHash: true,
             authoredByUserId: true,
             submittedAt: true,
             decidedAt: true,
@@ -1788,6 +1900,7 @@ export async function getAgentProfile(ctx: RequestContext, agentId: string): Pro
             memory: parseStoredProfileMemory(r) ?? PROFILE_MEMORY_OFF,
             outputKind: r.outputKind,
             allowedTriggers: r.allowedTriggers,
+            persona: personaView(r),
             author: person(r.authoredByUserId),
             submittedAt: r.submittedAt?.toISOString() ?? null,
             decidedBy: r.decidedByUserId ? person(r.decidedByUserId) : null,
