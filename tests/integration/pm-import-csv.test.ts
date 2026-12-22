@@ -64,10 +64,19 @@ import { PmAnalyticsWorld } from '../helpers/pm-analytics-world';
 import { DB_AVAILABLE } from './db-helper';
 
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
-jest.setTimeout(240_000);
 
-/** The large file's rows: every 100th without a title, every 20th with a comment, every 10th a sub-item of the one before. */
-const BIG = 600;
+/**
+ * The large file's rows: every 100th without a title, every 20th with a comment, every 10th a sub-item of the one
+ * before. 600 here; `IMPORT_CSV_ROWS=50000` is Islestone's Hardening H5 (module HF), stopped, resumed and imported a
+ * second time like the 600; it took 30 minutes, at about 32 rows a second.
+ */
+function importRows(raw: string | undefined): number {
+    const n = raw ? Number(raw) : 600;
+    if (!Number.isInteger(n) || n < 600 || n > 100_000 || n % 100 !== 0) throw new Error(`IMPORT_CSV_ROWS is a whole number of hundreds from 600 to 100,000, not "${raw}"`);
+    return n;
+}
+const BIG = importRows(process.env.IMPORT_CSV_ROWS);
+jest.setTimeout(Math.max(240_000, BIG * 200));
 const REFUSED = BIG / 100;
 const COMMENTS = BIG / 20 - REFUSED;
 const DAY_MS = 86_400_000;
@@ -287,9 +296,14 @@ describeFn('CSV imports into the PM module', () => {
         });
 
         it('lists its refused rows, as rows and as CSV', async () => {
-            const page = await listImportEntities(owner, big.id, { outcome: 'REFUSED' });
-            expect(page).toEqual({ rows: expect.any(Array), next: null });
-            expect(page.rows.map((r) => [r.line, r.code])).toEqual(Array.from({ length: REFUSED }, (_, i) => [(i + 1) * 100 + 1, 'TITLE_MISSING']));
+            const refused: Awaited<ReturnType<typeof listImportEntities>>['rows'] = [];
+            let after: number | null = null;
+            do {
+                const page = await listImportEntities(owner, big.id, { outcome: 'REFUSED', ...(after === null ? {} : { after }) });
+                refused.push(...page.rows);
+                after = page.next;
+            } while (after !== null);
+            expect(refused.map((r) => [r.line, r.code])).toEqual(Array.from({ length: REFUSED }, (_, i) => [(i + 1) * 100 + 1, 'TITLE_MISSING']));
             const { body } = await refusedRowsCsv(owner, big.id, 'en');
             expect(body.split(/\r?\n/)[1]).toMatch(/^"?101"?,"?TITLE_MISSING"?,"?BIG-100"?,/);
             expect((await listWorkImports(owner)).map((i) => [i.status, i.created])).toContainEqual(['COMPLETED', BIG - REFUSED]);
