@@ -66,6 +66,15 @@ export const WORK_ITEM = {
     ...base, id: 'shape:item1', typeName: 'shape', type: 'workItem', x: 600, y: 20, index: 'a8',
     props: { workItemId: 'cmitem1', w: 240, h: 96 },
 };
+/** An image (A32h): tldraw's own shape, its asset naming the canvas's embedded file in the document's form. */
+export const IMAGE_ASSET = {
+    id: 'asset:one', typeName: 'asset', type: 'image', meta: {},
+    props: { w: 640, h: 480, name: '', isAnimated: false, mimeType: 'image/png', src: 'islestone-file:att_1', fileSize: 2048 },
+};
+export const IMAGE = {
+    ...base, id: 'shape:image1', typeName: 'shape', type: 'image', x: 900, y: 20, index: 'a9',
+    props: { w: 320, h: 240, playing: true, url: '', assetId: IMAGE_ASSET.id, crop: null, flipX: false, flipY: false, altText: 'A pump' },
+};
 export const BINDING_START = {
     id: 'binding:b1', typeName: 'binding', type: 'arrow', fromId: 'shape:arrow1', toId: 'shape:note1',
     props: { terminal: 'start', normalizedAnchor: { x: 0.5, y: 0.5 }, isExact: false, isPrecise: false, snap: 'none' }, meta: {},
@@ -106,8 +115,8 @@ export const LISTS_PLAIN_TEXT = 'Plan\n- First\n  1. One\n    - Deep\n  2. Two\n
 /** A sticky whose text holds lists. */
 export const LISTS_NOTE = { ...NOTE, id: 'shape:lists1', x: 800, y: 300, index: 'a9', props: { ...NOTE.props, richText: LISTS_RICH_TEXT } };
 
-export const SHAPES = [TEXT, NOTE, GEO, FRAME, ARROW, DRAW, LINE, WORK_ITEM] as const;
-export const ALL_RECORDS = [DOCUMENT, PAGE, ...SHAPES, BINDING_START, BINDING_END] as const;
+export const SHAPES = [TEXT, NOTE, GEO, FRAME, ARROW, DRAW, LINE, WORK_ITEM, IMAGE] as const;
+export const ALL_RECORDS = [DOCUMENT, PAGE, IMAGE_ASSET, ...SHAPES, BINDING_START, BINDING_END] as const;
 
 /**
  * An electrical design (A34d): a PV string over an inverter, a
