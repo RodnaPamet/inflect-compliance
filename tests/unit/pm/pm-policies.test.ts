@@ -92,6 +92,8 @@ const TESTED_CASE_BY_CASE: ReadonlySet<string> = new Set<string>([
     'file.ts mayChangePageFiles',
     'file.ts mayAttachToPageComment',
     'file.ts mayRemovePageCommentFile',
+    'import.ts missingImportKey',
+    'import.ts assertCanDeleteImported',
     'recipient-list.ts assertCanManageListsOf',
     'review.ts reviewStandingBasis',
     'review.ts isOwnWork',
@@ -505,6 +507,37 @@ describe("the PM module's project visibility", () => {
         expect(projectVisibilityWhere({ kind: 'ALL' })).toEqual({ project: { deletedAt: null, archivedAt: null } });
         expect(projectVisibilityWhere({ kind: 'GRANTED', projectIds: [] }, { includeArchived: true })).toEqual({ project: { deletedAt: null }, projectId: { in: [] } });
         expect(JOB_PROJECT_VISIBILITY_WHERE).toEqual({ project: { deletedAt: null, archivedAt: null } });
+    });
+});
+
+describe("the PM module's imports (A39a)", () => {
+    const imports = jest.requireActual('@/app-layer/policies/pm/import') as typeof import('@/app-layer/policies/pm/import');
+
+    it.each([
+        ['OWNER', true, true],
+        ['ADMIN', true, true],
+        ['MEMBER', false, false],
+        ['VIEWER', false, false],
+        [null, false, false],
+    ] as const)('role %s: imports %s, undoes an import %s', async (role, may, undo) => {
+        const ctx = ctxOf(role);
+        expect([imports.mayImport(ctx), imports.mayUndoImport(ctx)]).toEqual([may, undo]);
+        expect(await imports.assertCanDeleteImported(ctx, 'import-1').then(() => true, (err: { status: number }) => err.status)).toBe(role === 'OWNER' || role === 'ADMIN' ? true : 403);
+    });
+
+    it('is a person’s: an API key acting for an owner imports nothing', async () => {
+        const key = { ...OWNER, apiKeyId: 'key-1' };
+        expect(imports.mayImport(key)).toBe(false);
+        await expect(imports.assertCanImport(key)).rejects.toMatchObject({ status: 403, details: { reason: 'NOT_A_PERSON' } });
+    });
+
+    it('names the first key a person lacks for what an import writes, a project create only when it makes one', () => {
+        expect(imports.missingImportKey(OWNER, { createsProject: true })).toBeNull();
+        const keys = (over: Record<string, Record<string, boolean>>) => ({ appPermissions: { ...OWNER.appPermissions, ...over } as never });
+        const noCreate = keys({ pm_projects: { ...(OWNER.appPermissions.pm_projects as never as Record<string, boolean>), create: false } });
+        expect(imports.missingImportKey(noCreate, { createsProject: false })).toBeNull();
+        expect(imports.missingImportKey(noCreate, { createsProject: true })).toContain('CREATE');
+        expect(imports.missingImportKey(ctxOf('MEMBER'), { createsProject: false })).toContain('MANAGE');
     });
 });
 
