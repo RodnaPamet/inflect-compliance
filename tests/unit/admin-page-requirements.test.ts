@@ -218,7 +218,7 @@ describe('the membership\'s own role, as the edge reads it (#4581 B)', () => {
 
 describe("a role-layered module's section (decision 822)", () => {
     test('the PM section is exactly the layered rows', () => {
-        expect(LAYERED_ROUTES.sort()).toEqual(['/admin/pm', '/admin/pm/calendar-sync', '/admin/pm/electrical-design', '/admin/pm/electrical-equipment', '/admin/pm/files', '/admin/pm/import', '/admin/pm/import/[importId]', '/admin/pm/intake', '/admin/pm/labels', '/admin/pm/project-templates', '/admin/pm/projects', '/admin/pm/recipient-lists', '/admin/pm/teams', '/admin/pm/teams/[teamId]', '/admin/pm/time-tracking', '/admin/pm/webhooks', '/admin/pm/webhooks/[webhookId]', '/admin/pm/work-item-types', '/admin/pm/work-item-types/[typeId]', '/admin/pm/work-item-types/[typeId]/review-steps', '/admin/pm/working-calendars', '/admin/pm/working-calendars/[teamId]', '/admin/pm/workload']);
+        expect(LAYERED_ROUTES.sort()).toEqual(['/admin/pm', '/admin/pm/calendar-sync', '/admin/pm/chat', '/admin/pm/electrical-design', '/admin/pm/electrical-equipment', '/admin/pm/files', '/admin/pm/import', '/admin/pm/import/[importId]', '/admin/pm/intake', '/admin/pm/labels', '/admin/pm/project-templates', '/admin/pm/projects', '/admin/pm/recipient-lists', '/admin/pm/teams', '/admin/pm/teams/[teamId]', '/admin/pm/time-tracking', '/admin/pm/webhooks', '/admin/pm/webhooks/[webhookId]', '/admin/pm/work-item-types', '/admin/pm/work-item-types/[typeId]', '/admin/pm/work-item-types/[typeId]/review-steps', '/admin/pm/working-calendars', '/admin/pm/working-calendars/[teamId]', '/admin/pm/workload']);
     });
 
     test('every row asks the module\'s own key and admits every product role, as the edge does', () => {
