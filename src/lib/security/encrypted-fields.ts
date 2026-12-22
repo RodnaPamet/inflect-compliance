@@ -211,6 +211,13 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     //  is its only reader and writer, and an empty string marks a revoked row.
     UserCalendarConnection: ['tokenEncrypted'],
 
+    // ─── The Islestone module's calendar sync (A18a) ─────
+    //  A member's Google / Microsoft OAuth payload for the module's own
+    //  calendar connection, as ONE JSON string, sealed under the tenant's DEK.
+    //  NULL once the provider refused it; deleted with the row by the teardown.
+    //  `repositories/pm/CalendarSyncRepository.ts` is its only reader and writer.
+    CalendarConnection: ['tokenEncrypted'],
+
     // ─── Work IQ delegated token (Agent 365 Step 5) ─────
     //  A member's Microsoft access token, issued for the customer's blueprint,
     //  held for ONE run and deleted when that run settles (owner decision of

@@ -579,6 +579,10 @@ model Tenant {
   // A23b: dashboards and their widgets.
   pmDashboards              Dashboard[]
   pmDashboardWidgets        DashboardWidget[]
+  // A18: calendar sync.
+  pmCalendarSettings        TenantCalendarSettings?
+  pmCalendarConnections     CalendarConnection[]
+  pmCalendarSyncedEvents    CalendarSyncedEvent[]
   // A12d: mentions.
   pmMentions                Mention[]
   // A12e: each member's notification preferences.
@@ -1638,6 +1642,8 @@ model User {
   /// DSARs this user has handled as staff (distinct from ones they filed).
   dsarRequestsHandled           DataSubjectRequest[]            @relation("DsarHandler")
   calendarConnections           UserCalendarConnection[]
+  /// PM A18 — the calendars this user connected to a workspace's PM module.
+  pmCalendarConnections         CalendarConnection[]            @relation("PmCalendarConnectionUser")
   calendarEventMappings         UserCalendarEventMapping[]
   calendarConsentsGranted       TenantCalendarConsent[]         @relation("CalendarConsentGrantedBy")
   /// Epic Agentic — agents this user is the accountable owner of. The FK is

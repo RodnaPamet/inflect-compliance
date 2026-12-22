@@ -144,6 +144,7 @@ const EXPECTED_SCHEDULED_JOB_NAMES: readonly string[] = [
     'module-automation-sweep-dispatch',
     'module-maintenance-dispatch',
     'module-outbox-dispatch',
+    'module-quarter-hour-dispatch',
     'module-subscription-lifecycle',
     'notification-dispatch',
     'notification-outbox-flush',
