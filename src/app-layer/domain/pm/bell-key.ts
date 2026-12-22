@@ -11,7 +11,7 @@
  */
 import { PREFERENCE_RULES, isPreferenceType, type BellAbout } from '@/lib/modules/pm/notification-preferences';
 
-/** What a bell is about: a work item, a page (A26a), a checklist record (A32d), an intake request, a person's week of time (A20a), a person whose time off it is (A21a), an event in the person's own calendar (A18b), the workspace's automation rules, or nothing beyond a rule's words (A35c), or one of the workspace's webhooks (A37d). */
+/** What a bell is about: a work item, a page (A26a), a checklist record (A32d), an intake request, a person's week of time (A20a), a person whose time off it is (A21a), an event in the person's own calendar (A18b), the workspace's automation rules, or nothing beyond a rule's words (A35c), or one of the workspace's webhooks (A37d), or an import (A39a). */
 export interface BellSubject {
     about: BellAbout;
     id: string;
@@ -72,6 +72,8 @@ export const bellKeys = {
     fileHeldOnPage: (tenantId: string, type: 'PM_FILE_QUARANTINED' | 'PM_FILE_UNCHECKED', pageId: string, storedFileId: string, userId: string) => `${tenantId}:${type}:page:${pageId}:${storedFileId}:${userId}`,
     /** The same for a checklist record's evidence (A32d). */
     fileHeldOnRecord: (tenantId: string, type: 'PM_FILE_QUARANTINED' | 'PM_FILE_UNCHECKED', recordId: string, storedFileId: string, userId: string) => `${tenantId}:${type}:record:${recordId}:${storedFileId}:${userId}`,
+    /** An import that ended (A39a): once per import and person when it completes; a failure rings each time it fails. */
+    importEnded: (tenantId: string, type: 'PM_IMPORT_COMPLETED' | 'PM_IMPORT_FAILED', importId: string, userId: string, outcome: string) => `${tenantId}:${type}:${importId}:${userId}:${outcome}`,
     intakeWoken: (tenantId: string, requestId: string, userId: string, day: string) => `${tenantId}:PM_INTAKE_REQUEST_WOKEN:${requestId}:${userId}:${day}`,
 };
 
