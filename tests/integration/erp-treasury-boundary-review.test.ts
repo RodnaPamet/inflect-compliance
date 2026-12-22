@@ -192,9 +192,9 @@ function asks(ids: Ids): Ask[] {
 }
 const nameOf = (a: Ask) => `${a.method} ${a.file.slice(API.length, -'/route.ts'.length)}`;
 
-/** The same routes, read from disk. */
+/** The same routes, read from disk. Payroll's own routes, under `hr`, have their own review. */
 function onDisk(): string[] {
-    const files = repoRelativeFiles().filter((f) => f.startsWith(API) && f.endsWith('/route.ts') && /\/(pay|cash)/.test(f.slice(API.length - 1)));
+    const files = repoRelativeFiles().filter((f) => f.startsWith(API) && !f.startsWith(`${API}hr/`) && f.endsWith('/route.ts') && /\/(pay|cash)/.test(f.slice(API.length - 1)));
     return files.flatMap((f) => ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].filter((m) => m in require(path.join(process.cwd(), f))).map((m) => nameOf({ file: f, method: m }))).sort();
 }
 
@@ -442,18 +442,18 @@ describe('who reaches a payment or a cash box at all', () => {
 });
 
 describe('НАП: an accepted declaration releases no money', () => {
-    test('recording that a VAT return was accepted creates, approves and pays nothing; the tax still waits for a second person', async () => {
+    test('recording that a social insurance declaration was accepted creates, approves and pays nothing; the tax still waits for a second person', async () => {
         const fetchSpy = jest.spyOn(globalThis, 'fetch');
         try {
             const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
             const owner = await b.owner();
             const asked = await requestNapAuthority(owner, {
-                taxpayerId: '123456781', representativeRef: 'MANDATE-1', services: ['VAT_RETURN'], secretRef: 'vault://synthetic/none', delegationEvidenceRef: 'DOC-1', validFrom: day(-1), validTo: day(300),
+                taxpayerId: '123456781', representativeRef: 'MANDATE-1', services: ['SOCIAL_INSURANCE_DECLARATION'], secretRef: 'vault://synthetic/none', delegationEvidenceRef: 'DOC-1', validFrom: day(-1), validTo: day(300),
             });
             const authority = await activateNapAuthority(await b.controller(), asked.authority.id, { activationCode: asked.activationCode, expectedVersion: 1 });
-            const filing = await createErpFiling(owner, { bookId: b.bookId, service: 'VAT_RETURN', periodLabel: '2026-11', deadline: '2026-12-14' });
+            const filing = await createErpFiling(owner, { bookId: b.bookId, service: 'SOCIAL_INSURANCE_DECLARATION', periodLabel: '2026-11', deadline: '2026-12-28' });
             // The amount somebody already typed in for that return, not approved by anybody.
-            const tax = await owedTo('TAX', await liability('454', 'Tax payable'), { name: 'Tax office', iban: payeeIban(), label: 'VAT 2026-11', key: 'VAT/2026-11', amount: '700.00', filingId: filing.id }, false);
+            const tax = await owedTo('TAX', await liability('454', 'Tax payable'), { name: 'Tax office', iban: payeeIban(), label: 'Contributions 2026-11', key: 'SOCIAL/2026-11', amount: '700.00', filingId: filing.id }, false);
             const before = await written();
 
             const handed = await handOffErpFiling(owner, filing.id, { authorityId: authority.id, expectedVersion: 1 });
@@ -462,7 +462,7 @@ describe('НАП: an accepted declaration releases no money', () => {
             expect(await written()).toEqual(before);
 
             const pay = async () => createErpPaymentBatch(await b.clerk(), b.bookId, {
-                batchKind: 'TAX', bankAccountId: b.bankAccountId, executionDay: payDay(), lines: [{ obligationId: tax.obligationId, payeeId: tax.payeeId, amount: '700.00', remittance: 'VAT 2026-11' }], commandId: cmd(),
+                batchKind: 'TAX', bankAccountId: b.bankAccountId, executionDay: payDay(), lines: [{ obligationId: tax.obligationId, payeeId: tax.payeeId, amount: '700.00', remittance: 'Contributions 2026-11' }], commandId: cmd(),
             });
             expect(await prisma.erpPaymentObligation.findUniqueOrThrow({ where: { id: tax.obligationId } })).toMatchObject({ obligationStatus: 'PROPOSED', decidedByUserId: null });
             expect(await reasonOf(pay())).toBe('ERP_PAYMENT_ITEM_INVALID');
