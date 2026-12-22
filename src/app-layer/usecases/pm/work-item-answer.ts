@@ -40,6 +40,7 @@ import { runInPmContext } from '@/lib/pm/db-context';
 import { ringWatchers } from './bells';
 import { assertFieldWrite } from './field-set';
 import { applyStateAudit, readWorkItem } from './work-item';
+import { endOpenRoundsOnClose } from './work-item-review-engine';
 import { keyOf, loadWritableItem, throwWriteConflict } from './work-item-shared';
 
 /** 403 `NOT_A_PERSON`: an answer is a person's word. */
@@ -88,7 +89,11 @@ export async function markWorkItemAnswer(ctx: RequestContext, id: string, input:
             detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['answerCommentId'] },
             metadata: { commentId: comment.id, fromCommentId: item.answerCommentId, ...(move ? { toStateId: move.to.id } : {}) },
         });
-        if (move) await applyStateAudit(db, ctx, item, move.from, move.to);
+        if (move) {
+            await applyStateAudit(db, ctx, item, move.from, move.to);
+            // Every state it moves to is Done, so an open review round ends (A13a).
+            await endOpenRoundsOnClose(db, ctx, [id], 'ITEM_CLOSED');
+        }
         ringWatchers(db, ctx, id, 'answered', watchPhrase('answered'));
         return readWorkItem(db, ctx, v, id);
     });

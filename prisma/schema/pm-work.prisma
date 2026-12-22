@@ -338,6 +338,9 @@ model WorkItem {
   timeEntries       TimeEntry[]
   /// A12d: who its description and its comments mention.
   mentions          Mention[]
+  /// A13: its review rounds and everyone asked to review it.
+  reviewRounds      WorkItemReviewRound[]
+  reviewers         WorkItemReviewer[]
 
   @@unique([tenantId, projectId, number])
   @@unique([id, tenantId])
