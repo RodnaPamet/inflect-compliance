@@ -3048,6 +3048,39 @@ As built (A19d3, what the earlier parts left for estimates and time):
 - **Already done**: the burn-up's points and hours (A6b) and the templates'
   estimates (A7) came with A19a and A19b. Neither left anything for time.
 
+As built (A20a, timesheets and their approval on the server; A20 is
+Islestone's 3.4c and 3.4d in seven parts: a, this; b, rates and totals on the
+server; c, the browser; d, the export and the Monday reminder; e, a timer whose
+day is full; f, the tombstone of a purged project; g, the export as Excel):
+- **A submitted week** is `Timesheet`: one per person and Monday, no row until
+  its first submit, then SUBMITTED, APPROVED, RETURNED or WITHDRAWN. The person
+  submits (`POST /pm/timesheets`) and takes back (`.../withdraw`) under
+  `pm_time.track`; whoever holds `pm_time.approve` approves, returns or reopens
+  (Islestone's decisions 256 and 268 to 270), never their own week: an audited
+  403 `OWN_TIMESHEET`, and a CHECK besides. Every act is a signed-in person's.
+- **The switch** is `TenantTimeSettings`: off until an Owner or Admin of the
+  module (`pm_admin.manage`) turns it on. It also names the workspace's
+  recipient list that hears of a submitted week; none means everyone who may
+  approve, at most 50. The first write takes an advisory lock, since there is no
+  row yet to lock; Islestone locks the row only.
+- **The freeze**: a trigger refuses any change to a time entry in a submitted
+  or approved week, whoever writes it; the usecases answer 409
+  `TIMESHEET_FROZEN`. It lets through the key rotation's re-wrap, the purge
+  clearing an item's link and the workspace's own deletion. A week and its
+  entries are written under the same lock, so nothing slips in after a submit.
+- **Bells and email**: `PM_TIMESHEET_SUBMITTED` to the approvers,
+  `PM_TIMESHEET_RETURNED` (also for a reopening) and `PM_TIMESHEET_APPROVED` to
+  the person, each a row on the notification preferences page. A return is
+  emailed at once unless they choose otherwise. None carries the explanation,
+  which is encrypted and never audited. The person hears only while they still
+  record time here. A bell's week reads as a date, as the module's other bells
+  do.
+- **Reads**: `/pm/timesheets/week` (the status line), `/pm/timesheets`
+  (`pm_time.approve`; waiting weeks oldest first, or those decided in 12 weeks)
+  and `/pm/timesheets/[timesheetId]` with its entries.
+- **Left out**: Islestone's business metric of decisions, as A19c left out the
+  timer's. The links in the bells lead to pages that part c adds.
+
 As built (A15a, the timeline's read and the change of dates on the server; A15
 is Islestone's 3.1b and 3.1c, in two parts: a, this; b, the browser):
 - **The read** (`GET /pm/work-items/timeline`, `pm_work_items.view`;

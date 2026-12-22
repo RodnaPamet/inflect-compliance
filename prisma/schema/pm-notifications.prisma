@@ -69,6 +69,8 @@ model RecipientList {
   members RecipientListMember[]
   /// The project intakes that name this list.
   intakes ProjectIntake[]
+  /// A20a: the workspace settings that name this list for submitted weeks.
+  timeSettings TenantTimeSettings[]
 
   @@unique([id, tenantId])
   @@index([tenantId, projectId, archivedAt])
