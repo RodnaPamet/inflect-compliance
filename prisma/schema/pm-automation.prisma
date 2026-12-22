@@ -21,8 +21,9 @@
 //
 //  What Prisma cannot declare (the CHECKs, row-level security with the
 //  module-visibility policy, the grants) lives in migrations
-//  `20270121100000_pm_automation_rules` and
-//  `20270121110000_pm_automation_executions`.
+//  `20270121100000_pm_automation_rules`,
+//  `20270121110000_pm_automation_executions` and
+//  `20270123110000_pm_automation_notices`.
 // ─────────────────────────────────────────────────────────────────
 
 enum PmAutomationRuleStatus {
@@ -298,6 +299,8 @@ model TenantAutomationUsage {
   scope          String
   hourStart      DateTime
   executionCount Int       @default(0)
+  /// When the hour's one bell about this limit was rung (decision 622).
+  limitBellAt    DateTime?
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
