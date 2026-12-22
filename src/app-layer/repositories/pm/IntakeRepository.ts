@@ -1,14 +1,14 @@
 /**
  * The PM module's intake (Islestone module A8; Islestone's
  * `IntakeRepository.ts`, sub-phase 2.6a, same licensor): a project's intake,
- * its notify list, its forms and (A8b) its requests, a public form's
- * included (A9b). Every query filters by
- * `tenantId` (row-level security also scopes it), and every request read
- * carries the caller's project visibility explicitly, as the work-item reads
+ * its notify list, its forms and its requests, a public form's (A9b)
+ * and an email's (A9c) included; the inbound email rows are
+ * `IntakeEmailRepository.ts`'s. Every query filters by `tenantId` (row-level
+ * security also scopes it), and every request read carries the caller's project visibility explicitly, as the work-item reads
  * do. The status claim of a triage write is the `WHERE` of one `updateMany`,
  * never a read then a write.
  */
-import type { IntakeChannel, IntakeDeclineReason, IntakeFormAccess, IntakeRequestStatus, Prisma } from '@prisma/client';
+import type { IntakeChannel, IntakeDeclineReason, IntakeFormAccess, IntakeRequestStatus, IntakeSenderCheck, Prisma } from '@prisma/client';
 
 import { projectRowVisibilityWhere, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import type { RequestContext } from '@/app-layer/types';
@@ -82,11 +82,15 @@ export const intakeRequestDetailSelect = {
     decidedByUserId: true,
     declineExplanation: true,
     internalRemark: true,
-    /** A public request's requester (A9b), decrypted by the manifest. */
+    /** An outside request's requester (A9b, A9c), decrypted by the manifest; the hash is what a block names. */
     requesterDisplayName: true,
     requesterAddress: true,
+    requesterAddressHash: true,
     updatesRequested: true,
     updatesConfirmedAt: true,
+    /** An emailed request's sender check and files not kept (A9c). */
+    senderCheck: true,
+    attachmentsDropped: true,
 } satisfies Prisma.IntakeRequestSelect;
 
 export type IntakeRequestDetailRow = Prisma.IntakeRequestGetPayload<{ select: typeof intakeRequestDetailSelect }>;
@@ -248,6 +252,11 @@ export class IntakeRepository {
             updatesConfirmedAt?: Date | null;
             confirmTokenHash?: string | null;
             formTokenNonce?: string | null;
+            /** An emailed request's (A9c): the sender check, its reply address's token, its message's hash, its files not kept. */
+            senderCheck?: IntakeSenderCheck | null;
+            replyToken?: string | null;
+            sourceDedupeHash?: string | null;
+            attachmentsDropped?: number;
         },
     ) {
         return db.intakeRequest.create({ data: { tenantId: ctx.tenantId, ...data }, select: intakeRequestListSelect });
@@ -326,14 +335,14 @@ export class IntakeRepository {
     }
 
     /**
-     * The public requests that should hear about a decision: `ids` that asked
-     * for updates and confirmed their address, with the address (decrypted)
-     * and the form's name.
+     * The outside requests that should hear about a decision: `ids` that asked
+     * for updates and confirmed their address (a verified email sender counts
+     * as both, A9c), with the address (decrypted) and the form's name.
      */
     static async listConfirmedRequesters(db: PrismaTx, ctx: Ctx, ids: readonly string[]) {
         if (ids.length === 0) return [];
         return db.intakeRequest.findMany({
-            where: { tenantId: ctx.tenantId, id: { in: [...ids] }, channel: 'PUBLIC_FORM', updatesRequested: true, updatesConfirmedAt: { not: null } },
+            where: { tenantId: ctx.tenantId, id: { in: [...ids] }, channel: { in: ['PUBLIC_FORM', 'EMAIL'] }, updatesRequested: true, updatesConfirmedAt: { not: null } },
             orderBy: { id: 'asc' },
             take: INTAKE_JOB_BATCH,
             select: { id: true, requesterAddress: true, form: { select: { name: true } } },

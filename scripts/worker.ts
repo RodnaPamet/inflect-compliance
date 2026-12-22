@@ -93,6 +93,15 @@ if (process.env.NODE_ENV === 'production') {
             process.exit(1);
         }
 
+        // The worker fetches the PM module's inbound email (Islestone module
+        // A9c): refuse the switch without the provider's credentials.
+        const { checkProductionPmIntakeEmail } = await import('../src/lib/security/startup-pm-intake-email-check');
+        const inboundEmail = checkProductionPmIntakeEmail(process.env);
+        if (!inboundEmail.ok) {
+            log.fatal('[startup] FATAL: ' + inboundEmail.reason);
+            process.exit(1);
+        }
+
         log.info('encryption key check passed (presence + sentinel round-trip)');
     })();
 }

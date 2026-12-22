@@ -10,6 +10,7 @@ import { parseCidr } from "@/lib/security/cidr";
 import { createEnv } from '@t3-oss/env-nextjs';
 import { z } from 'zod';
 import { DEV_FALLBACK_DATA_ENCRYPTION_KEY, isPlaceholderEncryptionKey } from '@/lib/security/encryption-constants';
+import { checkProductionPmIntakeEmail } from '@/lib/security/startup-pm-intake-email-check';
 import { AGENT_FLUE_MODEL_DEFAULT } from '@/lib/ai/model-defaults';
 import { checkWebBotAuthSeed, seedRefusalMessage } from '@/lib/web-bot-auth/seed';
 import { templatePasswordRefusal, templateSecretRefusal } from '@/lib/security/template-secrets';
@@ -985,6 +986,33 @@ export const env = createEnv({
         // its submit and the confirmation link answer the one 404 an unknown
         // form answers, and no form can be made public.
         PM_INTAKE_PUBLIC_FORMS: z.enum(['0', '1']).optional(),
+
+        // The PM module's inbound email (Islestone module A9c; its decisions
+        // 120 to 123): '1' opens it, '0' closes it, unset closes it in
+        // production and opens it elsewhere. Closed, the webhook answers 200
+        // and reads nothing, and no project's address can be turned on.
+        // Production refuses '1' without the two Resend values below
+        // (`src/lib/security/startup-pm-intake-email-check.ts`, which the
+        // web and worker startups ask again).
+        PM_INTAKE_EMAIL: z
+            .enum(['0', '1'])
+            .optional()
+            .superRefine((val, ctx) => {
+                const check = checkProductionPmIntakeEmail({ ...process.env, PM_INTAKE_EMAIL: val });
+                if (!check.ok) ctx.addIssue({ code: z.ZodIssueCode.custom, message: check.reason });
+            }),
+        // The domain of every project's intake address, whose MX record names
+        // the provider's receiving servers. Unset: in.islestone.cloud.
+        PM_INTAKE_EMAIL_DOMAIN: emptyToUndefined(z.string().regex(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i, 'PM_INTAKE_EMAIL_DOMAIN must be a domain name').optional()),
+        // The authserv-id of the receiving server whose
+        // `Authentication-Results` header is believed. Unset, no sender is
+        // ever verified: requests arrive, none is acknowledged.
+        PM_INTAKE_EMAIL_AUTHSERV_ID: emptyToUndefined(z.string().optional()),
+        // Resend: the key that retrieves a received email, and the webhook's
+        // signing secret (`whsec_…`).
+        PM_RESEND_API_KEY: emptyToUndefined(z.string().optional()),
+        PM_RESEND_WEBHOOK_SECRET: emptyToUndefined(z.string().optional()),
+
         // Optional NVD API key. Without it NVD throttles to ~5 req / 30s;
         // with it, ~50 req / 30s. The sync paces itself to respect both.
         NVD_API_KEY: z.string().optional(),
@@ -1192,6 +1220,11 @@ export const env = createEnv({
         VENDOR_MONITOR_TLS_PROVIDER: process.env.VENDOR_MONITOR_TLS_PROVIDER,
         NVD_SYNC_ENABLED: process.env.NVD_SYNC_ENABLED,
         PM_INTAKE_PUBLIC_FORMS: process.env.PM_INTAKE_PUBLIC_FORMS,
+        PM_INTAKE_EMAIL: process.env.PM_INTAKE_EMAIL,
+        PM_INTAKE_EMAIL_DOMAIN: process.env.PM_INTAKE_EMAIL_DOMAIN,
+        PM_INTAKE_EMAIL_AUTHSERV_ID: process.env.PM_INTAKE_EMAIL_AUTHSERV_ID,
+        PM_RESEND_API_KEY: process.env.PM_RESEND_API_KEY,
+        PM_RESEND_WEBHOOK_SECRET: process.env.PM_RESEND_WEBHOOK_SECRET,
         NVD_API_KEY: process.env.NVD_API_KEY,
         PLATFORM_ADMIN_API_KEY: process.env.PLATFORM_ADMIN_API_KEY,
         PLATFORM_ADMIN_API_KEY_PREVIOUS: process.env.PLATFORM_ADMIN_API_KEY_PREVIOUS,
