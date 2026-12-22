@@ -190,7 +190,8 @@ test('the bank is behind its own key: no role, key or other workspace reaches it
         reasonOf(listErpBankStatements(ctx, b.bankAccountId)), reasonOf(listErpBankReviewLines(ctx, b.bankAccountId)), reasonOf(importLines(ctx, b, JAN)),
     ]);
     expect((await reads(await w.ctxOf(w.T1, 'reader'))).slice(0, 4)).toEqual(Array(4).fill('ERP_BANK_VIEW_REQUIRED'));
-    expect(await reads(await w.ctxOf(w.T1, 'auditor'))).toEqual([...Array(4).fill('ERP_VIEW_REQUIRED'), 'ERP_ACCOUNTING_MANAGE_REQUIRED']);
+    // An auditor reads the books; the bank stays behind its own key.
+    expect(await reads(await w.ctxOf(w.T1, 'auditor'))).toEqual([...Array(4).fill('ERP_BANK_VIEW_REQUIRED'), 'ERP_ACCOUNTING_MANAGE_REQUIRED']);
     // An OWNER without the grant is refused too, and each refusal is recorded.
     await grantRestricted(prisma, w.T1, w.user.controller, []);
     expect(await reads(await w.ctxOf(w.T1, 'controller'))).toEqual(Array(5).fill('ERP_BANK_VIEW_REQUIRED'));
