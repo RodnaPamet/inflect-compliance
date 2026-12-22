@@ -9,15 +9,17 @@
  * collaborative editor (A25; `./editor/PageBodySlot.tsx`). Whoever may read
  * the page may watch it (A26c). Its comments follow its subpages (A26d,
  * `./comments/PageCommentsPanel.tsx`) and meet the editor through one bridge.
- * Versions, export and print (A27) join the header with their area.
+ * Every reader has its versions (A27b).
  */
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import { useMemo, useState } from 'react';
 
 import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
 import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button-variants';
 import type { PageData, PageDetail, PageTreeOption } from '@/lib/pm/pages/types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 import { Heading } from '@inflect/ui/components/ui/typography';
@@ -84,6 +86,9 @@ export function PageView({
                             <Button variant="secondary" text={t('tree.move')} onClick={() => setMoving(page)} />
                         </>
                     )}
+                    <Link href={tenantHref(`/pm/pages/${encodeURIComponent(page.id)}/versions`)} prefetch={false} className={buttonVariants({ variant: 'secondary' })}>
+                        {t('versions.heading')}
+                    </Link>
                     {affordances.delete && <Button variant="secondary" text={t('tree.delete')} onClick={() => writes.remove(page, () => router.push(treeHref))} />}
                 </span>
             }

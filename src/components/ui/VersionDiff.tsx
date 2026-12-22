@@ -226,7 +226,8 @@ export function VersionDiff({
 
 // ─── Chunk renderer ─────────────────────────────────────────────────
 
-function DiffChunk({
+/** One chunk of a line diff. A PM page's compare draws with it too (`pm/pages/versions/PageVersionDiff.tsx`). */
+export function DiffChunk({
     chunk,
 }: {
     chunk: { added?: boolean; removed?: boolean; value: string };

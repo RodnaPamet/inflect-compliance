@@ -207,15 +207,15 @@ describeFn("a PM page's versions", () => {
 
             const list = await listPageVersions(as('max'), p.id);
             expect(list.versions).toEqual([
-                { id: saved.version!.id, number: 1, origin: 'SAVED', name: 'Draft one', createdAt: expect.any(String), createdByUserId: id('max'), contributorIds: [id('mia')] },
+                { id: saved.version.id, number: 1, origin: 'SAVED', name: 'Draft one', createdAt: expect.any(String), createdByUserId: id('max'), contributorIds: [id('mia')] },
             ]);
             expect(list).toMatchObject({ truncated: false, affordances: { save: true, restore: true }, people: { [id('mia')]: 'mia', [id('max')]: 'max' } });
             // Without the work items key, nobody is named.
             expect((await listPageVersions(withoutWork('max'), p.id)).people).toEqual({});
 
-            const content = await getPageVersionContent(as('vic'), p.id, saved.version!.id, 'en');
+            const content = await getPageVersionContent(as('vic'), p.id, saved.version.id, 'en');
             expect(content).toEqual({
-                id: saved.version!.id,
+                id: saved.version.id,
                 number: 1,
                 content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'the first draft' }] }] },
                 markdown: 'the first draft\n',
@@ -224,7 +224,7 @@ describeFn("a PM page's versions", () => {
 
             // The audit names ids, never the name or the text.
             const entries = await auditOf('PAGE_VERSION_SAVED', p.id);
-            expect(entries.map((e) => [e.userId, e.metadataJson])).toEqual([[id('max'), expect.objectContaining({ versionId: saved.version!.id, versionNumber: 1, named: true })]]);
+            expect(entries.map((e) => [e.userId, e.metadataJson])).toEqual([[id('max'), expect.objectContaining({ versionId: saved.version.id, versionNumber: 1, named: true })]]);
             expect(JSON.stringify(entries)).not.toMatch(/Draft|first draft/);
         });
 
@@ -232,14 +232,14 @@ describeFn("a PM page's versions", () => {
             const p = await page('Closed page');
             await store(p.id, stateOf('stored text'), { now: new Date('2027-01-01T00:00:00Z') });
             const saved = await savePageVersion(as('max'), p.id, {});
-            expect(await markdown('max', p.id, saved.version!.id)).toBe('stored text\n');
+            expect(await markdown('max', p.id, saved.version.id)).toBe('stored text\n');
             const list = await listPageVersions(as('max'), p.id);
             expect(list.versions[0]).toMatchObject({ name: null, origin: 'SAVED' });
             expect(list.currentAt).toBe('2027-01-01T00:00:00.000Z');
 
             const untouched = await page('Untouched');
             const empty = await savePageVersion(as('max'), untouched.id, { name: 'Blank' });
-            expect(await markdown('max', untouched.id, empty.version!.id)).toBe('');
+            expect(await markdown('max', untouched.id, empty.version.id)).toBe('');
         });
 
         it('a restore records what the page held, and the live editor sees the version, which the next store keeps', async () => {
@@ -252,7 +252,7 @@ describeFn("a PM page's versions", () => {
             typeParagraph(a, 'later text');
             await stored(p.id, /later text/);
 
-            const restored = await restorePageVersion(as('max'), p.id, one.version!.id);
+            const restored = await restorePageVersion(as('max'), p.id, one.version.id);
             expect(restored.version).toEqual(one.version);
             expect(restored.beforeRestoreVersion).toMatchObject({ number: 2 });
             await waitFor(() => paragraphs(a).join('|') === 'version one', 'the live editor');
@@ -269,7 +269,7 @@ describeFn("a PM page's versions", () => {
 
             const entries = await auditOf('PAGE_VERSION_RESTORED', p.id);
             expect(entries.map((e) => [e.userId, e.metadataJson])).toEqual([
-                [id('max'), expect.objectContaining({ versionId: one.version!.id, versionNumber: 1, beforeRestoreVersionId: restored.beforeRestoreVersion!.id })],
+                [id('max'), expect.objectContaining({ versionId: one.version.id, versionNumber: 1, beforeRestoreVersionId: restored.beforeRestoreVersion!.id })],
             ]);
             expect(JSON.stringify(entries)).not.toMatch(/version one|later text/);
         });
@@ -288,7 +288,7 @@ describeFn("a PM page's versions", () => {
 
         it('refuses a viewer, an API key, a name too long, an archived project, and another page or workspace', async () => {
             const p = await page('Refusals');
-            const v = (await savePageVersion(as('max'), p.id, {})).version!;
+            const v = (await savePageVersion(as('max'), p.id, {})).version;
             const other = await page('Other');
             const key = { ...as('max'), apiKeyId: 'key-1' };
             const refusals = [
@@ -308,7 +308,7 @@ describeFn("a PM page's versions", () => {
 
             const closing = (await createProject(as('olive'), { teamId, name: 'Closing', keyPrefix: 'CLO' })).id;
             const inside = await page('Inside', closing);
-            const kept = (await savePageVersion(as('max'), inside.id, {})).version!;
+            const kept = (await savePageVersion(as('max'), inside.id, {})).version;
             await setProjectArchived(as('olive'), closing, true);
             await expect(savePageVersion(as('max'), inside.id, {})).rejects.toMatchObject({ status: 409 });
             await expect(restorePageVersion(as('max'), inside.id, kept.id)).rejects.toMatchObject({ status: 409 });
@@ -318,7 +318,7 @@ describeFn("a PM page's versions", () => {
 
         it('without the server nothing is saved or restored: 503', async () => {
             const p = await page('Alone');
-            const v = (await savePageVersion(as('max'), p.id, {})).version!;
+            const v = (await savePageVersion(as('max'), p.id, {})).version;
             const running = mockInternalUrl;
             mockInternalUrl = undefined;
             try {
@@ -336,7 +336,7 @@ describeFn("a PM page's versions", () => {
             await waitFor(() => a.provider.isSynced, 'synced');
             typeParagraph(a, 'one');
             await stored(p.id, /one/);
-            const v = (await savePageVersion(as('max'), p.id, {})).version!;
+            const v = (await savePageVersion(as('max'), p.id, {})).version;
             typeParagraph(a, 'two');
             await stored(p.id, /two/);
             // The database refuses every store of this page for a while.
@@ -380,7 +380,7 @@ describeFn("a PM page's versions", () => {
                     ],
                 }),
             );
-            const v = (await savePageVersion(as('max'), p.id, {})).version!;
+            const v = (await savePageVersion(as('max'), p.id, {})).version;
             const full = await markdown('max', p.id, v.id);
             expect(full.startsWith('@mia [SPC-1](')).toBe(true);
             expect(full).toContain('/pm/work-items/SPC-1) [Secret plan](');
@@ -426,7 +426,7 @@ describeFn("a PM page's versions", () => {
     describe('the table', () => {
         it('is write-once: only the rotations re-wrap the content, and only an automatic version is deleted', async () => {
             const p = await page('Write once');
-            const versionId = (await savePageVersion(as('max'), p.id, { name: 'Keep' })).version!.id;
+            const versionId = (await savePageVersion(as('max'), p.id, { name: 'Keep' })).version.id;
             await expect(prisma.$executeRaw`UPDATE "pm"."PageVersion" SET "name" = 'Changed' WHERE "id" = ${versionId}`).rejects.toThrow(/PAGE_VERSION_FROZEN/);
             await expect(prisma.$executeRaw`UPDATE "pm"."PageVersion" SET "contentJson" = 'plain text' WHERE "id" = ${versionId}`).rejects.toThrow(/PAGE_VERSION_FROZEN/);
             await expect(prisma.$executeRaw`DELETE FROM "pm"."PageVersion" WHERE "id" = ${versionId}`).rejects.toThrow(/PAGE_VERSION_KEPT/);
@@ -465,7 +465,7 @@ describeFn("a PM page's versions", () => {
 
         it('holds each workspace to its own versions as app_user, which may not update one', async () => {
             const p = await page('Isolated');
-            const versionId = (await savePageVersion(as('max'), p.id, {})).version!.id;
+            const versionId = (await savePageVersion(as('max'), p.id, {})).version.id;
             const rows = (name: string) => runInPmContext(as(name), (db) => db.pageVersion.findMany({ where: { pageId: p.id }, select: { id: true } }));
             expect(await rows('olive')).toEqual([{ id: versionId }]);
             expect(await rows('otto')).toEqual([]);

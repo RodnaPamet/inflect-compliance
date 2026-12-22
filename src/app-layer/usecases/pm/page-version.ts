@@ -28,7 +28,7 @@ import { PageVersionRepository, PAGE_VERSIONS_TAKE } from '@/app-layer/repositor
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import type { RequestContext } from '@/app-layer/types';
 import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
-import { applyPageChange, CollaborationRefusedError, type PageChange, type PageChangeAnswer } from '@/lib/pm/collab/internal';
+import { applyPageChange, CollaborationRefusedError, CollaborationUnavailableError, type PageChange } from '@/lib/pm/collab/internal';
 import { runInPmReadContext } from '@/lib/pm/db-context';
 import { pageToMarkdown, type PageJsonNode } from '@/lib/pm/pages/markdown';
 import type { PageScope } from '@/lib/pm/pages/types';
@@ -100,9 +100,12 @@ async function assertVersionable(ctx: RequestContext, pageId: string, versionId?
     });
 }
 
-async function changePage(ctx: RequestContext, pageId: string, change: PageChange['change']): Promise<PageChangeAnswer> {
+async function changePage(ctx: RequestContext, pageId: string, change: PageChange['change']): Promise<Required<PageVersionWriteData>> {
     try {
-        return await applyPageChange({ tenantId: ctx.tenantId, pageId, actorUserId: ctx.userId, change });
+        const { version, beforeRestoreVersion = null } = await applyPageChange({ tenantId: ctx.tenantId, pageId, actorUserId: ctx.userId, change });
+        // Each of the two answers the version it saved or restored to.
+        if (!version) throw new CollaborationUnavailableError();
+        return { version, beforeRestoreVersion };
     } catch (err) {
         // The version went with its page meanwhile.
         if (err instanceof CollaborationRefusedError && err.refusal === 'not_found') versionNotFound();
@@ -116,14 +119,13 @@ export async function savePageVersion(ctx: RequestContext, pageId: string, input
     const name = sanitizePlainText(input.name ?? '').replace(/\s+/g, ' ').trim();
     if (name.length > PAGE_VERSION_NAME_MAX) throw badRequest(`A version's name is at most ${PAGE_VERSION_NAME_MAX} characters.`, { reason: 'VERSION_NAME_TOO_LONG' });
     await assertVersionable(ctx, pageId);
-    const answer = await changePage(ctx, pageId, { kind: 'saveVersion', name: name || null });
-    return { version: answer.version ?? null };
+    const { version } = await changePage(ctx, pageId, { kind: 'saveVersion', name: name || null });
+    return { version };
 }
 
 export async function restorePageVersion(ctx: RequestContext, pageId: string, versionId: string): Promise<PageVersionWriteData> {
     await assertCanEditPages(ctx, pageId);
     assertActingAsPerson(ctx, 'Restoring a version');
     await assertVersionable(ctx, pageId, versionId);
-    const answer = await changePage(ctx, pageId, { kind: 'restoreVersion', versionId });
-    return { version: answer.version ?? null, beforeRestoreVersion: answer.beforeRestoreVersion ?? null };
+    return changePage(ctx, pageId, { kind: 'restoreVersion', versionId });
 }
