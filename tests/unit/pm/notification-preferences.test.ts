@@ -27,9 +27,11 @@ describe('the PM notification preferences', () => {
         expect([...PREFERENCE_TYPES].sort()).toEqual([...new Set(Object.values(PM_BELLS).map((s) => s.type))].sort());
     });
 
-    it('default to the bell for all, email at once for what is asked of a person, daily for due, reviews due, watched, page comments and notices of rules, none for intake or a completed review or a week to approve', () => {
+    it('default to the bell for all but a comment on a watched item, email at once for what is asked of a person, daily for due, reviews due, watched, page comments and notices of rules, none for intake or a completed review or a week to approve', () => {
         const defaults = Object.fromEntries(PREFERENCE_TYPES.map((t) => [t, resolveDelivery(t, null, OPEN)]));
-        expect(Object.values(defaults).every((d) => d.inApp && d.isDefault && d.inAppCap === null && d.emailCap === null)).toBe(true);
+        expect(Object.values(defaults).every((d) => d.isDefault && d.inAppCap === null && d.emailCap === null)).toBe(true);
+        // Opt-in (A38a; Islestone's decision 714): the watched item's own bell says so already.
+        expect(PREFERENCE_TYPES.filter((t) => !defaults[t]!.inApp)).toEqual(['PM_WORK_ITEM_COMMENTED']);
         expect(Object.fromEntries(Object.entries(defaults).map(([t, d]) => [t, d.email]))).toEqual({
             PM_WORK_ITEM_ASSIGNED: 'IMMEDIATE',
             PM_WORK_ITEM_WAITING_ON: 'IMMEDIATE',
@@ -39,6 +41,7 @@ describe('the PM notification preferences', () => {
             PM_WORK_ITEM_REVIEW_COMPLETED: 'OFF',
             PM_WORK_ITEM_REVIEW_DUE: 'DAILY',
             PM_WORK_ITEM_WATCH_UPDATE: 'DAILY',
+            PM_WORK_ITEM_COMMENTED: 'OFF',
             PM_WORK_ITEM_DUE: 'DAILY',
             PM_PAGE_MENTIONED: 'IMMEDIATE',
             PM_PAGE_COMMENTED: 'DAILY',
@@ -50,6 +53,7 @@ describe('the PM notification preferences', () => {
             PM_TIMESHEET_REMINDER: 'OFF',
             PM_TIME_OFF_CHANGED_BY_OTHER: 'OFF',
             PM_CALENDAR_CHANGE_NOT_APPLIED: 'OFF',
+            PM_EMAIL_COMMENT_NOT_POSTED: 'OFF',
             PM_FILE_QUARANTINED: 'OFF',
             PM_FILE_UNCHECKED: 'OFF',
             PM_AUTOMATION_NOTICE: 'DAILY',
@@ -135,6 +139,8 @@ describe("a bell's key", () => {
         expect(about('PM_AUTOMATION_LIMIT_REACHED', bellKeys.limitReached('t', 'workspace', `${DAY}T10`, 'u'))).toEqual({ about: 'automationRules', id: 'workspace' });
         expect(about('PM_AUTOMATION_AUTHOR_LEFT', bellKeys.ruleAuthorLeft('t', 'left-1', 'u'))).toEqual({ about: 'automationRules', id: 'left-1' });
         expect(about('PM_WEBHOOK_HELD', bellKeys.webhookHeld('t', 'hook-1', new Date(0), 'u'))).toEqual({ about: 'webhook', id: 'hook-1' });
+        expect(about('PM_WORK_ITEM_COMMENTED', bellKeys.commented('t', 'item-1', 'comment-1', 'u'))).toEqual({ about: 'workItem', id: 'item-1' });
+        expect(about('PM_EMAIL_COMMENT_NOT_POSTED', bellKeys.commentNotPosted('t', 'reply-1', 'u'))).toEqual({ about: 'ownReply', id: 'reply-1' });
         // A page's file (A32a).
         expect(about('PM_FILE_QUARANTINED', bellKeys.fileHeldOnPage('t', 'PM_FILE_QUARANTINED', 'page-1', 'file-1', 'u'))).toEqual({ about: 'page', id: 'page-1' });
         expect(about('PM_FILE_UNCHECKED', bellKeys.fileHeldOnPage('t', 'PM_FILE_UNCHECKED', 'page-1', 'file-1', 'u'))).toEqual({ about: 'page', id: 'page-1' });
