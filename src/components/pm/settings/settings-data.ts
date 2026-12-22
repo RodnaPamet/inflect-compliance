@@ -62,6 +62,8 @@ export interface SettingsProject {
     keyPrefix: string;
     /** The project's deadline, `YYYY-MM-DD` (A14b); absent on an answer that carries none. */
     dueDate?: string | null;
+    /** The initiative the project serves (A16d). */
+    initiativeId?: string | null;
     version: number;
     archivedAt: string | null;
 }
@@ -103,6 +105,8 @@ export const SETTINGS_PATHS = {
     projectTemplates: '/pm/project-templates',
     /** Every project template, archived included, with counts (Settings → Project templates). */
     projectTemplatesAll: '/pm/project-templates?includeArchived=true',
+    /** The live, unarchived initiatives (A16d; `pm_goals.view`): the project dialog's and Settings → Projects' initiative. */
+    initiatives: '/pm/initiatives',
     projectTemplate: (id: string) => `/pm/project-templates/${encodeURIComponent(id)}`,
     /** The workspace's working calendar and which teams have their own (A14); its writes go to the same path. */
     workingCalendars: '/pm/working-calendar',
@@ -135,6 +139,8 @@ export const useProjects = () => useTenantSWR<SettingsProject[]>(SETTINGS_PATHS.
 export const useLabels = () => useTenantSWR<SettingsLabel[]>(SETTINGS_PATHS.labels);
 /** The live project templates, read only while `enabled` (a dialog that is open). */
 export const useProjectTemplates = (enabled = true) => useTenantSWR<ProjectTemplateSummary[]>(enabled ? SETTINGS_PATHS.projectTemplates : null);
+/** The live, unarchived initiatives, read only where the page offers them (`pm_goals.view`, A16d). */
+export const useInitiatives = (enabled: boolean) => useTenantSWR<{ initiatives: Array<{ id: string; name: string }> }>(enabled ? SETTINGS_PATHS.initiatives : null);
 export const useAllProjectTemplates = () => useTenantSWR<ProjectTemplateSummary[]>(SETTINGS_PATHS.projectTemplatesAll);
 export const useWorkingCalendars = () => useTenantSWR<WorkingCalendarsOverview>(SETTINGS_PATHS.workingCalendars);
 export const useTeamWorkingCalendar = (teamId: string) => useTenantSWR<TeamWorkingCalendarData>(SETTINGS_PATHS.teamWorkingCalendar(teamId));
