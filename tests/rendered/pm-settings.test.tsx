@@ -225,6 +225,7 @@ describe('the landing page', () => {
         expect(within(nav).getByRole('link', { name: 'Manage time tracking' })).toHaveAttribute('href', '/t/acme/admin/pm/time-tracking');
         expect(within(nav).getByRole('link', { name: 'Manage workload' })).toHaveAttribute('href', '/t/acme/admin/pm/workload');
         expect(within(nav).getByRole('link', { name: 'Manage files' })).toHaveAttribute('href', '/t/acme/admin/pm/files');
+        expect(within(nav).getByRole('link', { name: 'Manage webhooks' })).toHaveAttribute('href', '/t/acme/admin/pm/webhooks');
         expect(screen.queryByText(/You can read these settings/)).toBeNull();
         expect(await axe(container)).toHaveNoViolations();
     });
