@@ -379,8 +379,8 @@ export const MODULE_ACTIVITY_ENTITIES: readonly string[] = [
     'PageContent', 'PageVersion', 'PageWatcher', 'PageItemMention', 'PageSearchVector',
     'WorkItemReviewRound', 'WorkItemReviewStep', 'WorkItemReviewStepList', 'WorkItemReviewer',
     'WorkItemTypeReviewStep', 'WorkItemTypeReviewStepReviewer', 'TimeEntry', 'Timesheet',
-    'TenantTimeSettings', 'BillableRate', 'Mention', 'SearchVector', 'TenantWorkloadSettings',
-    'MemberCapacity', 'TimeOff',
+    'TenantTimeSettings', 'BillableRate', 'Webhook', 'WebhookDelivery', 'WebhookDeliveryAttempt', 'Mention',
+    'SearchVector', 'TenantWorkloadSettings', 'MemberCapacity', 'TimeOff',
     // Platform rows that carry a module's event, or what a rule matched, whole.
     'ModuleOutboxEvent', 'AutomationExecution',
 ];
