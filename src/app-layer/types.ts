@@ -5,6 +5,7 @@ import type { Role, OrgRole } from '@prisma/client';
 import type { PermissionSet, OrgPermissionSet } from '@/lib/permissions';
 import type { ActorType } from '@/lib/audit/types';
 import type { GrantedModuleId } from '@/lib/modules/gate';
+import type { ModuleKeyLimit } from '@/lib/modules/api-key-limit-types';
 import type { ModuleRoles } from '@/lib/modules/role-layers';
 
 /** What an execution of a PM automation rule carries (`RequestContext.pmAutomation`). */
@@ -253,11 +254,20 @@ export interface RequestContext {
      * today PM): what `withModuleRoles` laid the module's keys from, read fresh
      * when the context is built and never from a session claim (D16). A held
      * module the person has no role in maps to `null`. ABSENCE IS NO ROLE: a
-     * context without it (an API key, a job holding no layered module) holds
-     * none, and the module's keys in `appPermissions` say the same. Module code
-     * asks keys; a role is read only through `moduleRoleOf`.
+     * context without it (an API key with no scope of the module, a job holding
+     * no layered module) holds none, and the module's keys in `appPermissions`
+     * say the same. Module code asks keys; a role is read only through
+     * `moduleRoleOf`. An API key with a scope of the module carries its
+     * CREATOR's role (Islestone module A37), beside `apiKeyModuleLimits`.
      */
     moduleRoles?: ModuleRoles;
+    /**
+     * An API key's own limit in each layered module it reaches (Islestone
+     * module A37: PM's projects), read when the key is verified and set on no
+     * other context. ABSENCE IS NOT PERMISSION: a key's context without an entry
+     * for a module sees nothing in it. It only ever narrows.
+     */
+    apiKeyModuleLimits?: Partial<Record<GrantedModuleId, ModuleKeyLimit>>;
 }
 
 /** What `getClientCtx` loads for a Client: its level, and nothing else. */

@@ -1019,6 +1019,9 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     CalendarSyncedEvent:
         "repositories/pm/CalendarSyncRepository.ts reads one connection's rows (equality on tenantId and connectionId, ORDER BY id, "
         + 'take 5,000), served by [tenantId, connectionId, state]; a run holds at most about 1,200 (A18a).',
+    ApiKeyProjectLimit:
+        "repositories/pm/ApiKeyLimitRepository.ts reads the limits of a workspace's listed keys (equality on tenantId, an IN on apiKeyId, "
+        + 'ORDER BY apiKeyId), served by [tenantId, apiKeyId]; one row a limited key (A37a).',
     StoredFile:
         "repositories/pm/FileRepository.ts lists a workspace's held files past their days (equality on tenantId, an IN on check, a range on checkedAt, "
         + 'ORDER BY id, take 500), served by [tenantId, check, nextCheckAt], as are the PENDING files due (raw); held files are few (A31a).',

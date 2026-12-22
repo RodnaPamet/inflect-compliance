@@ -28,6 +28,15 @@ const CreateApiKeySchema = z.object({
      * scope; refused in the usecase otherwise.
      */
     requiresTokenExchange: z.boolean().optional(),
+    /**
+     * What a module narrows the key to (Islestone module A37): the projects a
+     * key with a PM scope may see, at most 50. Absent or `null`: every project
+     * the person making the key sees. Checked in the usecase.
+     */
+    moduleLimits: z
+        .object({ PM: z.object({ projectIds: z.array(z.string().min(1).max(64)).max(50).nullable() }).strict().optional() })
+        .strict()
+        .optional(),
 });
 
 export const GET = withApiErrorHandling(
