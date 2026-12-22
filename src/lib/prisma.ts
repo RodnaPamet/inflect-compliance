@@ -69,6 +69,10 @@ const EXCLUDED_MODELS = new Set([
     // times a delivery. The acts on a webhook are audited by name.
     'WebhookDelivery',
     'WebhookDeliveryAttempt',
+    // An import's staged copy and its record of what each source thing became (A39a, Islestone's decision 742): written
+    // by the hundred thousand. Every act on the import and every row it writes has its own entry.
+    'ImportStagedEntity',
+    'ImportedEntity',
 ]);
 
 /**

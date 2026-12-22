@@ -70,9 +70,9 @@ describeFn('the PM transition record and the analytics reads', () => {
         expect(rows).toEqual([
             {
                 name: 'WorkItemTransition_completions',
-                def: 'CREATE INDEX "WorkItemTransition_completions" ON pm."WorkItemTransition" USING btree ("tenantId", "projectId", at) WHERE (("stateCategory" = \'DONE\'::pm."WorkflowStateCategory") AND ("fromStateCategory" IS DISTINCT FROM \'DONE\'::pm."WorkflowStateCategory"))',
+                def: 'CREATE INDEX "WorkItemTransition_completions" ON pm."WorkItemTransition" USING btree ("tenantId", "projectId", at) WHERE (("stateCategory" = \'DONE\'::pm."WorkflowStateCategory") AND ("fromStateCategory" IS DISTINCT FROM \'DONE\'::pm."WorkflowStateCategory") AND ("importId" IS NULL))',
             },
-            { name: 'WorkItemTransition_creations', def: 'CREATE INDEX "WorkItemTransition_creations" ON pm."WorkItemTransition" USING btree ("tenantId", "projectId", at) WHERE ("fromStateCategory" IS NULL)' },
+            { name: 'WorkItemTransition_creations', def: 'CREATE INDEX "WorkItemTransition_creations" ON pm."WorkItemTransition" USING btree ("tenantId", "projectId", at) WHERE (("fromStateCategory" IS NULL) AND ("importId" IS NULL))' },
         ]);
     });
 
@@ -87,6 +87,8 @@ describeFn('the PM transition record and the analytics reads', () => {
             milestone: fc.constantFrom<string | null>('m1', null),
             deleted: fc.integer({ min: 0, max: 6 }).map((n) => n === 0),
             points: fc.option(fc.integer({ min: 0, max: 8 }), { nil: null }),
+            // An import's row (A39a; Islestone's decision 730): the item's arrival.
+            arrival: fc.integer({ min: 0, max: 5 }).map((n) => n === 0),
         });
 
         let round = 0;
@@ -111,6 +113,7 @@ describeFn('the PM transition record and the analytics reads', () => {
                     milestoneId: r.milestone,
                     deleted: r.deleted,
                     estimatePoints: r.points,
+                    importId: r.arrival ? `${w.suite}-import` : null,
                     at: new Date(BASE + r.hour * 3_600_000 + r.ms * 1_800_000),
                 })),
             });
@@ -128,6 +131,7 @@ describeFn('the PM transition record and the analytics reads', () => {
                 seq: Number(r.id),
                 estimatePoints: r.estimatePoints,
                 estimateMinutes: r.estimateMinutes,
+                ...(r.importId !== null ? { arrival: true } : {}),
             }));
             return { facts, prefix };
         }
@@ -175,7 +179,7 @@ describeFn('the PM transition record and the analytics reads', () => {
 
                             // Throughput per day.
                             const expectedPerDay = new Map<number, number>();
-                            const expectedDurations: Array<{ workItemId: string; startedAt: number | null; createdAt: number; completedAt: number }> = [];
+                            const expectedDurations: Array<{ workItemId: string; startedAt: number | null; createdAt: number | null; completedAt: number }> = [];
                             let expectedCreated = 0;
                             for (const rows of items.values()) {
                                 const c = completionAsOf(rows, R);
@@ -183,11 +187,11 @@ describeFn('the PM transition record and the analytics reads', () => {
                                     const day = epochDayOf(c.row.at, tz);
                                     expectedPerDay.set(day, (expectedPerDay.get(day) ?? 0) + 1);
                                     const inst = completionInstantsAsOf(rows, R)!;
-                                    expectedDurations.push({ workItemId: inst.workItemId, startedAt: inst.startedAt?.getTime() ?? null, createdAt: inst.createdAt.getTime(), completedAt: inst.completedAt.getTime() });
+                                    expectedDurations.push({ workItemId: inst.workItemId, startedAt: inst.startedAt?.getTime() ?? null, createdAt: inst.createdAt?.getTime() ?? null, completedAt: inst.completedAt.getTime() });
                                 }
                                 const first = rows[0]!;
                                 const pic = pictureAt(rows, R);
-                                if (first.at >= start && first.at < end && first.at.getTime() <= R && inScope(first) && pic && !pic.deleted) expectedCreated += 1;
+                                if (!first.arrival && first.at >= start && first.at < end && first.at.getTime() <= R && inScope(first) && pic && !pic.deleted) expectedCreated += 1;
                             }
                             const got = await runInPmReadContext(ctx, async (db) => ({
                                 perDay: await WorkItemTransitionRepository.completionsPerDay(db, ctx, scope, { from: start, to: end, asOf, tz }),
@@ -197,7 +201,7 @@ describeFn('the PM transition record and the analytics reads', () => {
                             }));
                             const label = `${sc.name} in ${tz}`;
                             expect({ label, perDay: new Map(got.perDay.map((r) => [r.day, r.count])) }).toEqual({ label, perDay: expectedPerDay });
-                            expect({ label, durations: got.durations.map((d) => ({ workItemId: d.workItemId, startedAt: d.startedAt?.getTime() ?? null, createdAt: d.createdAt.getTime(), completedAt: d.completedAt.getTime() })).sort((a, b) => a.workItemId.localeCompare(b.workItemId)) }).toEqual({
+                            expect({ label, durations: got.durations.map((d) => ({ workItemId: d.workItemId, startedAt: d.startedAt?.getTime() ?? null, createdAt: d.createdAt?.getTime() ?? null, completedAt: d.completedAt.getTime() })).sort((a, b) => a.workItemId.localeCompare(b.workItemId)) }).toEqual({
                                 label,
                                 durations: expectedDurations.sort((a, b) => a.workItemId.localeCompare(b.workItemId)),
                             });
