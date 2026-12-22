@@ -849,6 +849,14 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // P20.2 — a person's own note on a match (the codes, amounts and
     // references stay plaintext: they are compared and summed).
     ErpBankMatch: ['matchNote'],
+    // P21 — who is paid and where, what a tax or salary amount is for, the
+    // reason a payee reads, and what people wrote about a drawer of cash. An
+    // account is matched by its keyed hash and shown by its tail.
+    ErpPayee: ['payeeLegalName', 'payeeAccountNumber'],
+    ErpPaymentObligation: ['obligationLabel'],
+    ErpPaymentInstruction: ['remittanceText'],
+    ErpCashVoucher: ['voucherMemo'],
+    ErpCashCount: ['countNote'],
     // The PM module's work core (Islestone; module map, A1): a work item's
     // description and an item comment's body, each a plain-text projection
     // beside its item-text document (Islestone's decision 369), written

@@ -104,6 +104,13 @@ export const PERSON_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     ErpBankStatementLine: ['bankNarrative', 'payerText', 'payerIdentifier', 'payerIdentifierHash', 'payerIdentifierTail', 'paymentReference', 'originalLineText'],
     ErpBankMovement: ['paymentReference'],
     ErpBankAccount: ['bankIdentifier', 'bankIdentifierHash', 'bankIdentifierTail'],
+    // P21: a payee may be a person (a sole trader, an employee), and what is
+    // written about a payment or a drawer may name one.
+    ErpPayee: ['payeeLegalName', 'payeeAccountNumber', 'payeeAccountHash', 'payeeAccountTail'],
+    ErpPaymentObligation: ['obligationLabel'],
+    ErpPaymentInstruction: ['remittanceText'],
+    ErpCashVoucher: ['voucherMemo'],
+    ErpCashCount: ['countNote'],
     CrmPerson: ['fullName', 'nameKey', 'emailAddress', 'emailHash', 'phoneNumber', 'phoneHash'],
     CrmLead: [
         'companyName',

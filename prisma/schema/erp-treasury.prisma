@@ -1,0 +1,416 @@
+// ERP treasury (Inflect Business P21): the accounts Inflect may pay, the
+// limits on each bank account, payment batches and their instructions, and
+// cash boxes. Records name books, accounts, suppliers, journals and people by
+// plain id: the money records outlive a tenant's purge (U21) and may not
+// cascade from what does not. Design: docs/implementation-notes/2026-12-22-erp-payments.md.
+
+/// One account money may be paid to (P21.2). Never edited: another account is
+/// another payee, verified by somebody other than whoever entered it.
+model ErpPayee {
+  id                  String    @id @default(cuid())
+  tenantId            String
+  bookId              String
+  /// SUPPLIER, TAX_AUTHORITY, EMPLOYEE or OTHER (CHECK).
+  payeeKind           String
+  supplierId          String?
+  /// The holder's name in the letters a bank file takes. Encrypted.
+  payeeLegalName      String
+  /// The IBAN. Encrypted; matched by its keyed hash, shown by its tail.
+  payeeAccountNumber  String
+  payeeAccountHash    String
+  payeeAccountTail    String
+  payeeBic            String
+  /// PENDING, VERIFIED, REJECTED or RETIRED.
+  payeeStatus         String    @default("PENDING")
+  /// How the account was confirmed, from a closed list, and where that is kept.
+  verifyMethod        String?
+  verifyEvidenceRef   String?
+  payeeRejectCode     String?
+  decidedByUserId     String?
+  decidedAt           DateTime?
+  retireCode          String?
+  retiredByUserId     String?
+  retiredAt           DateTime?
+  createdByUserId     String
+  commandId           String
+  commandHash         String
+  version             Int       @default(1)
+  createdAt           DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, commandId])
+  @@index([tenantId, bookId, payeeStatus, createdAt])
+  @@index([tenantId, supplierId])
+  @@index([tenantId, payeeAccountHash])
+  @@schema("public")
+}
+
+/// What one bank account may pay (P21.2): numbered revisions, each proposed by
+/// one person and put in force by another. An account with none pays nothing.
+model ErpPaymentLimit {
+  id                     String    @id @default(cuid())
+  tenantId               String
+  bookId                 String
+  bankAccountId          String
+  limitRevision          Int
+  debtorBic              String
+  instructionMaxMinor    Int
+  batchMaxMinor          Int
+  dayMaxMinor            Int
+  /// A batch of this much or more needs two approvers. Null: one is enough.
+  secondApproverFromMinor Int?
+  approvalDays           Int
+  /// PROPOSED, IN_FORCE, SUPERSEDED or REJECTED.
+  limitStatus            String    @default("PROPOSED")
+  proposedByUserId       String
+  decidedByUserId        String?
+  decidedAt              DateTime?
+  commandId              String
+  commandHash            String
+  version                Int       @default(1)
+  createdAt              DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, commandId])
+  @@unique([bankAccountId, limitRevision])
+  @@index([tenantId, bankAccountId, limitStatus])
+  @@schema("public")
+}
+
+/// An approved tax or salary amount that may be paid (P21.1). A filing never
+/// writes one and never approves one: `filingId` only says what it is about.
+model ErpPaymentObligation {
+  id                 String    @id @default(cuid())
+  tenantId           String
+  bookId             String
+  /// TAX or PAYROLL.
+  obligationKind     String
+  /// Who declared it (MANUAL, or a later ERP phase's own code), its key there
+  /// and that record's revision.
+  obligationSource   String
+  sourceKey          String
+  sourceRevision     Int       @default(1)
+  /// What it pays, in words. Encrypted.
+  obligationLabel    String
+  payeeId            String
+  /// The liability account its bank match books against.
+  ledgerAccountId    String
+  amountMinor        Int
+  currency           String
+  dueDay             DateTime  @db.Date
+  filingId           String?
+  /// PROPOSED, APPROVED, REJECTED or WITHDRAWN.
+  obligationStatus   String    @default("PROPOSED")
+  createdByUserId    String
+  decidedByUserId    String?
+  decidedAt          DateTime?
+  commandId          String
+  commandHash        String
+  version            Int       @default(1)
+  createdAt          DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, commandId])
+  @@unique([tenantId, bookId, obligationSource, sourceKey, sourceRevision])
+  @@index([tenantId, bookId, obligationStatus, dueDay])
+  @@index([tenantId, payeeId])
+  @@index([tenantId, ledgerAccountId])
+  @@index([tenantId, filingId])
+  @@schema("public")
+}
+
+/// Payments sent together from one bank account (P21.2).
+model ErpPaymentBatch {
+  id                String    @id @default(cuid())
+  tenantId          String
+  bookId            String
+  bankAccountId     String
+  batchNumber       Int
+  /// SUPPLIER, TAX or PAYROLL: a batch holds one kind.
+  batchKind         String
+  currency          String
+  executionDay      DateTime  @db.Date
+  /// PREPARED, SUBMITTED, APPROVED, RELEASED or CANCELLED.
+  batchStatus       String    @default("PREPARED")
+  /// Raised by every edit; an approval counts for its own revision alone.
+  revision          Int       @default(1)
+  contentHash       String?
+  totalMinor        Int
+  lineCount         Int
+  /// Everybody who created, edited or submitted it: none of them approves or
+  /// releases it.
+  preparedByUserIds String[]
+  createdByUserId   String
+  limitId           String?
+  requiredApprovals Int       @default(1)
+  submittedByUserId String?
+  submittedAt       DateTime?
+  approvedAt        DateTime?
+  approvalExpiresAt DateTime?
+  releasedByUserId  String?
+  releasedAt        DateTime?
+  cancelledByUserId String?
+  cancelledAt       DateTime?
+  cancelCode        String?
+  commandId         String
+  commandHash       String
+  version           Int       @default(1)
+  createdAt         DateTime  @default(now())
+
+  tenant       Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  instructions ErpPaymentInstruction[]
+  approvals    ErpPaymentApproval[]
+  dispatches   ErpPaymentDispatch[]
+
+  @@unique([tenantId, commandId])
+  @@unique([bookId, batchNumber])
+  @@index([tenantId, bookId, batchStatus, createdAt])
+  @@index([tenantId, bankAccountId, executionDay])
+  @@index([tenantId, limitId])
+  @@schema("public")
+}
+
+/// One payment (P21.3). Its state is the bank's word about it until an
+/// approved bank match (P20.3) settles it: only that clears what it pays.
+model ErpPaymentInstruction {
+  id                   String    @id @default(cuid())
+  tenantId             String
+  bookId               String
+  batchId              String
+  position             Int
+  /// OPEN_ITEM or OBLIGATION, and the one it names.
+  itemKind             String
+  openItemId           String?
+  obligationId         String?
+  payeeId              String
+  amountMinor          Int
+  currency             String
+  /// The reference the bank carries back, unique in the workspace.
+  endToEndRef          String
+  /// The payment reason the payee reads. Encrypted.
+  remittanceText       String
+  /// PREPARED, DISPATCHED, UNKNOWN, ACCEPTED, REJECTED, SETTLED, RETURNED or
+  /// WITHDRAWN.
+  lineState            String    @default("PREPARED")
+  stateCode            String?
+  providerLineRef      String?
+  lastNoticeAt         DateTime?
+  /// Who finds out what happened to an unknown line.
+  holdOwnerUserId      String?
+  settledMatchId       String?
+  settledAt            DateTime?
+  /// The rejected or returned instruction this one pays again.
+  retryOfInstructionId String?
+  version              Int       @default(1)
+  createdAt            DateTime  @default(now())
+
+  tenant  Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  batch   ErpPaymentBatch    @relation(fields: [batchId], references: [id], onDelete: NoAction)
+  notices ErpPaymentNotice[]
+
+  @@unique([tenantId, endToEndRef])
+  @@unique([batchId, position])
+  @@index([tenantId, bookId, lineState])
+  @@index([tenantId, openItemId])
+  @@index([tenantId, obligationId])
+  @@index([tenantId, payeeId])
+  @@index([tenantId, settledMatchId])
+  @@index([tenantId, retryOfInstructionId])
+  @@schema("public")
+}
+
+/// One approver's decision on one revision of a batch. Written once.
+model ErpPaymentApproval {
+  id             String   @id @default(cuid())
+  tenantId       String
+  batchId        String
+  revision       Int
+  /// APPROVE or RETURN.
+  decision       String
+  contentHash    String
+  /// A keyed seal over the batch, revision, hash, approver and time.
+  approvalSeal   String
+  approverUserId String
+  returnCode     String?
+  decidedAt      DateTime
+  createdAt      DateTime @default(now())
+
+  tenant Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  batch  ErpPaymentBatch @relation(fields: [batchId], references: [id], onDelete: NoAction)
+
+  @@unique([batchId, revision, approverUserId])
+  @@index([tenantId, batchId])
+  @@schema("public")
+}
+
+/// The one time a batch leaves (P21.3): written before anything is sent, so a
+/// lost answer is known to be lost. A batch has one, ever.
+model ErpPaymentDispatch {
+  id               String    @id @default(cuid())
+  tenantId         String
+  batchId          String    @unique
+  /// BANK_FILE or PROVIDER.
+  channel          String
+  provider         String?
+  fileFormat       String?
+  /// TEST (CHECK): live payments need a migration, not a setting.
+  environment      String    @default("TEST")
+  /// The file's message id, or the provider's idempotency key.
+  messageRef       String
+  contentHash      String
+  fileSha256       String?
+  /// SENDING, SENT, REFUSED or UNKNOWN.
+  dispatchState    String    @default("SENDING")
+  refusalCode      String?
+  providerBatchRef String?
+  sentByUserId     String
+  answeredAt       DateTime?
+  version          Int       @default(1)
+  createdAt        DateTime  @default(now())
+
+  tenant Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  batch  ErpPaymentBatch @relation(fields: [batchId], references: [id], onDelete: NoAction)
+
+  @@unique([tenantId, messageRef])
+  @@index([tenantId, dispatchState])
+  @@schema("public")
+}
+
+/// What a bank or a person said about one instruction. Written once per
+/// notice key; `outcome` is what it changed.
+model ErpPaymentNotice {
+  id               String   @id @default(cuid())
+  tenantId         String
+  instructionId    String
+  /// The provider's code, or PERSON.
+  noticeSource     String
+  noticeKey        String
+  /// ACCEPTED, REJECTED or SETTLED (the provider's claim: it clears nothing).
+  noticeState      String
+  noticeCode       String?
+  noticeAt         DateTime
+  /// Where the evidence for a hand-recorded notice is kept.
+  noticeEvidenceRef String?
+  /// APPLIED, NO_CHANGE, STALE or CONFLICT.
+  outcome          String
+  payloadHash      String
+  recordedByUserId String?
+  createdAt        DateTime @default(now())
+
+  tenant      Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  instruction ErpPaymentInstruction @relation(fields: [instructionId], references: [id], onDelete: NoAction)
+
+  @@unique([tenantId, noticeSource, noticeKey])
+  @@index([tenantId, instructionId, createdAt])
+  @@schema("public")
+}
+
+/// A drawer of cash in one currency, kept by one person (P21.1).
+model ErpCashBox {
+  id              String    @id @default(cuid())
+  tenantId        String
+  bookId          String
+  boxLabel        String
+  currency        String
+  ledgerAccountId String
+  custodianUserId String
+  /// ACTIVE or CLOSED.
+  boxStatus       String    @default("ACTIVE")
+  closedAt        DateTime?
+  closedByUserId  String?
+  version         Int       @default(1)
+  createdByUserId String
+  createdAt       DateTime  @default(now())
+
+  tenant   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  vouchers ErpCashVoucher[]
+  counts   ErpCashCount[]
+
+  @@index([tenantId, bookId, boxStatus])
+  @@index([tenantId, ledgerAccountId])
+  @@schema("public")
+}
+
+/// Cash in or out of a box, booked once a second person approves it.
+model ErpCashVoucher {
+  id               String    @id @default(cuid())
+  tenantId         String
+  bookId           String
+  cashBoxId        String
+  voucherNumber    Int
+  /// RECEIPT or PAYMENT.
+  voucherKind      String
+  amountMinor      Int
+  currency         String
+  voucherDay       DateTime  @db.Date
+  counterAccountId String
+  documentRef      String?
+  /// A fiscal receipt's number, where there is one. A voucher is not one.
+  fiscalReceiptRef String?
+  /// What it was for. Encrypted.
+  voucherMemo      String
+  /// PROPOSED, APPROVED or REJECTED.
+  voucherStatus    String    @default("PROPOSED")
+  voucherRejectCode String?
+  journalId        String?
+  createdByUserId  String
+  decidedByUserId  String?
+  decidedAt        DateTime?
+  commandId        String
+  commandHash      String
+  version          Int       @default(1)
+  createdAt        DateTime  @default(now())
+
+  tenant Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  box    ErpCashBox @relation(fields: [cashBoxId], references: [id], onDelete: NoAction)
+
+  @@unique([tenantId, commandId])
+  @@unique([cashBoxId, voucherNumber])
+  @@index([tenantId, bookId, voucherStatus])
+  @@index([tenantId, counterAccountId])
+  @@index([tenantId, journalId])
+  @@schema("public")
+}
+
+/// A count of a drawer by somebody other than its keeper, and the review of
+/// what it was out by (P21.1).
+model ErpCashCount {
+  id                String    @id @default(cuid())
+  tenantId          String
+  bookId            String
+  cashBoxId         String
+  countDay          DateTime  @db.Date
+  /// [{ valueMinor, pieces }], largest first.
+  denominationsJson Json
+  countedMinor      Int
+  /// The box's posted balance on the day, as the count was recorded.
+  expectedMinor     Int
+  varianceMinor     Int
+  currency          String
+  /// What the counter saw. Encrypted.
+  countNote         String?
+  countedByUserId   String
+  /// COUNTED, ACCEPTED or RECOUNT.
+  countStatus       String    @default("COUNTED")
+  varianceCode      String?
+  varianceAccountId String?
+  journalId         String?
+  reviewedByUserId  String?
+  reviewedAt        DateTime?
+  commandId         String
+  commandHash       String
+  version           Int       @default(1)
+  createdAt         DateTime  @default(now())
+
+  tenant Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  box    ErpCashBox @relation(fields: [cashBoxId], references: [id], onDelete: NoAction)
+
+  @@unique([tenantId, commandId])
+  @@index([tenantId, cashBoxId, createdAt])
+  @@index([tenantId, varianceAccountId])
+  @@index([tenantId, journalId])
+  @@schema("public")
+}

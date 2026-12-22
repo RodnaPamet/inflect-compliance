@@ -106,6 +106,33 @@ export async function assertErpBankPerson(ctx: RequestContext, key: ErpAccountin
     }
 }
 
+/**
+ * The restricted treasury key (P21; U20) beside `erp_accounting.<key>`: who is
+ * paid, from where, and what cash there is. Like the bank key, no role, API key
+ * or agent grant carries it.
+ */
+export async function assertErpTreasury(ctx: RequestContext, key: ErpAccountingKey, entity = 'ErpPaymentBatch', entityId = '-'): Promise<void> {
+    await assertErp(ctx, key, entity, entityId);
+    if (ctx.appPermissions?.erp?.treasury_view !== true) {
+        await recordErpDenial(ctx, entity, entityId, 'ERP_TREASURY_VIEW_REQUIRED');
+        throw forbidden('You do not have access to payments and cash.', { reason: 'ERP_TREASURY_VIEW_REQUIRED' });
+    }
+}
+
+/** `assertErpTreasury`, then the caller must be a person. */
+export async function assertErpTreasuryPerson(ctx: RequestContext, key: ErpAccountingKey, entity = 'ErpPaymentBatch', entityId = '-'): Promise<void> {
+    await assertErpTreasury(ctx, key, entity, entityId);
+    if (!isErpPerson(ctx)) {
+        await recordErpDenial(ctx, entity, entityId, 'ERP_PERSON_REQUIRED');
+        throw forbidden('Only a person signed in can do this.', { reason: 'ERP_PERSON_REQUIRED' });
+    }
+}
+
+/** Whether the caller may read who a payroll payment pays (U20). */
+export function mayReadPayrollPayments(ctx: RequestContext): boolean {
+    return ctx.appPermissions?.erp?.payroll_view === true;
+}
+
 /** A record id as the API accepts it. */
 export function isErpRecordId(value: unknown): value is string {
     return typeof value === 'string' && value.length >= 1 && value.length <= 64;
