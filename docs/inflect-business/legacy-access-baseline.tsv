@@ -1456,6 +1456,7 @@ api	pm/work-items/by-key/[key]	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-items/calendar	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-items/deleted	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-items/refs	GET	REFUSE	REFUSE	REFUSE
+api	pm/work-items/rows	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-items/timeline	GET	REFUSE	REFUSE	REFUSE
 api	pm/working-calendar	GET	REFUSE	REFUSE	REFUSE
 api	pm/working-calendar	PUT	REFUSE	REFUSE	REFUSE
