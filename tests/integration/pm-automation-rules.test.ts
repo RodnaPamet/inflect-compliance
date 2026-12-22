@@ -9,7 +9,8 @@
  *   - versions, turning on (off hold), archiving, the audit trail;
  *   - the hourly limits;
  *   - "Run again", "Run now", "Test" and a cancel, through the engine;
- *   - the ledger's pages and the figures.
+ *   - the ledger's pages and the figures;
+ *   - an item's Activity naming the rule that wrote in it (A35e).
  */
 import { PrismaClient, type Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
@@ -20,6 +21,7 @@ import { archiveAutomationRule, createAutomationRule, getAutomationRule, getAuto
 import { createProject, setProjectArchived } from '@/app-layer/usecases/pm/project';
 import { createTeam } from '@/app-layer/usecases/pm/team';
 import { createWorkItem } from '@/app-layer/usecases/pm/work-item';
+import { addComment, getWorkItemActivity } from '@/app-layer/usecases/pm/work-item-collab';
 import { listWorkItemTypes } from '@/app-layer/usecases/pm/work-item-type';
 import type { CreateAutomationRuleInput } from '@/app-layer/schemas/pm/automation.schemas';
 import type { AppError } from '@/lib/errors/types';
@@ -361,6 +363,28 @@ describeFn('automation rules', () => {
             expect(await getAutomationExecution(as(), executionId)).toMatchObject({ status: 'SKIPPED', failureReason: 'RULE_NOT_ON' });
             expect(await priorityOf(one.id)).toBe('NONE');
         });
+    });
+
+    it("an item's Activity names the rule behind a change and a comment, linked for a reader of rules, by its name after it is archived", async () => {
+        const urgentRule = await make({ status: 'ENABLED' });
+        const says = await make({ name: 'Say hello', status: 'ENABLED', actionType: 'ADD_COMMENT', actionConfig: { body: 'Hello' } });
+        const one = await item();
+        await drain();
+        await addComment(as(), one.id, { body: 'By hand' });
+        await archiveAutomationRule(as(), says.id, 1);
+        const entries = async (role?: PmRole) => (await getWorkItemActivity(as(role), one.id)).items;
+        const shown = (await entries()).map((e) => [e.kind, e.automation ?? null]);
+        expect(shown).toHaveLength(4);
+        expect(shown).toEqual(
+            expect.arrayContaining([
+                ['change', null],
+                ['change', { ruleId: urgentRule.id, name: 'Make it urgent', linkable: true }],
+                ['comment', { ruleId: says.id, name: 'Say hello', linkable: true }],
+                ['comment', null],
+            ]),
+        );
+        expect((await entries('VIEWER')).flatMap((e) => (e.automation ? [e.automation.linkable] : []))).toEqual([false, false]);
+        expect((await entries()).filter((e) => 'metadataJson' in e)).toEqual([]);
     });
 
     it('a cancel ends what has not ended, once: the action of one cancelled before its job never runs', async () => {

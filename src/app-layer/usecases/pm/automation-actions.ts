@@ -152,14 +152,22 @@ export async function runRuleAction(ctx: RequestContext, run: ActionRun, item: I
 
 /**
  * What a notice is about: the event's item, its page, or nothing more than the
- * rule's words (an item that is gone, a cycle, a request). It decides where the
- * notice opens and who may be told: whoever reads that kind of record.
+ * rule's words (an item that is gone, a cycle, a request, a checklist record
+ * without an item). It decides where the notice opens and who may be told:
+ * whoever reads that kind of record. A checklist's event asks for checklists
+ * even when it names an item (Islestone's `readKeyFor`), and for work items as
+ * well, since the notice opens the item.
  */
-function noticeAbout(run: ActionRun, item: ItemSnapshot | null): AutomationNotice['about'] {
+export function noticeAbout(run: Pick<ActionRun, 'event'>, item: Pick<ItemSnapshot, 'id' | 'key' | 'projectId'> | null): AutomationNotice['about'] {
     const { entityType, entityId: id, projectId } = run.event;
-    if (item) return { what: 'workItem', id: item.id, path: `/pm/work-items/${encodeURIComponent(item.key)}`, projectId: item.projectId, may: (p) => p.pm_work_items.view };
+    const ofChecklist = entityType === 'ChecklistRecord';
+    if (item) {
+        const path = `/pm/work-items/${encodeURIComponent(item.key)}`;
+        return { what: 'workItem', id: item.id, path, projectId: item.projectId, may: (p) => p.pm_work_items.view && (!ofChecklist || p.pm_checklists.view) };
+    }
     if (entityType === 'Page') return { what: 'page', id, path: `/pm/pages/${encodeURIComponent(id)}`, projectId, may: (p) => p.pm_pages.view };
-    const may: AutomationNotice['about']['may'] = entityType === 'IntakeRequest' ? (p) => p.pm_intake.view : entityType === 'Cycle' ? (p) => p.pm_cycles.view : (p) => p.pm_work_items.view;
+    const may: AutomationNotice['about']['may'] =
+        entityType === 'IntakeRequest' ? (p) => p.pm_intake.view : entityType === 'Cycle' ? (p) => p.pm_cycles.view : ofChecklist ? (p) => p.pm_checklists.view : (p) => p.pm_work_items.view;
     return { what: 'ruleWords', id, path: null, projectId, may };
 }
 
