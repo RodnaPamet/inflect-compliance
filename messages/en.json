@@ -342,7 +342,8 @@
       "aiFeatures": "AI features",
       "erpLedger": "General ledger",
       "erpJournals": "Journals",
-      "erpSalesOrders": "Sales orders"
+      "erpSalesOrders": "Sales orders",
+      "erpPurchasing": "Purchasing"
     },
     "sections": {
       "accessReviews": "Access reviews",
@@ -28436,7 +28437,8 @@
         "journals": "Journals",
         "salesOrders": "Sales orders",
         "inventory": "Stock",
-        "warehouse": "Warehouse work"
+        "warehouse": "Warehouse work",
+        "purchasing": "Purchasing"
       },
       "overview": {
         "title": "ERP",
@@ -29640,6 +29642,521 @@
         "findUnit": "{barcode} is one {unit}",
         "findOpen": "Open on the stock page",
         "findFigures": "{available} {unit} available of {onHand} on hand"
+      },
+      "purchasing": {
+        "forbidden": "You need access to this workspace's stock to open purchasing.",
+        "common": {
+          "showMore": "Show more",
+          "showMoreFailed": "The next records could not be read. Try again.",
+          "chooseItem": "Choose an item",
+          "searchItems": "Search items…",
+          "itemsFailed": "The items could not be read. Try again.",
+          "noItemFound": "No item found",
+          "needReason": "Choose a reason.",
+          "actFailed": "This could not be saved. Try again.",
+          "stale": "This record changed while you were looking at it. The latest version is shown now: check it and decide again.",
+          "staleReopen": "Somebody changed this meanwhile. Close this window, open the record again and repeat your change.",
+          "back": "Back",
+          "done": "Done",
+          "moreSuppliers": "Only the first suppliers are listed here.",
+          "loadFailed": "The list could not be read. Try again.",
+          "emptyMatching": "Change the filters to see more.",
+          "unknownSupplier": "Unknown supplier",
+          "unknownMember": "Somebody no longer in this workspace",
+          "quantity": "{quantity} {unit}",
+          "inUnit": "{label} ({unit})"
+        },
+        "nav": {
+          "label": "Purchasing pages",
+          "orders": "Orders",
+          "reorder": "Suggestions",
+          "rules": "Reorder rules",
+          "matches": "Bills",
+          "terms": "Supplier terms"
+        },
+        "field": {
+          "item": "Item",
+          "quantity": "Quantity",
+          "unit": "Unit",
+          "unitPrice": "Price per unit, without VAT",
+          "supplier": "Supplier",
+          "warehouse": "Warehouse",
+          "expectedDay": "Expected on",
+          "currency": "Currency",
+          "lines": "Lines",
+          "net": "Net",
+          "vat": "VAT",
+          "gross": "Total",
+          "status": "Status",
+          "order": "Order",
+          "reason": "Reason",
+          "approver": "Who decides",
+          "written": "Written",
+          "submitted": "Sent for approval",
+          "decidedBy": "Waits for",
+          "approved": "Approved",
+          "sentBack": "Sent back",
+          "cancelled": "Cancelled",
+          "closed": "Closed"
+        },
+        "filters": {
+          "supplier": "Who sells the goods",
+          "warehouse": "Where the goods go",
+          "orderStatus": "How far the order has come",
+          "proposalStatus": "Open, ordered or dismissed",
+          "use": "In use or retired",
+          "matchState": "What the comparison came to"
+        },
+        "orderStatus": {
+          "DRAFT": "Draft",
+          "SUBMITTED": "Waits for approval",
+          "APPROVED": "Approved",
+          "PARTIALLY_RECEIVED": "Partly received",
+          "RECEIVED": "Received",
+          "CLOSED": "Closed",
+          "CANCELLED": "Cancelled"
+        },
+        "proposalStatus": {
+          "OPEN": "Open",
+          "ORDERED": "Ordered",
+          "DISMISSED": "Dismissed"
+        },
+        "matchState": {
+          "MATCHED": "Agrees",
+          "WITHIN_TOLERANCE": "Within tolerance",
+          "BLOCKED": "Differs",
+          "ACCEPTED": "Accepted",
+          "DISPUTED": "Disputed"
+        },
+        "use": {
+          "active": "In use",
+          "retired": "Retired"
+        },
+        "flag": {
+          "QUANTITY": "Quantity",
+          "PRICE": "Price",
+          "AMOUNT": "Bill total",
+          "PRIOR_DISPUTE": "Disputed before"
+        },
+        "returnCode": {
+          "WRONG_PRICE": "Wrong price",
+          "WRONG_QUANTITY": "Wrong quantity",
+          "WRONG_SUPPLIER": "Wrong supplier",
+          "MISSING_DETAIL": "Something is missing",
+          "OTHER": "Another reason"
+        },
+        "cancelCode": {
+          "NOT_NEEDED": "No longer needed",
+          "SUPPLIER_CANNOT_DELIVER": "The supplier cannot deliver",
+          "DUPLICATE": "Duplicate order",
+          "ENTERED_IN_ERROR": "Entered in error",
+          "OTHER": "Another reason"
+        },
+        "closeCode": {
+          "SUPPLIER_SHORT": "The supplier will not send the rest",
+          "NOT_NEEDED": "The rest is no longer needed",
+          "OTHER": "Another reason"
+        },
+        "dismissCode": {
+          "NOT_NEEDED": "Not needed",
+          "ORDERED_ELSEWHERE": "Ordered another way",
+          "ITEM_DISCONTINUED": "The item is being discontinued",
+          "RULE_WRONG": "The reorder rule is wrong",
+          "OTHER": "Another reason"
+        },
+        "acceptCode": {
+          "QUANTITY_AGREED": "The quantity was agreed",
+          "PRICE_AGREED": "The price was agreed",
+          "CHARGE_AGREED": "The extra charge was agreed",
+          "SUPPLIER_CREDIT_AGREED": "The supplier will send a credit note",
+          "OTHER": "Another reason"
+        },
+        "disputeCode": {
+          "QUANTITY_WRONG": "Wrong quantity",
+          "PRICE_WRONG": "Wrong price",
+          "CHARGE_WRONG": "A charge we did not agree to",
+          "GOODS_FAULTY": "The goods are faulty",
+          "NOT_ORDERED": "Not ordered",
+          "OTHER": "Another reason"
+        },
+        "skip": {
+          "ORDER_PENDING": "an order for it is already waiting.",
+          "ITEM_ARCHIVED": "the item is archived.",
+          "SUPPLIER_INACTIVE": "its supplier is no longer active.",
+          "NO_TERMS": "its supplier has no terms in use for it.",
+          "UNIT_NOT_ORDERABLE": "the supplier's unit cannot be converted to the item's own.",
+          "QUANTITY_TOO_LARGE": "the quantity is too large to order at once."
+        },
+        "orders": {
+          "title": "Purchase orders",
+          "description": "What was ordered, what came and what is still expected.",
+          "new": "Order",
+          "resourcePlural": "orders",
+          "resourceSingular": "order",
+          "emptyMatchingTitle": "No matching orders",
+          "emptyTitle": "No purchase orders yet",
+          "emptyDesc": "Write an order, or make one from a reorder suggestion."
+        },
+        "orderForm": {
+          "line": "Line {line}",
+          "removeLine": "Remove line {line}",
+          "remove": "Remove",
+          "chooseItem": "Choose an item to see what the supplier offers it for.",
+          "terms": "Supplier's terms: {price} per {unit}, at least {minimum} {unit}, {days, plural, one {# day} other {# days}} to deliver.",
+          "withoutTerms": "This supplier has no terms for the item. Type the price.",
+          "lineEstimate": "About {amount}",
+          "need": {
+            "supplier": "Choose a supplier.",
+            "warehouse": "Choose a warehouse.",
+            "expectedDay": "Choose the day the goods are expected.",
+            "currency": "Enter a three-letter currency code.",
+            "lines": "Add at least one line.",
+            "item": "Choose an item on line {line}.",
+            "quantity": "Enter a quantity above zero on line {line}.",
+            "price": "Enter a price on line {line}."
+          },
+          "failed": "The order could not be saved. Try again.",
+          "stale": "Somebody changed this order meanwhile. Close this window, look at the order as it is now and change it again.",
+          "editTitle": "Change order {order}",
+          "newTitle": "New purchase order",
+          "description": "The order stays a draft until somebody else approves it.",
+          "termsFailed": "Not all of the supplier's terms could be read. Check each price.",
+          "lines": "Lines",
+          "addLine": "Add line",
+          "estimatePending": "The total appears once every line is complete.",
+          "estimate": "About {amount} without VAT",
+          "save": "Save draft"
+        },
+        "submit": {
+          "title": "Send {order} for approval",
+          "description": "Another person decides, and gets a task about it.",
+          "nobody": "Nobody else here can approve purchases yet.",
+          "needApprover": "Choose who decides.",
+          "confirm": "Send for approval",
+          "action": "Send for approval"
+        },
+        "approve": {
+          "title": "Approve {order}",
+          "description": "You approve the lines and prices shown here. The goods can be received after that.",
+          "changed": "The order changed since you opened this. Check the lines and the total below, then decide again.",
+          "confirm": "Approve order",
+          "action": "Approve"
+        },
+        "sendBack": {
+          "title": "Send {order} back",
+          "description": "The order becomes a draft again, for whoever wrote it to correct.",
+          "confirm": "Send back",
+          "action": "Send back"
+        },
+        "cancel": {
+          "title": "Cancel {order}",
+          "description": "Nothing was received yet. A cancelled order cannot be used again.",
+          "confirm": "Cancel order",
+          "action": "Cancel order"
+        },
+        "close": {
+          "title": "Close {order}",
+          "description": "What has not arrived is no longer expected. A closed order cannot be opened again.",
+          "confirm": "Close order",
+          "action": "Close order"
+        },
+        "goods": {
+          "receive": {
+            "title": "Receive goods for {order}",
+            "description": "Enter what arrived. Lines left empty are not received.",
+            "documentRef": "Supplier's delivery note number",
+            "most": "Still expected: {quantity} {unit}",
+            "bin": "Put in bin",
+            "confirm": "Receive goods",
+            "action": "Receive goods"
+          },
+          "return": {
+            "title": "Return goods from {order}",
+            "description": "Enter what goes back to the supplier. Lines left empty stay.",
+            "documentRef": "Return document number",
+            "most": "Received and kept: {quantity} {unit}",
+            "bin": "Take from bin",
+            "confirm": "Return goods",
+            "action": "Return to supplier"
+          },
+          "quarantineBin": "{bin} (quarantine)",
+          "binsFailed": "The warehouse's bins could not be read. Close this and try again.",
+          "line": "Line {line}: {item}",
+          "serials": "Serial numbers, one per line",
+          "serialsNone": "None entered",
+          "serialsCount": "{count, plural, one {# serial number} other {# serial numbers}}",
+          "lot": "Lot",
+          "expiry": "Expiry date",
+          "split": "Split between lots or bins",
+          "overReceipt": "Line {line} is more than was ordered. At most {remaining} is still expected.",
+          "need": {
+            "lines": "Enter a quantity on at least one line.",
+            "quantity": "Enter a quantity above zero on line {line}.",
+            "bin": "Choose a bin on line {line}.",
+            "lot": "Enter the lot on line {line}.",
+            "expiry": "Enter the expiry date on line {line}."
+          }
+        },
+        "order": {
+          "loading": "Reading the order…",
+          "loadFailed": "The order could not be read. Close this and open it again.",
+          "edit": "Change",
+          "byAt": "{who}, {when}",
+          "byAtBecause": "{who}, {when}: {reason}",
+          "anyApprover": "Anybody who may approve purchases",
+          "lineOrdered": "{sku}: {quantity} {unit} at {price}",
+          "figure": {
+            "ordered": "Ordered",
+            "received": "Received",
+            "returned": "Returned",
+            "remaining": "Still expected"
+          },
+          "receipts": "Receipts and returns",
+          "nothingReceived": "Nothing has arrived for this order yet.",
+          "movement": {
+            "receipt": "Receipt {number}",
+            "return": "Return to supplier {number}"
+          },
+          "undone": "Undone",
+          "moreReceipts": "Only the latest movements are shown.",
+          "billsFailed": "The bills for this order could not be read.",
+          "bills": "Supplier's bills",
+          "stockBlock": {
+            "PAUSED": "Stock movements are paused in this workspace, so nothing can be received or returned now.",
+            "FROZEN": "This warehouse is being counted. Goods can be received or returned once the count is over.",
+            "ARCHIVED": "This warehouse is archived, so nothing can be received or returned there.",
+            "EXTERNAL": "Stock is kept in another system, so receipts and returns are recorded there."
+          },
+          "done": {
+            "edit": "Order changed.",
+            "submit": "Order sent for approval.",
+            "approve": "Order approved.",
+            "sendBack": "Order sent back.",
+            "cancel": "Order cancelled.",
+            "close": "Order closed.",
+            "receive": "Goods received.",
+            "return": "Goods returned to the supplier."
+          }
+        },
+        "matches": {
+          "title": "Bills and orders",
+          "description": "Suppliers' bills compared with what was ordered and what arrived.",
+          "new": "Bill",
+          "resourcePlural": "bills",
+          "resourceSingular": "bill",
+          "emptyMatchingTitle": "No matching bills",
+          "emptyTitle": "No bills compared yet",
+          "emptyDesc": "Compare an approved bill with its order before it is posted.",
+          "bill": "Bill",
+          "unnamedBill": "Bill without a number",
+          "differences": "Differences",
+          "agrees": "None",
+          "billNet": "Bill, without VAT",
+          "matchedNet": "Lines typed from the bill",
+          "compared": "Compared",
+          "reviewed": "Decided",
+          "due": "Payment due",
+          "held": "Blocked from posting",
+          "heldBlocked": "This bill differs from its order by more than the tolerances allow. It cannot be posted until another person accepts it.",
+          "heldDisputed": "This bill is disputed. It cannot be posted until the dispute is settled and somebody accepts it.",
+          "replaced": "A later comparison of this bill replaced this one.",
+          "posted": "This bill is in the ledger. The comparison no longer changes.",
+          "again": "Compare again",
+          "loading": "Reading the comparison…",
+          "loadFailed": "The comparison could not be read. Close this and open it again.",
+          "lineBilled": "The bill says {quantity} {unit}",
+          "figure": {
+            "ordered": "Ordered",
+            "received": "Received and kept",
+            "billedBefore": "On earlier bills",
+            "billed": "On this bill",
+            "expectedNet": "At the order's price",
+            "billedNet": "The bill asks for"
+          },
+          "done": {
+            "accept": "Bill accepted.",
+            "dispute": "Bill disputed."
+          }
+        },
+        "accept": {
+          "title": "Accept bill {bill}",
+          "description": "The differences are accepted and the bill can be posted. Your name and reason are kept.",
+          "confirm": "Accept bill",
+          "action": "Accept"
+        },
+        "dispute": {
+          "title": "Dispute bill {bill}",
+          "description": "The bill stays blocked from posting until the dispute is settled.",
+          "confirm": "Dispute bill",
+          "action": "Dispute"
+        },
+        "match": {
+          "title": "Compare a bill with its order",
+          "description": "Type what the bill says. It is then compared with what was ordered and received.",
+          "billsFailed": "The bills could not be read. Close this and try again.",
+          "moreBills": "The bills due first are listed. Later ones appear as these are done.",
+          "nothingWaits": "No approved bill is waiting to be compared.",
+          "withoutOrder": "This supplier has no approved order in the bill's currency.",
+          "moreOrders": "The supplier's latest orders are listed.",
+          "asPrinted": "Type each line as the bill prints it. Leave out the lines it does not name.",
+          "lineOrdered": "Ordered {ordered} {unit}. Received and kept {kept} {base}.",
+          "quantity": "Quantity on the bill ({unit})",
+          "net": "Amount without VAT ({currency})",
+          "sum": "Typed {typed} of {bill} without VAT",
+          "reviewer": "Who decides if it differs",
+          "reviewerHint": "Without a name the task waits for anybody who may decide.",
+          "confirm": "Compare",
+          "need": {
+            "bill": "Choose a bill.",
+            "order": "Choose the order the bill is for.",
+            "lines": "Type at least one line of the bill.",
+            "quantity": "Enter a quantity above zero on line {line}, or clear its amount.",
+            "net": "Enter an amount with at most two decimals on line {line}."
+          },
+          "stale": "This bill was compared again meanwhile. Check your figures and compare it once more."
+        },
+        "tolerances": {
+          "title": "Allowed differences",
+          "description": "A bill that differs by more waits for another person. A change applies to bills compared from now on.",
+          "action": "Change",
+          "save": "Save",
+          "saved": "Allowed differences saved.",
+          "inForce": "A bill may differ by {quantity} in quantity, {price} in price and {amount} in total before somebody reviews it.",
+          "judgedBy": "Allowed at the time",
+          "values": "Quantity {quantity}, price {price}, total {amount}",
+          "quantity": "Quantity, percent",
+          "quantityHint": "How much more than was received a bill may ask for.",
+          "price": "Price, percent",
+          "priceHint": "How far a line may be from the ordered price, either way.",
+          "amount": "Bill total",
+          "amountHint": "How much the bill may hold beside its lines, in the bill's currency: freight or rounding.",
+          "needPercent": "Enter a percentage from 0 to 100, with at most two decimals.",
+          "needAmount": "Enter an amount with at most two decimals."
+        },
+        "proposals": {
+          "title": "Reorder suggestions",
+          "description": "Items that fell to their reorder point, and how much to order.",
+          "suggested": "Order",
+          "available": "Available",
+          "reorderPoint": "Reorder point",
+          "figuresAt": "As of",
+          "resourcePlural": "suggestions",
+          "resourceSingular": "suggestion",
+          "emptyMatchingTitle": "No matching suggestions",
+          "emptyTitle": "No suggestions",
+          "emptyDesc": "Ask for suggestions and every reorder rule of a warehouse is checked.",
+          "done": {
+            "order": "Order drafted from the suggestion.",
+            "dismiss": "Suggestion dismissed."
+          },
+          "sheetTitle": "Suggestion {proposal}",
+          "loading": "Reading the suggestion…",
+          "loadFailed": "The suggestion could not be read. Close this and open it again.",
+          "openOrder": "Open the order",
+          "notComparable": "This warehouse's stock cannot be read now, so nothing can be ordered from the suggestion.",
+          "needGone": "There is enough stock again. This suggestion is no longer needed.",
+          "askedBy": "Asked for by",
+          "orderedBy": "Ordered by",
+          "dismissedBy": "Dismissed by",
+          "why": "Why",
+          "then": "Then",
+          "now": "Now",
+          "nothingNow": "Nothing to order",
+          "figure": {
+            "available": "Available",
+            "inbound": "Already on the way",
+            "reorderPoint": "Reorder point",
+            "suggestedBase": "Suggested"
+          }
+        },
+        "ask": {
+          "action": "Check stock",
+          "title": "Ask for suggestions",
+          "description": "Every reorder rule of the warehouse is checked against today's stock and orders on the way.",
+          "buyer": "Who buys",
+          "buyerHint": "Gets one task about the new suggestions.",
+          "needWarehouse": "Choose a warehouse.",
+          "createdNone": "Nothing new to order.",
+          "created": "{count, plural, one {# new suggestion.} other {# new suggestions.}}",
+          "more": "There is more to check: ask again after these are decided.",
+          "skipped": "Not suggested",
+          "openOrder": "Open the order",
+          "confirm": "Check stock"
+        },
+        "proposalOrder": {
+          "action": "Make an order",
+          "title": "Order from {proposal}",
+          "description": "A draft order for {quantity} {unit} of {item} from {supplier}, at the supplier's terms.",
+          "expectedHint": "Leave empty for the supplier's usual delivery time.",
+          "confirm": "Make the order"
+        },
+        "dismiss": {
+          "action": "Dismiss",
+          "title": "Dismiss {proposal}",
+          "description": "Nothing is ordered. The item is suggested again the next time stock is checked and is still short.",
+          "confirm": "Dismiss suggestion"
+        },
+        "rules": {
+          "title": "Reorder rules",
+          "description": "When an item is ordered again, how much and from whom.",
+          "new": "Rule",
+          "reorderQuantity": "Reorder quantity",
+          "resourcePlural": "rules",
+          "resourceSingular": "rule",
+          "emptyMatchingTitle": "No matching rules",
+          "emptyTitle": "No reorder rules yet",
+          "emptyDesc": "A rule says how low an item may fall in a warehouse before it is suggested for ordering.",
+          "saved": "Rule saved.",
+          "save": "Save rule",
+          "newTitle": "New reorder rule",
+          "editTitle": "Change reorder rule",
+          "formDescription": "A suggestion is made when available stock and what is on the way fall to the reorder point.",
+          "supplierHint": "Only suppliers with terms in use for the item.",
+          "withoutTerms": "No supplier has terms for this item yet.",
+          "openTerms": "Record supplier terms",
+          "pointHint": "At this level or below, the item is suggested.",
+          "quantityHint": "At least this much is suggested.",
+          "need": {
+            "item": "Choose an item.",
+            "warehouse": "Choose a warehouse.",
+            "supplier": "Choose a supplier.",
+            "point": "Enter the reorder point, zero or more.",
+            "quantity": "Enter a reorder quantity above zero.",
+            "nothing": "Nothing was changed."
+          }
+        },
+        "terms": {
+          "title": "Supplier terms",
+          "description": "What each supplier sells an item for. Orders and suggestions start from here.",
+          "new": "Terms",
+          "resourcePlural": "terms",
+          "resourceSingular": "terms",
+          "emptyMatchingTitle": "No matching terms",
+          "emptyTitle": "No supplier terms yet",
+          "emptyDesc": "Record what a supplier sells an item for, so orders fill in the price themselves.",
+          "priceFor": "{price} per {unit}",
+          "minimum": "Smallest order",
+          "leadTime": "Delivery time",
+          "leadTimeDays": "Delivery time, days",
+          "days": "{count, plural, one {# day} other {# days}}",
+          "unit": "Sold by",
+          "supplierSku": "Supplier's own code",
+          "saved": "Terms saved.",
+          "save": "Save terms",
+          "newTitle": "New supplier terms",
+          "editTitle": "Change supplier terms",
+          "formDescription": "Orders already written keep the price they were written with.",
+          "need": {
+            "supplier": "Choose a supplier.",
+            "item": "Choose an item.",
+            "unit": "Choose the unit it is sold by.",
+            "price": "Enter a price, zero or more.",
+            "currency": "Enter a three-letter currency code.",
+            "minimum": "Enter the smallest order, above zero.",
+            "leadTime": "Enter the delivery time in days, 0 to 730.",
+            "nothing": "Nothing was changed."
+          }
+        }
       }
     },
     "org": {

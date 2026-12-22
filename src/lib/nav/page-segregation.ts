@@ -165,6 +165,8 @@ export const MAIN_PAGES: readonly string[] = [
     // P25.3d2: the direct sales orders, a rail destination.
     '/erp/sales-orders',
     '/erp/warehouse',
+    // P25.3d1: purchasing has a rail row of its own.
+    '/erp/purchasing',
     '/evidence',
     '/findings',
     '/framework-updates',
@@ -364,6 +366,11 @@ export const SUBPAGES: readonly string[] = [
     // P25.3d2: the month's deliveries and the outlets open from the orders list.
     '/erp/sales-orders/deliveries',
     '/erp/sales-orders/outlets',
+    // P25.3d1: the other purchasing pages open from the order list's links.
+    '/erp/purchasing/bill-matches',
+    '/erp/purchasing/reorder',
+    '/erp/purchasing/reorder/rules',
+    '/erp/purchasing/supplier-terms',
     // P06.3c: a quote opens from its deal, never from the rail.
     '/crm/quotes/[quoteId]',
     // P06.3d: the finance queue opens from the CRM home, for finance reviewers.

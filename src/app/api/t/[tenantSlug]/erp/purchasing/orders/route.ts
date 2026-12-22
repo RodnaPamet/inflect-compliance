@@ -2,7 +2,8 @@ import { NextRequest } from 'next/server';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { requirePermission } from '@/lib/security/permission-middleware';
 import { jsonResponse } from '@/lib/api-response';
-import { createErpPurchaseOrder, listErpPurchaseOrders } from '@/app-layer/usecases/erp/purchase-orders';
+import { createErpPurchaseOrder } from '@/app-layer/usecases/erp/purchase-orders';
+import { listErpPurchaseOrdersNamed } from '@/app-layer/usecases/erp/purchasing-screens';
 import { ErpPurchaseOrderCreateBody, ErpPurchaseOrderListQuery } from '@/app-layer/schemas/erp/purchase-order.schemas';
 
 /**
@@ -12,7 +13,7 @@ import { ErpPurchaseOrderCreateBody, ErpPurchaseOrderListQuery } from '@/app-lay
  */
 export const GET = withApiErrorHandling(
     requirePermission<{ tenantSlug: string }>('erp_inventory.view', async (req: NextRequest, _routeArgs, ctx) => {
-        return jsonResponse(await listErpPurchaseOrders(ctx, ErpPurchaseOrderListQuery.parse(Object.fromEntries(req.nextUrl.searchParams.entries()))));
+        return jsonResponse(await listErpPurchaseOrdersNamed(ctx, ErpPurchaseOrderListQuery.parse(Object.fromEntries(req.nextUrl.searchParams.entries()))));
     }),
 );
 

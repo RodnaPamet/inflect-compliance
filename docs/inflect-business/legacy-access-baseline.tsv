@@ -152,13 +152,20 @@ page	dashboard	-	ADMIT	ADMIT	ADMIT
 page	erp	-	REFUSE	REFUSE	REFUSE
 page	erp/[probe]	-	REFUSE	REFUSE	REFUSE
 page	erp/accounting	-	REFUSE	REFUSE	REFUSE
+page	erp/inventory	-	REFUSE	REFUSE	REFUSE
 page	erp/journals	-	REFUSE	REFUSE	REFUSE
 page	erp/journals/[journalId]	-	REFUSE	REFUSE	REFUSE
 page	erp/ledger	-	REFUSE	REFUSE	REFUSE
 page	erp/ledger/accounts/[accountId]	-	REFUSE	REFUSE	REFUSE
+page	erp/purchasing	-	REFUSE	REFUSE	REFUSE
+page	erp/purchasing/bill-matches	-	REFUSE	REFUSE	REFUSE
+page	erp/purchasing/reorder	-	REFUSE	REFUSE	REFUSE
+page	erp/purchasing/reorder/rules	-	REFUSE	REFUSE	REFUSE
+page	erp/purchasing/supplier-terms	-	REFUSE	REFUSE	REFUSE
 page	erp/sales-orders	-	REFUSE	REFUSE	REFUSE
 page	erp/sales-orders/deliveries	-	REFUSE	REFUSE	REFUSE
 page	erp/sales-orders/outlets	-	REFUSE	REFUSE	REFUSE
+page	erp/warehouse	-	REFUSE	REFUSE	REFUSE
 page	evidence	-	ADMIT	ADMIT	ADMIT
 page	external-audit	-	ADMIT	ADMIT	ADMIT
 page	external-audit/[area]	-	ADMIT	ADMIT	ADMIT
@@ -1108,6 +1115,7 @@ api	erp/inventory/relocations	POST	REFUSE	REFUSE	REFUSE
 api	erp/inventory/reservations	GET	REFUSE	REFUSE	REFUSE
 api	erp/inventory/reservations	POST	REFUSE	REFUSE	REFUSE
 api	erp/inventory/reservations/release	POST	REFUSE	REFUSE	REFUSE
+api	erp/inventory/stock	GET	REFUSE	REFUSE	REFUSE
 api	erp/inventory/transfers	GET	REFUSE	REFUSE	REFUSE
 api	erp/inventory/transfers	POST	REFUSE	REFUSE	REFUSE
 api	erp/inventory/transfers/[transferId]	GET	REFUSE	REFUSE	REFUSE
@@ -1148,6 +1156,7 @@ api	erp/purchasing/bill-matches	GET	REFUSE	REFUSE	REFUSE
 api	erp/purchasing/bill-matches	POST	REFUSE	REFUSE	REFUSE
 api	erp/purchasing/bill-matches/[matchId]	GET	REFUSE	REFUSE	REFUSE
 api	erp/purchasing/bill-matches/[matchId]/decision	POST	REFUSE	REFUSE	REFUSE
+api	erp/purchasing/bills-to-match	GET	REFUSE	REFUSE	REFUSE
 api	erp/purchasing/orders	GET	REFUSE	REFUSE	REFUSE
 api	erp/purchasing/orders	POST	REFUSE	REFUSE	REFUSE
 api	erp/purchasing/orders/[orderId]	GET	REFUSE	REFUSE	REFUSE

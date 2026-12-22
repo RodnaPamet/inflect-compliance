@@ -747,7 +747,17 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // views, never on screen together), and the clerk's one submit on the
 // warehouse page. Every trigger in a sheet, and that page's start over, are
 // secondary or ghost.
-const MAX_PRIMARY_COUNT = 248;
+//
+// 2026-12-22 — Inflect Business P25.3d1 purchasing screens: 248 -> 264.
+// Sixteen primaries are earned, one per surface. Five are a list's one create
+// or ask: "Order", "Bill", "Rule", "Terms" and "Check stock". Eleven are a
+// dialog's one commit: save an order, submit it, approve it, move goods (one
+// dialog for a receipt and a return), give a reason (one shared dialog for
+// sending back, cancelling, closing, accepting, disputing and dismissing), ask
+// for suggestions, order from one, save a rule, save terms, compare a bill and
+// save the tolerances. Every act in a sheet's row is secondary; each opens its
+// dialog.
+const MAX_PRIMARY_COUNT = 264;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

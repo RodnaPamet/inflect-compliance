@@ -18,6 +18,11 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
         'erp/journals/[journalId]',
         'erp/ledger',
         'erp/ledger/accounts/[accountId]',
+        'erp/purchasing',
+        'erp/purchasing/bill-matches',
+        'erp/purchasing/reorder',
+        'erp/purchasing/reorder/rules',
+        'erp/purchasing/supplier-terms',
         'erp/sales-orders',
         'erp/sales-orders/deliveries',
         'erp/sales-orders/outlets',
@@ -117,6 +122,7 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
         'erp/purchasing/bill-matches',
         'erp/purchasing/bill-matches/[matchId]',
         'erp/purchasing/bill-matches/[matchId]/decision',
+        'erp/purchasing/bills-to-match',
         'erp/purchasing/policy',
         'erp/purchasing/supplier-terms',
         'erp/purchasing/supplier-terms/[termId]',
@@ -182,6 +188,7 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
         { href: 'erp/sales-orders', labelKey: 'erp.nav.salesOrders', permission: 'erp_inventory.view' },
         { href: 'erp/inventory', labelKey: 'erp.nav.inventory', permission: 'erp_inventory.view' },
         { href: 'erp/warehouse', labelKey: 'erp.nav.warehouse', permission: 'erp_inventory.view' },
+        { href: 'erp/purchasing', labelKey: 'erp.nav.purchasing', permission: 'erp_inventory.view' },
     ],
     // The restricted keys (P02.1c; U20): no role carries them, OWNER and ADMIN
     // included; an OWNER grants them to a member (`RESTRICTED_PERMISSION_KEYS`).

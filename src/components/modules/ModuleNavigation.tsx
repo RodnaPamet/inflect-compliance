@@ -41,6 +41,7 @@ import {
     PaperPlane,
     Receipt2,
     ShieldCheck,
+    Shop,
     SquareCheck,
     SquareLayoutGrid5,
 } from '@inflect/ui/components/ui/icons/glyphs';
@@ -83,6 +84,7 @@ const RAIL_GLYPH: Record<string, NavGlyph> = {
     'erp/sales-orders': PaperPlane,
     'erp/inventory': BoxArchive,
     'erp/warehouse': SquareCheck,
+    'erp/purchasing': Shop,
     pm: SquareLayoutGrid5,
 };
 
