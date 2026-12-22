@@ -1,10 +1,11 @@
 /**
- * Who a comment, or a work item's description, mentions in the PM module
- * (Islestone module A12d; Islestone's `MentionRepository`, same licensor, its
- * page sources left for A24 and A25). The rows are the authority a reader's
- * text is shown by, written only by `recordMentionsInTx`
- * (`usecases/pm/mention.ts`) for a person's own edit. Every query carries
- * `tenantId`; the caller has already checked that the item is visible.
+ * Who a comment, a work item's description or a page's body mentions in the PM
+ * module (Islestone module A12d, A26a; Islestone's `MentionRepository`, same
+ * licensor). The rows are the authority a reader's text is shown by, written
+ * only by `recordMentionsInTx` (`usecases/pm/mention.ts`) for a person's own
+ * edit, and by `recordPageMentionsInTx` (`usecases/pm/page-mention.ts`) for the
+ * person who typed a page's mention. Every query carries `tenantId`; the
+ * caller has already checked that the item, or the page, is visible.
  */
 import type { PrismaTx } from '@/lib/db-context';
 import { MAX_MENTIONS_PER_TEXT } from '@/lib/pm/mention-token';
@@ -22,6 +23,9 @@ export interface MentionSourceRef {
  * source holds that many; the rest is room for a cap that changed.
  */
 const SOURCE_TAKE = MAX_MENTIONS_PER_TEXT * 5;
+
+/** A page body's rows are read at most this many (the projection's own bound on people). */
+const MAX_PAGE_MENTIONS = 500;
 
 export class MentionRepository {
     /** The people one source mentions. */
@@ -77,5 +81,33 @@ export class MentionRepository {
     /** A deleted comment mentions nobody; its text stays until the item's purge. */
     static async removeForComment(db: PrismaTx, ctx: RequestContext, workItemId: string, commentId: string) {
         return db.mention.deleteMany({ where: { tenantId: ctx.tenantId, workItemId, commentId } });
+    }
+
+    // ─── A page's body (A26a, its decision 354): `pageId` set, `commentId` null ───
+
+    /** The people a page's body mentions. */
+    static async listForPage(db: PrismaTx, ctx: Pick<RequestContext, 'tenantId'>, pageId: string): Promise<Set<string>> {
+        const rows = await db.mention.findMany({
+            where: { tenantId: ctx.tenantId, pageId, commentId: null },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take: MAX_PAGE_MENTIONS,
+            select: { mentionedUserId: true },
+        });
+        return new Set(rows.map((r) => r.mentionedUserId));
+    }
+
+    /** Record people for a page's body, as `ctx`'s person; a row already there is kept as it is. */
+    static async addForPage(db: PrismaTx, ctx: RequestContext, pageId: string, userIds: readonly string[]) {
+        if (userIds.length === 0) return { count: 0 };
+        return db.mention.createMany({
+            data: userIds.map((mentionedUserId) => ({ tenantId: ctx.tenantId, pageId, commentId: null, mentionedUserId, mentionedById: ctx.userId })),
+            skipDuplicates: true,
+        });
+    }
+
+    /** Remove people from a page's body: their mention left the page. */
+    static async removeForPage(db: PrismaTx, ctx: Pick<RequestContext, 'tenantId'>, pageId: string, userIds: readonly string[]) {
+        if (userIds.length === 0) return { count: 0 };
+        return db.mention.deleteMany({ where: { tenantId: ctx.tenantId, pageId, commentId: null, mentionedUserId: { in: [...userIds] } } });
     }
 }
