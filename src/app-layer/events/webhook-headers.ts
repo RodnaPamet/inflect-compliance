@@ -1,7 +1,7 @@
 /**
  * Outbound-webhook header conventions.
  *
- * Every outbound webhook this repo emits (audit-stream today; future
+ * Every outbound webhook this repo emits (audit-stream, PM's webhooks; future
  * SCIM push, billing fanout, SIEM pluralisation) goes through this
  * module. Two invariants worth protecting:
  *
@@ -75,4 +75,50 @@ export function computeBatchId(args: {
         h.update(id);
     }
     return h.digest('hex').slice(0, 32);
+}
+
+// ─── The PM module's webhook deliveries (Islestone module A37c) ─────
+
+/**
+ * The Standard Webhooks header names every webhook delivery carries
+ * (https://www.standardwebhooks.com/; Islestone's owner decision 655). The
+ * audit stream's names above stay as they are.
+ */
+export const STANDARD_WEBHOOK_HEADERS = {
+    ID: 'webhook-id',
+    TIMESTAMP: 'webhook-timestamp',
+    SIGNATURE: 'webhook-signature',
+} as const;
+
+/** The User-Agent every webhook delivery sends. */
+export const WEBHOOK_USER_AGENT = 'Islestone-Webhooks/1';
+
+/**
+ * A delivery's `webhook-id`: deterministic from the
+ * workspace, the webhook and the event's stable key, 128 bits, prefixed. The
+ * same on every attempt and every "Send again", so a receiver dedupes with no
+ * retry-aware code; unique per webhook among first sends, so an event
+ * dispatched twice queues one delivery. Never switch to a random id.
+ */
+export function computeDeliveryId(args: { tenantId: string; webhookId: string; eventKey: string }): string {
+    const h = createHash('sha256');
+    h.update('webhook-delivery');
+    h.update('|');
+    h.update(args.tenantId);
+    h.update('|');
+    h.update(args.webhookId);
+    h.update('|');
+    h.update(args.eventKey);
+    return `whd_${h.digest('hex').slice(0, 32)}`;
+}
+
+/** The headers of one delivery attempt: the body's type, the agent and the three Standard Webhooks headers. */
+export function buildDeliveryHeaders(args: { deliveryId: string; timestamp: string; signature: string }): Record<string, string> {
+    return {
+        [OUTBOUND_WEBHOOK_HEADERS.CONTENT_TYPE]: 'application/json',
+        [OUTBOUND_WEBHOOK_HEADERS.USER_AGENT]: WEBHOOK_USER_AGENT,
+        [STANDARD_WEBHOOK_HEADERS.ID]: args.deliveryId,
+        [STANDARD_WEBHOOK_HEADERS.TIMESTAMP]: args.timestamp,
+        [STANDARD_WEBHOOK_HEADERS.SIGNATURE]: args.signature,
+    };
 }
