@@ -280,6 +280,7 @@ export const NOT_PERSON_COLUMNS: Readonly<Record<string, string>> = {
     'IntakeForm.name': "A PM module project intake form's name.",
     'RecipientList.name': "A PM module recipient list's name; its people are member ids (A12g).",
     'ChatConnection.workspaceNameEncrypted': "The name of a Slack workspace connected to the PM module (A38b).",
+    'ChatChannel.channelNameEncrypted': 'The name of a Slack channel automation rules post to (A38e).',
     'Webhook.name': "A PM module webhook's name (A37c).",
     'Webhook.eventNames': 'The names of the events a PM module webhook listens to (A37c).',
     'WebhookDelivery.eventName': 'The name of the event a PM module webhook delivery carries (A37c).',
