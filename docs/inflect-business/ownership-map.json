@@ -496,6 +496,7 @@
     "pm-intake.prisma": "PM",
     "pm-fields.prisma": "PM",
     "pm-goals.prisma": "PM",
+    "pm-checklists.prisma": "PM",
     "pm-notifications.prisma": "PM",
     "pm-pages.prisma": "PM",
     "pm-planning.prisma": "PM",
