@@ -263,6 +263,7 @@ const CONTRACT: ContractVersionView = {
 
 const MAY_NOTHING: EmploymentDetail['can'] = {
     amend: false,
+    correct: false,
     start: false,
     terminate: false,
     end: false,
@@ -409,7 +410,7 @@ describe('the lists', () => {
 describe('a new employment', () => {
     it('says what is missing, then sends the same employment again under the same key', async () => {
         mockSwrStore.set(hrListPath('employments', {}), { items: [], nextCursor: null });
-        mockSwrStore.set('/erp/books', { items: [{ id: 'b-1', code: 'MAIN', entityLabel: 'Example Ltd' }] });
+        mockSwrStore.set('/erp/hr/employers', { authorities: [], books: [{ id: 'b-1', code: 'MAIN', entityLabel: 'Example Ltd' }] });
         render(<HrRegisterClient access={ACCESS} initialView="employments" initialFilters={{}} />);
         await click('erp-hr-new-open');
         await click('erp-hr-new-submit');
@@ -570,14 +571,8 @@ describe('the register record', () => {
         expect(sent()[0]).toMatchObject({ url: '/api/t/acme/erp/hr/submissions/s-1/approval', body: { expectedVersion: 2 } });
     });
 
-    it('hands over only under an authority in force that covers the register', async () => {
-        mockSwrStore.set('/erp/nap-authorities', {
-            items: [
-                { id: 'a-1', representativeRef: 'POA-1', services: ['EMPLOYMENT_REGISTER'], validTo: null, state: 'ACTIVE' },
-                { id: 'a-2', representativeRef: 'POA-2', services: ['VAT'], validTo: null, state: 'ACTIVE' },
-                { id: 'a-3', representativeRef: 'POA-3', services: ['EMPLOYMENT_REGISTER'], validTo: '2026-01-01', state: 'EXPIRED' },
-            ],
-        });
+    it('hands over under an authority the server offers', async () => {
+        mockSwrStore.set('/erp/hr/employers', { books: [], authorities: [{ id: 'a-1', representativeRef: 'POA-1', validTo: '2027-06-30' }] });
         show(withRecord({ status: 'APPROVED', version: 4, can: { ...NO_STEPS, HAND_OFF: true } }), ACCESS, 'register');
         await click('erp-hr-act-HAND_OFF-s-1');
         await click('erp-hr-step-submit');

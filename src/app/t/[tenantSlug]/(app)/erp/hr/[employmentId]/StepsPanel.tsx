@@ -30,7 +30,7 @@ export function StepsPanel({ employmentId }: { employmentId: string }) {
         setRefusal(null);
         const result = await send(`${employmentPath(employmentId)}/steps/${step.taskId}/complete`, {});
         setBusy(null);
-        if (!result.ok) setRefusal(result.status === 0 ? t('erp.hr.common.noAnswerReread') : result.message);
+        if (!result.ok) setRefusal(result.status === 0 ? t('erp.hr.common.answerMissingReread') : result.message);
         void steps.mutate();
     }
 

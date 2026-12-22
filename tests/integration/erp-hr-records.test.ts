@@ -35,6 +35,8 @@ import {
 } from '@/app-layer/usecases/erp/hr/employments';
 import { changeContract, readPay } from '@/app-layer/usecases/erp/hr/contracts';
 import { readStatutory, saveStatutory } from '@/app-layer/usecases/erp/hr/statutory';
+import { cancelEmploymentEvent } from '@/app-layer/usecases/erp/hr/events';
+import { readHrEmployers } from '@/app-layer/usecases/erp/hr/employers';
 import { searchHrPeople } from '@/app-layer/usecases/erp/hr/people';
 import * as employmentsRoute from '@/app/api/t/[tenantSlug]/erp/hr/employments/route';
 import * as employmentRoute from '@/app/api/t/[tenantSlug]/erp/hr/employments/[employmentId]/route';
@@ -478,7 +480,9 @@ describe('from the register to the last day', () => {
         expect(terminated).toMatchObject({ status: 'ACTIVE', endedOn: todayPlus(-1), version: at.version + 1, can: { end: true, terminate: false } });
         expect(terminated.events.find((x) => x.eventKind === 'TERMINATION')).toMatchObject({ status: 'OPEN', terminationGround: 'MUTUAL_AGREEMENT', effectiveOn: todayPlus(-1) });
         expect(await reasonOf(terminate({ expectedVersion: at.version + 1 }))).toBe('ERP_HR_TERMINATION_RECORDED');
-        expect(await endEmployment(ctx, e.id, { expectedVersion: at.version + 1 })).toMatchObject({ status: 'ENDED', version: at.version + 2 });
+        expect(await endEmployment(ctx, e.id, { expectedVersion: at.version + 1 })).toMatchObject({
+            status: 'ENDED', version: at.version + 2, can: { amend: false, correct: true },
+        });
         expect(await rowOf('Employee', employeeId)).toBe(row);
         expect(await prisma.tenantMembership.findFirstOrThrow({ where: { id: membership.id } })).toEqual(membership);
         // Finished, the person may be employed again.
@@ -510,6 +514,43 @@ describe('from the register to the last day', () => {
             changeContract(ctx, e.id, { changeKind: 'AMENDMENT', expectedVersion: at.version, commandId: command(), terms: termsOf({ signedOn: `${month}-05`, ...over }) });
         expect(await reasonOf(amend({ effectiveFrom: `${month}-05`, dailyMinutes: 240 }))).toBe('ERP_TIME_MONTH_APPROVED');
         expect(await amend({ effectiveFrom: todayPlus(0), dailyMinutes: 240 })).toMatchObject({ version: at.version + 1 });
+    });
+
+    it('offers the books and the authorities in force to whoever keeps employments, by name only', async () => {
+        const authorityId = await f.addAuthority();
+        const shown = await readHrEmployers(await f.ctxOf(fixturePeople.owner));
+        expect(shown.books).toEqual([{ id: f.bookId, code: 'HR1', entityLabel: 'HR fixture' }]);
+        expect(shown.authorities).toContainEqual({ id: authorityId, representativeRef: 'MANDATE-HR/1', validTo: todayPlus(300) });
+        expect((await readHrEmployers(await f.ctxOf(fixturePeople.owner), new Date(Date.now() + 2 * 365 * 86_400_000))).authorities).toEqual([]);
+        expect(await reasonOf(readHrEmployers(await w.ctxOf(people.reader)))).toBe('ERP_HR_MANAGE_REQUIRED');
+    });
+
+    it('closing on the recorded last day asks for no month, and withdrawing the end does', async () => {
+        const g = await openHrWorkspace(prisma, 'rec-close');
+        try {
+            const ctx = await g.ctxOf(await g.addMember('closer', Role.OWNER));
+            const month = addCalendarDays(`${todayPlus(0).slice(0, 7)}-01`, -1).slice(0, 7);
+            const lastDay = addCalendarDays(`${month}-01`, -1);
+            const startOn = addCalendarDays(lastDay, -20);
+            const approveMonth = () =>
+                prisma.erpTimeMonthApproval.create({
+                    data: { tenantId: g.tenantId, bookId: g.bookId, periodCode: month, revision: 1, contentHash: 'f'.repeat(64), approvedByUserId: ctx.userId as string },
+                });
+            const left = await g.employ({ employeeId: await g.addEmployee('Left Earlier'), startOn });
+            const other = await g.employ({ employeeId: await g.addEmployee('Left As Well'), startOn });
+            const end = async (id: string) =>
+                terminateEmployment(ctx, id, { occurredOn: lastDay, effectiveOn: lastDay, terminationGround: 'MUTUAL_AGREEMENT', expectedVersion: (await getEmployment(ctx, id)).version });
+            await end(left.id);
+            const withdrawn = (await end(other.id)).events.find((x) => x.eventKind === 'TERMINATION');
+            await approveMonth();
+            // The month was approved knowing the last day, so closing changes nothing in it.
+            expect(await endEmployment(ctx, left.id, { expectedVersion: (await getEmployment(ctx, left.id)).version })).toMatchObject({ status: 'ENDED' });
+            // Without the end, the approved month would be missing this person's days.
+            expect(await reasonOf(cancelEmploymentEvent(ctx, withdrawn?.id as string, { expectedVersion: withdrawn?.version as number }))).toBe('ERP_TIME_MONTH_APPROVED');
+            expect(await getEmployment(ctx, other.id)).toMatchObject({ endedOn: lastDay, status: 'ACTIVE' });
+        } finally {
+            await g.cleanup();
+        }
     });
 });
 

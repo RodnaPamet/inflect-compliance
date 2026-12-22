@@ -150,7 +150,7 @@ function AbsencesList({ access, month, controls, filterDefs }: Props & { filterD
                     actions={
                         <>
                             {access.manage && (
-                                <Button variant="primary" size="sm" icon={<Plus />} onClick={() => setRecording(true)} id="hr-absences-record">
+                                <Button variant="secondary" size="sm" icon={<Plus />} onClick={() => setRecording(true)} id="hr-absences-record">
                                     {t('erp.hrTime.absences.add')}
                                 </Button>
                             )}

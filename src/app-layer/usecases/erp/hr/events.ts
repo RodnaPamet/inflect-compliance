@@ -19,7 +19,7 @@ import { sanitizePlainText } from '@/lib/security/sanitize';
 import { looksLikeSecret } from '@/lib/erp/nap-authority';
 import { dateAsDay, dayAsDate } from '@/lib/erp/books';
 import { addCalendarDays } from '@/lib/working-days';
-import { registerDeadline, type EmploymentEventKind } from '@/lib/erp/hr/deadlines';
+import { registerClockStartsOn, registerDeadline, type EmploymentEventKind } from '@/lib/erp/hr/deadlines';
 import type { EmploymentEventView, HrPage } from '@/lib/erp/hr/wire';
 import { moduleTasksChanged } from '../../task-module';
 import { erpPageSize, erpStaleVersion, isErpRecordId } from '../policy';
@@ -33,7 +33,7 @@ export interface EmploymentEventInput {
     readonly eventKind: EmploymentEventKind;
     /** Null for a termination, and only for one. */
     readonly contractVersionId: string | null;
-    /** The day the statutory clock starts from, `YYYY-MM-DD`. */
+    /** The day it was agreed or notified, `YYYY-MM-DD`. */
     readonly occurredOn: string;
     readonly effectiveOn: string;
     readonly terminationGround: ErpTerminationGround | null;
@@ -46,7 +46,7 @@ export interface EmploymentEventInput {
  */
 export async function recordEmploymentEventInTx(db: PrismaTx, ctx: RequestContext, input: EmploymentEventInput): Promise<{ id: string }> {
     const { employment, eventKind } = input;
-    const submitBy = registerDeadline(eventKind, input.occurredOn);
+    const submitBy = registerDeadline(eventKind, registerClockStartsOn(eventKind, input));
     const e = await db.erpEmployment.findFirst({ where: { id: employment.id, tenantId: ctx.tenantId }, select: { timeZone: true } });
     if (!e) throw notFound('Employment not found.', { reason: 'ERP_HR_NOT_FOUND' });
     const event = await asHrRefusal(() =>
@@ -230,12 +230,10 @@ export async function cancelEmploymentEvent(ctx: RequestContext, eventId: string
         if (refusal) throw CANCEL_REFUSALS[refusal]();
         await cancelEventInTx(db, ctx, e);
         if (e.eventKind === 'TERMINATION' && e.employment.endedOn) {
-            const from = addCalendarDays(dateAsDay(e.employment.endedOn), 1);
-            await asHrRefusal(async () => {
-                // An approved month left these days out; the guard does not ask when an end is cleared.
-                await db.$executeRaw`SELECT erp_hr_refuse_approved_days(${e.employmentId}, ${from}::date, NULL)`;
-                await db.erpEmployment.update({ where: { id: e.employmentId }, data: { endedOn: null, version: { increment: 1 } }, select: { id: true } });
-            });
+            // The employment guard refuses this while a month that left the later days out is approved.
+            await asHrRefusal(() =>
+                db.erpEmployment.update({ where: { id: e.employmentId }, data: { endedOn: null, version: { increment: 1 } }, select: { id: true } }),
+            );
         }
         await settleStepsInTx(db, ctx, e.employment);
         return readEventInTx(db, ctx, e.id);

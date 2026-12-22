@@ -91,7 +91,7 @@ function EventCard({ event, access, onOpen, onReread }: { event: EmploymentEvent
         const result = await send(`/erp/hr/events/${event.id}/submissions`, {});
         setPreparing(false);
         // The server prepares one record at a time, so reading again shows it whether or not its answer arrived.
-        if (!result.ok) setRefusal(result.status === 0 ? t('erp.hr.common.noAnswerReread') : result.message);
+        if (!result.ok) setRefusal(result.status === 0 ? t('erp.hr.common.answerMissingReread') : result.message);
         onReread();
     }
 

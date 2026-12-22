@@ -508,7 +508,7 @@ describe('leaving, and the steps', () => {
         expect(steps.map((s) => [s.step, s.dueOn, s.done, s.canComplete]).sort()).toEqual([
             ['ACCESS_REVIEW', todayPlus(5), false, true],
             ['LAST_TIME', todayPlus(5), false, true],
-            ['REGISTER_RECORD', registerDeadline('TERMINATION', TODAY), false, false],
+            ['REGISTER_RECORD', registerDeadline('TERMINATION', todayPlus(5)), false, false],
         ]);
         const byKind = (k: string) => steps.find((s) => s.step === k)?.taskId as string;
         expect(await reasonOf(completeHrStep(preparer, h.id, byKind('REGISTER_RECORD')))).toBe('ERP_HR_STEP_FOLLOWS_RECORD');

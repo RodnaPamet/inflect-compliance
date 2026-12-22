@@ -5,6 +5,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import type { ContractBasis } from '@/lib/erp/hr/wire';
 import type { ContractDraft } from './contract-draft';
 import { DayField } from './DayField';
@@ -66,8 +67,10 @@ export function ContractTermsFields({
             {draft.contractBasis === 'FIXED_TERM' && (
                 <DayField id={`${idPrefix}-term`} label={t('erp.hr.field.termEndsOn')} value={draft.termEndsOn} onChange={(d) => set('termEndsOn', d)} required />
             )}
-            <fieldset className="space-y-tight sm:col-span-2">
-                <legend className="text-sm font-medium text-content-default">{t('erp.hr.field.workDays')}</legend>
+            <div role="group" aria-labelledby={`${idPrefix}-days`} className="space-y-tight sm:col-span-2">
+                <p id={`${idPrefix}-days`} className="text-sm font-medium text-content-default">
+                    {t('erp.hr.field.workDays')}
+                </p>
                 <div className="flex flex-wrap gap-default">
                     {WEEK_DAYS.map((day) => (
                         <span key={day} className="inline-flex items-center gap-tight">
@@ -76,13 +79,13 @@ export function ContractTermsFields({
                                 checked={draft.workDays.includes(day)}
                                 onCheckedChange={(on) => set('workDays', on === true ? [...draft.workDays, day] : draft.workDays.filter((d) => d !== day))}
                             />
-                            <label htmlFor={`${idPrefix}-day-${day}`} className="text-sm text-content-default">
+                            <Label htmlFor={`${idPrefix}-day-${day}`}>
                                 {t(`erp.hr.weekDay.day${day}`)}
-                            </label>
+                            </Label>
                         </span>
                     ))}
                 </div>
-            </fieldset>
+            </div>
             <FormField label={t('erp.hr.field.dailyHours')} required>
                 <Input id={`${idPrefix}-hours`} value={draft.dailyHours} onChange={(e) => set('dailyHours', e.target.value)} inputMode="decimal" maxLength={5} />
             </FormField>

@@ -17,11 +17,11 @@ import { InlineNotice } from '@/components/ui/inline-notice';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { SUBMISSION_REFUSAL_CODES } from '@/lib/erp/hr/submissions';
-import type { EmploymentEventView, SubmissionStepInput, SubmissionView } from '@/lib/erp/hr/wire';
+import type { EmploymentEventView, HrEmployerChoices, SubmissionStepInput, SubmissionView } from '@/lib/erp/hr/wire';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { DayField } from '../DayField';
 import { HrDialog } from '../HrDialog';
-import { cancelCodesFor, EMPLOYMENT_REGISTER_SERVICE, offeredActs, recordProblemsOf, type AuthorityWire, type RecordAct } from '../hr-ui';
+import { cancelCodesFor, HR_EMPLOYERS_PATH, offeredActs, recordProblemsOf, type RecordAct } from '../hr-ui';
 import { useHrSend, useHrT } from '../use-hr-ui';
 
 const SHA256 = /^[0-9a-f]{64}$/;
@@ -241,10 +241,8 @@ function CodeField({
 /** Whose power of attorney or signature the record goes in under. Only one in force that covers the register. */
 function AuthorityField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
     const t = useHrT();
-    const read = useTenantSWR<{ items: AuthorityWire[] }>('/erp/nap-authorities');
-    const options: ComboboxOption[] = (read.data?.items ?? [])
-        .filter((a) => a.state === 'ACTIVE' && a.services.includes(EMPLOYMENT_REGISTER_SERVICE))
-        .map((a) => ({ value: a.id, label: a.representativeRef }));
+    const read = useTenantSWR<HrEmployerChoices>(HR_EMPLOYERS_PATH);
+    const options: ComboboxOption[] = (read.data?.authorities ?? []).map((a) => ({ value: a.id, label: a.representativeRef }));
     if (read.error && !read.data) {
         return (
             <InlineNotice variant="warning" id="erp-hr-step-authority-unreadable">

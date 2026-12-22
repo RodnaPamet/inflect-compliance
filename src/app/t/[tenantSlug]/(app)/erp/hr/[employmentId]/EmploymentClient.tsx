@@ -18,6 +18,7 @@ import { MetaStrip } from '@/components/ui/meta-strip';
 import { Heading } from '@/components/ui/typography';
 import { ApiClientError } from '@/lib/api-client';
 import type { ContractVersionView, EmploymentDetail, HrAccess } from '@/lib/erp/hr/wire';
+import { useTenantHref } from '@/lib/tenant-context-provider';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { cn } from '@inflect/ui/lib/cn';
 import { formatDate } from '@inflect/ui/lib/format-date';
@@ -39,6 +40,7 @@ export function EmploymentClient({ employmentId, access, initialTab }: { employm
     const { data: detail, error, isLoading, mutate } = useTenantSWR<EmploymentDetail>(employmentPath(employmentId));
     const [chosenTab, setChosenTab] = useState<EmploymentTab>(initialTab);
     const [open, setOpen] = useState<OpenAct>(null);
+    const tenantHref = useTenantHref();
 
     const setTab = useCallback((next: EmploymentTab) => {
         setChosenTab(next);
@@ -67,6 +69,7 @@ export function EmploymentClient({ employmentId, access, initialTab }: { employm
     return (
         <EntityDetailLayout<EmploymentTab>
             back={{ smart: true }}
+            breadcrumbs={[{ label: t('erp.hr.title'), href: tenantHref('/erp/hr') }, { label: title }]}
             title={title}
             meta={
                 detail && (
@@ -183,7 +186,7 @@ function OverviewPanel({ detail }: { detail: EmploymentDetail }) {
                 <Heading level={2} id="erp-hr-terms-heading">
                     {t('erp.hr.overview.terms')}
                 </Heading>
-                {inForce ? <Facts items={contractFacts(t, inForce)} /> : <p className="text-sm text-content-muted">{t('erp.hr.overview.noTerms')}</p>}
+                {inForce ? <Facts items={contractFacts(t, inForce)} /> : <p className="text-sm text-content-muted">{t('erp.hr.overview.termsMissing')}</p>}
             </section>
             <section className={cn(cardVariants(), 'space-y-default')} aria-labelledby="erp-hr-dates-heading">
                 <Heading level={2} id="erp-hr-dates-heading">

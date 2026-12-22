@@ -724,7 +724,15 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // primary is earned: "Open workspace" on the review shown after a workspace
 // is created by module, its one way on. The form it replaces on screen keeps
 // its own "Create workspace"; the two are never shown together.
-const MAX_PRIMARY_COUNT = 236;
+// 2026-12-22 — Inflect Business P22 employment records: 236 -> 246. Ten are
+// earned. The commits: the shared employment dialog's submit (HrDialog, which
+// every contract, statutory and register act uses), and the record-absence,
+// record-shift, plan-shifts, reopen-month and request-leave dialogs, one each.
+// The one act of a page: "Employment" on the register, "Leave" on the team
+// page, "Record start" on an employment ready to start, and "Approve month" on
+// a month with nothing in its way. The attendance tabs' "Shift" and "Absence"
+// triggers, every row act and every step are secondary or ghost.
+const MAX_PRIMARY_COUNT = 246;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

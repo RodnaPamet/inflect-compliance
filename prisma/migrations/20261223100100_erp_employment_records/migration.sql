@@ -611,10 +611,12 @@ BEGIN
             END IF;
         ELSIF NOT FOUND THEN
             RAISE EXCEPTION 'ERP_EMPLOYMENT_STEP: an employment ends on its recorded termination';
-        ELSE
-            -- Days after the end belong to no approved month. The end day's own
-            -- month stays as approved only when the end is its last day.
-            PERFORM erp_hr_refuse_approved_days(NEW."id", NEW."endedOn" + 1, NULL);
+        END IF;
+        -- An end date that is set, moved or cleared changes which days count, so
+        -- no month from the day after the earlier end may be approved. Closing
+        -- the employment on the day it already has changes nothing.
+        IF NEW."endedOn" IS DISTINCT FROM OLD."endedOn" THEN
+            PERFORM erp_hr_refuse_approved_days(NEW."id", LEAST(OLD."endedOn", NEW."endedOn") + 1, NULL);
         END IF;
     END IF;
     IF NEW."actualStartOn" IS NOT NULL AND OLD."actualStartOn" IS NULL THEN

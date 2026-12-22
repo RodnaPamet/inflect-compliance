@@ -212,7 +212,7 @@ function ShiftsList({ access, month, today, controls, filterDefs }: Props & { fi
                                 </Button>
                             )}
                             {access.manage && (
-                                <Button variant="primary" size="sm" icon={<Plus />} onClick={() => setDialog('record')} id="hr-shifts-record">
+                                <Button variant="secondary" size="sm" icon={<Plus />} onClick={() => setDialog('record')} id="hr-shifts-record">
                                     {t('erp.hrTime.shifts.add')}
                                 </Button>
                             )}

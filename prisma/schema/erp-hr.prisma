@@ -162,8 +162,9 @@ model ErpEmploymentEvent {
   eventKind           ErpEmploymentEventKind
   /// The version a HIRE or an AMENDMENT is about; none for a TERMINATION.
   contractVersionId   String?
-  /// The day the clock starts from: the contract's or amendment's signature,
-  /// or the termination.
+  /// The day it was agreed: the contract's or amendment's signature, or the day
+  /// notice of termination was given. A termination's clock counts from
+  /// `effectiveOn`, the others' from here.
   occurredOn          DateTime                 @db.Date
   effectiveOn         DateTime                 @db.Date
   /// The last day to submit, moved off a nonworking day.
@@ -370,7 +371,7 @@ model ErpTimeMonthApproval {
   periodCode       String
   revision         Int
   approvalStatus   ErpTimeMonthStatus  @default(APPROVED)
-  /// SHA-256 of the lines as approved.
+  /// Keyed digest of the lines as approved.
   contentHash      String
   approvedByUserId String
   approvedAt       DateTime            @default(now())

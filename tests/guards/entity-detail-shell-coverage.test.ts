@@ -79,6 +79,8 @@ const ADOPTED_PAGES: ReadonlyArray<Adopter> = [
   { page: "src/app/t/[tenantSlug]/(app)/crm/imports/[importId]/ImportDetailClient.tsx", entity: "CRM import" },
   // Inflect Business P06.3c — one CRM quote.
   { page: "src/app/t/[tenantSlug]/(app)/crm/quotes/[quoteId]/QuoteClient.tsx", entity: "CRM quote" },
+  // Inflect Business P22.1 — one employment. Server page delegates to the client.
+  { page: "src/app/t/[tenantSlug]/(app)/erp/hr/[employmentId]/EmploymentClient.tsx", entity: "ERP employment" },
   // Inflect Business P09.1b — one CRM marketing list.
   { page: "src/app/t/[tenantSlug]/(app)/crm/marketing/lists/[listId]/ListDetailClient.tsx", entity: "CRM marketing list" },
   { page: "src/app/t/[tenantSlug]/(app)/crm/marketing/campaigns/[campaignId]/CampaignClient.tsx", entity: "CRM marketing campaign" },

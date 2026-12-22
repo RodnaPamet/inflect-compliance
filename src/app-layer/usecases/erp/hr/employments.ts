@@ -375,7 +375,6 @@ export async function endEmployment(ctx: RequestContext, employmentId: string, i
                 if (todayIn(e.timeZone, now) < dateAsDay(e.endedOn)) {
                     throw new ConflictError('The last day has not come yet.', { reason: 'ERP_HR_LAST_DAY_AHEAD' });
                 }
-                await refuseApprovedMonthsInTx(db, ctx.tenantId, e.bookId, addCalendarDays(dateAsDay(e.endedOn), 1));
                 return { data: { status: 'ENDED' }, action: 'ERP_EMPLOYMENT_ENDED', details: { endedOn: dateAsDay(e.endedOn) } };
             });
             return employmentDetailInTx(db, ctx, employmentId, now);

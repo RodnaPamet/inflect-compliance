@@ -107,24 +107,8 @@ export function cancelCodesFor(submission: SubmissionView): SubmissionCancelCode
     return SUBMISSION_CANCEL_CODES.filter((code) => (submission.handedOffAt ? afterHandOff.includes(code) : code !== 'NOT_RECEIVED_BY_PORTAL'));
 }
 
-/** The register services an authority must cover for a hand-off. */
-export const EMPLOYMENT_REGISTER_SERVICE = 'EMPLOYMENT_REGISTER';
-
-/** What the page reads of the authorities ERP keeps for НАП. */
-export interface AuthorityWire {
-    readonly id: string;
-    readonly representativeRef: string;
-    readonly services: string[];
-    readonly validTo: string | null;
-    readonly state: string;
-}
-
-/** What the page reads of the workspace's books. */
-export interface BookWire {
-    readonly id: string;
-    readonly code: string;
-    readonly entityLabel: string;
-}
+/** The books and authorities an HR person picks from. */
+export const HR_EMPLOYERS_PATH = '/erp/hr/employers';
 
 export const HR_LIST_PAGE_SIZE = 50;
 

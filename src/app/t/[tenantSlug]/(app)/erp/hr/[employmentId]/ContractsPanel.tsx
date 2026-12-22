@@ -51,7 +51,7 @@ export function ContractsPanel({ detail, onCorrect }: { detail: EmploymentDetail
                                 {t('erp.hr.contract.corrected')}
                             </StatusBadge>
                         )}
-                        {detail.can.amend && !c.corrected && (
+                        {detail.can.correct && !c.corrected && (
                             <Button variant="secondary" size="sm" className="ml-auto" onClick={() => onCorrect(c)} id={`erp-hr-correct-${c.revision}`}>
                                 {t('erp.hr.contract.correct')}
                             </Button>

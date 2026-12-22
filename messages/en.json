@@ -339,6 +339,7 @@
       "crmHome": "CRM",
       "crmFinance": "Finance queue",
       "crmMarketing": "Marketing",
+      "erpEmployment": "Employment",
       "aiFeatures": "AI features"
     },
     "sections": {
@@ -21804,7 +21805,45 @@
       "ERP_SOURCE_ROUTED": "Source routed to issuer",
       "ERP_SOURCE_HELD": "Source held for review",
       "ERP_SOURCE_EXTERNAL_CONFIRMED": "External document confirmed",
-      "ERP_SOURCE_REVIEWED": "Held source reviewed"
+      "ERP_SOURCE_REVIEWED": "Held source reviewed",
+      "ERP_EMPLOYMENT_OPENED": "Employment opened",
+      "ERP_EMPLOYMENT_CANCELLED": "Employment cancelled before it started",
+      "ERP_EMPLOYMENT_STARTED": "Employment started",
+      "ERP_EMPLOYMENT_TERMINATION_RECORDED": "Employment termination recorded",
+      "ERP_EMPLOYMENT_ENDED": "Employment ended",
+      "ERP_EMPLOYMENT_ACCOUNT_LINKED": "Account linked to an employment",
+      "ERP_EMPLOYMENT_RESTRICTED": "Employment record restricted",
+      "ERP_CONTRACT_VERSION_ADDED": "Contract version added",
+      "ERP_STATUTORY_RECORD_SAVED": "Statutory employee data saved",
+      "ERP_EMPLOYMENT_EVENT_RECORDED": "Employment event recorded",
+      "ERP_EMPLOYMENT_EVENT_CANCELLED": "Employment event cancelled",
+      "ERP_EMPLOYMENT_EVENT_ESCALATED": "Employment event escalated",
+      "ERP_REGISTER_RECORD_PREPARED": "Employment Register record prepared",
+      "ERP_REGISTER_RECORD_APPROVED": "Employment Register record approved",
+      "ERP_REGISTER_RECORD_VALIDATED": "Employment Register record checked",
+      "ERP_REGISTER_RECORD_READY": "Employment Register record handed over",
+      "ERP_REGISTER_RECORD_RECEIVED": "Employment Register receipt recorded",
+      "ERP_REGISTER_RECORD_AWAITING_EVIDENCE": "Employment Register record waiting for its protocol",
+      "ERP_REGISTER_RECORD_UNKNOWN": "Employment Register result not known",
+      "ERP_REGISTER_RECORD_ACCEPTED": "Employment Register record accepted",
+      "ERP_REGISTER_RECORD_REJECTED": "Employment Register record rejected",
+      "ERP_REGISTER_RECORD_CANCELLED": "Employment Register record cancelled",
+      "ERP_REGISTER_RECORD_COPY_GIVEN": "Employee given a copy of the register record",
+      "ERP_REGISTER_RECORD_READ": "Employment Register record read",
+      "ERP_HR_STEP_COMPLETED": "Employment step completed",
+      "ERP_HR_STEP_CANCELLED": "Employment step cancelled",
+      "ERP_HR_STEP_RESCHEDULED": "Employment step rescheduled",
+      "ERP_HR_ABSENCE_RECORDED": "Absence recorded",
+      "ERP_HR_ABSENCE_DECIDED": "Absence decided",
+      "ERP_HR_ABSENCE_CANCELLED": "Absence cancelled",
+      "ERP_HR_RESTRICTED_NOTE_SAVED": "Restricted absence details saved",
+      "ERP_HR_LEAVE_OPENING_RECORDED": "Opening leave balance recorded",
+      "ERP_SHIFT_RECORDED": "Shift recorded",
+      "ERP_SHIFTS_PLANNED": "Shifts planned",
+      "ERP_SHIFTS_APPROVED": "Shifts approved",
+      "ERP_SHIFT_VOIDED": "Shift voided",
+      "ERP_TIME_MONTH_APPROVED": "Month of time approved",
+      "ERP_TIME_MONTH_REOPENED": "Month of time reopened"
     },
     "entity": {
       "access_review": "Access review",
@@ -22278,7 +22317,8 @@
       "erp_absence": "Absence",
       "erp_leave_entry": "Leave balance entry",
       "erp_time_month_approval": "Approved month of time",
-      "erp_time_month_line": "Approved time line"
+      "erp_time_month_line": "Approved time line",
+      "erp_time_month": "Month of time"
     }
   },
   "workspaceText": {
@@ -28266,7 +28306,10 @@
     "erp": {
       "nav": {
         "home": "Overview",
-        "accounting": "Accounting"
+        "accounting": "Accounting",
+        "employment": "Employment",
+        "attendance": "Attendance",
+        "leave": "Leave"
       },
       "overview": {
         "title": "ERP",
@@ -28445,8 +28488,8 @@
           "failed": "The change was not made. Try again.",
           "stale": "Somebody changed this record in the meantime. It was read again. Check it and confirm once more.",
           "staleGone": "Somebody changed this record in the meantime, and this step is no longer available. Close this window to see where it stands.",
-          "noAnswer": "No answer arrived, so it is not known whether this was saved. Send it again: it will not be recorded twice.",
-          "noAnswerReread": "No answer arrived. The record was read again, so what you see is where it stands.",
+          "answerMissing": "No answer arrived, so it is not known whether this was saved. Send it again: it will not be recorded twice.",
+          "answerMissingReread": "No answer arrived. The record was read again, so what you see is where it stands.",
           "sendAgain": "Send again",
           "nameUnknown": "Name not available",
           "none": "None",
@@ -28541,7 +28584,7 @@
           "description": "Records the first contract and opens the hire the register has to be told about. Nothing is sent to the NRA.",
           "submit": "Create employment",
           "needsPayroll": "Opening an employment records its pay, so it also needs access to payroll. An owner gives that access.",
-          "booksUnreadable": "The list of employers could not be read. It needs access to accounting.",
+          "booksUnreadable": "The list of employers could not be read. Close this and try again.",
           "alreadyEmployed": "This person already has an employment that has not ended.",
           "personPlaceholder": "Choose a person",
           "personSearch": "Search by name",
@@ -28551,7 +28594,7 @@
         },
         "overview": {
           "terms": "Terms in force",
-          "noTerms": "No contract version is in force today.",
+          "termsMissing": "No contract version is in force today.",
           "record": "Dates and record"
         },
         "readiness": {
@@ -28773,7 +28816,7 @@
         "authority": {
           "hint": "Only authorities in force that cover the employment register.",
           "none": "There is no authority in force that covers the employment register. Somebody in accounting records it first.",
-          "unreadable": "The authorities could not be read. They need access to accounting."
+          "unreadable": "The authorities could not be read. Close this and try again."
         },
         "record": {
           "altered": "This record no longer matches what was prepared. Do not file it.",

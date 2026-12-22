@@ -771,6 +771,9 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ErpEmployment:
         'usecases/erp/hr/employments.ts::listErpEmployments pages the register (equality on tenantId, optional status, ORDER BY employmentNumber), ' +
         'served by the unique [tenantId, employmentNumber] and [tenantId, status]; one workspace keeps one employer\'s people.',
+    ErpEmployeeStatutoryRecord:
+        'usecases/erp/hr/event-views.ts reads which of one page\'s employees hold a record: equality on tenantId, employeeId IN (…) , ' +
+        'take = the page\'s employees, served by the unique [tenantId, employeeId]. Never listed or searched.',
     ErpEmploymentContractVersion:
         'usecases/erp/hr/contracts.ts reads one employment\'s versions (equality on tenantId and employmentId, take 200), ' +
         'served by [tenantId, employmentId, effectiveFrom] and the unique [employmentId, revision].',

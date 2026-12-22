@@ -9,7 +9,7 @@
  * - a contract: within 3 days of its conclusion, and in any case before the
  *   person starts work (`startBlocker` in `submissions.ts` holds the second half);
  * - an amendment: within 3 days;
- * - a termination: within 7 days;
+ * - a termination: within 7 days of the day the employment ended;
  * - a refused record: answered within 3 days of the protocol.
  *
  * Days are calendar days counted from the day after the event. A last day
@@ -43,9 +43,18 @@ export function nextWorkingDay(day: CalendarDay): CalendarDay {
     return d;
 }
 
-/** The last day to submit a record about an event that happened on `occurredOn`. */
-export function registerDeadline(kind: EmploymentEventKind, occurredOn: CalendarDay): CalendarDay {
-    return nextWorkingDay(addCalendarDays(occurredOn, REGISTER_DEADLINE_DAYS[kind]));
+/**
+ * The day an event's clock counts from: a contract or an amendment from the day
+ * it was concluded, a termination from the last day of the employment, not from
+ * the day notice was given (Payroll.md: ended 15 July, due 22 July).
+ */
+export function registerClockStartsOn(kind: EmploymentEventKind, event: { readonly occurredOn: CalendarDay; readonly effectiveOn: CalendarDay }): CalendarDay {
+    return kind === 'TERMINATION' ? event.effectiveOn : event.occurredOn;
+}
+
+/** The last day to submit a record whose clock counts from `from`. */
+export function registerDeadline(kind: EmploymentEventKind, from: CalendarDay): CalendarDay {
+    return nextWorkingDay(addCalendarDays(from, REGISTER_DEADLINE_DAYS[kind]));
 }
 
 /** The last day to answer a refusal whose protocol is dated `protocolOn`. */

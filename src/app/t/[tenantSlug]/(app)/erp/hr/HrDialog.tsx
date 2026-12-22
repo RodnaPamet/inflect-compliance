@@ -122,7 +122,7 @@ export function HrDialog({
                     )}
                     {outcome?.kind === 'noAnswer' && (
                         <InlineNotice variant="warning" id={`${id}-no-answer`}>
-                            {t('erp.hr.common.noAnswer')}
+                            {t('erp.hr.common.answerMissing')}
                         </InlineNotice>
                     )}
                     {(outcome?.kind === 'problem' || outcome?.kind === 'refused') && (

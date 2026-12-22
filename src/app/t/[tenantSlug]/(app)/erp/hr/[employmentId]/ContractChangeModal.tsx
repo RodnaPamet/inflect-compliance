@@ -57,7 +57,7 @@ export function ContractChangeModal({
             description={t(corrects ? 'erp.hr.contract.correctDescription' : 'erp.hr.contract.amendDescription')}
             submitLabel={t(corrects ? 'erp.hr.contract.correctSubmit' : 'erp.hr.contract.amendSubmit')}
             size="lg"
-            blocked={!detail.can.amend}
+            blocked={!(corrects ? detail.can.correct : detail.can.amend)}
             version={detail.version}
             send={submit}
             onDone={onDone}

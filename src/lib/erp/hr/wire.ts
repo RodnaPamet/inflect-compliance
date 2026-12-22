@@ -158,6 +158,8 @@ export interface EmploymentDetail extends Omit<EmploymentRow, 'nextDeadline'> {
     readonly hasStatutoryRecord: boolean;
     readonly can: {
         readonly amend: boolean;
+        /** A wrong version is corrected for good, also after the employment ended. */
+        readonly correct: boolean;
         readonly start: boolean;
         readonly terminate: boolean;
         readonly end: boolean;
@@ -240,6 +242,12 @@ export interface HrPersonOption {
     readonly employeeId: string;
     readonly name: string;
     readonly hasLiveEmployment: boolean;
+}
+
+/** What an HR person picks by name: the employer's books, and the authorities in force for the register. */
+export interface HrEmployerChoices {
+    readonly books: { readonly id: string; readonly code: string; readonly entityLabel: string }[];
+    readonly authorities: { readonly id: string; readonly representativeRef: string; readonly validTo: string }[];
 }
 
 // ─── P22.2 ────────────────────────────────────────────────────────────────

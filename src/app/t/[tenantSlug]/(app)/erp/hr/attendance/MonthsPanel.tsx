@@ -7,17 +7,15 @@
  * approved is what was read; when either moved, the month is read again and
  * the person decides again.
  */
-import { useMemo, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ListPageShell } from '@/components/layout/ListPageShell';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { EmptyState } from '@/components/ui/empty-state';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { createColumns, DataTable } from '@/components/ui/table';
 import { Heading } from '@/components/ui/typography';
 import { formatDate, formatDateShort, formatDateTime, formatMonthYear } from '@inflect/ui/lib/format-date';
-import type { HrAccess, MonthLineView, MonthView } from '@/lib/erp/hr/wire';
+import type { HrAccess, MonthView } from '@/lib/erp/hr/wire';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import {
     ERP_STALE,
@@ -27,9 +25,9 @@ import {
     MONTH_APPROVAL_PAUSED,
     MONTH_PREVIEW_CHANGED,
     MONTH_STATE_VARIANT,
-    payCodeKey,
 } from '../_time/time-ui';
 import { useDurationText, useHrSend, useHrTimeT } from '../_time/use-hr-time';
+import { MonthLinesTable } from './MonthLinesTable';
 import { ReopenMonthModal } from './ReopenMonthModal';
 
 type MonthSummary = Omit<MonthView, 'lines' | 'blockers'>;
@@ -104,55 +102,6 @@ function MonthDetail({ month, approvalOpen, onChanged }: { month: string; approv
         const moved = result.reason === MONTH_PREVIEW_CHANGED || result.reason === ERP_STALE;
         setNotice({ tone: 'error', text: moved ? t('erp.hrTime.month.changed') : result.message });
     }
-
-    const columns = useMemo(
-        () =>
-            createColumns<MonthLineView>([
-                {
-                    id: 'person',
-                    header: t('erp.hrTime.field.person'),
-                    accessorFn: (row) => row.employeeName ?? row.employmentNumber,
-                    cell: ({ row }) => (
-                        <span className="flex flex-col">
-                            <span className="font-medium text-content-default">{row.original.employeeName ?? row.original.employmentNumber}</span>
-                            {row.original.employeeName && <span className="text-xs text-content-muted">{row.original.employmentNumber}</span>}
-                        </span>
-                    ),
-                },
-                { id: 'payCode', header: t('erp.hrTime.field.payCode'), accessorFn: (row) => t(payCodeKey(row.payCode)) },
-                {
-                    id: 'hours',
-                    header: t('erp.hrTime.field.hours'),
-                    accessorFn: (row) => row.minutes,
-                    cell: ({ row }) => <span className="tabular-nums">{duration(row.original.minutes)}</span>,
-                },
-                {
-                    id: 'days',
-                    header: t('erp.hrTime.field.days'),
-                    accessorFn: (row) => row.days,
-                    cell: ({ row }) => <span className="tabular-nums">{row.original.days}</span>,
-                },
-                {
-                    id: 'change',
-                    header: t('erp.hrTime.field.change'),
-                    accessorFn: (row) => row.adjustedMinutes,
-                    cell: ({ row }) => {
-                        const { adjustedMinutes, adjustedDays } = row.original;
-                        if (adjustedMinutes === 0 && adjustedDays === 0) return <span className="text-content-muted">{t('erp.hrTime.common.none')}</span>;
-                        const sign = (value: number) => (value > 0 ? '+' : value < 0 ? '−' : '');
-                        return (
-                            <span className="tabular-nums">
-                                {t('erp.hrTime.month.changeValue', {
-                                    hours: `${sign(adjustedMinutes)}${duration(Math.abs(adjustedMinutes))}`,
-                                    days: `${sign(adjustedDays)}${Math.abs(adjustedDays)}`,
-                                })}
-                            </span>
-                        );
-                    },
-                },
-            ]),
-        [t, duration],
-    );
 
     if (error && !data) {
         return <InlineNotice variant="error">{t('erp.hrTime.common.loadFailed')}</InlineNotice>;
@@ -240,17 +189,7 @@ function MonthDetail({ month, approvalOpen, onChanged }: { month: string; approv
                 <Heading level={3} id="hr-month-lines-heading">
                     {t(settled ? 'erp.hrTime.month.linesApproved' : 'erp.hrTime.month.linesPreview')}
                 </Heading>
-                <DataTable<MonthLineView>
-                    data={data.lines}
-                    columns={columns}
-                    getRowId={(row) => `${row.employmentId}-${row.payCode}`}
-                    selectionEnabled={false}
-                    data-testid="hr-month-lines-table"
-                    resourceName={(plural) => t(plural ? 'erp.hrTime.month.linePlural' : 'erp.hrTime.month.lineSingular')}
-                    emptyState={
-                        <EmptyState size="sm" variant="no-records" title={t('erp.hrTime.month.noLines')} description={t('erp.hrTime.month.noLinesHint')} />
-                    }
-                />
+                <MonthLinesTable lines={data.lines} />
             </section>
 
             <ConfirmDialog

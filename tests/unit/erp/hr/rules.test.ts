@@ -3,7 +3,7 @@
  * deadlines, identifiers, contract versions, the submission steps, the start
  * gate and the prepared record.
  */
-import { deadlineState, nextWorkingDay, registerDeadline, remediationDeadline } from '@/lib/erp/hr/deadlines';
+import { deadlineState, nextWorkingDay, registerClockStartsOn, registerDeadline, remediationDeadline } from '@/lib/erp/hr/deadlines';
 import {
     isValidEgn,
     isValidIban,
@@ -51,6 +51,13 @@ describe('register deadlines', () => {
         expect(registerDeadline('AMENDMENT', '2026-07-08')).toBe('2026-07-13');
         // Seven days from 15 July is Wednesday 22 July.
         expect(registerDeadline('TERMINATION', '2026-07-15')).toBe('2026-07-22');
+    });
+
+    it('counts a termination from the last day, and a contract from its conclusion', () => {
+        const event = { occurredOn: '2026-07-01', effectiveOn: '2026-07-15' };
+        expect(registerDeadline('TERMINATION', registerClockStartsOn('TERMINATION', event))).toBe('2026-07-22');
+        expect(registerClockStartsOn('HIRE', event)).toBe('2026-07-01');
+        expect(registerClockStartsOn('AMENDMENT', event)).toBe('2026-07-01');
     });
 
     it('counts from the day after, and moves only the last day off a weekend or holiday', () => {

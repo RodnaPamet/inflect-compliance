@@ -178,6 +178,7 @@ export async function employmentDetailInTx(db: PrismaTx, ctx: RequestContext, em
         hasStatutoryRecord: hasStatutory > 0,
         can: {
             amend: manage && !isFinished(e.status),
+            correct: manage && e.status !== 'CANCELLED',
             start: manage && e.status === 'READY_TO_START' && registeredStartOn !== null && registeredStartOn <= today,
             terminate: manage && working && endedOn === null,
             end: manage && working && endedOn !== null && endedOn <= today,

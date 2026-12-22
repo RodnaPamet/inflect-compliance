@@ -13,17 +13,18 @@ import { AsyncCombobox, type AsyncOption } from '@/components/ui/async-combobox'
 import { Checkbox } from '@/components/ui/checkbox';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { FormField } from '@/components/ui/form-field';
+import { Label } from '@/components/ui/label';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { Heading } from '@/components/ui/typography';
 import { UserCombobox } from '@/components/ui/user-combobox';
 import { apiGet } from '@/lib/api-client';
-import type { EmploymentCreateInput, EmploymentDetail, HrAccess, HrPersonOption } from '@/lib/erp/hr/wire';
+import type { EmploymentCreateInput, EmploymentDetail, HrAccess, HrEmployerChoices, HrPersonOption } from '@/lib/erp/hr/wire';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useTenantApiUrl, useTenantContext } from '@/lib/tenant-context-provider';
 import { ContractTermsFields } from './ContractTermsFields';
 import { EMPTY_CONTRACT, termsOf } from './contract-draft';
 import { HrDialog } from './HrDialog';
-import type { BookWire } from './hr-ui';
+import { HR_EMPLOYERS_PATH } from './hr-ui';
 import { EMPTY_STATUTORY, isBlankStatutory, statutoryOf } from './statutory-draft';
 import { StatutoryFields } from './StatutoryFields';
 import { useCommandId, useHrSend, useHrT } from './use-hr-ui';
@@ -42,7 +43,7 @@ export function EmploymentFormModal({
     const { tenantSlug } = useTenantContext();
     const send = useHrSend();
     const createKeyFor = useCommandId();
-    const books = useTenantSWR<{ items: BookWire[] }>('/erp/books');
+    const books = useTenantSWR<HrEmployerChoices>(HR_EMPLOYERS_PATH);
     const [chosenBook, setChosenBook] = useState<string | null>(null);
     const [person, setPerson] = useState<{ id: string; employed: boolean } | null>(null);
     const [accountUserId, setAccountUserId] = useState<string | null>(null);
@@ -50,7 +51,7 @@ export function EmploymentFormModal({
     const [statutory, setStatutory] = useState(EMPTY_STATUTORY);
     const [supported, setSupported] = useState(false);
 
-    const bookOptions: ComboboxOption[] = (books.data?.items ?? []).map((b) => ({ value: b.id, label: `${b.code} · ${b.entityLabel}` }));
+    const bookOptions: ComboboxOption[] = (books.data?.books ?? []).map((b) => ({ value: b.id, label: `${b.code} · ${b.entityLabel}` }));
     // One employer per workspace, so a single book is the answer.
     const bookId = chosenBook ?? (bookOptions.length === 1 ? bookOptions[0].value : null);
 
@@ -140,9 +141,9 @@ export function EmploymentFormModal({
             <StatutoryFields draft={statutory} onChange={setStatutory} mayWriteBank={access.bank} required={false} idPrefix="erp-hr-new-record" />
             <span className="flex items-start gap-tight">
                 <Checkbox id="erp-hr-new-profile" checked={supported} onCheckedChange={(on) => setSupported(on === true)} />
-                <label htmlFor="erp-hr-new-profile" className="text-sm text-content-default">
+                <Label htmlFor="erp-hr-new-profile" className="leading-normal">
                     {t('erp.hr.create.profile')}
-                </label>
+                </Label>
             </span>
         </HrDialog>
     );
