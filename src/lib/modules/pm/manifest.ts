@@ -27,6 +27,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/labels',
         'pm/labels/[labelId]',
         'pm/members',
+        'pm/notification-preferences',
         'pm/pages',
         'pm/pages/[pageId]',
         'pm/pages/[pageId]/move',
@@ -161,10 +162,11 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         actions.map((action) => `${domain}.${action}`),
     ),
     roleLayer: PM_ROLE_LAYER,
-    jobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance', 'pm-cycle-rollover', 'pm-work-item-recurrence', 'pm-intake-snooze-wake', 'pm-intake-purge', 'pm-intake-email-fetch', 'pm-work-item-due', 'pm-page-purge', 'pm-page-sortkey-rebalance'],
-    nightlyJobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance', 'pm-cycle-rollover', 'pm-work-item-recurrence', 'pm-intake-snooze-wake', 'pm-intake-purge', 'pm-work-item-due', 'pm-page-purge', 'pm-page-sortkey-rebalance'],
-    // A person reads the due reminder (A12c), so it comes at Islestone's hour, when Platform's own task reminder does.
-    nightlyJobTimes: { 'pm-work-item-due': '08:00' },
+    jobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance', 'pm-cycle-rollover', 'pm-work-item-recurrence', 'pm-intake-snooze-wake', 'pm-intake-purge', 'pm-intake-email-fetch', 'pm-work-item-due', 'pm-notification-digest', 'pm-page-purge', 'pm-page-sortkey-rebalance'],
+    nightlyJobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance', 'pm-cycle-rollover', 'pm-work-item-recurrence', 'pm-intake-snooze-wake', 'pm-intake-purge', 'pm-work-item-due', 'pm-notification-digest', 'pm-page-purge', 'pm-page-sortkey-rebalance'],
+    // A person reads the due reminder (A12c) and the digest (A12e), so they come at Islestone's hours: the reminder when
+    // Platform's own task reminder does, the digest once the reminders have rung.
+    nightlyJobTimes: { 'pm-work-item-due': '08:00', 'pm-notification-digest': '08:10' },
     search: [],
     taskPage: null,
 };

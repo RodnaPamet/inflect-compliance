@@ -1,0 +1,39 @@
+/**
+ * The idempotency keys of the PM module's bells (Islestone module A12b to
+ * A12e). A key does two things: two writes of the same event collapse on it,
+ * and, since Platform's notification row has no column for a module's record
+ * (owner decision 812), it is where a row says WHAT it is about. The daily
+ * digest and the Inbox read that back to ask again whether the person may
+ * still see the record.
+ *
+ * So the record's id has one place in each key, and the keys are written and
+ * read here only.
+ */
+import { PREFERENCE_RULES, isPreferenceType } from '@/lib/modules/pm/notification-preferences';
+
+/** What a bell is about: a work item, or an intake request. */
+export interface BellSubject {
+    about: 'workItem' | 'intakeRequest';
+    id: string;
+}
+
+export const bellKeys = {
+    /** Assigned or waiting on: once a day per item and person, so assigned away and back is one bell. */
+    named: (tenantId: string, kind: 'PM_WORK_ITEM_ASSIGNED' | 'PM_WORK_ITEM_WAITING_ON', itemId: string, userId: string, day: string) => `${tenantId}:${kind}:${itemId}:${userId}:${day}`,
+    /** Mentioned: once a day per source and person. `source` is the comment's id, or `description`. */
+    mentioned: (tenantId: string, itemId: string, source: string, userId: string, day: string) => `${tenantId}:PM_WORK_ITEM_MENTIONED:${itemId}:${source}:${userId}:${day}`,
+    /** A watched item changed: `event` is the comment's id, or the item's version. */
+    watched: (tenantId: string, itemId: string, userId: string, activity: string, event: string) => `${tenantId}:PM_WORK_ITEM_WATCH:${itemId}:${userId}:${activity}:${event}`,
+    /** Due: once per window, item, person and day. */
+    due: (tenantId: string, window: string, itemId: string, userId: string, day: string) => `${tenantId}:PM_WORK_ITEM_DUE:${window}:${itemId}:${userId}:${day}`,
+    intakeReceived: (tenantId: string, requestId: string, userId: string) => `${tenantId}:PM_INTAKE_REQUEST_RECEIVED:${requestId}:${userId}`,
+    intakeWoken: (tenantId: string, requestId: string, userId: string, day: string) => `${tenantId}:PM_INTAKE_REQUEST_WOKEN:${requestId}:${userId}:${day}`,
+};
+
+/** The record a stored bell is about, or null when its key does not say (a row this module did not write). */
+export function bellSubject(row: { type: string; dedupeKey: string | null }): BellSubject | null {
+    if (!row.dedupeKey || !isPreferenceType(row.type)) return null;
+    const parts = row.dedupeKey.split(':');
+    const id = parts[1] === 'PM_WORK_ITEM_DUE' ? parts[3] : parts[2];
+    return id ? { about: PREFERENCE_RULES[row.type].about, id } : null;
+}
