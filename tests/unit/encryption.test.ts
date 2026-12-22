@@ -17,6 +17,8 @@ import {
     hashForLookup,
     keyedChangeDigest,
     isEncryptedValue,
+    isSealedEnvelope,
+    encryptWithKey,
     _resetKeyCache,
 } from '../../src/lib/security/encryption';
 
@@ -270,6 +272,33 @@ describe('isEncryptedValue', () => {
     it('handles null/undefined safely', () => {
         expect(isEncryptedValue(null)).toBe(false);
         expect(isEncryptedValue(undefined)).toBe(false);
+    });
+});
+
+describe('isSealedEnvelope', () => {
+    const key = Buffer.alloc(32, 7);
+
+    it('recognises everything this module seals, the empty text included', () => {
+        for (const text of ['', 'a', 'ab', 'abc', 'x'.repeat(5000)]) {
+            expect(isSealedEnvelope(encryptField(text))).toBe(true);
+            expect(isSealedEnvelope(encryptWithKey(key, text))).toBe(true);
+        }
+    });
+
+    it('is false for text that only starts like an envelope', () => {
+        const payload = encryptField('text').slice(3);
+        const texts = [
+            'v1:',
+            'v2: the second draft of this text, which is longer than a payload',
+            `v1:${'A'.repeat(36)}`,
+            `v1:${payload}A`,
+            `v1:${payload} `,
+            `v1:${payload}\n`,
+            payload,
+            null,
+            undefined,
+        ];
+        expect(texts.filter((text) => isSealedEnvelope(text))).toEqual([]);
     });
 });
 

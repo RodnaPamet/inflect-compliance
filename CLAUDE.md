@@ -376,12 +376,39 @@ encrypted columns outside it. Add a model here ⇒ its manifest
 fields encrypt on every write and decrypt on every read
 transparently.
 
+**A write to one of these fields is always sealed; its text is never
+asked.** What a caller hands over is text, also when it begins with
+`v1:` or `v2:`. Never bring back a "skip it, it is already encrypted"
+test on a write (`isEncryptedValue` answers for a value read RAW out of
+a column, and for nothing else). Code that must store an envelope as it
+is, the rotation sweeps and the backfills, writes with raw SQL, which the
+extension does not see. A value is sealed once because Prisma copies the
+arguments for each extension, one operation records which field of which
+object it sealed (`SealRecord`), and a client carries each encryption
+layer once; so no column may be named by two layers
+(`tests/guardrails/encryption-layers-own-disjoint-columns.test.ts`). A
+read opens the same fields a write seals, through real relations only,
+and only a value with the SHAPE of an envelope (`isSealedEnvelope`): a
+shorter or malformed one is text and is returned as stored, and one with
+the shape that does not decrypt still refuses the read. Rows written
+before this rule that begin with a prefix are repaired with
+`scripts/seal-prefixed-text.ts` (dry run by default;
+`docs/epic-b-encryption.md`, "Values that begin with a prefix"), which is
+run once before the next key rotation, because a rotation counts such a
+value as an error and does not finish.
+
 Key hierarchy: `DATA_ENCRYPTION_KEY` (master KEK) wraps a per-tenant
 DEK on `Tenant.encryptedDek`. New tenants get a DEK at creation via
 `createTenantWithDek` (from `src/lib/security/tenant-key-manager.ts`);
 existing tenants get one via `scripts/generate-tenant-deks.ts`.
 Ciphertexts carry `v1:` (global KEK, legacy) or `v2:` (per-tenant
 DEK) envelope — the middleware dispatches per-value on read.
+A wrapped DEK has two forms and `unwrapDek` reads both: `v1:`, and `dk1:`
+under a derivation of its own (`wrapKeyMaterial`). Which one is WRITTEN is
+the constant `DEK_WRAPPED_UNDER_OWN_KEY` in
+`src/lib/security/dek-wrap-activation.ts`, `false` until every container
+reads the new form; turning it on is a one-line change of its own, and the
+next master-key rotation then re-wraps every existing DEK.
 
 **GAP-03 — production fail-fast.** The master KEK is REQUIRED in
 production. Three independent checks each refuse to start a prod
