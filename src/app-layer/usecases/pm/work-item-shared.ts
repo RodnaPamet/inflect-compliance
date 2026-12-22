@@ -5,7 +5,7 @@
  * writable project), and the 404-versus-409 re-read after a versioned write.
  */
 import type { RequestContext } from '@/app-layer/types';
-import { reviewSummaryOf } from '@/app-layer/domain/pm/review-steps';
+import { reviewSummaryOf, type ReviewSummary } from '@/app-layer/domain/pm/review-steps';
 import { formatKey } from '@/app-layer/domain/pm/work-item-key';
 import type { ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import type { CustomFieldValueRow } from '@/app-layer/repositories/pm/CustomFieldRepository';
@@ -64,6 +64,18 @@ export function customFieldsOf(values: readonly CustomFieldValueRow[] | undefine
     return out;
 }
 
+/** Where an item's review stands, from the rounds a list row reads (A13d). */
+export function reviewSummaryOfRows(rounds: WorkItemListRow['reviewRounds']): ReviewSummary | null {
+    return reviewSummaryOf(
+        rounds.map((r) => ({
+            number: r.number,
+            status: r.status,
+            stepCount: r.steps.length,
+            steps: r.steps.filter((s) => s.status === 'OPEN').map((s) => ({ name: s.name, dueOn: dateOnly(s.dueOn), pendingCount: s.reviewers.length })),
+        })),
+    );
+}
+
 /** The list and response shape of a work item. */
 export function toWorkItemDto(row: WorkItemListRow) {
     const { project, labels, startDate, dueDate, customFieldValues, occurrenceOn, repeat, reviewRounds, ...all } = row;
@@ -85,14 +97,7 @@ export function toWorkItemDto(row: WorkItemListRow) {
         /** The item has a repeat set on it (A7d). */
         repeats: repeat !== null,
         /** Where the item's review stands (A13d): the list's column and the board card's mark. */
-        review: reviewSummaryOf(
-            reviewRounds.map((r) => ({
-                number: r.number,
-                status: r.status,
-                stepCount: r._count.steps,
-                steps: r.steps.map((s) => ({ name: s.name, dueOn: dateOnly(s.dueOn), pendingCount: s._count.reviewers })),
-            })),
-        ),
+        review: reviewSummaryOfRows(reviewRounds),
     };
 }
 
