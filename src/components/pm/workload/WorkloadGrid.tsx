@@ -61,13 +61,14 @@ export function WorkloadGrid({ weeks, rows, rangeLabel, shareScope, onOpenCell }
     };
 
     // Time off that takes no hours, on a holiday or at a weekend, is not said here: "Time off 0h" explains nothing.
+    // The name says what the cell shows in the cell's own words and order, so a person who speaks to the screen can say what they see.
     const labelOf = (row: WorkloadRow, cell: WorkloadCell): string => {
         const week = formatDate(cell.week);
         const allocated = hours(cell.allocatedMinutes);
         let label = row.unassigned ? t('cellLabelUnassigned', { week, allocated }) : t('cellLabel', { name: row.name, week, allocated, capacity: hours(cell.capacityMinutes) });
         if (cell.overMinutes > 0) label += t('cellLabelOver', { over: hours(cell.overMinutes) });
+        if (cell.shareMinutes !== null && shareScope) label += t('cellLabelShare', { share: hours(cell.shareMinutes), allocated, scope: shareScope });
         if (cell.timeOffMinutes > 0) label += t('cellLabelOff', { count: cell.timeOffDays.length, off: hours(cell.timeOffMinutes) });
-        if (cell.shareMinutes !== null && shareScope) label += t('cellLabelShare', { share: hours(cell.shareMinutes), scope: shareScope });
         return label;
     };
 
@@ -121,31 +122,31 @@ export function WorkloadGrid({ weeks, rows, rangeLabel, shareScope, onOpenCell }
                                         data-testid={`pm-workload-cell-${row.userId}-${cell.week}`}
                                         data-over={over ? 'true' : undefined}
                                     >
-                                        <span aria-hidden="true" className="block">
+                                        <div aria-hidden="true">
                                             {row.unassigned ? hours(cell.allocatedMinutes) : t('cellText', { allocated: hours(cell.allocatedMinutes), capacity: hours(cell.capacityMinutes) })}
-                                        </span>
+                                        </div>
                                         {!row.unassigned && (
-                                            <span aria-hidden="true" className="mt-1 block h-1.5 w-full overflow-hidden rounded-full bg-bg-subtle">
-                                                <span
-                                                    className={cn('block h-full rounded-full', over && 'bg-[var(--content-error)]')}
+                                            <div aria-hidden="true" className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-bg-subtle">
+                                                <div
+                                                    className={cn('h-full rounded-full', over && 'bg-[var(--content-error)]')}
                                                     style={{ width: `${Math.round(ratio * 100)}%`, ...(over ? {} : { backgroundColor: heat.colorFor(ratio) }) }}
                                                 />
-                                            </span>
+                                            </div>
                                         )}
                                         {over && (
-                                            <span aria-hidden="true" className="block text-xs font-medium text-content-error">
+                                            <div aria-hidden="true" className="text-xs font-medium text-content-error">
                                                 {t('overBy', { over: hours(cell.overMinutes) })}
-                                            </span>
+                                            </div>
                                         )}
                                         {cell.shareMinutes !== null && shareScope && (
-                                            <span aria-hidden="true" className="block text-xs text-content-muted">
+                                            <div aria-hidden="true" className="text-xs text-content-muted">
                                                 {t('share', { share: hours(cell.shareMinutes), allocated: hours(cell.allocatedMinutes), scope: shareScope })}
-                                            </span>
+                                            </div>
                                         )}
                                         {cell.timeOffMinutes > 0 && (
-                                            <span aria-hidden="true" className="block text-xs text-content-muted">
+                                            <div aria-hidden="true" className="text-xs text-content-muted">
                                                 {t('timeOffMark', { off: hours(cell.timeOffMinutes) })}
-                                            </span>
+                                            </div>
                                         )}
                                     </div>
                                 );
