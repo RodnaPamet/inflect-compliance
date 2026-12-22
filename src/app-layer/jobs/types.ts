@@ -1056,6 +1056,8 @@ export interface JobPayloadMap {
     'pm-intake-purge': { tenantId: string };
     /** Islestone module A12c: remind a workspace's people of PM work items due in a week, tomorrow and today. */
     'pm-work-item-due': { tenantId: string };
+    /** Islestone module A9c: fetch one received email and make its intake request or follow-up. */
+    'pm-intake-email-fetch': { tenantId: string; inboundId: string };
     /** Islestone module A24: purge a workspace's PM pages deleted past the window. */
     'pm-page-purge': { tenantId: string };
     /** Islestone module A24: rewrite a workspace's long PM page sort keys. */
@@ -2255,6 +2257,16 @@ export const JOB_DEFAULTS: Record<JobName, {
         // a retry writes only what is left.
         attempts: 3,
         backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-intake-email-fetch': {
+        // Retried: the delivery is claimed per attempt by a conditional
+        // update, a settled one is skipped, and a message is stored once by
+        // its hash. The attempts are the usecase's `INBOUND_MAX_ATTEMPTS`,
+        // whose last one settles the delivery FAILED.
+        attempts: 5,
+        backoff: { type: 'exponential', delay: 30_000 },
         removeOnComplete: 100,
         removeOnFail: 500,
     },

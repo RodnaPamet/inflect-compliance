@@ -1,446 +1,1614 @@
 {
   "$comment": "Inflect Business P00/P01: one owner per resource. Rules in docs/inflect-business/ownership-map.md; held by tests/unit/module-ownership-map.test.ts.",
-  "modules": ["PLATFORM", "GRC", "AUDIT", "CRM", "ERP", "PM"],
-  "reservedRoots": {"crm": "CRM", "erp": "ERP", "pm": "PM"},
+  "modules": [
+    "PLATFORM",
+    "GRC",
+    "AUDIT",
+    "CRM",
+    "ERP",
+    "PM"
+  ],
+  "reservedRoots": {
+    "crm": "CRM",
+    "erp": "ERP",
+    "pm": "PM"
+  },
   "routes": {
-    "api:access-reviews": {"owner": "GRC"},
-    "api:admin/a2a": {"owner": "GRC"},
-    "api:admin/agent-365-telemetry": {"owner": "PLATFORM", "note": "AI settings are Platform settings of the one admin console (U24). See page:agent-runs."},
-    "api:admin/agent-builder": {"owner": "PLATFORM", "note": "The lightweight agent builder of the one agentic engine (U25, P11.3c): registers agents whose whole authority is the held modules' agent tools, through the register's own usecases. A sibling of admin/agents, which stays GRC."},
-    "api:admin/agent-driver": {"owner": "PLATFORM", "note": "AI settings are Platform settings of the one admin console (U24). See page:agent-runs."},
-    "api:admin/agent-oversight": {"owner": "GRC"},
-    "api:admin/agents": {"owner": "GRC", "note": "See api:agents. The builder module workspaces use left this root in P11.3c: see api:admin/agent-builder."},
-    "api:admin/ai-features": {"owner": "PLATFORM", "note": "AI settings are Platform settings of the one admin console (U24). See page:agent-runs."},
-    "api:admin/api-keys": {"owner": "PLATFORM"},
-    "api:admin/av-rescan": {"owner": "PLATFORM"},
-    "api:admin/calendar": {"owner": "PLATFORM"},
-    "api:admin/client-people": {"owner": "AUDIT", "note": "Exists only in the audit edition."},
-    "api:admin/code-execution": {"owner": "PLATFORM", "note": "AI settings are Platform settings of the one admin console (U24): the workspace half of the agent code-execution switch. See page:agent-runs."},
-    "api:admin/crm": {"owner": "CRM", "note": "CRM's section of the one admin console (U24, P04.2b): pipeline stage settings, and since P06.1 the product catalogue and quote settings. Behind the module gate like the CRM root."},
-    "api:admin/device-tokens": {"owner": "PLATFORM"},
-    "api:admin/dsar-requests": {"owner": "PLATFORM"},
-    "api:admin/entra-entitlement": {"owner": "PLATFORM"},
-    "api:admin/external-auditors": {"owner": "GRC", "shared": ["AUDIT"], "note": "See page:external-audit."},
-    "api:admin/external-prior-state-read": {"owner": "GRC"},
-    "api:admin/external-write-policy": {"owner": "GRC"},
-    "api:admin/files": {"owner": "PLATFORM"},
-    "api:admin/financial-year-end": {"owner": "GRC", "shared": ["AUDIT"], "note": "Dual-use: a GRC reporting setting today; ERP accounting periods (P14) and the year-end close (P17) must read one fiscal-year definition, through a versioned contract, not a second column."},
-    "api:admin/flue-wiring": {"owner": "PLATFORM", "note": "AI settings are Platform settings of the one admin console (U24). See page:agent-runs."},
-    "api:admin/hosted-managed-agents": {"owner": "PLATFORM", "note": "AI settings are Platform settings of the one admin console (U24). See page:agent-runs."},
-    "api:admin/identity-account-protection": {"owner": "GRC"},
-    "api:admin/identity-joiner-passes": {"owner": "GRC"},
-    "api:admin/identity-leaver-passes": {"owner": "GRC"},
-    "api:admin/identity-write-journal": {"owner": "GRC"},
-    "api:admin/identity-write-policy": {"owner": "GRC"},
-    "api:admin/integration-passport": {"owner": "GRC"},
-    "api:admin/integrations": {"owner": "PLATFORM"},
-    "api:admin/invites": {"owner": "PLATFORM"},
-    "api:admin/key-rotation": {"owner": "PLATFORM"},
-    "api:admin/legacy-access": {"owner": "GRC"},
-    "api:admin/managed-agents": {"owner": "PLATFORM", "note": "AI settings are Platform settings of the one admin console (U24). See page:agent-runs."},
-    "api:admin/mcp": {"owner": "GRC"},
-    "api:admin/mcp-server-token": {"owner": "GRC"},
-    "api:admin/members": {"owner": "PLATFORM"},
-    "api:admin/module-agent-usage": {"owner": "PLATFORM", "note": "Agents' use of each module the workspace holds (P12.3c; U25): counts of module tools, granted agents, tool calls and proposals, read by the Platform for the AI features page, so every module plugs into the one agentic engine and its usage is seen in one place."},
-    "api:admin/module-exports": {"owner": "PLATFORM", "note": "The owner export of a module's records (P12.2a). Platform, so it stays reachable after the organization's right to the module lapses or ends and the module's own routes stop; it reads the records only through the module's declared exporter (src/lib/modules/<m>/exports.ts)."},
-    "api:admin/probe-approver-keys": {"owner": "GRC"},
-    "api:admin/process-canvas-module": {"owner": "PLATFORM", "note": "See page:admin/modules."},
-    "api:admin/risk-matrix-config": {"owner": "GRC", "shared": ["AUDIT"]},
-    "api:admin/roles": {"owner": "PLATFORM"},
-    "api:admin/rotate-dek": {"owner": "PLATFORM"},
-    "api:admin/scim": {"owner": "PLATFORM"},
-    "api:admin/security-settings": {"owner": "PLATFORM"},
-    "api:admin/sessions": {"owner": "PLATFORM"},
-    "api:admin/settings": {"owner": "PLATFORM"},
-    "api:admin/tenant-dek-rotation": {"owner": "PLATFORM"},
-    "api:admin/trust-center": {"owner": "GRC"},
-    "api:admin/workspace-language": {"owner": "PLATFORM"},
-    "api:agent-365": {"owner": "GRC", "note": "A member's Microsoft sign-in for Work IQ (Agent 365 Step 5a)."},
-    "api:agent-proposals": {"owner": "PLATFORM", "note": "See page:agent-runs: agents propose, people approve, in one queue for every module."},
-    "api:agent-receipts": {"owner": "GRC"},
-    "api:agent-runs": {"owner": "PLATFORM", "note": "See page:agent-runs."},
-    "api:agents": {"owner": "GRC", "note": "The full agent register and its governance stay GRC. Module users get the lightweight agent builder (U25, P11) on the shared engine, not this register."},
-    "api:ai": {"owner": "GRC"},
-    "api:ai-systems": {"owner": "GRC"},
-    "api:assets": {"owner": "GRC"},
-    "api:assistant": {"owner": "GRC", "note": "Whether the in-product assistant becomes the engine's chat for every module, each module's tools offered by grant, is P11's (U25)."},
-    "api:audit-log": {"owner": "PLATFORM"},
-    "api:audits": {"owner": "GRC", "shared": ["AUDIT"], "note": "See page:audits. Evidence requests to Clients live here."},
-    "api:automation": {"owner": "PLATFORM", "note": "Platform rule engine; each module emits its own events."},
-    "api:background-checks": {"owner": "GRC"},
-    "api:billing": {"owner": "PLATFORM"},
-    "api:business-continuity": {"owner": "GRC"},
-    "api:calendar": {"owner": "PLATFORM"},
-    "api:clauses": {"owner": "GRC", "shared": ["AUDIT"]},
-    "api:client": {"owner": "AUDIT", "note": "Exists only in the audit edition (getClientCtx)."},
-    "api:comments": {"owner": "GRC", "shared": ["AUDIT"], "note": "Discussion on controls, evidence, findings and audit checklist items."},
-    "api:content-translations": {"owner": "PLATFORM"},
-    "api:controls": {"owner": "GRC", "shared": ["AUDIT"]},
-    "api:coverage": {"owner": "GRC", "shared": ["AUDIT"]},
-    "api:crm": {"owner": "CRM", "note": "Behind the module gate: refused unless the workspace holds CRM."},
-    "api:dashboard": {"owner": "GRC", "shared": ["AUDIT"]},
-    "api:devices": {"owner": "GRC"},
-    "api:erp": {"owner": "ERP", "note": "Behind the module gate: refused unless the workspace holds ERP."},
-    "api:evidence": {"owner": "GRC", "shared": ["AUDIT"]},
-    "api:external-audit": {"owner": "GRC", "shared": ["AUDIT"], "note": "See page:external-audit."},
-    "api:files": {"owner": "PLATFORM", "note": "Platform storage; each module owns the records that point at a file."},
-    "api:findings": {"owner": "GRC", "shared": ["AUDIT"]},
-    "api:framework-updates": {"owner": "GRC", "shared": ["AUDIT"]},
-    "api:frameworks": {"owner": "GRC", "shared": ["AUDIT"]},
-    "api:gap-assessments": {"owner": "GRC"},
-    "api:gap-assignments": {"owner": "GRC"},
-    "api:incidents": {"owner": "GRC"},
-    "api:integrations": {"owner": "PLATFORM"},
-    "api:issues": {"owner": "GRC"},
-    "api:loss-events": {"owner": "GRC", "shared": ["AUDIT"]},
-    "api:mapping": {"owner": "GRC", "shared": ["AUDIT"]},
-    "api:notification-settings": {"owner": "PLATFORM"},
-    "api:notifications": {"owner": "PLATFORM"},
-    "api:onboarding": {"owner": "GRC"},
-    "api:personnel": {"owner": "GRC"},
-    "api:pm": {"owner": "PM", "note": "Behind the module gate: refused unless the workspace holds PM."},
-    "api:policies": {"owner": "GRC"},
-    "api:processes": {"owner": "GRC"},
-    "api:questionnaires": {"owner": "GRC"},
-    "api:reports": {"owner": "GRC", "shared": ["AUDIT"], "note": "Exports are per module; a cross-module report needs a versioned contract."},
-    "api:risk-appetite": {"owner": "GRC", "shared": ["AUDIT"]},
-    "api:risk-matrix-config": {"owner": "GRC", "shared": ["AUDIT"]},
-    "api:risks": {"owner": "GRC", "shared": ["AUDIT"]},
-    "api:search": {"owner": "PLATFORM", "note": "Must only return what the caller's modules admit (P01 gate)."},
-    "api:security": {"owner": "PLATFORM"},
-    "api:security-testing": {"owner": "GRC"},
-    "api:sso": {"owner": "PLATFORM"},
-    "api:tasks": {"owner": "PLATFORM", "note": "See page:tasks."},
-    "api:tests": {"owner": "GRC", "shared": ["AUDIT"]},
-    "api:traceability": {"owner": "GRC", "shared": ["AUDIT"]},
-    "api:training": {"owner": "GRC"},
-    "api:users": {"owner": "PLATFORM"},
-    "api:vendor-assessment-reviews": {"owner": "GRC"},
-    "api:vendor-assessment-templates": {"owner": "GRC"},
-    "api:vendor-extractions": {"owner": "GRC"},
-    "api:vendor-proposals": {"owner": "GRC"},
-    "api:vendors": {"owner": "GRC"},
-    "api:vulnerabilities": {"owner": "GRC"},
-    "flat:a2a": {"owner": "GRC"},
-    "flat:agent365": {"owner": "GRC"},
-    "flat:account": {"owner": "PLATFORM"},
-    "flat:admin": {"owner": "PLATFORM"},
-    "flat:audit": {"owner": "GRC", "shared": ["AUDIT"], "note": "See public:audit."},
-    "flat:audit-log": {"owner": "PLATFORM"},
-    "flat:audits": {"owner": "GRC", "shared": ["AUDIT"]},
-    "flat:auth": {"owner": "PLATFORM"},
-    "flat:clauses": {"owner": "GRC", "shared": ["AUDIT"]},
-    "flat:crm-booking": {"owner": "CRM", "note": "P08.3b: the public booking link. The token names the link and its workspace; the usecase refuses one that does not hold CRM."},
-    "flat:crm-intake": {"owner": "CRM", "note": "P03.1b: the public intake endpoint. The form names the workspace; the usecase refuses one that does not hold CRM."},
-    "flat:crm-quote-document": {"owner": "CRM", "note": "P06.3a: the public quote customer link. The token names the link and its workspace; the usecase refuses one that does not hold CRM."},
-    "flat:csp-report": {"owner": "PLATFORM"},
-    "flat:dashboard": {"owner": "GRC", "shared": ["AUDIT"]},
-    "flat:docs": {"owner": "PLATFORM"},
-    "flat:evals": {"owner": "PLATFORM"},
-    "flat:evidence": {"owner": "GRC", "shared": ["AUDIT"]},
-    "flat:findings": {"owner": "GRC", "shared": ["AUDIT"]},
-    "flat:health": {"owner": "PLATFORM"},
-    "flat:integrations/agent-365": {"owner": "GRC", "note": "The Work IQ sign-in callback (Agent 365 Step 5a)."},
-    "flat:integrations/calendar": {"owner": "PLATFORM", "note": "Calendar OAuth callbacks (Platform calendar push)."},
-    "flat:integrations/mcp-server": {"owner": "GRC"},
-    "flat:integrations/orangehrm": {"owner": "GRC"},
-    "flat:integrations/sharepoint": {"owner": "GRC"},
-    "flat:integrations/webhooks": {"owner": "PLATFORM", "note": "Inbound integration webhooks (side door integration-inbound)."},
-    "flat:integrations/workday": {"owner": "GRC"},
-    "flat:invites": {"owner": "PLATFORM"},
-    "flat:livez": {"owner": "PLATFORM"},
-    "flat:mapping": {"owner": "GRC", "shared": ["AUDIT"]},
-    "flat:mcp": {"owner": "GRC", "note": "Two doors under one root: mcp (the endpoint and its token) and integration-inbound (the Entra grant and service-principal endpoints); the baseline records each route's own door."},
-    "flat:notifications": {"owner": "PLATFORM"},
-    "flat:org": {"owner": "PLATFORM"},
-    "flat:pm-intake": {"owner": "PM", "note": "A9b: a public PM intake form's submit and its requester's address confirmation. The form or the emailed token names the workspace; the usecase refuses one that does not hold PM."},
-    "flat:readyz": {"owner": "PLATFORM"},
-    "flat:risk-templates": {"owner": "GRC", "shared": ["AUDIT"], "note": "Global risk template library; no workspace, no session."},
-    "flat:scim": {"owner": "PLATFORM"},
-    "flat:security": {"owner": "PLATFORM"},
-    "flat:staging": {"owner": "PLATFORM", "note": "Staging-only seed route."},
-    "flat:storage": {"owner": "PLATFORM"},
-    "flat:stripe": {"owner": "PLATFORM"},
-    "flat:tasks": {"owner": "PLATFORM", "note": "See page:tasks."},
-    "flat:telemetry": {"owner": "PLATFORM"},
-    "flat:trust": {"owner": "GRC"},
-    "flat:vendor-assessment": {"owner": "GRC"},
-    "flat:webhooks": {"owner": "PLATFORM", "note": "Inbound webhooks (side door integration-inbound)."},
-    "org-api:(root)": {"owner": "PLATFORM"},
-    "org-api:agent-switches": {"owner": "PLATFORM", "note": "The engine choice and its switches flow from organization to workspace (U26). See page:agent-runs."},
-    "org-api:agent-turn-caps": {"owner": "PLATFORM", "note": "See org-api:agent-switches."},
-    "org-api:audit-log": {"owner": "PLATFORM"},
-    "org-api:crm": {"owner": "CRM", "note": "The organization's CRM rule templates (P11.3b): configuration its workspaces apply and roll back in their own admin section. Behind the module gate like org-page:crm."},
-    "org-api:dashboard": {"owner": "GRC"},
-    "org-api:eval-nightlies": {"owner": "PLATFORM"},
-    "org-api:initiatives": {"owner": "GRC"},
-    "org-api:invites": {"owner": "PLATFORM"},
-    "org-api:maturity": {"owner": "GRC"},
-    "org-api:members": {"owner": "PLATFORM"},
-    "org-api:module-plans": {"owner": "PLATFORM", "note": "The organization's module plans (P12.2d): each offer, its subscription and terms, read by the organization's admins; an owner starts a sandbox trial. Paid checkout is off (U07)."},
-    "org-api:module-seats": {"owner": "PLATFORM", "note": "The organization's named module seats (P12.1c): which person holds a seat of a module, read and assigned by the organization's admins like org-api:modules."},
-    "org-api:modules": {"owner": "PLATFORM", "note": "The organization's module grants and per-workspace switches (P02.1, D14); granting is the platform operator's, under flat:admin."},
-    "org-api:portfolio": {"owner": "GRC"},
-    "org-api:request-fields": {"owner": "AUDIT", "note": "An audit firm's three request fields (Infleqt Audit 4Ug); firm-request-fields refuses elsewhere."},
-    "org-api:tenants": {"owner": "PLATFORM"},
-    "org-api:threat-level": {"owner": "GRC"},
-    "org-page:(root)": {"owner": "PLATFORM"},
-    "org-page:audit": {"owner": "PLATFORM"},
-    "org-page:controls": {"owner": "GRC"},
-    "org-page:crm": {"owner": "CRM", "note": "The organization's CRM page (P01.4): its workspaces using CRM; and its rule templates (crm/templates, P11.3b2)."},
-    "org-page:erp": {"owner": "ERP", "note": "The organization's ERP page (P01.4): its workspaces using ERP."},
-    "org-page:evidence": {"owner": "GRC"},
-    "org-page:initiatives": {"owner": "GRC"},
-    "org-page:members": {"owner": "PLATFORM"},
-    "org-page:modules": {"owner": "PLATFORM", "note": "The organization's modules and plans (P12.3a): each offer's plan and the owner's trial, each module's term, each workspace's module switches. One console for every module (U24)."},
-    "org-page:pm": {"owner": "PM", "note": "The organization's PM page (F1): its workspaces using PM."},
-    "org-page:risks": {"owner": "GRC"},
-    "org-page:settings": {"owner": "PLATFORM"},
-    "org-page:tenants": {"owner": "PLATFORM"},
-    "page:access-reviews": {"owner": "GRC"},
-    "page:admin": {"owner": "PLATFORM", "note": "Admin console; each module adds its own settings section."},
-    "page:admin/agent-builder": {"owner": "PLATFORM", "note": "The lightweight agent builder's page (U25, P11.3c2b), in the admin console's AI section and linked from AI features. See api:admin/agent-builder."},
-    "page:admin/agents": {"owner": "GRC"},
-    "page:admin/ai-features": {"owner": "PLATFORM", "note": "AI settings are Platform settings of the one admin console (U24). See page:agent-runs."},
-    "page:admin/api-keys": {"owner": "PLATFORM"},
-    "page:admin/audit-log": {"owner": "PLATFORM"},
-    "page:admin/billing": {"owner": "PLATFORM"},
-    "page:admin/crm": {"owner": "CRM", "note": "CRM's section of the one admin console (U24, P04.2c): pipeline stages. Behind the module gate like the CRM root; linked from the admin landing only for a holder of crm.team_manage in a workspace that holds CRM."},
-    "page:admin/devices": {"owner": "GRC"},
-    "page:admin/dsar-requests": {"owner": "PLATFORM"},
-    "page:admin/entra": {"owner": "PLATFORM"},
-    "page:admin/external-auditors": {"owner": "GRC", "shared": ["AUDIT"]},
-    "page:admin/external-write-policy": {"owner": "GRC"},
-    "page:admin/identity-joiner-passes": {"owner": "GRC"},
-    "page:admin/identity-leaver-passes": {"owner": "GRC"},
-    "page:admin/identity-write-journal": {"owner": "GRC"},
-    "page:admin/identity-write-policy": {"owner": "GRC"},
-    "page:admin/integrations": {"owner": "PLATFORM"},
-    "page:admin/mcp": {"owner": "GRC"},
-    "page:admin/members": {"owner": "PLATFORM"},
-    "page:admin/modules": {"owner": "PLATFORM", "note": "Precedent for module switches (process canvas); module grants (P02) are a different mechanism."},
-    "page:admin/notifications": {"owner": "PLATFORM"},
-    "page:admin/personnel": {"owner": "GRC"},
-    "page:admin/pm": {"owner": "PM", "note": "The PM module's section of the one admin console (Islestone module A4a, decision 822): teams and workflows, work item types, labels. Behind the module gate like the PM root; each page asks pm_admin.view, which the person's role in the module decides."},
-    "page:admin/privacy": {"owner": "PLATFORM"},
-    "page:admin/rbac": {"owner": "PLATFORM"},
-    "page:admin/risk-appetite": {"owner": "GRC", "shared": ["AUDIT"]},
-    "page:admin/risk-matrix": {"owner": "GRC", "shared": ["AUDIT"]},
-    "page:admin/roles": {"owner": "PLATFORM"},
-    "page:admin/sandbox-runtime": {"owner": "GRC"},
-    "page:admin/scim": {"owner": "PLATFORM"},
-    "page:admin/security": {"owner": "PLATFORM"},
-    "page:admin/sso": {"owner": "PLATFORM"},
-    "page:admin/training": {"owner": "GRC"},
-    "page:admin/trust-center": {"owner": "GRC"},
-    "page:admin/vendor-assessment-reviews": {"owner": "GRC"},
-    "page:admin/vendor-templates": {"owner": "GRC"},
-    "page:agent-proposals": {"owner": "PLATFORM", "note": "See page:agent-runs: agents propose, people approve, in one queue for every module."},
-    "page:agent-runs": {"owner": "PLATFORM", "note": "The agentic engine is one, and Platform (U25, owner decision 2026-12-13): the workspace chooses its engine once and every module plugs its agent tools in from its manifest, under the same tool funnel, grants and kill switch. Held by tests/guardrails/module-agent-engine.test.ts."},
-    "page:agents": {"owner": "GRC", "note": "See api:agents."},
-    "page:assets": {"owner": "GRC"},
-    "page:audits": {"owner": "GRC", "shared": ["AUDIT"], "note": "Dual-use: the Compliance edition runs audits on itself, the audit edition on clients. Ownership stays GRC until the Audit module split decides."},
-    "page:auth": {"owner": "PLATFORM"},
-    "page:calendar": {"owner": "PLATFORM", "note": "Aggregates deadlines from every module that publishes them."},
-    "page:clauses": {"owner": "GRC", "shared": ["AUDIT"]},
-    "page:client": {"owner": "AUDIT", "note": "Exists only in the audit edition."},
-    "page:controls": {"owner": "GRC", "shared": ["AUDIT"]},
-    "page:coverage": {"owner": "GRC", "shared": ["AUDIT"]},
-    "page:crm": {"owner": "CRM", "note": "Behind the module gate: refused unless the workspace holds CRM."},
-    "page:dashboard": {"owner": "GRC", "shared": ["AUDIT"], "note": "Compliance dashboard; a CRM or ERP home is its own page."},
-    "page:erp": {"owner": "ERP", "note": "Behind the module gate: refused unless the workspace holds ERP."},
-    "page:evidence": {"owner": "GRC", "shared": ["AUDIT"]},
-    "page:external-audit": {"owner": "GRC", "shared": ["AUDIT"], "note": "External auditors exist in both editions: a Compliance workspace grants its own auditor; getExternalAuditCtx asks no edition beyond the rule."},
-    "page:findings": {"owner": "GRC", "shared": ["AUDIT"]},
-    "page:framework-updates": {"owner": "GRC", "shared": ["AUDIT"]},
-    "page:frameworks": {"owner": "GRC", "shared": ["AUDIT"]},
-    "page:incidents": {"owner": "GRC"},
-    "page:issues": {"owner": "GRC"},
-    "page:notifications": {"owner": "PLATFORM"},
-    "page:onboarding": {"owner": "GRC"},
-    "page:pm": {"owner": "PM", "note": "Behind the module gate: refused unless the workspace holds PM."},
-    "page:policies": {"owner": "GRC"},
-    "page:processes": {"owner": "GRC"},
-    "page:reports": {"owner": "GRC", "shared": ["AUDIT"], "note": "See api:reports."},
-    "page:risks": {"owner": "GRC", "shared": ["AUDIT"]},
-    "page:security": {"owner": "PLATFORM"},
-    "page:security-testing": {"owner": "GRC"},
-    "page:tasks": {"owner": "PLATFORM", "note": "The task engine is the layer every module shares (owner decision, 2026-12-13): CRM activities, ERP approvals and every later module's work are Tasks, attached to their records through TaskLink and the task usecases, never a task model of their own. Held by tests/guardrails/module-task-engine.test.ts."},
-    "page:tests": {"owner": "GRC", "shared": ["AUDIT"]},
-    "page:vendors": {"owner": "GRC"},
-    "page:vulnerabilities": {"owner": "GRC"},
-    "public:(root)": {"owner": "PLATFORM"},
-    "public:.well-known": {"owner": "PLATFORM", "note": "Discovery documents: OAuth metadata for the MCP endpoint and the request-signature key directory. Public by design."},
-    "public:about": {"owner": "PLATFORM"},
-    "public:account": {"owner": "PLATFORM"},
-    "public:audit": {"owner": "GRC", "shared": ["AUDIT"], "note": "Shared audit pack link (token), read by the pack's recipient."},
-    "public:bots": {"owner": "GRC", "note": "Bot directory pages for the agent register."},
-    "public:crm-booking": {"owner": "CRM", "note": "P08.3d: a customer's booking link page (token). It reads only the link's workspace language; the booking comes from flat:crm-booking, which refuses a workspace that does not hold CRM."},
-    "public:dashboard": {"owner": "PLATFORM", "note": "Redirects a signed-in person to a workspace."},
-    "public:forgot-password": {"owner": "PLATFORM"},
-    "public:invite": {"owner": "PLATFORM"},
-    "public:login": {"owner": "PLATFORM"},
-    "public:no-tenant": {"owner": "PLATFORM"},
-    "public:pm-forms": {"owner": "PM", "note": "A9b2: a public PM intake form and its requester's confirmation page. The form page's usecase refuses (one 404) a workspace that does not hold PM; the confirmation page reads nothing."},
-    "public:privacy": {"owner": "PLATFORM"},
-    "public:reset-password": {"owner": "PLATFORM"},
-    "public:tenants": {"owner": "PLATFORM"},
-    "public:trust": {"owner": "GRC"},
-    "public:vendor-assessment": {"owner": "GRC"}
+    "api:access-reviews": {
+      "owner": "GRC"
+    },
+    "api:admin/a2a": {
+      "owner": "GRC"
+    },
+    "api:admin/agent-365-telemetry": {
+      "owner": "PLATFORM",
+      "note": "AI settings are Platform settings of the one admin console (U24). See page:agent-runs."
+    },
+    "api:admin/agent-builder": {
+      "owner": "PLATFORM",
+      "note": "The lightweight agent builder of the one agentic engine (U25, P11.3c): registers agents whose whole authority is the held modules' agent tools, through the register's own usecases. A sibling of admin/agents, which stays GRC."
+    },
+    "api:admin/agent-driver": {
+      "owner": "PLATFORM",
+      "note": "AI settings are Platform settings of the one admin console (U24). See page:agent-runs."
+    },
+    "api:admin/agent-oversight": {
+      "owner": "GRC"
+    },
+    "api:admin/agents": {
+      "owner": "GRC",
+      "note": "See api:agents. The builder module workspaces use left this root in P11.3c: see api:admin/agent-builder."
+    },
+    "api:admin/ai-features": {
+      "owner": "PLATFORM",
+      "note": "AI settings are Platform settings of the one admin console (U24). See page:agent-runs."
+    },
+    "api:admin/api-keys": {
+      "owner": "PLATFORM"
+    },
+    "api:admin/av-rescan": {
+      "owner": "PLATFORM"
+    },
+    "api:admin/calendar": {
+      "owner": "PLATFORM"
+    },
+    "api:admin/client-people": {
+      "owner": "AUDIT",
+      "note": "Exists only in the audit edition."
+    },
+    "api:admin/code-execution": {
+      "owner": "PLATFORM",
+      "note": "AI settings are Platform settings of the one admin console (U24): the workspace half of the agent code-execution switch. See page:agent-runs."
+    },
+    "api:admin/crm": {
+      "owner": "CRM",
+      "note": "CRM's section of the one admin console (U24, P04.2b): pipeline stage settings, and since P06.1 the product catalogue and quote settings. Behind the module gate like the CRM root."
+    },
+    "api:admin/device-tokens": {
+      "owner": "PLATFORM"
+    },
+    "api:admin/dsar-requests": {
+      "owner": "PLATFORM"
+    },
+    "api:admin/entra-entitlement": {
+      "owner": "PLATFORM"
+    },
+    "api:admin/external-auditors": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ],
+      "note": "See page:external-audit."
+    },
+    "api:admin/external-prior-state-read": {
+      "owner": "GRC"
+    },
+    "api:admin/external-write-policy": {
+      "owner": "GRC"
+    },
+    "api:admin/files": {
+      "owner": "PLATFORM"
+    },
+    "api:admin/financial-year-end": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ],
+      "note": "Dual-use: a GRC reporting setting today; ERP accounting periods (P14) and the year-end close (P17) must read one fiscal-year definition, through a versioned contract, not a second column."
+    },
+    "api:admin/flue-wiring": {
+      "owner": "PLATFORM",
+      "note": "AI settings are Platform settings of the one admin console (U24). See page:agent-runs."
+    },
+    "api:admin/hosted-managed-agents": {
+      "owner": "PLATFORM",
+      "note": "AI settings are Platform settings of the one admin console (U24). See page:agent-runs."
+    },
+    "api:admin/identity-account-protection": {
+      "owner": "GRC"
+    },
+    "api:admin/identity-joiner-passes": {
+      "owner": "GRC"
+    },
+    "api:admin/identity-leaver-passes": {
+      "owner": "GRC"
+    },
+    "api:admin/identity-write-journal": {
+      "owner": "GRC"
+    },
+    "api:admin/identity-write-policy": {
+      "owner": "GRC"
+    },
+    "api:admin/integration-passport": {
+      "owner": "GRC"
+    },
+    "api:admin/integrations": {
+      "owner": "PLATFORM"
+    },
+    "api:admin/invites": {
+      "owner": "PLATFORM"
+    },
+    "api:admin/key-rotation": {
+      "owner": "PLATFORM"
+    },
+    "api:admin/legacy-access": {
+      "owner": "GRC"
+    },
+    "api:admin/managed-agents": {
+      "owner": "PLATFORM",
+      "note": "AI settings are Platform settings of the one admin console (U24). See page:agent-runs."
+    },
+    "api:admin/mcp": {
+      "owner": "GRC"
+    },
+    "api:admin/mcp-server-token": {
+      "owner": "GRC"
+    },
+    "api:admin/members": {
+      "owner": "PLATFORM"
+    },
+    "api:admin/module-agent-usage": {
+      "owner": "PLATFORM",
+      "note": "Agents' use of each module the workspace holds (P12.3c; U25): counts of module tools, granted agents, tool calls and proposals, read by the Platform for the AI features page, so every module plugs into the one agentic engine and its usage is seen in one place."
+    },
+    "api:admin/module-exports": {
+      "owner": "PLATFORM",
+      "note": "The owner export of a module's records (P12.2a). Platform, so it stays reachable after the organization's right to the module lapses or ends and the module's own routes stop; it reads the records only through the module's declared exporter (src/lib/modules/<m>/exports.ts)."
+    },
+    "api:admin/probe-approver-keys": {
+      "owner": "GRC"
+    },
+    "api:admin/process-canvas-module": {
+      "owner": "PLATFORM",
+      "note": "See page:admin/modules."
+    },
+    "api:admin/risk-matrix-config": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ]
+    },
+    "api:admin/roles": {
+      "owner": "PLATFORM"
+    },
+    "api:admin/rotate-dek": {
+      "owner": "PLATFORM"
+    },
+    "api:admin/scim": {
+      "owner": "PLATFORM"
+    },
+    "api:admin/security-settings": {
+      "owner": "PLATFORM"
+    },
+    "api:admin/sessions": {
+      "owner": "PLATFORM"
+    },
+    "api:admin/settings": {
+      "owner": "PLATFORM"
+    },
+    "api:admin/tenant-dek-rotation": {
+      "owner": "PLATFORM"
+    },
+    "api:admin/trust-center": {
+      "owner": "GRC"
+    },
+    "api:admin/workspace-language": {
+      "owner": "PLATFORM"
+    },
+    "api:agent-365": {
+      "owner": "GRC",
+      "note": "A member's Microsoft sign-in for Work IQ (Agent 365 Step 5a)."
+    },
+    "api:agent-proposals": {
+      "owner": "PLATFORM",
+      "note": "See page:agent-runs: agents propose, people approve, in one queue for every module."
+    },
+    "api:agent-receipts": {
+      "owner": "GRC"
+    },
+    "api:agent-runs": {
+      "owner": "PLATFORM",
+      "note": "See page:agent-runs."
+    },
+    "api:agents": {
+      "owner": "GRC",
+      "note": "The full agent register and its governance stay GRC. Module users get the lightweight agent builder (U25, P11) on the shared engine, not this register."
+    },
+    "api:ai": {
+      "owner": "GRC"
+    },
+    "api:ai-systems": {
+      "owner": "GRC"
+    },
+    "api:assets": {
+      "owner": "GRC"
+    },
+    "api:assistant": {
+      "owner": "GRC",
+      "note": "Whether the in-product assistant becomes the engine's chat for every module, each module's tools offered by grant, is P11's (U25)."
+    },
+    "api:audit-log": {
+      "owner": "PLATFORM"
+    },
+    "api:audits": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ],
+      "note": "See page:audits. Evidence requests to Clients live here."
+    },
+    "api:automation": {
+      "owner": "PLATFORM",
+      "note": "Platform rule engine; each module emits its own events."
+    },
+    "api:background-checks": {
+      "owner": "GRC"
+    },
+    "api:billing": {
+      "owner": "PLATFORM"
+    },
+    "api:business-continuity": {
+      "owner": "GRC"
+    },
+    "api:calendar": {
+      "owner": "PLATFORM"
+    },
+    "api:clauses": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ]
+    },
+    "api:client": {
+      "owner": "AUDIT",
+      "note": "Exists only in the audit edition (getClientCtx)."
+    },
+    "api:comments": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ],
+      "note": "Discussion on controls, evidence, findings and audit checklist items."
+    },
+    "api:content-translations": {
+      "owner": "PLATFORM"
+    },
+    "api:controls": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ]
+    },
+    "api:coverage": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ]
+    },
+    "api:crm": {
+      "owner": "CRM",
+      "note": "Behind the module gate: refused unless the workspace holds CRM."
+    },
+    "api:dashboard": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ]
+    },
+    "api:devices": {
+      "owner": "GRC"
+    },
+    "api:erp": {
+      "owner": "ERP",
+      "note": "Behind the module gate: refused unless the workspace holds ERP."
+    },
+    "api:evidence": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ]
+    },
+    "api:external-audit": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ],
+      "note": "See page:external-audit."
+    },
+    "api:files": {
+      "owner": "PLATFORM",
+      "note": "Platform storage; each module owns the records that point at a file."
+    },
+    "api:findings": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ]
+    },
+    "api:framework-updates": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ]
+    },
+    "api:frameworks": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ]
+    },
+    "api:gap-assessments": {
+      "owner": "GRC"
+    },
+    "api:gap-assignments": {
+      "owner": "GRC"
+    },
+    "api:incidents": {
+      "owner": "GRC"
+    },
+    "api:integrations": {
+      "owner": "PLATFORM"
+    },
+    "api:issues": {
+      "owner": "GRC"
+    },
+    "api:loss-events": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ]
+    },
+    "api:mapping": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ]
+    },
+    "api:notification-settings": {
+      "owner": "PLATFORM"
+    },
+    "api:notifications": {
+      "owner": "PLATFORM"
+    },
+    "api:onboarding": {
+      "owner": "GRC"
+    },
+    "api:personnel": {
+      "owner": "GRC"
+    },
+    "api:pm": {
+      "owner": "PM",
+      "note": "Behind the module gate: refused unless the workspace holds PM."
+    },
+    "api:policies": {
+      "owner": "GRC"
+    },
+    "api:processes": {
+      "owner": "GRC"
+    },
+    "api:questionnaires": {
+      "owner": "GRC"
+    },
+    "api:reports": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ],
+      "note": "Exports are per module; a cross-module report needs a versioned contract."
+    },
+    "api:risk-appetite": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ]
+    },
+    "api:risk-matrix-config": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ]
+    },
+    "api:risks": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ]
+    },
+    "api:search": {
+      "owner": "PLATFORM",
+      "note": "Must only return what the caller's modules admit (P01 gate)."
+    },
+    "api:security": {
+      "owner": "PLATFORM"
+    },
+    "api:security-testing": {
+      "owner": "GRC"
+    },
+    "api:sso": {
+      "owner": "PLATFORM"
+    },
+    "api:tasks": {
+      "owner": "PLATFORM",
+      "note": "See page:tasks."
+    },
+    "api:tests": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ]
+    },
+    "api:traceability": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ]
+    },
+    "api:training": {
+      "owner": "GRC"
+    },
+    "api:users": {
+      "owner": "PLATFORM"
+    },
+    "api:vendor-assessment-reviews": {
+      "owner": "GRC"
+    },
+    "api:vendor-assessment-templates": {
+      "owner": "GRC"
+    },
+    "api:vendor-extractions": {
+      "owner": "GRC"
+    },
+    "api:vendor-proposals": {
+      "owner": "GRC"
+    },
+    "api:vendors": {
+      "owner": "GRC"
+    },
+    "api:vulnerabilities": {
+      "owner": "GRC"
+    },
+    "flat:a2a": {
+      "owner": "GRC"
+    },
+    "flat:agent365": {
+      "owner": "GRC"
+    },
+    "flat:account": {
+      "owner": "PLATFORM"
+    },
+    "flat:admin": {
+      "owner": "PLATFORM"
+    },
+    "flat:audit": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ],
+      "note": "See public:audit."
+    },
+    "flat:audit-log": {
+      "owner": "PLATFORM"
+    },
+    "flat:audits": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ]
+    },
+    "flat:auth": {
+      "owner": "PLATFORM"
+    },
+    "flat:clauses": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ]
+    },
+    "flat:crm-booking": {
+      "owner": "CRM",
+      "note": "P08.3b: the public booking link. The token names the link and its workspace; the usecase refuses one that does not hold CRM."
+    },
+    "flat:crm-intake": {
+      "owner": "CRM",
+      "note": "P03.1b: the public intake endpoint. The form names the workspace; the usecase refuses one that does not hold CRM."
+    },
+    "flat:crm-quote-document": {
+      "owner": "CRM",
+      "note": "P06.3a: the public quote customer link. The token names the link and its workspace; the usecase refuses one that does not hold CRM."
+    },
+    "flat:csp-report": {
+      "owner": "PLATFORM"
+    },
+    "flat:dashboard": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ]
+    },
+    "flat:docs": {
+      "owner": "PLATFORM"
+    },
+    "flat:evals": {
+      "owner": "PLATFORM"
+    },
+    "flat:evidence": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ]
+    },
+    "flat:findings": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ]
+    },
+    "flat:health": {
+      "owner": "PLATFORM"
+    },
+    "flat:integrations/agent-365": {
+      "owner": "GRC",
+      "note": "The Work IQ sign-in callback (Agent 365 Step 5a)."
+    },
+    "flat:integrations/calendar": {
+      "owner": "PLATFORM",
+      "note": "Calendar OAuth callbacks (Platform calendar push)."
+    },
+    "flat:integrations/mcp-server": {
+      "owner": "GRC"
+    },
+    "flat:integrations/orangehrm": {
+      "owner": "GRC"
+    },
+    "flat:integrations/sharepoint": {
+      "owner": "GRC"
+    },
+    "flat:integrations/webhooks": {
+      "owner": "PLATFORM",
+      "note": "Inbound integration webhooks (side door integration-inbound)."
+    },
+    "flat:integrations/workday": {
+      "owner": "GRC"
+    },
+    "flat:invites": {
+      "owner": "PLATFORM"
+    },
+    "flat:livez": {
+      "owner": "PLATFORM"
+    },
+    "flat:mapping": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ]
+    },
+    "flat:mcp": {
+      "owner": "GRC",
+      "note": "Two doors under one root: mcp (the endpoint and its token) and integration-inbound (the Entra grant and service-principal endpoints); the baseline records each route's own door."
+    },
+    "flat:notifications": {
+      "owner": "PLATFORM"
+    },
+    "flat:org": {
+      "owner": "PLATFORM"
+    },
+    "flat:pm-email": {
+      "owner": "PM",
+      "note": "A9c: the inbound email provider's signed webhook. The recipient's address names the workspace; the usecase stores nothing for one that does not hold PM."
+    },
+    "flat:pm-intake": {
+      "owner": "PM",
+      "note": "A9b: a public PM intake form's submit and its requester's address confirmation. The form or the emailed token names the workspace; the usecase refuses one that does not hold PM."
+    },
+    "flat:readyz": {
+      "owner": "PLATFORM"
+    },
+    "flat:risk-templates": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ],
+      "note": "Global risk template library; no workspace, no session."
+    },
+    "flat:scim": {
+      "owner": "PLATFORM"
+    },
+    "flat:security": {
+      "owner": "PLATFORM"
+    },
+    "flat:staging": {
+      "owner": "PLATFORM",
+      "note": "Staging-only seed route."
+    },
+    "flat:storage": {
+      "owner": "PLATFORM"
+    },
+    "flat:stripe": {
+      "owner": "PLATFORM"
+    },
+    "flat:tasks": {
+      "owner": "PLATFORM",
+      "note": "See page:tasks."
+    },
+    "flat:telemetry": {
+      "owner": "PLATFORM"
+    },
+    "flat:trust": {
+      "owner": "GRC"
+    },
+    "flat:vendor-assessment": {
+      "owner": "GRC"
+    },
+    "flat:webhooks": {
+      "owner": "PLATFORM",
+      "note": "Inbound webhooks (side door integration-inbound)."
+    },
+    "org-api:(root)": {
+      "owner": "PLATFORM"
+    },
+    "org-api:agent-switches": {
+      "owner": "PLATFORM",
+      "note": "The engine choice and its switches flow from organization to workspace (U26). See page:agent-runs."
+    },
+    "org-api:agent-turn-caps": {
+      "owner": "PLATFORM",
+      "note": "See org-api:agent-switches."
+    },
+    "org-api:audit-log": {
+      "owner": "PLATFORM"
+    },
+    "org-api:crm": {
+      "owner": "CRM",
+      "note": "The organization's CRM rule templates (P11.3b): configuration its workspaces apply and roll back in their own admin section. Behind the module gate like org-page:crm."
+    },
+    "org-api:dashboard": {
+      "owner": "GRC"
+    },
+    "org-api:eval-nightlies": {
+      "owner": "PLATFORM"
+    },
+    "org-api:initiatives": {
+      "owner": "GRC"
+    },
+    "org-api:invites": {
+      "owner": "PLATFORM"
+    },
+    "org-api:maturity": {
+      "owner": "GRC"
+    },
+    "org-api:members": {
+      "owner": "PLATFORM"
+    },
+    "org-api:module-plans": {
+      "owner": "PLATFORM",
+      "note": "The organization's module plans (P12.2d): each offer, its subscription and terms, read by the organization's admins; an owner starts a sandbox trial. Paid checkout is off (U07)."
+    },
+    "org-api:module-seats": {
+      "owner": "PLATFORM",
+      "note": "The organization's named module seats (P12.1c): which person holds a seat of a module, read and assigned by the organization's admins like org-api:modules."
+    },
+    "org-api:modules": {
+      "owner": "PLATFORM",
+      "note": "The organization's module grants and per-workspace switches (P02.1, D14); granting is the platform operator's, under flat:admin."
+    },
+    "org-api:portfolio": {
+      "owner": "GRC"
+    },
+    "org-api:request-fields": {
+      "owner": "AUDIT",
+      "note": "An audit firm's three request fields (Infleqt Audit 4Ug); firm-request-fields refuses elsewhere."
+    },
+    "org-api:tenants": {
+      "owner": "PLATFORM"
+    },
+    "org-api:threat-level": {
+      "owner": "GRC"
+    },
+    "org-page:(root)": {
+      "owner": "PLATFORM"
+    },
+    "org-page:audit": {
+      "owner": "PLATFORM"
+    },
+    "org-page:controls": {
+      "owner": "GRC"
+    },
+    "org-page:crm": {
+      "owner": "CRM",
+      "note": "The organization's CRM page (P01.4): its workspaces using CRM; and its rule templates (crm/templates, P11.3b2)."
+    },
+    "org-page:erp": {
+      "owner": "ERP",
+      "note": "The organization's ERP page (P01.4): its workspaces using ERP."
+    },
+    "org-page:evidence": {
+      "owner": "GRC"
+    },
+    "org-page:initiatives": {
+      "owner": "GRC"
+    },
+    "org-page:members": {
+      "owner": "PLATFORM"
+    },
+    "org-page:modules": {
+      "owner": "PLATFORM",
+      "note": "The organization's modules and plans (P12.3a): each offer's plan and the owner's trial, each module's term, each workspace's module switches. One console for every module (U24)."
+    },
+    "org-page:pm": {
+      "owner": "PM",
+      "note": "The organization's PM page (F1): its workspaces using PM."
+    },
+    "org-page:risks": {
+      "owner": "GRC"
+    },
+    "org-page:settings": {
+      "owner": "PLATFORM"
+    },
+    "org-page:tenants": {
+      "owner": "PLATFORM"
+    },
+    "page:access-reviews": {
+      "owner": "GRC"
+    },
+    "page:admin": {
+      "owner": "PLATFORM",
+      "note": "Admin console; each module adds its own settings section."
+    },
+    "page:admin/agent-builder": {
+      "owner": "PLATFORM",
+      "note": "The lightweight agent builder's page (U25, P11.3c2b), in the admin console's AI section and linked from AI features. See api:admin/agent-builder."
+    },
+    "page:admin/agents": {
+      "owner": "GRC"
+    },
+    "page:admin/ai-features": {
+      "owner": "PLATFORM",
+      "note": "AI settings are Platform settings of the one admin console (U24). See page:agent-runs."
+    },
+    "page:admin/api-keys": {
+      "owner": "PLATFORM"
+    },
+    "page:admin/audit-log": {
+      "owner": "PLATFORM"
+    },
+    "page:admin/billing": {
+      "owner": "PLATFORM"
+    },
+    "page:admin/crm": {
+      "owner": "CRM",
+      "note": "CRM's section of the one admin console (U24, P04.2c): pipeline stages. Behind the module gate like the CRM root; linked from the admin landing only for a holder of crm.team_manage in a workspace that holds CRM."
+    },
+    "page:admin/devices": {
+      "owner": "GRC"
+    },
+    "page:admin/dsar-requests": {
+      "owner": "PLATFORM"
+    },
+    "page:admin/entra": {
+      "owner": "PLATFORM"
+    },
+    "page:admin/external-auditors": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ]
+    },
+    "page:admin/external-write-policy": {
+      "owner": "GRC"
+    },
+    "page:admin/identity-joiner-passes": {
+      "owner": "GRC"
+    },
+    "page:admin/identity-leaver-passes": {
+      "owner": "GRC"
+    },
+    "page:admin/identity-write-journal": {
+      "owner": "GRC"
+    },
+    "page:admin/identity-write-policy": {
+      "owner": "GRC"
+    },
+    "page:admin/integrations": {
+      "owner": "PLATFORM"
+    },
+    "page:admin/mcp": {
+      "owner": "GRC"
+    },
+    "page:admin/members": {
+      "owner": "PLATFORM"
+    },
+    "page:admin/modules": {
+      "owner": "PLATFORM",
+      "note": "Precedent for module switches (process canvas); module grants (P02) are a different mechanism."
+    },
+    "page:admin/notifications": {
+      "owner": "PLATFORM"
+    },
+    "page:admin/personnel": {
+      "owner": "GRC"
+    },
+    "page:admin/pm": {
+      "owner": "PM",
+      "note": "The PM module's section of the one admin console (Islestone module A4a, decision 822): teams and workflows, work item types, labels. Behind the module gate like the PM root; each page asks pm_admin.view, which the person's role in the module decides."
+    },
+    "page:admin/privacy": {
+      "owner": "PLATFORM"
+    },
+    "page:admin/rbac": {
+      "owner": "PLATFORM"
+    },
+    "page:admin/risk-appetite": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ]
+    },
+    "page:admin/risk-matrix": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ]
+    },
+    "page:admin/roles": {
+      "owner": "PLATFORM"
+    },
+    "page:admin/sandbox-runtime": {
+      "owner": "GRC"
+    },
+    "page:admin/scim": {
+      "owner": "PLATFORM"
+    },
+    "page:admin/security": {
+      "owner": "PLATFORM"
+    },
+    "page:admin/sso": {
+      "owner": "PLATFORM"
+    },
+    "page:admin/training": {
+      "owner": "GRC"
+    },
+    "page:admin/trust-center": {
+      "owner": "GRC"
+    },
+    "page:admin/vendor-assessment-reviews": {
+      "owner": "GRC"
+    },
+    "page:admin/vendor-templates": {
+      "owner": "GRC"
+    },
+    "page:agent-proposals": {
+      "owner": "PLATFORM",
+      "note": "See page:agent-runs: agents propose, people approve, in one queue for every module."
+    },
+    "page:agent-runs": {
+      "owner": "PLATFORM",
+      "note": "The agentic engine is one, and Platform (U25, owner decision 2026-12-13): the workspace chooses its engine once and every module plugs its agent tools in from its manifest, under the same tool funnel, grants and kill switch. Held by tests/guardrails/module-agent-engine.test.ts."
+    },
+    "page:agents": {
+      "owner": "GRC",
+      "note": "See api:agents."
+    },
+    "page:assets": {
+      "owner": "GRC"
+    },
+    "page:audits": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ],
+      "note": "Dual-use: the Compliance edition runs audits on itself, the audit edition on clients. Ownership stays GRC until the Audit module split decides."
+    },
+    "page:auth": {
+      "owner": "PLATFORM"
+    },
+    "page:calendar": {
+      "owner": "PLATFORM",
+      "note": "Aggregates deadlines from every module that publishes them."
+    },
+    "page:clauses": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ]
+    },
+    "page:client": {
+      "owner": "AUDIT",
+      "note": "Exists only in the audit edition."
+    },
+    "page:controls": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ]
+    },
+    "page:coverage": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ]
+    },
+    "page:crm": {
+      "owner": "CRM",
+      "note": "Behind the module gate: refused unless the workspace holds CRM."
+    },
+    "page:dashboard": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ],
+      "note": "Compliance dashboard; a CRM or ERP home is its own page."
+    },
+    "page:erp": {
+      "owner": "ERP",
+      "note": "Behind the module gate: refused unless the workspace holds ERP."
+    },
+    "page:evidence": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ]
+    },
+    "page:external-audit": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ],
+      "note": "External auditors exist in both editions: a Compliance workspace grants its own auditor; getExternalAuditCtx asks no edition beyond the rule."
+    },
+    "page:findings": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ]
+    },
+    "page:framework-updates": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ]
+    },
+    "page:frameworks": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ]
+    },
+    "page:incidents": {
+      "owner": "GRC"
+    },
+    "page:issues": {
+      "owner": "GRC"
+    },
+    "page:notifications": {
+      "owner": "PLATFORM"
+    },
+    "page:onboarding": {
+      "owner": "GRC"
+    },
+    "page:pm": {
+      "owner": "PM",
+      "note": "Behind the module gate: refused unless the workspace holds PM."
+    },
+    "page:policies": {
+      "owner": "GRC"
+    },
+    "page:processes": {
+      "owner": "GRC"
+    },
+    "page:reports": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ],
+      "note": "See api:reports."
+    },
+    "page:risks": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ]
+    },
+    "page:security": {
+      "owner": "PLATFORM"
+    },
+    "page:security-testing": {
+      "owner": "GRC"
+    },
+    "page:tasks": {
+      "owner": "PLATFORM",
+      "note": "The task engine is the layer every module shares (owner decision, 2026-12-13): CRM activities, ERP approvals and every later module's work are Tasks, attached to their records through TaskLink and the task usecases, never a task model of their own. Held by tests/guardrails/module-task-engine.test.ts."
+    },
+    "page:tests": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ]
+    },
+    "page:vendors": {
+      "owner": "GRC"
+    },
+    "page:vulnerabilities": {
+      "owner": "GRC"
+    },
+    "public:(root)": {
+      "owner": "PLATFORM"
+    },
+    "public:.well-known": {
+      "owner": "PLATFORM",
+      "note": "Discovery documents: OAuth metadata for the MCP endpoint and the request-signature key directory. Public by design."
+    },
+    "public:about": {
+      "owner": "PLATFORM"
+    },
+    "public:account": {
+      "owner": "PLATFORM"
+    },
+    "public:audit": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ],
+      "note": "Shared audit pack link (token), read by the pack's recipient."
+    },
+    "public:bots": {
+      "owner": "GRC",
+      "note": "Bot directory pages for the agent register."
+    },
+    "public:crm-booking": {
+      "owner": "CRM",
+      "note": "P08.3d: a customer's booking link page (token). It reads only the link's workspace language; the booking comes from flat:crm-booking, which refuses a workspace that does not hold CRM."
+    },
+    "public:dashboard": {
+      "owner": "PLATFORM",
+      "note": "Redirects a signed-in person to a workspace."
+    },
+    "public:forgot-password": {
+      "owner": "PLATFORM"
+    },
+    "public:invite": {
+      "owner": "PLATFORM"
+    },
+    "public:login": {
+      "owner": "PLATFORM"
+    },
+    "public:no-tenant": {
+      "owner": "PLATFORM"
+    },
+    "public:pm-forms": {
+      "owner": "PM",
+      "note": "A9b2: a public PM intake form and its requester's confirmation page. The form page's usecase refuses (one 404) a workspace that does not hold PM; the confirmation page reads nothing."
+    },
+    "public:privacy": {
+      "owner": "PLATFORM"
+    },
+    "public:reset-password": {
+      "owner": "PLATFORM"
+    },
+    "public:tenants": {
+      "owner": "PLATFORM"
+    },
+    "public:trust": {
+      "owner": "GRC"
+    },
+    "public:vendor-assessment": {
+      "owner": "GRC"
+    }
   },
   "routeOverrides": {
-    "api:audits/evidence-requests/copy-forward": {"owner": "AUDIT", "note": "Copying requests to the next year is the audit edition's (copyEvidenceRequestsForward refuses elsewhere)."},
-    "api:audits/evidence-requests/find-replace": {"owner": "AUDIT", "note": "Find and replace across an audit's requests is the audit edition's (assertReplaceOffered refuses elsewhere)."},
-    "api:audits/evidence-requests/find-replace/preview": {"owner": "AUDIT", "note": "Previewing a find and replace is the audit edition's (assertReplaceOffered refuses elsewhere)."},
-    "api:audits/evidence-requests/[requestId]/related": {"owner": "AUDIT", "note": "Related evidence requests are the audit edition's (evidence-request-relations refuses elsewhere)."},
-    "api:audits/evidence-requests/[requestId]/related/[otherId]": {"owner": "AUDIT", "note": "Unlinking a related evidence request is the audit edition's (evidence-request-relations refuses elsewhere)."},
-    "api:audits/evidence-requests/[requestId]/bell": {"owner": "AUDIT", "note": "A person's own bell for one request is the audit edition's (evidence-request-bells refuses elsewhere)."},
-    "api:audits/evidence-requests/[requestId]/notes": {"owner": "AUDIT", "note": "The firm's notes on a request are the audit edition's (evidence-request-notes refuses elsewhere)."},
-    "api:audits/evidence-requests/[requestId]/notes/[noteId]": {"owner": "AUDIT", "note": "Editing or deleting a note is the audit edition's (evidence-request-notes refuses elsewhere)."},
-    "api:audits/evidence-requests/[requestId]/restrictions": {"owner": "AUDIT", "note": "The firm's restrictions on the client are the audit edition's (setEvidenceRequestRestrictions refuses elsewhere)."},
-    "api:audits/evidence-requests/[requestId]/tags": {"owner": "AUDIT", "note": "The firm's tags on a request are the audit edition's (evidence-request-tags refuses elsewhere)."},
-    "api:audits/evidence-requests/[requestId]/tags/[tagId]": {"owner": "AUDIT", "note": "Taking a tag off is the audit edition's (evidence-request-tags refuses elsewhere)."},
-    "api:audits/evidence-requests/[requestId]/templates": {"owner": "AUDIT", "note": "Template files on a request are the audit edition's (evidence-request-templates refuses elsewhere)."},
-    "api:audits/evidence-requests/[requestId]/templates/[templateId]": {"owner": "AUDIT", "note": "Removing a template file is the audit edition's (evidence-request-templates refuses elsewhere)."},
-    "api:audits/evidence-requests/[requestId]/templates/[templateId]/download": {"owner": "AUDIT", "note": "Downloading a template file is the audit edition's (evidence-request-templates refuses elsewhere)."},
-    "api:audits/evidence-requests/export/xlsx": {"owner": "AUDIT", "note": "The auditors' Excel export is the audit edition's (exportEvidenceRequestsWorkbook refuses elsewhere); the CSV of one audit is both products'."},
-    "api:audits/evidence-requests/release": {"owner": "AUDIT", "note": "Setting a draft's release date is the audit edition's (setEvidenceRequestRelease refuses elsewhere)."},
-    "api:audits/evidence-requests/tags": {"owner": "AUDIT", "note": "The workspace's request tags are the audit edition's (listWorkspaceRequestTags refuses elsewhere)."},
-    "api:notifications/request-status-bells": {"owner": "AUDIT", "note": "The status-bell switch is the audit edition's: PUT refuses elsewhere; GET answers everywhere, reporting the switch as not available outside the audit edition."},
-    "org-api:tenants/[tenantId]/team": {"owner": "AUDIT", "note": "Staff assignment to a client is the audit firm's (firm-client-team refuses elsewhere)."}
+    "api:audits/evidence-requests/copy-forward": {
+      "owner": "AUDIT",
+      "note": "Copying requests to the next year is the audit edition's (copyEvidenceRequestsForward refuses elsewhere)."
+    },
+    "api:audits/evidence-requests/find-replace": {
+      "owner": "AUDIT",
+      "note": "Find and replace across an audit's requests is the audit edition's (assertReplaceOffered refuses elsewhere)."
+    },
+    "api:audits/evidence-requests/find-replace/preview": {
+      "owner": "AUDIT",
+      "note": "Previewing a find and replace is the audit edition's (assertReplaceOffered refuses elsewhere)."
+    },
+    "api:audits/evidence-requests/[requestId]/related": {
+      "owner": "AUDIT",
+      "note": "Related evidence requests are the audit edition's (evidence-request-relations refuses elsewhere)."
+    },
+    "api:audits/evidence-requests/[requestId]/related/[otherId]": {
+      "owner": "AUDIT",
+      "note": "Unlinking a related evidence request is the audit edition's (evidence-request-relations refuses elsewhere)."
+    },
+    "api:audits/evidence-requests/[requestId]/bell": {
+      "owner": "AUDIT",
+      "note": "A person's own bell for one request is the audit edition's (evidence-request-bells refuses elsewhere)."
+    },
+    "api:audits/evidence-requests/[requestId]/notes": {
+      "owner": "AUDIT",
+      "note": "The firm's notes on a request are the audit edition's (evidence-request-notes refuses elsewhere)."
+    },
+    "api:audits/evidence-requests/[requestId]/notes/[noteId]": {
+      "owner": "AUDIT",
+      "note": "Editing or deleting a note is the audit edition's (evidence-request-notes refuses elsewhere)."
+    },
+    "api:audits/evidence-requests/[requestId]/restrictions": {
+      "owner": "AUDIT",
+      "note": "The firm's restrictions on the client are the audit edition's (setEvidenceRequestRestrictions refuses elsewhere)."
+    },
+    "api:audits/evidence-requests/[requestId]/tags": {
+      "owner": "AUDIT",
+      "note": "The firm's tags on a request are the audit edition's (evidence-request-tags refuses elsewhere)."
+    },
+    "api:audits/evidence-requests/[requestId]/tags/[tagId]": {
+      "owner": "AUDIT",
+      "note": "Taking a tag off is the audit edition's (evidence-request-tags refuses elsewhere)."
+    },
+    "api:audits/evidence-requests/[requestId]/templates": {
+      "owner": "AUDIT",
+      "note": "Template files on a request are the audit edition's (evidence-request-templates refuses elsewhere)."
+    },
+    "api:audits/evidence-requests/[requestId]/templates/[templateId]": {
+      "owner": "AUDIT",
+      "note": "Removing a template file is the audit edition's (evidence-request-templates refuses elsewhere)."
+    },
+    "api:audits/evidence-requests/[requestId]/templates/[templateId]/download": {
+      "owner": "AUDIT",
+      "note": "Downloading a template file is the audit edition's (evidence-request-templates refuses elsewhere)."
+    },
+    "api:audits/evidence-requests/export/xlsx": {
+      "owner": "AUDIT",
+      "note": "The auditors' Excel export is the audit edition's (exportEvidenceRequestsWorkbook refuses elsewhere); the CSV of one audit is both products'."
+    },
+    "api:audits/evidence-requests/release": {
+      "owner": "AUDIT",
+      "note": "Setting a draft's release date is the audit edition's (setEvidenceRequestRelease refuses elsewhere)."
+    },
+    "api:audits/evidence-requests/tags": {
+      "owner": "AUDIT",
+      "note": "The workspace's request tags are the audit edition's (listWorkspaceRequestTags refuses elsewhere)."
+    },
+    "api:notifications/request-status-bells": {
+      "owner": "AUDIT",
+      "note": "The status-bell switch is the audit edition's: PUT refuses elsewhere; GET answers everywhere, reporting the switch as not available outside the audit edition."
+    },
+    "org-api:tenants/[tenantId]/team": {
+      "owner": "AUDIT",
+      "note": "Staff assignment to a client is the audit firm's (firm-client-team refuses elsewhere)."
+    }
   },
   "sideDoors": {
-    "mcp": {"owner": "GRC"},
-    "a2a": {"owner": "GRC"},
-    "agent365-message": {"owner": "GRC"},
-    "agent-run": {"owner": "GRC"},
-    "device-report": {"owner": "GRC"},
-    "trust-center": {"owner": "GRC"},
-    "vendor-assessment": {"owner": "GRC"},
-    "integration-inbound": {"owner": "PLATFORM", "note": "Inbound integration credentials; the integrations they feed are GRC today."}
+    "mcp": {
+      "owner": "GRC"
+    },
+    "a2a": {
+      "owner": "GRC"
+    },
+    "agent365-message": {
+      "owner": "GRC"
+    },
+    "agent-run": {
+      "owner": "GRC"
+    },
+    "device-report": {
+      "owner": "GRC"
+    },
+    "trust-center": {
+      "owner": "GRC"
+    },
+    "vendor-assessment": {
+      "owner": "GRC"
+    },
+    "integration-inbound": {
+      "owner": "PLATFORM",
+      "note": "Inbound integration credentials; the integrations they feed are GRC today."
+    }
   },
   "roles": {
-    "OWNER": {"owner": "PLATFORM"},
-    "ADMIN": {"owner": "PLATFORM"},
-    "EDITOR": {"owner": "PLATFORM"},
-    "READER": {"owner": "PLATFORM"},
-    "AUDITOR": {"owner": "GRC", "shared": ["AUDIT"]},
-    "AI_ADMIN": {"owner": "GRC"},
-    "EXTERNAL_AUDITOR": {"owner": "GRC", "shared": ["AUDIT"], "note": "Reaches only /external-audit through its grant; exists in both editions."},
-    "CLIENT": {"owner": "AUDIT", "note": "Reaches only /client; audit edition only."}
+    "OWNER": {
+      "owner": "PLATFORM"
+    },
+    "ADMIN": {
+      "owner": "PLATFORM"
+    },
+    "EDITOR": {
+      "owner": "PLATFORM"
+    },
+    "READER": {
+      "owner": "PLATFORM"
+    },
+    "AUDITOR": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ]
+    },
+    "AI_ADMIN": {
+      "owner": "GRC"
+    },
+    "EXTERNAL_AUDITOR": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ],
+      "note": "Reaches only /external-audit through its grant; exists in both editions."
+    },
+    "CLIENT": {
+      "owner": "AUDIT",
+      "note": "Reaches only /client; audit edition only."
+    }
   },
   "jobs": {
-    "a2a-push-delivery": {"owner": "GRC"},
-    "access-review-overdue-escalation": {"owner": "GRC"},
-    "access-review-reminder": {"owner": "GRC"},
-    "agent-365-message-reply": {"owner": "GRC"},
-    "agent-365-telemetry-export": {"owner": "GRC"},
-    "agent-credential-hygiene": {"owner": "GRC"},
-    "agent-fingerprint": {"owner": "GRC"},
-    "agent-harness-estate-staleness": {"owner": "GRC"},
-    "agent-invoke-dispatch": {"owner": "PLATFORM", "note": "See page:agent-runs."},
-    "agent-kill-switch-drill": {"owner": "GRC"},
-    "agent-owner-orphan-pass": {"owner": "GRC"},
-    "agent-proposal-expiry": {"owner": "PLATFORM", "note": "See page:agent-runs."},
-    "agent-proposal-sample-audit": {"owner": "GRC"},
-    "agent-recert-packs-prepare": {"owner": "GRC"},
-    "agent-run-execute": {"owner": "PLATFORM", "note": "See page:agent-runs."},
-    "agent-run-reaper": {"owner": "PLATFORM", "note": "See page:agent-runs."},
-    "agentic-evidence-emission": {"owner": "GRC"},
-    "audit-narrative-dispatch": {"owner": "GRC"},
-    "audit-outbox-flush": {"owner": "PLATFORM"},
-    "module-outbox-dispatch": {"owner": "PLATFORM"},
-    "module-maintenance-dispatch": {"owner": "PLATFORM", "note": "Islestone module A2d: enqueues each module's nightly jobs once a day for every live workspace holding the module."},
-    "pm-work-item-purge": {"owner": "PM", "note": "Islestone module A2d: removes one workspace's items and projects deleted more than 30 days ago."},
-    "pm-work-item-sortkey-rebalance": {"owner": "PM", "note": "Islestone module A2d: rewrites one workspace's long sort keys, keeping their order."},
-    "pm-cycle-rollover": {"owner": "PM", "note": "Islestone module A6b: closes one workspace's ended cycles, moves their unfinished items to the next cycle or out, and keeps cycle schedules filled."},
-    "pm-intake-snooze-wake": {"owner": "PM", "note": "Islestone module A8: wakes one workspace's snoozed intake requests whose day has come."},
-    "pm-intake-purge": {"owner": "PM", "note": "Islestone module A8: deletes one workspace's intake requests decided more than 90 days ago (spam 7)."},
-    "pm-work-item-due": {"owner": "PM", "note": "Islestone module A12c: reminds one workspace's people of the work items due in seven days, tomorrow and today, at 08:00 in NOTIFICATIONS_TZ."},
-    "pm-page-purge": {"owner": "PM", "note": "Islestone module A24: removes one workspace's pages deleted more than 30 days ago, with the pages deleted with them."},
-    "pm-page-sortkey-rebalance": {"owner": "PM", "note": "Islestone module A24: rewrites one workspace's long page sort keys, keeping their order."},
-    "pm-work-item-recurrence": {"owner": "PM", "note": "Islestone module A7d: makes one workspace's repeats' due occurrences, each as its rule's owner re-resolved, or holds the rule with its reason."},
-    "crm-deal-stage-changed": {"owner": "CRM", "note": "P04.1: applies a deal-stage event from the CRM outbox (a won deal makes a prospect a customer)."},
-    "crm-channel-sync": {"owner": "CRM", "note": "P08.2: reads one team mailbox into the CRM inbox, as a manager's request from the CRM outbox asks."},
-    "crm-mail-reply-send": {"owner": "CRM", "note": "P08.2: sends one queued inbox reply from the CRM outbox, asking the author, the mailbox and the recipient's consent again first."},
-    "crm-campaign-dispatch": {"owner": "CRM", "note": "P09.2a2: sends one batch of a sending campaign to the simulated marketing sink from the CRM outbox, reading the sink back first and asking each recipient's consent and suppressions again."},
-    "crm-marketing-optout-push": {"owner": "CRM", "note": "P09.2a2: tells the marketing sink about one e-mail suppression, lift, withdrawal or grant from the CRM outbox, so a stop CRM later loses to a restore still stops a send."},
-    "crm-marketing-sink-events": {"owner": "CRM", "note": "P09.3a: records what the marketing sink reported about the messages it accepted, each event once; a hard bounce or complaint suppresses the address, an unsubscribe withdraws consent."},
-    "crm-automation-sweep": {"owner": "CRM", "note": "P11.3a: sweeps one workspace's enabled CRM rules and emits one CRM_DEAL_IDLE event per deal due a follow-up; CRM's rule action decides again before it creates one."},
-    "module-automation-sweep-dispatch": {"owner": "PLATFORM", "note": "P11.3a: enqueues each module's automation sweep per workspace with an enabled module rule; names no module's logic."},
-    "audit-pack-snapshot-encryption": {"owner": "GRC"},
-    "audit-workpaper-sample-review": {"owner": "GRC"},
-    "automation-event-dispatch": {"owner": "PLATFORM"},
-    "automation-runner": {"owner": "PLATFORM"},
-    "av-rescan": {"owner": "PLATFORM"},
-    "aws-posture-collect": {"owner": "GRC"},
-    "azure-posture-collect": {"owner": "GRC"},
-    "calendar-push-dispatch": {"owner": "PLATFORM"},
-    "calendar-push-tenant": {"owner": "PLATFORM"},
-    "client-request-digest": {"owner": "AUDIT", "note": "The Monday summary to client users: reads only Client memberships in audit-edition workspaces (3e part 2)."},
-    "cloud-posture-collect-dispatch": {"owner": "GRC"},
-    "compliance-digest": {"owner": "GRC"},
-    "compliance-posture-summary": {"owner": "GRC"},
-    "compliance-posture-summary-dispatch": {"owner": "GRC"},
-    "compliance-snapshot": {"owner": "GRC"},
-    "control-test-runner": {"owner": "GRC"},
-    "control-test-scheduler": {"owner": "GRC"},
-    "daily-evidence-expiry": {"owner": "GRC"},
-    "data-lifecycle": {"owner": "PLATFORM", "note": "Runs the tenant purge. U21: ERP accounting records are kept 10 years and payroll 50 (retained set, P14); everything else is purged 90 days after soft deletion, as today."},
-    "dau-mau-aggregator": {"owner": "PLATFORM"},
-    "deadline-monitor": {"owner": "PLATFORM"},
-    "evidence-expiry-monitor": {"owner": "GRC"},
-    "evidence-import": {"owner": "GRC"},
-    "evidence-request-due-notification": {"owner": "GRC", "shared": ["AUDIT"], "note": "Evidence requests run in both editions; only the Client items are the audit edition's."},
-    "evidence-request-release": {"owner": "GRC", "shared": ["AUDIT"], "note": "Opens drafts on their release date as their scheduler (4Uj). Setting a date is the audit edition's; one stored in a Compliance workspace before decision 168 still runs."},
-    "evidence-stale-review-sweep": {"owner": "GRC"},
-    "exception-expiry-monitor": {"owner": "GRC"},
-    "external-write-dispatch": {"owner": "GRC"},
-    "gcp-posture-collect": {"owner": "GRC"},
-    "health-check": {"owner": "PLATFORM"},
-    "hris-sync": {"owner": "GRC"},
-    "hris-sync-dispatch": {"owner": "GRC"},
-    "identity-joiner-dispatch": {"owner": "GRC"},
-    "identity-joiner-pass": {"owner": "GRC"},
-    "identity-leaver-dispatch": {"owner": "GRC"},
-    "identity-leaver-pass": {"owner": "GRC"},
-    "identity-sync": {"owner": "GRC"},
-    "identity-sync-dispatch": {"owner": "GRC"},
-    "incident-notification-deadlines": {"owner": "GRC"},
-    "integration-passport-sweep": {"owner": "GRC"},
-    "key-rotation": {"owner": "PLATFORM"},
-    "knowledge-index": {"owner": "GRC"},
-    "legacy-access-pull": {"owner": "GRC"},
-    "legacy-reconcile": {"owner": "GRC"},
-    "managed-agents-provision-in-force": {"owner": "PLATFORM", "note": "See page:agent-runs."},
-    "nis2-external-evaluate": {"owner": "GRC"},
-    "nis2-external-extract": {"owner": "GRC"},
-    "nis2-external-unpack": {"owner": "GRC"},
-    "notification-dispatch": {"owner": "PLATFORM"},
-    "notification-outbox-flush": {"owner": "PLATFORM"},
-    "nvd-cve-sync": {"owner": "GRC"},
-    "onboarding-abandonment-sweep": {"owner": "PLATFORM"},
-    "policy-review-reminder": {"owner": "GRC"},
-    "report-delivery": {"owner": "PLATFORM"},
-    "retention-sweep": {"owner": "PLATFORM", "note": "Evidence retention today; ERP retention follows U21 (P14)."},
-    "risk-appetite-monitor": {"owner": "GRC"},
-    "risk-snapshot": {"owner": "GRC"},
-    "rule-chain-dispatch": {"owner": "PLATFORM"},
-    "schedule-trigger-sweep": {"owner": "PLATFORM"},
-    "sharepoint-delta-sync": {"owner": "GRC"},
-    "sharepoint-delta-sync-dispatch": {"owner": "GRC"},
-    "sharepoint-policy-pull": {"owner": "GRC"},
-    "sharepoint-subscription-renew": {"owner": "GRC"},
-    "sla-monitor": {"owner": "PLATFORM"},
-    "subflow-dispatch": {"owner": "PLATFORM"},
-    "sync-pull": {"owner": "PLATFORM"},
-    "task-due-notification": {"owner": "PLATFORM", "note": "See page:tasks: it notifies the tasks of every module."},
-    "task-reminder-dispatch": {"owner": "PLATFORM", "note": "P05.3: sends the deadline reminders of every module's tasks, as each recipient."},
-    "task-reminder-rebuild": {"owner": "PLATFORM", "note": "P05.3: rebuilds waiting task reminders from the current task versions."},
-    "module-subscription-lifecycle": {"owner": "PLATFORM", "note": "P12.2c: tells each workspace what a module's commercial term is doing, and ends a subscription left read-only too long."},
-    "tenant-dek-rotation": {"owner": "PLATFORM"},
-    "vendor-monitoring": {"owner": "GRC"},
-    "vendor-renewal-check": {"owner": "GRC"}
+    "a2a-push-delivery": {
+      "owner": "GRC"
+    },
+    "access-review-overdue-escalation": {
+      "owner": "GRC"
+    },
+    "access-review-reminder": {
+      "owner": "GRC"
+    },
+    "agent-365-message-reply": {
+      "owner": "GRC"
+    },
+    "agent-365-telemetry-export": {
+      "owner": "GRC"
+    },
+    "agent-credential-hygiene": {
+      "owner": "GRC"
+    },
+    "agent-fingerprint": {
+      "owner": "GRC"
+    },
+    "agent-harness-estate-staleness": {
+      "owner": "GRC"
+    },
+    "agent-invoke-dispatch": {
+      "owner": "PLATFORM",
+      "note": "See page:agent-runs."
+    },
+    "agent-kill-switch-drill": {
+      "owner": "GRC"
+    },
+    "agent-owner-orphan-pass": {
+      "owner": "GRC"
+    },
+    "agent-proposal-expiry": {
+      "owner": "PLATFORM",
+      "note": "See page:agent-runs."
+    },
+    "agent-proposal-sample-audit": {
+      "owner": "GRC"
+    },
+    "agent-recert-packs-prepare": {
+      "owner": "GRC"
+    },
+    "agent-run-execute": {
+      "owner": "PLATFORM",
+      "note": "See page:agent-runs."
+    },
+    "agent-run-reaper": {
+      "owner": "PLATFORM",
+      "note": "See page:agent-runs."
+    },
+    "agentic-evidence-emission": {
+      "owner": "GRC"
+    },
+    "audit-narrative-dispatch": {
+      "owner": "GRC"
+    },
+    "audit-outbox-flush": {
+      "owner": "PLATFORM"
+    },
+    "module-outbox-dispatch": {
+      "owner": "PLATFORM"
+    },
+    "module-maintenance-dispatch": {
+      "owner": "PLATFORM",
+      "note": "Islestone module A2d: enqueues each module's nightly jobs once a day for every live workspace holding the module."
+    },
+    "pm-work-item-purge": {
+      "owner": "PM",
+      "note": "Islestone module A2d: removes one workspace's items and projects deleted more than 30 days ago."
+    },
+    "pm-work-item-sortkey-rebalance": {
+      "owner": "PM",
+      "note": "Islestone module A2d: rewrites one workspace's long sort keys, keeping their order."
+    },
+    "pm-cycle-rollover": {
+      "owner": "PM",
+      "note": "Islestone module A6b: closes one workspace's ended cycles, moves their unfinished items to the next cycle or out, and keeps cycle schedules filled."
+    },
+    "pm-intake-snooze-wake": {
+      "owner": "PM",
+      "note": "Islestone module A8: wakes one workspace's snoozed intake requests whose day has come."
+    },
+    "pm-intake-purge": {
+      "owner": "PM",
+      "note": "Islestone module A8: deletes one workspace's intake requests decided more than 90 days ago (spam 7), and its inbound email deliveries after 30 (A9c)."
+    },
+    "pm-intake-email-fetch": {
+      "owner": "PM",
+      "note": "Islestone module A9c: fetches one received email and makes its intake request or follow-up; enqueued by the inbound webhook."
+    },
+    "pm-work-item-due": {
+      "owner": "PM",
+      "note": "Islestone module A12c: reminds one workspace's people of the work items due in seven days, tomorrow and today, at 08:00 in NOTIFICATIONS_TZ."
+    },
+    "pm-page-purge": {
+      "owner": "PM",
+      "note": "Islestone module A24: removes one workspace's pages deleted more than 30 days ago, with the pages deleted with them."
+    },
+    "pm-page-sortkey-rebalance": {
+      "owner": "PM",
+      "note": "Islestone module A24: rewrites one workspace's long page sort keys, keeping their order."
+    },
+    "pm-work-item-recurrence": {
+      "owner": "PM",
+      "note": "Islestone module A7d: makes one workspace's repeats' due occurrences, each as its rule's owner re-resolved, or holds the rule with its reason."
+    },
+    "crm-deal-stage-changed": {
+      "owner": "CRM",
+      "note": "P04.1: applies a deal-stage event from the CRM outbox (a won deal makes a prospect a customer)."
+    },
+    "crm-channel-sync": {
+      "owner": "CRM",
+      "note": "P08.2: reads one team mailbox into the CRM inbox, as a manager's request from the CRM outbox asks."
+    },
+    "crm-mail-reply-send": {
+      "owner": "CRM",
+      "note": "P08.2: sends one queued inbox reply from the CRM outbox, asking the author, the mailbox and the recipient's consent again first."
+    },
+    "crm-campaign-dispatch": {
+      "owner": "CRM",
+      "note": "P09.2a2: sends one batch of a sending campaign to the simulated marketing sink from the CRM outbox, reading the sink back first and asking each recipient's consent and suppressions again."
+    },
+    "crm-marketing-optout-push": {
+      "owner": "CRM",
+      "note": "P09.2a2: tells the marketing sink about one e-mail suppression, lift, withdrawal or grant from the CRM outbox, so a stop CRM later loses to a restore still stops a send."
+    },
+    "crm-marketing-sink-events": {
+      "owner": "CRM",
+      "note": "P09.3a: records what the marketing sink reported about the messages it accepted, each event once; a hard bounce or complaint suppresses the address, an unsubscribe withdraws consent."
+    },
+    "crm-automation-sweep": {
+      "owner": "CRM",
+      "note": "P11.3a: sweeps one workspace's enabled CRM rules and emits one CRM_DEAL_IDLE event per deal due a follow-up; CRM's rule action decides again before it creates one."
+    },
+    "module-automation-sweep-dispatch": {
+      "owner": "PLATFORM",
+      "note": "P11.3a: enqueues each module's automation sweep per workspace with an enabled module rule; names no module's logic."
+    },
+    "audit-pack-snapshot-encryption": {
+      "owner": "GRC"
+    },
+    "audit-workpaper-sample-review": {
+      "owner": "GRC"
+    },
+    "automation-event-dispatch": {
+      "owner": "PLATFORM"
+    },
+    "automation-runner": {
+      "owner": "PLATFORM"
+    },
+    "av-rescan": {
+      "owner": "PLATFORM"
+    },
+    "aws-posture-collect": {
+      "owner": "GRC"
+    },
+    "azure-posture-collect": {
+      "owner": "GRC"
+    },
+    "calendar-push-dispatch": {
+      "owner": "PLATFORM"
+    },
+    "calendar-push-tenant": {
+      "owner": "PLATFORM"
+    },
+    "client-request-digest": {
+      "owner": "AUDIT",
+      "note": "The Monday summary to client users: reads only Client memberships in audit-edition workspaces (3e part 2)."
+    },
+    "cloud-posture-collect-dispatch": {
+      "owner": "GRC"
+    },
+    "compliance-digest": {
+      "owner": "GRC"
+    },
+    "compliance-posture-summary": {
+      "owner": "GRC"
+    },
+    "compliance-posture-summary-dispatch": {
+      "owner": "GRC"
+    },
+    "compliance-snapshot": {
+      "owner": "GRC"
+    },
+    "control-test-runner": {
+      "owner": "GRC"
+    },
+    "control-test-scheduler": {
+      "owner": "GRC"
+    },
+    "daily-evidence-expiry": {
+      "owner": "GRC"
+    },
+    "data-lifecycle": {
+      "owner": "PLATFORM",
+      "note": "Runs the tenant purge. U21: ERP accounting records are kept 10 years and payroll 50 (retained set, P14); everything else is purged 90 days after soft deletion, as today."
+    },
+    "dau-mau-aggregator": {
+      "owner": "PLATFORM"
+    },
+    "deadline-monitor": {
+      "owner": "PLATFORM"
+    },
+    "evidence-expiry-monitor": {
+      "owner": "GRC"
+    },
+    "evidence-import": {
+      "owner": "GRC"
+    },
+    "evidence-request-due-notification": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ],
+      "note": "Evidence requests run in both editions; only the Client items are the audit edition's."
+    },
+    "evidence-request-release": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ],
+      "note": "Opens drafts on their release date as their scheduler (4Uj). Setting a date is the audit edition's; one stored in a Compliance workspace before decision 168 still runs."
+    },
+    "evidence-stale-review-sweep": {
+      "owner": "GRC"
+    },
+    "exception-expiry-monitor": {
+      "owner": "GRC"
+    },
+    "external-write-dispatch": {
+      "owner": "GRC"
+    },
+    "gcp-posture-collect": {
+      "owner": "GRC"
+    },
+    "health-check": {
+      "owner": "PLATFORM"
+    },
+    "hris-sync": {
+      "owner": "GRC"
+    },
+    "hris-sync-dispatch": {
+      "owner": "GRC"
+    },
+    "identity-joiner-dispatch": {
+      "owner": "GRC"
+    },
+    "identity-joiner-pass": {
+      "owner": "GRC"
+    },
+    "identity-leaver-dispatch": {
+      "owner": "GRC"
+    },
+    "identity-leaver-pass": {
+      "owner": "GRC"
+    },
+    "identity-sync": {
+      "owner": "GRC"
+    },
+    "identity-sync-dispatch": {
+      "owner": "GRC"
+    },
+    "incident-notification-deadlines": {
+      "owner": "GRC"
+    },
+    "integration-passport-sweep": {
+      "owner": "GRC"
+    },
+    "key-rotation": {
+      "owner": "PLATFORM"
+    },
+    "knowledge-index": {
+      "owner": "GRC"
+    },
+    "legacy-access-pull": {
+      "owner": "GRC"
+    },
+    "legacy-reconcile": {
+      "owner": "GRC"
+    },
+    "managed-agents-provision-in-force": {
+      "owner": "PLATFORM",
+      "note": "See page:agent-runs."
+    },
+    "nis2-external-evaluate": {
+      "owner": "GRC"
+    },
+    "nis2-external-extract": {
+      "owner": "GRC"
+    },
+    "nis2-external-unpack": {
+      "owner": "GRC"
+    },
+    "notification-dispatch": {
+      "owner": "PLATFORM"
+    },
+    "notification-outbox-flush": {
+      "owner": "PLATFORM"
+    },
+    "nvd-cve-sync": {
+      "owner": "GRC"
+    },
+    "onboarding-abandonment-sweep": {
+      "owner": "PLATFORM"
+    },
+    "policy-review-reminder": {
+      "owner": "GRC"
+    },
+    "report-delivery": {
+      "owner": "PLATFORM"
+    },
+    "retention-sweep": {
+      "owner": "PLATFORM",
+      "note": "Evidence retention today; ERP retention follows U21 (P14)."
+    },
+    "risk-appetite-monitor": {
+      "owner": "GRC"
+    },
+    "risk-snapshot": {
+      "owner": "GRC"
+    },
+    "rule-chain-dispatch": {
+      "owner": "PLATFORM"
+    },
+    "schedule-trigger-sweep": {
+      "owner": "PLATFORM"
+    },
+    "sharepoint-delta-sync": {
+      "owner": "GRC"
+    },
+    "sharepoint-delta-sync-dispatch": {
+      "owner": "GRC"
+    },
+    "sharepoint-policy-pull": {
+      "owner": "GRC"
+    },
+    "sharepoint-subscription-renew": {
+      "owner": "GRC"
+    },
+    "sla-monitor": {
+      "owner": "PLATFORM"
+    },
+    "subflow-dispatch": {
+      "owner": "PLATFORM"
+    },
+    "sync-pull": {
+      "owner": "PLATFORM"
+    },
+    "task-due-notification": {
+      "owner": "PLATFORM",
+      "note": "See page:tasks: it notifies the tasks of every module."
+    },
+    "task-reminder-dispatch": {
+      "owner": "PLATFORM",
+      "note": "P05.3: sends the deadline reminders of every module's tasks, as each recipient."
+    },
+    "task-reminder-rebuild": {
+      "owner": "PLATFORM",
+      "note": "P05.3: rebuilds waiting task reminders from the current task versions."
+    },
+    "module-subscription-lifecycle": {
+      "owner": "PLATFORM",
+      "note": "P12.2c: tells each workspace what a module's commercial term is doing, and ends a subscription left read-only too long."
+    },
+    "tenant-dek-rotation": {
+      "owner": "PLATFORM"
+    },
+    "vendor-monitoring": {
+      "owner": "GRC"
+    },
+    "vendor-renewal-check": {
+      "owner": "GRC"
+    }
   },
   "schemaFiles": {
     "agentic.prisma": "GRC",
@@ -489,44 +1657,176 @@
     "vendor.prisma": "GRC"
   },
   "modelOverrides": {
-    "AccessReview": {"owner": "GRC"},
-    "AccessReviewConnectedDecision": {"owner": "GRC"},
-    "AccessReviewDecision": {"owner": "GRC"},
-    "AgentActionReceipt": {"owner": "GRC"},
-    "AgentProposal": {"owner": "PLATFORM", "note": "The agent engine's model (owner decision 831; D13 calls the engine Platform's): a module may key to it, as the PM module's waiting on an agent session will."},
-    "AgentProposalApproval": {"owner": "PLATFORM", "note": "The agent engine's model (owner decision 831; D13 calls the engine Platform's): a module may key to it, as the PM module's waiting on an agent session will."},
-    "AgentProposalSampleAudit": {"owner": "PLATFORM", "note": "The agent engine's model (owner decision 831; D13 calls the engine Platform's): a module may key to it, as the PM module's waiting on an agent session will."},
-    "AiDecisionLog": {"owner": "GRC"},
-    "AuditEvidenceRequest": {"owner": "GRC", "shared": ["AUDIT"], "note": "Evidence requests run in both editions."},
-    "AuditEvidenceRequestBell": {"owner": "AUDIT", "note": "A person's own bell for one request, audit edition only (decision 168); a row in a Compliance workspace is ignored."},
-    "AuditEvidenceRequestClientItem": {"owner": "AUDIT", "note": "What a Client adds to a request; the Client exists only in the audit edition."},
-    "AuditEvidenceRequestEvidence": {"owner": "GRC", "shared": ["AUDIT"], "note": "Evidence requests run in both editions."},
-    "AuditEvidenceRequestNote": {"owner": "AUDIT", "note": "The firm's notes, audit edition only (decision 168); a row in a Compliance workspace stays, hidden."},
-    "AuditEvidenceRequestRelation": {"owner": "AUDIT", "note": "Related requests, audit edition only (4Uo)."},
-    "AuditEvidenceRequestRequestee": {"owner": "GRC", "shared": ["AUDIT"], "note": "Evidence requests run in both editions."},
-    "AuditEvidenceRequestRequester": {"owner": "GRC", "shared": ["AUDIT"], "note": "Evidence requests run in both editions."},
-    "AuditEvidenceRequestSequence": {"owner": "GRC", "shared": ["AUDIT"], "note": "Evidence requests run in both editions."},
-    "AuditEvidenceRequestTag": {"owner": "AUDIT", "note": "The firm's tags, audit edition only (decision 168); a row in a Compliance workspace stays, hidden."},
-    "AuditEvidenceRequestTemplate": {"owner": "AUDIT", "note": "Template files for the client, audit edition only (decision 168); a row in a Compliance workspace stays, hidden."},
-    "Employee": {"owner": "GRC", "note": "Status has one write seam (HRIS sync). U22: the HRIS stays the record; ERP employment (P22) links by id, read-only, and never becomes a second seam."},
-    "ExternalAuditorGrant": {"owner": "GRC", "shared": ["AUDIT"], "note": "External auditor grants exist in both editions."},
-    "ExternalAuditorGrantArea": {"owner": "GRC", "shared": ["AUDIT"], "note": "External auditor grants exist in both editions."},
-    "ExternalAuditorGrantCycle": {"owner": "GRC", "shared": ["AUDIT"], "note": "External auditor grants exist in both editions."},
-    "ExternalAuditorGrantTemplate": {"owner": "GRC", "shared": ["AUDIT"], "note": "External auditor grants exist in both editions."},
-    "FileRecord": {"owner": "PLATFORM", "note": "Stored file; the record pointing at it belongs to its module."},
-    "IdentityDepartmentGroupRule": {"owner": "GRC"},
-    "KnowledgeChunk": {"owner": "PLATFORM", "note": "The agent engine's model (owner decision 831; D13 calls the engine Platform's): a module may key to it, as the PM module's waiting on an agent session will."},
-    "KnowledgeChunkEmbedding": {"owner": "PLATFORM", "note": "The agent engine's model (owner decision 831; D13 calls the engine Platform's): a module may key to it, as the PM module's waiting on an agent session will."},
-    "OrgDashboardWidget": {"owner": "GRC"},
-    "OrgInitiativeLink": {"owner": "GRC"},
-    "OrgMaturityRating": {"owner": "GRC"},
-    "OrgSecurityInitiative": {"owner": "GRC"},
-    "OrgThreatLevel": {"owner": "GRC"},
-    "TenantOnboarding": {"owner": "GRC"},
-    "Vendor": {"owner": "GRC", "note": "Dual-use: the plan maps ERP suppliers onto this record (P15 bills); until that contract exists ERP reads it, never writes its GRC fields."},
-    "WorkflowRun": {"owner": "PLATFORM", "note": "The agent engine's model (owner decision 831; D13 calls the engine Platform's): a module may key to it, as the PM module's waiting on an agent session will."},
-    "WorkflowRunCheckpoint": {"owner": "PLATFORM", "note": "The agent engine's model (owner decision 831; D13 calls the engine Platform's): a module may key to it, as the PM module's waiting on an agent session will."},
-    "WorkflowRunDeferral": {"owner": "PLATFORM", "note": "The agent engine's model (owner decision 831; D13 calls the engine Platform's): a module may key to it, as the PM module's waiting on an agent session will."},
-    "WorkflowStep": {"owner": "PLATFORM", "note": "The agent engine's model (owner decision 831; D13 calls the engine Platform's): a module may key to it, as the PM module's waiting on an agent session will."}
+    "AccessReview": {
+      "owner": "GRC"
+    },
+    "AccessReviewConnectedDecision": {
+      "owner": "GRC"
+    },
+    "AccessReviewDecision": {
+      "owner": "GRC"
+    },
+    "AgentActionReceipt": {
+      "owner": "GRC"
+    },
+    "AgentProposal": {
+      "owner": "PLATFORM",
+      "note": "The agent engine's model (owner decision 831; D13 calls the engine Platform's): a module may key to it, as the PM module's waiting on an agent session will."
+    },
+    "AgentProposalApproval": {
+      "owner": "PLATFORM",
+      "note": "The agent engine's model (owner decision 831; D13 calls the engine Platform's): a module may key to it, as the PM module's waiting on an agent session will."
+    },
+    "AgentProposalSampleAudit": {
+      "owner": "PLATFORM",
+      "note": "The agent engine's model (owner decision 831; D13 calls the engine Platform's): a module may key to it, as the PM module's waiting on an agent session will."
+    },
+    "AiDecisionLog": {
+      "owner": "GRC"
+    },
+    "AuditEvidenceRequest": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ],
+      "note": "Evidence requests run in both editions."
+    },
+    "AuditEvidenceRequestBell": {
+      "owner": "AUDIT",
+      "note": "A person's own bell for one request, audit edition only (decision 168); a row in a Compliance workspace is ignored."
+    },
+    "AuditEvidenceRequestClientItem": {
+      "owner": "AUDIT",
+      "note": "What a Client adds to a request; the Client exists only in the audit edition."
+    },
+    "AuditEvidenceRequestEvidence": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ],
+      "note": "Evidence requests run in both editions."
+    },
+    "AuditEvidenceRequestNote": {
+      "owner": "AUDIT",
+      "note": "The firm's notes, audit edition only (decision 168); a row in a Compliance workspace stays, hidden."
+    },
+    "AuditEvidenceRequestRelation": {
+      "owner": "AUDIT",
+      "note": "Related requests, audit edition only (4Uo)."
+    },
+    "AuditEvidenceRequestRequestee": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ],
+      "note": "Evidence requests run in both editions."
+    },
+    "AuditEvidenceRequestRequester": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ],
+      "note": "Evidence requests run in both editions."
+    },
+    "AuditEvidenceRequestSequence": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ],
+      "note": "Evidence requests run in both editions."
+    },
+    "AuditEvidenceRequestTag": {
+      "owner": "AUDIT",
+      "note": "The firm's tags, audit edition only (decision 168); a row in a Compliance workspace stays, hidden."
+    },
+    "AuditEvidenceRequestTemplate": {
+      "owner": "AUDIT",
+      "note": "Template files for the client, audit edition only (decision 168); a row in a Compliance workspace stays, hidden."
+    },
+    "Employee": {
+      "owner": "GRC",
+      "note": "Status has one write seam (HRIS sync). U22: the HRIS stays the record; ERP employment (P22) links by id, read-only, and never becomes a second seam."
+    },
+    "ExternalAuditorGrant": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ],
+      "note": "External auditor grants exist in both editions."
+    },
+    "ExternalAuditorGrantArea": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ],
+      "note": "External auditor grants exist in both editions."
+    },
+    "ExternalAuditorGrantCycle": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ],
+      "note": "External auditor grants exist in both editions."
+    },
+    "ExternalAuditorGrantTemplate": {
+      "owner": "GRC",
+      "shared": [
+        "AUDIT"
+      ],
+      "note": "External auditor grants exist in both editions."
+    },
+    "FileRecord": {
+      "owner": "PLATFORM",
+      "note": "Stored file; the record pointing at it belongs to its module."
+    },
+    "IdentityDepartmentGroupRule": {
+      "owner": "GRC"
+    },
+    "KnowledgeChunk": {
+      "owner": "PLATFORM",
+      "note": "The agent engine's model (owner decision 831; D13 calls the engine Platform's): a module may key to it, as the PM module's waiting on an agent session will."
+    },
+    "KnowledgeChunkEmbedding": {
+      "owner": "PLATFORM",
+      "note": "The agent engine's model (owner decision 831; D13 calls the engine Platform's): a module may key to it, as the PM module's waiting on an agent session will."
+    },
+    "OrgDashboardWidget": {
+      "owner": "GRC"
+    },
+    "OrgInitiativeLink": {
+      "owner": "GRC"
+    },
+    "OrgMaturityRating": {
+      "owner": "GRC"
+    },
+    "OrgSecurityInitiative": {
+      "owner": "GRC"
+    },
+    "OrgThreatLevel": {
+      "owner": "GRC"
+    },
+    "TenantOnboarding": {
+      "owner": "GRC"
+    },
+    "Vendor": {
+      "owner": "GRC",
+      "note": "Dual-use: the plan maps ERP suppliers onto this record (P15 bills); until that contract exists ERP reads it, never writes its GRC fields."
+    },
+    "WorkflowRun": {
+      "owner": "PLATFORM",
+      "note": "The agent engine's model (owner decision 831; D13 calls the engine Platform's): a module may key to it, as the PM module's waiting on an agent session will."
+    },
+    "WorkflowRunCheckpoint": {
+      "owner": "PLATFORM",
+      "note": "The agent engine's model (owner decision 831; D13 calls the engine Platform's): a module may key to it, as the PM module's waiting on an agent session will."
+    },
+    "WorkflowRunDeferral": {
+      "owner": "PLATFORM",
+      "note": "The agent engine's model (owner decision 831; D13 calls the engine Platform's): a module may key to it, as the PM module's waiting on an agent session will."
+    },
+    "WorkflowStep": {
+      "owner": "PLATFORM",
+      "note": "The agent engine's model (owner decision 831; D13 calls the engine Platform's): a module may key to it, as the PM module's waiting on an agent session will."
+    }
   }
 }
