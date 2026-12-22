@@ -31,6 +31,7 @@ import { formatKey } from '@/app-layer/domain/pm/work-item-key';
 import { isClosedCategory } from '@/app-layer/domain/pm/workflow-state';
 import { writePmBells, type PmBell } from '@/app-layer/notifications/pm/bells';
 import { mailPmNotices, type PmMailNotice } from '@/app-layer/notifications/pm/mail';
+import { resolveListRecipients } from '@/app-layer/notifications/pm/recipient-list';
 import { resolveTenantSlugForLinks, tenantPageLink } from '@/app-layer/notifications/tenant-link';
 import { resolveProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { IntakeRepository } from '@/app-layer/repositories/pm/IntakeRepository';
@@ -244,21 +245,27 @@ export interface IntakeBellRequest {
 }
 
 /**
- * A new request, to each member on the project's notify list who may still
- * read intake, never the person who sent it. For any way a request comes in:
+ * A new request, to each person on the project's notify list or its recipient
+ * list (A12g) who may still read intake, once, never the person who sent it. For any way a request comes in:
  * the internal form and the public form (A9b) call it as they store one.
  */
 export function ringIntakeReceived(db: PrismaTx, ctx: RequestContext, request: IntakeBellRequest, projectKeyPrefix: string): void {
     deferAfterCommit(db, ctx.tenantId, () =>
         runInPmContext(ctx, async (after) => {
-            const notify = (await IntakeRepository.listNotifyMembers(after, ctx, [request.projectId])).map((n) => n.userId).filter((id) => id !== ctx.userId);
-            const readers = await PmMemberRepository.activeUserIdsWho(after, ctx, notify, (p) => p.pm_intake.view);
-            if (readers.size === 0) return;
+            const listId = (await IntakeRepository.getProjectIntake(after, ctx, request.projectId))?.recipientListId;
+            const { userIds } = await resolveListRecipients(after, ctx, {
+                listIds: listId ? [listId] : [],
+                projectId: request.projectId,
+                alsoUserIds: (await IntakeRepository.listNotifyMembers(after, ctx, [request.projectId])).map((n) => n.userId),
+                may: (p) => p.pm_intake.view,
+            });
+            const readers = userIds.filter((id) => id !== ctx.userId);
+            if (readers.length === 0) return;
             const linkUrl = tenantPageLink(await resolveTenantSlugForLinks(after, ctx), intakePath(request.id));
             await writePmBells(
                 after,
                 ctx.tenantId,
-                [...readers].map((userId) => ({
+                readers.map((userId) => ({
                     kind: 'PM_INTAKE_REQUEST_RECEIVED' as const,
                     userId,
                     params: { project: projectKeyPrefix, title: request.title },

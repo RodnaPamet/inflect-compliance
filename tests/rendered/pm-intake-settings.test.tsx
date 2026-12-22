@@ -115,8 +115,8 @@ const MANAGE: IntakeAffordances = { view: true, triage: true, createItems: true,
 const READ_ONLY: IntakeAffordances = { view: true, triage: false, createItems: false, manage: false };
 
 const PROJECTS: ProjectIntakeSettings[] = [
-    { projectId: 'p-1', projectName: 'Islands', keyPrefix: 'ISL', enabled: true, notifyUserIds: ['u-ana'], pendingCount: 2, emailEnabled: false, emailAddress: null },
-    { projectId: 'p-2', projectName: 'Harbour', keyPrefix: 'HAR', enabled: false, notifyUserIds: [], pendingCount: 0, emailEnabled: false, emailAddress: null },
+    { projectId: 'p-1', projectName: 'Islands', keyPrefix: 'ISL', enabled: true, notifyUserIds: ['u-ana'], recipientListId: null, pendingCount: 2, emailEnabled: false, emailAddress: null },
+    { projectId: 'p-2', projectName: 'Harbour', keyPrefix: 'HAR', enabled: false, notifyUserIds: [], recipientListId: null, pendingCount: 0, emailEnabled: false, emailAddress: null },
 ];
 const DEFINITION: IntakeFormDefinition = {
     requester: { name: 'OFF', email: 'OFF' },

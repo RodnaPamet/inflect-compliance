@@ -211,9 +211,12 @@ describe('an executor that computes a refusal must report one', () => {
             // 87 since `pm-notification-digest` (Islestone module A12e), which
             // refuses nothing: a person with nothing to read is not mailed, a
             // digest already sent that day is not counted, and a failure throws.
-            callSites: 87,
+            // 88 since `pm-notification-purge` (Islestone module A12g), which
+            // refuses nothing: a row deleted first is not counted, and a
+            // failure throws.
+            callSites: 88,
             carryingASignal: 15,
-            withoutASignal: 72,
+            withoutASignal: 73,
         });
     });
 
