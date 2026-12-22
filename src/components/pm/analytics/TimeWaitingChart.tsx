@@ -30,7 +30,7 @@ import { Bar } from '@visx/shape';
 import type { WaitingPartyRow, WaitingResponse } from '@/lib/pm/analytics/types';
 
 import type { AnalyticsRead } from './use-analytics';
-import { ChartSection, FiguresTable } from './ChartSection';
+import { ChartSection, FiguresTable, type SectionOverrides } from './ChartSection';
 
 const MARGIN = { top: 4, right: 12, bottom: 24, left: 120 };
 /** A person's row, tall enough for its name. */
@@ -73,7 +73,7 @@ function Bars({ rows, names, says, width, height }: { rows: readonly WaitingPart
     );
 }
 
-export function TimeWaitingChart({ read }: { read: AnalyticsRead<WaitingResponse> }) {
+export function TimeWaitingChart({ read, section }: { read: AnalyticsRead<WaitingResponse>; section?: SectionOverrides }) {
     const tWait = useTranslations('modules.pm.analytics.waiting');
     const data = read.data;
     const rows = data ? (data.people ?? (data.self ? [data.self] : [])) : [];
@@ -110,6 +110,7 @@ export function TimeWaitingChart({ read }: { read: AnalyticsRead<WaitingResponse
             failed={!!read.error}
             tooLarge={read.tooLarge}
             empty={nothing}
+            {...section}
             chartHeight={MARGIN.top + MARGIN.bottom + rows.length * ROW_HEIGHT}
             chart={() => (
                 <div
