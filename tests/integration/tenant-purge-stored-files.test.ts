@@ -132,4 +132,33 @@ describe('a purged workspace takes its stored files with it', () => {
         expect(second?.storage).toEqual({ deleted: 1, failed: 0 });
         expect(await exists(upload)).toBe(false);
     });
+
+    it('leaves a workspace restored while an earlier one was being purged', async () => {
+        const uploads = new Map([
+            [GONE, await storedWithRecord(GONE, 'upload.txt')],
+            [NEIGHBOUR, await storedWithRecord(NEIGHBOUR, 'upload.txt')],
+        ]);
+        await prisma.tenant.updateMany({
+            where: { id: { in: TENANTS } },
+            data: { deletedAt: new Date(Date.now() - 100 * 86_400_000) },
+        });
+        // Whichever goes first, the other is restored while its files go.
+        const real = storage.deletePrefix.bind(storage);
+        let restored = '';
+        jest.spyOn(storage, 'deletePrefix').mockImplementation(async (prefix) => {
+            const first = TENANTS.find((id) => prefix === `tenants/${id}/`);
+            if (first && !restored) {
+                restored = first === GONE ? NEIGHBOUR : GONE;
+                await prisma.tenant.update({ where: { id: restored }, data: { deletedAt: null } });
+            }
+            return real(prefix);
+        });
+
+        const purged = (await purgeSoftDeletedTenants()).map((r) => r.tenantId);
+
+        expect(TENANTS).toContain(restored);
+        expect(purged).not.toContain(restored);
+        expect(await recordCount(restored)).toBe(1);
+        expect(await exists(uploads.get(restored)!)).toBe(true);
+    });
 });

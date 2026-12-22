@@ -210,6 +210,15 @@ export async function claimUnheldFiles(tx: PrismaTx, input: ClaimInput): Promise
     return { claimed, held: held.size };
 }
 
+/**
+ * The provider said this object does not exist. Read from the error's code, not
+ * its text: a host that could not be resolved (`ENOTFOUND`) and a missing
+ * bucket also say "not found", and leave the bytes where they are.
+ */
+function isAlreadyAbsent(error: Error): boolean {
+    return error.name === 'NoSuchKey' || (error as NodeJS.ErrnoException).code === 'ENOENT';
+}
+
 /** Delete one file's bytes from the provider that wrote them. False when they may still be there. */
 export async function deleteFileBytes(file: ClaimedFile): Promise<boolean> {
     try {
@@ -218,7 +227,7 @@ export async function deleteFileBytes(file: ClaimedFile): Promise<boolean> {
     } catch (err) {
         const error = err instanceof Error ? err : new Error(String(err));
         // Already absent is the state asked for.
-        if (/not\s*found|NoSuchKey|ENOENT/i.test(error.message)) return true;
+        if (isAlreadyAbsent(error)) return true;
         logger.error('stored file delete failed; the bytes may remain and will be tried again', {
             component: 'stored-file-release',
             tenantId: file.tenantId,

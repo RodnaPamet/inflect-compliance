@@ -222,9 +222,20 @@ describe('when the storage provider refuses the delete', () => {
 
     it('treats an object that is already absent as deleted', async () => {
         const file = await storedFile();
-        jest.spyOn(storage, 'delete').mockRejectedValue(new Error('NoSuchKey: the specified key does not exist'));
+        jest.spyOn(storage, 'delete').mockRejectedValue(Object.assign(new Error('The specified key does not exist.'), { name: 'NoSuchKey' }));
         await purgeEvidence(ctx(), await deletedEvidence(file));
         expect(await recordOf(file.id)).toEqual({ status: 'DELETED', deletedAt: expect.any(Date) });
+    });
+
+    it.each([
+        ['an unresolved host', Object.assign(new Error('getaddrinfo ENOTFOUND bucket.example.test'), { code: 'ENOTFOUND' })],
+        ['a missing bucket', Object.assign(new Error('The specified bucket was not found'), { name: 'NoSuchBucket' })],
+    ])('leaves the file owed on %s', async (_what, failure) => {
+        const file = await storedFile();
+        jest.spyOn(storage, 'delete').mockRejectedValue(failure);
+        await purgeEvidence(ctx(), await deletedEvidence(file));
+        expect(await recordOf(file.id)).toEqual({ status: 'DELETED', deletedAt: null });
+        expect(await attested(file.id)).toBe(0);
     });
 });
 

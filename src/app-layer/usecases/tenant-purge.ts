@@ -316,7 +316,7 @@ export async function purgeSoftDeletedTenants(
 
     return runInGlobalContext(async (db) => {
         const raw = db as unknown as {
-            $queryRawUnsafe: (q: string) => Promise<unknown>;
+            $queryRawUnsafe: (q: string, ...v: unknown[]) => Promise<unknown>;
             $executeRawUnsafe: (q: string, ...v: unknown[]) => Promise<number>;
         };
 
@@ -357,14 +357,34 @@ export async function purgeSoftDeletedTenants(
             //
             // Per tenant rather than per run, so one tenant failing does not
             // roll back the ones that already succeeded.
-            const { deleted, totalRows } = await (
+            const purged = await (
                 db as unknown as {
                     $transaction: <T>(fn: (tx: unknown) => Promise<T>) => Promise<T>;
                 }
             ).$transaction(async (txRaw) => {
                 const tx = txRaw as typeof raw;
+                // STILL DELETED? The list was read before the tenants ahead of
+                // this one were purged and Anthropic was asked, minutes ago. A
+                // workspace restored since keeps its rows and its files, and
+                // the lock holds a restore until this purge has ended.
+                if (!options.tenantId) {
+                    const still = (await tx.$queryRawUnsafe(
+                        `SELECT "id" FROM "Tenant" WHERE "id" = $1 AND "deletedAt" < $2::timestamp FOR NO KEY UPDATE`,
+                        tenant.id,
+                        cutoff.toISOString(),
+                    )) as unknown[];
+                    if (still.length === 0) return null;
+                }
                 return purgeOneTenant(tx, tenant.id, order, dryRun);
             });
+            if (!purged) {
+                logger.warn('tenant purge: no longer deleted, so nothing was purged', {
+                    component: 'tenant-purge',
+                    tenantId: tenant.id,
+                });
+                continue;
+            }
+            const { deleted, totalRows } = purged;
             // THE STORED FILES, ONCE THE ROWS ARE COMMITTED GONE. Outside the
             // transaction: a purge that rolls back must delete no file, and no
             // lock may wait on a storage provider. The tombstone is selected
