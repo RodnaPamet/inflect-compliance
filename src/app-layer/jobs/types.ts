@@ -1087,6 +1087,8 @@ export interface JobPayloadMap {
     'pm-automation-event-dispatch': { tenantId: string; eventId: string };
     /** Islestone module A35b: run a PM rule's Next or Otherwise rule after the execution it follows. */
     'pm-automation-rule-chain-dispatch': { tenantId: string; ruleId: string; sourceExecutionId: string; branch: 'next' | 'otherwise' };
+    /** Islestone module A35d: run a PM automation execution a person asked for. */
+    'pm-automation-execution-run': { tenantId: string; executionId: string };
     /** Islestone module A35b: end a workspace's stuck PM executions and queue its waiting events again. */
     'pm-automation-sweep': { tenantId: string };
     /** Islestone module A35b: purge a workspace's PM automation executions past 90 days. */
@@ -2441,6 +2443,13 @@ export const JOB_DEFAULTS: Record<JobName, {
     },
     'pm-automation-rule-chain-dispatch': {
         // Retried: the execution it follows is its key, so it runs once.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 10_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-automation-execution-run': {
+        // Retried: only a pending execution is begun, so it runs once.
         attempts: 3,
         backoff: { type: 'exponential', delay: 10_000 },
         removeOnComplete: 100,
