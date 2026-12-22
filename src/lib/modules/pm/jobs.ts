@@ -252,3 +252,11 @@ export async function runPmAutomationPurge(payload: { tenantId: string }): Promi
     const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-automation-purge' });
     return purgeWorkspaceAutomation(ctx);
 }
+
+/** Delete one workspace's idempotent requests past their 24 hours (`pm-api-idempotency-purge`, A37b). */
+export async function runPmApiIdempotencyPurge(payload: { tenantId: string }): Promise<{ purged: number }> {
+    const { buildTenantSystemJobContext } = await import('@/app-layer/context-system');
+    const { purgeExpiredIdempotentRequests } = await import('@/app-layer/usecases/pm/api-idempotency');
+    const ctx = await buildTenantSystemJobContext({ tenantId: payload.tenantId, job: 'pm-api-idempotency-purge' });
+    return { purged: await purgeExpiredIdempotentRequests(ctx, new Date()) };
+}

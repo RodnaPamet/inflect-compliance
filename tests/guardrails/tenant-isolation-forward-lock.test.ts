@@ -424,8 +424,10 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     TenantCalendarSettings: 'tests/integration/pm-calendar-sync.test.ts',
     CalendarConnection: 'tests/integration/pm-calendar-sync.test.ts',
     CalendarSyncedEvent: 'tests/integration/pm-calendar-sync.test.ts',
-    // PM A31a — files: the stored files, their placements, the uploads, the counter, the settings, the removal queue.
+    // PM A37 — the public API: a key's projects, and its idempotent requests.
     ApiKeyProjectLimit: 'tests/integration/pm-api-keys.test.ts',
+    ApiIdempotentRequest: 'tests/integration/pm-api-idempotency.test.ts',
+    // PM A31a — files: the stored files, their placements, the uploads, the counter, the settings, the removal queue.
     StoredFile: 'tests/integration/pm-files.test.ts',
     Attachment: 'tests/integration/pm-files.test.ts',
     FileUpload: 'tests/integration/pm-files.test.ts',

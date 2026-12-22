@@ -1098,6 +1098,8 @@ export interface JobPayloadMap {
     'pm-automation-sweep': { tenantId: string };
     /** Islestone module A35b: purge a workspace's PM automation executions past 90 days. */
     'pm-automation-purge': { tenantId: string };
+    /** Islestone module A37b: delete a workspace's idempotent requests past their 24 hours. */
+    'pm-api-idempotency-purge': { tenantId: string };
     /** Inflect Business P05.3: send due module task reminders. */
     'task-reminder-dispatch': TaskReminderDispatchPayload;
     /** Inflect Business P05.3: re-derive waiting task reminders. */
@@ -2457,6 +2459,13 @@ export const JOB_DEFAULTS: Record<JobName, {
     'pm-automation-purge': {
         // Retried: a page a transaction, deleting only what is past the
         // window, so a retry finds only what is left.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-api-idempotency-purge': {
+        // Retried: a page a transaction, deleting only what is past its expiry.
         attempts: 3,
         backoff: { type: 'exponential', delay: 60_000 },
         removeOnComplete: 100,
