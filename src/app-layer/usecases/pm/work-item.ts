@@ -4,8 +4,8 @@
  * create, update, state, assign, delete, restore and sub-items. Moves,
  * reorders, relations, labels on an item and the bulk verbs are A2b2;
  * comments, watchers, links, the Activity and the jobs A2c. Every later
- * area's branch (goals, reviews, search, mentions, bells,
- * automation and calendar sync) arrives with its area. The field-set checks
+ * area's branch (goals, reviews, search, automation and calendar sync)
+ * arrives with its area. The field-set checks
  * (A10b) are `field-set.ts`'s, asked here by every create, update, assign and
  * waiting-on write.
  *
@@ -34,6 +34,7 @@ import {
     assertCanReadWorkItems,
 } from '@/app-layer/policies/pm/work-item';
 import { LabelRepository } from '@/app-layer/repositories/pm/LabelRepository';
+import { MentionRepository } from '@/app-layer/repositories/pm/MentionRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
 import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
@@ -74,7 +75,8 @@ import { sanitizePlainText } from '@/lib/security/sanitize';
 import { isTenantSystemUserId } from '@/lib/tenant-system-user';
 
 import { ringAssigned, ringDue, ringWaitingOn, ringWatchers } from './bells';
-import { itemTextFromInput, itemTextFromStored, NO_MENTIONS, type ItemText, type ItemTextInput } from './item-text';
+import { itemTextFromInput, itemTextFromStored, NO_MENTIONS, tokenAllowance, type ItemText, type ItemTextInput } from './item-text';
+import { recordMentionsInTx, writesAsPerson } from './mention';
 import { resolveListCustomFields } from './list-custom-fields';
 import { assertCycleTakesItems, currentCycleIdsInTx } from './cycle';
 import { assertMilestoneOfProject } from './milestone';
@@ -320,10 +322,14 @@ export async function readWorkItem(db: PrismaTx, ctx: RequestContext, v: Project
     if (!item) throw notFound('Work item not found');
     // The marked answer, pinned on the detail (A10c); live by the trigger.
     const answer = item.answerCommentId ? await CommentRepository.getWithBody(db, ctx, item.id, item.answerCommentId) : null;
+    // Who the description and the answer mention (A12d): what a reader's text shows as people.
+    const descriptionMentions = item.description ? [...(await MentionRepository.listForSource(db, ctx, { workItemId: item.id, commentId: null }))] : [];
+    const answerMentions = answer ? [...(await MentionRepository.listForSource(db, ctx, { workItemId: item.id, commentId: answer.id }))] : [];
     return {
         ...toWorkItemDto(item),
         // The item-text document: the stored one while its projection is the stored text.
-        description: itemTextFromStored(item.description, item.descriptionJson),
+        description: itemTextFromStored(item.description, item.descriptionJson, descriptionMentions),
+        descriptionMentions,
         createdByUserId: item.createdByUserId,
         project: item.project,
         state: item.state,
@@ -335,7 +341,14 @@ export async function readWorkItem(db: PrismaTx, ctx: RequestContext, v: Project
         counts: { subItems: item._count.subItems, comments: item._count.comments, watchers: item._count.watchers },
         customFields: customFieldsOf(item.customFieldValues),
         answer: answer
-            ? { id: answer.id, authorUserId: answer.authorUserId, body: itemTextFromStored(answer.body, answer.bodyJson), editedAt: answer.editedAt, createdAt: answer.createdAt }
+            ? {
+                  id: answer.id,
+                  authorUserId: answer.authorUserId,
+                  body: itemTextFromStored(answer.body, answer.bodyJson, answerMentions),
+                  mentions: answerMentions,
+                  editedAt: answer.editedAt,
+                  createdAt: answer.createdAt,
+              }
             : null,
     };
 }
@@ -553,6 +566,8 @@ export interface CreateInTxOptions {
     subItems?: ReadonlyArray<{ title: string }>;
     /** Added to the `WORK_ITEM_CREATED` entry's metadata. */
     metadata?: Readonly<Record<string, unknown>>;
+    /** The input is the caller's own request (A12d): a description it names mentions people. A template's, a repeat's and a requester's text names nobody. */
+    ownRequest?: boolean;
 }
 
 /**
@@ -617,8 +632,8 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     if (state.teamId !== project.teamId) throw badRequest(`${state.name} belongs to another team's workflow.`);
     if (state.archivedAt) throw badRequest(`${state.name} is archived and takes no work items.`);
 
-    // Mentions arrive with A12: until then a token stays its text.
-    let descriptionText = itemTextFromInput(plan.description, { field: 'description', mentions: NO_MENTIONS });
+    const mentions = Boolean(opts.ownRequest) && input.description !== undefined && writesAsPerson(ctx);
+    let descriptionText = itemTextFromInput(plan.description, { field: 'description', mentions: tokenAllowance(mentions) });
     // The type's field set (A10b; Islestone's decisions 109 to 111): a hidden
     // value a template or a source brought is skipped and named; one the
     // request named is refused; an open item fills every required field.
@@ -720,6 +735,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
             ...opts.metadata,
         },
     });
+    if (mentions && descriptionText) await recordMentionsInTx(db, ctx, { workItemId: row.id, key, commentId: null }, descriptionText.mentionIds);
     ringAssigned(db, ctx, row.id, row.assigneeId, opts.recurrence !== undefined);
     ringWaitingOn(db, ctx, row.id, row.waitingOnUserId);
     ringDue(db, ctx, row.id, row.dueDate);
@@ -862,7 +878,7 @@ export async function createWorkItem(ctx: RequestContext, input: CreateWorkItemI
     // A template's sub-items (up to 50) are made in the same transaction.
     const create = () =>
         inProjectSequenceQueue(ctx.tenantId, input.projectId, () =>
-            runInPmContext(ctx, (db) => createWorkItemInTx(db, ctx, input), input.templateId ? { timeout: 20_000 } : undefined),
+            runInPmContext(ctx, (db) => createWorkItemInTx(db, ctx, input, { ownRequest: true }), input.templateId ? { timeout: 20_000 } : undefined),
         );
     return takesGraphLock(input) ? inWorkItemGraphQueue(ctx.tenantId, create) : create();
 }
@@ -893,8 +909,8 @@ export async function updateWorkItem(ctx: RequestContext, id: string, input: Upd
         patch.title = sanitizePlainText(input.title).trim();
         if (!patch.title) throw badRequest('A work item needs a title.');
     }
-    if (input.description !== undefined) {
-        const text = itemTextFromInput(input.description, { field: 'description', mentions: NO_MENTIONS });
+    const text = input.description === undefined ? undefined : itemTextFromInput(input.description, { field: 'description', mentions: tokenAllowance(writesAsPerson(ctx)) });
+    if (text !== undefined) {
         patch.description = text?.plainText ?? null;
         patch.descriptionJson = text?.json ?? null;
     }
@@ -942,7 +958,8 @@ export async function updateWorkItem(ctx: RequestContext, id: string, input: Upd
             detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields },
             metadata: { changedFields },
         });
-        // The watchers hear of new dates only: a title or description edit rings nobody.
+        if (text !== undefined) await recordMentionsInTx(db, ctx, { workItemId: id, key: keyOf(before), commentId: null }, text?.mentionIds ?? []);
+        // The watchers hear of new dates only: a title or description edit rings nobody but whom it mentions.
         const moved = (from: Date | null, to: Date | null | undefined) => (to === undefined || dateOnly(from) === dateOnly(to) ? undefined : dateOnly(to));
         const dates = dateChangePhrase({ dueDate: moved(before.dueDate, patch.dueDate), startDate: moved(before.startDate, patch.startDate) });
         if (dates) ringWatchers(db, ctx, id, 'updated', dates);

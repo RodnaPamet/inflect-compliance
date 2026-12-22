@@ -555,6 +555,8 @@ model Tenant {
   pmPageContents PageContent[]
   // A19c: time.
   pmTimeEntries             TimeEntry[]
+  // A12d: mentions.
+  pmMentions                Mention[]
 
   @@index([organizationId])
   /// Per-region operational scans (e.g. "list every EU tenant").
@@ -1239,6 +1241,8 @@ model TenantMembership {
   pmCustomFieldValues CustomFieldValue[] @relation("PmCustomFieldValuePerson")
   // A8: the PM projects whose intake notify list names this member.
   pmIntakeNotify      IntakeNotifyMember[] @relation("PmIntakeNotifyMembership")
+  // A12d: the PM comments and descriptions that mention this member.
+  pmMentions          Mention[]            @relation("PmMentionMember")
 
   @@unique([tenantId, userId])
   /// #2356 batch 3 — the composite an FK from a tenant-scoped child
