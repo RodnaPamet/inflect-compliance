@@ -827,6 +827,17 @@ export const env = createEnv({
         // `flueEnvEnabled`, as `A2A_HOST_CONSUMERS` is: a typo is "off".
         A2A_GRPC_PORT: z.string().regex(/^\d{2,5}$/).optional(),
         A2A_GRPC_INTERFACE: z.string().optional(),
+        // THE PM COLLABORATION SERVER (Islestone module A25; Islestone's
+        // decisions 357 to 361), its own container, `collab`.
+        // `COLLAB_PORT` is the WebSocket port Caddy routes `/collab` to and
+        // `COLLAB_INTERNAL_PORT` the private one (the app's signed writes and
+        // the healthcheck), which nothing routes. `COLLAB_INTERNAL_URL` is
+        // where the app and the worker reach that private port; unset, a
+        // server-side write of a page's content answers 503. A browser that
+        // cannot reach the server shows the page read only.
+        COLLAB_PORT: z.string().regex(/^\d{2,5}$/).optional(),
+        COLLAB_INTERNAL_PORT: z.string().regex(/^\d{2,5}$/).optional(),
+        COLLAB_INTERNAL_URL: z.string().url().optional(),
         // The model the Flue agent runtime's EXTERNAL provider names, and the
         // default `npm run skills:evaluate` records skills against (owner
         // decision, 2026-10-18). Its own variable on purpose: the agent
@@ -1169,6 +1180,9 @@ export const env = createEnv({
         A2A_HOST_CONSUMER_TOKEN_SECRET: process.env.A2A_HOST_CONSUMER_TOKEN_SECRET,
         A2A_GRPC_PORT: process.env.A2A_GRPC_PORT,
         A2A_GRPC_INTERFACE: process.env.A2A_GRPC_INTERFACE,
+        COLLAB_PORT: process.env.COLLAB_PORT,
+        COLLAB_INTERNAL_PORT: process.env.COLLAB_INTERNAL_PORT,
+        COLLAB_INTERNAL_URL: process.env.COLLAB_INTERNAL_URL,
         AGENT_DRIVER_FLUE: process.env.AGENT_DRIVER_FLUE,
         AGENT_DRIVER_TOOL_RUNNER: process.env.AGENT_DRIVER_TOOL_RUNNER,
         VECTOR_STORE_BACKEND: process.env.VECTOR_STORE_BACKEND,

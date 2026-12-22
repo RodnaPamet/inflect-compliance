@@ -210,6 +210,51 @@ host consumer dials the same host as the web tier.
   structure change: `CONFIRM=1 deploy/apply.sh` (or the `VM apply` workflow's
   `apply` action) for the Compose file, and `CADDY_ONLY=1` for the route.
 
+### The collaboration server (`collab`)
+
+Live editing of the PM module's pages (Islestone module A25) runs in **its own
+container**, `collab` in `deploy/docker-compose.prod.yml`, the same image as
+`app` with the ENTRYPOINT overridden to `node dist/collab.mjs`. Hocuspocus over
+Yjs, documents in memory, so there is **one instance, never two**: a second
+would split a page's editors.
+
+- **Two ports, both on the compose network only.** 1234 takes WebSocket
+  upgrades; Caddy terminates TLS and routes `/collab` to it at the public
+  origin (`deploy/caddy/Caddyfile`). 1235 is private: the app's signed writes
+  (`COLLAB_INTERNAL_URL` on `app` and `worker`) and the healthcheck. Caddy
+  never routes it.
+- **What it admits**: an upgrade whose `Origin` is the app's own (`APP_URL`,
+  `AUTH_URL` or `NEXTAUTH_URL`), at most 30 a minute from one address; then a
+  signed 60-second token for one page, checked against the session, the
+  workspace's modules, the membership and the page, again every 45 seconds. Its
+  limits are in `src/lib/pm/collab/limits.ts`.
+- **What it needs**: Postgres, Redis (the module's change notices,
+  `pm:notices:*`) and the same encryption key as `app`, or it refuses to start.
+- **Without it the app serves everything else.** Nothing depends on it at
+  start or in a health check. A page opens read only, with its last stored
+  content and a message, and turns editable by itself when the server answers.
+- **A restart loses nothing that was acknowledged.** On SIGTERM it stores every
+  page with pending changes within 12 seconds; the container's
+  `stop_grace_period` is 20. A crash loses at most the last 10 seconds of
+  typing on the server, which each open editor still holds and sends again.
+- Limits: 640m and half a core, the heap at 480. Measured on the bundle
+  (2026-12-22): 205 MiB of live heap before a page is open, 0.5 MiB more for an
+  ordinary open page, about 50 MiB for one at the 4 MB cap. Re-measure from the
+  capacity recorder after a week of use.
+- Metrics: `pm.collab.connections.open`, `pm.collab.refusals` by reason,
+  `pm.collab.store.duration` and `pm.collab.store.state_bytes` by outcome.
+- Watchtower updates it with `app` and `worker`. **First deployment, in this
+  order**: (1) release the image that carries `dist/collab.mjs` and let
+  Watchtower pull it; (2) `CONFIRM=1 deploy/apply.sh` (or the `VM apply`
+  workflow's `apply` action) for the Compose file; (3) check that `collab` is
+  healthy; (4) `CADDY_ONLY=1 CONFIRM=1 deploy/apply.sh` for the route.
+- **Rolling it back**: revert the Compose file and the Caddyfile in the
+  repository and apply both the same way. Pages turn read only; their content
+  stays in Postgres.
+- **Rolling back a release that raised the page schema** (`PAGE_SCHEMA_REVISION`):
+  nothing to do first. The pages the later release saved open read only in the
+  older one, saying so, and open for editing again with the later release.
+
 ### Automation rules from web events (`AUTOMATION_WEB_EVENTS_ENABLED`)
 
 An automation rule fires when an event it is triggered by is emitted and
