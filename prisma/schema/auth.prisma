@@ -441,6 +441,7 @@ model Tenant {
   erpNapAuthorities             ErpNapAuthority[]
   erpIssuerRoutes               ErpIssuerRoute[]
   erpRoutedSources              ErpRoutedSource[]
+  erpCorrectionApprovalRule     ErpCorrectionApprovalRule?
   erpAccounts                   ErpAccount[]
   erpDimensionValues            ErpDimensionValue[]
   erpJournals                   ErpJournal[]
