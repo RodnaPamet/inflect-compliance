@@ -71,6 +71,20 @@ async function milestoneDataList(db: PrismaTx, ctx: RequestContext, v: ProjectVi
     });
 }
 
+/**
+ * How many milestones of each project are late (a passed due date
+ * with open items), for an initiative's projects table (A16). Projects with
+ * none are absent.
+ */
+export async function lateMilestoneCountsInTx(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, projectIds: readonly string[]): Promise<Map<string, number>> {
+    const out = new Map<string, number>();
+    if (projectIds.length === 0 || !mayReadMilestones(ctx)) return out;
+    for (const m of await milestoneDataList(db, ctx, v, await MilestoneRepository.listForProjects(db, ctx, projectIds))) {
+        if (m.late) out.set(m.projectId, (out.get(m.projectId) ?? 0) + 1);
+    }
+    return out;
+}
+
 /** The visible projects' milestones the views name (pickers, filters, lanes); `[]` without `pm_projects.view`. */
 export async function viewMilestonesInTx(db: PrismaTx, ctx: RequestContext, projectIds: readonly string[]): Promise<ViewMilestone[]> {
     if (!mayReadMilestones(ctx)) return [];
