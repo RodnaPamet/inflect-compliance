@@ -31,7 +31,7 @@ export default async function PmHomePage({
     const config = await getPmWorkItemViewConfig(ctx);
     const t = await getTranslations('modules.pm');
     return (
-        <WorkConfigProvider config={config} affordances={workItemAffordances(ctx)}>
+        <WorkConfigProvider config={config} affordances={workItemAffordances(ctx)} live>
             <MyWorkView
                 userId={ctx.userId}
                 title={t('home.title')}

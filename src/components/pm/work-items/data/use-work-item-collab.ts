@@ -21,6 +21,7 @@ import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import type { ActivityPage, CommentsPage, LinkRow, RelationsData, WatcherRow, WorkItemDetailData, WorkItemRelationType } from '@/lib/pm/work-items/types';
 
 import { useRefusalText } from './use-field-sets';
+import { useLiveWorkItems } from './use-live-work-items';
 import { useWorkItemCache, workItemDetailPath } from './work-item-cache';
 
 export const itemPaths = (id: string) => {
@@ -38,7 +39,9 @@ export const itemPaths = (id: string) => {
     };
 };
 
+/** The detail read (the page and the sheet), read again when the item or a part of it changes (A28b). */
 export function useWorkItem(id: string | null) {
+    useLiveWorkItems(id !== null);
     return useTenantSWR<WorkItemDetailData>(id ? itemPaths(id).item : null);
 }
 
