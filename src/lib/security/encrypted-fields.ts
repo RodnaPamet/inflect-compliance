@@ -894,6 +894,9 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // PM A33a — a checklist version's description and a check's guidance.
     ChecklistVersion: ['description'],
     ChecklistCheck: ['guidance'],
+    // PM A33b — what a person remarked on a check's result, and why a record was cancelled.
+    CheckResult: ['remark'],
+    ChecklistRecord: ['cancelReason'],
 } as const;
 
 /** Set of model names with at least one encrypted field. Fast-path check. */
