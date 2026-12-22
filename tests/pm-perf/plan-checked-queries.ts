@@ -150,6 +150,8 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
         "Not a list read: a workflow state's delete counts the items in one state (live and deleted) before it moves them, on `WorkItem_tenantId_stateId_idx` (A2a).",
     'WorkItemRepository.lockPurgeBatch':
         'Not a list read: a purge batch (at most 500 ids) and the rows naming one of them as a parent, by primary key and `WorkItem_tenantId_parentId_sortKey_idx`, locked (A2d).',
+    'ReviewRepository.itemsInStateRequiringReview':
+        "Not a list read: it runs only inside a state's delete that moves its items into a Done state, and reads the ones whose type requires review on `WorkItem_tenantId_stateId_idx` (A13b).",
     'WorkItemRepository.lockInState':
         "Not a list read: a workflow state's delete locks the items in one state in id order, on `WorkItem_tenantId_stateId_idx` (A2a).",
     'WorkItemRepository.lockForWrite':
