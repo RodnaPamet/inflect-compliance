@@ -561,6 +561,8 @@ model Tenant {
   pmTimeEntries             TimeEntry[]
   // A12d: mentions.
   pmMentions                Mention[]
+  // A12e: each member's notification preferences.
+  pmNotificationPreferences PmNotificationPreference[]
 
   @@index([organizationId])
   /// Per-region operational scans (e.g. "list every EU tenant").
@@ -1247,6 +1249,8 @@ model TenantMembership {
   pmIntakeNotify      IntakeNotifyMember[] @relation("PmIntakeNotifyMembership")
   // A12d: the PM comments and descriptions that mention this member.
   pmMentions          Mention[]            @relation("PmMentionMember")
+  // A12e: this member's choices of what the PM module tells them.
+  pmNotificationPreferences PmNotificationPreference[] @relation("PmNotificationPreferenceMember")
 
   @@unique([tenantId, userId])
   /// #2356 batch 3 — the composite an FK from a tenant-scoped child

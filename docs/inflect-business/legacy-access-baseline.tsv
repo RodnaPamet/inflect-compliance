@@ -1207,6 +1207,8 @@ api	pm/labels	POST	REFUSE	REFUSE	REFUSE
 api	pm/labels/[labelId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/labels/[labelId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/members	GET	REFUSE	REFUSE	REFUSE
+api	pm/notification-preferences	GET	REFUSE	REFUSE	REFUSE
+api	pm/notification-preferences	PUT	REFUSE	REFUSE	REFUSE
 api	pm/pages	GET	REFUSE	REFUSE	REFUSE
 api	pm/pages	POST	REFUSE	REFUSE	REFUSE
 api	pm/pages/[pageId]	GET	REFUSE	REFUSE	REFUSE
