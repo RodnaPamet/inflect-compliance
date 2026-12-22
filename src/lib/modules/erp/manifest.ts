@@ -15,6 +15,8 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
         'erp/accounting',
         'erp/bank',
         'erp/bank/accounts/[bankAccountId]',
+        'erp/bank/matches',
+        'erp/bank/transactions',
         'erp/journals',
         'erp/journals/[journalId]',
         'erp/ledger',

@@ -357,6 +357,19 @@ const MIGRATED_PAGES = [
     'erp/bank/accounts/[bankAccountId]/FeedPanel.tsx',
     'erp/bank/accounts/[bankAccountId]/ConnectFeedModal.tsx',
     'erp/bank/accounts/[bankAccountId]/RevokeFeedDialog.tsx',
+    // Inflect Business P20.3 — the bank's transactions and matches.
+    'erp/bank/use-bank-work.ts',
+    'erp/bank/transactions/page.tsx',
+    'erp/bank/transactions/BankTransactionsClient.tsx',
+    'erp/bank/transactions/TransactionSheet.tsx',
+    'erp/bank/transactions/SuggestionCard.tsx',
+    'erp/bank/transactions/HandMatchModal.tsx',
+    'erp/bank/transactions/filter-defs.ts',
+    'erp/bank/matches/page.tsx',
+    'erp/bank/matches/BankMatchesClient.tsx',
+    'erp/bank/matches/MatchSheet.tsx',
+    'erp/bank/matches/MatchDecisionModal.tsx',
+    'erp/bank/matches/filter-defs.ts',
     // Identity write journal (#2877 f52) — the surface for what a disable
     // replaced and which writes never settled. Design-system-native from
     // birth: semantic tokens only (content/surface/space), Card / Heading /

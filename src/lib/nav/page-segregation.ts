@@ -360,6 +360,9 @@ export const SUBPAGES: readonly string[] = [
     // account's ledger from the trial balance; neither from the rail.
     '/erp/journals/[journalId]',
     '/erp/ledger/accounts/[accountId]',
+    // P20.3: the bank's transactions and matches open from the bank overview.
+    '/erp/bank/transactions',
+    '/erp/bank/matches',
     // P06.3c: a quote opens from its deal, never from the rail.
     '/crm/quotes/[quoteId]',
     // P06.3d: the finance queue opens from the CRM home, for finance reviewers.

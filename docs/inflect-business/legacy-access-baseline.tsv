@@ -154,6 +154,8 @@ page	erp/[probe]	-	REFUSE	REFUSE	REFUSE
 page	erp/accounting	-	REFUSE	REFUSE	REFUSE
 page	erp/bank	-	REFUSE	REFUSE	REFUSE
 page	erp/bank/accounts/[bankAccountId]	-	REFUSE	REFUSE	REFUSE
+page	erp/bank/matches	-	REFUSE	REFUSE	REFUSE
+page	erp/bank/transactions	-	REFUSE	REFUSE	REFUSE
 page	erp/journals	-	REFUSE	REFUSE	REFUSE
 page	erp/journals/[journalId]	-	REFUSE	REFUSE	REFUSE
 page	erp/ledger	-	REFUSE	REFUSE	REFUSE
