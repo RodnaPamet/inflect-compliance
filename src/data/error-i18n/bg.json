@@ -167,6 +167,7 @@
   "A revoked host consumer cannot be rotated. Create a new one": "Отменен хост потребител не може да бъде ротиран. Създайте нов",
   "A risk cannot correlate with itself": "Риск не може да корелира сам със себе си",
   "A rule needs a name.": "Правилото трябва да има име.",
+  "A sample audit is answered by a person, never by a credential, an agent or a job.": "На извадкова проверка отговаря човек, никога идентификационни данни, агент или задание.",
   "A sample-audit outcome body is required": "Необходимо е съдържание на резултата от извадковата проверка",
   "A sampled agent decision is answered by the campaign’s reviewer or a holder of admin.agent_registry": "На решение на агент от извадката отговаря проверяващият на кампанията или притежател на admin.agent_registry",
   "A sampled workpaper is reviewed by a person, never by a credential, an agent or a job.": "Работен документ от извадката се преглежда от човек, никога от идентификационни данни, агент или задание.",
