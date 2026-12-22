@@ -386,6 +386,7 @@
   "An evidence request needs a title.": "Заявката за доказателства трябва да има заглавие.",
   "An evidence request needs at least one requester.": "Заявката за доказателства трябва да има поне един заявител.",
   "An explanation is at most {0} characters.": "Обяснението е най-много {0} знака.",
+  "An export holds at most {0} entries; narrow the filter.": "Един файл побира най-много {0} записа. Стеснете филтъра.",
   "An external auditor or a client holds no module role.": "Външен одитор или клиент няма роля в модул.",
   "An external auditor or a client is never granted payroll, bank or treasury access.": "Външен одитор или клиент никога не получава достъп до заплати, банкови сметки или парични средства.",
   "An import key is 8 to 200 letters, digits or . _ : -": "Ключът на импорта е от 8 до 200 букви, цифри или . _ : -",
