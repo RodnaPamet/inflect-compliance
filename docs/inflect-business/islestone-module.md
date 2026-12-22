@@ -2421,6 +2421,21 @@ As built (A13d2, the review at a glance in the lists; Islestone's 2.8b):
   `tests/rendered/pm-my-work.test.tsx`, `pm-review-record.test.ts`. The plan
   check "my work: to review" is Islestone's; its seed holds no review rounds.
 
+As built (A13d3, the review steps on the work-item page; Islestone's 2.8b):
+- **The section** is on the Overview of the page and the sheet, under the
+  marked answer, and loads apart from the page. It shows the live round's steps
+  with their reviewers, due days and responses, and the earlier rounds folded
+  and read-only. A sign-off given before the item last changed says so.
+- **What it offers** is the server's answer (`viewer`), never a role read in the
+  browser: plan and order the steps not yet open, send, sign off or return
+  (a return needs its reason), change a response while the step is open, add or
+  remove a reviewer, skip or close a step, withdraw the round. Every write that
+  names the round sends the version read; a removal waits for the undo window.
+- **Waiting on** names the open step's reviewers, and its picker steps aside.
+- **Not here.** Naming a recipient list on a step (A13e, with the lists' part of
+  the review tables).
+- **Tests.** `tests/rendered/pm-review-steps.test.tsx`, `pm-work-item-detail.test.tsx`.
+
 As built (A14a, the scheduling engine; A14 is Islestone's 3.1a in three parts:
 a, the engine; b, working calendars and a project's due date on the server;
 c, their pages):
