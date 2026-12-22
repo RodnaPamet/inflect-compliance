@@ -35,30 +35,30 @@ enum ChatConnectionStopReason {
 /// integrations through Slack's install flow. A Slack team belongs to one
 /// workspace: the unique on `provider` and `providerWorkspaceId` is global.
 model ChatConnection {
-  id                  String                    @id @default(cuid())
-  tenantId            String
-  provider            ChatProvider
+  id                     String                    @id @default(cuid())
+  tenantId               String
+  provider               ChatProvider
   /// Slack's team id (`T…`), checked.
-  providerWorkspaceId String
+  providerWorkspaceId    String
   /// The Slack workspace's name, encrypted (the manifest).
-  nameEncrypted       String
+  workspaceNameEncrypted String
   /// The bot token (`xoxb-…`), encrypted (the manifest). Held while CONNECTED,
   /// gone once Slack stopped it, kept while DISCONNECTING until the teardown
   /// has used it (CHECK).
-  tokenEncrypted      String?
+  tokenEncrypted         String?
   /// What Slack granted, which may be narrower than asked.
-  grantedScopes       String[]
-  state               ChatConnectionState       @default(CONNECTED)
-  stopReason          ChatConnectionStopReason?
+  grantedScopes          String[]
+  state                  ChatConnectionState       @default(CONNECTED)
+  stopReason             ChatConnectionStopReason?
   /// Actor stamp, no FK: the connection is the workspace's and outlives them.
-  connectedByUserId   String
+  connectedByUserId      String
   /// When its token was granted: a stop Slack reports about an earlier install is ignored.
-  connectedAt         DateTime                  @default(now())
+  connectedAt            DateTime                  @default(now())
   /// The last verified request from the provider, written at most once a minute.
-  lastReceivedAt      DateTime?
-  version             Int                       @default(1)
-  createdAt           DateTime                  @default(now())
-  updatedAt           DateTime                  @updatedAt
+  lastReceivedAt         DateTime?
+  version                Int                       @default(1)
+  createdAt              DateTime                  @default(now())
+  updatedAt              DateTime                  @updatedAt
 
   tenant     Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   identities ChatIdentity[]
@@ -91,6 +91,8 @@ model ChatIdentity {
   @@unique([connectionId, providerUserId])
   @@unique([connectionId, userId])
   @@index([tenantId, userId])
+  /// Signing out everywhere ends the person's links in every workspace.
+  @@index([userId])
   @@index([tenantId, connectionId, linkedAt])
   @@schema("pm")
 }

@@ -15,7 +15,12 @@ import { IntegrationAuthError, IntegrationRateLimitedError } from '@/app-layer/i
 import { slackErrorCode } from '@/lib/pm/chat/http';
 import { CHAT_STATE_MAX_AGE_MS, chatStateMatches, claimChatStateNonce, newChatNonces, sealChatState, unsealChatState } from '@/lib/pm/chat/oauth-state';
 import { rememberSlackEvent, wasSlackEventSeen } from '@/lib/pm/chat/seen-events';
+import { previewableItemLink, previewLinksOf } from '@/lib/pm/chat/item-links';
+import { createForm, createdView, privateAnswer, privateAnswerWithLink } from '@/lib/pm/chat/slack/blocks';
 import { parseSlackEvent } from '@/lib/pm/chat/slack/events';
+import { parseOptionsLoad, parseSlackInteraction, parseSlashCommand, slashIntent } from '@/lib/pm/chat/slack/interactions';
+import { isTrustedSlackResponseUrl } from '@/lib/pm/chat/slack/response-url';
+import { firstLineOf, mentionedSlackUserIds, slackTextToPlain } from '@/lib/pm/chat/slack/text';
 import { slackSignatureOf, verifySlackSignature } from '@/lib/pm/chat/slack/signature';
 import { checkProductionPmSlack } from '@/lib/security/startup-pm-slack-check';
 
@@ -147,4 +152,97 @@ it('production refuses the switch without the four values, naming them and no va
     const refusal = checkProductionPmSlack({ ...all, PM_SLACK_SIGNING_SECRET: ' ', PM_SLACK_CLIENT_ID: undefined });
     expect(refusal).toEqual({ ok: false, reason: expect.stringMatching(/^PM_SLACK=1 but PM_SLACK_CLIENT_ID and PM_SLACK_SIGNING_SECRET are not set/) });
     expect(JSON.stringify(refusal)).not.toMatch(/cs-value|ss-value/);
+});
+
+// ─── Creating from a message, and previews (A38c) ────────────────────────
+
+describe("a message's text", () => {
+    const names = new Map([['U0IVO', 'Ivo P.']]);
+    const plain = (text: string) => slackTextToPlain(text, names, 'somebody');
+
+    it('keeps the words and the links, people by name, and unescapes last', () => {
+        expect(['<@U0IVO>', '<@U0NEW>', '<@U0NEW|nia>', '<#C1|general>', '<#C1>', '<!here>', '<!subteam^S1|@ops>', '<!date^1^{date}|today>'].map(plain)).toEqual(['@Ivo P.', '@somebody', '@nia', '#general', '#C1', '@here', '@ops', 'today']);
+        expect(['<https://x.example/a|the page>', '<https://x.example/a>', '<https://x.example/a|https://x.example/a>', '<mailto:a@x.example|a@x.example>'].map(plain)).toEqual(['the page (https://x.example/a)', 'https://x.example/a', 'https://x.example/a', 'a@x.example']);
+        // What was typed as text stays text: the escape comes off after the markup.
+        expect(plain('&lt;@U0IVO&gt; &amp;lt; 5 < 6')).toBe('<@U0IVO> &lt; 5 < 6');
+    });
+
+    it('names at most ten people once each, and its first line is the title', () => {
+        expect(mentionedSlackUserIds(`<@U0IVO> <@U0IVO|ivo> <@evil> <#C1> ${Array.from({ length: 12 }, (_, i) => `<@U0P${i}>`).join('')}`)).toHaveLength(10);
+        expect([firstLineOf('\n  \n Fix it \nnow', 200), firstLineOf('абвг', 2), firstLineOf('', 5)]).toEqual(['Fix it', 'аб', '']);
+        const started = Date.now();
+        plain('<'.repeat(200_000));
+        expect(Date.now() - started).toBeLessThan(1000);
+    });
+});
+
+describe('the links previewed', () => {
+    const at = (path: string) => `https://app.example.com${path}`;
+
+    it("are a work item's own page on the deployment's origin, in the workspace", () => {
+        expect(previewableItemLink(at('/t/acme/pm/work-items/isl-12?tab=x#c'), 'https://app.example.com/')).toEqual({ tenantSlug: 'acme', key: 'ISL-12' });
+        const others = [at('/t/acme/work-items/ISL-12'), at('/t/acme/pm/work-items/ISL-12/edit'), at('/t/acme/pm/work-items'), 'http://app.example.com/t/acme/pm/work-items/ISL-12', 'https://app.example.com:8443/t/acme/pm/work-items/ISL-12', 'https://a:b@app.example.com/t/acme/pm/work-items/ISL-12', 'https://app.example.com.evil.example/t/acme/pm/work-items/ISL-12', 'no url'];
+        expect(others.filter((url) => previewableItemLink(url, 'https://app.example.com') !== null)).toEqual([]);
+        expect(previewableItemLink(at('/t/acme/pm/work-items/ISL-12'), null)).toBeNull();
+        const many = Array.from({ length: 9 }, (_, i) => at(`/t/acme/pm/work-items/ISL-${i + 1}`));
+        expect(previewLinksOf([at('/t/other/pm/work-items/ISL-1'), many[0]!, ...many], 'acme', 'https://app.example.com')).toEqual(many.slice(0, 5));
+    });
+});
+
+describe('what a person does in Slack', () => {
+    const by = { team: { id: 'T0ACME' }, user: { id: 'U0MIA' } };
+    const form = (payload: object) => ({ payload: JSON.stringify(payload) });
+    const shortcut = { type: 'message_action', callback_id: 'create_work_item', trigger_id: 't', ...by, channel: { id: 'C0GEN' }, message: { ts: '1700000000.000100', text: 'x', blocks: [] } };
+
+    it('is read by its shape alone', () => {
+        expect(parseSlackInteraction(form(shortcut)).kind).toBe('message_shortcut');
+        expect(parseSlackInteraction(form({ type: 'view_submission', ...by, view: { callback_id: 'x', state: { values: { a: { b: { type: 'x', value: null } } } } } })).kind).toBe('view_submission');
+        const ignored = [form({ ...shortcut, message: { ts: 'now' } }), form({ ...shortcut, team: null }), form({ type: 'block_actions', ...by }), { payload: '{' }, {}, null].map((f) => parseSlackInteraction(f).kind);
+        expect(ignored).toEqual(Array(6).fill('ignored'));
+        expect([parseOptionsLoad(form({ type: 'block_suggestion', ...by, action_id: 'project', value: '' }))?.value, parseOptionsLoad(form(shortcut))]).toEqual(['', null]);
+        expect([parseSlashCommand({ team_id: 'T0ACME', user_id: 'U0MIA', trigger_id: 't' })?.text, parseSlashCommand({ team_id: 'x', user_id: 'U0MIA', trigger_id: 't' })]).toEqual(['', null]);
+    });
+
+    it('a command is new with its title, link, or help', () => {
+        expect(['new', ' NEW  a  b ', 'link', 'link me', 'channel add', ''].map(slashIntent)).toEqual([{ word: 'new', title: '' }, { word: 'new', title: 'a  b' }, { word: 'link' }, { word: 'help' }, { word: 'help' }, { word: 'help' }]);
+    });
+
+    it('is answered at Slack\'s own address alone', () => {
+        const good = ['https://hooks.slack.com/actions/T1/2/abc', 'https://hooks.slack.com/commands/T1/2/a-b_c'];
+        const bad = ['http://hooks.slack.com/actions/T1', 'https://hooks.slack.com:8443/actions/T1', 'https://hooks.slack.com.evil.example/actions/T1', 'https://u@hooks.slack.com/actions/T1', 'https://hooks.slack.com/services/T1/B1/x', 'https://hooks.slack.com/actions/T1?x=1', `https://hooks.slack.com/actions/${'a'.repeat(600)}`, '', undefined, 5];
+        expect([good.filter((u) => !isTrustedSlackResponseUrl(u)), bad.filter((u) => isTrustedSlackResponseUrl(u))]).toEqual([[], []]);
+    });
+});
+
+describe('what is drawn in Slack', () => {
+    const t = (key: string, values: Record<string, string | number> = {}) => [key, ...Object.values(values)].join(' ');
+    const choices = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, label: `P${i} <b>` }));
+    const input = { projects: choices(2), types: choices(1), title: 'a'.repeat(300), description: '\u0000<!channel>', linksBack: true, metadata: '{}' };
+    const element = (view: { blocks: unknown[] }, i: number) => (view.blocks[i] as { element: Record<string, unknown> }).element;
+
+    it('holds a value literally and within Slack\'s limits', () => {
+        const view = createForm(t, input);
+        expect([element(view, 2).initial_value, element(view, 3).initial_value]).toEqual(['a'.repeat(200), '<!channel>']);
+        expect((element(view, 0).options as unknown[])[0]).toEqual({ text: { type: 'plain_text', text: 'P0 <b>', emoji: false }, value: 'p0' });
+        expect([element(createForm(t, { ...input, projects: choices(1) }), 0).initial_option, element(createForm(t, { ...input, projects: choices(101) }), 0).type]).toEqual([expect.objectContaining({ value: 'p0' }), 'external_select']);
+        expect(JSON.stringify([view, createdView(t, { key: 'ISL-1', title: '<!here>', url: 'https://x.example/' })])).not.toContain('mrkdwn');
+    });
+
+    it('escapes the few answers that are not plain, and links the product alone', () => {
+        expect(privateAnswer('a <!here> & b')).toEqual({ response_type: 'ephemeral', text: 'a &lt;!here&gt; &amp; b' });
+        expect(privateAnswerWithLink('Go', 'https://x.example/t/a', 'a|b>').text).toBe('Go <https://x.example/t/a|a¦b&gt;>');
+        expect(privateAnswerWithLink('Go', '/t/a', 'there').text).toBe('Go there');
+    });
+});
+
+describe('a posted link', () => {
+    const delivery = (event: object) => ({ type: 'event_callback', team_id: 'T0ACME', event_id: 'Ev0ABC', event_time: 1_700_000_000, event: { type: 'link_shared', channel: 'C0GEN', user: 'U0MIA', message_ts: '1.2', unfurl_id: 'x', source: 'conversations_history', links: [{ domain: 'a', url: 'https://a/' }], ...event } });
+
+    it('is taken once posted, by the unfurl Slack names or else by its message', () => {
+        const target = (event: object) => {
+            const parsed = parseSlackEvent(delivery(event), undefined);
+            return parsed.kind === 'link_shared' ? parsed.shared.target : parsed.kind;
+        };
+        expect([target({}), target({ unfurl_id: undefined }), target({ source: undefined }), target({ source: 'composer' }), target({ unfurl_id: undefined, message_ts: undefined }), target({ user: 'x' })]).toEqual([{ unfurlId: 'x' }, { channel: 'C0GEN', shareTs: '1.2' }, { channel: 'C0GEN', shareTs: '1.2' }, 'ignored', 'ignored', 'ignored']);
+    });
 });

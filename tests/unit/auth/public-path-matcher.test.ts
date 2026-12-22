@@ -17,6 +17,9 @@ describe('isPublicPath — dynamic public API routes (H1)', () => {
         '/api/pm-intake/confirm',
         '/api/pm-email/resend',
         '/api/pm-chat/slack/events',
+        '/api/pm-chat/slack/interactions',
+        '/api/pm-chat/slack/commands',
+        '/api/pm-chat/slack/options',
     ])('matches public token/slug-authed route: %s', (p) => {
         expect(isPublicPath(p)).toBe(true);
         expect(PUBLIC_API_REGEXES.some((re) => re.test(p))).toBe(true);
@@ -41,6 +44,7 @@ describe('isPublicPath — dynamic public API routes (H1)', () => {
         '/api/pm-email/other',
         '/api/pm-chat/slack',
         '/api/pm-chat/slack/events/extra',
+        '/api/pm-chat/slack/options/extra',
         '/api/pm-chat/slack/callback',
         '/api/pm-chat/slack/identity-callback',
         '/api/pm-intake-admin/confirm',

@@ -2,10 +2,11 @@
  * Slack's rows in the PM module (Islestone module A38b; Islestone's
  * `ChatRepository.ts`, sub-phase 5.4a, same licensor): a workspace's
  * connections and its members' links. Every query is filtered by `tenantId` and
- * runs in the caller's module transaction, but two, which run under a named
+ * runs in the caller's module transaction, but three, which run under a named
  * bypass before any workspace is known: a connection by its Slack team (the
- * receiver) and the workspaces a person linked in (a sign-out). The bot token is
- * read by `teardownTokenOf` alone.
+ * receiver), the same with whose Slack user acts (A38c), and the workspaces a
+ * person linked in (a sign-out). The bot token is read by `connectedTokenOf` and
+ * `teardownTokenOf` alone.
  */
 import type { ChatConnectionState, ChatConnectionStopReason, Prisma } from '@prisma/client';
 
@@ -25,7 +26,7 @@ const connectionSelect = {
     id: true,
     provider: true,
     providerWorkspaceId: true,
-    nameEncrypted: true,
+    workspaceNameEncrypted: true,
     state: true,
     stopReason: true,
     lastReceivedAt: true,
@@ -37,7 +38,7 @@ export type ChatConnectionRow = Prisma.ChatConnectionGetPayload<{ select: typeof
 
 /** What an install stores: the encrypted columns' plaintext, which the client encrypts. */
 export interface ChatInstallData {
-    nameEncrypted: string;
+    workspaceNameEncrypted: string;
     tokenEncrypted: string;
     grantedScopes: string[];
     connectedByUserId: string;
@@ -78,6 +79,20 @@ export class ChatRepository {
         });
     }
 
+    /** The same, with the member who linked `slackUserId` there: an act's one read before the workspace is known (A38c). No token. */
+    static async slackActorOf(db: PrismaTx, teamId: string, slackUserId: string) {
+        return db.chatConnection.findUnique({
+            where: { provider_providerWorkspaceId: { provider: 'SLACK', providerWorkspaceId: teamId } },
+            select: {
+                id: true,
+                tenantId: true,
+                state: true,
+                tenant: { select: { id: true, slug: true, organizationId: true, deletedAt: true, defaultLocale: true } },
+                identities: { where: { providerUserId: slackUserId }, take: 1, select: { id: true, userId: true } },
+            },
+        });
+    }
+
     static async createConnected(db: PrismaTx, ctx: Ctx, teamId: string, data: ChatInstallData): Promise<string> {
         return (await db.chatConnection.create({ data: { tenantId: ctx.tenantId, provider: 'SLACK', providerWorkspaceId: teamId, state: 'CONNECTED', ...data }, select: { id: true } })).id;
     }
@@ -96,6 +111,11 @@ export class ChatRepository {
     /** A person disconnected it: the token is kept for the teardown's `apps.uninstall`. */
     static async markDisconnecting(db: PrismaTx, ctx: Ctx, id: string, from: ChatConnectionState): Promise<void> {
         await db.chatConnection.updateMany({ where: { id, tenantId: ctx.tenantId, state: from }, data: { state: 'DISCONNECTING', stopReason: null, version: { increment: 1 } } });
+    }
+
+    /** The token a connection works with, or null when it is not connected (A38c). */
+    static async connectedTokenOf(db: PrismaTx, ctx: Ctx, id: string): Promise<string | null> {
+        return (await db.chatConnection.findFirst({ where: { id, tenantId: ctx.tenantId, state: 'CONNECTED' }, select: { tokenEncrypted: true } }))?.tokenEncrypted ?? null;
     }
 
     /** The token of a connection being disconnected: undefined when it is not one, null when it holds none. */
@@ -124,6 +144,14 @@ export class ChatRepository {
     /** Whose link a Slack user is, in one connection. */
     static async identityOfSlackUser(db: PrismaTx, ctx: Ctx, connectionId: string, providerUserId: string) {
         return db.chatIdentity.findFirst({ where: { tenantId: ctx.tenantId, connectionId, providerUserId }, select: { id: true, userId: true } });
+    }
+
+    /** Its member did something from Slack, written at most once a minute. Raw, so it leaves no audit entry. */
+    static async touchActed(db: PrismaTx, ctx: Ctx, identityId: string, at: Date): Promise<void> {
+        await db.$executeRaw`
+            UPDATE pm."ChatIdentity" SET "lastActedAt" = ${at}
+             WHERE "id" = ${identityId} AND "tenantId" = ${ctx.tenantId}
+               AND ("lastActedAt" IS NULL OR "lastActedAt" < ${new Date(at.getTime() - 60_000)})`;
     }
 
     /** The member's own links, at most one a connection. */

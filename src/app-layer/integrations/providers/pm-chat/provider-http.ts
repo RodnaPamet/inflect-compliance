@@ -21,7 +21,17 @@ export const SLACK_TIMEOUT_MS = 10_000;
 export const SLACK_JSON_MAX_BYTES = 1024 * 1024;
 
 /** The Web API methods the module calls, and nothing else. */
-export const SLACK_METHODS = ['oauth.v2.access', 'openid.connect.token', 'apps.uninstall'] as const;
+export const SLACK_METHODS = [
+    'oauth.v2.access',
+    'openid.connect.token',
+    'apps.uninstall',
+    // Creating from a message and previews (A38c).
+    'views.open',
+    'users.info',
+    'chat.getPermalink',
+    'conversations.info',
+    'chat.unfurl',
+] as const;
 export type SlackMethod = (typeof SLACK_METHODS)[number];
 
 /** Slack's codes that mean the credential is gone, not that the request was wrong. */
@@ -53,7 +63,9 @@ export type SlackAnswer = { ok: true; json: Record<string, unknown> } | { ok: fa
 export interface SlackCall {
     /** A bot token, or the app's client pair (the token endpoints). */
     auth: { token: string } | { clientId: string; clientSecret: string };
-    form: Record<string, string>;
+    /** The arguments as a form, or as JSON where they nest (a view, a preview). */
+    form?: Record<string, string>;
+    json?: Record<string, unknown>;
 }
 
 export async function slackRequest(method: SlackMethod, call: SlackCall): Promise<SlackAnswer> {
@@ -63,8 +75,8 @@ export async function slackRequest(method: SlackMethod, call: SlackCall): Promis
         'token' in call.auth ? `Bearer ${call.auth.token}` : `Basic ${Buffer.from(`${encodeURIComponent(call.auth.clientId)}:${encodeURIComponent(call.auth.clientSecret)}`).toString('base64')}`;
     const res = await safeFetch(url, {
         method: 'POST',
-        headers: { Accept: 'application/json', Authorization: authorization, 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams(call.form).toString(),
+        headers: { Accept: 'application/json', Authorization: authorization, 'Content-Type': call.json ? 'application/json; charset=utf-8' : 'application/x-www-form-urlencoded' },
+        body: call.json ? JSON.stringify(call.json) : new URLSearchParams(call.form).toString(),
         signal: AbortSignal.timeout(SLACK_TIMEOUT_MS),
     });
     return interpretSlackResponse(method, res);

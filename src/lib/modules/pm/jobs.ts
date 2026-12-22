@@ -12,6 +12,7 @@ import type { AutomationPurgeOutcome, AutomationSweepOutcome } from '@/app-layer
 import type { DateSweepOutcome } from '@/app-layer/usecases/pm/automation-schedule';
 import type { ChatTeardownOutcome } from '@/app-layer/usecases/pm/chat-connection';
 import type { SlackStopEvent } from '@/app-layer/usecases/pm/chat-events';
+import type { ChatPreviewJob, ChatPreviewOutcome } from '@/app-layer/usecases/pm/chat-preview';
 import type { CommentEmailProcessOutcome } from '@/app-layer/usecases/pm/comment-email';
 import type { RolloverOutcome } from '@/app-layer/usecases/pm/cycle-rollover';
 import type { FileCheckOutcome } from '@/app-layer/usecases/pm/file-check';
@@ -150,6 +151,12 @@ export async function runPmChatEvent(payload: { tenantId: string; connectionId: 
 export async function runPmChatTeardown(payload: { tenantId: string; connectionId: string }): Promise<ChatTeardownOutcome> {
     const { runChatTeardown } = await import('@/app-layer/usecases/pm/chat-connection');
     return runChatTeardown(payload);
+}
+
+/** Preview the work items one Slack message links to (`pm-chat-preview`, A38c). */
+export async function runPmChatPreview(payload: ChatPreviewJob): Promise<ChatPreviewOutcome> {
+    const { runChatPreview } = await import('@/app-layer/usecases/pm/chat-preview');
+    return runChatPreview(payload);
 }
 
 /** Purge one workspace's page groups deleted past the window (`pm-page-purge`, A24). */
