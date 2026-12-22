@@ -20,7 +20,7 @@ jest.mock('@/lib/auth', () => ({
 
 import { randomUUID } from 'crypto';
 import { NextRequest } from 'next/server';
-import { Role } from '@prisma/client';
+import { PrismaClient, Role } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { asDate, openHrWorkspace, todayPlus, type HrWorkspace } from '../helpers/erp-hr-fixtures';
 import { createApiKey } from '@/app-layer/usecases/api-keys';
@@ -49,7 +49,7 @@ import * as statutoryRoute from '@/app/api/t/[tenantSlug]/erp/hr/employments/[em
 import * as terminationRoute from '@/app/api/t/[tenantSlug]/erp/hr/employments/[employmentId]/termination/route';
 import * as peopleRoute from '@/app/api/t/[tenantSlug]/erp/hr/people/route';
 
-const prisma = prismaTestClient();
+const prisma: PrismaClient = prismaTestClient();
 jest.setTimeout(240_000);
 
 /** Made up; the account is a published example. */
@@ -404,7 +404,7 @@ describe('the list', () => {
         const second = await listEmployments(ctx, { limit: 2, cursor: first.nextCursor! });
         expect([...first.items, ...second.items].map((i) => i.id).sort()).toEqual([late.id, soon.id, done.id].sort());
         expect(second.nextCursor).toBeNull();
-        expect(JSON.stringify(rows)).not.toContain('1850');
+        expect(JSON.stringify(rows)).not.toMatch(/baseSalary|1850\.00|"1850"/);
     });
 });
 
@@ -416,14 +416,14 @@ describe('contract versions', () => {
         const before = await rowOf('ErpEmploymentContractVersion', original.id);
         const correction = {
             changeKind: 'CORRECTION' as const, correctsVersionId: original.id, expectedVersion: 1, commandId: command(),
-            terms: termsOf({ effectiveFrom: todayPlus(6), positionTitle: 'Senior warehouse clerk', baseSalary: '2900' }),
+            terms: termsOf({ effectiveFrom: todayPlus(6), positionTitle: 'Senior warehouse clerk', baseSalary: '2917.45' }),
         };
         const corrected = await changeContract(ctx, made.id, correction);
         expect(corrected.contracts.map((c) => [c.revision, c.changeKind, c.correctsRevision, c.corrected])).toEqual([[1, 'INITIAL', null, true], [2, 'CORRECTION', 1, false]]);
         expect(corrected).toMatchObject({ version: 2, scheduledStartOn: todayPlus(6) });
         expect(corrected.events).toHaveLength(1);
         expect(await rowOf('ErpEmploymentContractVersion', original.id)).toBe(before);
-        expect((await readPay(ctx, made.id)).items.map((i) => i.baseSalary)).toEqual([SALARY, '2900.00']);
+        expect((await readPay(ctx, made.id)).items.map((i) => i.baseSalary)).toEqual([SALARY, '2917.45']);
 
         expect(await changeContract(ctx, made.id, correction)).toMatchObject({ replayed: true, version: 2 });
         expect(await reasonOf(changeContract(ctx, made.id, { ...correction, terms: termsOf() }))).toBe('ERP_HR_COMMAND_REUSED');
@@ -434,7 +434,7 @@ describe('contract versions', () => {
         expect(await reasonOf(changeContract(ctx, made.id, { ...amendment, terms: termsOf({ effectiveFrom: todayPlus(6) }) }))).toBe('ERP_HR_CONTRACT_ORDER');
         const amended = await changeContract(ctx, made.id, amendment);
         expect(amended.events.map((e) => [e.eventKind, e.contractRevision]).sort()).toEqual([['AMENDMENT', 3], ['HIRE', 1]]);
-        expect((await readPay(ctx, made.id)).items.map((i) => i.baseSalary)).toEqual([SALARY, '2900.00', '2900.00']);
+        expect((await readPay(ctx, made.id)).items.map((i) => i.baseSalary)).toEqual([SALARY, '2917.45', '2917.45']);
         // The database refuses a rewrite whoever asks.
         await expect(prisma.erpEmploymentContractVersion.update({ where: { id: original.id }, data: { dailyMinutes: 60 } })).rejects.toThrow(/ERP_/);
     });
@@ -522,8 +522,9 @@ describe('the audit trail', () => {
             'ERP_EMPLOYMENT_ACCOUNT_LINKED', 'ERP_EMPLOYMENT_RESTRICTED', 'ERP_CONTRACT_VERSION_ADDED', 'ERP_STATUTORY_RECORD_SAVED', 'AUTHZ_DENIED',
         ]) expect(actions).toContain(a);
         const text = JSON.stringify(rows);
+        // Each needle has a character no random id or hash holds, or is too long to turn up in one.
         const personal = [
-            SALARY, '2900', '1850.00', IBAN, '5678"', 'Измислен', 'Друга', 'Synthetic', ' Person', 'Warehouse clerk',
+            SALARY, '2917.45', '1850.00', '"1850"', IBAN, '•5678', '"5678"', 'Измислен', 'Друга', 'Synthetic', ' Person', 'Warehouse clerk',
             ...Array.from({ length: serial - 100 }, (_, i) => egnOf(101 + i)).flatMap((e) => [e, hashForLookup(`erp:personal-number:${e}`)]),
         ];
         expect(personal.filter((p) => text.includes(p))).toEqual([]);
