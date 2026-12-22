@@ -1128,6 +1128,25 @@ executorRegistry.register('pm-intake-purge', async (payload) => {
     return makeResult('pm-intake-purge', startedAt, startMs, r.purged, r.purged, 0, { tenantId, purged: r.purged });
 });
 
+// Islestone module A24: the PM pages' purge and sort-key rebalance for one workspace.
+executorRegistry.register('pm-page-purge', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmPagePurge } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmPagePurge({ tenantId });
+    return makeResult('pm-page-purge', startedAt, startMs, r.pages, r.pages, 0, { tenantId, pages: r.pages, groups: r.groups });
+});
+
+executorRegistry.register('pm-page-sortkey-rebalance', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmPageSortKeyRebalance } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmPageSortKeyRebalance({ tenantId });
+    return makeResult('pm-page-sortkey-rebalance', startedAt, startMs, r.pages, r.pages, 0, { tenantId, groups: r.groups, pages: r.pages });
+});
+
 executorRegistry.register('module-outbox-dispatch', async (payload) => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();

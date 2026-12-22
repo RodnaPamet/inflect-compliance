@@ -127,6 +127,8 @@ model Project {
   intakeNotifyMembers IntakeNotifyMember[]
   intakeForms         IntakeForm[]
   intakeRequests      IntakeRequest[]
+  /// A24: the project's pages.
+  pages               Page[]
 
   @@unique([id, tenantId])
   /// Target of WorkItem's composite FK: an item's team is its project's team.
