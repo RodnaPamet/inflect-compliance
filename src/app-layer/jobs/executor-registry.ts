@@ -2297,7 +2297,7 @@ executorRegistry.register('knowledge-index', async (payload) => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();
     const { runKnowledgeIndexJob } = await import('./knowledge-index');
-    const { isKnowledgeIndexSuccess } = await import('@/lib/knowledge/index-outcome');
+    const { isKnowledgeIndexSuccess, knowledgeIndexFailureMessage } = await import('@/lib/knowledge/index-outcome');
     const forwarded: NamesEveryField<JobPayload<'knowledge-index'>> = {
         tenantId: payload.tenantId,
         sourceModel: payload.sourceModel,
@@ -2320,7 +2320,7 @@ executorRegistry.register('knowledge-index', async (payload) => {
             ? undefined
             : {
                   status: 'ERROR',
-                  errorMessage: `knowledge-index: ${r.outcome}${r.embedFailure ? ` (${r.embedFailure})` : ''}${r.storeRefusal ? ` (${r.storeRefusal})` : ''}${r.parse?.reason ? ` (${r.parse.reason})` : ''}`,
+                  errorMessage: knowledgeIndexFailureMessage(r),
                   // A transient embedding failure, and a parse the parsing
                   // service could not answer (down, timed out), are retried.
                   noRetry: !((r.outcome === 'EMBED_FAILED' || r.outcome === 'PARSE_FAILED' || r.outcome === 'SOURCE_UNREADABLE') && r.transient),
