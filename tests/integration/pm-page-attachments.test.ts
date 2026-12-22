@@ -9,6 +9,9 @@
  *     the file's own page;
  *   - a comment's files: all or none, the author's own, gone with the thread;
  *   - a held file's bell, an open page's notice, a purged page's bytes;
+ *   - an image in a page's text or on a canvas (A32h): an image or refused, never
+ *     listed, searched or removed as a file, and a stored page or canvas names
+ *     only its own;
  *   - the CHECKs, the deployment's switch and two-workspace isolation.
  *
  * Islestone's `tests/integration/page-attachments-api.test.ts` (sub-phase 4.4c;
@@ -20,6 +23,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { NextRequest } from 'next/server';
+import * as Y from 'yjs';
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-page-files-'));
 // Platform's local store reads its root once, when it is loaded.
@@ -43,9 +47,11 @@ import type { RequestContext } from '@/app-layer/types';
 import { readAttachmentFile } from '@/app-layer/usecases/pm/attachment';
 import { purgeWorkspaceAttachments } from '@/app-layer/usecases/pm/attachment-purge';
 import { checkUpload } from '@/app-layer/usecases/pm/file-check';
+import { storeCanvasContent } from '@/app-layer/usecases/pm/canvas-content-store';
 import { finishUpload } from '@/app-layer/usecases/pm/file-upload';
 import { createPage, deletePage } from '@/app-layer/usecases/pm/page';
-import { filesOfPage, listPageAttachments, startPageUpload } from '@/app-layer/usecases/pm/page-attachment';
+import { storePageContent } from '@/app-layer/usecases/pm/page-content-store';
+import { filesOfPage, listPageAttachments, PREVIEW_COPY_WAIT_MS, startPageUpload } from '@/app-layer/usecases/pm/page-attachment';
 import { addPageComment, deletePageComment, listPageComments } from '@/app-layer/usecases/pm/page-comment';
 import { purgeWorkspacePages } from '@/app-layer/usecases/pm/page-purge';
 import { createProject, setProjectArchived } from '@/app-layer/usecases/pm/project';
@@ -56,13 +62,16 @@ import { verifyAuditChain } from '@/lib/audit';
 import { runInTenantContext } from '@/lib/db-context';
 import { bellSubject } from '@/app-layer/domain/pm/bell-key';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
-import { ATTACHMENT_ID_HEADER, type PageUploadTarget } from '@/lib/pm/files/attachments';
+import { CANVAS_FILE_SRC_PREFIX, CANVAS_META_MAP, CANVAS_META_REVISION, CANVAS_RECORDS_MAP, CANVAS_SCHEMA_REVISION } from '@/lib/pm/canvas/schema';
+import { ATTACHMENT_ID_HEADER, EMBEDDED_PER_PAGE, type PageUploadTarget } from '@/lib/pm/files/attachments';
 import { stagedUploadPath } from '@/lib/pm/files/config';
 import { createDownloadToken } from '@/lib/pm/files/download-token';
 import { resetScannerHealthForTests, type ScanVerdict } from '@/lib/pm/files/scanner';
 import { resetTusServerForTests } from '@/lib/pm/files/tus';
+import { replaceDocContent } from '@/lib/pm/pages/projection';
 import { hashForLookup } from '@/lib/security/encryption';
 
+import { DOCUMENT, IMAGE, IMAGE_ASSET, PAGE, TEXT } from '../fixtures/pm-canvas/records';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
@@ -81,6 +90,7 @@ const ORG = `pm-pat-org-${SUITE}`;
 const APP = 'http://localhost:3000';
 const DAY = 86_400_000;
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n', 'latin1');
+const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360000100000500010d0a2db40000000049454e44ae426082', 'hex');
 
 const ENV = ['MODULE_PREVIEW_PM_TENANTS', 'PM_FILES', 'CLAMAV_HOST', 'STORAGE_PROVIDER', 'APP_URL', 'RATE_LIMIT_ENABLED'] as const;
 const saved = Object.fromEntries(ENV.map((k) => [k, process.env[k]]));
@@ -126,10 +136,10 @@ describeFn("the PM module's page attachments", () => {
     const FOUND: ScanVerdict = { kind: 'FOUND', engine: 'test', signature: 'Test.Signature' };
 
     /** A file uploaded by `key` to a page, or for a comment on it, not checked yet. */
-    async function uploaded(fileName: string, { key = 'meg', page = ids.page!, target = 'LISTED' }: { key?: string; page?: string; target?: PageUploadTarget } = {}): Promise<string> {
-        const upload = await startPageUpload(ctx(key), { pageId: page, target, fileName, byteCount: BigInt(PDF.length) });
+    async function uploaded(fileName: string, { key = 'meg', page = ids.page!, target = 'LISTED', body = PDF }: { key?: string; page?: string; target?: PageUploadTarget; body?: Buffer } = {}): Promise<string> {
+        const upload = await startPageUpload(ctx(key), { pageId: page, target, fileName, byteCount: BigInt(body.length) });
         fs.mkdirSync(path.dirname(stagedUploadPath(upload.id)), { recursive: true });
-        fs.writeFileSync(stagedUploadPath(upload.id), PDF);
+        fs.writeFileSync(stagedUploadPath(upload.id), body);
         await finishUpload(ctx(key), upload.id, { pageId: page });
         return upload.id;
     }
@@ -264,7 +274,7 @@ describeFn("the PM module's page attachments", () => {
             const stopped = (await create('meg', ids.page!)).headers.get('location')!.split('/').pop()!;
             expect((await call('meg', ids.page!, 'DELETE', stopped)).status).toBe(204);
             expect(await prisma.fileUpload.count({ where: { id: stopped } })).toBe(0);
-            expect([(await create('vic', ids.page!)).status, (await create('vic', ids.page!, 'COMMENT')).status, (await create('meg', ids.page!, 'EMBEDDED')).status, (await create('meg', ids.pageB!)).status]).toEqual([403, 403, 400, 404]);
+            expect([(await create('vic', ids.page!)).status, (await create('vic', ids.page!, 'COMMENT')).status, (await create('meg', ids.page!, 'GENERATED')).status, (await create('meg', ids.pageB!)).status]).toEqual([403, 403, 400, 404]);
             const inProject = await page('In a project', { projectId: ids.project });
             await setProjectArchived(ctx('owner'), ids.project!, true);
             const archived = await create('meg', inProject);
@@ -384,6 +394,68 @@ describeFn("the PM module's page attachments", () => {
         });
     });
 
+    describe("an image in a page's text or on a canvas (A32h)", () => {
+        const embedded = (fileName: string, page: string) => attached(fileName, { page, target: 'EMBEDDED', body: PNG });
+
+        it('is an image or refused, is never listed or searched as a file, and is removed only with the content', async () => {
+            const at = await page('With an image');
+            const upload = await uploaded('помпа.png', { page: at, target: 'EMBEDDED', body: PNG });
+            const image = await prisma.attachment.findFirstOrThrow({ where: { pageId: at } });
+            expect({ placement: image.placement, vectors: await prisma.attachmentSearchVector.count({ where: { attachmentId: image.id } }) }).toEqual({ placement: 'EMBEDDED', vectors: 0 });
+            expect(await check(upload)).toBe('CLEAN');
+            await prisma.storedFile.updateMany({ where: { id: image.storedFileId }, data: { thumbnailKey: `tenants/${A}/pm-derived/t.webp`, previewKey: `tenants/${A}/pm-derived/p.webp`, imageWidth: 1, imageHeight: 1 } });
+            const listed = await listPageAttachments(ctx('vic'), at);
+            expect(listed.attachments).toEqual([]);
+            expect(listed.embedded).toEqual([expect.objectContaining({ id: image.id, fileName: 'помпа.png', state: 'available', preview: 'image', thumbnail: true, removable: false })]);
+            expect(await reasonIn(await remove('meg', at, image.id))).toEqual({ status: 409, reason: 'ATTACHMENT_EMBEDDED' });
+
+            const pdf = await uploaded('plan.png', { page: at, target: 'EMBEDDED' });
+            expect(await check(pdf)).toBe('TYPE_REFUSED');
+            expect((await listPageAttachments(ctx('vic'), at)).embedded.map((i) => i.id)).toEqual([image.id]);
+        });
+
+        it('stops waiting for a preview copy that did not come', async () => {
+            const at = await page('No copy');
+            await embedded('broken.png', at);
+            const seen = async (now?: Date) => (await listPageAttachments(ctx('vic'), at, now)).embedded.map((i) => ({ preview: i.preview, thumbnail: i.thumbnail }));
+            expect(await seen()).toEqual([{ preview: 'image', thumbnail: false }]);
+            expect(await seen(new Date(Date.now() + PREVIEW_COPY_WAIT_MS + 1000))).toEqual([{ preview: null, thumbnail: false }]);
+        });
+
+        it('has its own number a page, apart from its files', async () => {
+            const at = await page('Full of images');
+            const file = await prisma.storedFile.findFirstOrThrow({ where: { tenantId: A, check: 'CLEAN' } });
+            await prisma.attachment.createMany({ data: Array.from({ length: EMBEDDED_PER_PAGE }, () => ({ tenantId: A, parent: 'PAGE' as const, placement: 'EMBEDDED' as const, pageId: at, storedFileId: file.id, createdByUserId: users.meg! })) });
+            const start = (target: PageUploadTarget) => reasonOf(startPageUpload(ctx('meg'), { pageId: at, target, fileName: 'one-more.png', byteCount: BigInt(PNG.length) }));
+            expect([await start('EMBEDDED'), await start('LISTED')]).toEqual(['TOO_MANY_ATTACHMENTS', 'no error']);
+        });
+
+        it("a stored page keeps an image of its own files alone, and so does a stored canvas", async () => {
+            const [text, canvas, other] = [await page('Text'), await page('Canvas', { kind: 'CANVAS' }), await page('Another')];
+            const [inText, onCanvas, elsewhere] = [await embedded('a.png', text), await embedded('b.png', canvas), await embedded('c.png', other)];
+            const doc = new Y.Doc();
+            replaceDocContent(doc, { type: 'doc', content: [inText, elsewhere, await attached('listed.png', { page: text, body: PNG })].map((attachmentId) => ({ type: 'image', attrs: { attachmentId } })) } as never);
+            expect((await storePageContent({ tenantId: A, pageId: text, state: Y.encodeStateAsUpdate(doc), auditFor: [] })).stored).toBe(true);
+            const contentOf = (pageId: string) => runInTenantContext(ctx('owner'), (db) => db.pageContent.findUniqueOrThrow({ where: { pageId } }));
+            const stored = await contentOf(text);
+            expect(JSON.parse(stored.contentJson!)).toEqual({ type: 'doc', content: [{ type: 'image', attrs: { attachmentId: inText } }] });
+            expect(stored.schemaRevision).toBe(3);
+
+            const drawn = new Y.Doc();
+            const asset = (id: string, file: string) => ({ ...IMAGE_ASSET, id, props: { ...IMAGE_ASSET.props, src: `${CANVAS_FILE_SRC_PREFIX}${file}` } });
+            const image = (id: string, assetId: string) => ({ ...IMAGE, id, props: { ...IMAGE.props, assetId } });
+            const records = [DOCUMENT, PAGE, TEXT, asset('asset:own', onCanvas), image('shape:own', 'asset:own'), asset('asset:far', elsewhere), image('shape:far', 'asset:far')];
+            drawn.transact(() => {
+                records.forEach((r) => drawn.getMap(CANVAS_RECORDS_MAP).set(r.id, r));
+                drawn.getMap(CANVAS_META_MAP).set(CANVAS_META_REVISION, CANVAS_SCHEMA_REVISION);
+            });
+            const outcome = await storeCanvasContent({ tenantId: A, pageId: canvas, state: Y.encodeStateAsUpdate(drawn), auditFor: [] });
+            expect({ stored: outcome.stored, file: outcome.drops.file, dangling: outcome.drops.dangling }).toEqual({ stored: true, file: 1, dangling: 1 });
+            const content = JSON.parse((await contentOf(canvas)).contentJson!) as { records: Array<{ id: string }> };
+            expect(content.records.map((r) => r.id)).toEqual(['asset:own', DOCUMENT.id, PAGE.id, 'shape:own', TEXT.id]);
+        });
+    });
+
     it('a held file rings its uploader, or the owners once that person left, naming neither the file nor the page', async () => {
         const at = await page('Secret plans');
         const bad = await uploaded('bad.pdf', { page: at });
@@ -414,8 +486,10 @@ describeFn("the PM module's page attachments", () => {
             await plant({ parent: 'COMMENT', commentId: comment.id }),
             await plant({ parent: 'COMMENT', commentId: comment.id, pageId: ids.page, workItemId: ids.item }),
             await plant({ parent: 'COMMENT', commentId: comment.id, pageId: ids.canvas }),
+            await plant({ parent: 'WORK_ITEM', workItemId: ids.item, placement: 'EMBEDDED' }),
+            await plant({ parent: 'COMMENT', commentId: comment.id, pageId: ids.page, placement: 'EMBEDDED' }),
         ];
-        expect(outcomes).toEqual([...Array.from({ length: 5 }, () => 'Attachment_parent_columns'), 'Attachment_commentId_pageId_tenantId_fkey']);
+        expect(outcomes).toEqual([...Array.from({ length: 5 }, () => 'Attachment_parent_columns'), 'Attachment_commentId_pageId_tenantId_fkey', 'Attachment_placement_parent', 'Attachment_placement_parent']);
     });
 
     it('closed, every route is a 404 and a comment takes no file', async () => {
