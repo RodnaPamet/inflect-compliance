@@ -7,10 +7,12 @@
  * and email off, at once or in the daily digest. Everything shown comes from
  * the server: the choices each kind offers, the person's choice or the
  * default, and where the workspace's settings cap it, as a disabled control
- * with the reason. A change is saved at once.
+ * with the reason. A change is saved at once. Calendar sync's section (A18c) is
+ * its own part, loaded only where the server offers it.
  */
 import type { EmailDelivery } from '@prisma/client';
 import { useTranslations } from 'next-intl';
+import dynamic from 'next/dynamic';
 
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { Button } from '@/components/ui/button';
@@ -20,7 +22,16 @@ import { PREFERENCE_RULES, type PreferenceRowData, type PreferencesData } from '
 
 import { useNotificationPreferences } from './use-notification-preferences';
 
-export function NotificationPreferencesView({ initial, back }: { initial: PreferencesData; back?: { smart: true } }) {
+const CalendarSyncSection = dynamic(() => import('@/components/pm/calendar-sync/CalendarSyncSection').then((m) => m.CalendarSyncSection), { ssr: false });
+
+export interface NotificationPreferencesViewProps {
+    initial: PreferencesData;
+    /** The person may connect a calendar here: what connecting one ended with, if they just came back from it. `null` offers nothing. */
+    calendarSync?: { outcome: string | null } | null;
+    back?: { smart: true };
+}
+
+export function NotificationPreferencesView({ initial, calendarSync, back }: NotificationPreferencesViewProps) {
     const t = useTranslations('modules.pm.inbox');
     const { rows, loadFailed, saving, save } = useNotificationPreferences(initial);
 
@@ -61,6 +72,7 @@ export function NotificationPreferencesView({ initial, back }: { initial: Prefer
                     </tbody>
                 </table>
             </div>
+            {calendarSync && <CalendarSyncSection outcome={calendarSync.outcome} />}
         </DashboardLayout>
     );
 }
