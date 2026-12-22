@@ -1139,6 +1139,7 @@
   "Only a check finance recorded, on the entry’s invoice and still counting, can be corrected.": "Коригира се само проверка, въведена от финансите, за фактурата на записа и все още валидна.",
   "Only a client manager can add people to an evidence request.": "Само мениджър от страна на клиента може да добавя хора към заявка за доказателства.",
   "Only a closed campaign has evidence to produce. Close the campaign first.": "Само приключена кампания има доказателства за създаване. Първо приключете кампанията.",
+  "Only a completed checklist record has a PDF.": "Само завършен протокол по контролен списък има PDF.",
   "Only a connected calendar can be resynced.": "Само свързан календар може да се синхронизира отново.",
   "Only a custom role based on Admin can hold: {0}. Switch them off, or base the role on Admin.": "Само персонализирана роля на базата на Администратор може да притежава: {0}. Изключете ги или базирайте ролята на Администратор.",
   "Only a draft or confirmed order is cancelled.": "Отменя се само поръчка, която е чернова или е потвърдена.",
