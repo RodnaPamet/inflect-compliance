@@ -439,6 +439,8 @@ model Tenant {
   erpAccountingPolicies         ErpAccountingPolicy[]
   erpFilingObligations          ErpFilingObligation[]
   erpNapAuthorities             ErpNapAuthority[]
+  erpIssuerRoutes               ErpIssuerRoute[]
+  erpRoutedSources              ErpRoutedSource[]
   crmPeople                     CrmPerson[]
   crmAccountPeople              CrmAccountPerson[]
   crmIdentifiers                CrmIdentifier[]

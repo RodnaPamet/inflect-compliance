@@ -4160,3 +4160,32 @@ enum ErpNapAuthorityStatus {
 
   @@schema("public")
 }
+
+/// Who issues a book's sales documents from a cutover day on (Inflect
+/// Business P14.3): the external route (CRM's handoff or external books) or
+/// ERP itself.
+enum ErpIssuer {
+  EXTERNAL_HANDOFF
+  NATIVE_ERP
+
+  @@schema("public")
+}
+
+/// What kind of source a routed document comes from (P14.3).
+enum ErpSourceKind {
+  NATIVE_ORDER
+  MANUAL_ENTRY
+  CRM_INVOICE_REQUEST
+
+  @@schema("public")
+}
+
+/// Where a routed source stands (P14.3).
+enum ErpRoutingStatus {
+  ROUTED
+  EXTERNAL_CONFIRMED
+  HELD_FOR_REVIEW
+  REVIEWED
+
+  @@schema("public")
+}
