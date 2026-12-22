@@ -1226,6 +1226,8 @@ api	pm/dashboards/[dashboardId]/widgets	PUT	REFUSE	REFUSE	REFUSE
 api	pm/file-settings	GET	REFUSE	REFUSE	REFUSE
 api	pm/file-settings	PUT	REFUSE	REFUSE	REFUSE
 api	pm/file-usage	GET	REFUSE	REFUSE	REFUSE
+api	pm/files/[attachmentId]	GET	REFUSE	REFUSE	REFUSE
+api	pm/files/[attachmentId]/content	GET	REFUSE	REFUSE	REFUSE
 api	pm/goals	GET	REFUSE	REFUSE	REFUSE
 api	pm/goals	POST	REFUSE	REFUSE	REFUSE
 api	pm/goals/[goalId]	GET	REFUSE	REFUSE	REFUSE
@@ -1422,10 +1424,13 @@ api	pm/work-items/[workItemId]/ancestry	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/answer	PUT	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/answer	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/assign	POST	REFUSE	REFUSE	REFUSE
+api	pm/work-items/[workItemId]/attachments	GET	REFUSE	REFUSE	REFUSE
+api	pm/work-items/[workItemId]/attachments/[attachmentId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/comments	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/comments	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/comments/[commentId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/comments/[commentId]	DELETE	REFUSE	REFUSE	REFUSE
+api	pm/work-items/[workItemId]/comments/[commentId]/attachments/[attachmentId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/custom-fields/[fieldId]	PUT	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/cycle	PUT	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/estimate	PUT	REFUSE	REFUSE	REFUSE

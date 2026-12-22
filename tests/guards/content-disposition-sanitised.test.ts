@@ -22,7 +22,7 @@ import * as path from 'node:path';
 // EVERY read here is wrapped because every path this file reads is a
 // TypeScript-alike — re-derived per file, not assumed from the directory — so
 // there is no second language needing its own reader. String literals are KEPT.
-import { codeOf } from '../helpers/source-blocks';
+import { codeOf, functionBodyOf } from '../helpers/source-blocks';
 
 const ROOT = path.resolve(__dirname, '../..');
 const SRC = path.join(ROOT, 'src');
@@ -78,10 +78,12 @@ describe('Content-Disposition filenames go through the shared builder', () => {
             path.join(SRC, 'lib/http/content-disposition.ts'),
             'utf8',
         ));
+        // Read in the sanitiser's own body: the header beside it (A31b) names the
+        // same range, and must not stand in for a lost replace here.
         // Non-printable ASCII → placeholder. This is the CR/LF defence.
-        expect(src).toMatch(/\\x20-\\x7E/);
+        expect(functionBodyOf(src, 'sanitizeContentDispositionFilename')).toMatch(/\\x20-\\x7E/);
         // The quote that would end the quoted-string.
-        expect(src).toMatch(/replace\(\/"\/g/);
+        expect(functionBodyOf(src, 'sanitizeContentDispositionFilename')).toMatch(/replace\(\/"\/g/);
     });
 
     it('every carve-out still exists and carries a reason', () => {

@@ -108,6 +108,7 @@ import {
     preconditionRequired,
     throwWriteConflict,
     toWorkItemDto,
+    withAttachmentCounts,
     type WorkItemDto,
 } from './work-item-shared';
 
@@ -404,7 +405,7 @@ export async function listWorkItems(ctx: RequestContext, query: ListWorkItemsQue
             if (cursor && cursor.v[0] !== 0 && cursor.v[0] !== 1) throw badRequest('Invalid cursor.');
             const page = await WorkItemRepository.listByCustomField(db, ctx, v, listFilters, { limit, field: sortField, direction, cursor, keyHit });
             return {
-                items: page.rows.slice(0, limit).map(toWorkItemDto),
+                items: await withAttachmentCounts(db, ctx, page.rows.slice(0, limit).map(toWorkItemDto)),
                 pageInfo: page.next ? { hasNextPage: true, nextCursor: encodeSortCursor(page.next) } : { hasNextPage: false },
                 contentMatchesBounded,
             };
@@ -414,7 +415,7 @@ export async function listWorkItems(ctx: RequestContext, query: ListWorkItemsQue
         const cursor = sortCursorOf(rawCursor, sort);
         const rows = await WorkItemRepository.list(db, ctx, v, listFilters, { limit, sort, cursor, keyHit });
         const page = computeSortPage(rows, limit, sort);
-        return { items: page.items.map(toWorkItemDto), pageInfo: page.pageInfo, contentMatchesBounded };
+        return { items: await withAttachmentCounts(db, ctx, page.items.map(toWorkItemDto)), pageInfo: page.pageInfo, contentMatchesBounded };
     });
 }
 
