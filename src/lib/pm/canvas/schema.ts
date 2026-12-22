@@ -1,8 +1,8 @@
 /**
  * The canvas schema: the records a canvas may hold, shared by the browser and
- * the collaboration server (Islestone module A29a; Islestone's
- * `src/lib/canvas/schema.ts`, sub-phase 4.2b, same licensor; its ADR 0016 §2
- * and §3, owner decisions 387 to 389, 401 and 505).
+ * the collaboration server (Islestone module A29a, A30a; Islestone's
+ * `src/lib/canvas/schema.ts`, sub-phases 4.2b and 4.2c, same licensor; its ADR
+ * 0016 §2 and §3, owner decisions 387 to 389, 392, 401 and 505).
  *
  * The module's own allowlist, written with Zod: no tldraw code, so the
  * collaboration server and the worker image hold none
@@ -15,10 +15,11 @@
  *     instance, a pointer or a presence record: those stay in the person's own
  *     session (presence goes through awareness, decision 390).
  *   - Shape kinds (decision 388): `text`, `note` (shown as Sticky), `geo`,
- *     `frame`, `arrow` (shown as Connector), `draw` (freehand) and `line`. Not
+ *     `frame`, `arrow` (shown as Connector), `draw` (freehand), `line` and,
+ *     since revision 2 (A30a), `workItem`: a work item's id and the shape's
+ *     size, nothing else, so a canvas never holds what an item says. Not
  *     `image`, `video`, `embed`, `bookmark`, `highlight` or `group`: nothing on
- *     a canvas fetches from another host. The work item shape is A30's
- *     (revision 2, with the server's upgrade step for documents stored here).
+ *     a canvas fetches from another host.
  *   - Props: every kind's props by name, strict (an unknown prop refuses the
  *     record); positions and sizes finite within ±10,000,000; styles from
  *     tldraw's own closed lists; `meta` empty (the module writes none).
@@ -41,14 +42,19 @@
  *
  * `CANVAS_SCHEMA_REVISION` is `PageContent.schemaRevision` for a canvas, and
  * travels in the document's `meta` map beside tldraw's own store schema; a
- * change to the allowlist raises it. Client-safe and pure.
+ * change to the allowlist raises it and adds a step to `schema-upgrade.ts`.
+ * Client-safe and pure.
  */
 import { z } from 'zod';
 
 import { isAllowedPageUri } from '@/lib/pm/link-uri';
 
-/** The canvas schema's revision (`PageContent.schemaRevision` of a canvas): 1, the whiteboard's shapes. */
-export const CANVAS_SCHEMA_REVISION = 1;
+/**
+ * The canvas schema's revision (`PageContent.schemaRevision` of a canvas): 1,
+ * the whiteboard's shapes; 2, the work item shape. The collaboration server
+ * carries a stored document to it when it loads it (`schema-upgrade.ts`).
+ */
+export const CANVAS_SCHEMA_REVISION = 2;
 
 /** The Yjs document's two maps (Islestone's ADR 0016 §3): one entry per record, and the schema. */
 export const CANVAS_RECORDS_MAP = 'records';
@@ -57,22 +63,26 @@ export const CANVAS_META_MAP = 'meta';
 export const CANVAS_META_TLDRAW_SCHEMA = 'tldrawSchema';
 export const CANVAS_META_REVISION = 'revision';
 
-/** The caps (decision 389), beside the page's own 4 MB state and 1 MB message (`../collab/limits.ts`). */
+/** The caps (decision 389), beside the page's own 4 MB state and 1 MB message (`../collab/limits.ts`). A work item shape counts among the shapes too. */
 export const CANVAS_LIMITS = {
     shapes: 2_000,
     bindings: 4_000,
+    workItemShapes: 500,
     textPerShape: 2_000,
 } as const;
 /** How deep lists in a shape's text may nest: a list inside a list inside a list (decision 505). */
 export const CANVAS_LIST_DEPTH = 3;
-export type CanvasCap = 'shapes' | 'bindings';
+export type CanvasCap = 'shapes' | 'bindings' | 'workItemShapes';
 
 /** The canvas kinds (decision 401). */
 export const CANVAS_KINDS = ['whiteboard'] as const;
 export type CanvasKind = (typeof CANVAS_KINDS)[number];
 
+/** The work item shape's tldraw type (A30a). */
+export const WORK_ITEM_SHAPE_TYPE = 'workItem';
+
 /** The tldraw shape types the schema knows (all registered whatever the kind, decision 401). */
-export const CANVAS_SHAPE_TYPES = ['text', 'note', 'geo', 'frame', 'arrow', 'draw', 'line'] as const;
+export const CANVAS_SHAPE_TYPES = ['text', 'note', 'geo', 'frame', 'arrow', 'draw', 'line', WORK_ITEM_SHAPE_TYPE] as const;
 export type CanvasShapeType = (typeof CANVAS_SHAPE_TYPES)[number];
 
 /** The shapes each canvas kind admits on store and offers on its toolbar (decision 401). */
@@ -99,6 +109,8 @@ export const shapeId = idOf('shape');
 export const bindingId = idOf('binding');
 export const pageId = idOf('page');
 const parentId = z.string().regex(new RegExp(`^(?:page|shape):${ID_TAIL}$`));
+/** A work item's id as a shape holds it: the form the refs read takes (`parseRefIds`). */
+const workItemId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 /** A fractional index key (tldraw's `IndexKey`): letters and digits, bounded. */
 const indexKey = z.string().regex(/^[A-Za-z][0-9A-Za-z]{0,127}$/);
 /** The module writes no `meta`; a record carrying any is refused. */
@@ -293,6 +305,7 @@ const shapeProps = {
             .refine((points) => Object.keys(points).length <= MAX_LINE_POINTS && Object.entries(points).every(([k, p]) => k === p.id)),
         scale,
     }).strict(),
+    workItem: z.object({ workItemId, w: size, h: size }).strict(),
 } as const satisfies Record<CanvasShapeType, z.ZodType>;
 
 const shapeRecord = z.discriminatedUnion('type', [
@@ -303,6 +316,7 @@ const shapeRecord = z.discriminatedUnion('type', [
     z.object({ ...shapeBase, type: z.literal('arrow'), props: shapeProps.arrow }).strict(),
     z.object({ ...shapeBase, type: z.literal('draw'), props: shapeProps.draw }).strict(),
     z.object({ ...shapeBase, type: z.literal('line'), props: shapeProps.line }).strict(),
+    z.object({ ...shapeBase, type: z.literal(WORK_ITEM_SHAPE_TYPE), props: shapeProps.workItem }).strict(),
 ]);
 
 const bindingRecord = z.object({
@@ -397,6 +411,37 @@ export function shapeText(record: CanvasShapeRecord): string {
             return '';
     }
 }
+
+// ─── The work item shape (A30a) ───────────────────────────────────────────
+
+/** The size a new work item shape has. */
+export const WORK_ITEM_SHAPE_SIZE = { w: 240, h: 96 } as const;
+
+/** A tldraw prop validator (`{ validate }`) over a schema of this file, so both sides take the same values. */
+function validatorOf<T>(schema: z.ZodType<T>, what: string): { validate(value: unknown): T } {
+    return {
+        validate(value) {
+            const parsed = schema.safeParse(value);
+            if (!parsed.success) throw new Error(`Expected ${what}`);
+            return parsed.data;
+        },
+    };
+}
+
+/**
+ * The work item shape's props as tldraw validates them: the editor registers
+ * them on its shape util and the tests on their headless store, so the record
+ * tldraw takes is the record this schema takes.
+ */
+export const WORK_ITEM_SHAPE_PROPS = {
+    workItemId: validatorOf(workItemId, 'a work item id'),
+    w: validatorOf(size, 'a width'),
+    h: validatorOf(size, 'a height'),
+} as const;
+export type WorkItemShapeProps = { workItemId: string; w: number; h: number };
+
+/** Are these the props of a work item shape? */
+export const isWorkItemShapeProps = (props: unknown): props is WorkItemShapeProps => shapeProps.workItem.safeParse(props).success;
 
 // ─── tldraw's store schema, as the document's `meta` holds it ─────────────
 
