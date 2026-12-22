@@ -10,7 +10,9 @@
  *   - the hourly limits;
  *   - "Run again", "Run now", "Test" and a cancel, through the engine;
  *   - the ledger's pages and the figures;
- *   - an item's Activity naming the rule that wrote in it (A35e).
+ *   - an item's Activity naming the rule that wrote in it, and what the pages
+ *     read on the server: what each role is offered, and a 404 without the read
+ *     key (A35e).
  */
 import { PrismaClient, type Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
@@ -27,12 +29,23 @@ import type { CreateAutomationRuleInput } from '@/app-layer/schemas/pm/automatio
 import type { AppError } from '@/lib/errors/types';
 import { runPmAutomationEventDispatch, runPmAutomationExecutionRun } from '@/lib/modules/pm/jobs';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
+import { automationPageContext, automationSubpageContext } from '@/lib/pm/server/automation-pages.server';
 import { hashForLookup } from '@/lib/security/encryption';
 
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
 import { DB_AVAILABLE } from './db-helper';
+
+// The page readers resolve their context from the session; here a test names it.
+let mockCtx: unknown;
+jest.mock('@/app-layer/context', () => ({ ...jest.requireActual('@/app-layer/context'), getTenantCtx: async () => mockCtx }));
+jest.mock('next/navigation', () => ({
+    ...jest.requireActual('next/navigation'),
+    notFound: () => {
+        throw new Error('NEXT_NOT_FOUND');
+    },
+}));
 
 const mockQueue: Array<{ name: string; data: Record<string, string> }> = [];
 jest.mock('@/app-layer/jobs/queue', () => ({
@@ -363,6 +376,22 @@ describeFn('automation rules', () => {
             expect(await getAutomationExecution(as(), executionId)).toMatchObject({ status: 'SKIPPED', failureReason: 'RULE_NOT_ON' });
             expect(await priorityOf(one.id)).toBe('NONE');
         });
+    });
+
+    it('hands the pages what each role is offered and the names a rule needs, and a viewer a 404', async () => {
+        const page = (role: PmRole) => {
+            mockCtx = as(role);
+            return automationPageContext(A);
+        };
+        const owner = await page('OWNER');
+        expect(owner.affordances).toMatchObject({ manage: true, heldKeys: expect.arrayContaining(['pm_work_items.edit', 'pm_work_items.assign', 'pm_goals.view']) });
+        expect(owner.work?.config.projects.map((p) => p.keyPrefix)).toEqual(expect.arrayContaining(['WEB']));
+        const member = await page('MEMBER');
+        expect(member.affordances.manage).toBe(false);
+        mockCtx = as('MEMBER');
+        await expect(automationSubpageContext(A)).resolves.toEqual(member.affordances);
+        await expect(page('VIEWER')).rejects.toThrow('NEXT_NOT_FOUND');
+        await expect(automationSubpageContext(A)).rejects.toThrow('NEXT_NOT_FOUND');
     });
 
     it("an item's Activity names the rule behind a change and a comment, linked for a reader of rules, by its name after it is archived", async () => {

@@ -72,6 +72,7 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.nis2Gap',
     'parentLabels.nis2External',
     'parentLabels.pmAnalytics',
+    'parentLabels.pmAutomations',
     'parentLabels.pmChecklistRecords',
     'parentLabels.pmChecklists',
     'parentLabels.pmCycles',
@@ -382,6 +383,9 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/pm/projects/[projectKey]/intake': { href: '/pm/projects/[projectKey]', labelKey: 'parentLabels.pmProject' },
     '/pm/projects/[projectKey]/milestones/[milestoneId]': { href: '/pm/projects/[projectKey]/milestones', labelKey: 'parentLabels.pmMilestones' },
     '/pm/projects/[projectKey]/recipient-lists': { href: '/pm/projects/[projectKey]', labelKey: 'parentLabels.pmProject' },
+    // A35e: the execution log and the analytics are the Automations page's other tabs.
+    '/pm/automations/analytics': { href: '/pm/automations', labelKey: 'parentLabels.pmAutomations' },
+    '/pm/automations/executions': { href: '/pm/automations', labelKey: 'parentLabels.pmAutomations' },
     // A33c: a checklist is reached from the Checklists page, a record from its
     // Records tab, and a project's checklists from its page.
     '/pm/checklists/[checklistId]': { href: '/pm/checklists', labelKey: 'parentLabels.pmChecklists' },
