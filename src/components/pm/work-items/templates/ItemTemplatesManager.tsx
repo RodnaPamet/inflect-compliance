@@ -9,7 +9,7 @@
  * team's unit, A19b, and sub-items), change it, archive or restore it, and
  * delete it through the undo toast. Offered to a viewer who may change the
  * project (`manageItemTemplates`, asked on the server), from the project's
- * page. The description is plain text until the module's editor (A12); a
+ * page. The description is written in the item-text editor (A12d); a
  * template's description is sent only when the person changed it, so a
  * formatted one is kept. Custom-field values are set through the API.
  *
@@ -26,13 +26,14 @@ import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { Textarea } from '@/components/ui/textarea';
 import { Heading } from '@inflect/ui/components/ui/typography';
-import { itemTextPlainText } from '@/lib/pm/item-text';
+import { itemTextHasContent, type ItemTextDocument } from '@/lib/pm/item-text';
 import { countedEstimate, estimateColumnOf, type EstimateUnitValue } from '@/lib/pm/work-items/estimate';
 import { requirementOf, type FieldKey } from '@/lib/pm/work-items/field-sets';
 import { QUESTION_TEMPLATE_DUE_IN_DAYS, typeShowsAnswer } from '@/lib/pm/work-items/question-preset';
 import { TEMPLATE_LIMITS } from '@/lib/pm/work-items/templates';
 import type { WorkItemPriority, WorkItemTemplateData } from '@/lib/pm/work-items/types';
 
+import { ItemTextBox, ItemTextPrompt } from '../../item-text/ItemTextBox';
 import { useFieldSet } from '../data/use-field-sets';
 import { useItemTemplateManager } from '../data/use-item-templates';
 import { useWorkConfig } from '../data/use-work-config';
@@ -42,7 +43,7 @@ import { AssigneePicker, LabelsPicker, PriorityPicker, TypePicker } from '../pic
 interface Draft {
     name: string;
     title: string;
-    description: string;
+    description: ItemTextDocument | null;
     /** Whether the person changed the description since the form was filled. */
     descriptionChanged: boolean;
     typeId: string;
@@ -59,7 +60,7 @@ function draftOf(t: WorkItemTemplateData | null, defaultTypeId: string, estimate
     return {
         name: t?.name ?? '',
         title: t?.title ?? '',
-        description: t?.description ? itemTextPlainText(t.description) : '',
+        description: t?.description ?? null,
         descriptionChanged: false,
         typeId: t?.typeId ?? defaultTypeId,
         priority: t?.priority ?? 'NONE',
@@ -100,7 +101,16 @@ export function ItemTemplatesManager({
     // The estimate (A19b), when the project's team estimates.
     const estimateUnit = config.estimateUnitOfTeam(teamId) ?? null;
 
+    // The description's editor (A12d) holds the text it began with, so each form begins its own.
+    const [formKey, setFormKey] = useState(0);
+    const [writing, setWriting] = useState(false);
+    const beginForm = () => {
+        setFormKey((k) => k + 1);
+        setWriting(false);
+    };
+
     const startEdit = (t: WorkItemTemplateData | null) => {
+        beginForm();
         setEditing(t);
         setDraft(draftOf(t, defaultTypeId, estimateUnit));
         setError(null);
@@ -108,6 +118,7 @@ export function ItemTemplatesManager({
     const questionTypeId = config.types.find((type) => typeShowsAnswer(config.fieldSetEntries, type.id))?.id ?? null;
     const startQuestion = (typeId: string) => {
         const name = tManager('questionName');
+        beginForm();
         setDraft({ ...draftOf(null, typeId), name, title: name, dueInDays: String(QUESTION_TEMPLATE_DUE_IN_DAYS) });
         setError(null);
     };
@@ -139,8 +150,7 @@ export function ItemTemplatesManager({
                 .filter(Boolean)
                 .map((title) => ({ title })),
         };
-        // A new template's description, or a changed one: the server keeps it as a document by its lines.
-        if (!editing || draft.descriptionChanged) body.description = draft.description.trim() ? draft.description : null;
+        if (!editing || draft.descriptionChanged) body.description = draft.description && itemTextHasContent(draft.description) ? draft.description : null;
         setSaving(true);
         const out = editing ? await api.update(editing.id, body) : await api.create(body);
         setSaving(false);
@@ -215,13 +225,18 @@ export function ItemTemplatesManager({
                         </FormField>
                         {offered('description') && (
                             <FormField label={tManager('itemDescription')}>
-                                <Textarea
-                                    id="pm-tpl-description"
-                                    value={draft.description}
-                                    rows={3}
-                                    maxLength={TEMPLATE_LIMITS.descriptionLength}
-                                    onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value, descriptionChanged: true }))}
-                                />
+                                {writing || draft.description ? (
+                                    <ItemTextBox
+                                        key={formKey}
+                                        id="pm-tpl-description"
+                                        initial={draft.description}
+                                        onChange={(description) => setDraft((d) => ({ ...d, description, descriptionChanged: true }))}
+                                        label={tManager('itemDescription')}
+                                        autoFocus={writing}
+                                    />
+                                ) : (
+                                    <ItemTextPrompt id="pm-tpl-description" label={tManager('itemDescription')} text={tManager('descriptionPrompt')} onOpen={() => setWriting(true)} />
+                                )}
                             </FormField>
                         )}
                         <div className="grid grid-cols-1 gap-default sm:grid-cols-2">
