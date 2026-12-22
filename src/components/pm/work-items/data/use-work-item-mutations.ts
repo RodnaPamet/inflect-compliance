@@ -31,6 +31,7 @@ import type { CustomFieldValueData } from '@/lib/pm/work-items/custom-fields';
 import type { WorkItemDetailData, WorkItemRow, WorkflowStateCategory } from '@/lib/pm/work-items/types';
 
 import { enqueueItemWrite } from './item-write-queue';
+import { waitsOnMe } from './list-filters';
 import { useRefusalText } from './use-field-sets';
 import { useWorkConfig, type WorkConfigIndex } from './use-work-config';
 import { itemPaths } from './use-work-item-collab';
@@ -282,7 +283,13 @@ export function useWorkItemMutations() {
 
             /** Name whom the open item waits on, or nobody (A10a; `PUT`, `If-Match`). */
             setWaitingOn(item: WorkItemRow, userId: string | null) {
-                return write(item, { waitingOnUserId: userId }, (version) => pmSend<WorkItemDetailData>('PUT', url(`/${item.id}/waiting-on`), { userId }, { ifMatch: version }));
+                return write(item, { waitingOnUserId: userId }, (version) =>
+                    pmSend<WorkItemDetailData>('PUT', url(`/${item.id}/waiting-on`), { userId }, { ifMatch: version }),
+                ).then((saved) => {
+                    // "Waiting on me" lists cannot place the row on the client (A12a): read them again.
+                    if (saved) cache.revalidateLists(waitsOnMe);
+                    return saved;
+                });
             },
 
             /**
