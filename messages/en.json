@@ -34907,6 +34907,56 @@
         },
         "recentPages": "Many page texts and page comments match: showing the best of the most recent ones. Page titles are searched in full."
       },
+      "chat": {
+        "slack": {
+          "form": {
+            "title": "Create work item",
+            "submit": "Create",
+            "close": "Cancel",
+            "project": "Project",
+            "projectPlaceholder": "Choose a project",
+            "type": "Type",
+            "typePlaceholder": "Choose a type",
+            "titleField": "Title",
+            "description": "Description",
+            "linksBack": "The work item will link back to this message.",
+            "asYou": "The work item is created in Islestone as you.",
+            "createdTitle": "Work item created",
+            "done": "Done"
+          },
+          "answers": {
+            "created": "{key} created: {title}",
+            "linkPrompt": "Link your Islestone account to use Islestone from Slack.",
+            "linkLabel": "Link your account",
+            "notActive": "Your membership in the workspace is not active, so nothing was done.",
+            "notAllowed": "You do not have permission to do this in Islestone.",
+            "projectsNone": "There is no project in Islestone you can create work items in.",
+            "unknownPerson": "Slack user",
+            "failed": "Islestone could not do this. Try again, or do it in Islestone.",
+            "chooseProject": "Choose a project.",
+            "chooseType": "Choose a type.",
+            "titleNeeded": "Give the work item a title.",
+            "busy": "Islestone is busy. Try again in a moment.",
+            "fieldsMissing": "This type needs fields this form does not have. Choose another type, or create the work item in Islestone.",
+            "descriptionHidden": "This type has no description. Clear it, or choose another type.",
+            "projectArchived": "This project is archived.",
+            "projectGone": "This project or type is no longer available to you.",
+            "invalid": "Islestone could not accept this. Check the type, the title and the description.",
+            "notConnected": "This Slack workspace is not connected to Islestone.",
+            "help": "\"/islestone new\" and a title opens the form to create a work item. \"/islestone link\" links your Islestone account. \"Create work item\" on a message's menu creates one from that message."
+          },
+          "preview": {
+            "open": "Open in Islestone",
+            "state": "Status: {state}",
+            "assignee": "Assignee: {name}",
+            "unassigned": "Unassigned",
+            "due": "Due {date}",
+            "undated": "No due date",
+            "project": "Project {key}",
+            "linkPrompt": "Link your Islestone account to show previews of work items you can see."
+          }
+        }
+      },
       "hereNow": {
         "label": "Here now",
         "viewing": "Viewing",
