@@ -6,17 +6,18 @@
  * its dates in UTC, in the language of the person who asks.
  *
  * After the cover: the record's own block with its content hash in full, then each
- * section with its sign-off and each check with its result, remark, recorder and
- * work item, then "Removed in later versions". One link leaves the document: the
- * record's own page.
+ * section with its sign-off and each check with its result, remark, recorder, work
+ * item and evidence, then "Removed in later versions". One link leaves the
+ * document: the record's own page.
  *
  * **Every string is drawn as text.** Nothing here reads markup, Markdown or HTML; a
  * stored string is drawn after {@link pdfText} takes out control characters, so
  * planted markup reads as the characters it is. A remark is never cut to fit: it
  * flows onto the next page.
  *
- * A result's files (Islestone's `evidenceBlock`, its images included) are not drawn
- * yet: they are the filed PDF's part (`docs/inflect-business/islestone-module.md`, A32).
+ * **Evidence** (A32f) is each file's name, size, state and SHA-256 below the remark.
+ * The filed PDF, drawn in the worker, also draws the pictures it is given; the one a
+ * person downloads names them.
  *
  * Server only (PDFKit, fonts read from disk).
  */
@@ -26,11 +27,35 @@ import { addKeyValueBlock, addSectionTitle, addSpacer, addSummaryMetrics } from 
 import type { ReportMeta } from '@/lib/pdf/types';
 import { reportDates, type ReportWording } from '@/lib/pdf/wording';
 import type { WorkspaceTranslator } from '@/lib/i18n/workspace-text';
+import { formatBytes } from '@/lib/format-bytes';
 
 import type { CheckResultValueName, ChecklistRecordData, ChecklistRecordItemRef } from './record-types';
 
 /** Where this document's own words live; the kit's are `workspaceText.reports`. */
 export const RECORD_PDF_NAMESPACE = 'modules.pm.checklists.pdf';
+
+/** The most pictures one PDF draws (Islestone's decision 474); the rest are named. */
+export const PDF_IMAGES_MAX = 60;
+/** The tallest a picture is drawn, in points. */
+const IMAGE_MAX_HEIGHT = 220;
+
+/** One evidence file as the PDF names it. */
+export interface PdfEvidenceFile {
+    id: string;
+    name: string;
+    bytes: number;
+    sha256: string | null;
+    state: 'available' | 'allowed' | 'checking' | 'quarantined' | 'unchecked';
+    /** A picture past `PDF_IMAGES_MAX`: the PDF says why it is not drawn. */
+    imageOmitted?: boolean;
+}
+
+/** One picture ready to draw: JPEG or PNG bytes and their size in pixels. */
+export interface PdfImage {
+    data: Buffer;
+    width: number;
+    height: number;
+}
 
 export interface ChecklistRecordPdfInput {
     record: ChecklistRecordData;
@@ -42,6 +67,10 @@ export interface ChecklistRecordPdfInput {
     wording: ReportWording;
     /** This document's own words, over `RECORD_PDF_NAMESPACE`. */
     words: WorkspaceTranslator;
+    /** Each result's evidence, by the result's id; none while the deployment attaches no files. */
+    evidence?: ReadonlyMap<string, readonly PdfEvidenceFile[]>;
+    /** The pictures to draw, by the evidence file's id (the filed PDF's). */
+    images?: ReadonlyMap<string, PdfImage>;
 }
 
 // C0 controls but the line feed, DEL, C1 controls, and the bidirectional
@@ -89,11 +118,34 @@ function say(doc: PDFKit.PDFDocument, text: string, { size = 9, colour = BRAND.n
     doc.font(FONT.regular);
 }
 
+/** One picture below its file's line, scaled to fit and never enlarged past its own pixels. */
+function picture(doc: PDFKit.PDFDocument, image: PdfImage, indent: number): void {
+    const scale = Math.min((CONTENT_WIDTH - indent) / image.width, IMAGE_MAX_HEIGHT / image.height, 1);
+    const height = image.height * scale;
+    room(doc, height + 10);
+    const y = doc.y + 2;
+    doc.image(image.data, MARGINS.left + indent, y, { width: image.width * scale, height });
+    doc.x = MARGINS.left;
+    doc.y = y + height + 6;
+}
+
 /** Draw the whole record; the document is not ended yet. */
-function drawChecklistRecordPdf({ record, workspaceName, link, generatedAt, wording, words: t }: ChecklistRecordPdfInput): PDFKit.PDFDocument {
+function drawChecklistRecordPdf({ record, workspaceName, link, generatedAt, wording, words: t, evidence, images }: ChecklistRecordPdfInput): PDFKit.PDFDocument {
     const when = (iso: string | null) => (iso ? reportDates(wording).dateTime(iso) : '');
     const nameOf = (userId: string | null) => line((userId && record.people[userId]) || t('formerMember'));
     const itemOf = (ref: ChecklistRecordItemRef) => (ref.key ? `${ref.key} ${line(ref.title)}`.trim() : t('workItemGone'));
+    const evidenceOf = (resultId: string) => {
+        const files = evidence?.get(resultId) ?? [];
+        if (files.length === 0) return;
+        say(doc, t('evidence'), { size: 8, bold: true, colour: BRAND.slate, indent: 12 });
+        for (const f of files) {
+            say(doc, t('fileLine', { name: line(f.name), size: formatBytes(f.bytes, wording.locale), state: t(`fileState.${f.state}`) }), { size: 8, indent: 20 });
+            if (f.sha256) say(doc, t('sha256', { hash: f.sha256 }), { size: 6.5, colour: BRAND.slate, indent: 20 });
+            const image = images?.get(f.id);
+            if (image) picture(doc, image, 20);
+            else if (f.imageOmitted) say(doc, t('imageOmitted', { max: PDF_IMAGES_MAX }), { size: 7, colour: BRAND.slate, indent: 20 });
+        }
+    };
     const checklist = line(record.checklistName);
     const recordName = line(record.name);
 
@@ -154,6 +206,7 @@ function drawChecklistRecordPdf({ record, workspaceName, link, generatedAt, word
                 const opened = result.workItemOpenedHere ? ` (${t('openedHere')})` : '';
                 say(doc, `${t('workItemOfResult')}: ${itemOf(result.workItem)}${opened}`, { size: 8, indent: 12 });
             }
+            evidenceOf(result.id);
             addSpacer(doc, 6);
         });
         addSpacer(doc, 8);
@@ -170,6 +223,7 @@ function drawChecklistRecordPdf({ record, workspaceName, link, generatedAt, word
             say(doc, `${t(`value.${r.value}`)} · ${t('removedIn', { number: r.removedInVersionNumber })}`, { size: 8, colour: VALUE_COLOUR[r.value], indent: 12 });
             say(doc, t('recordedBy', { name: nameOf(r.recordedByUserId), when: when(r.recordedAt) }), { size: 8, colour: BRAND.slate, indent: 12 });
             if (r.remark) say(doc, pdfText(r.remark), { indent: 20 });
+            evidenceOf(r.id);
             addSpacer(doc, 6);
         }
     }

@@ -7,12 +7,21 @@
  * and bidirectional overrides are drawn; the PDF's text layer carries the characters
  * inert, the control characters are gone, and the document holds one link (the
  * record's own page) and no script. A remark longer than a page is whole.
+ *
+ * A result's evidence (A32f) is named below its remark, a planted file name inert
+ * like any stored text, with its size, state and hash; a picture it is given is
+ * drawn, one past the bound is named with the reason, and the pictures are taken
+ * in the order the document draws them.
  */
 import pdfParse from 'pdf-parse/lib/pdf-parse.js';
+import sharp from 'sharp';
+
+import { pdfEvidenceOf, type EvidenceFileRow } from '@/app-layer/usecases/pm/checklist-record-pdf';
+import { picturesOf } from '@/app-layer/usecases/pm/checklist-record-pdf-file';
 
 import { workspaceTranslator } from '@/lib/i18n/workspace-text';
 import { reportWording } from '@/lib/pdf/wording';
-import { renderChecklistRecordPdf, pdfText, RECORD_PDF_NAMESPACE } from '@/lib/pm/checklists/record-pdf';
+import { PDF_IMAGES_MAX, renderChecklistRecordPdf, pdfText, RECORD_PDF_NAMESPACE, type ChecklistRecordPdfInput } from '@/lib/pm/checklists/record-pdf';
 import type { ChecklistRecordData, ChecklistRecordResultData } from '@/lib/pm/checklists/record-types';
 
 const PLANTED = 'Before <script>alert(1)</script> **bold** [link](javascript:alert(1)) <img src=x onerror=alert(2)>\u0000\u0007\u001b[31m\u202Eevil\u202C after\nsecond line';
@@ -82,7 +91,7 @@ const RECORD: ChecklistRecordData = {
     viewer: { record: false, openWorkItem: false, edit: false, manage: false, complete: false, signs: [] },
 };
 
-async function render(locale: 'en' | 'bg') {
+async function render(locale: 'en' | 'bg', extra: Partial<ChecklistRecordPdfInput> = {}) {
     const bytes = await renderChecklistRecordPdf({
         record: RECORD,
         workspaceName: 'Акме <b>ООД</b>',
@@ -90,6 +99,7 @@ async function render(locale: 'en' | 'bg') {
         generatedAt: new Date('2026-12-03T09:00:00.000Z'),
         wording: await reportWording(locale),
         words: await workspaceTranslator(locale, RECORD_PDF_NAMESPACE),
+        ...extra,
     });
     const { text, numpages } = await pdfParse(bytes);
     return { raw: bytes.toString('latin1'), text, pages: numpages };
@@ -143,5 +153,71 @@ describe("a completed record's PDF", () => {
         const wanted = ['Протокол по контролен списък', 'Заверен от Георги Петров', 'Неуспешна', 'Премахнати в по-нови версии', 'Забележка'];
         expect(wanted.filter((w) => !flat.includes(w))).toEqual([]);
         expect(bg.raw).not.toMatch(/\/BaseFont\s*\/(Helvetica|Times|Courier)/);
+    });
+});
+
+describe("a result's evidence in the PDF", () => {
+    const row = (id: string, over: Partial<EvidenceFileRow> = {}): EvidenceFileRow => ({
+        id,
+        fileName: `${id}.jpg`,
+        byteCount: BigInt(2048),
+        sha256: 'e'.repeat(64),
+        check: 'CLEAN',
+        allowedAt: null,
+        storageKey: `pm/t1/${id}`,
+        contentType: 'image/jpeg',
+        previewKey: `pm/t1/${id}-copy`,
+        provider: 'local',
+        ...over,
+    });
+    const rec = {
+        ...RECORD,
+        sections: RECORD.sections.map((s) => ({ ...s, checks: s.checks.map((c, i) => ({ ...c, result: { ...c.result!, id: `r${i + 1}` } })) })),
+    };
+
+    it('names each file with its size, state and hash, below the remark, in the reader\'s language', async () => {
+        const evidence = pdfEvidenceOf(
+            new Map([
+                ['r1', [row('gate', { fileName: 'Порта <b>1</b>\u202Egpj.exe' }), row('held', { check: 'QUARANTINED', previewKey: null }), row('slow', { check: 'PENDING', storageKey: null, sha256: null, previewKey: null })]],
+                ['r2', [row('kept', { check: 'UNCHECKED', allowedAt: new Date('2026-12-01T00:00:00.000Z'), previewKey: null }), row('open', { check: 'UNCHECKED', previewKey: null })]],
+                ['old', [row('before')]],
+            ]),
+            new Set(['before']),
+        );
+        const read = await render('en', { record: rec, evidence });
+        const flat = read.text.replace(/\s+/g, ' ');
+        const wanted = ['Evidence', 'Порта <b>1</b>gpj.exe', 'before.jpg', 'e'.repeat(64)];
+        expect(wanted.filter((w) => !flat.includes(w))).toEqual([]);
+        expect([...evidence.values()].flat().map((f) => f.state)).toEqual(['available', 'quarantined', 'checking', 'allowed', 'unchecked', 'available']);
+        // Below its own remark, above the next check.
+        const order = ['second line', 'Порта', 'Ограда', 'kept.jpg', 'Removed in later versions', 'before.jpg'].map((w) => flat.indexOf(w));
+        expect(order).toEqual([...order].sort((x, y) => x - y));
+        expect(order).not.toContain(-1);
+        const said = await workspaceTranslator('en', RECORD_PDF_NAMESPACE);
+        expect(flat).toContain(said('imageOmitted', { max: PDF_IMAGES_MAX }));
+        const bulgarian = (await render('bg', { record: rec, evidence })).text.replace(/\s+/g, ' ');
+        expect(bulgarian).toContain((await workspaceTranslator('bg', RECORD_PDF_NAMESPACE))('evidence'));
+    });
+
+    it('draws the pictures it is given and no other', async () => {
+        const evidence = pdfEvidenceOf(new Map([['r1', [row('gate'), row('door')]]]));
+        const data = await sharp({ create: { width: 900, height: 1600, channels: 3, background: '#336699' } }).jpeg().toBuffer();
+        const drawn = (raw: string) => (raw.match(/\/Subtype\s*\/Image/g) ?? []).length;
+        const none = await render('en', { record: rec, evidence });
+        const one = await render('en', { record: rec, evidence, images: new Map([['gate', { data, width: 900, height: 1600 }]]) });
+        expect(drawn(one.raw) - drawn(none.raw)).toBe(1);
+        expect(one.text).toContain('door.jpg');
+    });
+
+    it('takes the available pictures in the order it draws them, and names those past the bound', () => {
+        const many = Array.from({ length: PDF_IMAGES_MAX }, (_, i) => row(`p${i}`));
+        const evidence = new Map([
+            ['old', [row('last')]],
+            ['r2', many],
+            ['r1', [row('first'), row('held', { check: 'QUARANTINED' }), row('let-out', { check: 'UNCHECKED', allowedAt: new Date() }), row('document', { previewKey: null })]],
+        ]);
+        const { draw, omitted } = picturesOf(rec, evidence);
+        expect(draw.map((f) => f.id)).toEqual(['first', ...many.slice(0, PDF_IMAGES_MAX - 1).map((f) => f.id)]);
+        expect([...omitted]).toEqual([`p${PDF_IMAGES_MAX - 1}`, 'last']);
     });
 });
