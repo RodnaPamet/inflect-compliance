@@ -16,6 +16,7 @@ import {
     STRING_TABLE_COLUMNS,
     type BillOfMaterialsLine,
     type BillOfMaterialsWords,
+    type ElectricalTableCell,
     type StringTableCable,
     type StringTableRow,
     type StringTableWords,
@@ -99,6 +100,11 @@ export function billOfMaterialsWords(language: TableLanguage): BillOfMaterialsWo
                 ? join([line.unmeasured > 0 ? t('tables.bill.unmeasured', { count: line.unmeasured }) : undefined], '; ')
                 : join([line.uncounted > 0 ? t('tables.bill.uncounted', { count: line.uncounted }) : undefined], '; '),
     };
+}
+
+/** An exported table's rows as a page says them: numbers in the reader's language. */
+export function printedRows(rows: ReadonlyArray<readonly ElectricalTableCell[]>, { number }: TableLanguage): string[][] {
+    return rows.map((row) => row.map((cell) => (cell.kind === 'empty' ? '' : cell.kind === 'number' ? number(cell.value) : cell.value)));
 }
 
 /** The title "Create work items" proposes for a symbol: install it, named by its designation and product. */
