@@ -1137,7 +1137,7 @@ sub-phases it brings and its rough size.
 | A9 (built) | Public forms and inbound email (off in production) | 2.6b–c | M |
 | A10 (built) | Waiting on, field sets, questions | 2.4b | M |
 | A11 | Search: titles, keys, descriptions and comments, the bound on content matches; the configuration `pm.pm_bg_en`, its fixtures and the conditional startup and readiness checks, after the image with the dictionary is published and production's Postgres runs it (decision 841) | 2.7b, 2.7f | L |
-| A12 | Inbox, preferences, digest, retention on Platform notifications; mentions; recipient lists; My Work's "Waiting on me" (decision 849) | 2.7a (that section), 2.7c–e | L |
+| A12 (built) | Inbox, preferences, digest, retention on Platform notifications; mentions; recipient lists; My Work's "Waiting on me" (decision 849) | 2.7a (that section), 2.7c–e | L |
 | A13 | Reviews | 2.8 | L |
 | A14 (built) | Scheduling engine and working calendars | 3.1a | M |
 | A15 (built) | Timeline and date changes (SVAR) | 3.1b–c | L |
@@ -2180,7 +2180,7 @@ Islestone's 2.6c):
   first two left a delivery pending for good. A project archived or deleted
   after the webhook is dropped at the job too.
 - **Built later**: an email's attachments, only counted (with the files, A31);
-  a comment by reply email (A38); a recipient list (2.7e); automation events
+  a comment by reply email (A38); a recipient list (2.7e; built with A12g); automation events
   (A35).
 
 As built (A9c2, intake by email and blocked senders in the browser):
@@ -2673,11 +2673,20 @@ and 2.7e, its decisions 79, 135 and 138 to 142):
   notify list, each person once (`ProjectIntake.recipientListId`).
 - **Archive and restore are one route** (`POST …/archive`, `{ archived }`), as a
   project's are here; Islestone has two.
-- **Next (A12g2)**: the pages. The workspace's lists among the module's
-  settings, a project's lists, the list picker of the intake settings and of an
-  item's watchers.
 - **Tests.** `tests/integration/pm-recipient-lists.test.ts`,
   `tests/integration/pm-notification-retention.test.ts`.
+
+As built (A12g2, recipient lists in the browser; Islestone's 2.7e):
+- **The pages** (`components/pm/recipient-lists/`): the workspace's lists among
+  the module's settings (`/admin/pm/recipient-lists`), a project's on a page
+  opened from the project's (`/pm/projects/<key>/recipient-lists`). Taking a
+  person off a list goes through the undo toast; archiving is sent at once.
+- **The pickers**: one recipient list beside a project's notify list in
+  settings → Intake (an archived one stays named and tells nobody), and "Add a
+  recipient list" on an item's watchers, which says how many of its people
+  cannot see the item.
+- **Tests.** `tests/rendered/pm-recipient-lists.test.tsx`, and the picker's case
+  in `tests/rendered/pm-intake-settings.test.tsx`.
 
 As built (A24a, pages and their tree, on the server):
 - **`Page` and `PageContent`** (migration `20261226100000_pm_pages`;
