@@ -13,6 +13,8 @@
  *   6. While a review round is open the item waits on its reviewers (A13d).
  *   7. A linked page shows its title and leads to it, or that the reader may
  *      not see it, never its id; the pages that name the item are listed (A26c).
+ *   8. "Here now" is told what the person is doing here, the description before a
+ *      comment, and never what they wrote (A28c).
  */
 import * as React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -86,6 +88,11 @@ jest.mock('@/components/ui/tooltip', () => ({
     TooltipProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
     InfoTooltip: ({ content }: { content: string }) => <span>{content}</span>,
     DynamicTooltipWrapper: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}));
+
+// Who else has the item open is `pm-here-now.test.tsx`; here, what the detail says this person is doing (A28c).
+jest.mock('@/components/pm/presence/lazy-here-now', () => ({
+    LazyItemHereNow: ({ workItemId, doing }: { workItemId: string; doing: string }) => <span data-testid="here-now">{`${workItemId} ${doing}`}</span>,
 }));
 
 import { WorkConfigProvider } from '@/components/pm/work-items/data/use-work-config';
@@ -254,6 +261,28 @@ describe('the PM work-item detail', () => {
         expect(JSON.parse(init.body as string)).toEqual({
             description: { type: 'doc', content: [...ITEM.description!.content!, { type: 'paragraph', content: [{ type: 'personMention', attrs: { id: 'u-bob' } }] }] },
         });
+    });
+
+    it('says to "Here now" when a comment is being written or the description edited, the description when both, and no longer than that (A28c)', async () => {
+        renderSheet();
+        const doing = () => screen.getByTestId('here-now').textContent;
+        const tab = (name: string) => act(async () => void fireEvent.click(screen.getByRole('radio', { name })));
+        const write = async () => {
+            await act(async () => void fireEvent.click(document.getElementById('comment-open-w-1')!));
+            const opened = doing();
+            const box = (await screen.findByRole('textbox', { name: 'Write a comment' })) as HTMLElement & { editor: Editor };
+            act(() => void box.editor.commands.insertContent('A thought'));
+            return [opened, doing()];
+        };
+        await tab('Comments');
+        // Opening the box is not writing yet.
+        expect(await write()).toEqual(['w-1 viewing', 'w-1 writingComment']);
+        await tab('Overview');
+        expect(doing()).toBe('w-1 viewing');
+        await act(async () => void fireEvent.click(document.getElementById('pm-edit-description-w-1')!));
+        expect(doing()).toBe('w-1 editingDescription');
+        await tab('Comments');
+        expect(await write()).toEqual(['w-1 editingDescription', 'w-1 editingDescription']);
     });
 
     it("offers Edit and Delete on a comment only where the server's answer says so", async () => {
