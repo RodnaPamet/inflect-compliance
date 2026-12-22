@@ -47,6 +47,12 @@
       ],
       "reason": "A captured supplier bill's original is registered in the platform's file register beside ERP's own bill row (P16.2), and read back to serve and verify the original by its SHA-256. As a service, ERP would call the storage service's register-a-file and read-a-file APIs."
     },
+    "TenantMembership": {
+      "kinds": [
+        "read"
+      ],
+      "reason": "The person named to work an open item of a month close must be an ACTIVE member of the workspace (P18.2): ERP reads that one row before it opens the task through the Platform's task usecase, and never writes it. As a service, ERP would call the identity service's member lookup."
+    },
     "Vendor": {
       "kinds": [
         "read"

@@ -96,6 +96,24 @@ const EXEMPTIONS: Record<string, string> = {
         '(a) sub-component — the lines of one ERP journal (Inflect Business P15.3b), fixed columns in line order; EntityDetailLayout owns chrome.',
     'erp/ledger/accounts/[accountId]/AccountLedgerTable.tsx':
         '(a) sub-component — the posted lines of one ERP account (Inflect Business P15.3b), fixed columns in ledger order with the running balance; EntityDetailLayout owns chrome.',
+    'erp/assets/BatchSheet.tsx':
+        '(a) sub-component — the lines of one depreciation batch (Inflect Business P18), fixed columns; the sheet owns chrome.',
+    'erp/assets/[assetId]/AssetSchedule.tsx':
+        '(a) sub-component — the months of one component\'s depreciation (Inflect Business P18), fixed columns; EntityDetailLayout owns chrome.',
+    'erp/close/[runId]/RunEntries.tsx':
+        '(a) sub-component — the closing entries of one month (Inflect Business P18), fixed columns; EntityDetailLayout owns chrome.',
+    'erp/close/[runId]/SnapshotSheet.tsx':
+        '(a) sub-component — the frozen trial balance of one close (Inflect Business P18), fixed columns; the sheet owns chrome.',
+    'erp/financial-statements/[setId]/BridgePanel.tsx':
+        '(a) sub-component — the bridge of one year\'s prior figures (Inflect Business P18), fixed columns; EntityDetailLayout owns chrome.',
+    'erp/financial-statements/[setId]/ChecksPanel.tsx':
+        '(a) sub-component — the accounts no statement line takes (Inflect Business P18), fixed columns; EntityDetailLayout owns chrome.',
+    'erp/financial-statements/[setId]/DifferencesPanel.tsx':
+        '(a) sub-component — what one statement revision changed (Inflect Business P18), fixed columns; EntityDetailLayout owns chrome.',
+    'erp/financial-statements/[setId]/EquityTable.tsx':
+        '(a) sub-component — the changes in equity of one statement set (Inflect Business P18), fixed columns; EntityDetailLayout owns chrome.',
+    'erp/financial-statements/[setId]/StatementTable.tsx':
+        '(a) sub-component — the lines of one statement (Inflect Business P18), fixed columns; EntityDetailLayout owns chrome.',
     'crm/quotes/QuoteLinesTable.tsx':
         '(a) sub-component — the stored lines of one CRM quote revision (Inflect Business P06.3c), fixed columns in the order they were priced; EntityDetailLayout owns chrome.',
     'controls/[controlId]/page.tsx':

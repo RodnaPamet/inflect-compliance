@@ -32,8 +32,11 @@ import {
     Calendar6,
     CirclePercentage,
     CircleUser,
+    Cube,
+    FileContent,
     GridIcon,
     InvoiceDollar,
+    Lock,
     Magnifier,
     MarketingTarget,
     MoneyBills2,
@@ -80,7 +83,10 @@ const RAIL_GLYPH: Record<string, NavGlyph> = {
     'erp/accounting': Receipt2,
     'erp/ledger': Book2,
     'erp/journals': BulletList,
+    'erp/assets': Cube,
     'erp/tax': CirclePercentage,
+    'erp/close': Lock,
+    'erp/financial-statements': FileContent,
     pm: SquareLayoutGrid5,
 };
 
