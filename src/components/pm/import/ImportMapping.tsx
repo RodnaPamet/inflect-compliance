@@ -15,8 +15,6 @@ import { refusalText, useProjects, useTeam, useWorkItemTypes } from '@/component
 import { useProjectCustomFields } from '@/components/pm/work-items/data/use-custom-fields';
 import { Button } from '@/components/ui/button';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
-import { DatePicker } from '@/components/ui/date-picker/date-picker';
-import { parseYMD, toYMD } from '@/components/ui/date-picker/date-utils';
 import { FieldGroup } from '@/components/ui/field-group';
 import { FormField } from '@/components/ui/form-field';
 import { useToast } from '@/components/ui/hooks';
@@ -28,14 +26,13 @@ import {
     suggestByName,
     WORK_ITEM_PRIORITIES,
     type CsvColumnMapping,
-    type CsvDefaults,
     type CsvMapping,
-    type ImportPriority,
 } from '@/lib/pm/import/csv-mapping';
 import type { WorkImportDto } from '@/lib/pm/import/types';
 import { Card } from '@inflect/ui/components/ui/card';
 import { Heading } from '@inflect/ui/components/ui/typography';
 
+import { ImportDefaults } from './ImportDefaults';
 import { ImportTarget } from './ImportTarget';
 import { useImportWrites } from './use-imports';
 
@@ -94,8 +91,6 @@ export function ImportMapping({ imp }: { imp: WorkImportDto }) {
         ...CSV_COLUMN_TARGETS.map((target) => ({ value: target, label: t(`column.${target}`) })),
         ...fields.map((f) => ({ value: `${FIELD_PREFIX}${f.id}`, label: t('customFieldTarget', { name: f.name }) })),
     ];
-    const setDefaults = (change: CsvDefaults) => setDraft((d) => ({ ...d, defaults: { ...d.defaults, ...change } }));
-    const dayOf = (day: Date | null) => (day ? (toYMD(day) ?? undefined) : undefined);
 
     const team = useTeam(teamId);
     const stateOptions = (team.data?.workflowStates ?? []).filter((s) => !s.archivedAt).map((s) => ({ value: s.id, label: s.name }));
@@ -177,25 +172,7 @@ export function ImportMapping({ imp }: { imp: WorkImportDto }) {
             {teamId && values('status', stateOptions, statuses)}
             {values('type', typeOptions, chosenTypes)}
             {values('priority', priorityOptions, draft.priorities)}
-            <FieldGroup title={t('defaults')} description={t('defaultsHint')} columns={3}>
-                <FormField label={t('defaultDue')}>
-                    <DatePicker clearable id="pm-import-default-due" disabled={disabled} value={draft.defaults.dueDate ? parseYMD(draft.defaults.dueDate) : null} onChange={(day) => setDefaults({ dueDate: dayOf(day) })} />
-                </FormField>
-                <FormField label={t('defaultStart')}>
-                    <DatePicker clearable id="pm-import-default-start" disabled={disabled} value={draft.defaults.startDate ? parseYMD(draft.defaults.startDate) : null} onChange={(day) => setDefaults({ startDate: dayOf(day) })} />
-                </FormField>
-                <FormField label={t('defaultPriority')}>
-                    <Combobox
-                        id="pm-import-default-priority"
-                        disabled={disabled}
-                        selected={priorityOptions.find((o) => o.value === draft.defaults.priority) ?? null}
-                        setSelected={(o) => setDefaults({ priority: o?.value as ImportPriority | undefined })}
-                        options={priorityOptions}
-                        caret
-                        buttonProps={{ 'aria-label': t('defaultPriority') }}
-                    />
-                </FormField>
-            </FieldGroup>
+            <ImportDefaults value={draft.defaults} disabled={disabled} priorityOptions={priorityOptions} onChange={(change) => setDraft((d) => ({ ...d, defaults: { ...d.defaults, ...change } }))} />
             {imp.viewer.setMapping && <Button id="pm-import-save-mapping" variant="secondary" text={t('saveMapping')} disabled={busy} loading={busy} onClick={() => void save()} />}
         </Card>
     );
