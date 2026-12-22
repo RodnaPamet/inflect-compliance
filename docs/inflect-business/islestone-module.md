@@ -1166,7 +1166,7 @@ sub-phases it brings and its rough size.
 | A32 | Attachments on pages and canvases, allow and re-check | 4.4c | M |
 | A33 (built; files on a result, the filed PDF and the emails follow A31b) | Checklists, records, sign-offs, PDFs | 4.5 | L |
 | A34 | Electrical design | 4.6 | L |
-| A35 | Automation engine | 5.1a–b | L |
+| A35 (in two parts; the first is built) | Automation engine | 5.1a–b | L |
 | A36 | Automation triggers, actions and builder | 5.1c–d | L |
 | A37 | Public API v1, idempotent requests, webhooks, project-restricted keys | 5.2 | L |
 | A38 | Slack and comment by email | 5.4 | L |
@@ -4767,6 +4767,39 @@ As built (A33d, a record's PDF: Islestone's sub-phase 4.5c, drawn when asked):
   record, checks it like any file and emails it to the recipient list. The job
   files what `renderChecklistRecordPdf` draws; the photos and files on a result are
   drawn there below its remark.
+
+As built (A35a, the automation events and their outbox; A35 is Islestone's 5.1a
+and 5.1b in two parts: a, this; b, the rules, the matcher, the executions and the
+executor):
+- **An event is written in the transaction of the change it describes**, to the
+  module's own outbox (`pm."AutomationEvent"`, decision 811), in one statement at
+  the transaction's end, and handled after the commit. A change and its event
+  commit together or not at all. Islestone handed the event to its queue after
+  the commit, so one lost between the two was lost for good.
+- **Only where a rule listens**: one that is On and not on hold, the workspace's
+  or the event's own project's. A workspace without rules writes no row; its
+  write transactions carry the one statement that finds that out. The row is
+  deleted once it is handled (b), so the outbox is empty but for what is waiting.
+- **Thirty events** on work items, comments, review rounds, cycles, intake
+  requests and pages. The checklists' six wait for A33, the date triggers' and
+  recurring rules' four for A36; Islestone's source-control names are reserved.
+  A payload holds ids, enum values, field names and counts, never a title, a text
+  or a value.
+- **Who recorded it** is stamped by the recorder, never given by the usecase: the
+  workspace, the actor and its kind, and the cascade when a rule made the change.
+- **An item's event is keyed by the version the transaction leaves it at**, read
+  under the row's own lock. Islestone added one to the version it had read, so
+  two people changing one item at the same moment could share a key, and the
+  second change would run no rule.
+- **More places than Islestone's**, so that a rule on a kind of change sees all of
+  them: the due dates set in bulk and by a drag on the timeline, an item leaving
+  a deleted cycle or milestone, and who it waits on as a review round opens and
+  ends (its map lists the last; its code left it out). Still silent, as there: a
+  member's removal and a label's deletion, which are one act on the workspace.
+- `tests/guards/pm-automation-events.test.ts` reads the audit entries and the
+  repository's versioned writes: a new kind of change to an item, a comment, a
+  page, a cycle or a request has to record its event or say why it has none.
+- No rule can be made before b, so until then no event is written.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.

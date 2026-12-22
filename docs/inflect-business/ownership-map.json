@@ -1657,6 +1657,7 @@
     "pm-calendar-sync.prisma": "PM",
     "pm-files.prisma": "PM",
     "pm-analytics.prisma": "PM",
+    "pm-automation.prisma": "PM",
     "pm-cycles.prisma": "PM",
     "pm-intake.prisma": "PM",
     "pm-fields.prisma": "PM",
