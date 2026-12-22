@@ -39,6 +39,7 @@ export function planProps(over: Partial<ElectricalPanelProps['plan']> = {}): Ele
 /** Render the panel; answers the props it was given. `itemIds` are the work items its symbols are linked to. */
 export function renderElectricalPanel(over: Partial<ElectricalPanelProps> = {}, itemIds: readonly string[] = []): ElectricalPanelProps {
     const props: ElectricalPanelProps = {
+        pageId: 'cv-1',
         editable: true,
         selection: null,
         selectedCount: 0,
