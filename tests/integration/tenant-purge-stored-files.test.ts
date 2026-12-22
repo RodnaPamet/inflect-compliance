@@ -8,14 +8,14 @@
  *   - a dry run, and a purge whose transaction rolls back, delete nothing;
  *   - an object that could not be deleted is deleted by the next daily run,
  *     which reads the tombstone again although no row is left to name it;
- *   - a workspace whose purge fell due before the start date keeps its files.
+ *   - a workspace purged before this existed, with no row left, loses the files
+ *     it left behind on the first run.
  */
 import type { PrismaClient } from '@prisma/client';
 
 import { prismaTestClient } from '../helpers/db';
 import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
 import { hashForLookup } from '@/lib/security/encryption';
-import { STORED_FILES_PURGED_FROM } from '@/app-layer/services/tenant-stored-files';
 import { purgeSoftDeletedTenants } from '@/app-layer/usecases/tenant-purge';
 import { buildTenantObjectKey, getProviderByName, type StorageDomain } from '@/lib/storage';
 
@@ -26,10 +26,9 @@ const TENANTS = [GONE, NEIGHBOUR];
 const EMAIL = 'uploader@tpsf.test';
 const storage = getProviderByName('local');
 const DAY = 86_400_000;
-/** Deleted so that its 90 days end exactly on the first day whose purges take files. */
-const DUE_ON_THE_START_DATE = new Date(STORED_FILES_PURGED_FROM.getTime() - 90 * DAY);
-/** A run after the start date, whatever the clock says. */
-const NOW = new Date(STORED_FILES_PURGED_FROM.getTime() + 10 * DAY);
+const NOW = new Date('2027-01-05T00:00:00Z');
+/** Ten days past its 90 days of grace. */
+const DELETED_AT = new Date(NOW.getTime() - 100 * DAY);
 let uploaderId = '';
 
 async function stored(tenantId: string, domain: StorageDomain, name: string): Promise<string> {
@@ -126,7 +125,7 @@ describe('a purged workspace takes its stored files with it', () => {
 
     it('deletes on the next daily run what a failed run left behind', async () => {
         const upload = await storedWithRecord(GONE, 'upload.txt');
-        await prisma.tenant.update({ where: { id: GONE }, data: { deletedAt: DUE_ON_THE_START_DATE } });
+        await prisma.tenant.update({ where: { id: GONE }, data: { deletedAt: DELETED_AT } });
         const down = jest.spyOn(storage, 'deletePrefix').mockRejectedValue(new Error('storage unavailable'));
 
         const first = (await purgeSoftDeletedTenants({ now: NOW })).find((r) => r.tenantId === GONE);
@@ -140,16 +139,14 @@ describe('a purged workspace takes its stored files with it', () => {
         expect(await exists(upload)).toBe(false);
     });
 
-    it('leaves the files of a workspace whose purge fell due earlier, and says so', async () => {
-        const upload = await storedWithRecord(GONE, 'upload.txt');
-        await prisma.tenant.update({ where: { id: GONE }, data: { deletedAt: new Date(DUE_ON_THE_START_DATE.getTime() - 1) } });
+    it('deletes what a workspace purged long ago left behind, although it has no row to purge', async () => {
+        const leftBehind = await stored(GONE, 'evidence', 'left-behind.txt');
+        await prisma.tenant.update({ where: { id: GONE }, data: { deletedAt: new Date('2026-01-01T00:00:00Z') } });
 
         const result = (await purgeSoftDeletedTenants({ now: NOW })).find((r) => r.tenantId === GONE);
 
-        expect(await recordCount(GONE)).toBe(0);
-        expect(result).toMatchObject({ storedFilesKept: true });
-        expect(result).not.toHaveProperty('storage');
-        expect(await exists(upload)).toBe(true);
+        expect(result).toMatchObject({ totalRows: 0, storage: { deleted: 1, failed: 0 } });
+        expect(await exists(leftBehind)).toBe(false);
     });
 
     it('leaves a workspace restored while an earlier one was being purged', async () => {
@@ -159,7 +156,7 @@ describe('a purged workspace takes its stored files with it', () => {
         ]);
         await prisma.tenant.updateMany({
             where: { id: { in: TENANTS } },
-            data: { deletedAt: DUE_ON_THE_START_DATE },
+            data: { deletedAt: DELETED_AT },
         });
         // Whichever goes first, the other is restored while its files go.
         const real = storage.deletePrefix.bind(storage);

@@ -800,11 +800,9 @@ because the rows that named the files are gone, and because some objects
 (exports, report runs, import staging) never had a `FileRecord`. A purge that
 rolls back deletes no file. An object the provider refuses to delete is logged,
 counted in the job's result (`storage.failed`) and tried again the next day: the
-tombstone is selected every day and the prefix needs no row. A workspace whose
-purge fell due before `STORED_FILES_PURGED_FROM` (26 December 2026) keeps the
-files it left behind: the daily run names it (`storedFilesKept` in the job's
-result and the log) and deletes nothing, until that date is moved back in a
-reviewed change. No retained table
+tombstone is selected every day and the prefix needs no row. A workspace purged
+before this existed is still selected, so the first run deletes the files it left
+behind too (owner decision, 2026-12-22). No retained table
 needs a stored file, so nothing under the prefix is kept. A person's avatar
 (`avatars/<userId>`) belongs to the person, not the workspace, and stays. What
 a delete means on a versioned or locked bucket is in

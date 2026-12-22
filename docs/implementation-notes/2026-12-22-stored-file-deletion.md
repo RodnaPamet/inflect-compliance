@@ -47,12 +47,10 @@ then refuses a `DELETED` file. A foreign key's own check takes the same lock.
   have no `FileRecord`, and the rows that name the others are gone after the
   commit. The prefix is complete and needs no ledger. The provider accepts only
   `tenants/<one segment>/`, so an id that begins with another id cannot match.
-- **It does not reach back by itself.** Every tombstone is selected every day, so
-  the first run after the deploy would also have deleted the files of every
-  workspace purged before. A deleted file does not come back and nobody had seen
-  that list. `STORED_FILES_PURGED_FROM` is the first day whose purges take files;
-  an earlier workspace is named in the log and the job result
-  (`storedFilesKept`) each day until somebody moves the date back.
+- **It reaches back.** Every tombstone is selected every day, so the first run
+  after the deploy also deletes the files of every workspace purged before. A
+  deleted file does not come back, so this was put to the owner, who chose to
+  delete them with the first run (2026-12-22) rather than hold them.
 - **Nothing under the prefix is exempt.** The only retained table that names a
   file is `AccessReview`, and its pointer is `SET NULL` when the purge deletes
   the `FileRecord` row. The campaign's frozen columns are the retained record.

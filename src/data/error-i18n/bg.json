@@ -1988,6 +1988,7 @@
   "targetDate must be in the future — a treatment plan cannot start already overdue.": "targetDate трябва да е в бъдещето — план за третиране не може да започне вече просрочен.",
   "targetUserId is required": "targetUserId е задължително",
   "tenantId and a valid type are required.": "tenantId и валиден тип са задължителни.",
+  "tenantId is not usable as a storage prefix": "tenantId не може да се използва като префикс за съхранение",
   "tenantId is required for object key generation": "tenantId е задължително за генериране на ключ на обект",
   "the registered agent this run was started by is no longer ACTIVE, so the run does not resume on its behalf. Re-activate the agent, or abort the run.": "регистрираният агент, който е започнал това изпълнение, вече не е АКТИВЕН, така че изпълнението не продължава от негово име. Активирайте агента отново или прекратете изпълнението.",
   "the report names a scanner other than the registered agent this signing key belongs to": "отчетът посочва скенер, различен от регистрирания агент, на когото принадлежи този ключ за подписване",
