@@ -2,8 +2,8 @@
  * The PM module's work items (Islestone module A2; Islestone's
  * `WorkItemRepository.ts`, same licensor, at its 2.2 shape: cycles,
  * milestones, waiting on, custom fields, goals, estimates, answers, reviews,
- * search, the calendar and the workload reads arrive with their areas; the
- * timeline's came with A15).
+ * search and the workload reads arrive with their areas; the timeline's came
+ * with A15, the calendar's with A17).
  *
  * Every read and write carries `tenantId`, `deletedAt` and the caller's
  * project visibility EXPLICITLY in its own `where`: no soft-delete extension
@@ -312,6 +312,30 @@ export const workItemTimelineSelect = {
 } satisfies Prisma.WorkItemSelect;
 
 export type WorkItemTimelineRow = Prisma.WorkItemGetPayload<{ select: typeof workItemTimelineSelect }>;
+
+/**
+ * What the calendar view reads per item (A17): never a description, a comment
+ * or a custom-field value (titles are plaintext).
+ */
+export const workItemCalendarSelect = {
+    id: true,
+    number: true,
+    title: true,
+    projectId: true,
+    teamId: true,
+    typeId: true,
+    stateCategory: true,
+    assigneeId: true,
+    parentId: true,
+    cycleId: true,
+    milestoneId: true,
+    startDate: true,
+    dueDate: true,
+    version: true,
+    project: { select: { keyPrefix: true, name: true, dueDate: true, archivedAt: true } },
+} satisfies Prisma.WorkItemSelect;
+
+export type WorkItemCalendarRow = Prisma.WorkItemGetPayload<{ select: typeof workItemCalendarSelect }>;
 
 /** Whether a list reads its rows' values: it names exactly one project. */
 function listReadsValues(filters: WorkItemFilters): boolean {
@@ -698,6 +722,52 @@ export class WorkItemRepository {
             take,
             select: workItemTimelineSelect,
         });
+    }
+
+    // ── The calendar (A17) ───────────────────────────────────────────
+
+    /** The list's `where` with one more condition (the calendar's window, its undated items). */
+    private static _withCondition(base: Prisma.WorkItemWhereInput, extra: Prisma.WorkItemWhereInput): Prisma.WorkItemWhereInput {
+        const and = base.AND === undefined ? [] : Array.isArray(base.AND) ? base.AND : [base.AND];
+        return { ...base, AND: [...and, extra] };
+    }
+
+    /**
+     * The calendar's items: the list's `where` and a due date in `[from, to]`
+     * (both date-only, inclusive), by due date, then manual order, at most
+     * `take` (the caller reads one past its limit).
+     */
+    static async listForCalendar(
+        db: PrismaTx,
+        ctx: RequestContext,
+        v: ProjectVisibility,
+        filters: WorkItemFilters,
+        page: { from: Date; to: Date; take: number; keyHit?: KeyHit | null },
+    ): Promise<WorkItemCalendarRow[]> {
+        return db.workItem.findMany({
+            where: WorkItemRepository._withCondition(WorkItemRepository._buildWhere(ctx, v, filters, page.keyHit ?? null), { dueDate: { gte: page.from, lte: page.to } }),
+            orderBy: [{ dueDate: 'asc' }, { sortKey: 'asc' }, { id: 'asc' }],
+            take: page.take,
+            select: workItemCalendarSelect,
+        });
+    }
+
+    /** How many items the calendar's window holds: the count a too-large calendar answers with. */
+    static async countForCalendar(
+        db: PrismaTx,
+        ctx: RequestContext,
+        v: ProjectVisibility,
+        filters: WorkItemFilters,
+        page: { from: Date; to: Date; keyHit?: KeyHit | null },
+    ): Promise<number> {
+        return db.workItem.count({
+            where: WorkItemRepository._withCondition(WorkItemRepository._buildWhere(ctx, v, filters, page.keyHit ?? null), { dueDate: { gte: page.from, lte: page.to } }),
+        });
+    }
+
+    /** The scope's items with no due date: counted on the calendar's summary line, never drawn. */
+    static async countWithoutDueDate(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, filters: WorkItemFilters, keyHit: KeyHit | null = null): Promise<number> {
+        return db.workItem.count({ where: WorkItemRepository._withCondition(WorkItemRepository._buildWhere(ctx, v, filters, keyHit), { dueDate: null }) });
     }
 
     /** The Deleted view, newest first, `cap + 1` rows. */
