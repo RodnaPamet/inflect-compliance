@@ -292,7 +292,7 @@ describeFn('mentions', () => {
             await setWorkItemRecurrence(owner(), repeating.id, { frequency: 'DAILY', interval: 1, weekdays: [], leadDays: 0 });
             expect((await runWorkspaceRecurrences(await buildTenantSystemJobContext({ tenantId: A, job: 'pm-work-item-recurrence' }), addDays(today, 2))).created).toBe(1);
             const copy = await prisma.workItem.findFirstOrThrow({ where: { tenantId: A, title: 'Daily', id: { not: repeating.id } } });
-            const byKey = await newItem('By key', { description: said }, { ...owner(), apiKeyId: 'key-1' });
+            const byKey = await newItem('By key', { description: said }, { ...owner(), apiKeyId: 'key-1', apiKeyModuleLimits: { PM: { projectIds: null } } });
             const byAgent = await newItem('By agent', { description: said }, { ...owner(), agentId: 'agent-1' });
             const byJob = await newItem('By job', { description: said }, { ...owner(), actorType: 'JOB' });
             for (const id of [templated.id, copy.id, byKey.id, byAgent.id, byJob.id]) {

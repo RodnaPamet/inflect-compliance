@@ -9137,7 +9137,15 @@
       "noBinding": "No binding",
       "requiresExchangeLabel": "Agent tool calls only through a short-lived, tool-scoped token",
       "requiresExchangeHint": "Inflect refuses this key when an agent presents it directly to call tools. The agent exchanges it for a short-lived token naming the tools it will call. REST calls still take the key.",
-      "requiresExchangeTag": "· exchanged tokens only"
+      "requiresExchangeTag": "· exchanged tokens only",
+      "projectsLabel": "Projects",
+      "projectsTooltip": "The key sees only these projects in Islestone, and nothing once they are gone. It is set when the key is made. The key acts as you, and only as far as your role in Islestone.",
+      "projectsPlaceholder": "Every project you see",
+      "projectsLoadFailed": "The projects could not be loaded, so this key cannot be limited to one now. Reload the page to try again.",
+      "projectsTooMany": "A key is limited to at most {max} projects.",
+      "projectsOnly": "Only {projects}",
+      "projectsHidden": "and {count} more",
+      "projectsNone": "Limited to projects you cannot see or that are gone"
     },
     "notifications": {
       "runOutboxConfirmTitle": "Send queued emails now?",
@@ -10608,7 +10616,10 @@
       "admin": "Admin",
       "mcp": "Agent runtime",
       "crm": "CRM",
-      "agent_memory": "Agent memory"
+      "agent_memory": "Agent memory",
+      "pm": "Islestone setup",
+      "pm_work_items": "Work items",
+      "pm_comments": "Work item comments"
     },
     "sandboxRuntime": {
       "heading": "Sandbox runtime",
@@ -22919,6 +22930,7 @@
       "member_capacity": "Member's capacity",
       "time_off": "Time off",
       "mention": "Mention",
+      "api_key_project_limit": "Projects an API key is limited to",
       "pm_automation_rule": "Project automation rule",
       "pm_automation_execution": "Project automation run",
       "automation_event": "Change waiting for automation rules",
