@@ -71,7 +71,7 @@ describe('getPermissionsForRole', () => {
             // `agent_memory` is agent memory Step 4 (owner decisions 2026-12-20).
             expect(Object.keys(perms).sort()).toEqual([
                 'access_reviews', 'admin', 'agent_memory', 'assets', 'audits', 'comments', 'continuity',
-                'controls', 'crm', 'erp', 'erp_accounting', 'evidence', 'findings', 'frameworks', 'identity_reconciliation',
+                'controls', 'crm', 'erp', 'erp_accounting', 'erp_hr', 'evidence', 'findings', 'frameworks', 'identity_reconciliation',
                 'incidents', 'personnel',
                 'pm', 'pm_admin', 'pm_analytics', 'pm_automations', 'pm_checklists', 'pm_cycles',
                 'pm_goals', 'pm_intake', 'pm_integrations', 'pm_pages', 'pm_projects', 'pm_time',
