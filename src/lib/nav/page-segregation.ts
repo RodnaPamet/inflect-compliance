@@ -405,9 +405,11 @@ export const SUBPAGES: readonly string[] = [
     // Islestone module A12g2: a PM project's recipient lists open from its page.
     '/pm/projects/[projectKey]/recipient-lists',
     // Islestone module A24: a PM project's pages open from its page, a page from
-    // either tree, and a page's versions (A27b) from the page.
+    // either tree, and a page's versions (A27b) and print view
+    // (A27c) from the page.
     '/pm/projects/[projectKey]/pages',
     '/pm/pages/[pageId]',
+    '/pm/pages/[pageId]/print',
     '/pm/pages/[pageId]/versions',
     // Islestone module A16d: the PM initiatives, from the goals' tabs; a goal's
     // and an initiative's page, from the lists or an item's breadcrumb.
