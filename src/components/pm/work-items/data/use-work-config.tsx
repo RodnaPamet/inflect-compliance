@@ -10,6 +10,7 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
+import type { EstimateUnitValue } from '@/lib/pm/work-items/estimate';
 import { WORKFLOW_STATE_CATEGORIES, type Member, type ViewCycle, type ViewMilestone, type ViewState, type WorkItemAffordances, type WorkItemViewConfig, type WorkflowStateCategory } from '@/lib/pm/work-items/types';
 
 export interface WorkConfigIndex extends WorkItemViewConfig {
@@ -25,6 +26,10 @@ export interface WorkConfigIndex extends WorkItemViewConfig {
     milestoneById: Map<string, ViewMilestone>;
     /** A project's milestones, in the project's order (A7b). */
     milestonesOfProject: (projectId: string) => ViewMilestone[];
+    /** A team's estimate unit (A19b): `null` when it does not estimate, `undefined` when the team is unknown. */
+    estimateUnitOfTeam: (teamId: string | null | undefined) => EstimateUnitValue | null | undefined;
+    /** The estimate unit of a project's team (A19b), as `estimateUnitOfTeam`. */
+    estimateUnitOfProject: (projectId: string | null | undefined) => EstimateUnitValue | null | undefined;
     statesOfTeam: (teamId: string) => ViewState[];
     /** A team's default state of a category (the first of it when none is marked). */
     defaultStateOf: (teamId: string, category: WorkflowStateCategory) => ViewState | undefined;
@@ -50,9 +55,14 @@ export function indexConfig(config: WorkItemViewConfig, affordances: WorkItemAff
                 .map((x) => x.s),
         );
     }
+    const teamUnit = new Map(config.teams.map((t) => [t.id, t.estimateUnit ?? null]));
+    const projectTeam = new Map(config.projects.map((p) => [p.id, p.teamId]));
+    const estimateUnitOfTeam = (teamId: string | null | undefined) => (teamId ? teamUnit.get(teamId) : undefined);
     return {
         ...config,
         affordances,
+        estimateUnitOfTeam,
+        estimateUnitOfProject: (projectId) => estimateUnitOfTeam(projectId ? projectTeam.get(projectId) : undefined),
         projectById: new Map(config.projects.map((p) => [p.id, p])),
         stateById: new Map(config.states.map((s) => [s.id, s])),
         typeById: new Map(config.types.map((t) => [t.id, t])),

@@ -24,9 +24,11 @@ import { SettingsFormModal } from '@/components/pm/settings/SettingsFormModal';
 import { useProjectCustomFields } from '@/components/pm/work-items/data/use-custom-fields';
 import { useFieldSet, useRefusalText } from '@/components/pm/work-items/data/use-field-sets';
 import { useWorkConfig } from '@/components/pm/work-items/data/use-work-config';
+import { EstimateInput } from '@/components/pm/work-items/fields/EstimateInput';
 import { AssigneePicker, CyclePicker, LabelsPicker, MilestonePicker, PriorityPicker, StatePicker, TypePicker, WaitingOnPicker } from '@/components/pm/work-items/pickers';
 import { apiGet } from '@/lib/api-client';
 import { INTAKE_DECLINE_REASONS, type IntakeDeclineReason, type IntakeRequestDetail, type IntakeRequestRow } from '@/lib/pm/intake/types';
+import { estimateColumnOf } from '@/lib/pm/work-items/estimate';
 import { requirementOf, type FieldKey } from '@/lib/pm/work-items/field-sets';
 import type { WorkItemPriority } from '@/lib/pm/work-items/types';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
@@ -64,6 +66,9 @@ function AcceptDialog({ request, open, onOpenChange, onDone }: DialogProps) {
     const [milestoneId, setMilestoneId] = useState<string | null>(null);
     const [dueDate, setDueDate] = useState<string | null>(null);
     const [startDate, setStartDate] = useState<string | null>(null);
+    // The estimate (A19b), in the target project's team's unit.
+    const [estimate, setEstimate] = useState<number | null>(null);
+    const estimateUnit = config.estimateUnitOfProject(projectId) ?? null;
     const refusalText = useRefusalText();
     const projectFields = useProjectCustomFields(projectId);
     const fieldSet = useFieldSet(typeId || undefined, projectId, projectFields.filter((f) => !f.archived).map((f) => f.id));
@@ -71,6 +76,8 @@ function AcceptDialog({ request, open, onOpenChange, onDone }: DialogProps) {
     const isRequired = (key: FieldKey) => requirementOf(fieldSet, key) === 'REQUIRED';
     const changeProject = (next: string) => {
         setProjectId(next);
+        // An estimate is in the team's unit.
+        if (config.estimateUnitOfProject(next) !== estimateUnit) setEstimate(null);
         // Labels and a cycle are the team's, a milestone the project's.
         setLabelIds([]);
         setCycleId(null);
@@ -104,6 +111,7 @@ function AcceptDialog({ request, open, onOpenChange, onDone }: DialogProps) {
                             ...(milestoneId && isRequired('milestone') ? { milestoneId } : {}),
                             ...(dueDate && isRequired('dueDate') ? { dueDate } : {}),
                             ...(startDate && isRequired('startDate') ? { startDate } : {}),
+                            ...(estimate !== null && estimateUnit && isRequired('estimate') ? { [estimateColumnOf(estimateUnit)]: estimate } : {}),
                         },
                         request.version,
                     );
@@ -158,6 +166,11 @@ function AcceptDialog({ request, open, onOpenChange, onDone }: DialogProps) {
             {isRequired('milestone') && (
                 <FormField label={tAccept('milestone')} required>
                     <MilestonePicker id="pm-intake-accept-milestone" projectId={projectId} value={milestoneId} onChange={setMilestoneId} />
+                </FormField>
+            )}
+            {estimateUnit && isRequired('estimate') && (
+                <FormField label={tAccept('estimate')} required>
+                    <EstimateInput id="pm-intake-accept-estimate" unit={estimateUnit} value={estimate} live onChange={setEstimate} />
                 </FormField>
             )}
             {isRequired('dueDate') && (

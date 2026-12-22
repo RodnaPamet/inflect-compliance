@@ -2491,6 +2491,25 @@ entries on the server; d, timers and time in the browser):
   (A35), the public API's fields (A37), and estimates in the scale seed (A21,
   which reads them).
 
+As built (A19b, estimates in the browser):
+- **The field** (`fields/EstimateInput.tsx`, Islestone's): a text input in the
+  team's unit, on the item's page and sheet (saved on blur or Enter, with the
+  version and the unit it was typed in), in the create dialog, in a template,
+  and in an intake accept whose type requires it. Points are a whole number;
+  hours read "2h 30m", "1.5h", "45m" or a bare number of hours, and here also
+  the Bulgarian units ("2 ч 30 мин"), which Bulgarian readers are shown. Text
+  it cannot read is not sent, and the field says why. A team that does not
+  estimate has no field, whatever the type requires (`useFieldSet` asks the
+  server's evaluator with the team's unit).
+- **Where it shows**: an "Estimate" column of the list, hidden until the column
+  gear shows it, and a badge on the board's card.
+- **Settings → Teams** gains an "Estimates" column, and its Rename became Edit:
+  the name and Points, Hours or Off. A new team's unit is a second request, as
+  the create route takes a name only.
+- **The burn-up** offers the switch between items and the team's unit, a line
+  naming the scope and the items without an estimate, and that count per day in
+  its table.
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 
