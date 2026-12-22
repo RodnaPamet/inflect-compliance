@@ -22231,6 +22231,7 @@
       "CHECKLIST_RECORD_MOVED": "Протокол, преместен към по-нова версия",
       "CHECKLIST_RECORD_COMPLETED": "Завършен протокол",
       "CHECKLIST_RECORD_CANCELLED": "Отменен протокол",
+      "CHECKLIST_RECORD_PDF_EXPORTED": "Изнесен протокол по контролен списък",
       "DASHBOARD_CREATED": "Запазено табло с анализи",
       "DASHBOARD_UPDATED": "Променено табло с анализи",
       "DASHBOARD_WIDGETS_SET": "Променени уиджети на табло с анализи",
@@ -31366,6 +31367,7 @@
           "headerLine": "{project} · версия {number} · {status} · започнат от {name}, {when}",
           "openChecklist": "Към контролния списък",
           "contentHash": "Хеш на съдържанието {hash}",
+          "downloadPdf": "Изтегляне на PDF",
           "supersedes": "Заменя по-ранен протокол",
           "against": "Направен по",
           "itemHidden": "работен елемент, който не виждате",
@@ -31515,6 +31517,47 @@
           "line": "{status} · {recorded} от {checks} проверки · започнат {when}",
           "none": "Няма протоколи за този елемент",
           "hidden": "{count, plural, one {# още в проект, който не виждате} other {# още в проекти, които не виждате}}"
+        },
+        "pdf": {
+          "heading": "Протокол по контролен списък",
+          "about": "За протокола",
+          "checklist": "Контролен списък",
+          "version": "Версия {number}",
+          "recordName": "Име",
+          "project": "Проект",
+          "workItem": "Направен по",
+          "workItemGone": "Работен елемент, който е изтрит или не е видим",
+          "started": "Започнат",
+          "completed": "Завършен",
+          "byOn": "{name}, {when}",
+          "contentHash": "Хеш на съдържанието (SHA-256)",
+          "times": "Часове",
+          "timesUtc": "в UTC",
+          "link": "Отваряне на протокола",
+          "counts": {
+            "checks": "Проверки",
+            "passed": "Успешни",
+            "failed": "Неуспешни",
+            "notApplicable": "Неприложими",
+            "itemsOpened": "Отворени елементи"
+          },
+          "sectionTitle": "{position}. {title}",
+          "signedBy": "Заверен от {name}, {when}",
+          "resultsHash": "Хеш на резултатите {hash}",
+          "checkTitle": "{position}. {title}",
+          "remark": "Забележка",
+          "recordedBy": "Записан от {name}, {when}",
+          "workItemOfResult": "Работен елемент",
+          "openedHere": "отворен от тази проверка",
+          "removedTitle": "Премахнати в по-нови версии",
+          "removedIntro": "Тези резултати са записани по предишна версия на контролния списък, за проверки, които по-нова версия вече няма. Те се пазят и не се броят.",
+          "removedIn": "премахната във версия {number}",
+          "formerMember": "Бивш член",
+          "value": {
+            "PASSED": "Успешна",
+            "FAILED": "Неуспешна",
+            "NOT_APPLICABLE": "Неприложима"
+          }
         }
       },
       "pages": {
