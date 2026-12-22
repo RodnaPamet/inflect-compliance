@@ -72,6 +72,8 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.nis2Gap',
     'parentLabels.nis2External',
     'parentLabels.pmAnalytics',
+    'parentLabels.pmChecklistRecords',
+    'parentLabels.pmChecklists',
     'parentLabels.pmCycles',
     'parentLabels.pmForms',
     'parentLabels.pmRoadmap',
@@ -373,6 +375,15 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/pm/projects/[projectKey]/intake': { href: '/pm/projects/[projectKey]', labelKey: 'parentLabels.pmProject' },
     '/pm/projects/[projectKey]/milestones/[milestoneId]': { href: '/pm/projects/[projectKey]/milestones', labelKey: 'parentLabels.pmMilestones' },
     '/pm/projects/[projectKey]/recipient-lists': { href: '/pm/projects/[projectKey]', labelKey: 'parentLabels.pmProject' },
+    // A33c: a checklist is reached from the Checklists page, a record from its
+    // Records tab, and a project's checklists from its page.
+    '/pm/checklists/[checklistId]': { href: '/pm/checklists', labelKey: 'parentLabels.pmChecklists' },
+    '/pm/checklists/new': { href: '/pm/checklists', labelKey: 'parentLabels.pmChecklists' },
+    '/pm/checklists/records': { href: '/pm/checklists', labelKey: 'parentLabels.pmChecklists' },
+    '/pm/checklists/records/[recordId]': { href: '/pm/checklists/records', labelKey: 'parentLabels.pmChecklistRecords' },
+    '/pm/projects/[projectKey]/checklists': { href: '/pm/projects/[projectKey]', labelKey: 'parentLabels.pmProject' },
+    '/pm/projects/[projectKey]/checklists/new': { href: '/pm/projects/[projectKey]/checklists', labelKey: 'parentLabels.pmChecklists' },
+    '/pm/projects/[projectKey]/checklists/records': { href: '/pm/projects/[projectKey]', labelKey: 'parentLabels.pmProject' },
     // A24: a project's pages are reached from its page, a page from the pages.
     '/pm/projects/[projectKey]/pages': { href: '/pm/projects/[projectKey]', labelKey: 'parentLabels.pmProject' },
     '/pm/pages/[pageId]': { href: '/pm/pages', labelKey: 'parentLabels.pmPages' },
