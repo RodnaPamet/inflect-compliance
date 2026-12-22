@@ -44,6 +44,11 @@ const detailInclude = {
     },
 } as const satisfies Prisma.AiSystemInclude;
 
+/** Whether an entry states no purpose: absent, or nothing but white space. */
+export function purposeIsEmpty(purpose: string | null): boolean {
+    return purpose === null || purpose.trim() === '';
+}
+
 export class AiSystemRepository {
     static async list(
         db: PrismaTx,
@@ -82,6 +87,25 @@ export class AiSystemRepository {
             where: { id, tenantId: ctx.tenantId, deletedAt: null },
             include: detailInclude,
         });
+    }
+
+    /**
+     * Fill an entry's purpose where it states NONE, and never otherwise (agent
+     * personas, Step 3; owner decision D4, 2026-12-21). True when it was filled.
+     *
+     * The row is locked before it is read, so a purpose written meanwhile is
+     * seen and kept. A blank purpose counts as none: the column is encrypted, so
+     * "blank" can only be asked of the value read back, not in the WHERE.
+     */
+    static async fillEmptyPurpose(db: PrismaTx, ctx: RequestContext, id: string, purpose: string): Promise<boolean> {
+        await db.$queryRaw`SELECT "id" FROM "AiSystem" WHERE "id" = ${id} AND "tenantId" = ${ctx.tenantId} FOR UPDATE`;
+        const entry = await db.aiSystem.findFirst({
+            where: { id, tenantId: ctx.tenantId, deletedAt: null },
+            select: { purpose: true },
+        });
+        if (!entry || !purposeIsEmpty(entry.purpose)) return false;
+        const filled = await db.aiSystem.updateMany({ where: { id, tenantId: ctx.tenantId, deletedAt: null }, data: { purpose } });
+        return filled.count === 1;
     }
 
     static async create(

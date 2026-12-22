@@ -17,6 +17,7 @@ jest.mock('@/auth', () => ({ auth: jest.fn() }));
 jest.mock('@/lib/server/tenant-context.server', () => ({ getTenantServerContext: jest.fn() }));
 jest.mock('@/lib/entitlements-server', () => ({ getTenantPlan: jest.fn().mockResolvedValue(null) }));
 jest.mock('next/cache', () => ({ unstable_noStore: jest.fn() }));
+jest.mock('next/headers', () => ({ headers: async () => new Headers() }));
 jest.mock('next/navigation', () => ({
     notFound: () => {
         throw new Error('NEXT_NOT_FOUND');

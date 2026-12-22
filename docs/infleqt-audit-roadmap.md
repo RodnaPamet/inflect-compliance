@@ -460,6 +460,10 @@ only the requests asked of their company and a dashboard of them.
 | 165 | (4Up) The text is found literally, never as a pattern, ignoring case unless "Match case" is set. A preview shows every request and its result before anything changes. |
 | 166 | (4Up) Nobody is told, as for an edit of one request: each change is audited on its request, and the client sees the new wording when they open it. |
 | 167 | (4Up) Find and replace is the audit edition's only, as copy forward and related requests are. |
+| 168 | (4UH) My Day, notes, template files, tags, primary people, release dates, the per-request bell and the Excel export are the audit edition's only. The list, the request page and the form stay shared. What Inflect Compliance already stores of them stays, hidden, and a release date already set there still runs. |
+| 169 | (4UH) The hardening ships as three pull requests: the defects; the edition gates, the phone and the Bulgarian wording; the refusal proofs and the browser test. |
+| 170 | (4UH) In Bulgarian a request is "заявка". Asked by is "Поискана от", Asked of "Отправена към", sent to the client "Изпратена", submitted by the client "Подадена". |
+| 171 | (4UH) A defect in code both products share is fixed in both. |
 | 180 | (5a) `audit.infleqt.io` points at the existing VM and is served by the same web server and app as Inflect Compliance. The owner adds the DNS record. (168 to 179 are left to 4UH.) |
 | 181 | (5a) Every sign-in method works on both domains: a sign-in started on one ends on it, and each host keeps its own session. The Google and Microsoft app registrations list both callback addresses. |
 | 182 | (5a) Infleqt Audit email goes out from `noreply@infleqt.io`, set once the mail relay has verified `infleqt.io`. |

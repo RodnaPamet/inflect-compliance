@@ -5068,6 +5068,7 @@
       "title": "Evidence requests",
       "crumb": "Evidence requests",
       "count": "{total, plural, one {# request} other {# requests}}",
+      "countCut": "More than {shown} requests",
       "about": "What the auditors have asked the client for, audit by audit. Open a request to answer it, add evidence, or decide on a response.",
       "accessTitle": "You cannot open evidence requests",
       "accessMessage": "Evidence requests are visible to people who can view audits.",
@@ -5075,7 +5076,7 @@
       "emptyDesc": "Requests appear here when an auditor asks for evidence on an audit.",
       "loadFailed": "The evidence requests could not be loaded.",
       "searchPlaceholder": "Search evidence requests…",
-      "truncated": "Showing the first {shown} requests. Narrow the list with the filters.",
+      "truncated": "There are more than {shown} requests to show, so some of the oldest audits are left out. Choose an audit or a status to see the rest.",
       "resourceSingular": "evidence request",
       "resourcePlural": "evidence requests",
       "colRequest": "Request",
@@ -5144,7 +5145,10 @@
         "sectionRequest": "The request",
         "sectionPeople": "Who asks, and who is asked",
         "addAnother": "Add another after saving",
-        "notEditable": "This request can no longer be edited."
+        "notEditable": "This request can no longer be edited.",
+        "stale": "Somebody changed this request after you opened it, so your changes are not saved. What you typed is still here. Loading the latest version replaces it, so copy anything you want to keep first.",
+        "loadLatestFailed": "The latest version could not be loaded. What you typed is still here. Try again.",
+        "loadLatest": "Load the latest"
       },
       "email": {
         "title": "Email the people asked?",
@@ -5199,6 +5203,7 @@
       },
       "panel": {
         "heading": "Evidence requests ({open} open)",
+        "headingAtLeast": "Evidence requests (at least {open} open)",
         "new": "Request",
         "viewAll": "View all",
         "none": "No evidence requests yet.",
@@ -5274,6 +5279,7 @@
         "adjustedHeading": "Copied with changes",
         "peopleDropped": "left out, as they no longer qualify: {names}",
         "controlDropped": "its control has been deleted",
+        "firmFieldsDropped": "left empty, as the value is no longer used: {names}",
         "unnamed": "a person with no name",
         "done": "Done",
         "failed": "The requests could not be copied. Try again."
@@ -17250,6 +17256,7 @@
     "verifyFailed2": "Verification failed",
     "removedSuccess": "MFA removed.",
     "removeFailed": "Failed to remove MFA",
+    "enterCodeFirst": "Enter your code",
     "keyCopied": "Setup key copied — paste it into your authenticator app.",
     "copyFailed": "Copy failed — select the key and copy manually.",
     "loadingTitle": "Loading Multi-Factor Authentication…",
@@ -18040,6 +18047,7 @@
       "breached": "This password appears in known data breaches. Choose a different one.",
       "withoutPassword": "This account signs in with Google, Microsoft or single sign-on, so it has no password to change.",
       "currentIncorrect": "Your current password is incorrect.",
+      "mfaFirst": "One of your workspaces is still waiting for your authentication code. Open it and enter the code, then change your password. If you cannot give the code, sign out and use “Forgot your password?” on the sign-in page.",
       "passwordlessNotice": "You sign in with Google, Microsoft or single sign-on, so this account has no password to change here. Your sign-in is managed by that provider."
     }
   },
@@ -18061,7 +18069,8 @@
       "INVITE_EXPIRED": "This invitation has expired. Ask your admin to send a new invite.",
       "INVITE_ALREADY_REDEEMED": "This invitation has already been used. If it was not you, ask your admin to send a new invite.",
       "INVITE_EMAIL_MISMATCH": "This invitation was sent to a different email address from the account you signed in with, so it can no longer be used. Ask your admin to send a new invite to the address you sign in with.",
-      "INVITE_NOT_COMPLETED": "This invitation was claimed, but joining the workspace did not finish. Ask your admin to send a new invite."
+      "INVITE_NOT_COMPLETED": "This invitation was claimed, but joining the workspace did not finish. Ask your admin to send a new invite.",
+      "INVITE_SSO_SESSION": "You are signed in through a workspace’s single sign-on, which reaches only that workspace. Sign out, sign in with your password or a Google or Microsoft account, and open this invitation again."
     },
     "orgRefused": {
       "INVITE_NOT_FOUND": "This invitation does not exist. Check the link, or ask the organization's admin to send a new invitation.",
@@ -18069,7 +18078,8 @@
       "INVITE_EXPIRED": "This invitation has expired. Ask the organization's admin to send a new invitation.",
       "INVITE_ALREADY_REDEEMED": "This invitation has already been used. If it was not you, ask the organization's admin to send a new invitation.",
       "INVITE_EMAIL_MISMATCH": "This invitation was sent to a different email address from the account you signed in with, so it can no longer be used. Ask the organization's admin to send a new invitation to the address you sign in with.",
-      "INVITE_NOT_COMPLETED": "This invitation was claimed, but joining the organization did not finish. Ask the organization's admin to send a new invitation."
+      "INVITE_NOT_COMPLETED": "This invitation was claimed, but joining the organization did not finish. Ask the organization's admin to send a new invitation.",
+      "INVITE_SSO_SESSION": "You are signed in through a workspace’s single sign-on, which reaches only that workspace. Sign out, sign in with your password or a Google or Microsoft account, and open this invitation again."
     },
     "result": {
       "title": "Invitation not accepted",
@@ -20968,6 +20978,7 @@
       "AI_RISK_SUGGESTIONS_DISMISSED": "AI risk suggestions dismissed",
       "AI_RISK_SUGGESTIONS_GENERATED": "AI risk suggestions generated",
       "AI_SYSTEM_CLASSIFIED": "AI system classified",
+      "AI_SYSTEM_PURPOSE_FILLED": "AI system purpose filled from a persona",
       "AI_SYSTEM_REGISTERED": "AI system registered",
       "ALL_TENANT_SESSIONS_REVOKED": "All tenant sessions revoked",
       "API_KEY_CREATED": "API key created",
@@ -23655,7 +23666,7 @@
   "clientRequests": {
     "title": "Requests from your auditors",
     "about": "Everything your auditors have asked your company for. Open a request to answer it.",
-    "truncated": "Showing the first 500 requests.",
+    "truncated": "You have more than 500 requests, so the ones from older audits are not all shown. Choose one audit, or a status, in the filter to see the rest.",
     "titleFallback": "Evidence request",
     "notFound": "This request does not exist, or it is not shared with you.",
     "loadFailed": "The requests could not be loaded. Try again.",
@@ -28776,7 +28787,10 @@
       "undo": "Undo",
       "failed": "The related requests could not be changed.",
       "due": "Due {date}",
-      "full": "This request already has {cap} related requests, the most it can have."
+      "full": "This request already has {cap} related requests, the most it can have.",
+      "truncated": "Only {count} requests are listed here, the newest audits first. Choose an audit to list its requests.",
+      "audit": "Audit to choose a request from",
+      "auditPlaceholder": "Choose an audit…"
     }
   },
   "myDay": {
@@ -28813,7 +28827,7 @@
   "evidenceRequestExport": {
     "label": "Export to Excel",
     "preparing": "Preparing…",
-    "tooLarge": "This workspace has more than 500 requests, more than one export holds, so nothing was exported.",
+    "tooLarge": "This list is larger than one export holds, so nothing was exported. Choose an audit or a status to make it shorter.",
     "nothing": "No request is on the list as it is filtered.",
     "failed": "The export could not be made. Try again."
   }

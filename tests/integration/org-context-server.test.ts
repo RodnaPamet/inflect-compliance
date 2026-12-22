@@ -87,27 +87,27 @@ describeFn('getOrgServerContext — org context resolution (integration)', () =>
 
     it('rejects an empty / whitespace slug before any DB lookup', async () => {
         await expect(
-            getOrgServerContext({ orgSlug: '', userId: adminUserId, ssoTenantId: null }),
+            getOrgServerContext({ orgSlug: '', userId: adminUserId, ssoTenantId: null, mfa: {} }),
         ).rejects.toThrow(GENERIC);
         await expect(
-            getOrgServerContext({ orgSlug: '   ', userId: adminUserId, ssoTenantId: null }),
+            getOrgServerContext({ orgSlug: '   ', userId: adminUserId, ssoTenantId: null, mfa: {} }),
         ).rejects.toThrow(GENERIC);
     });
 
     it('rejects an unknown org slug with the generic message (org_not_found)', async () => {
         await expect(
-            getOrgServerContext({ orgSlug: `no-such-${SUITE_TAG}`, userId: adminUserId, ssoTenantId: null }),
+            getOrgServerContext({ orgSlug: `no-such-${SUITE_TAG}`, userId: adminUserId, ssoTenantId: null, mfa: {} }),
         ).rejects.toThrow(GENERIC);
     });
 
     it('rejects a non-member of an existing org with the same generic message (not_a_member)', async () => {
         await expect(
-            getOrgServerContext({ orgSlug: ORG_SLUG, userId: strangerUserId, ssoTenantId: null }),
+            getOrgServerContext({ orgSlug: ORG_SLUG, userId: strangerUserId, ssoTenantId: null, mfa: {} }),
         ).rejects.toThrow(GENERIC);
     });
 
     it('returns full context + ORG_ADMIN permissions for an admin member', async () => {
-        const ctx = await getOrgServerContext({ orgSlug: ORG_SLUG, userId: adminUserId, ssoTenantId: null });
+        const ctx = await getOrgServerContext({ orgSlug: ORG_SLUG, userId: adminUserId, ssoTenantId: null, mfa: {} });
         expect(ctx.organization).toEqual({ id: orgId, slug: ORG_SLUG, name: `org ${SUITE_TAG}` });
         expect(ctx.role).toBe('ORG_ADMIN');
         expect(ctx.permissions.canViewPortfolio).toBe(true);
@@ -118,7 +118,7 @@ describeFn('getOrgServerContext — org context resolution (integration)', () =>
     });
 
     it('returns portfolio-only ORG_READER permissions for a reader member', async () => {
-        const ctx = await getOrgServerContext({ orgSlug: ORG_SLUG, userId: readerUserId, ssoTenantId: null });
+        const ctx = await getOrgServerContext({ orgSlug: ORG_SLUG, userId: readerUserId, ssoTenantId: null, mfa: {} });
         expect(ctx.role).toBe('ORG_READER');
         expect(ctx.permissions.canViewPortfolio).toBe(true);
         expect(ctx.permissions.canDrillDown).toBe(false);
@@ -127,7 +127,7 @@ describeFn('getOrgServerContext — org context resolution (integration)', () =>
     });
 
     it('tolerates surrounding whitespace in a valid slug (trim branch)', async () => {
-        const ctx = await getOrgServerContext({ orgSlug: `  ${ORG_SLUG}  `, userId: adminUserId, ssoTenantId: null });
+        const ctx = await getOrgServerContext({ orgSlug: `  ${ORG_SLUG}  `, userId: adminUserId, ssoTenantId: null, mfa: {} });
         expect(ctx.organization.slug).toBe(ORG_SLUG);
         expect(ctx.role).toBe('ORG_ADMIN');
     });
