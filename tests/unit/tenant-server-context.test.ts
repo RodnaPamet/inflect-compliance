@@ -170,7 +170,7 @@ describe('getTenantServerContext', () => {
         const ctx = await getTenantServerContext({
             tenantSlug: 'acme-corp',
             userId: 'user-1',
-            ssoTenantId: null, signInMethod: null, entraGateDeniedTenantIds: null,
+            ssoTenantId: null, signInMethod: null, entraGateDeniedTenantIds: null, mfa: {}, pathname: null,
         });
         expect(heldGrantedModules(ctx.modules)).toEqual(Object.values(GRANTED_MODULE_ROOTS));
         expect(ctx.modules.processCanvas).toBe(false);
