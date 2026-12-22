@@ -46,7 +46,10 @@ gh api repos/RodnaPamet/inflect-compliance/rulesets/20952644 \
 ```
 
 Read that when the list matters. `Change class` blocks a SIGNIFICANT change
-whose description carries no `Risk assessment` heading — measured on #6171.
+whose description carries no `Risk assessment` or no `Rollback plan` HEADING
+(bold text is not one) — measured on #6171. It reads the description from the
+event, not live, so after fixing the description it needs a new push: a re-run
+reads the old text again (#6643).
 
 - **Verify each check by NAME, freshly, on the current head.** A check that
   never ran looks the same as one that passed when you only count them.

@@ -150,6 +150,7 @@ model Tenant {
   accessReviewDecisionSampleAudits     AccessReviewDecisionSampleAudit[]
   trustCenterDocuments                 TrustCenterDocument[]
   trustCenterAccessRequests            TrustCenterAccessRequest[]
+  trustCenterAgentVisitDays            TrustCenterAgentVisitDay[]
   questionnaireAnswerLibrary           QuestionnaireAnswerLibrary[]
   inboundQuestionnaires                InboundQuestionnaire[]
   inboundQuestionnaireItems            InboundQuestionnaireItem[]

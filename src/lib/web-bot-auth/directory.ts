@@ -9,14 +9,21 @@
  * Wire format, as recorded in docs/implementation-notes/2026-11-11-web-bot-auth-key-directory.md:
  *   - body: a JSON Web Key Set, `{"keys":[…]}`, each key an Ed25519 OKP JWK;
  *   - media type `application/http-message-signatures-directory+json`;
- *   - one signature PER published key, each covering `"@authority";req` with
+ *   - `Content-Digest` (RFC 9530, sha-256) over that exact body;
+ *   - one signature PER published key, each covering
+ *     `("@authority";req "content-digest")` with
  *     `tag="http-message-signatures-directory"`, so a verifier that fetched the
- *     directory from an authority can tell the key holder publishes there.
+ *     directory from an authority can tell the key holder publishes THIS body
+ *     there. Without the digest the proof binds the key to the authority and
+ *     to no body at all, and Cloudflare's published validator
+ *     (`http-signature-directory` 0.9.0) refuses it.
  *
  * The authority signed is the CONFIGURED one (`APP_URL`), never the request's
  * `Host`: reflecting the Host header would hand anybody who can reach the app
  * under another name a signature binding our keys to that name.
  */
+import { createHash } from 'node:crypto';
+
 import type { WebBotAuthKey } from './key';
 import { joinMembers, signMember, type SignedMember } from './message-signature';
 
@@ -71,11 +78,17 @@ export function directoryBody(keys: DirectoryKeys): string {
     });
 }
 
+/** RFC 9530 `Content-Digest` of a body as sent: one sha-256 member. */
+export function contentDigest(body: string): string {
+    return `sha-256=:${createHash('sha256').update(body, 'utf8').digest('base64')}:`;
+}
+
 export interface SignedDirectory {
     readonly body: string;
     readonly headers: {
         readonly 'Content-Type': string;
         readonly 'Cache-Control': string;
+        readonly 'Content-Digest': string;
         readonly 'Signature-Input': string;
         readonly Signature: string;
     };
@@ -90,10 +103,15 @@ export function signedDirectoryResponse(
     now: number,
 ): SignedDirectory {
     const created = Math.floor(now);
+    const body = directoryBody(keys);
+    const digest = contentDigest(body);
     const members = publishedKeys(keys).map((key, i) =>
         signMember(
             `binding${i}`,
-            [{ name: '@authority', req: true, value: authority }],
+            [
+                { name: '@authority', req: true, value: authority },
+                { name: 'content-digest', value: digest },
+            ],
             {
                 created,
                 expires: created + DIRECTORY_SIGNATURE_TTL_SECONDS,
@@ -106,10 +124,13 @@ export function signedDirectoryResponse(
     );
     const joined = joinMembers(members);
     return {
-        body: directoryBody(keys),
+        body,
         headers: {
             'Content-Type': DIRECTORY_MEDIA_TYPE,
-            'Cache-Control': `public, max-age=${DIRECTORY_CACHE_MAX_AGE_SECONDS}`,
+            // `no-transform`: the digest is over these bytes, so a proxy that
+            // compressed them would send a directory that no longer verifies.
+            'Cache-Control': `public, max-age=${DIRECTORY_CACHE_MAX_AGE_SECONDS}, no-transform`,
+            'Content-Digest': digest,
             'Signature-Input': joined.signatureInput,
             Signature: joined.signature,
         },
