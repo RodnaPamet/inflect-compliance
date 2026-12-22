@@ -81,6 +81,7 @@ jest.mock('next/navigation', () => {
 
 jest.mock('@/components/layout/PageBreadcrumbs', () => ({ PageBreadcrumbs: () => null }));
 
+import { UpdateVendorSchema } from '@/lib/schemas';
 import VendorDetailPage from '@/app/t/[tenantSlug]/(app)/vendors/[vendorId]/page';
 
 const VENDOR = {
@@ -106,6 +107,9 @@ const VENDOR = {
 type PatchAnswer = { status: number; body: unknown } | 'throw';
 let patchAnswer: PatchAnswer;
 let patchCalls: number;
+let patchBody: unknown;
+/** Per test: the website stored on the vendor the page loads. */
+let storedWebsite: string | null;
 
 function json(status: number, body: unknown) {
     return Promise.resolve({ ok: status >= 200 && status < 300, status, json: async () => body } as Response);
@@ -113,15 +117,18 @@ function json(status: number, body: unknown) {
 
 beforeEach(() => {
     patchCalls = 0;
+    patchBody = undefined;
+    storedWebsite = null;
     (global as unknown as { fetch: jest.Mock }).fetch = jest.fn((input: string, init?: RequestInit) => {
         const url = String(input);
         const method = (init?.method ?? 'GET').toUpperCase();
         if (method === 'PATCH' && url.endsWith('/api/t/acme/vendors/v1')) {
             patchCalls += 1;
+            patchBody = JSON.parse(String(init?.body));
             if (patchAnswer === 'throw') return Promise.reject(new TypeError('Failed to fetch'));
             return json(patchAnswer.status, patchAnswer.body);
         }
-        if (method === 'GET' && url.endsWith('/api/t/acme/vendors/v1')) return json(200, VENDOR);
+        if (method === 'GET' && url.endsWith('/api/t/acme/vendors/v1')) return json(200, { ...VENDOR, websiteUrl: storedWebsite });
         return json(200, []);
     });
 });
@@ -233,4 +240,20 @@ describe('vendor detail — a refused save says why and keeps the form (#4534)',
         await waitFor(() => expect(document.getElementById('save-vendor-btn')).toBeNull());
         expect(screen.queryByRole('alert')).toBeNull();
     });
+});
+
+// The form has no website field, so a save must not send one: the server
+// refuses an empty or non-http(s) address, and the person editing the name
+// would be told about a field that is not on the form.
+describe('vendor detail — the save leaves the website alone', () => {
+    it.each([null, 'https://acme.example', 'ftp://files.acme.example'])(
+        'the server accepts it when the stored website is %s',
+        async (website) => {
+            storedWebsite = website;
+            patchAnswer = { status: 200, body: VENDOR };
+            await openEditAndSave();
+            expect(patchBody).not.toHaveProperty('websiteUrl');
+            expect(UpdateVendorSchema.safeParse(patchBody).error?.issues ?? []).toEqual([]);
+        },
+    );
 });
