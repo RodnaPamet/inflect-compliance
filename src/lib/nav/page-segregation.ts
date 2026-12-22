@@ -384,6 +384,8 @@ export const SUBPAGES: readonly string[] = [
     // Islestone module A3: a PM project's work items open from the module's
     // Projects page, never from the rail.
     '/pm/projects/[projectKey]',
+    // Islestone module A23d: a saved PM dashboard opens from Analytics.
+    '/pm/analytics/dashboards/[dashboardId]',
     // Islestone module A6c: a PM cycle's page opens from the Cycles page.
     '/pm/cycles/[cycleId]',
     // Islestone module A8c: a PM form's page opens from the Forms page.
