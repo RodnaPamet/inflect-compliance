@@ -14,11 +14,11 @@ export type SearchHitType = 'workItem' | 'project' | 'page';
 
 /**
  * Where a hit matched: its title (or a project's name), its key (or a
- * project's key prefix), a work item's description, a page's body, or
- * one of its comments (an item's or a page's). Content matches rank below
- * every title match.
+ * project's key prefix), a work item's description, a page's body,
+ * one of its comments (an item's or a page's), or the name of a file attached to
+ * it or to a comment (A32g). Content matches rank below every title match.
  */
-export type SearchMatchSource = 'title' | 'key' | 'description' | 'body' | 'comment';
+export type SearchMatchSource = 'title' | 'key' | 'description' | 'body' | 'comment' | 'attachment';
 
 // ─── Hit shape ─────────────────────────────────────────────────────────
 
@@ -48,7 +48,7 @@ export interface SearchHit {
     /** Where it matched. */
     matchedIn: SearchMatchSource;
     /**
-     * For a description, body or comment match: a short window of the matched text
+     * For a description, body, comment or file name match: a short window of the matched text
      * (at most `SNIPPET_LENGTH` characters plus ellipses), read under the
      * caller's visibility and never stored; `null` otherwise.
      */
