@@ -86,6 +86,7 @@ describe('moduleOfJobName', () => {
             'pm-intake-email-fetch',
             'pm-page-purge',
             'pm-page-version-compaction',
+            'pm-search-index-rebuild',
             'pm-page-sortkey-rebalance',
             'pm-timesheet-reminder',
             'pm-goal-purge',
