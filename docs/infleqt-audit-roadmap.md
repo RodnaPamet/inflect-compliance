@@ -52,6 +52,16 @@
   classification. `tests/integration/edition-side-doors.test.ts` proves each side
   door against the database. Only the platform operator's route writes the
   edition (`tests/guards/product-edition-single-writer.test.ts`).
+- **Email from the audit domain** (5a, #6246, decisions 182 and 183). Every
+  email about an audit firm's workspace links to the audit domain: the
+  templates still link against `APP_URL`, and the send moves each of those
+  links to the first host on `AUDIT_EDITION_HOSTS` (`rebaseAppLinks`, in
+  `processOutbox` for every queued email, and in the invitation email for a
+  workspace or an organization of an audit firm). Only the deployment's own
+  origin followed by `/` moves; another site's link never does, and a
+  workspace whose edition cannot be read keeps `APP_URL`. An audit firm's
+  invitation leaves from `AUDIT_EDITION_SMTP_FROM`, as its workspace email
+  already does.
 - **The firm's console** (1a). An audit firm's organization console keeps
   its home (the firm dashboard since 4b), Clients, Members, Settings and the
   audit log; the edge (from the session's

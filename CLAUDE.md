@@ -1276,7 +1276,12 @@ new tenant-membership creation path).
   `TenantMembership.clientWeeklySummary` (default on), one writer
   `setClientWeeklySummary` (`usecases/client-weekly-summary.ts`), read and set
   at `…/client/notification-settings` (the ninth write template), from Email
-  settings on the requests page.
+  settings on the requests page. Every email about an audit firm's workspace
+  links to the audit domain (5a, decision 183): templates link against
+  `APP_URL` through `appLink`, and the SEND moves those links
+  (`rebaseAppLinks`, `src/lib/edition/workspace-email-links.ts`, in
+  `processOutbox` and the invitation email), so never build an audit link in
+  a template and never move a host that is not `APP_URL`'s.
   **Its proofs** (3H, #6241; decisions 77-80): a client request read carries
   `uploadLimits` (`services/file-safety.ts`, the deployment's own
   `FILE_MAX_SIZE_BYTES` / `FILE_ALLOWED_MIME`), shown before a file is chosen;
@@ -3677,6 +3682,19 @@ from being undone:
   lives there and carries no gate of its own: retirement is one act under
   `admin.agent_registry`, and borrowing the emitter's `assertCanWrite` would add
   a gate nobody decided.
+- **`AGENT_SPENDING_AUTHORITY_PER_AGENT` (Agent Pay 3.1) has no tenant-wide
+  twin, and its source is a row CHANGED IN PLACE.** A closed month is re-emitted
+  only for an agent none of whose envelopes changed after the month ended
+  (`loadSpendingAuthorityMonth`); drop that filter and December's limits are
+  printed as October's. Its body carries limits, currency and merchant COUNTS;
+  the fact types in `spending-authority-evidence.ts` are the complete set of
+  fields it may render, so do not add a token requestor or reference, a merchant,
+  a person, an agent name or free text to them.
+- **"No agent pays undeclared" is a number only when a scan LOOKED**
+  (`paymentDiscoveryBasis`, read by that body and by report 7): every trusted
+  scanner that reads code read it in full, under a contract that reports payment
+  clients (`/4` on, `AgentHarnessScan.contract`; NULL is not known to have
+  looked). Otherwise it is NOT_ASSESSED, and an open finding is still counted.
 
 **The integration passport** (#3672, `docs/integration-passport.md` is the
 specification) is one record per `mcp-server` connection, built by the pure
