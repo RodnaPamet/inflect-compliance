@@ -18,7 +18,8 @@
  * its vector (written by an image from before search, after a rollback) is NOT
  * found: nothing says when a description was written, so the release after such a
  * rollback raises the revision. A rotation of the
- * workspace's key needs no rebuild: a vector holds stems, not ciphertext.
+ * workspace's key needs no rebuild: a vector holds stems, not ciphertext. Page
+ * bodies and page comments are walked the same way (A11d).
  *
  * `requestSearchIndexRebuild` is a module Admin's on-demand forced rebuild of
  * their own workspace (`pm_admin.manage`), audited, run by the job as that
@@ -26,6 +27,8 @@
  */
 import { logEvent } from '@/app-layer/events/audit';
 import { assertCanManageWorkConfig, mayManageWorkConfig } from '@/app-layer/policies/pm/work-config';
+import { PageContentRepository } from '@/app-layer/repositories/pm/PageContentRepository';
+import { PageSearchVectorRepository } from '@/app-layer/repositories/pm/PageSearchVectorRepository';
 import { REBUILD_PAGE_SIZE, SearchVectorRepository } from '@/app-layer/repositories/pm/SearchVectorRepository';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
@@ -41,6 +44,9 @@ const MAX_WRITES = MAX_PAGES * REBUILD_PAGE_SIZE;
 export interface SearchIndexRebuildResult {
     descriptions: number;
     comments: number;
+    /** Page bodies and page comments (A11d). */
+    pageBodies: number;
+    pageComments: number;
     /** Vectors of deleted comments removed. */
     removed: number;
     /** False when a kind stopped at its write cap (the next run continues). */
@@ -94,23 +100,51 @@ export async function rebuildSearchIndex(ctx: RequestContext, opts: { force?: bo
         return { written: rows.length, next: page.next };
     });
 
-    const removed = await runInPmContext(ctx, (db) => SearchVectorRepository.removeDeletedCommentRows(db, ctx));
+    // Pages (A11d): bodies from their plain-text projection, live page comments
+    // from theirs, the same walk.
+    const pageBodies = await walkKind(ctx, async (db, cursor) => {
+        const page = await PageContentRepository.storedBodyPage(db, ctx, cursor, REBUILD_PAGE_SIZE);
+        const stale = await PageSearchVectorRepository.staleBodies(db, ctx, page.ids, { force });
+        const texts = await PageContentRepository.plainTexts(db, ctx, stale);
+        for (const id of stale) {
+            // guardrail-allow: n+1 — one write per source of a bounded page (REBUILD_PAGE_SIZE).
+            await PageSearchVectorRepository.replaceForSource(db, ctx, { pageId: id, commentId: null }, texts.get(id) ?? null, keep);
+        }
+        return { written: stale.length, next: page.next };
+    });
+
+    const pageComments = await walkKind(ctx, async (db, cursor) => {
+        const page = await PageSearchVectorRepository.staleCommentPage(db, ctx, cursor, { force });
+        const rows = await PageSearchVectorRepository.commentTexts(db, ctx, page.ids);
+        for (const row of rows) {
+            // guardrail-allow: n+1 — one write per source of a bounded page (REBUILD_PAGE_SIZE).
+            await PageSearchVectorRepository.replaceForSource(db, ctx, { pageId: row.pageId, commentId: row.id }, row.body, keep);
+        }
+        return { written: rows.length, next: page.next };
+    });
+
+    const removed = await runInPmContext(
+        ctx,
+        async (db) => (await SearchVectorRepository.removeDeletedCommentRows(db, ctx)) + (await PageSearchVectorRepository.removeDeletedCommentRows(db, ctx)),
+    );
 
     const result: SearchIndexRebuildResult = {
         descriptions: descriptions.written,
         comments: comments.written,
+        pageBodies: pageBodies.written,
+        pageComments: pageComments.written,
         removed,
-        complete: descriptions.ended && comments.ended,
+        complete: descriptions.ended && comments.ended && pageBodies.ended && pageComments.ended,
     };
 
-    if (result.descriptions + result.comments + result.removed > 0 || force) {
+    if (result.descriptions + result.comments + result.pageBodies + result.pageComments + result.removed > 0 || force) {
         // Counts only: never a word of the text.
         await runInPmContext(ctx, (db) =>
             logEvent(db, ctx, {
                 action: 'SEARCH_INDEX_REBUILT',
                 entityType: 'SearchVector',
                 entityId: ctx.tenantId,
-                details: `Rebuilt ${result.descriptions} description and ${result.comments} comment search vector(s)`,
+                details: `Rebuilt ${result.descriptions} description, ${result.comments} comment, ${result.pageBodies} page and ${result.pageComments} page comment search vector(s)`,
                 detailsJson: { category: 'custom', event: 'search_index_rebuilt', revision: SEARCH_VECTOR_REVISION, force, ...result },
             }),
         );

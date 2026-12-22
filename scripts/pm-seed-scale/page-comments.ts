@@ -7,15 +7,18 @@
  * page's comments" is plan-checked at its bound.
  *
  * Written once a workspace, through the client, which encrypts each body under
- * the workspace's own key; its draws come from a stream of its own.
+ * the workspace's own key; its draws come from streams of its own. Each has its
+ * search vector (A11d), through the seam's bulk path.
  */
 import type { Prisma } from '@prisma/client';
 
 import { PAGE_COMMENTS_MAX } from '@/app-layer/repositories/pm/PageCommentRepository';
+import { PageSearchVectorRepository, type PageSearchVectorSource } from '@/app-layer/repositories/pm/PageSearchVectorRepository';
 import { runWithAuditContext } from '@/lib/audit-context';
 import { prisma } from '@/lib/prisma';
 
 import { stream } from './random';
+import { commentBody } from './text';
 
 const DAY = 86_400_000;
 const CHUNK = 1_000;
@@ -33,12 +36,17 @@ const paragraph = (text: string) => JSON.stringify({ type: 'doc', content: [{ ty
 export async function ensurePageComments(tenantId: string, slug: string, writerIds: readonly string[]): Promise<void> {
     if ((await prisma.pmComment.count({ where: { tenantId, pageId: { not: null } } })) > 0) return;
     const rng = stream(slug, 'page-comments');
+    const idRng = stream(slug, 'page-comment-ids');
+    const textRng = stream(slug, 'page-comment-texts');
     const now = Date.now();
     const pages = await prisma.page.findMany({ where: { tenantId, deletedAt: null }, orderBy: { id: 'asc' }, select: { id: true, createdAt: true }, take: 200_000 });
     const data: Prisma.PmCommentCreateManyInput[] = [];
+    const sources: Array<PageSearchVectorSource & { plaintext: string }> = [];
     const add = (page: { id: string; createdAt: Date }, k: number, after: number) => {
-        const text = `Page comment ${k + 1}: ${rng.int(100, 999)} to check before the review`;
-        data.push({ tenantId, pageId: page.id, authorUserId: rng.pick(writerIds), body: text, bodyJson: paragraph(text), createdAt: new Date(Math.min(now, page.createdAt.getTime() + after)) });
+        const text = `${commentBody(textRng)} (${k + 1}: ${rng.int(100, 999)})`;
+        const id = idRng.id();
+        sources.push({ pageId: page.id, commentId: id, plaintext: text });
+        data.push({ id, tenantId, pageId: page.id, authorUserId: rng.pick(writerIds), body: text, bodyJson: paragraph(text), createdAt: new Date(Math.min(now, page.createdAt.getTime() + after)) });
     };
     for (const page of pages) {
         const n = rng.chance(PAGE_COMMENT_RATIOS.commented) ? rng.int(1, 2) : 0;
@@ -50,9 +58,11 @@ export async function ensurePageComments(tenantId: string, slug: string, writerI
         for (let at = 0; at < data.length; at += CHUNK) {
             // guardrail-allow: n+1 — a bulk insert in chunks, once.
             await prisma.pmComment.createMany({ data: data.slice(at, at + CHUNK) });
+            await PageSearchVectorRepository.insertBulkForSeed(prisma, { tenantId }, sources.slice(at, at + CHUNK));
         }
     });
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE, PARALLEL 0) "pm"."PmComment"');
+    await prisma.$executeRawUnsafe('VACUUM (ANALYZE, PARALLEL 0) "pm"."PageSearchVector"');
 }
 
 /** The busy page: the one with the most comments. */

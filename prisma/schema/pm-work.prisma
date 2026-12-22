@@ -556,6 +556,8 @@ model PmComment {
   attachments  Attachment[]
   /// A11a: its body's search vector (an item's comment).
   searchVectors SearchVector[]
+  /// A page comment's (A11d).
+  pageSearchVectors PageSearchVector[]
 
   /// Target of the answer link (A10c): another item's comment cannot be stored.
   @@unique([id, workItemId, tenantId])
