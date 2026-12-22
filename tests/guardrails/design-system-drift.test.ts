@@ -102,6 +102,10 @@ const MIGRATED_PAGES = [
     // A22c: Analytics (components in src/components/pm/analytics/).
     'pm/analytics/page.tsx',
     'pm/analytics/loading.tsx',
+    // A21c: Workload and its settings (components in src/components/pm/workload/ and settings/).
+    'pm/workload/page.tsx',
+    'pm/workload/loading.tsx',
+    'admin/pm/workload/page.tsx',
     // A16d, A16e: the roadmap, the goals and the initiatives (components in src/components/pm/goals/).
     'pm/roadmap/page.tsx',
     'pm/roadmap/loading.tsx',
