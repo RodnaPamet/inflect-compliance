@@ -1047,6 +1047,10 @@ export interface JobPayloadMap {
     'pm-work-item-recurrence': { tenantId: string };
     'pm-intake-snooze-wake': { tenantId: string };
     'pm-intake-purge': { tenantId: string };
+    /** Islestone module A24: purge a workspace's PM pages deleted past the window. */
+    'pm-page-purge': { tenantId: string };
+    /** Islestone module A24: rewrite a workspace's long PM page sort keys. */
+    'pm-page-sortkey-rebalance': { tenantId: string };
     /** Inflect Business P05.3: send due module task reminders. */
     'task-reminder-dispatch': TaskReminderDispatchPayload;
     /** Inflect Business P05.3: re-derive waiting task reminders. */
@@ -2232,6 +2236,22 @@ export const JOB_DEFAULTS: Record<JobName, {
     'pm-intake-purge': {
         // Retried: each batch deletes only rows decided before the window, so
         // a retry deletes only what is left.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-page-purge': {
+        // Retried: each pass deletes whole groups deleted before the window,
+        // in its own transaction, so a retry deletes only what is left.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-page-sortkey-rebalance': {
+        // Retried: one sibling group a transaction, keeping its order, so a
+        // retry rewrites only the groups still holding a long key.
         attempts: 3,
         backoff: { type: 'exponential', delay: 60_000 },
         removeOnComplete: 100,

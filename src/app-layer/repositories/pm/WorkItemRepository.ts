@@ -309,7 +309,7 @@ export function utcDay(d: Date): Date {
 }
 
 /** `%`, `_` and `\` in a LIKE pattern match themselves. */
-function escapeLike(text: string): string {
+export function escapeLike(text: string): string {
     return text.replace(/[\\%_]/g, (c) => `\\${c}`);
 }
 
