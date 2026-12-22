@@ -821,6 +821,27 @@ export async function postErpSourceEvent(ctx: RequestContext, bookId: string, in
             await logEvent(db, ctx, { action: 'ERP_SOURCE_EVENT_DUPLICATE', entityType: 'ErpJournal', entityId: byKey.journalId, detailsJson: auditDetails('erp_source_event_duplicate', { bookId, ...sourceDetails }) });
             return { view: await fullView(db, ctx, byKey.journalId), replayed: true, duplicate: true };
         }
+        // One revision of a document is in the books at a time (P15.H): a
+        // later revision posts only once every earlier one is discarded or
+        // reversed by a posted reversal, and an older revision arriving after
+        // a later one is refused, so a revised document is never added twice.
+        const siblings = await db.erpSourceEvent.findMany({
+            where: {
+                tenantId: ctx.tenantId, bookId, sourceSystem: input.sourceSystem, documentType: input.documentType, sourceId,
+                effectType: input.effectType, revision: { not: input.revision }, journal: { status: { not: 'DISCARDED' } },
+            },
+            select: { revision: true, journalId: true, journal: { select: { status: true, reversals: { where: { status: 'POSTED' }, select: { id: true }, take: 1 } } } },
+            orderBy: { revision: 'asc' },
+            take: 100,
+        });
+        const later = siblings.find((x) => x.revision > input.revision);
+        const live = siblings.find((x) => x.revision < input.revision && (x.journal.status !== 'POSTED' || x.journal.reversals.length === 0));
+        const blocking = later ?? live;
+        if (blocking) {
+            const reason = later ? 'ERP_SOURCE_REVISION_SUPERSEDED' as const : 'ERP_SOURCE_EARLIER_REVISION_LIVE' as const;
+            await logEvent(db, ctx, { action: 'ERP_SOURCE_EVENT_REFUSED', entityType: 'ErpJournal', entityId: blocking.journalId, detailsJson: auditDetails('erp_source_event_refused', { bookId, ...sourceDetails, refusal: reason, blockingRevision: blocking.revision }) });
+            return { revisionRefused: reason, journalId: blocking.journalId, blockingRevision: blocking.revision };
+        }
         if (!ERP_POSTING_ACTIVE) postingPaused();
         const plan = await planJournal(db, ctx, bookId, input, { controlAllowed: (k) => k === subledger });
         const id = await insertDraft(db, ctx, bookId, plan, { kind: 'SOURCE', commandKey: `source:${eventId}`, commandHash: payloadHash },
@@ -840,6 +861,13 @@ export async function postErpSourceEvent(ctx: RequestContext, bookId: string, in
     });
     if ('refused' in outcome) {
         throw new ConflictError('This source document was posted with other content. Send a new revision.', { reason: outcome.refused });
+    }
+    if ('revisionRefused' in outcome) {
+        const details = { reason: outcome.revisionRefused, journalId: outcome.journalId, revision: outcome.blockingRevision };
+        if (outcome.revisionRefused === 'ERP_SOURCE_REVISION_SUPERSEDED') {
+            throw new ConflictError('A later revision of this source document is already in the books.', details);
+        }
+        throw new ConflictError('An earlier revision of this source document is still in the books. Reverse it first.', details);
     }
     return { ...outcome.view, replayed: outcome.replayed, duplicate: outcome.duplicate };
 }

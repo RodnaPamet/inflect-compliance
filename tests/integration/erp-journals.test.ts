@@ -223,8 +223,10 @@ describe('ERP journals (P15.2a)', () => {
         expect(await reasonOf(postErpSourceEvent(clerk, book.id, { ...changed, eventId: 'evt-inv-1-b' }))).toBe('ERP_SOURCE_PAYLOAD_CHANGED');
         expect(await prisma.erpJournal.count({ where: { bookId: book.id, kind: 'SOURCE' } })).toBe(1);
 
-        // A new revision is a new effect; another subledger's control account is refused.
-        await postErpSourceEvent(clerk, book.id, { ...changed, eventId: 'evt-inv-1-r2', revision: 2 });
+        // A new revision waits until the earlier one is reversed (P15.H): a
+        // revised document is never in the books twice. Another subledger's
+        // control account is refused.
+        expect(await reasonOf(postErpSourceEvent(clerk, book.id, { ...changed, eventId: 'evt-inv-1-r2', revision: 2 }))).toBe('ERP_SOURCE_EARLIER_REVISION_LIVE');
         expect(await reasonOf(postErpSourceEvent(clerk, book.id, { ...invoice, eventId: 'evt-x', sourceId: 'INV-0002', subledger: 'PAYABLE' })))
             .toBe('ERP_CONTROL_ACCOUNT_PROTECTED');
         expect(await reasonOf(postErpSourceEvent(clerk, book.id, { ...invoice, eventId: 'evt-y', sourceId: 'INV-0003', lines: [line('411', 'DEBIT', '1.00'), line('702', 'CREDIT', '1.00')] })))
@@ -233,7 +235,7 @@ describe('ERP journals (P15.2a)', () => {
         const reader = await w.ctxOf(w.T1, 'reader');
         expect(await reasonOf(postErpSourceEvent(reader, book.id, { ...invoice, eventId: 'evt-r' }))).toBe('ERP_ACCOUNTING_MANAGE_REQUIRED');
         const listed = await listErpJournals(reader, book.id, { kind: 'SOURCE' });
-        expect(listed.items).toHaveLength(2);
+        expect(listed.items).toHaveLength(1);
     });
 
     it('lets a posting and a period close never both win', async () => {
