@@ -361,6 +361,7 @@
     "pm-intake-email-fetch": {"owner": "PM", "note": "Islestone module A9c: fetches one received email and makes its intake request or follow-up; enqueued by the inbound webhook."},
     "pm-work-item-due": {"owner": "PM", "note": "Islestone module A12c: reminds one workspace's people of the work items due in seven days, tomorrow and today, at 08:00 in NOTIFICATIONS_TZ."},
     "pm-notification-digest": {"owner": "PM", "note": "Islestone module A12e: mails one workspace's members the day's unread PM notifications and their items due, at 08:10 in NOTIFICATIONS_TZ."},
+    "pm-notification-purge": {"owner": "PM", "note": "Islestone module A12g: removes one workspace's PM notifications marked Done more than 90 days ago or read more than 180 days ago."},
     "pm-page-purge": {"owner": "PM", "note": "Islestone module A24: removes one workspace's pages deleted more than 30 days ago, with the pages deleted with them."},
     "pm-page-sortkey-rebalance": {"owner": "PM", "note": "Islestone module A24: rewrites one workspace's long page sort keys, keeping their order."},
     "pm-work-item-recurrence": {"owner": "PM", "note": "Islestone module A7d: makes one workspace's repeats' due occurrences, each as its rule's owner re-resolved, or holds the rule with its reason."},
