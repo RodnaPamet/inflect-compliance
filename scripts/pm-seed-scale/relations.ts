@@ -37,7 +37,7 @@ export async function seedRelations(tenantId: string, slug: string, createdByUse
             await prisma.workItemRelation.createMany({ data: rows.slice(at, at + CHUNK) });
         }
     });
-    await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."WorkItemRelation"');
+    await prisma.$executeRawUnsafe('VACUUM (ANALYZE, PARALLEL 0) "pm"."WorkItemRelation"');
 }
 
 /** What the relations promise, as problems (none when they hold). */
