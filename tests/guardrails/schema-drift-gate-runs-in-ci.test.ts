@@ -157,11 +157,15 @@ const SIGNED_OFF: Array<{ name: string; members: readonly string[] }> = [
         ],
     },
     {
-        name: 'group 2 — pg_trgm GIN indexes Prisma cannot declare',
+        // Three pg_trgm GIN indexes, and the PM module's one INCLUDE index
+        // (20270111100000_pm_work_item_covering_index): neither an operator
+        // class nor INCLUDE has syntax in the DSL.
+        name: 'group 2 — indexes Prisma cannot declare',
         members: [
             'DROP INDEX "Control_code_trgm_idx";',
             'DROP INDEX "Control_name_trgm_idx";',
             'DROP INDEX "Control_objective_trgm_idx";',
+            'DROP INDEX "pm"."WorkItem_tenantId_id_covering";',
         ],
     },
     {
