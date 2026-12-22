@@ -245,6 +245,8 @@ would split a page's editors.
 - Metrics: `pm.collab.connections.open` by kind (a page, an item's presence
   room), `pm.collab.refusals` by reason,
   `pm.collab.store.duration` and `pm.collab.store.state_bytes` by outcome.
+  A canvas adds `pm.canvas.records_refused` (records the schema does not take)
+  and `pm.canvas.store_refused` by the cap it passed.
 - Watchtower updates it with `app` and `worker`. **First deployment, in this
   order**: (1) release the image that carries `dist/collab.mjs` and let
   Watchtower pull it; (2) `CONFIRM=1 deploy/apply.sh` (or the `VM apply`

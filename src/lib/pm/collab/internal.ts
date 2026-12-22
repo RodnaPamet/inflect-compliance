@@ -15,6 +15,7 @@
  *   body       {"tenantId","pageId","actorUserId","change":{"kind":"replace","contentJson":{…}}}
  *              {…,"change":{"kind":"saveVersion","name":"…"|null}}
  *              {…,"change":{"kind":"restoreVersion","versionId":"…"}}
+ *              {…,"change":{"kind":"canvas","operations":[…]}}      (a canvas's, A29a)
  *   answer     200 with what the kind answers (`PageChangeAnswerSchema`)
  *   headers    x-inflect-pm-collab-timestamp: <ms>
  *              x-inflect-pm-collab-signature: base64url(HMAC-SHA256(deriveSubkey('inflect-pm-collab-internal-v1'), `<ms>.<body>`))
@@ -27,6 +28,7 @@ import { z } from 'zod';
 
 import { env } from '@/env';
 import { AppError } from '@/lib/errors/types';
+import { CanvasOperationsSchema } from '@/lib/pm/canvas/operations';
 import { PAGE_VERSION_NAME_MAX } from '@/lib/pm/pages/versions';
 import { deriveSubkey } from '@/lib/security/encryption';
 
@@ -51,6 +53,8 @@ export const PageChangeSchema = z.object({
         z.object({ kind: z.literal('saveVersion'), name: z.string().min(1).max(PAGE_VERSION_NAME_MAX).nullable() }).strict(),
         // Record a before-restore version, then replace the live content with the version's.
         z.object({ kind: z.literal('restoreVersion'), versionId: Id }).strict(),
+        // Add, change and remove a canvas's records (A29a).
+        z.object({ kind: z.literal('canvas'), operations: CanvasOperationsSchema }).strict(),
     ]),
 }).strict();
 export type PageChange = z.infer<typeof PageChangeSchema>;
@@ -58,7 +62,7 @@ export type PageChange = z.infer<typeof PageChangeSchema>;
 const VersionRef = z.object({ id: Id, number: z.number().int().positive() }).strict();
 
 /**
- * What the private port answers: `replace` its `applied`; a save the version
+ * What the private port answers: `replace` and `canvas` their `applied`; a save the version
  * it stored; a restore the version it restored to and, once stored, the
  * before-restore version (`stored: false`: in the live document, recorded by
  * the next store).
@@ -103,7 +107,7 @@ export class CollaborationUnavailableError extends AppError {
     }
 }
 
-/** The collaboration server refused the change (content that does not project, or a version the page does not hold): nothing was changed. */
+/** The collaboration server refused the change (content that does not project, operations a canvas does not take, or a version the page does not hold): nothing was changed. */
 export class CollaborationRefusedError extends AppError {
     constructor(readonly refusal: 'content' | 'not_found' = 'content') {
         super('The page editor service refused the change; nothing was changed.', 'COLLABORATION_REFUSED', 409);
@@ -135,7 +139,8 @@ export async function applyPageChange(
     } catch {
         throw new CollaborationUnavailableError();
     }
-    if (res.status === 400) throw new CollaborationRefusedError('content');
+    // 422: a canvas's operations that do not hold together, refused whole.
+    if (res.status === 400 || res.status === 422) throw new CollaborationRefusedError('content');
     if (res.status === 404) throw new CollaborationRefusedError('not_found');
     // A signature, or the person no longer editing: unavailable to the caller, a reason in the server's metric.
     if (!res.ok) throw new CollaborationUnavailableError();

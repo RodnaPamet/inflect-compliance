@@ -259,7 +259,7 @@ describeFn('collaboration on a PM page: tokens, access and the store', () => {
             expect(await authorizeCollaboration(claims('max', p.id))).toMatchObject({ ok: true, access: 'read' });
             expect(await authorizeServerWrite({ tenantId: A, userId: people.max!.userId, pageId: p.id })).toBeNull();
             await setProjectArchived(as('olive'), projectId, false);
-            expect(await authorizeServerWrite({ tenantId: A, userId: people.max!.userId, pageId: p.id })).toMatchObject({ userId: people.max!.userId, tenantId: A });
+            expect(await authorizeServerWrite({ tenantId: A, userId: people.max!.userId, pageId: p.id })).toMatchObject({ ctx: { userId: people.max!.userId, tenantId: A }, kind: 'TEXT' });
             await deleteProject(as('olive'), projectId);
             expect(await authorizeCollaboration(claims('max', p.id))).toEqual(refused);
             await restoreProject(as('olive'), projectId);
@@ -274,7 +274,7 @@ describeFn('collaboration on a PM page: tokens, access and the store', () => {
 
         it('writes the state and its projections encrypted, stamps the page, and one entry per person that never says what they wrote', async () => {
             const p = await page('Stored');
-            expect(await loadPageContentState(A, p.id)).toEqual({ state: null, stateBytes: 0 });
+            expect(await loadPageContentState(A, p.id)).toEqual({ state: null, stateBytes: 0, kind: 'TEXT' });
             expect(await getStoredPageContent(as('vic'), p.id)).toEqual({ content: null, contentUpdatedAt: null });
 
             const state = stateOf('the secret plan');
