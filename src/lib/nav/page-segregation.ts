@@ -278,6 +278,7 @@ export const SUBPAGES: readonly string[] = [
     '/admin/pm/intake',
     '/admin/pm/recipient-lists',
     '/admin/pm/calendar-sync',
+    '/admin/pm/chat',
     '/admin/pm/time-tracking',
     '/admin/pm/working-calendars',
     '/admin/pm/working-calendars/[teamId]',
@@ -411,6 +412,9 @@ export const SUBPAGES: readonly string[] = [
     // Islestone module A12e: a person's own notification preferences, from the
     // digest's email and the Inbox (A12f).
     '/pm/inbox/notification-preferences',
+    // Islestone module A38d: a person's linked accounts, from those preferences and
+    // from Slack.
+    '/pm/inbox/linked-accounts',
     // Islestone module A20c: tabs of the Time entry.
     '/pm/time/timesheets',
     '/pm/time/totals',
