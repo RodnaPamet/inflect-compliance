@@ -1419,8 +1419,10 @@ api	pm/working-calendar	GET	REFUSE	REFUSE	REFUSE
 api	pm/working-calendar	PUT	REFUSE	REFUSE	REFUSE
 api	pm/working-calendar/holidays	POST	REFUSE	REFUSE	REFUSE
 api	pm/working-calendar/holidays/[holidayId]	DELETE	REFUSE	REFUSE	REFUSE
+api	pm/workload	GET	REFUSE	REFUSE	REFUSE
 api	pm/workload-settings	GET	REFUSE	REFUSE	REFUSE
 api	pm/workload-settings	PUT	REFUSE	REFUSE	REFUSE
+api	pm/workload/cell	GET	REFUSE	REFUSE	REFUSE
 api	pm/workload/members	GET	REFUSE	REFUSE	REFUSE
 api	policies	GET	ADMIT	ADMIT	REFUSE
 api	policies	POST	ADMIT	ADMIT	REFUSE
