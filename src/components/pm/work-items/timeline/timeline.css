@@ -1,0 +1,228 @@
+/*
+ * The timeline widget's theme (Islestone module A15; Islestone's
+ * `timeline.css`, same licensor): SVAR's `--wx-*` variables mapped to the
+ * product's tokens, so both themes (`data-theme`) follow
+ * `src/styles/tokens.css`.
+ *
+ * SVAR's own stylesheets are unlayered, and an unlayered rule beats every
+ * layered one whatever its specificity: the product's utilities and the theme
+ * below would lose to the widget's defaults. So they are imported here, into
+ * the same layer as the theme and before it, where specificity and order
+ * decide. Every rule is scoped under `.pm-timeline` and reaches only the
+ * widget's own elements.
+ *
+ * The widget's core stylesheet (`@svar-ui/react-core`) is not loaded: it
+ * carries `@font-face` rules naming `cdn.svar.dev`. The base variables it
+ * would define are defined here instead, and the few icons the chart shows
+ * (the tree's expand and collapse) are drawn with CSS.
+ */
+
+@import '@svar-ui/react-gantt/style.css' layer(components);
+@import '@svar-ui/react-grid/style.css' layer(components);
+
+@layer components {
+    .pm-timeline {
+        --pm-timeline-critical: var(--content-error);
+        --pm-timeline-late: var(--border-error);
+        height: 100%;
+        min-height: 24rem;
+    }
+
+    /*
+     * The widget's viewport is bounded from its first frame. The
+     * widget sizes its sticky viewport (`.wx-stuck`) from a height it measures
+     * after it has rendered; until then the viewport is as tall as every row, so
+     * its chart and grid draw every bar and link (37,000 elements at 5,000 items,
+     * well over a second of style and layout) before they shrink to the rows in
+     * view. With the timeline as a size container the viewport is never taller
+     * than the timeline itself, which is the height the widget then measures, so
+     * the first frame draws the same window as every later one. At md and up
+     * only, where the page locks the timeline to the viewport (below md the page
+     * scrolls and the timeline is as tall as its rows, as before).
+     */
+    @media (min-width: 768px) {
+        .pm-timeline {
+            container-type: size;
+        }
+
+        .pm-timeline .wx-gantt .wx-stuck {
+            max-height: 100cqh;
+        }
+    }
+
+    .pm-timeline .wx-willow-theme {
+        height: 100%;
+        /* The base variables the core stylesheet would define. */
+        --wx-color-primary: var(--brand-default);
+        --wx-color-font: var(--content-default);
+        --wx-color-font-alt: var(--content-muted);
+        --wx-color-font-disabled: var(--content-subtle);
+        --wx-color-danger: var(--content-error);
+        --wx-color-success: var(--content-success);
+        --wx-color-link: var(--brand-default);
+        --wx-color-secondary-font: var(--brand-default);
+        --wx-background: var(--bg-default);
+        --wx-background-alt: var(--bg-subtle);
+        --wx-background-hover: var(--bg-muted);
+        --wx-font-family: inherit;
+        --wx-font-size: 13px;
+        --wx-font-size-sm: 12px;
+        --wx-line-height: 20px;
+        --wx-line-height-sm: 16px;
+        --wx-font-weight: 400;
+        --wx-font-weight-md: 600;
+        --wx-icon-color: var(--content-muted);
+        --wx-icon-size: 16px;
+        --wx-border: 1px solid var(--border-subtle);
+        --wx-border-color: var(--border-subtle);
+        --wx-box-shadow: none;
+        --wx-scrollbar-width: 10px;
+        --wx-input-border-radius: var(--radius-sm);
+        /* The table (grid) beside the chart. */
+        --wx-table-border: 1px solid var(--border-subtle);
+        --wx-table-header-background: var(--bg-subtle);
+        --wx-table-select-background: var(--bg-muted);
+        --wx-table-select-color: var(--content-default);
+        --wx-table-select-border: inset 3px 0 var(--brand-default);
+        --wx-table-fixed-column-border: 1px solid var(--border-default);
+        --wx-header-font-weight: 600;
+        --wx-grid-header-text-transform: none;
+        --wx-grid-body-row-border: 1px solid var(--border-subtle);
+        /* The chart. */
+        --wx-gantt-border-color: var(--border-subtle);
+        --wx-gantt-border: 1px solid var(--border-subtle);
+        --wx-gantt-icon-color: var(--content-muted);
+        --wx-gantt-bar-shadow: none;
+        --wx-gantt-bar-border-radius: var(--radius-sm);
+        --wx-gantt-milestone-border-radius: 2px;
+        --wx-gantt-task-color: var(--brand-emphasis);
+        --wx-gantt-task-fill-color: var(--brand-emphasis);
+        --wx-gantt-task-border-color: var(--brand-emphasis);
+        --wx-gantt-task-font-color: var(--content-inverted);
+        --wx-gantt-summary-color: var(--content-muted);
+        --wx-gantt-summary-fill-color: var(--content-muted);
+        --wx-gantt-summary-border-color: var(--content-muted);
+        --wx-gantt-summary-font-color: var(--content-inverted);
+        --wx-gantt-milestone-color: var(--accent-default);
+        --wx-gantt-select-color: var(--bg-muted);
+        --wx-gantt-link-color: var(--content-subtle);
+        --wx-gantt-link-color-hovered: var(--content-muted);
+        --wx-gantt-link-critical-color: var(--pm-timeline-critical);
+        --wx-gantt-critical-color: var(--pm-timeline-critical);
+        --wx-gantt-holiday-background: var(--bg-subtle);
+        --wx-gantt-holiday-color: var(--content-muted);
+        --wx-timescale-font-color: var(--content-muted);
+        --wx-timescale-border: 1px solid var(--border-subtle);
+        color: var(--content-default);
+        background: var(--bg-default);
+    }
+
+    /* The tree's expand and collapse, without the icon font. */
+    .pm-timeline .wx-toggle-icon {
+        display: inline-block;
+        width: 16px;
+        height: 16px;
+        position: relative;
+        cursor: pointer;
+    }
+    .pm-timeline .wx-toggle-icon::before {
+        content: '';
+        position: absolute;
+        top: 4px;
+        left: 5px;
+        border: 4px solid transparent;
+        border-left: 6px solid var(--content-muted);
+    }
+    .pm-timeline .wx-toggle-icon.wxi-menu-down::before {
+        top: 6px;
+        left: 4px;
+        border: 4px solid transparent;
+        border-top: 6px solid var(--content-muted);
+    }
+
+    /* Bars: the module's content element (taskTemplate) fills the bar. */
+    .pm-timeline .pm-timeline-bar {
+        display: flex;
+        align-items: center;
+        height: 100%;
+        width: 100%;
+        padding: 0 6px;
+        overflow: hidden;
+        border-radius: inherit;
+    }
+    .pm-timeline .pm-timeline-bar-text {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 12px;
+    }
+    /* As specific as the widget's own colour and after it, so its hovered and selected links still show. */
+    .pm-timeline [data-critical] > .wx-line-draw {
+        stroke: var(--pm-timeline-critical);
+        stroke-width: 2.5;
+    }
+
+    .pm-timeline .pm-timeline-bar[data-critical='true'] {
+        box-shadow: inset 0 0 0 2px var(--pm-timeline-critical);
+    }
+    .pm-timeline .pm-timeline-bar[data-late='true'] {
+        background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--pm-timeline-late) 45%, transparent) 6px 9px);
+    }
+    .pm-timeline .pm-timeline-bar[data-conflict='true']::after {
+        content: '';
+        flex: none;
+        margin-left: auto;
+        width: 7px;
+        height: 7px;
+        border-radius: 9999px;
+        background: var(--content-warning);
+        box-shadow: 0 0 0 1px var(--bg-default);
+    }
+    .pm-timeline .pm-timeline-bar[data-context='true'],
+    .pm-timeline .pm-timeline-bar[data-done='true'] {
+        opacity: 0.55;
+    }
+    .pm-timeline .pm-timeline-bar[data-kind='project-due'] {
+        box-shadow: inset 0 0 0 2px var(--content-error);
+    }
+
+    /* Cells: today and the days no calendar in view works. */
+    .pm-timeline .pm-timeline-nonworking {
+        background: var(--bg-subtle);
+    }
+    .pm-timeline .pm-timeline-cycle {
+        box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--brand-default) 45%, transparent);
+    }
+    .pm-timeline .pm-timeline-today {
+        background: color-mix(in srgb, var(--brand-default) 14%, transparent);
+        box-shadow: inset 2px 0 0 var(--brand-default);
+    }
+
+    /*
+     * Changing dates and dependencies. The widget is not `readonly` for a
+     * reader who edits work items, so it draws its own handles: the link handles
+     * show only on bars a link may join, the progress marker never (items carry
+     * no progress), and a bar that may not move keeps the pointer cursor. The
+     * link delete button's icon comes from the icon font, which is not loaded:
+     * it is drawn here.
+     */
+    .pm-timeline .wx-progress-marker,
+    .pm-timeline .wx-progress-wrapper {
+        display: none;
+    }
+    .pm-timeline .wx-bar:not(:has(> [data-linkable='true'])) > .wx-link {
+        display: none;
+    }
+    .pm-timeline[data-editable='true'] .wx-bar:has(> [data-draggable='true']) {
+        cursor: grab;
+    }
+    .pm-timeline .wx-bar:not(:has(> [data-draggable='true'])) {
+        cursor: pointer;
+    }
+    .pm-timeline .wx-delete-button-icon::before {
+        content: '\00d7';
+        font-style: normal;
+        font-size: 14px;
+        line-height: 1;
+    }
+}
