@@ -210,9 +210,9 @@ describeFn('what an automation rule may also do', () => {
             const to = await hook();
             const r = await calls(to.id);
             const made = await item();
-            const [{ data }] = mockQueue.filter((j) => j.name === 'pm-automation-event-dispatch') as [{ data: Record<string, string> }];
-            await handleAutomationEvent(A, data.eventId!);
-            await handleAutomationEvent(A, data.eventId!);
+            const queued = mockQueue.find((j) => j.name === 'pm-automation-event-dispatch');
+            await handleAutomationEvent(A, queued!.data.eventId!);
+            await handleAutomationEvent(A, queued!.data.eventId!);
             const [sent, ...more] = await deliveries();
             const [run] = await prisma.pmAutomationExecution.findMany({ where: { tenantId: A, ruleId: r.id } });
             expect(more).toEqual([]);
