@@ -352,7 +352,7 @@ describeFn('billable rates and Time totals', () => {
             expect(mila.total).toMatchObject({ minutes: 90, billableMinutes: 90, entries: 2 });
         });
 
-        it("names a deleted project, a deleted item's group and a person who left", async () => {
+        it("names a purged project (its tombstone, with no team), a deleted item's group and a person who left", async () => {
             const project = (await createProject(owner, { teamId, name: 'Old client', keyPrefix: 'BLT' })).id;
             await addTimeEntry(member, { workItemId: await item(project, 'Deleted with it'), workDate: day(35), minutes: 15 });
             const purged = await item(projectB, 'Purged alone');
@@ -363,9 +363,10 @@ describeFn('billable rates and Time totals', () => {
             await removeTenantMember(owner, { membershipId: (await prisma.tenantMembership.findFirstOrThrow({ where: { tenantId: A, userId: leaver.userId } })).id });
             const filter = { from: day(35), to: day(35) };
             const byProject = await getTimeTotals(member, { filter, groupBy: 'project' });
-            expect(byProject.groups.find((g) => g.key === project)).toMatchObject({ minutes: 15, subject: { kind: 'project', projectId: project, name: 'Old client', keyPrefix: 'BLT', teamId, deleted: true } });
+            expect(byProject.groups.find((g) => g.key === project)).toMatchObject({ minutes: 15, subject: { kind: 'project', projectId: project, name: 'Old client', keyPrefix: 'BLT', teamId: null, deleted: true } });
             const byItem = await getTimeTotals(member, { filter, groupBy: 'item' });
-            expect(byItem.groups.find((g) => g.key === 'deleted')).toMatchObject({ minutes: 25, subject: { kind: 'item', item: { kind: 'deleted' } } });
+            // One group for every deleted item: the one purged alone and the purged project's.
+            expect(byItem.groups.find((g) => g.key === 'deleted')).toMatchObject({ minutes: 25 + 15, subject: { kind: 'item', item: { kind: 'deleted' } } });
             const byPerson = await getTimeTotals(member, { filter, groupBy: 'person' });
             expect(byPerson.groups.find((g) => g.key === leaver.userId)).toMatchObject({ minutes: 25, subject: { kind: 'person', name: 'leaver' } });
         });
