@@ -17,6 +17,8 @@
  *     access the person has NOW, never more than the token's.
  *   - `getStoredPageContent`: the stored projection, for a reader whose
  *     browser cannot reach the collaboration server.
+ *   - `authorizeServerWrite` and `loadPageVersionForRestore` (A27a): what the
+ *     server's private port asks before a person's save or restore.
  *   - `loadPageContentState`: the stored state, as the workspace's system user.
  *     Writing it back is `storePageContent` (`page-content-store.ts`).
  *
@@ -29,6 +31,7 @@ import { buildTenantSystemJobContext, resolveInitiatorContext } from '@/app-laye
 import { assertCanReadPages, mayEditPages, mayReadPages } from '@/app-layer/policies/pm/page';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { PageContentRepository } from '@/app-layer/repositories/pm/PageContentRepository';
+import { PageVersionRepository } from '@/app-layer/repositories/pm/PageVersionRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import type { RequestContext } from '@/app-layer/types';
 import { AppError, forbidden, notFound, UnauthorizedError } from '@/lib/errors/types';
@@ -139,23 +142,28 @@ export async function authorizeCollaboration(claims: CollabTokenClaims): Promise
 
 /**
  * May this person change the page's content through the server-side write path
- * (Islestone's decision 361: a version's restore, from A27)? They must be an
- * ACTIVE member of a workspace holding PM, hold `pm_pages.edit`, and the page
- * must be live in a tree they may write. A refusal is `false`, never a
- * fallback to the system user.
+ * (Islestone's decision 361: a version's save and restore, A27a)? They must be
+ * an ACTIVE member of a workspace holding PM, hold `pm_pages.edit`, and the
+ * page must be live in a tree they may write. Their context, or `null`: a
+ * refusal, never a fallback to the system user.
  */
-export async function authorizeServerWrite(input: { tenantId: string; userId: string; pageId: string }): Promise<boolean> {
+export async function authorizeServerWrite(input: { tenantId: string; userId: string; pageId: string }): Promise<RequestContext | null> {
     const ctx = await resolveInitiatorContext({ tenantId: input.tenantId, userId: input.userId, requestId: `pm-collab-apply-${input.pageId}` });
-    if (!ctx || !holdsPm(ctx) || !mayEditPages(ctx)) return false;
+    if (!ctx || !holdsPm(ctx) || !mayEditPages(ctx)) return null;
     try {
         return await runInPmReadContext(ctx, async (db) => {
             const { scope } = await loadReadablePage(db, ctx, await visibleProjects(ctx, db), input.pageId);
-            return !isArchived(scope);
+            return isArchived(scope) ? null : ctx;
         });
     } catch (err) {
-        if (err instanceof AppError && err.status === 404) return false;
+        if (err instanceof AppError && err.status === 404) return null;
         throw err;
     }
+}
+
+/** The version a restore puts back, read as the person restoring; `null` when the page holds no such version. */
+export function loadPageVersionForRestore(ctx: RequestContext, pageId: string, versionId: string): Promise<{ id: string; number: number; contentJson: string } | null> {
+    return runInPmReadContext(ctx, (db) => PageVersionRepository.get(db, ctx, pageId, versionId));
 }
 
 /** The stored Yjs state of a page, decoded from base64 (`null` while it was never stored). */
