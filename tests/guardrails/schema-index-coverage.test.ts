@@ -1011,6 +1011,19 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     MemberCapacity:
         "repositories/pm/WorkloadRepository.ts reads a person's capacity rows, newest first, take 200, and those of the named people "
         + '(equality on tenantId, userId one or IN, ORDER BY userId, effectiveFrom), served by the unique [tenantId, userId, effectiveFrom] (A21a).',
+    Checklist:
+        "repositories/pm/ChecklistRepository.ts lists the workspace's checklists and those of the visible projects, or one scope's "
+        + '(equality on tenantId, projectId null, equal or IN, archivedAt null, ORDER BY projectId, name, id, take 500), served by '
+        + '[tenantId, projectId, name] (A33a).',
+    ChecklistVersion:
+        "repositories/pm/ChecklistRepository.ts lists one checklist's versions (equality on tenantId and checklistId, ORDER BY number "
+        + 'desc, take 200), served by [tenantId, checklistId, number] (A33a).',
+    ChecklistSection:
+        "repositories/pm/ChecklistRepository.ts reads one version's sections (equality on tenantId and versionId, ORDER BY position, "
+        + 'at most 30), served by [tenantId, versionId, position] (A33a).',
+    ChecklistCheck:
+        "repositories/pm/ChecklistRepository.ts reads one version's checks (equality on tenantId and versionId, ORDER BY position, "
+        + 'at most 300), served by [tenantId, versionId, position] (A33a).',
     Dashboard:
         "repositories/pm/DashboardRepository.ts lists a person's own dashboards and every shared one (equality on tenantId, the "
         + "person's own or SHARED, ORDER BY name, id, take 201) and counts a person's (equality on tenantId and createdByUserId), "
