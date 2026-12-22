@@ -354,6 +354,14 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
         maxBuffers100k: 900,
     },
     {
+        // A Jira import again (A39d): what each item an earlier import wrote holds already, a hundred items a read.
+        name: "imports: the files a page of items holds",
+        methods: ['FileRepository.countOwnOfItems'],
+        indexes: ['Attachment_tenantId_workItemId_createdAt_idx'],
+        maxBuffers: 600,
+        maxBuffers100k: 900,
+    },
+    {
         name: "attachments: an item's and its comments'",
         methods: ['FileRepository.listItemAttachments', 'FileRepository.listCommentAttachments'],
         indexes: ['Attachment_tenantId_workItemId_createdAt_idx', 'Attachment_tenantId_commentId_idx|Attachment_tenantId_workItemId_createdAt_idx'],
@@ -437,6 +445,18 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
         conditions: [{ index: 'ImportedEntity_tenantId_firstImportId_id_idx', operator: '"firstImportId"' }],
         maxBuffers: 870,
         maxBuffers100k: 900,
+    },
+    {
+        // An item's activity (A39d): the first page of what its source recorded, and what the item came from.
+        name: "imports: an item's imported changes",
+        methods: [],
+        indexes: ['ImportedChange_tenantId_workItemId_occurredAt_id_idx', 'ImportedEntity_tenantId_recordId_idx'],
+        conditions: [
+            { index: 'ImportedChange_tenantId_workItemId_occurredAt_id_idx', operator: '"workItemId"' },
+            { index: 'ImportedEntity_tenantId_recordId_idx', operator: '"recordId"' },
+        ],
+        maxBuffers: 25,
+        maxBuffers100k: 25,
     },
 ];
 
