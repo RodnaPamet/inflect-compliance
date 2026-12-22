@@ -110,7 +110,8 @@ async function call(route: Route, tenant: string, caller: Caller, ask: Request) 
 
 /** Who the request is right for: `controller` decides what `owner` prepared. */
 interface Ready extends Request { by?: LedgerPerson }
-const today = () => new Date().toISOString().slice(0, 10);
+/** The day in the workspace's own zone: between 22:00 and 24:00 UTC the UTC day is already yesterday there. */
+const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Sofia' }).format(new Date());
 const cmd = stockCommand;
 let labels = 0;
 const label = () => `R${++labels}`;
