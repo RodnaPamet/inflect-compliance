@@ -49,7 +49,9 @@ from `cdn.tldraw.com` (owner decision 2026-11-24, #5870). Every `<Tldraw>`
 mount — the process canvas, the agent view and the agent-flow canvas — passes
 `assetUrls={TLDRAW_ASSET_URLS}` from `src/components/processes/tldraw/asset-urls.ts`.
 The CSP `font-src` stays `'self' data: https://fonts.gstatic.com`; do not widen
-it for tldraw. Icons and translations still come from tldraw's own URLs.
+it for tldraw. Icons and translations still come from tldraw's own URLs here;
+the Islestone module's canvas (`src/components/pm/canvas/CanvasEditor.tsx`)
+serves those too, from `icons/` and `translations/` in the same folder.
 
 The folder is named for the tldraw version and must equal the installed one:
 `tests/rendered/tldraw-fonts-are-self-hosted-at-the-installed-version.test.tsx`

@@ -20,14 +20,13 @@
 import type { HocuspocusProvider } from '@hocuspocus/provider';
 import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
-import { useEffect } from 'react';
 
 import { useTextPage, type TextPage } from '@/components/pm/pages/editor/use-text-page';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { Skeleton } from '@/components/ui/skeleton';
 
 import type { CommentBridgeSlot } from '../comments/comment-bridge';
-import { usePageCollaboration, type PageCollaboration } from './use-page-collaboration';
+import { useConnectionHandedUp, usePageCollaboration, type PageCollaboration } from './use-page-collaboration';
 
 const loading = () => <Skeleton className="h-64 w-full" />;
 const PageEditor = dynamic(() => import('./PageEditor'), { ssr: false, loading });
@@ -47,11 +46,7 @@ export function PageBody({ pageId, comments, onProvider }: { pageId: string; com
     const live = useTextPage(usePageCollaboration(pageId));
     const { doc, provider, status, access, ready } = live;
     const note = noteOf(live);
-    const here = status === 'connected' ? provider : null;
-    useEffect(() => {
-        onProvider?.(here);
-        return () => onProvider?.(null);
-    }, [onProvider, here]);
+    useConnectionHandedUp(live, onProvider);
     return (
         <div className="space-y-tight" data-testid="pm-page-body" data-status={status}>
             {note &&

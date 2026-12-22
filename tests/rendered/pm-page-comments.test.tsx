@@ -108,7 +108,7 @@ const answer = (comments: PageCommentData[], mayComment = true) => {
 };
 
 /** The panel, alone or beside the page's editor. */
-function mount({ text }: { text?: string } = {}) {
+function mount({ text, canvas = false }: { text?: string; /** A canvas's panel is given no bridge. */ canvas?: boolean } = {}) {
     const slot: CommentBridgeSlot = {};
     const doc = new Y.Doc();
     const provider = { awareness: new Awareness(doc) } as unknown as HocuspocusProvider;
@@ -122,7 +122,7 @@ function mount({ text }: { text?: string } = {}) {
     const view = render(
         <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
             {text && <PageEditor pageId="pg-1" comments={slot} doc={doc} provider={provider} editable />}
-            <PageCommentsPanel pageId="pg-1" bridge={slot} />
+            <PageCommentsPanel pageId="pg-1" bridge={canvas ? null : slot} />
         </SWRConfig>,
     );
     return { ...view, slot };
@@ -159,6 +159,18 @@ describe("a page's comments", () => {
             'Resolve the conversation started by Ada Lovelace',
         ]);
         expect(await axe(container)).toHaveNoViolations();
+    });
+
+    it('on a canvas (A29b), are on the whole of it: no selection is offered and none is named', async () => {
+        answer([comment('c-1', 'Tidy this')]);
+        mount({ canvas: true });
+        expect(await screen.findByText('Tidy this')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: copy.onSelection })).toBeNull();
+        expect(screen.queryByText(copy.wholePage)).toBeNull();
+        fireEvent.click(await button(copy.onCanvas));
+        await write(copy.newLabel, 'And that');
+        fireEvent.click(await button(copy.comment));
+        await waitFor(() => expect(mockSend.mock.calls).toEqual([['POST', COMMENTS, { body: say('And that') }]]));
     });
 
     it('offers a reader who may not comment nothing to press', async () => {
