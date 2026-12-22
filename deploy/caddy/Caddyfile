@@ -113,6 +113,32 @@
         header_up X-Forwarded-Proto {scheme}
     }
 
+    # The PM module's collaboration server (Islestone module A25): its own
+    # container, `collab`, plaintext on the compose network. Only a WebSocket
+    # upgrade under /collab goes to it; anything else there is a 404, and never
+    # reaches the app. The app's middleware does not see these requests: the
+    # server's own checks stand in for it (the Origin, a limit of upgrades per
+    # address, which reads the X-Forwarded-For set here from the connection,
+    # and a signed token). While the service is down the upgrade answers 502
+    # and the page opens read only; nothing else on the site notices.
+    @collabUpgrade {
+        path /collab /collab/*
+        header Connection *Upgrade*
+        header Upgrade websocket
+    }
+    handle @collabUpgrade {
+        reverse_proxy collab:1234 {
+            header_up Host {host}
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+        }
+    }
+    @collabOther path /collab /collab/*
+    handle @collabOther {
+        respond 404
+    }
+
     reverse_proxy app:3000 {
         # Ride out the unavailability window during a Watchtower image swap
         # (the new container runs `prisma migrate deploy` + the
