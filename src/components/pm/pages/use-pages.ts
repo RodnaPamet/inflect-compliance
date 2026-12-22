@@ -29,6 +29,7 @@ export const PAGE_PATHS = {
     one: (id: string) => `/pm/pages/${encodeURIComponent(id)}`,
     collaborationToken: (id: string) => `/pm/pages/${encodeURIComponent(id)}/collaboration-token`,
     content: (id: string) => `/pm/pages/${encodeURIComponent(id)}/content`,
+    comments: (id: string) => `/pm/pages/${encodeURIComponent(id)}/comments`,
     mentions: (id: string) => `/pm/pages/${encodeURIComponent(id)}/mentions`,
     watch: (id: string) => `/pm/pages/${encodeURIComponent(id)}/watch`,
     move: (id: string) => `/pm/pages/${encodeURIComponent(id)}/move`,

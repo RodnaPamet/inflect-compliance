@@ -17,7 +17,8 @@
  *
  * What the text names (A26c) is drawn as the reader may see it now
  * (`./references.tsx`): `@` lists the people, the slash menu picks an item or a
- * page. The comment anchors come with A26d, images with A32.
+ * page. The open conversations' text is highlighted, and the panel reaches the
+ * editor, through the page's comment bridge (A26d). Images come with A32.
  */
 import * as PopoverPrimitive from '@radix-ui/react-popover';
 import type { HocuspocusProvider } from '@hocuspocus/provider';
@@ -35,6 +36,8 @@ import { memberLabel, useMembers } from '@/components/pm/work-items/data/use-wor
 import { Card } from '@/components/ui/card';
 import { PAGE_FRAGMENT } from '@/lib/pm/pages/schema';
 
+import { bridgeOf, type CommentBridgeSlot } from '../comments/comment-bridge';
+import { CommentAnchors, commentEditorHandle } from './comment-anchors';
 import { EditorToolbar } from './EditorToolbar';
 import { GatedCollaboration } from './gated-collaboration';
 import { drawnPageExtensions } from './page-extensions';
@@ -50,6 +53,8 @@ export interface PageEditorProps {
     provider: HocuspocusProvider;
     /** The server's answer: a `read` connection is shown, never edited. */
     editable: boolean;
+    /** Where the page's comments panel meets the editor (A26d). */
+    comments: CommentBridgeSlot;
 }
 
 /** Another person's caret: the line in their colour, and their name on the page's own surface so it reads in both themes. */
@@ -67,7 +72,7 @@ function drawCaret(user: Record<string, unknown>): HTMLElement {
     return caret;
 }
 
-export default function PageEditor({ pageId, doc, provider, editable }: PageEditorProps) {
+export default function PageEditor({ pageId, doc, provider, editable, comments }: PageEditorProps) {
     const t = useTranslations('modules.pm.pages.editor');
     const listId = useId();
     const peopleListId = useId();
@@ -91,6 +96,7 @@ export default function PageEditor({ pageId, doc, provider, editable }: PageEdit
             GatedCollaboration.configure({ document: doc, field: PAGE_FRAGMENT }),
             CollaborationCaret.configure({ provider, user: {}, render: drawCaret }),
             Placeholder.configure({ placeholder: t('placeholder') }),
+            CommentAnchors.configure({ bridge: bridgeOf(comments) }),
             SlashMenu.configure({ listId, labelOf: (id) => t(`slash.${id}`), onReference: setPicking, onState: setSlash }),
             // eslint-disable-next-line react-hooks/refs
             PersonSuggestion.configure({ listId: peopleListId, find: (query) => findPeople(people.current, query), onState: setPick }),
@@ -111,6 +117,13 @@ export default function PageEditor({ pageId, doc, provider, editable }: PageEdit
         },
         [extensions],
     );
+
+    useEffect(() => {
+        if (!editor) return undefined;
+        const bridge = bridgeOf(comments);
+        bridge.setEditor(commentEditorHandle(editor));
+        return () => bridge.setEditor(null);
+    }, [comments, editor]);
 
     useEffect(() => {
         if (editor && editor.isEditable !== editable) editor.setEditable(editable);
