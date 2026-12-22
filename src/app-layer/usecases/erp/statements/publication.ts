@@ -31,13 +31,17 @@ export type PublicationWithdrawCode = (typeof PUBLICATION_WITHDRAW_CODES)[number
 const packageSelect = {
     id: true, bookId: true, fiscalYear: true, setId: true, packageNo: true, manifestJson: true, manifestHash: true, packageStatus: true, preparedByUserId: true,
     externalReference: true, filedOn: true, filedByUserId: true, closedCode: true, closedByUserId: true, closedAt: true, commandHash: true, version: true, createdAt: true,
+    statementSet: { select: { setStatus: true, correctionRequiredAt: true } },
 } as const satisfies Prisma.ErpPublicationPackageSelect;
 type PackageRow = Prisma.ErpPublicationPackageGetPayload<{ select: typeof packageSelect }>;
 
 export function publicationPackageView(row: PackageRow) {
-    const { commandHash: _commandHash, manifestJson, ...rest } = row;
+    const { commandHash: _commandHash, manifestJson, statementSet, ...rest } = row;
     return {
-        ...rest, filedOn: row.filedOn ? dateAsDay(row.filedOn) : null, manifest: manifestJson as unknown as PublicationManifest,
+        ...rest,
+        // The statements it holds are no longer the approved ones, or need a correction: a person sees it before filing.
+        outdated: statementSet.setStatus !== 'APPROVED' || statementSet.correctionRequiredAt !== null,
+        filedOn: row.filedOn ? dateAsDay(row.filedOn) : null, manifest: manifestJson as unknown as PublicationManifest,
         integrity: contentHashOf(manifestJson) === row.manifestHash ? 'VERIFIED' as const : 'ALTERED' as const,
     };
 }
@@ -144,7 +148,7 @@ async function movePackage(ctx: RequestContext, bookId: string, packageId: strin
         const next = await readPackageInTx(db, ctx, bookId, packageId);
         await logEvent(db, ctx, {
             action: `ERP_PUBLICATION_PACKAGE_${move.to}`, entityType: 'ErpPublicationPackage', entityId: next.id,
-            detailsJson: audit(`erp_publication_package_${move.to.toLowerCase()}`, next, move.to === 'FILED' ? { externalReference: move.externalReference, filedOn: move.filedOn } : { closedCode: move.closedCode }),
+            detailsJson: audit(`erp_publication_package_${move.to.toLowerCase()}`, next, move.to === 'FILED' ? { filedOn: move.filedOn } : { closedCode: move.closedCode }),
         });
         return { ...publicationPackageView(next), replayed: false };
     });

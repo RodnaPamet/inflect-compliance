@@ -564,7 +564,8 @@ describe('boundaries', () => {
         expect((await call(remindersRoute.POST, 'POST', on(`/erp/books/${bookId}/due-reminders`), w.T1, { asOfDay: '2026-05-02' }, { bookId })).reason).toBe('ERP_PERSON_REQUIRED');
         expect(await prisma.erpSalesDocument.count({ where: { tenantId: w.T1, routedSourceId: s.id } })).toBe(0);
 
-        // ERP off: the routes are not there, the usecases refuse, and ERP declares no job, search or export.
+        // ERP off: the routes are not there, the usecases refuse, and ERP declares no job or search,
+        // and one export: the fixed-asset register's own rows (P18), which hold none of these documents.
         const off = (url: string) => `/api/t/${w.T3}${url}`;
         expect((await call(salesRoute.GET, 'GET', off('/erp/sales-documents'), w.T3)).status).toBe(404);
         expect((await call(billsRoute.GET, 'GET', off('/erp/supplier-bills'), w.T3)).status).toBe(404);
@@ -574,7 +575,7 @@ describe('boundaries', () => {
         expect(await reasonOf(runErpDueReminders(owner3, bookId, { asOfDay: '2026-05-02' }))).toMatch(/MODULE_NOT_GRANTED|MODULE_NOT_HELD/);
         expect(ERP_MANIFEST.jobs).toEqual([]);
         expect(ERP_MANIFEST.search).toEqual([]);
-        expect(ERP_MANIFEST.apis.filter((a) => /export|download|csv/i.test(a))).toEqual([]);
+        expect(ERP_MANIFEST.apis.filter((a) => /export|download|csv/i.test(a))).toEqual(['erp/books/[bookId]/assets/export']);
         // Another workspace sees nothing of these books.
         const owner2 = await w.ctxOf(w.T2, 'owner2');
         expect(await reasonOf(getErpAging(owner2, bookId, { counterparty: 'CUSTOMER' }))).toBe('status-404');

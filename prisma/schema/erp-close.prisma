@@ -20,7 +20,7 @@ model ErpCloseRun {
   currency            String
   /// The last month of the fiscal year: the closing transfer is due.
   yearEnd             Boolean
-  /// OPEN, PROVISIONAL, LOCKED, REOPENED or ABANDONED.
+  /// OPEN, PROVISIONAL, LOCKED or REOPENED.
   closeStatus         String    @default("OPEN")
   /// The number of the snapshot in force; its content is ErpCloseSnapshot's.
   snapshotNo          Int?

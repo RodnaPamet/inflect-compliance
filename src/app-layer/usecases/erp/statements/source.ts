@@ -48,12 +48,17 @@ async function sums(
     return new Map(groups.map((g) => [g.accountId, { debit: BigInt(g._sum.debitMinor ?? 0), credit: BigInt(g._sum.creditMinor ?? 0) }]));
 }
 
-const TRANSFER: Prisma.ErpJournalWhereInput = {
-    OR: [
-        { source: { is: { sourceSystem: ERP_CLOSE_SOURCE_SYSTEM, documentType: ERP_CLOSING_TRANSFER_DOCUMENT } } },
-        { reverses: { is: { source: { is: { sourceSystem: ERP_CLOSE_SOURCE_SYSTEM, documentType: ERP_CLOSING_TRANSFER_DOCUMENT } } } } },
-    ],
-};
+/** A close entry of one kind, and any entry that reverses one. */
+function closeEntries(documentType: string): Prisma.ErpJournalWhereInput {
+    const source = { is: { sourceSystem: ERP_CLOSE_SOURCE_SYSTEM, documentType } };
+    return { OR: [{ source }, { reverses: { is: { source } } }] };
+}
+const TRANSFER = closeEntries(ERP_CLOSING_TRANSFER_DOCUMENT);
+const REMEASUREMENT = closeEntries('FX_REMEASUREMENT');
+
+function lesser(a: bigint, b: bigint): bigint {
+    return a < b ? a : b;
+}
 
 /** The book's accounts with the year's sums, and whether earlier entries were kept in another currency. */
 async function readLedgerYear(db: PrismaTx, tenantId: string, bookId: string, year: number) {
@@ -65,31 +70,37 @@ async function readLedgerYear(db: PrismaTx, tenantId: string, bookId: string, ye
     });
     if (chart.length > STATEMENT_ACCOUNTS_MAX) throw new ConflictError('The chart has more accounts than one set of statements reads.', { reason: 'ERP_STATEMENTS_TOO_LARGE' });
     const cash = chart.filter((a) => isCashLine(a.statementLine)).map((a) => a.id);
-    const own: Prisma.ErpJournalWhereInput = { currency, entryDate: inYear, kind: { not: 'OPENING' } };
+    // An opening entered this year and taken back is no opening and no movement.
+    const openings: Prisma.ErpJournalWhereInput = { OR: [{ kind: 'OPENING' }, { reverses: { is: { kind: 'OPENING', entryDate: inYear } } }] };
+    const own: Prisma.ErpJournalWhereInput = { currency, entryDate: inYear, NOT: openings };
     const before = await sums(db, tenantId, bookId, { currency, entryDate: { lt: start } });
-    const opened = await sums(db, tenantId, bookId, { currency, entryDate: inYear, kind: 'OPENING' });
+    const opened = await sums(db, tenantId, bookId, { currency, entryDate: inYear, ...openings });
     const within = await sums(db, tenantId, bookId, own);
     const transferred = await sums(db, tenantId, bookId, { ...own, ...TRANSFER });
-    const beside = cash.length === 0 ? new Map<string, Sums>()
-        : await sums(db, tenantId, bookId, { ...own, lines: { some: { accountId: { in: cash } } } }, { accountId: { notIn: cash } });
+    const withCash: Prisma.ErpJournalWhereInput = { ...own, lines: { some: { accountId: { in: cash } } } };
+    const notCash: Prisma.ErpJournalLineWhereInput = { accountId: { notIn: cash } };
+    const beside = cash.length === 0 ? new Map<string, Sums>() : await sums(db, tenantId, bookId, withCash, notCash);
+    const exchange = cash.length === 0 ? new Map<string, Sums>() : await sums(db, tenantId, bookId, { ...withCash, ...REMEASUREMENT }, notCash);
     const accounts: StatementAccountInput[] = [];
     for (const a of chart) {
         const [b, o, w] = [before.get(a.id), opened.get(a.id), within.get(a.id)];
         if (!b && !o && !w) continue;
         const t = transferred.get(a.id) ?? NONE;
         const c = beside.get(a.id) ?? NONE;
+        const x = exchange.get(a.id) ?? NONE;
         accounts.push({
             accountId: a.id, code: a.code, label: a.label, statementLine: a.statementLine,
             openingMinor: (b ?? NONE).debit - (b ?? NONE).credit + (o ?? NONE).debit - (o ?? NONE).credit,
             debitMinor: (w ?? NONE).debit, creditMinor: (w ?? NONE).credit, transferMinor: t.debit - t.credit,
-            cashReceiptMinor: c.credit, cashPaymentMinor: c.debit,
+            transferUndoneMinor: lesser(t.debit, t.credit), cashReceiptMinor: c.credit - x.credit, cashPaymentMinor: c.debit - x.debit,
+            exchangeReceiptMinor: x.credit, exchangePaymentMinor: x.debit,
         });
     }
     const otherCurrency = await db.erpJournal.findFirst({
         where: { tenantId, bookId, status: 'POSTED', entryDate: { lt: start }, currency: { not: currency } }, select: { id: true },
     });
     const carried = otherCurrency === null || await db.erpJournal.count({
-        where: { tenantId, bookId, status: 'POSTED', kind: 'OPENING', currency, entryDate: { lte: inYear.lte } }, take: 1,
+        where: { tenantId, bookId, status: 'POSTED', kind: 'OPENING', currency, entryDate: { lte: inYear.lte }, reversals: { none: { status: 'POSTED' } } }, take: 1,
     }) > 0;
     return { currency, accounts, carried };
 }
@@ -138,9 +149,15 @@ async function readPriorYear(db: PrismaTx, tenantId: string, bookId: string, yea
  * Whether the year's months are closed far enough: every month locked (or
  * closed with nothing in it) for final statements; every month that holds
  * anything frozen, and still saying what was frozen, for provisional ones.
+ * A company that starts during the year has no entries before the book's
+ * first period, and that period can never be preceded by another, so an empty
+ * month before it counts as closed. A year that ends before the first period
+ * was not kept here, so all of its months are named.
  */
-function monthsCheck(closes: readonly MonthClose[], basis: StatementBasis): StatementCheck {
+function monthsCheck(closes: readonly MonthClose[], basis: StatementBasis, firstPeriod: string | null): StatementCheck {
+    const startsHere = firstPeriod !== null && closes.some((m) => m.periodCode === firstPeriod);
     const short = closes.filter((m) => {
+        if (startsHere && m.periodStatus === 'NOT_OPENED' && !m.hasPostings && m.periodCode < firstPeriod) return false;
         if (m.periodStatus === 'CLOSED') return m.closeStatus !== 'LOCKED' && m.hasPostings;
         if (basis === 'FINAL') return true;
         return m.hasPostings && !(m.closeStatus === 'PROVISIONAL' && m.current);
@@ -165,12 +182,13 @@ export async function readStatementSourceInTx(
     const mappings = await readMappingsInTx(db, tenantId, bookId);
     const { prior, toCorrect } = await readPriorYear(db, tenantId, bookId, year);
     const closes = await readYearClosesInTx(db, tenantId, bookId, year);
+    const first = await db.erpFiscalPeriod.findFirst({ where: { tenantId, bookId }, orderBy: { startsOn: 'asc' }, select: { periodCode: true } });
     const used = accounts.flatMap((a) => {
         const m = mappings.get(a.code);
         return m ? [[a.code, { cashFlowLine: m.cashFlowLine, equityColumn: m.equityColumn }] as [string, StatementOverride]] : [];
     });
     const outside: StatementCheck[] = [
-        monthsCheck(closes, basis),
+        monthsCheck(closes, basis, first?.periodCode ?? null),
         { check: 'OPENING_CURRENCY', passes: carried },
         ...(toCorrect ? [{ check: 'PRIOR_YEAR', passes: false, about: [String(year - 1)] } as const] : []),
     ];
@@ -181,6 +199,7 @@ export async function readStatementSourceInTx(
             accounts: accounts.map((a) => [
                 a.code, a.statementLine, a.openingMinor.toString(), a.debitMinor.toString(), a.creditMinor.toString(), a.transferMinor.toString(),
                 a.cashReceiptMinor.toString(), a.cashPaymentMinor.toString(),
+                (a.transferUndoneMinor ?? BigInt(0)).toString(), (a.exchangeReceiptMinor ?? BigInt(0)).toString(), (a.exchangePaymentMinor ?? BigInt(0)).toString(),
             ]),
             mappings: used, prior: prior ? [prior.source, prior.sourceId, prior.sourceHash] : null,
             // A month locked on the very snapshot it was frozen on changes no figure.

@@ -22,7 +22,7 @@ import { ASSET_ACCOUNT_FIELDS, type AssetAccounts } from '@/lib/erp/assets/regis
 import { isTaxAssetCategory, type TaxAssetCategory } from '@/lib/erp/assets/tax-ruleset';
 import { assertErp, assertErpPerson, erpStaleVersion, isErpRecordId } from '../policy';
 import { lockTaxBook, readTaxBook } from '../tax-support';
-import { assertAssetAccounts, audit, cleanAccountCode, cleanAssetLabel, cleanMonths, invalidField } from './support';
+import { assertAssetAccounts, audit, cleanAccountCode, cleanAssetLabel, cleanMonths } from './support';
 
 /** The most classes one book keeps. */
 export const ASSET_CLASSES_MAX = 200;
@@ -82,14 +82,14 @@ function cleanAccounts(input: AssetAccounts): AssetAccounts {
 }
 
 function cleanCategory(value: unknown): TaxAssetCategory {
-    if (!isTaxAssetCategory(value)) invalidField('taxCategory', 'A tax category is I to VII.');
+    if (!isTaxAssetCategory(value)) throw badRequest('A tax category is I to VII.', { reason: 'ERP_FIELD_INVALID', field: 'taxCategory' });
     return value;
 }
 
 export async function createErpAssetClass(ctx: RequestContext, bookId: string, input: AssetClassInput) {
     await assertErpPerson(ctx, 'accounting_manage', 'ErpAssetClass', bookId);
     const code = typeof input.code === 'string' ? input.code.trim().toUpperCase() : '';
-    if (!CLASS_CODE.test(code)) invalidField('code', 'A class code is 1 to 20 capitals, digits, - or _.');
+    if (!CLASS_CODE.test(code)) throw badRequest('A class code is 1 to 20 capitals, digits, - or _.', { reason: 'ERP_FIELD_INVALID', field: 'code' });
     const content = { ...cleanAccounts(input), label: cleanAssetLabel(input.label), usefulLifeMonths: cleanMonths(input.usefulLifeMonths, 'usefulLifeMonths'), taxCategory: cleanCategory(input.taxCategory) };
     return runInTenantContext(ctx, async (db) => {
         await readTaxBook(db, ctx, bookId);

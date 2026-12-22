@@ -99,15 +99,17 @@ export function isResultAccount(statementLine: string | null): boolean {
 
 /**
  * The year's income less expense to the month's end, a profit positive,
- * leaving out corporate tax and the closing transfer. Every earlier year was
+ * leaving out corporate tax, the closing transfer and their reversals. Every earlier year was
  * transferred to its result, so what remains is this year's.
  */
 export async function resultBeforeTaxInTx(db: PrismaTx, scope: CloseScope): Promise<bigint> {
     const ids = new Set(scope.ledger.filter((l) => l.currency === scope.currency && isResultAccount(l.statementLine)).map((l) => l.accountId));
     const all = scope.ledger.filter((l) => l.currency === scope.currency && ids.has(l.accountId)).reduce((sum, l) => sum + l.creditMinor - l.debitMinor, ZERO);
+    const source = { is: { sourceSystem: ERP_CLOSE_SOURCE_SYSTEM, documentType: { in: ['CORPORATE_TAX', ERP_CLOSING_TRANSFER_DOCUMENT] } } };
     const apart = await totalsByAccount(db, scope.tenantId, scope.bookId, {
         currency: scope.currency, entryDate: { gte: new Date(Date.UTC(Number(scope.periodCode.slice(0, 4)), 0, 1)), lte: scope.endsOn },
-        source: { is: { sourceSystem: ERP_CLOSE_SOURCE_SYSTEM, documentType: { in: ['CORPORATE_TAX', ERP_CLOSING_TRANSFER_DOCUMENT] } } },
+        // Either one taken back by hand leaves both sides out, not only the first.
+        OR: [{ source }, { reverses: { is: { source } } }],
     });
     let left = ZERO;
     for (const [accountId, t] of apart) if (ids.has(accountId)) left += t.credit - t.debit;

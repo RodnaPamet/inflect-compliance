@@ -10,6 +10,9 @@ import { openForeignMinor, type FxBalance, type FxBalanceKind, type FxDifference
 import { contentHashOf } from '@/lib/erp/vat/hash';
 import type { CloseScope } from './scope';
 
+/** Live closing entries in a month: proposing refuses one more, so every read of them is whole. */
+export const CLOSE_ADJUSTMENTS_MAX = 500;
+
 const ITEMS_MAX = 5000;
 const ZERO = BigInt(0);
 
@@ -17,27 +20,38 @@ function tooMany(): never {
     throw new ConflictError('This month has more open foreign items than one close remeasures.', { reason: 'ERP_CLOSE_TOO_LARGE', max: ITEMS_MAX });
 }
 
+interface OpenForeignItem {
+    signedMinor: string;
+    spentMinor: string;
+    amountMinor: string;
+    lineCurrency: string;
+    controlKind: 'RECEIVABLE' | 'PAYABLE';
+}
+
 export async function readForeignBalancesInTx(db: PrismaTx, scope: CloseScope): Promise<FxBalance[]> {
     const { tenantId, bookId, currency } = scope;
-    const items = await db.erpOpenItem.findMany({
-        where: {
-            tenantId, bookId, currency, entryDate: { lte: scope.endsOn }, journal: { status: 'POSTED' },
-            line: { lineCurrency: { not: currency }, account: { controlKind: { in: ['RECEIVABLE', 'PAYABLE'] } } },
-        },
-        select: { id: true, signedMinor: true, line: { select: { amountMinor: true, lineCurrency: true, account: { select: { controlKind: true } } } } },
-        orderBy: { id: 'asc' }, take: ITEMS_MAX + 1,
-    });
+    // Matched and summed in the database: an item settled in full is over, and years of them never count to the limit.
+    const items = await db.$queryRaw<OpenForeignItem[]>`
+        WITH spent AS (
+            SELECT m."itemId", SUM(m."amountMinor") AS minor FROM (
+                SELECT "debitItemId" AS "itemId", "amountMinor" FROM "ErpAllocation"
+                 WHERE "tenantId" = ${tenantId} AND "bookId" = ${bookId} AND "reversedAt" IS NULL AND "allocationDay" <= ${scope.endDay}::date
+                UNION ALL
+                SELECT "creditItemId", "amountMinor" FROM "ErpAllocation"
+                 WHERE "tenantId" = ${tenantId} AND "bookId" = ${bookId} AND "reversedAt" IS NULL AND "allocationDay" <= ${scope.endDay}::date
+            ) m GROUP BY m."itemId"
+        )
+        SELECT i."signedMinor"::text AS "signedMinor", COALESCE(s.minor, 0)::text AS "spentMinor", l."amountMinor"::text AS "amountMinor",
+               l."lineCurrency", a."controlKind"::text AS "controlKind"
+          FROM "ErpOpenItem" i
+          JOIN "ErpJournal" j ON j."id" = i."journalId" AND j."status" = 'POSTED'
+          JOIN "ErpJournalLine" l ON l."id" = i."lineId" AND l."lineCurrency" <> ${currency}
+          JOIN "ErpAccount" a ON a."id" = l."accountId" AND a."controlKind" IN ('RECEIVABLE', 'PAYABLE')
+          LEFT JOIN spent s ON s."itemId" = i."id"
+         WHERE i."tenantId" = ${tenantId} AND i."bookId" = ${bookId} AND i."currency" = ${currency} AND i."entryDate" <= ${scope.endDay}::date
+           AND ABS(i."signedMinor") <> COALESCE(s.minor, 0)
+         ORDER BY i."id" LIMIT ${ITEMS_MAX + 1}`;
     if (items.length > ITEMS_MAX) tooMany();
-    const ids = items.map((i) => i.id);
-    const matched = await db.erpAllocation.findMany({
-        where: { tenantId, bookId, reversedAt: null, allocationDay: { lte: scope.endsOn }, OR: [{ debitItemId: { in: ids } }, { creditItemId: { in: ids } }] },
-        select: { debitItemId: true, creditItemId: true, amountMinor: true }, orderBy: { id: 'asc' }, take: ITEMS_MAX + 1,
-    });
-    if (matched.length > ITEMS_MAX) tooMany();
-    const used = new Map<string, bigint>();
-    for (const m of matched) {
-        for (const id of [m.debitItemId, m.creditItemId]) used.set(id, (used.get(id) ?? ZERO) + BigInt(m.amountMinor));
-    }
     const totals = new Map<string, { balanceKind: FxBalanceKind; currency: string; foreign: bigint; carrying: bigint }>();
     const add = (balanceKind: FxBalanceKind, foreignCurrency: string, foreign: bigint, carrying: bigint) => {
         const key = `${balanceKind}:${foreignCurrency}`;
@@ -48,10 +62,10 @@ export async function readForeignBalancesInTx(db: PrismaTx, scope: CloseScope): 
     };
     for (const item of items) {
         const signed = BigInt(item.signedMinor);
-        const spent = used.get(item.id) ?? ZERO;
+        const spent = BigInt(item.spentMinor);
         const open = signed < ZERO ? signed + spent : signed - spent;
-        const foreign = signed < ZERO ? -BigInt(item.line.amountMinor) : BigInt(item.line.amountMinor);
-        add(item.line.account.controlKind as FxBalanceKind, item.line.lineCurrency, openForeignMinor(foreign, signed, open), open);
+        const foreign = signed < ZERO ? -BigInt(item.amountMinor) : BigInt(item.amountMinor);
+        add(item.controlKind, item.lineCurrency, openForeignMinor(foreign, signed, open), open);
     }
     for (const debit of [true, false]) { // guardrail-allow: n+1 — the two sides of the bank lines, one grouped sum each.
         const banks = await db.erpJournalLine.groupBy({
@@ -72,12 +86,12 @@ export async function readForeignBalancesInTx(db: PrismaTx, scope: CloseScope): 
         .map((t) => ({ balanceKind: t.balanceKind, currency: t.currency, foreignMinor: t.foreign.toString(), carryingMinor: t.carrying.toString() }));
 }
 
-/** The posted reversals people made of these journals by hand, by the journal they reverse. */
-export async function handReversalsInTx(db: PrismaTx, tenantId: string, bookId: string, journalIds: readonly string[]): Promise<Map<string, { id: string; status: string }>> {
+/** The journals of these a person took back by hand with a posted reversal. */
+async function undoneByHandInTx(db: PrismaTx, tenantId: string, bookId: string, journalIds: readonly string[]): Promise<Set<string>> {
     const rows = await db.erpJournal.findMany({
-        where: { tenantId, bookId, status: 'POSTED', reversesJournalId: { in: [...journalIds] } }, select: { id: true, status: true, reversesJournalId: true }, take: journalIds.length,
+        where: { tenantId, bookId, status: 'POSTED', reversesJournalId: { in: [...journalIds] } }, select: { reversesJournalId: true }, take: journalIds.length,
     });
-    return new Map(rows.map((r) => [r.reversesJournalId as string, { id: r.id, status: r.status }]));
+    return new Set(rows.map((r) => r.reversesJournalId as string));
 }
 
 /** What the month's posted remeasurements covered, newest first. */
@@ -95,9 +109,9 @@ export interface RemeasurementContent {
 export async function postedRemeasurementsInTx(db: PrismaTx, scope: Pick<CloseScope, 'tenantId' | 'bookId' | 'periodCode'>): Promise<PostedRemeasurement[]> {
     const rows = await db.erpCloseAdjustment.findMany({
         where: { tenantId: scope.tenantId, bookId: scope.bookId, periodCode: scope.periodCode, adjustmentKind: 'FX_REMEASUREMENT', adjustmentStatus: 'POSTED' },
-        orderBy: { adjustmentNo: 'desc' }, select: { adjustmentNo: true, contentJson: true, journalId: true }, take: 200,
+        orderBy: { adjustmentNo: 'desc' }, select: { adjustmentNo: true, contentJson: true, journalId: true }, take: CLOSE_ADJUSTMENTS_MAX,
     });
-    const undone = await handReversalsInTx(db, scope.tenantId, scope.bookId, rows.flatMap((r) => (r.journalId ? [r.journalId] : [])));
+    const undone = await undoneByHandInTx(db, scope.tenantId, scope.bookId, rows.flatMap((r) => (r.journalId ? [r.journalId] : [])));
     return rows.filter((r) => !r.journalId || !undone.has(r.journalId)).map((r) => {
         const content = r.contentJson as unknown as { remeasurement: RemeasurementContent };
         return { adjustmentNo: r.adjustmentNo, balancesHash: contentHashOf(content.remeasurement.balances), differences: content.remeasurement.differences };

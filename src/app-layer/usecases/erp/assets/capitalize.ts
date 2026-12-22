@@ -21,11 +21,17 @@ import { assertErpPerson, erpStaleVersion } from '../policy';
 import { lockTaxBook, readTaxBook } from '../tax-support';
 import { assertPostableAccounts, assetView, earliestEntryDay, moveAsset, readAssetInTx, readUsableClass, sourceOf, type AssetRow } from './assets';
 import { assertWithinSource, resolveAssetSource } from './sources';
-import { assetEventIds, assertPeriodOpen, audit, cleanDay, postAssetJournal, postedJournalInTx, refuseSelfApproval } from './support';
+import { assetEventIds, assertPeriodOpen, audit, cleanDay, journalToFinishInTx, postAssetJournal, refuseSelfApproval } from './support';
 
 interface Capitalisation {
     lines: AssetPostingLine[];
     entryDate: string;
+}
+
+/** The month an opening record is the register's from. */
+async function openingPeriodOf(db: PrismaTx, ctx: RequestContext, assetId: string): Promise<string> {
+    const first = await db.fixedAssetSchedule.findFirstOrThrow({ where: { tenantId: ctx.tenantId, assetId, schedulePurpose: 'BOOK', revision: 1 }, select: { firstPeriod: true } });
+    return first.firstPeriod;
 }
 
 /** Everything the approval rests on, read now. Null when nothing is posted. */
@@ -45,6 +51,8 @@ async function planCapitalisation(db: PrismaTx, ctx: RequestContext, a: AssetRow
     await assertWithinSource(db, ctx, a.bookId, source, resolved, a.costMinor, a.id);
     if (!resolved || resolved.account === accounts.costAccount) {
         if (askedDay !== null) throw badRequest('This asset posts no journal, so it takes no entry date.', { reason: 'ERP_ASSET_NO_ENTRY', field: 'entryDate' });
+        // The register holds it from this month on, so the month is still open.
+        await assertPeriodOpen(db, ctx, a.bookId, resolved ? resolved.postedOn.slice(0, 7) : await openingPeriodOf(db, ctx, a.id));
         return null;
     }
     const earliest = earliestEntryDay(a, resolved.postedOn);
@@ -73,7 +81,7 @@ export async function approveErpAsset(ctx: RequestContext, bookId: string, asset
         if (a.assetStatus === 'ACTIVE' && a.version === input.expectedVersion + 1 && a.approvedByUserId === ctx.userId) return { done: a };
         assertWaiting(a, input.expectedVersion);
         if (a.preparedByUserId === ctx.userId) return { self: true as const };
-        const journalId = await postedJournalInTx(db, ctx.tenantId, bookId, assetEventIds.capitalisation(a.id));
+        const journalId = await journalToFinishInTx(db, ctx.tenantId, bookId, assetEventIds.capitalisation(a.id));
         return { asset: a, journalId, plan: journalId ? null : await planCapitalisation(db, ctx, a, askedDay) };
     });
     if ('self' in ready) return refuseSelfApproval(ctx, 'FixedAsset', assetId);
@@ -96,6 +104,7 @@ export async function approveErpAsset(ctx: RequestContext, bookId: string, asset
         assertWaiting(a, input.expectedVersion);
         // Nothing was posted, so nothing held the source since it was read.
         if (journalId === null) await planCapitalisation(db, ctx, a, askedDay);
+        else await journalToFinishInTx(db, ctx.tenantId, bookId, assetEventIds.capitalisation(a.id));
         const row = await moveAsset(db, ctx, a, { assetStatus: 'ACTIVE', approvedByUserId: ctx.userId, approvedAt: now, capitalizationJournalId: journalId });
         await logEvent(db, ctx, {
             action: 'ERP_ASSET_APPROVED', entityType: 'FixedAsset', entityId: row.id,

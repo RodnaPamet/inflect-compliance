@@ -13,7 +13,10 @@
  *   not cash is the other side of the money, so a credit is a receipt and a
  *   debit a payment on that account's cash-flow line. Entries balance, so the
  *   lines add up to the change in cash exactly; moving cash between cash
- *   accounts is nothing.
+ *   accounts is nothing. An entry that only restates foreign cash at a new
+ *   rate brought no money, so its other side is on the exchange line.
+ * - A transfer that was taken back and posted again moved nothing the first
+ *   time, so equity shows neither the first transfer nor its reversal.
  *
  * A balance no line takes is listed by account and never dropped.
  */
@@ -25,6 +28,7 @@ import {
 const ZERO = BigInt(0);
 const PRIOR_RESULT: EquityColumn = 'BS.C.V';
 const YEAR_RESULT: EquityColumn = 'BS.C.VI';
+const EXCHANGE_LINE = 'CF.A.5';
 
 export interface StatementAccountInput {
     readonly accountId: string;
@@ -38,9 +42,14 @@ export interface StatementAccountInput {
     readonly creditMinor: bigint;
     /** What the closing transfer (and any reversal of it) moved. Debit positive. */
     readonly transferMinor: bigint;
-    /** Its credits and debits in entries that touch cash; zero on a cash account. */
+    /** What a transfer moved and its reversal took back: in the debits and in the credits alike. */
+    readonly transferUndoneMinor?: bigint;
+    /** Its credits and debits in entries that touch cash, without the two below; zero on a cash account. */
     readonly cashReceiptMinor: bigint;
     readonly cashPaymentMinor: bigint;
+    /** Its credits and debits in entries that only restate cash at a new exchange rate. */
+    readonly exchangeReceiptMinor?: bigint;
+    readonly exchangePaymentMinor?: bigint;
 }
 
 /** Where a person put an account, over the default. */
@@ -145,6 +154,13 @@ export function buildStatements(
         cells.set(col, (cells.get(col) ?? ZERO) + minor);
     };
 
+    const cash = (line: string, a: StatementAccountInput, inMinor: bigint, outMinor: bigint) => {
+        if (inMinor === ZERO && outMinor === ZERO) return;
+        const sides = cashSides.get(line) ?? { inMinor: ZERO, outMinor: ZERO };
+        cashSides.set(line, { inMinor: sides.inMinor + inMinor, outMinor: sides.outMinor + outMinor });
+        book.add(line, a, inMinor - outMinor);
+    };
+
     let result = ZERO;
     let transferInResult = ZERO;
     let transferInEquity = ZERO;
@@ -185,6 +201,7 @@ export function buildStatements(
             const intoResult = own === PRIOR_RESULT || own === YEAR_RESULT;
             // A transfer into any other equity line is a mistake the RESULT check names.
             const transferred = intoResult ? a.transferMinor : ZERO;
+            const undone = intoResult ? a.transferUndoneMinor ?? ZERO : ZERO;
             transferInEquity += transferred;
             const line = own === YEAR_RESULT ? PRIOR_RESULT : own;
             book.add(line, a, -(closing - transferred));
@@ -192,21 +209,17 @@ export function buildStatements(
             const o = overrides.get(a.code);
             const col = equityColumnOf(line, o) === YEAR_RESULT ? PRIOR_RESULT : equityColumnOf(line, o);
             bump('OPENING', col, -a.openingMinor);
-            bump('INCREASES', col, a.creditMinor + (transferred < ZERO ? transferred : ZERO));
-            bump('DECREASES', col, -(a.debitMinor - (transferred > ZERO ? transferred : ZERO)));
+            bump('INCREASES', col, a.creditMinor + (transferred < ZERO ? transferred : ZERO) - undone);
+            bump('DECREASES', col, -(a.debitMinor - (transferred > ZERO ? transferred : ZERO) - undone));
         } else {
             const signed = p.line.side === 'DEBIT' ? BigInt(1) : BigInt(-1);
             book.add(p.line.code, a, closing * signed);
             opening.add(p.line.code, a, a.openingMinor * signed);
             if (isCashLine(p.line.code)) { cashOpening += a.openingMinor; cashClosing += closing; }
         }
-        const net = a.cashReceiptMinor - a.cashPaymentMinor;
-        if (a.cashReceiptMinor !== ZERO || a.cashPaymentMinor !== ZERO) {
-            const line = overrides.get(a.code)?.cashFlowLine ?? defaultCashFlowLine(p.at === 'LINE' ? p.line.code : null);
-            const sides = cashSides.get(line) ?? { inMinor: ZERO, outMinor: ZERO };
-            cashSides.set(line, { inMinor: sides.inMinor + a.cashReceiptMinor, outMinor: sides.outMinor + a.cashPaymentMinor });
-            if (net !== ZERO) book.add(line, a, net);
-        }
+        const mapped = overrides.get(a.code)?.cashFlowLine;
+        cash(mapped ?? defaultCashFlowLine(p.at === 'LINE' ? p.line.code : null), a, a.cashReceiptMinor, a.cashPaymentMinor);
+        cash(mapped ?? EXCHANGE_LINE, a, a.exchangeReceiptMinor ?? ZERO, a.exchangePaymentMinor ?? ZERO);
     }
     bump('OPENING', PRIOR_RESULT, priorResult);
     bump('RESULT', YEAR_RESULT, result);

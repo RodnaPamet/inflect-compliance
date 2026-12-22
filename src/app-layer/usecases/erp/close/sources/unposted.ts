@@ -1,9 +1,14 @@
 /**
- * What still waits to reach the ledger in a month (Inflect Business P18.2):
- * draft journals, supplier bills and issued documents without a journal,
- * documents and source events on hold, and closing entries due to be
+ * What still waits to reach the ledger by a month's end (Inflect Business
+ * P18.2): draft journals, supplier bills and issued documents without a
+ * journal, documents and source events on hold, and closing entries due to be
  * reversed. Any of them can still change the month, so any of them holds the
  * final close.
+ *
+ * A document posts on its own day, so one that arrives after its month closed
+ * waits for that month to be opened again. It holds the next close: no other
+ * one would say it is missing from the books. A day before the book's first
+ * month never posts and holds nothing.
  */
 import type { PrismaTx } from '@/lib/db-context';
 import { blockersOf, CLOSE_BLOCKER_REFS, closeReading } from '@/lib/erp/close/readings';
@@ -13,14 +18,17 @@ import type { CloseScope } from '../scope';
 
 export async function readUnpostedInTx(db: PrismaTx, scope: CloseScope): Promise<CloseSourceReading> {
     const { tenantId, bookId } = scope;
-    const month = { gte: scope.startsOn, lte: scope.endsOn };
+    const first = await db.erpFiscalPeriod.findFirst({ where: { tenantId, bookId }, orderBy: { startsOn: 'asc' }, select: { startsOn: true } });
+    const byNow = { gte: first?.startsOn ?? scope.startsOn, lte: scope.endsOn };
+    // A captured bill whose day could not be read counts from the day it came in.
+    const undated = { documentDay: null, createdAt: { lt: new Date(scope.endsOn.getTime() + 86_400_000) } };
     const page = { orderBy: { id: 'asc' as const }, take: CLOSE_BLOCKER_REFS };
     const drafts = { tenantId, bookId, periodId: scope.periodId, status: 'DRAFT' as const };
-    const captured = { tenantId, bookId, status: 'CAPTURED' as const, journalId: null, documentDay: month };
-    const approved = { tenantId, bookId, status: 'APPROVED' as const, journalId: null, documentDay: month };
-    const issued = { tenantId, bookId, status: 'ISSUED' as const, journalId: null, taxPointDay: month };
-    const held = { tenantId, bookId, status: 'HELD' as const, taxPointDay: month };
-    const heldSources = { tenantId, bookId, status: 'HELD_FOR_REVIEW' as const, documentDay: month };
+    const captured = { tenantId, bookId, status: 'CAPTURED' as const, journalId: null, OR: [{ documentDay: byNow }, undated] };
+    const approved = { tenantId, bookId, status: 'APPROVED' as const, journalId: null, documentDay: byNow };
+    const issued = { tenantId, bookId, status: 'ISSUED' as const, journalId: null, taxPointDay: byNow };
+    const held = { tenantId, bookId, status: 'HELD' as const, taxPointDay: byNow };
+    const heldSources = { tenantId, bookId, status: 'HELD_FOR_REVIEW' as const, documentDay: byNow };
     const due = { tenantId, bookId, adjustmentStatus: 'POSTED', reversalJournalId: null, reversesOn: { not: null, lte: scope.endsOn } };
 
     const draftCount = await db.erpJournal.count({ where: drafts });

@@ -20,14 +20,14 @@ import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { dateAsDay, dayAsDate } from '@/lib/erp/books';
 import { contentHashOf } from '@/lib/erp/vat/hash';
 import { planAssetEvent, type EventContent, type EventRefusal, type FixedAssetChange, type PlannedEvent } from '@/lib/erp/assets/events';
-import type { AssetFacts } from '@/lib/erp/assets/register';
+import { sharesIn, type AssetFacts } from '@/lib/erp/assets/register';
 import { assertErpCommandId, assertErpPerson, erpFingerprint, erpStaleVersion, isErpRecordId } from '../policy';
 import { asJson, cleanTaxRef, lockTaxBook, oneOf, readTaxBook } from '../tax-support';
 import { moveAsset, readAssetInTx, type AssetRow } from './assets';
 import { requireRegisterInTx } from './register';
 import {
-    ASSET_CLOSED_CODES, assertAssetAccounts, assertNothingUnfinished, assertPeriodOpen, assertShares, assetEventIds, audit, cleanAccountCode, cleanDay, cleanMinor, cleanMonths, cleanShares,
-    postAssetJournal, postedJournalInTx, refuseSelfApproval, type AssetShareInput,
+    ASSET_CLOSED_CODES, assertAssetAccounts, assertNoJournalStands, assertNothingUnfinished, assertPeriodOpen, assertShares, assetEventIds, audit, cleanAccountCode, cleanDay, cleanMinor, cleanMonths, cleanShares,
+    journalToFinishInTx, postAssetJournal, refuseSelfApproval, type AssetShareInput,
 } from './support';
 
 const eventSelect = {
@@ -89,6 +89,14 @@ function refusalOf(refused: EventRefusal, componentNo: number | undefined): Erro
     }
 }
 
+/** New figures never begin in a month that is closed: what they are due there could not be charged. */
+async function assertStartsOpen(db: PrismaTx, ctx: RequestContext, bookId: string, periods: readonly string[]): Promise<void> {
+    const closed = await db.erpFiscalPeriod.findFirst({
+        where: { tenantId: ctx.tenantId, bookId, periodCode: { in: [...new Set(periods)] }, status: { not: 'OPEN' } }, select: { periodCode: true }, orderBy: { periodCode: 'asc' },
+    });
+    if (closed) throw new ConflictError('This month is closed.', { reason: 'ERP_PERIOD_CLOSED', periodCode: closed.periodCode });
+}
+
 /** The change worked out from what is stored now, or a refusal. */
 async function planChange(db: PrismaTx, ctx: RequestContext, asset: AssetRow, change: FixedAssetChange, effectiveOn: string): Promise<PlannedEvent> {
     if (asset.assetStatus !== 'ACTIVE') throw new ConflictError('Only an asset in the register changes.', { reason: 'ERP_ASSET_STATE', assetStatus: asset.assetStatus });
@@ -102,11 +110,13 @@ async function planChange(db: PrismaTx, ctx: RequestContext, asset: AssetRow, ch
     if ('refused' in plan) throw refusalOf(plan.refused, plan.componentNo);
     // An estimate posts nothing and starts the month after, so its own month may be closed.
     if (change.kind !== 'ESTIMATE') await assertPeriodOpen(db, ctx, asset.bookId, month);
+    else await assertStartsOpen(db, ctx, asset.bookId, plan.content.components.map((c) => c.firstPeriod));
     if (change.kind === 'TRANSFER') await assertShares(db, ctx, asset.bookId, change.shares, [facts.accounts.expenseAccount]);
     if (change.kind === 'IMPAIRMENT') {
         await assertAssetAccounts(db, ctx, asset.bookId, [
             { field: 'impairmentAccount', code: facts.accounts.impairmentAccount, mayAskFor: ['COST_CENTER', 'DEPARTMENT'] }, { field: 'accumulatedAccount', code: facts.accounts.accumulatedAccount },
         ]);
+        await assertShares(db, ctx, asset.bookId, sharesIn(facts, month), [facts.accounts.impairmentAccount]);
     }
     if (change.kind === 'DISPOSAL') {
         const { costAccount, accumulatedAccount, gainAccount, lossAccount } = facts.accounts;
@@ -227,7 +237,7 @@ export async function approveErpAssetEvent(ctx: RequestContext, bookId: string, 
         if (isMine(e)) return { kind: 'DONE' as const, event: e };
         assertProposed(e, input.expectedVersion);
         if (e.proposedByUserId === ctx.userId) return { kind: 'SELF' as const };
-        const journalId = await postedJournalInTx(db, ctx.tenantId, bookId, assetEventIds.change(e.id));
+        const journalId = await journalToFinishInTx(db, ctx.tenantId, bookId, assetEventIds.change(e.id));
         const asset = await readAssetInTx(db, ctx, bookId, assetId);
         return { kind: 'READY' as const, event: e, assetNumber: asset.assetNumber, journalId, postings: journalId ? [] : (await planStored(db, ctx, e)).postings };
     });
@@ -252,6 +262,7 @@ export async function approveErpAssetEvent(ctx: RequestContext, bookId: string, 
         if (isMine(current)) return { ...assetEventView(current), replayed: true };
         assertProposed(current, input.expectedVersion);
         if (journalId === null) await recheck(db);
+        else await journalToFinishInTx(db, ctx.tenantId, bookId, assetEventIds.change(current.id));
         const row = await moveEvent(db, ctx, current, { eventStatus: 'APPROVED', decidedByUserId: ctx.userId, decidedAt: now, journalId }, 'ERP_ASSET_CHANGE_APPROVED', 'erp_asset_change_approved');
         await applyChange(db, ctx, row);
         return { ...assetEventView(row), replayed: false };
@@ -271,9 +282,7 @@ export async function closeErpAssetEvent(
         if (e.eventStatus === input.as && e.version === input.expectedVersion + 1 && e.decidedByUserId === ctx.userId && e.closedCode === closedCode) return { row: e, replayed: true };
         assertProposed(e, input.expectedVersion);
         if (input.as === 'REJECTED' && e.proposedByUserId === ctx.userId) return 'SELF' as const;
-        if (await postedJournalInTx(db, ctx.tenantId, bookId, assetEventIds.change(e.id))) {
-            throw new ConflictError('This is posted already. Approve it again to finish it.', { reason: 'ERP_ASSET_ALREADY_POSTED' });
-        }
+        await assertNoJournalStands(db, ctx.tenantId, bookId, assetEventIds.change(e.id));
         const rejected = input.as === 'REJECTED';
         const row = await moveEvent(db, ctx, e, { eventStatus: input.as, closedCode, decidedByUserId: ctx.userId, decidedAt: now },
             rejected ? 'ERP_ASSET_CHANGE_REJECTED' : 'ERP_ASSET_CHANGE_WITHDRAWN', rejected ? 'erp_asset_change_rejected' : 'erp_asset_change_withdrawn');

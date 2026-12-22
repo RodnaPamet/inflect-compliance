@@ -21,8 +21,8 @@ import { contentHashOf } from '@/lib/erp/vat/hash';
 import { postErpSourceEvent } from '../journals';
 import { assertErp, assertErpCommandId, assertErpPerson, erpFingerprint, erpPageSize, erpStaleVersion, isErpRecordId, recordErpDenial } from '../policy';
 import { asJson, cleanPeriodCode, cleanTaxRef, lockTaxBook, oneOf, readTaxBook } from '../tax-support';
-import { handReversalsInTx } from './foreign-balances';
 import { buildAdjustmentInTx, recomputeAdjustmentInTx, type AdjustmentContent, type AdjustmentInput } from './adjustment-content';
+import { CLOSE_ADJUSTMENTS_MAX } from './foreign-balances';
 import { refreshCloseRunInTx } from './items';
 import { readCloseScopeInTx } from './scope';
 import { assertVersion, assertWorking, commandReused, readCloseRunInTx, workingRunOfPeriodInTx } from './support';
@@ -98,6 +98,10 @@ export async function proposeErpCloseAdjustment(
         const last = await db.erpCloseAdjustment.findFirst({
             where: { tenantId: ctx.tenantId, bookId, periodCode: run.periodCode }, orderBy: { adjustmentNo: 'desc' }, select: { adjustmentNo: true },
         });
+        const live = await db.erpCloseAdjustment.count({
+            where: { tenantId: ctx.tenantId, bookId, periodCode: run.periodCode, adjustmentStatus: { in: ['PROPOSED', 'POSTED'] } },
+        });
+        if (live >= CLOSE_ADJUSTMENTS_MAX) throw new ConflictError('A month holds at most 500 closing entries.', { reason: 'ERP_CLOSE_TOO_LARGE', max: CLOSE_ADJUSTMENTS_MAX });
         const row = await db.erpCloseAdjustment.create({
             data: {
                 tenantId: ctx.tenantId, closeRunId: run.id, bookId, periodCode: run.periodCode, adjustmentNo: (last?.adjustmentNo ?? 0) + 1,
@@ -257,6 +261,30 @@ function assertJournalPosted(journal: { id: string; status: string }): void {
 // ─── Taking entries back ──────────────────────────────────────────────────
 
 /**
+ * The journal that takes an entry back: the one a person drafted or posted by
+ * hand, else the entry's own. Which it is is asked under the book's lock, in
+ * the transaction that posts, so the two are never both made.
+ */
+async function reversalOf(ctx: RequestContext, bookId: string, row: AdjustmentRow): Promise<{ id: string; status: string }> {
+    let byHand: { id: string; status: string } | null = null;
+    try {
+        return await postErpSourceEvent(ctx, bookId, {
+            eventId: `erp_close:${row.id}:reverse`, sourceSystem: ERP_CLOSE_SOURCE_SYSTEM, documentType: row.adjustmentKind, sourceId: row.id, revision: 1, effectType: 'REVERSAL',
+            entryDate: dateAsDay(row.reversesOn as Date), lines: journalLines(mirrorLines(contentOf(row).lines)),
+            precondition: async (db) => {
+                byHand = await db.erpJournal.findFirst({
+                    where: { tenantId: ctx.tenantId, bookId, reversesJournalId: row.journalId as string, status: { not: 'DISCARDED' } }, select: { id: true, status: true },
+                });
+                if (byHand) throw new ConflictError('This entry was reversed by hand.', { reason: 'ERP_CLOSE_REVERSED_BY_HAND' });
+            },
+        });
+    } catch (err) {
+        if (byHand) return byHand;
+        throw err;
+    }
+}
+
+/**
  * Post the reversals and releases due in a month, each on its own day. Safe
  * to ask again: an entry already taken back is not taken back twice.
  */
@@ -267,23 +295,17 @@ export async function postDueErpCloseReversals(ctx: RequestContext, bookId: stri
     const where = {
         tenantId: ctx.tenantId, bookId, adjustmentStatus: 'POSTED', reversalJournalId: null, reversesOn: { gte: dayAsDate(bounds.startsOn), lte: dayAsDate(bounds.endsOn) },
     };
-    const due = await runInTenantContext(ctx, async (db) => {
+    const rows = await runInTenantContext(ctx, async (db) => {
         await readTaxBook(db, ctx, bookId);
         const period = await db.erpFiscalPeriod.findFirst({ where: { tenantId: ctx.tenantId, bookId, periodCode }, select: { status: true } });
         if (!period) throw notFound('Period not found.');
         if (period.status !== 'OPEN') throw new ConflictError('This period is closed.', { reason: 'ERP_PERIOD_CLOSED' });
-        const rows = await db.erpCloseAdjustment.findMany({ where, orderBy: [{ reversesOn: 'asc' }, { id: 'asc' }], take: REVERSALS_PER_CALL, select: adjustmentSelect });
-        // An entry somebody already reversed by hand is not taken back a second time.
-        const byHand = await handReversalsInTx(db, ctx.tenantId, bookId, rows.flatMap((r) => (r.journalId ? [r.journalId] : [])));
-        return rows.map((row) => ({ row, byHand: row.journalId ? byHand.get(row.journalId) ?? null : null }));
+        return db.erpCloseAdjustment.findMany({ where, orderBy: [{ reversesOn: 'asc' }, { id: 'asc' }], take: REVERSALS_PER_CALL, select: adjustmentSelect });
     });
     const reversed: Array<{ adjustmentId: string; journalId: string }> = [];
     const awaiting: Array<{ adjustmentId: string; journalId: string; journalStatus: string }> = [];
-    for (const { row, byHand } of due) {
-        const journal = byHand ?? await postErpSourceEvent(ctx, bookId, {
-            eventId: `erp_close:${row.id}:reverse`, sourceSystem: ERP_CLOSE_SOURCE_SYSTEM, documentType: row.adjustmentKind, sourceId: row.id, revision: 1, effectType: 'REVERSAL',
-            entryDate: dateAsDay(row.reversesOn as Date), lines: journalLines(mirrorLines(contentOf(row).lines)),
-        });
+    for (const row of rows) {
+        const journal = await reversalOf(ctx, bookId, row);
         if (journal.status !== 'POSTED') {
             awaiting.push({ adjustmentId: row.id, journalId: journal.id, journalStatus: journal.status });
             continue;

@@ -8,15 +8,13 @@ import type { PrismaTx } from '@/lib/db-context';
 import { blockersOf, closeReading, type CloseItemReading } from '@/lib/erp/close/readings';
 import type { CloseBlocker, ErpCloseStepCode } from '@/lib/erp/close/contract';
 import { contentHashOf } from '@/lib/erp/vat/hash';
-import { postedRemeasurementsInTx, readForeignBalancesInTx } from './foreign-balances';
+import { CLOSE_ADJUSTMENTS_MAX, postedRemeasurementsInTx, readForeignBalancesInTx } from './foreign-balances';
 import { isResultAccount, type CloseScope } from './scope';
-
-const ADJUSTMENTS_MAX = 500;
 
 async function adjustmentsOf(db: PrismaTx, scope: CloseScope) {
     return db.erpCloseAdjustment.findMany({
         where: { tenantId: scope.tenantId, bookId: scope.bookId, periodCode: scope.periodCode, adjustmentStatus: { in: ['PROPOSED', 'POSTED'] } },
-        orderBy: { adjustmentNo: 'asc' }, take: ADJUSTMENTS_MAX,
+        orderBy: { adjustmentNo: 'asc' }, take: CLOSE_ADJUSTMENTS_MAX,
         select: { adjustmentNo: true, adjustmentKind: true, adjustmentStatus: true, contentHash: true },
     });
 }

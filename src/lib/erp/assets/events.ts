@@ -89,6 +89,11 @@ function nextStart(c: ComponentFacts, periodCode: string): string {
     return first > next ? first : next;
 }
 
+/** The same split, in the one order shares are kept in. Stored shares come back with their fields in another order. */
+function sameShares(a: readonly AssetShare[], b: readonly AssetShare[]): boolean {
+    return a.length === b.length && a.every((s, i) => s.costCenter === b[i].costCenter && s.department === b[i].department && s.shareBp === b[i].shareBp);
+}
+
 const NOTHING: EventContent = { fromPeriod: null, shares: null, components: [], impairmentMinor: 0, disposal: null };
 
 /**
@@ -100,7 +105,7 @@ export function planAssetEvent(asset: AssetFacts, change: FixedAssetChange, effe
     const last = lastChargedPeriod(asset);
     if (change.kind === 'TRANSFER') {
         if (last !== null && last >= month) return { refused: 'PERIOD_ALREADY_CHARGED' };
-        if (JSON.stringify(sharesIn(asset, month)) === JSON.stringify(change.shares)) return { refused: 'NOTHING_CHANGES' };
+        if (sameShares(sharesIn(asset, month), change.shares)) return { refused: 'NOTHING_CHANGES' };
         return { content: { ...NOTHING, fromPeriod: month, shares: change.shares }, postings: [] };
     }
     if (last !== null && last > month) return { refused: 'PERIOD_ALREADY_CHARGED' };

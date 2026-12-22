@@ -36,10 +36,6 @@ export function audit(event: string, details: Record<string, unknown>): Record<s
     return { category: 'custom', event, ...details };
 }
 
-export function invalidField(field: string, message: string): never {
-    throw badRequest(message, { reason: 'ERP_FIELD_INVALID', field });
-}
-
 export function cleanAssetLabel(raw: unknown, field = 'label'): string {
     const label = sanitizePlainText(typeof raw === 'string' ? raw : '').trim();
     if (label.length < 1 || label.length > 160) throw badRequest('A name is 1 to 160 characters.', { reason: 'ERP_FIELD_INVALID', field });
@@ -115,7 +111,7 @@ export interface AssetShareInput {
 /** Who carries the cost, in one fixed order. Nothing named: nobody in particular. */
 export function cleanShares(raw: readonly AssetShareInput[] | undefined): AssetShare[] {
     if (raw === undefined || raw.length === 0) return [{ costCenter: null, department: null, shareBp: FULL_SHARE_BP }];
-    if (raw.length > ASSET_SHARES_MAX) invalidField('shares', 'At most 20 shares.');
+    if (raw.length > ASSET_SHARES_MAX) throw badRequest('At most 20 shares.', { reason: 'ERP_FIELD_INVALID', field: 'shares' });
     const code = (v: string | null | undefined): string | null => {
         if (v === null || v === undefined) return null;
         const c = v.trim().toUpperCase();
@@ -174,15 +170,45 @@ export const assetEventIds = {
     depreciation: (runId: string) => `asset-dep:${runId}`,
 } as const;
 
-/** The journal already posted for a record, if its posting was made before the record was stamped. */
-export async function postedJournalInTx(db: PrismaTx, tenantId: string, bookId: string, eventId: string): Promise<string | null> {
-    const found = await db.erpSourceEvent.findFirst({ where: { tenantId, bookId, eventId, journal: { status: 'POSTED' } }, select: { journalId: true } });
-    return found?.journalId ?? null;
+/**
+ * How the ledger holds a record's journal: not at all, standing, waiting for
+ * somebody (a draft, or a reversal nobody posted yet), or undone (reversed, or
+ * its draft discarded). An undone journal never stands again, and its record's
+ * id is used up, so the record is set aside and prepared anew.
+ */
+async function recordJournal(db: PrismaTx, tenantId: string, bookId: string, eventId: string): Promise<{ standing: 'NONE' | 'POSTED' | 'WAITING' | 'UNDONE'; journalId: string | null }> {
+    const found = await db.erpSourceEvent.findFirst({
+        where: { tenantId, bookId, eventId },
+        select: { journalId: true, journal: { select: { status: true, reversals: { where: { status: { not: 'DISCARDED' } }, select: { status: true }, take: 2 } } } },
+    });
+    if (!found) return { standing: 'NONE', journalId: null };
+    const { status, reversals } = found.journal;
+    const undone = status === 'DISCARDED' || reversals.some((r) => r.status === 'POSTED');
+    return { standing: undone ? 'UNDONE' : status === 'POSTED' && reversals.length === 0 ? 'POSTED' : 'WAITING', journalId: found.journalId };
+}
+
+function refuseWaitingJournal(journalId: string | null): never {
+    throw new ConflictError('The ledger still holds a draft journal of this record or of its reversal. Post or discard that draft first.', { reason: 'ERP_ASSET_JOURNAL_WAITING', journalId });
+}
+
+/** The journal a stopped approval left behind, to finish with; null when nothing was posted. */
+export async function journalToFinishInTx(db: PrismaTx, tenantId: string, bookId: string, eventId: string): Promise<string | null> {
+    const { standing, journalId } = await recordJournal(db, tenantId, bookId, eventId);
+    if (standing === 'WAITING') return refuseWaitingJournal(journalId);
+    if (standing === 'UNDONE') throw new ConflictError('The journal of this record was undone in the ledger. Set the record aside and prepare it again.', { reason: 'ERP_ASSET_JOURNAL_UNDONE', journalId });
+    return journalId;
+}
+
+/** Refuse to set a record aside while its journal stands on the ledger, or may yet. */
+export async function assertNoJournalStands(db: PrismaTx, tenantId: string, bookId: string, eventId: string): Promise<void> {
+    const { standing, journalId } = await recordJournal(db, tenantId, bookId, eventId);
+    if (standing === 'WAITING') refuseWaitingJournal(journalId);
+    if (standing === 'POSTED') throw new ConflictError('This is posted already. Approve it again to finish it.', { reason: 'ERP_ASSET_ALREADY_POSTED' });
 }
 
 /**
- * A batch or a change whose journal is posted and which is not stamped yet:
- * it is on the ledger and nowhere in the register, so nothing that reads the
+ * A batch or a change whose journal is posted, or waits as a draft, and which
+ * is not stamped yet: it is on the ledger and nowhere in the register, so nothing that reads the
  * register's figures may go ahead until somebody approves it again.
  */
 export async function assertNothingUnfinished(db: PrismaTx, ctx: RequestContext, bookId: string, exceptId?: string): Promise<void> {
@@ -191,7 +217,9 @@ export async function assertNothingUnfinished(db: PrismaTx, ctx: RequestContext,
     const changes = await db.fixedAssetEvent.findMany({ where: { ...other, eventStatus: 'PROPOSED' }, select: { id: true }, orderBy: { createdAt: 'desc' }, take: UNDECIDED_READ_MAX });
     const eventIds = [...runs.map((r) => assetEventIds.depreciation(r.id)), ...changes.map((e) => assetEventIds.change(e.id))];
     if (eventIds.length === 0) return;
-    const half = await db.erpSourceEvent.findFirst({ where: { tenantId: ctx.tenantId, bookId, eventId: { in: eventIds }, journal: { status: 'POSTED' } }, select: { documentType: true, sourceId: true } });
+    const half = await db.erpSourceEvent.findFirst({
+        where: { tenantId: ctx.tenantId, bookId, eventId: { in: eventIds }, journal: { status: { not: 'DISCARDED' }, reversals: { none: { status: 'POSTED' } } } }, select: { documentType: true, sourceId: true },
+    });
     if (!half) return;
     if (half.documentType === 'DEPRECIATION') throw new ConflictError('A depreciation batch is posted and not finished. Approve it again to finish it.', { reason: 'ERP_DEPRECIATION_UNFINISHED', runId: half.sourceId });
     throw new ConflictError('A change to an asset is posted and not finished. Approve it again to finish it.', { reason: 'ERP_ASSET_CHANGE_UNFINISHED', eventId: half.sourceId });
@@ -212,7 +240,7 @@ export async function postAssetJournal(
         })),
     });
     if (posted.status !== 'POSTED') {
-        throw new ConflictError('An account of this journal is restricted now, so it waits as a draft journal. Lift the restriction, then approve again.', { reason: 'ERP_ASSET_JOURNAL_NOT_POSTED', journalId: posted.id });
+        throw new ConflictError('An account of this journal is restricted now, so it waits as a draft journal. Post or discard that draft, then come back to this record.', { reason: 'ERP_ASSET_JOURNAL_NOT_POSTED', journalId: posted.id });
     }
     return posted.id;
 }

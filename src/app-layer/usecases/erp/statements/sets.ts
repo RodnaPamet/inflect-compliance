@@ -134,19 +134,21 @@ export async function prepareErpStatements(ctx: RequestContext, bookId: string, 
             const closed = await moveSet(db, ctx, draft, { setStatus: 'WITHDRAWN', closedCode: 'REPLACED', closedByUserId: ctx.userId ?? null, closedAt: now });
             await logEvent(db, ctx, { action: 'ERP_STATEMENTS_WITHDRAWN', entityType: 'ErpStatementSet', entityId: closed.id, detailsJson: statementAudit('erp_statements_withdrawn', closed, { closedCode: 'REPLACED' }) });
         }
+        // What a corrected set changed is read against the set it will replace, not against a draft nobody approved.
+        const compared = live.find((s) => s.setStatus === 'APPROVED') ?? last;
         const content = asStored(source.content);
         const frozen: Hashed = {
             bookId, fiscalYear, revision: (last?.revision ?? 0) + 1, statementBasis: basis, framework: profile.framework, currency: source.currency,
             profileHash: profile.contentHash, inputHash: source.inputHash, statementsJson: content.statements as unknown as Prisma.JsonValue,
             comparativesJson: content.comparatives as unknown as Prisma.JsonValue, bridgeJson: content.bridge as unknown as Prisma.JsonValue,
             unmappedJson: content.unmapped as unknown as Prisma.JsonValue, checksJson: content.checks as unknown as Prisma.JsonValue,
-            differencesJson: asStored(statementDifferences(content.statements, last ? last.statementsJson as unknown as StoredStatements : null)) as unknown as Prisma.JsonValue,
+            differencesJson: asStored(statementDifferences(content.statements, compared ? compared.statementsJson as unknown as StoredStatements : null)) as unknown as Prisma.JsonValue,
         };
         const row = await db.erpStatementSet.create({
             data: {
                 ...frozen, statementsJson: asJson(frozen.statementsJson), comparativesJson: asJson(frozen.comparativesJson), bridgeJson: asJson(frozen.bridgeJson),
                 unmappedJson: asJson(frozen.unmappedJson), checksJson: asJson(frozen.checksJson), differencesJson: asJson(frozen.differencesJson),
-                tenantId: ctx.tenantId, profileId: profile.id, closeRunIds: [...source.closeRunIds], priorSetId: last?.id ?? null, blockerCount: content.blockerCount,
+                tenantId: ctx.tenantId, profileId: profile.id, closeRunIds: [...source.closeRunIds], priorSetId: compared?.id ?? null, blockerCount: content.blockerCount,
                 contentHash: statementContentHash(frozen), preparedByUserId: ctx.userId as string, commandId, commandHash,
             },
             select: setSelect,

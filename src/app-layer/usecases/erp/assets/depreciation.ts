@@ -28,7 +28,7 @@ import { assertErp, assertErpCommandId, assertErpPerson, erpFingerprint, erpPage
 import { cleanPeriodCode, lockTaxBook, oneOf, readTaxBook } from '../tax-support';
 import { requireRegisterInTx } from './register';
 import {
-    ASSET_CLOSED_CODES, ASSET_CURRENCY, assertNothingUnfinished, assertPeriodOpen, assetEventIds, audit, postAssetJournal, postedJournalInTx, refuseBeforeEuro, refuseSelfApproval,
+    ASSET_CLOSED_CODES, ASSET_CURRENCY, assertAssetAccounts, assertNoJournalStands, assertNothingUnfinished, assertPeriodOpen, assetEventIds, audit, journalToFinishInTx, postAssetJournal, refuseBeforeEuro, refuseSelfApproval,
 } from './support';
 
 export const DEPRECIATION_RUN_STATUSES = ['PREPARED', 'POSTED', 'DISCARDED'] as const;
@@ -70,6 +70,17 @@ async function planBatch(db: PrismaTx, ctx: RequestContext, bookId: string, peri
     return { lines, postings, bookTotalMinor: total('BOOK'), taxTotalMinor: total('TAX'), contentHash: contentHashOf({ bookId, periodCode, lines, postings }) };
 }
 
+/**
+ * The accounts an asset froze when it was approved, still what the register
+ * posts to: a restricted one would leave the month as a draft journal.
+ */
+async function assertBatchAccounts(db: PrismaTx, ctx: RequestContext, bookId: string, postings: readonly AssetPostingLine[]): Promise<void> {
+    const codes = (side: AssetPostingLine['side']) => [...new Set(postings.filter((p) => p.side === side).map((p) => p.accountCode))];
+    await assertAssetAccounts(db, ctx, bookId, [
+        ...codes('DEBIT').map((code) => ({ field: 'expenseAccount', code, mayAskFor: ['COST_CENTER', 'DEPARTMENT'] })), ...codes('CREDIT').map((code) => ({ field: 'accumulatedAccount', code })),
+    ]);
+}
+
 /** Months are charged in order: an earlier open month that is due comes first. */
 async function assertEarlierCharged(db: PrismaTx, ctx: RequestContext, bookId: string, periodCode: string): Promise<void> {
     const earlier = await db.erpFiscalPeriod.findFirst({
@@ -106,6 +117,7 @@ export async function prepareErpDepreciation(ctx: RequestContext, bookId: string
         if (batch.postings.length > ERP_MAX_JOURNAL_LINES || batch.bookTotalMinor > ERP_MAX_MINOR || batch.taxTotalMinor > ERP_MAX_MINOR) {
             throw new ConflictError('This month is larger than one journal takes. Share costs between fewer cost centres.', { reason: 'ERP_DEPRECIATION_TOO_LARGE' });
         }
+        await assertBatchAccounts(db, ctx, bookId, batch.postings);
         const newest = await db.erpDepreciationRun.aggregate({ where: { tenantId: ctx.tenantId, bookId, periodCode }, _max: { runNo: true } });
         const run = await db.erpDepreciationRun.create({
             data: {
@@ -160,7 +172,7 @@ export async function approveErpDepreciation(ctx: RequestContext, bookId: string
         if (run.runStatus === 'POSTED' && run.version === input.expectedVersion + 1 && run.approvedByUserId === ctx.userId) return { kind: 'DONE' as const, run };
         assertPrepared(run, input.expectedVersion);
         if (run.preparedByUserId === ctx.userId) return { kind: 'SELF' as const };
-        const journalId = await postedJournalInTx(db, ctx.tenantId, bookId, assetEventIds.depreciation(run.id));
+        const journalId = await journalToFinishInTx(db, ctx.tenantId, bookId, assetEventIds.depreciation(run.id));
         if (journalId) return { kind: 'READY' as const, run, journalId, postings: [] };
         await assertPeriodOpen(db, ctx, bookId, run.periodCode);
         await assertNothingUnfinished(db, ctx, bookId, run.id);
@@ -169,6 +181,7 @@ export async function approveErpDepreciation(ctx: RequestContext, bookId: string
             await moveRun(db, ctx, run, { runStatus: 'DISCARDED', closedCode: 'SOURCE_CHANGED', closedByUserId: ctx.userId, closedAt: now }, 'ERP_DEPRECIATION_DISCARDED', 'erp_depreciation_discarded');
             return { kind: 'CHANGED' as const };
         }
+        await assertBatchAccounts(db, ctx, bookId, batch.postings);
         return { kind: 'READY' as const, run, journalId: null, postings: batch.postings };
     });
     if (ready.kind === 'SELF') return refuseSelfApproval(ctx, 'ErpDepreciationRun', runId);
@@ -180,7 +193,9 @@ export async function approveErpDepreciation(ctx: RequestContext, bookId: string
     const recheck = async (db: PrismaTx) => {
         assertPrepared(await readRun(db, ctx, bookId, runId), input.expectedVersion);
         await assertNothingUnfinished(db, ctx, bookId, runId);
-        if ((await planBatch(db, ctx, bookId, run.periodCode)).contentHash !== run.contentHash) throw changedSince();
+        const batch = await planBatch(db, ctx, bookId, run.periodCode);
+        if (batch.contentHash !== run.contentHash) throw changedSince();
+        await assertBatchAccounts(db, ctx, bookId, batch.postings);
     };
     const journalId = ready.journalId ?? (postings.length === 0 ? null : await postAssetJournal(ctx, bookId, {
         eventId: assetEventIds.depreciation(run.id), documentType: 'DEPRECIATION', sourceId: run.id, effectType: 'DEPRECIATE', entryDate: periodBounds(run.periodCode).endsOn,
@@ -196,6 +211,8 @@ export async function approveErpDepreciation(ctx: RequestContext, bookId: string
             await recheck(db);
         }
         assertPrepared(current, input.expectedVersion);
+        // Reversed since it was read: what no longer stands is not stamped.
+        if (journalId !== null) await journalToFinishInTx(db, ctx.tenantId, bookId, assetEventIds.depreciation(run.id));
         const row = await moveRun(db, ctx, current, { runStatus: 'POSTED', approvedByUserId: ctx.userId, approvedAt: now, journalId }, 'ERP_DEPRECIATION_POSTED', 'erp_depreciation_posted');
         return { ...runView(row), replayed: false };
     });
@@ -211,9 +228,7 @@ export async function discardErpDepreciation(ctx: RequestContext, bookId: string
         const run = await readRun(db, ctx, bookId, runId);
         if (run.runStatus === 'DISCARDED' && run.version === input.expectedVersion + 1 && run.closedByUserId === ctx.userId && run.closedCode === closedCode) return { ...runView(run), replayed: true };
         assertPrepared(run, input.expectedVersion);
-        if (await postedJournalInTx(db, ctx.tenantId, bookId, assetEventIds.depreciation(run.id))) {
-            throw new ConflictError('This is posted already. Approve it again to finish it.', { reason: 'ERP_ASSET_ALREADY_POSTED' });
-        }
+        await assertNoJournalStands(db, ctx.tenantId, bookId, assetEventIds.depreciation(run.id));
         const row = await moveRun(db, ctx, run, { runStatus: 'DISCARDED', closedCode, closedByUserId: ctx.userId, closedAt: now }, 'ERP_DEPRECIATION_DISCARDED', 'erp_depreciation_discarded');
         return { ...runView(row), replayed: false };
     });

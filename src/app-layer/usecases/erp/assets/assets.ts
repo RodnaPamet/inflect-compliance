@@ -29,7 +29,7 @@ import { accountsOf, assetClassSelect, type AssetClassRow } from './classes';
 import { assertWithinSource, resolveAssetSource, type AssetSource } from './sources';
 import {
     ASSET_CLOSED_CODES, ASSET_COMPONENTS_MAX, ASSET_CURRENCY, assertAssetAccounts, assertShares, assetEventIds, audit, cleanAccountCode, cleanAssetLabel, cleanDay, cleanMinor,
-    cleanMonths, cleanShares, invalidField, postedJournalInTx, refuseBeforeEuro, refuseSelfApproval, type AssetClosedCode, type AssetShareInput,
+    assertNoJournalStands, cleanMonths, cleanShares, refuseBeforeEuro, refuseSelfApproval, type AssetClosedCode, type AssetShareInput,
 } from './support';
 
 export const assetSelect = {
@@ -113,7 +113,7 @@ function cleanDraft(input: AssetDraftInput) {
             ? { kind: 'SUPPLIER_BILL', billId: input.source.billId, journalId: null, account: null }
             : { kind: 'JOURNAL', billId: null, journalId: input.source.journalId, account: cleanAccountCode(input.source.accountCode, 'accountCode') };
     }
-    if (input.components.length < 1 || input.components.length > ASSET_COMPONENTS_MAX) invalidField('components', 'An asset has 1 to 20 components.');
+    if (input.components.length < 1 || input.components.length > ASSET_COMPONENTS_MAX) throw badRequest('An asset has 1 to 20 components.', { reason: 'ERP_FIELD_INVALID', field: 'components' });
     const components = input.components.map((c) => {
         const costMinor = cleanMinor(c.costMinor, 'costMinor', 1);
         const residualMinor = cleanMinor(c.residualMinor ?? 0, 'residualMinor', 0);
@@ -129,11 +129,12 @@ function cleanDraft(input: AssetDraftInput) {
             lifeMonths: c.lifeMonths === undefined ? null : cleanMonths(c.lifeMonths, 'lifeMonths'), taxRateBp: c.taxRateBp ?? null,
         };
     });
+    if (input.itAssetId && !isErpRecordId(input.itAssetId)) throw badRequest('An IT asset is named by its id.', { reason: 'ERP_FIELD_INVALID', field: 'itAssetId' });
     const costMinor = components.reduce((n, c) => n + c.costMinor, 0);
-    if (costMinor > ERP_MAX_MINOR) invalidField('components', 'The components add up to more than one journal line takes.');
+    if (costMinor > ERP_MAX_MINOR) throw badRequest('The components add up to more than one journal line takes.', { reason: 'ERP_FIELD_INVALID', field: 'components' });
     return {
         label: cleanAssetLabel(input.label), reference: cleanTaxRef(input.reference, 'reference'), source, openingPeriod, acquiredOn, inServiceOn, components, costMinor,
-        itAssetId: input.itAssetId ? (isErpRecordId(input.itAssetId) ? input.itAssetId : invalidField('itAssetId', 'An IT asset is named by its id.')) : null,
+        itAssetId: input.itAssetId ? input.itAssetId : null,
         shares: cleanShares(input.shares), fromPeriod: openingPeriod ?? inServiceOn.slice(0, 7),
     };
 }
@@ -284,9 +285,7 @@ async function closeAsset(ctx: RequestContext, bookId: string, assetId: string, 
         }
         if (a.version !== input.expectedVersion) throw erpStaleVersion('fixed asset', assetView(a));
         if (to === 'REJECTED' && a.preparedByUserId === ctx.userId) return 'SELF' as const;
-        if (await postedJournalInTx(db, ctx.tenantId, bookId, assetEventIds.capitalisation(a.id))) {
-            throw new ConflictError('This is posted already. Approve it again to finish it.', { reason: 'ERP_ASSET_ALREADY_POSTED' });
-        }
+        await assertNoJournalStands(db, ctx.tenantId, bookId, assetEventIds.capitalisation(a.id));
         const row = await moveAsset(db, ctx, a, { assetStatus: to, closedCode, closedByUserId: ctx.userId, closedAt: now });
         await logEvent(db, ctx, {
             action: to === 'WITHDRAWN' ? 'ERP_ASSET_WITHDRAWN' : 'ERP_ASSET_REJECTED', entityType: 'FixedAsset', entityId: row.id,

@@ -230,7 +230,7 @@ export async function closeErpFiscalPeriod(ctx: RequestContext, periodId: string
         if (openEarlier > 0) throw new ConflictError('Close the earlier periods first.', { reason: 'ERP_PERIOD_EARLIER_OPEN' });
         const [needs] = await db.$queryRaw<Array<{ needsRun: boolean }>>`SELECT erp_period_needs_close_run(p) AS "needsRun" FROM "ErpFiscalPeriod" p WHERE p."id" = ${current.id}`;
         if (needs?.needsRun !== false) {
-            throw new ConflictError('This period has postings or a close under way. Close it through the period close.', { reason: 'ERP_PERIOD_NEEDS_CLOSE_RUN' });
+            throw new ConflictError('This period has entries, documents still to post or a close under way. Close it through the period close.', { reason: 'ERP_PERIOD_NEEDS_CLOSE_RUN' });
         }
         const closed = await db.erpFiscalPeriod.update({
             where: { id: current.id },

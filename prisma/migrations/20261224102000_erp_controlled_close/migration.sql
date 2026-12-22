@@ -192,7 +192,7 @@ ALTER TABLE "ErpCloseAdjustment" ADD CONSTRAINT "ErpCloseAdjustment_closeRunId_f
 ALTER TABLE "ErpPeriodReopening" ADD CONSTRAINT "ErpPeriodReopening_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- ─── Shapes ────────────────────────────────────────────────────────────────
-ALTER TABLE "ErpCloseRun" ADD CONSTRAINT "ErpCloseRun_status" CHECK ("closeStatus" IN ('OPEN','PROVISIONAL','LOCKED','REOPENED','ABANDONED') AND "revision" >= 1 AND "version" >= 1 AND "periodCode" ~ '^[0-9]{4}-(0[1-9]|1[0-2])$');
+ALTER TABLE "ErpCloseRun" ADD CONSTRAINT "ErpCloseRun_status" CHECK ("closeStatus" IN ('OPEN','PROVISIONAL','LOCKED','REOPENED') AND "revision" >= 1 AND "version" >= 1 AND "periodCode" ~ '^[0-9]{4}-(0[1-9]|1[0-2])$');
 ALTER TABLE "ErpCloseRun" ADD CONSTRAINT "ErpCloseRun_frozen" CHECK ("closeStatus" NOT IN ('PROVISIONAL','LOCKED','REOPENED') OR ("snapshotNo" IS NOT NULL AND "frozenHash" IS NOT NULL AND "frozenAt" IS NOT NULL AND "frozenByUserId" IS NOT NULL));
 ALTER TABLE "ErpCloseRun" ADD CONSTRAINT "ErpCloseRun_locked" CHECK (("closeStatus" IN ('LOCKED','REOPENED')) = ("lockedByUserId" IS NOT NULL AND "lockedAt" IS NOT NULL AND "lockedPeriodVersion" IS NOT NULL));
 ALTER TABLE "ErpCloseRun" ADD CONSTRAINT "ErpCloseRun_two_people" CHECK ("lockedByUserId" IS NULL OR "lockedByUserId" <> "frozenByUserId");
@@ -241,7 +241,7 @@ BEGIN
     IF NEW."version" <> OLD."version" + 1 THEN
         RAISE EXCEPTION 'ERP_CLOSE_RUN_VERSION: a close moves one version at a time';
     END IF;
-    IF NOT ((OLD."closeStatus" IN ('OPEN','PROVISIONAL') AND NEW."closeStatus" IN ('PROVISIONAL','ABANDONED'))
+    IF NOT ((OLD."closeStatus" IN ('OPEN','PROVISIONAL') AND NEW."closeStatus" = 'PROVISIONAL')
          OR (OLD."closeStatus" = 'PROVISIONAL' AND NEW."closeStatus" = 'LOCKED')
          OR (OLD."closeStatus" = 'LOCKED' AND NEW."closeStatus" = 'REOPENED')) THEN
         RAISE EXCEPTION 'ERP_CLOSE_RUN_STEP: a close does not go from % to %', OLD."closeStatus", NEW."closeStatus";
@@ -344,6 +344,9 @@ BEGIN
     END IF;
     IF NEW."itemStatus" <> 'SIGNED' AND (NEW."signedWatermark", NEW."signedByUserId", NEW."signedAt") IS DISTINCT FROM (OLD."signedWatermark", OLD."signedByUserId", OLD."signedAt") THEN
         RAISE EXCEPTION 'ERP_CLOSE_ITEM_SIGNATURE: only signing changes a signature';
+    END IF;
+    IF NEW."itemStatus" = 'SIGNED' AND NEW."signedAt" IS NOT DISTINCT FROM OLD."signedAt" THEN
+        RAISE EXCEPTION 'ERP_CLOSE_ITEM_SIGNATURE: a line is signed by a new signature';
     END IF;
     RETURN NEW;
 END;
@@ -482,8 +485,9 @@ DROP TRIGGER IF EXISTS erp_period_reopening_guard ON "ErpPeriodReopening";
 CREATE TRIGGER erp_period_reopening_guard BEFORE INSERT OR UPDATE ON "ErpPeriodReopening"
     FOR EACH ROW EXECUTE FUNCTION erp_period_reopening_guard();
 
--- Whether a month can close only through a close run: it holds a posting, it
--- ends a year that does, a closing entry still has to be reversed in it, or a
+-- Whether a month can close only through a close run: it holds a posting or a
+-- draft, it ends a year that holds a posting, a document or a source of the
+-- month still waits, a closing entry still has to be reversed in it, or a
 -- close was started for it.
 CREATE OR REPLACE FUNCTION erp_period_needs_close_run(period "ErpFiscalPeriod") RETURNS boolean
 LANGUAGE sql STABLE AS $$
@@ -491,6 +495,21 @@ LANGUAGE sql STABLE AS $$
         SELECT 1 FROM "ErpJournal" j
          WHERE j."tenantId" = period."tenantId" AND j."bookId" = period."bookId" AND j."status" = 'POSTED' AND j."entryDate" <= period."endsOn"
            AND j."entryDate" >= CASE WHEN period."periodCode" LIKE '%-12' THEN date_trunc('year', period."startsOn"::timestamp)::date ELSE period."startsOn" END)
+        OR EXISTS (
+        SELECT 1 FROM "ErpJournal" j
+         WHERE j."tenantId" = period."tenantId" AND j."bookId" = period."bookId" AND j."status" = 'DRAFT' AND j."periodId" = period."id")
+        OR EXISTS (
+        SELECT 1 FROM "ErpSupplierBill" b
+         WHERE b."tenantId" = period."tenantId" AND b."bookId" = period."bookId" AND b."status" IN ('CAPTURED','APPROVED') AND b."journalId" IS NULL
+           AND b."documentDay" BETWEEN period."startsOn" AND period."endsOn")
+        OR EXISTS (
+        SELECT 1 FROM "ErpSalesDocument" d
+         WHERE d."tenantId" = period."tenantId" AND d."bookId" = period."bookId" AND d."status" IN ('ISSUED','HELD') AND d."journalId" IS NULL
+           AND d."taxPointDay" BETWEEN period."startsOn" AND period."endsOn")
+        OR EXISTS (
+        SELECT 1 FROM "ErpRoutedSource" s
+         WHERE s."tenantId" = period."tenantId" AND s."bookId" = period."bookId" AND s."status" = 'HELD_FOR_REVIEW'
+           AND s."documentDay" BETWEEN period."startsOn" AND period."endsOn")
         OR EXISTS (
         SELECT 1 FROM "ErpCloseAdjustment" a
          WHERE a."tenantId" = period."tenantId" AND a."bookId" = period."bookId" AND a."adjustmentStatus" = 'POSTED' AND a."reversalJournalId" IS NULL

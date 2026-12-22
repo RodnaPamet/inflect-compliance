@@ -62,7 +62,8 @@ export async function readFixedAssetsCloseSourceInTx(db: PrismaTx, tenantId: str
         }];
     });
 
-    const waitingWhere = { tenantId, bookId, assetStatus: 'PENDING_APPROVAL', inServiceOn: { lte: monthEnd } };
+    // By the day it was acquired: its capitalisation belongs to that month, whenever it starts working.
+    const waitingWhere = { tenantId, bookId, assetStatus: 'PENDING_APPROVAL', acquiredOn: { lte: monthEnd } };
     const runsWhere = { tenantId, bookId, runStatus: 'PREPARED', periodCode: { lte: periodCode } };
     const eventsWhere = { tenantId, bookId, eventStatus: 'PROPOSED', effectiveOn: { lte: monthEnd } };
     const waiting = await db.fixedAsset.findMany({ where: waitingWhere, select: { assetNumber: true }, orderBy: { assetNumber: 'asc' }, take: NAMED_MAX });
