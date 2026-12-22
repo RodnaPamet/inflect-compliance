@@ -23,12 +23,13 @@ export function ShiftSheet({
     notice: ReactNode;
     busy: boolean;
     onApprove: () => Promise<void>;
-    onVoid: () => Promise<void>;
+    /** Voids the shift as it was when the question was asked. */
+    onVoid: (shift: ShiftView) => Promise<void>;
     onClose: () => void;
 }) {
     const t = useHrTimeT();
     const duration = useDurationText();
-    const [confirming, setConfirming] = useState(false);
+    const [voiding, setVoiding] = useState<ShiftView | null>(null);
     const title = shift.employeeName ?? shift.employmentNumber;
     return (
         <Sheet open onOpenChange={(next) => !next && onClose()} size="md" title={title}>
@@ -44,7 +45,7 @@ export function ShiftSheet({
                                 </Button>
                             )}
                             {shift.can.void && (
-                                <Button variant="secondary" size="sm" disabled={busy} onClick={() => setConfirming(true)} id="hr-shift-void">
+                                <Button variant="secondary" size="sm" disabled={busy} onClick={() => setVoiding(shift)} id="hr-shift-void">
                                     {t('erp.hrTime.shifts.void')}
                                 </Button>
                             )}
@@ -73,15 +74,19 @@ export function ShiftSheet({
                 </div>
             </Sheet.Body>
             <ConfirmDialog
-                showModal={confirming}
-                setShowModal={setConfirming}
+                showModal={voiding !== null}
+                setShowModal={(next) => {
+                    if (!next) setVoiding(null);
+                }}
                 tone="warning"
                 title={t('erp.hrTime.shifts.voidTitle')}
                 description={t('erp.hrTime.shifts.voidBody')}
                 confirmLabel={t('erp.hrTime.shifts.void')}
                 cancelLabel={t('erp.hrTime.common.cancel')}
-                onConfirm={onVoid}
-                onCancel={() => setConfirming(false)}
+                onConfirm={async () => {
+                    if (voiding) await onVoid(voiding);
+                }}
+                onCancel={() => setVoiding(null)}
             />
         </Sheet>
     );

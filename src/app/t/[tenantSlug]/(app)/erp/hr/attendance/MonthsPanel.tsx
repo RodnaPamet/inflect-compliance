@@ -77,7 +77,8 @@ function MonthDetail({ month, approvalOpen, onChanged }: { month: string; approv
     const send = useHrSend();
     const duration = useDurationText();
     const { data, error, mutate } = useTenantSWR<MonthView>(hrTimePath.month(month));
-    const [asking, setAsking] = useState(false);
+    // The month as it was when approval was asked for: a fresh read behind the question is not what the person read.
+    const [asking, setAsking] = useState<MonthView | null>(null);
     const [reopening, setReopening] = useState(false);
     // The switch may be turned off while the page is open; the server's refusal says so.
     const [pausedSince, setPausedSince] = useState(false);
@@ -86,11 +87,11 @@ function MonthDetail({ month, approvalOpen, onChanged }: { month: string; approv
     const name = formatMonthYear(`${month}-01`);
 
     async function approve() {
-        if (!data || data.contentHash === null) return;
+        if (!asking) return;
         setNotice(null);
         const result = await send(
             hrTimePath.approveMonth(month),
-            { expectedRevision: data.revision, contentHash: data.contentHash },
+            { expectedRevision: asking.revision, contentHash: asking.contentHash },
             t('erp.hrTime.month.approveFailed'),
         );
         void mutate();
@@ -179,7 +180,7 @@ function MonthDetail({ month, approvalOpen, onChanged }: { month: string; approv
                             </Button>
                         )}
                         {mayOfferMonthApproval(data, open) && (
-                            <Button variant="primary" size="sm" onClick={() => setAsking(true)} id="hr-month-approve">
+                            <Button variant="primary" size="sm" onClick={() => setAsking(data)} id="hr-month-approve">
                                 {t('erp.hrTime.month.approve')}
                             </Button>
                         )}
@@ -253,15 +254,17 @@ function MonthDetail({ month, approvalOpen, onChanged }: { month: string; approv
             </section>
 
             <ConfirmDialog
-                showModal={asking}
-                setShowModal={setAsking}
+                showModal={asking !== null}
+                setShowModal={(next) => {
+                    if (!next) setAsking(null);
+                }}
                 tone="info"
                 title={t('erp.hrTime.month.approveTitle', { month: name })}
                 description={t('erp.hrTime.month.approveBody')}
                 confirmLabel={t('erp.hrTime.month.approve')}
                 cancelLabel={t('erp.hrTime.common.goBack')}
                 onConfirm={approve}
-                onCancel={() => setAsking(false)}
+                onCancel={() => setAsking(null)}
             />
             {reopening && data.version !== null && (
                 <ReopenMonthModal

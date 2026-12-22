@@ -270,7 +270,7 @@ function ShiftsList({ access, month, today, controls, filterDefs }: Props & { fi
                     notice={noticeBox}
                     busy={busy}
                     onApprove={() => approve([shown])}
-                    onVoid={() => voidShift(shown)}
+                    onVoid={voidShift}
                     onClose={() => setOpen(null)}
                 />
             )}

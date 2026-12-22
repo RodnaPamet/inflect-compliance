@@ -31,17 +31,18 @@ export function AbsenceSheet({
     absence: AbsenceView;
     access: HrAccess;
     notice: ReactNode;
-    onAct: (kind: AbsenceAct) => Promise<void>;
+    /** Acts on the absence as it was when the question was asked. */
+    onAct: (absence: AbsenceView, kind: AbsenceAct) => Promise<void>;
     onMedicalSaved: () => void;
     onClose: () => void;
 }) {
     const t = useHrTimeT();
-    const [asking, setAsking] = useState<AbsenceAct | null>(null);
-    const [lastAsked, setLastAsked] = useState<AbsenceAct>('approve');
+    const [asking, setAsking] = useState(false);
+    // Kept after the answer, so the dialog keeps its words while it closes.
+    const [question, setQuestion] = useState<{ act: AbsenceAct; absence: AbsenceView }>({ act: 'approve', absence });
     const title = absence.employeeName ?? absence.employmentNumber;
     const acts: AbsenceAct[] = [...(absence.can.decide ? (['approve', 'reject'] as const) : []), ...(absence.can.cancel ? (['cancel'] as const) : [])];
-    // The dialog keeps its words while it closes.
-    const act = asking ?? lastAsked;
+    const { act, absence: asked } = question;
     return (
         <Sheet open onOpenChange={(next) => !next && onClose()} size="md" title={title}>
             <Sheet.Header title={title} description={absence.employmentNumber} />
@@ -56,8 +57,8 @@ export function AbsenceSheet({
                                     variant="secondary"
                                     size="sm"
                                     onClick={() => {
-                                        setAsking(kind);
-                                        setLastAsked(kind);
+                                        setQuestion({ act: kind, absence });
+                                        setAsking(true);
                                     }}
                                     id={`hr-absence-${kind}`}
                                 >
@@ -85,17 +86,15 @@ export function AbsenceSheet({
                 </div>
             </Sheet.Body>
             <ConfirmDialog
-                showModal={asking !== null}
-                setShowModal={(next) => {
-                    if (!next) setAsking(null);
-                }}
+                showModal={asking}
+                setShowModal={setAsking}
                 tone={TONE[act]}
                 title={t(`erp.hrTime.absences.ask.${act}`)}
-                description={t(`erp.hrTime.absences.askHint.${act}`, { person: title, days: daysText(absence.startsOn, absence.endsOn) })}
+                description={t(`erp.hrTime.absences.askHint.${act}`, { person: title, days: daysText(asked.startsOn, asked.endsOn) })}
                 confirmLabel={t(`erp.hrTime.absences.confirm.${act}`)}
                 cancelLabel={t('erp.hrTime.common.goBack')}
-                onConfirm={() => onAct(act)}
-                onCancel={() => setAsking(null)}
+                onConfirm={() => onAct(asked, act)}
+                onCancel={() => setAsking(false)}
             />
         </Sheet>
     );

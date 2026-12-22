@@ -193,7 +193,7 @@ function AbsencesList({ access, month, controls, filterDefs }: Props & { filterD
                     absence={shown}
                     access={access}
                     notice={noticeBox}
-                    onAct={(kind) => act(shown, kind)}
+                    onAct={act}
                     onMedicalSaved={reload}
                     onClose={() => setOpen(null)}
                 />
