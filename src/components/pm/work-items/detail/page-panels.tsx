@@ -3,8 +3,9 @@
 /**
  * A work item and the pages about it (Islestone module A26c; Islestone's
  * `page-panels.tsx`, sub-phase 4.1c, same licensor; its owner decision 353):
- * "Link a page", and "Mentioned in pages", the pages whose text names this
- * item and which the reader may read. Loaded with the item's Links tab.
+ * "Link a page", and "Mentioned in pages and canvases", the pages whose text
+ * names this item and the canvases that show it (A30a), those the reader may
+ * read. Loaded with the item's Links tab.
  */
 import { useTranslations } from 'next-intl';
 import NextLink from 'next/link';
@@ -28,6 +29,11 @@ export function LinkPagePicker({ workItemId }: { workItemId: string }) {
     return <PagePicker id={`links-page-${workItemId}`} value={null} onChange={(page) => page && void collab.addPageLink(page.id)} label={tPageLink('detail.linkPage')} placeholder={tPageLink('detail.linkPage')} />;
 }
 
+const KINDS = [
+    { kind: 'TEXT', group: 'detail.mentionedInTextPages' },
+    { kind: 'CANVAS', group: 'detail.mentionedInCanvases' },
+] as const;
+
 export function MentionedInPages({ workItemId }: { workItemId: string }) {
     const tMentioned = useTranslations('modules.pm.workItems');
     const tenantHref = useTenantHref();
@@ -38,15 +44,22 @@ export function MentionedInPages({ workItemId }: { workItemId: string }) {
             <Heading level={3} as="h2" id={`mentioned-in-pages-${workItemId}`}>
                 {tMentioned('detail.mentionedInPages')}
             </Heading>
-            <ul className="space-y-tight" aria-label={tMentioned('detail.mentionedInPages')}>
-                {data.pages.map((p) => (
-                    <li key={p.id} className="text-sm">
-                        <NextLink href={tenantHref(`/pm/pages/${encodeURIComponent(p.id)}`)} className="text-content-emphasis hover:underline">
-                            {p.title}
-                        </NextLink>
-                    </li>
+            {KINDS.map(({ kind, group }) => ({ group, pages: data.pages.filter((p) => p.kind === kind) }))
+                .filter(({ pages }) => pages.length > 0)
+                .map(({ group, pages }) => (
+                    <div key={group} className="space-y-tight">
+                        <p className="text-sm text-content-muted">{tMentioned(group)}</p>
+                        <ul className="space-y-tight" aria-label={tMentioned(group)}>
+                            {pages.map((p) => (
+                                <li key={p.id} className="text-sm">
+                                    <NextLink href={tenantHref(`/pm/pages/${encodeURIComponent(p.id)}`)} className="text-content-emphasis hover:underline">
+                                        {p.title}
+                                    </NextLink>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
                 ))}
-            </ul>
         </section>
     );
 }

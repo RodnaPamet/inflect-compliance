@@ -25,6 +25,7 @@ import { useMemo, useState } from 'react';
 import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
+import type { CanvasPageItems } from '@/lib/pm/canvas/work-items';
 import type { PageData, PageDetail, PageTreeOption } from '@/lib/pm/pages/types';
 import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
 import { Heading } from '@inflect/ui/components/ui/typography';
@@ -44,10 +45,13 @@ const PageWatchButton = dynamic(() => import('./PageWatchButton').then((m) => m.
 export function PageView({
     initialDetail,
     trees,
+    canvas,
     back,
 }: {
     initialDetail: PageDetail;
     trees: readonly PageTreeOption[];
+    /** What a canvas offers with work items (A30a). */
+    canvas?: CanvasPageItems;
     /** The page's back affordance: where the reader came from, else its tree. */
     back?: { smart: true };
 }) {
@@ -122,7 +126,7 @@ export function PageView({
                 <Heading level={2} id="pm-page-body-heading" className="sr-only">
                     {t('bodyHeading')}
                 </Heading>
-                <PageBodySlot pageId={page.id} kind={page.kind} comments={comments} onProvider={setConnection} />
+                <PageBodySlot pageId={page.id} kind={page.kind} comments={comments} canvas={canvas} onProvider={setConnection} />
             </section>
             <section aria-labelledby="pm-page-subpages-heading" className="space-y-default">
                 <Heading level={2} id="pm-page-subpages-heading">

@@ -7,8 +7,6 @@
  */
 import { createRequire } from 'node:module';
 
-import { createTLSchema, defaultBindingSchemas, defaultShapeSchemas } from '@tldraw/tlschema';
-
 import {
     CANVAS_LIMITS,
     CANVAS_LIST_DEPTH,
@@ -34,9 +32,11 @@ import {
     richText,
     SHAPES,
     TEXT,
+    WORK_ITEM,
 } from '../../../fixtures/pm-canvas/records';
+import { canvasTLSchema } from '../../../helpers/pm-canvas-store';
 
-const tl = createTLSchema({ shapes: defaultShapeSchemas, bindings: defaultBindingSchemas });
+const tl = canvasTLSchema();
 /**
  * tldraw's own Tiptap 2 schema (the nested packages tldraw 3.15.6 carries, as
  * its `tipTapDefaultExtensions` configure the starter kit): rich text a shape
@@ -69,6 +69,13 @@ describe('the canvas schema', () => {
             expect(() => tlValidate(extra)).toThrow();
             expect(parseCanvasRecord(extra)).toEqual({ ok: false, reason: 'invalid' });
         }
+    });
+
+    it("holds a work item's shape with its id and size alone (A30a, decision 392): no title, no address, no odd id", () => {
+        const withProps = (props: Record<string, unknown>) => ({ ...WORK_ITEM, props: { ...WORK_ITEM.props, ...props } });
+        const refused = [{ title: 'Write the brief' }, { workItemId: '' }, { workItemId: '../x' }, { workItemId: 'x'.repeat(65) }, { w: 0 }, { h: -1 }];
+        expect(refused.map((props) => parseCanvasRecord(withProps(props))).filter((r) => r.ok)).toEqual([]);
+        expect(shapeText(WORK_ITEM as unknown as CanvasShapeRecord)).toBe('');
     });
 
     it('refuses record types and shape kinds it does not hold', () => {
@@ -176,7 +183,7 @@ describe('the canvas schema', () => {
 
     it('reads each shape kind\'s text', () => {
         const texts = Object.fromEntries(SHAPES.map((s) => [s.type, shapeText(parseCanvasRecord(s).ok ? (s as unknown as CanvasShapeRecord) : (null as never))]));
-        expect(texts).toEqual({ text: 'Hello', note: 'A sticky', geo: 'Box', frame: 'Plan', arrow: ARROW.props.text, draw: '', line: '' });
+        expect(texts).toEqual({ text: 'Hello', note: 'A sticky', geo: 'Box', frame: 'Plan', arrow: ARROW.props.text, draw: '', line: '', workItem: '' });
     });
 
     it('reads tldraw 3.15.6\'s serialised store schema and spells it one way', () => {
