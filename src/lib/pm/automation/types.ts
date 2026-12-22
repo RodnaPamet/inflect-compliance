@@ -151,3 +151,11 @@ export const AUTOMATION_PAGES = {
     execution: (id: string) => `/pm/automations/executions?execution=${encodeURIComponent(id)}`,
     analytics: '/pm/automations/analytics',
 } as const;
+
+/** What the Automations pages offer the viewer (A35e), answered by the server; nothing in the browser asks a role. */
+export interface AutomationPageAffordances {
+    /** Make, change, turn on and off, run and archive rules, and cancel an execution (`pm_automations.manage`). */
+    manage: boolean;
+    /** Of the keys a rule may act, test or read with, those the viewer holds ("pm_work_items.edit"): the builder names the others. */
+    heldKeys: string[];
+}
