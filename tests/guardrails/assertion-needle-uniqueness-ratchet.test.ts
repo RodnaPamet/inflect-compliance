@@ -1630,9 +1630,10 @@ describe('Class D — needles that match more than the thing they name', () => {
             expect(hit?.occurrences).toBe(2);
         });
 
-        it('vendor-audit.test.ts:124 — frozenAt is in three models of the same schema', () => {
-            // The third is `ErpWarehouse.frozenAt` (Inflect Business P25.1a).
-            expect(at('vendor-audit.test.ts', 124)?.occurrences).toBe(3);
+        it('vendor-audit.test.ts:124 — frozenAt is in several models of the same schema', () => {
+            // The third is `ErpWarehouse.frozenAt` (Inflect Business P25.1a), the
+            // fourth the tail of its `lastUnfrozenAt` (P25.2b).
+            expect(at('vendor-audit.test.ts', 124)?.occurrences).toBe(4);
         });
     });
 

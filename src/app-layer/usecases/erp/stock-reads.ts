@@ -26,17 +26,18 @@ const WAREHOUSES_MAX = 500;
 /** How many differences a reconciliation names; the count is always whole. */
 const DIFFERENCES_MAX = 200;
 
-type StockFigureLabel = 'LIVE' | 'FROZEN' | 'EXTERNAL';
+export type StockFigureLabel = 'LIVE' | 'FROZEN' | 'EXTERNAL';
 
 interface PageQuery { cursor?: string; pageSize?: number }
 
-const quantityText = (value: string): string => formatQuantity(tryQuantity(value) ?? BigInt(0));
+/** A sum the database answered, as a quantity. */
+export const quantityText = (value: string): string => formatQuantity(tryQuantity(value) ?? BigInt(0));
 
 /** The warehouses asked for, each with who keeps its stock now. */
-async function warehousesWithWriter(db: PrismaTx, ctx: RequestContext, warehouseId?: string) {
+export async function warehousesWithWriter(db: PrismaTx, ctx: RequestContext, warehouseId?: string) {
     const warehouses = await db.erpWarehouse.findMany({
         where: { tenantId: ctx.tenantId, ...(warehouseId ? { id: warehouseId } : { status: { not: 'ARCHIVED' as const } }) },
-        select: { id: true, warehouseCode: true, warehouseLabel: true, status: true, frozenAt: true },
+        select: { id: true, warehouseCode: true, warehouseLabel: true, status: true, frozenAt: true, freezeCode: true },
         orderBy: { warehouseCode: 'asc' },
         take: WAREHOUSES_MAX,
     });
@@ -66,6 +67,8 @@ export interface StockAvailabilityRow {
     confirmedAt: string | null;
     lastMovementAt: string | null;
     figures: { onHand: string; reserved: string; quarantined: string; expired: string; available: string } | null;
+    /** On its way here from another warehouse, missing units included; in no warehouse's `figures`. Null where ERP keeps no figure. */
+    inTransit: string | null;
 }
 
 /** One item's stock in every warehouse in use, or in one. */
@@ -98,6 +101,15 @@ export async function getErpStockAvailability(ctx: RequestContext, query: { item
             ctx.tenantId, item.id, warehouses.filter((w) => w.label !== 'EXTERNAL').map((w) => w.id), stockDayOf(asOf),
         );
         const byWarehouse = new Map(rows.map((r) => [r.warehouseId, r]));
+        const moving = await db.$queryRawUnsafe<{ warehouseId: string; inTransit: string }[]>(
+            `SELECT t."toWarehouseId" AS "warehouseId", sum(l."sent" - l."received")::text AS "inTransit"
+               FROM "ErpStockTransfer" t
+               JOIN "ErpStockTransferLine" l ON l."tenantId" = t."tenantId" AND l."transferId" = t."id"
+              WHERE t."tenantId" = $1 AND l."itemId" = $2 AND t."status" <> 'COMPLETED' AND t."toWarehouseId" = ANY ($3::text[])
+              GROUP BY 1`,
+            ctx.tenantId, item.id, warehouses.map((w) => w.id),
+        );
+        const onTheWay = new Map(moving.map((m) => [m.warehouseId, m.inTransit]));
         const answer = warehouses.map((w): StockAvailabilityRow => {
             const r = byWarehouse.get(w.id);
             return {
@@ -114,11 +126,19 @@ export async function getErpStockAvailability(ctx: RequestContext, query: { item
                               quarantined: quantityText(r?.quarantined ?? '0'), expired: quantityText(r?.expired ?? '0'),
                               available: quantityText(r?.available ?? '0'),
                           },
+                inTransit: w.label === 'EXTERNAL' ? null : quantityText(onTheWay.get(w.id) ?? '0'),
             };
         });
+        const total = (of: (row: StockAvailabilityRow) => string | null | undefined): string =>
+            formatQuantity(answer.reduce((sum, row) => sum + quantityOf(of(row) ?? '0'), BigInt(0)));
         return {
             item: { id: item.id, sku: item.sku, unitCode: item.unit.unitCode, tracking: item.stockRule?.tracking ?? 'NONE', expiryTracked: item.stockRule?.expiryTracked ?? false },
             warehouses: answer,
+            /** Over the warehouses listed. A frozen one is on hand and promises nothing, so it is in no `available`. */
+            totals: {
+                onHand: total((r) => r.figures?.onHand), reserved: total((r) => r.figures?.reserved),
+                available: total((r) => (r.label === 'LIVE' ? r.figures?.available : null)), inTransit: total((r) => r.inTransit),
+            },
         };
     });
 }
@@ -151,6 +171,7 @@ export async function listErpStockBalances(ctx: RequestContext, query: { warehou
             const expiryDay = r.lot?.expiryDay ? dateAsDay(r.lot.expiryDay) : null;
             return {
                 id: r.id, warehouseId: r.warehouseId, warehouseCode: warehouse?.warehouseCode ?? '', label: warehouse?.label ?? 'EXTERNAL',
+                confirmedAt: warehouse?.label === 'FROZEN' ? (warehouse.frozenAt?.toISOString() ?? null) : null,
                 binId: r.binId, binCode: r.bin.binCode, binUse: r.bin.binUse, itemId: r.itemId, itemSku: r.item.sku, unitCode: r.item.unit.unitCode,
                 lotCode: r.lot?.lotCode ?? null, expiryDay, expired: expiryDay !== null && expiryDay < today, serialCode: r.serial?.serialCode ?? null,
                 onHand: formatQuantity(quantityOf(r.onHand)), reserved: formatQuantity(quantityOf(r.reserved)), lastMovementAt: r.lastMovementAt.toISOString(),
@@ -271,44 +292,49 @@ export async function reconcileWarehouse(ctx: RequestContext, warehouseId: strin
     if (!isErpRecordId(warehouseId)) throw notFound('Warehouse not found.');
     return runInTenantContext(ctx, async (db) => {
         await warehousesWithWriter(db, ctx, warehouseId);
-        const asOf = new Date();
-        const rows = await db.$queryRawUnsafe<
-            {
-                balanceKey: string | null; places: number; different: number; journalOnHand: string; balanceOnHand: string;
-                journalReserved: string; balanceReserved: string; openReservations: string;
-            }[]
-        >(
-            `WITH j AS (SELECT "balanceKey", sum("onHandDelta") AS on_hand, sum("reservedDelta") AS held
-                          FROM "ErpStockMovementLine" WHERE "tenantId" = $1 AND "warehouseId" = $2 GROUP BY 1),
-                  r AS (SELECT "balanceKey", sum("quantity" - "consumed" - "released") AS held
-                          FROM "ErpStockReservation" WHERE "tenantId" = $1 AND "warehouseId" = $2 GROUP BY 1),
-                  b AS (SELECT "balanceKey", "onHand" AS on_hand, "reserved" AS held
-                          FROM "ErpStockBalance" WHERE "tenantId" = $1 AND "warehouseId" = $2),
-                  k AS (SELECT "balanceKey", coalesce(j.on_hand, 0) AS jo, coalesce(b.on_hand, 0) AS bo, coalesce(j.held, 0) AS jr,
-                               coalesce(b.held, 0) AS br, coalesce(r.held, 0) AS rr
-                          FROM j FULL JOIN b USING ("balanceKey") FULL JOIN r USING ("balanceKey")),
-                  d AS (SELECT * FROM k WHERE jo <> bo OR jr <> br OR rr <> br ORDER BY "balanceKey" LIMIT ${DIFFERENCES_MAX}),
-                  n AS (SELECT count(*)::int AS places, (count(*) FILTER (WHERE jo <> bo OR jr <> br OR rr <> br))::int AS different FROM k)
-             SELECT d."balanceKey", n.places, n.different, d.jo::text AS "journalOnHand", d.bo::text AS "balanceOnHand",
-                    d.jr::text AS "journalReserved", d.br::text AS "balanceReserved", d.rr::text AS "openReservations"
-               FROM n LEFT JOIN d ON true ORDER BY d."balanceKey"`,
-            ctx.tenantId, warehouseId,
-        );
-        const places = rows[0]?.places ?? 0;
-        const different = rows[0]?.different ?? 0;
-        const state = places === 0 ? ('EMPTY' as const) : different === 0 ? ('RECONCILED' as const) : ('DIFFERENT' as const);
-        return {
-            warehouseId, asOf: asOf.toISOString(), state, places, different,
-            differences: rows.flatMap(({ balanceKey, places: _p, different: _d, ...figures }) => {
-                if (balanceKey === null) return [];
-                const [, binId, itemId, lotId, serialId] = balanceKey.split(':');
-                return [{
-                    binId, itemId, lotId: lotId === '-' ? null : lotId, serialId: serialId === '-' ? null : serialId,
-                    journalOnHand: quantityText(figures.journalOnHand), balanceOnHand: quantityText(figures.balanceOnHand),
-                    journalReserved: quantityText(figures.journalReserved), balanceReserved: quantityText(figures.balanceReserved),
-                    openReservations: quantityText(figures.openReservations),
-                }];
-            }),
-        };
+        return reconcileWarehouseInTx(db, ctx, warehouseId);
     });
+}
+
+/** The same, inside the caller's transaction: what an unfreeze asks. */
+export async function reconcileWarehouseInTx(db: PrismaTx, ctx: RequestContext, warehouseId: string) {
+    const asOf = new Date();
+    const rows = await db.$queryRawUnsafe<
+        {
+            balanceKey: string | null; places: number; different: number; journalOnHand: string; balanceOnHand: string;
+            journalReserved: string; balanceReserved: string; openReservations: string;
+        }[]
+    >(
+        `WITH j AS (SELECT "balanceKey", sum("onHandDelta") AS on_hand, sum("reservedDelta") AS held
+                      FROM "ErpStockMovementLine" WHERE "tenantId" = $1 AND "warehouseId" = $2 GROUP BY 1),
+              r AS (SELECT "balanceKey", sum("quantity" - "consumed" - "released") AS held
+                      FROM "ErpStockReservation" WHERE "tenantId" = $1 AND "warehouseId" = $2 GROUP BY 1),
+              b AS (SELECT "balanceKey", "onHand" AS on_hand, "reserved" AS held
+                      FROM "ErpStockBalance" WHERE "tenantId" = $1 AND "warehouseId" = $2),
+              k AS (SELECT "balanceKey", coalesce(j.on_hand, 0) AS jo, coalesce(b.on_hand, 0) AS bo, coalesce(j.held, 0) AS jr,
+                           coalesce(b.held, 0) AS br, coalesce(r.held, 0) AS rr
+                      FROM j FULL JOIN b USING ("balanceKey") FULL JOIN r USING ("balanceKey")),
+              d AS (SELECT * FROM k WHERE jo <> bo OR jr <> br OR rr <> br ORDER BY "balanceKey" LIMIT ${DIFFERENCES_MAX}),
+              n AS (SELECT count(*)::int AS places, (count(*) FILTER (WHERE jo <> bo OR jr <> br OR rr <> br))::int AS different FROM k)
+         SELECT d."balanceKey", n.places, n.different, d.jo::text AS "journalOnHand", d.bo::text AS "balanceOnHand",
+                d.jr::text AS "journalReserved", d.br::text AS "balanceReserved", d.rr::text AS "openReservations"
+           FROM n LEFT JOIN d ON true ORDER BY d."balanceKey"`,
+        ctx.tenantId, warehouseId,
+    );
+    const places = rows[0]?.places ?? 0;
+    const different = rows[0]?.different ?? 0;
+    const state = places === 0 ? ('EMPTY' as const) : different === 0 ? ('RECONCILED' as const) : ('DIFFERENT' as const);
+    return {
+        warehouseId, asOf: asOf.toISOString(), state, places, different,
+        differences: rows.flatMap(({ balanceKey, places: _p, different: _d, ...figures }) => {
+            if (balanceKey === null) return [];
+            const [, binId, itemId, lotId, serialId] = balanceKey.split(':');
+            return [{
+                binId, itemId, lotId: lotId === '-' ? null : lotId, serialId: serialId === '-' ? null : serialId,
+                journalOnHand: quantityText(figures.journalOnHand), balanceOnHand: quantityText(figures.balanceOnHand),
+                journalReserved: quantityText(figures.journalReserved), balanceReserved: quantityText(figures.balanceReserved),
+                openReservations: quantityText(figures.openReservations),
+            }];
+        }),
+    };
 }

@@ -21901,7 +21901,13 @@
       "ERP_PURCHASE_ORDER_SENT_BACK": "Стока по поръчка върната на доставчика",
       "ERP_BILL_MATCH_PROPOSED": "Фактура от доставчик съпоставена с поръчката",
       "ERP_BILL_MATCH_ACCEPTED": "Съпоставката на фактура е приета от втори човек",
-      "ERP_BILL_MATCH_DISPUTED": "Съпоставката на фактура е оспорена"
+      "ERP_BILL_MATCH_DISPUTED": "Съпоставката на фактура е оспорена",
+      "ERP_STOCK_TRANSFER_DISPATCHED": "Изпратено прехвърляне между складове",
+      "ERP_STOCK_TRANSFER_RECEIVED": "Прието прехвърляне между складове",
+      "ERP_STOCK_EXCEPTION_REPORTED": "Съобщена липса на стока",
+      "ERP_STOCK_EXCEPTION_RESOLVED": "Приключена липса на стока",
+      "ERP_WAREHOUSE_FROZEN": "Замразен склад",
+      "ERP_WAREHOUSE_UNFROZEN": "Размразен склад"
     },
     "entity": {
       "access_review": "Преглед на достъпа",
@@ -22399,7 +22405,10 @@
       "erp_stock_reservation": "Резервация на стока",
       "erp_cost_event": "Разход по движение на стока",
       "erp_bill_match": "Съпоставка на фактура",
-      "erp_bill_match_line": "Ред от съпоставка на фактура"
+      "erp_bill_match_line": "Ред от съпоставка на фактура",
+      "erp_stock_transfer": "Прехвърляне между складове",
+      "erp_stock_transfer_line": "Ред от прехвърляне между складове",
+      "erp_stock_exception": "Липса на стока"
     }
   },
   "workspaceText": {
@@ -23119,6 +23128,9 @@
           "FAILED": "Неуспешен"
         }
       }
+    },
+    "erpStockException": {
+      "title": "Намерете липсващите бройки: {exception}, прехвърляне {transfer}"
     }
   },
   "financialYearEnd": {

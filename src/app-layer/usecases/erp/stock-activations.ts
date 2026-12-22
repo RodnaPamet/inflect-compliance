@@ -355,6 +355,14 @@ export async function handBackErpStock(ctx: RequestContext, warehouseId: string,
         if (!open || open.id !== input.authorityId || open.writer !== 'ERP') throw erpStaleVersion('stock window', open);
         const reserved = await db.erpStockBalance.findFirst({ where: { tenantId: ctx.tenantId, warehouseId, reserved: { gt: 0 } }, select: { id: true } });
         if (reserved) throw new ConflictError('Stock is still reserved here. Dispatch or release it first.', { reason: 'ERP_STOCK_HANDBACK_RESERVED' });
+        // Sent from here or on its way here: whoever takes the warehouse over could not account for it.
+        const moving = await db.erpStockTransfer.findFirst({
+            where: { tenantId: ctx.tenantId, status: { not: 'COMPLETED' }, OR: [{ fromWarehouseId: warehouseId }, { toWarehouseId: warehouseId }] },
+            select: { id: true },
+        });
+        if (moving) {
+            throw new ConflictError('A transfer of this warehouse is still on its way.', { reason: 'ERP_STOCK_HANDBACK_IN_TRANSIT', transferId: moving.id });
+        }
         // A window is longer than nothing, whatever the clocks say.
         const at = new Date(Math.max(Date.now(), open.validFrom.getTime() + 1));
         await db.erpStockAuthority.updateMany({ where: { tenantId: ctx.tenantId, id: open.id, validTo: null }, data: { validTo: at } });

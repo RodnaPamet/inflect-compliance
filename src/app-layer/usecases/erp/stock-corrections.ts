@@ -308,6 +308,66 @@ export async function decideStockCorrection(
     });
 }
 
+export interface TransferWriteOff {
+    exceptionId: string;
+    warehouseId: string;
+    /** Who reported the units missing: the first person of the two. */
+    reportedByUserId: string;
+    occurredAt: Date;
+    /** The units as they stand in the bin they were put down in, with a minus. */
+    line: StockPlannedLine;
+    sourceLineId: string;
+}
+
+/**
+ * Units that were sent and never found (P25.2b). Whoever reported them
+ * missing prepared this, and whoever resolves the exception approves it: two
+ * people, as on every correction. It is written in two halves, because the
+ * units first arrive in the journal and are then taken off it.
+ */
+export async function prepareTransferWriteOffInTx(
+    db: PrismaTx, ctx: RequestContext, writeOff: TransferWriteOff,
+): Promise<{ correctionId: string; approve: () => Promise<string> }> {
+    const { exceptionId, warehouseId, occurredAt, line } = writeOff;
+    const lines = [line];
+    const reasonCode = 'COUNT_DIFFERENCE';
+    await db.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `erp-stock-correction:${ctx.tenantId}`);
+    const last = await db.erpStockCorrection.findFirst({
+        where: { tenantId: ctx.tenantId }, orderBy: { correctionNumber: 'desc' }, select: { correctionNumber: true },
+    });
+    const contentHash = erpFingerprint({
+        warehouseId, reasonCode, occurredAt: occurredAt.toISOString(), reversesMovementId: null, supportRef: null, lines,
+    });
+    const row = await db.erpStockCorrection.create({
+        data: {
+            tenantId: ctx.tenantId, correctionNumber: (last?.correctionNumber ?? 0) + 1, warehouseId, reasonCode, occurredAt, linesJson: lines, contentHash,
+            preparedByUserId: writeOff.reportedByUserId, preparedAt: new Date(), commandId: `#exception:${exceptionId}`, commandHash: contentHash,
+        },
+        select: CORRECTION_SELECT,
+    });
+    const approve = async (): Promise<string> => {
+        const movementId = randomUUID();
+        await db.erpStockCorrection.updateMany({
+            where: { tenantId: ctx.tenantId, id: row.id, version: row.version },
+            data: { status: 'APPROVED', decidedByUserId: ctx.userId, decidedAt: new Date(), movementId, version: { increment: 1 } },
+        });
+        await postStockMovementInTx(db, ctx, {
+            id: movementId, kind: 'CORRECTION', warehouseId, occurredAt, sourceKind: 'CORRECTION', sourceId: row.id,
+            createdByUserId: row.preparedByUserId, approvedByUserId: ctx.userId, commandId: `#correction:${row.id}`, commandHash: contentHash,
+            lines: (await plannedStockLinesInTx(db, ctx, lines)).map((l) => ({ ...l, sourceLineId: writeOff.sourceLineId })),
+        });
+        await logEvent(db, ctx, {
+            action: 'ERP_STOCK_CORRECTION_APPROVED', entityType: 'ErpStockCorrection', entityId: row.id,
+            detailsJson: {
+                category: 'custom', event: 'erp_stock_correction_approved', correctionNumber: row.correctionNumber, warehouseId, reasonCode,
+                preparedByUserId: row.preparedByUserId, contentHash, movementId, exceptionId,
+            },
+        });
+        return movementId;
+    };
+    return { correctionId: row.id, approve };
+}
+
 /** A reversal's lines are about the source lines the movement was about. */
 function withSourceLines(lines: StockLineInput[], reversed: StockMovementRow | null): StockLineInput[] {
     if (!reversed) return lines;

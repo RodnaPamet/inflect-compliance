@@ -15,7 +15,7 @@ import {
     decideStockCorrection, listStockCorrections, prepareStockCorrection, prepareStockReversal,
 } from '@/app-layer/usecases/erp/stock-corrections';
 import { dispatchErpStock, receiveErpStock, relocateErpStock, releaseErpStock, reserveErpStock } from '@/app-layer/usecases/erp/stock-movements';
-import { postStockMovementInTx, runStockTx } from '@/app-layer/usecases/erp/stock-journal';
+import { dispatchErpStockTransfer, receiveErpStockTransfer } from '@/app-layer/usecases/erp/stock-transfers';
 import { getErpStockAvailability, getErpStockMovement, listErpStockBalances, listErpStockMovements, reconcileWarehouse } from '@/app-layer/usecases/erp/stock-reads';
 import type { RequestContext } from '@/app-layer/types';
 
@@ -206,18 +206,14 @@ describe('a transfer on its way', () => {
         const item = await stock.item();
         const from = await stock.erpWarehouse((x) => [{ itemId: item.id, binId: x.a1, quantity: '3' }]);
         const to = await stock.erpWarehouse();
-        const sourceId = 'transfer-1';
-        const carry = (kind: 'TRANSFER_OUT' | 'TRANSFER_IN', w: StockWarehouse) => runStockTx(clerk, async (db) => {
-            const micro = BigInt(kind === 'TRANSFER_OUT' ? -3_000_000 : 3_000_000);
-            return postStockMovementInTx(db, clerk, {
-                kind, warehouseId: w.id, occurredAt: new Date(), sourceKind: 'TRANSFER', sourceId, commandId: stockCommand(), commandHash: 'c'.repeat(64),
-                lines: [{ itemId: item.id, binId: w.a1, lotId: null, serialId: null, onHandDelta: micro, reservedDelta: BigInt(0), quantityText: '3', unitCode: 'PCS', sourceLineId: 'line-1' }],
-            });
+        const { transfer } = await dispatchErpStockTransfer(clerk, {
+            fromWarehouseId: from.id, toWarehouseId: to.id, lines: [{ itemId: item.id, quantity: '3' }], commandId: stockCommand(),
         });
-        await carry('TRANSFER_OUT', from);
         const authorityId = (await openWindow(from.id)).id;
+        const receiving = (await openWindow(to.id)).id;
         expect(await reasonOf(handBackErpStock(owner, from.id, { authorityId }))).toBe('ERP_STOCK_HANDBACK_IN_TRANSIT');
-        await carry('TRANSFER_IN', to);
+        expect(await reasonOf(handBackErpStock(owner, to.id, { authorityId: receiving }))).toBe('ERP_STOCK_HANDBACK_IN_TRANSIT');
+        await receiveErpStockTransfer(clerk, transfer.id, { lines: [{ transferLineId: transfer.lines[0].id, binId: to.a1 }], commandId: stockCommand() });
         expect(await reasonOf(handBackErpStock(owner, from.id, { authorityId }))).toBe('resolved');
         expect(await stock.balance(to.id, item.id)).toBe('3/0');
     });

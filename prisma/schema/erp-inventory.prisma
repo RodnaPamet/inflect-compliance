@@ -23,6 +23,9 @@ model ErpWarehouse {
   frozenAt        DateTime?
   frozenByUserId  String?
   freezeCode      String?
+  /// The last unfreeze and who made it, never the person who froze it (trigger).
+  lastUnfrozenAt       DateTime?
+  lastUnfrozenByUserId String?
   version         Int                @default(1)
   createdByUserId String?
   createdAt       DateTime           @default(now())

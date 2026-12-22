@@ -7,11 +7,11 @@
 // everything else a movement decides (balances, reservations, cost events, a
 // serial's receipt) is written by the line's own trigger, never by a usecase.
 //
-// Movements, lines, cost events, activations and corrections are accounting
-// records (U21): a tenant purge retains them, so their keys are to the Tenant
-// tombstone and to each other, warehouses, items, bins, lots and serials are
-// plain ids, and a line keeps the codes it was written with. Lots, serials,
-// balances and reservations are purged.
+// Movements, lines, cost events, activations, corrections, transfers and
+// exceptions are accounting records (U21): a tenant purge retains them, so
+// their keys are to the Tenant tombstone and to each other, warehouses, items,
+// bins, lots and serials are plain ids, and a line keeps the codes it was
+// written with. Lots, serials, balances and reservations are purged.
 
 /// A supplier's or a producer's lot of one item, and the day it expires. What
 /// a lot is never changes (trigger).
@@ -322,5 +322,126 @@ model ErpCostEvent {
   @@unique([tenantId, movementLineId])
   @@index([tenantId, state, createdAt])
   @@index([tenantId, itemId, warehouseId])
+  @@schema("public")
+}
+
+/// Stock carried from one warehouse to another (P25.2b): dispatched whole by
+/// one TRANSFER_OUT, received by one or more TRANSFER_INs. What was sent and
+/// not received is in transit, in neither warehouse's balance. Status and
+/// version are moved only by the journal's lines (trigger).
+model ErpStockTransfer {
+  id                 String                 @id @default(cuid())
+  tenantId           String
+  /// Counts up by one in a workspace.
+  transferNumber     Int
+  /// Plain ids, and the codes they had (set by the trigger).
+  fromWarehouseId    String
+  fromWarehouseCode  String
+  toWarehouseId      String
+  toWarehouseCode    String
+  status             ErpStockTransferStatus @default(IN_TRANSIT)
+  /// The TRANSFER_OUT movement, written in the same transaction.
+  dispatchMovementId String
+  documentRef        String?
+  dispatchedAt       DateTime
+  /// When the last unit left transit.
+  completedAt        DateTime?
+  lineCount          Int
+  createdByUserId    String
+  createdAt          DateTime               @default(now())
+  version            Int                    @default(1)
+
+  tenant     Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  lines      ErpStockTransferLine[]
+  exceptions ErpStockException[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, transferNumber])
+  @@unique([tenantId, dispatchMovementId])
+  @@index([tenantId, fromWarehouseId, status])
+  @@index([tenantId, toWarehouseId, status])
+  @@schema("public")
+}
+
+/// One item, lot or serial of a transfer. `received` is every unit that left
+/// transit, by whatever way: the journal's TRANSFER_IN lines naming this line
+/// (trigger), so `sent - received` is what is still on its way.
+model ErpStockTransferLine {
+  id         String    @id @default(cuid())
+  tenantId   String
+  transferId String
+  lineNo     Int
+  /// Plain ids, and the codes they had (set by the trigger).
+  itemId     String
+  itemSku    String
+  lotId      String?
+  lotCode    String?
+  expiryDay  DateTime? @db.Date
+  serialId   String?
+  serialCode String?
+  /// The item's base unit, in which both quantities are.
+  unitCode   String
+  sent       Decimal   @db.Decimal(20, 6)
+  received   Decimal   @default(0) @db.Decimal(20, 6)
+
+  tenant     Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  transfer   ErpStockTransfer    @relation(fields: [tenantId, transferId], references: [tenantId, id], onDelete: NoAction)
+  exceptions ErpStockException[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, transferId, lineNo])
+  @@index([tenantId, itemId])
+  @@schema("public")
+}
+
+/// Units of a transfer that did not arrive, reported by one person and
+/// resolved once (P25.2b). While it is open they stay in transit and no
+/// receipt may take them. A write-off is another person's, and posts an
+/// arrival and a correction, so every unit stays in the journal.
+model ErpStockException {
+  id               String                       @id @default(cuid())
+  tenantId         String
+  exceptionNumber  Int
+  kind             ErpStockExceptionKind
+  transferId       String
+  transferLineId   String
+  /// Where they should have arrived. Plain id, and its code (trigger).
+  warehouseId      String
+  warehouseCode    String
+  /// Plain id, and the codes the transfer line has (trigger).
+  itemId           String
+  itemSku          String
+  lotCode          String?
+  serialCode       String?
+  unitCode         String
+  quantity         Decimal                      @db.Decimal(20, 6)
+  state            ErpStockExceptionState       @default(OPEN)
+  outcome          ErpStockExceptionResolution?
+  reportedByUserId String
+  reportedAt       DateTime                     @default(now())
+  resolvedByUserId String?
+  resolvedAt       DateTime?
+  /// The TRANSFER_IN that took them out of transit.
+  movementId       String?
+  /// The correction that wrote them off.
+  correctionId     String?
+  /// Plain id of the shared task engine's Task.
+  taskId           String?
+  commandId        String
+  commandHash      String
+  version          Int                          @default(1)
+
+  tenant       Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  transfer     ErpStockTransfer     @relation(fields: [tenantId, transferId], references: [tenantId, id], onDelete: NoAction)
+  transferLine ErpStockTransferLine @relation(fields: [tenantId, transferLineId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, exceptionNumber])
+  @@unique([tenantId, commandId])
+  @@unique([tenantId, movementId])
+  @@index([tenantId, transferId])
+  @@index([tenantId, transferLineId])
+  @@index([tenantId, warehouseId, state])
+  @@index([tenantId, state, exceptionNumber])
   @@schema("public")
 }

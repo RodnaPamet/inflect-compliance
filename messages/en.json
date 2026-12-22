@@ -21901,7 +21901,13 @@
       "ERP_PURCHASE_ORDER_SENT_BACK": "Goods of a purchase order sent back to the supplier",
       "ERP_BILL_MATCH_PROPOSED": "Supplier bill matched to its purchase order",
       "ERP_BILL_MATCH_ACCEPTED": "Bill match accepted by a second person",
-      "ERP_BILL_MATCH_DISPUTED": "Bill match disputed"
+      "ERP_BILL_MATCH_DISPUTED": "Bill match disputed",
+      "ERP_STOCK_TRANSFER_DISPATCHED": "Warehouse transfer sent",
+      "ERP_STOCK_TRANSFER_RECEIVED": "Warehouse transfer received",
+      "ERP_STOCK_EXCEPTION_REPORTED": "Missing stock reported",
+      "ERP_STOCK_EXCEPTION_RESOLVED": "Missing stock resolved",
+      "ERP_WAREHOUSE_FROZEN": "Warehouse frozen",
+      "ERP_WAREHOUSE_UNFROZEN": "Warehouse freeze lifted"
     },
     "entity": {
       "access_review": "Access review",
@@ -22399,7 +22405,10 @@
       "erp_stock_reservation": "Stock reservation",
       "erp_cost_event": "Cost event",
       "erp_bill_match": "Bill match",
-      "erp_bill_match_line": "Bill match line"
+      "erp_bill_match_line": "Bill match line",
+      "erp_stock_transfer": "Warehouse transfer",
+      "erp_stock_transfer_line": "Warehouse transfer line",
+      "erp_stock_exception": "Missing stock report"
     }
   },
   "workspaceText": {
@@ -23119,6 +23128,9 @@
           "FAILED": "Failed"
         }
       }
+    },
+    "erpStockException": {
+      "title": "Find missing units: {exception}, transfer {transfer}"
     }
   },
   "financialYearEnd": {

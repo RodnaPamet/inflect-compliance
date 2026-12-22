@@ -25,7 +25,8 @@ import { runStockTx } from './stock-journal';
 import { assertErpInventory, erpPageSize, erpStaleVersion, isErpRecordId } from './policy';
 
 const warehouseSelect = {
-    id: true, warehouseCode: true, warehouseLabel: true, status: true, frozenAt: true, freezeCode: true,
+    id: true, warehouseCode: true, warehouseLabel: true, status: true, frozenAt: true, frozenByUserId: true, freezeCode: true,
+    lastUnfrozenAt: true, lastUnfrozenByUserId: true,
     version: true, createdAt: true, updatedAt: true,
 } satisfies Prisma.ErpWarehouseSelect;
 
@@ -96,7 +97,7 @@ async function withAuthority(db: PrismaTx, tenantId: string, warehouses: Warehou
     }));
 }
 
-async function readWarehouse(db: PrismaTx, ctx: RequestContext, warehouseId: string): Promise<ErpWarehouseView> {
+export async function readWarehouse(db: PrismaTx, ctx: RequestContext, warehouseId: string): Promise<ErpWarehouseView> {
     const row = isErpRecordId(warehouseId)
         ? await db.erpWarehouse.findFirst({ where: { tenantId: ctx.tenantId, id: warehouseId }, select: warehouseSelect })
         : null;

@@ -4402,3 +4402,35 @@ enum ErpBillMatchState {
 
   @@schema("public")
 }
+
+/// How far a transfer between two warehouses has come (P25.2b).
+enum ErpStockTransferStatus {
+  IN_TRANSIT
+  PARTIALLY_RECEIVED
+  COMPLETED
+
+  @@schema("public")
+}
+
+/// What went wrong with stock on its way (P25.2b).
+enum ErpStockExceptionKind {
+  TRANSFER_MISSING
+
+  @@schema("public")
+}
+
+enum ErpStockExceptionState {
+  OPEN
+  RESOLVED
+
+  @@schema("public")
+}
+
+/// Where missing units turned out to be (P25.2b).
+enum ErpStockExceptionResolution {
+  FOUND
+  RETURNED_TO_SOURCE
+  WRITTEN_OFF
+
+  @@schema("public")
+}

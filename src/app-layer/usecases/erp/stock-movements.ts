@@ -72,7 +72,7 @@ export function cleanOccurredAt(raw: string | null | undefined, now: Date): Date
 }
 
 /** Canonical where two spellings mean the same: a code's case, an absent field. */
-function askedKey(line: StockAllocationRequest | StockReceiptLineRequest): Record<string, unknown> {
+export function askedKey(line: StockAllocationRequest | StockReceiptLineRequest): Record<string, unknown> {
     const { itemId, binId, quantity, unitId, lotCode, serialCodes } = line;
     return {
         itemId, binId: binId ?? null, quantity: quantity ?? null, unitId: unitId ?? null,

@@ -87,8 +87,13 @@ type DeleteIn = (where: { where: { tenantId: { in: string[] } } }) => Promise<un
 /** The stock tables and the master records above, in the order their keys allow. */
 export function stockTables(prisma: PrismaClient): DeleteIn[] {
     return [
+        (w) => prisma.taskLink.deleteMany(w),
+        (w) => prisma.task.deleteMany(w),
         (w) => prisma.erpCostEvent.deleteMany(w),
         (w) => prisma.erpStockReservation.deleteMany(w),
+        (w) => prisma.erpStockException.deleteMany(w),
+        (w) => prisma.erpStockTransferLine.deleteMany(w),
+        (w) => prisma.erpStockTransfer.deleteMany(w),
         (w) => prisma.erpStockMovementLine.deleteMany(w),
         (w) => prisma.erpStockMovement.deleteMany(w),
         (w) => prisma.erpStockBalance.deleteMany(w),

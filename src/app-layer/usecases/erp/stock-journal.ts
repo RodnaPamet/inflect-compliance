@@ -204,6 +204,14 @@ export function rethrowStockGuard(err: unknown): never {
             throw new ConflictError('Stock is still reserved here. Dispatch or release it first.', { reason });
         case 'ERP_STOCK_HANDBACK_IN_TRANSIT':
             throw new ConflictError('A transfer of this warehouse is still on its way.', { reason });
+        case 'ERP_STOCK_TRANSFER_EXCEEDED':
+            throw new ConflictError('No more than what is still on its way can arrive or be missing.', { reason });
+        case 'ERP_STOCK_TRANSFER_BEFORE_DISPATCH':
+            throw new ConflictError('That is before the transfer was sent.', { reason });
+        case 'ERP_STOCK_EXCEPTION_RESOLVED':
+            throw new ConflictError('That exception was already resolved.', { reason });
+        case 'ERP_WAREHOUSE_NOT_RECONCILED':
+            throw new ConflictError('The balances of this warehouse are not the sum of its journal. Correct them first.', { reason });
         case 'ERP_STOCK_OUTSTANDING':
             throw new ConflictError('The other system still holds stock for orders. Take every one of those over first.', {
                 reason: 'ERP_STOCK_OUTSTANDING_UNACKNOWLEDGED',
@@ -218,6 +226,10 @@ export function rethrowStockGuard(err: unknown): never {
             throw new ConflictError('Part of that delivery was sent back to the supplier. Undo that first.', { reason });
         case 'ERP_PURCHASE_ORDER_SOURCE':
         case 'ERP_STOCK_TRACKING':
+        case 'ERP_STOCK_TRANSFER_INVALID':
+        case 'ERP_STOCK_EXCEPTION_INVALID':
+        case 'ERP_WAREHOUSE_SECOND_PERSON':
+        case 'ERP_WAREHOUSE_FREEZE_FIXED':
         case 'ERP_STOCK_AUTHORITY_FIXED':
         case 'ERP_STOCK_AUTHORITY_ACTIVATION':
         case 'ERP_STOCK_AUTHORITY_OVERLAP':

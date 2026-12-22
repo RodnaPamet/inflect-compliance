@@ -82,6 +82,9 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     ErpCostEvent: 'tests/integration/erp-stock-database-guards.test.ts',
     ErpBillMatch: 'tests/integration/erp-bill-match.test.ts',
     ErpBillMatchLine: 'tests/integration/erp-bill-match.test.ts',
+    ErpStockTransfer: 'tests/integration/erp-stock-transfer-guards.test.ts',
+    ErpStockTransferLine: 'tests/integration/erp-stock-transfer-guards.test.ts',
+    ErpStockException: 'tests/integration/erp-stock-transfer-guards.test.ts',
     // Vector store Phase 1.7 — both tables, one file, against the real tables
     // with pgvector loaded and RLS live: B's nearest-neighbour query, key
     // listing, chunk read, write and delete never reach A's rows, the

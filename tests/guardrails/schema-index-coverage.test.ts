@@ -849,6 +849,16 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ErpBillMatchLine:
         'usecases/erp/bill-matches.ts reads one match\'s lines (equality on tenantId and matchId, ORDER BY lineNo, take 100), served ' +
         'by the unique [tenantId, matchId, purchaseOrderLineId].',
+    // ── ERP's transfers and missing units (Inflect Business P25.2b) ──
+    ErpStockTransfer:
+        'usecases/erp/stock-transfers.ts pages transfers (equality on tenantId, optional status and either end, transferNumber below a ' +
+        'cursor, DESC, take + 1), served by the unique [tenantId, transferNumber] and the two [tenantId, warehouse, status] indexes.',
+    ErpStockTransferLine:
+        'usecases/erp/stock-transfer-records.ts reads the lines of one transfer (equality on tenantId and transferId, ORDER BY lineNo), ' +
+        'served by the unique [tenantId, transferId, lineNo].',
+    ErpStockException:
+        'usecases/erp/stock-exceptions.ts pages exceptions (equality on tenantId, optional warehouseId, transferId, itemId and state, ' +
+        'exceptionNumber below a cursor, DESC, take + 1), served by the unique [tenantId, exceptionNumber] and [tenantId, warehouseId, state].',
     ErpAccountingPolicy:
         'usecases/erp/books.ts reads one book\'s policy revisions (equality on tenantId and bookId, optionally status, ' +
         'ORDER BY revision or effectiveFrom, take 500), served by [tenantId, bookId, status] and the unique [bookId, revision].',
