@@ -243,6 +243,7 @@ describe('owners', () => {
             'schemaFiles.erp-assets.prisma',
             'schemaFiles.erp-bank.prisma',
             'schemaFiles.erp-close.prisma',
+            'schemaFiles.erp-declarations.prisma',
             'schemaFiles.erp-documents.prisma',
             'schemaFiles.erp-filing.prisma',
             'schemaFiles.erp-hr.prisma',
