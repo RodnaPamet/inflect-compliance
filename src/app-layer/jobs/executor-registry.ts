@@ -1188,6 +1188,16 @@ executorRegistry.register('pm-page-sortkey-rebalance', async (payload) => {
     return makeResult('pm-page-sortkey-rebalance', startedAt, startMs, r.pages, r.pages, 0, { tenantId, groups: r.groups, pages: r.pages });
 });
 
+// Islestone module A20d: the PM reminder of last week's time not submitted, in the morning (`nightlyJobTimes`); it reminds on a Monday only.
+executorRegistry.register('pm-timesheet-reminder', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmTimesheetReminder } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmTimesheetReminder({ tenantId });
+    return makeResult('pm-timesheet-reminder', startedAt, startMs, r.reminded, r.reminded, 0, { tenantId, reminded: r.reminded });
+});
+
 // Islestone module A16: the PM goals' and initiatives' purge for one workspace.
 executorRegistry.register('pm-goal-purge', async (payload) => {
     const startedAt = new Date().toISOString();

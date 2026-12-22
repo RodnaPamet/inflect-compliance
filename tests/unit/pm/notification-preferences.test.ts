@@ -35,6 +35,7 @@ describe('the PM notification preferences', () => {
             PM_TIMESHEET_SUBMITTED: 'OFF',
             PM_TIMESHEET_RETURNED: 'IMMEDIATE',
             PM_TIMESHEET_APPROVED: 'OFF',
+            PM_TIMESHEET_REMINDER: 'OFF',
         });
     });
 
@@ -102,6 +103,7 @@ describe("a bell's key", () => {
         for (const type of ['PM_TIMESHEET_SUBMITTED', 'PM_TIMESHEET_RETURNED', 'PM_TIMESHEET_APPROVED'] as const) {
             expect(about(type, bellKeys.timesheet('t', type, 'sheet-1', 3, 'u'))).toEqual({ about: type === 'PM_TIMESHEET_SUBMITTED' ? 'timesheet' : 'ownWeek', id: 'sheet-1' });
         }
+        expect(about('PM_TIMESHEET_REMINDER', bellKeys.timesheetReminder('t', DAY, 'u'))).toEqual({ about: 'ownWeek', id: DAY });
     });
 
     it('says nothing for a row with no key, or of a type the module does not write', () => {
