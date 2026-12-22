@@ -115,6 +115,24 @@
         --wx-timescale-border: 1px solid var(--border-subtle);
         color: var(--content-default);
         background: var(--bg-default);
+        /* The core stylesheet also applies the base font; without these the
+           widget inherits the page's 16px and its cells are cut. */
+        font-family: var(--wx-font-family);
+        font-size: var(--wx-font-size);
+        line-height: var(--wx-line-height);
+        font-weight: var(--wx-font-weight);
+    }
+
+    /* A month wider than its cell ends in an ellipsis, on one line. */
+    .pm-timeline .wx-scale .wx-cell,
+    .pm-timeline .wx-scale .wx-cell > * {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .pm-timeline .wx-cell.wx-col-pmFloat {
+        padding: 0 6px;
     }
 
     /* The tree's expand and collapse, without the icon font. */
@@ -178,9 +196,14 @@
         background: var(--content-warning);
         box-shadow: 0 0 0 1px var(--bg-default);
     }
-    .pm-timeline .pm-timeline-bar[data-context='true'],
-    .pm-timeline .pm-timeline-bar[data-done='true'] {
-        opacity: 0.55;
+    /* A finished item and an item from outside the scope: the bar itself is
+       quiet and its text stays readable (faded text on a full bar was not). */
+    .pm-timeline .wx-bar:has(> [data-context='true']),
+    .pm-timeline .wx-bar:has(> [data-done='true']) {
+        --wx-gantt-task-color: color-mix(in srgb, var(--brand-default) 25%, var(--bg-default));
+        --wx-gantt-task-font-color: var(--content-emphasis);
+        --wx-gantt-summary-color: color-mix(in srgb, var(--content-muted) 25%, var(--bg-default));
+        --wx-gantt-summary-font-color: var(--content-emphasis);
     }
     .pm-timeline .pm-timeline-bar[data-kind='project-due'] {
         box-shadow: inset 0 0 0 2px var(--content-error);
