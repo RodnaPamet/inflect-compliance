@@ -1,0 +1,200 @@
+/**
+ * The evidence-gap projection's joins over fake repository reads: which
+ * controls lose their last support by the horizon and why, how losing
+ * controls reach requirements directly and through mappings across a
+ * framework family, and that a cut read claims no loss at all.
+ */
+const mockDb = { marker: 'tx' };
+jest.mock('@/lib/db-context', () => ({
+    ...jest.requireActual('@/lib/db-context'),
+    runInTenantContext: (_ctx: unknown, fn: (db: unknown) => unknown) => fn(mockDb),
+}));
+jest.mock('@/app-layer/repositories/EvidenceGapRepository', () => ({
+    EvidenceGapRepository: {
+        listQualifyingEvidence: jest.fn(),
+        listControlEdges: jest.fn(),
+        listRequirementEdges: jest.fn(),
+        listCatalogue: jest.fn(),
+        listRequirementsByCodes: jest.fn(),
+        listMappingsFromSources: jest.fn(),
+    },
+}));
+
+import { projectEvidenceGaps, qualifiesAtHorizon } from '@/app-layer/services/evidence-gap-projection';
+import {
+    EvidenceGapRepository,
+    type CatalogueRow,
+    type ControlRequirementEdgeRow,
+    type EvidenceControlEdgeRow,
+    type MappingEdgeRow,
+    type QualifyingEvidenceRow,
+    type RequirementRow,
+} from '@/app-layer/repositories/EvidenceGapRepository';
+import { makeRequestContext } from '../helpers/make-context';
+
+const repo = jest.mocked(EvidenceGapRepository);
+const NOW = new Date('2026-01-01T00:00:00Z');
+const ctx = makeRequestContext('ADMIN');
+
+function ev(id: string, over: Partial<QualifyingEvidenceRow> = {}): QualifyingEvidenceRow {
+    return { id, status: 'APPROVED', isArchived: false, deletedAt: null, expiredAt: null, retentionUntil: null, ...over };
+}
+function evLink(id: string, evidenceId: string, controlId: string, code: string | null): EvidenceControlEdgeRow {
+    return { id, evidenceId, controlId, control: { code, name: `Control ${controlId}` } };
+}
+function reqLink(id: string, controlId: string, requirementId: string, frameworkId: string, code: string): ControlRequirementEdgeRow {
+    return { id, controlId, requirementId, requirement: { code, frameworkId } };
+}
+function mapping(id: string, source: string, target: string, frameworkId: string, code: string): MappingEdgeRow {
+    return { id, sourceRequirementId: source, targetRequirementId: target, strength: 'EQUAL', targetRequirement: { code, frameworkId } };
+}
+
+beforeEach(() => {
+    jest.resetAllMocks();
+});
+
+describe('qualifiesAtHorizon', () => {
+    it('is false for an item that does not qualify now, whatever the horizon', () => {
+        expect(qualifiesAtHorizon(ev('e', { status: 'DRAFT' }), NOW, new Date('2026-02-01T00:00:00Z'))).toBe(false);
+    });
+});
+
+describe('projectEvidenceGaps — empty and cut populations', () => {
+    it('is NOT_ASSESSED with no qualifying evidence, stamped with the current time when none is given', async () => {
+        repo.listQualifyingEvidence.mockResolvedValue([]);
+        const before = Date.now();
+        const out = await projectEvidenceGaps(ctx, { horizonDays: 1 });
+        expect(out.status).toBe('NOT_ASSESSED');
+        const stamped = Date.parse(out.now);
+        expect(stamped).toBeGreaterThanOrEqual(before);
+        expect(Date.parse(out.horizon) - stamped).toBe(86_400_000);
+        expect(repo.listControlEdges).not.toHaveBeenCalled();
+    });
+
+    it('is INCOMPLETE, not NOT_ASSESSED, when the evidence read was cut and nothing qualifies in what was read', async () => {
+        repo.listQualifyingEvidence.mockResolvedValue([
+            ev('e1', { status: 'DRAFT' }),
+            ev('e2', { status: 'DRAFT' }),
+        ]);
+        const out = await projectEvidenceGaps(ctx, { horizonDays: 30, now: NOW, caps: { evidence: 1 } });
+        expect(out).toMatchObject({ status: 'INCOMPLETE', truncated: true, truncatedReads: ['evidence'], controls: [] });
+        expect(repo.listQualifyingEvidence).toHaveBeenCalledWith(mockDb, ctx, NOW, 2);
+    });
+});
+
+describe('projectEvidenceGaps — losses and the requirements they reach', () => {
+    const catalogue: CatalogueRow[] = [
+        { id: 'fw-iso', key: 'ISO27001', name: 'ISO', sourceUrn: 'urn:test:iso' },
+        { id: 'fw-nist', key: 'NIST', name: 'NIST', sourceUrn: 'urn:test:nist' },
+        { id: 'fw-soc', key: 'SOC2', name: 'SOC 2', sourceUrn: 'urn:test:soc2' },
+    ];
+    const siblings: RequirementRow[] = [
+        { id: 'req-iso-a', frameworkId: 'fw-iso', code: 'A.5.1' },
+        { id: 'req-dup1', frameworkId: 'fw-soc', code: 'CC1' },
+        { id: 'req-dup2', frameworkId: 'fw-soc', code: 'CC1' },
+        // Same family, another obligation: not a sibling of anything lost.
+        { id: 'req-other', frameworkId: 'fw-soc', code: 'CC9' },
+        // A framework the catalogue does not hold: no family key at all.
+        { id: 'req-orphan', frameworkId: 'fw-gone', code: 'A.5.1' },
+    ];
+
+    function arrange() {
+        repo.listQualifyingEvidence.mockResolvedValue([
+            ev('ev-a', { retentionUntil: new Date('2026-01-10T00:00:00Z') }),
+            ev('ev-b', { expiredAt: new Date('2026-01-20T00:00:00Z') }),
+            ev('ev-c'),
+            ev('ev-d', { retentionUntil: new Date('2026-01-05T00:00:00Z') }),
+        ]);
+        repo.listControlEdges.mockResolvedValue([
+            evLink('l4', 'ev-d', 'ctl-1', null),
+            evLink('l2', 'ev-b', 'ctl-1', null),
+            evLink('l1', 'ev-a', 'ctl-1', null),
+            evLink('l3', 'ev-c', 'ctl-2', 'C-2'),
+            evLink('l5', 'ev-a', 'ctl-3', 'C-3'),
+            // A link to evidence outside the read is never support.
+            evLink('lg', 'ev-ghost', 'ctl-9', 'C-9'),
+        ]);
+        repo.listRequirementEdges.mockResolvedValue([
+            reqLink('rl1', 'ctl-1', 'req-iso-a', 'fw-iso', 'A.5.1'),
+            reqLink('rl2', 'ctl-3', 'req-iso-a', 'fw-iso', 'A.5.1'),
+            reqLink('rl3', 'ctl-1', 'req-x', 'fw-unknown', 'X1'),
+            reqLink('rl4', 'ctl-3', 'req-dup1', 'fw-soc', 'CC1'),
+            reqLink('rl5', 'ctl-3', 'req-dup2', 'fw-soc', 'CC1'),
+        ]);
+        repo.listCatalogue.mockResolvedValue(catalogue);
+        repo.listRequirementsByCodes.mockResolvedValue(siblings);
+        repo.listMappingsFromSources.mockResolvedValue([
+            mapping('m1', 'req-iso-a', 'req-nist-1', 'fw-nist', 'PR.1'),
+            mapping('m2', 'req-dup1', 'req-nist-1', 'fw-nist', 'PR.1'),
+            mapping('m3', 'req-other', 'req-nist-2', 'fw-nist', 'PR.2'),
+            mapping('m4', 'req-iso-a', 'req-dup2', 'fw-soc', 'CC1'),
+        ]);
+    }
+
+    it('names each losing control with every lapsing item, sorted, and why it lapses', async () => {
+        arrange();
+        const out = await projectEvidenceGaps(ctx, { horizonDays: 30, now: NOW });
+        if (out.status !== 'COMPLETE') throw new Error(`expected COMPLETE, got ${out.status}`);
+        expect(out.counts).toEqual({ supportedNow: 3, supportedAtHorizon: 1, qualifyingEvidenceNow: 4 });
+        expect(out.controls.map((c) => c.controlId)).toEqual(['ctl-1', 'ctl-3']);
+        expect(out.controls[0]).toEqual({
+            controlId: 'ctl-1',
+            code: null,
+            name: 'Control ctl-1',
+            supportNow: 3,
+            evidence: [
+                { evidenceId: 'ev-a', linkId: 'l1', retentionUntil: '2026-01-10T00:00:00.000Z', expiredAt: null, cause: 'RETENTION_SWEEP' },
+                { evidenceId: 'ev-b', linkId: 'l2', retentionUntil: null, expiredAt: '2026-01-20T00:00:00.000Z', cause: 'EXPIRY' },
+                { evidenceId: 'ev-d', linkId: 'l4', retentionUntil: '2026-01-05T00:00:00.000Z', expiredAt: null, cause: 'RETENTION_SWEEP' },
+            ],
+        });
+        expect(out.controls[1]).toMatchObject({ controlId: 'ctl-3', code: 'C-3', supportNow: 1 });
+    });
+
+    it('reaches requirements directly and through mappings, family siblings included, one witness each', async () => {
+        arrange();
+        const out = await projectEvidenceGaps(ctx, { horizonDays: 30, now: NOW });
+        if (out.status !== 'COMPLETE') throw new Error(`expected COMPLETE, got ${out.status}`);
+        const byId = new Map(out.requirements.map((r) => [r.requirementId, r] as const));
+        expect([...byId.keys()].sort()).toEqual(['req-dup1', 'req-dup2', 'req-iso-a', 'req-nist-1', 'req-x']);
+
+        expect(byId.get('req-iso-a')).toEqual({
+            requirementId: 'req-iso-a',
+            frameworkKey: 'ISO27001',
+            code: 'A.5.1',
+            via: 'DIRECT',
+            controlIds: ['ctl-1', 'ctl-3'],
+            witness: { controlId: 'ctl-1', linkId: 'rl1', linkedRequirementId: 'req-iso-a' },
+        });
+        // A framework outside the catalogue is named by its id.
+        expect(byId.get('req-x')).toMatchObject({ frameworkKey: 'fw-unknown', via: 'DIRECT', controlIds: ['ctl-1'] });
+        // Direct, and also a mapping target: stays DIRECT and gains the inherited controls.
+        expect(byId.get('req-dup2')).toMatchObject({ via: 'DIRECT', controlIds: ['ctl-1', 'ctl-3'] });
+        expect(byId.get('req-nist-1')).toEqual({
+            requirementId: 'req-nist-1',
+            frameworkKey: 'NIST',
+            code: 'PR.1',
+            via: 'INHERITED',
+            controlIds: ['ctl-1', 'ctl-3'],
+            witness: {
+                controlId: 'ctl-1',
+                linkId: 'rl1',
+                linkedRequirementId: 'req-iso-a',
+                mapping: { id: 'm1', strength: 'EQUAL' },
+            },
+        });
+        // A mapping from a requirement no lost control reaches builds no impact.
+        expect(byId.has('req-nist-2')).toBe(false);
+
+        // Same framework and code are ordered by requirement id.
+        const soc = out.requirements.filter((r) => r.frameworkKey === 'SOC2').map((r) => r.requirementId);
+        expect(soc).toEqual(['req-dup1', 'req-dup2']);
+        expect(repo.listMappingsFromSources).toHaveBeenCalledWith(
+            mockDb,
+            ctx,
+            ['req-dup1', 'req-dup2', 'req-iso-a'],
+            NOW,
+            expect.any(Number),
+        );
+    });
+});
