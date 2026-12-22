@@ -44,6 +44,9 @@
         "docs/agent-memory-design.md": {
             "class": "living"
         },
+        "docs/agent-personas.md": {
+            "class": "living"
+        },
         "docs/agent-skill-standard.md": {
             "class": "authoritative"
         },
@@ -543,6 +546,9 @@
             "class": "authoritative"
         },
         "docs/runbooks/calendar-vendor-verification.md": {
+            "class": "authoritative"
+        },
+        "docs/runbooks/crm-pilot.md": {
             "class": "authoritative"
         },
         "docs/runbooks/dsar-erasure.md": {

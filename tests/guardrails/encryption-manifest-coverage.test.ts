@@ -74,6 +74,9 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     'CrmLead.disqualifiedReason':
         'Why a seller closed a lead (Inflect Business P03.1): a fixed CODE from CRM_DISQUALIFY_REASONS ' +
         '(NOT_A_FIT, NO_BUDGET, …), checked by disqualifyCrmLead, never prose.',
+    'ModuleDispatchHold.holdReason':
+        'Why a module\'s dispatch is held (Inflect Business P13.2): a fixed CODE, only RESTORE, pinned by the ' +
+        'CHECK ModuleDispatchHold_hold_reason_known; no prose and no personal data.',
     'CrmImportRow.rejectReason':
         'Why an import row is not imported (Inflect Business P03.3): a fixed CODE from CRM_IMPORT_REJECT_CODES ' +
         '(NAME_MISSING, EMAIL_INVALID, …), set only by the import planner and committer, never prose. ' +
@@ -99,6 +102,18 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'stored body is the one that arrived, and the replay unique index ' +
         '(tenant, consumer, jti, digest) — an encrypted column could not be ' +
         'compared by the database at all.',
+    'AgentProfileVersion.personaContentHash':
+        "SHA-256 of a persona in Inflect's own catalogue (agent personas, Step 2): the persona text is shipped source, so the hash reveals nothing a tenant wrote.",
+    'ErpSalesDocument.contentHash':
+        'The hex SHA-256 of a sales document\'s canonical frozen content (Inflect Business P16.1), never the ' +
+        'content: frozen by the document trigger and recomputed on every rendering to prove the stored ' +
+        'document is the one issued, so it must be plaintext.',
+    'ErpSalesDocument.noteReason':
+        'A closed code (PRICE_CHANGE, RETURN, DISCOUNT, CANCELLATION, ERROR_CORRECTION) naming why a debit or ' +
+        'credit note was issued (Inflect Business P16.1); never free text, and a statutory field of the note.',
+    'ErpDueReminder.withdrawnReason':
+        'A closed code (SETTLED, DISPUTED, AMOUNT_CHANGED), held by a CHECK, naming why a queued due ' +
+        'reminder was withdrawn at delivery (Inflect Business P16.H); never free text.',
     'ErpAccountingPolicy.contentHash':
         'The hex SHA-256 of an accounting policy revision\'s canonical content (Inflect Business P14.2), ' +
         'never the content: frozen at insert by the policy trigger, and compared by equality when a ' +

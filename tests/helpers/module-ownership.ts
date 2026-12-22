@@ -457,6 +457,16 @@ export const AUDIT_EDITION_ONLY_GATES: readonly AuditOnlyGate[] = [
         reaches: /\bcopyEvidenceRequestsForward\(/,
     },
     {
+        name: 'evidence-request-find-replace',
+        refusedIn: 'src/app-layer/usecases/audit-evidence-requests.ts',
+        inFunction: 'assertReplaceOffered',
+        refusal: /\(await readTenantEdition\(\{ tenantId: ctx\.tenantId \}\)\) !== 'AUDIT'\)\s*\{\s*throw forbidden\(NOT_IN_EDITION/,
+        entries: ['previewEvidenceRequestReplace', 'replaceInEvidenceRequests'],
+        call: 'await assertReplaceOffered(ctx, input.auditId)',
+        scope: 'method',
+        reaches: /\b(previewEvidenceRequestReplace|replaceInEvidenceRequests)\(/,
+    },
+    {
         name: 'setRequestStatusBells',
         refusedIn: 'src/app-layer/usecases/request-status-bells.ts',
         inFunction: 'setRequestStatusBells',

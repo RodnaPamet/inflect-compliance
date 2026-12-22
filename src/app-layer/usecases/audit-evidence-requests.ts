@@ -57,6 +57,7 @@ import {
     offeredActions,
     peopleRefusal,
     restrictionRefusal,
+    editRefusal,
     type EvidenceRequestFacts,
     type EvidenceRequestStatus,
     type EvidenceRequestTransition,
@@ -101,6 +102,16 @@ import { fileSafetyOf, type FileSafety } from '../services/file-safety';
 import { countRequestNotes } from './evidence-request-notes';
 import { addTagsInTx, cleanTag, copyTagsInTx, TAG_SELECT, tagViewOf } from './evidence-request-tags';
 import { REQUEST_TAG_CAP, tagKeyOf, type RequestTagView } from '@/lib/audit-evidence-requests/tags';
+import {
+    excerptOfReplace,
+    FIND_MAX_LENGTH,
+    planReplace,
+    REPLACE_APPLY_MAX,
+    REPLACEMENT_MAX_LENGTH,
+    type ReplaceField,
+    type ReplaceOptions,
+    type ReplaceSkipReason,
+} from '@/lib/audit-evidence-requests/find-replace';
 import {
     dayAsDate,
     dayIn,
@@ -289,7 +300,12 @@ export interface EvidenceRequestView {
     clientRestrictions?: { set: RequestRestrictions; editable: boolean };
 }
 
-function factsOf(row: RequestRow): EvidenceRequestFacts {
+/** What the request rules read of a request row. */
+type FactsRow = Pick<RequestRow, 'status' | 'requesters' | 'requestees' | 'submittedByUserId'> & {
+    audit: Pick<RequestRow['audit'], 'status'>;
+};
+
+function factsOf(row: FactsRow): EvidenceRequestFacts {
     return {
         status: row.status as EvidenceRequestStatus,
         requesterIds: row.requesters.map((p) => p.userId),
@@ -2338,6 +2354,248 @@ export async function copyEvidenceRequestsForward(
                 adjusted: out.adjusted.length,
                 templatesCopied: out.templatesCopied,
                 tagsCopied: out.tagsCopied,
+            },
+        });
+        return out;
+    });
+}
+
+// ─── Find and replace (Infleqt Audit 4Up) ───────────────────────────
+
+/** An audit with more requests than this is refused rather than searched in part. */
+export const REPLACE_READ_CAP = IMPORT_EXISTING_TITLES_CAP;
+
+const REPLACE_SELECT = {
+    id: true,
+    number: true,
+    title: true,
+    description: true,
+    status: true,
+    updatedAt: true,
+    submittedByUserId: true,
+    audit: { select: { status: true } },
+    requesters: { select: { userId: true, isPrimary: true } },
+    requestees: { select: { userId: true, isPrimary: true } },
+} satisfies Prisma.AuditEvidenceRequestSelect;
+
+type ReplaceRow = Prisma.AuditEvidenceRequestGetPayload<{ select: typeof REPLACE_SELECT }>;
+
+export interface EvidenceRequestReplaceInput {
+    auditId: string;
+    find: string;
+    replacement: string;
+    matchCase: boolean;
+    fields: ReplaceField[];
+}
+
+export interface EvidenceRequestReplaceMatch {
+    id: string;
+    label: string;
+    status: EvidenceRequestStatus;
+    title: string;
+    /** The title afterwards; null when the title does not change. */
+    titleAfter: string | null;
+    titleMatches: number;
+    descriptionMatches: number;
+    /** The description around its first match, before and after; null when it does not change. */
+    descriptionExcerpt: { before: string; after: string } | null;
+    /** Names this request's text as previewed; the apply refuses a request whose text has moved since. */
+    fingerprint: string;
+    /** Why it would be left as it is; null when it would change. */
+    skip: ReplaceSkipReason | null;
+}
+
+export interface EvidenceRequestReplacePreview {
+    matches: EvidenceRequestReplaceMatch[];
+    /** Matching requests the caller may change (`skip` null). */
+    changeable: number;
+    /** How many occurrences, in the requests that would change. */
+    occurrences: number;
+}
+
+export interface EvidenceRequestReplaceResult {
+    changed: number;
+    changedIds: string[];
+    skipped: Array<{ id: string; label: string; title: string; reason: ReplaceSkipReason }>;
+}
+
+/** Names a request's title and description as they stand, so a preview binds the apply to what it showed. */
+function replaceFingerprintOf(row: { title: string; description: string | null }): string {
+    return createHash('sha256').update(`${row.title}\u0000${row.description ?? ''}`).digest('hex');
+}
+
+function replaceOptionsOf(input: EvidenceRequestReplaceInput): ReplaceOptions {
+    if (input.find.length === 0 || input.find.length > FIND_MAX_LENGTH) {
+        throw badRequest('Type the text to find, at most 200 characters.', { reason: 'FIND_INVALID' });
+    }
+    if (input.replacement.length > REPLACEMENT_MAX_LENGTH) {
+        throw badRequest('The replacement is at most 500 characters.', { reason: 'REPLACEMENT_TOO_LONG' });
+    }
+    if (input.fields.length === 0) {
+        throw badRequest('Choose titles, descriptions or both.', { reason: 'NO_FIELDS' });
+    }
+    return { find: input.find, replacement: input.replacement, matchCase: input.matchCase };
+}
+
+/**
+ * The gates a find and replace passes before anything is read: someone doing
+ * fieldwork, in an audit firm's workspace (decision 167). The audit's being
+ * live is asked in the transaction.
+ */
+async function assertReplaceOffered(ctx: RequestContext, auditId: string): Promise<void> {
+    await assertCanCreateEvidenceRequest(ctx, auditId);
+    if ((await readTenantEdition({ tenantId: ctx.tenantId })) !== 'AUDIT') {
+        throw forbidden(NOT_IN_EDITION, { reason: NOT_IN_EDITION });
+    }
+}
+
+/** Why the edit rule leaves this request as it is, as a find and replace reports it. */
+function editSkipOf(ctx: RequestContext, row: ReplaceRow): ReplaceSkipReason | null {
+    const refusal = editRefusal(viewer(ctx), factsOf(row));
+    if (refusal === null) return null;
+    // The audit was checked live before anything was read.
+    return refusal === 'NOT_A_REQUESTER' ? 'NOT_A_REQUESTER' : 'WRONG_STATUS';
+}
+
+/**
+ * Preview a find and replace across one audit's request titles and
+ * descriptions (Infleqt Audit 4Up; owner decisions 164-167): every request in
+ * which the text occurs, what its title and description become, and why one
+ * would be left as it is. Changes nothing. Someone doing fieldwork, in an
+ * audit firm's workspace, on a live audit. The text is found literally,
+ * ignoring case unless `matchCase` is set (decision 165). Requests the edit
+ * rule refuses the caller are listed as skipped, with the reason (decision
+ * 164). An audit past the read cap is refused rather than searched in part.
+ */
+export async function previewEvidenceRequestReplace(
+    ctx: RequestContext,
+    input: EvidenceRequestReplaceInput,
+): Promise<EvidenceRequestReplacePreview> {
+    await assertReplaceOffered(ctx, input.auditId);
+    const options = replaceOptionsOf(input);
+    return runInTenantContext(ctx, async (db) => {
+        await assertAuditWritable(db, ctx, input.auditId);
+        const rows = await db.auditEvidenceRequest.findMany({
+            where: { tenantId: ctx.tenantId, auditId: input.auditId },
+            select: REPLACE_SELECT,
+            orderBy: { number: 'asc' },
+            take: REPLACE_READ_CAP + 1,
+        });
+        if (rows.length > REPLACE_READ_CAP) {
+            throw new ConflictError('This audit has too many evidence requests to search at once.', {
+                reason: 'AUDIT_TOO_LARGE_TO_SEARCH',
+            });
+        }
+        const matches: EvidenceRequestReplaceMatch[] = [];
+        let occurrences = 0;
+        for (const row of rows) {
+            const plan = planReplace(row, options, input.fields);
+            if (plan.titleMatches + plan.descriptionMatches === 0) continue;
+            const skip = editSkipOf(ctx, row) ?? plan.refusal;
+            if (skip === null) occurrences += plan.titleMatches + plan.descriptionMatches;
+            matches.push({
+                id: row.id,
+                label: evidenceRequestLabel(row.number),
+                status: row.status as EvidenceRequestStatus,
+                title: row.title,
+                titleAfter: plan.titleAfter,
+                titleMatches: plan.titleMatches,
+                descriptionMatches: plan.descriptionMatches,
+                descriptionExcerpt: plan.descriptionMatches > 0 ? excerptOfReplace(row.description ?? '', options) : null,
+                fingerprint: replaceFingerprintOf(row),
+                skip,
+            });
+        }
+        return { matches, changeable: matches.filter((m) => m.skip === null).length, occurrences };
+    });
+}
+
+/**
+ * Apply a find and replace to the requests a preview showed (Infleqt Audit
+ * 4Up): each named request whose title and description still read as they
+ * did (its `fingerprint`), and that the edit rule still lets the caller
+ * change, gets the replacement, judged and cleaned as an edit's text is. Any
+ * other is reported skipped with its reason; nothing is half-applied to a
+ * request. Each change is audited as that request's edit; one more row
+ * records the act. Nobody is told, as an edit tells nobody (decision 166).
+ */
+export async function replaceInEvidenceRequests(
+    ctx: RequestContext,
+    input: EvidenceRequestReplaceInput & { requests: Array<{ id: string; fingerprint: string }> },
+): Promise<EvidenceRequestReplaceResult> {
+    await assertReplaceOffered(ctx, input.auditId);
+    const options = replaceOptionsOf(input);
+    const wanted = new Map(input.requests.map((r) => [r.id, r.fingerprint]));
+    if (wanted.size === 0) throw badRequest('Choose at least one request to change.', { reason: 'NOTHING_TO_REPLACE' });
+    if (wanted.size > REPLACE_APPLY_MAX) {
+        throw badRequest('At most 500 evidence requests can be changed at once.', { reason: 'TOO_MANY_REQUESTS' });
+    }
+    return runInTenantContext(ctx, async (db) => {
+        await assertAuditWritable(db, ctx, input.auditId);
+        const rows = await db.auditEvidenceRequest.findMany({
+            where: { tenantId: ctx.tenantId, auditId: input.auditId, id: { in: [...wanted.keys()] } },
+            select: REPLACE_SELECT,
+            orderBy: { number: 'asc' },
+            take: wanted.size,
+        });
+        // Every id must be one of this audit's requests: one that is not reads as missing.
+        if (rows.length !== wanted.size) throw notFound('Evidence request not found');
+
+        const out: EvidenceRequestReplaceResult = { changed: 0, changedIds: [], skipped: [] };
+        for (const row of rows) {
+            const label = evidenceRequestLabel(row.number);
+            const skip = (reason: ReplaceSkipReason) => out.skipped.push({ id: row.id, label, title: row.title, reason });
+            if (replaceFingerprintOf(row) !== wanted.get(row.id)) {
+                skip('CHANGED');
+                continue;
+            }
+            const plan = planReplace(row, options, input.fields);
+            const refusal = editSkipOf(ctx, row) ?? plan.refusal;
+            if (refusal) {
+                skip(refusal);
+                continue;
+            }
+            const data: { title?: string; description?: string | null } = {};
+            if (plan.titleAfter !== null) data.title = cleanTitle(plan.titleAfter);
+            if (plan.descriptionAfter !== null) data.description = cleanText(plan.descriptionAfter);
+            // A compare-and-set on what was read, so an edit at the same moment wins and this one skips.
+            const written = await db.auditEvidenceRequest.updateMany({
+                where: { id: row.id, tenantId: ctx.tenantId, status: row.status, updatedAt: row.updatedAt },
+                data,
+            });
+            if (written.count !== 1) {
+                skip('CHANGED');
+                continue;
+            }
+            out.changedIds.push(row.id);
+            await logEvent(db, ctx, {
+                action: 'EVIDENCE_REQUEST_UPDATED',
+                entityType: 'AuditEvidenceRequest',
+                entityId: row.id,
+                details: `Evidence request ${label} updated by find and replace`,
+                detailsJson: {
+                    category: 'custom',
+                    event: 'evidence_request_updated',
+                    auditId: input.auditId,
+                    changedFields: Object.keys(data).sort(),
+                    via: 'find_replace',
+                },
+            });
+        }
+        out.changed = out.changedIds.length;
+        await logEvent(db, ctx, {
+            action: 'EVIDENCE_REQUESTS_REPLACED',
+            entityType: 'Audit',
+            entityId: input.auditId,
+            details: `Find and replace across evidence requests: ${out.changed} changed, ${out.skipped.length} skipped`,
+            detailsJson: {
+                category: 'custom',
+                event: 'evidence_requests_replaced',
+                chosen: wanted.size,
+                changed: out.changed,
+                skipped: out.skipped.length,
+                fields: [...input.fields].sort(),
+                matchCase: input.matchCase,
             },
         });
         return out;

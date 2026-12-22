@@ -42,10 +42,21 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     ErpBook: 'tests/integration/erp-books.test.ts',
     ErpFiscalPeriod: 'tests/integration/erp-books.test.ts',
     ErpAccountingPolicy: 'tests/integration/erp-books.test.ts',
+    ErpAccount: 'tests/integration/erp-ledger-accounts.test.ts',
+    ErpDimensionValue: 'tests/integration/erp-ledger-accounts.test.ts',
+    ErpJournal: 'tests/integration/erp-journals.test.ts',
+    ErpJournalLine: 'tests/integration/erp-journals.test.ts',
+    ErpSourceEvent: 'tests/integration/erp-journals.test.ts',
+    ErpOpenItem: 'tests/integration/erp-journals.test.ts',
     ErpFilingObligation: 'tests/integration/erp-filings.test.ts',
     ErpNapAuthority: 'tests/integration/erp-filings.test.ts',
     ErpIssuerRoute: 'tests/integration/erp-routing.test.ts',
     ErpRoutedSource: 'tests/integration/erp-routing.test.ts',
+    ErpSalesDocument: 'tests/integration/erp-sales-documents.test.ts',
+    ErpSupplierBill: 'tests/integration/erp-supplier-bills.test.ts',
+    ErpAllocation: 'tests/integration/erp-open-items.test.ts',
+    ErpOpenItemDispute: 'tests/integration/erp-open-items.test.ts',
+    ErpDueReminder: 'tests/integration/erp-open-items.test.ts',
     // Inflect Business P22 — employment records and attendance.
     ErpEmployment: 'tests/integration/erp-hr-records.test.ts',
     ErpEmployeeStatutoryRecord: 'tests/integration/erp-hr-records.test.ts',
@@ -254,6 +265,10 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // none of A's events and cannot consume one; a workspace not holding the
     // module can neither write nor read its own.
     ModuleOutboxEvent: 'tests/integration/module-outbox.test.ts',
+    // Inflect Business P13.2a — a module's dispatch hold after a restore: with
+    // RLS live, B reads none of A's holds and releases none; `app_user`
+    // inserts none at all.
+    ModuleDispatchHold: 'tests/integration/module-dispatch-hold.test.ts',
     // Inflect Business P03.1a — CRM records: with RLS live, B reads none of A's
     // accounts, people, links, identifiers, leads or timeline, changes none and
     // plants none; a context that does not hold CRM reads none of its own.

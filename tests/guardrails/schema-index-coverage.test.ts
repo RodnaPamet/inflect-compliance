@@ -765,9 +765,50 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'usecases/erp/routing.ts::listErpRoutedSources lists a workspace\'s bindings (equality on tenantId, optional bookId/status, ' +
         'ORDER BY createdAt, take 200), served by [tenantId, bookId, status]; the replay reads use the uniques on ' +
         '[tenantId, eventId] and [tenantId, sourceKind, sourceRef, sourceRevision].',
+    ErpSupplierBill:
+        'usecases/erp/supplier-bills.ts::listErpSupplierBills lists a workspace\'s bills (equality on tenantId, optional ' +
+        'bookId/supplierId/status, ORDER BY createdAt, take 101), served by [tenantId, bookId, status, createdAt]; the duplicate ' +
+        'check reads [tenantId, supplierId, billNumberKey], replays the uniques [tenantId, commandId] and [tenantId, bookId, fileSha256].',
+    ErpSalesDocument:
+        'usecases/erp/sales-documents.ts::listErpSalesDocuments lists a workspace\'s documents (equality on tenantId, optional ' +
+        'bookId/status/kind, ORDER BY createdAt, take 101), served by [tenantId, bookId, status, issueDay]; replays read the ' +
+        'unique [tenantId, commandId] and the partial uniques on (bookId, number) and (routedSourceId).',
+    ErpAllocation:
+        'usecases/erp/open-items.ts reads one book\'s allocations of a set of open items (equality on tenantId and bookId, ' +
+        'debitItemId/creditItemId IN, take 2000), served by [tenantId, debitItemId] and [tenantId, creditItemId]; replays read ' +
+        'the unique [tenantId, commandId].',
+    ErpOpenItem:
+        'usecases/erp/open-items.ts::keptItems reads one book\'s items on one side (equality on tenantId, bookId and ' +
+        'counterpartyKind, optional customerId/supplierId, entryDate <= the day, ORDER BY entryDate, id, take 2001, refused past ' +
+        '2000), served by [tenantId, bookId, accountId]: a book keeps one or two control accounts per side, so the leading ' +
+        'columns narrow it to the book.',
+    ErpOpenItemDispute:
+        'usecases/erp/open-items.ts reads the open disputes of a set of open items (equality on tenantId and bookId, openItemId ' +
+        'IN, disputeStatus OPEN, take n), served by [tenantId, openItemId] and the partial unique on (tenantId, openItemId) WHERE OPEN.',
+    ErpDueReminder:
+        'usecases/erp/open-items.ts::runErpDueReminders reads one book\'s queued reminders (equality on tenantId and bookId, ' +
+        'deliveryStatus, ORDER BY createdAt, take 200), served by [tenantId, bookId, createdAt] and the unique ' +
+        '[tenantId, openItemId, reminderStage].',
     ErpAccountingPolicy:
         'usecases/erp/books.ts reads one book\'s policy revisions (equality on tenantId and bookId, optionally status, ' +
         'ORDER BY revision or effectiveFrom, take 500), served by [tenantId, bookId, status] and the unique [bookId, revision].',
+    ErpAccount:
+        'usecases/erp/ledger-accounts.ts::listErpAccounts reads one book\'s chart (equality on tenantId and bookId, optional kind ' +
+        'or controlKind, ORDER BY code, take 2001), served by [tenantId, bookId, code].',
+    ErpDimensionValue:
+        'usecases/erp/ledger-accounts.ts::listErpDimensionValues reads one book\'s values (equality on tenantId and bookId, ' +
+        'optional dimension, ORDER BY dimension, code, take 2001), served by [tenantId, bookId, dimension].',
+    ErpJournal:
+        'usecases/erp/journals.ts::listErpJournals reads one book\'s journals (equality on tenantId and bookId, optional status, ' +
+        'kind or period, ORDER BY createdAt, id, a page of at most 101), served by [tenantId, bookId, status, entryDate]; the ' +
+        'reversal and command look-ups are served by [reversesJournalId] and the unique [bookId, commandKey].',
+    ErpJournalLine:
+        'usecases/erp/journals.ts reads one journal\'s lines (equality on tenantId and journalId, ORDER BY lineNo, take 200), ' +
+        'served by the unique [journalId, lineNo].',
+    ErpSourceEvent:
+        'usecases/erp/journals.ts::postErpSourceEvent reads the other revisions of one source document (equality on bookId, ' +
+        'sourceSystem, documentType, sourceId and effectType, ORDER BY revision, take 100), served by the unique [bookId, ' +
+        'sourceSystem, documentType, sourceId, revision, effectType]; a document carries a handful of revisions.',
     ErpEmployment:
         'usecases/erp/hr/employments.ts::listErpEmployments pages the register (equality on tenantId, optional status, ORDER BY employmentNumber), ' +
         'served by the unique [tenantId, employmentNumber] and [tenantId, status]; one workspace keeps one employer\'s people.',

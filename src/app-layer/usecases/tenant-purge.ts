@@ -130,6 +130,14 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     'ErpAccountingPolicy',
     'ErpBook',
     'ErpFiscalPeriod',
+    // P15.1a: a book's chart of accounts and dimension values are what its
+    // ledger lines name; they cascade only from the retained book.
+    'ErpAccount',
+    'ErpDimensionValue',
+    'ErpJournal',
+    'ErpJournalLine',
+    'ErpSourceEvent',
+    'ErpOpenItem',
     // P22 (U21): employment, attendance and leave are payroll records, kept
     // fifty years. Their only foreign keys are to the Tenant tombstone, the
     // retained book and НАП authority, and each other; people are plain ids.
@@ -154,6 +162,16 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     'ErpIssuerRoute',
     'ErpNapAuthority',
     'ErpRoutedSource',
+    // P16.1: an issued invoice, debit or credit note is a statutory tax
+    // document; it keeps its number for ever and cascades only from the tenant.
+    'ErpSalesDocument',
+    // P16.2: a supplier bill is a received tax document; what was read and
+    // approved is kept with the book.
+    'ErpSupplierBill',
+    // P16.3b: what matched what, and what was disputed, is kept with the
+    // open items it reads; a due reminder is operational and purged.
+    'ErpAllocation',
+    'ErpOpenItemDispute',
     'ExternalWriteJournal',
     'IdentityWriteJournal',
     'Incident',

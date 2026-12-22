@@ -72,7 +72,8 @@ describe('Issue → Task Migration Guardrails', () => {
 
     test('No new Prisma model with "Issue" in the name', () => {
         const schema = readPrismaSchema();
-        const models = schema.match(/^model\s+\w*Issue\w*\s*\{/gm);
+        // An Issuer (ERP's issuer routing, ErpIssuerRoute) is not an Issue.
+        const models = schema.match(/^model\s+\w*Issue(?!r)\w*\s*\{/gm);
         expect(models).toBeNull();
     });
 

@@ -124,6 +124,17 @@ function clamp(text: string): string {
 }
 
 /**
+ * What a host consumer reads in place of an answer the egress guard withheld
+ * (`guardedTask` in `a2a-inbound.ts`). A sentence rather than an absent
+ * message: a host's toolkit reads `status.message.parts[0].text` and nothing
+ * else, and the person who asked is told that words exist and where, without
+ * being told what the guard saw.
+ */
+export const A2A_WITHHELD_ANSWER_TEXT =
+    'This answer was withheld: it holds something that may not leave the Inflect workspace. '
+    + 'A person there can read it on the run itself.';
+
+/**
  * WHAT A HOST CONSUMER IS TOLD, for every way a wait can end.
  *
  * Pure, and separated from the reading and the waiting so that what Joule's

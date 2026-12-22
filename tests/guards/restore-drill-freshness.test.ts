@@ -1,11 +1,9 @@
 /**
  * The tripwire on the tripwire.
  *
- * `.github/workflows/restore-drill-freshness.yml` is the only thing in this
- * repository that knows the restore drill for this database lives in
- * `RodnaPamet/agri-saas`. If it is deleted, renamed, or quietly unscheduled,
- * the cross-repo dependency goes back to being invisible — which is the state
- * that let six consecutive scheduled failures pass unnoticed for five months.
+ * `.github/workflows/restore-drill-freshness.yml` is the only thing that says
+ * the production restore drill has stopped passing. Every drill waits for a
+ * person's approval, so a lapsed drill is silent: nothing fails.
  *
  * WHAT THIS GUARD CAN AND CANNOT SAY. It asserts SHAPE: the workflow exists,
  * is scheduled, names the right repo/workflow/leg, and has a notifier wired to
@@ -21,6 +19,7 @@
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import * as yaml from 'js-yaml';
 
 const ROOT = path.resolve(__dirname, '../..');
 const WF = '.github/workflows/restore-drill-freshness.yml';
@@ -35,16 +34,29 @@ describe('restore-drill freshness workflow', () => {
         expect(src).toMatch(/cron:\s*'[^']+'/);
     });
 
-    it('names the repository, workflow and MATRIX LEG it watches', () => {
-        expect(src).toMatch(/DRILL_REPO:\s*RodnaPamet\/agri-saas/);
-        expect(src).toMatch(/DRILL_WORKFLOW:\s*restore-test\.yml/);
-        // The leg, specifically. That workflow is a `fail-fast: false` matrix
-        // over `agrent` and `inflect-compliance`; its run-level conclusion is
-        // `failure` if EITHER leg fails, so watching the run rather than the
-        // job would report our database as broken when the other target broke,
-        // and — worse — could report green off the other leg alone.
-        expect(src).toMatch(/DRILL_LEG:\s*Restore Test \(inflect-compliance\)/);
+    it('watches the drill job of a workflow that exists, never its preflight', () => {
+        const drill = /DRILL_WORKFLOW:\s*(\S+)/.exec(src)![1];
+        const wf = yaml.load(fs.readFileSync(path.join(ROOT, '.github/workflows', drill), 'utf8')) as {
+            jobs: Record<string, { name: string }>;
+            on: { workflow_dispatch: { inputs: { mode: { options: string[] } } } };
+        };
+        // The job names that workflow can produce, one per mode. The job is
+        // watched rather than the run, because a passed preflight is a green
+        // run that restored nothing.
+        const [name] = Object.values(wf.jobs).map((j) => j.name);
+        const names = wf.on.workflow_dispatch.inputs.mode.options.map((m) => name.replace(/\$\{\{.*\}\}/, m));
+        const watched = /DRILL_LEG:\s*(.+)/.exec(src)![1].trim();
+        expect(names).toContain(watched);
+        expect(watched).toContain('drill)');
         expect(src).toMatch(/actions\/runs\/\$\{id\}\/jobs/);
+        expect(src).toMatch(/runs\?status=completed&branch=main/);
+    });
+
+    it('can read the runs it asks about', () => {
+        expect((yaml.load(src) as { permissions: Record<string, string> }).permissions).toEqual({
+            contents: 'read',
+            actions: 'read',
+        });
     });
 
     it('queries jobs with per_page in the QUERY STRING, not as a field', () => {
@@ -79,8 +91,8 @@ describe('restore-drill freshness workflow', () => {
         const days = Number(m![1]);
         // Above one monthly period plus slack, so a healthy month is never red
         // and alert fatigue never sets in; below two full misses, so a pattern
-        // is caught. 45 also exceeds the 14-day snapshot retention: past it,
-        // every snapshot the last success validated has already aged out.
+        // is caught. 45 also exceeds the bucket's 30-day retention: past it,
+        // every backup the last success restored has already aged out.
         expect(days).toBeGreaterThan(31);
         expect(days).toBeLessThanOrEqual(60);
     });

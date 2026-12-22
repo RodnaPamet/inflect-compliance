@@ -712,19 +712,30 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // one commit (the dialog's last action, as modal-action-order requires). The
 // code step's "Attach as evidence" trigger and the file links are secondary,
 // and the dialog's cancel is ghost.
-// 2026-12-19 — Inflect Business P12.3a organization modules page: 233 -> 234.
+// 2026-12-21 — Infleqt Audit 4Up, find and replace: 233 -> 234. One primary
+// is earned: the find and replace dialog's one action, which reads Preview,
+// then Replace, then Done (one button, so one count). The audit pane's "Find
+// and replace" trigger is ghost, as "Copy from a prior audit" is, and the
+// dialog's cancel is ghost.
+// 2026-12-19 — Inflect Business P12.3a organization modules page: 234 -> 235.
 // One primary is earned: "Start trial" in the trial dialog, its one commit.
 // The plan row's "Start trial" trigger is secondary, and switching a module
 // off ends in the shared confirm dialog's confirm button.
-// 2026-12-19 — Inflect Business P12.3a2 organization module seats: 234 -> 235.
+// 2026-12-19 — Inflect Business P12.3a2 organization module seats: 235 -> 236.
 // One primary is earned: "Give seat" in the seat dialog, its one commit. The
 // module's "Seat" trigger and each seat's "Release" are secondary or ghost,
 // and releasing ends in the shared confirm dialog's confirm button.
-// 2026-12-19 — Inflect Business P12.3b new workspace review: 235 -> 236. One
+// 2026-12-19 — Inflect Business P12.3b new workspace review: 236 -> 237. One
 // primary is earned: "Open workspace" on the review shown after a workspace
 // is created by module, its one way on. The form it replaces on screen keeps
 // its own "Create workspace"; the two are never shown together.
-// 2026-12-22 — Inflect Business P22 employment records: 236 -> 246. Ten are
+// 2026-12-22 — Inflect Business P15.3b ERP ledger screens: 237 -> 241. Four
+// primaries are earned, one per commit: "Journal" on the journal list (the
+// list's one create), "Save draft" in the journal entry, "Post" in the post
+// confirmation (the step dialog's discard arm is destructive, not primary)
+// and "Draft the reversal" in the reversal dialog. The journal page's header
+// steps (Post, Discard, Reverse) are secondary; each opens its dialog.
+// 2026-12-22 — Inflect Business P22 employment records: 241 -> 251. Ten are
 // earned. The commits: the shared employment dialog's submit (HrDialog, which
 // every contract, statutory and register act uses), and the record-absence,
 // record-shift, plan-shifts, reopen-month and request-leave dialogs, one each.
@@ -732,7 +743,7 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // page, "Record start" on an employment ready to start, and "Approve month" on
 // a month with nothing in its way. The attendance tabs' "Shift" and "Absence"
 // triggers, every row act and every step are secondary or ghost.
-const MAX_PRIMARY_COUNT = 246;
+const MAX_PRIMARY_COUNT = 251;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

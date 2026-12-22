@@ -288,6 +288,8 @@
   },
   "routeOverrides": {
     "api:audits/evidence-requests/copy-forward": {"owner": "AUDIT", "note": "Copying requests to the next year is the audit edition's (copyEvidenceRequestsForward refuses elsewhere)."},
+    "api:audits/evidence-requests/find-replace": {"owner": "AUDIT", "note": "Find and replace across an audit's requests is the audit edition's (assertReplaceOffered refuses elsewhere)."},
+    "api:audits/evidence-requests/find-replace/preview": {"owner": "AUDIT", "note": "Previewing a find and replace is the audit edition's (assertReplaceOffered refuses elsewhere)."},
     "api:audits/evidence-requests/[requestId]/related": {"owner": "AUDIT", "note": "Related evidence requests are the audit edition's (evidence-request-relations refuses elsewhere)."},
     "api:audits/evidence-requests/[requestId]/related/[otherId]": {"owner": "AUDIT", "note": "Unlinking a related evidence request is the audit edition's (evidence-request-relations refuses elsewhere)."},
     "api:notifications/request-status-bells": {"owner": "AUDIT", "note": "The status-bell switch is the audit edition's: PUT refuses elsewhere; GET answers everywhere, reporting the switch as not available outside the audit edition."},
@@ -435,7 +437,9 @@
     "crm-orders.prisma": "CRM",
     "crm.prisma": "CRM",
     "enums.prisma": "PLATFORM",
+    "erp-documents.prisma": "ERP",
     "erp-hr.prisma": "ERP",
+    "erp-ledger.prisma": "ERP",
     "erp.prisma": "ERP",
     "evals.prisma": "PLATFORM",
     "evidence.prisma": "GRC",

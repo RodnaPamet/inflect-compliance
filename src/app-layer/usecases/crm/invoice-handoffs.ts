@@ -45,6 +45,7 @@ import type { Prisma } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { logEvent } from '@/app-layer/events/audit';
+import { assertModuleDispatchOpen } from '@/app-layer/automation/module-dispatch-hold';
 import { badRequest, ConflictError, internal, notFound } from '@/lib/errors/types';
 import { csvForLocale, toCsv } from '@/lib/csv/format-csv';
 import { formatMinorAsDecimal } from '@/lib/crm/money';
@@ -495,6 +496,10 @@ export async function commitCrmInvoiceHandoff(ctx: RequestContext, input: Commit
             }
             return { ...(await readDetail(db, ctx, prior)), replayed: true };
         }
+        // After a database restore nothing new is handed off until CRM's
+        // restore checks release the hold (P13.2a): a restored queued intent
+        // may already have been handed off in the lost timeline.
+        await assertModuleDispatchOpen(db, ctx.tenantId, 'CRM');
 
         const valid = ids.filter(isRecordId);
         if (valid.length > 0) {

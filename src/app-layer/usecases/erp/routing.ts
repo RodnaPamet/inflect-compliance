@@ -94,7 +94,7 @@ async function readRoutes(db: PrismaTx, ctx: RequestContext, bookId: string) {
     return rows.map(routeView);
 }
 
-function cleanLines(value: unknown): SaleLine[] {
+export function cleanLines(value: unknown): SaleLine[] {
     if (!Array.isArray(value) || value.length < 1 || value.length > ERP_SOURCE_MAX_LINES) {
         throw badRequest('A source carries 1 to 200 lines.', { reason: 'ERP_FIELD_INVALID', field: 'lines' });
     }

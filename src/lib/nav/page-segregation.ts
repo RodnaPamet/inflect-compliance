@@ -157,6 +157,9 @@ export const MAIN_PAGES: readonly string[] = [
     '/dashboard',
     '/erp',
     '/erp/accounting',
+    // P15.3b: the general ledger and its journals, rail destinations.
+    '/erp/journals',
+    '/erp/ledger',
     // P22: the employment register, attendance, and leave.
     '/erp/hr',
     '/erp/hr/attendance',
@@ -353,6 +356,10 @@ export const SUBPAGES: readonly string[] = [
     '/crm/imports/[importId]',
     '/crm/leads/[leadId]',
     '/crm/people/[personId]',
+    // P15.3b: a journal opens from the journal list or a line's trace, an
+    // account's ledger from the trial balance; neither from the rail.
+    '/erp/journals/[journalId]',
+    '/erp/ledger/accounts/[accountId]',
     // P06.3c: a quote opens from its deal, never from the rail.
     '/crm/quotes/[quoteId]',
     // P22.1: one employment, opened from the register.

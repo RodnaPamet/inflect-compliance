@@ -1,0 +1,115 @@
+/**
+ * P16.1 — the pure rules of ERP sales issuance: which settlement needs a
+ * fiscal receipt, what holds a sale, how numbers are given, the five-day
+ * issue window, a credit note's room per VAT rate, and a rendering that is
+ * byte-for-byte the same for the same content.
+ */
+import {
+    creditNoteExceeds,
+    fiscalTreatmentOf,
+    formatDocumentNumber,
+    issueDayAllowed,
+    nextDocumentNumber,
+    renderedSha256,
+    renderSalesDocument,
+    saleHoldFor,
+    salesContentHash,
+    type SalesContent,
+} from '@/lib/erp/sales';
+
+const content: SalesContent = {
+    kind: 'INVOICE', advance: false, documentNumber: '0000000001', relatesToNumber: null, noteReason: null,
+    taxPointDay: '2026-02-10', issueDay: '2026-02-12', dueDay: '2026-03-14', currency: 'EUR',
+    seller: { entityLabel: 'Synthetic Ltd', taxpayerId: '123456789', vatNumber: 'BG123456789' },
+    buyer: { customerNumber: 1, legalName: 'Buyer OOD', partyKind: 'COMPANY', countryCode: 'BG', vatNumber: null, companyNumber: '987654321' },
+    lines: [{ label: 'Service', netMinor: 10000, vatRateBp: 2000 }],
+    vatRegistered: true, paymentChannel: 'BANK_TRANSFER',
+};
+
+describe('fiscal treatment (N-18)', () => {
+    test('a bank or licensed postal transfer needs no receipt', () => {
+        expect(fiscalTreatmentOf('BANK_TRANSFER', 'INVOICE')).toBe('NO_RECEIPT');
+        expect(fiscalTreatmentOf('LICENSED_POSTAL_TRANSFER', 'CREDIT_NOTE')).toBe('NO_RECEIPT');
+    });
+    test('cash, card and courier cash need a receipt, a refund a storno receipt', () => {
+        expect(fiscalTreatmentOf('CASH', 'INVOICE')).toBe('FISCAL_RECEIPT');
+        expect(fiscalTreatmentOf('CARD', 'DEBIT_NOTE')).toBe('FISCAL_RECEIPT');
+        expect(fiscalTreatmentOf('COURIER_CASH', 'INVOICE')).toBe('FISCAL_RECEIPT');
+        expect(fiscalTreatmentOf('CARD', 'CREDIT_NOTE')).toBe('STORNO_RECEIPT');
+        expect(fiscalTreatmentOf('NOT_CLASSIFIED', 'INVOICE')).toBe('NOT_CLASSIFIED');
+    });
+});
+
+describe('holds', () => {
+    const base = { kind: 'INVOICE' as const, outletRef: null, buyerCountry: 'BG', receiptChannelsActive: false };
+    test('an unclassified settlement is held first', () => {
+        expect(saleHoldFor({ ...base, channel: 'NOT_CLASSIFIED', buyerCountry: 'DE' })).toBe('PAYMENT_UNCLASSIFIED');
+    });
+    test('a receipt channel needs an outlet, then the switch', () => {
+        expect(saleHoldFor({ ...base, channel: 'CASH' })).toBe('OUTLET_UNCLASSIFIED');
+        expect(saleHoldFor({ ...base, channel: 'CASH', outletRef: 'shop-1' })).toBe('FISCAL_RECEIPT_CHANNEL_OFF');
+        expect(saleHoldFor({ ...base, channel: 'CASH', outletRef: 'shop-1', receiptChannelsActive: true })).toBeNull();
+    });
+    test('a buyer outside Bulgaria is held; a transfer within it is not', () => {
+        expect(saleHoldFor({ ...base, channel: 'BANK_TRANSFER', buyerCountry: 'DE' })).toBe('CROSS_BORDER_UNSUPPORTED');
+        expect(saleHoldFor({ ...base, channel: 'BANK_TRANSFER' })).toBeNull();
+        expect(saleHoldFor({ ...base, channel: 'LICENSED_POSTAL_TRANSFER' })).toBeNull();
+    });
+});
+
+describe('numbering', () => {
+    test('ten digits, prefix included', () => {
+        expect(formatDocumentNumber('', 1)).toBe('0000000001');
+        expect(formatDocumentNumber('A', 42)).toBe('A000000042');
+        expect(formatDocumentNumber('', 9_999_999_999)).toBe('9999999999');
+        expect(formatDocumentNumber('', 10_000_000_000)).toBeNull();
+        expect(formatDocumentNumber('AB', 100_000_000)).toBeNull();
+    });
+    test('the next number never goes back, and honours the series start', () => {
+        expect(nextDocumentNumber(null, 1)).toBe(1);
+        expect(nextDocumentNumber(null, 500)).toBe(500);
+        expect(nextDocumentNumber(7, 1)).toBe(8);
+        expect(nextDocumentNumber(7, 500)).toBe(500);
+        expect(nextDocumentNumber(700, 500)).toBe(701);
+    });
+    test('issued on the tax point or within five days after it', () => {
+        expect(issueDayAllowed('2026-02-27', '2026-02-27')).toBe(true);
+        expect(issueDayAllowed('2026-02-27', '2026-03-04')).toBe(true);
+        expect(issueDayAllowed('2026-02-27', '2026-03-05')).toBe(false);
+        expect(issueDayAllowed('2026-02-27', '2026-02-26')).toBe(false);
+    });
+});
+
+describe('credit notes', () => {
+    const invoice = [
+        { label: 'A', netMinor: 10000, vatRateBp: 2000 },
+        { label: 'B', netMinor: 1000, vatRateBp: 900 },
+    ];
+    test('a credit note fits what the invoice and its notes leave, per rate', () => {
+        expect(creditNoteExceeds(invoice, [], [{ label: 'x', netMinor: 10000, vatRateBp: 2000 }])).toEqual([]);
+        expect(creditNoteExceeds(invoice, [], [{ label: 'x', netMinor: 10001, vatRateBp: 2000 }])).toEqual([2000]);
+        expect(creditNoteExceeds(invoice, [], [{ label: 'x', netMinor: 1, vatRateBp: 0 }])).toEqual([0]);
+        const history = [
+            { kind: 'CREDIT_NOTE' as const, lines: [{ label: 'c', netMinor: 6000, vatRateBp: 2000 }] },
+            { kind: 'DEBIT_NOTE' as const, lines: [{ label: 'd', netMinor: 500, vatRateBp: 2000 }] },
+        ];
+        expect(creditNoteExceeds(invoice, history, [{ label: 'x', netMinor: 4500, vatRateBp: 2000 }])).toEqual([]);
+        expect(creditNoteExceeds(invoice, history, [{ label: 'x', netMinor: 4501, vatRateBp: 2000 }])).toEqual([2000]);
+    });
+});
+
+describe('rendering', () => {
+    test('the same content renders the same bytes and hash', () => {
+        const a = renderSalesDocument(content);
+        expect(renderSalesDocument({ ...content })).toBe(a);
+        expect(renderedSha256(a)).toMatch(/^[0-9a-f]{64}$/);
+        expect(a).toContain('No 0000000001');
+        expect(a).toContain('Общо / Total: 120.00 EUR');
+    });
+    test('a changed buyer or line changes the content hash', () => {
+        const h = salesContentHash(content);
+        expect(salesContentHash({ ...content })).toBe(h);
+        expect(salesContentHash({ ...content, buyer: { ...content.buyer, legalName: 'Other' } })).not.toBe(h);
+        expect(salesContentHash({ ...content, lines: [{ label: 'Service', netMinor: 10001, vatRateBp: 2000 }] })).not.toBe(h);
+    });
+});

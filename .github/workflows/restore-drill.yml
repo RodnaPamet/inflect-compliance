@@ -1,0 +1,75 @@
+#
+# The production restore drill: does last night's database backup restore into
+# a database this product could run on?
+#
+# It restores the newest backup into a throwaway container on the production VM
+# and checks the result: extensions, migrations, tables, row security, tenant
+# isolation, the audit log, and that production's key opens the restored data
+# keys. deploy/restore-drill/remote.sh says what each check asks and why the
+# drill runs on the VM. The live database is only read.
+#
+# EVERY RUN WAITS FOR THE OWNER, the monthly one included. The identity this
+# job takes is root on the VM, so it runs in the `production` environment, and
+# that environment's reviewer approves each run. A monthly run nobody approves
+# restores nothing, and `restore-drill-freshness.yml` reports it.
+#
+# `preflight` is read-only. `drill` runs the same preflight first and restores
+# only if it passed. Two named modes and no other input, because a free-text
+# value would be a way to run anything on production.
+#
+# THE LOGS ARE PUBLIC, because the repository is. The scripts print verdicts,
+# versions, schema names and times: never a row, a customer count, a key or a
+# Postgres error message.
+#
+name: Restore drill
+
+on:
+    schedule:
+        # The 1st of the month, away from the nightly backup (02:15 UTC) and
+        # the document parser's window (00:15 to 01:45 UTC).
+        - cron: '17 8 1 * *'
+    workflow_dispatch:
+        inputs:
+            mode:
+                description: preflight only reads; drill restores the newest backup into a throwaway container
+                required: true
+                type: choice
+                default: preflight
+                options:
+                    - preflight
+                    - drill
+
+concurrency:
+    group: restore-drill
+    cancel-in-progress: false
+
+permissions:
+    contents: read
+    id-token: write
+
+jobs:
+    restore-drill:
+        # `restore-drill-freshness.yml` finds a passed drill by this name, so a
+        # passed preflight never counts as one.
+        name: Restore drill (${{ inputs.mode || 'drill' }})
+        if: github.ref == 'refs/heads/main'
+        runs-on: ubuntu-latest
+        environment: production
+        timeout-minutes: 60
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v7
+
+            - name: Authenticate to GCP (Workload Identity Federation)
+              uses: google-github-actions/auth@v3
+              with:
+                  workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+                  service_account: ${{ vars.GCP_VM_OPERATOR_SA }}
+
+            - name: Set up gcloud
+              uses: google-github-actions/setup-gcloud@v3
+
+            - name: Run it on the VM
+              env:
+                  MODE: ${{ inputs.mode || 'drill' }}
+              run: deploy/restore-drill/vm.sh "$MODE"

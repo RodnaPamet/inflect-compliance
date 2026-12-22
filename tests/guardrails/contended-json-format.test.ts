@@ -218,7 +218,11 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // before `collector-image.yml` ('cod' < 'col'). Two mid-file inserts,
         // +10/-0, no existing key moved.
         // Both inserts above, merged: the hash is over the file holding all three.
-        keyOrderSha: 'ed7a150d10035b3a0770ec0605c213c7fa21d2deb854b3710e2d2c8bba0c52b3',
+        // Updated 2026-12-21 for `restore-drill.yml:restore-drill` (#6096), the
+        // monthly restore of the production backup. A mid-file insert before
+        // `retriever-benchmark.yml:bench` ('res' < 'ret'), +5/-0; the two
+        // freshness entries above it were reworded and no other key moved.
+        keyOrderSha: '07e20df07fb1a2906ec63257b8d4251d4b8f1eeb8c62dfb0ae56e0dfaf86104e',
     },
     'docs/_status/doc-classification.json': {
         indent: 4,
@@ -437,7 +441,15 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // Moved again 2026-12-21 by one sorted ADDITION,
         // docs/agent-code-execution-escape-tabletop.md (Step H), after
         // `docs/agent-code-execution-dpia.md` ('dpi' < 'esc'), +3/-0.
-        keyOrderSha: 'af6391c92a551c7d8be7e67e2fab9331a478fa118307e1972a045a6d9279625b',
+        // Moved again 2026-12-21 by one sorted ADDITION,
+        // docs/agent-personas.md (agent personas, Step 1), after
+        // `docs/agent-memory-design.md` ('agent-m' < 'agent-p'), +3/-0.
+        // Moved again 2026-12-21 by one sorted ADDITION,
+        // docs/runbooks/crm-pilot.md (Inflect Business P13.1b), after
+        // `docs/runbooks/calendar-vendor-verification.md` and before
+        // `docs/runbooks/dsar-erasure.md` ('ca' < 'cr' < 'ds'), +3/-0,
+        // recomputed with the guard's own `keyOrderSha`.
+        keyOrderSha: '4306fd69e7fa910443917f7f1cef06182e02bd487872ed731527ffb9ef288330',
     },
     // NO keyOrderSha for the two catalogues, deliberately. They gain keys on
     // essentially every i18n PR — #3289 added eighteen while this guard was in

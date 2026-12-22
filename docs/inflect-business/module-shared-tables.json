@@ -14,6 +14,12 @@
       ],
       "reason": "Stored offer and delivery-note PDFs are registered in the platform's file register beside CRM's own document row (quote-documents, delivery-notes). As a service, CRM would call the storage service's register-a-file API."
     },
+    "ModuleDispatchHold": {
+      "kinds": [
+        "read"
+      ],
+      "reason": "After a database restore (P13.2), CRM reads its own module's dispatch hold (the row policy shows the workspace's rows; CRM asks only module CRM) to report it, run its checks and release it; placing and releasing are the platform outbox's writer. As a service, the hold would move with the outbox."
+    },
     "ModuleOutboxEvent": {
       "kinds": [
         "read"
@@ -34,6 +40,19 @@
     }
   },
   "ERP": {
+    "FileRecord": {
+      "kinds": [
+        "read",
+        "write"
+      ],
+      "reason": "A captured supplier bill's original is registered in the platform's file register beside ERP's own bill row (P16.2), and read back to serve and verify the original by its SHA-256. As a service, ERP would call the storage service's register-a-file and read-a-file APIs."
+    },
+    "Vendor": {
+      "kinds": [
+        "read"
+      ],
+      "reason": "An ERP supplier names its Vendor by id (P14.1): ERP reads the Vendor register to check a link names a live vendor of the workspace and to refuse an unlinked supplier whose name matches one, and never writes it. As a service, ERP would call the vendor service's lookup."
+    },
     "Employee": {
       "kinds": [
         "read"
@@ -45,12 +64,6 @@
         "read"
       ],
       "reason": "The display name of the member who prepared, approved or decided an employment record, and whether the account an employment is linked to is an ACTIVE member (P22). As a service, ERP would call the identity service's member lookup."
-    },
-    "Vendor": {
-      "kinds": [
-        "read"
-      ],
-      "reason": "An ERP supplier names its Vendor by id (P14.1): ERP reads the Vendor register to check a link names a live vendor of the workspace and to refuse an unlinked supplier whose name matches one, and never writes it. As a service, ERP would call the vendor service's lookup."
     }
   },
   "PM": {
