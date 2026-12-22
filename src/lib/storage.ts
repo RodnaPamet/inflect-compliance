@@ -21,6 +21,7 @@ export {
     // Path utils
     generatePathKey,
     buildTenantObjectKey,
+    buildStatutoryObjectKey,
     sanitizeFileName,
     // Key guards
     assertTenantKey,

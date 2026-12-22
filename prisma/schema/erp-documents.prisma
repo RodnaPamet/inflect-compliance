@@ -90,3 +90,77 @@ model ErpSalesDocument {
   @@index([relatesToDocumentId])
   @@schema("public")
 }
+
+/// One supplier document an ERP book received (P16.2): the file as uploaded
+/// (scanned, hashed, stored once per book and hash), what the OCR provider
+/// read from it (the bank account reduced to its last four characters), the
+/// review flags, and, once a second person approved it, the fields that
+/// person confirmed. A bill is CAPTURED, then APPROVED or REJECTED once; what
+/// was read and confirmed never changes (trigger). At most one APPROVED bill
+/// per supplier and bill number, so a bill imported twice is payable once.
+model ErpSupplierBill {
+  id                 String                @id @default(cuid())
+  tenantId           String
+  /// Plain id of the book.
+  bookId             String
+  /// Plain id of the ERP supplier the uploader named.
+  supplierId         String
+  /// Plain id of the stored file (a platform FileRecord).
+  fileRecordId       String
+  /// Where the original is stored. Kept on the bill because the tenant purge
+  /// removes the FileRecord and leaves the original with the books.
+  fileStorageKey     String
+  /// SHA-256 of the file's bytes; one bill per book and hash.
+  fileSha256         String
+  mimeType           String
+  sizeBytes          Int
+  /// The provider that read it (`SYNTHETIC/1`).
+  ocrProvider        String
+  /// What the provider read, field by field with a confidence.
+  readingJson        Json
+  /// The review flags raised at capture (closed list).
+  captureFlags       String[]
+  status             ErpSupplierBillStatus @default(CAPTURED)
+  /// The bill number as compared (folded): read at capture, confirmed at
+  /// approval. Null when nothing was read.
+  billNumberKey      String?
+  /// Another bill of the supplier carrying the same number, at capture.
+  duplicateOfBillId  String?
+  /// The fields a second person confirmed, set once at approval.
+  billNumber         String?
+  documentDay        DateTime?             @db.Date
+  dueDay             DateTime?             @db.Date
+  currency           String?
+  /// `[{ vatRateBp, netMinor }]`, confirmed.
+  linesJson          Json?
+  netMinor           Int?
+  vatMinor           Int?
+  grossMinor         Int?
+  /// The supplier's bank account as a keyed hash and its last four characters.
+  payeeIbanHash      String?
+  payeeIbanTail      String?
+  /// The expense account the bill is booked to.
+  expenseAccountCode String?
+  /// Every flag the approver acknowledged, and the fields they corrected.
+  reviewFlags        String[]
+  correctedFields    String[]
+  /// Why it was rejected (a closed code).
+  rejectCode         String?
+  decidedByUserId    String?
+  decidedAt          DateTime?
+  /// The posted journal of its effect (P16.3), set once.
+  journalId          String?
+  uploadedByUserId   String
+  commandId          String
+  commandHash        String
+  version            Int                   @default(1)
+  createdAt          DateTime              @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, commandId])
+  @@unique([tenantId, bookId, fileSha256])
+  @@index([tenantId, bookId, status, createdAt])
+  @@index([tenantId, supplierId, billNumberKey])
+  @@schema("public")
+}
