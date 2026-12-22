@@ -53,6 +53,7 @@ import { ORDER_POLICY_VALUES } from '@/app/t/[tenantSlug]/(app)/admin/crm/order-
 import { CrmStockProvider } from '@prisma/client';
 import { CRM_STOCK_LABEL_MAX, CRM_STOCK_READ_OUTCOMES } from '@/app-layer/usecases/crm/stock-connections';
 import { CRM_STOCK_LINE_STATES } from '@/lib/crm/stock/availability';
+import { CRM_STOCK_PROVIDERS, CRM_STOCK_PROVIDER_NOT_BUILT } from '@/lib/crm/stock/contract';
 import { CRM_STOCK_REFUSAL_REASONS } from '@/lib/crm/stock/movements';
 import { STOCK_LINE_STATE_VARIANT } from '@/lib/crm/stock/screens';
 import { STOCK_REFRESH_OUTCOME_VALUES } from '@/app/t/[tenantSlug]/(app)/crm/orders/order-ui';
@@ -256,7 +257,10 @@ describe("the CRM screens' value lists are the server's", () => {
     });
 
     it('stock providers, the label limit, line states, refresh outcomes and movement refusals (P10.2b)', () => {
-        expect([...STOCK_PROVIDER_VALUES].sort()).toEqual(Object.values(CrmStockProvider).sort());
+        // The page offers every provider a connection may be made to. The database already knows one
+        // more, whose reader is not built yet, and the page does not offer it.
+        expect([...STOCK_PROVIDER_VALUES]).toEqual([...CRM_STOCK_PROVIDERS]);
+        expect([...STOCK_PROVIDER_VALUES, CRM_STOCK_PROVIDER_NOT_BUILT].sort()).toEqual(Object.values(CrmStockProvider).sort());
         expect(STOCK_LABEL_MAX).toBe(CRM_STOCK_LABEL_MAX);
         expect(Object.keys(STOCK_LINE_STATE_VARIANT).sort()).toEqual([...CRM_STOCK_LINE_STATES].sort());
         expect([...STOCK_REFRESH_OUTCOME_VALUES]).toEqual([...CRM_STOCK_READ_OUTCOMES, 'NO_CONNECTION', 'CONNECTION_STOPPED']);
