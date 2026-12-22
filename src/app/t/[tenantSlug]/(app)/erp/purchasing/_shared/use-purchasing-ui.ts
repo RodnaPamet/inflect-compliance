@@ -9,6 +9,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useTenantMembers } from '@/components/ui/user-combobox';
 import { useTenantContext } from '@/lib/tenant-context-provider';
+import { MEMBER_NAME_LOADING } from '../../_shared/use-erp-ui';
 
 export type PurchasingTranslate = (key: string, values?: Record<string, unknown>) => string;
 
@@ -25,7 +26,7 @@ export function usePurchasingT(): PurchasingTranslate {
     return t as unknown as PurchasingTranslate;
 }
 
-/** A member's name, or address, by user id; somebody no longer in the workspace reads as `fallback`. */
+/** A member's name, or address, by user id; somebody no longer in the workspace reads as `fallback`, once the roster has answered. */
 export function useMemberName(fallback: string): (userId: string | null) => string {
     const { tenantSlug } = useTenantContext();
     const roster = useTenantMembers(tenantSlug);
@@ -33,7 +34,8 @@ export function useMemberName(fallback: string): (userId: string | null) => stri
         () => new Map((roster.data ?? []).map((m) => [m.id, m.name?.trim() || m.email || fallback])),
         [roster.data, fallback],
     );
-    return useCallback((userId: string | null) => (userId ? (byId.get(userId) ?? fallback) : fallback), [byId, fallback]);
+    const unnamed = roster.data === undefined && !roster.error ? MEMBER_NAME_LOADING : fallback;
+    return useCallback((userId: string | null) => (userId ? (byId.get(userId) ?? unnamed) : fallback), [byId, fallback, unnamed]);
 }
 
 /** The record open beside a list, kept in the URL without a navigation so a reload or a shared link opens it again. */

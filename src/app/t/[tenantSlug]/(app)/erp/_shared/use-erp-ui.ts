@@ -23,12 +23,16 @@ export function useErpT(): ErpTranslate {
     return t as unknown as ErpTranslate;
 }
 
+/** What a name reads as while the roster is on its way: nobody is called a former member before it has answered. */
+export const MEMBER_NAME_LOADING = '…';
+
 /** A member's name by user id; one the roster does not hold reads as `fallback`, never as the id. */
 export function useMemberName(fallback: string): (userId: string | null) => string | null {
     const { tenantSlug } = useTenantContext();
     const roster = useTenantMembers(tenantSlug);
     const byId = useMemo(() => new Map((roster.data ?? []).map((m) => [m.id, m.name?.trim() || m.email || fallback])), [roster.data, fallback]);
-    return useCallback((userId: string | null) => (userId ? byId.get(userId) ?? fallback : null), [byId, fallback]);
+    const unnamed = roster.data === undefined && !roster.error ? MEMBER_NAME_LOADING : fallback;
+    return useCallback((userId: string | null) => (userId ? byId.get(userId) ?? unnamed : null), [byId, unnamed]);
 }
 
 /** What a refusal says: the screens' own sentence for the ones a clerk meets, else the server's. */

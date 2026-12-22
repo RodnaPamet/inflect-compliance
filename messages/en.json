@@ -6383,6 +6383,8 @@
         "accounting_manage": "Keep the books",
         "accounting_approve": "Approve accounting",
         "filings_manage": "Keep the NRA authority register",
+        "warehouse": "Do warehouse work",
+        "purchasing": "Write purchase orders",
         "recall": "Recall"
       },
       "manageRefusedNotice": "Only an Owner, or an Admin whose role lets them manage the workspace, can create, change or delete custom roles. Your role here, or the custom role you carry, does not allow it.",
