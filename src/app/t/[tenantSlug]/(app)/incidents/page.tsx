@@ -1,6 +1,7 @@
 import { getTenantCtx } from '@/app-layer/context';
 import { listIncidents, listIncidentKpiCounts } from '@/app-layer/usecases/incident';
 import { IncidentsClient } from './IncidentsClient';
+import { ForbiddenPage } from '@/components/ForbiddenPage';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,6 +23,9 @@ export default async function IncidentsPage({
 }) {
     const { tenantSlug } = await params;
     const ctx = await getTenantCtx({ tenantSlug });
+    if (!ctx.appPermissions.incidents.view) {
+        return <ForbiddenPage />;
+    }
     const [incidents, kpiCounts] = await Promise.all([
         listIncidents(ctx, { take: SSR_PAGE_LIMIT }),
         listIncidentKpiCounts(ctx),

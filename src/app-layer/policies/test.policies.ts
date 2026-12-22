@@ -43,10 +43,11 @@ export function assertCanLinkTestEvidence(ctx: RequestContext) {
 /**
  * Bulk-delete the tenant's test program. Bulk deletion is an ADMIN action —
  * matching the peer bulk registers (asset / risk / evidence / policy) — so an
- * EDITOR can no longer soft-delete every plan 100 at a time.
+ * EDITOR can no longer soft-delete every plan 100 at a time. `tests.create` is
+ * asked beside it, so an administrator's custom role without tests deletes none.
  */
 export function assertCanBulkManageTestPlans(ctx: RequestContext) {
-    if (!ctx.appPermissions.admin.manage) {
+    if (!ctx.appPermissions.tests.create || !ctx.appPermissions.admin.manage) {
         throw forbidden('You do not have permission to bulk-delete test plans (administrator required).');
     }
 }
@@ -55,10 +56,10 @@ export function assertCanBulkManageTestPlans(ctx: RequestContext) {
  * Export the test-evidence bundle. The CSV carries run notes, findingSummary,
  * evidence hashes and control codes out of the app — an EXPORT action gated on
  * `reports.export` (false for READER), NOT the vacuous read gate a READER
- * always passes.
+ * always passes. `tests.view` is asked beside it: the export is a read of runs.
  */
 export function assertCanExportTests(ctx: RequestContext) {
-    if (!ctx.appPermissions.reports.export) {
+    if (!ctx.appPermissions.tests.view || !ctx.appPermissions.reports.export) {
         throw forbidden('You do not have permission to export test evidence.');
     }
 }

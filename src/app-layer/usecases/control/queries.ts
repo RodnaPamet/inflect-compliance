@@ -259,6 +259,7 @@ export async function listControlsWithDeleted(
     options: { take?: number } = {},
 ) {
     assertCanAdmin(ctx);
+    assertCanReadControls(ctx);
     const idRestriction = await resolveControlIdRestriction(ctx, filters);
     const repoFilters = toRepoFilters(filters, idRestriction);
     return runInTenantContext(ctx, async (db) => {

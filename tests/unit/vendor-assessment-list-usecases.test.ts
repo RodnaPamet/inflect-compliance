@@ -23,6 +23,7 @@ jest.mock('@/lib/db-context', () => ({
     ),
 }));
 
+import { getPermissionsForRole } from '@/lib/permissions';
 import {
     listReviewableAssessments,
     listVendorAssessments,
@@ -44,7 +45,7 @@ function makeCtx(opts: { canRead?: boolean; tenantId?: string } = {}) {
             canAudit: false,
             canExport: false,
         },
-        appPermissions: {} as never,
+        appPermissions: getPermissionsForRole(opts.canRead === false ? 'CLIENT' : 'READER'),
     };
 }
 
@@ -59,7 +60,7 @@ beforeEach(() => {
 describe('listReviewableAssessments', () => {
     it('refuses without canRead, before opening a transaction', async () => {
         await expect(listReviewableAssessments(makeCtx({ canRead: false })))
-            .rejects.toThrow(/Read access required/);
+            .rejects.toThrow(/No read access/);
         // The throw alone does not say the read was skipped.
         expect(mockRunInTx).not.toHaveBeenCalled();
     });
@@ -145,7 +146,7 @@ describe('listVendorAssessments', () => {
 
     it('refuses without canRead, before opening a transaction', async () => {
         await expect(listVendorAssessments(makeCtx({ canRead: false }), 'v1'))
-            .rejects.toThrow(/Read access required/);
+            .rejects.toThrow(/No read access/);
         expect(mockRunInTx).not.toHaveBeenCalled();
     });
 

@@ -633,7 +633,7 @@ describe('getSession', () => {
                 }),
                 's1',
             ),
-        ).rejects.toThrow(/Insufficient permissions/);
+        ).rejects.toThrow(/permission to view risks/);
         // Load-bearing: the throw alone does not say the read was skipped.
         expect(mockRunInTx).not.toHaveBeenCalled();
     });

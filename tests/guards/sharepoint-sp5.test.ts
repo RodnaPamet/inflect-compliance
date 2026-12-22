@@ -39,12 +39,12 @@ describe('SP-5 SharePoint audit-pack export + health', () => {
         expect(exists('prisma/migrations/20260609160000_audit_pack_sharepoint_export/migration.sql')).toBe(true);
     });
 
-    it('the export + health routes exist (admin.manage)', () => {
+    it('the export + health routes exist (admin.manage, and audits.view for the export)', () => {
         const exp = 'src/app/api/t/[tenantSlug]/audits/packs/[packId]/sharepoint-export/route.ts';
         const health = 'src/app/api/t/[tenantSlug]/integrations/sharepoint/health/route.ts';
         expect(exists(exp)).toBe(true);
         expect(exists(health)).toBe(true);
-        expect(read(exp)).toMatch(/requirePermission(<[^>]*>)?\(\s*'admin\.manage'/);
+        expect(read(exp)).toMatch(/requirePermission(<[^>]*>)?\(\s*\['admin\.manage', 'audits\.view'\]/);
         expect(read(health)).toMatch(/requirePermission(<[^>]*>)?\(\s*'admin\.manage'/);
     });
 

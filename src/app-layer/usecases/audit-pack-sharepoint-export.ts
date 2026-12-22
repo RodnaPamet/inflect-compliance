@@ -18,6 +18,7 @@ import { runInTenantContext } from '@/lib/db-context';
 import { Prisma } from '@prisma/client';
 import { badRequest, notFound } from '@/lib/errors/types';
 import { assertCanAdmin } from '../policies/common';
+import { assertCanViewPack } from '../policies/audit-readiness.policies';
 import { logEvent } from '../events/audit';
 import { edgeLogger } from '@/lib/observability/edge-logger';
 import { getStorageProvider, assertTenantKey, sanitizeFileName } from '@/lib/storage';
@@ -277,6 +278,7 @@ export async function exportAuditPackToSharePoint(
     bytes: number;
 }> {
     assertCanAdmin(ctx);
+    assertCanViewPack(ctx);
     if (!dest.driveId) throw badRequest('driveId is required');
 
     const pack = await getAuditPack(ctx, packId);

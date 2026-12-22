@@ -234,7 +234,7 @@ interface ControlsClientProps {
         // routes take `risks.create`.
         risks: { create: boolean };
         // Bulk delete + the Deleted view's Restore / Purge are
-        // `requirePermission('admin.manage')` at their routes.
+        // `admin.manage` + `controls.edit` at their routes.
         admin: { manage: boolean };
     };
 }
@@ -374,8 +374,9 @@ function ControlsPageInner({
     // either layer alone can admit a button the server then refuses.
     //
     // Bulk soft-delete + the Deleted-controls lifecycle view (Restore / Purge):
-    // `admin.manage` at the routes, `assertCanAdmin` in the usecases.
-    const canManageDeleted = permissions.canAdmin && appPermissions.admin.manage;
+    // `admin.manage` + `controls.edit` at the routes and in the usecases.
+    const canManageDeleted =
+        permissions.canAdmin && appPermissions.admin.manage && appPermissions.controls.edit;
     // Create + template install: `controls.create` at the route,
     // `assertCanCreateControl` (canWrite AND controls.create) in the usecase.
     const canCreateControls = permissions.canWrite && appPermissions.controls.create;

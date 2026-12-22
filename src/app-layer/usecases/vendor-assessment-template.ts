@@ -60,7 +60,7 @@ import { runInTenantContext } from '@/lib/db-context';
 import { notFound, badRequest, ConflictError } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { logEvent } from '../events/audit';
-import { assertCanManageVendorAssessmentTemplates } from '../policies/vendor.policies';
+import { assertCanManageVendorAssessmentTemplates, assertCanReadVendors } from '../policies/vendor.policies';
 
 // ─── Public input shapes ───────────────────────────────────────────
 
@@ -951,9 +951,7 @@ export async function getTemplateTree(
     ctx: RequestContext,
     templateId: string,
 ) {
-    if (!ctx.permissions.canRead) {
-        throw badRequest('Read access required.');
-    }
+    assertCanReadVendors(ctx);
     return runInTenantContext(ctx, async (db) => {
         const template = await db.vendorAssessmentTemplate.findFirst({
             where: { id: templateId, tenantId: ctx.tenantId },
@@ -1045,9 +1043,7 @@ export async function publishTemplate(
 
 /** List templates for the admin index page. */
 export async function listTemplates(ctx: RequestContext) {
-    if (!ctx.permissions.canRead) {
-        throw badRequest('Read access required.');
-    }
+    assertCanReadVendors(ctx);
     return runInTenantContext(ctx, async (db) => {
         return db.vendorAssessmentTemplate.findMany({
             where: { tenantId: ctx.tenantId, isLatestVersion: true },

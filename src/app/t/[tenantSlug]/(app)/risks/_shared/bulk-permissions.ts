@@ -25,7 +25,7 @@ export interface RiskBulkPermissions {
  * "bulk action failed" toast.
  *
  *   status / assign → `risks.edit`   + `assertCanWrite`
- *   delete          → `admin.manage` + `assertCanAdmin`
+ *   delete          → `admin.manage` + `risks.edit` + `assertCanAdmin`
  */
 export function riskBulkPermissions(ctx: {
     permissions: { canWrite: boolean; canAdmin: boolean };
@@ -33,7 +33,10 @@ export function riskBulkPermissions(ctx: {
 }): RiskBulkPermissions {
     return {
         canEdit: ctx.permissions.canWrite && ctx.appPermissions.risks.edit,
-        canDelete: ctx.permissions.canAdmin && ctx.appPermissions.admin.manage,
+        canDelete:
+            ctx.permissions.canAdmin &&
+            ctx.appPermissions.admin.manage &&
+            ctx.appPermissions.risks.edit,
     };
 }
 

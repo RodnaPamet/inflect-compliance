@@ -3,6 +3,7 @@ import { getTenantCtx } from '@/app-layer/context';
 import { getSoA } from '@/app-layer/usecases/soa';
 import { SoAClient } from './SoAClient';
 import { BackAffordance } from '@/components/nav/BackAffordance';
+import { ForbiddenPage } from '@/components/ForbiddenPage';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,6 +20,9 @@ export default async function SoAPage({
     // first installed framework, as before.
     const { framework } = await searchParams;
     const ctx = await getTenantCtx({ tenantSlug });
+    if (!ctx.appPermissions.reports.view || !ctx.appPermissions.controls.view) {
+        return <ForbiddenPage />;
+    }
 
     const report = await getSoA(ctx, {
         framework,

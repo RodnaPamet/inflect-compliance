@@ -35,6 +35,7 @@ import {
     type FindingReviewAction,
     type FindingReviewRefusal,
 } from '@/lib/finding-review';
+import { assertCanReadFindings } from '../policies/finding.policies';
 import { logEvent } from '../events/audit';
 import type { RequestContext } from '../types';
 
@@ -86,6 +87,7 @@ async function refuseReview(ctx: RequestContext, findingId: string, refusal: Fin
 }
 
 async function loadFinding(ctx: RequestContext, findingId: string) {
+    assertCanReadFindings(ctx);
     const finding = await runInTenantContext(ctx, (db) =>
         db.finding.findFirst({ where: { id: findingId, tenantId: ctx.tenantId }, select: reviewSelect }),
     );

@@ -22,7 +22,9 @@
  */
 import { frameworkHasStatementOfApplicability } from '@/lib/compliance/statement-of-applicability';
 import { RequestContext } from '../types';
-import { assertCanRead } from '../policies/common';
+import { assertCanReadControls } from '../policies/control.policies';
+import { assertCanViewFrameworks } from '../policies/framework.policies';
+import { hasPermission } from '@/lib/security/permission-key';
 import { runInTenantContext } from '@/lib/db-context';
 import { notFound } from '@/lib/errors/types';
 import { TaskStatus } from '@prisma/client';
@@ -107,6 +109,7 @@ export interface InstalledFramework {
 export async function listInstalledFrameworks(
     ctx: RequestContext,
 ): Promise<InstalledFramework[]> {
+    assertCanViewFrameworks(ctx);
     const rows = await runInTenantContext(ctx, (db) =>
         db.framework.findMany({
             where: {
@@ -128,7 +131,14 @@ export async function listInstalledFrameworks(
 // ─── Main Use Case ───
 
 export async function getSoA(ctx: RequestContext, options: SoAOptions = {}): Promise<SoAReportDTO> {
-    assertCanRead(ctx);
+    // The statement is the control register read by requirement, so it takes
+    // the controls key. The rollup columns are other registers' rows: each is
+    // read only for a caller who may see that register, and is `null` (not a
+    // zero) for one who may not.
+    assertCanReadControls(ctx);
+    const showEvidence = hasPermission(ctx.appPermissions, 'evidence.view');
+    const showTasks = hasPermission(ctx.appPermissions, 'tasks.view');
+    const showTests = hasPermission(ctx.appPermissions, 'tests.view');
     const frameworkKey =
         options.framework || (await resolveInstalledFrameworkKey(ctx));
 
@@ -242,13 +252,13 @@ export async function getSoA(ctx: RequestContext, options: SoAOptions = {}): Pro
     let taskCounts = new Map<string, number>();
     let latestTestResults = new Map<string, string>();
 
-    if (options.includeEvidence && controlIds.length > 0) {
+    if (options.includeEvidence && showEvidence && controlIds.length > 0) {
         evidenceCounts = await loadEvidenceCounts(ctx, controlIds);
     }
-    if (options.includeTasks && controlIds.length > 0) {
+    if (options.includeTasks && showTasks && controlIds.length > 0) {
         taskCounts = await loadOpenTaskCounts(ctx, controlIds);
     }
-    if (options.includeTests && controlIds.length > 0) {
+    if (options.includeTests && showTests && controlIds.length > 0) {
         latestTestResults = await loadLatestTestResults(ctx, controlIds);
     }
 
@@ -374,8 +384,8 @@ export async function getSoA(ctx: RequestContext, options: SoAOptions = {}): Pro
             verdict,
             exceptedUntil,
             mappedControls,
-            evidenceCount,
-            openTaskCount,
+            evidenceCount: showEvidence ? evidenceCount : null,
+            openTaskCount: showTasks ? openTaskCount : null,
             lastTestResult,
         });
     }

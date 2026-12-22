@@ -32,7 +32,7 @@
  */
 import { z } from 'zod';
 import { RequestContext } from '../types';
-import { assertCanRead, assertCanWrite } from '../policies/common';
+import { assertCanManageVendors, assertCanReadVendors } from '../policies/vendor.policies';
 import { runInTenantContext } from '@/lib/db-context';
 import { notFound } from '@/lib/errors/types';
 import { logEvent } from '../events/audit';
@@ -200,7 +200,7 @@ export async function runVendorMonitor(
     ctx: RequestContext,
     rawInput: RunVendorMonitorInput,
 ): Promise<VendorMonitorResult> {
-    assertCanWrite(ctx);
+    assertCanManageVendors(ctx);
     const input = RunVendorMonitorSchema.parse(rawInput);
     const now = input.now ?? new Date();
 
@@ -537,7 +537,7 @@ export async function runVendorMonitor(
 
 /** The monitor row + recent posture timeline for a vendor (read surface). */
 export async function getVendorPosture(ctx: RequestContext, vendorId: string) {
-    assertCanRead(ctx);
+    assertCanReadVendors(ctx);
     return runInTenantContext(ctx, async (db) => {
         const vendor = await db.vendor.findFirst({
             where: { id: vendorId, tenantId: ctx.tenantId },
@@ -583,7 +583,7 @@ export const UpdateVendorMonitorSchema = z.object({
 export type UpdateVendorMonitorInput = z.infer<typeof UpdateVendorMonitorSchema>;
 
 export async function updateVendorMonitor(ctx: RequestContext, vendorId: string, rawInput: UpdateVendorMonitorInput) {
-    assertCanWrite(ctx);
+    assertCanManageVendors(ctx);
     const input = UpdateVendorMonitorSchema.parse(rawInput);
     return runInTenantContext(ctx, async (db) => {
         const vendor = await db.vendor.findFirst({ where: { id: vendorId, tenantId: ctx.tenantId }, select: { id: true } });

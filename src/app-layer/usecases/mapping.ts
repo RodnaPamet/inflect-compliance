@@ -1,6 +1,6 @@
 import { RequestContext } from '../types';
 import { MappingRepository } from '../repositories/MappingRepository';
-import { assertCanRead } from '../policies/common';
+import { assertCanViewFrameworks } from '../policies/framework.policies';
 import {
     getSOC2Requirements,
     getNIS2Requirements,
@@ -44,7 +44,7 @@ function controlIsoClause(control: { annexId?: string | null; code?: string | nu
 }
 
 export async function getFrameworkMappings(ctx: RequestContext) {
-    assertCanRead(ctx);
+    assertCanViewFrameworks(ctx);
 
     // Load framework data from YAML-backed provider (with hardcoded fallback)
     const SOC2_REQS = getSOC2Requirements();

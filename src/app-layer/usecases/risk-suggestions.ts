@@ -35,6 +35,7 @@ import { bumpEntityCacheVersion } from '@/lib/cache/list-cache';
 import { recordAiRiskAssessment } from '@/lib/observability/metrics';
 import { logAiDecision, recordDecisionOutcome } from '@/app-layer/ai/decision-log';
 import { RiskRepository } from '../repositories/RiskRepository';
+import { assertCanCreateRisk, assertCanReadRisk } from '../policies/risk.policies';
 import { emitRiskCreatedEvent } from './risk-automation-events';
 
 // ─── Generate Risk Suggestions ───
@@ -50,6 +51,7 @@ export async function generateRiskSuggestions(
     if (!ctx.permissions.canWrite) {
         throw forbidden('Only editors and admins can generate AI risk suggestions');
     }
+    assertCanCreateRisk(ctx);
 
     // 3. Rate limit check (before any DB work)
     await checkRateLimit(ctx.tenantId, ctx.userId);
@@ -427,9 +429,7 @@ export async function generateRiskSuggestions(
 // ─── Get Session ───
 
 export async function getSession(ctx: RequestContext, sessionId: string) {
-    if (!ctx.permissions.canRead) {
-        throw forbidden('Insufficient permissions');
-    }
+    assertCanReadRisk(ctx);
 
     return runInTenantContext(ctx, async (db) => {
         const session = await db.riskSuggestionSession.findFirst({
@@ -450,6 +450,7 @@ export async function applySession(ctx: RequestContext, sessionId: string, input
     if (!ctx.permissions.canWrite) {
         throw forbidden('Only editors and admins can apply AI risk suggestions');
     }
+    assertCanCreateRisk(ctx);
 
     const { updatedSession, createdRiskCount, newRisks, summary } = await runInTenantContext(ctx, async (db) => {
         const session = await db.riskSuggestionSession.findFirst({
@@ -648,6 +649,7 @@ export async function dismissSession(ctx: RequestContext, sessionId: string) {
     if (!ctx.permissions.canWrite) {
         throw forbidden('Only editors and admins can dismiss AI risk suggestions');
     }
+    assertCanCreateRisk(ctx);
 
     return runInTenantContext(ctx, async (db) => {
         const session = await db.riskSuggestionSession.findFirst({

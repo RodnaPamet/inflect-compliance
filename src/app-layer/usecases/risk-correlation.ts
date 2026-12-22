@@ -14,7 +14,7 @@
 import type { RequestContext } from '../types';
 import { runInTenantContext } from '@/lib/db-context';
 import { badRequest } from '@/lib/errors/types';
-import { assertCanRead, assertCanWrite } from '../policies/common';
+import { assertCanUpdateRisk, assertCanReadRisk } from '../policies/risk.policies';
 
 // ── Pure PSD validation (Jacobi eigenvalues for symmetric matrices) ────
 
@@ -85,7 +85,7 @@ export async function setCorrelation(
     ctx: RequestContext,
     input: { riskAId: string; riskBId: string; coefficient: number; rationale?: string; source?: 'MANUAL' | 'AUTO_SUGGESTED' },
 ) {
-    assertCanWrite(ctx);
+    assertCanUpdateRisk(ctx);
     if (input.riskAId === input.riskBId) throw badRequest('A risk cannot correlate with itself');
     if (input.coefficient < -1 || input.coefficient > 1) throw badRequest('Coefficient must be in [-1, 1]');
     const [riskAId, riskBId] = norm(input.riskAId, input.riskBId);
@@ -99,7 +99,7 @@ export async function setCorrelation(
 }
 
 export async function removeCorrelation(ctx: RequestContext, riskAId: string, riskBId: string) {
-    assertCanWrite(ctx);
+    assertCanUpdateRisk(ctx);
     const [a, b] = norm(riskAId, riskBId);
     await runInTenantContext(ctx, (db) => db.riskCorrelation.deleteMany({ where: { tenantId: ctx.tenantId, riskAId: a, riskBId: b } }));
 }
@@ -121,7 +121,7 @@ export interface CorrelationMatrixData {
 
 /** Build the NxN correlation matrix over all active risks (diagonal 1, missing 0). */
 export async function getCorrelationMatrix(ctx: RequestContext): Promise<CorrelationMatrixData> {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     return runInTenantContext(ctx, async (db) => {
         const risks = await db.risk.findMany({ where: { tenantId: ctx.tenantId, deletedAt: null }, select: { id: true, title: true }, orderBy: { createdAt: 'asc' }, take: 500 });
         const pairs = await db.riskCorrelation.findMany({ where: { tenantId: ctx.tenantId }, select: { riskAId: true, riskBId: true, coefficient: true }, take: 50000 });
@@ -171,7 +171,7 @@ export function computeSuggestions(risks: SuggestionInput[]): CorrelationSuggest
 }
 
 export async function suggestCorrelations(ctx: RequestContext): Promise<CorrelationSuggestion[]> {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     return runInTenantContext(ctx, async (db) => {
         const risks = await db.risk.findMany({ where: { tenantId: ctx.tenantId, deletedAt: null }, select: { id: true }, take: 500 });
         const ids = risks.map((r) => r.id);

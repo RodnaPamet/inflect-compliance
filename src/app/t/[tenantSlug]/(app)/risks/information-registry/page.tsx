@@ -1,6 +1,7 @@
 import { getTenantCtx } from '@/app-layer/context';
 import { listInformationRegister } from '@/app-layer/usecases/vendor';
 import { InformationRegistryClient, type RegisterRow } from './InformationRegistryClient';
+import { ForbiddenPage } from '@/components/ForbiddenPage';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,6 +21,9 @@ export default async function InformationRegistryPage({
 }) {
     const resolved = await params;
     const ctx = await getTenantCtx(resolved);
+    if (!ctx.appPermissions.vendors.view) {
+        return <ForbiddenPage />;
+    }
     const register = await listInformationRegister(ctx);
 
     return (

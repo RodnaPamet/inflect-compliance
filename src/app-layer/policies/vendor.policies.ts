@@ -57,10 +57,12 @@ export function assertCanRunAssessment(ctx: RequestContext) {
  * Deliberately still on the coarse `canAdmin` tier. There is no
  * `vendors.approve` key to migrate to, and folding it into `admin.manage`
  * would widen this change beyond the authz gap it exists to close. Left as a
- * separate decision rather than bundled in silently.
+ * separate decision rather than bundled in silently. `vendors.edit` is asked
+ * beside it, so an administrator's custom role without vendors decides no
+ * vendor assessment.
  */
 export function assertCanApproveAssessment(ctx: RequestContext) {
-    if (!ctx.permissions.canAdmin) throw forbidden('Only ADMIN can approve/reject assessments');
+    if (!ctx.permissions.canAdmin || !ctx.appPermissions.vendors.edit) throw forbidden('Only ADMIN can approve/reject assessments');
 }
 
 // ─── Epic G-3 — Vendor questionnaire template authoring ───

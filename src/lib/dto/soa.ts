@@ -38,9 +38,9 @@ export interface SoAEntryDTO {
     /** When verdict === 'excepted', the date the exception cover lapses. */
     exceptedUntil: string | null;
     mappedControls: SoAMappedControlDTO[];
-    /** Rollup counts (populated when include* flags are set) */
-    evidenceCount: number;
-    openTaskCount: number;
+    /** Rollup counts (populated when include* flags are set). `null`: the reader may not see that register. */
+    evidenceCount: number | null;
+    openTaskCount: number | null;
     lastTestResult: string | null;   // PASS | FAIL | INCONCLUSIVE | null
 }
 

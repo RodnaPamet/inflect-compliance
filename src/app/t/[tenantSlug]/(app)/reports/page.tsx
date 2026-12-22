@@ -5,6 +5,7 @@ import {
 } from '@/app-layer/usecases/soa';
 import { generateReadinessReport } from '@/app-layer/usecases/framework/coverage';
 import { ReportsClient } from './ReportsClient';
+import { ForbiddenPage } from '@/components/ForbiddenPage';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,6 +26,9 @@ export default async function ReportsPage({
 }) {
     const { tenantSlug } = await params;
     const ctx = await getTenantCtx({ tenantSlug });
+    if (!ctx.appPermissions.reports.view || !ctx.appPermissions.frameworks.view) {
+        return <ForbiddenPage />;
+    }
 
     const [installedFrameworks, defaultFrameworkKey] = await Promise.all([
         listInstalledFrameworks(ctx),

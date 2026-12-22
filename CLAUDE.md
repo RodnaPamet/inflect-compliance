@@ -1465,6 +1465,26 @@ new tenant-membership creation path).
   the requested scopes. Every scope, `*` included, is within a built-in ADMIN's
   own set, so there is no exception list; a new scope that is not would refuse
   ADMINs, and `tests/unit/role-grant-policies.test.ts` fails first.
+- **A domain's own key is asked on every path to it.** `ctx.permissions`
+  (`canRead`, `canWrite`, …) comes from the role a custom role is BASED on; the
+  custom role's own choice is `ctx.appPermissions.<domain>.<action>`. So a
+  usecase of a domain that has keys asks the domain's assert in
+  `src/app-layer/policies/` (view for a read, create or edit for a write),
+  lists, detail, sub-reads, exports, bulk verbs and the flat routes alike,
+  never `assertCanRead` / `assertCanWrite` alone; the page renders
+  `<ForbiddenPage />`, and a delete, restore or purge route takes
+  `admin.manage` AND the domain's edit key, so the refusal is an
+  `AUTHZ_DENIED` row. Another domain's rows inside a record or a list (a risk's
+  controls, an audit's findings) are left out for a reader without that domain's
+  view key (`canViewDomain`), and a withheld count is `null`, never 0; the
+  composed dashboards' counts stay for every reader,
+  following the owner's decision for the coverage page (#5442). Audits writes ask
+  `audits.view` and framework progress `frameworks.view` beside the coarse
+  write tier, because the built-in Editor does that work without
+  `audits.manage` / `frameworks.install`. Business continuity, processes and AI
+  systems have no view key, by owner decision.
+  `tests/guards/keyed-domain-usecases-ask-their-domain-key.test.ts` holds it
+  (evidence and files have their own suite).
 - **An OWNER or AI_ADMIN membership never carries a custom role** (#3720, #3699).
   A custom role REPLACES the membership's permissions, so on an OWNER it was a
   demotion an ADMIN could perform while the enum role — and so every last-OWNER

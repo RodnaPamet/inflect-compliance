@@ -1740,6 +1740,7 @@ export async function unarchivePolicy(ctx: RequestContext, policyId: string) {
 }
 
 export async function restorePolicy(ctx: RequestContext, id: string) {
+    assertCanAdminPolicies(ctx);
     const committed = await restoreEntity(ctx, 'Policy', id);
     await bumpTenantCacheVersion(ctx.tenantId);
     // Puts back the chunks the soft delete took out of the index.
@@ -1748,6 +1749,7 @@ export async function restorePolicy(ctx: RequestContext, id: string) {
 }
 
 export async function purgePolicy(ctx: RequestContext, id: string) {
+    assertCanAdminPolicies(ctx);
     const committed = await purgeEntity(ctx, 'Policy', id);
     await bumpTenantCacheVersion(ctx.tenantId);
     return committed;

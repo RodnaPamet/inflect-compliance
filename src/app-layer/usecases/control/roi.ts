@@ -18,7 +18,7 @@
  * not a full register dump.
  */
 import { RequestContext } from '../../types';
-import { assertCanRead } from '../../policies/common';
+import { assertCanReadControls } from '../../policies/control.policies';
 import { runInTenantContext } from '@/lib/db-context';
 import { notFound } from '@/lib/errors/types';
 import { resolveALE } from '../fair-calculator';
@@ -64,7 +64,7 @@ export async function getControlRoi(
     ctx: RequestContext,
     controlId: string,
 ): Promise<ControlRoiPayload> {
-    assertCanRead(ctx);
+    assertCanReadControls(ctx);
     return runInTenantContext(ctx, async (db) => {
         const control = await db.control.findFirst({
             where: { id: controlId, tenantId: ctx.tenantId },
@@ -143,7 +143,7 @@ export async function getBestValueControls(
     ctx: RequestContext,
     limit: number,
 ): Promise<BestValueRow[]> {
-    assertCanRead(ctx);
+    assertCanReadControls(ctx);
     const bounded = Math.max(1, Math.min(limit, BEST_VALUE_HARD_CAP));
 
     return runInTenantContext(ctx, async (db) => {

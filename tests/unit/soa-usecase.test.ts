@@ -22,6 +22,7 @@ jest.mock('@/lib/db-context', () => ({
 
 import { getSoA, resolveInstalledFrameworkKey } from '@/app-layer/usecases/soa';
 import { makeRequestContext } from '../helpers/make-context';
+import { getPermissionsForRole } from '@/lib/permissions';
 
 const ctx = makeRequestContext('ADMIN');
 
@@ -305,6 +306,31 @@ describe('getSoA — rollups and field defaults', () => {
         expect(e.evidenceCount).toBe(3); // c1=3, c2=0
         expect(e.openTaskCount).toBe(2); // c2=2, c1=0
         expect(e.lastTestResult).toBe('PASS'); // first c1 run wins
+    });
+
+    it("leaves out the columns of a register the reader's role does not hold", async () => {
+        const db = buildDb({
+            framework: FW,
+            requirements: [req({ id: 'r1' })],
+            links: [link('r1', ctrl({ id: 'c1' }))],
+            evidence: [{ controlId: 'c1', _count: { id: 3 } }],
+            controlTasks: [{ controlId: 'c1', _count: { id: 2 } }],
+            testRuns: [{ controlId: 'c1', result: 'PASS' }],
+        });
+        mockDbHolder.db = db;
+        const appPermissions = structuredClone(getPermissionsForRole('EDITOR'));
+        appPermissions.evidence.view = appPermissions.tasks.view = appPermissions.tests.view = false;
+        const out = await getSoA(makeRequestContext('EDITOR', { appPermissions }), {
+            framework: 'ISO27001',
+            includeEvidence: true,
+            includeTasks: true,
+            includeTests: true,
+        });
+        expect(db.evidenceControlLink.groupBy).not.toHaveBeenCalled();
+        expect(db.task.groupBy).not.toHaveBeenCalled();
+        expect(db.controlTestRun.findMany).not.toHaveBeenCalled();
+        // Not known is not none.
+        expect(out.entries[0]).toMatchObject({ evidenceCount: null, openTaskCount: null, lastTestResult: null });
     });
 
     it('skips rollup loaders when their include flags are off (zeroed counts)', async () => {

@@ -24,9 +24,11 @@ type Params = { tenantSlug: string; controlId: string; exceptionId: string };
  * same key, so route and usecase ask one question. This IS a tightening: a
  * custom role holding the admin tier without `admin.manage` loses the
  * decision.
+ * `controls.view` is asked beside it, as the usecase asks it: the decision is
+ * about a control, and its answer shows one.
  */
 export const POST = withApiErrorHandling(
-    requirePermission<Params>('admin.manage', async (req, { params }, ctx) => {
+    requirePermission<Params>(['admin.manage', 'controls.view'], async (req, { params }, ctx) => {
         const body = await parseJsonBody(req, ApproveExceptionSchema);
         const result = await approveException(ctx, params.exceptionId, body);
         return jsonResponse(result);

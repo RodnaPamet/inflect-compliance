@@ -101,7 +101,8 @@ unpacked, because policy content keeps none.
 ## SP-5 — Audit pack export
 
 A FROZEN audit pack can be exported to a library
-(`POST /api/t/:slug/audits/packs/:packId/sharepoint-export`, `admin.manage`;
+(`POST /api/t/:slug/audits/packs/:packId/sharepoint-export`, `admin.manage` and
+`audits.view`;
 `src/app-layer/usecases/audit-pack-sharepoint-export.ts`). The export is one
 ZIP holding a README, a `pack.json` manifest, `items.csv` and the evidence files
 under `evidence/`, including the generated exports the pack holds by storage

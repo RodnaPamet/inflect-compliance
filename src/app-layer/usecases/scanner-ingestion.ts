@@ -30,6 +30,7 @@
  */
 import { z } from 'zod';
 import { RequestContext } from '../types';
+import { assertCanReadAssets } from '../policies/asset.policies';
 import { assertCanRead, assertCanWrite } from '../policies/common';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { badRequest, notFound } from '@/lib/errors/types';
@@ -662,7 +663,7 @@ export async function listScannerFindingsPage(ctx: RequestContext, opts?: { take
  *  AssetVulnerability rows, so an asset shows its full vulnerability picture.
  *  Most severe first, like the Security Testing list. */
 export async function listAssetScannerFindings(ctx: RequestContext, assetId: string) {
-    assertCanRead(ctx);
+    assertCanReadAssets(ctx);
     const { rows } = await runInTenantContext(ctx, (db) =>
         readFindingsMostSevereFirst(db, ctx, { assetId }, 200),
     );

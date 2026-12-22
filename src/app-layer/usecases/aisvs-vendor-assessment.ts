@@ -14,6 +14,7 @@
 import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext } from '@/lib/db-context';
 import { badRequest, notFound, forbidden } from '@/lib/errors/types';
+import { assertCanReadVendors } from '../policies/vendor.policies';
 import {
     computeAisvsCoverage,
     type AisvsAnsweredQuestion,
@@ -77,8 +78,7 @@ export async function getAisvsVendorCoverage(
     ctx: RequestContext,
     assessmentId: string,
 ): Promise<AisvsCoverageReadout> {
-    // 403, not 400 — an authorization denial is not a malformed request.
-    if (!ctx.permissions.canRead) throw forbidden('Read access required.');
+    assertCanReadVendors(ctx);
     const { questions } = await loadAnswered(ctx, assessmentId);
     return computeAisvsCoverage(questions);
 }
@@ -98,6 +98,7 @@ export async function raiseFindingFromAisvsCoverage(
     assessmentId: string,
     opts: RaiseFindingOptions = {},
 ): Promise<{ findingId: string; l1Percent: number } | null> {
+    assertCanReadVendors(ctx);
     if (!ctx.permissions.canWrite) throw forbidden('Write access required.');
     const threshold = opts.l1Threshold ?? 70;
 

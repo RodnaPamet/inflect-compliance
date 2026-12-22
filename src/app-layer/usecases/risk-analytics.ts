@@ -35,7 +35,7 @@
  * activate the analytics").
  */
 import { RequestContext } from '../types';
-import { assertCanRead } from '../policies/common';
+import { assertCanReadRisk } from '../policies/risk.policies';
 import { runInTenantContext } from '@/lib/db-context';
 import { resolveALE } from './fair-calculator';
 import { detectIncoherence, type CoherenceReport } from '@/lib/risk-coherence';
@@ -97,7 +97,7 @@ const TOP_N = 10;
 export async function getRiskQuantitativeAnalytics(
     ctx: RequestContext,
 ): Promise<RiskQuantitativeAnalytics> {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
 
     return runInTenantContext(ctx, async (db) => {
         const risks = await db.risk.findMany({
@@ -207,7 +207,7 @@ export async function getRiskQuantitativeAnalytics(
 export async function getRiskCoherence(
     ctx: RequestContext,
 ): Promise<CoherenceReport> {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
 
     return runInTenantContext(ctx, async (db) => {
         const risks = await db.risk.findMany({

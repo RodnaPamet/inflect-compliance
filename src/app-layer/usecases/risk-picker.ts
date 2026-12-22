@@ -11,7 +11,7 @@
  */
 import type { RequestContext } from '../types';
 import { runInTenantContext } from '@/lib/db-context';
-import { assertCanRead } from '../policies/common';
+import { assertCanReadRisk } from '../policies/risk.policies';
 
 export interface RiskOption {
     id: string;
@@ -19,7 +19,7 @@ export interface RiskOption {
 }
 
 export async function listRiskOptions(ctx: RequestContext): Promise<RiskOption[]> {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     return runInTenantContext(ctx, (db) =>
         db.risk.findMany({
             where: { tenantId: ctx.tenantId, deletedAt: null },

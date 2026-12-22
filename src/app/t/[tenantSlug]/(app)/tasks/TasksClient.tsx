@@ -263,15 +263,16 @@ function TasksPageInner({
     //                        (`/evidence/uploads`, `assertCanUploadEvidence`).
     //                        NOT `tasks.edit`: the route never asks it, though
     //                        the code ANDed it in until #4389.
-    //   - bulk delete:       `admin.manage` + `assertCanAdmin`
+    //   - bulk delete:       `admin.manage` + `tasks.edit` + `assertCanAdmin`
     //   - Deleted view:      its list asserts `assertCanAdmin`, and its only
-    //                        action, restore, is `tasks.edit` + `assertCanAdmin`
+    //                        action, restore, asks what bulk delete asks
     const canCreate = permissions.canWrite && appPermissions.tasks.create;
     const canEdit = permissions.canWrite && appPermissions.tasks.edit;
     const canBulkEdit = canEdit;
     const canBulkAssign = permissions.canWrite && appPermissions.tasks.assign;
-    const canBulkDelete = permissions.canAdmin && appPermissions.admin.manage;
-    const canRestoreDeleted = permissions.canAdmin && appPermissions.tasks.edit;
+    const canBulkDelete =
+        permissions.canAdmin && appPermissions.admin.manage && appPermissions.tasks.edit;
+    const canRestoreDeleted = canBulkDelete;
     // Memoised on `t` so they keep a stable identity across renders —
     // `sortAccessors` below closes over them and needs them in its dep
     // array (see the note there). Rebuilding a fresh object every render

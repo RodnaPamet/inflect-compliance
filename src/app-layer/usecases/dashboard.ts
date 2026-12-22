@@ -390,6 +390,9 @@ export async function getAgentTenantContext(ctx: RequestContext) {
  * executive payload only carries what the always-on dashboard shell + the
  * server-side posture summary read.
  * Expected latency: <100ms on a warm connection pool
+ *
+ * Counts only, for every reader, as `coverageSummary` keeps them (#5442). A
+ * widget that names records asks each register's own view key first.
  */
 export async function getExecutiveDashboard(ctx: RequestContext): Promise<ExecutiveDashboardPayload> {
     // Authorization is enforced on EVERY call, before any cache lookup — the

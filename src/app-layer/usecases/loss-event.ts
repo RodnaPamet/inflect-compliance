@@ -23,7 +23,8 @@
 
 import type { RequestContext } from '../types';
 import { runInTenantContext, runInTenantReadContext } from '@/lib/db-context';
-import { assertCanRead, assertCanWrite, assertCanAdmin } from '../policies/common';
+import { assertCanReadRisk, assertCanUpdateRisk } from '../policies/risk.policies';
+import { assertCanAdmin } from '../policies/common';
 import { logEvent } from '../events/audit';
 import { notFound, badRequest } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
@@ -86,7 +87,7 @@ export async function listLossEvents(
     ctx: RequestContext,
     opts: { riskId?: string; take?: number; cursor?: string } = {},
 ): Promise<{ events: LossEventRow[]; nextCursor: string | null }> {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     const take = Math.min(MAX_TAKE, Math.max(1, opts.take ?? 100));
     return runInTenantContext(ctx, async (db) => {
         const rows = await db.lossEvent.findMany({
@@ -129,7 +130,7 @@ export async function getLossEventAggregate(
     ctx: RequestContext,
     opts: { riskId?: string } = {},
 ): Promise<LossEventAggregate> {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     return runInTenantReadContext(ctx, async (db) => {
         const rows = await db.lossEvent.findMany({
             where: {
@@ -170,7 +171,7 @@ export async function createLossEvent(
     ctx: RequestContext,
     input: CreateLossEventInput,
 ): Promise<LossEventRow> {
-    assertCanWrite(ctx);
+    assertCanUpdateRisk(ctx);
     if (!Number.isFinite(input.amount) || input.amount < 0) {
         throw badRequest('amount must be a non-negative finite number');
     }
@@ -236,6 +237,7 @@ export async function createLossEvent(
  *  flow must not destroy them silently. */
 export async function deleteLossEvent(ctx: RequestContext, id: string): Promise<void> {
     assertCanAdmin(ctx);
+    assertCanUpdateRisk(ctx);
     await runInTenantContext(ctx, async (db) => {
         const existing = await db.lossEvent.findFirst({
             where: { id, tenantId: ctx.tenantId, deletedAt: null },

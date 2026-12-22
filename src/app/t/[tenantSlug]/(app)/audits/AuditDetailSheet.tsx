@@ -97,7 +97,8 @@ export interface AuditDetail {
     frameworkKey?: string | null;
     auditCycleId?: string | null;
     checklist: AuditChecklistItemRow[];
-    findings: AuditFindingRow[];
+    /** Absent for a reader without `findings.view`. */
+    findings?: AuditFindingRow[];
 }
 
 /**
@@ -449,10 +450,11 @@ export function AuditDetailSheet({
                                     mayDoFieldwork={mayDoFieldwork}
                                 />
 
+                                {(selected.findings || mayRaiseFindings) && (
                                 <section className="space-y-tight" aria-labelledby="audit-findings-heading">
                                     <div className="flex items-center justify-between gap-compact">
                                         <Heading level={3} id="audit-findings-heading">
-                                            {tx('findingsTab')} ({selected.findings?.length || 0})
+                                            {tx('findingsTab')}{selected.findings ? ` (${selected.findings.length})` : ''}
                                         </Heading>
                                         {mayRaiseFindings && !readOnly && (
                                             <Button
@@ -486,6 +488,7 @@ export function AuditDetailSheet({
                                         </ShadedRow>
                                     ))}
                                 </section>
+                                )}
                             </div>
                         </Sheet.Body>
                     </>

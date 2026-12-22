@@ -59,8 +59,8 @@ jest.mock('@/app-layer/services/file-distribution', () => ({
 
 import { exportAuditPackToSharePoint } from '@/app-layer/usecases/audit-pack-sharepoint-export';
 
-const admin = { tenantId: 't1', userId: 'u1', permissions: { canAdmin: true } } as any;
-const reader = { tenantId: 't1', userId: 'u2', permissions: { canAdmin: false } } as any;
+const admin = { tenantId: 't1', userId: 'u1', role: 'ADMIN', permissions: { canRead: true, canAdmin: true } } as any;
+const reader = { tenantId: 't1', userId: 'u2', role: 'READER', permissions: { canRead: true, canAdmin: false } } as any;
 
 beforeEach(() => {
     jest.clearAllMocks();

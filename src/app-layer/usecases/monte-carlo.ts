@@ -16,7 +16,7 @@ import type { RequestContext } from '../types';
 import { runInTenantContext } from '@/lib/db-context';
 import { Prisma } from '@prisma/client';
 import { badRequest } from '@/lib/errors/types';
-import { assertCanRead, assertCanWrite } from '../policies/common';
+import { assertCanUpdateRisk, assertCanReadRisk } from '../policies/risk.policies';
 import {
     seededRng,
     sampleFairALE,
@@ -361,7 +361,7 @@ export async function runSimulation(
     // dashboard and the board sees as the portfolio's figure, replacing the
     // previous one. It asserted read alone, so a Reader or an Auditor could
     // replace the board's headline.
-    assertCanWrite(ctx);
+    assertCanUpdateRisk(ctx);
     const risks = await loadSimRisks(ctx);
     // RQ3-3 — stored correlations apply by default; an explicit
     // matrix (scenario engine) still wins.
@@ -409,7 +409,7 @@ export async function runSimulation(
  * executive dashboard.
  */
 export async function getLatestSimulation(ctx: RequestContext) {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     return runInTenantContext(ctx, (db) =>
         db.riskSimulationRun.findFirst({
             where: {
@@ -444,6 +444,7 @@ export interface PerRiskPercentilesSnapshot {
 export async function getPerRiskPercentiles(
     ctx: RequestContext,
 ): Promise<PerRiskPercentilesSnapshot | null> {
+    assertCanReadRisk(ctx);
     const run = await getLatestSimulation(ctx);
     if (!run) return null;
     // B2-6 — the validation this function used to inline now lives in

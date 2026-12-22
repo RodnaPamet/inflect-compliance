@@ -6,7 +6,8 @@
  * Rules:
  *  1. UNMAPPED       — requirement has no mapped controls
  *  2. MISSING_JUST   — NOT_APPLICABLE without justification
- *  3. NO_EVIDENCE    — applicable control with 0 evidence
+ *  3. NO_EVIDENCE    — applicable control with 0 evidence (not asked when the
+ *                      reader may not see evidence: the count is `null`)
  *  4. NOT_STARTED    — applicable control still NOT_STARTED
  */
 
@@ -40,8 +41,8 @@ interface SoAEntry {
     applicable: boolean | null;
     implementationStatus?: string | null;
     mappedControls: SoAEntryControl[];
-    evidenceCount?: number;
-    openTaskCount?: number;
+    evidenceCount?: number | null;
+    openTaskCount?: number | null;
 }
 
 export function runSoAChecks(

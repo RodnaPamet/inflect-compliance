@@ -56,7 +56,7 @@ import {
     policyClientState,
 } from '@/app-layer/usecases/policy-sharepoint-sync';
 
-const ctx = { tenantId: 't1', userId: 'u1', permissions: { canWrite: true } } as any;
+const ctx = { tenantId: 't1', userId: 'u1', permissions: { canRead: true, canWrite: true } } as any;
 
 beforeEach(() => {
     jest.clearAllMocks();
@@ -299,7 +299,7 @@ describe('pullPolicyByIdFromSharePoint', () => {
     });
 
     it('refuses a reader', async () => {
-        const reader = { ...ctx, permissions: { canWrite: false } };
+        const reader = { ...ctx, permissions: { canRead: true, canWrite: false } };
         await expect(pullPolicyByIdFromSharePoint(reader, 'p1')).rejects.toThrow();
         expect(mockDb.policy.findFirst).not.toHaveBeenCalled();
     });

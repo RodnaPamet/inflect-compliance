@@ -4,6 +4,7 @@ import { tenantHasNis2 } from '@/app-layer/usecases/nis2-gap-lifecycle';
 import { AuditsClient } from './AuditsClient';
 import { AUDIT_FILTER_KEYS } from './filter-defs';
 import { mayDoAuditFieldwork } from '@/lib/audit-fieldwork';
+import { ForbiddenPage } from '@/components/ForbiddenPage';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,6 +38,9 @@ export default async function AuditsPage({
     }
 
     const ctx = await getTenantCtx({ tenantSlug });
+    if (!ctx.appPermissions.audits.view) {
+        return <ForbiddenPage />;
+    }
     // hasNis2 gates the "NIS2 Gap Assessment" entry — installed = the tenant
     // has run the NIS2 gap self-assessment or has NIS2-mapped controls.
     const [audits, hasNis2] = await Promise.all([

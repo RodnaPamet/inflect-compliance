@@ -359,11 +359,12 @@ export default function TaskDetailPage() {
     // `tasks.edit`, get no comment box, and a custom role that grants it does,
     // whatever its base role.
     const canComment = appPermissions.tasks.edit;
-    // `DELETE /tasks/:id` asks `admin.manage` and `deleteTask` asserts the
-    // admin tier, so Delete is offered on both, as the Tasks list's bulk
+    // `DELETE /tasks/:id` asks `admin.manage` and `tasks.edit`, and `deleteTask`
+    // asserts the admin tier, so Delete is offered on all of them, as the Tasks list's bulk
     // delete is. On the write tier alone an EDITOR was offered it and refused
     // after the undo window (owner decision, 2026-10-26).
-    const canDeleteTask = !!permissions.canAdmin && appPermissions.admin.manage;
+    const canDeleteTask =
+        !!permissions.canAdmin && appPermissions.admin.manage && appPermissions.tasks.edit;
 
     // #4360 — each write control asks the key its route checks, on top of
     // the write tier, as the Tasks list does. The write tier alone let a

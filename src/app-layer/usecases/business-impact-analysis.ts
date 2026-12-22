@@ -19,7 +19,9 @@
  */
 import { z } from 'zod';
 import { RequestContext } from '../types';
+import { assertCanReadControls } from '../policies/control.policies';
 import { assertCanRead, assertCanWrite } from '../policies/common';
+import { assertCanViewIncidents } from '../policies/incident.policies';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { badRequest, notFound } from '@/lib/errors/types';
 import { logEvent } from '../events/audit';
@@ -781,7 +783,7 @@ export type ControlBiaSurface =
  * single source of truth the no-dead-tab guard verifies against.
  */
 export async function getControlBiaSurface(ctx: RequestContext, controlId: string): Promise<ControlBiaSurface> {
-    assertCanRead(ctx);
+    assertCanReadControls(ctx);
     return runInTenantContext(ctx, async (db) => {
         // (a) Continuity control — linked to an Art.21(2)(c)/22301 requirement.
         const reqLinks = await db.controlRequirementLink.findMany({
@@ -950,7 +952,7 @@ function edgeEndpointPairs(
  * incident already references. Returns the tightest-MTPD BIAs first.
  */
 export async function getIncidentBiaContext(ctx: RequestContext, incidentId: string) {
-    assertCanRead(ctx);
+    assertCanViewIncidents(ctx);
     return runInTenantContext(ctx, async (db) => {
         const incident = await db.incident.findFirst({
             where: { id: incidentId, tenantId: ctx.tenantId },

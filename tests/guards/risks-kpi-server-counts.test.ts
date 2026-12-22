@@ -45,7 +45,7 @@ describe('Risks KPI counts come from the database', () => {
         // count is still tenant data.
         const src = codeOnly(read(USECASE));
         const body = src.slice(src.indexOf('export async function listRiskKpiCounts'));
-        expect(body.slice(0, 400)).toMatch(/assertCanRead\(ctx\)/);
+        expect(body.slice(0, 400)).toMatch(/assertCanReadRisk\(ctx\)/);
     });
 
     it('the route returns them alongside the rows', () => {

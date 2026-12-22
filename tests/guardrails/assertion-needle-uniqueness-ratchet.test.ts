@@ -685,7 +685,10 @@ const HIGH_MULTIPLICITY = 5;
 // read instead of two. Measured.
 // 1096 -> 1094 on 2026-12-22. `jwt-membership-bound` names the write that sets each
 // truncation flag instead of the flag's name anywhere in the file. Measured.
-const AMBIGUOUS_NEEDLE_BASELINE = 1094;
+// 1094 -> 1092 on 2026-12-22. The asset and risk usecases ask their domain's own
+// assert, so `bulk-asset` and `risk-quantitative-analytics` read it in the named
+// function's body instead of anywhere in the file. Measured.
+const AMBIGUOUS_NEEDLE_BASELINE = 1092;
 
 // 1303 (2026-09-21, #2246 batch 7 merge): +1, and a RISE here is a finding, so
 // here is the finding. It is the measured COST of fixing a prose-satisfied
@@ -829,7 +832,9 @@ const AMBIGUOUS_NEEDLE_BASELINE = 1094;
 // 144 -> 143 (2026-12-22): the SharePoint guard's `/clientState/` over the
 // webhook route went from seven positions to three when the route began to
 // parse a notification with a schema. Measured.
-const HIGHLY_AMBIGUOUS_NEEDLE_BASELINE = 143;
+// 143 -> 142 on 2026-12-22: the `bulk-asset` needle above had seven satisfying
+// positions. Measured.
+const HIGHLY_AMBIGUOUS_NEEDLE_BASELINE = 142;
 
 /**
  * RAISED 1444 -> 1449 on 2026-09-06, and the reason is recorded because a rise

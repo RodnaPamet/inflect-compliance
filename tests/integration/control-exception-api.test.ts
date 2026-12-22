@@ -104,6 +104,9 @@ describe('Epic G-5 — control exception API + UI wiring', () => {
             expect(`${name}: ${src.includes('requirePermission')}`).toBe(`${name}: true`);
             expect(`${name}: ${src.includes(`'${key}'`)}`).toBe(`${name}: true`);
         }
+        // A decision is about a control, so it asks the control's view key too.
+        expect(approveRoute).toContain("['admin.manage', 'controls.view']");
+        expect(rejectRoute).toContain("['admin.manage', 'controls.view']");
     });
 
     // ── 3. Path-vs-body controlId guard on POST list ───────────────

@@ -543,7 +543,7 @@ describe('updateAudit — the status moves the audits hub offers', () => {
     it('a role without the write tier cannot move the status', async () => {
         await expect(
             updateAudit(makeRequestContext('READER'), 'a1', { status: 'CANCELLED' }),
-        ).rejects.toThrow(/permission to modify/);
+        ).rejects.toThrow(/permission to change audits/);
         expect(mockUpdate).not.toHaveBeenCalled();
     });
 });

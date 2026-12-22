@@ -6,7 +6,8 @@ import { jsonResponse } from '@/lib/api-response';
 import { exportAuditPackToSharePoint } from '@/app-layer/usecases/audit-pack-sharepoint-export';
 
 /**
- * SP-5 — export a FROZEN audit pack to SharePoint. Gated by `admin.manage`.
+ * SP-5 — export a FROZEN audit pack to SharePoint. Gated by
+ * `admin.manage` and `audits.view`, the two the usecase asserts.
  */
 const Body = z.object({
     connectionId: z.string().min(1).optional(),
@@ -17,7 +18,7 @@ const Body = z.object({
 
 export const POST = withApiErrorHandling(
     requirePermission<{ tenantSlug: string; packId: string }>(
-        'admin.manage',
+        ['admin.manage', 'audits.view'],
         async (req: NextRequest, { params }, ctx) => {
             const body = Body.parse(await req.json());
             return jsonResponse(await exportAuditPackToSharePoint(ctx, params.packId, body), { status: 201 });

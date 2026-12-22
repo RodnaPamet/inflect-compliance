@@ -117,6 +117,17 @@ map, and any future surface — enumerate it rather than re-declaring it.
 All fields are `boolean`. Validated on write by `validatePermissionsJson()`,
 merged over the base role's defaults on read by `parsePermissionsJson()`.
 
+### What a switched-off domain closes
+
+A usecase of a domain that has keys asks that domain's key, not only the base
+role's coarse read or write tier: the list, the detail, every sub-read, export
+and bulk verb, over the tenant routes, the flat `/api/...` routes and the server
+pages alike. Where a page of one domain lists records of another, those names
+are left out for somebody without the other domain's view key. The counts on the
+composed dashboards stay for every reader. An API key follows its scopes the
+same way: deleting, restoring or purging a record takes `admin:write` and the
+record's own write scope.
+
 ### Backward Compatibility
 
 - The existing `Role` enum (`ADMIN`, `EDITOR`, `AUDITOR`, `READER`) is unchanged.

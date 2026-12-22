@@ -44,7 +44,7 @@ export interface ControlBulkGranularPermissions {
  *
  * Each verb needs BOTH layers the server checks:
  *   status / assign  `controls.edit` at the route + `canWrite` in the usecase
- *   delete           `admin.manage` at the route + `canAdmin` in the usecase
+ *   delete           `admin.manage` + `controls.edit` + `canAdmin`
  *
  * `appPermissions` absent → the coarse tier alone decides (the usecase
  * policies fall back the same way). Present → each key must be `true`; a

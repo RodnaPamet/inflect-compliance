@@ -416,7 +416,7 @@ describe('evidence download — both serving modes are recorded', () => {
 
 // ════════════════════════════════════════════════════════════════════
 describe('audit-pack SharePoint export — the copies we cannot take back', () => {
-    const admin = { tenantId: 't1', userId: 'u1', permissions: { canAdmin: true } } as any;
+    const admin = { tenantId: 't1', userId: 'u1', role: 'ADMIN', permissions: { canRead: true, canAdmin: true } } as any;
 
     it('records one distribution per BUNDLED file, naming the pack and the drive', async () => {
         mockDb.evidence.findMany.mockResolvedValueOnce([

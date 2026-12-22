@@ -15,7 +15,7 @@ import type { RequestContext } from '../types';
 import { runInTenantContext } from '@/lib/db-context';
 import { Prisma } from '@prisma/client';
 import { notFound, badRequest } from '@/lib/errors/types';
-import { assertCanRead, assertCanWrite } from '../policies/common';
+import { assertCanUpdateRisk, assertCanReadRisk } from '../policies/risk.policies';
 import { computeTEF, computeVulnerability, computePLM, computeFairALE, resolveALE, type FairDistributions } from './fair-calculator';
 import { simulatePortfolio, type SimRisk, type SimulationResult } from './monte-carlo';
 import { isScenarioFairField, scenarioValueRefusal } from '@/lib/risk-scenario-fields';
@@ -120,7 +120,7 @@ export function assertOverridesValid(overrides: ScenarioOverride[]): void {
 }
 
 export async function createScenario(ctx: RequestContext, input: CreateScenarioInput) {
-    assertCanWrite(ctx);
+    assertCanUpdateRisk(ctx);
     assertOverridesValid(input.overrides ?? []);
     return runInTenantContext(ctx, (db) =>
         db.riskScenario.create({
@@ -138,7 +138,7 @@ export async function createScenario(ctx: RequestContext, input: CreateScenarioI
 }
 
 export async function listScenarios(ctx: RequestContext, opts: { status?: string } = {}) {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     return runInTenantContext(ctx, (db) =>
         db.riskScenario.findMany({
             where: { tenantId: ctx.tenantId, ...(opts.status ? { status: opts.status } : {}) },
@@ -149,19 +149,19 @@ export async function listScenarios(ctx: RequestContext, opts: { status?: string
 }
 
 export async function getScenario(ctx: RequestContext, id: string) {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     const s = await runInTenantContext(ctx, (db) => db.riskScenario.findFirst({ where: { id, tenantId: ctx.tenantId } }));
     if (!s) throw notFound('Scenario not found');
     return s;
 }
 
 export async function archiveScenario(ctx: RequestContext, id: string) {
-    assertCanWrite(ctx);
+    assertCanUpdateRisk(ctx);
     await runInTenantContext(ctx, (db) => db.riskScenario.updateMany({ where: { id, tenantId: ctx.tenantId }, data: { status: 'ARCHIVED' } }));
 }
 
 export async function cloneScenario(ctx: RequestContext, id: string, newName: string) {
-    assertCanWrite(ctx);
+    assertCanUpdateRisk(ctx);
     const src = await getScenario(ctx, id);
     return runInTenantContext(ctx, (db) =>
         db.riskScenario.create({
@@ -275,14 +275,14 @@ async function compareScenario(
  * result as the last run unless the risks have changed since.
  */
 export async function getScenarioComparison(ctx: RequestContext, scenarioId: string): Promise<ScenarioComparisonResult> {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     const scenario = await getScenario(ctx, scenarioId);
     if (scenario.status === 'ARCHIVED') throw badRequest('An archived scenario has no comparison');
     return compareScenario(ctx, scenario);
 }
 
 export async function simulateScenario(ctx: RequestContext, scenarioId: string): Promise<ScenarioComparisonResult> {
-    assertCanWrite(ctx);
+    assertCanUpdateRisk(ctx);
     const scenario = await getScenario(ctx, scenarioId);
     if (scenario.status === 'ARCHIVED') throw badRequest('Cannot simulate an archived scenario');
 

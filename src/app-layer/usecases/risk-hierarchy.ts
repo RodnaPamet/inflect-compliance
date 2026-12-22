@@ -12,7 +12,7 @@
 import type { RequestContext } from '../types';
 import { runInTenantContext } from '@/lib/db-context';
 import { notFound, badRequest } from '@/lib/errors/types';
-import { assertCanRead, assertCanWrite } from '../policies/common';
+import { assertCanUpdateRisk, assertCanReadRisk } from '../policies/risk.policies';
 import { resolveALE } from './fair-calculator';
 
 export interface HierarchyAggregation {
@@ -74,7 +74,7 @@ export function aggregateTree(
 // ── CRUD ──────────────────────────────────────────────────────────────
 
 export async function createNode(ctx: RequestContext, input: { name: string; type: string; parentId?: string | null; sortOrder?: number }) {
-    assertCanWrite(ctx);
+    assertCanUpdateRisk(ctx);
     return runInTenantContext(ctx, (db) =>
         db.riskHierarchyNode.create({
             data: { tenantId: ctx.tenantId, name: input.name, type: input.type, parentId: input.parentId ?? null, sortOrder: input.sortOrder ?? 0 },
@@ -83,7 +83,7 @@ export async function createNode(ctx: RequestContext, input: { name: string; typ
 }
 
 export async function updateNode(ctx: RequestContext, nodeId: string, patch: { name?: string; parentId?: string | null; sortOrder?: number }) {
-    assertCanWrite(ctx);
+    assertCanUpdateRisk(ctx);
     if (patch.parentId === nodeId) throw badRequest('A node cannot be its own parent');
     await runInTenantContext(ctx, async (db) => {
         if (patch.parentId) await assertParentMakesNoCycle(db, ctx, nodeId, patch.parentId);
@@ -129,19 +129,19 @@ async function assertParentMakesNoCycle(
 }
 
 export async function deleteNode(ctx: RequestContext, nodeId: string) {
-    assertCanWrite(ctx);
+    assertCanUpdateRisk(ctx);
     await runInTenantContext(ctx, (db) => db.riskHierarchyNode.deleteMany({ where: { id: nodeId, tenantId: ctx.tenantId } }));
 }
 
 export async function getTree(ctx: RequestContext, type: string) {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     return runInTenantContext(ctx, (db) =>
         db.riskHierarchyNode.findMany({ where: { tenantId: ctx.tenantId, type }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }], take: 5000 }),
     );
 }
 
 export async function linkRisk(ctx: RequestContext, riskId: string, nodeId: string) {
-    assertCanWrite(ctx);
+    assertCanUpdateRisk(ctx);
     return runInTenantContext(ctx, async (db) => {
         const node = await db.riskHierarchyNode.findFirst({ where: { id: nodeId, tenantId: ctx.tenantId }, select: { id: true } });
         if (!node) throw notFound('Hierarchy node not found');
@@ -154,7 +154,7 @@ export async function linkRisk(ctx: RequestContext, riskId: string, nodeId: stri
 }
 
 export async function unlinkRisk(ctx: RequestContext, riskId: string, nodeId: string) {
-    assertCanWrite(ctx);
+    assertCanUpdateRisk(ctx);
     await runInTenantContext(ctx, (db) => db.riskHierarchyLink.deleteMany({ where: { tenantId: ctx.tenantId, riskId, nodeId } }));
 }
 
@@ -210,14 +210,14 @@ async function loadTree(ctx: RequestContext, type: string): Promise<LoadedTree> 
 
 /** Full treemap data — all roots of a type with recursive aggregation. */
 export async function getTreemapData(ctx: RequestContext, type: string): Promise<HierarchyAggregation[]> {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     const t = await loadTree(ctx, type);
     return aggregateTree(t.roots, t.childrenByParent, t.riskIdsByNode, t.aleByRisk, t.titleByRisk);
 }
 
 /** Aggregation rooted at a single node. */
 export async function aggregateByHierarchy(ctx: RequestContext, nodeId: string): Promise<HierarchyAggregation> {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     const node = await runInTenantContext(ctx, (db) => db.riskHierarchyNode.findFirst({ where: { id: nodeId, tenantId: ctx.tenantId }, select: { id: true, name: true, type: true } }));
     if (!node) throw notFound('Hierarchy node not found');
     const t = await loadTree(ctx, node.type);
@@ -228,7 +228,7 @@ export async function aggregateByHierarchy(ctx: RequestContext, nodeId: string):
 // ── Per-risk hierarchy membership (for the risk form) ──
 
 export async function getRiskNodes(ctx: RequestContext, riskId: string) {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     return runInTenantContext(ctx, async (db) => {
         const links = await db.riskHierarchyLink.findMany({ where: { tenantId: ctx.tenantId, riskId }, select: { nodeId: true }, take: 1000 });
         const ids = links.map((l) => l.nodeId);

@@ -15,10 +15,10 @@ import { jsonResponse } from '@/lib/api-response';
 type Params = { tenantSlug: string; controlId: string; exceptionId: string };
 
 /**
- * Same key as approving — a rejection is the same decision (#4387).
+ * Same keys as approving — a rejection is the same decision (#4387).
  */
 export const POST = withApiErrorHandling(
-    requirePermission<Params>('admin.manage', async (req, { params }, ctx) => {
+    requirePermission<Params>(['admin.manage', 'controls.view'], async (req, { params }, ctx) => {
         const body = await parseJsonBody(req, RejectExceptionSchema);
         const result = await rejectException(ctx, params.exceptionId, body);
         return jsonResponse(result);

@@ -8,7 +8,7 @@
  * Branches exercised:
  *   linkEvidenceWithHash:
  *     - run-not-found → notFound.
- *     - FILE kind with fileId → verifyFileIntegrity throws (no storage)
+ *     - FILE kind with fileId → readStoredFileIntegrity throws (no storage)
  *       → sha256Hash stays null (the catch arm), link still created.
  *     - non-FILE kind (LINK) → no hash attempt; created with nulls.
  *   verifyRunEvidence:

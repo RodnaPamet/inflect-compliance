@@ -30,9 +30,12 @@
  * usecases — exception state is a separate axis.
  */
 import { RequestContext } from '../../types';
-import { assertCanUpdateControl, assertCanDecideException } from '../../policies/control.policies';
+import {
+    assertCanUpdateControl,
+    assertCanDecideException,
+    assertCanReadControls,
+} from '../../policies/control.policies';
 import { ControlExceptionRepository } from '../../repositories/ControlExceptionRepository';
-import { assertCanRead } from '../../policies/common';
 import { logEvent } from '../../events/audit';
 import { runInTenantContext } from '@/lib/db-context';
 import { sanitizePlainText } from '@/lib/security/sanitize';
@@ -58,14 +61,14 @@ export async function listControlExceptions(
         controlId?: string;
     } = {},
 ) {
-    assertCanRead(ctx);
+    assertCanReadControls(ctx);
     return runInTenantContext(ctx, (db) =>
         ControlExceptionRepository.list(db, ctx, options),
     );
 }
 
 export async function getControlException(ctx: RequestContext, id: string) {
-    assertCanRead(ctx);
+    assertCanReadControls(ctx);
     return runInTenantContext(ctx, async (db) => {
         const ex = await ControlExceptionRepository.getById(db, ctx, id);
         if (!ex) throw notFound('Control exception not found');
@@ -175,6 +178,7 @@ export async function approveException(
     // `admin.manage`, so a narrow custom role on an admin base can be denied
     // the decision and the route can mirror it (#4387).
     assertCanDecideException(ctx);
+    assertCanReadControls(ctx);
     const parsed: ApproveExceptionInput = ApproveExceptionSchema.parse(input);
 
     return runInTenantContext(ctx, async (db) => {
@@ -254,6 +258,7 @@ export async function rejectException(
 ): Promise<RejectExceptionResult> {
     // Same key as approving: a rejection is the same decision (#4387).
     assertCanDecideException(ctx);
+    assertCanReadControls(ctx);
     const parsed: RejectExceptionInput = RejectExceptionSchema.parse(input);
 
     return runInTenantContext(ctx, async (db) => {
@@ -441,7 +446,7 @@ export async function getExpiringExceptions(
     ctx: RequestContext,
     days: number,
 ): Promise<ExpiringException[]> {
-    assertCanRead(ctx);
+    assertCanReadControls(ctx);
     if (!Number.isFinite(days) || days < 0) {
         throw badRequest(
             'days must be a non-negative finite number.',

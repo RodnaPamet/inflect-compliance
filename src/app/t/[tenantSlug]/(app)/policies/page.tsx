@@ -6,6 +6,7 @@ import { cachedSsrPayload } from '@/lib/cache/ssr-cache';
 import { taskRowScopeKey } from '@/lib/cache/list-cache';
 import { assertCanReadPolicies } from '@/app-layer/policies/policy.policies';
 import { PoliciesClient } from './PoliciesClient';
+import { ForbiddenPage } from '@/components/ForbiddenPage';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,6 +37,9 @@ export default async function PoliciesPage({
         getTranslations('policies'),
         getTenantCtx({ tenantSlug }),
     ]);
+    if (!ctx.appPermissions.policies.view) {
+        return <ForbiddenPage />;
+    }
 
     // Build filters from searchParams for server-side data fetch.
     // `filters` is the STRING record handed to the client as its initial URL

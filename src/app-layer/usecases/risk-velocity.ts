@@ -11,7 +11,7 @@
  */
 import type { RequestContext } from '../types';
 import { runInTenantContext } from '@/lib/db-context';
-import { assertCanRead } from '../policies/common';
+import { assertCanReadRisk } from '../policies/risk.policies';
 import { resolveALE } from './fair-calculator';
 
 export type Trend = 'RISING' | 'FALLING' | 'STABLE';
@@ -51,7 +51,7 @@ export interface VelocityResult {
 }
 
 export async function computeVelocity(ctx: RequestContext, opts: { windowDays?: number; limit?: number } = {}): Promise<VelocityResult> {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     const windowDays = opts.windowDays ?? 30;
     const limit = opts.limit ?? 5;
     const cutoff = new Date(Date.now() - windowDays * 86400000);

@@ -23,7 +23,7 @@
  * see prisma/fixtures/policy-templates-ciso-toolkit.LICENSE.md.
  */
 import { RequestContext } from '../types';
-import { assertCanRead, assertCanWrite } from '../policies/common';
+import { assertCanReadPolicies, assertCanWritePolicies } from '../policies/policy.policies';
 import { logEvent } from '../events/audit';
 import { PolicyTemplateRepository } from '../repositories/PolicyTemplateRepository';
 import { runInTenantContext } from '@/lib/db-context';
@@ -88,7 +88,7 @@ export async function getTemplateExternalRef(
     ctx: RequestContext,
     templateId: string,
 ): Promise<string | null> {
-    assertCanRead(ctx);
+    assertCanReadPolicies(ctx);
     return runInTenantContext(ctx, async (db) => {
         const t = await PolicyTemplateRepository.getById(db, templateId);
         return t?.externalRef ?? null;
@@ -130,7 +130,7 @@ export async function getSuggestedControlLinks(
     ctx: RequestContext,
     templateExternalRef: string,
 ): Promise<SuggestionResult> {
-    assertCanRead(ctx);
+    assertCanReadPolicies(ctx);
 
     const mapping = getTemplateMapping(templateExternalRef);
     if (!mapping) {
@@ -256,7 +256,7 @@ export async function getInstalledMappedFrameworks(
     ctx: RequestContext,
     externalRefs: (string | null | undefined)[],
 ): Promise<Record<string, string[]>> {
-    assertCanRead(ctx);
+    assertCanReadPolicies(ctx);
 
     // Union of all framework keys any of these templates map to.
     const candidate = new Set<string>();
@@ -306,7 +306,7 @@ export async function linkPolicyControls(
     policyId: string,
     controlIds: string[],
 ): Promise<LinkPolicyControlsResult> {
-    assertCanWrite(ctx);
+    assertCanWritePolicies(ctx);
 
     const uniqueIds = [...new Set(controlIds)];
     if (!uniqueIds.length) throw badRequest('No controls specified');
@@ -385,7 +385,7 @@ export async function unlinkPolicyControls(
     policyId: string,
     controlIds: string[],
 ): Promise<UnlinkPolicyControlsResult> {
-    assertCanWrite(ctx);
+    assertCanWritePolicies(ctx);
 
     const uniqueIds = [...new Set(controlIds)];
     if (!uniqueIds.length) throw badRequest('No controls specified');

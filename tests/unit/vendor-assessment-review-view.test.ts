@@ -23,6 +23,7 @@ jest.mock('@/lib/db-context', () => ({
     ),
 }));
 
+import { getPermissionsForRole } from '@/lib/permissions';
 import { getReviewView } from '@/app-layer/usecases/vendor-assessment-review';
 
 function makeCtx(opts: { canRead?: boolean } = {}) {
@@ -38,7 +39,7 @@ function makeCtx(opts: { canRead?: boolean } = {}) {
             canAudit: false,
             canExport: false,
         },
-        appPermissions: {} as never,
+        appPermissions: getPermissionsForRole(opts.canRead === false ? 'CLIENT' : 'ADMIN'),
     };
 }
 
@@ -62,7 +63,7 @@ describe('getReviewView', () => {
     test('rejects callers without canRead', async () => {
         await expect(
             getReviewView(makeCtx({ canRead: false }), 'a-1'),
-        ).rejects.toThrow(/Read access/);
+        ).rejects.toThrow(/No read access/);
     });
 
     test('notFound when assessment is not in tenant', async () => {

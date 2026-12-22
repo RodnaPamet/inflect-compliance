@@ -64,12 +64,12 @@ describe('riskBulkPermissions — a custom role needs both gates', () => {
         });
     });
 
-    it('an ADMIN-based role with risks.edit removed is refused by the status and assign routes', () => {
+    it('an ADMIN-based role with risks.edit removed is refused by every bulk route, delete included', () => {
         const base = getPermissionsForRole('ADMIN');
         const appPermissions = { ...base, risks: { ...base.risks, edit: false } };
         expect(riskBulkPermissions({ permissions: computePermissions('ADMIN'), appPermissions })).toEqual({
             canEdit: false,
-            canDelete: true,
+            canDelete: false,
         });
     });
 });

@@ -13,7 +13,8 @@
 import type { RequestContext } from '../types';
 import { runInTenantContext } from '@/lib/db-context';
 import { Prisma } from '@prisma/client';
-import { assertCanRead, assertCanAdmin, assertCanWrite } from '../policies/common';
+import { assertCanReadRisk, assertCanUpdateRisk } from '../policies/risk.policies';
+import { assertCanAdmin } from '../policies/common';
 import { notFound, badRequest, forbidden, ConflictError } from '@/lib/errors/types';
 import { RISK_APPETITE_CHANGED_SINCE_VIEWED } from '@/lib/risk-appetite-approval';
 import { logEvent } from '../events/audit';
@@ -142,7 +143,7 @@ export function detectBreaches(
 // ── CRUD ──────────────────────────────────────────────────────────────
 
 export async function getAppetiteConfig(ctx: RequestContext) {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     return runInTenantContext(ctx, (db) =>
         db.riskAppetiteConfig.findFirst({ where: { tenantId: ctx.tenantId } }),
     );
@@ -206,6 +207,7 @@ export function approvedTermsChanged(before: ApprovedTerms, after: ApprovedTerms
 
 export async function upsertAppetiteConfig(ctx: RequestContext, input: UpsertAppetiteInput) {
     assertCanAdmin(ctx);
+    assertCanUpdateRisk(ctx);
     return runInTenantContext(ctx, async (db) => {
         const data = {
             totalAleThreshold: input.totalAleThreshold ?? null,
@@ -318,6 +320,7 @@ export async function approveAppetiteConfig(
             reason: 'RISK_APPETITE_APPROVAL_NEEDS_PERSON',
         });
     }
+    assertCanUpdateRisk(ctx);
     // The route's schema already refuses a malformed marker; this keeps a
     // non-HTTP caller from turning `Invalid Date` into a query.
     const viewedUpdatedAt = new Date(input.viewedUpdatedAt);
@@ -371,7 +374,7 @@ export async function getAppetiteApproval(
     ctx: RequestContext,
     config: { approvedByUserId: string | null; approvedAt: Date | null } | null,
 ): Promise<{ approvedAt: string; approverName: string | null } | null> {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     if (!config?.approvedAt || !config.approvedByUserId) return null;
     const approverId = config.approvedByUserId;
     const user = await runInTenantContext(ctx, (db) =>
@@ -418,7 +421,7 @@ async function loadSimulatedPercentiles(
 }
 
 export async function checkPortfolioAppetite(ctx: RequestContext): Promise<BreachCheckResult> {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     const config = await getAppetiteConfig(ctx);
     if (!config) {
         return {
@@ -509,7 +512,7 @@ export async function resolveStaleBreaches(ctx: RequestContext, active: Breach[]
 }
 
 export async function listBreaches(ctx: RequestContext) {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     return runInTenantContext(ctx, (db) =>
         db.riskAppetiteBreach.findMany({
             where: { tenantId: ctx.tenantId },
@@ -521,6 +524,7 @@ export async function listBreaches(ctx: RequestContext) {
 
 export async function acknowledgeBreach(ctx: RequestContext, breachId: string, note?: string) {
     assertCanAdmin(ctx);
+    assertCanUpdateRisk(ctx);
     return runInTenantContext(ctx, (db) =>
         db.riskAppetiteBreach.updateMany({
             where: { id: breachId, tenantId: ctx.tenantId },
@@ -558,7 +562,7 @@ export async function createBreachRemediationTask(
     ctx: RequestContext,
     breachId: string,
 ): Promise<{ taskId: string; created: boolean }> {
-    assertCanWrite(ctx);
+    assertCanUpdateRisk(ctx);
 
     const breach = await runInTenantContext(ctx, (db) =>
         db.riskAppetiteBreach.findFirst({
@@ -669,7 +673,7 @@ export async function getAppetiteStatus(
     portfolioTested: PortfolioTested | null;
     activeBreaches: number;
 }> {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     const config = await getAppetiteConfig(ctx);
     if (!config) return { status: 'NONE', portfolioAle: 0, portfolioTested: null, activeBreaches: 0 };
     const result = await checkPortfolioAppetite(ctx);
