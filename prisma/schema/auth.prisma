@@ -593,6 +593,10 @@ model Tenant {
   // A35: automation rules and the events waiting for them.
   pmAutomationRules         PmAutomationRule[]
   pmAutomationEvents        AutomationEvent[]
+  pmAutomationExecutions    PmAutomationExecution[]
+  pmAutomationCreatedItems  AutomationCreatedWorkItem[]
+  pmAutomationSettings      TenantAutomationSettings?
+  pmAutomationUsage         TenantAutomationUsage[]
   // A12d: mentions.
   pmMentions                Mention[]
   // A12e: each member's notification preferences.

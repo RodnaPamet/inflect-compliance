@@ -435,6 +435,10 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // PM A35a — automation rules and the outbox of events they listen to.
     PmAutomationRule: 'tests/integration/pm-automation-events.test.ts',
     AutomationEvent: 'tests/integration/pm-automation-events.test.ts',
+    PmAutomationExecution: 'tests/integration/pm-automation-engine.test.ts',
+    AutomationCreatedWorkItem: 'tests/integration/pm-automation-engine.test.ts',
+    TenantAutomationSettings: 'tests/integration/pm-automation-engine.test.ts',
+    TenantAutomationUsage: 'tests/integration/pm-automation-engine.test.ts',
     // PM A21a — capacity and time off.
     TenantWorkloadSettings: 'tests/integration/pm-time-off.test.ts',
     MemberCapacity: 'tests/integration/pm-time-off.test.ts',
