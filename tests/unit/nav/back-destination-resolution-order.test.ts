@@ -35,6 +35,13 @@ describe('resolveBackDestination', () => {
         });
     });
 
+    it('names the canonical parent by its own name when the reader came from it', () => {
+        expect(resolveBackDestination(input({ pathname: `${T}/admin/pm/import/i1`, referrer: `${T}/admin/pm/import` }))).toEqual({
+            href: `${T}/admin/pm/import`,
+            label: 'key:parentLabels.pmImports',
+        });
+    });
+
     it('falls back to the canonical parent when there is no referrer', () => {
         expect(resolveBackDestination(input({ referrer: null }))).toEqual({
             href: `${T}/assets`,
