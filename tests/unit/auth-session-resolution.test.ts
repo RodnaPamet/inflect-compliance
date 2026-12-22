@@ -30,6 +30,7 @@ type SessionUserLike = {
     ssoTenantId?: string | null;
     entraGateDeniedTenantIds?: string[];
     memberships?: Array<{ tenantId: string; slug: string; role: string }>;
+    membershipsTruncated?: boolean;
     mfaPending?: boolean;
     mfaPendingTenantIds?: string[];
 };
