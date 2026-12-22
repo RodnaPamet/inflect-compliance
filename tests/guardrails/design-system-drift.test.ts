@@ -125,7 +125,9 @@ const MIGRATED_PAGES = [
     'pm/pages/loading.tsx',
     'pm/pages/[pageId]/page.tsx',
     'pm/pages/[pageId]/loading.tsx',
-    // A27b: a page's versions (components in src/components/pm/pages/versions/).
+    // A27b, A27c: a page's versions and print view (components in src/components/pm/pages/).
+    'pm/pages/[pageId]/print/page.tsx',
+    'pm/pages/[pageId]/print/loading.tsx',
     'pm/pages/[pageId]/versions/page.tsx',
     'pm/pages/[pageId]/versions/loading.tsx',
     // Islestone module A12g2 — a project's recipient lists.
