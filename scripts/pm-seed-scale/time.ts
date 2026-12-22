@@ -75,7 +75,7 @@ export async function seedTimeEntries(tenantId: string, slug: string, writerIds:
             await prisma.timeEntry.createMany({ data: rows.slice(at, at + CHUNK) });
         }
     });
-    await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."TimeEntry"');
+    await prisma.$executeRawUnsafe('VACUUM (ANALYZE, PARALLEL 0) "pm"."TimeEntry"');
 }
 
 /** What the time entries promise, as problems (none when they hold). */
