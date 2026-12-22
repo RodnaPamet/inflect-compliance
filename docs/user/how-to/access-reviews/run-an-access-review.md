@@ -43,7 +43,7 @@ An access review is a campaign in which a reviewer looks at each member's access
 
 ## Recertify a legacy application
 
-A {{ui:accessReviews.scopeLegacyApp}} campaign reviews the accounts in one older application that Inflect reads through an integration, instead of the members of this workspace.
+A {{ui:accessReviews.scopeLegacyApp}} campaign reviews the accounts in one older application that Inflect reads through an integration, instead of the members of this workspace. Nobody decides an account known to be their own, so another Owner or Admin decides the reviewer's own account.
 
 You need the Owner or Admin role. Before you start, the application must be connected under **{{ui:nav.admin}}** → **{{ui:admin.nav.integrations}}**. Its accounts must also have been read in full within the last 2 days, and the accounts from that read matched to people. You do both on the application's own page, as described in [Read the accounts and match them](#read-the-accounts-and-match-them).
 

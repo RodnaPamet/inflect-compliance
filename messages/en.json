@@ -12370,7 +12370,7 @@
       "reviewerLabel": "Reviewer:",
       "noReviewer": "No reviewer",
       "setReviewer": "Set reviewer",
-      "reviewerCannotSignOff": "This reviewer cannot sign the task off — only an active member whose role can edit tasks can. Choose another reviewer.",
+      "reviewerCannotSignOff": "This reviewer cannot sign the task off — only an active member whose role can edit tasks can. An owner or admin can choose another reviewer.",
       "reviewerFailed": "Failed to set reviewer",
       "watchersLabel": "Watchers:",
       "noWatchers": "No watchers",
@@ -24022,6 +24022,10 @@
         "tabTimeline": "Timeline",
         "visibilityLabel": "Who can see it",
         "visibilityHint": "A private record is seen only by its owner.",
+        "visibilityLock": {
+          "NOT_YOURS": "Only its owner can change who sees it.",
+          "OTHERS_DEALS": "It has an open deal that is not yours, so it stays visible to the team."
+        },
         "visibility": {
           "TEAM": "The sales team",
           "PRIVATE": "Only its owner"
@@ -27331,7 +27335,7 @@
           },
           "consentedForm": {
             "title": "Add everyone who consented",
-            "description": "Adds every person whose latest consent for {purpose} is a grant from a form. Nobody else is added.",
+            "description": "Adds every person who agreed to {purpose} on a form and has not withdrawn. Nobody else is added.",
             "failed": "The people could not be added.",
             "confirm": "Add them",
             "done": "Done",

@@ -13,6 +13,7 @@
 import { assertCanRead, assertCanWrite } from '../policies/common';
 import { runInTenantContext } from '@/lib/db-context';
 import type { PrismaTx } from '@/lib/db-context';
+import { assertActiveTenantMember } from '@/app-layer/domain/tenant-member-reference';
 import { Prisma } from '@prisma/client';
 import { conflict, notFound } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
@@ -26,6 +27,12 @@ import {
     type CreateAiSystemInput,
 } from '../schemas/ai-system.schemas';
 import type { RequestContext } from '../types';
+
+/** An AI system's owner must be an active member of the tenant; see tenant-member-reference. */
+const AI_SYSTEM_OWNER_REFUSAL = {
+    code: 'INVALID_OWNER',
+    message: 'Owner must be an active member of this tenant',
+};
 
 const AI_FRAMEWORK_KEYS = ['EU-AI-ACT', 'ISO42001'] as const;
 
@@ -91,6 +98,8 @@ export async function authorAiSystemEntry(
     ctx: RequestContext,
     parsed: CreateAiSystemInput,
 ) {
+    await assertActiveTenantMember(db, ctx.tenantId, parsed.ownerUserId, AI_SYSTEM_OWNER_REFUSAL);
+
     // Deterministic, explainable classification — authored from the Act.
     const classification = classifyAiSystem(parsed.classification);
     const requirementIds = await resolveTierRequirementIds(db, classification.tier);

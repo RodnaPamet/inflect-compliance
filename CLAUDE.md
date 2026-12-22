@@ -1778,7 +1778,7 @@ sequence.
 | --- | --- |
 | `ConnectedIdentityAccount` | `identity-sync.ts` (upsert + the deprovision `updateMany`) and `identity-account-protection.ts` (the never-offboard flag) — nothing else |
 | `IdentityAccountLink` | `identity-account-link.ts::reconcileIdentityAccountLinks`, whose ONLY caller is `reconcileLinksAfterSync` inside `runIdentitySyncJob` |
-| `Employee` | `personnel.ts::createEmployee` (MANUAL), `personnel.ts::setEmployeeManager` (the `managerEmployeeId` COLUMN only, #2492) and `hris-sync.ts` (HRIS). There is still **no update path** for an employee's status outside HRIS sync — the manager path cannot reach that column, and `tests/guards/employee-status-single-write-seam.test.ts` fails if it ever does, or if a third file starts writing an `Employee` row at all |
+| `Employee` | `personnel.ts::createEmployee` (MANUAL; a `TERMINATED` row takes `admin.tenant_lifecycle`, 403 `TERMINATED_EMPLOYEE_IS_OWNER_TIER`, and one `emailKey` is one row), `personnel.ts::setEmployeeManager` (the `managerEmployeeId` COLUMN only, #2492) and `hris-sync.ts` (HRIS). There is still **no update path** for an employee's status outside HRIS sync — the manager path cannot reach that column, and `tests/guards/employee-status-single-write-seam.test.ts` fails if it ever does, or if a third file starts writing an `Employee` row at all |
 
 **The link reconcile lives in the JOB, not the usecase.** `runIdentitySync` (which
 the manual "Sync now" route calls) enumerates the directory; `runIdentitySyncJob`
@@ -5654,7 +5654,13 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `assertCrm` first (the module gate, then one `crm.*` key; a WHO refusal
   writes `AUTHZ_DENIED`). A PRIVATE account or person is its owner's alone:
   every read, list and suggestion takes `visibleRecordWhere` /
-  `visiblePersonWhere`, and an unseen record is a 404, never named. A lead is
+  `visiblePersonWhere`, and an unseen record is a 404, never named. Who sees a
+  TEAM account or person, and who owns it, is changed only by its owner or a
+  `crm.team_manage` holder (`assertMayPlaceRecord`, 403 `CRM_RECORD_NOT_YOURS`;
+  a record nobody owns is the manager's to give), and an account stays the
+  team's while an open deal there is not the caller's own (409
+  `CRM_ACCOUNT_HAS_OTHERS_DEALS`); its other fields stay any
+  `crm.accounts_manage` holder's. A lead is
   its owner's, all leads a `crm.team_manage` holder's. Conversion claims the
   lead by a version bump FIRST, so a replay or a concurrent loser returns the
   first result; the database keeps one `LEAD_CONVERTED` per lead (partial
@@ -5684,9 +5690,12 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   lead). A new lead goes to the first listed assignee who can still work
   leads, else to the review queue (no owner). Consent is a history per
   contact point (keyed hash) and purpose in `CrmConsentEvent`, never a flag
-  on a person: the latest applicable fact decides (`consentEligibility`, a
-  withdrawal wins a tie, a `*` withdrawal covers every purpose), and one
-  database read returns that fact (`readDecidingConsentFacts`). A grant
+  on a person: any applicable withdrawal outranks every grant, earlier or
+  later (`consentEligibility`; a `*` withdrawal covers every purpose), because
+  a public form does not show that its sender holds the address: a form sent
+  in after a withdrawal is recorded as evidence and makes nothing eligible.
+  One database read returns the deciding fact (`readDecidingConsentFacts`),
+  and every other reader orders as it does, the sink's record included. A grant
   exists only from a form, with the version and a hash of the words agreed
   to (CHECK `CrmConsentEvent_grant_evidence`), so an import, a seller or a
   merge can withdraw and never grant. Versions, submissions and consent are
@@ -5969,7 +5978,8 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   current, and any change after insert (a key-rotation re-wrap of its three
   encrypted columns apart). Within the workspace's limits
   (`CrmQuoteSettings.approvalDiscountBp`, a discount strictly ABOVE it needs
-  approval; `approvalForCustomLines`) a SUBMIT goes straight to APPROVED;
+  approval; `approvalForCustomLines`; only a person changes either, a key is
+  403 `CRM_QUOTE_LIMITS_NEED_A_PERSON`) a SUBMIT goes straight to APPROVED;
   otherwise to PENDING_APPROVAL, refused at a PRIVATE account
   (`CRM_QUOTE_APPROVAL_NEEDS_TEAM_ACCOUNT`), where only `crm.quotes_approve`
   (OWNER and ADMIN by default, no API-key scope) approves or returns, and
@@ -6445,8 +6455,8 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   asks everything again under the connection's and the reply's locks (author
   still active, sees the conversation and may reply; mailbox live, unpaused
   and still allowed to send; text still kept; recipient not suppressed) and
-  settles a refusal FAILED or SUPPRESSED with its code. Suppression is the
-  latest consent fact for the address under purpose `mail_reply` or `*`;
+  settles a refusal FAILED or SUPPRESSED with its code. Suppression is a
+  withdrawal of the address from purpose `mail_reply` or `*`;
   no record is not suppression. Before the provider is asked the reply is
   committed SENDING, so the attempt is on record first. The answer settles it
   once: SENT (with the provider's id and an OUTBOUND copy on the
@@ -6596,7 +6606,7 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   The AUDIENCE is never stored: `decideAudienceInTx` decides it on every
   read from the list's ACTIVE subscriptions, the segment's strict rules
   (languages, account statuses, subscribed between), and per address the
-  latest consent fact for the purpose (a withdrawal from `*` counts) and the
+  deciding consent fact for the purpose (a withdrawal from `*` counts) and the
   latest suppression, each one batched read. Reasons are asked in one order
   (RESTRICTED, NO_ADDRESS, DUPLICATE_ADDRESS, SUPPRESSED, then consent), and
   anything not known is excluded (NO_CONSENT_RECORDED). A reviewer gets
@@ -6751,9 +6761,9 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   unsubscribe withdraws consent for the message's purpose at the time it
   happened (`UNSUBSCRIBED`, never `*`); each is audited and pushed to the
   sink like every stop. A late event never overrides a later decision: a
-  stop a person lifted AFTER the event stays lifted (`LIFTED_SINCE`), a
-  person who agreed again after an unsubscribe stays agreed
-  (`GRANTED_SINCE`), and an address already stopped or withdrawn is not
+  stop a person lifted AFTER the event stays lifted (`LIFTED_SINCE`). A form
+  sent in after an unsubscribe is no such decision, so the withdrawal is
+  recorded (`GRANTED_SINCE` is on older rows only), and an address already stopped or withdrawn is not
   stopped twice. The stop or withdrawal takes its id from the event
   (`deliveryEventFactId`), so recording an event again after CRM was
   restored finds the fact the read-back wrote back under that id
