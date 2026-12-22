@@ -1208,6 +1208,17 @@ api	pm/calendar-sync/connections	GET	REFUSE	REFUSE	REFUSE
 api	pm/calendar-sync/connections	POST	REFUSE	REFUSE	REFUSE
 api	pm/calendar-sync/connections	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/change-notices	GET	REFUSE	REFUSE	REFUSE
+api	pm/checklist-records	GET	REFUSE	REFUSE	REFUSE
+api	pm/checklist-records	POST	REFUSE	REFUSE	REFUSE
+api	pm/checklist-records/[recordId]	GET	REFUSE	REFUSE	REFUSE
+api	pm/checklist-records/[recordId]	PUT	REFUSE	REFUSE	REFUSE
+api	pm/checklist-records/[recordId]/cancel	POST	REFUSE	REFUSE	REFUSE
+api	pm/checklist-records/[recordId]/complete	POST	REFUSE	REFUSE	REFUSE
+api	pm/checklist-records/[recordId]/move	POST	REFUSE	REFUSE	REFUSE
+api	pm/checklist-records/[recordId]/move-preview	GET	REFUSE	REFUSE	REFUSE
+api	pm/checklist-records/[recordId]/results/[checkId]	PUT	REFUSE	REFUSE	REFUSE
+api	pm/checklist-records/[recordId]/sign-offs/[sectionId]	PUT	REFUSE	REFUSE	REFUSE
+api	pm/checklist-records/[recordId]/sign-offs/[sectionId]/sign	POST	REFUSE	REFUSE	REFUSE
 api	pm/checklists	GET	REFUSE	REFUSE	REFUSE
 api	pm/checklists	POST	REFUSE	REFUSE	REFUSE
 api	pm/checklists/[checklistId]	GET	REFUSE	REFUSE	REFUSE
@@ -1434,6 +1445,7 @@ api	pm/work-items/[workItemId]/answer	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/assign	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/attachments	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/attachments/[attachmentId]	DELETE	REFUSE	REFUSE	REFUSE
+api	pm/work-items/[workItemId]/checklist-records	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/comments	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/comments	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/comments/[commentId]	PATCH	REFUSE	REFUSE	REFUSE
