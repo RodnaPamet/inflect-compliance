@@ -22156,6 +22156,7 @@
       "SAVED_VIEW_MODERATED": "Shared view removed by an admin",
       "CYCLE_SCHEDULE_SET": "Cycle schedule saved",
       "WORK_ITEM_CYCLE_CHANGED": "Work item's cycle changed",
+      "WORK_ITEM_ESTIMATE_CHANGED": "Work item's estimate changed",
       "CYCLE_COMPLETED": "Cycle completed",
       "CYCLE_CREATED": "Cycle created",
       "CYCLE_UPDATED": "Cycle changed",

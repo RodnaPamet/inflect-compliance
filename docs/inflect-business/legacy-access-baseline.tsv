@@ -1282,6 +1282,7 @@ api	pm/work-items/[workItemId]/comments/[commentId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/comments/[commentId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/custom-fields/[fieldId]	PUT	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/cycle	PUT	REFUSE	REFUSE	REFUSE
+api	pm/work-items/[workItemId]/estimate	PUT	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/labels	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/labels	PUT	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/labels/[labelId]	DELETE	REFUSE	REFUSE	REFUSE

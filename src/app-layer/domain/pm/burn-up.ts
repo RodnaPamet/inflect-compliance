@@ -16,8 +16,12 @@
  *   scope      in the cycle, not deleted, not CANCELLED;
  *   started    in scope and STARTED or DONE;
  *   completed  in scope and DONE.
- * Items only: points and hours arrive with the module's estimates. Never a
- * stored series or a synthetic curve.
+ * By default items are counted. `measure` (A19a; Islestone's decision 259)
+ * sums the same pictures in points or in minutes: each in-scope item adds its
+ * estimate in that unit as its latest transition records it, so an estimate
+ * changed mid-cycle shows as a change of scope on the day it changed; an
+ * in-scope item with none adds nothing and is counted in `unestimated`. The
+ * items measure is unchanged. Never a stored series or a synthetic curve.
  */
 import type { WorkflowStateCategory } from '@prisma/client';
 
@@ -31,7 +35,13 @@ export interface TransitionFact {
     at: Date;
     /** The row's sequence id: the order of two changes at one instant. */
     seq: number;
+    /** The estimate the row records (A19a); absent or NULL in rows written before. */
+    estimatePoints?: number | null;
+    estimateMinutes?: number | null;
 }
+
+/** What the burn-up counts (A19a). */
+export type BurnUpMeasure = 'items' | 'points' | 'hours';
 
 export interface BurnUpPoint {
     /** `YYYY-MM-DD`. */
@@ -39,6 +49,8 @@ export interface BurnUpPoint {
     scope: number;
     started: number;
     completed: number;
+    /** In-scope items with no estimate in the measure's unit; absent for `items`. */
+    unestimated?: number;
 }
 
 export interface BurnUpInput {
@@ -50,6 +62,8 @@ export interface BurnUpInput {
     now: Date;
     tz: string;
     transitions: readonly TransitionFact[];
+    /** Items (the default), points, or hours as minutes (A19a). */
+    measure?: BurnUpMeasure;
 }
 
 /** The offset of `tz` from UTC at the instant `at`, in milliseconds. */
@@ -90,6 +104,9 @@ export function burnUp(input: BurnUpInput): BurnUpPoint[] {
     const lastDay = input.today.getTime() < input.endsOn.getTime() ? input.today : input.endsOn;
     const days = daysBetween(input.startsOn, lastDay);
     if (days < 0) return [];
+    const measure = input.measure ?? 'items';
+    const weightOf = (row: TransitionFact): number | null =>
+        measure === 'items' ? 1 : ((measure === 'points' ? row.estimatePoints : row.estimateMinutes) ?? null);
     // The rows in time order, so each day's pictures are a prefix of them.
     const rows = [...input.transitions].sort((a, b) => (later(a, b) ? 1 : later(b, a) ? -1 : 0));
     const latest = new Map<string, TransitionFact>();
@@ -108,13 +125,19 @@ export function burnUp(input: BurnUpInput): BurnUpPoint[] {
         let scope = 0;
         let started = 0;
         let completed = 0;
+        let unestimated = 0;
         for (const row of latest.values()) {
             if (row.cycleId !== input.cycleId || row.deleted || row.stateCategory === 'CANCELLED') continue;
-            scope += 1;
-            if (row.stateCategory === 'STARTED' || row.stateCategory === 'DONE') started += 1;
-            if (row.stateCategory === 'DONE') completed += 1;
+            const weight = weightOf(row);
+            if (weight === null) {
+                unestimated += 1;
+                continue;
+            }
+            scope += weight;
+            if (row.stateCategory === 'STARTED' || row.stateCategory === 'DONE') started += weight;
+            if (row.stateCategory === 'DONE') completed += weight;
         }
-        points.push({ date: dayKey(day), scope, started, completed });
+        points.push({ date: dayKey(day), scope, started, completed, ...(measure === 'items' ? {} : { unestimated }) });
     }
     return points;
 }
