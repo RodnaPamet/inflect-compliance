@@ -17,7 +17,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
     owner: 'PM product lead',
     root: 'pm',
     home: 'pm',
-    pages: ['pm', 'pm/cycles', 'pm/cycles/[cycleId]', 'pm/forms', 'pm/forms/[formId]', 'pm/inbox', 'pm/inbox/notification-preferences', 'pm/intake', 'pm/pages', 'pm/pages/[pageId]', 'pm/projects', 'pm/projects/[projectKey]', 'pm/projects/[projectKey]/intake', 'pm/projects/[projectKey]/milestones', 'pm/projects/[projectKey]/milestones/[milestoneId]', 'pm/projects/[projectKey]/pages', 'pm/projects/[projectKey]/recipient-lists', 'pm/roadmap/goals', 'pm/roadmap/goals/[goalId]', 'pm/roadmap/initiatives', 'pm/roadmap/initiatives/[initiativeId]', 'pm/time', 'pm/views', 'pm/work-items', 'pm/work-items/[workItemKey]'],
+    pages: ['pm', 'pm/cycles', 'pm/cycles/[cycleId]', 'pm/forms', 'pm/forms/[formId]', 'pm/inbox', 'pm/inbox/notification-preferences', 'pm/intake', 'pm/pages', 'pm/pages/[pageId]', 'pm/projects', 'pm/projects/[projectKey]', 'pm/projects/[projectKey]/intake', 'pm/projects/[projectKey]/milestones', 'pm/projects/[projectKey]/milestones/[milestoneId]', 'pm/projects/[projectKey]/pages', 'pm/projects/[projectKey]/recipient-lists', 'pm/roadmap', 'pm/roadmap/goals', 'pm/roadmap/goals/[goalId]', 'pm/roadmap/initiatives', 'pm/roadmap/initiatives/[initiativeId]', 'pm/time', 'pm/views', 'pm/work-items', 'pm/work-items/[workItemKey]'],
     apis: [
         'pm/access',
         'pm/change-notices',
@@ -91,6 +91,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/recipient-lists/[listId]',
         'pm/recipient-lists/[listId]/archive',
         'pm/recipient-lists/[listId]/members',
+        'pm/roadmap',
         'pm/teams',
         'pm/teams/[teamId]',
         'pm/teams/[teamId]/cycle-schedule',
@@ -187,8 +188,8 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         { href: 'pm/time', labelKey: 'pm.nav.time', permission: 'pm_time.track' },
         { href: 'pm/work-items', labelKey: 'pm.nav.workItems', permission: 'pm_work_items.view' },
         { href: 'pm/projects', labelKey: 'pm.nav.projects', permission: 'pm_projects.view' },
-        // A16d: one entry for the goals and the initiatives (Islestone's decision 222).
-        { href: 'pm/roadmap/goals', labelKey: 'pm.nav.roadmap', permission: 'pm_goals.view' },
+        // A16: one entry for the roadmap, the goals and the initiatives (Islestone's decision 222).
+        { href: 'pm/roadmap', labelKey: 'pm.nav.roadmap', permission: 'pm_goals.view' },
         { href: 'pm/cycles', labelKey: 'pm.nav.cycles', permission: 'pm_cycles.view' },
         { href: 'pm/views', labelKey: 'pm.nav.views', permission: 'pm_views.view' },
         { href: 'pm/intake', labelKey: 'pm.nav.intake', permission: 'pm_intake.view' },
