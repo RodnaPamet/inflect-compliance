@@ -428,7 +428,7 @@ describe("the Initiatives page and an initiative's page", () => {
         show(<InitiativeView initialDetail={INITIATIVE_DETAIL} goalOptions={OPTIONS} projects={[]} teams={TEAMS} affordances={{ ...READER, roadmap: true }} />);
         expect(screen.getByRole('heading', { level: 2, name: 'Roadmap' })).toBeInTheDocument();
         const slice = await screen.findByTestId('pm-initiative-roadmap-table');
-        expect(within(slice).getByRole('link', { name: 'Open the timeline of Checkout' })).toHaveAttribute('href', '/t/acme/pm/projects/CHK?layout=timeline');
+        expect(within(slice).getByRole('link', { name: 'Open timeline: Checkout' })).toHaveAttribute('href', '/t/acme/pm/projects/CHK?layout=timeline');
         const table = screen.getByTestId('pm-initiative-projects-table');
         await waitFor(() => expect(within(table).getByText(/5 Jan 2026 – 20 Feb 2026/)).toBeInTheDocument());
         expect(within(table).getByText('No dates')).toBeInTheDocument();
