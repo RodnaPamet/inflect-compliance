@@ -92,7 +92,7 @@ export async function mailWorkspaceDigests(ctx: RequestContext, now: Date = new 
                         due: daily.includes(DUE_TYPE),
                         bellTypes: new Set(daily.filter((t) => t !== DUE_TYPE)),
                         visibility: resolveProjectVisibility({ moduleRoles: { PM: p.role } }),
-                        reads: { intakeRequest: p.permissions.pm_intake.view, timesheet: p.permissions.pm_time.approve, ownWeek: p.permissions.pm_time.track },
+                        reads: { intakeRequest: p.permissions.pm_intake.view, timesheet: p.permissions.pm_time.approve, ownWeek: p.permissions.pm_time.track, ownTimeOff: p.permissions.pm_workload.view },
                     },
                 ];
             });

@@ -870,6 +870,9 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     TimeEntry: ['description'],
     // PM A20a — why an approver returned or reopened a week.
     Timesheet: ['returnExplanation'],
+    // PM A21a — why a person is away: "Sick" is health data. Padded to one
+    // length first, so no ciphertext tells one type from another.
+    TimeOff: ['offType'],
     // PM A13a — what a reviewer wrote when they signed off or returned a work item.
     WorkItemReviewer: ['responseText'],
 } as const;

@@ -54,6 +54,8 @@ model Team {
   cycleSchedule  CycleSchedule?
   /// A14: the team's own working calendar (at most one: a partial unique in SQL).
   workingCalendars WorkingCalendar[]
+  /// A21a: the members' capacity that counts on this team's calendar.
+  memberCapacities MemberCapacity[]
 
   @@unique([id, tenantId])
   @@unique([tenantId, name])
