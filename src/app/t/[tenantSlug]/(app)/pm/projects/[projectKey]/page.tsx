@@ -6,9 +6,11 @@ import { ProjectMilestonesLink } from '@/components/pm/milestones/ProjectMilesto
 import { ProjectPagesLink } from '@/components/pm/pages/ProjectPagesLink';
 import { ProjectRecipientListsLink } from '@/components/pm/recipient-lists/ProjectRecipientListsLink';
 import { ProjectDueDate } from '@/components/pm/projects/ProjectDueDate';
+import { ProjectTimeButton } from '@/components/pm/time/ProjectTimeButton';
 import { mayReadMilestones } from '@/app-layer/policies/pm/milestone';
 import { mayReadPages } from '@/app-layer/policies/pm/page';
 import { mayManageItemTemplates } from '@/app-layer/policies/pm/template';
+import { mayManageRates } from '@/app-layer/policies/pm/time';
 import { mayEditProject } from '@/app-layer/policies/pm/work-config';
 import { ItemTemplatesButton } from '@/components/pm/work-items/templates/ItemTemplatesButton';
 import { pmWorkItemPageContext, serverFiltersOf } from '@/lib/pm/server/work-item-pages.server';
@@ -46,6 +48,8 @@ export default async function PmProjectPage({
                         {mayReadMilestones(ctx) && <ProjectMilestonesLink keyPrefix={project.keyPrefix} />}
                         {mayReadPages(ctx) && <ProjectPagesLink keyPrefix={project.keyPrefix} />}
                         <ProjectRecipientListsLink keyPrefix={project.keyPrefix} />
+                        {/* Its billable default and rates (A20c): only for a person who may see rates. */}
+                        {mayManageRates(ctx) && <ProjectTimeButton projectId={project.id} projectName={project.name} />}
                         {/* An archived project's templates are read-only (A7c1): no manager there. */}
                         {mayManageItemTemplates(ctx) && !project.archived && <ItemTemplatesButton projectId={project.id} teamId={project.teamId} projectName={project.name} />}
                     </>

@@ -16,6 +16,6 @@ export default async function PmMyTimePage({
 }) {
     const { tenantSlug } = await params;
     const { week } = await searchParams;
-    const { today, weekStart } = await myTimePageContext(tenantSlug, week);
-    return <MyTimeView today={today} weekStart={weekStart} />;
+    const { affordances, today, weekStart } = await myTimePageContext(tenantSlug, week);
+    return <MyTimeView affordances={affordances} today={today} weekStart={weekStart} />;
 }
