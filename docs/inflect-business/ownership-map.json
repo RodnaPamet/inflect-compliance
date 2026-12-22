@@ -358,6 +358,7 @@
     "pm-calendar-sync-dispatch": {"owner": "PM", "note": "Islestone module A18a: queues one workspace's calendar sync runs and teardowns. Nothing while PM_CALENDAR_SYNC is closed."},
     "pm-calendar-sync-connection": {"owner": "PM", "note": "Islestone module A18a: pushes one member's due dates to the calendar they connected. Nothing while PM_CALENDAR_SYNC is closed."},
     "pm-file-check": {"owner": "PM", "note": "Islestone module A31a: detects, scans and stores one uploaded file. Nothing while PM_FILES is closed."},
+    "pm-file-thumbnail": {"owner": "PM", "note": "Islestone module A31b: makes one available image's thumbnail and its stripped preview copy. Nothing while PM_FILES is closed."},
     "pm-file-sweep": {"owner": "PM", "note": "Islestone module A31a: queues one workspace's due file checks, ends its abandoned uploads and deletes its removed files' bytes. Nothing while PM_FILES is closed."},
     "pm-attachment-purge": {"owner": "PM", "note": "Islestone module A31a: purges one workspace's attachments removed or held past the window, and the files nothing names."},
     "pm-calendar-teardown": {"owner": "PM", "note": "Islestone module A18a: removes one connection's events, then the empty calendar, then the token. Nothing while PM_CALENDAR_SYNC is closed."},
