@@ -23,7 +23,7 @@ the context builders and the layouts read the same session row.
 
 | File | Role |
 | --- | --- |
-| `prisma/schema/auth.prisma`, `20261222110000_user_passkeys` | `UserPasskey`: the public half, the host it was made on, its last use |
+| `prisma/schema/auth.prisma`, `20261222180000_user_passkeys` | `UserPasskey`: the public half, the host it was made on, its last use |
 | `src/lib/auth/second-factors.ts` | The one answer to "does this person hold a factor here?" |
 | `src/lib/auth/passkey-host.ts` | Which hosts may have passkeys, and their origins |
 | `src/lib/auth/passkey-challenge.ts` | The single-use challenge |
