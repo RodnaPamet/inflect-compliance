@@ -1343,6 +1343,71 @@ executorRegistry.register('pm-attachment-purge', async (payload) => {
     return makeResult('pm-attachment-purge', startedAt, startMs, purged, purged, 0, { tenantId, ...r });
 });
 
+// Islestone module A35b: one automation event's rules, a rule that follows another, and a workspace's sweep and purge.
+executorRegistry.register('pm-automation-event-dispatch', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, eventId } = payload;
+    const { runPmAutomationEventDispatch } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmAutomationEventDispatch({ tenantId, eventId });
+    // An action its usecase refused is the rule's own FAILED row, told there; the
+    // event was handled. One given up was not, and no retry would change it.
+    const ran = r.outcome === 'handled' ? r.runs.filter((run) => run.kind === 'recorded') : [];
+    const refused = ran.filter((run) => run.kind === 'recorded' && run.status === 'FAILED').length;
+    return makeResult(
+        'pm-automation-event-dispatch',
+        startedAt,
+        startMs,
+        ran.length,
+        ran.length - refused,
+        refused,
+        { tenantId, eventId, status: r.outcome },
+        r.outcome === 'given_up' ? { status: 'ERROR', errorMessage: `automation event: ${r.reason}`, noRetry: true } : { status: 'PASSED' },
+    );
+});
+
+executorRegistry.register('pm-automation-rule-chain-dispatch', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, ruleId, sourceExecutionId, branch } = payload;
+    const { runPmAutomationRuleChainDispatch } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmAutomationRuleChainDispatch({ tenantId, ruleId, sourceExecutionId, branch });
+    const failed = r?.kind === 'recorded' && r.status === 'FAILED' ? 1 : 0;
+    const ran = r?.kind === 'recorded' ? 1 : 0;
+    // As above: a refused action is the rule's own FAILED row, and a rule turned
+    // off meanwhile is not run, as its owner asked. Neither is the job's failure.
+    return makeResult(
+        'pm-automation-rule-chain-dispatch',
+        startedAt,
+        startMs,
+        ran,
+        ran - failed,
+        failed,
+        { tenantId, ruleId, sourceExecutionId, status: r?.kind === 'recorded' ? r.status : (r?.kind ?? 'off') },
+        { status: 'PASSED' },
+    );
+});
+
+executorRegistry.register('pm-automation-sweep', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmAutomationSweep } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmAutomationSweep({ tenantId });
+    const done = r.timedOut + r.neverStarted + r.queued;
+    return makeResult('pm-automation-sweep', startedAt, startMs, done + r.notQueued, done, r.notQueued, { tenantId, ...r });
+});
+
+executorRegistry.register('pm-automation-purge', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmAutomationPurge } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmAutomationPurge({ tenantId });
+    const purged = r.executions + r.usageRows + r.events;
+    return makeResult('pm-automation-purge', startedAt, startMs, purged, purged, 0, { tenantId, ...r });
+});
+
 executorRegistry.register('module-outbox-dispatch', async (payload) => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();
