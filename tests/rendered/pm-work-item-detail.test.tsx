@@ -10,6 +10,7 @@
  *      editor; one without the delete key gets no Delete.
  *   5. The item's project's live custom fields show with their values, and a
  *      change is a PUT of the one value naming the version read (A5c).
+ *   6. While a review round is open the item waits on its reviewers (A13d).
  */
 import * as React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -344,6 +345,21 @@ describe('the PM work-item detail', () => {
         renderSheet(ALL, CONFIG, { stateCategory: 'DONE' });
         expect(screen.getByText('A closed item waits on nobody.')).toBeInTheDocument();
         expect(document.getElementById('pm-waiting-on-w-1')).toBeNull();
+    });
+
+    it('names the open review step\'s reviewers as whom the item waits on, with no picker, and shows the steps (A13d)', async () => {
+        const reviewer = { userId: 'u-bob', outcome: null, respondedAt: null, responseText: null, itemVersionAt: null, withdrawnAt: null, withdrawnReason: null };
+        const step = { id: 'st-1', position: 1, name: 'Peer review', mode: 'ALL', dueInWorkingDays: 3, status: 'OPEN', openedAt: '2026-12-18T10:00:00.000Z', dueOn: '2026-12-23', endedAt: null, skippedByUserId: null, skipReason: null, reviewers: [reviewer], pendingUserIds: ['u-bob'], noReviewersLeft: false };
+        const round = { id: 'r-1', number: 1, status: 'OPEN', version: 2, startedAt: '2026-12-18T10:00:00.000Z', startedByUserId: 'u-ana', endedAt: null, endedByUserId: null, endReason: null, steps: [step] };
+        mockReads['/pm/work-items/w-1/review'] = { workItemId: 'w-1', itemVersion: 4, rounds: [round], waitingOnReviewerIds: ['u-bob'], viewer: { editSteps: false, send: false, withdraw: false, skip: false, respondStepId: null } };
+        try {
+            renderSheet();
+            expect(screen.getByText('The reviewers of Peer review: Bob Stone')).toBeInTheDocument();
+            expect(document.getElementById('pm-waiting-on-w-1')).toBeNull();
+            expect(await screen.findByRole('list', { name: 'Reviewers of Peer review' })).toHaveTextContent('Bob Stone');
+        } finally {
+            delete mockReads['/pm/work-items/w-1/review'];
+        }
     });
 
     it("gives a reader the project's fields read-only", () => {
