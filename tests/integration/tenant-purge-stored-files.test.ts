@@ -7,13 +7,15 @@
  *     begins with the same characters stays;
  *   - a dry run, and a purge whose transaction rolls back, delete nothing;
  *   - an object that could not be deleted is deleted by the next daily run,
- *     which reads the tombstone again although no row is left to name it.
+ *     which reads the tombstone again although no row is left to name it;
+ *   - a workspace whose purge fell due before the start date keeps its files.
  */
 import type { PrismaClient } from '@prisma/client';
 
 import { prismaTestClient } from '../helpers/db';
 import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
 import { hashForLookup } from '@/lib/security/encryption';
+import { STORED_FILES_PURGED_FROM } from '@/app-layer/services/tenant-stored-files';
 import { purgeSoftDeletedTenants } from '@/app-layer/usecases/tenant-purge';
 import { buildTenantObjectKey, getProviderByName, type StorageDomain } from '@/lib/storage';
 
@@ -23,6 +25,11 @@ const NEIGHBOUR = 'tpsf-10';
 const TENANTS = [GONE, NEIGHBOUR];
 const EMAIL = 'uploader@tpsf.test';
 const storage = getProviderByName('local');
+const DAY = 86_400_000;
+/** Deleted so that its 90 days end exactly on the first day whose purges take files. */
+const DUE_ON_THE_START_DATE = new Date(STORED_FILES_PURGED_FROM.getTime() - 90 * DAY);
+/** A run after the start date, whatever the clock says. */
+const NOW = new Date(STORED_FILES_PURGED_FROM.getTime() + 10 * DAY);
 let uploaderId = '';
 
 async function stored(tenantId: string, domain: StorageDomain, name: string): Promise<string> {
@@ -119,18 +126,30 @@ describe('a purged workspace takes its stored files with it', () => {
 
     it('deletes on the next daily run what a failed run left behind', async () => {
         const upload = await storedWithRecord(GONE, 'upload.txt');
-        await prisma.tenant.update({ where: { id: GONE }, data: { deletedAt: new Date(Date.now() - 100 * 86_400_000) } });
+        await prisma.tenant.update({ where: { id: GONE }, data: { deletedAt: DUE_ON_THE_START_DATE } });
         const down = jest.spyOn(storage, 'deletePrefix').mockRejectedValue(new Error('storage unavailable'));
 
-        const first = (await purgeSoftDeletedTenants()).find((r) => r.tenantId === GONE);
+        const first = (await purgeSoftDeletedTenants({ now: NOW })).find((r) => r.tenantId === GONE);
         expect(first?.storage?.failed).toBeGreaterThan(0);
         expect(await recordCount(GONE)).toBe(0);
         expect(await exists(upload)).toBe(true);
 
         down.mockRestore();
-        const second = (await purgeSoftDeletedTenants()).find((r) => r.tenantId === GONE);
+        const second = (await purgeSoftDeletedTenants({ now: NOW })).find((r) => r.tenantId === GONE);
         expect(second?.storage).toEqual({ deleted: 1, failed: 0 });
         expect(await exists(upload)).toBe(false);
+    });
+
+    it('leaves the files of a workspace whose purge fell due earlier, and says so', async () => {
+        const upload = await storedWithRecord(GONE, 'upload.txt');
+        await prisma.tenant.update({ where: { id: GONE }, data: { deletedAt: new Date(DUE_ON_THE_START_DATE.getTime() - 1) } });
+
+        const result = (await purgeSoftDeletedTenants({ now: NOW })).find((r) => r.tenantId === GONE);
+
+        expect(await recordCount(GONE)).toBe(0);
+        expect(result).toMatchObject({ storedFilesKept: true });
+        expect(result).not.toHaveProperty('storage');
+        expect(await exists(upload)).toBe(true);
     });
 
     it('leaves a workspace restored while an earlier one was being purged', async () => {
@@ -140,7 +159,7 @@ describe('a purged workspace takes its stored files with it', () => {
         ]);
         await prisma.tenant.updateMany({
             where: { id: { in: TENANTS } },
-            data: { deletedAt: new Date(Date.now() - 100 * 86_400_000) },
+            data: { deletedAt: DUE_ON_THE_START_DATE },
         });
         // Whichever goes first, the other is restored while its files go.
         const real = storage.deletePrefix.bind(storage);
@@ -154,7 +173,7 @@ describe('a purged workspace takes its stored files with it', () => {
             return real(prefix);
         });
 
-        const purged = (await purgeSoftDeletedTenants()).map((r) => r.tenantId);
+        const purged = (await purgeSoftDeletedTenants({ now: NOW })).map((r) => r.tenantId);
 
         expect(TENANTS).toContain(restored);
         expect(purged).not.toContain(restored);

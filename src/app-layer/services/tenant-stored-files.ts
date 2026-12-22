@@ -13,11 +13,33 @@
  * daily run asks again, because the tombstone is selected again every day and
  * the prefix needs no row to be known.
  *
+ * Workspaces purged BEFORE this existed kept their files, and a deleted file does
+ * not come back, so the sweep does not reach back to them by itself: see
+ * `STORED_FILES_PURGED_FROM`.
+ *
  * @module app-layer/services/tenant-stored-files
  */
 import { getProviderByName, storageProvidersInReach, tenantObjectPrefix } from '@/lib/storage/index';
 import type { PrefixDeleteResult } from '@/lib/storage/types';
 import { logger } from '@/lib/observability/logger';
+
+/**
+ * The first day whose purges take the stored files too.
+ *
+ * Every tombstone is selected every day, those of workspaces purged long ago
+ * included, so without a start date the first run after the deploy would delete
+ * the files all of them left behind, before anybody had seen the list. A
+ * workspace whose purge fell due earlier keeps its files and is named in the log
+ * each day. Moving this date back is what deletes them: a reviewed change, once
+ * somebody has decided it.
+ */
+export const STORED_FILES_PURGED_FROM = new Date('2026-12-26T00:00:00Z');
+
+/** Whether a workspace deleted then, and purged after `graceDays`, takes its files with it. */
+export function purgeTakesStoredFiles(deletedAt: Date | null, graceDays: number): boolean {
+    if (!deletedAt) return true;
+    return deletedAt.getTime() + graceDays * 86_400_000 >= STORED_FILES_PURGED_FROM.getTime();
+}
 
 export async function deleteTenantStoredFiles(tenantId: string): Promise<PrefixDeleteResult> {
     const total: PrefixDeleteResult = { deleted: 0, failed: 0 };

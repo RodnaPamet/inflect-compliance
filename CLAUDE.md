@@ -1562,7 +1562,9 @@ every such FK against its table's real triggers, from the live catalogue.
 Once a tenant's rows commit, never inside the transaction, the purge deletes its
 stored files by the prefix `tenants/<tenantId>/` on every provider in reach
 (`services/tenant-stored-files.ts`), and tries again the next day for any the
-provider refused.
+provider refused. A workspace whose purge fell due before
+`STORED_FILES_PURGED_FROM` keeps its files and is named each day; moving that
+date back deletes them, so it is the owner's to decide.
 **A stored file's bytes go only through `services/stored-file-release.ts`**, when
 nothing holds the `FileRecord` any more: one record can back many, because
 identical uploads share it. Holders are every foreign key onto it, read from the
