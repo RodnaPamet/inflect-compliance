@@ -204,9 +204,13 @@ describe('an executor that computes a refusal must report one', () => {
             // 84 since `pm-work-item-due` (Islestone module A12c), which refuses
             // nothing: a person who may no longer see an item is not reminded,
             // a reminder already written is not counted, and a failure throws.
-            callSites: 85,
+            // 84 since `pm-intake-email-fetch` (Islestone module A9c), which
+            // refuses nothing silently: an email that makes no request is
+            // settled with its reason and counted as skipped, and a failure
+            // throws.
+            callSites: 86,
             carryingASignal: 15,
-            withoutASignal: 70,
+            withoutASignal: 71,
         });
     });
 

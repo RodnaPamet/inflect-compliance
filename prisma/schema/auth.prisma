@@ -545,6 +545,10 @@ model Tenant {
   pmIntakeNotifyMembers  IntakeNotifyMember[]
   pmIntakeForms          IntakeForm[]
   pmIntakeRequests       IntakeRequest[]
+  // A9c: inbound email and blocked senders.
+  pmIntakeFollowUps      IntakeFollowUp[]
+  pmIntakeBlockedSenders IntakeBlockedSender[]
+  pmIntakeInboundEmails  IntakeInboundEmail[]
   // A14: working calendars.
   pmWorkingCalendars        WorkingCalendar[]
   pmWorkingCalendarHolidays WorkingCalendarHoliday[]
