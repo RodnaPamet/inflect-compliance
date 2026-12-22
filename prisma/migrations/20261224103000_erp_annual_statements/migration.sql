@@ -208,7 +208,206 @@ ALTER TABLE "ErpPublicationPackage" ADD CONSTRAINT "ErpPublicationPackage_shape"
 ALTER TABLE "ErpPublicationPackage" ADD CONSTRAINT "ErpPublicationPackage_filed" CHECK (("packageStatus" = 'FILED') = ("externalReference" IS NOT NULL AND "filedOn" IS NOT NULL AND "filedByUserId" IS NOT NULL));
 
 -- ─── Guards ────────────────────────────────────────────────────────────────
--- @@GUARDS@@
+-- Each function is SECURITY INVOKER and reads rows of the same workspace, so
+-- `app_user` and the owning role are held to the same rule. None refuses a
+-- DELETE: the application has no grant for one, and the workspace purge needs it.
+
+-- A profile and a comparative are decided once, then only superseded.
+CREATE OR REPLACE FUNCTION erp_reporting_profile_guard() RETURNS trigger AS $$
+DECLARE
+    moving text[] := ARRAY['profileStatus', 'decidedByUserId', 'decidedAt', 'closedCode', 'version'];
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NEW."profileStatus" <> 'PROPOSED' OR NEW."version" <> 1 OR NEW."closedCode" IS NOT NULL THEN
+            RAISE EXCEPTION 'ERP_REPORTING_PROFILE_START: A reporting profile starts as a proposal.';
+        END IF;
+        RETURN NEW;
+    END IF;
+    IF to_jsonb(NEW) - moving IS DISTINCT FROM to_jsonb(OLD) - moving THEN
+        RAISE EXCEPTION 'ERP_REPORTING_PROFILE_FROZEN: A reporting profile is never rewritten. Propose a new one.';
+    END IF;
+    IF NEW."version" <> OLD."version" + 1 THEN
+        RAISE EXCEPTION 'ERP_REPORTING_PROFILE_VERSION: Every change moves the version by one.';
+    END IF;
+    IF NOT ((OLD."profileStatus" = 'PROPOSED' AND NEW."profileStatus" IN ('APPROVED', 'REJECTED'))
+        OR (OLD."profileStatus" = 'APPROVED' AND NEW."profileStatus" = 'SUPERSEDED')) THEN
+        RAISE EXCEPTION 'ERP_REPORTING_PROFILE_STEP: A reporting profile is decided once.';
+    END IF;
+    IF OLD."profileStatus" = 'APPROVED'
+        AND (NEW."decidedByUserId" IS DISTINCT FROM OLD."decidedByUserId" OR NEW."decidedAt" IS DISTINCT FROM OLD."decidedAt") THEN
+        RAISE EXCEPTION 'ERP_REPORTING_PROFILE_DECISION: Who approved a reporting profile, and when, never changes.';
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+CREATE TRIGGER erp_reporting_profile_guard BEFORE INSERT OR UPDATE ON "ErpReportingProfile"
+    FOR EACH ROW EXECUTE FUNCTION erp_reporting_profile_guard();
+
+CREATE OR REPLACE FUNCTION erp_statement_comparative_guard() RETURNS trigger AS $$
+DECLARE
+    moving text[] := ARRAY['comparativeStatus', 'decidedByUserId', 'decidedAt', 'closedCode', 'version'];
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NEW."comparativeStatus" <> 'PROPOSED' OR NEW."version" <> 1 OR NEW."closedCode" IS NOT NULL THEN
+            RAISE EXCEPTION 'ERP_STATEMENT_COMPARATIVE_START: Comparative figures start as a proposal.';
+        END IF;
+        RETURN NEW;
+    END IF;
+    IF to_jsonb(NEW) - moving IS DISTINCT FROM to_jsonb(OLD) - moving THEN
+        RAISE EXCEPTION 'ERP_STATEMENT_COMPARATIVE_FROZEN: Figures as filed are never rewritten. Propose a new revision.';
+    END IF;
+    IF NEW."version" <> OLD."version" + 1 THEN
+        RAISE EXCEPTION 'ERP_STATEMENT_COMPARATIVE_VERSION: Every change moves the version by one.';
+    END IF;
+    IF NOT ((OLD."comparativeStatus" = 'PROPOSED' AND NEW."comparativeStatus" IN ('APPROVED', 'REJECTED'))
+        OR (OLD."comparativeStatus" = 'APPROVED' AND NEW."comparativeStatus" = 'SUPERSEDED')) THEN
+        RAISE EXCEPTION 'ERP_STATEMENT_COMPARATIVE_STEP: Comparative figures are decided once.';
+    END IF;
+    IF OLD."comparativeStatus" = 'APPROVED'
+        AND (NEW."decidedByUserId" IS DISTINCT FROM OLD."decidedByUserId" OR NEW."decidedAt" IS DISTINCT FROM OLD."decidedAt") THEN
+        RAISE EXCEPTION 'ERP_STATEMENT_COMPARATIVE_DECISION: Who approved comparative figures, and when, never changes.';
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+CREATE TRIGGER erp_statement_comparative_guard BEFORE INSERT OR UPDATE ON "ErpStatementComparative"
+    FOR EACH ROW EXECUTE FUNCTION erp_statement_comparative_guard();
+
+-- A mapping is a numbered history, written once.
+CREATE OR REPLACE FUNCTION erp_statement_mapping_guard() RETURNS trigger AS $$
+DECLARE
+    latest integer;
+BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        RAISE EXCEPTION 'ERP_STATEMENT_MAPPING_WRITTEN_ONCE: A statement mapping is written once. Add a new revision.';
+    END IF;
+    SELECT COALESCE(MAX(m."revision"), 0) INTO latest FROM "ErpStatementMapping" m
+        WHERE m."tenantId" = NEW."tenantId" AND m."bookId" = NEW."bookId" AND m."accountCode" = NEW."accountCode";
+    IF NEW."revision" <> latest + 1 THEN
+        RAISE EXCEPTION 'ERP_STATEMENT_MAPPING_REVISION: A mapping revision follows the one before it.';
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+CREATE TRIGGER erp_statement_mapping_guard BEFORE INSERT OR UPDATE ON "ErpStatementMapping"
+    FOR EACH ROW EXECUTE FUNCTION erp_statement_mapping_guard();
+
+-- A statement set's figures are frozen when it is prepared. Only its status
+-- moves, along one graph; an approved set is kept, marked at most once for
+-- correction, and leaves only by being superseded.
+CREATE OR REPLACE FUNCTION erp_statement_set_guard() RETURNS trigger AS $$
+DECLARE
+    moving text[] := ARRAY['setStatus', 'submittedByUserId', 'submittedAt', 'approvedByUserId', 'approvedAt',
+        'correctionRequiredAt', 'correctionReopeningId', 'closedCode', 'closedByUserId', 'closedAt', 'version'];
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NEW."setStatus" <> 'DRAFT' OR NEW."version" <> 1 OR NEW."submittedByUserId" IS NOT NULL
+            OR NEW."correctionRequiredAt" IS NOT NULL OR NEW."closedCode" IS NOT NULL THEN
+            RAISE EXCEPTION 'ERP_STATEMENT_SET_START: A statement set starts as a draft.';
+        END IF;
+        RETURN NEW;
+    END IF;
+    IF to_jsonb(NEW) - moving IS DISTINCT FROM to_jsonb(OLD) - moving THEN
+        RAISE EXCEPTION 'ERP_STATEMENT_SET_FROZEN: The figures of a statement set never change. Prepare a new revision.';
+    END IF;
+    IF NEW."version" <> OLD."version" + 1 THEN
+        RAISE EXCEPTION 'ERP_STATEMENT_SET_VERSION: Every change moves the version by one.';
+    END IF;
+    IF OLD."setStatus" = NEW."setStatus" THEN
+        IF NOT (OLD."setStatus" = 'APPROVED' AND OLD."correctionRequiredAt" IS NULL AND NEW."correctionRequiredAt" IS NOT NULL) THEN
+            RAISE EXCEPTION 'ERP_STATEMENT_SET_STEP: This is not a step a statement set takes.';
+        END IF;
+    ELSIF NOT ((OLD."setStatus" = 'DRAFT' AND NEW."setStatus" IN ('PENDING_APPROVAL', 'INVALIDATED', 'WITHDRAWN'))
+        OR (OLD."setStatus" = 'PENDING_APPROVAL' AND NEW."setStatus" IN ('APPROVED', 'RETURNED', 'INVALIDATED', 'WITHDRAWN'))
+        OR (OLD."setStatus" = 'APPROVED' AND NEW."setStatus" = 'SUPERSEDED')) THEN
+        RAISE EXCEPTION 'ERP_STATEMENT_SET_STEP: This is not a step a statement set takes.';
+    END IF;
+    IF (NEW."setStatus" IN ('PENDING_APPROVAL', 'APPROVED')) AND (NEW."submittedByUserId" IS NULL OR NEW."submittedAt" IS NULL) THEN
+        RAISE EXCEPTION 'ERP_STATEMENT_SET_SUBMITTED: A statement set is submitted by a named person before it is approved.';
+    END IF;
+    IF (OLD."submittedByUserId" IS NOT NULL AND (NEW."submittedByUserId" IS DISTINCT FROM OLD."submittedByUserId" OR NEW."submittedAt" IS DISTINCT FROM OLD."submittedAt"))
+        OR (OLD."approvedByUserId" IS NOT NULL AND (NEW."approvedByUserId" IS DISTINCT FROM OLD."approvedByUserId" OR NEW."approvedAt" IS DISTINCT FROM OLD."approvedAt"))
+        OR (OLD."correctionRequiredAt" IS NOT NULL AND (NEW."correctionRequiredAt" IS DISTINCT FROM OLD."correctionRequiredAt" OR NEW."correctionReopeningId" IS DISTINCT FROM OLD."correctionReopeningId")) THEN
+        RAISE EXCEPTION 'ERP_STATEMENT_SET_RECORDED: A recorded step is never rewritten.';
+    END IF;
+    IF NEW."correctionRequiredAt" IS NOT NULL AND NEW."setStatus" NOT IN ('APPROVED', 'SUPERSEDED') THEN
+        RAISE EXCEPTION 'ERP_STATEMENT_SET_CORRECTION: Only an approved statement set is marked for correction.';
+    END IF;
+    IF (NEW."setStatus" IN ('INVALIDATED', 'RETURNED', 'WITHDRAWN', 'SUPERSEDED')) <> (NEW."closedCode" IS NOT NULL AND NEW."closedAt" IS NOT NULL) THEN
+        RAISE EXCEPTION 'ERP_STATEMENT_SET_CLOSED: A closed statement set names why and when.';
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+CREATE TRIGGER erp_statement_set_guard BEFORE INSERT OR UPDATE ON "ErpStatementSet"
+    FOR EACH ROW EXECUTE FUNCTION erp_statement_set_guard();
+
+-- A signature is recorded once, about exactly the approved final figures.
+CREATE OR REPLACE FUNCTION erp_statement_signature_guard() RETURNS trigger AS $$
+DECLARE
+    s RECORD;
+BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        RAISE EXCEPTION 'ERP_STATEMENT_SIGNATURE_WRITTEN_ONCE: A recorded signature is never rewritten.';
+    END IF;
+    SELECT "setStatus", "statementBasis", "contentHash", "correctionRequiredAt" INTO s
+        FROM "ErpStatementSet" WHERE "id" = NEW."setId" AND "tenantId" = NEW."tenantId" FOR SHARE;
+    IF NOT FOUND OR s."setStatus" <> 'APPROVED' OR s."statementBasis" <> 'FINAL' OR s."correctionRequiredAt" IS NOT NULL THEN
+        RAISE EXCEPTION 'ERP_STATEMENT_SIGNATURE_SET: Only approved final statements that need no correction are signed.';
+    END IF;
+    IF NEW."setContentHash" <> s."contentHash" THEN
+        RAISE EXCEPTION 'ERP_STATEMENT_SIGNATURE_HASH: A signature names the exact figures signed.';
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+CREATE TRIGGER erp_statement_signature_guard BEFORE INSERT OR UPDATE ON "ErpStatementSignature"
+    FOR EACH ROW EXECUTE FUNCTION erp_statement_signature_guard();
+
+-- A publication package is made only of approved, signed final statements;
+-- what it lists is frozen, and it is filed or withdrawn once.
+CREATE OR REPLACE FUNCTION erp_publication_package_guard() RETURNS trigger AS $$
+DECLARE
+    moving text[] := ARRAY['packageStatus', 'externalReference', 'filedOn', 'filedByUserId', 'closedCode', 'closedByUserId', 'closedAt', 'version'];
+    s RECORD;
+    signed text[];
+    audited boolean;
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NEW."packageStatus" <> 'PREPARED' OR NEW."version" <> 1 OR NEW."closedCode" IS NOT NULL THEN
+            RAISE EXCEPTION 'ERP_PUBLICATION_PACKAGE_START: A publication package starts as prepared.';
+        END IF;
+        SELECT "setStatus", "statementBasis", "correctionRequiredAt", "bookId", "fiscalYear", "profileId" INTO s
+            FROM "ErpStatementSet" WHERE "id" = NEW."setId" AND "tenantId" = NEW."tenantId" FOR SHARE;
+        IF NOT FOUND OR s."setStatus" <> 'APPROVED' OR s."statementBasis" <> 'FINAL' OR s."correctionRequiredAt" IS NOT NULL
+            OR s."bookId" <> NEW."bookId" OR s."fiscalYear" <> NEW."fiscalYear" THEN
+            RAISE EXCEPTION 'ERP_PUBLICATION_PACKAGE_SET: Only approved final statements that need no correction are published.';
+        END IF;
+        SELECT COALESCE(array_agg(g."signerRole"), ARRAY[]::text[]) INTO signed FROM "ErpStatementSignature" g WHERE g."setId" = NEW."setId";
+        SELECT p."auditRequired" INTO audited FROM "ErpReportingProfile" p WHERE p."id" = s."profileId" AND p."tenantId" = NEW."tenantId";
+        IF NOT (signed @> ARRAY['PREPARER', 'MANAGER']) OR (COALESCE(audited, true) AND NOT ('AUDITOR' = ANY (signed))) THEN
+            RAISE EXCEPTION 'ERP_PUBLICATION_PACKAGE_UNSIGNED: Statements are published only once every required person signed them.';
+        END IF;
+        RETURN NEW;
+    END IF;
+    IF to_jsonb(NEW) - moving IS DISTINCT FROM to_jsonb(OLD) - moving THEN
+        RAISE EXCEPTION 'ERP_PUBLICATION_PACKAGE_FROZEN: What a publication package lists never changes.';
+    END IF;
+    IF NEW."version" <> OLD."version" + 1 THEN
+        RAISE EXCEPTION 'ERP_PUBLICATION_PACKAGE_VERSION: Every change moves the version by one.';
+    END IF;
+    IF OLD."packageStatus" <> 'PREPARED' OR NEW."packageStatus" NOT IN ('FILED', 'WITHDRAWN') THEN
+        RAISE EXCEPTION 'ERP_PUBLICATION_PACKAGE_STEP: A publication package is filed or withdrawn once.';
+    END IF;
+    IF (NEW."packageStatus" = 'WITHDRAWN') <> (NEW."closedCode" IS NOT NULL AND NEW."closedAt" IS NOT NULL) THEN
+        RAISE EXCEPTION 'ERP_PUBLICATION_PACKAGE_CLOSED: A withdrawn publication package names why and when.';
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+CREATE TRIGGER erp_publication_package_guard BEFORE INSERT OR UPDATE ON "ErpPublicationPackage"
+    FOR EACH ROW EXECUTE FUNCTION erp_publication_package_guard();
+
 CREATE UNIQUE INDEX "ErpReportingProfile_one_approved" ON "ErpReportingProfile"("tenantId", "bookId", "fiscalYear") WHERE "profileStatus" = 'APPROVED';
 CREATE UNIQUE INDEX "ErpStatementComparative_one_approved" ON "ErpStatementComparative"("tenantId", "bookId", "fiscalYear") WHERE "comparativeStatus" = 'APPROVED';
 CREATE UNIQUE INDEX "ErpStatementSet_one_final_approved" ON "ErpStatementSet"("tenantId", "bookId", "fiscalYear") WHERE "setStatus" = 'APPROVED' AND "statementBasis" = 'FINAL';
