@@ -37,7 +37,8 @@ import { TimeEntryRepository } from '@/app-layer/repositories/pm/TimeEntryReposi
 import { listSortSpec, WorkItemRepository, type WorkItemFilters } from '@/app-layer/repositories/pm/WorkItemRepository';
 import { WorkItemRelationRepository } from '@/app-layer/repositories/pm/WorkItemRelationRepository';
 import { WorkloadRepository } from '@/app-layer/repositories/pm/WorkloadRepository';
-import { WorkItemTransitionRepository } from '@/app-layer/repositories/pm/WorkItemTransitionRepository';
+import { WorkItemTransitionRepository, type RecordScope } from '@/app-layer/repositories/pm/WorkItemTransitionRepository';
+import { getAnalyticsCounts, getDurations, getFlow, getThroughput } from '@/app-layer/usecases/pm/analytics';
 import { getWorkItemCalendar } from '@/app-layer/usecases/pm/work-item-calendar';
 import { getWorkItemTimeline } from '@/app-layer/usecases/pm/work-item-timeline';
 import { getWorkload, getWorkloadCell } from '@/app-layer/usecases/pm/workload';
@@ -108,6 +109,23 @@ function monthGrid(): { from: Date; to: Date } {
     const today = Math.floor(Date.now() / 86_400_000) * 86_400_000;
     return { from: new Date(today - 14 * 86_400_000), to: new Date(today + 27 * 86_400_000) };
 }
+
+const DAY_MS = 86_400_000;
+/** The Analytics page's default window (A22): the twelve weeks ending today, in UTC days, read now. */
+const analyticsWindow = () => {
+    const to = new Date((Math.floor(Date.now() / DAY_MS) + 1) * DAY_MS);
+    return { from: new Date(to.getTime() - 84 * DAY_MS), to, asOf: new Date(), tz: 'UTC' };
+};
+/** An analytics read's scope: recorded filters as given, no filter on current values. */
+const recordScope = async (db: PrismaTx, c: RequestContext, over: Partial<RecordScope> = {}): Promise<RecordScope> => ({
+    visibility: await visibleProjects(c, db),
+    projectIds: null,
+    teamIds: null,
+    cycle: null,
+    milestone: null,
+    itemIds: null,
+    ...over,
+});
 
 /** One runner per listed query, by name. */
 const RUNNERS: Record<string, Runner> = {
@@ -215,6 +233,27 @@ const RUNNERS: Record<string, Runner> = {
         const v = await visibleProjects(c, db);
         await WorkItemRepository.listForCalendar(db, c, v, { projectId: w.projectId }, { ...monthGrid(), take: CALENDAR_ITEM_LIMIT + 1 });
         return WorkItemRepository.countWithoutDueDate(db, c, v, { projectId: w.projectId });
+    },
+    // A22a: twelve weeks of the record, as the Analytics page first reads it.
+    'analytics: completions in a window, workspace': async (db, c) => {
+        await WorkItemTransitionRepository.completionsPerDay(db, c, await recordScope(db, c), analyticsWindow());
+        return WorkItemTransitionRepository.windowCounts(db, c, await recordScope(db, c), analyticsWindow());
+    },
+    'analytics: completions in a window, one project': async (db, c) => WorkItemTransitionRepository.completionsPerDay(db, c, await recordScope(db, c, { projectIds: [w.projectId] }), analyticsWindow()),
+    'analytics: the first start of completed items': async (db, c) =>
+        WorkItemTransitionRepository.completionDurations(db, c, await recordScope(db, c, { projectIds: [w.projectId] }), analyticsWindow(), 50_001),
+    'analytics: flow over a project': async (db, c) => {
+        const window = analyticsWindow();
+        const scope = await recordScope(db, c, { projectIds: [w.projectId] });
+        const ids = await WorkItemTransitionRepository.flowItemIds(db, c, scope, window.asOf, 20_001);
+        return WorkItemTransitionRepository.flowDeltas(db, c, scope, ids, { fromDay: Math.floor(window.from.getTime() / DAY_MS), end: window.to, asOf: window.asOf, tz: 'UTC', doneSince: window.from, measure: 'items' });
+    },
+    'analytics: the age of started items': async (db, c) =>
+        WorkItemTransitionRepository.startedItemsByFirstStart(db, c, { ...(await recordScope(db, c, { projectIds: [w.projectId] })), includeArchived: false, initiativeProjectIds: null }, 2_000),
+    'analytics: counts now and a filter on current values': async (db, c) => {
+        const v = await visibleProjects(c, db);
+        await WorkItemRepository.countsByCategory(db, c, v, { projectId: w.projectId }, null);
+        return WorkItemRepository.idsMatchingCurrentValues(db, c, v, { labelId: w.labelId, assigneeId: w.heavyUserId }, { take: 50_001 });
     },
     'timeline: working calendars': async (db, c) => {
         await resolveWorkingCalendars(db, c, [w.teamId]);
@@ -434,6 +473,24 @@ describe(`the PM module's plan checks (${process.env.PM_PERF_SHAPE ?? '10k'})`, 
         expect(offered).toBeGreaterThan(0);
         expect(Math.min(page, cell)).toBeGreaterThanOrEqual(4);
         expect(Math.max(page, cell)).toBeLessThanOrEqual(8);
+    });
+
+    // Islestone counts each analytics read's statements, at most 7 (its 3.6a): one project's twelve weeks.
+    it('each analytics read asks the module\'s tables at most 7 statements', async () => {
+        const window = analyticsWindow();
+        const query = { projectId: w.projectId, from: window.from.toISOString().slice(0, 10), to: window.asOf.toISOString().slice(0, 10) };
+        const statementsOf = async (read: () => Promise<unknown>) => (await capturePlans(read)).filter((p) => /\bpm"?\."/.test(p.query)).length;
+        let done = 0;
+        const counted = {
+            counts: await statementsOf(async () => {
+                done = (await getAnalyticsCounts(ctx, query)).doneInWindow;
+            }),
+            throughput: await statementsOf(() => getThroughput(ctx, query)),
+            durations: await statementsOf(() => getDurations(ctx, query)),
+            flow: await statementsOf(() => getFlow(ctx, { ...query, burnUp: true })),
+        };
+        expect(done).toBeGreaterThan(0);
+        expect(Object.entries(counted).filter(([, n]) => n < 3 || n > 7)).toEqual([]);
     });
 
     for (const q of PM_PLAN_CHECKED_QUERIES) {
