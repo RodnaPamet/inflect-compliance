@@ -17,6 +17,8 @@
  *      for again.
  *   6. A token older than its life is never presented; a lapsed one reattaches
  *      the same document; the server's `access` message makes it read-only.
+ *   7. The connection is handed up while it is open, and its awareness says when
+ *      the tab is idle, for "Here now" (A28c).
  */
 import { act, render, screen, waitFor } from '@testing-library/react';
 import * as React from 'react';
@@ -54,6 +56,7 @@ interface FakeProvider {
     destroy: jest.Mock;
     sendToken: jest.Mock;
     startSync: jest.Mock;
+    setAwarenessField: jest.Mock;
 }
 const mockProviders: FakeProvider[] = [];
 const presented: string[] = [];
@@ -74,6 +77,7 @@ jest.mock('@hocuspocus/provider', () => ({
             }
         });
         startSync = jest.fn();
+        setAwarenessField = jest.fn();
         constructor(public config: Config) {
             jest.requireActual('@/lib/pm/pages/schema-revision').statePageRevision(config.document, mockServerSchema);
             mockProviders.push(this as unknown as FakeProvider);
@@ -108,6 +112,7 @@ jest.mock('@/lib/hooks/use-tenant-swr', () => ({
 
 import { PageBody } from '@/components/pm/pages/editor/PageBody';
 import { CONNECT_PATIENCE_MS, MINT_RETRY_MS, REOPEN_MS } from '@/components/pm/pages/editor/use-page-collaboration';
+import { PRESENCE_IDLE_AFTER_MS } from '@/lib/pm/collab/presence';
 import en from '../../messages/en.json';
 import { PAGE_SCHEMA_REVISION } from '@/lib/pm/pages/schema';
 import { statePageRevision } from '@/lib/pm/pages/schema-revision';
@@ -426,6 +431,29 @@ describe("a page's body", () => {
         await act(async () => c.onAuthenticationFailed({ reason: 'permission-denied' }));
         expect(status()).toBe('forbidden');
         expect(mockProviders[0]!.destroy).toHaveBeenCalledTimes(1);
+    });
+
+    it('hands its connection up while it is open, and says in its awareness when the tab is idle', async () => {
+        const handed: unknown[] = [];
+        const onProvider = (p: unknown) => void handed.push(p);
+        const { unmount } = render(<PageBody pageId="pg-1" comments={{}} onProvider={onProvider} />);
+        await wait(0);
+        // Nobody is "here" before the server has let the person in.
+        expect(handed.filter(Boolean)).toEqual([]);
+        const [provider] = mockProviders;
+        await act(async () => {
+            provider!.config.onAuthenticated({ scope: 'read-write' });
+            provider!.config.onSynced({ state: true });
+        });
+        expect(handed.at(-1)).toBe(provider);
+        const hidden = jest.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+        act(() => void document.dispatchEvent(new Event('visibilitychange')));
+        await wait(PRESENCE_IDLE_AFTER_MS);
+        hidden.mockRestore();
+        act(() => void document.dispatchEvent(new Event('visibilitychange')));
+        expect(provider!.setAwarenessField.mock.calls).toEqual([['idle', false], ['idle', true], ['idle', false]]);
+        unmount();
+        expect(handed.at(-1)).toBeNull();
     });
 
     it('leaving the page gives the socket back and closes the document', async () => {

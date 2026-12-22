@@ -176,6 +176,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/work-items/[workItemId]/ancestry',
         'pm/work-items/[workItemId]/goal',
         'pm/work-items/[workItemId]/milestone',
+        'pm/work-items/[workItemId]/presence-token',
         'pm/work-items/[workItemId]/recurrence',
         'pm/work-items/[workItemId]/move',
         'pm/work-items/[workItemId]/relations',
