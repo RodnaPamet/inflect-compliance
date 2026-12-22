@@ -414,7 +414,7 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'FileRepository.deleteUnattachedFiles': "Not a list read: a purge or sweep page's stored files by primary key, each probed on Attachment_tenantId_storedFileId_idx (A31a).",
     'AutomationEventRepository.insertHeard':
         "Not a list read: one insert at the end of a transaction, of what it said happened, kept where a rule of the workspace listens "
-        + '(`PmAutomationRule_tenantId_triggerEvent_status_idx`), each named item read by primary key for its version (A35a).',
+        + '(`PmAutomationRule_tenantId_triggerEvent_status_idx`) or one of its at most 25 webhooks (`Webhook_tenantId_deletedAt_status_idx`, A37d), each named item read by primary key for its version (A35a).',
     'WorkItemRepository.automationSnapshot':
         "Not a list read: the one item an automation rule's action writes to, by primary key, with its state and project (A35b).",
     'WebhookRepository.itemNamesIncludingDeleted': 'Not a list read: the one item an event names, by primary key, once an event (A37c).',
