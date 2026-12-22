@@ -1138,6 +1138,17 @@ executorRegistry.register('pm-work-item-due', async (payload) => {
     return makeResult('pm-work-item-due', startedAt, startMs, r.items, r.reminders, 0, { tenantId, items: r.items, reminders: r.reminders });
 });
 
+// Islestone module A9c: one received email, enqueued by the inbound webhook.
+executorRegistry.register('pm-intake-email-fetch', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, inboundId } = payload;
+    const { runPmIntakeEmailFetch } = await import('@/lib/modules/pm/jobs');
+    const outcome = await runPmIntakeEmailFetch({ tenantId, inboundId });
+    const stored = outcome === 'REQUEST_CREATED' || outcome === 'FOLLOW_UP_ADDED' ? 1 : 0;
+    return makeResult('pm-intake-email-fetch', startedAt, startMs, 1, stored, 1 - stored, { tenantId, inboundId, outcome });
+});
+
 // Islestone module A24: the PM pages' purge and sort-key rebalance for one workspace.
 executorRegistry.register('pm-page-purge', async (payload) => {
     const startedAt = new Date().toISOString();

@@ -99,6 +99,11 @@ budget and enforcement module under its own bucket namespace:
 | `/pm-forms/confirm/<token>`, `/api/pm-intake/confirm` | `pmintakeconfirm` | IP (the POST's handler adds 10 a minute; the emailed token is never in a key) |
 | `GET`/`HEAD` on `/api/security/csp-report`, `/api/csp-report` | `cspreport` | IP |
 
+The PM module's inbound email webhook (`POST /api/pm-email/resend`) is not in
+that table: its handler applies `PM_INTAKE_EMAIL_WEBHOOK_LIMIT` (300 a minute
+per IP) before it reads the body, and the database counts each intake address's
+and each sender's emails (30 an hour and 300 a day, and 10 an hour).
+
 None of these are matched by `isApiReadRateLimited`, which stays scoped to
 `/api/t/` GETs. The middleware calls the check directly so it can run ahead
 of the allowlist, and so it can pick a bucket key the generic matcher has no
