@@ -1141,7 +1141,7 @@ sub-phases it brings and its rough size.
 | A13 (a to d built; e, recipient lists as reviewers, left) | Reviews | 2.8 | L |
 | A14 (built) | Scheduling engine and working calendars | 3.1a | M |
 | A15 (built) | Timeline and date changes (SVAR) | 3.1b–c | L |
-| A16 | Goals, initiatives, roadmap | 3.2 | L |
+| A16 (built) | Goals, initiatives, roadmap | 3.2 | L |
 | A17 | Calendar view | 3.3a | M |
 | A18 | Calendar sync and read-back (off in production) | 3.3b–c | M |
 | A19 (built) | Estimates, time entries, timers | 3.4a–b | L |
@@ -3255,6 +3255,34 @@ As built (A16d, the goal and initiative pages):
 - Health dates show the date and the time, where Islestone shows "3 days ago".
 - **Left out**: an initiative's slice of the roadmap and its projects' planned
   dates (A16e); the forecast on both pages (A23).
+
+As built (A16e, the roadmap):
+- **`GET /pm/roadmap` and the page `/pm/roadmap`** (Islestone's decisions 210,
+  215, 216, 217 and 222): goals, initiatives and projects over time, read-only,
+  for a reader of goals who also reads projects (`pm_goals.view`, then
+  `pm_projects.view`). It is the Roadmap entry's landing page now, first in the
+  tab bar; the goals and the initiatives go back to it.
+- **Every bar is derived, never stored.** A project spans its live, not
+  cancelled items' dates by the scheduling engine's own rule for one date
+  (`plannedSpanOf`, a sibling of the function the engine uses), an initiative
+  its projects, a goal its subtree and the items naming it. The database
+  aggregates per project and calendar (`WorkItemRepository.roadmapAggregate`,
+  its plan checked in `tests/pm-perf`); item rows are never loaded. Nothing
+  dated is no bar: the row stands under "No dates".
+- Due dates are diamonds. A project that finishes after its initiative's or
+  goal's date is flagged, and so is the initiative or the goal.
+- **One widget, two models** (decision 216): the timeline's adapter draws the
+  roadmap's rows from `roadmap-model.ts`, loaded only when the chart is shown.
+  The table holds the same rows, dates and warnings as text (decision 203).
+- A bar opens the item timeline: `?layout=timeline` on a project's page, or on
+  the work items filtered by initiative or goal. That address opens the layout
+  and is remembered, as choosing it is.
+- An initiative's page has its slice of the roadmap, archived projects
+  included, and its projects' "Planned dates" from the same answer.
+- Above 500 projects, 2,000 dated milestones, or 2,000 goals or initiatives the
+  read is refused with the count (422 `ROADMAP_TOO_LARGE`), never cut short.
+- **Left out**: the forecast on the roadmap and both pages (A23); the shared
+  read-only roadmap link (Islestone's 8.4).
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
