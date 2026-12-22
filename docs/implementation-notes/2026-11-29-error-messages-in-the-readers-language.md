@@ -13,7 +13,9 @@ message in toasts and banners (`apiErrorMessage`).
 
 - **The population is extracted, not hand-kept.** `scripts/error-i18n/sources.ts`
   walks the TypeScript of every file git tracks under `src/` and collects the
-  first argument of each factory or class call.
+  first argument of each factory or class call (`AppError` itself included),
+  the message `refusePm` takes fifth, and what an error class of its own hands
+  to `super`. A choice of two sentences is collected as both.
   - A fixed sentence is collected as itself. A template literal becomes a
     pattern, with each `${…}` written `{0}`, `{1}`, ….
   - A message held in a variable is not collected, and the runtime returns it
