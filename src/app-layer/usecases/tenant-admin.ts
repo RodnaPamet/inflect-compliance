@@ -55,7 +55,7 @@ import {
     writeCustomRoleInTx,
 } from './custom-roles';
 import { lockTenantOwners } from './tenant-owner-lock';
-import { runMemberRemovalHooks } from './member-removal-hooks';
+import { runAfterMemberRemoved, runMemberRemovalHooks } from './member-removal-hooks';
 import { lockAuditorIndependence } from './auditor-independence';
 import {
     clearStandingInTx,
@@ -727,6 +727,7 @@ export async function removeTenantMember(
         return { id: membership.id, userId: membership.userId };
     });
     await announceAccessChange(ctx.tenantId, [removed.userId]);
+    await runAfterMemberRemoved(ctx, { tenantId: ctx.tenantId, userId: removed.userId, membershipId: removed.id });
     return removed;
 }
 
