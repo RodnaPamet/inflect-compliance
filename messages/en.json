@@ -22301,7 +22301,17 @@
       "WORK_ITEMS_WAITING_ON_CLEARED_ON_MEMBER_REMOVAL": "Waiting on cleared on member removal",
       "EVIDENCE_REQUEST_RELATED": "Evidence requests related to each other",
       "EVIDENCE_REQUEST_UNRELATED": "Evidence requests no longer related",
-      "EVIDENCE_REQUESTS_REPLACED": "Find and replace across evidence requests"
+      "EVIDENCE_REQUESTS_REPLACED": "Find and replace across evidence requests",
+      "WEBHOOK_CREATED": "Webhook made",
+      "WEBHOOK_UPDATED": "Webhook changed",
+      "WEBHOOK_TURNED_ON": "Webhook turned on",
+      "WEBHOOK_TURNED_OFF": "Webhook turned off",
+      "WEBHOOK_HELD": "Webhook put on hold",
+      "WEBHOOK_SECRET_REPLACED": "Webhook's signing secret replaced",
+      "WEBHOOK_TEST_SENT": "Webhook test sent",
+      "WEBHOOK_DELIVERIES_SENT_AGAIN": "Webhook deliveries sent again",
+      "WEBHOOK_DELIVERIES_PURGED": "Old webhook deliveries deleted",
+      "WEBHOOK_DELETED": "Webhook deleted"
     },
     "entity": {
       "access_review": "Access review",
@@ -22820,6 +22830,9 @@
       "mention": "Mention",
       "api_key_project_limit": "Projects an API key is limited to",
       "api_idempotent_request": "An API request sent with an idempotency key",
+      "webhook": "A webhook",
+      "webhook_delivery": "A webhook delivery",
+      "webhook_delivery_attempt": "A webhook delivery attempt",
       "pm_automation_rule": "Project automation rule",
       "pm_automation_execution": "Project automation run",
       "automation_event": "Change waiting for automation rules",

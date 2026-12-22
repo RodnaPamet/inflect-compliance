@@ -242,6 +242,8 @@ describe('owners', () => {
             'jobs.pm-page-version-compaction',
             'jobs.pm-search-index-rebuild',
             'jobs.pm-timesheet-reminder',
+            'jobs.pm-webhook-delivery',
+            'jobs.pm-webhook-upkeep',
             'jobs.pm-work-item-due',
             'jobs.pm-work-item-purge',
             'jobs.pm-work-item-recurrence',
@@ -288,6 +290,7 @@ describe('owners', () => {
             'schemaFiles.pm-reviews.prisma',
             'schemaFiles.pm-scheduling.prisma',
             'schemaFiles.pm-time.prisma',
+            'schemaFiles.pm-webhooks.prisma',
             'schemaFiles.pm-work.prisma',
             'schemaFiles.pm-workload.prisma',
         ]);
