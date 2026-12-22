@@ -27,7 +27,7 @@ import { Bar, Line } from '@visx/shape';
 import type { DurationsResponse, PercentileSummary } from '@/lib/pm/analytics/types';
 
 import type { AnalyticsRead } from './use-analytics';
-import { ChartSection, FiguresTable } from './ChartSection';
+import { ChartSection, FiguresTable, type SectionOverrides } from './ChartSection';
 
 const MARGIN = { top: 8, right: 36, bottom: 28, left: 40 };
 const DOT_CLASS = 'text-content-info';
@@ -119,7 +119,7 @@ function percentileText(t: (key: string, values?: Record<string, string | number
     return s.p50 === null || s.p85 === null || s.p95 === null ? t('noneDone') : t('percentiles', { count: s.count, p50: s.p50, p85: s.p85, p95: s.p95 });
 }
 
-export function CycleTimeChart({ read }: { read: AnalyticsRead<DurationsResponse> }) {
+export function CycleTimeChart({ read, section }: { read: AnalyticsRead<DurationsResponse>; section?: SectionOverrides }) {
     const tCycle = useTranslations('modules.pm.analytics.durations');
     const data = read.data;
     const summary = data ? (
@@ -144,6 +144,7 @@ export function CycleTimeChart({ read }: { read: AnalyticsRead<DurationsResponse
             failed={!!read.error}
             tooLarge={read.tooLarge}
             empty={!!data && data.points.length === 0 && data.age.length === 0}
+            {...section}
             chart={() => (
                 <div className="h-full w-full" role="img" aria-label={data ? `${tCycle('cycleTitle')}: ${percentileText(tCycle, data.cycleTime)}` : tCycle('cycleTitle')}>
                     <ParentSize>{({ width, height }) => (data && width > 0 && height > 0 ? <Scatter data={data} days={(n) => tCycle('days', { days: n })} width={width} height={height} /> : null)}</ParentSize>
@@ -169,7 +170,7 @@ export function CycleTimeChart({ read }: { read: AnalyticsRead<DurationsResponse
     );
 }
 
-export function LeadTimeChart({ read }: { read: AnalyticsRead<DurationsResponse> }) {
+export function LeadTimeChart({ read, section }: { read: AnalyticsRead<DurationsResponse>; section?: SectionOverrides }) {
     const tLead = useTranslations('modules.pm.analytics.durations');
     const data = read.data;
     const buckets = useMemo(() => leadTimeBuckets(data?.points ?? []), [data]);
@@ -184,6 +185,7 @@ export function LeadTimeChart({ read }: { read: AnalyticsRead<DurationsResponse>
             failed={!!read.error}
             tooLarge={read.tooLarge}
             empty={!!data && data.points.length === 0}
+            {...section}
             chart={() => (
                 <div className="h-full w-full" role="img" aria-label={data ? `${tLead('leadTitle')}: ${percentileText(tLead, data.leadTime)}` : tLead('leadTitle')}>
                     <ParentSize>{({ width, height }) => (width > 0 && height > 0 ? <Distribution buckets={buckets} width={width} height={height} /> : null)}</ParentSize>

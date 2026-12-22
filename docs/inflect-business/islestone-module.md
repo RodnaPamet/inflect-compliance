@@ -1148,7 +1148,7 @@ sub-phases it brings and its rough size.
 | A20 (built) | Timesheets, rates, totals, export | 3.4c–d | L |
 | A21 (built) | Capacity, time off, workload, ways to rebalance | 3.5 | L |
 | A22 (built) | Analytics and time waiting | 3.6a–b | L |
-| A23 | Forecasting and dashboards | 3.6c–d | L |
+| A23 (built) | Forecasting and dashboards | 3.6c–d | L |
 | A24 (built) | Pages and the tree | 4.1a | M |
 | A25 (built) | The collaboration server, the editor, the `collab` service and Caddy route | 4.1b | L, SIGNIFICANT |
 | A26 (built) | Page mentions, embeds, links, comments | 4.1c–d | L |
@@ -4003,6 +4003,32 @@ As built (A23c, the forecast in the pages; Islestone's 3.6c in the browser):
   few days apart write over each other.
 - **Place**: the one-line section stands above the filters; Islestone puts it
   below them, where this repository's list page has no slot.
+
+As built (A23d, the dashboards page; A23 is complete):
+- **The Analytics page** (`/pm/analytics`) is now the default dashboard, or the
+  last dashboard the reader opened in this browser while they can still see it.
+  A saved one is `/pm/analytics/dashboards/<id>`. As in Islestone, this replaces
+  A22c's fixed page: its page-wide filters and window switch are gone, and each
+  widget carries its own scope and window. Its charts and its time-zone line
+  stay.
+- **View**: the dashboards menu, "Customise" (a personal copy of the default),
+  "Duplicate" of any dashboard one can see, and "New dashboard".
+- **Edit** follows the server's `viewer.change`: drag and resize, add a widget,
+  its settings, its removal through the undo toast, rename and share, delete.
+  Each change sends the whole list on the version read; a conflict shows the
+  server's layout and says so.
+- **A widget's scope** is set with the list's own filter toolbar, without state,
+  due date and custom fields; "Start from a view" copies a saved view's filters
+  once. Its window is weeks to today or a team's current cycle.
+- **Reused**: this repository's `DashboardGrid` (its organization dashboards'),
+  the module's charts, `ForecastPanel` and saved views. The grid with its charts
+  and the picker load on their own.
+- Differences from Islestone: an answer to an earlier write never brings back a
+  widget being removed; a refused widget is taken off the page; a burn-up whose
+  teams stopped sharing its unit counts items and says so; charts keep a height
+  on a phone, where the grid is a stack.
+- **As in Islestone**: a widget stored in a form this version cannot read shows a
+  sentence, and the next layout change leaves it out.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
