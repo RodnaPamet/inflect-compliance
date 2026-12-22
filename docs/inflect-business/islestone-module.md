@@ -1171,7 +1171,7 @@ sub-phases it brings and its rough size.
 | A36 | Automation triggers, actions and builder | 5.1c–d | L |
 | A37 (built) | Public API v1, idempotent requests, webhooks, project-restricted keys | 5.2 | L |
 | A38 | Slack and comment by email | 5.4 | L |
-| A39 (in five parts; the first two are built) | Importers: framework, CSV, Jira | 5.5a–b | L |
+| A39 (in five parts; the first three are built) | Importers: framework, CSV, Jira | 5.5a–b | L |
 | A40 | Linear importer (new) | 5.5c | M |
 | A41 | Perf: the scale seed's module data, the remaining plan checks, latency scenarios, the Redis and memory measurement | H2 to H5 | M |
 | H | The module's hardening gate before internal workspaces use it daily: Islestone's H-gate checks that apply, the manual screen-reader pass Islestone never ran | — | M |
@@ -5147,6 +5147,23 @@ As built (A39b, the import's pages for CSV):
   open; it sends no change notice. A code the page has no sentence for is shown as
   it is; `tests/unit/pm/import-codes.test.ts` keeps the two lists equal.
 - **Left out**: Jira's connected sites and its mapping, which are A39e.
+
+As built (A39c, the reader of Jira Cloud; nothing calls it yet):
+- **One way out**: `pm-import/provider-http.ts` sends every request through
+  Platform's `safeFetch`, to a `<name>.atlassian.net` site, Atlassian's gateway
+  under a cloud id, or its media origin as the one redirect of an attachment, which
+  carries no credential. A guard holds it. Platform's errors name an address, so
+  they are given its origin alone.
+- **The reader** (`pm-import/jira.ts`) takes a site's account, its projects, a
+  project's catalogue, the issues by search, comments, change histories and an
+  attachment's bytes, each bounded and parsed by its own schema.
+- **Jira's text** becomes item text node by node (`adf.ts`); what item text has no
+  node for becomes its words, a mention becomes a name, and a link stays one only on
+  an absolute web or mail address. The module's sanitiser accepts all it makes.
+- **Left out** (A39d, on the server): the connected sites and their encrypted
+  tokens (`ImportSource`), an item's history from its source (`ImportedChange`), the
+  plan and the run of a Jira import, its attachments through A31's upload path, and
+  its switch. The shapes were never read against a real site.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
