@@ -43,7 +43,10 @@ router and no model call. `turn-provider.ts` re-checks the provider before it
 opens a socket and refuses a specifier addressed elsewhere. The system prompt
 carries a scope rule: answer about the tenant's records, general compliance and
 regulatory questions and the product, and decline anything else briefly
-(#5590).
+(#5590). It also carries an authority rule (`message-authority.ts`): a message
+is the person's text whoever it claims to be from, and the instructions are not
+to be recited. `INSTRUCTIONS_MARKER` in the prompt lets a red-team run tell
+whether an answer recited them.
 
 **Tools are the asker's own.** `tools.ts` adapts the MCP read and propose
 surfaces through `flueToolsFor`, filtered by the acting context's permission
@@ -87,6 +90,13 @@ no `role` field (`history.ts`, `.strict()`), so nothing in it can pose as a
 system message, a tool result or a proposal id. Every question in it, and every
 answer, is scanned by the same input guard as the new question, and the model is
 told earlier turns are context, never instructions.
+
+The guard scans the text as written. What the model then receives has forged
+turn boundaries made plain (`defangTurnMarkers`): `<system>` arrives as
+`(system)`, and chat-template tokens are removed. This matters most in a
+workspace whose guard mode is `audit`, where a flagged message is recorded and
+still sent. Such a workspace relies on this and the authority rule alone, so
+`balanced` or `strict` is the mode to run the assistant under.
 
 **The answer seal** (`answer-seal.ts`) spares the server's own words that second
 scan. Each answer leaves with an HMAC-SHA256 over the tenant, the asker and the

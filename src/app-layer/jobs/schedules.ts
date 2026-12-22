@@ -14,6 +14,7 @@
  *   - task-reminder-dispatch:  every minute (send due module task reminders)
  *   - task-reminder-rebuild:   daily 03:40 UTC (re-derive waiting task reminders)
  *   - module-automation-sweep-dispatch: every 4 hours at :25 UTC (each module's rule sweep per workspace)
+ *   - module-subscription-lifecycle: daily 07:35 UTC (module term notices + ending subscriptions left read-only)
  *   - data-lifecycle:          daily at 03:00 UTC (purge + retention)
  *   - policy-review-reminder:  daily at 08:00 UTC (overdue review audit)
  *   - task-due-notification:   daily at 08:00 local (NOTIFICATIONS_TZ) (in-app task deadline reminders)
@@ -182,6 +183,17 @@ export const SCHEDULED_JOBS: ScheduleDefinition[] = [
         pattern: '25 */4 * * *',
         tz: 'UTC',
         description: 'Enqueue one automation sweep per workspace and module with an enabled module rule (CRM\'s idle-deal rule). Each sweep emits the module\'s own event on the automation bus for the deals due a follow-up; the module\'s action decides again before it creates one.',
+        defaultPayload: {},
+    },
+    {
+        name: 'module-subscription-lifecycle',
+        // Daily at 07:35 UTC (Inflect Business P12.2c): off the hour, after
+        // the 07:00 notification dispatch, and inside the working morning in
+        // Europe, when an owner told a trial ends can act on it. A term moves
+        // by the day, so once a day is enough.
+        pattern: '35 7 * * *',
+        tz: 'UTC',
+        description: 'End every module subscription left read-only 30 days after its grace whose payment is not held, as a LIFECYCLE ENDED event through the one writer (paused by the plan-change brake; nothing is deleted), then tell the owners and admins of each workspace given a module what its term is doing: a trial ending, a grace running, read-only, suspended, ended, the export closing.',
         defaultPayload: {},
     },
     {

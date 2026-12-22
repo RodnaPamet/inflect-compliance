@@ -143,6 +143,7 @@ const EXPECTED_SCHEDULED_JOB_NAMES: readonly string[] = [
     'integration-passport-sweep',
     'module-automation-sweep-dispatch',
     'module-outbox-dispatch',
+    'module-subscription-lifecycle',
     'notification-dispatch',
     'notification-outbox-flush',
     'nvd-cve-sync',

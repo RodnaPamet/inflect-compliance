@@ -20740,7 +20740,15 @@
       "EVIDENCE_REQUEST_DUE_WEEK": "Evidence request due in one week",
       "EVIDENCE_REQUEST_DUE_DAY": "Evidence request due tomorrow",
       "EVIDENCE_REQUEST_DUE_TODAY": "Evidence request due today",
-      "EVIDENCE_REQUEST_RELEASE_FAILED": "Evidence request not released"
+      "EVIDENCE_REQUEST_RELEASE_FAILED": "Evidence request not released",
+      "MODULE_TRIAL_ENDING": "{module} trial ends soon",
+      "MODULE_TRIAL_GRACE": "{module} trial has ended",
+      "MODULE_PAYMENT_GRACE": "{module} payment failed",
+      "MODULE_READ_ONLY": "{module} is read-only",
+      "MODULE_READ_ONLY_UNTIL_PAID": "{module} is read-only",
+      "MODULE_SUSPENDED": "{module} is suspended",
+      "MODULE_ENDED": "{module} has ended",
+      "MODULE_EXPORT_CLOSING": "{module} export closes soon"
     }
   },
   "auditCodes": {
@@ -22879,7 +22887,15 @@
       "EVIDENCE_REQUEST_DUE_WEEK": "{label} is due in one week.",
       "EVIDENCE_REQUEST_DUE_DAY": "{label} is due tomorrow.",
       "EVIDENCE_REQUEST_DUE_TODAY": "{label} is due today.",
-      "EVIDENCE_REQUEST_RELEASE_FAILED": "{label} was not released on its date. Open it to see why."
+      "EVIDENCE_REQUEST_RELEASE_FAILED": "{label} was not released on its date. Open it to see why.",
+      "MODULE_TRIAL_ENDING": "The {module} trial ends on {date}. Activate a plan to keep using it.",
+      "MODULE_TRIAL_GRACE": "The {module} trial has ended. Full use continues until {date}; after that it can only be read.",
+      "MODULE_PAYMENT_GRACE": "A payment for {module} did not go through. Full use continues until {date}; after that it can only be read.",
+      "MODULE_READ_ONLY": "{module} can be read but not changed until its plan is paid. Unpaid, it ends on {date}.",
+      "MODULE_READ_ONLY_UNTIL_PAID": "{module} can be read but not changed until its payment is settled.",
+      "MODULE_SUSPENDED": "{module} was suspended and can be read but not changed. Contact support to restore it.",
+      "MODULE_ENDED": "{module} is no longer available in this workspace. An owner can export its records until {date}.",
+      "MODULE_EXPORT_CLOSING": "An owner can export the {module} records until {date}. After that the export closes."
     }
   },
   "agentMetrics": {
