@@ -1471,6 +1471,17 @@ api	pm/views	POST	REFUSE	REFUSE	REFUSE
 api	pm/views/[viewId]	GET	REFUSE	REFUSE	REFUSE
 api	pm/views/[viewId]	PATCH	REFUSE	REFUSE	REFUSE
 api	pm/views/[viewId]	DELETE	REFUSE	REFUSE	REFUSE
+api	pm/webhook-deliveries/[deliveryId]	GET	REFUSE	REFUSE	REFUSE
+api	pm/webhook-deliveries/[deliveryId]/send-again	POST	REFUSE	REFUSE	REFUSE
+api	pm/webhooks	GET	REFUSE	REFUSE	REFUSE
+api	pm/webhooks	POST	REFUSE	REFUSE	REFUSE
+api	pm/webhooks/[webhookId]	GET	REFUSE	REFUSE	REFUSE
+api	pm/webhooks/[webhookId]	PATCH	REFUSE	REFUSE	REFUSE
+api	pm/webhooks/[webhookId]	DELETE	REFUSE	REFUSE	REFUSE
+api	pm/webhooks/[webhookId]/deliveries	GET	REFUSE	REFUSE	REFUSE
+api	pm/webhooks/[webhookId]/secret	POST	REFUSE	REFUSE	REFUSE
+api	pm/webhooks/[webhookId]/send-again	POST	REFUSE	REFUSE	REFUSE
+api	pm/webhooks/[webhookId]/test	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-item-types	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-item-types	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-item-types/[typeId]	PATCH	REFUSE	REFUSE	REFUSE
