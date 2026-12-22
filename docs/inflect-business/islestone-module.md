@@ -1164,7 +1164,7 @@ sub-phases it brings and its rough size.
 | A30 (built) | Work items on the canvas, tidy up, versions, export | 4.2c–d | L |
 | A31 (built, in three parts; file names in search are left) | Files: storage, the file check, uploads, attachments on items and comments | 4.4a–b | L |
 | A32 | Attachments on pages and canvases, allow and re-check | 4.4c | M |
-| A33 (in parts; its PDF is left) | Checklists, records, sign-offs, PDFs | 4.5 | L |
+| A33 (built; files on a result, the filed PDF and the emails follow A31b) | Checklists, records, sign-offs, PDFs | 4.5 | L |
 | A34 | Electrical design | 4.6 | L |
 | A35 | Automation engine | 5.1a–b | L |
 | A36 | Automation triggers, actions and builder | 5.1c–d | L |
@@ -4753,6 +4753,20 @@ the browser):
   asks for it, to turn it off (A31b brings the files, below the remark in
   `CheckCard.tsx`), and the recipient list is kept as it is and not offered until
   the completed record's email.
+
+As built (A33d, a record's PDF: Islestone's sub-phase 4.5c, drawn when asked):
+- **"Download the PDF" on a completed record** draws it with the Platform's PDF
+  kit (cover, header, footer, Noto Sans) in the reader's language: the content
+  hash in full, each section with its sign-off, each check with its result,
+  remark, recorder and work item, and what later versions removed. Stored text is
+  drawn as text, and a remark is never cut. A record that is not completed has
+  none.
+- **As its reader sees the record**: a work item they may not see is not named.
+  Each export is recorded with the content hash.
+- **What waits for A31b**: Islestone files the PDF once, as an attachment of the
+  record, checks it like any file and emails it to the recipient list. The job
+  files what `renderChecklistRecordPdf` draws; the photos and files on a result are
+  drawn there below its remark.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
