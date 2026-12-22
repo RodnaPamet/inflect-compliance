@@ -1166,7 +1166,7 @@ sub-phases it brings and its rough size.
 | A32 | Attachments on pages and canvases, allow and re-check | 4.4c | M |
 | A33 (built; files on a result, the filed PDF and the emails follow A31b) | Checklists, records, sign-offs, PDFs | 4.5 | L |
 | A34 | Electrical design | 4.6 | L |
-| A35 (in two parts; the first is built) | Automation engine | 5.1a–b | L |
+| A35 (in four parts; two are built) | Automation engine | 5.1a–b | L |
 | A36 | Automation triggers, actions and builder | 5.1c–d | L |
 | A37 | Public API v1, idempotent requests, webhooks, project-restricted keys | 5.2 | L |
 | A38 | Slack and comment by email | 5.4 | L |
@@ -4769,8 +4769,8 @@ As built (A33d, a record's PDF: Islestone's sub-phase 4.5c, drawn when asked):
   drawn there below its remark.
 
 As built (A35a, the automation events and their outbox; A35 is Islestone's 5.1a
-and 5.1b in two parts: a, this; b, the rules, the matcher, the executions and the
-executor):
+and 5.1b in four parts: a, this; b, the engine; c, the "Notify" action and the
+notices about rules; d, making and managing rules, their runs and their limits):
 - **An event is written in the transaction of the change it describes**, to the
   module's own outbox (`pm."AutomationEvent"`, decision 811), in one statement at
   the transaction's end, and handled after the commit. A change and its event
@@ -4799,7 +4799,45 @@ executor):
 - `tests/guards/pm-automation-events.test.ts` reads the audit entries and the
   repository's versioned writes: a new kind of change to an item, a comment, a
   page, a cycle or a request has to record its event or say why it has none.
-- No rule can be made before b, so until then no event is written.
+- No rule can be made before d, so until then no event is written.
+
+As built (A35b, the engine: `src/app-layer/usecases/pm/automation-*.ts`,
+`src/lib/pm/automation/`; Islestone's ADR 0019 and its decisions 612, 617 to 619,
+621 to 623, 626 and 628):
+- **Whom a rule acts as.** The workspace's system user, with its action's keys,
+  the two reads every action needs and what its conditions name, and no other
+  key. Nothing in an execution depends on whoever made the rule, so their
+  leaving or losing a role changes nothing. The same keys are to be asked of the
+  person who saves a rule (d), so a rule never lends its maker's keys. It is not
+  a person: it mentions nobody, and an estimate or an answer is not its to set.
+- **In the audit trail** the actor is the system user, `actorType` is `JOB` as
+  for every other job here, and each entry an execution causes, a refusal
+  included, says `via: automation` with the rule's and the execution's id.
+  Islestone had an actor type of its own; the Platform's list has none.
+- **Four actions**: create a work item, set a field, assign, add a comment, each
+  through the usecase a person would call, so field sets, the Done check,
+  versions, notices and bells apply and a refusal is recorded with the usecase's
+  own code. A rule makes one item for one source while the last is open.
+- **One event, one effect.** An execution is one row for a rule and an event,
+  written before it acts; handling an event again skips what has a row. An event
+  is deleted when its rules have been asked. One that fails ten times, or is
+  older than a day, is given up with a code: acting on it then would surprise
+  people. A refused action is not tried again (decision 623).
+- **Bounds.** Six deep through Next rules and through the events a rule's own
+  writes cause; the same rule on the same entity once in a cascade; 100 rules for
+  one event; by default 5,000 executions an hour for a workspace and 500 for a
+  rule; 15 minutes for one execution, or the rule's own time. Each stop is a row
+  with its code. Ten failures in a row put a rule on hold, and so do its project
+  archived and something it names being gone; a hold is audited.
+- **Jobs**: `pm-automation-event-dispatch` and `pm-automation-rule-chain-dispatch`
+  after the commit; `pm-automation-sweep` each quarter of an hour (Islestone's
+  watchdog ran every five minutes), which ends what never ended and queues what
+  the queue lost; `pm-automation-purge` nightly (executions 90 days). The sweep
+  is the first quarter-hour job behind no deployment switch (`ALWAYS`).
+- **Left out**: "Notify" and the bells about a rule on hold, a limit reached and
+  a rule whose maker left (c); every usecase and route that makes, turns on, tries
+  or reads a rule (d); the triggers, actions and builder of 5.1c and 5.1d (A36).
+  The tables hold what those need. Until d a rule is a row a test writes.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
