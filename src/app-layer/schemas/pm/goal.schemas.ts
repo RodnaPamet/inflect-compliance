@@ -79,5 +79,8 @@ export const GoalListQuerySchema = z
 
 export const SetProjectInitiativeSchema = z.object({ initiativeId: Id.nullable() }).strict();
 
+/** `PUT /pm/work-items/:id/goal` (A16b): one goal of the workspace, or `null` to clear it. */
+export const SetWorkItemGoalSchema = z.object({ goalId: Id.nullable() }).strict();
+
 /** `PUT /pm/goals/:id/health`, `PUT /pm/initiatives/:id/health` (decisions 205 and 214): `null` is "No health set". */
 export const SetHealthSchema = z.object({ health: z.enum(HEALTH_VALUES).nullable() }).strict();
