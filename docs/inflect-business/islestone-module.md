@@ -3642,6 +3642,40 @@ As built (A17b, the calendar in the browser):
   `?layout=` link, as for the timeline, and the workload's "Move dates" (A21),
   which will open the same dialog. Islestone's browser walk is not ported.
 
+As built (A21a, capacity and time off on the server; A21 is Islestone's 3.5 in
+four parts: a, this; b, the workload read; c, the ways to rebalance; d, the
+browser):
+- **Capacity**: a workspace default (`TenantWorkloadSettings`, 40 hours until one
+  is saved) and a member's hours a week from a Monday until their next row
+  (`MemberCapacity`), on the workspace's calendar or a named team's (Islestone's
+  decisions 284 and 285). A change whose Monday has not come may be removed; one
+  in effect is history (409 `CAPACITY_IN_EFFECT`). `pm_workload.manage` writes,
+  `.view` reads.
+- **Time off** (`TimeOff`): one row a person and date, hours or the whole day,
+  written in one all-or-nothing batch under the person's lock, each replaced date
+  naming the version read. The person records their own (`pm_workload.time_off`,
+  Viewers included); whoever holds `.manage` records anyone's, and the person
+  hears of it. Nobody approves it (decision 288). A signed-in person only.
+- **The type is held apart** (Vacation, Sick or Other; decision 287): "Sick" is
+  health data. Everybody with `pm_workload.view` sees the dates and hours; the
+  type is read only for the person and for `.manage`, and the key is absent for
+  everybody else. It is encrypted, padded first so that no ciphertext tells one
+  from another by its length, CHECKed to a ciphertext's shape, and never in an
+  audit entry, a log line or a bell. The column is `offType`: the encryption
+  manifest works by field name, and `type` is a lookup column elsewhere.
+- **The bell** `PM_TIME_OFF_CHANGED_BY_OTHER` names who and the dates, and is
+  never emailed: the preferences page offers no email for it, and a CHECK holds
+  that (`PmNotificationPreference_in_app_only_types`).
+- **People** are the active members whose role in the module sees its projects,
+  where Islestone says "not a Guest". Removing a member deletes their capacity
+  and time off with the membership, by the keys.
+- Differences from Islestone: an unchanged default writes nothing; the first
+  write of the default takes an advisory lock; two first writes of one Monday
+  answer the later with 409 `VERSION_CONFLICT` rather than an error.
+- **Platform's own record of absence** is `Employee.status = LEAVE`, synced from
+  an HR system, with no dates. It is neither read nor joined here. No other
+  module records time off.
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 
