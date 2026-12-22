@@ -126,6 +126,7 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/recipient-lists/[listId]/archive',
         'pm/recipient-lists/[listId]/members',
         'pm/roadmap',
+        'pm/search',
         'pm/search-index/rebuild',
         'pm/teams',
         'pm/teams/[teamId]',
