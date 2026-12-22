@@ -9,8 +9,10 @@
  * `pageId`; the caller has already read the page as readable. Every write
  * records a content-free `page` notice of op `comments` (its decision 487).
  */
+import { projectRowVisibilityWhere, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import type { PrismaTx } from '@/lib/db-context';
 import { recordNotice } from '@/lib/pm/live/collector';
+import { SEARCH_ROW_CAP } from '@/lib/pm/search/query';
 import type { RequestContext } from '@/app-layer/types';
 
 type Ctx = Pick<RequestContext, 'tenantId'>;
@@ -135,5 +137,24 @@ export class PageCommentRepository {
         });
         if (count > 0) recordNotice(db, ctx.tenantId, { kind: 'page', op: 'comments', pageId });
         return count > 0;
+    }
+
+    /**
+     * The plain texts of the live page comments among `ids`, on live pages in a
+     * tree the caller reads: a search's comment snippets (A11d).
+     */
+    static async searchSnippetBodies(db: PrismaTx, ctx: Ctx, v: ProjectVisibility, ids: readonly string[]): Promise<Map<string, string>> {
+        if (ids.length === 0) return new Map();
+        const rows = await db.pmComment.findMany({
+            where: {
+                tenantId: ctx.tenantId,
+                id: { in: [...ids] },
+                deletedAt: null,
+                page: { deletedAt: null, OR: [{ projectId: null }, { project: projectRowVisibilityWhere(v) }] },
+            },
+            take: SEARCH_ROW_CAP,
+            select: { id: true, body: true },
+        });
+        return new Map(rows.map((r) => [r.id, r.body] as const));
     }
 }

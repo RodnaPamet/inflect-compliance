@@ -355,6 +355,21 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
         fields: ['tenantId', 'commentId'],
         justification: "The comment's cascade, and the removal of a deleted comment's vector (A11a).",
     },
+    {
+        model: 'PageContent',
+        fields: ['tenantId', 'pageId'],
+        justification: "PageContentRepository.storedBodyPage walks a workspace's stored bodies in page order for the search rebuild; plainTexts and searchSnippetTexts read named pages (A11d).",
+    },
+    {
+        model: 'PageSearchVector',
+        fields: ['tenantId', 'pageId'],
+        justification: "The page's cascade, and the removal of a page's vectors (A11d). The matches read the partial GIN and recency indexes in SQL.",
+    },
+    {
+        model: 'PageSearchVector',
+        fields: ['tenantId', 'commentId'],
+        justification: "The page comment's cascade, and the removal of a deleted comment's vector (A11d).",
+    },
     // ── The PM module's time entries (Islestone module A19c) ───────
     {
         model: 'TimeEntry',

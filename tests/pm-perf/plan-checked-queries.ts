@@ -309,10 +309,45 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
         maxBuffers: 10_000,
         maxBuffers100k: 10_000,
     },
+    // ── Page search (A11d): titles, bodies and comments, and the rebuild's walk of them; Islestone's entries of its 4.1a
+    // and 4.1f and their budgets. A body's probe may take either `(tenantId, pageId)` index: one probe of the page's own
+    // key ──
+    {
+        name: 'pages: titles (trigram and full text)',
+        methods: ['PageRepository.searchTitleIds', 'PageRepository.findSearchRows'],
+        indexes: ['Page_search_title_fts', 'Page_search_title_trgm'],
+        maxBuffers: 300,
+        maxBuffers100k: 2000,
+        conditions: [
+            { index: 'Page_search_title_trgm', operator: '~~*' },
+            { index: 'Page_search_title_fts', operator: '@@' },
+        ],
+    },
+    {
+        name: 'search: page contents and snippets',
+        methods: ['PageSearchVectorRepository.matchPages', 'PageRepository.findSearchRows', 'PageCommentRepository.searchSnippetBodies'],
+        indexes: ['PageSearchVector_search_lexemes', 'PageSearchVector_search_recent', 'Page_search_live_ids'],
+        maxBuffers: 1200,
+        maxBuffers100k: 12_000,
+        conditions: [{ index: 'PageSearchVector_search_lexemes', operator: '@@' }],
+    },
+    {
+        name: "job: the search-index rebuild's pages",
+        methods: ['PageSearchVectorRepository.staleBodies', 'PageSearchVectorRepository.staleCommentPage'],
+        indexes: [
+            'PageContent_tenantId_pageId_idx',
+            'PageSearchVector_one_per_body|PageSearchVector_tenantId_pageId_idx',
+            'PmComment_page_search_live_ids',
+            'PageSearchVector_one_per_comment|PageSearchVector_tenantId_commentId_idx',
+        ],
+        maxBuffers: 6000,
+        maxBuffers100k: 6000,
+    },
 ];
 
 /** A repository method that reads a guarded table and is not a list query, with why. */
 export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
+    'PageSearchVectorRepository.commentTexts': 'Not a list read: one rebuild page of page comment ids (at most 500) by primary key (A11d).',
     'SearchVectorRepository.descriptionTexts': 'Not a list read: one rebuild page of ids (at most 500) by primary key (A11a).',
     'SearchVectorRepository.commentTexts': 'Not a list read: one rebuild page of ids (at most 500) by primary key (A11a).',
     'CalendarSyncRepository.connectedOfAssignees':
@@ -369,8 +404,6 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'PageRepository.idsOfGroups': "Not a list read: the nightly purge's named delete groups on `Page_tenantId_deletionId_idx` (A24).",
     'PageRepository.siblingGroupsNeedingRebalance': "Not a list read: the nightly rebalance's probe for a key past 64 characters in one workspace's pages (no index serves length()), at most 500 groups (A24).",
     'PageRepository.siblingsInOrder': "Not a list read: the nightly rebalance's one sibling group in order, deleted rows included, on `Page_tenantId_projectId_parentId_sortKey_idx` (A24).",
-    'PageRepository.searchTitles':
-        "The move dialog's parent search: a plain title match over one workspace's live pages, at most 50, until the module's search (A11, A27) brings Islestone's `search_page_titles` and its trigram and full-text indexes, whose plan check joins with them (A24).",
 };
 
 /** The buffer budget a query is judged by at `shape`, or `null` where buffers are only reported. */
