@@ -606,6 +606,9 @@ model Tenant {
   pmImportStagedEntities    ImportStagedEntity[]
   pmImportedEntities        ImportedEntity[]
   pmImportPersonMatches     ImportPersonMatch[]
+  // A39d: connected import sources, and what a source recorded of an item.
+  pmImportSources           ImportSource[]
+  pmImportedChanges         ImportedChange[]
   // A12d: mentions.
   pmMentions                Mention[]
   // A12e: each member's notification preferences.
