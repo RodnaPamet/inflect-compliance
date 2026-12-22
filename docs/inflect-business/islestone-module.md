@@ -1166,7 +1166,7 @@ sub-phases it brings and its rough size.
 | A31 (built, in three parts; file names in search are left) | Files: storage, the file check, uploads, attachments on items and comments | 4.4a–b | L |
 | A32 (five parts are built; images inside a page or a canvas, the filed PDF and file names in search are left) | Attachments on pages and canvases, allow and re-check, a check's evidence | 4.4c | M |
 | A33 (built; files on a result came with A32, the filed PDF and the emails are left) | Checklists, records, sign-offs, PDFs | 4.5 | L |
-| A34 (in parts; the core and the library's server are built) | Electrical design | 4.6 | L |
+| A34 (in parts; the core and the equipment library are built) | Electrical design | 4.6 | L |
 | A35 (in five parts; four are built) | Automation engine | 5.1a–b | L |
 | A36 | Automation triggers, actions and builder | 5.1c–d | L |
 | A37 (built) | Public API v1, idempotent requests, webhooks, project-restricted keys | 5.2 | L |
@@ -4898,6 +4898,18 @@ Islestone's sub-phases 4.6a and 4.6b):
   keeps them.
 - **Nothing offers them yet**: the settings pages and the canvas follow.
 - **Tests.** `tests/integration/pm-electrical.test.ts`.
+
+As built (A34c, the equipment library's page: Islestone's sub-phase 4.6b):
+- **Settings, Equipment library** (`/admin/pm/electrical-equipment`, `pm_admin.view`):
+  the entries, one added, changed on the version it read or deleted through the undo
+  toast, and a CSV of one kind previewed by the parser the server uses and imported.
+  Only a person with `pm_admin.manage` is offered a change.
+  The form and the import, and the electrical spec with them, are loaded when one is
+  opened.
+- **The copy names no canvas yet.** Islestone's sentences about picking an entry in the
+  inspector, and "Update from library", join with the canvas kind; so does Settings,
+  Electrical design, whose switch would offer nothing today.
+- **Tests.** `tests/rendered/pm-electrical-equipment.test.tsx`.
 
 As built (A35a, the automation events and their outbox; A35 is Islestone's 5.1a
 and 5.1b in five parts: a, this; b, the engine; c, the "Notify" action and the
