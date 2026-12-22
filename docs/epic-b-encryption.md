@@ -225,9 +225,10 @@ npx tsx scripts/encrypt-existing-data.ts
 
 # 2. Execute, with verify.
 npx tsx scripts/encrypt-existing-data.ts --execute --verify
-#    The --verify flag roundtrip-decrypts every written row so a
-#    mis-configured key fails loudly instead of silently writing
-#    unreadable ciphertext.
+#    Refused unless DATA_ENCRYPTION_KEY holds the deployment's own key
+#    (--allow-dev-key is for a local database). The --verify flag
+#    decrypts every written row again with that same key, so it catches
+#    a damaged write and not a wrong key.
 
 # 3. Confirm zero remaining plaintext:
 #    (run inside psql / Prisma Studio against the live DB)

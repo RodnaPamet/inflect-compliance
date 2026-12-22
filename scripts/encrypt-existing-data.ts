@@ -67,6 +67,10 @@
  *     after trimming. Never double-encrypts.
  *   - `--dry-run` is the DEFAULT. Writes require an explicit
  *     `--execute` flag.
+ *   - `--execute` refuses to run without the deployment's own
+ *     `DATA_ENCRYPTION_KEY`: what it wrote under the development key
+ *     would be unreadable there. `--allow-dev-key` is for a local
+ *     database whose app runs on that key too.
  *   - Per-row errors are isolated — a single corrupted row does not
  *     abort the whole migration.
  *   - Never logs field values. Logs record counts, model, field,
@@ -99,6 +103,7 @@ const { modelTable } = require('../src/lib/db/model-table') as typeof import('..
 
 import { PrismaClient } from '@prisma/client';
 import { assertNoUnknownArgs, readValueFlag } from './lib/value-flag';
+import { assertWriteKey } from './lib/write-target';
 import { PrismaPg } from '@prisma/adapter-pg';
 
 // ─── Types ──────────────────────────────────────────────────────────
@@ -693,7 +698,7 @@ export function parseArgs(argv: readonly string[]): BackfillOptions {
     // filter, i.e. every model in the manifest rewritten.
     assertNoUnknownArgs(
         args,
-        ['execute', 'verify', 'pii-only', 'skip-pii'],
+        ['execute', 'verify', 'pii-only', 'skip-pii', 'allow-dev-key'],
         ['batch-size', 'models'],
     );
 
@@ -816,6 +821,7 @@ export function printReport(report: BackfillReport): void {
 
 async function main(): Promise<void> {
     const options = parseArgs(process.argv);
+    assertWriteKey(process.argv.slice(2), process.env);
     const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL ?? '' }) });
     try {
         const log: BackfillDeps['log'] = (level, msg, fields) => {
