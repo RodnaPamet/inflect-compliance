@@ -44,7 +44,6 @@ const WRITER = 'src/app-layer/notifications/pm/bells.ts';
 
 /** The bell types whose area is not ported yet: nothing writes them, so they have no sentence. */
 const AWAITING: readonly string[] = [
-    'PM_WORK_ITEM_MENTIONED',
     'PM_WORK_ITEM_REVIEW_REQUESTED',
     'PM_WORK_ITEM_REVIEW_DUE',
     'PM_WORK_ITEM_REVIEW_RETURNED',

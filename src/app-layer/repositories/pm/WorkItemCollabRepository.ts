@@ -105,6 +105,24 @@ export class WorkItemWatcherRepository {
         return result;
     }
 
+    /** Several people watch the item from now on (A12d: whom a text newly mentions). Answers those who did not before. */
+    static async addMany(db: PrismaTx, ctx: RequestContext, workItemId: string, userIds: readonly string[]): Promise<string[]> {
+        const ids = [...new Set(userIds)];
+        if (ids.length === 0) return [];
+        const already = await db.workItemWatcher.findMany({
+            where: { tenantId: ctx.tenantId, workItemId, userId: { in: ids } },
+            take: ids.length,
+            select: { userId: true },
+        });
+        const watching = new Set(already.map((w) => w.userId));
+        const added = ids.filter((id) => !watching.has(id));
+        if (added.length > 0) {
+            await db.workItemWatcher.createMany({ data: added.map((userId) => ({ tenantId: ctx.tenantId, workItemId, userId })), skipDuplicates: true });
+            recordNotice(db, ctx.tenantId, ...itemPartNotices('watchers', [workItemId]));
+        }
+        return added;
+    }
+
     static async remove(db: PrismaTx, ctx: RequestContext, workItemId: string, userId: string) {
         const result = await db.workItemWatcher.deleteMany({ where: { tenantId: ctx.tenantId, workItemId, userId } });
         if (result.count > 0) recordNotice(db, ctx.tenantId, ...itemPartNotices('watchers', [workItemId]));
