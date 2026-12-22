@@ -28,15 +28,16 @@ import { DatePicker } from '@/components/ui/date-picker/date-picker';
 import { parseYMD, toYMD } from '@/components/ui/date-picker/date-utils';
 import { Input } from '@/components/ui/input';
 import { RequiredMarker } from '@/components/ui/required-marker';
-import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup } from '@/components/ui/toggle-group';
 import { useGuardedPush } from '@/lib/nav/use-guarded-push';
-import { itemTextPlainText } from '@/lib/pm/item-text';
+import { itemTextHasContent, itemTextPlainText, type ItemTextDocument } from '@/lib/pm/item-text';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 import { countedEstimate } from '@/lib/pm/work-items/estimate';
 import { fieldSetGaps, isClosedCategory, isFieldEmpty, requirementOf, type BuiltInField, type FieldKey, type FieldValues } from '@/lib/pm/work-items/field-sets';
 import type { WorkItemRow } from '@/lib/pm/work-items/types';
 
+import { ItemRichText } from '../item-text/ItemRichText';
+import { ItemTextBox } from '../item-text/ItemTextBox';
 import { PriorityBadge, StateBadge } from './badges';
 import { useWorkConfig } from './data/use-work-config';
 import { useWorkItem, useWorkItemCollab } from './data/use-work-item-collab';
@@ -129,7 +130,8 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
         titleBase.current = next.base;
         if (next.text !== null) setTitle(next.text);
     }, [serverTitle, serverVersion]);
-    const [description, setDescription] = useState<string | null>(null);
+    // The description being written (A12d), and the text and version it was opened on.
+    const [description, setDescription] = useState<{ base: DraftBase<ItemTextDocument | null>; doc: ItemTextDocument | null; changed: boolean } | null>(null);
 
     const row = useMemo<WorkItemRow | null>(() => (item ? toRow(item) : null), [item]);
     const markAnswer = useMarkAnswer(row);
@@ -181,14 +183,11 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
         void mutations.updateFields(draftBasis(row, titleBase.current), { title: next });
     };
     const saveDescription = async () => {
-        if (!row || description === null) return;
-        if (description === serverDescription) {
-            setDescription(null);
-            return;
-        }
-        // The server keeps a string as an item-text document by its lines.
-        const saved = await mutations.updateFields(row, { description: description.trim() ? description : null });
-        if (saved) setDescription(null);
+        if (!row || !item || !description) return;
+        const { base, doc, changed } = description;
+        // Someone else's new description is a conflict, never overwritten; any other change is not.
+        const version = JSON.stringify(item.description) === JSON.stringify(base.text) ? row.version : base.version;
+        if (!changed || (await mutations.updateFields({ ...row, version }, { description: doc && itemTextHasContent(doc) ? doc : null }))) setDescription(null);
     };
     const changeLabels = (next: string[]) => {
         if (!item) return;
@@ -320,16 +319,23 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                                 </Heading>
                                 {mayEdit && description !== null ? (
                                     <>
-                                        <Textarea id={`pm-description-input-${item.id}`} aria-label={t('fields.description')} value={description} onChange={(e) => setDescription(e.target.value)} rows={6} maxLength={20_000} autoFocus />
+                                        <ItemTextBox
+                                            id={`pm-description-input-${item.id}`}
+                                            initial={description.doc}
+                                            onChange={(doc) => setDescription((d) => d && { ...d, doc, changed: true })}
+                                            onSubmit={() => void saveDescription()}
+                                            label={t('fields.description')}
+                                            autoFocus
+                                        />
                                         <div className="flex gap-tight">
-                                            <Button variant="secondary" size="sm" text={t('detail.saveDescription')} disabled={description === serverDescription} onClick={() => void saveDescription()} />
+                                            <Button variant="secondary" size="sm" text={t('detail.saveDescription')} disabled={!description.changed} onClick={() => void saveDescription()} />
                                             <Button variant="ghost" size="sm" text={t('detail.cancel')} onClick={() => setDescription(null)} />
                                         </div>
                                     </>
                                 ) : (
                                     <>
-                                        {serverDescription ? <p className="whitespace-pre-wrap break-words text-sm text-content-default">{serverDescription}</p> : <p className="text-sm text-content-muted">{t('detail.noDescription')}</p>}
-                                        {mayEdit && <Button id={`pm-edit-description-${item.id}`} variant="ghost" size="sm" text={t('detail.editDescription')} onClick={() => setDescription(serverDescription)} />}
+                                        {item.description ? <ItemRichText document={item.description} mentions={item.descriptionMentions} /> : <p className="text-sm text-content-muted">{t('detail.noDescription')}</p>}
+                                        {mayEdit && <Button id={`pm-edit-description-${item.id}`} variant="ghost" size="sm" text={t('detail.editDescription')} onClick={() => setDescription({ base: { text: item.description, version: item.version }, doc: item.description, changed: false })} />}
                                     </>
                                 )}
                             </section>

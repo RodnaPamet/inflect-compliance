@@ -28843,6 +28843,27 @@
         "description": "Projects, work items and the work around them.",
         "empty": "Your work, your projects and your team's board will appear here as Islestone is set up."
       },
+      "itemText": {
+        "unknownPerson": "Unknown person",
+        "people": "People to mention",
+        "format": {
+          "toolbar": "Formatting",
+          "bold": "Bold",
+          "italic": "Italic",
+          "strike": "Strikethrough",
+          "code": "Inline code",
+          "heading1": "Heading 1",
+          "heading2": "Heading 2",
+          "heading3": "Heading 3",
+          "bulletList": "Bulleted list",
+          "orderedList": "Numbered list",
+          "quote": "Quote",
+          "codeBlock": "Code block",
+          "divider": "Divider",
+          "link": "Add a link",
+          "linkPrompt": "Address of the link"
+        }
+      },
       "workItems": {
         "category": {
           "BACKLOG": "Backlog",
@@ -29005,6 +29026,7 @@
           "title": "New work item",
           "subItemOf": "A sub-item of {key}.",
           "noProjects": "There is no open project to add a work item to",
+          "descriptionPrompt": "Add a description",
           "titleRequired": "Give the work item a title.",
           "cancel": "Cancel",
           "submit": "Create work item",
@@ -29251,6 +29273,7 @@
           "editHeading": "Edit {name}",
           "name": "Template name",
           "itemTitle": "Work item title",
+          "descriptionPrompt": "Add a description",
           "itemDescription": "Work item description",
           "type": "Type",
           "priority": "Priority",
