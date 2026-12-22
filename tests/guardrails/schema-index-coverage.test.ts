@@ -824,6 +824,9 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         "repositories/pm/WorkItemRelationRepository.ts lists one item's relations in each direction (equality on tenantId and "
         + 'fromId, or tenantId and toId, ORDER BY createdAt, id, take 100), served by the unique [tenantId, fromId, type, toId] '
         + 'and [tenantId, toId, type] (A2b).',
+    PmNotificationPreference:
+        "repositories/pm/PmNotificationPreferenceRepository.ts reads the choices of the named people (equality on tenantId, "
+        + 'userId IN at most a page of members, type IN), served by the primary key [tenantId, userId, type] (A12e).',
     TenantModuleRole:
         'repositories/pm/PmMemberRepository.ts reads the PM roles of the people a work item names (equality on tenantId '
         + 'and module, userId IN at most the named people), served by the primary key [tenantId, userId, module] (A2b).',

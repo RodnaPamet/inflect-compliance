@@ -131,6 +131,7 @@ describeFn('the PM pages and their tree', () => {
         await deleteAuditRowsForTenants(prisma, [A, B]);
         await prisma.tenant.updateMany({ where: { id: { in: [A, B] } }, data: { deletedAt: new Date() } });
         await prisma.notification.deleteMany({ where: { tenantId: { in: [A, B] } } });
+        await prisma.notificationOutbox.deleteMany({ where: { tenantId: { in: [A, B] } } });
         await prisma.tenantMembership.deleteMany({ where: { tenantId: { in: [A, B] } } });
         // The pages go with their workspace: the parent key is checked at commit.
         await prisma.tenant.deleteMany({ where: { id: { in: [A, B] } } });
