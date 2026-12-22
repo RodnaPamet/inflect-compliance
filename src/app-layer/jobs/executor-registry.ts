@@ -1346,13 +1346,25 @@ executorRegistry.register('pm-file-recheck', async (payload) => {
     );
 });
 
+// Islestone module A32f: a completed checklist record's PDF, drawn and filed on the record.
+executorRegistry.register('pm-checklist-record-pdf', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, recordId, rerender } = payload;
+    const { runPmChecklistRecordPdf } = await import('@/lib/modules/pm/jobs');
+    const outcome = (await runPmChecklistRecordPdf({ tenantId, recordId, rerender }))?.outcome ?? 'CLOSED';
+    // A record that has its PDF already, or is gone, needs none: the job did its
+    // work. A store that does not answer throws, and is retried.
+    return makeResult('pm-checklist-record-pdf', startedAt, startMs, 1, outcome === 'FILED' ? 1 : 0, 0, { tenantId, recordId, status: outcome }, { status: 'PASSED' });
+});
+
 executorRegistry.register('pm-file-sweep', async (payload) => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();
     const { tenantId } = payload;
     const { runPmFileSweep } = await import('@/lib/modules/pm/jobs');
     const r = await runPmFileSweep({ tenantId });
-    const done = r.queued + r.expired + r.removed;
+    const done = r.queued + r.expired + r.removed + r.pdfs;
     return makeResult('pm-file-sweep', startedAt, startMs, done + r.kept, done, r.kept, { tenantId, ...r });
 });
 

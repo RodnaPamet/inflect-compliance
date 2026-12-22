@@ -75,7 +75,7 @@ export function AttachmentList({
                                 {a.fileName}
                             </p>
                             <p className="text-xs text-content-muted">
-                                {formatBytes(a.byteCount, locale)} · {a.createdBy.name ?? tFiles('detail.formerMember')} · {formatDateTime(a.createdAt)}
+                                {formatBytes(a.byteCount, locale)} · {a.generated ? tFiles('attachments.generated') : (a.createdBy.name ?? tFiles('detail.formerMember'))} · {formatDateTime(a.createdAt)}
                             </p>
                             {a.state === 'checking' && <p className="text-xs text-content-muted">{tFiles('attachments.checking')}</p>}
                             {a.state === 'quarantined' && <p className="text-xs text-content-error">{tFiles('attachments.heldQuarantined')}</p>}
