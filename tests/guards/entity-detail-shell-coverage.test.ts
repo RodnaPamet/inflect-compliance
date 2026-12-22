@@ -267,6 +267,9 @@ describe("EntityDetailLayout adoption — PR-4", () => {
       // milestone's figures above.
       "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/milestones/page.tsx",
       "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/milestones/[milestoneId]/page.tsx",
+      // Islestone module A12g2: a PM project's recipient lists, a DashboardLayout
+      // list, under [projectKey] only because the project is in the path.
+      "src/app/t/[tenantSlug]/(app)/pm/projects/[projectKey]/recipient-lists/page.tsx",
       // Islestone module A24: a PM project's page tree (a DashboardLayout list,
       // under [projectKey] only because the project is in the path), and a page's
       // route file, which renders PageView, listed as adopted above.
