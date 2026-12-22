@@ -2,8 +2,8 @@
  * Request schemas for a work item's review steps (Islestone module A13a;
  * Islestone's `schemas/review.ts`, its ADR 0009, same licensor). The expected
  * round version is never a body field: it comes from `If-Match`
- * (`expectedVersionFrom`). A step names members; the recipient lists it may
- * name in Islestone wait for their area (A12g).
+ * (`expectedVersionFrom`). A step names members, recipient lists or both
+ * (A13e); that it names somebody is the usecase's check.
  */
 import { z } from 'zod';
 
@@ -18,6 +18,7 @@ export const WorkItemReviewStepInputSchema = z
         mode: z.enum(['ALL', 'ANY']),
         dueInWorkingDays: z.number().int().min(REVIEW_LIMITS.minDueInWorkingDays).max(REVIEW_LIMITS.maxDueInWorkingDays),
         memberIds: z.array(Id).max(REVIEW_LIMITS.maxMembersPerStep).default([]),
+        recipientListIds: z.array(Id).max(REVIEW_LIMITS.maxListsPerStep).default([]),
     })
     .strict();
 
