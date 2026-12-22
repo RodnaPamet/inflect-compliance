@@ -72,6 +72,7 @@ export function attachmentDataOf(ctx: RequestContext, row: AttachmentReadRow, na
         createdAt: row.createdAt.toISOString(),
         createdBy: { id: row.createdByUserId, name: names.get(row.createdByUserId)?.name ?? null },
         removable,
+        allowed: file.allowedAt !== null,
         allowable: held && isPerson(ctx) && mayAllowFiles(ctx),
         recheckable: held && isPerson(ctx),
     };

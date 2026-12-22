@@ -153,7 +153,7 @@ describe('pages', () => {
             usePageComments('pg1');
             return null;
         }
-        mockGet.mockImplementation(async (url: string) => (url.endsWith('/pages/pg1') ? { scope: { kind: 'project', projectId: 'p1' } } : {}));
+        mockGet.mockImplementation(async (url: string) => (url.endsWith('/pages/pg1') ? { scope: { kind: 'project', projectId: 'p1' } } : { comments: [] }));
         await mount(<Page />);
         expect(await readAgainOn({ kind: 'page', op: 'delete', pageId: 'pg1' })).toEqual(['/pm/pages/pg1']);
         expect(await readAgainOn({ kind: 'pageTree', projectId: 'p1' })).toEqual(['/pm/pages/pg1']);
