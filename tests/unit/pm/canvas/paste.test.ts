@@ -5,7 +5,7 @@
  */
 import { keepCanvasShapes } from '@/lib/pm/canvas/paste';
 
-import { ARROW, BINDING_END, FRAME, GEO, NOTE, WORK_ITEM } from '../../../fixtures/pm-canvas/records';
+import { ARROW, BINDING_END, CONDUCTOR, FRAME, GEO, INVERTER, NOTE, PV_STRING, TERMINAL_END, TERMINAL_START, WORK_ITEM } from '../../../fixtures/pm-canvas/records';
 
 const shape = (id: string, type: string, parentId = 'page:page') => ({ id, type, parentId });
 const ids = (list: ReadonlyArray<{ id: string }>) => list.map((s) => s.id);
@@ -38,6 +38,14 @@ describe('shapes copied from another tldraw canvas', () => {
         const other = { ...WORK_ITEM, id: 'shape:other', props: { ticket: 'https://elsewhere.example/7' } };
         const { content, dropped } = keepCanvasShapes({ shapes: [WORK_ITEM, other], rootShapeIds: [WORK_ITEM.id, other.id], assets: [] });
         expect({ kept: ids(content.shapes), roots: content.rootShapeIds, dropped }).toEqual({ kept: [WORK_ITEM.id], roots: [WORK_ITEM.id], dropped: 1 });
+    });
+
+    it("keeps what the canvas's own kind holds: a symbol on an electrical design, a sticky on a whiteboard (A34d)", () => {
+        const drawing = { shapes: [PV_STRING, INVERTER, CONDUCTOR, NOTE], bindings: [TERMINAL_START, TERMINAL_END], rootShapeIds: [PV_STRING.id, INVERTER.id, CONDUCTOR.id, NOTE.id], assets: [] };
+        const design = keepCanvasShapes(drawing, 'electricalDesign');
+        expect({ kept: ids(design.content.shapes), bindings: design.content.bindings, dropped: design.dropped }).toEqual({ kept: [PV_STRING.id, INVERTER.id, CONDUCTOR.id], bindings: [TERMINAL_START, TERMINAL_END], dropped: 1 });
+        const whiteboard = keepCanvasShapes(drawing);
+        expect({ kept: ids(whiteboard.content.shapes), bindings: whiteboard.content.bindings, dropped: whiteboard.dropped }).toEqual({ kept: [NOTE.id], bindings: [], dropped: 3 });
     });
 
     it('leaves out what a shape it does not hold held, at any depth, whatever the order', () => {
