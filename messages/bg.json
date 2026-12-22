@@ -22508,10 +22508,12 @@
       "ERP_SALES_DOCUMENT_ISSUED": "Издаден документ за продажба",
       "ERP_SALES_DOCUMENT_HELD": "Задържан документ за продажба",
       "ERP_SALES_DOCUMENT_VOIDED": "Анулиран документ за продажба",
+      "ERP_SALES_DOCUMENT_POSTED": "Осчетоводен документ за продажба",
       "ERP_SUPPLIER_BILL_CAPTURED": "Входяща фактура приета",
       "ERP_SUPPLIER_BILL_SEEN_AGAIN": "Входяща фактура качена отново",
       "ERP_SUPPLIER_BILL_APPROVED": "Входяща фактура одобрена",
-      "ERP_SUPPLIER_BILL_REJECTED": "Входяща фактура отхвърлена"
+      "ERP_SUPPLIER_BILL_REJECTED": "Входяща фактура отхвърлена",
+      "ERP_SUPPLIER_BILL_POSTED": "Осчетоводена входяща фактура"
     },
     "entity": {
       "access_review": "Преглед на достъпа",

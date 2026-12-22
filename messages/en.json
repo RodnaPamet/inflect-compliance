@@ -22508,10 +22508,12 @@
       "ERP_SALES_DOCUMENT_ISSUED": "Sales document issued",
       "ERP_SALES_DOCUMENT_HELD": "Sales document held",
       "ERP_SALES_DOCUMENT_VOIDED": "Sales document voided",
+      "ERP_SALES_DOCUMENT_POSTED": "Sales document posted to the ledger",
       "ERP_SUPPLIER_BILL_CAPTURED": "Supplier bill captured",
       "ERP_SUPPLIER_BILL_SEEN_AGAIN": "Supplier bill uploaded again",
       "ERP_SUPPLIER_BILL_APPROVED": "Supplier bill approved",
-      "ERP_SUPPLIER_BILL_REJECTED": "Supplier bill rejected"
+      "ERP_SUPPLIER_BILL_REJECTED": "Supplier bill rejected",
+      "ERP_SUPPLIER_BILL_POSTED": "Supplier bill posted to the ledger"
     },
     "entity": {
       "access_review": "Access review",

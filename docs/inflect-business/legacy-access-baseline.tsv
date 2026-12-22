@@ -1151,12 +1151,14 @@ api	erp/sales-documents	POST	REFUSE	REFUSE	REFUSE
 api	erp/sales-documents/[documentId]	GET	REFUSE	REFUSE	REFUSE
 api	erp/sales-documents/[documentId]/document	GET	REFUSE	REFUSE	REFUSE
 api	erp/sales-documents/[documentId]/notes	POST	REFUSE	REFUSE	REFUSE
+api	erp/sales-documents/[documentId]/post	POST	REFUSE	REFUSE	REFUSE
 api	erp/sales-documents/[documentId]/void	POST	REFUSE	REFUSE	REFUSE
 api	erp/supplier-bills	GET	REFUSE	REFUSE	REFUSE
 api	erp/supplier-bills	POST	REFUSE	REFUSE	REFUSE
 api	erp/supplier-bills/[billId]	GET	REFUSE	REFUSE	REFUSE
 api	erp/supplier-bills/[billId]/approve	POST	REFUSE	REFUSE	REFUSE
 api	erp/supplier-bills/[billId]/file	GET	REFUSE	REFUSE	REFUSE
+api	erp/supplier-bills/[billId]/post	POST	REFUSE	REFUSE	REFUSE
 api	erp/supplier-bills/[billId]/reject	POST	REFUSE	REFUSE	REFUSE
 api	erp/suppliers	GET	REFUSE	REFUSE	REFUSE
 api	erp/suppliers	POST	REFUSE	REFUSE	REFUSE
