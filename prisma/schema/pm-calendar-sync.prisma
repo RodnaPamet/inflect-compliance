@@ -1,0 +1,142 @@
+// ─────────────────────────────────────────────────────────────────
+//  The PM module's calendar sync (Islestone; module map, A18; Islestone's
+//  sub-phases 3.3b and 3.3c, same licensor; its ADR 0011 and owner decisions
+//  225 to 240), in the `pm` schema.
+//
+//  A workspace's switch, each member's own calendar connection, and the record
+//  of every event the module put in that calendar. Microsoft 365's consent for
+//  a whole organisation is NOT here: it is the Platform's
+//  `TenantCalendarConsent`, one record for the one app registration both use.
+//  The module's connections stay apart from the Platform's
+//  `UserCalendarConnection` until the owner's decision 825 joins them.
+//
+//  What Prisma cannot declare (the CHECKs, the two partial uniques, row-level
+//  security with the module-visibility policy, the grants) lives in migration
+//  `20270114100000_pm_calendar_sync`.
+// ─────────────────────────────────────────────────────────────────
+
+enum CalendarProvider {
+  GOOGLE
+  MICROSOFT
+
+  @@schema("pm")
+}
+
+/// CONNECTED runs; REVOKED was refused by the provider (its token destroyed);
+/// DISCONNECTING is being torn down; CALENDAR_REMOVED lost its calendar at the
+/// provider and waits for "Recreate" or a disconnect.
+enum CalendarConnectionState {
+  CONNECTED
+  REVOKED
+  DISCONNECTING
+  CALENDAR_REMOVED
+
+  @@schema("pm")
+}
+
+enum CalendarSyncedEventKind {
+  WORK_ITEM
+  MILESTONE
+
+  @@schema("pm")
+}
+
+/// REMOVED_IN_CALENDAR: the member deleted the event, so it is not pushed
+/// again until its date changes or they ask to resync (decision 232).
+enum CalendarSyncedEventState {
+  PUSHED
+  PENDING_DELETE
+  FAILED
+  REMOVED_IN_CALENDAR
+
+  @@schema("pm")
+}
+
+/// Whether the workspace's members may sync their calendars (decision 234). No
+/// row is off.
+model TenantCalendarSettings {
+  tenantId    String   @id
+  syncEnabled Boolean  @default(false)
+  version     Int      @default(1)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@schema("pm")
+}
+
+/// One member's calendar connection for a workspace and a provider. Keyed to
+/// the user, not the membership: a removed member's events are still to be
+/// deleted with the token this row holds (decision 239), so a removal moves it
+/// to DISCONNECTING and the teardown deletes it after them.
+model CalendarConnection {
+  id                 String                  @id @default(cuid())
+  tenantId           String
+  userId             String
+  provider           CalendarProvider
+  state              CalendarConnectionState @default(CONNECTED)
+  /// ENCRYPTED (manifest, the workspace's key; decision 238): the token pair as one JSON blob. NULL once revoked.
+  tokenEncrypted     String?
+  /// What the provider granted, which may be narrower than asked.
+  scopesGranted      String[]
+  /// The dedicated "Islestone" calendar's id at the provider (decision 228); NULL until "Recreate" made a new one.
+  externalCalendarId String?
+  /// Google's syncToken for the read-back; opaque, useless without the token.
+  syncCursor         String?
+  /// A fixed code (CHECK), never a provider's text.
+  revokedReason      String?
+  /// The last run that wrote to the calendar (a quiet run stamps nothing).
+  lastSyncedAt       DateTime?
+  connectedAt        DateTime                @default(now())
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+
+  tenant       Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user         User                  @relation("PmCalendarConnectionUser", fields: [userId], references: [id], onDelete: Cascade)
+  syncedEvents CalendarSyncedEvent[]
+
+  @@unique([tenantId, userId, provider])
+  @@unique([id, tenantId])
+  @@index([tenantId, state])
+  @@index([userId])
+  @@schema("pm")
+}
+
+/// The record of one event the module put in a member's calendar: one per
+/// connection and work item or milestone (partial uniques). No key to the item
+/// or the milestone: the record outlives an item's purge until its event is
+/// gone. The teardown drops the rows before the connection; the key cascades
+/// (Islestone's does not) so the erasure of a person is never refused by it.
+model CalendarSyncedEvent {
+  id            String                   @id @default(cuid())
+  tenantId      String
+  connectionId  String
+  kind          CalendarSyncedEventKind
+  workItemId    String?
+  milestoneId   String?
+  /// Empty until the provider confirmed the insert: such a row is looked up before it is inserted again.
+  remoteEventId String                   @default("")
+  /// 40 lowercase hex over the workspace, the connection, the kind and the id.
+  clientEventId String
+  /// The day last pushed (or being pushed): the read-back's check (decision 230).
+  pushedDueDate DateTime                 @db.Date
+  /// Over exactly what is pushed (title, date, link).
+  contentHash   String
+  /// The provider's version after the module's last write (Google etag, Graph changeKey).
+  remoteVersion String?
+  state         CalendarSyncedEventState @default(PUSHED)
+  /// A code from a closed list (CHECK), never a provider's text.
+  lastError     String?
+  lastPushedAt  DateTime?
+  createdAt     DateTime                 @default(now())
+  updatedAt     DateTime                 @updatedAt
+
+  tenant     Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  connection CalendarConnection @relation(fields: [connectionId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@index([tenantId, connectionId, state])
+  @@index([tenantId, workItemId])
+  @@index([tenantId, milestoneId])
+  @@schema("pm")
+}
