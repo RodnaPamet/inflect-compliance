@@ -73,9 +73,11 @@ export function timeRefusal(err: unknown, fallback: string): string {
     return err instanceof ApiClientError && err.reason ? err.reason : fallback;
 }
 
-/** A cached time read without the entry `id`, its totals smaller by the entry's minutes; the timer's read is left as it is. */
+/** A cached time read without the entry `id`, its totals smaller by the entry's minutes; the timer's read is empty when it was the timer. */
 export function withoutEntry(current: unknown, id: string): unknown {
-    if (typeof current !== 'object' || current === null || !Array.isArray((current as { entries?: unknown }).entries)) return current;
+    if (typeof current !== 'object' || current === null) return current;
+    if ('timer' in current) return (current as { timer: RunningTimerData | null }).timer?.entry.id === id ? { timer: null } : current;
+    if (!Array.isArray((current as { entries?: unknown }).entries)) return current;
     if ('weekStart' in current) {
         const week = current as TimeWeekData;
         const gone = week.entries.find((e) => e.id === id);
@@ -152,7 +154,8 @@ export function useTimeWrites() {
             remove,
             /** Start a timer on an item, counted on today in this browser's zone. */
             startTimer: (workItemId: string) => send<RunningTimerData>('POST', TIME_PATHS.timer, { workItemId, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
-            stopTimer: () => send<StoppedTimerData>('POST', TIME_PATHS.stop, {}),
+            /** Stop it, with the minutes it counted, or the fewer the person states. */
+            stopTimer: (minutes?: number) => send<StoppedTimerData>('POST', TIME_PATHS.stop, minutes === undefined ? {} : { minutes }),
         }),
         [send, remove],
     );
