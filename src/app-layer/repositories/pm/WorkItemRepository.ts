@@ -308,6 +308,20 @@ export const workItemGateSelect = {
 
 export type WorkItemGateRow = Prisma.WorkItemGetPayload<{ select: typeof workItemGateSelect }>;
 
+/** What a due reminder reads: how the item is named, when it is due and whose it is (A12c). */
+const dueReminderSelect = {
+    id: true,
+    number: true,
+    title: true,
+    dueDate: true,
+    stateCategory: true,
+    assigneeId: true,
+    waitingOnUserId: true,
+    project: { select: { keyPrefix: true } },
+} satisfies Prisma.WorkItemSelect;
+
+export type DueReminderRow = Prisma.WorkItemGetPayload<{ select: typeof dueReminderSelect }>;
+
 /** A write that changes what the item shows (version increases with it). */
 export type WorkItemPatch = Partial<{
     title: string;
@@ -810,15 +824,40 @@ export class WorkItemRepository {
 
     /**
      * What a bell says about each item, read after the write it is about has
-     * committed (A12b): live items of live, unarchived projects, as a job
-     * sees them, since the reader checks each recipient itself.
+     * committed (A12b, A12c): live items of live, unarchived projects, as a
+     * job sees them, since the reader checks each recipient itself.
      */
     static async listForFanOut(db: PrismaTx, ctx: RequestContext, ids: readonly string[]) {
         if (ids.length === 0) return [];
         return db.workItem.findMany({
             where: { tenantId: ctx.tenantId, id: { in: [...ids] }, deletedAt: null, AND: [JOB_PROJECT_VISIBILITY_WHERE] },
             take: ids.length,
-            select: { id: true, number: true, title: true, version: true, project: { select: { keyPrefix: true } } },
+            select: { version: true, ...dueReminderSelect },
+        });
+    }
+
+    /**
+     * One page of the open items due on one of `dueDates` that have somebody
+     * to remind: an ACTIVE assignee, or an ACTIVE member they wait on
+     * (Islestone's `dueCandidates`, its decision 137). Live, unarchived
+     * projects only; keyset on `(dueDate, id)` (A12c).
+     */
+    static async dueCandidates(db: PrismaTx, ctx: RequestContext, dueDates: readonly Date[], after: { dueDate: Date; id: string } | null, take: number) {
+        return db.workItem.findMany({
+            where: {
+                tenantId: ctx.tenantId,
+                deletedAt: null,
+                stateCategory: OPEN_CATEGORY_FILTER,
+                dueDate: { in: [...dueDates] },
+                AND: [
+                    JOB_PROJECT_VISIBILITY_WHERE,
+                    { OR: [{ assignee: { status: 'ACTIVE' } }, { waitingOn: { status: 'ACTIVE' } }] },
+                    ...(after ? [{ OR: [{ dueDate: { gt: after.dueDate } }, { dueDate: after.dueDate, id: { gt: after.id } }] }] : []),
+                ],
+            },
+            orderBy: [{ dueDate: 'asc' }, { id: 'asc' }],
+            take,
+            select: dueReminderSelect,
         });
     }
 
