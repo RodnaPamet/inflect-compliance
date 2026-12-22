@@ -130,6 +130,10 @@ const EXEMPTIONS: Record<string, string> = {
         "Detail-page sub-table (Inflect Business P03.3c) — the records one CRM import reversal kept; fixed scope, not a faceted-filter surface.",
     "src/app/t/[tenantSlug]/(app)/crm/reports/MetricRecords.tsx":
         "Dashboard drill-down sub-table (Inflect Business P11.2) — the records one CRM sales figure counts, read under the report's own filters above it; not a faceted-filter surface.",
+    "src/app/t/[tenantSlug]/(app)/erp/journals/[journalId]/JournalLinesTable.tsx":
+        "Detail-page lines sub-table (Inflect Business P15.3b) — fixed scope (the lines of one ERP journal, at most 200, in line order); not a faceted-filter surface.",
+    "src/app/t/[tenantSlug]/(app)/erp/ledger/accounts/[accountId]/AccountLedgerTable.tsx":
+        "Detail-page ledger sub-table (Inflect Business P15.3b) — fixed scope (one account's posted lines in the window the URL names, in ledger order with a running balance, which a filter would break); not a faceted-filter surface.",
     "src/app/t/[tenantSlug]/(app)/crm/quotes/QuoteLinesTable.tsx":
         "Detail-page lines sub-table (Inflect Business P06.3c) — fixed scope (the stored lines of one quote revision, at most 100, in the order they were priced); not a faceted-filter surface.",
     // B4 (2026-06-07): the controls DETAIL page no longer has a DataTable —

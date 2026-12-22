@@ -460,6 +460,27 @@ const MIGRATED_PAGES = [
     'erp/ErpOverview.tsx',
     'erp/accounting/page.tsx',
     'erp/accounting/AccountingClient.tsx',
+    // Inflect Business P15.3b — the ledger screens: trial balance, journals,
+    // one journal with its line trace, one account's ledger.
+    'erp/ledger/page.tsx',
+    'erp/ledger/LedgerClient.tsx',
+    'erp/ledger/filter-defs.ts',
+    'erp/ledger/accounts/[accountId]/page.tsx',
+    'erp/ledger/accounts/[accountId]/loading.tsx',
+    'erp/ledger/accounts/[accountId]/AccountLedgerClient.tsx',
+    'erp/ledger/accounts/[accountId]/AccountLedgerTable.tsx',
+    'erp/journals/page.tsx',
+    'erp/journals/JournalsClient.tsx',
+    'erp/journals/JournalEntryModal.tsx',
+    'erp/journals/filter-defs.ts',
+    'erp/journals/[journalId]/page.tsx',
+    'erp/journals/[journalId]/loading.tsx',
+    'erp/journals/[journalId]/JournalClient.tsx',
+    'erp/journals/[journalId]/JournalLinesTable.tsx',
+    'erp/journals/[journalId]/JournalSourcePanel.tsx',
+    'erp/journals/[journalId]/LineTraceSheet.tsx',
+    'erp/journals/[journalId]/JournalStepModal.tsx',
+    'erp/journals/[journalId]/ReverseJournalModal.tsx',
     // Identity write journal (#2877 f52) — the surface for what a disable
     // replaced and which writes never settled. Design-system-native from
     // birth: semantic tokens only (content/surface/space), Card / Heading /

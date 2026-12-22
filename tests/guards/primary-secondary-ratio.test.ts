@@ -746,7 +746,13 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // and the dialog's one action, which reads Preview, then Add (one button, so one
 // count). The agent sheet's "Starting facts" is secondary, and the dialog's
 // "Back" and "Cancel" are ghost.
-const MAX_PRIMARY_COUNT = 239;
+// 2026-12-22 — Inflect Business P15.3b ERP ledger screens: 239 -> 243. Four
+// primaries are earned, one per commit: "Journal" on the journal list (the
+// list's one create), "Save draft" in the journal entry, "Post" in the post
+// confirmation (the step dialog's discard arm is destructive, not primary)
+// and "Draft the reversal" in the reversal dialog. The journal page's header
+// steps (Post, Discard, Reverse) are secondary; each opens its dialog.
+const MAX_PRIMARY_COUNT = 243;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

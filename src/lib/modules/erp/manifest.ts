@@ -10,7 +10,7 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
     owner: 'ERP product lead',
     root: 'erp',
     home: 'erp',
-    pages: ['erp', 'erp/accounting'],
+    pages: ['erp', 'erp/accounting', 'erp/journals', 'erp/journals/[journalId]', 'erp/ledger', 'erp/ledger/accounts/[accountId]'],
     apis: [
         'erp/access',
         'erp/accounting',
@@ -69,6 +69,8 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
     navigation: [
         { href: 'erp', labelKey: 'erp.nav.home' },
         { href: 'erp/accounting', labelKey: 'erp.nav.accounting' },
+        { href: 'erp/ledger', labelKey: 'erp.nav.ledger' },
+        { href: 'erp/journals', labelKey: 'erp.nav.journals' },
     ],
     // The restricted keys (P02.1c; U20): no role carries them, OWNER and ADMIN
     // included; an OWNER grants them to a member (`RESTRICTED_PERMISSION_KEYS`).
