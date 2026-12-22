@@ -36,13 +36,16 @@ export async function ensurePageComments(tenantId: string, slug: string, writerI
     const now = Date.now();
     const pages = await prisma.page.findMany({ where: { tenantId, deletedAt: null }, orderBy: { id: 'asc' }, select: { id: true, createdAt: true }, take: 200_000 });
     const data: Prisma.PmCommentCreateManyInput[] = [];
-    pages.forEach((p, i) => {
-        const n = (rng.chance(PAGE_COMMENT_RATIOS.commented) ? rng.int(1, 2) : 0) + (i === 0 ? PAGE_COMMENT_RATIOS.busyPage : 0);
-        for (let k = 0; k < n; k++) {
-            const text = `Page comment ${k + 1}: ${rng.int(100, 999)} to check before the review`;
-            data.push({ tenantId, pageId: p.id, authorUserId: rng.pick(writerIds), body: text, bodyJson: paragraph(text), createdAt: new Date(Math.min(now, p.createdAt.getTime() + rng.int(0, 20) * DAY + k * 60_000)) });
-        }
-    });
+    const add = (page: { id: string; createdAt: Date }, k: number, after: number) => {
+        const text = `Page comment ${k + 1}: ${rng.int(100, 999)} to check before the review`;
+        data.push({ tenantId, pageId: page.id, authorUserId: rng.pick(writerIds), body: text, bodyJson: paragraph(text), createdAt: new Date(Math.min(now, page.createdAt.getTime() + after)) });
+    };
+    for (const page of pages) {
+        const n = rng.chance(PAGE_COMMENT_RATIOS.commented) ? rng.int(1, 2) : 0;
+        for (let k = 0; k < n; k++) add(page, k, rng.int(0, 20) * DAY + k * 60_000);
+    }
+    // The busy page's are written in the order of their times, a few minutes apart, as people write them (Islestone's seed).
+    if (pages[0]) for (let k = 0; k < PAGE_COMMENT_RATIOS.busyPage; k++) add(pages[0], k, (k + 1) * 7 * 60_000);
     await runWithAuditContext({ tenantId, source: 'pm-seed-scale' }, async () => {
         for (let at = 0; at < data.length; at += CHUNK) {
             // guardrail-allow: n+1 — a bulk insert in chunks, once.

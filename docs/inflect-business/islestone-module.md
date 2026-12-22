@@ -1151,7 +1151,7 @@ sub-phases it brings and its rough size.
 | A23 | Forecasting and dashboards | 3.6c–d | L |
 | A24 (built) | Pages and the tree | 4.1a | M |
 | A25 (built) | The collaboration server, the editor, the `collab` service and Caddy route | 4.1b | L, SIGNIFICANT |
-| A26 (in four parts) | Page mentions, embeds, links, comments | 4.1c–d | L |
+| A26 (built) | Page mentions, embeds, links, comments | 4.1c–d | L |
 | A27 | Page versions, export, page search (item rich text came with A12d) | 4.1e–g | L |
 | A28 | Live views and presence | 4.3b–c | M |
 | A29 | Canvas: the kind, schema, binding, editing | 4.2a–b | L |
@@ -3120,6 +3120,25 @@ As built (A26c, mentions, embeds and links in the browser):
   works through the menu.
 - **Tests.** `tests/rendered/pm-page-references.test.tsx`, and a case in
   `pm-work-item-detail.test.tsx`.
+
+As built (A26d, comments on pages in the browser):
+- **The panel** (`components/pm/pages/comments/`) stands under the page's text:
+  a conversation is a root comment with its replies, on the page or on a piece
+  of its text. "Comment on selection" sends the piece's place as two Yjs
+  relative positions, never the text; the quote is read from the live document,
+  so it follows an edit, and a piece since deleted reads "The text this was on
+  was removed".
+- **The editor and the panel load apart** and meet through a bridge the page
+  holds (`comment-bridge.ts`, Islestone's decision 355). An open conversation's
+  text is highlighted by a decoration, never a mark: a comment changes nothing
+  in the document, and a reader who may not edit it can still comment.
+- **Resolved conversations are folded**; a bell's or an email's link
+  (`?comment=<id>`) opens its own, resolved or not. A delete goes through the
+  undo toast. The buttons are the server's affordances.
+- **Not here.** Files on a comment (A32), live refresh of the panel (A28): it
+  re-reads after its own writes and on focus.
+- **Tests.** `tests/rendered/pm-page-comments.test.tsx`, over a real editor and
+  a Yjs document.
 
 As built (A19a, estimates on the server; A19 is Islestone's 3.4a and 3.4b in
 four parts: a, estimates on the server; b, estimates in the browser; c, time
