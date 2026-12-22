@@ -1,7 +1,8 @@
 /**
- * Imports: the person's acts and the reads (Islestone module A39a; Islestone's
- * `usecases/import/work-import.ts`, sub-phase 5.5a, same licensor; its owner
- * decisions 724 to 740).
+ * Imports: the person's acts and the reads (Islestone modules A39a and A39d;
+ * Islestone's `usecases/import/work-import.ts`, sub-phases 5.5a and 5.5b, same
+ * licensor; its owner decisions 724 to 740). A Jira import is made in
+ * `import-source.ts`; from its mapping on, every act here is both kinds'.
  *
  *   upload ─► MAPPING ─dry run─► CHECKING ─► CHECKED ─import─► IMPORTING ─► COMPLETED ─undo─► UNDOING ─► UNDONE
  *
@@ -20,7 +21,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { enqueue } from '@/app-layer/jobs/queue';
 import { assertCanDeleteImported, assertCanImport, mayImport, mayUndoImport } from '@/app-layer/policies/pm/import';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
-import { ImportedEntityRepository, ImportPersonMatchRepository, ImportStagedRepository, WorkImportRepository, type WorkImportRow } from '@/app-layer/repositories/pm/ImportRepository';
+import { ImportedEntityRepository, ImportPersonMatchRepository, ImportSourceRepository, ImportStagedRepository, WorkImportRepository, type WorkImportRow } from '@/app-layer/repositories/pm/ImportRepository';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
 import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
@@ -32,11 +33,14 @@ import { AppError, badRequest, ConflictError, internal, notFound } from '@/lib/e
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { countOf, IMPORT_LIMITS, parseCounts } from '@/lib/pm/import/counts';
 import { CsvMappingSchema, suggestColumns, type CsvMapping } from '@/lib/pm/import/csv-mapping';
+import { JiraMappingSchema, type JiraCatalogue, type JiraMapping } from '@/lib/pm/import/jira-mapping';
 import { importJobId } from '@/lib/pm/import/job-id';
-import type { ImportDryRunSummary, ImportOutcomeSummary, ImportPersonDto, ImportStagedRowDto, WorkImportDto, WorkImportListItem, WorkImportViewer } from '@/lib/pm/import/types';
+import { isPmJiraImportOpen } from '@/lib/pm/import/switch';
+import type { ImportDryRunSummary, ImportOutcomeSummary, ImportPersonDto, ImportStagedRowDto, JiraImportView, WorkImportDto, WorkImportListItem, WorkImportViewer } from '@/lib/pm/import/types';
 
 import { CSV_ROW_REFUSALS, type CsvStagedPayload } from './import-csv-plan';
 import { CsvFileRefused, deleteCsvFile, inspectCsvFile, saveCsvUpload, type CsvFileShape } from './import-csv-source';
+import { JIRA_REFUSAL_CODES, jiraStagedTitle, type JiraStagedPayload } from './import-jira-plan';
 import { assertPm } from './policy';
 
 // ─── Stored shapes ─────────────────────────────────────────────────────────
@@ -53,6 +57,36 @@ export interface CsvScope {
     /** The values the dry run found, for the mapping's steps. */
     found?: { statuses: string[]; types: string[]; priorities: string[] };
 }
+
+/** Where a Jira dry run's reading of the source has reached (A39d): resumed from it after a stop, a limit or a restart. */
+export interface JiraStageProgress {
+    /** The next page's token; null before the first page. */
+    pageToken: string | null;
+    done: boolean;
+    issues: number;
+    worklogs: number;
+    votes: number;
+    commentsBeyond: number;
+}
+
+/** A Jira import's scope, stored encrypted (A39d): the site, the project, the filter and the catalogue read when it was made. */
+export interface JiraScope {
+    kind: 'jira';
+    version: 1;
+    site: string;
+    cloudId: string;
+    /** A JQL filter the dry run runs as given, never rewritten; null for the whole project. */
+    jql: string | null;
+    catalogue: JiraCatalogue;
+    stage?: JiraStageProgress;
+    /** The sprints the last dry run chose as cycles, and the versions its items name. */
+    planned?: {
+        cycles: Array<{ sprintId: string; name: string; startsOn: string; endsOn: string }>;
+        milestones: Array<{ versionId: string; name: string; releaseDate: string | null }>;
+    };
+}
+
+export type ImportScope = CsvScope | JiraScope;
 
 /** `WorkImport.cursorJson`: where the chain is. */
 export interface ImportCursor {
@@ -74,14 +108,44 @@ export function parseScope(row: Pick<WorkImportRow, 'scopeEncrypted'>): CsvScope
     return parsed;
 }
 
+export function parseAnyScope(row: Pick<WorkImportRow, 'scopeEncrypted'>): ImportScope {
+    const parsed = JSON.parse(row.scopeEncrypted) as ImportScope;
+    if (parsed.kind !== 'csv' && parsed.kind !== 'jira') throw internal('Unknown import scope');
+    return parsed;
+}
+
+export function parseJiraScope(row: Pick<WorkImportRow, 'scopeEncrypted'>): JiraScope {
+    const parsed = parseAnyScope(row);
+    if (parsed.kind !== 'jira') throw internal('Not a Jira import');
+    return parsed;
+}
+
+/** A CSV import's mapping (a Jira import's is `parseJiraMapping`'s). */
 export function parseMapping(row: Pick<WorkImportRow, 'mappingEncrypted'>): CsvMapping | null {
     if (!row.mappingEncrypted) return null;
     const parsed = CsvMappingSchema.safeParse(JSON.parse(row.mappingEncrypted));
     return parsed.success ? parsed.data : null;
 }
 
-/** The source identity of the project an import made: a CSV file's one project. */
-export const CSV_PROJECT_ENTITY = 'project';
+export function parseJiraMapping(row: Pick<WorkImportRow, 'mappingEncrypted'>): JiraMapping | null {
+    if (!row.mappingEncrypted) return null;
+    const parsed = JiraMappingSchema.safeParse(JSON.parse(row.mappingEncrypted));
+    return parsed.success ? parsed.data : null;
+}
+
+/** Either kind's mapping: what the chain and the acts share is its target, its statuses, its types and its defaults. */
+export function parseTargetMapping(row: Pick<WorkImportRow, 'mappingEncrypted' | 'sourceKind'>): CsvMapping | JiraMapping | null {
+    return row.sourceKind === 'JIRA' ? parseJiraMapping(row) : parseMapping(row);
+}
+
+/**
+ * The source identity of the project an import made: a CSV file's one project
+ * is `project`; a Jira import's is its Jira project's id, so two projects of
+ * one site are two projects here.
+ */
+export function projectEntityIdOf(row: Pick<WorkImportRow, 'sourceKind' | 'scopeEncrypted'>): string {
+    return row.sourceKind === 'JIRA' ? `project:${parseJiraScope(row).catalogue.project.id}` : 'project';
+}
 
 export function parseCursor(row: Pick<WorkImportRow, 'cursorJson'>): ImportCursor | null {
     const c = row.cursorJson as ImportCursor | null;
@@ -98,6 +162,9 @@ export function parseDryRun(raw: unknown): Omit<ImportDryRunSummary, 'values'> |
         keys: (r.keys as { kept: number; renumbered: number }) ?? { kept: 0, renumbered: 0 },
         rows: typeof r.rows === 'number' ? r.rows : 0,
         blocking: typeof r.blocking === 'number' ? r.blocking : 0,
+        ...(typeof r.changes === 'number' ? { changes: r.changes } : {}),
+        ...(typeof r.attachmentBytes === 'number' ? { attachmentBytes: r.attachmentBytes } : {}),
+        ...(r.notImported && typeof r.notImported === 'object' ? { notImported: r.notImported as Record<string, number> } : {}),
     };
 }
 
@@ -108,7 +175,13 @@ export function parseOutcome(raw: unknown): ImportOutcomeSummary | null {
         counts: parseCounts(r.counts),
         refused: (r.refused as Record<string, number>) ?? {},
         peopleGone: typeof r.peopleGone === 'number' ? r.peopleGone : 0,
+        ...(typeof r.changes === 'number' ? { changes: r.changes } : {}),
     };
+}
+
+/** Jira's own switch (`PM_IMPORT_JIRA`): closed, every act on a Jira import that would read or plan it is a 404. */
+export function assertJiraImportsOpen(): void {
+    if (!isPmJiraImportOpen()) throw notFound();
 }
 
 // ─── What the reader may do ────────────────────────────────────────────────
@@ -293,11 +366,13 @@ export async function listWorkImports(ctx: RequestContext): Promise<WorkImportLi
         const people = await PmMemberRepository.partiesOf(db, ctx, [...new Set(rows.map((r) => r.startedByUserId))]);
         return rows.map((r) => {
             const outcome = parseOutcome(r.outcomeCountsJson);
+            const scope = parseAnyScope(r);
             return {
                 id: r.id,
                 sourceKind: r.sourceKind,
                 status: r.status,
-                fileName: parseScope(r).fileName,
+                fileName: scope.kind === 'csv' ? scope.fileName : null,
+                jira: scope.kind === 'jira' ? { site: scope.site, projectKey: scope.catalogue.project.key } : null,
                 createdAt: r.createdAt.toISOString(),
                 completedAt: r.completedAt?.toISOString() ?? null,
                 startedBy: { id: r.startedByUserId, name: people.get(r.startedByUserId)?.name ?? null },
@@ -309,9 +384,9 @@ export async function listWorkImports(ctx: RequestContext): Promise<WorkImportLi
 }
 
 async function toDto(db: PrismaTx, ctx: RequestContext, row: WorkImportRow): Promise<WorkImportDto> {
-    const scope = parseScope(row);
-    const mapping = parseMapping(row);
-    const target = mapping?.target ?? null;
+    const anyScope = parseAnyScope(row);
+    const scope = anyScope.kind === 'csv' ? anyScope : null;
+    const target = parseTargetMapping(row)?.target ?? null;
     const cursor = parseCursor(row);
     const dry = parseDryRun(row.dryRunCountsJson);
     const outcome = parseOutcome(row.outcomeCountsJson);
@@ -322,7 +397,8 @@ async function toDto(db: PrismaTx, ctx: RequestContext, row: WorkImportRow): Pro
         const p = await ProjectRepository.getAny(db, ctx, projectId);
         if (p) project = { id: p.id, keyPrefix: p.keyPrefix, name: p.name };
     }
-    const total = dry?.rows ?? row.stagedCount;
+    // A Jira import's chain also walks its links and attachments, staged after its issues.
+    const total = row.sourceKind === 'JIRA' ? row.stagedCount : (dry?.rows ?? row.stagedCount);
     const done = cursor && (row.status === 'IMPORTING' || row.status === 'STOPPED' || row.status === 'FAILED' || row.status === 'COMPLETED')
         ? Math.min(total, cursor.phase === 'done' ? total : cursor.phase === 'items' ? cursor.ordinal : 0)
         : null;
@@ -339,7 +415,7 @@ async function toDto(db: PrismaTx, ctx: RequestContext, row: WorkImportRow): Pro
         undoneAt: row.undoneAt?.toISOString() ?? null,
         undoUntil,
         failureCode: row.failureCode,
-        file: {
+        file: scope && {
             fileName: scope.fileName,
             encoding: scope.shape.encoding,
             encodingCertain: scope.shape.encodingCertain,
@@ -348,11 +424,11 @@ async function toDto(db: PrismaTx, ctx: RequestContext, row: WorkImportRow): Pro
             rowCount: scope.shape.rowCount,
             bytes: scope.shape.bytes,
         },
-        sample: scope.sample,
-        columnValues: scope.columnValues,
-        suggested: suggestColumns(scope.shape.headers),
-        mapping,
-        dryRun: dry ? { ...dry, values: scope.found ?? { statuses: [], types: [], priorities: [] } } : null,
+        sample: scope?.sample ?? [],
+        columnValues: scope?.columnValues ?? {},
+        suggested: scope ? suggestColumns(scope.shape.headers) : [],
+        mapping: scope ? parseMapping(row) : null,
+        dryRun: dry ? { ...dry, values: scope?.found ?? { statuses: [], types: [], priorities: [] } } : null,
         outcome,
         progress: done === null ? null : { done, total },
         undo: (row.status === 'UNDONE' && cursor?.undo) || null,
@@ -362,8 +438,25 @@ async function toDto(db: PrismaTx, ctx: RequestContext, row: WorkImportRow): Pro
         project,
         undoConfirmation: project?.keyPrefix ?? null,
         viewer: viewerOf(row, ctx),
+        jira: anyScope.kind === 'jira' ? await jiraViewOf(db, ctx, row, anyScope) : null,
     };
 }
+
+async function jiraViewOf(db: PrismaTx, ctx: RequestContext, row: WorkImportRow, scope: JiraScope): Promise<JiraImportView> {
+    const source = row.importSourceId ? await ImportSourceRepository.get(db, ctx, row.importSourceId) : null;
+    return {
+        sourceId: row.importSourceId,
+        sourceRemoved: !source || source.removedAt !== null,
+        site: scope.site,
+        jql: scope.jql,
+        catalogue: scope.catalogue,
+        mapping: parseJiraMapping(row),
+        staging: row.status === 'CHECKING' && scope.stage ? { issues: scope.stage.issues, done: scope.stage.done } : null,
+    };
+}
+
+/** The codes a dry run of this kind plans as refusals. */
+const refusalCodesOf = (row: Pick<WorkImportRow, 'sourceKind'>): readonly string[] => (row.sourceKind === 'JIRA' ? JIRA_REFUSAL_CODES : CSV_ROW_REFUSALS);
 
 export async function getWorkImport(ctx: RequestContext, id: string): Promise<WorkImportDto> {
     await assertCanImport(ctx, id);
@@ -396,9 +489,11 @@ export async function listImportEntities(
     const outcome = query.outcome;
     return runInPmReadContext(ctx, async (db) => {
         const row = await loadImport(db, ctx, id);
-        const titleAt = parseMapping(row)?.columns.findIndex((c) => c.target === 'title') ?? -1;
-        const page = await ImportStagedRepository.byOutcome(db, ctx, id, outcome, query.after ?? -1, 101, CSV_ROW_REFUSALS);
+        const jira = row.sourceKind === 'JIRA';
+        const titleAt = (jira ? null : parseMapping(row))?.columns.findIndex((c) => c.target === 'title') ?? -1;
+        const page = await ImportStagedRepository.byOutcome(db, ctx, id, outcome, query.after ?? -1, 101, refusalCodesOf(row));
         const rows = page.slice(0, 100).map((r) => {
+            if (jira) return { ordinal: r.ordinal, line: null, title: jiraStagedTitle(JSON.parse(r.payloadEncrypted) as JiraStagedPayload), outcome: r.outcome, code: r.outcomeCode };
             const payload = JSON.parse(r.payloadEncrypted) as CsvStagedPayload;
             return {
                 ordinal: r.ordinal,
@@ -412,12 +507,13 @@ export async function listImportEntities(
     });
 }
 
-/** Refused rows a page while the CSV is built, and the pages of the largest file (100,000 rows). */
+/** Refused rows a page while the CSV is built, and the pages of the largest import (100,000 rows, a Jira one's links and files beside them). */
 const REFUSED_PAGE = 100;
-const REFUSED_PAGES = 1_000;
+const REFUSED_PAGES = 2_200;
 
 /**
- * The refused rows as CSV: the line, the code and the row's cells, written by
+ * The refused rows as CSV: the line, the code and the row's cells (a Jira
+ * import's: the kind, the code and what it is called), written by
  * Platform's CSV writer, which defuses a cell that opens like a formula. Audited
  * `IMPORT_EXPORTED` with the count alone.
  */
@@ -426,12 +522,18 @@ export async function refusedRowsCsv(ctx: RequestContext, id: string, locale: st
     return runInPmContext(ctx, async (db) => {
         const row = await loadImport(db, ctx, id);
         const outcome = row.importStartedAt !== null ? ('REFUSED' as const) : ('PLANNED_REFUSED' as const);
+        const jira = row.sourceKind === 'JIRA';
+        const header = jira ? ['Kind', 'Code', 'Title'] : ['Line', 'Code', ...parseScope(row).shape.headers];
         const out: string[][] = [];
         let after = -1;
         for (let n = 0; n < REFUSED_PAGES; n++) {
             // guardrail-allow: n+1 — a bounded walk of the refused rows, 100 a page.
-            const page = await ImportStagedRepository.byOutcome(db, ctx, id, outcome, after, REFUSED_PAGE, CSV_ROW_REFUSALS);
+            const page = await ImportStagedRepository.byOutcome(db, ctx, id, outcome, after, REFUSED_PAGE, refusalCodesOf(row));
             for (const r of page) {
+                if (jira) {
+                    out.push([r.entityKind, r.outcomeCode ?? '', jiraStagedTitle(JSON.parse(r.payloadEncrypted) as JiraStagedPayload)]);
+                    continue;
+                }
                 const payload = JSON.parse(r.payloadEncrypted) as CsvStagedPayload;
                 out.push([String(payload.line), r.outcomeCode ?? '', ...payload.cells]);
             }
@@ -445,39 +547,55 @@ export async function refusedRowsCsv(ctx: RequestContext, id: string, locale: st
             details: 'Downloaded the refused rows of an import',
             detailsJson: { category: 'data_lifecycle', operation: 'exported', recordCount: out.length, model: 'ImportStagedEntity' },
         });
-        return { fileName: `refused-${id}.csv`, body: csvForLocale(toCsv([['Line', 'Code', ...parseScope(row).shape.headers], ...out]), locale) };
+        return { fileName: `refused-${id}.csv`, body: csvForLocale(toCsv([header, ...out]), locale) };
     });
 }
 
 // ─── Mapping and people ────────────────────────────────────────────────────
 
 /**
- * Save the mapping, on the import's version: every column
- * a target, the target project one the person may write (or a new one with a
+ * Save the mapping, on the import's version: every column of a file, or a
+ * Jira project's statuses, types and link types, a target; the target project one the person may write (or a new one with a
  * prefix the workspace never held), statuses to the target team's states,
  * types to live types. A saved mapping asks for a new dry run.
  */
 export async function setImportMapping(ctx: RequestContext, id: string, raw: unknown, version: number | undefined): Promise<WorkImportDto> {
     await assertCanImport(ctx, id);
-    const parsed = CsvMappingSchema.safeParse(raw);
+    const isJira = typeof raw === 'object' && raw !== null && (raw as { kind?: unknown }).kind === 'jira';
+    if (isJira) assertJiraImportsOpen();
+    const parsed = isJira ? JiraMappingSchema.safeParse(raw) : CsvMappingSchema.safeParse(raw);
     if (!parsed.success) throw badRequest('The mapping is not valid.', { reason: 'MAPPING_INVALID', issues: parsed.error.issues.slice(0, 20).map((i) => ({ path: i.path, message: i.message })) });
-    const mapping = parsed.data;
+    const mapping: CsvMapping | JiraMapping = parsed.data;
     return runInPmContext(ctx, async (db) => {
         const row = await loadImport(db, ctx, id, true);
-        if (mapping.columns.length !== parseScope(row).shape.headers.length) throw badRequest('Map every column of the file.', { reason: 'MAPPING_INVALID' });
+        if ((row.sourceKind === 'JIRA') !== isJira) throw badRequest('The mapping is not valid.', { reason: 'MAPPING_INVALID' });
+        if ('kind' in mapping) assertNamesInCatalogue(mapping, parseJiraScope(row).catalogue);
+        else if (mapping.columns.length !== parseScope(row).shape.headers.length) throw badRequest('Map every column of the file.', { reason: 'MAPPING_INVALID' });
         if (row.importStartedAt !== null) throw new ConflictError('The mapping is changed only before the import starts.', { reason: 'IMPORT_STARTED' });
         await checkMappingTargets(db, ctx, row, mapping);
         await claimAct(db, ctx, row, ['MAPPING', 'CHECKED', 'FAILED'], version, { mappingEncrypted: JSON.stringify(mapping), status: 'MAPPING', failureCode: null, dryRunCountsJson: Prisma.DbNull }, (at) => new ConflictError('The mapping is changed only before the import starts.', { reason: 'IMPORT_STARTED', ...at }));
         await auditImport(db, ctx, row, 'WORK_IMPORT_MAPPING_SET', row.status, 'MAPPING', {
-            columns: mapping.columns.length,
+            columns: 'kind' in mapping ? 0 : mapping.columns.length,
             statuses: Object.keys(mapping.statuses).length,
             types: Object.keys(mapping.types).length,
+            ...('kind' in mapping ? { links: Object.keys(mapping.links).length } : {}),
         });
         return toDto(db, ctx, (await WorkImportRepository.get(db, ctx, id))!);
     });
 }
 
-async function checkMappingTargets(db: PrismaTx, ctx: RequestContext, row: WorkImportRow, mapping: CsvMapping): Promise<void> {
+/** Every status, type and link type a Jira mapping names is the project's, as the catalogue read when the import was made. */
+function assertNamesInCatalogue(mapping: JiraMapping, catalogue: JiraCatalogue): void {
+    const outside = (named: Record<string, unknown>, known: ReadonlyArray<{ id: string }>) => {
+        const ids = new Set(known.map((k) => k.id));
+        return Object.keys(named).some((id) => !ids.has(id));
+    };
+    if (outside(mapping.statuses, catalogue.statuses) || outside(mapping.types, catalogue.types) || outside(mapping.links, catalogue.linkTypes)) {
+        throw badRequest('The mapping names a status, type or link type the Jira project does not have.', { reason: 'MAPPING_INVALID' });
+    }
+}
+
+async function checkMappingTargets(db: PrismaTx, ctx: RequestContext, row: WorkImportRow, mapping: CsvMapping | JiraMapping): Promise<void> {
     let teamId: string;
     if (mapping.target.kind === 'existing') {
         const project = await ProjectRepository.getVisible(db, ctx, await visibleProjects(ctx, db), mapping.target.projectId);
@@ -490,7 +608,7 @@ async function checkMappingTargets(db: PrismaTx, ctx: RequestContext, row: WorkI
         teamId = mapping.target.teamId;
         // A prefix the workspace held is never reused, unless this source's earlier import holds it.
         if (await ProjectRepository.prefixTaken(db, ctx, mapping.target.keyPrefix)) {
-            const own = await ImportedEntityRepository.findMany(db, ctx, { sourceKind: row.sourceKind, sourceWorkspaceId: row.sourceWorkspaceId }, 'PROJECT', [CSV_PROJECT_ENTITY]);
+            const own = await ImportedEntityRepository.findMany(db, ctx, { sourceKind: row.sourceKind, sourceWorkspaceId: row.sourceWorkspaceId }, 'PROJECT', [projectEntityIdOf(row)]);
             const holder = await ProjectRepository.projectIdForPrefix(db, ctx, mapping.target.keyPrefix);
             if (!own[0] || !holder || holder.projectId !== own[0].recordId) {
                 throw new ConflictError(`The key prefix ${mapping.target.keyPrefix} is or was used in this workspace; prefixes are never reused.`, { reason: 'KEY_PREFIX_TAKEN' });
@@ -538,19 +656,31 @@ export async function setImportPeople(
 
 // ─── The acts ──────────────────────────────────────────────────────────────
 
-/** "Start a dry run" (decision 731): the job reads the file (or the staged copy) and plans every row. */
-export async function requestDryRun(ctx: RequestContext, id: string, version: number | undefined): Promise<WorkImportDto> {
+/**
+ * "Start a dry run" (decision 731): the job reads the file (or the staged copy)
+ * and plans every row. `fresh` makes a Jira import read its source again from
+ * the first page; without it, what was read is planned again.
+ */
+export async function requestDryRun(ctx: RequestContext, id: string, version: number | undefined, opts: { fresh?: boolean } = {}): Promise<WorkImportDto> {
     await assertCanImport(ctx, id);
     const dto = await runInPmContext(ctx, async (db) => {
         const row = await loadImport(db, ctx, id, true);
-        if (!row.mappingEncrypted) throw new ConflictError('Map the columns of the file first.', { reason: 'MAPPING_MISSING' });
+        if (row.sourceKind === 'JIRA') assertJiraImportsOpen();
+        if (!row.mappingEncrypted) throw new ConflictError(row.sourceKind === 'JIRA' ? 'Map the Jira project first.' : 'Map the columns of the file first.', { reason: 'MAPPING_MISSING' });
         if (row.importStartedAt !== null) throw new ConflictError('The import has started.', { reason: 'IMPORT_STARTED' });
-        await claimAct(db, ctx, row, ['MAPPING', 'CHECKED', 'FAILED'], version, { status: 'CHECKING', actingUserId: ctx.userId, failureCode: null, progressedAt: new Date() }, (at) => new ConflictError('A dry run starts before the import does.', { reason: 'IMPORT_STARTED', ...at }));
-        await auditImport(db, ctx, row, 'WORK_IMPORT_DRY_RUN_STARTED', row.status, 'CHECKING');
+        const fresh = opts.fresh === true && row.sourceKind === 'JIRA';
+        await claimAct(db, ctx, row, ['MAPPING', 'CHECKED', 'FAILED'], version, { status: 'CHECKING', actingUserId: ctx.userId, failureCode: null, progressedAt: new Date(), ...(fresh ? unread(parseJiraScope(row)) : {}) }, (at) => new ConflictError('A dry run starts before the import does.', { reason: 'IMPORT_STARTED', ...at }));
+        if (fresh) await ImportStagedRepository.deleteFor(db, ctx, id);
+        await auditImport(db, ctx, row, 'WORK_IMPORT_DRY_RUN_STARTED', row.status, 'CHECKING', fresh ? { fresh: true } : {});
         return toDto(db, ctx, (await WorkImportRepository.get(db, ctx, id))!);
     });
     await enqueue('pm-import-dry-run', { tenantId: ctx.tenantId, importId: id }, { jobId: importJobId(id, 'dry') });
     return dto;
+}
+
+/** A Jira import whose source is to be read again: nothing staged, nothing planned. */
+function unread(scope: JiraScope) {
+    return { stagedCount: 0, scopeEncrypted: JSON.stringify({ ...scope, stage: undefined, planned: undefined } satisfies JiraScope) };
 }
 
 /**
@@ -563,6 +693,7 @@ export async function startImport(ctx: RequestContext, id: string, version: numb
     const dto = await runInPmContext(ctx, async (db) => {
         const row = await loadImport(db, ctx, id, true);
         const dry = parseDryRun(row.dryRunCountsJson);
+        if (row.sourceKind === 'JIRA') assertJiraImportsOpen();
         if (row.status === 'CHECKED' && dry) {
             if (dry.blocking > 0) throw new ConflictError('Some open items miss a field their type requires. Map a value or give a default first.', { reason: 'FIELD_SET_UNMET', count: dry.blocking });
             if (dry.rows > IMPORT_LIMITS.maxItems) throw new AppError('An import holds at most 100,000 items.', 'UNPROCESSABLE_ENTITY', 422, true, { reason: 'IMPORT_SCOPE_TOO_LARGE', count: dry.rows });

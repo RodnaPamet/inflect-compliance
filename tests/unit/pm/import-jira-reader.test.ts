@@ -114,6 +114,17 @@ describe('reading a project', () => {
         expect(await readJiraChangelogs(conn, [])).toEqual(new Map());
     });
 
+    it('reads a change that names no new value as none, never as the word every object has for its text', async () => {
+        const { id } = fixture.issues[0]!;
+        const kept = fixture.histories.get(id)!;
+        fixture.histories.set(id, [{ id: '1', author: null, created: '2025-01-02T00:00:00.000+0000', items: [{ field: 'labels', fromString: 'old' } as never] }]);
+        try {
+            expect((await readJiraChangelogs(conn, [id])).get(id)!.map((h) => h.items)).toEqual([[{ field: 'labels', from: 'old', to: undefined }]]);
+        } finally {
+            fixture.histories.set(id, kept);
+        }
+    });
+
     it('an answer of another shape is unreadable; a throttle carries its wait; a sprint field of another shape is none', async () => {
         site.garbleSearch = true;
         await expect(searchJiraIssues(conn, 'project = X', ['summary'], null)).rejects.toBeInstanceOf(JiraUnreadableError);
