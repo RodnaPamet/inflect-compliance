@@ -99,6 +99,9 @@ const MIGRATED_PAGES = [
     'pm/inbox/loading.tsx',
     'pm/inbox/notification-preferences/page.tsx',
     'pm/inbox/notification-preferences/loading.tsx',
+    // A22c: Analytics (components in src/components/pm/analytics/).
+    'pm/analytics/page.tsx',
+    'pm/analytics/loading.tsx',
     // A16d, A16e: the roadmap, the goals and the initiatives (components in src/components/pm/goals/).
     'pm/roadmap/page.tsx',
     'pm/roadmap/loading.tsx',

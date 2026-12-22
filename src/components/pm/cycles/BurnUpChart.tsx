@@ -119,8 +119,9 @@ export function BurnUpChart({ points, truncated, loading, measure = 'items', sel
             ) : (
                 <>
                     {!asTable && (
-                        <div className="relative h-48 w-full" role="img" aria-label={t(`measure.aria.${measure}`, { scope: show(last?.scope ?? 0), completed: show(last?.completed ?? 0) })}>
+                        <div className="relative h-48 w-full">
                             <TimeSeriesChart
+                                ariaLabel={t(`measure.aria.${measure}`, { scope: show(last?.scope ?? 0), completed: show(last?.completed ?? 0) })}
                                 data={data}
                                 series={series}
                                 type="area"
