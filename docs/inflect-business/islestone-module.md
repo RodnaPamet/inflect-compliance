@@ -1169,7 +1169,7 @@ sub-phases it brings and its rough size.
 | A34 | Electrical design | 4.6 | L |
 | A35 (in four parts; two are built) | Automation engine | 5.1a–b | L |
 | A36 | Automation triggers, actions and builder | 5.1c–d | L |
-| A37 (in three parts; the first two are built) | Public API v1, idempotent requests, webhooks, project-restricted keys | 5.2 | L |
+| A37 (in three parts; the first two are built, and the third's server) | Public API v1, idempotent requests, webhooks, project-restricted keys | 5.2 | L |
 | A38 | Slack and comment by email | 5.4 | L |
 | A39 | Importers: framework, CSV, Jira | 5.5a–b | L |
 | A40 | Linear importer (new) | 5.5c | M |
@@ -4896,7 +4896,33 @@ As built (A37b, the public API v1 and idempotent requests):
 - **The document** is `public/openapi-pm-v1.json` (`npm run openapi:pm`), beside
   Platform's, which lists the same routes without their shapes.
 - **Left out**: the fields of estimates, goals, reviews and time, as in
-  Islestone's v1. Webhooks are A37c, after A35.
+  Islestone's v1. Webhooks are A37c.
+
+As built (A37c, webhooks on the server; their feed and their page are left):
+- **A webhook** is the workspace's or one project's: a name, an https address the
+  Platform's outbound guard allows, and the events it listens to. At most 25 a
+  workspace, under `pm_integrations.manage`, changed by a signed-in person alone.
+  The address and the signing secret are encrypted; the secret is answered once,
+  and a replaced one signs beside the new for 24 hours. Lists and the audit trail
+  name the address's host only.
+- **A delivery** is one event for one webhook: the event's ids, enum values and
+  field names, and a work item's key, title, status and project (Islestone's
+  decision 654), encrypted, 30 days. Signed as Standard Webhooks.
+- **An attempt** (`pm-webhook-delivery`) goes through the Platform's `safeFetch`,
+  no redirect followed, ten seconds, nothing of the answer kept. Eight over about
+  22 hours, four in flight a webhook. Only failing for 3 days and 20 deliveries
+  puts a webhook on hold, a refused address at once; a person turns it on again.
+- **The upkeep** (`pm-webhook-upkeep`) runs at night: lapsed attempts, lost jobs,
+  due holds, the 30 days. Islestone's runs every quarter of an hour, which it
+  takes here with A35's quarter-hourly list.
+- **What feeds it**: nothing yet. `queueWebhookDeliveriesForEvent` takes a row of
+  A35's automation outbox. A35 needs three things: the outbox also keeps an event
+  that a live webhook listens to, not only one a rule does; its dispatch calls
+  this function once an event, before the row is deleted; and
+  `WEBHOOK_PUBLIC_EVENT_NAMES` is typed over A35's event names, so the two stay
+  equal. Until then "Send test" and "Send again" are what sends.
+- **Left out**: the settings page in both languages, the bell of a hold, a
+  checklist's events (A33) and a rule's "Call webhook" (A36).
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
