@@ -59,6 +59,9 @@ export const DAILY_BUCKET_MS = 24 * HOUR_MS;
 /** The 4-hourly SharePoint delta dispatcher. */
 export const FOUR_HOURLY_BUCKET_MS = 4 * HOUR_MS;
 
+/** The modules' quarter-hour dispatcher (Islestone module A18a). */
+export const QUARTER_HOUR_BUCKET_MS = 15 * MINUTE_MS;
+
 /**
  * A stable job id for one (job, key) within one scheduling window.
  *

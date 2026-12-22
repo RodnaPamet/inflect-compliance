@@ -29,6 +29,9 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/billable-rates',
         'pm/billable-rates/[rateId]',
         'pm/billable-rates/workspace',
+        'pm/calendar-sync-settings',
+        'pm/calendar-sync/connect',
+        'pm/calendar-sync/connections',
         'pm/change-notices',
         'pm/cycles',
         'pm/cycles/[cycleId]',
@@ -259,12 +262,14 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         actions.map((action) => `${domain}.${action}`),
     ),
     roleLayer: PM_ROLE_LAYER,
-    jobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance', 'pm-cycle-rollover', 'pm-work-item-recurrence', 'pm-intake-snooze-wake', 'pm-intake-purge', 'pm-intake-email-fetch', 'pm-work-item-due', 'pm-notification-digest', 'pm-notification-purge', 'pm-page-purge', 'pm-page-sortkey-rebalance', 'pm-page-version-compaction', 'pm-goal-purge', 'pm-timesheet-reminder'],
+    jobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance', 'pm-cycle-rollover', 'pm-work-item-recurrence', 'pm-intake-snooze-wake', 'pm-intake-purge', 'pm-intake-email-fetch', 'pm-work-item-due', 'pm-notification-digest', 'pm-notification-purge', 'pm-page-purge', 'pm-page-sortkey-rebalance', 'pm-page-version-compaction', 'pm-goal-purge', 'pm-timesheet-reminder', 'pm-calendar-sync-dispatch', 'pm-calendar-sync-connection', 'pm-calendar-teardown'],
     nightlyJobs: ['pm-work-item-purge', 'pm-work-item-sortkey-rebalance', 'pm-cycle-rollover', 'pm-work-item-recurrence', 'pm-intake-snooze-wake', 'pm-intake-purge', 'pm-work-item-due', 'pm-notification-digest', 'pm-notification-purge', 'pm-page-purge', 'pm-page-sortkey-rebalance', 'pm-page-version-compaction', 'pm-goal-purge', 'pm-timesheet-reminder'],
     // A person reads the due reminder (A12c) and the digest (A12e), so they come at Islestone's hours: the reminder when
     // Platform's own task reminder does, the digest once the reminders have rung, and Monday's
     // timesheet reminder (A20d) at 09:20.
     nightlyJobTimes: { 'pm-work-item-due': '08:00', 'pm-notification-digest': '08:10', 'pm-timesheet-reminder': '09:20' },
+    // Calendar sync (A18a): each member's calendar catches up every quarter of an hour, while the deployment opens it.
+    quarterHourlyJobs: { 'pm-calendar-sync-dispatch': 'PM_CALENDAR_SYNC' },
     search: [],
     taskPage: null,
 };

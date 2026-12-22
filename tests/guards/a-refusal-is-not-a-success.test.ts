@@ -224,9 +224,15 @@ describe('an executor that computes a refusal must report one', () => {
             // 91 since `pm-page-version-compaction` (Islestone module A27a),
             // which refuses nothing: a page with nothing to thin is not
             // counted, and a failure throws.
-            callSites: 91,
-            carryingASignal: 15,
-            withoutASignal: 76,
+            // 94 since `module-quarter-hour-dispatch`, `pm-calendar-sync-dispatch`,
+            // `pm-calendar-sync-connection` and `pm-calendar-teardown`
+            // (Islestone module A18a). The run of a connection carries the
+            // provider's refusal as an error that is not retried; the others
+            // refuse nothing: a teardown throttled by the provider is counted
+            // in `remaining` and queued again, and a failure throws.
+            callSites: 95,
+            carryingASignal: 16,
+            withoutASignal: 79,
         });
     });
 

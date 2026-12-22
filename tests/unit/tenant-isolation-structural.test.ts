@@ -303,6 +303,13 @@ describe('Structural Guard: Tenant Isolation Conventions', () => {
             // runs in that workspace as its system user
             // (`usecases/pm/intake-email.ts`).
             'pm-email',
+            // Islestone module A18a — `/api/pm-calendar/callback`, where
+            // Google and Microsoft return after a member connects their
+            // calendar: each redirects to one fixed URI. The workspace comes
+            // from the state cookie this server sealed, whose person must be
+            // the session's, and `requirePermission` asks that workspace's
+            // key before anything is read or stored.
+            'pm-calendar',
         ]);
 
         // Legacy routes are allowed as documented thin wrappers

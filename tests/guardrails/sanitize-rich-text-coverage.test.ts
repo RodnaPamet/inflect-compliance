@@ -341,6 +341,9 @@ const RICH_TEXT_COVERAGE: Readonly<
  * text — sanitisation does not apply. Each carries a written reason.
  */
 const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
+    CalendarConnection:
+        "tokenEncrypted is the member's OAuth token as JSON (Islestone module A18a), written by the connect and refresh paths " +
+        'and read by the sync jobs alone; no response and no page carries it.',
     TimeOff:
         'offType is one of three closed codes (Islestone module A21a), held to them by TimeOffTypeSchema and padded by ' +
         'padTimeOffType in lib/pm/workload/time-off.ts, never free text.',

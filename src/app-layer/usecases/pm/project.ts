@@ -37,6 +37,7 @@ import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
+import { syncCalendars } from './calendar-sync-enqueue';
 import { lockLinkableInitiative } from './initiative';
 import { applyProjectTemplateInTx } from './project-template';
 import { dateOnly } from './work-item-shared';
@@ -209,6 +210,7 @@ export async function setProjectArchived(ctx: RequestContext, projectId: string,
         if (!project) throw notFound('Project not found');
         if (Boolean(project.archivedAt) === archived) return toProjectDto(project);
         await ProjectRepository.setArchived(db, ctx, projectId, archived ? new Date() : null);
+        syncCalendars(db, ctx, 'workspace');
         await PageRepository.recordProjectScopeNotices(db, ctx, projectId);
         await logEvent(db, ctx, {
             action: archived ? 'PROJECT_ARCHIVED' : 'PROJECT_UNARCHIVED',
@@ -227,6 +229,7 @@ export async function deleteProject(ctx: RequestContext, projectId: string) {
         const project = await ProjectRepository.getVisible(db, ctx, await visibleProjects(ctx, db), projectId);
         if (!project) throw notFound('Project not found');
         await ProjectRepository.softDelete(db, ctx, projectId);
+        syncCalendars(db, ctx, 'workspace');
         await PageRepository.recordProjectScopeNotices(db, ctx, projectId);
         await logEvent(db, ctx, {
             action: 'PROJECT_DELETED',
@@ -249,6 +252,7 @@ export async function restoreProject(ctx: RequestContext, projectId: string) {
             throw notFound('Deleted project not found');
         }
         await ProjectRepository.restore(db, ctx, projectId);
+        syncCalendars(db, ctx, 'workspace');
         await PageRepository.recordProjectScopeNotices(db, ctx, projectId);
         await logEvent(db, ctx, {
             action: 'PROJECT_RESTORED',

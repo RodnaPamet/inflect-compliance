@@ -42,6 +42,7 @@ import { watchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 
 import { ringWatchers } from './bells';
+import { syncCalendars } from './calendar-sync-enqueue';
 import { inProjectSequenceQueue } from './project-sequence-queue';
 import { applyStateAudit, assertParentAllowed, getWorkItem, sortKeyForPosition } from './work-item';
 import { lockWorkItemGraph } from './work-item-graph-lock';
@@ -260,6 +261,7 @@ export async function moveWorkItemToProject(ctx: RequestContext, id: string, inp
                 metadata: { fromProjectId: item.projectId, toProjectId: dest.id, fromKey, toKey, movedCount: rows.length, stateRemapped, clearedCustomFieldValues },
             });
             ringWatchers(db, ctx, id, 'updated', watchPhrase('moved', { from: fromKey, to: toKey }));
+            syncCalendars(db, ctx, { workItemIds: rows.map((r) => r.id) });
             return { fromKey, toKey, movedCount: rows.length };
         }),
     );
