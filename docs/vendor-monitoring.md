@@ -136,11 +136,12 @@ User-Agent, a public page, `robots.txt`, `Crawl-delay`).
    `content-type: application/http-message-signatures-directory+json`, a
    `content-digest`, a `signature-input` that names `"content-digest"`, and a
    `signature`. A 404 means the key is not set.
-3. Optional, and the same check Cloudflare publishes:
-   `cargo install http-signature-directory`, then
-   `http-signature-directory <APP_URL>`. It ends with "HTTP signature
-   directory is valid!". It proves that no proxy in front of the app rewrites
-   the response, which the committed record cannot.
+3. The check Cloudflare publishes accepts it. Run the **Web Bot Auth
+   directory** workflow (`.github/workflows/web-bot-auth-directory.yml`) by
+   hand; its step "Judge the directory production serves" ends with "HTTP
+   signature directory is valid!". It proves that no proxy in front of the app
+   rewrites the response, which the committed record cannot. The workflow also
+   runs every Monday.
 4. `<APP_URL>/bots/vendor-monitor` loads without signing in and states what
    the monitor actually fetches.
 
