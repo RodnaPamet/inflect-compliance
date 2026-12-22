@@ -530,6 +530,74 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         codes: ['ERP_HR_ABSENCE_RECORDED', 'ERP_HR_ABSENCE_DECIDED', 'ERP_HR_ABSENCE_CANCELLED'],
         why: 'logAbsence takes its caller’s literal code (Inflect Business P22.3)',
     },
+    'src/app-layer/usecases/erp/hr/benefits/certificates.ts': {
+        sites: 2,
+        codes: [
+            'ERP_NOI_CERTIFICATE_PREPARED',
+            'ERP_NOI_CERTIFICATE_SUBMITTED',
+            'ERP_NOI_CERTIFICATE_APPROVED',
+            'ERP_NOI_CERTIFICATE_DISCARDED',
+            'ERP_NOI_CERTIFICATE_READ',
+            'ERP_NOI_CERTIFICATE_SHEET_EXPORTED',
+        ],
+        why: 'the one step writer of a certificate, and its two whole reads (P24.2)',
+    },
+    'src/app-layer/usecases/erp/hr/benefits/documents.ts': {
+        sites: 1,
+        codes: [
+            'ERP_BENEFIT_DOCUMENT_RECORDED',
+            'ERP_BENEFIT_DOCUMENT_CHANGED',
+            'ERP_BENEFIT_DOCUMENT_HELD',
+            'ERP_BENEFIT_DOCUMENT_RELEASED',
+            'ERP_BENEFIT_DOCUMENT_WITHDRAWN',
+        ],
+        why: 'each change to a benefit document names its audit action to the one locked writer (P24.2)',
+    },
+    'src/app-layer/usecases/erp/hr/benefits/mandates.ts': {
+        sites: 1,
+        codes: [
+            'ERP_NOI_MANDATE_ACTIVATED',
+            'ERP_NOI_MANDATE_REVOKED',
+        ],
+        why: 'a mandate activated or revoked by the one locked writer (P24.2)',
+    },
+    'src/app-layer/usecases/erp/hr/declarations/attempt-support.ts': {
+        sites: 1,
+        codes: [
+            'ERP_DECLARATION_ATTEMPT_PREPARED',
+            'ERP_DECLARATION_ATTEMPT_HANDED_OFF',
+            'ERP_DECLARATION_ATTEMPT_SIGNING_REFUSED',
+            'ERP_DECLARATION_ATTEMPT_UNCERTAIN',
+            'ERP_DECLARATION_ATTEMPT_RECEIPT',
+            'ERP_DECLARATION_ATTEMPT_RECEIPT_WITHDRAWN',
+            'ERP_DECLARATION_ATTEMPT_ACCEPTED',
+            'ERP_DECLARATION_ATTEMPT_PARTLY_ACCEPTED',
+            'ERP_DECLARATION_ATTEMPT_REJECTED',
+            'ERP_DECLARATION_ATTEMPT_NOT_SENT',
+            'ERP_DECLARATION_ATTEMPT_OWNER_CHANGED',
+        ],
+        why: 'ERP_DECLARATION_ATTEMPT_<kind>, the one step writer of a payroll filing (P24.1)',
+    },
+    'src/app-layer/usecases/erp/hr/declarations/declarations.ts': {
+        sites: 1,
+        codes: [
+            'ERP_DECLARATION_PREPARED',
+            'ERP_DECLARATION_SUBMITTED',
+            'ERP_DECLARATION_APPROVED',
+            'ERP_DECLARATION_DISCARDED',
+        ],
+        why: 'ERP_DECLARATION_<verb>, the steps of a payroll declaration (P24.1)',
+    },
+    'src/app-layer/usecases/erp/hr/declarations/views.ts': {
+        sites: 1,
+        codes: [
+            'ERP_DECLARATION_READ',
+            'ERP_DECLARATION_RECORD_READ',
+            'ERP_DECLARATION_MONTH_READ',
+            'ERP_DECLARATION_SHEET_EXPORTED',
+        ],
+        why: 'the read event, upper-cased: each read of declared figures goes on record (P24.1)',
+    },
     'src/app-layer/usecases/erp/hr/employments.ts': {
         sites: 1,
         codes: [
