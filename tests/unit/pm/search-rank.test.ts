@@ -6,8 +6,8 @@
  * substring over subtitle substring, or the palette shows weak matches first.
  */
 
-import { capPerType, computeContentScore, computeRankScore, sortHits } from '@/lib/pm/search/rank';
-import type { SearchHit } from '@/lib/pm/search/types';
+import { capPerType, computeContentScore, computeRankScore, sortHits, withNameHits } from '@/lib/pm/search/rank';
+import type { SearchHit, SearchResponse } from '@/lib/pm/search/types';
 
 describe('computeRankScore — match bands', () => {
     it('exact title match outranks prefix match', () => {
@@ -139,5 +139,28 @@ describe('pages', () => {
         const out = capPerType([hit('g1', 'page', 9), hit('g2', 'page', 8)], 1, ['page']);
         expect(out).toMatchObject({ perTypeCounts: { page: 1 }, truncated: true });
         expect(out.kept.map((h) => h.id)).toEqual(['g1']);
+    });
+});
+
+describe("withNameHits: what an attached file's name found", () => {
+    const answer = (hits: SearchHit[], over: Partial<SearchResponse['meta']> = {}): SearchResponse => ({
+        hits,
+        meta: { query: 'q', perTypeCounts: { workItem: hits.length }, perTypeLimit: 2, truncated: false, contentMatchesBounded: false, ...over },
+    });
+
+    it('comes after the rest, each record once, within the limit of its kind', () => {
+        const merged = withNameHits(answer([hit('a', 'workItem', 50)]), answer([hit('a', 'workItem', 9), hit('b', 'workItem', 8), hit('c', 'workItem', 7)]));
+        expect(merged.hits.map((h) => h.id)).toEqual(['a', 'b']);
+        expect(merged.meta).toMatchObject({ perTypeCounts: { workItem: 2 }, truncated: true });
+    });
+
+    it('a record found twice is not a cut answer, and a bounded search stays said', () => {
+        const merged = withNameHits(answer([hit('a', 'workItem', 50)]), answer([hit('a', 'workItem', 9)], { contentMatchesBounded: true }));
+        expect(merged.meta).toMatchObject({ truncated: false, contentMatchesBounded: true });
+    });
+
+    it('without an answer for the names, what was found stays as it is', () => {
+        const found = answer([hit('a', 'workItem', 50)]);
+        expect(withNameHits(found, null)).toBe(found);
     });
 });
