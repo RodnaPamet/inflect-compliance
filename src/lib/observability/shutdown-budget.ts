@@ -39,3 +39,12 @@ export const SHUTDOWN_TOTAL_CEILING_MS = 20_000;
  */
 export const SHUTDOWN_STAGES_TOTAL_MS =
     SHUTDOWN_AUDIT_FLUSH_MS + SHUTDOWN_PAUSE_RUNS_MS + SHUTDOWN_OTEL_MS + SHUTDOWN_SENTRY_MS;
+
+/**
+ * The PM collaboration server's own stage (Islestone module A25;
+ * `scripts/collab.ts`): on SIGTERM it stores every page with pending changes
+ * and closes its connections within this, before the audit and telemetry
+ * stages, inside the `collab` service's 20-second `stop_grace_period`
+ * (`deploy/docker-compose.prod.yml`). Not one of the web tier's stages.
+ */
+export const SHUTDOWN_COLLAB_STORE_MS = 12_000;

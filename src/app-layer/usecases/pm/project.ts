@@ -29,6 +29,7 @@ import { isValidKeyPrefix, normaliseKeyPrefix } from '@/app-layer/domain/pm/work
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanReadGoals } from '@/app-layer/policies/pm/goal';
 import { assertCanArchiveProject, assertCanCreateProject, assertCanEditProject, assertCanReadWorkConfig } from '@/app-layer/policies/pm/work-config';
+import { PageRepository } from '@/app-layer/repositories/pm/PageRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
 import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
 import type { PrismaTx } from '@/lib/db-context';
@@ -208,6 +209,7 @@ export async function setProjectArchived(ctx: RequestContext, projectId: string,
         if (!project) throw notFound('Project not found');
         if (Boolean(project.archivedAt) === archived) return toProjectDto(project);
         await ProjectRepository.setArchived(db, ctx, projectId, archived ? new Date() : null);
+        await PageRepository.recordProjectScopeNotices(db, ctx, projectId);
         await logEvent(db, ctx, {
             action: archived ? 'PROJECT_ARCHIVED' : 'PROJECT_UNARCHIVED',
             entityType: 'Project',
@@ -225,6 +227,7 @@ export async function deleteProject(ctx: RequestContext, projectId: string) {
         const project = await ProjectRepository.getVisible(db, ctx, await visibleProjects(ctx, db), projectId);
         if (!project) throw notFound('Project not found');
         await ProjectRepository.softDelete(db, ctx, projectId);
+        await PageRepository.recordProjectScopeNotices(db, ctx, projectId);
         await logEvent(db, ctx, {
             action: 'PROJECT_DELETED',
             entityType: 'Project',
@@ -246,6 +249,7 @@ export async function restoreProject(ctx: RequestContext, projectId: string) {
             throw notFound('Deleted project not found');
         }
         await ProjectRepository.restore(db, ctx, projectId);
+        await PageRepository.recordProjectScopeNotices(db, ctx, projectId);
         await logEvent(db, ctx, {
             action: 'PROJECT_RESTORED',
             entityType: 'Project',
