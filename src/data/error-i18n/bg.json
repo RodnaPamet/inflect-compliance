@@ -1971,6 +1971,7 @@
   "This proposal needs two independent approvers, so it must be approved exactly as proposed — an edit after the first signature would commit content nobody signed twice. Reject it and propose the corrected content instead.": "Това предложение изисква двама независими одобряващи, така че трябва да бъде одобрено точно както е предложено — редакция след първия подпис би записала съдържание, което никой не е подписал два пъти. Отхвърлете го и предложете коригираното съдържание.",
   "This proposal predates the current question set and cannot be approved": "Това предложение е отпреди текущия набор от въпроси и не може да бъде одобрено",
   "This question has no verdict in the assessment.": "Този въпрос няма заключение в оценката.",
+  "This read would take more than {0} review requests. Narrow the filter or the window.": "Това четене би обхванало повече от {0} заявки за преглед. Стеснете филтъра или периода.",
   "This recipient list belongs to another project.": "Този списък с получатели принадлежи на друг проект.",
   "This record was changed by someone else. Reload it and try again.": "Този запис е променен от някой друг. Заредете го отново и опитайте пак.",
   "This release cannot read that evidence proposal.": "Тази версия не може да прочете това предложение за доказателство.",
