@@ -3355,6 +3355,14 @@
       "progressLine": "{extracted} extracted · {skipped} skipped · {errored} errored · {total} total entries",
       "extracted": "Extracted: {count}",
       "skipped": "Skipped: {count}",
+      "skippedFile": "{path}: {reason}",
+      "skipReasons": {
+        "fileTooLarge": "larger than one evidence file may be",
+        "extensionNotAllowed": "this type of file is not imported",
+        "unsafePath": "its name or folder path is not allowed",
+        "compressionRatio": "compressed far more than an ordinary file, so it was not unpacked",
+        "other": "not imported"
+      },
       "errored": "Errored: {count}",
       "firstError": "First error: {error}",
       "jobFailed": "Job failed",

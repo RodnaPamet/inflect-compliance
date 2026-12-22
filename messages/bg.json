@@ -3355,6 +3355,14 @@
       "progressLine": "{extracted} извлечени · {skipped} пропуснати · {errored} с грешка · {total} общо записи",
       "extracted": "Извлечени: {count}",
       "skipped": "Пропуснати: {count}",
+      "skippedFile": "{path}: {reason}",
+      "skipReasons": {
+        "fileTooLarge": "по-голям е от допустимото за един файл с доказателство",
+        "extensionNotAllowed": "този тип файл не се импортира",
+        "unsafePath": "името му или пътят до папката не са позволени",
+        "compressionRatio": "компресиран е много повече от обикновен файл, затова не е разархивиран",
+        "other": "не е импортиран"
+      },
       "errored": "С грешка: {count}",
       "firstError": "Първа грешка: {error}",
       "jobFailed": "Задачата е неуспешна",
