@@ -1,6 +1,6 @@
 /**
- * A rule's configuration in words (Islestone modules A35e, A36b and A36c; Islestone's
- * `rule-words.ts`, sub-phases 5.1b and 5.1d, same licensor): the trigger, its filter, the
+ * A rule's configuration in words (Islestone modules A35e, A36b, A36c and A38e; Islestone's
+ * `rule-words.ts`, sub-phases 5.1b, 5.1d and 5.4b, same licensor): the trigger, its filter, the
  * conditions and the action, as a person reads them. Pure: the translator (of
  * `modules.pm.automations`) and the names come in, so a unit test reads every
  * sentence. Beyond Islestone, a filter's condition names its field and its value
@@ -14,7 +14,7 @@ import type { AutomationRuleData } from '@/lib/pm/automation/types';
 export type Translate = (key: string, values?: Record<string, string | number>) => string;
 
 /** What a rule may name by id. */
-export type NamedRecord = 'project' | 'team' | 'state' | 'label' | 'type' | 'cycle' | 'milestone' | 'goal' | 'person' | 'list' | 'rule' | 'webhook';
+export type NamedRecord = 'project' | 'team' | 'state' | 'label' | 'type' | 'cycle' | 'milestone' | 'goal' | 'person' | 'list' | 'rule' | 'webhook' | 'chatChannel';
 /** Names by id, for whatever the rule names; an unknown id has none. */
 export type RuleNames = Readonly<Record<NamedRecord, (id: string) => string | undefined>>;
 
@@ -131,9 +131,11 @@ export function actionWords(t: Translate, rule: Pick<AutomationRuleData, 'action
     const nameOf = (record: NamedRecord, id: string) => names[record](id) ?? t('words.unknown');
     switch (action.actionType) {
         case 'NOTIFY': {
-            const { roles, userIds, recipientListIds } = action.config;
+            const { roles, userIds, recipientListIds, chatChannelIds } = action.config;
             const who = [...roles.map((r) => t(`roles.${r}`)), ...userIds.map((id) => nameOf('person', id)), ...recipientListIds.map((id) => nameOf('list', id))];
-            return t('words.notify', { who: who.join(', ') });
+            const channels = chatChannelIds.map((id) => names.chatChannel(id) ?? t('words.aChatChannel')).join(', ');
+            if (who.length === 0) return t('words.postToChannels', { channels });
+            return channels ? t('words.notifyChannels', { who: who.join(', '), channels }) : t('words.notify', { who: who.join(', ') });
         }
         case 'CREATE_WORK_ITEM': {
             const project = nameOf('project', action.config.projectId);

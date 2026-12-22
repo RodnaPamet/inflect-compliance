@@ -74,6 +74,8 @@ export const bellKeys = {
     webhookHeld: (tenantId: string, webhookId: string, heldAt: Date, userId: string) => `${tenantId}:PM_WEBHOOK_HELD:${webhookId}:${heldAt.getTime()}:${userId}`,
     /** Slack stopped a connection (A38b): once each time and person, told apart by when it was. */
     chatConnectionStopped: (tenantId: string, connectionId: string, stoppedAt: Date, userId: string) => `${tenantId}:PM_CHAT_CONNECTION_STOPPED:${connectionId}:${stoppedAt.getTime()}:${userId}`,
+    /** Rules' posts to a Slack channel stopped (A38e): once each time and person. */
+    chatChannelStopped: (tenantId: string, channelId: string, stoppedAt: Date, userId: string) => `${tenantId}:PM_CHAT_CHANNEL_REMOVED:${channelId}:${stoppedAt.getTime()}:${userId}`,
     /** The same for a file on a page (A32a): its type is about an item unless the key says `page`. */
     fileHeldOnPage: (tenantId: string, type: 'PM_FILE_QUARANTINED' | 'PM_FILE_UNCHECKED', pageId: string, storedFileId: string, userId: string) => `${tenantId}:${type}:page:${pageId}:${storedFileId}:${userId}`,
     /** The same for a checklist record's evidence (A32d). */
