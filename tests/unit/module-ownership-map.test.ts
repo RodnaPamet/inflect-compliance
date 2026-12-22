@@ -258,6 +258,7 @@ describe('owners', () => {
             'schemaFiles.crm-marketing.prisma',
             'schemaFiles.crm-orders.prisma',
             'schemaFiles.crm.prisma',
+            'schemaFiles.pm-analytics.prisma',
             'schemaFiles.pm-cycles.prisma',
             'schemaFiles.pm-fields.prisma',
             'schemaFiles.pm-goals.prisma',
