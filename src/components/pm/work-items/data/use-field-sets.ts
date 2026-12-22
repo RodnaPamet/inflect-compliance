@@ -67,6 +67,22 @@ export function useFieldSet(typeId: string | undefined, projectId: string | unde
     );
 }
 
+/**
+ * Which of an item's two dates its type hides, for the timeline (A15) and the
+ * calendar (A17): a built-in rule is the type's across the workspace.
+ */
+export function useHiddenDates(): (row: { typeId: string }) => { startDate: boolean; dueDate: boolean } {
+    const { fieldSetEntries, types } = useWorkConfig();
+    return useMemo(() => {
+        const of = (typeId: string) => {
+            const { builtIn } = resolveFieldSet(fieldSetEntries, typeId);
+            return { startDate: builtIn.startDate === 'HIDDEN', dueDate: builtIn.dueDate === 'HIDDEN' };
+        };
+        const byType = new Map(types.map((t) => [t.id, of(t.id)] as const));
+        return (row) => byType.get(row.typeId) ?? of(row.typeId);
+    }, [fieldSetEntries, types]);
+}
+
 interface FieldSetRefusal {
     reason: 'FIELD_SET_UNMET' | 'FIELD_HIDDEN';
     fields: string[];
