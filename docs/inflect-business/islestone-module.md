@@ -2365,6 +2365,18 @@ the quick-open):
 - **Left out**: attachments' names (A32), and intake requests, templates and page
   versions, which Islestone does not index.
 
+As built (A11b, the search read; Islestone's `GET /search`):
+- **`GET /api/t/<slug>/pm/search?q=&limit=`** (`pm_projects.view`; items need
+  `pm_work_items.view`, else the count is 0 and never a refusal): work items by
+  key, title, description and comment, projects by name and prefix, ranked, 5 of
+  each kind by default and 25 at most. A title match ranks above every text
+  match. A typed or retired key ranks first.
+- **Nothing tells of what the reader may not see.** The functions filter before
+  they count or rank, so a hit, a count, a snippet and `contentMatchesBounded`
+  speak only of the reader's own live items. The five best text hits carry a
+  snippet of 120 characters, decrypted under the same visibility and never kept.
+- **The query is never logged** and always a bind parameter.
+
 As built (A13a, reviews on the server; A13 is Islestone's 2.8 in four parts: this
 one, a type's default steps with the Done check, the reminders, the browser;
 its ADR 0009 and decisions 148 to 165):
