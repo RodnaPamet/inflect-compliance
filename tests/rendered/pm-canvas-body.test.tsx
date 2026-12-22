@@ -92,7 +92,7 @@ afterEach(() => {
 });
 
 async function show() {
-    const view = render(<CanvasBody pageId="pg-8" />);
+    const view = render(<CanvasBody pageId="pg-8" canvasKind="WHITEBOARD" />);
     await act(async () => undefined);
     return view;
 }
