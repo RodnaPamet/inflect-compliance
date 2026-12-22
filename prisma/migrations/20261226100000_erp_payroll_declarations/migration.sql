@@ -759,9 +759,12 @@ BEGIN
           AND NOT (e."eventKind" = 'RECEIPT_WITHDRAWN' AND NEW."receivedAt" IS NULL AND NEW."incomingNumber" IS NULL AND e."incomingNumber" IS NOT DISTINCT FROM OLD."incomingNumber") THEN
         RAISE EXCEPTION 'ERP_DECLARATION_FIXED: a recorded step is never rewritten';
     END IF;
-    IF NEW."attemptStatus" = 'DISPATCHING' AND OLD."attemptStatus" = 'READY' AND NEW."declarationId" IS NOT NULL
-       AND erp_declaration_disputed(d."tenantId", d."bookId", d."declarationKind", d."periodLabel") THEN
-        RAISE EXCEPTION 'ERP_DECLARATION_DISPUTED: this month''s filing is in doubt';
+    -- Nested, because `d` is read only where it was filled.
+    IF NEW."declarationId" IS NOT NULL THEN
+        IF NEW."attemptStatus" = 'DISPATCHING' AND OLD."attemptStatus" = 'READY'
+           AND erp_declaration_disputed(d."tenantId", d."bookId", d."declarationKind", d."periodLabel") THEN
+            RAISE EXCEPTION 'ERP_DECLARATION_DISPUTED: this month''s filing is in doubt';
+        END IF;
     END IF;
     RETURN NEW;
 END;

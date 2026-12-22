@@ -110,10 +110,10 @@ export const ZERO_D6: D6Amounts = { stateInsuranceMinor: 0, universalPensionMino
 export const D6_FIELDS = Object.keys(ZERO_D6) as readonly (keyof D6Amounts)[];
 
 /** The liability each amount of declaration 6 pays. */
-export const D6_LIABILITY: Readonly<Record<keyof D6Amounts, PayrollLiability>> = {
+export const D6_LIABILITY = {
     stateInsuranceMinor: 'STATE_INSURANCE', universalPensionMinor: 'SUPPLEMENTARY_PENSION', professionalPensionMinor: 'PROFESSIONAL_PENSION',
     healthInsuranceMinor: 'HEALTH_INSURANCE', incomeTaxMinor: 'INCOME_TAX',
-};
+} as const satisfies Readonly<Record<keyof D6Amounts, PayrollLiability>>;
 /** The amounts a kind of declaration states. */
 export const FIELDS_OF_KIND: Readonly<Record<DeclarationKind, readonly (keyof D6Amounts)[]>> = {
     CONTRIBUTIONS: D6_FIELDS.filter((f) => f !== 'incomeTaxMinor'),
