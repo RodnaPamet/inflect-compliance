@@ -27,6 +27,7 @@ import type { RelationRow } from '@/lib/pm/work-items/types';
 
 import { ItemRichText } from '../../item-text/ItemRichText';
 import { ItemTextBox, ItemTextPrompt } from '../../item-text/ItemTextBox';
+import { useUsableRecipientLists } from '../../recipient-lists/use-recipient-lists';
 import { memberLabel, useMembers, useWorkConfig } from '../data/use-work-config';
 import { useWorkItemActivity, useWorkItemCollab, useWorkItemComments, useWorkItemLinks, useWorkItemRelations, useWorkItemWatchers } from '../data/use-work-item-collab';
 import { AddMemberPicker } from '../pickers';
@@ -292,12 +293,13 @@ export function LinksPanel({ workItemId, canEdit }: { workItemId: string; canEdi
 
 // ─── Watchers ─────────────────────────────────────────────────────────────
 
-export function WatchersPanel({ workItemId, canEdit }: { workItemId: string; canEdit: boolean }) {
+export function WatchersPanel({ workItemId, projectId, canEdit }: { workItemId: string; projectId: string; canEdit: boolean }) {
     const tWatchers = useTranslations('modules.pm.workItems');
     const me = useCurrentUserId();
     const nameOf = useMemberName();
     const { data } = useWorkItemWatchers(workItemId);
     const collab = useWorkItemCollab(workItemId);
+    const { data: lists } = useUsableRecipientLists(canEdit ? projectId : null);
     const watching = (data ?? []).some((w) => w.userId === me);
     return (
         <section aria-labelledby={`watchers-${workItemId}`} className="space-y-default">
@@ -325,6 +327,18 @@ export function WatchersPanel({ workItemId, canEdit }: { workItemId: string; can
             </ul>
             {data && data.length === 0 && <p className="text-sm text-content-muted">{tWatchers('detail.noWatchers')}</p>}
             {canEdit && data && <AddMemberPicker label={tWatchers('detail.addWatcher')} exclude={data.map((w) => w.userId)} onAdd={(userId) => void collab.watch(userId, false)} />}
+            {canEdit && (lists ?? []).length > 0 && (
+                <Combobox
+                    id={`watchers-recipient-list-${workItemId}`}
+                    selected={null}
+                    setSelected={(o) => o && void collab.addRecipientList(o.value)}
+                    options={(lists ?? []).map((l) => ({ value: l.id, label: l.name }))}
+                    caret
+                    placeholder={tWatchers('detail.addRecipientList')}
+                    searchPlaceholder={tWatchers('detail.searchRecipientLists')}
+                    buttonProps={{ 'aria-label': tWatchers('detail.addRecipientList') }}
+                />
+            )}
         </section>
     );
 }

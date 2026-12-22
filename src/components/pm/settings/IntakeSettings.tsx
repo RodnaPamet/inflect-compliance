@@ -2,9 +2,9 @@
 
 /**
  * The PM module's settings → Intake (Islestone module A8; Islestone's
- * `IntakeSettings.tsx`, same licensor, without the recipient list, which
- * Islestone's 2.7e brings): per project, whether it takes requests, its notify
- * list (the members a new request rings) and its forms (create, edit, publish,
+ * `IntakeSettings.tsx`, same licensor): per project, whether it takes
+ * requests, its notify list (the members a new request rings), the one
+ * recipient list it rings beside it (A12g2) and its forms (create, edit, publish,
  * archive, through the builder). The writes are offered only when
  * the server's affordances say so (`intakeAffordances().manage`); a component
  * never checks a role. A published public form (A9b2) offers its link to
@@ -27,8 +27,10 @@ import { CopyButton } from '@/components/ui/copy-button';
 import { useToast } from '@/components/ui/hooks';
 import { Switch } from '@/components/ui/switch';
 import { memberLabel, useMembers } from '@/components/pm/work-items/data/use-work-config';
+import { useAllUsableRecipientLists } from '@/components/pm/recipient-lists/use-recipient-lists';
 import { intakeFormPath, projectIntakePath, publicIntakeFormPath } from '@/lib/pm/intake/paths';
 import type { IntakeAffordances, IntakeFormData, ProjectIntakeSettings } from '@/lib/pm/intake/types';
+import type { RecipientListData } from '@/lib/pm/recipient-lists/types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 
 import { INTAKE_PATHS, intakeRefusal, useIntakeApi, useIntakeForms, useProjectIntakes } from '@/components/pm/intake/data/intake-data';
@@ -40,12 +42,15 @@ const noSubscribe = () => () => {};
 function ProjectIntakeCard({
     project,
     forms,
+    lists,
     canManage,
     publicForms,
     inboundEmail,
 }: {
     project: ProjectIntakeSettings;
     forms: IntakeFormData[];
+    /** The live recipient lists usable on this project: the workspace's and its own. */
+    lists: RecipientListData[];
     canManage: boolean;
     publicForms: boolean;
     inboundEmail: boolean;
@@ -62,7 +67,14 @@ function ProjectIntakeCard({
     const memberOptions = members.map((m) => ({ value: m.id, label: memberLabel(m) ?? m.id }));
     const notify = memberOptions.filter((o) => project.notifyUserIds.includes(o.value));
 
-    const save = async (body: { enabled: boolean; notifyUserIds?: string[]; emailEnabled?: boolean }) => {
+    const listOptions = [
+        { value: '', label: t('recipientListNone') },
+        ...lists.map((l) => ({ value: l.id, label: l.projectId ? l.name : t('recipientListWorkspace', { name: l.name }) })),
+        // An archived list stays named, and rings nobody until it is restored.
+        ...(project.recipientListId && !lists.some((l) => l.id === project.recipientListId) ? [{ value: project.recipientListId, label: t('recipientListArchived') }] : []),
+    ];
+
+    const save = async (body: { enabled: boolean; notifyUserIds?: string[]; recipientListId?: string | null; emailEnabled?: boolean }) => {
         try {
             await send('PUT', INTAKE_PATHS.projectIntake(project.projectId), body);
             toast.success(t('saved', { project: project.projectName }));
@@ -126,6 +138,19 @@ function ProjectIntakeCard({
                             caret
                             placeholder={t('notifyNone')}
                             buttonProps={{ 'aria-label': t('notifyFor', { project: project.projectName }) }}
+                        />
+                    </div>
+                    <div className="space-y-tight">
+                        <Heading level={3}>{t('recipientList')}</Heading>
+                        <p className="text-xs text-content-muted">{t('recipientListHint')}</p>
+                        <Combobox
+                            id={`pm-intake-recipient-list-${project.projectId}`}
+                            selected={listOptions.find((o) => o.value === (project.recipientListId ?? '')) ?? null}
+                            setSelected={(o) => canManage && o && (o.value || null) !== project.recipientListId && void save({ enabled: true, recipientListId: o.value || null })}
+                            options={listOptions}
+                            disabled={!canManage}
+                            caret
+                            buttonProps={{ 'aria-label': t('recipientListFor', { project: project.projectName }) }}
                         />
                     </div>
                     <div className="space-y-tight">
@@ -254,6 +279,7 @@ export function IntakeSettings({
     const t = useTranslations('modules.pm.settings.intake');
     const { data: projects, error, isLoading } = useProjectIntakes(affordances.manage);
     const { data: forms } = useIntakeForms(affordances.manage);
+    const { data: lists } = useAllUsableRecipientLists(affordances.manage);
     return (
         <DashboardLayout header={{ title: t('title'), description: t('description'), back }} data-testid="pm-intake-settings">
             {!affordances.manage && <p className="text-sm text-content-muted">{t('readOnly')}</p>}
@@ -264,6 +290,7 @@ export function IntakeSettings({
                     key={p.projectId}
                     project={p}
                     forms={(forms ?? []).filter((f) => f.projectId === p.projectId)}
+                    lists={(lists ?? []).filter((l) => l.projectId === null || l.projectId === p.projectId)}
                     canManage={affordances.manage}
                     publicForms={publicForms}
                     inboundEmail={inboundEmail}
