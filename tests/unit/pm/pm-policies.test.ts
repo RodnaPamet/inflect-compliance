@@ -82,6 +82,9 @@ const TESTED_CASE_BY_CASE: ReadonlySet<string> = new Set<string>([
     'comment.ts commentAffordances',
     'comment.ts isMarkedAnswer',
     'file.ts assertCanAttach',
+    'file.ts mayChangeItemFiles',
+    'file.ts mayAttachToComment',
+    'file.ts mayRemoveCommentFile',
     'recipient-list.ts assertCanManageListsOf',
     'review.ts reviewStandingBasis',
     'review.ts isOwnWork',
@@ -218,7 +221,7 @@ describe("the PM module's calendar sync (A18a; Islestone's decisions 234 and 235
     });
 });
 
-describe("the PM module's files (A31a; Islestone's decisions 453 and 456)", () => {
+describe("the PM module's files (A31; Islestone's decisions 453 and 456)", () => {
     const file = jest.requireActual('@/app-layer/policies/pm/file') as typeof import('@/app-layer/policies/pm/file');
     const ROLES = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER', 'GUEST', null] as const;
     const holders = async (assert: (ctx: ReturnType<typeof ctxOf>) => Promise<void>) => {
@@ -232,6 +235,20 @@ describe("the PM module's files (A31a; Islestone's decisions 453 and 456)", () =
         const mayComment = ROLES.filter((role) => ctxOf(role).appPermissions.pm_work_items?.comment === true);
         expect(comment).toEqual(mayComment);
         expect(mockAudit).toHaveBeenCalledTimes(ROLES.length * 2 - 3 - mayComment.length);
+    });
+
+    it("an item's files are changed by its editors, a comment's by its author, neither in an archived project nor under the marked answer", () => {
+        const live = { answerCommentId: null, project: { archivedAt: null } };
+        const archived = { answerCommentId: null, project: { archivedAt: new Date() } };
+        const may = (ask: (ctx: ReturnType<typeof ctxOf>) => boolean) => ROLES.filter((role) => ask(ctxOf(role)));
+        expect(may((ctx) => file.mayChangeItemFiles(ctx, live))).toEqual(['OWNER', 'ADMIN', 'MEMBER']);
+        const mayComment = ROLES.filter((role) => ctxOf(role).appPermissions.pm_work_items?.comment === true);
+        expect(may((ctx) => file.mayAttachToComment(ctx, live))).toEqual(mayComment);
+        expect([may((ctx) => file.mayChangeItemFiles(ctx, archived)), may((ctx) => file.mayAttachToComment(ctx, archived))]).toEqual([[], []]);
+        const own = (ctx: ReturnType<typeof ctxOf>) => ({ id: 'c1', authorUserId: ctx.userId });
+        expect(may((ctx) => file.mayRemoveCommentFile(ctx, own(ctx), live))).toEqual(mayComment);
+        expect(may((ctx) => file.mayRemoveCommentFile(ctx, { id: 'c1', authorUserId: 'someone-else' }, live))).toEqual([]);
+        expect(may((ctx) => file.mayRemoveCommentFile(ctx, own(ctx), { ...live, answerCommentId: 'c1' }))).toEqual([]);
     });
 
     it('the limits and the usage are an administrator’s', async () => {

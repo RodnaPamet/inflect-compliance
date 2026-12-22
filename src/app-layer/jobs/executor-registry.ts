@@ -1322,6 +1322,18 @@ executorRegistry.register('pm-file-check', async (payload) => {
     );
 });
 
+// Islestone module A31b: one available image's thumbnail and stripped preview copy.
+executorRegistry.register('pm-file-thumbnail', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, storedFileId } = payload;
+    const { runPmFileThumbnail } = await import('@/lib/modules/pm/jobs');
+    const outcome = (await runPmFileThumbnail({ tenantId, storedFileId })) ?? 'CLOSED';
+    // An image that cannot be read has no copies and is still downloaded: the
+    // job did its work. A store that does not answer throws, and is retried.
+    return makeResult('pm-file-thumbnail', startedAt, startMs, 1, outcome === 'MADE' ? 1 : 0, 0, { tenantId, storedFileId, status: outcome }, { status: 'PASSED' });
+});
+
 executorRegistry.register('pm-file-sweep', async (payload) => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();
