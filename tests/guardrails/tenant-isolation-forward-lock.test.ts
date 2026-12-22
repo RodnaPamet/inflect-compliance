@@ -407,6 +407,8 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // PM A14 — the working calendars and their holidays.
     WorkingCalendar: 'tests/integration/pm-working-calendars.test.ts',
     WorkingCalendarHoliday: 'tests/integration/pm-working-calendars.test.ts',
+    // PM A19c — time entries.
+    TimeEntry: 'tests/integration/pm-time-entries.test.ts',
 };
 
 /**
