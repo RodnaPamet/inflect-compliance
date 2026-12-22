@@ -32,6 +32,7 @@ page	admin/crm/stock	-	REFUSE	REFUSE	REFUSE
 page	admin/devices	-	ADMIT	ADMIT	REFUSE
 page	admin/dsar-requests	-	ADMIT	ADMIT	ADMIT
 page	admin/entra	-	ADMIT	ADMIT	ADMIT
+page	admin/erp	-	REFUSE	REFUSE	REFUSE
 page	admin/external-auditors	-	ADMIT	ADMIT	ADMIT
 page	admin/external-write-policy/[connectionId]	-	ADMIT	ADMIT	REFUSE
 page	admin/identity-joiner-passes	-	ADMIT	ADMIT	REFUSE
@@ -542,6 +543,8 @@ api	admin/dsar-requests	POST	ADMIT	ADMIT	ADMIT
 api	admin/dsar-requests	PATCH	ADMIT	ADMIT	ADMIT
 api	admin/entra-entitlement/access-packages	GET	ADMIT	ADMIT	REFUSE
 api	admin/entra-entitlement/assignment-policies	GET	ADMIT	ADMIT	REFUSE
+api	admin/erp/correction-approval	GET	REFUSE	REFUSE	REFUSE
+api	admin/erp/correction-approval	POST	REFUSE	REFUSE	REFUSE
 api	admin/external-auditors	GET	ADMIT	ADMIT	ADMIT
 api	admin/external-auditors	POST	ADMIT	ADMIT	ADMIT
 api	admin/external-auditors/[grantId]	PUT	ADMIT	ADMIT	ADMIT

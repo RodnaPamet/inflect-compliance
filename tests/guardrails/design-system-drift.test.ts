@@ -296,6 +296,11 @@ const MIGRATED_PAGES = [
     'admin/crm/delivery-notes/TemplateDefinitionModal.tsx',
     'admin/crm/delivery-notes/TemplateFieldsEditor.tsx',
     'admin/crm/delivery-notes/ArchiveTemplateDialog.tsx',
+    // P16.H: ERP's section of the admin console, native from birth.
+    'admin/erp/layout.tsx',
+    'admin/erp/page.tsx',
+    'admin/erp/CorrectionApprovalClient.tsx',
+    'admin/erp/correction-approval-ui.ts',
     'crm/imports/import-ui.ts',
     'crm/imports/page.tsx',
     'crm/imports/ImportsClient.tsx',

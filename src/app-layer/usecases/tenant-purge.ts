@@ -162,6 +162,9 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     // which issuer issued each tax document; both cascade only from the
     // retained book.
     'ErpIssuerRoute',
+    // P16.H: from when a correction needed two approvers. Cascades from
+    // nothing but the Tenant tombstone.
+    'ErpCorrectionApprovalRule',
     'ErpNapAuthority',
     'ErpRoutedSource',
     // P16.1: an issued invoice, debit or credit note is a statutory tax
