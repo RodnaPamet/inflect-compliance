@@ -40,6 +40,7 @@ describe('middleware reachability — token/slug-authed public API routes (H1)',
         ['GET', '/api/trust/download/sometoken123', {}],
         ['POST', '/api/pm-intake/forms/AbCdEfGhIjKlMnOpQrStUv', {}],
         ['POST', '/api/pm-intake/confirm', {}],
+        ['POST', '/api/pm-email/resend', { 'svix-id': 'msg_1' }],
     ])('%s %s reaches the handler (not 401) with no session cookie', async (method, path, headers) => {
         const res = await middleware(req(method, path, headers), {} as any);
         expect(res.status).not.toBe(401);
@@ -85,6 +86,13 @@ describe('middleware reachability — token/slug-authed public API routes (H1)',
         expect((await middleware(req('POST', `/api/pm-intake/forms/${id}`), {} as any)).status).toBe(429);
         expect((await middleware(req('GET', '/api/pm-intake/forms'), {} as any)).status).toBe(401);
         expect((await middleware(req('GET', `/api/pm-intake/forms/${id}/requests`), {} as any)).status).toBe(401);
+    });
+
+    // A9c: only the webhook's own path is open under its root.
+    it('a path beside the PM inbound email webhook is still blocked', async () => {
+        for (const path of ['/api/pm-email', '/api/pm-email/other', '/api/pm-email/resend/x']) {
+            expect((await middleware(req('POST', path), {} as any)).status).toBe(401);
+        }
     });
 
     // A9b2: the pages those posts come from share their meters.

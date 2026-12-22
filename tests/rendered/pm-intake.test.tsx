@@ -162,6 +162,10 @@ const detail = (r: IntakeRequestRow, extra: Partial<IntakeRequestDetail> = {}): 
     requesterName: null,
     requesterEmail: null,
     requesterUpdates: 'NONE',
+    senderCheck: null,
+    attachmentsDropped: 0,
+    followUps: [],
+    senderBlockable: false,
     ...extra,
 });
 const CRASH = row('r-1', 'Crash on save');

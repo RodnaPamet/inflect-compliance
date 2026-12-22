@@ -33,6 +33,27 @@ describe('the PM intake requester emails', () => {
         expect(email.bodyText.startsWith('Здравейте,')).toBe(true);
     });
 
+    it("acknowledges an emailed request with its reply address, never the request's own words (A9c)", async () => {
+        const fields = { formName: null, reference: 'AB12CD34', replyAddress: 'abcdefghjkmn+rtoken23456789@in.example.com' };
+        const en = await buildPmEmail('PM_INTAKE_RECEIVED_ACK', fields, 'en');
+        expect(en.subject).toContain('AB12CD34');
+        expect(en.bodyText).toContain('abcdefghjkmn+rtoken23456789@in.example.com');
+        const bg = await buildPmEmail('PM_INTAKE_RECEIVED_ACK', fields, 'bg');
+        expect(bg.bodyText).toContain('abcdefghjkmn+rtoken23456789@in.example.com');
+        expect(bg.bodyText.startsWith('Здравейте,')).toBe(true);
+        await expect(buildPmEmail('PM_INTAKE_RECEIVED_ACK', { formName: null, reference: 'AB12CD34' }, 'en')).rejects.toThrow('needs replyAddress');
+    });
+
+    it('says "by email" about a request that came by no form, in both languages (A9c)', async () => {
+        const fields = { formName: null, reference: 'AB12CD34', reasonLabel: 'Out of scope' };
+        for (const type of ['PM_INTAKE_ACCEPTED', 'PM_INTAKE_DECLINED', 'PM_INTAKE_MERGED'] as const) {
+            expect((await buildPmEmail(type, fields, 'en')).bodyText).toContain('Your request AB12CD34, sent by email, ');
+            const bg = (await buildPmEmail(type, fields, 'bg')).bodyText;
+            expect(bg).toContain('изпратена по имейл');
+            expect(bg).not.toContain('формуляр');
+        }
+    });
+
     it("keeps a form's name to one line in the subject and escapes it in the HTML", async () => {
         const email = await buildPmEmail('PM_INTAKE_CONFIRM_ADDRESS', { formName: 'Bugs\r\nBcc: x@y <b>', reference: 'AB12CD34', confirmUrl: 'https://app.example/c' }, 'en');
         expect(email.subject).not.toMatch(/[\r\n]/);

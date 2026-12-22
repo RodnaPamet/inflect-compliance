@@ -852,6 +852,9 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // remark; A9b: a public form's requester's name and address (matched only
     // through `requesterAddressHash`).
     IntakeRequest: ['requestBody', 'answersJson', 'declineExplanation', 'internalRemark', 'requesterDisplayName', 'requesterAddress'],
+    // A9c: a later email on an emailed request. An emailed request's own text,
+    // sender name and address are `IntakeRequest`'s fields above.
+    IntakeFollowUp: ['followUpBody'],
     // A7c2: a project template's content, one document encrypted as a whole.
     ProjectTemplate: ['contentJson'],
     // A24: a page's body — the encoded Yjs state as base64 text and its two
