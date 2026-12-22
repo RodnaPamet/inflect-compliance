@@ -22,6 +22,10 @@
  *      bulk would be the way to attempt disposal of evidence without leaving a
  *      trail. That is the one refusal whose audit row is asserted directly.
  *
+ * And one that belongs to every deciding path: ONLY A PERSON DECIDES. A key, an
+ * agent and a job each carry somebody's user id, so a decision taken from one
+ * would read in the trail as that person's own.
+ *
  * And the positive companion, which the other three need to mean anything: a
  * batch of nothing but pending rows rejects ALL of them. A usecase that refused
  * everything would satisfy every "was not rejected" assertion below while
@@ -34,6 +38,7 @@ import { randomUUID } from 'crypto';
 import { DB_URL, DB_AVAILABLE } from './db-helper';
 import { hashForLookup } from '@/lib/security/encryption';
 import {
+    approveAgentProposal,
     bulkRejectAgentProposals,
     createAgentProposal,
     rejectAgentProposal,
@@ -230,6 +235,50 @@ describeFn('bulk proposal reject is atomic over what it can reject', () => {
                 where: { tenantId: TENANT, entityId: stale, action: 'AGENT_PROPOSAL_REJECTED' },
             }),
         ).toBe(auditsBefore);
+    });
+
+    describe.each([
+        ['an API key', { apiKeyId: 'key-decides' }, 'API_KEY'],
+        ['an API key bound to an agent', { apiKeyId: 'key-decides', agentId: 'agent-decides' }, 'API_KEY'],
+        ['an agent acting for a person', { agentId: 'agent-decides' }, 'USER'],
+        ['a job acting for a person', { actorType: 'JOB' as const }, 'JOB'],
+    ])('%s decides nothing', (_name, caller, actorType) => {
+        const denied = (entityId: string, requestId: string) =>
+            prisma.auditLog.findMany({
+                where: { tenantId: TENANT, entityId, action: 'AUTHZ_DENIED', requestId },
+                select: { actorType: true, detailsJson: true },
+            });
+
+        it.each([
+            ['approve', (c: ReturnType<typeof ctx>, id: string) => approveAgentProposal(c, id)],
+            ['reject', (c: ReturnType<typeof ctx>, id: string) => rejectAgentProposal(c, id)],
+            ['bulk_reject', (c: ReturnType<typeof ctx>, id: string) => bulkRejectAgentProposals(c, [id])],
+        ])('%s', async (attemptedAction, decide) => {
+            const id = await queueProposal();
+            const requestId = randomUUID();
+
+            await expect(decide({ ...ctx(), ...caller, requestId }, id)).rejects.toThrow(
+                /agent_proposal_human_review_required/,
+            );
+
+            const row = await prisma.agentProposal.findFirstOrThrow({ where: { id } });
+            expect(row).toMatchObject({ status: 'PENDING', reviewedByUserId: null, reviewedAt: null });
+            const rows = await denied(attemptedAction === 'bulk_reject' ? 'bulk-reject' : id, requestId);
+            expect(rows).toHaveLength(1);
+            expect(rows[0]).toMatchObject({
+                actorType,
+                detailsJson: { reason: 'agent_proposal_human_review_required', attemptedAction },
+            });
+            expect(
+                await prisma.auditLog.count({
+                    where: { tenantId: TENANT, entityId: id, action: 'AGENT_PROPOSAL_REJECTED' },
+                }),
+            ).toBe(0);
+
+            // And the same person, in person, decides it.
+            await rejectAgentProposal(ctx(), id);
+            expect(await statusOf(id)).toBe('REJECTED');
+        });
     });
 
     it('counts a repeated id once', async () => {
