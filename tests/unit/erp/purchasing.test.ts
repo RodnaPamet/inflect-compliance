@@ -7,6 +7,7 @@ import {
     ERP_PURCHASE_ORDER_STATUSES,
     planPurchaseLine,
     planPurchaseReceipt,
+    planSupplierReturn,
     purchaseContentHash,
     purchaseLineRemaining,
     purchaseOrderLabel,
@@ -178,5 +179,24 @@ describe('receiving', () => {
         expect(planPurchaseReceipt(order, [], 0)).toEqual({ refusal: { code: 'NOTHING_DELIVERED' } });
         expect(planPurchaseReceipt(order, [{ lineId: 'x', quantity: '1' }], 0)).toEqual({ refusal: { code: 'LINE_UNKNOWN', lineId: 'x' } });
         expect(planPurchaseReceipt(order, [{ lineId: 'l1', quantity: '0' }], 0)).toEqual({ refusal: { code: 'QUANTITY_INVALID', lineId: 'l1' } });
+    });
+});
+
+describe('sending back to the supplier', () => {
+    const line = (over: Partial<PurchaseLineProgress> = {}): PurchaseLineProgress => ({
+        id: 'l1', lineNo: 1, itemId: 'i1', baseQuantity: '10', receivedQuantity: '8', returnedQuantity: '3', ...over,
+    });
+
+    it('takes up to what is kept, adding a line’s lots together', () => {
+        expect(planSupplierReturn([line()], [{ lineId: 'l1', quantity: '2' }, { lineId: 'l1', quantity: '3' }])).toEqual({ lines: [{ lineId: 'l1', lineNo: 1, quantity: '5' }] });
+        expect(planSupplierReturn([line()], [{ lineId: 'l1', quantity: '5' }, { lineId: 'l1', quantity: '0.000001' }])).toEqual({
+            refusal: { code: 'OVER_RETURN', lineId: 'l1', lineNo: 1, most: '5' },
+        });
+    });
+
+    it('refuses an empty return, an unknown line and a quantity that is not one', () => {
+        expect(planSupplierReturn([line()], [])).toEqual({ refusal: { code: 'NOTHING_RETURNED' } });
+        expect(planSupplierReturn([line()], [{ lineId: 'x', quantity: '1' }])).toEqual({ refusal: { code: 'LINE_UNKNOWN', lineId: 'x' } });
+        expect(planSupplierReturn([line()], [{ lineId: 'l1', quantity: '-1' }])).toEqual({ refusal: { code: 'QUANTITY_INVALID', lineId: 'l1' } });
     });
 });

@@ -27,12 +27,11 @@ import {
     allocateLinesInTx,
     askedLines,
     invalidStockField,
+    namedPartsInTx,
     readStockBinsInTx,
     readStockItemsInTx,
-    readStockPlacesInTx,
     readStockReservationsInTx,
     receiptLinesInTx,
-    enteredQuantity,
     reservationLines,
     type StockAllocationRequest,
     type StockReceiptLineRequest,
@@ -275,33 +274,15 @@ export async function relocateErpStock(ctx: RequestContext, input: RelocateErpSt
             async (items) => {
                 const bins = await readStockBinsInTx(db, ctx, input.warehouseId, lines.flatMap((l) => [l.fromBinId, l.toBinId]));
                 if (lines.some((l) => !bins.get(l.toBinId)?.active)) throw new ConflictError('That bin is retired.', { reason: 'ERP_BIN_INACTIVE' });
-                const places = await readStockPlacesInTx(db, ctx, input.warehouseId, lines.map((l) => l.itemId));
-                return lines.flatMap((line) => {
-                    const item = items.get(line.itemId);
-                    if (!item) throw notFound('Item not found.');
-                    const lotCode = stockCodeOf(line.lotCode);
-                    if ((item.tracking === 'LOT') !== (lotCode !== null)) {
-                        invalidStockField('lotCode', 'Name the lot exactly where the item is kept in lots.');
-                    }
-                    const serials = (line.serialCodes ?? []).map((c) => stockCodeOf(c));
-                    if ((item.tracking === 'SERIAL') !== serials.length > 0) {
-                        invalidStockField('serialCodes', 'Name the serial numbers exactly where the item is kept by them.');
-                    }
-                    return (serials.length > 0 ? serials : [null]).flatMap((serialCode) => {
-                        const place = places.find(
-                            (p) => p.itemId === item.id && p.binId === line.fromBinId && p.lotCode === lotCode && p.serialCode === serialCode,
-                        );
-                        const quantity = serialCode === null ? enteredQuantity(item, line.quantity, line.unitId) : enteredQuantity(item, '1', null);
-                        if (!place || place.onHand - place.reserved < quantity.base) {
-                            throw new ConflictError('There is not that much free stock.', { reason: 'ERP_STOCK_INSUFFICIENT', itemId: item.id, itemSku: item.sku });
-                        }
-                        const line2 = (binId: string, onHandDelta: bigint): StockLineInput => ({
-                            itemId: item.id, binId, lotId: place.lotId, serialId: place.serialId, onHandDelta, reservedDelta: BigInt(0),
-                            quantityText: quantity.text, unitCode: quantity.unitCode,
-                        });
-                        return [line2(line.fromBinId, -quantity.base), line2(line.toBinId, quantity.base)];
-                    });
+                const parts = await namedPartsInTx(db, ctx, {
+                    warehouseId: input.warehouseId, items, lines: lines.map((l) => ({ ...l, binId: l.fromBinId })),
                 });
+                return parts.flatMap((line, index) =>
+                    line.flatMap((part) => [
+                        ...allocatedLines([part], 'OUT'),
+                        ...allocatedLines([{ ...part, binId: lines[index].toBinId }], 'OUT').map((l) => ({ ...l, onHandDelta: -l.onHandDelta })),
+                    ]),
+                );
             },
         ),
     );

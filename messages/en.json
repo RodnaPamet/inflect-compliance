@@ -21896,7 +21896,9 @@
       "ERP_STOCK_CORRECTION_PREPARED": "Stock correction prepared",
       "ERP_STOCK_CORRECTION_APPROVED": "Stock correction approved",
       "ERP_STOCK_CORRECTION_REJECTED": "Stock correction rejected",
-      "ERP_STOCK_HANDED_BACK": "Warehouse stock handed back"
+      "ERP_STOCK_HANDED_BACK": "Warehouse stock handed back",
+      "ERP_PURCHASE_ORDER_DELIVERY_RECEIVED": "Delivery received on a purchase order",
+      "ERP_PURCHASE_ORDER_SENT_BACK": "Goods of a purchase order sent back to the supplier"
     },
     "entity": {
       "access_review": "Access review",

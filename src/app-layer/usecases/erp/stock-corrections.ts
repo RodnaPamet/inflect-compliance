@@ -29,6 +29,7 @@ import {
     stockCodeOf,
     type StockCorrectionReason,
 } from '@/lib/erp/stock';
+import { lockPurchaseOrderInTx } from './purchase-orders';
 import { readOpenStockWindowInTx, type StockDecisionListQuery } from './stock-activations';
 import {
     assertMayDecideStock,
@@ -281,6 +282,8 @@ export async function decideStockCorrection(
         if (approve) assertStockWritesActive();
         const movementId = approve ? randomUUID() : null;
         const reversed = approve && row.reversesMovementId ? await reversibleMovement(db, ctx, row.reversesMovementId) : null;
+        // Its order follows the undoing, and its row is held before the movement number is.
+        if (reversed?.sourceKind === 'PURCHASE_ORDER' && reversed.sourceId) await lockPurchaseOrderInTx(db, ctx, reversed.sourceId);
         await db.erpStockCorrection.updateMany({
             where: { tenantId: ctx.tenantId, id: row.id, version: row.version },
             data: { status: approve ? 'APPROVED' : 'REJECTED', decidedByUserId: ctx.userId, decidedAt: new Date(), movementId, version: { increment: 1 } },

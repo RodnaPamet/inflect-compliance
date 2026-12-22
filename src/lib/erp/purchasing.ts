@@ -327,3 +327,39 @@ export function planPurchaseReceipt(
     })));
     return { lines: planned, statusAfter };
 }
+
+export type SupplierReturnRefusal =
+    | { readonly code: 'NOTHING_RETURNED' }
+    | { readonly code: 'LINE_UNKNOWN' | 'QUANTITY_INVALID'; readonly lineId: string }
+    | { readonly code: 'OVER_RETURN'; readonly lineId: string; readonly lineNo: number; readonly most: string };
+
+/**
+ * What goes back to the supplier, decided before anything is posted: never
+ * more of a line than was received and is still kept. It is asked of an order
+ * in any status: one that is complete or closed still sends goods back, and
+ * one nothing arrived on has nothing to send.
+ */
+export function planSupplierReturn(
+    lines: readonly PurchaseLineProgress[],
+    returned: readonly PurchaseReceiptAsk[],
+): { lines: Array<{ lineId: string; lineNo: number; quantity: string }> } | { refusal: SupplierReturnRefusal } {
+    if (returned.length === 0) return { refusal: { code: 'NOTHING_RETURNED' } };
+    const byId = new Map(lines.map((l) => [l.id, l]));
+    const sums = new Map<string, bigint>();
+    for (const r of returned) {
+        if (!byId.has(r.lineId)) return { refusal: { code: 'LINE_UNKNOWN', lineId: r.lineId } };
+        const quantity = parseQuantity(r.quantity);
+        if (!quantity.ok) return { refusal: { code: 'QUANTITY_INVALID', lineId: r.lineId } };
+        sums.set(r.lineId, (sums.get(r.lineId) ?? ZERO) + quantity.micro);
+    }
+    const planned: Array<{ lineId: string; lineNo: number; quantity: string }> = [];
+    for (const line of [...lines].sort((a, b) => a.lineNo - b.lineNo)) {
+        const quantity = sums.get(line.id);
+        if (quantity === undefined) continue;
+        if (quantity > kept(line)) {
+            return { refusal: { code: 'OVER_RETURN', lineId: line.id, lineNo: line.lineNo, most: formatQuantity(kept(line)) } };
+        }
+        planned.push({ lineId: line.id, lineNo: line.lineNo, quantity: formatQuantity(quantity) });
+    }
+    return { lines: planned };
+}

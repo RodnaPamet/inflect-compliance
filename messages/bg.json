@@ -21896,7 +21896,9 @@
       "ERP_STOCK_CORRECTION_PREPARED": "Подготвена корекция на стока",
       "ERP_STOCK_CORRECTION_APPROVED": "Одобрена корекция на стока",
       "ERP_STOCK_CORRECTION_REJECTED": "Отхвърлена корекция на стока",
-      "ERP_STOCK_HANDED_BACK": "Наличностите на склад са предадени обратно"
+      "ERP_STOCK_HANDED_BACK": "Наличностите на склад са предадени обратно",
+      "ERP_PURCHASE_ORDER_DELIVERY_RECEIVED": "Приета доставка по поръчка към доставчик",
+      "ERP_PURCHASE_ORDER_SENT_BACK": "Стока по поръчка върната на доставчика"
     },
     "entity": {
       "access_review": "Преглед на достъпа",

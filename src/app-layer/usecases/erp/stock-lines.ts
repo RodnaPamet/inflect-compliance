@@ -421,6 +421,58 @@ export async function allocateLinesInTx(
     return parts;
 }
 
+export interface StockPlaceRequest {
+    itemId: string;
+    binId: string;
+    /** In `unitId`, else in the base unit. Left out for serial numbers, which are counted. */
+    quantity?: string | null;
+    unitId?: string | null;
+    /** Required where the item is kept in lots. */
+    lotCode?: string | null;
+    /** Required where the item is kept by serial number. */
+    serialCodes?: readonly string[] | null;
+    sourceLineId?: string | null;
+}
+
+/**
+ * Free stock exactly where it was named: one part per asked line, or one per
+ * serial number. Quarantined and expired stock is taken too, because carrying
+ * it away and sending it back to a supplier are what it waits for.
+ */
+export async function namedPartsInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    input: { warehouseId: string; items: ReadonlyMap<string, StockItem>; lines: readonly StockPlaceRequest[] },
+): Promise<AllocatedPart[][]> {
+    const places = await readStockPlacesInTx(db, ctx, input.warehouseId, input.lines.map((l) => l.itemId));
+    const used = new Map<string, bigint>();
+    return input.lines.map((line) => {
+        const item = itemOf(input.items, line.itemId);
+        const lotCode = line.lotCode ? askedCode('lotCode', line.lotCode) : null;
+        if ((item.tracking === 'LOT') !== (lotCode !== null)) {
+            invalidStockField('lotCode', 'Name the lot exactly where the item is kept in lots.');
+        }
+        const serials = askedSerials(line.serialCodes);
+        if ((item.tracking === 'SERIAL') !== serials.length > 0) {
+            invalidStockField('serialCodes', 'Name the serial numbers exactly where the item is kept by them.');
+        }
+        if (serials.length > 0 && line.quantity != null
+            && enteredQuantity(item, line.quantity, line.unitId).base !== BigInt(serials.length) * QUANTITY_SCALE) {
+            invalidStockField('quantity', 'The quantity is not the number of serial numbers named.');
+        }
+        return (serials.length > 0 ? serials : [null]).map((serialCode) => {
+            const place = places.find((p) => p.itemId === item.id && p.binId === line.binId && p.lotCode === lotCode && p.serialCode === serialCode);
+            const quantity = serialCode === null ? enteredQuantity(item, line.quantity, line.unitId) : enteredQuantity(item, '1', null);
+            const before = place ? (used.get(place.balanceKey) ?? ZERO) : ZERO;
+            if (!place || place.onHand - place.reserved - before < quantity.base) {
+                throw new ConflictError('There is not that much free stock.', { reason: 'ERP_STOCK_INSUFFICIENT', itemId: item.id, itemSku: item.sku });
+            }
+            used.set(place.balanceKey, before + quantity.base);
+            return { itemId: item.id, binId: place.binId, lotId: place.lotId, serialId: place.serialId, quantity, sourceLineId: line.sourceLineId ?? null };
+        });
+    });
+}
+
 /** Allocated parts as the lines of a movement: held, or taken out. */
 export function allocatedLines(parts: readonly AllocatedPart[], as: 'RESERVED' | 'OUT'): StockLineInput[] {
     return parts.map((p) => ({

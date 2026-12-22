@@ -227,7 +227,7 @@ export const ERP_STOCK_REVERSIBLE_KINDS: readonly StockMovementKind[] = [
  * The sources whose movements a correction may undo. A step whose document
  * counts what moved adds its own here once that count follows an undoing.
  */
-export const ERP_STOCK_REVERSIBLE_SOURCES: readonly StockSourceKind[] = ['DIRECT', 'CORRECTION'];
+export const ERP_STOCK_REVERSIBLE_SOURCES: readonly StockSourceKind[] = ['DIRECT', 'CORRECTION', 'PURCHASE_ORDER'];
 
 /** The on-hand inverse of a movement's lines, each naming the line it undoes. */
 export function inverseOf<T extends { readonly id: string; readonly onHandDelta: bigint }>(

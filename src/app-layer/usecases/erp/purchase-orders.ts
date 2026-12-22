@@ -8,7 +8,7 @@
  * order's content hash) or returns it to draft with a reason. An order is
  * cancelled while nothing of it has arrived, and closed short once the rest
  * will not come. What arrived is never written here: the stock journal keeps
- * each line's received and returned quantities (P25.2a).
+ * each line's received and returned quantities (`purchase-receipts.ts`).
  *
  * An edit writes a new set of lines under the order's next revision, so a
  * line is written once and every earlier draft stays readable in the
@@ -114,7 +114,6 @@ function orderView(row: OrderRow, lines: LineRow[]) {
     const { vatMinor, grossMinor, byRate } = purchaseTotals(lines);
     return { ...purchaseOrderSummary(row), vatMinor, grossMinor, byRate, lines: lines.map(lineView) };
 }
-export type ErpPurchaseOrderView = ReturnType<typeof orderView>;
 
 /** A stored decimal as canonical text: no exponent, no trailing zero. */
 function decimalText(value: Prisma.Decimal): string {
@@ -143,9 +142,53 @@ export async function readPurchaseOrderInTx(db: PrismaTx, ctx: RequestContext, o
     return { order, lines: await readLines(db, ctx, order) };
 }
 
-async function viewInTx(db: PrismaTx, ctx: RequestContext, orderId: string): Promise<ErpPurchaseOrderView> {
+/** The most deliveries and returns an order names; the rest are in the stock journal's list. */
+const ORDER_MOVEMENTS_MAX = 100;
+
+/**
+ * What came in on an order and went back, newest first, each with what it did
+ * to the order's lines in base units. An undone one stays, and says so.
+ */
+async function readOrderMovements(db: PrismaTx, ctx: RequestContext, orderId: string) {
+    const rows = await db.erpStockMovement.findMany({
+        where: { tenantId: ctx.tenantId, sourceKind: 'PURCHASE_ORDER', sourceId: orderId },
+        orderBy: { movementNumber: 'desc' }, take: ORDER_MOVEMENTS_MAX + 1,
+        select: {
+            id: true, movementNumber: true, kind: true, occurredAt: true, recordedAt: true, documentRef: true, createdByUserId: true,
+            reversedBy: { select: { id: true }, take: 1 },
+        },
+    });
+    const shown = rows.slice(0, ORDER_MOVEMENTS_MAX);
+    const sums = shown.length === 0 ? [] : await db.erpStockMovementLine.groupBy({
+        by: ['movementId', 'sourceLineId'],
+        where: { tenantId: ctx.tenantId, movementId: { in: shown.map((r) => r.id) } },
+        _sum: { onHandDelta: true }, orderBy: [{ movementId: 'asc' }, { sourceLineId: 'asc' }],
+    });
+    return {
+        moreReceipts: rows.length > shown.length,
+        receipts: shown.map(({ reversedBy, ...r }) => ({
+            ...r,
+            undoneByMovementId: reversedBy[0]?.id ?? null,
+            lines: sums.filter((x) => x.movementId === r.id).map((x) => ({ orderLineId: x.sourceLineId, quantity: x._sum.onHandDelta?.abs().toFixed() ?? '0' })),
+        })),
+    };
+}
+
+/** An order as every read and step answers it: its lines, and what came in and went back on it. */
+export async function purchaseOrderViewInTx(db: PrismaTx, ctx: RequestContext, orderId: string) {
     const { order, lines } = await readPurchaseOrderInTx(db, ctx, orderId);
-    return orderView(order, lines);
+    return { ...orderView(order, lines), ...(await readOrderMovements(db, ctx, orderId)) };
+}
+export type ErpPurchaseOrderView = Awaited<ReturnType<typeof purchaseOrderViewInTx>>;
+
+/**
+ * Hold an order's row. A caller that also moves stock takes the items' locks
+ * first (`stock-journal.ts` states the order).
+ */
+export async function lockPurchaseOrderInTx(db: PrismaTx, ctx: RequestContext, orderId: string): Promise<void> {
+    await db.$queryRawUnsafe<{ id: string }[]>(
+        'SELECT "id" FROM "ErpPurchaseOrder" WHERE "tenantId" = $1 AND "id" = $2 FOR UPDATE', ctx.tenantId, orderId,
+    );
 }
 
 /** The hash of what the stored rows say now. */
@@ -274,7 +317,7 @@ export async function createErpPurchaseOrder(ctx: RequestContext, input: ErpPurc
             if (prior.commandHash !== commandHash) {
                 throw new ConflictError('This command id was used for another purchase order.', { reason: 'ERP_PURCHASE_ORDER_COMMAND_REUSED' });
             }
-            return { order: await viewInTx(db, ctx, prior.id), replayed: true };
+            return { order: await purchaseOrderViewInTx(db, ctx, prior.id), replayed: true };
         }
         const priced = await priceContent(db, ctx, content);
         const last = await db.erpPurchaseOrder.aggregate({ where: { tenantId: ctx.tenantId }, _max: { orderNumber: true } });
@@ -296,7 +339,7 @@ export async function createErpPurchaseOrder(ctx: RequestContext, input: ErpPurc
                 netMinor: priced.netMinor, lineCount: priced.lines.length,
             }),
         });
-        return { order: await viewInTx(db, ctx, row.id), replayed: false };
+        return { order: await purchaseOrderViewInTx(db, ctx, row.id), replayed: false };
     });
 }
 
@@ -305,7 +348,7 @@ async function readForStep(
     db: PrismaTx, ctx: RequestContext, orderId: string, expectedVersion: number, step: Parameters<typeof purchaseStepAllowed>[0],
 ): Promise<{ order: OrderRow; lines: LineRow[] }> {
     const { order, lines } = await readPurchaseOrderInTx(db, ctx, orderId);
-    if (order.version !== expectedVersion) throw erpStaleVersion('purchase order', orderView(order, lines));
+    if (order.version !== expectedVersion) throw erpStaleVersion('purchase order', await purchaseOrderViewInTx(db, ctx, order.id));
     if (step === 'CANCEL' && lines.some((l) => !l.receivedQuantity.isZero())) {
         throw new ConflictError('Something was received on this order. Close it instead of cancelling it.', { reason: 'ERP_PURCHASE_ORDER_RECEIVED' });
     }
@@ -321,7 +364,7 @@ async function moveOrder(db: PrismaTx, ctx: RequestContext, order: OrderRow, dat
         where: { id: order.id, tenantId: ctx.tenantId, version: order.version, status: order.status },
         data: { ...data, version: { increment: 1 } },
     });
-    if (moved.count !== 1) throw erpStaleVersion('purchase order', await viewInTx(db, ctx, order.id));
+    if (moved.count !== 1) throw erpStaleVersion('purchase order', await purchaseOrderViewInTx(db, ctx, order.id));
 }
 
 /** Rewrite a draft: every field and line, priced again from the terms as they read now. */
@@ -345,7 +388,7 @@ export async function updateErpPurchaseOrder(ctx: RequestContext, orderId: strin
                 netMinorBefore: order.netMinor, netMinor: priced.netMinor, currency: priced.currency, lineCount: priced.lines.length,
             }),
         });
-        return viewInTx(db, ctx, order.id);
+        return purchaseOrderViewInTx(db, ctx, order.id);
     });
 }
 
@@ -398,7 +441,7 @@ export async function submitErpPurchaseOrder(ctx: RequestContext, orderId: strin
                 lineCount: lines.length, contentHash: order.contentHash, targetUserId: approverUserId, taskId: task.id,
             }),
         });
-        return viewInTx(db, ctx, order.id);
+        return purchaseOrderViewInTx(db, ctx, order.id);
     });
     await moduleTasksChanged(ctx);
     return view;
@@ -432,7 +475,7 @@ export async function approveErpPurchaseOrder(ctx: RequestContext, orderId: stri
         const { order, lines } = await readForStep(db, ctx, orderId, input.expectedVersion, 'APPROVE');
         if (order.contentHash !== input.expectedContentHash) {
             throw new ConflictError('The purchase order is not the one that was read. Read it again before approving it.', {
-                reason: 'ERP_PURCHASE_ORDER_CONTENT_CHANGED', latest: orderView(order, lines),
+                reason: 'ERP_PURCHASE_ORDER_CONTENT_CHANGED', latest: await purchaseOrderViewInTx(db, ctx, order.id),
             });
         }
         if (storedContentHash(order, lines) !== order.contentHash) {
@@ -447,7 +490,7 @@ export async function approveErpPurchaseOrder(ctx: RequestContext, orderId: stri
                 currency: order.currency, contentHash: order.contentHash,
             }),
         });
-        return viewInTx(db, ctx, order.id);
+        return purchaseOrderViewInTx(db, ctx, order.id);
     });
     await moduleTasksChanged(ctx);
     return view;
@@ -471,7 +514,7 @@ export async function returnErpPurchaseOrder(ctx: RequestContext, orderId: strin
                 ...(order.submittedByUserId ? { submittedByUserId: order.submittedByUserId } : {}),
             }),
         });
-        return viewInTx(db, ctx, order.id);
+        return purchaseOrderViewInTx(db, ctx, order.id);
     });
     await moduleTasksChanged(ctx);
     return view;
@@ -491,7 +534,7 @@ export async function cancelErpPurchaseOrder(ctx: RequestContext, orderId: strin
             action: 'ERP_PURCHASE_ORDER_CANCELLED', entityType: 'ErpPurchaseOrder', entityId: order.id,
             detailsJson: audit('erp_purchase_order_cancelled', { orderNumber: order.orderNumber, fromStatus: order.status, cancelCode: input.cancelCode }),
         });
-        return viewInTx(db, ctx, order.id);
+        return purchaseOrderViewInTx(db, ctx, order.id);
     });
     await moduleTasksChanged(ctx);
     return view;
@@ -511,7 +554,7 @@ export async function closeErpPurchaseOrder(ctx: RequestContext, orderId: string
                 notReceived: lines.map(lineView).filter((l) => l.remainingQuantity !== '0').map((l) => ({ lineNo: l.lineNo, quantity: l.remainingQuantity })),
             }),
         });
-        return viewInTx(db, ctx, order.id);
+        return purchaseOrderViewInTx(db, ctx, order.id);
     });
 }
 
@@ -519,7 +562,7 @@ export async function closeErpPurchaseOrder(ctx: RequestContext, orderId: string
 
 export async function getErpPurchaseOrder(ctx: RequestContext, orderId: string): Promise<ErpPurchaseOrderView> {
     await assertErpInventory(ctx, 'view', 'ErpPurchaseOrder', orderId);
-    return runInTenantContext(ctx, (db) => viewInTx(db, ctx, orderId));
+    return runInTenantContext(ctx, (db) => purchaseOrderViewInTx(db, ctx, orderId));
 }
 
 export interface ErpPurchaseOrderListQuery {

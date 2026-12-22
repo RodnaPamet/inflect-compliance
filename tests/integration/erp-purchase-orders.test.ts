@@ -378,103 +378,10 @@ describe('what the database refuses', () => {
     });
 });
 
-describe('what the stock journal does to an order', () => {
-    /**
-     * `erp_purchase_order_apply_line` is attached to the journal's lines when
-     * the journal exists (P25.2a). Here it is attached to a stand-in with the
-     * columns it reads, in a transaction that is rolled back.
-     */
-    class Undo extends Error {}
-    type Move = (kind: string, qty: string, over?: Partial<{ sourceKind: string; lineId: string; warehouseId: string; itemId: string; reverses: string }>) => Promise<string>;
-    async function withJournal(order: ErpPurchaseOrderView, act: (move: Move, state: () => Promise<Record<string, unknown>>) => Promise<void>): Promise<void> {
-        const schema = `po_journal_${randomUUID().slice(0, 8)}`;
-        const run = prisma.$transaction(async (tx) => {
-            for (const sql of [
-                `CREATE SCHEMA ${schema}`,
-                `CREATE TABLE ${schema}."ErpStockMovement" ("id" text, "tenantId" text, "kind" text, "sourceKind" text, "sourceId" text, "reversesMovementId" text)`,
-                `CREATE TABLE ${schema}."ErpStockMovementLine" ("tenantId" text, "movementId" text, "kind" text, "warehouseId" text, "itemId" text, "onHandDelta" numeric(20,6), "sourceLineId" text)`,
-                `CREATE TRIGGER apply AFTER INSERT ON ${schema}."ErpStockMovementLine" FOR EACH ROW EXECUTE FUNCTION erp_purchase_order_apply_line()`,
-                `SET LOCAL search_path = ${schema}, public`,
-            ]) await tx.$executeRawUnsafe(sql);
-            const move: Move = async (kind, qty, over = {}) => {
-                const id = randomUUID();
-                await tx.$executeRawUnsafe('SAVEPOINT step');
-                try {
-                    await tx.$executeRawUnsafe(`INSERT INTO "ErpStockMovement" VALUES ($1, $2, $3, $4, $5, $6)`, id, w.T1, kind, over.sourceKind ?? 'PURCHASE_ORDER', order.id, over.reverses ?? null);
-                    await tx.$executeRawUnsafe(
-                        `INSERT INTO "ErpStockMovementLine" VALUES ($1, $2, $3, $4, $5, $6::numeric, $7)`,
-                        w.T1, id, kind, over.warehouseId ?? warehouseId, over.itemId ?? bolts, qty, over.lineId ?? order.lines[0].id,
-                    );
-                    return id;
-                } catch (err) {
-                    await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT step');
-                    return /ERP_[A-Z_]+/.exec((err as Error).message)?.[0] ?? (err as Error).message;
-                }
-            };
-            const state = async () => {
-                const [row] = await tx.$queryRawUnsafe<Array<Record<string, unknown>>>(
-                    `SELECT o."status"::text AS status, o."version", l."receivedQuantity"::float8 AS received, l."returnedQuantity"::float8 AS returned
-                       FROM "ErpPurchaseOrder" o JOIN "ErpPurchaseOrderLine" l ON l."orderId" = o."id" AND l."lineNo" = 1 AND l."revision" = o."revision" WHERE o."id" = $1`, order.id,
-                );
-                return row;
-            };
-            await act(move, state);
-            throw new Undo('undo');
-        }, { timeout: 60_000 });
-        await expect(run).rejects.toBeInstanceOf(Undo);
-    }
-    const UUID = /^[0-9a-f-]{36}$/;
-
-    test('receipts, returns to the supplier and their reversals keep the quantities and the status', async () => {
+describe('an order something arrived on', () => {
+    test('is closed, never cancelled', async () => {
         const order = await approved();
-        await withJournal(order, async (move, state) => {
-            expect(await state()).toMatchObject({ status: 'APPROVED', version: 3, received: 0 });
-            const first = await move('RECEIPT', '120');
-            expect(first).toMatch(UUID);
-            expect(await state()).toEqual({ status: 'PARTIALLY_RECEIVED', version: 4, received: 120, returned: 0 });
-            // More than was ordered is refused while no tolerance is set.
-            expect(await move('RECEIPT', '180.000001')).toBe('ERP_PURCHASE_ORDER_OVER_RECEIPT');
-            await move('RECEIPT', '180');
-            await move('RECEIPT', '1.5', { itemId: paint, lineId: order.lines[1].id });
-            expect(await state()).toEqual({ status: 'RECEIVED', version: 6, received: 300, returned: 0 });
-            expect(await move('RECEIPT', '1')).toBe('ERP_PURCHASE_ORDER_NOT_OPEN');
-            // Ten went back: the shortage is open again and a replacement may come.
-            const back = await move('SUPPLIER_RETURN', '-10');
-            expect(await state()).toEqual({ status: 'PARTIALLY_RECEIVED', version: 7, received: 300, returned: 10 });
-            expect(await move('SUPPLIER_RETURN', '-291')).toBe('ERP_PURCHASE_ORDER_OVER_RETURN');
-            await move('CORRECTION', '10', { reverses: back });
-            expect(await state()).toEqual({ status: 'RECEIVED', version: 8, received: 300, returned: 0 });
-            await move('CORRECTION', '-120', { reverses: first });
-            expect(await state()).toEqual({ status: 'PARTIALLY_RECEIVED', version: 9, received: 180, returned: 0 });
-            // What is not this order's is refused; what is not a purchase is ignored.
-            expect(await move('RECEIPT', '1', { itemId: paint })).toBe('ERP_PURCHASE_ORDER_SOURCE');
-            expect(await move('RECEIPT', '1', { warehouseId: foreign.warehouseId })).toBe('ERP_PURCHASE_ORDER_SOURCE');
-            expect(await move('RECEIPT', '1', { sourceKind: 'MANUAL' })).toMatch(UUID);
-            expect(await move('ADJUSTMENT', '1')).toMatch(UUID);
-            expect(await state()).toMatchObject({ version: 9 });
-        });
-    });
-
-    test('nothing is received on an order nobody approved', async () => {
-        const order = await submitted();
-        await withJournal(order, async (move) => {
-            expect(await move('RECEIPT', '1')).toBe('ERP_PURCHASE_ORDER_NOT_OPEN');
-        });
-    });
-
-    test('the workspace’s tolerance is the most a line takes over what was ordered', async () => {
-        await prisma.erpPurchasingPolicy.create({ data: { tenantId: w.T1, quantityToleranceBp: 100 } });
-        const order = await approved();
-        await withJournal(order, async (move, state) => {
-            expect(await move('RECEIPT', '303.000001')).toBe('ERP_PURCHASE_ORDER_OVER_RECEIPT');
-            expect(await move('RECEIPT', '303')).toMatch(UUID);
-            expect(await state()).toMatchObject({ status: 'PARTIALLY_RECEIVED', received: 303 });
-        });
-    });
-
-    test('an order something arrived on is closed, never cancelled', async () => {
-        const order = await approved();
-        // Received outside the stand-in's transaction, so the usecases can read it.
+        // The stock journal's own effect is proved in erp-purchase-receipts.test.ts.
         await prisma.$transaction(async (tx) => {
             await tx.$executeRawUnsafe(`SET LOCAL session_replication_role = replica`);
             await tx.$executeRawUnsafe(`UPDATE "ErpPurchaseOrderLine" SET "receivedQuantity" = 100 WHERE "id" = $1`, order.lines[0].id);

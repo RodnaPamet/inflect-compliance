@@ -208,6 +208,15 @@ export function rethrowStockGuard(err: unknown): never {
             throw new ConflictError('The other system still holds stock for orders. Take every one of those over first.', {
                 reason: 'ERP_STOCK_OUTSTANDING_UNACKNOWLEDGED',
             });
+        case 'ERP_PURCHASE_ORDER_NOT_OPEN':
+            throw new ConflictError('Nothing can be received on this purchase order now.', { reason });
+        case 'ERP_PURCHASE_ORDER_OVER_RECEIPT':
+            throw new ConflictError('More would be kept than was ordered.', { reason });
+        case 'ERP_PURCHASE_ORDER_OVER_RETURN':
+            throw new ConflictError('More would be sent back than was received and kept.', { reason });
+        case 'ERP_PURCHASE_ORDER_RETURNED':
+            throw new ConflictError('Part of that delivery was sent back to the supplier. Undo that first.', { reason });
+        case 'ERP_PURCHASE_ORDER_SOURCE':
         case 'ERP_STOCK_TRACKING':
         case 'ERP_STOCK_AUTHORITY_FIXED':
         case 'ERP_STOCK_AUTHORITY_ACTIVATION':

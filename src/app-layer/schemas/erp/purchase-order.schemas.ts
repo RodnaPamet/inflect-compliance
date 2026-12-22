@@ -63,6 +63,37 @@ export const ErpPurchaseOrderCloseBody = z
     .object({ expectedVersion: version, closeCode: z.enum(ERP_PURCHASE_CLOSE_CODES) })
     .strict();
 
+// ─── Receiving and sending back (P25.2a2) ─────────────────────────────────
+
+const code = z.string().min(1).max(64);
+const LINES_MAX = 1000;
+const delivery = {
+    /** The waybill or the delivery note. */
+    documentRef: z.string().max(100).optional(),
+    occurredAt: z.string().datetime({ offset: true }).optional(),
+    commandId: z.string().min(8).max(200),
+};
+const moved = {
+    orderLineId: id,
+    binId: id,
+    /** In `unitId`, else in the item's own unit. Left out for serial numbers. */
+    quantity: z.string().min(1).max(24).optional(),
+    unitId: id.optional(),
+    lotCode: code.optional(),
+    serialCodes: z.array(code).min(1).max(LINES_MAX).optional(),
+};
+
+export const ErpPurchaseReceiptBody = z
+    .object({
+        lines: z.array(z.object({ ...moved, expiryDay: z.string().max(10).optional() }).strict()).min(1).max(LINES_MAX),
+        ...delivery,
+    })
+    .strict();
+
+export const ErpSupplierReturnBody = z
+    .object({ lines: z.array(z.object(moved).strict()).min(1).max(LINES_MAX), ...delivery })
+    .strict();
+
 export const ErpPurchaseOrderListQuery = z
     .object({
         status: z.enum(ERP_PURCHASE_ORDER_STATUSES).optional(),
