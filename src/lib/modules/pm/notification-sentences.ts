@@ -90,6 +90,8 @@ export const WATCH_PHRASES = {
     cycle: 'cycle {name}',
     milestoneCleared: 'milestone cleared',
     milestone: 'milestone {name}',
+    goalCleared: 'goal cleared',
+    goal: 'goal {name}',
     estimateCleared: 'estimate cleared',
     estimatePoint: 'estimate 1 point',
     estimatePoints: 'estimate {points} points',
