@@ -426,6 +426,7 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     CalendarConnection: 'tests/integration/pm-calendar-sync.test.ts',
     CalendarSyncedEvent: 'tests/integration/pm-calendar-sync.test.ts',
     // PM A31a — files: the stored files, their placements, the uploads, the counter, the settings, the removal queue.
+    ApiKeyProjectLimit: 'tests/integration/pm-api-keys.test.ts',
     StoredFile: 'tests/integration/pm-files.test.ts',
     Attachment: 'tests/integration/pm-files.test.ts',
     FileUpload: 'tests/integration/pm-files.test.ts',
