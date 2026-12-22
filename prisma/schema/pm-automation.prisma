@@ -22,8 +22,9 @@
 //  What Prisma cannot declare (the CHECKs, row-level security with the
 //  module-visibility policy, the grants) lives in migrations
 //  `20270121100000_pm_automation_rules`,
-//  `20270121110000_pm_automation_executions` and
-//  `20270123110000_pm_automation_notices`.
+//  `20270121110000_pm_automation_executions`,
+//  `20270123110000_pm_automation_notices` and
+//  `20270201110000_pm_automation_schedules`.
 // ─────────────────────────────────────────────────────────────────
 
 enum PmAutomationRuleStatus {
@@ -47,7 +48,7 @@ enum AutomationRuleHold {
 }
 
 /// What a rule does (decision 612: one action per rule). The webhook and "Add
-/// review step" come with A36 and A37, each value in its own migration.
+/// review step" come with A36b, each value in its own migration.
 enum PmAutomationActionType {
   NOTIFY
   CREATE_WORK_ITEM
@@ -70,12 +71,14 @@ enum PmAutomationExecutionStatus {
   @@schema("pm")
 }
 
-/// What started an execution. The date triggers and the recurring schedule
-/// come with A36, each value in its own migration.
+/// What started an execution: an event, the rule it follows, a person, or
+/// (A36a, decision 620) a date the nightly sweep found or the rule's own schedule.
 enum AutomationExecutionCause {
   EVENT
   NEXT_RULE
   MANUAL
+  SCHEDULE
+  RECURRING
 
   @@schema("pm")
 }
@@ -113,6 +116,13 @@ model PmAutomationRule {
   /// Conditions over the item as it is now, in the list's filter grammar
   /// (decision 619).
   conditionJson        Json?
+  /// A date trigger's days or a recurring rule's schedule (A36a, decision 620;
+  /// `src/lib/pm/automation/schedule.ts`): set on those four triggers and no
+  /// other (CHECK).
+  scheduleConfigJson   Json?
+  /// When a recurring rule that is On fires next; NULL on every other (CHECK).
+  /// A save and the quarter-hour sweep's claim write it.
+  nextFireAt           DateTime?
   actionType           PmAutomationActionType
   /// The action's configuration as JSON text, ENCRYPTED.
   actionConfigJson     String
@@ -145,7 +155,8 @@ model PmAutomationRule {
   createdWorkItems AutomationCreatedWorkItem[]
 
   @@unique([id, tenantId])
-  /// The recorder's and the matcher's read: a workspace's live rules of one event.
+  /// The recorder's and the matcher's read: a workspace's live rules of one
+  /// event; and the sweeps', of the triggers a schedule drives.
   @@index([tenantId, triggerEvent, status])
   /// The rules list and a project's rules.
   @@index([tenantId, projectId])
@@ -176,6 +187,13 @@ model AutomationEvent {
   projectId         String?
   /// The rule's idempotency key is this behind the rule's id.
   stableKey         String
+  /// The one rule a date trigger or a recurring schedule fires for (A36a); NULL
+  /// for what happened, which every listening rule hears (CHECK). No FK: a rule
+  /// gone since is found when the event is handled.
+  targetRuleId      String?
+  /// Not to be handled before this: a sweep that finds many spreads them over
+  /// the hours, below the hourly limits (A36a). NULL: at once.
+  dueAt             DateTime?
   /// Who made the change (an actor stamp, no FK), and as what.
   actorUserId       String?
   actorType         String
