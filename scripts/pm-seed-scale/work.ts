@@ -48,6 +48,7 @@ import { hashForLookup } from '@/lib/security/encryption';
 import { seedHistory, verifyHistory } from './history';
 import { stream, zipf } from './random';
 import { memberEmail } from './shapes';
+import { seedTimeEntries, verifyTimeEntries } from './time';
 
 const DAY = 86_400_000;
 const CHUNK = 2_000;
@@ -465,6 +466,8 @@ export async function ensureWorkItems(tenantId: string, slug: string, count: num
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."WorkItemTransition"');
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."Cycle"');
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."Milestone"');
+    // A19c: half a year of time.
+    await seedTimeEntries(tenantId, slug, w.writerIds, w.writerIds[0]!);
     return w.writerIds;
 }
 
@@ -552,6 +555,8 @@ export async function verifyWork(tenantId: string, slug: string, count: number, 
         if (planned < count * IN_CYCLE * 0.8 || planned > count * IN_CYCLE * 1.2) problems.push(`${slug} has ${planned} items in a cycle, about ${Math.round(count * IN_CYCLE)} expected`);
         // A6b: the back-dated record, ending on every item's picture.
         problems.push(...(await verifyHistory(tenantId, slug, count)));
+        // A19c: about three entries a live item, none past a day's 24 hours.
+        problems.push(...(await verifyTimeEntries(tenantId, slug)));
     }
     return problems;
 }

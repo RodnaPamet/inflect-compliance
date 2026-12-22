@@ -140,6 +140,8 @@ model Project {
   intakeRequests      IntakeRequest[]
   /// A24: the project's pages.
   pages               Page[]
+  /// A19c: the time recorded in the project.
+  timeEntries         TimeEntry[]
 
   @@unique([id, tenantId])
   /// Target of WorkItem's composite FK: an item's team is its project's team.
@@ -327,6 +329,8 @@ model WorkItem {
   links             WorkItemLink[]
   /// A5a: the item's custom-field values.
   customFieldValues CustomFieldValue[]
+  /// A19c: the time recorded on the item.
+  timeEntries       TimeEntry[]
 
   @@unique([tenantId, projectId, number])
   @@unique([id, tenantId])

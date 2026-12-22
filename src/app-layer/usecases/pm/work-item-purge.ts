@@ -11,8 +11,10 @@
  * and a purged project's items go before it. The deletion is read again under
  * each batch's locks, so a record restored meanwhile is kept. Key prefixes, sequences and
  * aliases survive, so numbers and prefixes are never reused. One
- * `WORK_ITEM_PURGED` entry a run, counts only. Time entries (A20) will leave a
- * project as a tombstone, as Islestone's do; there are none yet.
+ * `WORK_ITEM_PURGED` entry a run, counts only. An item's time entries outlive
+ * it, and a deleted project somebody recorded time in is kept, its items with
+ * it, until it holds no time (A19c, Islestone's 3.4b); A20 replaces that with
+ * Islestone's tombstone (its decision 281).
  *
  * The rebalance rewrites a project's keys, deleted items included, once any
  * passes `SORT_KEY_REBALANCE_LENGTH`, keeping their order, one project a
