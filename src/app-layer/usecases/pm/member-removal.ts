@@ -20,8 +20,10 @@
  * every review that still asks them, never deleting a row, and decides each
  * open step they were on again: a step left with nobody stays open, flagged,
  * never completed. A removal's transaction is Platform's, not the module's, so
- * the people that decision would ring are not rung. Later areas add the other
- * columns that name a member (a goal's lead) to these passes, as Islestone's
+ * the people that decision would ring are not rung. Since A16 it also takes the
+ * member off the goals and initiatives they lead (RESTRICT keys), deleted ones
+ * included, each audited and its version increased. Later areas add the other
+ * columns that name a member to these passes, as Islestone's
  * `clearRowsNamingMember` does.
  *
  * Since A19d the second pass also stops and records the member's running timer
@@ -36,6 +38,8 @@
 import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
 import type { MemberRemovalHook, RemovedMember } from '@/app-layer/usecases/member-removal-hooks';
+import { GoalRepository } from '@/app-layer/repositories/pm/GoalRepository';
+import { InitiativeRepository } from '@/app-layer/repositories/pm/InitiativeRepository';
 import { ReviewRepository } from '@/app-layer/repositories/pm/ReviewRepository';
 import { WorkItemMemberRepository } from '@/app-layer/repositories/pm/WorkItemMemberRepository';
 import type { PrismaTx } from '@/lib/db-context';
@@ -64,8 +68,8 @@ export async function clearPmRowsNamingMember(
     ctx: RequestContext,
     member: RemovedMember,
     pass: 1 | 2,
-): Promise<{ unassigned: number; waitingOnCleared: number; personValuesCleared: number; templatesCleared: number; reviewsWithdrawn: number }> {
-    const { unassigned, waitingOnCleared, personValuesCleared, templatesCleared, reviewsWithdrawn } = await withPmRowsVisible(db, async () => {
+): Promise<{ unassigned: number; waitingOnCleared: number; personValuesCleared: number; templatesCleared: number; reviewsWithdrawn: number; leadsCleared: number }> {
+    const { unassigned, waitingOnCleared, personValuesCleared, templatesCleared, reviewsWithdrawn, ledGoals, ledInitiatives } = await withPmRowsVisible(db, async () => {
         const asked = await ReviewRepository.pendingRowsOf(db, ctx, member.userId);
         await WorkItemMemberRepository.lockItemsNamingMember(db, member.tenantId, member.userId, asked.map((r) => r.workItemId));
         return {
@@ -76,6 +80,9 @@ export async function clearPmRowsNamingMember(
             templatesCleared: await WorkItemMemberRepository.clearTemplateAssignee(db, member.tenantId, member.userId),
             // After the unassign, so a step it decides reads the item's assignee as it now is.
             reviewsWithdrawn: await withdrawReviewerRowsOfUser(db, ctx, member.userId),
+            // A16: the goals and initiatives they lead lose their Lead (Islestone's decision 209).
+            ledGoals: await GoalRepository.clearLead(db, member, member.userId),
+            ledInitiatives: await InitiativeRepository.clearLead(db, member, member.userId),
         };
     });
     if (unassigned > 0) {
@@ -158,7 +165,32 @@ export async function clearPmRowsNamingMember(
             metadata: { targetUserId: member.userId, withdrawnCount: reviewsWithdrawn, ...(pass === 2 ? { afterMembershipLock: true } : {}) },
         });
     }
-    return { unassigned, waitingOnCleared, personValuesCleared, templatesCleared, reviewsWithdrawn };
+    // A lead cleared from a goal or an initiative is that row's own entry, as a change of its lead is.
+    // The person, by id only (#5950).
+    const leadMetadata = { reason: 'member_removed', fromLeadUserId: member.userId, toLeadUserId: null, ...(pass === 2 ? { afterMembershipLock: true } : {}) };
+    for (const goal of ledGoals) {
+        // guardrail-allow: n+1 — one audit entry per goal they led (bounded by GOALS_LIST_TAKE).
+        await logEvent(db, ctx, {
+            action: 'GOAL_UPDATED',
+            entityType: 'Goal',
+            entityId: goal.id,
+            details: `Cleared the lead of goal ${goal.title} before removing a member`,
+            detailsJson: { category: 'entity_lifecycle', entityName: 'Goal', operation: 'updated', changedFields: ['leadUserId'] },
+            metadata: leadMetadata,
+        });
+    }
+    for (const initiative of ledInitiatives) {
+        // guardrail-allow: n+1 — one audit entry per initiative they led (bounded by INITIATIVES_LIST_TAKE).
+        await logEvent(db, ctx, {
+            action: 'INITIATIVE_UPDATED',
+            entityType: 'Initiative',
+            entityId: initiative.id,
+            details: `Cleared the lead of initiative ${initiative.name} before removing a member`,
+            detailsJson: { category: 'entity_lifecycle', entityName: 'Initiative', operation: 'updated', changedFields: ['leadUserId'] },
+            metadata: leadMetadata,
+        });
+    }
+    return { unassigned, waitingOnCleared, personValuesCleared, templatesCleared, reviewsWithdrawn, leadsCleared: ledGoals.length + ledInitiatives.length };
 }
 
 export const pmMemberRemovalHook: MemberRemovalHook = {
