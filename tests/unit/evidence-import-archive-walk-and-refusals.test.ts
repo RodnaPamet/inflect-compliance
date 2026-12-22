@@ -45,13 +45,12 @@ jest.mock('@/app-layer/usecases/evidence', () => ({
     uploadEvidenceFile: (...a: unknown[]) => mockUpload(...a),
 }));
 
+import { runEvidenceImport, MAX_ENTRIES } from '@/app-layer/jobs/evidence-import';
 import {
-    runEvidenceImport,
     inflateEntryBounded,
     ArchiveSizeClaimError,
-    MAX_ENTRIES,
     type JSZipEntryStream,
-} from '@/app-layer/jobs/evidence-import';
+} from '@/lib/archive/inflate-entry';
 import type { EvidenceImportPayload } from '@/app-layer/jobs/types';
 import { makeRequestContext } from '../helpers/make-context';
 import { understateUncompressedSize } from '../helpers/zip-size-lie';

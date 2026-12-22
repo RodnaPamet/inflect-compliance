@@ -1,13 +1,14 @@
 /**
  * The hourly evidence-request release scan over a fake client: how due
  * drafts are grouped per audit, scheduler and email choice, how a refused
- * group act falls back to one draft at a time, which refusals are recorded as
+ * group act is halved down to the drafts that cannot open, which refusals are recorded as
  * release failures and which are left for the next run, and who hears of a
  * failed release.
  */
 const mockResolve = jest.fn();
 const mockBuildSys = jest.fn();
 const mockOpen = jest.fn();
+const mockEmail = jest.fn();
 const mockRecordFailure = jest.fn();
 const mockNotify = jest.fn();
 const mockReadBells = jest.fn();
@@ -23,6 +24,7 @@ jest.mock('@/app-layer/context-system', () => ({
 }));
 jest.mock('@/app-layer/usecases/audit-evidence-requests', () => ({
     openEvidenceRequests: (...a: unknown[]) => mockOpen(...a),
+    emailOpenedRequests: (...a: unknown[]) => mockEmail(...a),
     recordReleaseFailureInTx: (...a: unknown[]) => mockRecordFailure(...a),
 }));
 jest.mock('@/app-layer/notifications/evidence-request', () => ({
@@ -95,7 +97,13 @@ beforeEach(() => {
     mockRecordFailure.mockResolvedValue(true);
     mockNotify.mockResolvedValue({ created: 1 });
     mockReadBells.mockResolvedValue(new Map());
+    mockEmail.mockResolvedValue(undefined);
 });
+
+/** What `openEvidenceRequests` answers: each opened request by id. */
+function openedAs(ids: string[]) {
+    return { opened: ids.map((id) => ({ id })) };
+}
 
 afterEach(() => {
     jest.clearAllMocks();
@@ -134,13 +142,15 @@ describe('the scan', () => {
         expect(mockResolve).not.toHaveBeenCalled();
     });
 
-    it('opens drafts of one audit, scheduler and email choice in one act as the scheduler', async () => {
-        mockOpen.mockResolvedValueOnce({ opened: ['a', 'b'] }).mockResolvedValueOnce({ opened: ['c'] });
+    it('opens drafts of one audit, scheduler and email choice in one act as the scheduler, then emails that group once', async () => {
+        mockOpen.mockResolvedValueOnce(openedAs(['a', 'b'])).mockResolvedValueOnce(openedAs(['c']));
         const { db } = fakeDb([draft('a'), draft('b'), draft('c', { releaseNotifyByEmail: null })]);
         const r = await processEvidenceRequestReleases(db, { now: NOW });
         expect(r).toEqual({ scanned: 3, released: 3, failed: 0, left: 0, byFailure: {} });
-        expect(mockOpen).toHaveBeenNthCalledWith(1, memberCtx, { requestIds: ['a', 'b'], notifyByEmail: true }, { dueOn: '2026-12-21' });
+        expect(mockOpen).toHaveBeenNthCalledWith(1, memberCtx, { requestIds: ['a', 'b'], notifyByEmail: false }, { dueOn: '2026-12-21' });
         expect(mockOpen).toHaveBeenNthCalledWith(2, memberCtx, { requestIds: ['c'], notifyByEmail: false }, { dueOn: '2026-12-21' });
+        expect(mockEmail).toHaveBeenCalledTimes(1);
+        expect(mockEmail).toHaveBeenCalledWith(memberCtx, ['a', 'b']);
     });
 });
 
@@ -177,16 +187,20 @@ describe('a scheduler who cannot act', () => {
 });
 
 describe('a refused opening', () => {
-    it('falls back to one draft at a time: opens what it can, records failures, leaves changed drafts', async () => {
+    it('halves a refused group down to single drafts: opens what it can, records failures, leaves changed drafts', async () => {
         const warn = jest.spyOn(logger, 'warn').mockImplementation(() => undefined);
-        mockOpen
-            .mockRejectedValueOnce(refusal('NO_REQUESTEE'))
-            .mockResolvedValueOnce({ opened: ['a'] })
-            .mockRejectedValueOnce(refusal('NO_REQUESTEE'))
-            .mockRejectedValueOnce(refusal('RELEASE_CHANGED'))
-            .mockRejectedValueOnce(refusal('WRONG_STATUS'))
-            .mockRejectedValueOnce(refusal('EVIDENCE_REQUEST_CHANGED'))
-            .mockRejectedValueOnce(refusal('REQUESTEE_NOT_ELIGIBLE'));
+        const refusedAs: Record<string, string> = {
+            b: 'NO_REQUESTEE',
+            c: 'RELEASE_CHANGED',
+            d: 'WRONG_STATUS',
+            e: 'EVIDENCE_REQUEST_CHANGED',
+            f: 'REQUESTEE_NOT_ELIGIBLE',
+        };
+        mockOpen.mockImplementation(async (_ctx: unknown, input: { requestIds: string[] }) => {
+            const unfit = input.requestIds.find((id) => refusedAs[id]);
+            if (unfit) throw refusal(refusedAs[unfit]);
+            return openedAs(input.requestIds);
+        });
         const { db } = fakeDb(['a', 'b', 'c', 'd', 'e', 'f'].map((id) => draft(id)));
         const r = await processEvidenceRequestReleases(db, { now: NOW });
         expect(r).toEqual({
@@ -196,14 +210,14 @@ describe('a refused opening', () => {
             left: 3,
             byFailure: { NO_REQUESTEE: 1, PEOPLE_NOT_ELIGIBLE: 1 },
         });
-        expect(mockOpen.mock.calls.slice(1).map((c) => (c[1] as { requestIds: string[] }).requestIds)).toEqual([
-            ['a'],
-            ['b'],
-            ['c'],
-            ['d'],
-            ['e'],
-            ['f'],
-        ]);
+        const singles = mockOpen.mock.calls
+            .map((c) => (c[1] as { requestIds: string[] }).requestIds)
+            .filter((ids) => ids.length === 1)
+            .map(([id]) => id);
+        expect(singles.sort()).toEqual(['a', 'b', 'c', 'd', 'e', 'f']);
+        expect(mockOpen.mock.calls[0][1]).toEqual({ requestIds: ['a', 'b', 'c', 'd', 'e', 'f'], notifyByEmail: false });
+        expect(mockEmail).toHaveBeenCalledTimes(1);
+        expect(mockEmail).toHaveBeenCalledWith(memberCtx, ['a']);
         expect(warn).not.toHaveBeenCalled();
     });
 
