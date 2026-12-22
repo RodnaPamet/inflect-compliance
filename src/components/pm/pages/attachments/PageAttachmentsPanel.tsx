@@ -24,7 +24,7 @@ export function PageAttachmentsPanel({ pageId }: { pageId: string }) {
     const { data, error, mutate } = usePageAttachments(pageId);
     const remove = usePageAttachmentRemoval(pageId, mutate);
     // Attached by now: the list shows it in place of its finished row.
-    const uploads = useUploads({ pageId, target: 'LISTED' }, () => void mutate().then(() => uploads.clearDone()));
+    const uploads = useUploads({ pageId, target: 'LISTED' }, (clearDone) => void mutate().then(clearDone));
     const mayAttach = data?.viewer.attach === true;
     const attachments = data?.attachments ?? [];
     const { over, handlers } = useFileIntake(mayAttach, (files) => void uploads.add(files));

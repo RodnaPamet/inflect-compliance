@@ -17,6 +17,7 @@ export default async function PmChecklistPage({ params }: { params: Promise<{ te
             initial={ctx.checklist}
             project={ctx.project}
             canManage={ctx.canManage}
+            files={ctx.files}
             types={ctx.types}
             back={{ smart: true }}
         />

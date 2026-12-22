@@ -95,9 +95,10 @@ export type PageAttachmentsData = WorkItemAttachmentsData;
 export const FILE_READS = ['download', 'preview', 'thumbnail'] as const;
 export type FileReadAs = (typeof FILE_READS)[number];
 
-/** Where the routes of an item's files are, tenant-relative; a page's are its own (A32c). */
+/** Where the routes of an item's files are, tenant-relative; a page's are its own (A32c), and a checklist record's (A32e). */
 export const ITEM_FILES_PATH = '/pm/files';
 export const pageFilesPath = (pageId: string): string => `/pm/pages/${encodeURIComponent(pageId)}/files`;
+export const recordFilesPath = (recordId: string): string => `/pm/checklist-records/${encodeURIComponent(recordId)}/files`;
 
 /** The read route's tenant-relative path: every byte the browser shows comes from here, never from the store. */
 export function fileReadPath(attachmentId: string, as: FileReadAs, files: string = ITEM_FILES_PATH): string {
