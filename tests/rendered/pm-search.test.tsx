@@ -33,6 +33,7 @@ import { RecentMatchesNote } from '@/components/pm/work-items/RecentMatchesNote'
 import { KeyboardShortcutProvider } from '@/lib/hooks/use-keyboard-shortcut';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 import { setPaletteScope } from '@/lib/palette/palette-scope';
+import { withNameHits } from '@/lib/pm/search/rank';
 import type { SearchHit, SearchResponse } from '@/lib/pm/search/types';
 
 const hit = (over: Partial<SearchHit>): SearchHit => ({
@@ -63,18 +64,23 @@ const PAGES: SearchHit[] = [
 let calls: string[] = [];
 let moduleAnswer: { status: number; body: unknown };
 let pagesAnswer: { status: number; body: unknown };
+/** A32g: items and pages by the name of a file attached to them. */
+let filesAnswer: { status: number; body: unknown };
+let pageFilesAnswer: { status: number; body: unknown };
 
 beforeEach(() => {
     mockLocale = 'en';
     calls = [];
     moduleAnswer = { status: 200, body: answer(HITS) };
     pagesAnswer = { status: 200, body: answer([]) };
+    filesAnswer = { status: 200, body: answer([]) };
+    pageFilesAnswer = { status: 200, body: answer([]) };
     push.mockClear();
     window.localStorage.clear();
     (global as unknown as { fetch: unknown }).fetch = jest.fn(async (url: string) => {
         calls.push(url);
         if (!url.includes('/pm/search')) return { ok: true, status: 200, json: async () => ({ hits: [], meta: { query: '', perTypeCounts: {}, truncated: false, perTypeLimit: 5 } }) };
-        const { status, body } = url.includes('/pm/search/pages') ? pagesAnswer : moduleAnswer;
+        const { status, body } = url.includes('/pm/search/pages') ? pagesAnswer : url.includes('/pm/search/files') ? filesAnswer : url.includes('/pm/search/page-files') ? pageFilesAnswer : moduleAnswer;
         return { ok: status === 200, status, json: async () => body };
     });
 });
@@ -111,7 +117,7 @@ describe('the command palette', () => {
 
     it("groups the module's hits by kind and says where a text matched", async () => {
         await search('invoice');
-        expect(asked()).toEqual(['/api/t/acme/pm/search?q=invoice', '/api/t/acme/pm/search/pages?q=invoice']);
+        expect(asked()).toEqual(['/api/t/acme/pm/search?q=invoice', '/api/t/acme/pm/search/pages?q=invoice', '/api/t/acme/pm/search/files?q=invoice', '/api/t/acme/pm/search/page-files?q=invoice']);
         const results = await screen.findByTestId('command-palette-module-PM');
         expect(within(results).getByText('Work items')).toBeInTheDocument();
         expect(within(results).getByText('Projects')).toBeInTheDocument();
@@ -133,6 +139,18 @@ describe('the command palette', () => {
         await search('invoice');
         expect(within(await screen.findByTestId('command-palette-module-PM')).getAllByRole('option')).toHaveLength(HITS.length);
         expect(screen.queryByText('Search failed. Try again in a moment.')).toBeNull();
+    });
+
+    it("adds what an attached file's name finds, each record once", async () => {
+        const named = (id: string, title: string) => hit({ id, title, subtitle: id.toUpperCase(), href: `/t/acme/pm/work-items/${id}`, matchedIn: 'attachment', snippet: 'invoice-march.pdf' });
+        filesAnswer = { status: 200, body: answer([named('w1', 'Pay the invoice'), named('w9', 'Close the month')]) };
+        pageFilesAnswer = { status: 200, body: answer(PAGES.map((p) => ({ ...p, matchedIn: 'attachment', snippet: 'invoice.png' }))) };
+        await search('invoice');
+        const results = await screen.findByTestId('command-palette-module-PM');
+        expect(within(results).getAllByText('Pay the invoice')).toHaveLength(1);
+        expect(within(results).getByText('Close the month')).toBeInTheDocument();
+        expect(within(results).getByText("In a file's name: invoice-march.pdf")).toBeInTheDocument();
+        expect(within(results).getByText("In a file's name: invoice.png")).toBeInTheDocument();
     });
 
     it('says when only the most recent texts were searched, in Bulgarian too', async () => {
@@ -191,6 +209,15 @@ describe('the search page', () => {
         expect(pages.getByText('In the page: send the invoice on Friday')).toBeInTheDocument();
         expect(pages.getByRole('note')).toHaveTextContent('Page titles are searched in full.');
         expect(screen.queryByTestId('pm-search-empty')).toBeNull();
+    });
+
+    it("shows what an attached file's name found with the rest of its kind, in Bulgarian", () => {
+        mockLocale = 'bg';
+        const byName = answer([hit({ matchedIn: 'attachment', snippet: 'фактура.pdf' }), hit({ id: 'w9', title: 'Приключване', matchedIn: 'attachment', snippet: 'фактура-март.pdf' })]);
+        render(<PmSearchView query="фактура" answer={withNameHits(answer(HITS), byName)} pages={null} />);
+        const items = within(screen.getByTestId('pm-search-workItem'));
+        expect(items.getAllByRole('link').map((a) => a.textContent)).toEqual(['Pay the invoice', 'Accounting', 'Приключване']);
+        expect(items.getByText('В името на файл: фактура-март.pdf')).toBeInTheDocument();
     });
 
     it('hints before a search and says when nothing matched', async () => {

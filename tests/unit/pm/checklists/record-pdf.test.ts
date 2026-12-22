@@ -167,7 +167,7 @@ describe("a result's evidence in the PDF", () => {
         storageKey: `pm/t1/${id}`,
         contentType: 'image/jpeg',
         previewKey: `pm/t1/${id}-copy`,
-        provider: 'local',
+        provider: 'LOCAL',
         ...over,
     });
     const rec = {

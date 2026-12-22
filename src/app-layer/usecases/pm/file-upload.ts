@@ -32,6 +32,7 @@ import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanReadPages } from '@/app-layer/policies/pm/page';
 import { assertCanReadChecklists } from '@/app-layer/policies/pm/checklist';
 import { assertCanReadWorkItems } from '@/app-layer/policies/pm/work-item';
+import { AttachmentSearchVectorRepository, placeOfName } from '@/app-layer/repositories/pm/AttachmentSearchVectorRepository';
 import { FileRepository, onItem, placeOf, type FileParent, type FilePlace, type FileUploadRow, type PlaceColumns, type StoredFileRow } from '@/app-layer/repositories/pm/FileRepository';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
@@ -178,9 +179,10 @@ export const isCommentDraft = (upload: Pick<FileUploadRow, 'parent' | 'commentId
 
 /**
  * Attach a file to its parent. A file already CLEAN (a comment sent after its
- * check) is audited here; otherwise the check's answer writes the entry.
+ * check) is audited here; otherwise the check's answer writes the entry. A listed
+ * file of an item, a page or a comment of either is found by its name (A32g).
  */
-export async function attachFileInTx(db: PrismaTx, ctx: RequestContext, file: Pick<StoredFileRow, 'id' | 'check' | 'byteCount' | 'uploadedByUserId'>, parent: FileParent): Promise<{ id: string }> {
+export async function attachFileInTx(db: PrismaTx, ctx: RequestContext, file: Pick<StoredFileRow, 'id' | 'check' | 'byteCount' | 'uploadedByUserId' | 'fileName'>, parent: FileParent): Promise<{ id: string }> {
     const row = await FileRepository.createAttachment(db, ctx, {
         parent: parent.parent,
         ...placeOf(parent),
@@ -189,6 +191,8 @@ export async function attachFileInTx(db: PrismaTx, ctx: RequestContext, file: Pi
         storedFileId: file.id,
         createdByUserId: file.uploadedByUserId,
     });
+    const named = parent.placement === 'LISTED' ? placeOfName(parent) : null;
+    if (named) await AttachmentSearchVectorRepository.replaceForAttachment(db, ctx, row.id, named, file.fileName);
     if (file.check === 'CLEAN') await auditAttached(db, ctx, { id: row.id, parent: parent.parent }, file);
     return row;
 }

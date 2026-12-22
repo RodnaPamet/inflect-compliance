@@ -11,7 +11,7 @@ export { SEARCH_CONFIGURATION, SEARCH_CONFIGURATION_FIXTURES } from '@/lib/modul
 
 /**
  * The build revision of every stored vector (`SearchVector.revision`). Bump it
- * when the configuration, its dictionary or `searchableText` changes: the
+ * when the configuration, its dictionary, `searchableText` or `fileNameSearchText` changes: the
  * nightly `pm-search-index-rebuild` job rewrites every row below it.
  */
 export const SEARCH_VECTOR_REVISION = 1;
@@ -35,4 +35,20 @@ const MENTION_TOKEN = /<@[^<>\s]{1,80}>/g;
 export function searchableText(text: string | null | undefined): string {
     if (!text) return '';
     return text.slice(0, MAX_VECTORISED_LENGTH).replace(MENTION_TOKEN, ' ').trim();
+}
+
+/**
+ * The text a file name's vector is built from (A32g; Islestone's decision 452):
+ * the name with its joined words set apart (`Отчет_final-v2.PDF`,
+ * `invoiceMarch.pdf`), so each is found on its own, then as {@link searchableText}.
+ */
+export function fileNameSearchText(name: string | null | undefined): string {
+    if (!name) return '';
+    const spaced = name
+        .slice(0, MAX_VECTORISED_LENGTH)
+        .replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, '$1 $2')
+        .replace(/(\p{Lu})(\p{Lu}\p{Ll})/gu, '$1 $2')
+        .replace(/[_\-.]+/g, ' ')
+        .replace(/\s+/g, ' ');
+    return searchableText(spaced);
 }

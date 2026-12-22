@@ -71,6 +71,8 @@ function latestDefinitions() {
 
 /** The columns the owner may read, and nothing else. */
 const OWNER_COLUMNS: Readonly<Record<string, readonly string[]>> = {
+    Attachment: ['deletedAt', 'id', 'placement', 'tenantId'],
+    AttachmentSearchVector: ['attachmentId', 'commentId', 'configName', 'id', 'lexemes', 'pageId', 'tenantId', 'updatedAt', 'workItemId'],
     Page: ['deletedAt', 'id', 'projectId', 'tenantId', 'title'],
     PageSearchVector: ['commentId', 'configName', 'id', 'lexemes', 'pageId', 'tenantId', 'updatedAt'],
     PmComment: ['deletedAt', 'id', 'tenantId'],
