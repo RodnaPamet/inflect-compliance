@@ -58,6 +58,8 @@ const EXEMPTIONS: Record<string, string> = {
     // which must stay reachable while the column list scrolls naturally.
     'admin/integrations/[connectionId]/LegacyAccessMappingCard.tsx':
         'detail-page sub-table — column mapping sits between a drift notice, a value-map editor and a save action',
+    // P22.3 — one month's hours, inside the month's own section of the attendance page.
+    'erp/hr/attendance/MonthLinesTable.tsx': 'sub-table — a month\'s lines under its blockers and its approval',
     // #3672 — the same detail page, a second card. Four short sub-tables (the
     // passport's pinned tools, granted agents, pairings and parameter sets)
     // between its field grid and its findings list; none is a list page.
