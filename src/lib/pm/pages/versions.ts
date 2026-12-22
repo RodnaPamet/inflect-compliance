@@ -58,7 +58,7 @@ export interface PageVersionContentData {
 
 /** What a save or a restore answered. */
 export interface PageVersionWriteData {
-    version: { id: string; number: number } | null;
+    version: { id: string; number: number };
     /** A restore: the version recorded before it (null while the next store has not recorded it). */
     beforeRestoreVersion?: { id: string; number: number } | null;
 }
