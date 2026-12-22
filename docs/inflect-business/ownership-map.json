@@ -410,6 +410,7 @@
     "task-due-notification": {"owner": "PLATFORM", "note": "See page:tasks: it notifies the tasks of every module."},
     "task-reminder-dispatch": {"owner": "PLATFORM", "note": "P05.3: sends the deadline reminders of every module's tasks, as each recipient."},
     "task-reminder-rebuild": {"owner": "PLATFORM", "note": "P05.3: rebuilds waiting task reminders from the current task versions."},
+    "module-subscription-lifecycle": {"owner": "PLATFORM", "note": "P12.2c: tells each workspace what a module's commercial term is doing, and ends a subscription left read-only too long."},
     "tenant-dek-rotation": {"owner": "PLATFORM"},
     "vendor-monitoring": {"owner": "GRC"},
     "vendor-renewal-check": {"owner": "GRC"}
