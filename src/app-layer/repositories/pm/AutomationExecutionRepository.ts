@@ -1,6 +1,6 @@
 /**
  * The run ledger, the hourly limits and the items rules made (Islestone modules
- * A35b and A35d; Islestone's `AutomationExecutionRepository.ts`, sub-phase 5.1a, same
+ * A35b, A35d and A36b; Islestone's `AutomationExecutionRepository.ts`, sub-phase 5.1a, same
  * licensor; its owner decisions 621, 622, 626 and 628). Every query names the
  * workspace on top of row-level security.
  *
@@ -302,5 +302,19 @@ export class AutomationCreatedWorkItemRepository {
 
     static async record(db: PrismaTx, ctx: Ctx, ruleId: string, sourceEntityId: string, workItemId: string): Promise<void> {
         await db.automationCreatedWorkItem.create({ data: { tenantId: ctx.tenantId, ruleId, sourceEntityId, workItemId } });
+    }
+}
+
+// ─── The review rounds a rule added a step to (its decision 627) ──────────
+
+/** Written in the step's own transaction, under the item's lock, so two executions of one rule never both add. Never changed or deleted: who removes the step does not get it back in that round. */
+export class AutomationReviewStepAdditionRepository {
+    static async exists(db: PrismaTx, ctx: Ctx, ruleId: string, roundId: string): Promise<boolean> {
+        const { tenantId } = ctx;
+        return (await db.automationReviewStepAddition.findUnique({ where: { tenantId_ruleId_roundId: { tenantId, ruleId, roundId } }, select: { id: true } })) !== null;
+    }
+
+    static async record(db: PrismaTx, ctx: Ctx, ruleId: string, roundId: string, workItemId: string): Promise<void> {
+        await db.automationReviewStepAddition.create({ data: { tenantId: ctx.tenantId, ruleId, roundId, workItemId } });
     }
 }
