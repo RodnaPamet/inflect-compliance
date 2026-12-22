@@ -17,6 +17,10 @@ export const PAGE_SEARCH_MIN = 2;
 /** The most pages one title search answers. */
 export const PAGE_SEARCH_TAKE = 50;
 
+/** What a page's body is: a text document or a canvas, chosen at create (A29; Islestone's decision 376). */
+export const PAGE_KINDS = ['TEXT', 'CANVAS'] as const;
+export type PageKindValue = (typeof PAGE_KINDS)[number];
+
 /** Which tree a page is in: a project's, or the workspace's (Islestone's decision 341). */
 export type PageScope = { kind: 'workspace' } | { kind: 'project'; projectId: string; keyPrefix: string; name: string; archived: boolean };
 
@@ -27,6 +31,7 @@ export interface PageData {
     projectId: string | null;
     parentId: string | null;
     title: string;
+    kind: PageKindValue;
     /** The row's title and placement; a rename names it (`If-Match`). */
     version: number;
     createdByUserId: string;
@@ -120,7 +125,10 @@ export interface CollaborationToken {
 
 /** A page's stored content, shown read-only when the editor cannot be reached (A25). */
 export interface StoredPageContentData {
-    /** The validated document (ProseMirror JSON), or null while nothing was ever stored. */
+    /**
+     * The validated document (ProseMirror JSON), or null while nothing was ever
+     * stored. A canvas's is a list of its shapes' texts in reading order (A29a).
+     */
     content: Record<string, unknown> | null;
     contentUpdatedAt: string | null;
 }

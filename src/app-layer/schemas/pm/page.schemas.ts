@@ -7,7 +7,7 @@
 import { z } from 'zod';
 
 import { COMMENT_ANCHOR_MAX, COMMENT_ANCHOR_PATTERN } from '@/lib/pm/pages/comments';
-import { PAGE_TITLE_MAX } from '@/lib/pm/pages/types';
+import { PAGE_KINDS, PAGE_TITLE_MAX } from '@/lib/pm/pages/types';
 import { PAGE_VERSION_NAME_MAX } from '@/lib/pm/pages/versions';
 
 import { itemTextInputSchema } from './work-item.schemas';
@@ -50,6 +50,8 @@ export const CreatePageSchema = z
         projectId: Id.nullable(),
         parentId: Id.nullish(),
         title: z.string().max(PAGE_TITLE_MAX * 2).optional(),
+        /** A text page, or a canvas (A29a); chosen here for good. */
+        kind: z.enum(PAGE_KINDS).optional(),
         ...placement,
     })
     .strict();
