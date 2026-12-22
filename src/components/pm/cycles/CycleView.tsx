@@ -2,9 +2,9 @@
 
 /**
  * One PM cycle's page (Islestone module A6c; Islestone's
- * `components/cycles/CycleView.tsx`, same licensor, without the forecast): its
- * scope, started and completed items, the burn-up (in items, or in the team's
- * estimate unit, A19b), and its work items in the shared list and board (`WorkItemsView` scoped to the
+ * `components/cycles/CycleView.tsx`, same licensor): its scope, started and
+ * completed items, the burn-up (in items, or in the team's estimate unit,
+ * A19b), the forecast of its open items until it is completed (A23c), and its work items in the shared list and board (`WorkItemsView` scoped to the
  * cycle, so writes flow through the one cache and an item whose cycle changes
  * leaves or joins this list). A viewer the server offers `manageCycles` may
  * rename the cycle or move its dates, and delete it while it is upcoming.
@@ -13,6 +13,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 
+import { ForecastSection } from '@/components/pm/analytics/forecast';
 import { WorkItemsView } from '@/components/pm/work-items/WorkItemsView';
 import { Button } from '@/components/ui/button';
 import { formatDate } from '@inflect/ui/lib/format-date';
@@ -33,7 +34,7 @@ function Stat({ label, value }: { label: string; value: string | number }) {
     );
 }
 
-function CycleSummary({ cycle, affordances }: { cycle: CycleData; affordances: CycleAffordances }) {
+function CycleSummary({ cycle, affordances, forecast }: { cycle: CycleData; affordances: CycleAffordances; forecast: boolean }) {
     const tSummary = useTranslations('modules.pm.cycles');
     const router = useRouter();
     const tenantHref = useTenantHref();
@@ -81,6 +82,7 @@ function CycleSummary({ cycle, affordances }: { cycle: CycleData; affordances: C
                 onMeasure={setMeasure}
                 unavailable={burnUp.error !== undefined && measure !== 'items'}
             />
+            {forecast && cycle.status !== 'completed' && <ForecastSection filters={{ teamId: cycle.teamId, cycleId: cycle.id }} />}
             {canEdit && <CycleFormDialog open={editing} onOpenChange={setEditing} teamId={cycle.teamId} cycle={cycle} />}
         </div>
     );
@@ -91,12 +93,15 @@ export function CycleView({
     teamName,
     affordances,
     savedViews,
+    forecast = false,
     back,
 }: {
     initialCycle: CycleData;
     teamName: string;
     affordances: CycleAffordances;
     savedViews: SavedViewAffordances | null;
+    /** The forecast of the cycle's open items (A23c; `mayViewAnalytics`, asked on the server). */
+    forecast?: boolean;
     /** The page's back affordance (a cycle goes back to the Cycles page). */
     back?: { smart: true };
 }) {
@@ -111,7 +116,7 @@ export function CycleView({
             viewKey={`cycle:${cycle.id}`}
             back={back}
             savedViews={savedViews}
-            summary={<CycleSummary cycle={cycle} affordances={affordances} />}
+            summary={<CycleSummary cycle={cycle} affordances={affordances} forecast={forecast} />}
         />
     );
 }
