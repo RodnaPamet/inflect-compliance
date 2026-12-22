@@ -16,11 +16,12 @@ import type { PrismaTx } from '@/lib/db-context';
 import { notFound } from '@/lib/errors/types';
 import { runInPmContext } from '@/lib/pm/db-context';
 
+import { recordWorkItemEvent, type AutomationItemRef } from './automation-events';
 import { assertFieldWrite } from './field-set';
 import { assertLabelsUsable, getWorkItem } from './work-item';
 import { keyOf, loadWritableItem, throwWriteConflict } from './work-item-shared';
 
-async function auditLabels(db: PrismaTx, ctx: RequestContext, item: Parameters<typeof keyOf>[0] & { id: string }, details: string, added: string[], removed: string[]) {
+async function auditLabels(db: PrismaTx, ctx: RequestContext, item: Parameters<typeof keyOf>[0] & AutomationItemRef, details: string, added: string[], removed: string[]) {
     await logEvent(db, ctx, {
         action: 'WORK_ITEM_LABELS_CHANGED',
         entityType: 'WorkItem',
@@ -29,6 +30,7 @@ async function auditLabels(db: PrismaTx, ctx: RequestContext, item: Parameters<t
         detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['labels'] },
         metadata: { added, removed },
     });
+    recordWorkItemEvent(db, ctx, 'WORK_ITEM_LABELS_CHANGED', item, { added, removed });
 }
 
 export async function addWorkItemLabels(ctx: RequestContext, workItemId: string, labelIds: readonly string[]) {

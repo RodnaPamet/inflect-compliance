@@ -33,6 +33,7 @@ import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 
+import { recordWorkItemEvent } from './automation-events';
 import { applyStateAudit } from './work-item';
 import { lockWorkItemGraph } from './work-item-graph-lock';
 import { inWorkItemGraphQueue } from './work-item-graph-queue';
@@ -135,6 +136,7 @@ export async function addWorkItemRelation(ctx: RequestContext, workItemId: strin
                     },
                     metadata: { relationId: relation.id, otherId: other.id },
                 });
+                recordWorkItemEvent(db, ctx, 'WORK_ITEM_RELATION_ADDED', self, { relationType: input.type, otherItemId: other.id }, `${self.id}:relation:${relation.id}:added`);
             }
             if (input.type === 'DUPLICATES') await markDuplicateCancelled(db, ctx, v, from);
             return relation;
@@ -169,6 +171,8 @@ export async function removeWorkItemRelation(ctx: RequestContext, workItemId: st
                 },
                 metadata: { relationId },
             });
+            const otherItemId = relation.fromId === workItemId ? relation.toId : relation.fromId;
+            recordWorkItemEvent(db, ctx, 'WORK_ITEM_RELATION_REMOVED', item, { relationType: relation.type, otherItemId }, `${workItemId}:relation:${relation.id}:removed`);
             return { deleted: true };
         }),
     );

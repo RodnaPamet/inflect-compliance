@@ -18,7 +18,7 @@
  *   - Audited `WORK_ITEM_ESTIMATE_CHANGED` with the unit and the old and new
  *     values (numbers, never text); the transition trigger records the
  *     change, which the burn-up's Points and Hours read. The item's
- *     watchers hear it (A12b's bells); the automation event arrives with A35.
+ *     watchers hear it (A12b's bells), and so do the automation rules (A35a).
  */
 import type { EstimateUnit } from '@prisma/client';
 
@@ -33,6 +33,7 @@ import { runInPmContext } from '@/lib/pm/db-context';
 import { estimatePhrase } from '@/lib/modules/pm/notification-sentences';
 import { estimateColumnOf, formatDuration, isValidEstimate, type EstimateColumns } from '@/lib/pm/work-items/estimate';
 
+import { recordWorkItemEvent } from './automation-events';
 import { ringWatchers } from './bells';
 import { assertFieldWrite } from './field-set';
 import { getWorkItem } from './work-item';
@@ -102,6 +103,7 @@ export async function setWorkItemEstimate(
             detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: [column] },
             metadata: { estimateUnit: unit, from: before, to: input.value },
         });
+        recordWorkItemEvent(db, ctx, 'WORK_ITEM_ESTIMATE_CHANGED', item, { unit: unit! });
         ringWatchers(db, ctx, id, 'updated', estimatePhrase(unit!, input.value));
     });
     return getWorkItem(ctx, id);
