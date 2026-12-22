@@ -592,6 +592,10 @@
     "flat:org": {
       "owner": "PLATFORM"
     },
+    "flat:pm-calendar": {
+      "owner": "PM",
+      "note": "A18a: where Google and Microsoft return after a member connects their calendar. The sealed state names the workspace; the usecase refuses one that does not hold PM."
+    },
     "flat:pm-email": {
       "owner": "PM",
       "note": "A9c: the inbound email provider's signed webhook. The recipient's address names the workspace; the usecase stores nothing for one that does not hold PM."
@@ -1302,6 +1306,22 @@
       "owner": "PLATFORM",
       "note": "Islestone module A2d: enqueues each module's nightly jobs once a day for every live workspace holding the module."
     },
+    "module-quarter-hour-dispatch": {
+      "owner": "PLATFORM",
+      "note": "Islestone module A18a: enqueues each module's quarter-hourly jobs for every live workspace holding the module, and reads nothing while the jobs' deployment switch is closed."
+    },
+    "pm-calendar-sync-dispatch": {
+      "owner": "PM",
+      "note": "Islestone module A18a: queues one workspace's calendar sync runs and teardowns. Nothing while PM_CALENDAR_SYNC is closed."
+    },
+    "pm-calendar-sync-connection": {
+      "owner": "PM",
+      "note": "Islestone module A18a: pushes one member's due dates to the calendar they connected. Nothing while PM_CALENDAR_SYNC is closed."
+    },
+    "pm-calendar-teardown": {
+      "owner": "PM",
+      "note": "Islestone module A18a: removes one connection's events, then the empty calendar, then the token. Nothing while PM_CALENDAR_SYNC is closed."
+    },
     "pm-work-item-purge": {
       "owner": "PM",
       "note": "Islestone module A2d: removes one workspace's items and projects deleted more than 30 days ago."
@@ -1659,6 +1679,7 @@
     "modules.prisma": "PLATFORM",
     "nis2.prisma": "GRC",
     "personnel.prisma": "GRC",
+    "pm-calendar-sync.prisma": "PM",
     "pm-analytics.prisma": "PM",
     "pm-cycles.prisma": "PM",
     "pm-intake.prisma": "PM",
