@@ -3963,6 +3963,26 @@ three parts: a, this; b, dashboards on the server; c, the pages):
 - **Left out**: the calibration script and its published table, arrivals and the
   importer's rows (A39), and the pages (A23c).
 
+As built (A23b, dashboards on the server; Islestone's 3.6d):
+- **A dashboard** is a page of up to 24 widgets, personal (its creator's, a
+  404 for anybody else) or shared (every reader of analytics); a person keeps at
+  most 50 (its decisions 326 to 329). Every holder of `pm_analytics.view` keeps
+  personal ones, Viewers included; `pm_analytics.share` makes and keeps shared
+  ones. Only its creator changes one; a module Admin may delete another person's
+  shared one (`DASHBOARD_MODERATED`). The default is a composition in code.
+- **A widget** is one of the Analytics page's charts or the forecast, with a copy
+  of the list's filters and a relative window, parsed on every write and read. It
+  stores no figure: each viewer's own read fills it, so a shared dashboard can
+  show different figures to different people.
+- **A layout write** replaces the whole list on the version read (428 without
+  it, 409 `VERSION_CONFLICT` with the server's dashboard).
+- **Migration** `20270112100000_pm_dashboards`: `Dashboard` and `DashboardWidget`.
+- **Removing a member** deletes their personal dashboards in the removal's
+  transaction; their shared ones stay, by a former member.
+- The audit names counts and types, never a filter's values.
+- **Platform's organization dashboards** (`OrgDashboardWidget`) show compliance
+  figures over many workspaces; the module keeps its own tables beside them.
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 

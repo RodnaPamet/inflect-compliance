@@ -1,0 +1,92 @@
+// ─────────────────────────────────────────────────────────────────
+//  The PM module's dashboards (Islestone; module map, A23; Islestone's
+//  sub-phase 3.6d, same licensor; its ADR 0014 and owner decisions 326 to
+//  328), in the `pm` schema.
+//
+//  A page of analytics widgets, personal or shared, and its widgets. The
+//  default dashboard is a composition in code
+//  (`src/lib/pm/analytics/default-dashboard.ts`), never a row. The analytics
+//  themselves store nothing: every figure is read from `WorkItemTransition`.
+//
+//  Not the organization dashboards of Platform (`OrgDashboardWidget`), which
+//  show compliance figures over many workspaces.
+//
+//  What Prisma cannot declare (the CHECKs on the lengths, the grid's bounds,
+//  the version and the configuration, row-level security with the
+//  module-visibility policy, the grants) lives in migration
+//  `20270112100000_pm_dashboards`.
+// ─────────────────────────────────────────────────────────────────
+
+/// A page of analytics widgets (A23b). PERSONAL: its creator's; SHARED: every
+/// holder of `pm_analytics.view`, changed only by its creator.
+model Dashboard {
+  id              String              @id @default(cuid())
+  tenantId        String
+  /// Plaintext, sanitised, 1 to 80 characters (CHECK).
+  name            String
+  visibility      DashboardVisibility
+  /// An actor stamp, no FK: the member's removal deletes their PERSONAL
+  /// dashboards in its transaction; SHARED ones keep the stamp.
+  createdByUserId String
+  /// Optimistic concurrency (`If-Match`): every change of the name, the
+  /// visibility or the widgets increases it.
+  version         Int                 @default(1)
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  tenant  Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  widgets DashboardWidget[]
+
+  @@unique([id, tenantId])
+  @@index([tenantId, createdByUserId])
+  @@index([tenantId, visibility])
+  @@schema("pm")
+}
+
+/// One chart or figure on a dashboard, with its scope (A23b).
+model DashboardWidget {
+  id          String              @id @default(cuid())
+  tenantId    String
+  /// FK `(dashboardId, tenantId)` → `Dashboard`, ON DELETE CASCADE.
+  dashboardId String
+  type        DashboardWidgetType
+  /// Plaintext, sanitised, at most 120 characters; NULL: the type's default title.
+  title       String?
+  /// The type's configuration (its scope as the list's filters, a relative
+  /// window), parsed by `src/lib/pm/analytics/dashboard-widget-schema.ts` on
+  /// every write and read.
+  configJson  Json
+  /// Grid position and size (CHECK): x, y 0 to 47; w 1 to 12; h 1 to 24.
+  x           Int
+  y           Int
+  w           Int
+  h           Int
+
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  dashboard Dashboard @relation(fields: [dashboardId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@unique([id, tenantId])
+  @@index([tenantId, dashboardId])
+  @@schema("pm")
+}
+
+enum DashboardVisibility {
+  PERSONAL
+  SHARED
+
+  @@schema("pm")
+}
+
+/// What a widget shows (Islestone's decision 327).
+enum DashboardWidgetType {
+  COUNTS
+  THROUGHPUT
+  CYCLE_TIME
+  LEAD_TIME
+  CUMULATIVE_FLOW
+  BURN_UP
+  FORECAST
+  TIME_WAITING
+
+  @@schema("pm")
+}

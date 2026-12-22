@@ -425,6 +425,9 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     TenantWorkloadSettings: 'tests/integration/pm-time-off.test.ts',
     MemberCapacity: 'tests/integration/pm-time-off.test.ts',
     TimeOff: 'tests/integration/pm-time-off.test.ts',
+    // PM A23b — dashboards and their widgets.
+    Dashboard: 'tests/integration/pm-dashboards.test.ts',
+    DashboardWidget: 'tests/integration/pm-dashboards.test.ts',
     // PM A13a — a work item's review rounds, steps and reviewers.
     WorkItemReviewRound: 'tests/integration/pm-review-record.test.ts',
     WorkItemReviewStep: 'tests/integration/pm-review-record.test.ts',
