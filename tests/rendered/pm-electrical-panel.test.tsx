@@ -6,15 +6,11 @@
  * conductor or title block, its typed values with their units, marks the values
  * a check needs and counts the missing ones, keeps a value only within its
  * bounds, takes an emptied value off the shape, and is read-only for a reader;
- * the line style changes only while no conductor is drawn.
+ * the line style changes only while no conductor is drawn. A symbol's work item
+ * (A34f; 4.6d, decision 409) is read as this reader may see it, and linked,
+ * unlinked or made only where the canvas offers it and has room.
  */
 jest.mock('next-intl', () => jest.requireActual('../helpers/pm-intl-mock').pmIntlMock());
-jest.mock('@/lib/tenant-context-provider', () => ({
-    ...jest.requireActual('@/lib/tenant-context-provider'),
-    useTenantApiUrl: () => (p: string) => `/api/t/acme${p}`,
-    useTenantHref: () => (p: string) => `/t/acme${p}`,
-    useTenantContext: () => ({ tenantSlug: 'acme', userId: 'u-ana' }),
-}));
 
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 
@@ -24,7 +20,8 @@ import { ELECTRICAL_SYMBOL_IDS, symbolFields } from '@/lib/pm/electrical/spec';
 import { renderElectricalPanel as panel } from '../helpers/pm-electrical-panel';
 import { installFetch } from '../helpers/pm-timeline-harness';
 
-beforeEach(() => void installFetch({ 'GET /electrical-equipment': { body: { entries: [], limit: 2000 } } }));
+const REF = { id: 'wi-1', access: 'read', key: 'WEB-7', title: 'Mount S2', stateName: 'Todo', stateCategory: 'UNSTARTED', assigneeId: null, dueDate: null };
+beforeEach(() => void installFetch({ 'GET /electrical-equipment': { body: { entries: [], limit: 2000 } }, 'GET /work-items/refs': { body: { refs: [REF, { id: 'wi-2', access: 'none' }] } } }));
 
 const INVERTER = { kind: 'symbol' as const, id: 'shape:inv1', props: { symbol: 'inverter' as const, designation: 'INV1', ratedAcPowerKw: 5 } };
 
@@ -113,6 +110,37 @@ describe('the inspector', () => {
         panel({ editable: false, selection: INVERTER, selectedCount: 1 });
         expect(screen.getByLabelText('Rated AC power (kW)')).toBeDisabled();
         expect(screen.queryByRole('button', { name: 'Turn a quarter' })).toBeNull();
+    });
+});
+
+describe("a symbol's work item", () => {
+    const linked = (workItemId?: string) => ({ selection: { ...INVERTER, props: { ...INVERTER.props, workItemId } }, selectedCount: 1 });
+    const offer = (over: object = {}) => ({ mayLink: true, mayCreate: true, room: 3, onLink: jest.fn(), onUnlink: jest.fn(), onCreateFrom: jest.fn(), onCreate: jest.fn(), ...over });
+    const section = async () => within(await screen.findByRole('region', { name: 'Work item' }));
+
+    it('is linked or made where there is none, as the canvas offers it and has room', async () => {
+        const { items } = panel({ ...linked(), items: offer() });
+        fireEvent.click((await section()).getByRole('button', { name: 'Link…' }));
+        fireEvent.click((await section()).getByRole('button', { name: 'Create work item' }));
+        expect([items.onLink, items.onCreateFrom].map((f) => jest.mocked(f).mock.calls)).toEqual([[['shape:inv1']], [['shape:inv1']]]);
+        cleanup();
+        panel({ ...linked(), items: offer({ room: 0 }) });
+        expect((await section()).getByRole('button', { name: 'Link…' })).toBeDisabled();
+        expect((await section()).getByText('This canvas already holds as many work items as it can.')).toBeInTheDocument();
+        cleanup();
+        panel({ ...linked(), items: offer({ mayLink: false, mayCreate: false }) });
+        expect(screen.queryByRole('region', { name: 'Work item' })).toBeNull();
+    });
+
+    it('is a link to its page and taken off, and says "No access" of one the reader cannot see', async () => {
+        const { items } = panel({ ...linked('wi-1'), items: offer() }, ['wi-1']);
+        expect(await screen.findByRole('link', { name: /WEB-7/ })).toHaveAttribute('href', '/t/acme/pm/work-items/WEB-7');
+        fireEvent.click((await section()).getByRole('button', { name: 'Unlink' }));
+        expect(items.onUnlink).toHaveBeenCalledWith('shape:inv1');
+        cleanup();
+        panel({ ...linked('wi-2'), editable: false, items: offer() }, ['wi-2']);
+        expect(await screen.findByText('No access')).toBeInTheDocument();
+        expect((await section()).queryByRole('button')).toBeNull();
     });
 });
 
