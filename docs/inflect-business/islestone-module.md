@@ -3072,6 +3072,48 @@ As built (A15b, the timeline in the browser):
   a page on its timeline (`?layout=`, A16), the roadmap's rows (A16), changing
   dates from the calendar and workload pages (A17, A21).
 
+As built (A16a, goals and initiatives on the server; A16 is Islestone's 3.2, in
+four parts: a, this; b, an item's goal; c, the goal pages; d, the roadmap):
+- **A goal** is a title, an encrypted description, a status (Planned, Started,
+  Completed, Cancelled, in any order), an optional due date and an optional
+  lead; goals nest at most three levels. **An initiative** is a set of projects
+  that serve a goal, with the same fields. A project names at most one
+  initiative (`Project.initiativeId`), an item at most one goal of its own
+  (`WorkItem.goalId`, in this part's schema, written from A16b).
+- Create, change (`If-Match` for a title, name or description), move, archive
+  (Completed or Cancelled only), delete and restore under `pm_goals.manage`;
+  the reads under `pm_goals.view`. Every write to the goal tree takes the
+  workspace's goal-tree lock from one queue (`goal-tree-lock.ts`), so two moves
+  cannot make a cycle. A delete takes the goals and initiatives below as one
+  group, keeps the projects' and items' links, and is undone through the
+  group's root; `pm-goal-purge` removes it after 30 days and the database
+  clears the links.
+- **Progress is computed on read, never stored** (Islestone's decisions 211 and
+  212): the live, non-cancelled items of the projects below, archived projects
+  included, and those naming the goal or one below it, each once, in two
+  grouped counts however many rows show. Over 1,000 projects a row says how
+  many instead; "late" is a due date before today in the workspace calendar's
+  zone with open items.
+- **Health is a person's judgement** (decisions 205, 206 and 214): never an API
+  key's, an agent's or a job's, and never tied to the status; its history is
+  read from the audit trail.
+- The lead is a member of the module, a Viewer included, a Guest not; a
+  member's removal clears it, deleted rows included, whether or not the
+  workspace still holds the module.
+- `InitiativeStatus` is Platform's name, so the module's is
+  `PmInitiativeStatus`. The purge's 30 days are a constant, as the module's
+  other purges' are, where Islestone reads `GOAL_PURGE_DAYS` from its
+  environment.
+- A milestone's progress counts an archived project's items, as Islestone's
+  does and the read's own comment said; the module's left them out.
+- Tests: Islestone's goal, progress and health suites, on the module's roles,
+  and its three plan checks and budgets. The seed holds no goals, as its own.
+- **Left out**: an item's goal in the browser and in every write (A16b, with
+  field sets, templates, repeats, intake, the list's filters and the
+  breadcrumb), the pages (A16c), the roadmap (A16d); forecasts (A23), search
+  (A11), automation events (A35) and the API (A37). No change notice names a
+  goal: Islestone has no such kind, so an open page reads it again on focus.
+
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 
