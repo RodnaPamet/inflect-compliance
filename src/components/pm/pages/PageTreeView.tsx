@@ -16,6 +16,7 @@ import { useState } from 'react';
 
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { Button } from '@/components/ui/button';
+import { CANVAS_STARTER_PARAM } from '@/lib/pm/canvas/kind';
 import type { PageAffordances, PageChildren, PageData, PageScope, PageTreeKey, PageTreeOption } from '@/lib/pm/pages/types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 import { Heading } from '@inflect/ui/components/ui/typography';
@@ -35,12 +36,15 @@ export function PageTreeView({
     initialChildren,
     affordances,
     trees,
+    electricalDesign = false,
     back,
 }: {
     scope: PageScope;
     initialChildren: PageChildren;
     affordances: PageAffordances;
     trees: readonly PageTreeOption[];
+    /** A new canvas may be an electrical design (A34e). */
+    electricalDesign?: boolean;
     /** The page's back affordance (a project's pages go back to their project). */
     back?: { smart: true };
 }) {
@@ -65,7 +69,7 @@ export function PageTreeView({
                             variant="secondary"
                             icon={<Plus className="size-4" aria-hidden />}
                             text={t('newCanvas')}
-                            onClick={() => setTitleTarget({ mode: 'create', tree, parentId: null, kind: 'CANVAS' })}
+                            onClick={() => setTitleTarget({ mode: 'create', tree, parentId: null, kind: 'CANVAS', electricalDesign })}
                         />
                         <Button variant="primary" icon={<Plus className="size-4" aria-hidden />} text={t('new')} onClick={() => setTitleTarget({ mode: 'create', tree, parentId: null })} />
                     </span>
@@ -100,7 +104,7 @@ export function PageTreeView({
                 )}
             </section>
             {affordances.delete && <DeletedPagesSection tree={tree} />}
-            <PageTitleDialog target={titleTarget} onClose={() => setTitleTarget(null)} onCreated={(page) => router.push(tenantHref(`/pm/pages/${encodeURIComponent(page.id)}`))} />
+            <PageTitleDialog target={titleTarget} onClose={() => setTitleTarget(null)} onCreated={(page, starter) => router.push(tenantHref(`/pm/pages/${encodeURIComponent(page.id)}${starter ? `?${CANVAS_STARTER_PARAM}` : ''}`))} />
             <MovePageDialog page={moving} trees={trees} onClose={() => setMoving(null)} />
         </DashboardLayout>
     );
