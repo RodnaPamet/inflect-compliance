@@ -37,7 +37,7 @@ const readLock = (p) => JSON.parse(readFileSync(p, 'utf8'));
 /** The registry's publish times for one package; undefined when they cannot be read. */
 async function publishTimes(name) {
     // The full document: the abbreviated one npm installs from has no `time`.
-    const res = await fetch(`${REGISTRY}${name.replace('/', '%2f')}`);
+    const res = await fetch(`${REGISTRY}${name.replaceAll('/', '%2f')}`);
     if (!res.ok) return undefined;
     return (await res.json()).time;
 }

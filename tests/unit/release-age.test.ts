@@ -145,16 +145,18 @@ describe('why an introduced version may not be proposed', () => {
     });
 });
 
-/** Run a script with `fetch` answered by `answer(url)`, a function given as source. */
-function runWithRegistry(script: string, args: string[], answer: string, env: Record<string, string> = {}) {
+/** Run a script with `fetch` answered from `documents`, a registry document by its URL; anything else is a 404. */
+function runWithRegistry(script: string, args: string[], documents: Record<string, unknown>, env: Record<string, string> = {}) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'release-age-'));
     try {
         const preload = path.join(dir, 'registry.mjs');
+        fs.writeFileSync(path.join(dir, 'documents.json'), JSON.stringify(documents));
         fs.writeFileSync(
             preload,
-            `const answer = ${answer};
+            `import { readFileSync } from 'node:fs';
+             const documents = JSON.parse(readFileSync(new URL('./documents.json', import.meta.url), 'utf8'));
              globalThis.fetch = async (url) => {
-                 const body = answer(decodeURIComponent(String(url)));
+                 const body = documents[decodeURIComponent(String(url))];
                  return { ok: body !== undefined, status: body === undefined ? 404 : 200, json: async () => body };
              };`,
         );
@@ -181,7 +183,7 @@ describe('check-lockfile-release-age', () => {
                 return p;
             };
             const args = [write('before.json', '1.0.0'), write('after.json', moved)];
-            return runWithRegistry(script, args, `(url) => url === 'https://registry.npmjs.org/a' ? ${JSON.stringify({ time })} : undefined`);
+            return runWithRegistry(script, args, { 'https://registry.npmjs.org/a': { time } });
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
         }
@@ -205,10 +207,10 @@ describe('check-lockfile-release-age', () => {
     });
 
     it('prints a cutoff npm can take, and refuses one that shortens the wait', () => {
-        const printed = runWithRegistry(script, ['--print-cutoff'], '() => undefined');
+        const printed = runWithRegistry(script, ['--print-cutoff'], {});
         expect(printed.status).toBe(0);
         expect(Date.now() - Date.parse(printed.stdout.trim())).toBeGreaterThanOrEqual(7 * DAY);
-        const later = runWithRegistry(script, ['--print-cutoff'], '() => undefined', { PUBLISHED_BEFORE: daysAgo(1) });
+        const later = runWithRegistry(script, ['--print-cutoff'], {}, { PUBLISHED_BEFORE: daysAgo(1) });
         expect(later.status).not.toBe(0);
     });
 });
@@ -239,7 +241,7 @@ describe('check-override-freshness', () => {
         const r = runWithRegistry(
             script,
             ['--json'],
-            `(url) => url === 'https://registry.npmjs.org/${target}' ? ${JSON.stringify(doc)} : undefined`,
+            { [`https://registry.npmjs.org/${target}`]: doc },
         );
         return (JSON.parse(r.stdout) as Finding[]).filter((f) => f.name === target && !/advisory lookup|advisory id/.test(f.note ?? ''));
     }
