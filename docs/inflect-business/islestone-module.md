@@ -1164,8 +1164,8 @@ sub-phases it brings and its rough size.
 | A29 (built) | Canvas: the kind, schema, binding, editing | 4.2a–b | L |
 | A30 (built) | Work items on the canvas, tidy up, versions, export | 4.2c–d | L |
 | A31 (built, in three parts; file names in search are left) | Files: storage, the file check, uploads, attachments on items and comments | 4.4a–b | L |
-| A32 (five parts are built; images inside a page or a canvas, the filed PDF and file names in search are left) | Attachments on pages and canvases, allow and re-check, a check's evidence | 4.4c | M |
-| A33 (built; files on a result came with A32, the filed PDF and the emails are left) | Checklists, records, sign-offs, PDFs | 4.5 | L |
+| A32 (six parts are built; images inside a page or a canvas and file names in search are left) | Attachments on pages and canvases, allow and re-check, a check's evidence | 4.4c | M |
+| A33 (built; files on a result and the filed PDF came with A32, the emails are left) | Checklists, records, sign-offs, PDFs | 4.5 | L |
 | A34 (in parts; the core, the equipment library, the canvas's shapes and the editor's tools are built) | Electrical design | 4.6 | L |
 | A35 (built, in five parts) | Automation engine | 5.1a–b | L |
 | A36 | Automation triggers, actions and builder | 5.1c–d | L |
@@ -4748,8 +4748,8 @@ Islestone's 4.4c components):
 - Differences from Islestone: the dialog says the reason is kept with the file,
   where theirs says the audit trail, because here the trail holds its length
   alone; a page takes a paste, as an item does.
-- Not here yet: images inside a page's text and on a canvas; the filed PDF of a
-  completed record; the search of file names.
+- Not here yet: images inside a page's text and on a canvas; the search of file
+  names.
 
 As built (A32d, evidence of a check result, on the server: the evidence half of
 Islestone's 4.5b):
@@ -4783,6 +4783,28 @@ As built (A32e, that evidence in the browser, in English and Bulgarian):
   off.
 - Difference from Islestone: the picker does not ask for the camera, so a phone
   offers its camera and its files both.
+
+As built (A32f, the filed PDF of a completed checklist record: Islestone's
+sub-phase 4.5c, its owner decision 474):
+- **The module files it, once.** A completion queues `pm-checklist-record-pdf`,
+  which draws the record with `renderChecklistRecordPdf` and files it as an
+  attachment of the record (`AttachmentParent.CHECKLIST_RECORD`, placement
+  `GENERATED`; a partial unique index holds one live PDF a record). The malware
+  check takes it like an upload. It counts toward the workspace's total and is
+  not refused by it; the deployment's file ceiling still holds.
+- **Evidence below each remark**: name, size, state and SHA-256. The filed PDF
+  draws the first 60 clean pictures from their stripped copies; the PDF a person
+  downloads names them and draws none.
+- **Read** through the record, by whoever reads the record; nobody removes it,
+  and a held one rings nobody. An owner allows a held one, as any file.
+- **Drawn once more** when its check could not finish. The file sweep queues a
+  lost one from ten minutes to a day after the completion.
+- Differences from Islestone: in the workspace's language, not English alone; a
+  step of `pm-file-sweep`, not a job of its own; drawn in memory within a check's
+  slot; not a tagged PDF. It names every work item the record names to whoever
+  reads the record.
+- **Left**: sending it to the record's recipient list and the completion's bell
+  and email, which wait for the release after their readers (decisions 812, 842).
 
 As built (A33a, checklists and their versions on the server: Islestone's
 sub-phase 4.5a without its pages):
@@ -4853,10 +4875,7 @@ As built (A33d, a record's PDF: Islestone's sub-phase 4.5c, drawn when asked):
   none.
 - **As its reader sees the record**: a work item they may not see is not named.
   Each export is recorded with the content hash.
-- **What waits for a later part of A32**: Islestone files the PDF once, as an
-  attachment of the record, checks it like any file and emails it to the recipient
-  list. The job files what `renderChecklistRecordPdf` draws; the photos and files on
-  a result are drawn there below its remark.
+- **The filed PDF** came with A32f. Emailing it to the recipient list waits.
 
 As built (A34a, the electrical design's core; A34 is Islestone's 4.6a to 4.6h,
 its owner decisions 399 to 417, 565 to 570 and 582 to 606):
