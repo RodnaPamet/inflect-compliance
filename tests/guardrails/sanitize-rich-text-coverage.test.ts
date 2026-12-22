@@ -304,8 +304,10 @@ const RICH_TEXT_COVERAGE: Readonly<
     ErpPayee: { usecases: ['src/app-layer/usecases/erp/payment-payees.ts'], sanitizer: 'sanitizePlainText' },
     ErpPaymentObligation: { usecases: ['src/app-layer/usecases/erp/payment-obligations.ts'], sanitizer: 'sanitizePlainText' },
     ErpPaymentInstruction: { usecases: ['src/app-layer/usecases/erp/payment-batches.ts'], sanitizer: 'sanitizePlainText' },
-    ErpCashVoucher: { usecases: ['src/app-layer/usecases/erp/cash-vouchers.ts'], sanitizer: 'sanitizePlainText' },
-    ErpCashCount: { usecases: ['src/app-layer/usecases/erp/cash-counts.ts'], sanitizer: 'sanitizePlainText' },
+    // A voucher's memo and references and a count's note go through `cashText`
+    // in cash-boxes.ts, the one helper cash-vouchers.ts and cash-counts.ts use.
+    ErpCashVoucher: { usecases: ['src/app-layer/usecases/erp/cash-boxes.ts'], sanitizer: 'sanitizePlainText' },
+    ErpCashCount: { usecases: ['src/app-layer/usecases/erp/cash-boxes.ts'], sanitizer: 'sanitizePlainText' },
     // `EvidenceReview.comment` is the reviewer's rationale — including the
     // MANDATORY rejection reason. It is decrypted by the evidence UI, the owner
     // notification, the audit trail, PDF export and the audit-pack share link,

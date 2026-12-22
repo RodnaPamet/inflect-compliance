@@ -32,6 +32,10 @@ export const ERP_BATCH_LINES_MAX = 200;
 
 export const ERP_PAYMENT_CHANNELS = ['BANK_FILE', 'PROVIDER'] as const;
 export type ErpPaymentChannel = (typeof ERP_PAYMENT_CHANNELS)[number];
+/** How a batch of this kind may leave: a tax payment's file is not confirmed with a bank yet. */
+export function releaseChannelsOf(kind: ErpBatchKind): readonly ErpPaymentChannel[] {
+    return kind === 'TAX' ? ['PROVIDER'] : ERP_PAYMENT_CHANNELS;
+}
 
 export const ERP_LINE_STATES = ['PREPARED', 'DISPATCHED', 'UNKNOWN', 'ACCEPTED', 'REJECTED', 'SETTLED', 'RETURNED', 'WITHDRAWN'] as const;
 export type ErpLineState = (typeof ERP_LINE_STATES)[number];
@@ -39,6 +43,21 @@ export type ErpLineState = (typeof ERP_LINE_STATES)[number];
 export const ERP_LINE_RESERVING: readonly ErpLineState[] = ['PREPARED', 'DISPATCHED', 'UNKNOWN', 'ACCEPTED'];
 /** A line whose item may be paid again, by a new line in a new batch. */
 export const ERP_LINE_RETRYABLE: readonly ErpLineState[] = ['REJECTED', 'RETURNED'];
+/** States cash can still settle. */
+export const ERP_LINE_SETTLEABLE: readonly ErpLineState[] = ['DISPATCHED', 'UNKNOWN', 'ACCEPTED', 'REJECTED'];
+/**
+ * Whether a bank file still says what is to be paid. A bank pays every line of
+ * a file it is given, so once one line failed, went quiet, was paid or is paid
+ * again elsewhere, sending the file again would pay something twice.
+ */
+export function bankFileStands(lines: readonly { readonly state: ErpLineState; readonly retried: boolean }[]): boolean {
+    return lines.length > 0 && lines.every((l) => (l.state === 'DISPATCHED' || l.state === 'ACCEPTED') && !l.retried);
+}
+
+/** A sum for an audit row, or nothing for pay: one line of it is one salary. */
+export function auditMoney(batchKind: string, sums: Record<string, string>): Record<string, string> {
+    return batchKind === 'PAYROLL' ? {} : sums;
+}
 
 export const ERP_NOTICE_STATES = ['ACCEPTED', 'REJECTED', 'SETTLED'] as const;
 export type ErpNoticeState = (typeof ERP_NOTICE_STATES)[number];
@@ -125,7 +144,7 @@ export interface NoticeFacts {
     readonly state: ErpNoticeState;
     readonly code: string | null;
     readonly at: Date;
-    /** A person's evidence settles a conflict; a provider's word does not. */
+    /** A person's evidence settles a line nobody was sure of; a provider's word does not. */
     readonly byPerson: boolean;
 }
 export interface NoticeDecision {
@@ -141,7 +160,8 @@ export interface NoticeDecision {
  * code, and a line cash settled is moved by no notice. An acceptance after a
  * rejection means one of the two is wrong, and the item may already be in a
  * new batch, so the line is HELD and the retry with it. An older notice than
- * the last one applied changes nothing.
+ * the last one applied changes nothing, whoever says it; only on a line nobody
+ * is sure of does a person's evidence count whenever it was made.
  */
 export function noticeDecision(line: LineStanding, notice: NoticeFacts): NoticeDecision {
     const stay = (outcome: ErpNoticeOutcome): NoticeDecision => ({ outcome, state: line.state, stateCode: line.stateCode });
@@ -153,7 +173,8 @@ export function noticeDecision(line: LineStanding, notice: NoticeFacts): NoticeD
     if (line.state === 'REJECTED' && line.stateCode === 'NEVER_RECEIVED' && notice.state !== 'REJECTED') {
         return { outcome: 'CONFLICT', state: 'UNKNOWN', stateCode: ERP_HOLD_CONFLICT };
     }
-    if (line.lastNoticeAt && notice.at.getTime() < line.lastNoticeAt.getTime() && !notice.byPerson) return stay('STALE');
+    const settlesDoubt = notice.byPerson && line.state === 'UNKNOWN';
+    if (line.lastNoticeAt && notice.at.getTime() < line.lastNoticeAt.getTime() && !settlesDoubt) return stay('STALE');
     if (notice.state === 'REJECTED') {
         if (line.state === 'REJECTED') return stay('NO_CHANGE');
         return { outcome: 'APPLIED', state: 'REJECTED', stateCode: notice.code ?? 'OTHER' };

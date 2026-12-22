@@ -816,6 +816,11 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ErpBankMatchMovement:
         'usecases/erp/bank-matches.ts reads what matches took of a set of transactions (equality on tenantId, movementId IN), ' +
         'served by [tenantId, movementId].',
+    ErpBankMatchTarget:
+        'usecases/erp/payment-obligations.ts looks for a payment of an approved amount made outside any batch: the lines of the ' +
+        'APPROVED matches of the page\'s book, by ledger account and amount, take 500. Reached through the match, served by ' +
+        'ErpBankMatch [tenantId, bookId, matchStatus, createdAt] and then the unique [matchId, position]; the account and the ' +
+        'amount are residual.',
     ErpPayee:
         'usecases/erp/payment-payees.ts lists one book\'s payees (equality on tenantId and bookId, optionally payeeStatus, ' +
         'ORDER BY createdAt DESC, paged), served by [tenantId, bookId, payeeStatus, createdAt]; who shares an account is read by ' +

@@ -28,6 +28,8 @@ import {
     payeeBody,
     payeesForAmount,
     payeesPath,
+    paymentAccountsPath,
+    PAYMENT_MASTER_RELOAD_REASONS,
     PAYMENT_APPROVAL_DAYS_MAX,
     PAYMENT_LIMIT_STATUSES,
     stillOwed,
@@ -53,8 +55,17 @@ describe('the paths', () => {
         expect(payees).toBe('/erp/books/b1/payees?status=PENDING&payeeKind=SUPPLIER&cursor=c9&limit=100');
         expect(ErpPayeesQuery.safeParse(queryOf(payees)).success).toBe(true);
         expect(payeesPath('b1', { status: 'nonsense', kind: 3 })).toBe('/erp/books/b1/payees?limit=100');
+        expect(paymentAccountsPath('b1')).toBe('/erp/books/b1/payment-accounts');
+        expect(ErpPaymentLimitsQuery.safeParse(queryOf(limitsPath('b1', { status: 'WITHDRAWN' }))).data?.status).toBe('WITHDRAWN');
         expect(ErpPaymentObligationsQuery.safeParse(queryOf(obligationsPath('b1', { status: 'APPROVED', kind: 'TAX' }))).success).toBe(true);
         expect(ErpPaymentLimitsQuery.safeParse(queryOf(limitsPath('b1', { status: 'IN_FORCE', bankAccountId: 'ba1' }))).success).toBe(true);
+    });
+});
+
+describe('a refused step', () => {
+    it('is read again when a payment took the amount meanwhile', () => {
+        expect(PAYMENT_MASTER_RELOAD_REASONS.has('ERP_PAYMENT_OBLIGATION_IN_BATCH')).toBe(true);
+        expect(PAYMENT_MASTER_RELOAD_REASONS.has('ERP_PAYMENT_LIMIT_NOT_PROPOSER')).toBe(false);
     });
 });
 

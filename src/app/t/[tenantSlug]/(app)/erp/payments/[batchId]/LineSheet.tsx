@@ -20,6 +20,7 @@ import { bankAmountText } from '@/lib/erp/bank-match-ui';
 import {
     accountTailText,
     knownStateCode,
+    fileClosed,
     lineNextStep,
     mayLinkSettlement,
     mayPayAgain,
@@ -61,10 +62,10 @@ export function LineSheet({
     const left = batch.status === 'RELEASED';
     const read = useTenantSWR<PaymentLineNotices>(left ? paymentNoticesPath(line.id) : null);
     const byFile = batch.dispatch?.channel !== 'PROVIDER';
-    const next = lineNextStep(line, byFile);
+    const next = lineNextStep(line, byFile, fileClosed(batch));
     const known = knownStateCode(line.stateCode);
     const notice = mayRecordNotice(batch, line);
-    const settle = mayLinkSettlement(batch, line, prepare);
+    const settle = mayLinkSettlement(batch, line);
     const again = mayPayAgain(line, prepare);
     const waiting = line.state === 'UNKNOWN' || (byFile && ['DISPATCHED', 'ACCEPTED'].includes(line.state));
     // Whoever released a batch does not also say what the bank answered.
@@ -123,8 +124,8 @@ export function LineSheet({
                                 )}
                             </div>
                         )}
-                        {line.retryOfInstructionId && <PaymentLink id={line.retryOfInstructionId} batchId={batch.id} label="erp.payments.line.retryOf" same="erp.payments.line.retryOfHere" />}
-                        {line.retriedByInstructionId && <PaymentLink id={line.retriedByInstructionId} batchId={batch.id} label="erp.payments.line.retriedBy" same="erp.payments.line.retriedByHere" />}
+                        {line.retryOfInstructionId && <PaymentLink id={line.retryOfInstructionId} batchId={batch.id} kind="retryOf" />}
+                        {line.retriedByInstructionId && <PaymentLink id={line.retriedByInstructionId} batchId={batch.id} kind="retriedBy" />}
                     </div>
 
                     <section className="space-y-default">
@@ -176,16 +177,16 @@ export function LineSheet({
 }
 
 /** The other payment of a pair, a failed one and the one made instead, by the batch it is in. */
-function PaymentLink({ id, batchId, label, same }: { id: string; batchId: string; label: string; same: string }) {
+function PaymentLink({ id, batchId, kind }: { id: string; batchId: string; kind: 'retryOf' | 'retriedBy' }) {
     const t = useTranslations('modules');
     const href = useTenantHref();
     const other = useTenantSWR<PaymentLineNotices>(paymentNoticesPath(id)).data?.payment;
     if (!other) return null;
-    if (other.batchId === batchId) return <p className="text-sm text-content-muted">{t(same as 'erp.payments.line.retryOfHere')}</p>;
+    if (other.batchId === batchId) return <p className="text-sm text-content-muted">{t(`erp.payments.line.${kind}Here`)}</p>;
     return (
         <p className="text-sm">
             <Link href={href(`/erp/payments/${other.batchId}`)} className="text-content-link hover:underline" data-testid="erp-payment-line-link">
-                {t(label as 'erp.payments.line.retryOf', { number: String(other.batchNumber) })}
+                {t(`erp.payments.line.${kind}`, { number: String(other.batchNumber) })}
             </Link>
         </p>
     );

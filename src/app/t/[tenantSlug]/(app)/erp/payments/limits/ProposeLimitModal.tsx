@@ -13,8 +13,8 @@ import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
-import type { CashForecastHolding } from '@/lib/erp/cash-ui';
-import { commandFor, EMPTY_LIMIT_FORM, limitBody, type LimitForm, type LimitWire, type SentCommand } from '@/lib/erp/payment-master-ui';
+import { bankAccountName } from '@/lib/erp/bank-match-ui';
+import { commandFor, EMPTY_LIMIT_FORM, limitBody, type LimitForm, paymentAccountsPath, type LimitWire, type PaymentAccountsAnswer, type SentCommand } from '@/lib/erp/payment-master-ui';
 import { erpSend } from '@/lib/erp/send-ui';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
@@ -49,11 +49,10 @@ export function ProposeLimitModal({
         }
     }
 
-    // The bank-accounts route needs bank access; the forecast names the accounts to a treasury reader.
-    const cash = useTenantSWR<{ holdings: CashForecastHolding[] }>(open ? `/erp/books/${bookId}/cash-forecast?days=1` : null);
+    const read = useTenantSWR<PaymentAccountsAnswer>(open ? paymentAccountsPath(bookId) : null);
     const accounts: ComboboxOption[] | undefined = useMemo(
-        () => cash.data?.holdings.filter((h) => h.kind === 'BANK_ACCOUNT' && h.open).map((h) => ({ value: h.id, label: `${h.label} ${h.currency}` })),
-        [cash.data],
+        () => read.data?.items.map((a) => ({ value: a.id, label: `${bankAccountName(a)} · ${a.currency}` })),
+        [read.data],
     );
     const change = (patch: Partial<LimitForm>) => {
         setForm((f) => ({ ...f, ...patch }));
@@ -94,7 +93,7 @@ export function ProposeLimitModal({
             <Modal.Header title={title} description={description} />
             <Modal.Body>
                 <div className="space-y-default">
-                    <FormField label={t('erp.paymentMaster.limits.colAccount')} description={cash.error ? t('erp.paymentMaster.limits.accountsFailed') : undefined} required>
+                    <FormField label={t('erp.paymentMaster.limits.colAccount')} description={read.error ? t('erp.paymentMaster.limits.accountsFailed') : undefined} required>
                         <Combobox
                             id="erp-limit-account"
                             options={accounts}

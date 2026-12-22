@@ -18,13 +18,15 @@ import { PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { ledgerWorld, reasonOf } from '../helpers/erp-ledger-fixture';
 import { cmd, CODES, importLines } from '../helpers/erp-bank-fixture';
-import { payDay, paymentBook, paymentTables, type PaymentBook } from '../helpers/erp-payment-fixture';
-import { createErpPaymentBatch } from '@/app-layer/usecases/erp/payment-batches';
+import { PAY_BIC, payDay, payeeIban, paymentBook, paymentTables, type PaymentBook } from '../helpers/erp-payment-fixture';
+import { createErpAccount } from '@/app-layer/usecases/erp/ledger-accounts';
+import { createErpPaymentBatch, readErpPaymentBatch } from '@/app-layer/usecases/erp/payment-batches';
 import { decideErpPaymentBatch, submitErpPaymentBatch } from '@/app-layer/usecases/erp/payment-approvals';
 import { exportErpPaymentFile, refreshErpPaymentStatus, releaseErpPaymentBatch } from '@/app-layer/usecases/erp/payment-dispatch';
 import { recordErpPaymentNotice } from '@/app-layer/usecases/erp/payment-notices';
 import { linkErpPaymentSettlement } from '@/app-layer/usecases/erp/payment-settlement';
-import { decideErpPayee } from '@/app-layer/usecases/erp/payment-payees';
+import { createErpPaymentObligation, decideErpPaymentObligation } from '@/app-layer/usecases/erp/payment-obligations';
+import { createErpPayee, decideErpPayee } from '@/app-layer/usecases/erp/payment-payees';
 import { proposeErpBankMatch } from '@/app-layer/usecases/erp/bank-matches';
 import { approveErpBankMatch, decideErpBankUnmatch, requestErpBankUnmatch } from '@/app-layer/usecases/erp/bank-match-posting';
 import { getErpSubledgerReconciliation, getErpTrialBalance } from '@/app-layer/usecases/erp/ledger-reports';
@@ -79,10 +81,18 @@ test.each(['BANK_FILE', 'PROVIDER'] as const)('the release gate by %s: two settl
     const file = channel === 'BANK_FILE' ? await exportErpPaymentFile(await b.clerk(), batch.id) : null;
     if (channel === 'BANK_FILE') {
         expect(await states(batch.id)).toEqual([['DISPATCHED', null], ['DISPATCHED', null], ['DISPATCHED', null]]);
+        // Taken again before the bank has answered, it is the same file and sends nothing.
+        const first = await counts();
+        expect(await exportErpPaymentFile(await b.clerk(), batch.id)).toEqual(file);
+        expect(await counts()).toEqual(first);
         const lines = await linesOf(batch.id);
+        expect(file?.filename).toMatch(/TEST/);
+        expect(file?.body).toContain(lines[2].endToEndRef);
         const say = async (i: number, state: 'ACCEPTED' | 'REJECTED', code?: string) =>
             recordErpPaymentNotice(await b.clerk(), lines[i].id, { expectedVersion: lines[i].version, state, code, at: new Date().toISOString(), evidenceRef: 'STATUS-1', commandId: cmd() });
         for (const i of [0, 1]) expect(await say(i, 'ACCEPTED')).toMatchObject({ outcome: 'APPLIED', payment: { state: 'ACCEPTED' } });
+        // Payments the bank took are still the payments in the file.
+        expect(await exportErpPaymentFile(await b.clerk(), batch.id)).toEqual(file);
         expect(await say(2, 'REJECTED', 'ACCOUNT_CLOSED')).toMatchObject({ outcome: 'APPLIED', payment: { state: 'REJECTED' } });
     }
     // An acceptance is not cash: everything is still owed.
@@ -98,9 +108,9 @@ test.each(['BANK_FILE', 'PROVIDER'] as const)('the release gate by %s: two settl
 
     const before = await counts();
     if (file) {
-        expect(await exportErpPaymentFile(await b.clerk(), batch.id)).toEqual(file);
-        expect(file.filename).toMatch(/TEST/);
-        expect(file.body).toContain(lines[2].endToEndRef);
+        // The bank refused one and paid two: the file would pay them again.
+        expect(await reasonOf(exportErpPaymentFile(await b.clerk(), batch.id))).toBe('ERP_PAYMENT_FILE_OUT_OF_DATE');
+        expect((await readErpPaymentBatch(await b.clerk(), batch.id)).can.export).toBe(false);
     } else {
         await refreshErpPaymentStatus(await b.clerk(), batch.id);
     }
@@ -274,4 +284,40 @@ test('two people approving the same match settle its payment once, and money fro
     expect(await linesOf(batch.id)).toMatchObject([{ lineState: 'SETTLED', settledMatchId: m.match.id, version: line.version + 1 }]);
     expect(await prisma.auditLog.count({ where: { tenantId: w.T1, action: 'ERP_PAYMENT_SETTLED' } })).toBe(1);
     expect(await b.owed(item)).toBe('0.00');
+});
+
+test('a tax payment is settled by the bank naming it; money that only fits its amount waits for a person', async () => {
+    const { id: ledgerAccountId } = await createErpAccount(await b.clerk(), b.bookId, { code: '454', label: 'Tax payable', nature: 'CREDIT', kind: 'POSTING', effectiveFrom: '2026-01-01' });
+    const { payee } = await createErpPayee(await b.clerk(), b.bookId, { payeeKind: 'TAX_AUTHORITY', legalName: 'Synthetic revenue agency', iban: payeeIban(), bic: PAY_BIC, commandId: cmd() });
+    await decideErpPayee(await b.owner(), payee.id, { expectedVersion: 1, decision: 'VERIFY', verifyMethod: 'OFFICIAL_REGISTER', verifyEvidenceRef: 'REG-1' });
+    const lines = [];
+    for (const [i, amount] of ['90.00', '60.00'].entries()) {
+        const { obligation } = await createErpPaymentObligation(await b.clerk(), b.bookId, {
+            obligationKind: 'TAX', sourceKey: `VAT/${i}`, sourceRevision: 1, label: 'VAT', payeeId: payee.id, ledgerAccountId, amount, currency: 'EUR', dueDay: payDay(), commandId: cmd(),
+        });
+        await decideErpPaymentObligation(await b.owner(), obligation.id, { expectedVersion: 1, decision: 'APPROVE' });
+        lines.push({ obligationId: obligation.id, payeeId: payee.id, amount, remittance: 'VAT' });
+    }
+    const draft = (await createErpPaymentBatch(await b.clerk(), b.bookId, { batchKind: 'TAX', bankAccountId: b.bankAccountId, executionDay: payDay(), lines, commandId: cmd() })).batch;
+    const sub = (await submitErpPaymentBatch(await b.clerk(), draft.id, { expectedVersion: draft.version })).batch;
+    const yes = (await decideErpPaymentBatch(await b.owner(), draft.id, { expectedVersion: sub.version, decision: 'APPROVE', contentHash: sub.contentHash as string })).batch;
+    expect(yes.can.channels).toEqual(['PROVIDER']);
+    await releaseErpPaymentBatch(await b.owner(), draft.id, { expectedVersion: yes.version, channel: 'PROVIDER', provider: 'SYNTHETIC' });
+    const [one, two] = await linesOf(draft.id);
+    const paid = async (amount: string, reference: string) => {
+        const { match } = await proposeErpBankMatch(await b.clerk(), b.bookId, { commandId: cmd(), movements: [{ movementId: await b.movedOut(amount, reference) }], targets: [{ kind: 'OTHER', accountCode: '454', amount: `-${amount}` }] });
+        await approveErpBankMatch(await b.owner(), match.id, { expectedVersion: 1 });
+        return match.id;
+    };
+
+    // Another debit of the same amount to the same account is not this payment.
+    const unnamed = await paid('90.00', 'VAT');
+    expect(await states(draft.id)).toEqual([['ACCEPTED', null], ['ACCEPTED', null]]);
+    const said = await prisma.auditLog.findMany({ where: { tenantId: w.T1, action: 'ERP_PAYMENT_SETTLEMENT_AMBIGUOUS' } });
+    expect(said).toMatchObject([{ entityId: unnamed, detailsJson: { reason: 'REFERENCE', candidates: 1 } }]);
+    // A person says it was.
+    const linked = await linkErpPaymentSettlement(await b.clerk(), one.id, { expectedVersion: one.version, matchId: unnamed });
+    expect(linked).toMatchObject({ payment: { state: 'SETTLED', settledMatchId: unnamed } });
+    const named = await paid('60.00', `PAY ${two.endToEndRef}`);
+    expect((await linesOf(draft.id)).map((l) => [l.lineState, l.settledMatchId])).toEqual([['SETTLED', unnamed], ['SETTLED', named]]);
 });

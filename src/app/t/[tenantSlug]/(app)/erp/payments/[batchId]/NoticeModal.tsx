@@ -20,6 +20,8 @@ import { StepDialog, useBatchStep, type StaleReason } from './StepDialog';
 
 const EVIDENCE_MAX = 200;
 const EVIDENCE_MIN = 3;
+/** The bank cannot have said it later than now. */
+const isLater = (at: Date) => at.getTime() > Date.now();
 const pad = (n: number) => String(n).padStart(2, '0');
 
 export function NoticeModal({
@@ -50,7 +52,7 @@ export function NoticeModal({
     function submit() {
         const at = new Date(`${form.day}T${form.time}:00`);
         const evidenceRef = form.evidenceRef.trim();
-        const missing = !form.state ? 'state' : form.state === 'REJECTED' && !form.code ? 'code' : Number.isNaN(at.getTime()) ? 'at' : at.getTime() > Date.now() ? 'future' : evidenceRef.length < EVIDENCE_MIN ? 'evidence' : null;
+        const missing = !form.state ? 'state' : form.state === 'REJECTED' && !form.code ? 'code' : Number.isNaN(at.getTime()) ? 'at' : isLater(at) ? 'future' : evidenceRef.length < EVIDENCE_MIN ? 'evidence' : null;
         if (missing) {
             step.setError(t(`erp.payments.notice.need.${missing}`));
             return;

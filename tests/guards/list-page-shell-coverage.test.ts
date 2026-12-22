@@ -194,6 +194,12 @@ const EXEMPTIONS: Record<string, string> = {
     // Inflect Business P20.3c — the tables of one ERP bank account.
     'erp/bank/accounts/[bankAccountId]/BankAccountTables.tsx':
         'detail page — each DataTable is an inner sub-table of one ERP bank account',
+    // Inflect Business P21.4 — the payments of one ERP batch.
+    'erp/payments/[batchId]/LinesPanel.tsx':
+        'detail page — DataTable is the inner payments sub-table of one ERP payment batch',
+    // Inflect Business P21.4 — the cash forecast, one card per currency.
+    'erp/cash/ForecastTables.tsx':
+        'dashboard — the holdings and the days ahead of one currency, two sub-tables of the cash forecast',
     // Inflect Business P15.3b — one ERP journal's lines; one account's ledger.
     'erp/journals/[journalId]/JournalLinesTable.tsx':
         'detail page — DataTable is the inner lines sub-table of one ERP journal',

@@ -20,8 +20,9 @@ import {
     ERP_HOLD_CONFLICT,
     ERP_LINE_REJECT_CODES,
     ERP_LINE_RETRYABLE,
-    ERP_PAYMENT_CHANNELS,
+    ERP_LINE_SETTLEABLE,
     ERP_PROVIDER_SETTLED,
+    bankFileStands,
     type ErpBatchKind,
     type ErpBatchStatus,
     type ErpLineState,
@@ -117,6 +118,7 @@ export function payableItemsPath(bookId: string, currency: string, kind: ErpBatc
 
 export type LineNext =
     | 'uploadFile'
+    | 'waitBank'
     | 'waitProvider'
     | 'held'
     | 'conflict'
@@ -126,11 +128,16 @@ export type LineNext =
     | 'madeAgain'
     | null;
 
+/** Whether the batch's bank file may not be sent any more: one of its payments failed, went quiet, was paid or is paid again elsewhere. */
+export function fileClosed(batch: Pick<PaymentBatchWire, 'dispatch' | 'lines'>): boolean {
+    return batch.dispatch?.channel === 'BANK_FILE' && batch.lines !== null && !bankFileStands(batch.lines.map((l) => ({ state: l.state, retried: l.retriedByInstructionId !== null })));
+}
+
 /** What one payment waits for, or what a person has to do about it. */
-export function lineNextStep(line: Pick<PaymentBatchLineWire, 'state' | 'stateCode' | 'retriedByInstructionId'>, byFile: boolean): LineNext {
+export function lineNextStep(line: Pick<PaymentBatchLineWire, 'state' | 'stateCode' | 'retriedByInstructionId'>, byFile: boolean, closed = false): LineNext {
     switch (line.state) {
         case 'DISPATCHED':
-            return byFile ? 'uploadFile' : 'waitProvider';
+            return !byFile ? 'waitProvider' : closed ? 'waitBank' : 'uploadFile';
         case 'UNKNOWN':
             return line.stateCode === ERP_HOLD_CONFLICT ? 'conflict' : 'held';
         case 'ACCEPTED':
@@ -189,18 +196,13 @@ export function mayRecordNotice(batch: PaymentBatchWire, line: Pick<PaymentBatch
 }
 
 /** Whether a payment that left may still be tied to the bank statement by hand. */
-export function mayLinkSettlement(batch: PaymentBatchWire, line: Pick<PaymentBatchLineWire, 'state'>, prepare: boolean): boolean {
-    return prepare && batch.status === 'RELEASED' && ['DISPATCHED', 'UNKNOWN', 'ACCEPTED', 'REJECTED'].includes(line.state);
+export function mayLinkSettlement(batch: PaymentBatchWire, line: Pick<PaymentBatchLineWire, 'state'>): boolean {
+    return batch.can.settle && ERP_LINE_SETTLEABLE.includes(line.state);
 }
 
 /** Whether a failed payment may be made again: only in a new batch, and once. */
 export function mayPayAgain(line: Pick<PaymentBatchLineWire, 'state' | 'retriedByInstructionId'>, prepare: boolean): boolean {
     return prepare && (ERP_LINE_RETRYABLE as readonly string[]).includes(line.state) && line.retriedByInstructionId === null;
-}
-
-/** How a batch of a kind may leave: no bank here confirmed a file for payments to the state budget. */
-export function releaseChannelsOf(kind: string): ReadonlyArray<(typeof ERP_PAYMENT_CHANNELS)[number]> {
-    return kind === 'TAX' ? ['PROVIDER'] : ERP_PAYMENT_CHANNELS;
 }
 
 const KNOWN_STATE_CODES = [...ERP_LINE_REJECT_CODES, 'NO_ANSWER', ERP_HOLD_CONFLICT, ERP_PROVIDER_SETTLED, 'PROVIDER_REFUSED', 'EDITED_OUT', 'BATCH_CANCELLED'] as const;

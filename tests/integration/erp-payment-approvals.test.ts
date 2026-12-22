@@ -18,6 +18,7 @@ import { createErpPaymentBatch, editErpPaymentBatch, readErpPaymentBatch, readPa
 import { assertReleasableInTx, decideErpPaymentBatch, submitErpPaymentBatch } from '@/app-layer/usecases/erp/payment-approvals';
 import { decideErpPaymentLimit, proposeErpPaymentLimit } from '@/app-layer/usecases/erp/payment-limits';
 import { retireErpPayee } from '@/app-layer/usecases/erp/payment-payees';
+import { raiseErpOpenItemDispute, resolveErpOpenItemDispute } from '@/app-layer/usecases/erp/open-items';
 
 const prisma: PrismaClient = prismaTestClient();
 jest.setTimeout(300_000);
@@ -198,7 +199,61 @@ describe('what changed since', () => {
     });
 });
 
+describe('a disputed bill', () => {
+    const dispute = async (itemId: string) => (await raiseErpOpenItemDispute(await people.clerk(), itemId, { disputeCode: 'QUANTITY', amount: '10.00', commandId: cmd() })).dispute;
+
+    test('is not prepared, submitted, approved or released while the dispute is open', async () => {
+        const [line, other] = [await oneLine(), await oneLine()];
+        const itemId = line.openItemId as string;
+        let open = await dispute(itemId);
+        expect(await reasonOf(prepared({ lines: [other, line] }))).toBe('ERP_PAYMENT_ITEM_DISPUTED');
+        const settle = async () => resolveErpOpenItemDispute(await people.clerk(), open.id, { expectedVersion: open.version, resolutionCode: 'UPHELD' });
+        await settle();
+        const batch = await prepared({ lines: [other, line] });
+
+        open = await dispute(itemId);
+        expect(await reasonOf(submit(batch))).toBe('ERP_PAYMENT_ITEM_DISPUTED');
+        await settle();
+        const sent = await submit(batch);
+        open = await dispute(itemId);
+        expect(await reasonOf(decide(sent))).toBe('ERP_PAYMENT_ITEM_DISPUTED');
+        await settle();
+        const yes = (await decide(sent)).batch;
+        open = await dispute(itemId);
+        expect(await reasonOf(releasable(yes.id))).toBe('ERP_PAYMENT_ITEM_DISPUTED');
+        await settle();
+        expect(await reasonOf(releasable(yes.id))).toBe('resolved');
+    });
+});
+
 describe('content changed beside the product', () => {
+    test('a payee given another payee\'s account in the database is paid by nothing, and the batch can still be sent back', async () => {
+        const [line, thief] = [await oneLine(), await oneLine()];
+        const swap = async () => {
+            const [a, z] = await prisma.$queryRawUnsafe<{ id: string; stored: string }[]>(
+                'SELECT "id", "payeeAccountNumber" AS "stored" FROM "ErpPayee" WHERE "id" = ANY($1::text[]) ORDER BY "id" = $2 DESC', [line.payeeId, thief.payeeId], line.payeeId);
+            await tamper('UPDATE "ErpPayee" SET "payeeAccountNumber" = $2 WHERE "id" = $1', a.id, z.stored);
+            await tamper('UPDATE "ErpPayee" SET "payeeAccountNumber" = $2 WHERE "id" = $1', z.id, a.stored);
+        };
+        const draft = await prepared({ lines: [line] });
+        await swap();
+        expect(await reasonOf(submit(draft))).toBe('ERP_PAYEE_ACCOUNT_ALTERED');
+        await swap();
+        const sent = await submit(draft);
+        await swap();
+        expect(await reasonOf(decide(sent))).toBe('ERP_PAYEE_ACCOUNT_ALTERED');
+        await swap();
+        const yes = (await decide(sent)).batch;
+        expect(await reasonOf(releasable(yes.id))).toBe('resolved');
+        await swap();
+        expect(await reasonOf(releasable(yes.id))).toBe('ERP_PAYEE_ACCOUNT_ALTERED');
+
+        const other = await submit(await prepared({ lines: [await oneLine()] }));
+        const [{ payeeId }] = await prisma.erpPaymentInstruction.findMany({ where: { batchId: other.id }, select: { payeeId: true } });
+        await tamper('UPDATE "ErpPayee" SET "payeeAccountNumber" = (SELECT "payeeAccountNumber" FROM "ErpPayee" WHERE "id" = $2) WHERE "id" = $1', payeeId, line.payeeId);
+        expect((await decide(other, 'owner', 'RETURN')).batch.status).toBe('PREPARED');
+    });
+
     test.each([
         ['an amount', async (id: string) => {
             await tamper('UPDATE "ErpPaymentInstruction" SET "amountMinor" = "amountMinor" - 1 WHERE "batchId" = $1', id);
@@ -295,15 +350,26 @@ describe('limits', () => {
         await cancelErpPaymentBatch(await people.clerk(), three.id, { expectedVersion: three.version, cancelCode: 'NOT_NEEDED' });
         const yes = (await decide(await submit(one))).batch;
         const other = await submit(two);
-        // One more on the same day stops what was already asked and approved.
+        // A draft on the same day cannot be asked for, and holds up nothing already asked or approved.
         const late = await prepared({ amount: '50.00', day });
         expect(await reasonOf(submit(late))).toBe('ERP_PAYMENT_DAY_LIMIT');
-        expect(await reasonOf(decide(other))).toBe('ERP_PAYMENT_DAY_LIMIT');
-        expect(await reasonOf(releasable(yes.id))).toBe('ERP_PAYMENT_DAY_LIMIT');
-        await cancelErpPaymentBatch(await people.clerk(), late.id, { expectedVersion: late.version, cancelCode: 'NOT_NEEDED' });
         expect(await reasonOf(releasable(yes.id))).toBe('resolved');
+        expect((await decide(other)).batch.status).toBe('APPROVED');
         // Another day does not count towards this one.
         expect((await submit(await prepared({ amount: '90.00' }))).status).toBe('SUBMITTED');
+    });
+
+    test('two batches asked for on one day are counted together when they are approved and when they leave', async () => {
+        const day = aDay();
+        const yes = await approved({ amount: '90.00', day });
+        const waiting = await submit(await prepared({ amount: '90.00', day }));
+        // Each alone is under the new limit; the two together are not.
+        await inForce({ instructionMax: '100.00', batchMax: '150.00', dayMax: '150.00' });
+        expect(await reasonOf(decide(waiting))).toBe('ERP_PAYMENT_DAY_LIMIT');
+        expect(await reasonOf(releasable(yes.id))).toBe('ERP_PAYMENT_DAY_LIMIT');
+        // Sent back, it is a draft again and is counted for nobody but itself.
+        await decide(waiting, 'owner', 'RETURN');
+        expect(await reasonOf(releasable(yes.id))).toBe('resolved');
     });
 
     test('a payment split over the day still meets the second approver', async () => {

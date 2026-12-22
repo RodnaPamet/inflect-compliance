@@ -2,7 +2,9 @@
  * Independent counts of a cash box (Inflect Business P21).
  *
  * Somebody other than the custodian counts the drawer by its notes and coins;
- * the count keeps what the books held on that day, read then. A count that
+ * the count keeps who kept the drawer and what the books held on that day,
+ * read then. Whoever kept it on that day or since, but handed it on, neither
+ * counts nor reviews it. A count that
  * agrees is accepted and posts nothing. A difference is never a proof of
  * anything: a third person, neither the counter nor the custodian, accepts it
  * with a reason and an account, and only then its journal brings the books to
@@ -25,7 +27,7 @@ import { countDenominations, ERP_CASH_VARIANCE_CODES, type CashDenomination, typ
 import { minorAsText } from '@/lib/erp/ledger';
 import { isUnique, lockErpBook, readBankBook } from './bank-accounts';
 import {
-    accountNames, assertCashBoxActive, assertCashCovers, assertCashDay, cashInvalid, cashText, postedBalance, readCashBox,
+    accountNames, assertCashBoxActive, assertCashCovers, assertCashDay, bookZone, cashInvalid, cashText, keptCashBox, postedBalance, readCashBox,
     readCounterAccount, readOpenCashBook,
 } from './cash-boxes';
 import { ERP_CASH_SOURCE_SYSTEM, postErpSourceEvent } from './journals';
@@ -50,17 +52,23 @@ const DENOMINATION_MESSAGES: Record<DenominationsRefusal, string> = {
 const countSelect = {
     id: true, bookId: true, cashBoxId: true, countDay: true, denominationsJson: true, countedMinor: true, expectedMinor: true, varianceMinor: true, currency: true,
     countNote: true, countedByUserId: true, countStatus: true, varianceCode: true, varianceAccountId: true, journalId: true, reviewedByUserId: true, reviewedAt: true,
-    commandHash: true, version: true, createdAt: true, box: { select: { boxLabel: true, custodianUserId: true, ledgerAccountId: true } },
+    keeperUserId: true, commandHash: true, version: true, createdAt: true,
+    box: { select: { boxLabel: true, custodianUserId: true, previousCustodianUserId: true, custodianSince: true, ledgerAccountId: true } },
 } satisfies Prisma.ErpCashCountSelect;
 type CountRow = Prisma.ErpCashCountGetPayload<{ select: typeof countSelect }>;
 
+/** Whether somebody kept the counted drawer: as it was counted, on that day or since. */
+const keptCounted = (c: CountRow, userId: string | null | undefined, zone: string): boolean =>
+    (c.keeperUserId !== null && c.keeperUserId === userId) || keptCashBox(c.box, userId, dateAsDay(c.countDay), zone);
+
 async function countViews(db: PrismaTx, ctx: RequestContext, rows: readonly CountRow[]) {
     const names = await accountNames(db, ctx, rows.map((r) => r.varianceAccountId));
-    const person = isErpPerson(ctx);
+    const reviews = isErpPerson(ctx) && holdsErpKey(ctx, 'accounting_manage');
+    const approves = holdsErpKey(ctx, 'accounting_approve');
+    const zone = rows.length === 0 ? '' : await bookZone(db, ctx, rows[0].bookId);
     return rows.map((c) => {
-        const waits = c.countStatus === 'COUNTED' && person && c.box.custodianUserId !== ctx.userId;
+        const viewerKeptIt = keptCounted(c, ctx.userId, zone);
         const own = c.countedByUserId === ctx.userId;
-        const approves = holdsErpKey(ctx, 'accounting_approve');
         return {
             id: c.id, bookId: c.bookId, cashBoxId: c.cashBoxId, cashBoxLabel: c.box.boxLabel, day: dateAsDay(c.countDay), currency: c.currency,
             denominations: (c.denominationsJson as unknown as CashDenomination[]).map((d) => ({ value: minorAsText(d.valueMinor), pieces: d.pieces })),
@@ -72,7 +80,9 @@ async function countViews(db: PrismaTx, ctx: RequestContext, rows: readonly Coun
             note: c.countNote, countedByUserId: c.countedByUserId, status: c.countStatus as ErpCashCountStatus, varianceCode: c.varianceCode,
             varianceAccountId: c.varianceAccountId, varianceAccountCode: c.varianceAccountId ? names.get(c.varianceAccountId)?.code ?? null : null,
             journalId: c.journalId, reviewedByUserId: c.reviewedByUserId, reviewedAt: c.reviewedAt, version: c.version, createdAt: c.createdAt,
-            can: { review: waits && (own ? c.varianceMinor === 0 && (approves || holdsErpKey(ctx, 'accounting_manage')) : approves) },
+            /** They keep this drawer, or kept it on that day or since. */
+            viewerKeptIt,
+            can: { review: c.countStatus === 'COUNTED' && reviews && !viewerKeptIt && (own ? c.varianceMinor === 0 : approves) },
         };
     });
 }
@@ -122,8 +132,11 @@ export interface ErpCashCountInput {
 /** Record what was in a drawer, counted by somebody who does not keep it. */
 export async function recordErpCashCount(ctx: RequestContext, bookId: string, input: ErpCashCountInput) {
     await assertErpTreasuryPerson(ctx, 'accounting_manage', 'ErpBook', bookId);
-    const keeps = await runInTenantContext(ctx, (db) => readCashBox(db, ctx, input.cashBoxId));
-    if (keeps.bookId === bookId && keeps.custodianUserId === ctx.userId) await refuseKeeper(ctx, 'ErpCashBox', keeps.id);
+    const { box, zone } = await runInTenantContext(ctx, async (db) => {
+        const row = await readCashBox(db, ctx, input.cashBoxId);
+        return { box: row, zone: await bookZone(db, ctx, row.bookId) };
+    });
+    if (box.bookId === bookId && keptCashBox(box, ctx.userId, input.countDay, zone)) await refuseKeeper(ctx, 'ErpCashBox', box.id);
     try {
         return await recordCount(ctx, bookId, input);
     } catch (err) {
@@ -159,7 +172,7 @@ async function recordCount(ctx: RequestContext, bookId: string, input: ErpCashCo
             data: {
                 tenantId: ctx.tenantId, bookId, cashBoxId: box.id, countDay: dayAsDate(input.countDay), denominationsJson: counted.rows as unknown as Prisma.InputJsonValue,
                 countedMinor: counted.totalMinor, expectedMinor, varianceMinor: counted.totalMinor - expectedMinor, currency: box.currency, countNote,
-                countedByUserId: ctx.userId as string, commandId, commandHash,
+                countedByUserId: ctx.userId as string, keeperUserId: box.custodianUserId, commandId, commandHash,
             },
             select: countSelect,
         });
@@ -182,8 +195,9 @@ export interface ErpCashCountReview {
 }
 
 /**
- * Accept a count or ask for another. The custodian never reviews; whoever
- * counted may accept only a count that agrees with the books.
+ * Accept a count or ask for another. The custodian never reviews, nor whoever
+ * kept the drawer on the day of the count or since; whoever counted may
+ * accept only a count that agrees with the books.
  */
 export async function reviewErpCashCount(ctx: RequestContext, countId: string, input: ErpCashCountReview): Promise<{ count: ErpCashCountView; replayed: boolean }> {
     await assertErpTreasuryPerson(ctx, 'accounting_manage', 'ErpCashCount', countId);
@@ -193,7 +207,7 @@ export async function reviewErpCashCount(ctx: RequestContext, countId: string, i
         const row = await readCount(db, ctx, countId);
         return { c: row, view: (await countViews(db, ctx, [row]))[0], names: await accountNames(db, ctx, [row.box.ledgerAccountId]) };
     });
-    if (c.box.custodianUserId === ctx.userId) await refuseKeeper(ctx, 'ErpCashCount', countId);
+    if (view.viewerKeptIt) await refuseKeeper(ctx, 'ErpCashCount', countId);
     const own = c.countedByUserId === ctx.userId;
     if (own && c.varianceMinor !== 0) await refuseKeeper(ctx, 'ErpCashCount', countId);
     if (!own) await assertErpTreasuryPerson(ctx, 'accounting_approve', 'ErpCashCount', countId);

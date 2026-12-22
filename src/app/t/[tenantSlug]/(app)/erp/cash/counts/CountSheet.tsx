@@ -62,7 +62,7 @@ export function CountSheet({
     const money = (text: string) => bankAmountText(text, count?.currency ?? 'EUR', locale);
     const box = boxes.find((b) => b.id === count?.cashBoxId) ?? null;
     /** Why a waiting count is not this person's to review. */
-    const waitingOn = !count || count.status !== 'COUNTED' || count.can.review ? null : box?.custodianUserId === viewerId ? 'keeper' : count.countedByUserId === viewerId ? 'counter' : 'other';
+    const waitingOn = !count || count.status !== 'COUNTED' || count.can.review ? null : box?.custodianUserId === viewerId ? 'keeper' : count.viewerKeptIt ? 'kept' : count.countedByUserId === viewerId ? 'counter' : 'other';
     const title = t('erp.cash.counts.sheetTitle');
     return (
         <Sheet open onOpenChange={(next) => !next && onClose()} size="lg" title={title}>

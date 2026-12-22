@@ -4,8 +4,10 @@
  * A box is one drawer: a cash ledger account that no other open box uses, a
  * currency, and one custodian. What it holds is what the ledger says, never a
  * figure kept beside it. Its account and currency never change. The custodian
- * keeps the drawer and so never counts it or reviews a count (cash-counts);
- * a box is closed only empty, with nothing waiting.
+ * keeps the drawer and so never counts it or reviews a count (cash-counts),
+ * nor hands it on: somebody who neither keeps it nor takes it over does, and
+ * the box remembers who kept it before and since when that changed. A box is
+ * closed only empty, with nothing waiting.
  *
  * A voucher keeps no exchange rate, so a box is kept in the book's own
  * currency.
@@ -16,14 +18,14 @@ import type { Prisma } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { logEvent } from '@/app-layer/events/audit';
-import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
+import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { dateAsDay, dayAsDate, isCalendarDay } from '@/lib/erp/books';
 import { dayInZone } from '@/lib/erp/cash-forecast';
 import { CURRENCY_CODE, minorAsText } from '@/lib/erp/ledger';
 import { isUnique, lockErpBook, readBankBook } from './bank-accounts';
 import { paymentAudit, rethrowPaymentGuard } from './payment-guards';
-import { assertErpTreasury, assertErpTreasuryPerson, erpStaleVersion, holdsErpKey, isErpPerson, isErpRecordId } from './policy';
+import { assertErpTreasury, assertErpTreasuryPerson, erpStaleVersion, holdsErpKey, isErpPerson, isErpRecordId, recordErpDenial } from './policy';
 
 /** The most open cash boxes one book keeps. */
 export const ERP_CASH_BOXES_MAX = 50;
@@ -31,7 +33,8 @@ export const ERP_CASH_BOXES_MAX = 50;
 const LABEL_MAX = 80;
 
 const boxSelect = {
-    id: true, bookId: true, boxLabel: true, currency: true, ledgerAccountId: true, custodianUserId: true, boxStatus: true,
+    id: true, bookId: true, boxLabel: true, currency: true, ledgerAccountId: true, custodianUserId: true,
+    previousCustodianUserId: true, custodianSince: true, boxStatus: true,
     closedAt: true, closedByUserId: true, version: true, createdAt: true,
 } satisfies Prisma.ErpCashBoxSelect;
 export type ErpCashBoxRow = Prisma.ErpCashBoxGetPayload<{ select: typeof boxSelect }>;
@@ -51,10 +54,26 @@ export async function readOpenCashBook(db: PrismaTx, ctx: RequestContext, bookId
     if (book.status !== 'OPEN') throw new ConflictError('This book is archived.', { reason: 'ERP_BOOK_ARCHIVED' });
 }
 
+/** The zone the book's dates are read in. */
+export async function bookZone(db: PrismaTx, ctx: RequestContext, bookId: string): Promise<string> {
+    return (await db.erpBook.findFirstOrThrow({ where: { id: bookId, tenantId: ctx.tenantId }, select: { timeZone: true } })).timeZone;
+}
+
 /** Today in the zone the book's dates are read in. */
 export async function bookToday(db: PrismaTx, ctx: RequestContext, bookId: string): Promise<string> {
-    const book = await db.erpBook.findFirstOrThrow({ where: { id: bookId, tenantId: ctx.tenantId }, select: { timeZone: true } });
-    return dayInZone(new Date(), book.timeZone);
+    return dayInZone(new Date(), await bookZone(db, ctx, bookId));
+}
+
+/**
+ * Whether somebody keeps a drawer, or kept it on that day or since: who
+ * handed it on answers for that day's cash too.
+ */
+export function keptCashBox(
+    box: { custodianUserId: string; previousCustodianUserId: string | null; custodianSince: Date | null }, userId: string | null | undefined, day: string, zone: string,
+): boolean {
+    if (!userId) return false;
+    return box.custodianUserId === userId
+        || (box.previousCustodianUserId === userId && box.custodianSince !== null && dayInZone(box.custodianSince, zone) >= day);
 }
 
 /** A day cash moved or was counted: a real day, today or before, in a period of the box's currency that is open. */
@@ -181,6 +200,8 @@ async function boxViews(db: PrismaTx, ctx: RequestContext, rows: readonly ErpCas
     const waitingOf = new Map(waiting.map((v) => [v.cashBoxId, v._count._all]));
     const countOf = new Map(counts.map((c) => [c.cashBoxId, c.id]));
     const manages = isErpPerson(ctx) && holdsErpKey(ctx, 'accounting_manage');
+    const zone = await bookZone(db, ctx, rows[0].bookId);
+    const today = dayInZone(new Date(), zone);
     return rows.map((r) => {
         const heldMinor = balances.get(r.ledgerAccountId) ?? 0;
         const vouchersWaiting = waitingOf.get(r.id) ?? 0;
@@ -194,11 +215,12 @@ async function boxViews(db: PrismaTx, ctx: RequestContext, rows: readonly ErpCas
             balance: minorAsText(heldMinor), vouchersWaiting, openCountId,
             closedAt: r.closedAt, closedByUserId: r.closedByUserId, version: r.version, createdAt: r.createdAt,
             can: {
-                changeCustodian: live && manages && openCountId === null,
+                /** Handed on by somebody who does not keep it. */
+                changeCustodian: live && manages && openCountId === null && r.custodianUserId !== ctx.userId,
                 close: live && manages && openCountId === null && vouchersWaiting === 0 && heldMinor === 0,
                 recordVoucher: live && manages,
-                /** The custodian never counts their own drawer, and one count waits at a time. */
-                count: live && manages && openCountId === null && r.custodianUserId !== ctx.userId,
+                /** Whoever keeps the drawer, or kept it today, never counts it, and one count waits at a time. */
+                count: live && manages && openCountId === null && !keptCashBox(r, ctx.userId, today, zone),
             },
         };
     });
@@ -267,7 +289,7 @@ export async function createErpCashBox(ctx: RequestContext, bookId: string, inpu
             const live = await db.erpCashBox.count({ where: { tenantId: ctx.tenantId, bookId, boxStatus: 'ACTIVE' } });
             if (live >= ERP_CASH_BOXES_MAX) throw new ConflictError('This book keeps no more cash boxes.', { reason: 'ERP_CASH_BOXES_FULL' });
             const row = await db.erpCashBox.create({
-                data: { tenantId: ctx.tenantId, bookId, boxLabel, currency, ledgerAccountId: account.id, custodianUserId: input.custodianUserId, createdByUserId: ctx.userId as string },
+                data: { tenantId: ctx.tenantId, bookId, boxLabel, currency, ledgerAccountId: account.id, custodianUserId: input.custodianUserId, custodianSince: new Date(), createdByUserId: ctx.userId as string },
                 select: boxSelect,
             });
             await logEvent(db, ctx, {
@@ -317,15 +339,29 @@ function countWaits(): never {
 const openCountOf = (db: PrismaTx, ctx: RequestContext, cashBoxId: string) =>
     db.erpCashCount.findFirst({ where: { tenantId: ctx.tenantId, cashBoxId, countStatus: 'COUNTED' }, select: { id: true } });
 
-/** Hand a drawer to somebody else. Refused while a count waits, or whoever kept it could review its count. */
+/**
+ * Hand a drawer to somebody else. Refused while a count waits, or whoever kept
+ * it could review its count, and to either keeper: one person could otherwise
+ * hand the drawer over, count it and take it back. The database refuses it too.
+ */
 export async function changeErpCashBoxCustodian(ctx: RequestContext, cashBoxId: string, input: { expectedVersion: number; custodianUserId: string }) {
+    await assertErpTreasuryPerson(ctx, 'accounting_manage', 'ErpCashBox', cashBoxId);
+    const now = await runInTenantContext(ctx, (db) => readCashBox(db, ctx, cashBoxId));
+    if (now.custodianUserId === ctx.userId || input.custodianUserId === ctx.userId) {
+        await recordErpDenial(ctx, 'ErpCashBox', cashBoxId, 'ERP_CASH_HANDOVER_OWN');
+        throw forbidden('A cash box is handed on by somebody who neither keeps it nor takes it over.', { reason: 'ERP_CASH_HANDOVER_OWN' });
+    }
     return changeBox(ctx, cashBoxId, input.expectedVersion, async (db, box) => {
         assertCashBoxActive(box);
         if (box.custodianUserId === input.custodianUserId) return null;
         if (await openCountOf(db, ctx, box.id)) countWaits();
         await assertCustodian(db, ctx, input.custodianUserId);
         return {
-            data: { custodianUserId: input.custodianUserId }, action: 'ERP_CASH_BOX_CUSTODIAN_CHANGED',
+            data: {
+                custodianUserId: input.custodianUserId, previousCustodianUserId: box.custodianUserId,
+                custodianSince: new Date(), custodianChangedByUserId: ctx.userId as string,
+            },
+            action: 'ERP_CASH_BOX_CUSTODIAN_CHANGED',
             details: { fromUserId: box.custodianUserId, toUserId: input.custodianUserId },
         };
     });

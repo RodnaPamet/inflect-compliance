@@ -253,6 +253,10 @@ describe('the phase\'s failure case and release gate', () => {
         const file = channel === 'BANK_FILE' ? await download() : null;
         if (file) {
             expect(file.headers.get('x-content-sha256')).toBe(createHash('sha256').update(file.text).digest('hex'));
+            // Taken again before the bank has answered: the same bytes, and nothing written.
+            const before = await written();
+            expect((await download()).text).toBe(file.text);
+            expect(await written()).toEqual(before);
             const lines = await linesOf(batch.id);
             for (const [i, said] of [{ state: 'ACCEPTED' }, { state: 'ACCEPTED' }, { state: 'REJECTED', code: 'ACCOUNT_CLOSED' }].entries()) {
                 const told = await as('clerk', noticesRoute.POST, 'POST', { instructionId: lines[i].id }, { expectedVersion: lines[i].version, ...said, at: new Date().toISOString(), evidenceRef: 'STATUS-1', commandId: cmd() });
@@ -272,7 +276,8 @@ describe('the phase\'s failure case and release gate', () => {
         await assertAligned(42_000);
 
         const [rows, sent] = [await written(), mockProvider.submitted.length];
-        if (file) expect((await download()).text).toBe(file.text);
+        // The file still names the two that were paid and the one the bank refused.
+        if (file) expect(refusal(await download())).toEqual([409, 'ERP_PAYMENT_FILE_OUT_OF_DATE']);
         else expect((await as('clerk', refreshRoute.POST, 'POST', { batchId: batch.id }, {})).status).toBe(200);
         for (const person of ['controller', 'owner'] as const) expect(await release(person, batch, how)).toMatchObject({ status: 200, json: { replayed: true } });
         expect(refusal(await release('owner', { ...batch, version: batch.version + 1 }, channel === 'PROVIDER' ? { channel: 'BANK_FILE' } : PROVIDER))).toEqual([409, 'ERP_PAYMENT_ALREADY_RELEASED']);

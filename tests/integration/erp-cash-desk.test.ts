@@ -14,7 +14,7 @@ import { changeErpCashBoxCustodian, closeErpCashBox, createErpCashBox, getErpCas
 import { decideErpCashVoucher, getErpCashVoucher, listErpCashVouchers, proposeErpCashVoucher, type ErpCashVoucherInput } from '@/app-layer/usecases/erp/cash-vouchers';
 import { getErpCashCount, listErpCashCounts, recordErpCashCount, reviewErpCashCount } from '@/app-layer/usecases/erp/cash-counts';
 import { createErpAccount } from '@/app-layer/usecases/erp/ledger-accounts';
-import { reverseErpJournal } from '@/app-layer/usecases/erp/journals';
+import { draftErpJournal, postErpJournal, postErpSourceEvent, reverseErpJournal } from '@/app-layer/usecases/erp/journals';
 import { getErpTrialBalance } from '@/app-layer/usecases/erp/ledger-reports';
 
 const prisma: PrismaClient = prismaTestClient();
@@ -82,10 +82,10 @@ describe('cash boxes', () => {
     });
 
     test('a custodian changes once for one version, and a box closes only empty with nothing waiting', async () => {
-        const other = await changeErpCashBoxCustodian(await owner(), box.id, { expectedVersion: 1, custodianUserId: w.user.owner });
+        const other = await changeErpCashBoxCustodian(await clerk(), box.id, { expectedVersion: 1, custodianUserId: w.user.owner });
         expect(other).toMatchObject({ replayed: false, cashBox: { custodianUserId: w.user.owner, version: 2 } });
-        expect(await changeErpCashBoxCustodian(await owner(), box.id, { expectedVersion: 1, custodianUserId: w.user.owner })).toMatchObject({ replayed: true, cashBox: { version: 2 } });
-        expect(await reasonOf(changeErpCashBoxCustodian(await owner(), box.id, { expectedVersion: 1, custodianUserId: w.user.controller }))).toBe('ERP_STALE_VERSION');
+        expect(await changeErpCashBoxCustodian(await clerk(), box.id, { expectedVersion: 1, custodianUserId: w.user.owner })).toMatchObject({ replayed: true, cashBox: { version: 2 } });
+        expect(await reasonOf(changeErpCashBoxCustodian(await clerk(), box.id, { expectedVersion: 1, custodianUserId: w.user.controller }))).toBe('ERP_STALE_VERSION');
 
         const waiting = await propose('RECEIPT', '20.00');
         expect(await reasonOf(closeErpCashBox(await owner(), box.id, { expectedVersion: 2 }))).toBe('ERP_CASH_BOX_BUSY');
@@ -96,6 +96,25 @@ describe('cash boxes', () => {
         expect(await reasonOf(propose('RECEIPT', '5.00'))).toBe('ERP_CASH_BOX_CLOSED');
         expect((await listErpCashBoxes(await owner(), b.bookId)).items).toEqual([]);
         expect((await listErpCashBoxes(await owner(), b.bookId, { includeClosed: true })).items).toHaveLength(1);
+    });
+
+    test('neither keeper hands a box on, and the database holds that too', async () => {
+        const hand = async (who: () => ReturnType<typeof clerk>, to: string) => reasonOf(changeErpCashBoxCustodian(await who(), box.id, { expectedVersion: 1, custodianUserId: to }));
+        expect(await hand(keeper, w.user.clerk)).toBe('ERP_CASH_HANDOVER_OWN');
+        expect(await hand(owner, w.user.owner)).toBe('ERP_CASH_HANDOVER_OWN');
+        expect(await denied(box.id)).toBe(2);
+        expect((await getErpCashBox(await keeper(), box.id)).can.changeCustodian).toBe(false);
+        expect((await getErpCashBox(await clerk(), box.id)).can.changeCustodian).toBe(true);
+        const raw = (data: Record<string, unknown>) => prisma.erpCashBox.update({ where: { id: box.id }, data: { version: 2, ...data } });
+        const to = { custodianUserId: w.user.clerk, previousCustodianUserId: w.user.controller, custodianSince: new Date() };
+        await expect(raw({ ...to, custodianChangedByUserId: w.user.controller })).rejects.toThrow('ERP_CASH_COUNT_NOT_INDEPENDENT');
+        await expect(raw({ ...to, custodianChangedByUserId: w.user.clerk })).rejects.toThrow('ERP_CASH_COUNT_NOT_INDEPENDENT');
+        await expect(raw({ custodianUserId: w.user.clerk })).rejects.toThrow('ERP_CASH_BOX_FIXED');
+        await expect(raw({ previousCustodianUserId: w.user.owner })).rejects.toThrow('ERP_CASH_BOX_FIXED');
+        expect(await hand(owner, w.user.clerk)).toBe('resolved');
+        expect(await prisma.erpCashBox.findUniqueOrThrow({ where: { id: box.id } })).toMatchObject({
+            custodianUserId: w.user.clerk, previousCustodianUserId: w.user.controller, custodianChangedByUserId: w.user.owner, version: 2,
+        });
     });
 
     test('another workspace sees and moves nothing of it', async () => {
@@ -110,6 +129,34 @@ describe('cash boxes', () => {
         ]) expect(await reasonOf(p)).toBe('status-404');
         expect(await reasonOf(getErpCashBox(await w.ctxOf(w.T1, 'reader'), box.id))).not.toBe('resolved');
         expect((await getErpCashVoucher(await clerk(), v.id)).status).toBe('PROPOSED');
+    });
+});
+
+describe('a drawer\'s ledger account', () => {
+    const lines = (cash: string) => [
+        { accountCode: CODES.fee, side: 'DEBIT' as const, amount: '10.00' }, { accountCode: cash, side: 'CREDIT' as const, amount: '10.00' },
+    ];
+    const draft = async (cash: string) => draftErpJournal(await clerk(), b.bookId, { commandId: cmd(), entryDate: '2026-02-10', lines: lines(cash) });
+    const event = async (sourceSystem: string) => reasonOf(postErpSourceEvent(await clerk(), b.bookId, {
+        eventId: cmd(), sourceSystem, documentType: 'NOTE', sourceId: cmd(), revision: 1, effectType: 'POSTING', entryDate: '2026-02-10', lines: lines('501'),
+    }));
+
+    test('no manual journal is written on it, and one written before the box opened is not posted', async () => {
+        expect(await reasonOf(draft('501'))).toBe('ERP_CASH_BOX_ACCOUNT');
+        const early = await draft('5012');
+        const till = await createErpCashBox(await clerk(), b.bookId, { boxLabel: 'Till', currency: 'EUR', ledgerAccountId: acct['5012'], custodianUserId: w.user.controller });
+        expect(await reasonOf(postErpJournal(await clerk(), early.id, { expectedVersion: 1 }))).toBe('ERP_CASH_BOX_ACCOUNT');
+        await expect(prisma.erpJournal.update({ where: { id: early.id }, data: { status: 'POSTED', version: 2 } })).rejects.toThrow('ERP_CASH_BOX_ACCOUNT');
+        expect((await getErpCashBox(await clerk(), till.id)).balance).toBe('0.00');
+        await closeErpCashBox(await clerk(), till.id, { expectedVersion: 1 });
+        expect(await postErpJournal(await clerk(), early.id, { expectedVersion: 1 })).toMatchObject({ status: 'POSTED' });
+    });
+
+    test('a document one person posts does not reach it either, and a bank match does', async () => {
+        expect(await event('ERP_BILLS')).toBe('ERP_CASH_BOX_ACCOUNT');
+        expect(await held()).toBe('0.00');
+        expect(await event('ERP_BANK')).toBe('resolved');
+        expect(await held()).toBe('-10.00');
     });
 });
 
@@ -221,6 +268,36 @@ describe('drawer counts', () => {
         expect((await getErpCashCount(await clerk(), c.id)).status).toBe('COUNTED');
     });
 
+    test('whoever kept the drawer on the day or since neither counts nor reviews it', async () => {
+        const five = { cashBoxId: box.id, countDay: '2026-02-10', denominations: [{ value: '5', pieces: 20 }] };
+        await changeErpCashBoxCustodian(await clerk(), box.id, { expectedVersion: 1, custodianUserId: w.user.owner });
+        expect((await getErpCashBox(await keeper(), box.id)).can.count).toBe(false);
+        expect(await reasonOf(recordErpCashCount(await keeper(), b.bookId, { commandId: cmd(), ...five }))).toBe('ERP_CASH_COUNT_NOT_INDEPENDENT');
+        const c = await count(five.denominations);
+        expect(c.viewerKeptIt).toBe(false);
+        expect(await prisma.erpCashCount.findUniqueOrThrow({ where: { id: c.id } })).toMatchObject({ keeperUserId: w.user.owner });
+        expect(await getErpCashCount(await keeper(), c.id)).toMatchObject({ viewerKeptIt: true, can: { review: false } });
+        expect(await reasonOf(reviewErpCashCount(await keeper(), c.id, { expectedVersion: 1, decision: 'ACCEPT' }))).toBe('ERP_CASH_COUNT_NOT_INDEPENDENT');
+        await expect(prisma.erpCashCount.update({
+            where: { id: c.id }, data: { countStatus: 'ACCEPTED', reviewedByUserId: w.user.controller, reviewedAt: new Date(), version: 2 },
+        })).rejects.toThrow('ERP_CASH_COUNT_NOT_INDEPENDENT');
+        const { id: copied, ...row } = await prisma.erpCashCount.findUniqueOrThrow({ where: { id: c.id } });
+        expect(copied).toBe(c.id);
+        await reviewErpCashCount(await clerk(), c.id, { expectedVersion: 1, decision: 'ACCEPT' });
+        await expect(prisma.erpCashCount.create({
+            data: { ...row, denominationsJson: row.denominationsJson as object[], commandId: cmd(), countedByUserId: w.user.controller },
+        })).rejects.toThrow('ERP_CASH_COUNT_NOT_INDEPENDENT');
+    });
+
+    test('a review is offered only to somebody the review admits', async () => {
+        const c = await count([{ value: '50', pieces: 1 }]);
+        const approver = await owner();
+        const only = { ...approver, appPermissions: { ...approver.appPermissions, erp_accounting: { ...approver.appPermissions.erp_accounting, accounting_manage: false } } };
+        expect((await getErpCashCount(approver, c.id)).can.review).toBe(true);
+        expect((await getErpCashCount(only, c.id)).can.review).toBe(false);
+        expect(await reasonOf(reviewErpCashCount(only, c.id, { expectedVersion: 1, decision: 'RECOUNT' }))).not.toBe('resolved');
+    });
+
     test('a count that agrees is accepted by whoever counted, and posts nothing', async () => {
         const c = await count([{ value: '50', pieces: 1 }, { value: '20', pieces: 2 }, { value: '10', pieces: 1 }]);
         expect(c).toMatchObject({ counted: '100.00', expected: '100.00', variance: '0.00', hasVariance: false, can: { review: true } });
@@ -268,7 +345,7 @@ describe('drawer counts', () => {
         const row = await prisma.erpCashCount.findUniqueOrThrow({ where: { id: made.id } });
         expect(await recordErpCashCount(ctx, b.bookId, { ...one, commandId: row.commandId })).toMatchObject({ replayed: true, count: { id: made.id } });
         expect(await reasonOf(recordErpCashCount(ctx, b.bookId, { ...one, commandId: row.commandId, countDay: '2026-02-11' }))).toBe('ERP_COMMAND_REUSED');
-        expect(await reasonOf(changeErpCashBoxCustodian(await owner(), box.id, { expectedVersion: 1, custodianUserId: w.user.owner }))).not.toBe('resolved');
+        expect(await reasonOf(changeErpCashBoxCustodian(await clerk(), box.id, { expectedVersion: 1, custodianUserId: w.user.owner }))).toBe('ERP_CASH_BOX_BUSY');
         expect(await reasonOf(count([{ value: '25', pieces: 1 }]))).toBe('ERP_CASH_DENOMINATIONS_NOT_A_EURO_VALUE');
     });
 });

@@ -4,7 +4,8 @@
  *
  * The population is `collectErrorSources()`: the first argument of every
  * error factory and error class call outside the machine-only paths, the
- * second of a helper that names the field first (`invalid`), plus the messages
+ * second of a helper that names the field (`invalid`) or the reason first,
+ * every sentence of a table looked up by its code, plus the messages
  * the error envelope writes itself. A message held in a variable is not in it,
  * and the runtime returns such a message as it is.
  *
@@ -36,6 +37,10 @@ describe('the error dictionary', () => {
         expect(sourceSet.has('Control not found')).toBe(true);
         // Raised through a local helper that takes the field first.
         expect(sourceSet.has('That is not a valid IBAN.')).toBe(true);
+        // Raised through a file's own factory that takes the reason first.
+        expect(sourceSet.has('Only an approved batch is released.')).toBe(true);
+        // Looked up by its code in a table of the same file.
+        expect(sourceSet.has('Name each kind of note and coin once.')).toBe(true);
     });
 
     it('holds no translation whose sentence is no longer raised', () => {

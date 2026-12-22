@@ -8,7 +8,7 @@
  * Client-safe: type imports only from the server.
  */
 import type { ErpPayeeView, listErpPayees } from '@/app-layer/usecases/erp/payment-payees';
-import type { ErpPaymentLimitView, listErpPaymentLimits } from '@/app-layer/usecases/erp/payment-limits';
+import type { ErpPaymentLimitView, listErpPaymentAccounts, listErpPaymentLimits } from '@/app-layer/usecases/erp/payment-limits';
 import type { ErpPaymentObligationView, listErpPaymentObligations } from '@/app-layer/usecases/erp/payment-obligations';
 import { parseAmountMinor } from './ledger';
 import { ERP_LEDGER_PAGE_SIZE, newErpCommandId, type Wire } from './ledger-ui';
@@ -29,6 +29,8 @@ export type ObligationWire = Wire<ErpPaymentObligationView>;
 export type ObligationsPage = Wire<Awaited<ReturnType<typeof listErpPaymentObligations>>>;
 export type LimitWire = Wire<ErpPaymentLimitView>;
 export type LimitsPage = Wire<Awaited<ReturnType<typeof listErpPaymentLimits>>>;
+/** The bank accounts a payment may leave from, as anybody who prepares payments reads them. */
+export type PaymentAccountsAnswer = Wire<Awaited<ReturnType<typeof listErpPaymentAccounts>>>;
 
 export interface PaymentBookChoice {
     id: string;
@@ -39,7 +41,7 @@ export interface PaymentBookChoice {
     prepare: boolean;
 }
 
-export const PAYMENT_LIMIT_STATUSES = ['PROPOSED', 'IN_FORCE', 'SUPERSEDED', 'REJECTED'] as const;
+export const PAYMENT_LIMIT_STATUSES = ['PROPOSED', 'IN_FORCE', 'SUPERSEDED', 'REJECTED', 'WITHDRAWN'] as const;
 export type PaymentLimitStatus = (typeof PAYMENT_LIMIT_STATUSES)[number];
 export type ObligationStatus = (typeof ERP_OBLIGATION_STATUSES)[number];
 /** The most days an approval may last. */
@@ -51,7 +53,7 @@ type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'error';
 export const PAYEE_STATUS_VARIANT: Record<ErpPayeeStatus, Tone> = { PENDING: 'warning', VERIFIED: 'success', REJECTED: 'error', RETIRED: 'neutral' };
 export const BILL_ACCOUNT_VARIANT: Record<PayeeWire['billAccount'], Tone> = { SAME: 'success', DIFFERENT: 'warning', NOT_STATED: 'neutral' };
 export const OBLIGATION_STATUS_VARIANT: Record<ObligationStatus, Tone> = { PROPOSED: 'warning', APPROVED: 'success', REJECTED: 'error', WITHDRAWN: 'neutral' };
-export const LIMIT_STATUS_VARIANT: Record<PaymentLimitStatus, Tone> = { PROPOSED: 'warning', IN_FORCE: 'success', SUPERSEDED: 'neutral', REJECTED: 'error' };
+export const LIMIT_STATUS_VARIANT: Record<PaymentLimitStatus, Tone> = { PROPOSED: 'warning', IN_FORCE: 'success', SUPERSEDED: 'neutral', REJECTED: 'error', WITHDRAWN: 'neutral' };
 
 /** Refusals that mean the record on screen is out of date: read it again and let the person act again. */
 export const PAYMENT_MASTER_RELOAD_REASONS: ReadonlySet<string | null> = new Set([
@@ -59,6 +61,7 @@ export const PAYMENT_MASTER_RELOAD_REASONS: ReadonlySet<string | null> = new Set
     'ERP_PAYEE_DECIDED',
     'ERP_PAYEE_NOT_LIVE',
     'ERP_PAYMENT_OBLIGATION_DECIDED',
+    'ERP_PAYMENT_OBLIGATION_IN_BATCH',
     'ERP_PAYMENT_LIMIT_DECIDED',
 ]);
 
@@ -88,6 +91,9 @@ export function obligationsPath(bookId: string, filter: { status?: unknown; kind
 }
 export function limitsPath(bookId: string, filter: { status?: unknown; bankAccountId?: string } = {}, cursor?: string | null): string {
     return `/erp/books/${bookId}/payment-limits${query({ status: limitStatusOf(filter.status), bankAccountId: filter.bankAccountId, cursor })}`;
+}
+export function paymentAccountsPath(bookId: string): string {
+    return `/erp/books/${bookId}/payment-accounts`;
 }
 
 /** Keep the open record in the address, so a reload or a shared link opens the same sheet. */

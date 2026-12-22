@@ -3,7 +3,8 @@
 /**
  * The taxes and salaries an ERP book has to pay (Inflect Business P21), each
  * entered by one person and approved by another. A salary reads "Salary
- * payment" and names nobody to a reader without access to payroll.
+ * payment", names nobody and shows no figure to a reader without access to
+ * payroll.
  */
 import { useCallback, useMemo, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
@@ -84,9 +85,12 @@ function AmountsInner({ books, payroll, initialBookId, initial, initialPath, ini
         [list.items, term],
     );
 
-    const columns = useMemo(
-        () =>
-            createColumns<Row>([
+    const columns = useMemo(() => {
+        const withheld = <span className="text-content-muted">{t('erp.paymentMaster.amounts.withheld')}</span>;
+        /** A salary's figure is withheld from a reader without payroll access, never shown as zero. */
+        const figure = (text: string | null, currency: string) =>
+            text === null ? withheld : <span className="whitespace-nowrap tabular-nums">{bankAmountText(text, currency, locale)}</span>;
+        return createColumns<Row>([
                 {
                     id: 'label',
                     header: t('erp.paymentMaster.amounts.colLabel'),
@@ -103,7 +107,7 @@ function AmountsInner({ books, payroll, initialBookId, initial, initialPath, ini
                     header: t('erp.paymentMaster.amounts.colAmount'),
                     accessorFn: (r) => r.amount,
                     enableSorting: false,
-                    cell: ({ row }) => <span className="whitespace-nowrap tabular-nums">{bankAmountText(row.original.amount, row.original.currency, locale)}</span>,
+                    cell: ({ row }) => figure(row.original.amount, row.original.currency),
                 },
                 {
                     id: 'remaining',
@@ -112,7 +116,7 @@ function AmountsInner({ books, payroll, initialBookId, initial, initialPath, ini
                     enableSorting: false,
                     cell: ({ row }) =>
                         stillOwed(row.original) ? (
-                            <span className="whitespace-nowrap tabular-nums">{bankAmountText(row.original.remaining, row.original.currency, locale)}</span>
+                            figure(row.original.remaining, row.original.currency)
                         ) : (
                             <span className="text-content-muted">{t('erp.paymentMaster.amounts.nothingOwed')}</span>
                         ),
@@ -121,7 +125,7 @@ function AmountsInner({ books, payroll, initialBookId, initial, initialPath, ini
                     id: 'due',
                     header: t('erp.paymentMaster.amounts.colDue'),
                     accessorFn: (r) => r.dueDay,
-                    cell: ({ row }) => <span className="whitespace-nowrap">{formatDate(row.original.dueDay)}</span>,
+                    cell: ({ row }) => (row.original.dueDay ? <span className="whitespace-nowrap">{formatDate(row.original.dueDay)}</span> : withheld),
                 },
                 {
                     id: 'status',
@@ -133,9 +137,8 @@ function AmountsInner({ books, payroll, initialBookId, initial, initialPath, ini
                         </StatusBadge>
                     ),
                 },
-            ]),
-        [t, locale],
-    );
+            ]);
+    }, [t, locale]);
 
     const empty = !bookId
         ? { title: t('erp.ledger.noBooks'), description: t('erp.ledger.noBooksDesc') }

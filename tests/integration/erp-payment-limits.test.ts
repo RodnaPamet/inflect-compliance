@@ -7,11 +7,13 @@
 import type { PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { ledgerWorld, reasonOf } from '../helpers/erp-ledger-fixture';
-import { cmd } from '../helpers/erp-bank-fixture';
+import { cmd, grantRestricted } from '../helpers/erp-bank-fixture';
 import { BIC, paymentBook, paymentMasterTables, type PaymentBook } from '../helpers/erp-payment-master-fixture';
 import { runInTenantContext } from '@/lib/db-context';
 import { updateErpBankAccount } from '@/app-layer/usecases/erp/bank-accounts';
-import { decideErpPaymentLimit, getErpPaymentLimit, limitInForceInTx, listErpPaymentLimits, proposeErpPaymentLimit, type ErpPaymentLimitInput } from '@/app-layer/usecases/erp/payment-limits';
+import {
+    decideErpPaymentLimit, getErpPaymentLimit, limitInForceInTx, listErpPaymentAccounts, listErpPaymentLimits, proposeErpPaymentLimit, withdrawErpPaymentLimit, type ErpPaymentLimitInput,
+} from '@/app-layer/usecases/erp/payment-limits';
 
 const prisma: PrismaClient = prismaTestClient();
 jest.setTimeout(180_000);
@@ -44,7 +46,7 @@ test('nothing is in force until another person decides; the next one supersedes 
     const first = await propose();
     expect(first).toMatchObject({
         revision: 1, status: 'PROPOSED', instructionMax: '5000.00', batchMax: '20000.00', dayMax: '50000.00', secondApproverFrom: '10000.00', approvalDays: 3, debtorBic: BIC,
-        bankAccount: { id: b.bankAccountId, label: 'Main account', currency: 'EUR' }, can: { decide: false },
+        bankAccount: { id: b.bankAccountId, label: 'Main account', currency: 'EUR' }, can: { decide: false, withdraw: true },
     });
     expect(await inForce()).toBeNull();
     expect((await getErpPaymentLimit(await owner(), first.id)).can.decide).toBe(true);
@@ -86,6 +88,43 @@ test('two proposals at once leave one waiting; the same command is one proposal'
     expect((race.find((r) => r.status === 'rejected') as PromiseRejectedResult).reason.details.reason).toBe('ERP_PAYMENT_LIMIT_WAITING');
 });
 
+test('whoever proposed a limit takes it back while nobody has decided it, and the next one may be proposed', async () => {
+    const one = await propose();
+    expect(one.can).toEqual({ decide: false, withdraw: true });
+    expect((await getErpPaymentLimit(await owner(), one.id)).can).toEqual({ decide: true, withdraw: false });
+    // Somebody else turns it down; only its proposer takes it back.
+    expect(await reasonOf(withdrawErpPaymentLimit(await owner(), one.id, { expectedVersion: 1 }))).toBe('ERP_PAYMENT_LIMIT_NOT_PROPOSER');
+    expect(await prisma.auditLog.count({ where: { tenantId: w.T1, action: 'AUTHZ_DENIED', entityId: one.id } })).toBe(1);
+    expect(await reasonOf(withdrawErpPaymentLimit(await clerk(), one.id, { expectedVersion: 3 }))).toBe('ERP_STALE_VERSION');
+    const undecided = { limitStatus: 'WITHDRAWN', withdrawnAt: new Date(), version: 2 };
+    await expect(prisma.erpPaymentLimit.update({ where: { id: one.id }, data: undecided })).rejects.toThrow(/ErpPaymentLimit_shape/);
+    await expect(prisma.erpPaymentLimit.update({ where: { id: one.id }, data: { ...undecided, withdrawnByUserId: w.user.owner } })).rejects.toThrow(/ErpPaymentLimit_shape/);
+
+    expect(await withdrawErpPaymentLimit(await clerk(), one.id, { expectedVersion: 1 })).toMatchObject({
+        replayed: false, limit: { status: 'WITHDRAWN', version: 2, withdrawnByUserId: w.user.clerk, withdrawnAt: expect.any(String), decidedByUserId: null, can: { decide: false, withdraw: false } },
+    });
+    expect(await withdrawErpPaymentLimit(await clerk(), one.id, { expectedVersion: 1 })).toMatchObject({ replayed: true });
+    expect(await prisma.auditLog.count({ where: { tenantId: w.T1, action: 'ERP_PAYMENT_LIMIT_WITHDRAWN', entityId: one.id } })).toBe(1);
+    expect(await reasonOf(decideErpPaymentLimit(await owner(), one.id, { expectedVersion: 2, decision: 'IN_FORCE' }))).toBe('ERP_PAYMENT_LIMIT_DECIDED');
+    expect(await inForce()).toBeNull();
+
+    const next = await propose();
+    expect(next).toMatchObject({ revision: 2, status: 'PROPOSED' });
+    await decideErpPaymentLimit(await owner(), next.id, { expectedVersion: 1, decision: 'IN_FORCE' });
+    expect(await reasonOf(withdrawErpPaymentLimit(await clerk(), next.id, { expectedVersion: 2 }))).toBe('ERP_PAYMENT_LIMIT_DECIDED');
+    expect((await inForce())?.id).toBe(next.id);
+});
+
+test('a taking back and a decision at once: one stands', async () => {
+    const one = await propose();
+    const race = await Promise.allSettled([
+        withdrawErpPaymentLimit(await clerk(), one.id, { expectedVersion: 1 }), decideErpPaymentLimit(await owner(), one.id, { expectedVersion: 1, decision: 'IN_FORCE' }),
+    ]);
+    expect(race.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect((race.find((r) => r.status === 'rejected') as PromiseRejectedResult).reason.details.reason).toBe('ERP_PAYMENT_LIMIT_DECIDED');
+    expect((await getErpPaymentLimit(await clerk(), one.id)).version).toBe(2);
+});
+
 test('two approvers at once: one decision stands', async () => {
     const one = await propose();
     const race = await Promise.allSettled([
@@ -100,6 +139,24 @@ test('a decision names the version it read, and a limit is never edited in place
     const one = await propose();
     expect(await reasonOf(decideErpPaymentLimit(await owner(), one.id, { expectedVersion: 4, decision: 'IN_FORCE' }))).toBe('ERP_STALE_VERSION');
     await expect(prisma.erpPaymentLimit.update({ where: { id: one.id }, data: { dayMaxMinor: 2_000_000_000, version: 2 } })).rejects.toThrow(/ERP_PAYMENT_LIMIT_FIXED/);
+});
+
+test('whoever prepares payments reads the accounts to pay from without the bank key, and no balance or whole number', async () => {
+    await grantRestricted(prisma, w.T1, w.user.clerk, ['erp.treasury_view']);
+    try {
+        const accounts = await listErpPaymentAccounts(await clerk(), b.bookId);
+        expect(accounts.bookId).toBe(b.bookId);
+        expect(accounts.items.map((a) => [a.id, a.label, a.currency]).sort()).toEqual([[b.bankAccountId, 'Main account', 'EUR'], [b.usdAccountId, 'Dollar account', 'USD']].sort());
+        for (const a of accounts.items) {
+            expect(Object.keys(a).sort()).toEqual(['currency', 'id', 'identifierTail', 'label']);
+            expect(a.identifierTail).toMatch(/^\w{4}$/);
+        }
+        expect(await reasonOf(listErpPaymentAccounts(await w.ctxOf(w.T1, 'reader'), b.bookId))).toMatch(/_REQUIRED$/);
+        expect(await reasonOf(listErpPaymentAccounts({ ...(await clerk()), apiKeyId: 'key' }, b.bookId))).toBe('ERP_PERSON_REQUIRED');
+        expect(await reasonOf(listErpPaymentAccounts(await w.ctxOf(w.T2, 'owner2'), b.bookId))).toBe('status-404');
+    } finally {
+        await grantRestricted(prisma, w.T1, w.user.clerk, ['erp.bank_view', 'erp.payroll_view', 'erp.treasury_view']);
+    }
 });
 
 test('the amounts are in order and the account is open', async () => {
@@ -119,6 +176,8 @@ test('the amounts are in order and the account is open', async () => {
     expect(await reasonOf(decideErpPaymentLimit(await owner(), waiting.id, { expectedVersion: 1, decision: 'IN_FORCE' }))).toBe('ERP_BANK_ACCOUNT_CLOSED');
     await decideErpPaymentLimit(await owner(), waiting.id, { expectedVersion: 1, decision: 'REJECTED' });
     expect(await refused({ bankAccountId: b.usdAccountId })).toBe('ERP_BANK_ACCOUNT_CLOSED');
+    // A closed account is no longer one to pay from.
+    expect((await listErpPaymentAccounts(as, b.bookId)).items.map((a) => a.id)).toEqual([b.bankAccountId]);
 });
 
 test('another workspace, a reader without the key and an API key get nothing', async () => {
@@ -127,6 +186,8 @@ test('another workspace, a reader without the key and an API key get nothing', a
     expect(await reasonOf(getErpPaymentLimit(stranger, one.id))).toBe('status-404');
     expect(await reasonOf(decideErpPaymentLimit(stranger, one.id, { expectedVersion: 1, decision: 'IN_FORCE' }))).toBe('status-404');
     expect(await reasonOf(proposeErpPaymentLimit(stranger, b.bookId, terms()))).toBe('status-404');
+    expect(await reasonOf(withdrawErpPaymentLimit(stranger, one.id, { expectedVersion: 1 }))).toBe('status-404');
+    expect(await reasonOf(withdrawErpPaymentLimit({ ...(await clerk()), apiKeyId: 'key' }, one.id, { expectedVersion: 1 }))).toBe('ERP_PERSON_REQUIRED');
     expect(await runInTenantContext(stranger, (db) => limitInForceInTx(db, stranger, b.bankAccountId))).toBeNull();
     expect(await reasonOf(getErpPaymentLimit(await w.ctxOf(w.T1, 'reader'), one.id))).toBe('ERP_TREASURY_VIEW_REQUIRED');
     expect(await reasonOf(decideErpPaymentLimit({ ...(await owner()), apiKeyId: 'key' }, one.id, { expectedVersion: 1, decision: 'IN_FORCE' }))).toBe('ERP_PERSON_REQUIRED');

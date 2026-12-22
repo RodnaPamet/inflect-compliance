@@ -15,6 +15,7 @@ import { ERP_BATCH_KINDS, ERP_LINE_RETRYABLE, type ErpBatchKind } from '@/lib/er
 import { readBankBook } from './bank-accounts';
 import { dueDaysOf } from './open-items';
 import { invalidPayment, paymentRoomInTx } from './payment-batches';
+import { paidOutsideInTx, type ErpPaidOutside } from './payment-obligations';
 import { assertErpPayrollPayments } from './payment-payees';
 import { assertErpTreasury, erpPageSize, isErpRecordId } from './policy';
 
@@ -30,6 +31,8 @@ export interface ErpPayableItem {
     inPayments: string;
     remaining: string;
     disputed: boolean;
+    /** An approved amount that seems to have been paid outside any batch; never of a supplier's item. */
+    paidOutside: ErpPaidOutside | null;
     payees: { id: string; name: string; accountTail: string | null }[];
     /** Payments of it that failed and were not made again. */
     failed: { instructionId: string; amount: string; state: string; stateCode: string | null }[];
@@ -85,7 +88,7 @@ async function supplierItems(db: PrismaTx, ctx: RequestContext, bookId: string, 
     return rows.map((r) => ({
         itemKind: 'OPEN_ITEM', itemId: r.id, label: r.documentRef, supplierId: r.supplierId, entryDay: dateAsDay(r.entryDate), dueDay: due.get(r.journalId) ?? null,
         due: minorAsText(dueMinor.get(r.id) ?? 0), inPayments: minorAsText(heldMinor.get(r.id) ?? 0), remaining: minorAsText(Math.max(0, roomMinor.get(r.id) ?? 0)),
-        disputed: disputed.has(r.id), payees: payees.filter((p) => p.supplierId === r.supplierId).map(payeeLine), failed: failed.get(r.id) ?? [],
+        disputed: disputed.has(r.id), paidOutside: null, payees: payees.filter((p) => p.supplierId === r.supplierId).map(payeeLine), failed: failed.get(r.id) ?? [],
     }));
 }
 
@@ -99,15 +102,17 @@ async function approvedAmounts(db: PrismaTx, ctx: RequestContext, bookId: string
     const ids = open.map((o) => o.id);
     if (ids.length === 0) return [];
     const rows = await db.erpPaymentObligation.findMany({
-        where: { tenantId: ctx.tenantId, id: { in: ids } }, select: { id: true, obligationLabel: true, payeeId: true, dueDay: true }, orderBy: [{ dueDay: 'asc' }, { id: 'asc' }], take: ids.length,
+        where: { tenantId: ctx.tenantId, id: { in: ids } }, select: { id: true, obligationLabel: true, payeeId: true, dueDay: true, ledgerAccountId: true, decidedAt: true }, orderBy: [{ dueDay: 'asc' }, { id: 'asc' }], take: ids.length,
     });
     const { dueMinor, heldMinor, roomMinor } = await paymentRoomInTx(db, ctx, { openItemIds: [], obligationIds: ids });
+    const outside = await paidOutsideInTx(db, ctx, rows.flatMap((r) =>
+        (r.decidedAt ? [{ id: r.id, bookId, ledgerAccountId: r.ledgerAccountId, currency, remainingMinor: Math.max(0, roomMinor.get(r.id) ?? 0), approvedAt: r.decidedAt }] : [])));
     const failed = await failedPaymentsOf(db, ctx, { obligationId: { in: ids } });
     const payees = await verifiedPayees(db, ctx, bookId, { id: { in: [...new Set(rows.map((r) => r.payeeId))] } });
     return rows.map((r) => ({
         itemKind: 'OBLIGATION', itemId: r.id, label: r.obligationLabel, supplierId: null, entryDay: null, dueDay: dateAsDay(r.dueDay),
         due: minorAsText(dueMinor.get(r.id) ?? 0), inPayments: minorAsText(heldMinor.get(r.id) ?? 0), remaining: minorAsText(Math.max(0, roomMinor.get(r.id) ?? 0)),
-        disputed: false, payees: payees.filter((p) => p.id === r.payeeId).map(payeeLine), failed: failed.get(r.id) ?? [],
+        disputed: false, paidOutside: outside.get(r.id) ?? null, payees: payees.filter((p) => p.id === r.payeeId).map(payeeLine), failed: failed.get(r.id) ?? [],
     }));
 }
 

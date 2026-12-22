@@ -482,6 +482,21 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         codes: ['ERP_BANK_FEED_PAUSED', 'ERP_BANK_FEED_RESUMED', 'ERP_BANK_FEED_REVOKED', 'ERP_BANK_FEED_GAP_ACCEPTED', 'ERP_BANK_FEED_ROLLED_BACK'],
         why: 'each change to a feed names its audit action to the one locked writer (Inflect Business P20.1b)',
     },
+    'src/app-layer/usecases/erp/cash-boxes.ts': {
+        sites: 1,
+        codes: ['ERP_CASH_BOX_CUSTODIAN_CHANGED', 'ERP_CASH_BOX_CLOSED'],
+        why: 'each change to a cash box names its audit action to the one locked writer (Inflect Business P21.1)',
+    },
+    'src/app-layer/usecases/erp/payment-notices.ts': {
+        sites: 1,
+        codes: ['ERP_PAYMENT_HELD', 'ERP_PAYMENT_ACCEPTED', 'ERP_PAYMENT_REJECTED'],
+        why: 'a notice moves a payment to one of three states and the action names the state (noticeDecision, Inflect Business P21.3)',
+    },
+    'src/app-layer/usecases/erp/payment-settlement.ts': {
+        sites: 1,
+        codes: ['ERP_PAYMENT_UNSETTLED', 'ERP_PAYMENT_RETURNED', 'ERP_PAYMENT_SETTLED'],
+        why: 'the FOLLOWS table names the action for each way a payment follows its bank match (Inflect Business P21.3)',
+    },
     'src/app-layer/usecases/crm/pipelines.ts': {
         sites: 1,
         codes: ['CRM_STAGE_ADDED', 'CRM_STAGE_RENAMED', 'CRM_STAGES_REORDERED', 'CRM_STAGE_RETIRED'],

@@ -95,7 +95,7 @@ jest.mock('@/lib/hooks/use-tenant-swr', () => {
 });
 
 jest.mock('@/components/ui/user-combobox', () => {
-    const members = { data: [{ id: 'u-ana', name: 'Ana Petrova', email: 'ana@example.test' }, { id: 'u-ivo', name: 'Ivo Dimitrov', email: 'ivo@example.test' }] };
+    const members = { data: [{ id: 'u-ana', name: 'Ana Petrova', email: 'ana@example.test' }, { id: 'u-ivo', name: 'Ivo Dimitrov', email: 'ivo@example.test' }, { id: 'u-mia', name: 'Mia Georgieva', email: 'mia@example.test' }] };
     return {
         useTenantMembers: () => members,
         UserCombobox: ({ id, selectedId, onChange }: { id: string; selectedId: string | null; onChange: (id: string | null) => void }) => (
@@ -213,7 +213,7 @@ function count(over: Partial<CashCountRow> = {}): CashCountRow {
     return {
         id: 'c1', bookId: 'b1', cashBoxId: 'x1', cashBoxLabel: 'Office', day: '2026-03-10', currency: 'EUR', denominations: [{ value: '50.00', pieces: 4 }, { value: '20.00', pieces: 1 }],
         counted: '220.00', expected: '250.00', variance: '-30.00', hasVariance: true, note: null, status: 'COUNTED', varianceCode: null, varianceAccountCode: null, countedByUserId: 'u-ana',
-        createdAt: '2026-03-10T17:00:00.000Z', reviewedByUserId: null, reviewedAt: null, journalId: null, version: 1, can: { review: true }, ...over,
+        createdAt: '2026-03-10T17:00:00.000Z', reviewedByUserId: null, reviewedAt: null, journalId: null, version: 1, viewerKeptIt: false, can: { review: true }, ...over,
     } as unknown as CashCountRow;
 }
 
@@ -446,11 +446,16 @@ describe('cash boxes', () => {
         choose('erp-cash-box-new-custodian', 'u-ana');
         await click('erp-cash-box-step-confirm');
         expect(byId('erp-cash-box-step-error').textContent).toContain('somebody other than');
+        // Nor does a person take a box over themselves.
         choose('erp-cash-box-new-custodian', 'u-ivo');
-        fetchMock.mockReturnValueOnce(respond(200, { cashBox: box({ custodianUserId: 'u-ivo', version: 4 }), replayed: false }));
         await click('erp-cash-box-step-confirm');
-        expect(sentBody()).toEqual({ expectedVersion: 3, custodianUserId: 'u-ivo' });
-        expect(byId('erp-cash-box').textContent).toContain('You keep this box');
+        expect(byId('erp-cash-box-step-error').textContent).toContain('Choose somebody else');
+        expect(fetchMock).not.toHaveBeenCalled();
+        choose('erp-cash-box-new-custodian', 'u-mia');
+        fetchMock.mockReturnValueOnce(respond(200, { cashBox: box({ custodianUserId: 'u-mia', version: 4 }), replayed: false }));
+        await click('erp-cash-box-step-confirm');
+        expect(sentBody()).toEqual({ expectedVersion: 3, custodianUserId: 'u-mia' });
+        expect(byId('erp-cash-box').textContent).toContain('Mia Georgieva');
     });
 });
 
@@ -652,6 +657,7 @@ describe('cash counts', () => {
 
     it.each([
         ['who keeps the box', { countedByUserId: 'u-ana' }, { custodianUserId: 'u-ivo' }, 'You keep this box'],
+        ['who kept the box when it was counted', { countedByUserId: 'u-ana', viewerKeptIt: true }, {}, 'You kept this box'],
         ['who counted a difference', { countedByUserId: 'u-ivo' }, {}, 'You counted a difference'],
         ['who approves nothing', { countedByUserId: 'u-ana' }, {}, 'Waiting for a person who approves payments'],
     ])('say why a review is not offered to somebody %s', (_who, counted, kept, words) => {

@@ -14,8 +14,10 @@
  *   anything else             UNKNOWN, held for a person, never sent again
  *
  * A bank file is built from the released rows and only its checksum is kept,
- * so downloading it again gives the same bytes and dispatches nothing. Every
- * file and every request is a TEST one (`payment-brake.ts`).
+ * so downloading it again gives the same bytes and dispatches nothing. Once
+ * one of its payments failed, went quiet, was paid or is paid again elsewhere
+ * the file is closed: a bank pays every line of what it is given. Every file
+ * and every request is a TEST one (`payment-brake.ts`).
  *
  * @module usecases/erp/payment-dispatch
  */
@@ -32,12 +34,15 @@ import { ERP_LIVE_PAYMENTS_ACTIVE, ERP_PAYMENT_RELEASE_ACTIVE } from '@/lib/erp/
 import { PAYMENT_FILE_FORMAT, TEST_DEBTOR_BIC, TEST_INITIATOR, paymentFile, testDebtorIban } from '@/lib/erp/payment-file';
 import { PAYMENT_PROVIDERS, readProviderAnswer, type PaymentProviderName, type PaymentProviderResult, type PaymentRequest, type ProviderAnswer } from '@/lib/erp/payment-provider/contract';
 import { paymentProviderFor } from '@/lib/erp/payment-provider/resolve';
-import { ERP_HOLD_NO_ANSWER, ERP_PAYMENT_CHANNELS, effectiveDispatchState, type ApprovedLine, type ErpDispatchState, type ErpPaymentChannel } from '@/lib/erp/payments';
+import {
+    ERP_HOLD_NO_ANSWER, ERP_PAYMENT_CHANNELS, auditMoney, bankFileStands, effectiveDispatchState, releaseChannelsOf,
+    type ApprovedLine, type ErpBatchKind, type ErpDispatchState, type ErpLineState, type ErpPaymentChannel,
+} from '@/lib/erp/payments';
 import { lockErpBook } from './bank-accounts';
 import { assertReleasableInTx } from './payment-approvals';
-import { contentHashOfBatchInTx, readErpPaymentBatch, readPaymentBatchInTx, type ErpPaymentBatchLineRow } from './payment-batches';
+import { contentHashOfBatchInTx, payeesOfLinesInTx, readErpPaymentBatch, readPaymentBatchInTx, type ErpPaymentBatchLineRow } from './payment-batches';
 import { paymentAudit, refuseOwnPayment, rethrowPaymentGuard } from './payment-guards';
-import { ERP_PAYMENT_TX_TIMEOUT_MS, applyNoticesInTx, assertPaymentKindReadable } from './payment-notices';
+import { ERP_PAYMENT_TX_TIMEOUT_MS, applyNoticesInTx, assertPaymentKindReadable, retriesOfInTx } from './payment-notices';
 import { assertErpTreasuryPerson, erpStaleVersion, isErpRecordId } from './policy';
 
 /** The state code of a payment in a batch its provider refused whole. */
@@ -68,11 +73,7 @@ function messageRefOf(b: { id: string; batchNumber: number }): string {
 
 /** The payments as a bank reads them: each line with its payee's name and whole account. */
 async function payableLinesInTx(db: PrismaTx, ctx: RequestContext, lines: readonly ErpPaymentBatchLineRow[]): Promise<ApprovedLine[]> {
-    const ids = [...new Set(lines.map((l) => l.payeeId))];
-    const payees = ids.length === 0 ? [] : await db.erpPayee.findMany({
-        where: { tenantId: ctx.tenantId, id: { in: ids } }, select: { id: true, payeeLegalName: true, payeeAccountNumber: true, payeeBic: true }, take: ids.length,
-    });
-    const payeeOf = new Map(payees.map((p) => [p.id, p]));
+    const payeeOf = await payeesOfLinesInTx(db, ctx, lines);
     return lines.map((l) => {
         const payee = payeeOf.get(l.payeeId);
         if (!payee) throw notFound('Payee not found.');
@@ -141,7 +142,7 @@ export async function releaseErpPaymentBatch(ctx: RequestContext, batchId: strin
         const head = await readHead(db, ctx, batchId);
         if (leftAlready(head, input.channel, provider)) return null;
         if (head.version !== input.expectedVersion) throw erpStaleVersion('payment batch', { id: head.id, version: head.version, status: head.batchStatus });
-        if (input.channel === 'BANK_FILE' && head.batchKind === 'TAX') {
+        if (!releaseChannelsOf(head.batchKind as ErpBatchKind).includes(input.channel)) {
             throw new ConflictError('How a tax payment is written in a bank file is not confirmed. Pay it another way.', { reason: 'ERP_PAYMENT_FILE_TAX_UNCONFIRMED' });
         }
         const now = new Date();
@@ -166,7 +167,7 @@ export async function releaseErpPaymentBatch(ctx: RequestContext, batchId: strin
         await logEvent(db, ctx, {
             action: 'ERP_PAYMENT_BATCH_RELEASED', entityType: 'ErpPaymentBatch', entityId: head.id,
             detailsJson: paymentAudit('erp_payment_batch_released', {
-                bookId: head.bookId, kind: head.batchKind, channel: input.channel, provider, payments: left.count, total: minorAsText(head.totalMinor), currency: head.currency,
+                bookId: head.bookId, kind: head.batchKind, channel: input.channel, provider, payments: left.count, currency: head.currency, ...auditMoney(head.batchKind, { total: minorAsText(head.totalMinor) }),
                 contentHash: head.contentHash, ...(file ? { fileSha256: file.sha256 } : {}),
             }),
         });
@@ -286,25 +287,43 @@ export async function refreshErpPaymentStatus(ctx: RequestContext, batchId: stri
 
 // ─── The bank file ────────────────────────────────────────────────────────
 
-/** A released batch's bank file, the same bytes every time. Sends nothing and moves nothing. */
+/** What exporting came to: the file, or why it is not given out. */
+type Exported = { readonly file: ReturnType<typeof fileOf> } | { readonly refused: 'OUT_OF_DATE' | 'ALTERED' };
+
+/**
+ * A released batch's bank file, the same bytes every time, while it still says
+ * what is to be paid. Sends nothing and moves nothing. The payments are read
+ * under the book's lock, so a rejection or a new batch that pays one again is
+ * either seen here or waits.
+ */
 export async function exportErpPaymentFile(ctx: RequestContext, batchId: string): Promise<{ filename: string; body: string; sha256: string }> {
     await assertErpTreasuryPerson(ctx, 'accounting_manage', 'ErpPaymentBatch', batchId);
-    const head = await runInTenantContext(ctx, (db) => readHead(db, ctx, batchId));
-    await assertPaymentKindReadable(ctx, head.batchKind, 'ErpPaymentBatch', batchId);
-    const d = head.dispatches[0];
-    if (head.batchStatus !== 'RELEASED' || !head.releasedAt || !d) throw new ConflictError('This batch has not left yet.', { reason: 'ERP_PAYMENT_NOT_RELEASED', status: head.batchStatus });
-    if (d.channel !== 'BANK_FILE') throw new ConflictError('This batch was sent by a provider and has no bank file.', { reason: 'ERP_PAYMENT_NO_FILE' });
-    const releasedAt = head.releasedAt;
-    const file = await runInTenantContext(ctx, async (db) => {
+    const before = await runInTenantContext(ctx, (db) => readHead(db, ctx, batchId));
+    await assertPaymentKindReadable(ctx, before.batchKind, 'ErpPaymentBatch', batchId);
+    const done = await runInTenantContext(ctx, async (db): Promise<Exported> => {
+        await lockErpBook(db, before.bookId);
+        const head = await readHead(db, ctx, batchId);
+        const d = head.dispatches[0];
+        if (head.batchStatus !== 'RELEASED' || !head.releasedAt || !d) throw new ConflictError('This batch has not left yet.', { reason: 'ERP_PAYMENT_NOT_RELEASED', status: head.batchStatus });
+        if (d.channel !== 'BANK_FILE') throw new ConflictError('This batch was sent by a provider and has no bank file.', { reason: 'ERP_PAYMENT_NO_FILE' });
         const { contentHash, lines } = await contentHashOfBatchInTx(db, ctx, await readPaymentBatchInTx(db, ctx, batchId));
-        const made = fileOf(head, d.messageRef, releasedAt, await payableLinesInTx(db, ctx, lines));
-        const same = contentHash === d.contentHash && made.sha256 === d.fileSha256;
+        const retries = await retriesOfInTx(db, ctx, lines.map((l) => l.id));
+        const stands = bankFileStands(lines.map((l) => ({ state: l.lineState as ErpLineState, retried: retries.has(l.id) })));
+        const made = stands ? fileOf(head, d.messageRef, head.releasedAt, await payableLinesInTx(db, ctx, lines)) : null;
+        const refused = made === null ? 'OUT_OF_DATE' as const : contentHash !== d.contentHash || made.sha256 !== d.fileSha256 ? 'ALTERED' as const : null;
         await logEvent(db, ctx, {
-            action: same ? 'ERP_PAYMENT_FILE_EXPORTED' : 'ERP_PAYMENT_FILE_REFUSED', entityType: 'ErpPaymentBatch', entityId: batchId,
-            detailsJson: paymentAudit(same ? 'erp_payment_file_exported' : 'erp_payment_file_refused', { format: PAYMENT_FILE_FORMAT, sha256: made.sha256, payments: lines.length, total: minorAsText(head.totalMinor), currency: head.currency }),
+            action: refused ? 'ERP_PAYMENT_FILE_REFUSED' : 'ERP_PAYMENT_FILE_EXPORTED', entityType: 'ErpPaymentBatch', entityId: batchId,
+            detailsJson: paymentAudit(refused ? 'erp_payment_file_refused' : 'erp_payment_file_exported', {
+                format: PAYMENT_FILE_FORMAT, sha256: made?.sha256 ?? d.fileSha256, payments: lines.length, currency: head.currency,
+                ...auditMoney(head.batchKind, { total: minorAsText(head.totalMinor) }), ...(refused ? { reason: refused } : {}),
+            }),
         });
-        return same ? made : null;
-    });
-    if (!file) throw new ConflictError('The file no longer matches the one released. Do not send it.', { reason: 'ERP_PAYMENT_FILE_ALTERED' });
-    return { filename: file.name, body: file.body, sha256: file.sha256 };
+        return made === null ? { refused: 'OUT_OF_DATE' } : refused ? { refused } : { file: made };
+    }, { timeout: ERP_PAYMENT_TX_TIMEOUT_MS });
+    if ('refused' in done) {
+        throw done.refused === 'OUT_OF_DATE'
+            ? new ConflictError('Some payments in this file were already answered, paid or made again. Do not send it again.', { reason: 'ERP_PAYMENT_FILE_OUT_OF_DATE' })
+            : new ConflictError('The file no longer matches the one released. Do not send it.', { reason: 'ERP_PAYMENT_FILE_ALTERED' });
+    }
+    return { filename: done.file.name, body: done.file.body, sha256: done.file.sha256 };
 }

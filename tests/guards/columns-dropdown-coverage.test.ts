@@ -94,6 +94,10 @@ const EXEMPTIONS: Record<string, string> = {
         '(a) sub-component — the records one CRM sales figure counts (Inflect Business P11.2), fixed columns per figure; DashboardLayout owns chrome.',
     'erp/bank/accounts/[bankAccountId]/BankAccountTables.tsx':
         '(a) sub-component — the tables of one ERP bank account (Inflect Business P20.3c), fixed columns in the server\'s order; EntityDetailLayout owns chrome.',
+    'erp/payments/[batchId]/LinesPanel.tsx':
+        '(a) sub-component — the payments of one ERP batch (Inflect Business P21.4), fixed columns in the batch\'s order; EntityDetailLayout owns chrome.',
+    'erp/cash/ForecastTables.tsx':
+        '(b) multi-section — the holdings and the days ahead of one currency on the ERP cash forecast (Inflect Business P21.4), fixed columns; hiding one would hide part of the sum the balance is made of.',
     'erp/journals/[journalId]/JournalLinesTable.tsx':
         '(a) sub-component — the lines of one ERP journal (Inflect Business P15.3b), fixed columns in line order; EntityDetailLayout owns chrome.',
     'erp/ledger/accounts/[accountId]/AccountLedgerTable.tsx':

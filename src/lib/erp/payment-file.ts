@@ -131,7 +131,7 @@ export function paymentFile(input: PaymentFileInput): { ok: true; name: string; 
     const sum = minorAsText(total);
     const at = input.releasedAt.toISOString().slice(0, 19);
     const body = `<?xml version="1.0" encoding="UTF-8"?>
-<Document xmlns="urn:iso:std:iso:20022:tech:xsd:pain.001.001.03" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:pain.001.001.03">
   <CstmrCdtTrfInitn>
     <GrpHdr>
       <MsgId>${messageId}</MsgId>
@@ -143,6 +143,7 @@ export function paymentFile(input: PaymentFileInput): { ok: true; name: string; 
     <PmtInf>
       <PmtInfId>${messageId}</PmtInfId>
       <PmtMtd>TRF</PmtMtd>
+      <BtchBookg>false</BtchBookg>
       <NbOfTxs>${rows.length}</NbOfTxs>
       <CtrlSum>${sum}</CtrlSum>
       <PmtTpInf><SvcLvl><Cd>SEPA</Cd></SvcLvl></PmtTpInf>

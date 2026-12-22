@@ -21912,7 +21912,47 @@
       "ERP_BANK_UNMATCH_REQUESTED": "Unmatch requested",
       "ERP_BANK_UNMATCH_DECLINED": "Unmatch declined",
       "ERP_BANK_MATCH_UNMATCHED": "Bank match undone",
-      "ERP_BANK_APPROVAL_SETTING_CHANGED": "Who may approve a bank match changed"
+      "ERP_BANK_APPROVAL_SETTING_CHANGED": "Who may approve a bank match changed",
+      "ERP_PAYEE_CREATED": "Payee added",
+      "ERP_PAYEE_VERIFIED": "Payee checked and confirmed",
+      "ERP_PAYEE_REJECTED": "Payee rejected",
+      "ERP_PAYEE_RETIRED": "Payee retired",
+      "ERP_PAYMENT_LIMIT_PROPOSED": "Payment limit proposed",
+      "ERP_PAYMENT_LIMIT_IN_FORCE": "Payment limit approved and in force",
+      "ERP_PAYMENT_LIMIT_REJECTED": "Payment limit rejected",
+      "ERP_PAYMENT_OBLIGATION_CREATED": "Amount to pay added",
+      "ERP_PAYMENT_OBLIGATION_APPROVED": "Amount to pay approved",
+      "ERP_PAYMENT_OBLIGATION_REJECTED": "Amount to pay rejected",
+      "ERP_PAYMENT_OBLIGATION_WITHDRAWN": "Amount to pay withdrawn",
+      "ERP_PAYMENT_BATCH_PREPARED": "Payment batch prepared",
+      "ERP_PAYMENT_BATCH_EDITED": "Payment batch edited",
+      "ERP_PAYMENT_BATCH_SUBMITTED": "Payment batch submitted for approval",
+      "ERP_PAYMENT_BATCH_APPROVAL_GIVEN": "Payment batch approved by one approver",
+      "ERP_PAYMENT_BATCH_APPROVED": "Payment batch fully approved",
+      "ERP_PAYMENT_BATCH_RETURNED": "Payment batch sent back",
+      "ERP_PAYMENT_BATCH_CANCELLED": "Payment batch cancelled",
+      "ERP_PAYMENT_BATCH_RELEASED": "Payment batch released",
+      "ERP_PAYMENT_FILE_EXPORTED": "Payment file exported",
+      "ERP_PAYMENT_FILE_REFUSED": "Payment file refused: it is not what was released",
+      "ERP_PAYMENT_PROVIDER_ANSWERED": "Payment provider answered",
+      "ERP_PAYMENT_ACCEPTED": "Payment accepted by the bank",
+      "ERP_PAYMENT_REJECTED": "Payment rejected by the bank",
+      "ERP_PAYMENT_HELD": "Payment held, its result is not known",
+      "ERP_PAYMENT_NOTICE_REFUSED": "Payment notice refused",
+      "ERP_PAYMENT_SETTLED": "Payment found on the bank statement",
+      "ERP_PAYMENT_UNSETTLED": "Payment no longer matched to the bank statement",
+      "ERP_PAYMENT_RETURNED": "Payment returned by the bank",
+      "ERP_PAYMENT_SETTLEMENT_AMBIGUOUS": "Bank match does not say which payment it paid",
+      "ERP_PAYMENT_LIMIT_WITHDRAWN": "Payment limit withdrawn",
+      "ERP_CASH_BOX_OPENED": "Cash box opened",
+      "ERP_CASH_BOX_CUSTODIAN_CHANGED": "Cash box custodian changed",
+      "ERP_CASH_BOX_CLOSED": "Cash box closed",
+      "ERP_CASH_VOUCHER_PROPOSED": "Cash voucher proposed",
+      "ERP_CASH_VOUCHER_APPROVED": "Cash voucher approved and posted",
+      "ERP_CASH_VOUCHER_REJECTED": "Cash voucher rejected",
+      "ERP_CASH_COUNTED": "Cash box counted",
+      "ERP_CASH_COUNT_ACCEPTED": "Cash count accepted",
+      "ERP_CASH_RECOUNT_ASKED": "Recount of a cash box asked for"
     },
     "entity": {
       "access_review": "Access review",
@@ -29544,7 +29584,7 @@
           "sheetTitle": "Amount to pay",
           "readFailed": "This amount could not be read.",
           "inPayments": "In payments",
-          "redacted": "Whom it is for is shown to people with payroll access. They approve or withdraw it.",
+          "redacted": "The amount, the day and whom it is for are shown to people with payroll access. They approve or withdraw it.",
           "source": "Where it comes from",
           "payee": "Payee",
           "ledgerAccount": "Account it is owed on",
@@ -29573,7 +29613,8 @@
           "stepDesc": {
             "approve": "The amount can then go into a payment batch. The batch needs an approval of its own.",
             "reject": "The amount will not be paid. A corrected one is entered again.",
-            "withdraw": "The amount will not be paid. Nothing holds it now."
+            "withdraw": "The amount will not be paid. Nothing holds it now.",
+            "withdrawRest": "No more of this amount will be paid. What was paid stays recorded as paid, and a corrected amount may use the same reference with the next version."
           },
           "addTitle": "Add amount",
           "addDesc": "Somebody else approves it before it can go into a payment.",
@@ -29610,6 +29651,14 @@
             "dueDay": "Choose the day it is due.",
             "sourceKey": "Enter a reference with Latin letters, digits and . _ : / - only.",
             "sourceRevision": "The version is a whole number from 1."
+          },
+          "withheld": "Withheld",
+          "paid": "Paid",
+          "paidOutside": {
+            "BANK_MATCH": "This may already be paid. A bank match of {day} paid exactly what is left from the same account.",
+            "BANK_MATCH_WITHHELD": "This may already be paid. A bank match paid exactly what is left from the same account. Ask somebody with bank access to check it.",
+            "CASH_VOUCHER": "This may already be paid. Cash voucher {number} of {day} paid exactly what is left from the same account.",
+            "openMatch": "Open the match"
           }
         },
         "limits": {
@@ -29640,13 +29689,15 @@
             "PROPOSED": "Waiting for approval",
             "IN_FORCE": "In force",
             "SUPERSEDED": "Replaced",
-            "REJECTED": "Rejected"
+            "REJECTED": "Rejected",
+            "WITHDRAWN": "Withdrawn"
           },
           "heading": {
             "PROPOSED": "Proposed",
             "IN_FORCE": "In force now",
             "SUPERSEDED": "Replaced",
-            "REJECTED": "Rejected"
+            "REJECTED": "Rejected",
+            "WITHDRAWN": "Withdrawn"
           },
           "sheetTitle": "Payment limit",
           "readFailed": "This limit could not be read.",
@@ -29661,15 +29712,18 @@
           "stale": "This limit changed meanwhile. It is shown as it is now, so decide again.",
           "done": {
             "inForce": "The limit is in force.",
-            "reject": "The limit is rejected. The one before it still holds."
+            "reject": "The limit is rejected. The one before it still holds.",
+            "withdraw": "The limit is withdrawn. You may propose another."
           },
           "step": {
             "inForce": "Put in force",
-            "reject": "Reject"
+            "reject": "Reject",
+            "withdraw": "Withdraw"
           },
           "stepDesc": {
             "inForce": "It replaces the limit in force now and counts for every payment from this account.",
-            "reject": "The limit in force now stays as it is."
+            "reject": "The limit in force now stays as it is.",
+            "withdraw": "Nobody can put it in force any more. You may then propose another. The limit in force now stays as it is."
           },
           "addTitle": "Propose limit",
           "addDesc": "Nothing changes until somebody else puts it in force.",
@@ -29689,7 +29743,8 @@
             "secondApproverFrom": "Enter an amount above zero, or leave it empty.",
             "approvalDays": "An approval lasts from 1 to 30 days."
           }
-        }
+        },
+        "withdrawnBy": "Withdrawn by {name} on {day}"
       },
       "cash": {
         "forbidden": "You need treasury access in ERP to see bank and cash balances. An owner of the workspace gives it to a person.",
@@ -29843,7 +29898,7 @@
           "openedOn": "Added on",
           "closedBy": "Closed by {name} on {day}",
           "balanceDesc": "Approved vouchers only. Count the box to check it.",
-          "youKeepIt": "You keep this box, so somebody else counts it.",
+          "youKeepIt": "You keep this box, so somebody else counts it and hands it on.",
           "custodianRule": "Somebody else counts the box and reviews the count.",
           "label": "Name",
           "currency": "Currency",
@@ -29862,7 +29917,8 @@
             "currency": "Enter the currency in three letters, for example EUR.",
             "ledgerAccount": "Choose the ledger account.",
             "custodian": "Choose who keeps the box.",
-            "otherCustodian": "Choose somebody other than the person who keeps it now."
+            "otherCustodian": "Choose somebody other than the person who keeps it now.",
+            "notYourself": "Choose somebody else. A person who neither keeps the box nor takes it over hands it on."
           },
           "closeFinal": "A closed box takes no more vouchers or counts and cannot be opened again. Its history stays.",
           "notClosed": {
@@ -30027,7 +30083,8 @@
           "waitingOn": {
             "keeper": "You keep this box, so somebody else must review the count.",
             "counter": "You counted a difference. Somebody who neither counted nor keeps the box must review it.",
-            "other": "Waiting for a person who approves payments."
+            "other": "Waiting for a person who approves payments.",
+            "kept": "You kept this box when it was counted or since, so somebody else must review the count."
           },
           "emptyBox": "The box is empty",
           "pieces": "How many of each",
@@ -30162,7 +30219,8 @@
           "waitStatement": "Waiting for the bank statement",
           "providerSettled": "Waiting for the bank statement",
           "payAgain": "May be paid again in a new batch",
-          "madeAgain": "Made again in a new batch"
+          "madeAgain": "Made again in a new batch",
+          "waitBank": "Record what the bank says"
         },
         "lineNext": {
           "uploadFile": "Upload the file at your bank, then record here what the bank says about this payment.",
@@ -30172,7 +30230,8 @@
           "waitStatement": "The bank took the payment. It counts as paid once the bank statement shows the money left.",
           "providerSettled": "The provider says the money left. It counts as paid once the bank statement shows it.",
           "payAgain": "This payment is not sent again. Make a new batch for it, which needs its own approval.",
-          "madeAgain": "This payment failed and was made again in another batch."
+          "madeAgain": "This payment failed and was made again in another batch.",
+          "waitBank": "Check with the bank whether this payment went through, then record here what it says."
         },
         "stateCode": {
           "ACCOUNT_CLOSED": "The account is closed",
@@ -30392,7 +30451,8 @@
           "uploadByOther": "A person who prepares payments downloads the file and uploads it at the bank by hand. Nothing reaches the bank from here.",
           "sandbox": "This went to the sandbox. No money moves.",
           "refused": "The provider refused the batch. Nothing in it was sent on.",
-          "unknown": "No answer came, so nobody knows yet whether it was taken. Do not send it again. Ask for news."
+          "unknown": "No answer came, so nobody knows yet whether it was taken. Do not send it again. Ask for news.",
+          "fileClosed": "Do not send this file again. Some of its payments were already answered, paid or made again, and the bank would pay every line in it. Make a new batch for what failed."
         },
         "form": {
           "title_create": "New payment batch",
@@ -30446,7 +30506,11 @@
           "again": "Replaces a failed payment",
           "againDesc": "Links this payment to the one that did not go through.",
           "notAgain": "A new payment",
-          "failedPayment": "{amount}, {state}"
+          "failedPayment": "{amount}, {state}",
+          "paidOutside": {
+            "BANK_MATCH": "This may already be paid: a bank match paid exactly what is left from the same account. Check it before you pay.",
+            "CASH_VOUCHER": "This may already be paid: cash voucher {number} paid exactly what is left from the same account. Check it before you pay."
+          }
         }
       }
     },

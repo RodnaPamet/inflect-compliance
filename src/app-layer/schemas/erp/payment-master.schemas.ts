@@ -39,9 +39,10 @@ export const ErpPaymentLimitBody = z
     })
     .strict();
 export const ErpPaymentLimitsQuery = z
-    .object({ bankAccountId: id.optional(), status: z.enum(['PROPOSED', 'IN_FORCE', 'SUPERSEDED', 'REJECTED']).optional(), ...paging })
+    .object({ bankAccountId: id.optional(), status: z.enum(['PROPOSED', 'IN_FORCE', 'SUPERSEDED', 'REJECTED', 'WITHDRAWN']).optional(), ...paging })
     .strict();
 export const ErpPaymentLimitDecisionBody = z.object({ expectedVersion: version, decision: z.enum(['IN_FORCE', 'REJECTED']) }).strict();
+export const ErpPaymentLimitWithdrawBody = z.object({ expectedVersion: version }).strict();
 
 export const ErpPaymentObligationBody = z
     .object({

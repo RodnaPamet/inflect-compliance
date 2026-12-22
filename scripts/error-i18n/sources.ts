@@ -9,6 +9,9 @@
  *   - a sentence with values (`` notFound(`Control ${code} not found`) ``) as
  *     a pattern, each `${…}` written `{0}`, `{1}`, … in order.
  *
+ * A message looked up in a table the same file declares (`MESSAGES[code]`) is
+ * collected as every sentence of the table.
+ *
  * A message held in a variable is not collected: there is no sentence here to
  * translate, and the runtime leaves it as it is.
  *
@@ -44,7 +47,7 @@ export const ERROR_FACTORIES: ReadonlySet<string> = new Set([
  * The message is their second argument; without this the sentence reaches a
  * person in English whatever language they read.
  */
-export const FIELD_ERROR_HELPERS: ReadonlySet<string> = new Set(['invalid']);
+export const FIELD_ERROR_HELPERS: ReadonlySet<string> = new Set(['invalid', 'invalidPayment', 'cashInvalid']);
 
 /** The error classes whose first constructor argument is the message. */
 export const ERROR_CLASSES: ReadonlySet<string> = new Set([
@@ -139,6 +142,44 @@ export function sentenceOf(arg: ts.Expression): string | null {
     return null;
 }
 
+/**
+ * The factories a file declares for itself with the refusal's reason first:
+ * `const conflict = (reason, message) => …`. Their sentence is the second
+ * argument. An imported factory is never one: its second argument is details,
+ * which no person reads.
+ */
+function reasonFirstFactories(sf: ts.SourceFile): ReadonlySet<string> {
+    const names = new Set<string>();
+    const note = (name: string, params: readonly ts.ParameterDeclaration[]) => {
+        if (ERROR_FACTORIES.has(name) && params[0]?.name.getText() === 'reason') names.add(name);
+    };
+    for (const statement of sf.statements) {
+        if (ts.isFunctionDeclaration(statement) && statement.name) note(statement.name.text, statement.parameters);
+        if (!ts.isVariableStatement(statement)) continue;
+        for (const d of statement.declarationList.declarations) {
+            if (ts.isIdentifier(d.name) && d.initializer && ts.isArrowFunction(d.initializer)) note(d.name.text, d.initializer.parameters);
+        }
+    }
+    return names;
+}
+
+/** A file worth parsing: it calls a factory, a helper, an error class or `jsonResponse`. */
+const RAISES = new RegExp(`(\\b(${[...ERROR_FACTORIES, ...FIELD_ERROR_HELPERS, 'jsonResponse'].join('|')})|Error)\\(`);
+
+/** The sentences of a table this file declares, for `TABLE[code]` as a message. */
+function tableSentences(sf: ts.SourceFile, arg: ts.Expression): readonly ts.Expression[] {
+    if (!ts.isElementAccessExpression(arg) || !ts.isIdentifier(arg.expression)) return [];
+    const table = arg.expression.text;
+    for (const statement of sf.statements) {
+        if (!ts.isVariableStatement(statement)) continue;
+        for (const d of statement.declarationList.declarations) {
+            if (!ts.isIdentifier(d.name) || d.name.text !== table || !d.initializer || !ts.isObjectLiteralExpression(d.initializer)) continue;
+            return d.initializer.properties.flatMap((p) => (ts.isPropertyAssignment(p) ? [p.initializer] : []));
+        }
+    }
+    return [];
+}
+
 /** Every error sentence in `files`, with where each is raised. */
 export function collectErrorSources(files: readonly string[] = sourceFiles()): ErrorSource[] {
     const sites = new Map<string, string[]>();
@@ -146,14 +187,15 @@ export function collectErrorSources(files: readonly string[] = sourceFiles()): E
         if (MACHINE_ONLY_PREFIXES.some((p) => file.startsWith(p))) continue;
         if (file === 'src/lib/errors/types.ts') continue;
         const text = fs.readFileSync(path.join(REPO_ROOT, file), 'utf8');
-        if (!/(\b(badRequest|unauthorized|forbidden|notFound|conflict|rateLimited|gone|jsonResponse)|Error)\(/.test(text)) continue;
+        if (!RAISES.test(text)) continue;
         const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+        const reasonFirst = reasonFirstFactories(sf);
         const visit = (node: ts.Node): void => {
             if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
                 const name = calleeName(node);
                 const fieldFirst = ts.isCallExpression(node) && ts.isIdentifier(node.expression) && FIELD_ERROR_HELPERS.has(name ?? '');
                 const wanted = fieldFirst || (ts.isNewExpression(node) ? ERROR_CLASSES.has(name ?? '') : ERROR_FACTORIES.has(name ?? ''));
-                const first = node.arguments?.[fieldFirst ? 1 : 0];
+                const first = node.arguments?.[fieldFirst || (ts.isIdentifier(node.expression) && reasonFirst.has(name ?? '')) ? 1 : 0];
                 // A route that answers a refusal itself: `jsonResponse({ error: '…' }, …)`.
                 if (name === 'jsonResponse' && first && ts.isObjectLiteralExpression(first)) {
                     for (const property of first.properties) {
@@ -167,8 +209,8 @@ export function collectErrorSources(files: readonly string[] = sourceFiles()): E
                         }
                     }
                 }
-                if (wanted && first) {
-                    const sentence = translatablePart(sentenceOf(first));
+                for (const message of wanted && first ? [first, ...tableSentences(sf, first)] : []) {
+                    const sentence = translatablePart(sentenceOf(message));
                     if (sentence !== null) {
                         const line = sf.getLineAndCharacterOfPosition(node.getStart()).line + 1;
                         const list = sites.get(sentence) ?? [];

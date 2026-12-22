@@ -179,8 +179,8 @@ import {
 import en from '../../messages/en.json';
 import bg from '../../messages/bg.json';
 
-const NOTHING = { edit: false, submit: false, cancel: false, approve: false, return: false, release: false, export: false, recordNotice: false };
-const can = (over: Partial<typeof NOTHING>) => ({ ...NOTHING, ...over });
+const NOTHING = { edit: false, submit: false, cancel: false, approve: false, return: false, release: false, export: false, recordNotice: false, channels: [] as string[], settle: false, refresh: false };
+const can = (over: Partial<typeof NOTHING>) => ({ ...NOTHING, ...(over.release ? { channels: ['BANK_FILE', 'PROVIDER'] } : {}), ...over }) as PaymentBatchWire['can'];
 
 function line(position: number, over: Partial<PaymentBatchLineWire> = {}): PaymentBatchLineWire {
     return {
@@ -273,7 +273,7 @@ describe('the list of batches', () => {
     describe('a new batch', () => {
         const itemsPath = payableItemsPath('b1', 'EUR', 'SUPPLIER');
         async function openForm(items: PayableItemWire[]) {
-            mockSwrStore.set('/erp/books/b1/bank-accounts', { items: [{ id: 'ba1', label: 'Main account', identifierTail: '1234', currency: 'EUR' }] });
+            mockSwrStore.set('/erp/books/b1/payment-accounts', { bookId: 'b1', items: [{ id: 'ba1', label: 'Main account', identifierTail: '1234', currency: 'EUR' }] });
             mockSwrStore.set(itemsPath, { items, nextCursor: null });
             list();
             await click(byId('erp-payment-batch-new'));
@@ -295,6 +295,16 @@ describe('the list of batches', () => {
                 expect(byId(`erp-payment-item-oi${i + 1}`)).toBeDisabled();
             }
             expect(byId('erp-payment-item-oi1')).not.toBeDisabled();
+        });
+
+        it('says an amount seems to be paid already once it is chosen, and still lets it be paid', async () => {
+            const outside = { code: 'BANK_MATCH', day: null, matchId: null, voucherId: null, voucherNumber: null };
+            await openForm([item('oi1', { paidOutside: outside as never }), item('oi2', { paidOutside: { ...outside, code: 'CASH_VOUCHER', voucherNumber: 7 } as never }), item('oi3')]);
+            expect(document.body).not.toHaveTextContent('This may already be paid');
+            for (const id of ['oi1', 'oi2', 'oi3']) await click(byId(`erp-payment-item-${id}`));
+            const notices = document.querySelectorAll('[id^="erp-payment-outside-"]');
+            expect([...notices].map((n) => n.textContent)).toEqual([expect.stringContaining('a bank match paid exactly'), expect.stringContaining('cash voucher 7 paid exactly')]);
+            expect(byId('erp-payment-form-save')).not.toBeDisabled();
         });
 
         it('refuses more than what is left before anything is sent', async () => {
@@ -458,7 +468,7 @@ describe('releasing', () => {
     });
 
     it('sends taxes to the sandbox only', async () => {
-        show(batch({ kind: 'TAX', status: 'APPROVED', can: can({ release: true }) }));
+        show(batch({ kind: 'TAX', status: 'APPROVED', can: can({ release: true, channels: ['PROVIDER'] }) }));
         await click(byId('erp-payment-release'));
         expect(byId('erp-payment-release-BANK_FILE')).toBeNull();
         fetchMock.mockImplementationOnce(() => refuse(409, 'ERP_PAYMENT_ALREADY_RELEASED'));
@@ -468,7 +478,7 @@ describe('releasing', () => {
     });
 
     it('asks a provider for news and only reads', async () => {
-        show(sent([line(1, { state: 'UNKNOWN', stateCode: 'NO_ANSWER' })], {}, { channel: 'PROVIDER', provider: 'SYNTHETIC', state: 'UNKNOWN' }));
+        show(sent([line(1, { state: 'UNKNOWN', stateCode: 'NO_ANSWER' })], { can: can({ refresh: true }) }, { channel: 'PROVIDER', provider: 'SYNTHETIC', state: 'UNKNOWN' }));
         fetchMock.mockImplementationOnce(() => respond(200, { batch: batch(), asked: true }));
         await click(byId('erp-payment-refresh'));
         expect(sentTo()).toBe('/api/t/acme/erp/payment-batches/pb1/refresh');
@@ -481,6 +491,17 @@ describe('releasing', () => {
         await click(byId('erp-payment-file'));
         expect(sentTo()).toBe('/api/t/acme/erp/payment-batches/pb1/file');
         expect(byId('erp-payment-batch-notice')).toHaveTextContent('You may not download this file.');
+        expect(readAgain(paymentBatchPath('pb1'))).toBe(true);
+    });
+
+    it('says a file with a failed payment is not sent again, and never asks for it to be uploaded', async () => {
+        show(sent([line(1, { state: 'REJECTED', stateCode: 'NO_FUNDS' }), line(2, { state: 'DISPATCHED' })]));
+        expect(byId('erp-payment-file')).toBeNull();
+        await click(screen.getByRole('tab', { name: en.modules.erp.payments.batch.tabSent }));
+        expect(byId('erp-payment-sent-note')).toHaveTextContent(en.modules.erp.payments.sent.fileClosed);
+        await click(screen.getByRole('tab', { name: new RegExp(en.modules.erp.payments.batch.tabLines) }));
+        await openLine(2);
+        expect(byId('erp-payment-line-next')).toHaveTextContent(en.modules.erp.payments.lineNext.waitBank);
     });
 });
 
@@ -535,7 +556,7 @@ describe('one payment', () => {
             ],
             nextCursor: null,
         });
-        show(sent([line(1, { state: 'ACCEPTED' })]));
+        show(sent([line(1, { state: 'ACCEPTED' })], { can: can({ settle: true }) }));
         await openLine(1);
         await click(byId('erp-payment-line-settle'));
         expect(byId('erp-payment-settle-k2')).toBeNull();

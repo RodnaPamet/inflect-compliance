@@ -46,7 +46,7 @@ import {
 import { ERP_BANK_ALLOCATION_SOURCE } from './open-items';
 import { lockErpBook } from './bank-accounts';
 import { holdOnePersonBankRule, onePersonMayDecideBankMatches } from './bank-approval-setting';
-import { matchView, readBankMatch, type ErpBankMatchRow } from './bank-matches';
+import { matchView, paidObligation, readBankMatch, type ErpBankMatchRow } from './bank-matches';
 import { settleInstructionsInTx, unsettleInstructionsInTx } from './payment-settlement';
 import { assertErpBankPerson, erpFingerprint, erpStaleVersion, recordErpDenial } from './policy';
 
@@ -204,6 +204,11 @@ async function settleMatch(db: PrismaTx, ctx: RequestContext, k: ErpBankMatchRow
     if (returned) {
         const first = await readBankMatch(db, ctx, returned.returnsMatchId as string);
         if (first.matchStatus !== 'APPROVED' || !first.journalId) throw new ConflictError('Only an approved match is returned.', { reason: 'ERP_BANK_RETURN_STATE', status: first.matchStatus });
+        // It names no party only while the first is still the payment of a
+        // salary or a tax: that payment, and what it was for, come back with it.
+        if (returned.customerId === null && returned.supplierId === null && !(await paidObligation(db, ctx, first))) {
+            throw new ConflictError('That payment is not this one sent back whole. Match it to an open item or an account instead.', { reason: 'ERP_BANK_RETURN_NOT_WHOLE' });
+        }
         const paidIn = await itemsOf(db, ctx, first.journalId);
         await releaseItems(db, ctx, paidIn.map((i) => i.id));
         const back = made.get(k.movements.length + returned.position) as Item;

@@ -61,11 +61,14 @@ model ErpPaymentLimit {
   /// A batch of this much or more needs two approvers. Null: one is enough.
   secondApproverFromMinor Int?
   approvalDays           Int
-  /// PROPOSED, IN_FORCE, SUPERSEDED or REJECTED.
+  /// PROPOSED, IN_FORCE, SUPERSEDED, REJECTED or WITHDRAWN.
   limitStatus            String    @default("PROPOSED")
   proposedByUserId       String
   decidedByUserId        String?
   decidedAt              DateTime?
+  /// Set when its proposer took it back before anybody decided it.
+  withdrawnByUserId       String?
+  withdrawnAt             DateTime?
   commandId              String
   commandHash            String
   version                Int       @default(1)
@@ -106,6 +109,9 @@ model ErpPaymentObligation {
   createdByUserId    String
   decidedByUserId    String?
   decidedAt          DateTime?
+  /// Who took back what was still to pay of it, and when.
+  withdrawnByUserId String?
+  withdrawnAt       DateTime?
   commandId          String
   commandHash        String
   version            Int       @default(1)
@@ -317,6 +323,11 @@ model ErpCashBox {
   currency        String
   ledgerAccountId String
   custodianUserId String
+  /// Who kept it before, since when it is kept as now, and who handed it on:
+  /// neither of the two keepers.
+  previousCustodianUserId  String?
+  custodianSince           DateTime?
+  custodianChangedByUserId String?
   /// ACTIVE or CLOSED.
   boxStatus       String    @default("ACTIVE")
   closedAt        DateTime?
@@ -393,6 +404,8 @@ model ErpCashCount {
   /// What the counter saw. Encrypted.
   countNote         String?
   countedByUserId   String
+  /// Who kept the drawer as it was counted.
+  keeperUserId      String?
   /// COUNTED, ACCEPTED or RECOUNT.
   countStatus       String    @default("COUNTED")
   varianceCode      String?

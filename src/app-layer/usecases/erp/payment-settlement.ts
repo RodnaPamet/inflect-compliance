@@ -6,8 +6,10 @@
  *
  * Which payment the money was is decided only when it is certain: the same
  * bank account, booked once the payment had left, the same item, the exact
- * amount, and the payment's own reference where the bank gives it. Anything less settles none and is
- * audited, and a person links it. Undoing the match takes the settlement back
+ * amount, and the payment's own reference where the bank gives it. A tax or a
+ * salary is matched to an account and not to an item, so there the reference
+ * is always asked for: another debit of the same amount is not the payment.
+ * Anything less settles none and is audited, and a person links it. Undoing the match takes the settlement back
  * with it; a payment the bank sent back is returned, and its item is open.
  *
  * @module usecases/erp/payment-settlement
@@ -17,17 +19,13 @@ import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { logEvent } from '@/app-layer/events/audit';
 import { ConflictError } from '@/lib/errors/types';
 import { minorAsText } from '@/lib/erp/ledger';
-import type { ErpLineState } from '@/lib/erp/payments';
+import { ERP_LINE_SETTLEABLE, auditMoney } from '@/lib/erp/payments';
 import { lockErpBook } from './bank-accounts';
 import { readBankMatch, type ErpBankMatchRow } from './bank-matches';
 import { assertPaymentKindReadable, paymentLineView, readPaymentLineInTx, retriesOfInTx } from './payment-notices';
 import { paymentAudit, rethrowPaymentGuard } from './payment-guards';
 import { assertErpTreasuryPerson, erpStaleVersion } from './policy';
 
-/** On its way, as far as anybody knows. */
-const LIVE: readonly ErpLineState[] = ['DISPATCHED', 'UNKNOWN', 'ACCEPTED'];
-/** What cash may settle: a payment said to be rejected may have been paid after all. */
-const SETTLEABLE: readonly ErpLineState[] = [...LIVE, 'REJECTED'];
 /** The most payments read as candidates of one match; more is nobody's certainty. */
 const CANDIDATES_MAX = 500;
 /** An end-to-end reference as `endToEndRefOf` writes it. */
@@ -44,11 +42,11 @@ interface Candidate {
     endToEndRef: string;
     lineState: string;
     version: number;
-    batch: { bankAccountId: string; releasedAt: Date | null };
+    batch: { bankAccountId: string; batchKind: string; releasedAt: Date | null };
 }
 const candidateSelect = {
     id: true, batchId: true, itemKind: true, openItemId: true, obligationId: true, amountMinor: true, currency: true, endToEndRef: true, lineState: true, version: true,
-    batch: { select: { bankAccountId: true, releasedAt: true } },
+    batch: { select: { bankAccountId: true, batchKind: true, releasedAt: true } },
 } as const;
 
 type Uncertain = 'AMOUNT' | 'REFERENCE' | 'SEVERAL';
@@ -65,7 +63,7 @@ function bookedAfterRelease(batch: { bankAccountId: string; releasedAt: Date | n
 }
 
 /** The one payment this money was, or why that is not certain. */
-function certainOne(candidates: readonly Candidate[], amountMinor: number, currency: string, bankText: string): { one: Candidate } | { why: Uncertain } {
+function certainOne(candidates: readonly Candidate[], amountMinor: number, currency: string, bankText: string, needsReference: boolean): { one: Candidate } | { why: Uncertain } {
     const named = new Set(bankText.toUpperCase().replace(/\s+/g, '').match(OUR_REFERENCE) ?? []);
     const exact = candidates.filter((c) => c.amountMinor === amountMinor && c.currency === currency);
     if (exact.length === 0) return { why: 'AMOUNT' };
@@ -73,6 +71,7 @@ function certainOne(candidates: readonly Candidate[], amountMinor: number, curre
         const told = exact.filter((c) => named.has(c.endToEndRef));
         return told.length === 1 ? { one: told[0] } : { why: 'REFERENCE' };
     }
+    if (needsReference) return { why: 'REFERENCE' };
     const live = exact.filter((c) => c.lineState !== 'REJECTED');
     const left = live.length > 0 ? live : exact;
     return left.length === 1 ? { one: left[0] } : { why: 'SEVERAL' };
@@ -86,7 +85,7 @@ async function settleOne(db: PrismaTx, ctx: RequestContext, c: Candidate, k: { i
     if (moved.count !== 1) throw erpStaleVersion('payment', { id: c.id });
     await logEvent(db, ctx, {
         action: 'ERP_PAYMENT_SETTLED', entityType: 'ErpPaymentInstruction', entityId: c.id,
-        detailsJson: paymentAudit('erp_payment_settled', { batchId: c.batchId, bookId: k.bookId, matchId: k.id, journalId, from: c.lineState, amount: minorAsText(c.amountMinor), currency: c.currency, ...more }),
+        detailsJson: paymentAudit('erp_payment_settled', { batchId: c.batchId, bookId: k.bookId, matchId: k.id, journalId, from: c.lineState, currency: c.currency, ...auditMoney(c.batch.batchKind, { amount: minorAsText(c.amountMinor) }), ...more }),
     });
 }
 
@@ -102,7 +101,7 @@ export async function settleInstructionsInTx(db: PrismaTx, ctx: RequestContext, 
     const others = out.filter((t) => t.targetKind === 'OTHER');
     const read: Candidate[] = await db.erpPaymentInstruction.findMany({
         where: {
-            tenantId: ctx.tenantId, bookId: k.bookId, lineState: { in: [...SETTLEABLE] }, batch: { bankAccountId: { in: accounts } },
+            tenantId: ctx.tenantId, bookId: k.bookId, lineState: { in: [...ERP_LINE_SETTLEABLE] }, batch: { bankAccountId: { in: accounts } },
             OR: [
                 ...(itemIds.length > 0 ? [{ openItemId: { in: itemIds } }] : []),
                 ...(others.length > 0 ? [{ itemKind: 'OBLIGATION', amountMinor: { in: others.map((t) => Math.abs(t.signedMinor)) } }] : []),
@@ -124,7 +123,7 @@ export async function settleInstructionsInTx(db: PrismaTx, ctx: RequestContext, 
     for (const t of out) {
         const mine = candidates.filter((c) => !taken.has(c.id) && (t.targetKind === 'OPEN_ITEM' ? c.openItemId === t.openItemId : accountOf.get(c.obligationId ?? '') === t.accountId));
         if (mine.length === 0) continue;
-        const said = read.length > CANDIDATES_MAX ? { why: 'SEVERAL' as const } : certainOne(mine, Math.abs(t.signedMinor), k.currency, bankText);
+        const said = read.length > CANDIDATES_MAX ? { why: 'SEVERAL' as const } : certainOne(mine, Math.abs(t.signedMinor), k.currency, bankText, t.targetKind === 'OTHER');
         if ('why' in said) {
             await logEvent(db, ctx, {
                 action: 'ERP_PAYMENT_SETTLEMENT_AMBIGUOUS', entityType: 'ErpBankMatch', entityId: k.id,
@@ -154,7 +153,7 @@ const FOLLOWS = {
 export async function unsettleInstructionsInTx(db: PrismaTx, ctx: RequestContext, matchId: string, how: keyof typeof FOLLOWS): Promise<number> {
     const { from, data, action } = FOLLOWS[how];
     const rows = await db.erpPaymentInstruction.findMany({
-        where: { tenantId: ctx.tenantId, settledMatchId: matchId, lineState: from }, select: { id: true, batchId: true, amountMinor: true, currency: true }, take: CANDIDATES_MAX,
+        where: { tenantId: ctx.tenantId, settledMatchId: matchId, lineState: from }, select: { id: true, batchId: true, amountMinor: true, currency: true, batch: { select: { batchKind: true } } }, take: CANDIDATES_MAX,
     });
     if (rows.length === 0) return 0;
     const ids = rows.map((r) => r.id);
@@ -168,7 +167,8 @@ export async function unsettleInstructionsInTx(db: PrismaTx, ctx: RequestContext
         await logEvent(db, ctx, {
             action, entityType: 'ErpPaymentInstruction', entityId: r.id,
             detailsJson: paymentAudit('erp_payment_settlement_followed', {
-                batchId: r.batchId, matchId, how, from, to: data.lineState, amount: minorAsText(r.amountMinor), currency: r.currency, ...(retry ? { retryInstructionId: retry.id, retryState: retry.lineState } : {}),
+                batchId: r.batchId, matchId, how, from, to: data.lineState, currency: r.currency, ...auditMoney(r.batch.batchKind, { amount: minorAsText(r.amountMinor) }),
+                ...(retry ? { retryInstructionId: retry.id, retryState: retry.lineState } : {}),
             }),
         });
     }
@@ -189,7 +189,7 @@ export async function linkErpPaymentSettlement(ctx: RequestContext, instructionI
         const line = await readPaymentLineInTx(db, ctx, instructionId);
         if (line.lineState === 'SETTLED' && line.settledMatchId === input.matchId) return { payment: paymentLineView(line), replayed: true };
         if (line.version !== input.expectedVersion) throw erpStaleVersion('payment', paymentLineView(line));
-        if (!(SETTLEABLE as readonly string[]).includes(line.lineState)) {
+        if (!(ERP_LINE_SETTLEABLE as readonly string[]).includes(line.lineState)) {
             throw new ConflictError('Only a payment that left and is not settled is linked.', { reason: 'ERP_PAYMENT_SETTLEMENT_STATE', state: line.lineState });
         }
         const k = await readBankMatch(db, ctx, input.matchId);

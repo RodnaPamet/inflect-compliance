@@ -19,7 +19,7 @@ import { MetaStrip, type MetaItem } from '@/components/ui/meta-strip';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { apiErrorMessage } from '@/lib/api-error';
 import { bankAmountText } from '@/lib/erp/bank-match-ui';
-import { accountTailText, batchNextStep, PAYMENT_BATCH_STATUS_VARIANT, paymentBatchPath, paymentNoticesPath, type PaymentBatchAnswer, type PaymentBatchWire } from '@/lib/erp/payment-ui';
+import { accountTailText, batchNextStep, fileClosed, PAYMENT_BATCH_STATUS_VARIANT, paymentBatchPath, paymentNoticesPath, type PaymentBatchAnswer, type PaymentBatchWire } from '@/lib/erp/payment-ui';
 import { erpSend } from '@/lib/erp/send-ui';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useCurrentUserId, useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
@@ -104,6 +104,8 @@ export function PaymentBatchClient({ initial, prepare, payroll }: { initial: Pay
             const res = await fetch(apiUrl(`${paymentBatchPath(batch.id)}/file`));
             if (!res.ok) {
                 setNotice({ variant: 'error', text: apiErrorMessage(await res.json().catch(() => null), t('erp.payments.fileFailed')) });
+                // The file may just have been closed by an answer: show where the payments stand.
+                void mutate();
                 return;
             }
             const url = URL.createObjectURL(await res.blob());
@@ -133,7 +135,7 @@ export function PaymentBatchClient({ initial, prepare, payroll }: { initial: Pay
     });
     const fileAction: ActionClusterAction = { label: t('erp.payments.file'), id: 'erp-payment-file', onClick: () => void download(), disabled: busy };
     // What the provider has not answered for yet; a file has nobody to ask.
-    const mayAsk = prepare && batch.dispatch?.channel === 'PROVIDER' && (batch.lines ?? []).some((l) => ['DISPATCHED', 'UNKNOWN', 'ACCEPTED'].includes(l.state));
+    const mayAsk = batch.can.refresh && (batch.lines ?? []).some((l) => ['DISPATCHED', 'UNKNOWN', 'ACCEPTED'].includes(l.state));
     const refreshAction: ActionClusterAction = { label: t('erp.payments.refresh.label'), id: 'erp-payment-refresh', onClick: () => void refresh(), disabled: busy };
 
     // One next step. An approval that ran out is renewed by preparing the batch again.
@@ -202,7 +204,7 @@ export function PaymentBatchClient({ initial, prepare, payroll }: { initial: Pay
                 )}
                 {tab === 'lines' && <LinesPanel batch={batch} onOpen={openLine} />}
                 {tab === 'history' && <HistoryPanel batch={batch} />}
-                {tab === 'sent' && batch.dispatch && <SentPanel dispatch={batch.dispatch} canExport={batch.can.export} />}
+                {tab === 'sent' && batch.dispatch && <SentPanel dispatch={batch.dispatch} canExport={batch.can.export} closed={fileClosed(batch)} />}
             </div>
 
             {line && !lineStep && <LineSheet batch={batch} line={line} prepare={prepare} said={lineSaid} onStep={setLineStep} onClose={() => setLineId(null)} />}

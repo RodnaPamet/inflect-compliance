@@ -4,7 +4,7 @@
  * One revision of a bank account's payment limit (Inflect Business P21). A
  * proposed one is read beside the one in force, so whoever decides sees what
  * would change. The account's other revisions are listed below. A person does
- * not decide a limit they proposed.
+ * not decide a limit they proposed, and may take it back until somebody does.
  */
 import { useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
@@ -22,7 +22,7 @@ import { useCurrentUserId } from '@/lib/tenant-context-provider';
 import { SheetField } from '../payees/SheetField';
 import { StepModal } from '../payees/StepModal';
 
-type Step = 'inForce' | 'reject';
+type Step = 'inForce' | 'reject' | 'withdraw';
 
 function LimitFigures({ limit, id }: { limit: LimitWire; id: string }) {
     const t = useTranslations('modules');
@@ -118,6 +118,11 @@ export function LimitSheet({
                                         </Button>
                                     </div>
                                 )}
+                                {limit.can.withdraw && (
+                                    <Button variant="secondary" onClick={() => setStep('withdraw')} id="erp-limit-withdraw">
+                                        {t('erp.paymentMaster.limits.step.withdraw')}
+                                    </Button>
+                                )}
                                 {limit.status === 'PROPOSED' && !limit.can.decide && (
                                     <p className="text-sm text-content-muted" id="erp-limit-waiting">
                                         {t(limit.proposedByUserId === viewerId ? 'erp.paymentMaster.ownEntry' : 'erp.paymentMaster.otherDecides')}
@@ -131,6 +136,11 @@ export function LimitSheet({
                                 {limit.decidedAt && (
                                     <p className="text-sm text-content-default">
                                         {t('erp.paymentMaster.limits.decidedBy', { name: nameOf(limit.decidedByUserId), day: formatDate(limit.decidedAt) })}
+                                    </p>
+                                )}
+                                {limit.withdrawnAt && (
+                                    <p className="text-sm text-content-default" id="erp-limit-withdrawn-by">
+                                        {t('erp.paymentMaster.withdrawnBy', { name: nameOf(limit.withdrawnByUserId), day: formatDate(limit.withdrawnAt) })}
                                     </p>
                                 )}
                             </section>
@@ -179,9 +189,9 @@ export function LimitSheet({
                         id="erp-limit-step"
                         title={t(`erp.paymentMaster.limits.step.${step}`)}
                         description={t(`erp.paymentMaster.limits.stepDesc.${step}`)}
-                        path={`/erp/payment-limits/${limit.id}/decision`}
+                        path={`/erp/payment-limits/${limit.id}/${step === 'withdraw' ? 'withdraw' : 'decision'}`}
                         version={limit.version}
-                        body={() => ({ decision: step === 'inForce' ? 'IN_FORCE' : 'REJECTED' })}
+                        body={(): Record<string, string> => (step === 'withdraw' ? {} : { decision: step === 'inForce' ? 'IN_FORCE' : 'REJECTED' })}
                         onClose={() => setStep(null)}
                         onDone={(answer) => done(step, answer.limit)}
                         onStale={stale}

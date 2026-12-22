@@ -14,7 +14,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { bankAmountText } from '@/lib/erp/bank-match-ui';
-import { paymentBatchPath, releaseChannelsOf, type PaymentBatchAnswer, type PaymentBatchWire } from '@/lib/erp/payment-ui';
+import { paymentBatchPath, type PaymentBatchAnswer, type PaymentBatchWire } from '@/lib/erp/payment-ui';
 import { StepDialog, useBatchStep, type StaleReason } from './StepDialog';
 
 export function ReleaseBatchModal({
@@ -31,7 +31,7 @@ export function ReleaseBatchModal({
     const t = useTranslations('modules');
     const locale = useLocale();
     const step = useBatchStep(onStale);
-    const channels = releaseChannelsOf(batch.kind);
+    const channels = batch.can.channels;
     const [channel, setChannel] = useState<string>(channels.length === 1 ? channels[0] : '');
     return (
         <StepDialog

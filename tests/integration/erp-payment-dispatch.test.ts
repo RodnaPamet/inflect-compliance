@@ -20,7 +20,7 @@ import { generateApiKey } from '@/lib/auth/api-key-auth';
 import { createErpAccount } from '@/app-layer/usecases/erp/ledger-accounts';
 import { createErpPayee, decideErpPayee } from '@/app-layer/usecases/erp/payment-payees';
 import { createErpPaymentObligation, decideErpPaymentObligation } from '@/app-layer/usecases/erp/payment-obligations';
-import { createErpPaymentBatch } from '@/app-layer/usecases/erp/payment-batches';
+import { createErpPaymentBatch, readErpPaymentBatch } from '@/app-layer/usecases/erp/payment-batches';
 import { decideErpPaymentBatch, submitErpPaymentBatch } from '@/app-layer/usecases/erp/payment-approvals';
 import { exportErpPaymentFile, refreshErpPaymentStatus, releaseErpPaymentBatch } from '@/app-layer/usecases/erp/payment-dispatch';
 import { getErpPaymentInstruction, recordErpPaymentNotice } from '@/app-layer/usecases/erp/payment-notices';
@@ -327,6 +327,24 @@ test('the bank file is a test file, the same bytes every time, and is refused on
     expect(await reasonOf(refreshErpPaymentStatus(await b.clerk(), batch.id))).toBe('ERP_PAYMENT_NO_PROVIDER');
 });
 
+test('a bank file is not given out again once the bank refused one of its payments, before and after that one is made again', async () => {
+    const { batch, items } = await released(FILE, 'Alfa EOOD', 'Beta EOOD');
+    const file = await exportErpPaymentFile(await b.clerk(), batch.id);
+    const [alfa, beta] = await linesOf(batch.id);
+    await say(alfa.id, 'ACCEPTED');
+    expect(await exportErpPaymentFile(await b.clerk(), batch.id)).toEqual(file);
+
+    await say(beta.id, 'REJECTED', { code: 'ACCOUNT_CLOSED' });
+    const refused = async () => [await reasonOf(exportErpPaymentFile(await b.clerk(), batch.id)), (await readErpPaymentBatch(await b.clerk(), batch.id)).can.export];
+    expect(await refused()).toEqual(['ERP_PAYMENT_FILE_OUT_OF_DATE', false]);
+    const again = await b.approved([b.line(items[1].item, await b.payee('Beta EOOD new account'), '50.00', beta.id)]);
+    await releaseErpPaymentBatch(await b.owner(), again.id, { expectedVersion: again.version, ...FILE });
+    // The old file would pay the first account as well as the new one.
+    expect(await refused()).toEqual(['ERP_PAYMENT_FILE_OUT_OF_DATE', false]);
+    expect((await exportErpPaymentFile(await b.clerk(), again.id)).body).not.toContain(beta.endToEndRef);
+    expect((await audited('ERP_PAYMENT_FILE_REFUSED', batch.id)).map((a) => a.detailsJson)).toMatchObject([{ reason: 'OUT_OF_DATE' }, { reason: 'OUT_OF_DATE' }]);
+});
+
 test('a tax payment leaves in no bank file, and a payroll one only by somebody who may read payroll', async () => {
     const kinds = [['TAX', 'TAX_AUTHORITY', '454'], ['PAYROLL', 'EMPLOYEE', '421']] as const;
     await grantRestricted(prisma, w.T1, w.user.owner, [...TREASURY_KEYS, 'erp.payroll_view']);
@@ -347,6 +365,9 @@ test('a tax payment leaves in no bank file, and a payroll one only by somebody w
         made[kind] = (await decideErpPaymentBatch(await b.owner(), draft.id, { expectedVersion: s.version, decision: 'APPROVE', contentHash: s.contentHash as string })).batch;
     }
     const { TAX, PAYROLL } = made;
+    // The page offers only the ways the release takes, and only to whoever may release.
+    const channels = async (who: 'owner' | 'clerk', id: string) => (await readErpPaymentBatch(await b[who](), id)).can.channels;
+    expect([await channels('owner', TAX.id), await channels('owner', PAYROLL.id), await channels('clerk', PAYROLL.id)]).toEqual([['PROVIDER'], ['BANK_FILE', 'PROVIDER'], []]);
     expect(await reasonOf(releaseErpPaymentBatch(await b.owner(), TAX.id, { expectedVersion: TAX.version, ...FILE }))).toBe('ERP_PAYMENT_FILE_TAX_UNCONFIRMED');
     await releaseErpPaymentBatch(await b.owner(), TAX.id, { expectedVersion: TAX.version, ...PROVIDER });
     expect(await states(TAX.id)).toEqual([['ACCEPTED', null]]);
@@ -357,6 +378,12 @@ test('a tax payment leaves in no bank file, and a payroll one only by somebody w
     expect(await reasonOf(exportErpPaymentFile(await b.controller(), PAYROLL.id))).toBe('ERP_PAYROLL_VIEW_REQUIRED');
     expect(await reasonOf(getErpPaymentInstruction(await b.controller(), (await linesOf(PAYROLL.id))[0].id))).toBe('ERP_PAYROLL_VIEW_REQUIRED');
     expect((await exportErpPaymentFile(await b.clerk(), PAYROLL.id)).body).toContain('90.00');
+    const can = async (who: 'clerk' | 'owner' | 'controller', id: string) => {
+        const c = (await readErpPaymentBatch(await b[who](), id)).can;
+        return [c.export, c.settle, c.refresh, c.channels];
+    };
+    // A file has nobody to ask; a provider gives no file; without the payroll key there is nothing to do.
+    expect([await can('clerk', TAX.id), await can('clerk', PAYROLL.id), await can('controller', PAYROLL.id)]).toEqual([[false, true, true, []], [true, true, false, []], [false, false, false, []]]);
 });
 
 test('the routes: release, file, refresh, notices and settlement for a person, and none of them for an API key', async () => {

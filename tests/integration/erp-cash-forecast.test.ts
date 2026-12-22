@@ -228,6 +228,40 @@ test('salaries are one figure without the payroll key, and apart with it; taxes 
     expect(figures(await read())).toEqual(['1000.00', '222.22', '777.78', '375.11', '402.67']);
 });
 
+test('a day in the past still owes the taxes and salaries that were settled after it', async () => {
+    await grantRestricted(prisma, w.T1, w.user.clerk, [...TREASURY_KEYS, 'erp.payroll_view']);
+    await grantRestricted(prisma, w.T1, w.user.owner, [...TREASURY_KEYS, 'erp.payroll_view']);
+    const today = payDay();
+    const due = dayAfter(today, 4);
+    const settle = async (kind: 'TAX' | 'PAYROLL', o: { id: string; payeeId: string }, amount: string, code: string) => {
+        const batch = (await createErpPaymentBatch(await b.clerk(), b.bookId, {
+            batchKind: kind, bankAccountId: b.bankAccountId, executionDay: today, commandId: cmd(), lines: [{ obligationId: o.id, payeeId: o.payeeId, amount, remittance: 'Paid' }],
+        })).batch;
+        const line = await prisma.erpPaymentInstruction.findFirstOrThrow({ where: { batchId: batch.id } });
+        const m = await proposeErpBankMatch(await b.clerk(), b.bookId, {
+            commandId: cmd(), movements: [{ movementId: await b.movedOut(amount) }], targets: [{ kind: 'OTHER', accountCode: code, amount: `-${amount}` }],
+        });
+        await approveErpBankMatch(await b.owner(), m.match.id, { expectedVersion: 1 });
+        // What settling writes, without sending the batch.
+        await prisma.$transaction([
+            prisma.$executeRawUnsafe('SET LOCAL session_replication_role = replica'),
+            prisma.erpPaymentInstruction.update({ where: { id: line.id }, data: { lineState: 'SETTLED', settledMatchId: m.match.id, settledAt: new Date(), version: line.version + 1 } }),
+        ]);
+        return dateOf(m.match.id);
+    };
+    const dateOf = async (matchId: string) => (await prisma.erpBankMatch.findUniqueOrThrow({ where: { id: matchId } })).entryDay.toISOString().slice(0, 10);
+    const tax = await obligation('TAX', 'VAT November', '64.00', due, await liability('454'));
+    const wage = await obligation('PAYROLL', 'Salary Ivan', '311.11', due, await liability('421'));
+    expect(await settle('TAX', tax, '64.00', '454')).toBe(today);
+    expect(await settle('PAYROLL', wage, '311.11', '421')).toBe(today);
+
+    expect(busy(await read())).toEqual([]);
+    expect((await read()).obligations).toEqual([]);
+    const yesterday = await read({ asOf: dayAfter(today, -1) });
+    expect(busy(yesterday)).toEqual([[due, '0.00', '0.00', '375.11']]);
+    expect(yesterday.obligations.map((o) => [o.label, o.amount]).sort()).toEqual([['Salary Ivan', '311.11'], ['VAT November', '64.00']]);
+});
+
 test('a list longer than a forecast reads is said, never presented as the whole', async () => {
     const ctx = await b.clerk();
     for (const due of ['2026-02-12', '2026-02-13', '2026-02-14']) await postedInvoice(prisma, ctx, b, 10_000, '2026-02-02', due);

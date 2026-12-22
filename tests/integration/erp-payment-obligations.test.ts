@@ -2,8 +2,8 @@
  * Taxes and salaries to pay (Inflect Business P21), against the real database
  * with row-level security live: an amount is declared by one person and
  * approved by another, a source key has one live amount, what payments hold is
- * no longer left to pay, and a salary is redacted for whoever may not read
- * payroll.
+ * no longer left to pay, what was paid stays paid when the rest is taken back,
+ * and a salary is redacted, its figures too, for whoever may not read payroll.
  */
 import type { PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
@@ -12,6 +12,7 @@ import { cmd, CODES } from '../helpers/erp-bank-fixture';
 import { BIC, IBAN_ONE, IBAN_THREE, IBAN_TWO, paymentBook, paymentMasterTables, preparedLine, type PaymentBook } from '../helpers/erp-payment-master-fixture';
 import { runInTenantContext } from '@/lib/db-context';
 import { createErpPayee, decideErpPayee, retireErpPayee } from '@/app-layer/usecases/erp/payment-payees';
+import { listErpPayableItems } from '@/app-layer/usecases/erp/payment-payables';
 import {
     createErpPaymentObligation, decideErpPaymentObligation, getErpPaymentObligation, listErpPaymentObligations, obligationRemainingInTx, withdrawErpPaymentObligation,
     type ErpPaymentObligationInput,
@@ -61,6 +62,14 @@ const vat = (over: Partial<ErpPaymentObligationInput> = {}): ErpPaymentObligatio
 const salary = (over: Partial<ErpPaymentObligationInput> = {}): ErpPaymentObligationInput =>
     vat({ obligationKind: 'PAYROLL', sourceKey: `SAL/2026-01/${++key}`, label: 'Salary Ivan Petrov', payeeId: payee.employee, ledgerAccountId: b.salaryAccountId, amount: '2100.50', ...over });
 const declare = async (input: ErpPaymentObligationInput) => (await createErpPaymentObligation(await clerk(), b.bookId, input)).obligation;
+/** A payment of an amount the bank carried out, written directly. */
+async function settledLine(obligationId: string, amountMinor: number) {
+    const line = await preparedLine(prisma, w, b, { batchKind: 'TAX', obligationId, payeeId: payee.tax, amountMinor });
+    await prisma.$transaction([
+        prisma.$executeRawUnsafe('SET LOCAL session_replication_role = replica'),
+        prisma.erpPaymentInstruction.update({ where: { id: line.id }, data: { lineState: 'SETTLED', settledMatchId: `match-${line.id}`, settledAt: new Date(), version: 2 } }),
+    ]);
+}
 const approved = async (input: ErpPaymentObligationInput) => (await decideErpPaymentObligation(await owner(), (await declare(input)).id, { expectedVersion: 1, decision: 'APPROVE' })).obligation;
 
 test('a tax is declared by one person and approved by another; it names its filing and files nothing', async () => {
@@ -130,13 +139,60 @@ test('what a payment holds is no longer left to pay, and cannot be withdrawn', a
     expect(await withdrawErpPaymentObligation(ctx, o.id, { expectedVersion: 2 })).toMatchObject({ replayed: true });
 });
 
+test('what is left of a part-paid amount is taken back once nothing holds it; what was paid stays, and the next revision may be declared', async () => {
+    const input = vat({ filingId });
+    const o = await approved(input);
+    await settledLine(o.id, 50_000);
+    const live = await preparedLine(prisma, w, b, { batchKind: 'TAX', obligationId: o.id, payeeId: payee.tax, amountMinor: 20_000 });
+    const as = await clerk();
+    expect(await getErpPaymentObligation(as, o.id)).toMatchObject({ inPayments: '700.00', paid: '500.00', remaining: '500.00', can: { withdraw: false } });
+    expect(await reasonOf(withdrawErpPaymentObligation(as, o.id, { expectedVersion: 2 }))).toBe('ERP_PAYMENT_OBLIGATION_IN_BATCH');
+    const taken = { obligationStatus: 'WITHDRAWN', withdrawnByUserId: w.user.clerk, withdrawnAt: new Date(), version: 3 };
+    await expect(prisma.erpPaymentObligation.update({ where: { id: o.id }, data: taken })).rejects.toThrow(/ERP_PAYMENT_OBLIGATION_IN_BATCH/);
+
+    await prisma.erpPaymentInstruction.update({ where: { id: live.id }, data: { lineState: 'WITHDRAWN', version: 2 } });
+    // The database takes no taking back that names nobody, and no other change with it.
+    await expect(prisma.erpPaymentObligation.update({ where: { id: o.id }, data: { obligationStatus: 'WITHDRAWN', version: 3 } })).rejects.toThrow(/ERP_PAYMENT_OBLIGATION_FIXED/);
+    await expect(prisma.erpPaymentObligation.update({ where: { id: o.id }, data: { ...taken, amountMinor: 50_000 } })).rejects.toThrow(/ERP_PAYMENT_OBLIGATION_FIXED/);
+    expect((await getErpPaymentObligation(as, o.id)).can.withdraw).toBe(true);
+    const back = await withdrawErpPaymentObligation(as, o.id, { expectedVersion: 2 });
+    expect(back.obligation).toMatchObject({
+        status: 'WITHDRAWN', amount: '1200.00', inPayments: '500.00', paid: '500.00', remaining: '0.00', decidedByUserId: w.user.owner, withdrawnByUserId: w.user.clerk,
+        withdrawnAt: expect.any(String), can: { decide: false, withdraw: false },
+    });
+    expect(await prisma.erpPaymentInstruction.count({ where: { obligationId: o.id, lineState: 'SETTLED', amountMinor: 50_000 } })).toBe(1);
+    expect(await runInTenantContext(as, (db) => obligationRemainingInTx(db, as, [o.id]))).toEqual(new Map([[o.id, 0]]));
+    expect((await listErpPayableItems(as, b.bookId, { kind: 'TAX', currency: 'EUR' })).items.map((i) => i.itemId)).not.toContain(o.id);
+    expect(await declare({ ...input, commandId: cmd(), sourceRevision: 2, amount: '650.00' })).toMatchObject({ sourceRevision: 2, remaining: '650.00' });
+});
+
+test('an amount paid in full frees its source key too', async () => {
+    const input = vat();
+    const o = await approved(input);
+    await settledLine(o.id, 120_000);
+    expect(await withdrawErpPaymentObligation(await clerk(), o.id, { expectedVersion: 2 })).toMatchObject({ obligation: { status: 'WITHDRAWN', paid: '1200.00', remaining: '0.00' } });
+    expect((await declare({ ...input, commandId: cmd(), sourceRevision: 2 })).status).toBe('PROPOSED');
+});
+
+test('nothing is left to pay of an amount turned down or taken back', async () => {
+    const no = await declare(vat());
+    await decideErpPaymentObligation(await owner(), no.id, { expectedVersion: 1, decision: 'REJECT' });
+    const back = await declare(vat());
+    await withdrawErpPaymentObligation(await clerk(), back.id, { expectedVersion: 1 });
+    const as = await clerk();
+    expect((await listErpPaymentObligations(as, b.bookId)).items.map((o) => [o.status, o.remaining, o.withdrawnByUserId]).sort()).toEqual([['REJECTED', '0.00', null], ['WITHDRAWN', '0.00', w.user.clerk]]);
+    expect(await runInTenantContext(as, (db) => obligationRemainingInTx(db, as, [no.id, back.id]))).toEqual(new Map([[no.id, 0], [back.id, 0]]));
+});
+
 test('a salary is redacted, unwritten and undecided without the payroll key', async () => {
     const made = await declare(salary());
     await declare(vat());
     const blind = await controller();
-    expect(await getErpPaymentObligation(blind, made.id)).toMatchObject({ redacted: true, label: null, payee: null, sourceKey: null, can: { decide: false, withdraw: false } });
+    expect(await getErpPaymentObligation(blind, made.id)).toMatchObject({
+        redacted: true, label: null, payee: null, sourceKey: null, amount: null, inPayments: null, paid: null, remaining: null, dueDay: null, paidOutside: null, can: { decide: false, withdraw: false },
+    });
     const listed = JSON.stringify(await listErpPaymentObligations(blind, b.bookId));
-    expect(listed).not.toMatch(/Ivan|SAL\//);
+    expect(listed).not.toMatch(/Ivan|SAL\/|2100/);
     expect(listed).not.toContain(payee.employee);
     expect(listed).toContain('VAT January 2026');
     expect(await reasonOf(decideErpPaymentObligation(blind, made.id, { expectedVersion: 1, decision: 'APPROVE' }))).toBe('ERP_PAYROLL_VIEW_REQUIRED');

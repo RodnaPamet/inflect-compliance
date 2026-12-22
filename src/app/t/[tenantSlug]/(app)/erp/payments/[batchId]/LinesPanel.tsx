@@ -12,12 +12,13 @@ import { createColumns, DataTable } from '@/components/ui/table';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { bankAmountText } from '@/lib/erp/bank-match-ui';
-import { accountTailText, lineNextStep, PAYMENT_LINE_STATE_VARIANT, type PaymentBatchLineWire, type PaymentBatchWire } from '@/lib/erp/payment-ui';
+import { accountTailText, fileClosed, lineNextStep, PAYMENT_LINE_STATE_VARIANT, type PaymentBatchLineWire, type PaymentBatchWire } from '@/lib/erp/payment-ui';
 
 export function LinesPanel({ batch, onOpen }: { batch: PaymentBatchWire; onOpen: (lineId: string) => void }) {
     const t = useTranslations('modules');
     const locale = useLocale();
     const byFile = batch.dispatch?.channel !== 'PROVIDER';
+    const closed = fileClosed(batch);
     const { currency } = batch;
     const columns = useMemo(
         () =>
@@ -62,7 +63,7 @@ export function LinesPanel({ batch, onOpen }: { batch: PaymentBatchWire; onOpen:
                     header: t('erp.payments.batch.colNext'),
                     enableSorting: false,
                     cell: ({ row }) => {
-                        const next = lineNextStep(row.original, byFile);
+                        const next = lineNextStep(row.original, byFile, closed);
                         return <span className="line-clamp-2 max-w-xs whitespace-normal text-content-muted">{next ? t(`erp.payments.lineNextShort.${next}`) : '—'}</span>;
                     },
                 },
@@ -79,7 +80,7 @@ export function LinesPanel({ batch, onOpen }: { batch: PaymentBatchWire; onOpen:
                     cell: ({ row }) => <span className="line-clamp-2 max-w-xs whitespace-normal break-words">{row.original.itemLabel ?? t('erp.payments.noDocument')}</span>,
                 },
             ]),
-        [t, locale, currency, byFile, onOpen],
+        [t, locale, currency, byFile, closed, onOpen],
     );
     if (batch.lines === null)
         return (

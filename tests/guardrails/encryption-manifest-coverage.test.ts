@@ -114,6 +114,17 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     'ErpBankStatement.contentHash':
         'The hex SHA-256 of a bank statement as received (Inflect Business P20.1), never the content: ' +
         'unique per account, so the same statement again is recognised, and it must be plaintext.',
+    'ErpPaymentBatch.contentHash':
+        'The hex SHA-256 of a payment batch\'s canonical content as submitted (Inflect Business P21.2), never the ' +
+        'content: an identifier. Plaintext because the batch trigger compares it with each approval\'s own by ' +
+        'equality, and release recomputes it to prove that what leaves is what was approved.',
+    'ErpPaymentApproval.contentHash':
+        'The batch\'s content hash a decision was taken against (Inflect Business P21.2): an identifier, never the ' +
+        'content. Plaintext because the approval trigger compares it with the batch\'s own hash by equality.',
+    'ErpPaymentDispatch.contentHash':
+        'The approved batch\'s content hash one release was sent for (Inflect Business P21.3): an identifier, never ' +
+        'the content. Plaintext because the dispatch trigger compares it with the batch\'s own by equality, and a ' +
+        'file is made again only while the batch still hashes to it.',
     'ErpDueReminder.withdrawnReason':
         'A closed code (SETTLED, DISPUTED, AMOUNT_CHANGED), held by a CHECK, naming why a queued due ' +
         'reminder was withdrawn at delivery (Inflect Business P16.H); never free text.',

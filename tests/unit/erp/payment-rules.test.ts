@@ -1,6 +1,7 @@
 /** The payment rules, the bank file and the provider contract (P21), pure. */
 import {
-    ERP_HOLD_CONFLICT, ERP_PROVIDER_SETTLED, approvedContentOf, effectiveDispatchState, endToEndRefOf, limitDecision, noticeDecision,
+    ERP_HOLD_CONFLICT, ERP_BATCH_KINDS, ERP_LINE_STATES, ERP_PROVIDER_SETTLED, approvedContentOf, auditMoney, bankFileStands, effectiveDispatchState, endToEndRefOf, limitDecision, noticeDecision,
+    releaseChannelsOf,
     type ApprovedContent, type ErpLineState, type LineStanding, type NoticeFacts,
 } from '@/lib/erp/payments';
 import { checkedBic, checkedIban, paymentFile, testDebtorIban, toBankText, type PaymentFileInput } from '@/lib/erp/payment-file';
@@ -29,6 +30,19 @@ describe('what a bank says about one payment', () => {
         expect(noticeDecision(line('ACCEPTED'), said('ACCEPTED')).outcome).toBe('NO_CHANGE');
         expect(noticeDecision(line('REJECTED', { stateCode: 'AC04' }), said('REJECTED')).outcome).toBe('NO_CHANGE');
         expect(noticeDecision(line('ACCEPTED', { lastNoticeAt: T1 }), said('REJECTED', { at: T0 }))).toEqual({ outcome: 'STALE', state: 'ACCEPTED', stateCode: null });
+    });
+    it('takes an older word from a person only about a payment nobody is sure of', () => {
+        const older = (state: NoticeFacts['state']) => said(state, { at: T0, byPerson: true });
+        // Newer word wins, whoever says the older one: an accepted payment is not freed to be paid again.
+        expect(noticeDecision(line('ACCEPTED', { lastNoticeAt: T1 }), older('REJECTED'))).toEqual({ outcome: 'STALE', state: 'ACCEPTED', stateCode: null });
+        expect(noticeDecision(line('REJECTED', { stateCode: 'AC04', lastNoticeAt: T1 }), older('ACCEPTED'))).toEqual({ outcome: 'STALE', state: 'REJECTED', stateCode: 'AC04' });
+        expect(noticeDecision(line('DISPATCHED', { lastNoticeAt: T1 }), older('REJECTED')).outcome).toBe('STALE');
+        const unsure = line('UNKNOWN', { stateCode: ERP_HOLD_CONFLICT, lastNoticeAt: T1 });
+        expect(noticeDecision(unsure, older('REJECTED'))).toEqual({ outcome: 'APPLIED', state: 'REJECTED', stateCode: 'AC04' });
+        expect(noticeDecision(unsure, older('ACCEPTED'))).toEqual({ outcome: 'APPLIED', state: 'ACCEPTED', stateCode: null });
+        // A provider is late there too, and a person's word that is not late counts everywhere.
+        expect(noticeDecision(line('UNKNOWN', { stateCode: 'NO_ANSWER', lastNoticeAt: T1 }), said('REJECTED', { at: T0 })).outcome).toBe('STALE');
+        expect(noticeDecision(line('ACCEPTED', { lastNoticeAt: T0 }), said('REJECTED', { byPerson: true })).state).toBe('REJECTED');
     });
     it('holds a payment said to be both rejected and accepted until a person decides', () => {
         const held = noticeDecision(line('REJECTED', { stateCode: 'AC04' }), said('ACCEPTED'));
@@ -85,6 +99,23 @@ describe('limits and content', () => {
     });
 });
 
+describe('what may still be done with a batch that left', () => {
+    it('keeps a bank file only while every payment in it is on its way and made nowhere else', () => {
+        const on = { state: 'DISPATCHED' as const, retried: false };
+        expect(bankFileStands([on, { state: 'ACCEPTED', retried: false }])).toBe(true);
+        expect(bankFileStands([])).toBe(false);
+        for (const state of ERP_LINE_STATES) expect([state, bankFileStands([on, { state, retried: false }])]).toEqual([state, state === 'DISPATCHED' || state === 'ACCEPTED']);
+        expect(bankFileStands([on, { state: 'ACCEPTED', retried: true }])).toBe(false);
+    });
+    it('lets taxes leave through a provider only', () => {
+        expect(ERP_BATCH_KINDS.map((k) => [k, releaseChannelsOf(k)])).toEqual([['SUPPLIER', ['BANK_FILE', 'PROVIDER']], ['TAX', ['PROVIDER']], ['PAYROLL', ['BANK_FILE', 'PROVIDER']]]);
+    });
+    it('writes no sum of pay in an audit row', () => {
+        expect(auditMoney('PAYROLL', { amount: '1.00' })).toEqual({});
+        expect(auditMoney('SUPPLIER', { amount: '1.00' })).toEqual({ amount: '1.00' });
+    });
+});
+
 describe('the bank file', () => {
     const input: PaymentFileInput = {
         messageRef: 'B1-R1', releasedAt: T0, executionDay: '2026-12-10', currency: 'EUR', debtorName: 'Our company', debtorIban: 'BG80BNBG96611020345678', debtorBic: 'BNBGBGSD', live: false,
@@ -101,6 +132,8 @@ describe('the bank file', () => {
         expect(a.body.split('<NbOfTxs>2</NbOfTxs>')).toHaveLength(3);
         expect(a.body).toContain('<Nm>Dostavchik Ko</Nm>');
         expect(a.body).toContain('<Ustrd>Faktura No 10</Ustrd>');
+        // Each payment is its own debit on the statement, so each can be matched.
+        expect(a.body).toMatch(/<PmtMtd>TRF<\/PmtMtd>\s*<BtchBookg>false<\/BtchBookg>\s*<NbOfTxs>/);
     });
     it('names no real paying account while live payments are off', () => {
         expect(ERP_LIVE_PAYMENTS_ACTIVE).toBe(false);

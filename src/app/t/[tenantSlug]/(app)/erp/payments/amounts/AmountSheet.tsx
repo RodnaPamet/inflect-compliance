@@ -2,11 +2,13 @@
 
 /**
  * One tax or salary to pay (Inflect Business P21): what is still to pay, who
- * is paid, and what it came from. A salary shows its amount, day and status
- * and nothing else to a reader without access to payroll. The steps offered
- * are those the server says this person may take.
+ * is paid, and what it came from. A reader without access to payroll sees that
+ * a salary is owed and where it stands, and is told that its amount and day
+ * are withheld. The steps offered are those the server says this person may
+ * take.
  */
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { InlineNotice } from '@/components/ui/inline-notice';
@@ -15,9 +17,10 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { Heading } from '@/components/ui/typography';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { bankAmountText } from '@/lib/erp/bank-match-ui';
+import { parseAmountMinor } from '@/lib/erp/ledger';
 import { accountTail, OBLIGATION_STATUS_VARIANT, stillOwed, type ObligationWire } from '@/lib/erp/payment-master-ui';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
-import { useCurrentUserId } from '@/lib/tenant-context-provider';
+import { useCurrentUserId, useTenantHref } from '@/lib/tenant-context-provider';
 import { SheetField } from '../payees/SheetField';
 import { StepModal } from '../payees/StepModal';
 
@@ -38,6 +41,7 @@ export function AmountSheet({
     const t = useTranslations('modules');
     const locale = useLocale();
     const viewerId = useCurrentUserId();
+    const tenantHref = useTenantHref();
     const read = useTenantSWR<ObligationWire>(`/erp/payment-obligations/${amountId}`);
     const amount = read.data ?? null;
     const [step, setStep] = useState<Step | null>(null);
@@ -55,6 +59,13 @@ export function AmountSheet({
         void read.mutate();
         onChanged();
     }
+
+    const withheld = <span className="text-content-muted">{t('erp.paymentMaster.amounts.withheld')}</span>;
+    /** A figure of this amount; a salary's is withheld from a reader without payroll access, never shown as zero. */
+    const figure = (text: string | null): ReactNode =>
+        !amount || text === null ? withheld : <span className="tabular-nums">{bankAmountText(text, amount.currency, locale)}</span>;
+    const partPaid = parseAmountMinor(amount?.paid) !== null;
+    const outside = amount?.paidOutside ?? null;
 
     const title = !amount ? t('erp.paymentMaster.amounts.sheetTitle') : amount.redacted ? t('erp.paymentMaster.amounts.salary') : (amount.label ?? t('erp.paymentMaster.amounts.sheetTitle'));
     const description = amount && !amount.redacted ? t(`erp.paymentMaster.amounts.kind.${amount.obligationKind}`) : undefined;
@@ -119,17 +130,38 @@ export function AmountSheet({
                                 )}
                             </div>
 
+                            {outside && (
+                                <InlineNotice variant="warning" id="erp-amount-paid-outside">
+                                    {outside.code === 'CASH_VOUCHER'
+                                        ? t('erp.paymentMaster.amounts.paidOutside.CASH_VOUCHER', { number: outside.voucherNumber ?? 0, day: formatDate(outside.day) })
+                                        : outside.day
+                                          ? t('erp.paymentMaster.amounts.paidOutside.BANK_MATCH', { day: formatDate(outside.day) })
+                                          : t('erp.paymentMaster.amounts.paidOutside.BANK_MATCH_WITHHELD')}
+                                    {outside.matchId && (
+                                        <>
+                                            {' '}
+                                            <Link href={tenantHref(`/erp/bank/matches?match=${outside.matchId}`)} prefetch={false} className="underline" id="erp-amount-paid-outside-match">
+                                                {t('erp.paymentMaster.amounts.paidOutside.openMatch')}
+                                            </Link>
+                                        </>
+                                    )}
+                                </InlineNotice>
+                            )}
+
                             <dl className="grid grid-cols-1 gap-default text-sm md:grid-cols-2">
                                 <SheetField label={t('erp.paymentMaster.amounts.colAmount')} id="erp-amount-total">
-                                    <span className="tabular-nums">{bankAmountText(amount.amount, amount.currency, locale)}</span>
+                                    {figure(amount.amount)}
                                 </SheetField>
                                 <SheetField label={t('erp.paymentMaster.amounts.colRemaining')} id="erp-amount-remaining">
-                                    {stillOwed(amount) ? <span className="tabular-nums">{bankAmountText(amount.remaining, amount.currency, locale)}</span> : t('erp.paymentMaster.amounts.nothingOwed')}
+                                    {stillOwed(amount) ? figure(amount.remaining) : t('erp.paymentMaster.amounts.nothingOwed')}
                                 </SheetField>
-                                <SheetField label={t('erp.paymentMaster.amounts.inPayments')}>
-                                    <span className="tabular-nums">{bankAmountText(amount.inPayments, amount.currency, locale)}</span>
+                                <SheetField label={t('erp.paymentMaster.amounts.inPayments')} id="erp-amount-in-payments">
+                                    {figure(amount.inPayments)}
                                 </SheetField>
-                                <SheetField label={t('erp.paymentMaster.amounts.colDue')}>{formatDate(amount.dueDay)}</SheetField>
+                                <SheetField label={t('erp.paymentMaster.amounts.paid')} id="erp-amount-paid">
+                                    {figure(amount.paid)}
+                                </SheetField>
+                                <SheetField label={t('erp.paymentMaster.amounts.colDue')}>{amount.dueDay ? formatDate(amount.dueDay) : withheld}</SheetField>
                             </dl>
 
                             {!amount.redacted && (
@@ -165,6 +197,11 @@ export function AmountSheet({
                                     )}
                                 </section>
                             )}
+                            {amount.withdrawnAt && (
+                                <p className="text-sm text-content-default" id="erp-amount-withdrawn-by">
+                                    {t('erp.paymentMaster.withdrawnBy', { name: nameOf(amount.withdrawnByUserId), day: formatDate(amount.withdrawnAt) })}
+                                </p>
+                            )}
                         </>
                     )}
                 </div>
@@ -173,7 +210,7 @@ export function AmountSheet({
                         key={step}
                         id="erp-amount-step"
                         title={t(`erp.paymentMaster.amounts.step.${step}`)}
-                        description={t(`erp.paymentMaster.amounts.stepDesc.${step}`)}
+                        description={t(`erp.paymentMaster.amounts.stepDesc.${step === 'withdraw' && partPaid ? 'withdrawRest' : step}`)}
                         path={`/erp/payment-obligations/${amount.id}/${step === 'withdraw' ? 'withdraw' : 'decision'}`}
                         version={amount.version}
                         body={(): Record<string, string> => (step === 'withdraw' ? {} : { decision: step === 'approve' ? 'APPROVE' : 'REJECT' })}

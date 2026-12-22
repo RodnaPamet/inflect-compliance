@@ -10,9 +10,11 @@
  *      read again and the person acts again.
  *   3. A form sent again after a lost answer keeps its command id; a changed
  *      one is a new command.
- *   4. A salary shows its amount and day and names nobody without payroll
- *      access; an accepted declaration is said to approve nothing.
- *   5. A proposed limit is read beside the one in force.
+ *   4. A salary names nobody without payroll access, and its amount and day
+ *      are said to be withheld, never zero or empty; an accepted declaration
+ *      is said to approve nothing.
+ *   5. A proposed limit is read beside the one in force, and its proposer may
+ *      take it back.
  *   6. Both languages hold every sentence these screens use.
  */
 import * as React from 'react';
@@ -185,17 +187,19 @@ function amount(over: Partial<ObligationWire> = {}): ObligationWire {
     return {
         id: 'o1', bookId: 'b1', obligationKind: 'TAX', source: 'DECLARED', sourceKey: 'VAT-2026-03', sourceRevision: 1, label: 'VAT March', redacted: false,
         payee: { id: 'p2', payeeKind: 'TAX_AUTHORITY', legalName: 'NAP SOFIA', ibanTail: '4321', status: 'VERIFIED' }, ledgerAccount: { id: 'a1', code: '453', label: 'VAT payable' },
-        amount: '1250.40', currency: 'EUR', dueDay: '2026-04-14', filingId: null, status: 'PROPOSED', inPayments: '200.40', remaining: '1050.00', createdByUserId: 'u-ana',
-        createdAt: '2026-03-10T08:00:00.000Z', decidedByUserId: null, decidedAt: null, version: 2, can: { decide: false, withdraw: false }, ...over,
+        amount: '1250.40', currency: 'EUR', dueDay: '2026-04-14', filingId: null, status: 'PROPOSED', inPayments: '200.40', paid: '0.00', remaining: '1050.00', paidOutside: null, createdByUserId: 'u-ana',
+        createdAt: '2026-03-10T08:00:00.000Z', decidedByUserId: null, decidedAt: null, withdrawnByUserId: null, withdrawnAt: null, version: 2, can: { decide: false, withdraw: false }, ...over,
     } as ObligationWire;
 }
 const salary = (over: Partial<ObligationWire> = {}) =>
-    amount({ id: 'o2', obligationKind: 'PAYROLL', sourceKey: null, label: null, redacted: true, payee: null, amount: '900.00', remaining: '900.00', inPayments: '0.00', ...over });
+    amount({
+        id: 'o2', obligationKind: 'PAYROLL', sourceKey: null, label: null, redacted: true, payee: null, amount: null, remaining: null, inPayments: null, paid: null, dueDay: null, ...over,
+    });
 function limit(over: Partial<LimitWire> = {}): LimitWire {
     return {
         id: 'l2', bookId: 'b1', revision: 2, status: 'PROPOSED', bankAccount: { id: 'ba1', label: 'Main account', tail: '1234', currency: 'EUR' }, debtorBic: 'BNBGBGSF',
         instructionMax: '2000.00', batchMax: '6000.00', dayMax: '9000.00', secondApproverFrom: '5000.00', approvalDays: 5, proposedByUserId: 'u-ana',
-        createdAt: '2026-03-10T08:00:00.000Z', decidedByUserId: null, decidedAt: null, version: 1, can: { decide: false }, ...over,
+        createdAt: '2026-03-10T08:00:00.000Z', decidedByUserId: null, decidedAt: null, withdrawnByUserId: null, withdrawnAt: null, version: 1, can: { decide: false, withdraw: false }, ...over,
     } as LimitWire;
 }
 const inForce = () => limit({ id: 'l1', revision: 1, status: 'IN_FORCE', instructionMax: '1000.00', secondApproverFrom: null, decidedByUserId: 'u-ivo', decidedAt: '2026-01-05T08:00:00.000Z', version: 2 });
@@ -399,7 +403,7 @@ describe('adding a payee', () => {
 });
 
 describe('the amounts to pay', () => {
-    it('name a salary by nothing but its amount and day', async () => {
+    it('say a salary is owed, and that its amount and day are withheld', async () => {
         render(
             <AmountsClient
                 books={[book(false)]} payroll={false} initialBookId="b1" initial={{ items: [amount(), salary(), amount({ id: 'o3', status: 'WITHDRAWN' })], nextCursor: null } as never}
@@ -412,7 +416,9 @@ describe('the amounts to pay', () => {
         expect(tax).toHaveTextContent('NAP SOFIA');
         expect(tax).toHaveTextContent('1,050.00');
         expect(wage).toHaveTextContent('Salary payment');
-        expect(wage).toHaveTextContent('900.00');
+        // Amount, still to pay and day: withheld, not zero and not empty.
+        expect(within(wage).getAllByText('Withheld')).toHaveLength(3);
+        expect(wage).not.toHaveTextContent(/[0-9]|Nothing/);
         expect(withdrawn).toHaveTextContent('Nothing');
         expect(byId('erp-payment-amounts-add')).toBeNull();
         expect(document.body).toHaveTextContent('An accepted tax declaration never adds or approves one.');
@@ -429,7 +435,11 @@ describe('an amount to pay', () => {
     it('hides whom a salary is for, and who entered it', () => {
         show(salary());
         expect(byId('erp-amount-redacted')).toBeInTheDocument();
-        expect(byId('erp-amount-remaining')).toHaveTextContent('900.00');
+        for (const figure of ['total', 'remaining', 'in-payments', 'paid']) {
+            expect(byId(`erp-amount-${figure}`)).toHaveTextContent('Withheld');
+            expect(byId(`erp-amount-${figure}`)).not.toHaveTextContent(/[0-9]/);
+        }
+        expect(byId('erp-amount')).not.toHaveTextContent('—');
         expect(byId('erp-amount-source')).toBeNull();
         expect(byId('erp-amount-actions')).toBeNull();
         expect(byId('erp-amount-waiting')).toBeNull();
@@ -457,12 +467,48 @@ describe('an amount to pay', () => {
     it('is withdrawn, and a refusal is shown in the server\'s words', async () => {
         show(amount({ createdByUserId: 'u-ivo', can: { decide: false, withdraw: true } }));
         expect(byId('erp-amount-waiting')).toHaveTextContent('Somebody else must approve what you prepared.');
-        fetchMock.mockReturnValue(refusal('ERP_PAYMENT_OBLIGATION_IN_BATCH', 'A payment holds or has paid this amount.'));
+        fetchMock.mockReturnValueOnce(refusal('ERP_FORBIDDEN_NOW', 'You may not change this amount.'));
         await click('erp-amount-withdraw');
+        expect(document.body).toHaveTextContent('The amount will not be paid. Nothing holds it now.');
         await click('erp-amount-step-confirm');
         expect(sentTo()).toBe('/api/t/acme/erp/payment-obligations/o1/withdraw');
         expect(sentBody()).toEqual({ expectedVersion: 2 });
-        expect(byId('erp-amount-step-error')).toHaveTextContent('A payment holds or has paid this amount.');
+        expect(byId('erp-amount-step-error')).toHaveTextContent('You may not change this amount.');
+        // Put into a payment meanwhile: read again, and the person decides again.
+        fetchMock.mockReturnValueOnce(refusal('ERP_PAYMENT_OBLIGATION_IN_BATCH', 'A payment on its way still holds some of this amount.'));
+        mockMutate.mockClear();
+        await click('erp-amount-step-confirm');
+        expect(byId('erp-amount-step-confirm')).toBeNull();
+        expect(mockMutate).toHaveBeenCalledWith('/erp/payment-obligations/o1', undefined);
+    });
+
+    it('part paid, closes only what is left, and says who withdrew it', async () => {
+        show(amount({ status: 'APPROVED', inPayments: '500.00', paid: '500.00', remaining: '750.40', decidedByUserId: 'u-ana', decidedAt: '2026-03-11T08:00:00.000Z', can: { decide: false, withdraw: true } }));
+        expect(byId('erp-amount-paid')).toHaveTextContent('500.00');
+        expect(byId('erp-amount-withdrawn-by')).toBeNull();
+        await click('erp-amount-withdraw');
+        expect(document.body).toHaveTextContent('What was paid stays recorded as paid');
+        fetchMock.mockReturnValueOnce(respond(200, {
+            obligation: amount({ status: 'WITHDRAWN', inPayments: '500.00', paid: '500.00', remaining: '0.00', withdrawnByUserId: 'u-ivo', withdrawnAt: '2026-03-12T08:00:00.000Z', version: 3 }),
+        }));
+        await click('erp-amount-step-confirm');
+        expect(byId('erp-amount-withdrawn-by')).toHaveTextContent('Withdrawn by Ivo Dimitrov');
+        expect(byId('erp-amount-paid')).toHaveTextContent('500.00');
+        expect(byId('erp-amount-remaining')).toHaveTextContent('Nothing');
+    });
+
+    it('that seems to be paid already says by what, and to a reader without the bank only that it does', () => {
+        const by = (over: Partial<NonNullable<ObligationWire['paidOutside']>>) => ({ code: 'BANK_MATCH' as const, day: null, matchId: null, voucherId: null, voucherNumber: null, ...over });
+        const first = show(amount({ status: 'APPROVED', paidOutside: by({ day: '2026-04-10', matchId: 'm1' }) }));
+        expect(byId('erp-amount-paid-outside')).toHaveTextContent('This may already be paid. A bank match of');
+        expect(byId('erp-amount-paid-outside-match')).toHaveAttribute('href', '/t/acme/erp/bank/matches?match=m1');
+        first.unmount();
+        const second = show(amount({ status: 'APPROVED', paidOutside: by({}) }));
+        expect(byId('erp-amount-paid-outside')).toHaveTextContent('Ask somebody with bank access to check it.');
+        expect(byId('erp-amount-paid-outside-match')).toBeNull();
+        second.unmount();
+        show(amount({ status: 'APPROVED', paidOutside: by({ code: 'CASH_VOUCHER', day: '2026-04-10', voucherId: 'v1', voucherNumber: 12 }) }));
+        expect(byId('erp-amount-paid-outside')).toHaveTextContent('Cash voucher 12 of');
     });
 
     it('is added from the payees, accounts and day a person chose', async () => {
@@ -535,7 +581,8 @@ describe('the payment limits', () => {
     });
 
     it('are put in force by somebody else, and read again after a stale refusal', async () => {
-        show(limit({ can: { decide: true } }), [inForce()]);
+        show(limit({ can: { decide: true, withdraw: false } }), [inForce()]);
+        expect(byId('erp-limit-withdraw')).toBeNull();
         fetchMock.mockReturnValueOnce(refusal('ERP_STALE_VERSION', 'The payment limit changed.'));
         await click('erp-limit-in-force');
         await click('erp-limit-step-confirm');
@@ -549,17 +596,24 @@ describe('the payment limits', () => {
         expect(byId('erp-limit-notice')).toHaveTextContent('The limit is in force.');
     });
 
-    it('are proposed for an open bank account, in an order the server takes', async () => {
+    it('are taken back by whoever proposed them', async () => {
+        show(limit({ proposedByUserId: 'u-ivo', can: { decide: false, withdraw: true } }), [inForce()]);
+        await click('erp-limit-withdraw');
+        fetchMock.mockReturnValueOnce(respond(200, { limit: limit({ status: 'WITHDRAWN', proposedByUserId: 'u-ivo', withdrawnByUserId: 'u-ivo', withdrawnAt: '2026-03-11T08:00:00.000Z', version: 2 }) }));
+        await click('erp-limit-step-confirm');
+        expect(sentTo()).toBe('/api/t/acme/erp/payment-limits/l2/withdraw');
+        expect(sentBody()).toEqual({ expectedVersion: 1 });
+        expect(byId('erp-limit-notice')).toHaveTextContent('You may propose another.');
+        expect(byId('erp-limit-withdrawn-by')).toHaveTextContent('Withdrawn by Ivo Dimitrov');
+        expect(byId('erp-limit-withdraw')).toBeNull();
+    });
+
+    it('are proposed for an account a payment may leave from, in an order the server takes', async () => {
         const onDone = jest.fn();
-        mockSwrStore.set('/erp/books/b1/cash-forecast?days=1', {
-            holdings: [
-                { kind: 'BANK_ACCOUNT', id: 'ba1', label: 'Main account', currency: 'EUR', open: true },
-                { kind: 'BANK_ACCOUNT', id: 'ba0', label: 'Closed account', currency: 'EUR', open: false },
-                { kind: 'CASH_BOX', id: 'cb1', label: 'Till', currency: 'EUR', open: true },
-            ],
-        });
+        mockSwrStore.set('/erp/books/b1/payment-accounts', { bookId: 'b1', items: [{ id: 'ba1', label: 'Main account', currency: 'EUR', identifierTail: '5678' }] });
         render(<ProposeLimitModal bookId="b1" open onClose={jest.fn()} onDone={onDone} />);
         expect(within(screen.getByTestId('erp-limit-account')).getAllByRole('option')).toHaveLength(2);
+        expect(screen.getByTestId('erp-limit-account')).toHaveTextContent('5678');
         await pick('erp-limit-account', 'ba1');
         type('erp-limit-bic', 'BNBGBGSF');
         type('erp-limit-payment', '2000');
@@ -606,9 +660,10 @@ describe('the copy', () => {
             ...ERP_OBLIGATION_KINDS.map((v) => `amounts.kind.${v}`),
             ...ERP_FILING_SERVICES.map((v) => `amounts.service.${v}`),
             ...['approve', 'reject', 'withdraw'].flatMap((v) => [`amounts.step.${v}`, `amounts.stepDesc.${v}`, `amounts.done.${v}`]),
+            'amounts.stepDesc.withdrawRest',
             ...['label', 'payee', 'amount', 'currency', 'ledgerAccount', 'dueDay', 'sourceKey', 'sourceRevision'].map((v) => `amounts.need.${v}`),
             ...PAYMENT_LIMIT_STATUSES.flatMap((v) => [`limits.status.${v}`, `limits.heading.${v}`]),
-            ...['inForce', 'reject'].flatMap((v) => [`limits.step.${v}`, `limits.stepDesc.${v}`, `limits.done.${v}`]),
+            ...['inForce', 'reject', 'withdraw'].flatMap((v) => [`limits.step.${v}`, `limits.stepDesc.${v}`, `limits.done.${v}`]),
             ...['bankAccount', 'debtorBic', 'instructionMax', 'batchMax', 'dayMax', 'order', 'secondApproverFrom', 'approvalDays'].map((v) => `limits.need.${v}`),
         ];
         expect(byValue.filter((key) => !known.has(key))).toEqual([]);

@@ -20,7 +20,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { ConflictError, badRequest, forbidden, notFound } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { minorAsText } from '@/lib/erp/ledger';
-import { ERP_LINE_REJECT_CODES, noticeDecision, type ErpLineState, type ErpNoticeOutcome, type ErpNoticeState } from '@/lib/erp/payments';
+import { ERP_LINE_REJECT_CODES, auditMoney, noticeDecision, type ErpLineState, type ErpNoticeOutcome, type ErpNoticeState } from '@/lib/erp/payments';
 import { lockErpBook } from './bank-accounts';
 import { paymentAudit, refuseOwnPayment, rethrowPaymentGuard } from './payment-guards';
 import {
@@ -182,7 +182,8 @@ export async function applyNoticesInTx(
         await logEvent(db, ctx, {
             action: said.state === 'UNKNOWN' ? 'ERP_PAYMENT_HELD' : `ERP_PAYMENT_${said.state}`, entityType: 'ErpPaymentInstruction', entityId: line.id,
             detailsJson: paymentAudit('erp_payment_notice', {
-                batchId: batch.id, source, from, to: said.state, code: said.stateCode, amount: minorAsText(line.amountMinor), currency: line.currency,
+                batchId: batch.id, source, from, to: said.state, code: said.stateCode, currency: line.currency,
+                ...auditMoney(line.batch.batchKind, { amount: minorAsText(line.amountMinor) }),
                 ...(retry ? { retryInstructionId: retry.id, retryState: retry.lineState } : {}),
             }),
         });

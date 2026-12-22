@@ -10,8 +10,9 @@
  * one is in the books already.
  *
  * What a payment batch holds and what is disputed are read as they stand now,
- * whatever day the forecast begins on. A list longer than a forecast reads is
- * said, never presented as the whole.
+ * whatever day the forecast begins on; a tax or a salary paid after that day is
+ * still to pay on it. A list longer than a forecast reads is said, never
+ * presented as the whole.
  *
  * Without `erp.payroll_view` approved salaries are one figure per currency,
  * placed on the earliest of their days (U20).
@@ -36,8 +37,6 @@ import { assertErpTreasury, mayReadPayrollPayments } from './policy';
 /** The most bank accounts, and the most cash boxes, a forecast reads. */
 const HOLDINGS_MAX = 200;
 const RESERVING = [...ERP_LINE_RESERVING];
-/** What an obligation no longer needs paid: reserved, or paid already. */
-const TAKEN = [...ERP_LINE_RESERVING, 'SETTLED'];
 
 type HoldingKind = 'BANK_ACCOUNT' | 'CASH_BOX';
 interface Holding {
@@ -120,16 +119,24 @@ async function readItems(db: PrismaTx, ctx: RequestContext, bookId: string, side
     };
 }
 
-async function readObligations(db: PrismaTx, ctx: RequestContext, bookId: string) {
+/**
+ * What is left to pay of each approved amount on the day: less what payments
+ * hold, and less what a bank match had booked as paid by then. One withdrawn
+ * since is still owed for what was paid of it after the day.
+ */
+async function readObligations(db: PrismaTx, ctx: RequestContext, bookId: string, asOfDay: string) {
     const rows = await db.$queryRawUnsafe<Array<{ id: string; kind: string; currency: string; dueDay: Date; left: bigint }>>(
-        `SELECT o."id", o."obligationKind" AS "kind", o."currency", o."dueDay", (o."amountMinor" - t."taken")::bigint AS "left"
+        `SELECT o."id", o."obligationKind" AS "kind", o."currency", o."dueDay", l."left"
            FROM "ErpPaymentObligation" o
            CROSS JOIN LATERAL (
-                SELECT coalesce(sum(n."amountMinor"), 0)::bigint AS "taken" FROM "ErpPaymentInstruction" n
-                 WHERE n."tenantId" = $1 AND n."obligationId" = o."id" AND n."lineState" = ANY($3::text[])) t
-          WHERE o."tenantId" = $1 AND o."bookId" = $2 AND o."obligationStatus" = 'APPROVED' AND o."amountMinor" > t."taken"
+                SELECT coalesce(sum(n."amountMinor"), 0)::bigint AS "taken", coalesce(sum(n."amountMinor") FILTER (WHERE m."entryDay" > $4::date), 0)::bigint AS "since"
+                  FROM "ErpPaymentInstruction" n LEFT JOIN "ErpBankMatch" m ON n."lineState" = 'SETTLED' AND m."id" = n."settledMatchId" AND m."tenantId" = $1
+                 WHERE n."tenantId" = $1 AND n."obligationId" = o."id" AND (n."lineState" = ANY($3::text[]) OR n."lineState" = 'SETTLED')) t
+           CROSS JOIN LATERAL (
+                SELECT (CASE WHEN o."obligationStatus" = 'APPROVED' THEN o."amountMinor" - t."taken" + t."since" ELSE t."since" END)::bigint AS "left") l
+          WHERE o."tenantId" = $1 AND o."bookId" = $2 AND o."obligationStatus" IN ('APPROVED', 'WITHDRAWN') AND l."left" > 0
           ORDER BY o."dueDay", o."id" LIMIT ${ERP_FORECAST_OBLIGATIONS_MAX + 1}`,
-        ctx.tenantId, bookId, TAKEN,
+        ctx.tenantId, bookId, RESERVING, asOfDay,
     );
     return {
         obligations: rows.slice(0, ERP_FORECAST_OBLIGATIONS_MAX).map((r) => ({ id: r.id, kind: r.kind, currency: r.currency, day: dateAsDay(r.dueDay), amountMinor: Number(r.left) })),
@@ -178,7 +185,7 @@ export async function readErpCashForecast(ctx: RequestContext, bookId: string, q
         const closings = await readClosings(db, ctx, holdings.filter((h) => h.kind === 'BANK_ACCOUNT').map((h) => h.id), asOfDay);
         const receivables = await readItems(db, ctx, bookId, 'CUSTOMER', asOfDay);
         const payables = await readItems(db, ctx, bookId, 'SUPPLIER', asOfDay);
-        const owing = await readObligations(db, ctx, bookId);
+        const owing = await readObligations(db, ctx, bookId, asOfDay);
         const salaries = owing.obligations.filter((o) => o.kind === 'PAYROLL');
         const listed = seesSalaries ? owing.obligations : owing.obligations.filter((o) => o.kind !== 'PAYROLL');
         const oneSalaries = salariesAsOne(salaries);

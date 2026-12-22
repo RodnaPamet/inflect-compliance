@@ -24,7 +24,8 @@ import { minorAsText, parseAmountMinor } from '@/lib/erp/ledger';
 import { toBankText } from '@/lib/erp/payment-file';
 import { ERP_PAYMENT_RELEASE_ACTIVE } from '@/lib/erp/payment-brake';
 import {
-    ERP_BATCH_CANCEL_CODES, ERP_BATCH_KINDS, ERP_BATCH_LINES_MAX, ERP_LINE_RESERVING, ERP_LINE_RETRYABLE, approvedContentOf, endToEndRefOf,
+    ERP_BATCH_CANCEL_CODES, ERP_BATCH_KINDS, ERP_BATCH_LINES_MAX, ERP_LINE_RESERVING, ERP_LINE_RETRYABLE, ERP_LINE_SETTLEABLE, approvedContentOf,
+    auditMoney, bankFileStands, endToEndRefOf, releaseChannelsOf,
     type ErpBatchKind, type ErpBatchStatus, type ErpLineState,
 } from '@/lib/erp/payments';
 import { localDateOf } from '@/lib/tasks/deadline';
@@ -35,6 +36,7 @@ import { closeApprovalTasksInTx, paymentTasksChanged } from './payment-tasks';
 import {
     assertErpCommandId, assertErpTreasury, assertErpTreasuryPerson, erpFingerprint, erpPageSize, erpStaleVersion, holdsErpKey, isErpPerson, isErpRecordId, mayReadPayrollPayments,
 } from './policy';
+import { erpIbanHash } from './supplier-bills';
 
 /** How far ahead a batch may be dated. */
 export const ERP_PAYMENT_DAYS_AHEAD_MAX = 366;
@@ -83,6 +85,32 @@ export async function bookTodayInTx(db: PrismaTx, ctx: RequestContext, bookId: s
 }
 
 /**
+ * The payees of these lines with their whole accounts, each checked against
+ * the hash recorded when it was entered: an account put in another payee's
+ * place reads as a good account, and is paid nothing.
+ */
+export async function payeesOfLinesInTx(db: PrismaTx, ctx: RequestContext, lines: ReadonlyArray<{ payeeId: string }>) {
+    const ids = [...new Set(lines.map((l) => l.payeeId))];
+    const payees = ids.length === 0 ? [] : await db.erpPayee.findMany({
+        where: { tenantId: ctx.tenantId, id: { in: ids } }, select: { id: true, payeeLegalName: true, payeeAccountNumber: true, payeeBic: true, payeeAccountHash: true }, take: ids.length,
+    });
+    const altered = payees.find((p) => erpIbanHash(p.payeeAccountNumber) !== p.payeeAccountHash);
+    if (altered) throw new ConflictError('A payee account is not the one that was recorded. Nothing is paid to it.', { reason: 'ERP_PAYEE_ACCOUNT_ALTERED', payeeId: altered.id });
+    return new Map(payees.map((p) => [p.id, p]));
+}
+
+/** The items of these somebody disputes: nothing is paid to them until it is settled. */
+export async function disputedItemsInTx(db: PrismaTx, ctx: RequestContext, openItemIds: readonly string[]): Promise<ReadonlySet<string>> {
+    const ids = [...new Set(openItemIds)];
+    if (ids.length === 0) return new Set();
+    const open = await db.erpOpenItemDispute.findMany({ where: { tenantId: ctx.tenantId, openItemId: { in: ids }, disputeStatus: 'OPEN' }, select: { openItemId: true }, distinct: ['openItemId'], take: ids.length });
+    return new Set(open.map((d) => d.openItemId));
+}
+export function itemDisputed(more: Record<string, unknown>): ConflictError {
+    return new ConflictError('This item has an open dispute. Settle the dispute before paying it.', { reason: 'ERP_PAYMENT_ITEM_DISPUTED', ...more });
+}
+
+/**
  * What an approver approves, hashed from the stored rows as they are now, with
  * the real accounts. Reads the database each time: the stored hash is what
  * this is compared with.
@@ -91,11 +119,7 @@ export async function contentHashOfBatchInTx(
     db: PrismaTx, ctx: RequestContext, batch: Pick<ErpPaymentBatchRow, 'id' | 'revision' | 'batchKind' | 'bankAccountId' | 'currency' | 'executionDay'>,
 ): Promise<{ contentHash: string; lines: ErpPaymentBatchLineRow[] }> {
     const lines = await batchLinesInTx(db, ctx, batch.id);
-    const ids = [...new Set(lines.map((l) => l.payeeId))];
-    const payees = ids.length === 0 ? [] : await db.erpPayee.findMany({
-        where: { tenantId: ctx.tenantId, id: { in: ids } }, select: { id: true, payeeLegalName: true, payeeAccountNumber: true, payeeBic: true }, take: ids.length,
-    });
-    const payeeOf = new Map(payees.map((p) => [p.id, p]));
+    const payeeOf = await payeesOfLinesInTx(db, ctx, lines);
     const contentHash = erpFingerprint(approvedContentOf({
         batchId: batch.id, revision: batch.revision, kind: batch.batchKind as ErpBatchKind, bankAccountId: batch.bankAccountId, currency: batch.currency,
         executionDay: dateAsDay(batch.executionDay),
@@ -175,12 +199,12 @@ async function lineViews(db: PrismaTx, ctx: RequestContext, lines: readonly ErpP
     const itemIds = pick((l) => l.openItemId);
     const amountIds = pick((l) => l.obligationId);
     const lineIds = lines.map((l) => l.id);
-    const [payees, items, disputes, amounts, retries] = [
+    const [payees, items, disputed, amounts, retries] = [
         payeeIds.length === 0 ? [] : await db.erpPayee.findMany({
             where: { tenantId: ctx.tenantId, id: { in: payeeIds } }, select: { id: true, payeeKind: true, payeeLegalName: true, payeeAccountTail: true, payeeStatus: true }, take: payeeIds.length,
         }),
         itemIds.length === 0 ? [] : await db.erpOpenItem.findMany({ where: { tenantId: ctx.tenantId, id: { in: itemIds } }, select: { id: true, documentRef: true }, take: itemIds.length }),
-        itemIds.length === 0 ? [] : await db.erpOpenItemDispute.findMany({ where: { tenantId: ctx.tenantId, openItemId: { in: itemIds }, disputeStatus: 'OPEN' }, select: { openItemId: true }, take: itemIds.length }),
+        await disputedItemsInTx(db, ctx, itemIds),
         amountIds.length === 0 ? [] : await db.erpPaymentObligation.findMany({ where: { tenantId: ctx.tenantId, id: { in: amountIds } }, select: { id: true, obligationLabel: true }, take: amountIds.length }),
         lineIds.length === 0 ? [] : await db.erpPaymentInstruction.findMany({
             where: { tenantId: ctx.tenantId, retryOfInstructionId: { in: lineIds }, lineState: { not: 'WITHDRAWN' } }, select: { id: true, retryOfInstructionId: true }, take: lineIds.length,
@@ -188,7 +212,6 @@ async function lineViews(db: PrismaTx, ctx: RequestContext, lines: readonly ErpP
     ];
     const payeeOf = new Map(payees.map((p) => [p.id, p]));
     const labelOf = new Map<string, string | null>([...items.map((i) => [i.id, i.documentRef] as const), ...amounts.map((a) => [a.id, a.obligationLabel] as const)]);
-    const disputed = new Set(disputes.map((d) => d.openItemId));
     const retriedBy = new Map(retries.map((r) => [r.retryOfInstructionId as string, r.id]));
     return lines.map((l) => {
         const p = payeeOf.get(l.payeeId);
@@ -223,6 +246,8 @@ export async function paymentBatchView(db: PrismaTx, ctx: RequestContext, b: Erp
     const approves = holdsApprovalKeys(ctx, b.batchKind) && !b.preparedByUserIds.includes(ctx.userId as string);
     const decided = approvals.some((a) => a.revision === b.revision && a.approverUserId === ctx.userId);
     const approvalExpired = status === 'APPROVED' && b.approvalExpiresAt !== null && b.approvalExpiresAt.getTime() <= now.getTime();
+    const release = approves && status === 'APPROVED' && !approvalExpired && ERP_PAYMENT_RELEASE_ACTIVE;
+    const left = manages && status === 'RELEASED';
     return {
         ...headerView(b, account ?? undefined),
         // The approver names what they saw; it is over real accounts, so a
@@ -242,9 +267,14 @@ export async function paymentBatchView(db: PrismaTx, ctx: RequestContext, b: Erp
             cancel: manages && ['PREPARED', 'SUBMITTED', 'APPROVED'].includes(status),
             approve: approves && status === 'SUBMITTED' && !decided,
             return: approves && status === 'SUBMITTED' && !decided,
-            release: approves && status === 'APPROVED' && !approvalExpired && ERP_PAYMENT_RELEASE_ACTIVE,
-            export: manages && status === 'RELEASED' && dispatch?.channel === 'BANK_FILE',
-            recordNotice: manages && status === 'RELEASED' && b.releasedByUserId !== ctx.userId,
+            release,
+            /** The ways it may leave: none while it may not. */
+            channels: release ? releaseChannelsOf(b.batchKind as ErpBatchKind) : [],
+            export: left && dispatch?.channel === 'BANK_FILE' && bankFileStands((lines ?? []).map((l) => ({ state: l.state, retried: l.retriedByInstructionId !== null }))),
+            recordNotice: left && b.releasedByUserId !== ctx.userId,
+            settle: left && (lines ?? []).some((l) => ERP_LINE_SETTLEABLE.includes(l.state)),
+            /** Ask the provider again; a batch it refused has nothing to ask about. */
+            refresh: left && dispatch !== null && dispatch.provider !== null && dispatch.dispatchState !== 'REFUSED',
         },
     };
 }
@@ -371,6 +401,7 @@ async function assertLinesFit(db: PrismaTx, ctx: RequestContext, batch: { bookId
         });
         for (const o of amounts) holderOf.set(o.id, o.payeeId);
     }
+    const disputed = await disputedItemsInTx(db, ctx, lines.flatMap((l) => l.openItemId ?? []));
     const asked = new Map<string, number>();
     for (const [i, l] of lines.entries()) {
         const payee = payeeOf.get(l.payeeId);
@@ -381,6 +412,7 @@ async function assertLinesFit(db: PrismaTx, ctx: RequestContext, batch: { bookId
         if (!holder || holder !== (batch.batchKind === 'SUPPLIER' ? payee.supplierId : payee.id)) {
             invalidPayment(`lines.${i}`, 'That is not something this book owes this payee in this currency.', 'ERP_PAYMENT_ITEM_INVALID');
         }
+        if (disputed.has(itemId)) throw itemDisputed({ field: `lines.${i}`, itemId });
         asked.set(itemId, (asked.get(itemId) ?? 0) + l.amountMinor);
     }
     await assertRetriesFit(db, ctx, lines);
@@ -486,7 +518,7 @@ export async function createErpPaymentBatch(ctx: RequestContext, bookId: string,
         await insertLines(db, ctx, { ...batch, id, batchNumber }, lines, 0);
         await logEvent(db, ctx, {
             action: 'ERP_PAYMENT_BATCH_PREPARED', entityType: 'ErpPaymentBatch', entityId: id,
-            detailsJson: paymentAudit('erp_payment_batch_prepared', { bookId, batchNumber, batchKind: input.batchKind, bankAccountId: account.id, currency: account.currency, executionDay: input.executionDay, lineCount: lines.length, total: minorAsText(totalMinor) }),
+            detailsJson: paymentAudit('erp_payment_batch_prepared', { bookId, batchNumber, batchKind: input.batchKind, bankAccountId: account.id, currency: account.currency, executionDay: input.executionDay, lineCount: lines.length, ...auditMoney(input.batchKind, { total: minorAsText(totalMinor) }) }),
         });
         return { batch: await paymentBatchView(db, ctx, await readPaymentBatchInTx(db, ctx, id)), replayed: false };
     }, TX).catch(rethrowPaymentGuard);
@@ -528,7 +560,7 @@ export async function editErpPaymentBatch(ctx: RequestContext, batchId: string, 
         const tasks = await closeApprovalTasksInTx(db, ctx, b.id, 'CANCELED');
         await logEvent(db, ctx, {
             action: 'ERP_PAYMENT_BATCH_EDITED', entityType: 'ErpPaymentBatch', entityId: b.id,
-            detailsJson: paymentAudit('erp_payment_batch_edited', { from: b.batchStatus, revision: now.revision, executionDay, added: added.length, withdrawn: removed.length, lineCount: lines.length, total: minorAsText(totalMinor) }),
+            detailsJson: paymentAudit('erp_payment_batch_edited', { from: b.batchStatus, revision: now.revision, executionDay, added: added.length, withdrawn: removed.length, lineCount: lines.length, ...auditMoney(b.batchKind, { total: minorAsText(totalMinor) }) }),
         });
         return { batch: await paymentBatchView(db, ctx, now), tasks };
     });
@@ -559,7 +591,7 @@ export async function cancelErpPaymentBatch(ctx: RequestContext, batchId: string
         const tasks = await closeApprovalTasksInTx(db, ctx, b.id, 'CANCELED');
         await logEvent(db, ctx, {
             action: 'ERP_PAYMENT_BATCH_CANCELLED', entityType: 'ErpPaymentBatch', entityId: b.id,
-            detailsJson: paymentAudit('erp_payment_batch_cancelled', { from: b.batchStatus, code: input.cancelCode, revision: b.revision, lineCount: lines.length, total: minorAsText(b.totalMinor) }),
+            detailsJson: paymentAudit('erp_payment_batch_cancelled', { from: b.batchStatus, code: input.cancelCode, revision: b.revision, lineCount: lines.length, ...auditMoney(b.batchKind, { total: minorAsText(b.totalMinor) }) }),
         });
         return { batch: await paymentBatchView(db, ctx, now), replayed: false, tasks };
     });

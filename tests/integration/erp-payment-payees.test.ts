@@ -98,6 +98,17 @@ test('a command replays for the same person and input, and is refused for any ot
     expect(await prisma.erpPayee.count({ where: { tenantId: w.T1 } })).toBe(1);
 });
 
+test('a holder name longer than a bank file carries is refused, never cut', async () => {
+    const as = await clerk();
+    const add = (legalName: string) => createErpPayee(as, b.bookId, { payeeKind: 'OTHER', legalName, iban: IBAN_ONE, bic: BIC, commandId: cmd() });
+    const before = await prisma.erpPayee.count({ where: { tenantId: w.T1 } });
+    expect(await reasonOf(add('N'.repeat(71)))).toBe('ERP_PAYEE_NAME_TOO_LONG');
+    // Forty letters are eighty in the bank's own alphabet.
+    expect(await reasonOf(add('Щ'.repeat(40)))).toBe('ERP_PAYEE_NAME_TOO_LONG');
+    expect(await prisma.erpPayee.count({ where: { tenantId: w.T1 } })).toBe(before);
+    expect((await add('N'.repeat(70))).payee.legalName).toBe('N'.repeat(70));
+});
+
 test('one command sent for two books at once is one payee', async () => {
     const second = await createErpBook(await clerk(), { code: 'PAY2', entityLabel: 'Second Ltd', taxpayerId: '123456782', openingPeriod: '2026-01' });
     const input = supplier();

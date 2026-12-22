@@ -15,7 +15,9 @@
  * balanced and equal to the draft's total, every account a posting account of
  * the book open on the entry day, a source, a restricted journal approved by
  * somebody other than its drafter, and no control account touched but by its
- * own subledger. Lines, sources and open items are written once.
+ * own subledger. Lines, sources and open items are written once. A cash box's
+ * account takes only cash vouchers, counts, bank matches, an opening and a
+ * reviewed reversal (migration `20261224180400_erp_cash_desk_fixes`).
  *
  * Every write here also takes the book's advisory lock (`erp-book:<id>`, the
  * key the period close takes), so a posting and a close never interleave.
@@ -160,6 +162,7 @@ const TRIGGER_STATUS: Record<string, 'conflict' | 'bad'> = {
     ERP_JOURNAL_REVERSAL_INVALID: 'conflict',
     ERP_JOURNAL_CORRECTION_INVALID: 'conflict',
     ERP_DIMENSION_INVALID: 'bad',
+    ERP_CASH_BOX_ACCOUNT: 'conflict',
 };
 
 /** Rethrow a trigger refusal as the typed error its reason means. */
@@ -246,17 +249,49 @@ function cleanText(raw: unknown, field: string, max: number): string | null {
     return text;
 }
 
+/** Which of these accounts an open cash box keeps its cash on (P21.1). */
+async function cashBoxAccounts(db: PrismaTx, ctx: RequestContext, accountIds: readonly string[]): Promise<Set<string>> {
+    if (accountIds.length === 0) return new Set();
+    const boxes = await db.erpCashBox.findMany({
+        where: { tenantId: ctx.tenantId, boxStatus: 'ACTIVE', ledgerAccountId: { in: [...accountIds] } },
+        select: { ledgerAccountId: true },
+        take: ERP_MAX_JOURNAL_LINES,
+    });
+    return new Set(boxes.map((b) => b.ledgerAccountId));
+}
+
+function refuseCashBoxAccount(code: string): never {
+    throw new ConflictError(`Account ${code} is kept by a cash box. Record a cash voucher instead.`, { reason: 'ERP_CASH_BOX_ACCOUNT', accountCode: code });
+}
+
+/** Whether a source moves a cash box's account by its own reviewed step. */
+const movesCashBoxes = (sourceSystem: string | undefined): boolean => sourceSystem === ERP_CASH_SOURCE_SYSTEM || sourceSystem === ERP_BANK_SOURCE_SYSTEM;
+
+/** A box may have opened on an account after a draft was written on it. */
+async function assertNoCashBoxLine(db: PrismaTx, ctx: RequestContext, journal: JournalRow): Promise<void> {
+    if (journal.kind === 'OPENING' || journal.kind === 'REVERSAL' || movesCashBoxes(journal.source?.sourceSystem)) return;
+    const lines = await db.erpJournalLine.findMany({
+        where: { tenantId: ctx.tenantId, journalId: journal.id },
+        select: { accountId: true, account: { select: { code: true } } },
+        take: ERP_MAX_JOURNAL_LINES,
+    });
+    const drawers = await cashBoxAccounts(db, ctx, [...new Set(lines.map((l) => l.accountId))]);
+    const kept = lines.find((l) => drawers.has(l.accountId));
+    if (kept) refuseCashBoxAccount(kept.account.code);
+}
+
 /**
  * Validate a journal's content against the book as it is now and plan its
  * rows. `subledger` names the control accounts a source may post to; a
- * manual journal may post to none.
+ * manual journal may post to none. `cashAllowed` admits a cash box's account,
+ * which otherwise moves only by its vouchers and counts.
  */
 async function planJournal(
     db: PrismaTx,
     ctx: RequestContext,
     bookId: string,
     content: ErpJournalContent,
-    opts: { controlAllowed: (kind: ErpControlKindValue) => boolean; forceRestricted?: boolean },
+    opts: { controlAllowed: (kind: ErpControlKindValue) => boolean; forceRestricted?: boolean; cashAllowed?: boolean },
 ): Promise<PlannedJournal> {
     if (!isCalendarDay(content.entryDate)) invalid('entryDate', 'An entry day is YYYY-MM-DD.');
     const documentDate = content.documentDate ?? content.entryDate;
@@ -279,6 +314,7 @@ async function planJournal(
         take: ERP_MAX_JOURNAL_LINES,
     });
     const byCode = new Map(accounts.map((a) => [a.code, a]));
+    const drawers = opts.cashAllowed ? new Set<string>() : await cashBoxAccounts(db, ctx, accounts.map((a) => a.id));
 
     const dimensionCodes = new Set<string>();
     for (const line of content.lines) {
@@ -312,6 +348,7 @@ async function planJournal(
         if (account.controlKind !== 'NONE' && !opts.controlAllowed(account.controlKind)) {
             throw new ConflictError(`Account ${code} is kept by its subledger.`, { reason: 'ERP_CONTROL_ACCOUNT_PROTECTED', accountCode: code });
         }
+        if (drawers.has(account.id)) refuseCashBoxAccount(code);
         if (line.side !== 'DEBIT' && line.side !== 'CREDIT') invalid(field('side'), 'A side is DEBIT or CREDIT.');
         const amountMinor = parseAmountMinor(line.amount);
         if (amountMinor === null) {
@@ -573,6 +610,7 @@ export async function postErpJournal(ctx: RequestContext, journalId: string, inp
             approver = ctx.userId as string;
         }
         if (journal.kind === 'OPENING') await assertOpeningMatches(db, ctx, journal);
+        await assertNoCashBoxLine(db, ctx, journal);
         await postDraftInTx(db, ctx, journal, approver);
         const view = await fullView(db, ctx, journalId);
         await logEvent(db, ctx, { action: 'ERP_JOURNAL_POSTED', entityType: 'ErpJournal', entityId: journalId, detailsJson: auditDetails('erp_journal_posted', {
@@ -710,10 +748,11 @@ export async function reverseErpJournal(
         if (original.status !== 'POSTED' || original.kind === 'REVERSAL') {
             throw new ConflictError('Only a posted journal that is not itself a reversal is reversed.', { reason: 'ERP_JOURNAL_REVERSAL_INVALID' });
         }
-        // Its reversal must also reopen what the match settled (P20.3).
+        // A cash journal's reversal would move the drawer without a voucher (P21.1).
         if (original.source?.sourceSystem === ERP_CASH_SOURCE_SYSTEM) {
             throw new ConflictError('This journal records cash in a cash box. Record the opposite voucher instead, so the box and the books agree.', { reason: 'ERP_CASH_JOURNAL_REVERSAL' });
         }
+        // Its reversal must also reopen what the match settled (P20.3).
         if (original.source?.sourceSystem === ERP_BANK_SOURCE_SYSTEM) {
             throw new ConflictError('This journal records a bank match. Unmatch it instead, which reverses it and reopens what it settled.', { reason: 'ERP_BANK_JOURNAL_UNMATCH', matchId: original.source.sourceId });
         }
@@ -804,7 +843,7 @@ export async function importErpOpening(ctx: RequestContext, bookId: string, inpu
             throw new ConflictError('This book has an opening in review. Discard it before importing another.', { reason: 'ERP_OPENING_IN_REVIEW', journalId: live.id });
         }
         const earlier = await db.erpJournal.count({ where: { tenantId: ctx.tenantId, bookId, kind: 'OPENING' } });
-        const plan = await planJournal(db, ctx, bookId, input, { controlAllowed: () => true, forceRestricted: true });
+        const plan = await planJournal(db, ctx, bookId, input, { controlAllowed: () => true, forceRestricted: true, cashAllowed: true });
         const id = await insertDraft(db, ctx, bookId, plan, {
             kind: 'OPENING', commandKey: `opening:${earlier + 1}`, commandHash: payloadHash, controlTotalsJson: declared,
         }, () => ({
@@ -940,7 +979,10 @@ export async function postErpSourceEvent(ctx: RequestContext, bookId: string, in
         }
         if (!ERP_POSTING_ACTIVE) postingPaused();
         if (input.precondition) await input.precondition(db);
-        const plan = await planJournal(db, ctx, bookId, input, { controlAllowed: (k) => k === subledger || (alsoKeeps as readonly string[]).includes(k) });
+        const plan = await planJournal(db, ctx, bookId, input, {
+            controlAllowed: (k) => k === subledger || (alsoKeeps as readonly string[]).includes(k),
+            cashAllowed: movesCashBoxes(input.sourceSystem),
+        });
         if (plan.restricted && input.settle) {
             throw new ConflictError('This touches a restricted account, which a second person posts on its own.', { reason: 'ERP_SOURCE_NEEDS_SECOND_PERSON' });
         }

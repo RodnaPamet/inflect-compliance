@@ -12,6 +12,7 @@ import { cmd } from '../helpers/erp-bank-fixture';
 import { BIC, callRoute, IBAN_ONE, paymentBook, paymentMasterTables, type PaymentBook } from '../helpers/erp-payment-master-fixture';
 import { generateApiKey } from '@/lib/auth/api-key-auth';
 import * as payeesRoute from '@/app/api/t/[tenantSlug]/erp/books/[bookId]/payees/route';
+import * as accountsRoute from '@/app/api/t/[tenantSlug]/erp/books/[bookId]/payment-accounts/route';
 import * as limitsRoute from '@/app/api/t/[tenantSlug]/erp/books/[bookId]/payment-limits/route';
 import * as obligationsRoute from '@/app/api/t/[tenantSlug]/erp/books/[bookId]/payment-obligations/route';
 import * as payeeRoute from '@/app/api/t/[tenantSlug]/erp/payees/[payeeId]/route';
@@ -19,6 +20,7 @@ import * as payeeDecisionRoute from '@/app/api/t/[tenantSlug]/erp/payees/[payeeI
 import * as payeeRetireRoute from '@/app/api/t/[tenantSlug]/erp/payees/[payeeId]/retire/route';
 import * as limitRoute from '@/app/api/t/[tenantSlug]/erp/payment-limits/[limitId]/route';
 import * as limitDecisionRoute from '@/app/api/t/[tenantSlug]/erp/payment-limits/[limitId]/decision/route';
+import * as limitWithdrawRoute from '@/app/api/t/[tenantSlug]/erp/payment-limits/[limitId]/withdraw/route';
 import * as obligationRoute from '@/app/api/t/[tenantSlug]/erp/payment-obligations/[obligationId]/route';
 import * as obligationDecisionRoute from '@/app/api/t/[tenantSlug]/erp/payment-obligations/[obligationId]/decision/route';
 import * as obligationWithdrawRoute from '@/app/api/t/[tenantSlug]/erp/payment-obligations/[obligationId]/withdraw/route';
@@ -85,6 +87,21 @@ test('a payee, a limit and an amount go through their routes, each decided by a 
     expect(await as('clerk', payeeRetireRoute.POST, 'POST', 'erp/payees/x/retire', { payeeId: payee.id }, { expectedVersion: 2, retireCode: 'NO_LONGER_PAID' })).toMatchObject({ status: 200, json: { payee: { status: 'RETIRED' } } });
 });
 
+test('the accounts to pay from, and a proposal taken back, through their routes', async () => {
+    const read = await as('clerk', accountsRoute.GET, 'GET', 'erp/books/x/payment-accounts', book());
+    expect(read).toMatchObject({ status: 200, json: { bookId: b.bookId } });
+    expect((read.json?.items as { id: string }[]).map((a) => a.id)).toContain(b.bankAccountId);
+    const limit = (await as('clerk', limitsRoute.POST, 'POST', 'erp/books/x/payment-limits', book(), {
+        bankAccountId: b.usdAccountId, debtorBic: BIC, instructionMax: '100.00', batchMax: '200.00', dayMax: '300.00', approvalDays: 2, commandId: cmd(),
+    })).json?.limit as Made;
+    const back = (person: 'clerk' | 'owner' | 'reader', body: unknown) => as(person, limitWithdrawRoute.POST, 'POST', 'erp/payment-limits/x/withdraw', { limitId: limit.id }, body);
+    expect((await back('clerk', { expectedVersion: 1, reason: 'typo' })).status).toBe(400);
+    expect((await back('reader', { expectedVersion: 1 })).status).toBe(403);
+    expect(await back('owner', { expectedVersion: 1 })).toMatchObject({ status: 403, json: { error: { details: { reason: 'ERP_PAYMENT_LIMIT_NOT_PROPOSER' } } } });
+    expect(await back('clerk', { expectedVersion: 1 })).toMatchObject({ status: 200, json: { limit: { status: 'WITHDRAWN', withdrawnByUserId: w.user.clerk } } });
+    expect(await as('clerk', limitsRoute.GET, 'GET', 'erp/books/x/payment-limits?status=WITHDRAWN', book())).toMatchObject({ status: 200, json: { items: [{ id: limit.id }] } });
+});
+
 test('a body or a query with anything unnamed in it is refused, and nothing is written', async () => {
     const before = await prisma.erpPayee.count({ where: { tenantId: w.T1 } });
     const body = { payeeKind: 'OTHER', legalName: 'Landlord', iban: IBAN_ONE, bic: BIC, commandId: cmd() };
@@ -98,7 +115,7 @@ test('a body or a query with anything unnamed in it is refused, and nothing is w
 
 test('a member without the treasury key, and an API key with every scope, are refused at the route', async () => {
     const all: [unknown, string, Record<string, string>][] = [
-        [payeesRoute.GET, 'erp/books/x/payees', book()], [limitsRoute.GET, 'erp/books/x/payment-limits', book()], [obligationsRoute.GET, 'erp/books/x/payment-obligations', book()],
+        [payeesRoute.GET, 'erp/books/x/payees', book()], [accountsRoute.GET, 'erp/books/x/payment-accounts', book()], [limitsRoute.GET, 'erp/books/x/payment-limits', book()], [obligationsRoute.GET, 'erp/books/x/payment-obligations', book()],
         [payeeRoute.GET, 'erp/payees/x', { payeeId: 'x' }], [limitRoute.GET, 'erp/payment-limits/x', { limitId: 'x' }], [obligationRoute.GET, 'erp/payment-obligations/x', { obligationId: 'x' }],
     ];
     for (const [handler, url, params] of all) {

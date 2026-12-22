@@ -24,12 +24,13 @@ import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError, forbidden } from '@/lib/errors/types';
 import { dateAsDay } from '@/lib/erp/books';
 import { minorAsText } from '@/lib/erp/ledger';
-import { ERP_BATCH_RETURN_CODES, ERP_LINE_RESERVING, ERP_LINE_RETRYABLE, limitDecision } from '@/lib/erp/payments';
+import { ERP_BATCH_RETURN_CODES, ERP_LINE_RESERVING, ERP_LINE_RETRYABLE, auditMoney, limitDecision } from '@/lib/erp/payments';
 import { permissionsForMembership } from '@/lib/permissions';
 import { deriveSubkey } from '@/lib/security/encryption';
 import { assertBankAccountActive, isUnique, readBankAccount, readBankBook } from './bank-accounts';
 import {
-    bookTodayInTx, contentHashOfBatchInTx, invalidPayment, moveBatchInTx, onPaymentBatch, paymentBatchView, paymentRoomInTx, type ErpPaymentBatchLineRow, type ErpPaymentBatchRow,
+    bookTodayInTx, contentHashOfBatchInTx, disputedItemsInTx, invalidPayment, itemDisputed, moveBatchInTx, onPaymentBatch, paymentBatchView, paymentRoomInTx,
+    type ErpPaymentBatchLineRow, type ErpPaymentBatchRow,
 } from './payment-batches';
 import { paymentAudit } from './payment-guards';
 import { limitInForceInTx, type ErpPaymentLimitRow } from './payment-limits';
@@ -85,13 +86,17 @@ async function ableApproversInTx(db: PrismaTx, ctx: RequestContext, batchKind: s
 
 // ─── Whether it may be paid ───────────────────────────────────────────────
 
+/** A batch somebody asked to have paid, or paid: a draft nobody submitted stops no other one. */
+const ASKED_FOR = ['SUBMITTED', 'APPROVED', 'RELEASED'];
+
 /**
- * What other batches from the account already pay on the day: all of it, a
- * prepared one included, so splitting a payment moves nothing past the day's
- * limit; and the part one approver alone lets out, so splitting it does not
- * avoid the second one either.
+ * What other batches from the account already pay on the day, so splitting a
+ * payment moves nothing past the day's limit; and the part one approver alone
+ * lets out, so splitting it does not avoid the second one either. A draft
+ * counts only against a batch being submitted: it is checked itself when it
+ * is, and must not hold up one that already was.
  */
-async function otherBatchesThatDay(db: PrismaTx, ctx: RequestContext, b: ErpPaymentBatchRow): Promise<{ allMinor: number; onOneApprovalMinor: number }> {
+async function otherBatchesThatDay(db: PrismaTx, ctx: RequestContext, b: ErpPaymentBatchRow, draftsToo: boolean): Promise<{ allMinor: number; onOneApprovalMinor: number }> {
     const sumOf = async (batch: Prisma.ErpPaymentBatchWhereInput): Promise<number> => {
         const sum = await db.erpPaymentInstruction.aggregate({
             where: {
@@ -102,14 +107,14 @@ async function otherBatchesThatDay(db: PrismaTx, ctx: RequestContext, b: ErpPaym
         return sum._sum.amountMinor ?? 0;
     };
     return {
-        allMinor: await sumOf({}),
-        onOneApprovalMinor: await sumOf({ requiredApprovals: 1, batchStatus: { in: ['SUBMITTED', 'APPROVED', 'RELEASED'] } }),
+        allMinor: await sumOf(draftsToo ? {} : { batchStatus: { in: ASKED_FOR } }),
+        onOneApprovalMinor: await sumOf({ requiredApprovals: 1, batchStatus: { in: ASKED_FOR } }),
     };
 }
 
 /** Everything a batch must still be to go on, or the one thing it is not. */
 async function assertPayableInTx(
-    db: PrismaTx, ctx: RequestContext, b: ErpPaymentBatchRow, lines: readonly ErpPaymentBatchLineRow[], now: Date,
+    db: PrismaTx, ctx: RequestContext, b: ErpPaymentBatchRow, lines: readonly ErpPaymentBatchLineRow[], now: Date, submitting = false,
 ): Promise<{ limit: ErpPaymentLimitRow; requiredApprovals: 1 | 2 }> {
     const total = lines.reduce((n, l) => n + l.amountMinor, 0);
     if (lines.length === 0 || lines.length !== b.lineCount || total !== b.totalMinor || lines.some((l) => l.lineState !== 'PREPARED')) {
@@ -126,6 +131,10 @@ async function assertPayableInTx(
     const known = new Set(verified.map((p) => p.id));
     const lost = lines.find((l) => !known.has(l.payeeId));
     if (lost) throw conflict('ERP_PAYEE_NOT_VERIFIED', 'Only a verified account is paid.', { payeeId: lost.payeeId, position: lost.position });
+
+    const disputed = await disputedItemsInTx(db, ctx, lines.flatMap((l) => l.openItemId ?? []));
+    const held = lines.find((l) => l.openItemId !== null && disputed.has(l.openItemId));
+    if (held) throw itemDisputed({ itemId: held.openItemId, position: held.position });
 
     const { roomMinor } = await paymentRoomInTx(db, ctx, { openItemIds: lines.flatMap((l) => l.openItemId ?? []), obligationIds: lines.flatMap((l) => l.obligationId ?? []) });
     for (const l of lines) {
@@ -144,7 +153,7 @@ async function assertPayableInTx(
 
     const limit = await limitInForceInTx(db, ctx, b.bankAccountId);
     if (!limit) throw conflict('ERP_PAYMENT_LIMIT_MISSING', 'This bank account has no payment limit in force.', { bankAccountId: b.bankAccountId });
-    const others = await otherBatchesThatDay(db, ctx, b);
+    const others = await otherBatchesThatDay(db, ctx, b, submitting);
     const verdict = limitDecision(limit, lines.map((l) => l.amountMinor), others.allMinor, others.onOneApprovalMinor);
     if (!verdict.ok) throw conflict(verdict.reason, 'That is over the limit of this bank account.', { bankAccountId: b.bankAccountId });
     return { limit, requiredApprovals: verdict.requiredApprovals };
@@ -174,7 +183,7 @@ export async function submitErpPaymentBatch(ctx: RequestContext, batchId: string
         if (b.batchStatus !== 'PREPARED') throw conflict('ERP_PAYMENT_BATCH_STATE', 'Only a prepared batch is submitted.', { status: b.batchStatus });
         const now = new Date();
         const { contentHash, lines } = await contentHashOfBatchInTx(db, ctx, b);
-        const { limit, requiredApprovals } = await assertPayableInTx(db, ctx, b, lines, now);
+        const { limit, requiredApprovals } = await assertPayableInTx(db, ctx, b, lines, now, true);
         const preparedByUserIds = [...new Set([...b.preparedByUserIds, me])];
         const approver = input.approverUserId;
         if (approver !== undefined && (preparedByUserIds.includes(approver) || !(await ableApproversInTx(db, ctx, b.batchKind, [approver])).has(approver))) {
@@ -187,7 +196,7 @@ export async function submitErpPaymentBatch(ctx: RequestContext, batchId: string
         await logEvent(db, ctx, {
             action: 'ERP_PAYMENT_BATCH_SUBMITTED', entityType: 'ErpPaymentBatch', entityId: b.id,
             detailsJson: paymentAudit('erp_payment_batch_submitted', {
-                bookId: b.bookId, revision: b.revision, contentHash, limitId: limit.id, requiredApprovals, lineCount: b.lineCount, total: minorAsText(b.totalMinor), approverUserId: approver ?? null, taskId,
+                bookId: b.bookId, revision: b.revision, contentHash, limitId: limit.id, requiredApprovals, lineCount: b.lineCount, ...auditMoney(b.batchKind, { total: minorAsText(b.totalMinor) }), approverUserId: approver ?? null, taskId,
             }),
         });
         return { batch: await paymentBatchView(db, ctx, after), replayed: false, tasks: taskId ? 1 : 0 };
@@ -256,7 +265,7 @@ export async function decideErpPaymentBatch(ctx: RequestContext, batchId: string
         await logEvent(db, ctx, {
             action: input.decision === 'RETURN' ? 'ERP_PAYMENT_BATCH_RETURNED' : approved ? 'ERP_PAYMENT_BATCH_APPROVED' : 'ERP_PAYMENT_BATCH_APPROVAL_GIVEN', entityType: 'ErpPaymentBatch', entityId: b.id,
             detailsJson: paymentAudit('erp_payment_batch_decided', {
-                decision: input.decision, revision: b.revision, contentHash: b.contentHash, approvals, requiredApprovals: b.requiredApprovals, code: input.returnCode ?? null, total: minorAsText(b.totalMinor),
+                decision: input.decision, revision: b.revision, contentHash: b.contentHash, approvals, requiredApprovals: b.requiredApprovals, code: input.returnCode ?? null, ...auditMoney(b.batchKind, { total: minorAsText(b.totalMinor) }),
             }),
         });
         return { batch: await paymentBatchView(db, ctx, after), replayed: false, tasks };

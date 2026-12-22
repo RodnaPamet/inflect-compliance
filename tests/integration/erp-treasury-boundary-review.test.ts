@@ -8,9 +8,6 @@
  * and its total and nothing else; no API key, no other workspace and no
  * workspace without ERP reaches a payment; a read-only term reads and writes
  * nothing; and an accepted declaration to НАП releases no money.
- *
- * Tests named "DEFECT" failed when this review was written: each states what
- * must hold, and the note of this review says where the server falls short.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -147,6 +144,7 @@ function asks(ids: Ids): Ask[] {
     const lines = [{ openItemId: ids.openItemId, payeeId: ids.payeeId, amount: '1.00', remittance: 'Invoice' }];
     const table: Array<[string, string, unknown?, string?]> = [
         ['books/[bookId]/payable-items', 'GET', undefined, 'kind=SUPPLIER&currency=EUR'],
+        ['books/[bookId]/payment-accounts', 'GET'],
         ['books/[bookId]/payment-batches', 'GET'],
         ['books/[bookId]/payment-batches', 'POST', { batchKind: 'SUPPLIER', bankAccountId: ids.bankAccountId, executionDay: payDay(), lines, commandId: cmd() }],
         ['books/[bookId]/payment-limits', 'GET'],
@@ -178,6 +176,7 @@ function asks(ids: Ids): Ask[] {
         ['payees/[payeeId]/retire', 'POST', { ...v, retireCode: 'NO_LONGER_PAID' }],
         ['payment-limits/[limitId]', 'GET'],
         ['payment-limits/[limitId]/decision', 'POST', { ...v, decision: 'REJECTED' }],
+        ['payment-limits/[limitId]/withdraw', 'POST', v],
         ['payment-obligations/[obligationId]', 'GET'],
         ['payment-obligations/[obligationId]/decision', 'POST', { ...v, decision: 'APPROVE' }],
         ['payment-obligations/[obligationId]/withdraw', 'POST', v],
@@ -282,9 +281,7 @@ describe('a salary run and a reader without the payroll key', () => {
             if (released) await releaseErpPaymentBatch(await b.owner(), run.batchId, { expectedVersion: run.version, channel: 'PROVIDER', provider: 'SYNTHETIC' });
             const seen = await read('controller');
             for (const [route, r] of Object.entries(seen)) {
-                expect([route, leaks(r.text, PRIVATE)]).toEqual([route, []]);
-                // The amounts in the list of what is owed are the defect below.
-                if (!route.includes('payment-obligations')) expect([route, leaks(r.text, amounts)]).toEqual([route, []]);
+                expect([route, leaks(r.text, [...PRIVATE, ...amounts])]).toEqual([route, []]);
             }
             const batch = { kind: 'PAYROLL', lineCount: 2, total: TOTAL, lines: null, linesWithheld: true };
             expect(seen['GET payment-batches/[batchId]']).toMatchObject({ status: 200, json: { ...batch, can: { edit: false, approve: false, return: false } } });
@@ -319,7 +316,7 @@ describe('a salary run and a reader without the payroll key', () => {
         expect((await readErpCashForecast(await b.clerk(), b.bookId, { days: 30 })).obligations).toHaveLength(2);
     });
 
-    test('DEFECT (P21.H): the list of what is owed gives each single salary\'s amount to a reader without the payroll key', async () => {
+    test('the list of what is owed gives no single salary\'s amount or day to a reader without the payroll key', async () => {
         const { paid } = await salaryRun();
         const seen = await asPerson(w.T1, 'controller', async () => ({
             list: await send({ file: `${API}books/[bookId]/payment-obligations/route.ts`, method: 'GET' }, w.T1, { bookId: b.bookId }),
@@ -327,12 +324,17 @@ describe('a salary run and a reader without the payroll key', () => {
         }));
         expect(leaks(seen.list.text, SALARIES.map((s) => s.amount))).toEqual([]);
         expect(leaks(seen.one.text, SALARIES.map((s) => s.amount))).toEqual([]);
+        // Withheld, and never said to be nothing.
+        const withheld = { redacted: true, amount: null, inPayments: null, paid: null, remaining: null, dueDay: null };
+        expect(seen.one.json).toMatchObject(withheld);
+        expect(seen.list.json).toMatchObject({ items: [withheld, withheld] });
     });
 
-    test('DEFECT (P21.H): the audit trail of a salary run names no single salary, which it leaves out when the salary is recorded', async () => {
+    test('the audit trail of a salary run names no single salary', async () => {
         const run = await salaryRun();
         await releaseErpPaymentBatch(await b.owner(), run.batchId, { expectedVersion: run.version, channel: 'PROVIDER', provider: 'SYNTHETIC' });
-        const movementId = await b.movedOut(SALARIES[0].amount);
+        const [first] = await prisma.erpPaymentInstruction.findMany({ where: { batchId: run.batchId }, orderBy: { position: 'asc' }, select: { endToEndRef: true } });
+        const movementId = await b.movedOut(SALARIES[0].amount, first.endToEndRef);
         const { match } = await proposeErpBankMatch(await b.clerk(), b.bookId, { commandId: cmd(), movements: [{ movementId }], targets: [{ kind: 'OTHER', accountCode: '421', amount: `-${SALARIES[0].amount}` }] });
         await approveErpBankMatch(await b.owner(), match.id, { expectedVersion: 1 });
         const states = await prisma.erpPaymentInstruction.findMany({ where: { batchId: run.batchId }, orderBy: { position: 'asc' }, select: { lineState: true } });
@@ -418,10 +420,10 @@ describe('who reaches a payment or a cash box at all', () => {
         const before = await written();
         for (const person of ['owner', 'clerk'] as const) {
             await asPerson(w.T1, person, async () => {
-                // The bank file is a way for money to leave, so it takes the key that prepares payments.
+                // The bank file is a way for money to leave, and the accounts are what a payment is prepared from: both take the key that prepares payments.
                 for (const a of asks(ids)) {
                     const r = await send(a, w.T1, ids);
-                    const refused = a.method !== 'GET' ? 'MODULE_READ_ONLY' : a.file.endsWith('/file/route.ts') ? 'ERP_ACCOUNTING_MANAGE_REQUIRED' : undefined;
+                    const refused = a.method !== 'GET' ? 'MODULE_READ_ONLY' : /\/(file|payment-accounts)\/route\.ts$/.test(a.file) ? 'ERP_ACCOUNTING_MANAGE_REQUIRED' : undefined;
                     expect([nameOf(a), r.status, r.reason]).toEqual([nameOf(a), refused ? 403 : 200, refused]);
                 }
             });

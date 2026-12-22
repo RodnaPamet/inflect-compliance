@@ -7,9 +7,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { SETTLEMENT_MISFITS } from '@/app/t/[tenantSlug]/(app)/erp/payments/[batchId]/SettlementModal';
-import { ERP_BATCH_KINDS, ERP_LINE_STATES } from '@/lib/erp/payments';
+import { ERP_LINE_STATES } from '@/lib/erp/payments';
 import {
     batchNextStep,
+    fileClosed,
     formLineOfSeed,
     knownStateCode,
     lineNextStep,
@@ -21,7 +22,6 @@ import {
     paymentChoices,
     paymentCommandFor,
     paymentFormBody,
-    releaseChannelsOf,
     seedOfFailedLine,
     seedsOfBatch,
     startingPaymentLine,
@@ -44,7 +44,7 @@ function line(over: Partial<PaymentBatchLineWire> = {}): PaymentBatchLineWire {
         state: 'PREPARED', stateCode: null, retryOfInstructionId: null, retriedByInstructionId: null, version: 1, ...over,
     } as unknown as PaymentBatchLineWire;
 }
-const NOTHING = { edit: false, submit: false, cancel: false, approve: false, return: false, release: false, export: false, recordNotice: false };
+const NOTHING = { edit: false, submit: false, cancel: false, approve: false, return: false, release: false, export: false, recordNotice: false, channels: [], settle: false, refresh: false };
 function batch(over: Partial<PaymentBatchWire> = {}): PaymentBatchWire {
     return { status: 'PREPARED', revision: 1, preparedByUserIds: ['u-ana'], approvals: [], approvalExpired: false, dispatch: null, can: NOTHING, ...over } as unknown as PaymentBatchWire;
 }
@@ -111,8 +111,21 @@ describe('what a payment waits for', () => {
         expect(mayRecordNotice(sent('BANK_FILE'), line({ state: 'DISPATCHED' }))).toBe(true);
         expect(mayRecordNotice(sent('BANK_FILE'), line({ state: 'SETTLED' }))).toBe(false);
         expect(mayRecordNotice(batch({ status: 'RELEASED', dispatch: { channel: 'BANK_FILE' } as never }), line({ state: 'DISPATCHED' }))).toBe(false);
-        expect(mayLinkSettlement(sent('BANK_FILE'), line({ state: 'ACCEPTED' }), true)).toBe(true);
-        expect(mayLinkSettlement(sent('BANK_FILE'), line({ state: 'SETTLED' }), true)).toBe(false);
+        const settles = batch({ status: 'RELEASED', can: { ...NOTHING, settle: true } });
+        expect(mayLinkSettlement(settles, line({ state: 'ACCEPTED' }))).toBe(true);
+        expect(mayLinkSettlement(settles, line({ state: 'SETTLED' }))).toBe(false);
+        expect(mayLinkSettlement(sent('BANK_FILE'), line({ state: 'ACCEPTED' }))).toBe(false);
+    });
+
+    it('never says to upload a file that is closed', () => {
+        const file = (lines: PaymentBatchLineWire[], channel = 'BANK_FILE') => fileClosed(batch({ status: 'RELEASED', dispatch: { channel } as never, lines }));
+        const out = line({ state: 'DISPATCHED' });
+        expect(file([out, line({ state: 'ACCEPTED' })])).toBe(false);
+        expect(file([out, line({ state: 'REJECTED' })])).toBe(true);
+        expect(file([out, line({ state: 'ACCEPTED', retriedByInstructionId: 'l9' })])).toBe(true);
+        expect(file([out, line({ state: 'REJECTED' })], 'PROVIDER')).toBe(false);
+        expect(lineNextStep(out, true, true)).toBe('waitBank');
+        expect(lineNextStep(out, false, true)).toBe('waitProvider');
     });
 });
 
@@ -132,11 +145,6 @@ describe('what a batch waits for', () => {
         ['it was sent', batch({ status: 'RELEASED' }), null],
     ])('when %s', (_when, b, next) => {
         expect(batchNextStep(b, 'u-ivo')).toBe(next);
-    });
-
-    it('sends taxes to the sandbox only', () => {
-        expect(ERP_BATCH_KINDS.map((k) => [k, releaseChannelsOf(k).length])).toEqual([['SUPPLIER', 2], ['TAX', 1], ['PAYROLL', 2]]);
-        expect(releaseChannelsOf('TAX')).toEqual(['PROVIDER']);
     });
 });
 

@@ -13,7 +13,7 @@ import { Modal } from '@/components/ui/modal';
 import { UserCombobox } from '@/components/ui/user-combobox';
 import { cashBoxPath, type CashBoxWire } from '@/lib/erp/cash-ui';
 import { erpSend } from '@/lib/erp/send-ui';
-import { useTenantApiUrl, useTenantContext } from '@/lib/tenant-context-provider';
+import { useCurrentUserId, useTenantApiUrl, useTenantContext } from '@/lib/tenant-context-provider';
 import { DialogError } from '../../bank/DialogError';
 
 export type CashBoxStep = 'custodian' | 'close';
@@ -37,6 +37,7 @@ export function BoxStepModal({
     const t = useTranslations('modules');
     const apiUrl = useTenantApiUrl();
     const { tenantSlug } = useTenantContext();
+    const viewerId = useCurrentUserId();
     const [custodianUserId, setCustodianUserId] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -44,6 +45,10 @@ export function BoxStepModal({
     async function submit() {
         if (step === 'custodian' && (!custodianUserId || custodianUserId === box.custodianUserId)) {
             setError(t('erp.cash.boxes.need.otherCustodian'));
+            return;
+        }
+        if (step === 'custodian' && custodianUserId === viewerId) {
+            setError(t('erp.cash.boxes.need.notYourself'));
             return;
         }
         setSaving(true);

@@ -48,6 +48,7 @@ import {
     type PaymentFormLine,
     type SentCommand,
 } from '@/lib/erp/payment-ui';
+import { paymentAccountsPath, type PaymentAccountsAnswer } from '@/lib/erp/payment-master-ui';
 import { ERP_BATCH_KINDS, type ErpBatchKind } from '@/lib/erp/payments';
 import { erpSend } from '@/lib/erp/send-ui';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
@@ -60,13 +61,6 @@ export type BatchFormStart = { mode: 'create' } | { mode: 'edit'; batch: Payment
 /** The bank's file carries this much of the text beside a payment. */
 const REMITTANCE_MAX = 140;
 const EXECUTION_DAYS_AHEAD = 366;
-
-interface AccountWire {
-    id: string;
-    label: string;
-    identifierTail: string;
-    currency: string;
-}
 
 function startingForm(start: BatchFormStart): PaymentForm {
     const today = toYMD(new Date()) ?? '';
@@ -108,7 +102,7 @@ export function BatchFormModal({
 
     const creating = start.mode === 'create';
     const editing = start.mode === 'edit' ? start.batch : null;
-    const accountsRead = useTenantSWR<{ items: AccountWire[] }>(creating ? `/erp/books/${bookId}/bank-accounts` : null);
+    const accountsRead = useTenantSWR<PaymentAccountsAnswer>(creating ? paymentAccountsPath(bookId) : null);
     const accounts = accountsRead.data?.items;
     const account = accounts?.find((a) => a.id === form.bankAccountId) ?? null;
     const currency = creating ? (account?.currency ?? null) : start.batch.currency;
@@ -259,6 +253,7 @@ export function BatchFormModal({
                         <ul className="space-y-compact">
                             {choices.map((choice) => {
                                 const line = form.lines.find((l) => l.key === choice.key) ?? null;
+                                const outside = items.items.find((i) => i.itemId === choice.itemId)?.paidOutside ?? null;
                                 const facts = [
                                     partyName(choice),
                                     choice.dueDay && t('erp.payments.form.due', { day: formatDate(choice.dueDay) }),
@@ -281,6 +276,11 @@ export function BatchFormModal({
                                                 {choice.blocked && <span className="block text-content-warning">{t(`erp.payments.form.blocked.${choice.blocked}`)}</span>}
                                             </span>
                                         </label>
+                                        {line && outside && (
+                                            <InlineNotice variant="warning" id={`erp-payment-outside-${choice.key}`}>
+                                                {t(`erp.payments.form.paidOutside.${outside.code}`, { number: outside.voucherNumber ?? 0 })}
+                                            </InlineNotice>
+                                        )}
                                         {line && !choice.blocked && <PaymentLineFields choice={choice} line={line} money={money} onChange={(patch) => changeLine(choice.key, patch)} />}
                                     </ShadedRow>
                                 );

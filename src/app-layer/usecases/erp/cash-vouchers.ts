@@ -6,7 +6,8 @@
  * its journal and stamps it in ONE transaction under the book's lock, where
  * what the drawer holds is read again: a payment never takes it below zero on
  * its day or on a later one. A decided voucher never changes; a mistake is
- * put right by reversing its journal.
+ * put right by recording the opposite voucher, since a cash journal is never
+ * reversed on its own.
  *
  * A voucher is NOT a fiscal receipt and nothing here issues one: a sale paid
  * in cash is registered on the fiscal device, and `fiscalReceiptRef` is only

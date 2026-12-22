@@ -6,7 +6,8 @@
  *
  * A limit is never edited. One person proposes the next revision, another
  * decides it, and putting it in force supersedes the one before it in the same
- * transaction. An account with no limit in force pays nothing.
+ * transaction. An account with no limit in force pays nothing. Whoever
+ * proposed one may take it back while nobody has decided it.
  *
  * @module usecases/erp/payment-limits
  */
@@ -14,22 +15,22 @@ import type { Prisma } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { logEvent } from '@/app-layer/events/audit';
-import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
+import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/types';
 import { minorAsText, parseAmountMinor } from '@/lib/erp/ledger';
 import { checkedBic } from '@/lib/erp/payment-file';
 import { assertBankAccountActive, isUnique, lockErpBook, readBankAccount, readBankBook } from './bank-accounts';
 import { paymentAudit, refuseOwnPayment, rethrowPaymentGuard } from './payment-guards';
 import {
-    assertErpCommandId, assertErpTreasury, assertErpTreasuryPerson, erpFingerprint, erpPageSize, erpStaleVersion, holdsErpKey, isErpPerson, isErpRecordId,
+    assertErpCommandId, assertErpTreasury, assertErpTreasuryPerson, erpFingerprint, erpPageSize, erpStaleVersion, holdsErpKey, isErpPerson, isErpRecordId, recordErpDenial,
 } from './policy';
 
 export const ERP_PAYMENT_APPROVAL_DAYS_MAX = 30;
-type LimitStatus = 'PROPOSED' | 'IN_FORCE' | 'SUPERSEDED' | 'REJECTED';
+type LimitStatus = 'PROPOSED' | 'IN_FORCE' | 'SUPERSEDED' | 'REJECTED' | 'WITHDRAWN';
 
 const limitSelect = {
     id: true, bookId: true, bankAccountId: true, limitRevision: true, debtorBic: true, instructionMaxMinor: true, batchMaxMinor: true, dayMaxMinor: true,
-    secondApproverFromMinor: true, approvalDays: true, limitStatus: true, proposedByUserId: true, decidedByUserId: true, decidedAt: true, commandHash: true,
-    version: true, createdAt: true,
+    secondApproverFromMinor: true, approvalDays: true, limitStatus: true, proposedByUserId: true, decidedByUserId: true, decidedAt: true, withdrawnByUserId: true,
+    withdrawnAt: true, commandHash: true, version: true, createdAt: true,
 } satisfies Prisma.ErpPaymentLimitSelect;
 export type ErpPaymentLimitRow = Prisma.ErpPaymentLimitGetPayload<{ select: typeof limitSelect }>;
 
@@ -67,7 +68,7 @@ export async function limitViews(db: PrismaTx, ctx: RequestContext, rows: readon
         where: { tenantId: ctx.tenantId, id: { in: ids } }, select: { id: true, accountLabel: true, bankIdentifierTail: true, currency: true }, take: ids.length,
     });
     const accountOf = new Map(accounts.map((a) => [a.id, a]));
-    const approver = isErpPerson(ctx) && ctx.appPermissions?.erp?.treasury_view === true && holdsErpKey(ctx, 'accounting_approve');
+    const person = isErpPerson(ctx) && ctx.appPermissions?.erp?.treasury_view === true;
     return rows.map((l) => {
         const account = accountOf.get(l.bankAccountId);
         return {
@@ -76,7 +77,11 @@ export async function limitViews(db: PrismaTx, ctx: RequestContext, rows: readon
             debtorBic: l.debtorBic, instructionMax: minorAsText(l.instructionMaxMinor), batchMax: minorAsText(l.batchMaxMinor), dayMax: minorAsText(l.dayMaxMinor),
             secondApproverFrom: l.secondApproverFromMinor === null ? null : minorAsText(l.secondApproverFromMinor), approvalDays: l.approvalDays,
             proposedByUserId: l.proposedByUserId, createdAt: l.createdAt.toISOString(), decidedByUserId: l.decidedByUserId, decidedAt: l.decidedAt?.toISOString() ?? null,
-            version: l.version, can: { decide: approver && l.limitStatus === 'PROPOSED' && l.proposedByUserId !== ctx.userId },
+            withdrawnByUserId: l.withdrawnByUserId, withdrawnAt: l.withdrawnAt?.toISOString() ?? null, version: l.version,
+            can: {
+                decide: person && holdsErpKey(ctx, 'accounting_approve') && l.limitStatus === 'PROPOSED' && l.proposedByUserId !== ctx.userId,
+                withdraw: person && holdsErpKey(ctx, 'accounting_manage') && l.limitStatus === 'PROPOSED' && l.proposedByUserId === ctx.userId,
+            },
         };
     });
 }
@@ -207,5 +212,55 @@ export async function decideErpPaymentLimit(ctx: RequestContext, limitId: string
             detailsJson: paymentAudit(inForce ? 'erp_payment_limit_in_force' : 'erp_payment_limit_rejected', { ...auditTerms(l), proposedByUserId: l.proposedByUserId, supersededLimitId }),
         });
         return { limit: await limitView(db, ctx, now), replayed: false };
+    });
+}
+
+/** Take back a proposal nobody has decided. Only its own proposer; anybody else turns it down instead. */
+export async function withdrawErpPaymentLimit(ctx: RequestContext, limitId: string, input: { expectedVersion: number }) {
+    await assertErpTreasuryPerson(ctx, 'accounting_manage', 'ErpPaymentLimit', limitId);
+    const first = await runInTenantContext(ctx, (db) => readLimit(db, ctx, limitId));
+    if (first.proposedByUserId !== ctx.userId) {
+        await recordErpDenial(ctx, 'ErpPaymentLimit', limitId, 'ERP_PAYMENT_LIMIT_NOT_PROPOSER');
+        throw forbidden('Only the person who proposed a payment limit takes it back.', { reason: 'ERP_PAYMENT_LIMIT_NOT_PROPOSER' });
+    }
+    return runInTenantContext(ctx, async (db) => {
+        await lockErpBook(db, first.bookId);
+        const l = await readLimit(db, ctx, limitId);
+        if (l.limitStatus === 'WITHDRAWN' && l.version === input.expectedVersion + 1) return { limit: await limitView(db, ctx, l), replayed: true };
+        if (l.limitStatus !== 'PROPOSED') throw new ConflictError('This payment limit was already decided.', { reason: 'ERP_PAYMENT_LIMIT_DECIDED', status: l.limitStatus });
+        const moved = await db.erpPaymentLimit.updateMany({
+            where: { id: l.id, tenantId: ctx.tenantId, limitStatus: 'PROPOSED', version: input.expectedVersion },
+            data: { limitStatus: 'WITHDRAWN', withdrawnByUserId: ctx.userId as string, withdrawnAt: new Date(), version: input.expectedVersion + 1 },
+        }).catch(rethrowPaymentGuard);
+        const now = await limitView(db, ctx, await readLimit(db, ctx, limitId));
+        if (moved.count !== 1) throw erpStaleVersion('payment limit', now);
+        await logEvent(db, ctx, {
+            action: 'ERP_PAYMENT_LIMIT_WITHDRAWN', entityType: 'ErpPaymentLimit', entityId: l.id, detailsJson: paymentAudit('erp_payment_limit_withdrawn', auditTerms(l)),
+        });
+        return { limit: now, replayed: false };
+    });
+}
+
+/** What a payment is prepared from: a bank account's name and the end of its number, and no balance. */
+export interface ErpPaymentAccount {
+    id: string;
+    label: string;
+    currency: string;
+    identifierTail: string;
+}
+
+/**
+ * The open bank accounts of a book, for whoever prepares a payment or proposes
+ * a limit. They need not hold the bank key, so this says nothing else of them.
+ */
+export async function listErpPaymentAccounts(ctx: RequestContext, bookId: string): Promise<{ bookId: string; items: ErpPaymentAccount[] }> {
+    await assertErpTreasuryPerson(ctx, 'accounting_manage', 'ErpBook', bookId);
+    return runInTenantContext(ctx, async (db) => {
+        const book = await readBankBook(db, ctx, bookId);
+        const rows = await db.erpBankAccount.findMany({
+            where: { tenantId: ctx.tenantId, bookId: book.id, accountStatus: 'ACTIVE' }, select: { id: true, accountLabel: true, currency: true, bankIdentifierTail: true },
+            orderBy: [{ accountLabel: 'asc' }, { id: 'asc' }], take: 200,
+        });
+        return { bookId: book.id, items: rows.map((r) => ({ id: r.id, label: r.accountLabel, currency: r.currency, identifierTail: r.bankIdentifierTail })) };
     });
 }

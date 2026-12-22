@@ -8,8 +8,11 @@
  * and one key has at most one live amount. Paying one says nothing about a
  * filing: `filingId` only points at the return it belongs to.
  *
- * A PAYROLL amount names a person: without `erp.payroll_view` its label,
- * source key and payee are null.
+ * Withdrawing one closes what is still to pay of it: what payments settled
+ * stays paid, and the same source key may then carry its next revision.
+ *
+ * A PAYROLL amount is one person's salary: without `erp.payroll_view` its
+ * label, source key, payee, day and every figure of it are null.
  *
  * @module usecases/erp/payment-obligations
  */
@@ -21,7 +24,7 @@ import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { dateAsDay, dayAsDate, isCalendarDay } from '@/lib/erp/books';
 import { CURRENCY_CODE, minorAsText, parseAmountMinor } from '@/lib/erp/ledger';
-import { ERP_LINE_RESERVING, ERP_OBLIGATION_KINDS, ERP_OBLIGATION_STATUSES, type ErpObligationKind, type ErpPayeeKind } from '@/lib/erp/payments';
+import { ERP_LINE_RESERVING, ERP_OBLIGATION_KINDS, ERP_OBLIGATION_STATUSES, type ErpLineState, type ErpObligationKind, type ErpPayeeKind } from '@/lib/erp/payments';
 import { isUnique, lockErpBook, readBankBook } from './bank-accounts';
 import { paymentAudit, refuseOwnPayment, rethrowPaymentGuard } from './payment-guards';
 import { assertErpPayrollPayments, readPayeeInTx } from './payment-payees';
@@ -40,7 +43,7 @@ export type ErpObligationStatus = (typeof ERP_OBLIGATION_STATUSES)[number];
 const obligationSelect = {
     id: true, bookId: true, obligationKind: true, obligationSource: true, sourceKey: true, sourceRevision: true, obligationLabel: true, payeeId: true,
     ledgerAccountId: true, amountMinor: true, currency: true, dueDay: true, filingId: true, obligationStatus: true, createdByUserId: true, decidedByUserId: true,
-    decidedAt: true, commandHash: true, version: true, createdAt: true,
+    decidedAt: true, withdrawnByUserId: true, withdrawnAt: true, commandHash: true, version: true, createdAt: true,
 } satisfies Prisma.ErpPaymentObligationSelect;
 export type ErpPaymentObligationRow = Prisma.ErpPaymentObligationGetPayload<{ select: typeof obligationSelect }>;
 
@@ -68,26 +71,84 @@ export async function readObligationInTx(db: PrismaTx, ctx: RequestContext, obli
     return row;
 }
 
-/** What payments hold or have settled of each amount, in minor units. */
-async function inPaymentsInTx(db: PrismaTx, ctx: RequestContext, ids: readonly string[]): Promise<Map<string, number>> {
+/** What payments of these states carry of each amount, in minor units. */
+async function inPaymentsInTx(db: PrismaTx, ctx: RequestContext, ids: readonly string[], states: readonly ErpLineState[]): Promise<Map<string, number>> {
     if (ids.length === 0) return new Map();
     const sums = await db.erpPaymentInstruction.groupBy({
-        by: ['obligationId'], where: { tenantId: ctx.tenantId, obligationId: { in: [...ids] }, lineState: { in: [...ERP_LINE_RESERVING, 'SETTLED'] } }, _sum: { amountMinor: true },
+        by: ['obligationId'], where: { tenantId: ctx.tenantId, obligationId: { in: [...ids] }, lineState: { in: [...states] } }, _sum: { amountMinor: true },
     });
     return new Map(sums.map((s) => [s.obligationId as string, s._sum.amountMinor ?? 0]));
 }
 
+const isLive = (status: string) => status === 'PROPOSED' || status === 'APPROVED';
+
 /**
  * What is still to pay of each amount, in minor units: the amount less what
- * payments hold or have settled. An id the workspace does not have is absent.
+ * payments hold or have settled, and nothing of one turned down or withdrawn.
+ * An id the workspace does not have is absent.
  * Read under the book's lock when a payment is decided from it.
  */
 export async function obligationRemainingInTx(db: PrismaTx, ctx: RequestContext, ids: readonly string[]): Promise<Map<string, number>> {
     const wanted = [...new Set(ids)];
     if (wanted.length === 0) return new Map();
-    const rows = await db.erpPaymentObligation.findMany({ where: { tenantId: ctx.tenantId, id: { in: wanted } }, select: { id: true, amountMinor: true }, take: wanted.length });
-    const paid = await inPaymentsInTx(db, ctx, rows.map((r) => r.id));
-    return new Map(rows.map((r) => [r.id, Math.max(0, r.amountMinor - (paid.get(r.id) ?? 0))]));
+    const rows = await db.erpPaymentObligation.findMany({ where: { tenantId: ctx.tenantId, id: { in: wanted } }, select: { id: true, amountMinor: true, obligationStatus: true }, take: wanted.length });
+    const paid = await inPaymentsInTx(db, ctx, rows.map((r) => r.id), [...ERP_LINE_RESERVING, 'SETTLED']);
+    return new Map(rows.map((r) => [r.id, isLive(r.obligationStatus) ? Math.max(0, r.amountMinor - (paid.get(r.id) ?? 0)) : 0]));
+}
+
+/**
+ * Money that left the same liability account outside any payment batch, for
+ * exactly what is still to pay of an approved amount: it may have been paid
+ * already. A reader without bank access is told so, and not which match.
+ */
+export interface ErpPaidOutside {
+    code: 'BANK_MATCH' | 'CASH_VOUCHER';
+    day: string | null;
+    matchId: string | null;
+    voucherId: string | null;
+    voucherNumber: number | null;
+}
+/** The most matches, and the most vouchers, read for one page of amounts. */
+const OUTSIDE_MAX = 500;
+
+/** `ErpPaidOutside` by amount. Matches and vouchers are read once for them all. */
+export async function paidOutsideInTx(
+    db: PrismaTx, ctx: RequestContext, owed: readonly { id: string; bookId: string; ledgerAccountId: string; currency: string; remainingMinor: number; approvedAt: Date }[],
+): Promise<Map<string, ErpPaidOutside>> {
+    const open = owed.filter((o) => o.remainingMinor > 0);
+    if (open.length === 0) return new Map();
+    const bookIds = [...new Set(open.map((o) => o.bookId))];
+    const accountIds = [...new Set(open.map((o) => o.ledgerAccountId))];
+    const figures = [...new Set(open.map((o) => o.remainingMinor))];
+    const since = new Date(Math.min(...open.map((o) => o.approvedAt.getTime())));
+    const matched = await db.erpBankMatchTarget.findMany({
+        where: {
+            tenantId: ctx.tenantId, accountId: { in: accountIds }, signedMinor: { in: figures.map((f) => -f) },
+            // One whose undoing was only asked for is still in the books.
+            match: { bookId: { in: bookIds }, matchStatus: { in: ['APPROVED', 'UNMATCH_REQUESTED'] }, decidedAt: { gt: since } },
+        },
+        select: { accountId: true, signedMinor: true, match: { select: { id: true, currency: true, entryDay: true, decidedAt: true } } }, orderBy: { id: 'asc' }, take: OUTSIDE_MAX,
+    });
+    const settled = matched.length === 0 ? [] : await db.erpPaymentInstruction.findMany({
+        where: { tenantId: ctx.tenantId, settledMatchId: { in: [...new Set(matched.map((t) => t.match.id))] }, amountMinor: { in: figures } },
+        select: { settledMatchId: true, amountMinor: true }, take: OUTSIDE_MAX,
+    });
+    const ofPayment = new Set(settled.map((s) => `${s.settledMatchId}:${s.amountMinor}`));
+    const vouchers = await db.erpCashVoucher.findMany({
+        where: { tenantId: ctx.tenantId, bookId: { in: bookIds }, voucherKind: 'PAYMENT', voucherStatus: 'APPROVED', counterAccountId: { in: accountIds }, amountMinor: { in: figures }, decidedAt: { gt: since } },
+        select: { id: true, voucherNumber: true, voucherDay: true, counterAccountId: true, amountMinor: true, currency: true, decidedAt: true }, orderBy: { voucherNumber: 'asc' }, take: OUTSIDE_MAX,
+    });
+    const bank = ctx.appPermissions?.erp?.bank_view === true;
+    const found = new Map<string, ErpPaidOutside>();
+    for (const o of open) {
+        const after = (at: Date | null) => at !== null && at > o.approvedAt;
+        const t = matched.find((m) => m.accountId === o.ledgerAccountId && -m.signedMinor === o.remainingMinor && m.match.currency === o.currency && after(m.match.decidedAt)
+            && !ofPayment.has(`${m.match.id}:${o.remainingMinor}`));
+        const v = t ? undefined : vouchers.find((c) => c.counterAccountId === o.ledgerAccountId && c.amountMinor === o.remainingMinor && c.currency === o.currency && after(c.decidedAt));
+        if (t) found.set(o.id, { code: 'BANK_MATCH', day: bank ? dateAsDay(t.match.entryDay) : null, matchId: bank ? t.match.id : null, voucherId: null, voucherNumber: null });
+        else if (v) found.set(o.id, { code: 'CASH_VOUCHER', day: dateAsDay(v.voucherDay), matchId: null, voucherId: v.id, voucherNumber: v.voucherNumber });
+    }
+    return found;
 }
 
 export async function obligationViews(db: PrismaTx, ctx: RequestContext, rows: readonly ErpPaymentObligationRow[]) {
@@ -95,8 +156,9 @@ export async function obligationViews(db: PrismaTx, ctx: RequestContext, rows: r
     const payroll = mayReadPayrollPayments(ctx);
     const payeeIds = [...new Set(rows.filter((r) => payroll || r.obligationKind !== 'PAYROLL').map((r) => r.payeeId))];
     const accountIds = [...new Set(rows.map((r) => r.ledgerAccountId))];
-    const [paid, payees, accounts] = [
-        await inPaymentsInTx(db, ctx, rows.map((r) => r.id)),
+    const [held, settled, payees, accounts] = [
+        await inPaymentsInTx(db, ctx, rows.map((r) => r.id), ERP_LINE_RESERVING),
+        await inPaymentsInTx(db, ctx, rows.map((r) => r.id), ['SETTLED']),
         payeeIds.length === 0 ? [] : await db.erpPayee.findMany({
             where: { tenantId: ctx.tenantId, id: { in: payeeIds } },
             select: { id: true, payeeKind: true, payeeLegalName: true, payeeAccountTail: true, payeeStatus: true }, take: payeeIds.length,
@@ -106,23 +168,30 @@ export async function obligationViews(db: PrismaTx, ctx: RequestContext, rows: r
     const payeeOf = new Map(payees.map((p) => [p.id, p]));
     const accountOf = new Map(accounts.map((a) => [a.id, a]));
     const person = isErpPerson(ctx) && ctx.appPermissions?.erp?.treasury_view === true;
+    const remainingOf = (o: ErpPaymentObligationRow) => (isLive(o.obligationStatus) ? Math.max(0, o.amountMinor - (held.get(o.id) ?? 0) - (settled.get(o.id) ?? 0)) : 0);
+    const outside = await paidOutsideInTx(db, ctx, rows.filter((o) => (payroll || o.obligationKind !== 'PAYROLL') && o.obligationStatus === 'APPROVED').flatMap((o) =>
+        (o.decidedAt ? [{ id: o.id, bookId: o.bookId, ledgerAccountId: o.ledgerAccountId, currency: o.currency, remainingMinor: remainingOf(o), approvedAt: o.decidedAt }] : [])));
     return rows.map((o) => {
         const shown = payroll || o.obligationKind !== 'PAYROLL';
         const payee = shown ? payeeOf.get(o.payeeId) : undefined;
         const account = accountOf.get(o.ledgerAccountId);
-        const held = paid.get(o.id) ?? 0;
-        const live = o.obligationStatus === 'PROPOSED' || o.obligationStatus === 'APPROVED';
+        const reserved = held.get(o.id) ?? 0;
+        const paid = settled.get(o.id) ?? 0;
+        /** A figure of one salary is for whoever may read payroll. */
+        const figure = (minor: number) => (shown ? minorAsText(minor) : null);
         return {
             id: o.id, bookId: o.bookId, obligationKind: o.obligationKind as ErpObligationKind, source: o.obligationSource, sourceKey: shown ? o.sourceKey : null, sourceRevision: o.sourceRevision,
             label: shown ? o.obligationLabel : null, redacted: !shown,
             payee: payee ? { id: payee.id, payeeKind: payee.payeeKind as ErpPayeeKind, legalName: payee.payeeLegalName, ibanTail: payee.payeeAccountTail, status: payee.payeeStatus } : null,
             ledgerAccount: { id: o.ledgerAccountId, code: account?.code ?? null, label: account?.label ?? null },
-            amount: minorAsText(o.amountMinor), currency: o.currency, dueDay: dateAsDay(o.dueDay), filingId: o.filingId, status: o.obligationStatus as ErpObligationStatus,
-            inPayments: minorAsText(held), remaining: minorAsText(Math.max(0, o.amountMinor - held)),
-            createdByUserId: o.createdByUserId, createdAt: o.createdAt.toISOString(), decidedByUserId: o.decidedByUserId, decidedAt: o.decidedAt?.toISOString() ?? null, version: o.version,
+            amount: figure(o.amountMinor), currency: o.currency, dueDay: shown ? dateAsDay(o.dueDay) : null, filingId: o.filingId, status: o.obligationStatus as ErpObligationStatus,
+            /** What payments hold or have settled, what of that is settled, and what is still to pay. */
+            inPayments: figure(reserved + paid), paid: figure(paid), remaining: figure(remainingOf(o)), paidOutside: outside.get(o.id) ?? null,
+            createdByUserId: o.createdByUserId, createdAt: o.createdAt.toISOString(), decidedByUserId: o.decidedByUserId, decidedAt: o.decidedAt?.toISOString() ?? null,
+            withdrawnByUserId: o.withdrawnByUserId, withdrawnAt: o.withdrawnAt?.toISOString() ?? null, version: o.version,
             can: {
                 decide: person && shown && o.obligationStatus === 'PROPOSED' && o.createdByUserId !== ctx.userId && holdsErpKey(ctx, 'accounting_approve'),
-                withdraw: person && shown && live && held === 0 && holdsErpKey(ctx, 'accounting_manage'),
+                withdraw: person && shown && isLive(o.obligationStatus) && reserved === 0 && holdsErpKey(ctx, 'accounting_manage'),
             },
         };
     });
@@ -212,7 +281,7 @@ export async function createErpPaymentObligation(ctx: RequestContext, bookId: st
             where: { tenantId: ctx.tenantId, bookId: book.id, obligationSource: MANUAL, sourceKey: input.sourceKey }, orderBy: { sourceRevision: 'desc' },
             select: { id: true, sourceRevision: true, obligationStatus: true },
         });
-        if (last && (last.obligationStatus === 'PROPOSED' || last.obligationStatus === 'APPROVED')) {
+        if (last && isLive(last.obligationStatus)) {
             throw new ConflictError('This source key already has an amount to pay. Withdraw it first.', { reason: 'ERP_PAYMENT_OBLIGATION_LIVE', obligationId: last.id });
         }
         if (last && input.sourceRevision <= last.sourceRevision) {
@@ -283,7 +352,10 @@ export async function decideErpPaymentObligation(ctx: RequestContext, obligation
     });
 }
 
-/** Take back a declared amount that no payment holds or has settled. */
+/**
+ * Take back what is still to pay of an amount, once no payment holds any of
+ * it. What payments settled stays paid and recorded.
+ */
 export async function withdrawErpPaymentObligation(ctx: RequestContext, obligationId: string, input: { expectedVersion: number }) {
     await assertErpTreasuryPerson(ctx, 'accounting_manage', 'ErpPaymentObligation', obligationId);
     const first = await runInTenantContext(ctx, (db) => readObligationInTx(db, ctx, obligationId));
@@ -292,21 +364,23 @@ export async function withdrawErpPaymentObligation(ctx: RequestContext, obligati
         await lockErpBook(db, first.bookId);
         const o = await readObligationInTx(db, ctx, obligationId);
         if (o.obligationStatus === 'WITHDRAWN' && o.version === input.expectedVersion + 1) return { obligation: await obligationView(db, ctx, o), replayed: true };
-        if (o.obligationStatus !== 'PROPOSED' && o.obligationStatus !== 'APPROVED') {
+        if (!isLive(o.obligationStatus)) {
             throw new ConflictError('This amount is no longer to be paid.', { reason: 'ERP_PAYMENT_OBLIGATION_DECIDED', status: o.obligationStatus });
         }
         if (o.version !== input.expectedVersion) throw erpStaleVersion('amount to pay', await obligationView(db, ctx, o));
-        if (((await inPaymentsInTx(db, ctx, [o.id])).get(o.id) ?? 0) > 0) {
-            throw new ConflictError('A payment holds or has paid this amount.', { reason: 'ERP_PAYMENT_OBLIGATION_IN_BATCH' });
+        if (((await inPaymentsInTx(db, ctx, [o.id], ERP_LINE_RESERVING)).get(o.id) ?? 0) > 0) {
+            throw new ConflictError('A payment on its way still holds some of this amount.', { reason: 'ERP_PAYMENT_OBLIGATION_IN_BATCH' });
         }
+        const partPaid = ((await inPaymentsInTx(db, ctx, [o.id], ['SETTLED'])).get(o.id) ?? 0) > 0;
         const moved = await db.erpPaymentObligation.updateMany({
-            where: { id: o.id, tenantId: ctx.tenantId, obligationStatus: o.obligationStatus, version: o.version }, data: { obligationStatus: 'WITHDRAWN', version: o.version + 1 },
+            where: { id: o.id, tenantId: ctx.tenantId, obligationStatus: o.obligationStatus, version: o.version },
+            data: { obligationStatus: 'WITHDRAWN', withdrawnByUserId: ctx.userId as string, withdrawnAt: new Date(), version: o.version + 1 },
         }).catch(rethrowPaymentGuard);
         const now = await obligationView(db, ctx, await readObligationInTx(db, ctx, obligationId));
         if (moved.count !== 1) throw erpStaleVersion('amount to pay', now);
         await logEvent(db, ctx, {
             action: 'ERP_PAYMENT_OBLIGATION_WITHDRAWN', entityType: 'ErpPaymentObligation', entityId: o.id,
-            detailsJson: paymentAudit('erp_payment_obligation_withdrawn', { ...auditFacts(o), wasApproved: o.obligationStatus === 'APPROVED' }),
+            detailsJson: paymentAudit('erp_payment_obligation_withdrawn', { ...auditFacts(o), wasApproved: o.obligationStatus === 'APPROVED', partPaid }),
         });
         return { obligation: now, replayed: false };
     });

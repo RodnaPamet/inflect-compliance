@@ -169,8 +169,10 @@ export async function createErpPayee(ctx: RequestContext, bookId: string, input:
     if (!(ERP_PAYEE_KINDS as readonly string[]).includes(input.payeeKind)) invalid('payeeKind', 'Unknown payee kind.');
     if (input.payeeKind === 'EMPLOYEE') await assertErpPayrollPayments(ctx, 'ErpPayee', '-');
     if ((input.payeeKind === 'SUPPLIER') !== (input.supplierId !== undefined)) invalid('supplierId', 'A supplier payee names its supplier, and no other payee does.');
-    const name = toBankText(sanitizePlainText(input.legalName ?? ''), NAME_MAX);
+    const name = toBankText(sanitizePlainText(input.legalName ?? ''), Number.MAX_SAFE_INTEGER);
     if (!name) invalid('legalName', 'Give the account holder\'s name.');
+    // A bank compares the name it is given: half of one is another name.
+    if (name.length > NAME_MAX) invalid('legalName', 'The account holder\'s name is over 70 letters, the most a bank file carries.', 'ERP_PAYEE_NAME_TOO_LONG');
     const iban = checkedIban(input.iban ?? '');
     if (!iban) invalid('iban', 'This is not a valid IBAN.', 'ERP_IBAN_INVALID');
     const bic = checkedBic(input.bic ?? '');
