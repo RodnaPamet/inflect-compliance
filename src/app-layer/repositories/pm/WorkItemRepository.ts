@@ -1673,7 +1673,7 @@ export class WorkItemRepository {
             where: { tenantId: ctx.tenantId, cycleId },
             orderBy: { id: 'asc' },
             take,
-            select: { id: true, number: true, deletedAt: true, project: { select: { keyPrefix: true } } },
+            select: { id: true, number: true, projectId: true, teamId: true, deletedAt: true, project: { select: { keyPrefix: true } } },
         });
     }
 
@@ -1915,7 +1915,7 @@ export class WorkItemRepository {
             where: { tenantId: ctx.tenantId, milestoneId },
             orderBy: { id: 'asc' },
             take,
-            select: { id: true, number: true, deletedAt: true, project: { select: { keyPrefix: true } } },
+            select: { id: true, number: true, projectId: true, teamId: true, deletedAt: true, project: { select: { keyPrefix: true } } },
         });
     }
 
@@ -1940,7 +1940,7 @@ export class WorkItemRepository {
             where: { tenantId: ctx.tenantId, cycleId, deletedAt: null, stateCategory: OPEN_CATEGORY_FILTER, AND: [JOB_PROJECT_VISIBILITY_WHERE] },
             orderBy: { id: 'asc' },
             take,
-            select: { id: true, number: true, version: true, project: { select: { keyPrefix: true } } },
+            select: { id: true, number: true, version: true, projectId: true, teamId: true, project: { select: { keyPrefix: true } } },
         });
     }
 
