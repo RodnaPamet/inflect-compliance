@@ -444,6 +444,10 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     ChecklistVersion: 'tests/integration/pm-checklists.test.ts',
     ChecklistSection: 'tests/integration/pm-checklists.test.ts',
     ChecklistCheck: 'tests/integration/pm-checklists.test.ts',
+    // PM A33b — records, results and sign-offs.
+    ChecklistRecord: 'tests/integration/pm-checklist-records.test.ts',
+    CheckResult: 'tests/integration/pm-checklist-records.test.ts',
+    ChecklistSignOff: 'tests/integration/pm-checklist-records.test.ts',
     // PM A13a — a work item's review rounds, steps and reviewers.
     WorkItemReviewRound: 'tests/integration/pm-review-record.test.ts',
     WorkItemReviewStep: 'tests/integration/pm-review-record.test.ts',

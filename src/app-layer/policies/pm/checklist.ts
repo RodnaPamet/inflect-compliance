@@ -42,6 +42,9 @@ export function checklistAffordances(ctx: ChecklistViewer): ChecklistAffordances
 /** The module gate and `pm_checklists.view`, a refusal audited. */
 export const assertCanReadChecklists = (ctx: RequestContext, id = '-') => assertPm(ctx, ['pm_checklists', 'view'], 'Checklist', id);
 
+/** The module gate and `pm_checklists.record`, a refusal audited. */
+export const assertCanRecordChecklists = (ctx: RequestContext, id = '-') => assertPm(ctx, ['pm_checklists', 'record'], 'ChecklistRecord', id);
+
 /** The module gate and `pm_checklists.manage`, then `pm_admin.manage` for a workspace checklist, each refusal audited. */
 export async function assertCanManageChecklistsOf(ctx: RequestContext, projectId: string | null, id = '-'): Promise<void> {
     await assertPm(ctx, ['pm_checklists', 'manage'], 'Checklist', id);
