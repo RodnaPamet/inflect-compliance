@@ -38,6 +38,7 @@ import { WORKFLOW_STATE_CATEGORIES, type SavedViewAffordances, type SavedViewDat
 import { LANE_BY_VALUES, categoryColumns, isLaneableField, laneByOf, stateColumns } from './board/board-model';
 import { DEFAULT_CALENDAR_SETTINGS, type CalendarSettings } from './calendar/calendar-settings';
 import type { WorkItemListFilters } from './data/list-filters';
+import { useLiveWorkItems } from './data/use-live-work-items';
 import { useWorkConfig } from './data/use-work-config';
 import { useWorkItemList } from './data/use-work-item-list';
 import { useWorkItemMutations } from './data/use-work-item-mutations';
@@ -149,6 +150,7 @@ function DeletedView({ onBack }: { onBack: () => void }) {
     const tDeleted = useTranslations('modules.pm.workItems');
     const mutations = useWorkItemMutations();
     const { data, error, isLoading } = useTenantSWR<{ rows: DeletedRow[]; truncated: boolean }>('/pm/work-items/deleted');
+    useLiveWorkItems();
     const columns = useMemo(
         () =>
             createColumns<DeletedRow>([
