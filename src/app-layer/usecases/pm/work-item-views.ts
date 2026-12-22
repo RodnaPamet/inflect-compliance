@@ -9,6 +9,7 @@
  */
 import type { RequestContext } from '@/app-layer/types';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
+import { mayTrackTime, mayViewTime } from '@/app-layer/policies/pm/time';
 import { assertCanReadWorkItems, mayAssignWorkItems, mayCommentOnWorkItems, mayCreateWorkItem, mayDeleteWorkItems, mayEditWorkItems } from '@/app-layer/policies/pm/work-item';
 import { mayManageCustomFields } from '@/app-layer/policies/pm/work-config';
 import { CustomFieldRepository } from '@/app-layer/repositories/pm/CustomFieldRepository';
@@ -83,5 +84,6 @@ export function workItemAffordances(ctx: Pick<RequestContext, 'appPermissions'>)
         comment: mayCommentOnWorkItems(ctx),
         delete: mayDeleteWorkItems(ctx),
         manageCustomFields: mayManageCustomFields(ctx),
+        time: { view: mayViewTime(ctx), track: mayTrackTime(ctx) },
     };
 }
