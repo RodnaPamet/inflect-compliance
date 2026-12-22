@@ -801,6 +801,7 @@
   "Give when it happened.": "Посочете кога се е случило.",
   "Gone": "Вече не съществува",
   "Goods of this dispatch came back undelivered.": "Стока от това изпращане се е върнала недоставена.",
+  "Goods this bill was matched to are no longer on the order. Match the bill again before it is posted.": "Част от стоките, с които фактурата е съпоставена, вече не са по поръчката. Съпоставете фактурата отново, преди да бъде осчетоводена.",
   "Group is required. The joiner resolves the security group by this identifier — an Entra object GUID or an AD group DN — and a rule without one names no group to add anybody to.": "Групата е задължителна. Процесът за нови служители намира групата за сигурност по този идентификатор — GUID на обект в Entra или DN на група в AD — а правило без такъв не посочва група, в която да се добави някой.",
   "Group mapping not found": "Съответствието за групата не е намерено",
   "Handoff not found.": "Предаването не е намерено.",

@@ -256,6 +256,21 @@ async function assertNoMatchHolds(db: PrismaTx, ctx: RequestContext, billId: str
     }
 }
 
+/**
+ * Nor while goods it was compared with have left the order since: a receipt
+ * undone, or goods sent back, with less kept now than bills ask for (P25.H).
+ * The match is made again on today's figures. One read in the database, which
+ * asks it again when the journal is written.
+ */
+async function assertMatchedGoodsAreKept(db: PrismaTx, ctx: RequestContext, billId: string): Promise<void> {
+    const [row] = await db.$queryRawUnsafe<{ matchId: string | null }[]>('SELECT erp_bill_match_outdated($1, $2) AS "matchId"', ctx.tenantId, billId);
+    if (row?.matchId) {
+        throw new ConflictError('Goods this bill was matched to are no longer on the order. Match the bill again before it is posted.', {
+            reason: 'ERP_BILL_MATCH_OUTDATED', matchId: row.matchId,
+        });
+    }
+}
+
 export async function postErpSupplierBill(ctx: RequestContext, billId: string, input: ErpBillPostingInput) {
     await assertErpPerson(ctx, 'accounting_manage', 'ErpSupplierBill', billId);
     if (!isErpRecordId(billId)) throw notFound('Supplier bill not found.');
@@ -300,6 +315,7 @@ export async function postErpSupplierBill(ctx: RequestContext, billId: string, i
         const now = await db.erpSupplierBill.findFirst({ where: { id: bill.id, tenantId: ctx.tenantId }, select: { status: true } });
         if (now?.status !== 'APPROVED') throw new ConflictError('Only an approved bill is posted.', { reason: 'ERP_BILL_STATE' });
         await assertNoMatchHolds(db, ctx, bill.id);
+        await assertMatchedGoodsAreKept(db, ctx, bill.id);
     };
     const effects = await postPlan(
         ctx, bill.bookId,
