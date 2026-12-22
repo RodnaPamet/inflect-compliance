@@ -1,5 +1,5 @@
 /**
- * The in-transaction core of review steps (Islestone module A13a; Islestone's
+ * The in-transaction core of review steps (Islestone modules A13a and A13e; Islestone's
  * `usecases/review-engine.ts`, its ADR 0009 and owner decisions 149 to 163,
  * same licensor): opening a step, settling it after a response, a skip or a
  * withdrawal, ending a round, copying the next one, and the waiting-on
@@ -17,6 +17,9 @@
  *   - zero is never complete: a step that resolves to nobody is refused when
  *     a round is sent (`NO_REVIEWERS`), and a step left with nobody stays
  *     open, flagged (`evaluateStep`), never completed;
+ *   - a step's recipient lists become people when it opens, through the one
+ *     resolver (`resolveListRecipients`), and never again: a later change of a
+ *     list asks nobody new and takes nobody away;
  *   - nothing ended is rewritten: children are ended before their parents
  *     (reviewer rows, then the step, then the round), because the triggers
  *     freeze every row of an ended step or round;
@@ -34,6 +37,7 @@ import { afterStepEnds, evaluateStep, nextPendingStep } from '@/app-layer/domain
 import { epochDayToDate, todayIn, workingDaysAfter } from '@/app-layer/domain/pm/schedule/calendar';
 import { isClosedCategory } from '@/app-layer/domain/pm/workflow-state';
 import { logEvent } from '@/app-layer/events/audit';
+import { resolveListRecipients } from '@/app-layer/notifications/pm/recipient-list';
 import type { ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { ReviewRepository, type NewStep, type ReviewRoundRow, type ReviewStepRow } from '@/app-layer/repositories/pm/ReviewRepository';
@@ -58,17 +62,28 @@ function ownersOf(item: { assigneeId: string | null }, round: { startedByUserId:
     return [...new Set([item.assigneeId, round.startedByUserId].filter((u): u is string => Boolean(u)))];
 }
 
+/** Whom a step names: members, and recipient lists read when it opens. */
+export interface NamedReviewers {
+    memberIds: readonly string[];
+    listIds: readonly string[];
+}
+
 export interface EligibleReviewers {
-    /** The people who may be asked, each once, in the order named. */
+    /** The people who may be asked, each once: the members in the order named, then the lists' people. */
     userIds: string[];
+    /** The list each person came from; `null` when named directly, a list's too. */
+    via: Map<string, string | null>;
     /** Named people who may not be asked now, and why. */
     dropped: Array<{ userId: string; reason: 'NOT_ELIGIBLE' | 'BECAME_ASSIGNEE' }>;
 }
 
 /**
- * Who may be asked to review the item now: of the members named, the ACTIVE
- * ones whose role in the module sees its projects, never the item's assignee,
- * never anyone excluded. Their memberships are read `FOR KEY SHARE`: every
+ * Who may be asked to review the item now: of the members named and the live
+ * lists' people (`resolveListRecipients`: the workspace's lists and the item's
+ * project's), the ACTIVE ones whose role in the module sees its work items,
+ * never the item's assignee, never anyone excluded. A list's people who may
+ * not be asked are left out; a member named who may not be is in `dropped`.
+ * Their memberships are read `FOR KEY SHARE`: every
  * caller holds the item's row first, so a member's removal past its
  * membership lock is waited for and the person not asked, and one that comes
  * later withdraws the row again before its delete. A reviewer row has no key
@@ -77,32 +92,52 @@ export interface EligibleReviewers {
 export async function eligibleReviewers(
     db: PrismaTx,
     ctx: RequestContext,
-    item: { assigneeId: string | null },
-    memberIds: readonly string[],
+    item: { projectId: string; assigneeId: string | null },
+    named: NamedReviewers,
     excludeUserIds: readonly string[] = [],
 ): Promise<EligibleReviewers> {
-    const named = [...new Set(memberIds)];
-    const active = await PmMemberRepository.lockActiveUserIds(db, ctx, named);
+    const memberIds = new Set(named.memberIds);
+    const resolved = await resolveListRecipients(db, ctx, {
+        listIds: named.listIds,
+        projectId: item.projectId,
+        alsoUserIds: [...memberIds],
+        may: (p) => p.pm_work_items.view,
+    });
+    const active = await PmMemberRepository.lockActiveUserIds(db, ctx, resolved.userIds);
     const excluded = new Set(excludeUserIds);
     const userIds: string[] = [];
     const dropped: EligibleReviewers['dropped'] = [];
-    for (const id of named) {
+    for (const id of resolved.named) {
         const isAssignee = item.assigneeId !== null && id === item.assigneeId;
         if (active.has(id) && !isAssignee && !excluded.has(id)) userIds.push(id);
-        else dropped.push({ userId: id, reason: isAssignee ? 'BECAME_ASSIGNEE' : 'NOT_ELIGIBLE' });
+        else if (memberIds.has(id)) dropped.push({ userId: id, reason: isAssignee ? 'BECAME_ASSIGNEE' : 'NOT_ELIGIBLE' });
     }
-    return { userIds, dropped };
+    return { userIds, via: resolved.via, dropped };
 }
 
-/** The members named on a step and still asked. */
-export function namedMemberIds(step: ReviewStepRow): string[] {
-    return step.reviewers.filter((r) => r.withdrawnAt === null).map((r) => r.userId);
+/** The recipient lists a step names. */
+const listIdsOf = (step: ReviewStepRow): string[] => step.lists.map((l) => l.recipientListId);
+
+/**
+ * Who a step not yet opened would ask now. A person withdrawn from it stays
+ * withdrawn when one of its lists holds them too: their row is there already.
+ */
+export async function reviewersToAsk(
+    db: PrismaTx,
+    ctx: RequestContext,
+    item: { projectId: string; assigneeId: string | null },
+    step: ReviewStepRow,
+    excludeUserIds: readonly string[] = [],
+): Promise<EligibleReviewers> {
+    const memberIds = step.reviewers.filter((r) => r.viaRecipientListId === null && r.withdrawnAt === null).map((r) => r.userId);
+    const withdrawn = step.reviewers.filter((r) => r.withdrawnAt !== null).map((r) => r.userId);
+    return eligibleReviewers(db, ctx, item, { memberIds, listIds: listIdsOf(step) }, [...excludeUserIds, ...withdrawn]);
 }
 
 /**
- * Open a PENDING step: withdraw named people who may no longer be asked,
- * store its due day in working days from today, audit, and ask its
- * reviewers. With `refuseEmpty` (a round being sent) a step that resolves to
+ * Open a PENDING step: withdraw named people who may no longer be asked, add
+ * its lists' people, store its due day in working days from today, audit, and
+ * ask its reviewers. With `refuseEmpty` (a round being sent) a step that resolves to
  * nobody is a 409 `NO_REVIEWERS`; otherwise it opens flagged and its owners
  * are told.
  */
@@ -115,9 +150,9 @@ export async function openStepInTx(
     now: Date,
     opts: { refuseEmpty: boolean; excludeUserIds?: readonly string[] },
 ): Promise<void> {
-    const eligible = await eligibleReviewers(db, ctx, item, namedMemberIds(step), opts.excludeUserIds);
+    const eligible = await reviewersToAsk(db, ctx, item, step, opts.excludeUserIds);
     if (eligible.userIds.length === 0 && opts.refuseEmpty) {
-        throw new ConflictError(`Nobody can be asked to review at the step "${step.name}". Name a member who can see this project.`, {
+        throw new ConflictError(`Nobody can be asked to review at the step "${step.name}". Name a member who can see this project, or a recipient list that has some.`, {
             reason: 'NO_REVIEWERS',
             stepId: step.id,
         });
@@ -127,6 +162,8 @@ export async function openStepInTx(
         const ids = eligible.dropped.filter((d) => d.reason === reason).map((d) => already.get(d.userId)?.id).filter((x): x is string => Boolean(x));
         await ReviewRepository.withdrawReviewers(db, ctx, ids, reason, now);
     }
+    const fromLists = eligible.userIds.filter((id) => !already.has(id));
+    await ReviewRepository.addReviewers(db, ctx, step, fromLists.map((userId) => ({ userId, viaRecipientListId: eligible.via.get(userId) ?? null })));
     // Working days on the item's team's calendar, else the workspace's, and
     // "today" in that calendar's zone.
     // The day is stored: no later change to a calendar moves it.
@@ -145,6 +182,7 @@ export async function openStepInTx(
             roundNumber: round.number,
             stepId: step.id,
             reviewerIds: eligible.userIds,
+            recipientListIds: listIdsOf(step),
             dropped: eligible.dropped,
             dueOn: dueOn.toISOString().slice(0, 10),
         },
@@ -154,7 +192,7 @@ export async function openStepInTx(
     else ringReviewRequested(db, ctx, item.id, step, eligible.userIds, round.startedByUserId);
 }
 
-/** The step definitions a new round copies: names, modes, days and named members. */
+/** The step definitions a new round copies: names, modes, days, named members and live lists, never a list's people. */
 async function copiedSteps(db: PrismaTx, ctx: RequestContext, item: ReviewItem, round: ReviewRoundRow): Promise<NewStep[]> {
     const dropReasons = new Set(['MEMBER_REMOVED', 'REMOVED_BY_PERSON', 'BECAME_ASSIGNEE']);
     const wanted = round.steps.map((s) => ({
@@ -162,7 +200,7 @@ async function copiedSteps(db: PrismaTx, ctx: RequestContext, item: ReviewItem, 
         members: [
             ...new Set(
                 s.reviewers
-                    .filter((r) => !dropReasons.has(r.withdrawnReason ?? ''))
+                    .filter((r) => r.viaRecipientListId === null && !dropReasons.has(r.withdrawnReason ?? ''))
                     .map((r) => r.userId)
                     .filter((u) => u !== item.assigneeId),
             ),
@@ -176,6 +214,7 @@ async function copiedSteps(db: PrismaTx, ctx: RequestContext, item: ReviewItem, 
         mode: w.step.mode as ReviewStepMode,
         dueInWorkingDays: w.step.dueInWorkingDays,
         memberIds: w.members.filter((u) => active.has(u)),
+        recipientListIds: w.step.lists.filter((l) => l.list.archivedAt === null).map((l) => l.recipientListId),
     }));
 }
 
