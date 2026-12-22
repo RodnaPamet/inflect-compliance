@@ -1166,7 +1166,7 @@ sub-phases it brings and its rough size.
 | A31 (built, in three parts; file names in search are left) | Files: storage, the file check, uploads, attachments on items and comments | 4.4a–b | L |
 | A32 (five parts are built; images inside a page or a canvas, the filed PDF and file names in search are left) | Attachments on pages and canvases, allow and re-check, a check's evidence | 4.4c | M |
 | A33 (built; files on a result came with A32, the filed PDF and the emails are left) | Checklists, records, sign-offs, PDFs | 4.5 | L |
-| A34 (in parts; the first is built) | Electrical design | 4.6 | L |
+| A34 (in parts; the core and the library's server are built) | Electrical design | 4.6 | L |
 | A35 (in five parts; four are built) | Automation engine | 5.1a–b | L |
 | A36 | Automation triggers, actions and builder | 5.1c–d | L |
 | A37 (built) | Public API v1, idempotent requests, webhooks, project-restricted keys | 5.2 | L |
@@ -4882,6 +4882,24 @@ its owner decisions 399 to 417, 565 to 570 and 582 to 606):
   (`src/lib/csv/format-csv.ts`), which quotes every cell; the text it guards against
   formulas is the same.
 - **Tests.** `tests/unit/pm/electrical/`.
+
+As built (A34b, electrical design's setting and equipment library, on the server:
+Islestone's sub-phases 4.6a and 4.6b):
+- **Two tables** (`prisma/schema/pm-electrical.prisma`):
+  `TenantElectricalDesignSettings`, one row a workspace and off without one, and
+  `ElectricalEquipment`, a kind, a manufacturer, a model and the kind's values as one
+  JSON object. A symbol is never a row: it is in its canvas's document.
+- **The setting** is read under `pm_admin.view` and changed under `pm_admin.manage`,
+  audited with its value before and after. It decides what is offered, never what a
+  stored drawing keeps or shows (Islestone's decision 411).
+- **The library** is read by whoever reads pages and changed by an admin. Its names
+  are unique in their kind whatever the case, held by an index on their lower-case
+  forms; each value is checked against the spec's bounds on every write; a remark is
+  encrypted. A CSV of one kind is imported all or nothing. No audit entry holds a
+  name, a value or a remark. An entry is deleted for good: a drawing copies values and
+  keeps them.
+- **Nothing offers them yet**: the settings pages and the canvas follow.
+- **Tests.** `tests/integration/pm-electrical.test.ts`.
 
 As built (A35a, the automation events and their outbox; A35 is Islestone's 5.1a
 and 5.1b in five parts: a, this; b, the engine; c, the "Notify" action and the
