@@ -1079,6 +1079,8 @@ export interface JobPayloadMap {
     'pm-calendar-teardown': { tenantId: string; connectionId: string };
     /** Islestone module A31a: detect, scan and store one finished upload. */
     'pm-file-check': { tenantId: string; uploadId: string };
+    /** Islestone module A31b: make one available image's thumbnail and its stripped preview copy. */
+    'pm-file-thumbnail': { tenantId: string; storedFileId: string };
     /** Islestone module A31a: queue a workspace's due file checks, end its abandoned uploads and delete its removed files' bytes. */
     'pm-file-sweep': { tenantId: string };
     /** Islestone module A31a: purge a workspace's attachments removed or held past the window, and the files nothing names. */
@@ -2391,6 +2393,14 @@ export const JOB_DEFAULTS: Record<JobName, {
         // whatever stopped half way once its lease lapses.
         attempts: 1,
         backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-file-thumbnail': {
+        // Retried: a store that did not answer. An image that cannot be read is
+        // not: it ends with no copies, and the file is still downloaded.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 30_000 },
         removeOnComplete: 100,
         removeOnFail: 500,
     },

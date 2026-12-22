@@ -16,3 +16,54 @@ export const UPLOAD_CHUNK_BYTES = 5 * 1024 * 1024;
 
 /** The response header naming the attachment a finished upload made; absent for a comment's file. */
 export const ATTACHMENT_ID_HEADER = 'X-Attachment-Id';
+
+/** The waits before each retry of a failed chunk (milliseconds). */
+export const UPLOAD_RETRY_DELAYS_MS = [0, 1_000, 3_000, 5_000] as const;
+
+/**
+ * The images a thumbnail and a stripped preview copy are made of (Islestone's
+ * decision 458). An SVG is not one: it is script.
+ */
+export const IMAGE_CONTENT_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] as const;
+
+export type PreviewKind = 'image' | 'pdf';
+
+/** How a detected type is previewed, or null: every other type is only downloaded. */
+export function previewKindOf(contentType: string | null): PreviewKind | null {
+    if (contentType === 'application/pdf') return 'pdf';
+    return (IMAGE_CONTENT_TYPES as readonly (string | null)[]).includes(contentType) ? 'image' : null;
+}
+
+/** One attachment as the routes answer it: never a store key, a hash or a link into the store. */
+export interface AttachmentData {
+    id: string;
+    fileName: string;
+    byteCount: number;
+    /**
+     * `checking` while the malware check runs, `available` once it is clean (or
+     * was allowed), `quarantined` or `unchecked` when it is held: no byte of a
+     * held file is ever served.
+     */
+    state: 'checking' | 'available' | 'quarantined' | 'unchecked';
+    /** How it can be shown; null: only downloaded. */
+    preview: PreviewKind | null;
+    /** The image's stripped copies are made. */
+    thumbnail: boolean;
+    imageWidth: number | null;
+    imageHeight: number | null;
+    createdAt: string;
+    /** Who attached it; `name` null for a person who left the workspace. */
+    createdBy: { id: string; name: string | null };
+    /** The reader may remove it, asked on the server. */
+    removable: boolean;
+}
+
+export interface WorkItemAttachmentsData {
+    attachments: AttachmentData[];
+    /** Whether the reader may attach to the item, and to a comment they write on it; both false where a start would be refused. */
+    viewer: { attach: boolean; attachToComment: boolean };
+}
+
+/** `?as=` of the read route. */
+export const FILE_READS = ['download', 'preview', 'thumbnail'] as const;
+export type FileReadAs = (typeof FILE_READS)[number];

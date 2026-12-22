@@ -1156,7 +1156,7 @@ sub-phases it brings and its rough size.
 | A28 (built) | Live views and presence | 4.3b–c | M |
 | A29 (built) | Canvas: the kind, schema, binding, editing | 4.2a–b | L |
 | A30 (built) | Work items on the canvas, tidy up, versions, export | 4.2c–d | L |
-| A31 (in three parts; the first is built) | Files: storage, the file check, uploads, attachments on items and comments | 4.4a–b | L |
+| A31 (in three parts; two are built) | Files: storage, the file check, uploads, attachments on items and comments | 4.4a–b | L |
 | A32 | Attachments on pages and canvases, allow and re-check | 4.4c | M |
 | A33 | Checklists, records, sign-offs, PDFs | 4.5 | L |
 | A34 | Electrical design | 4.6 | L |
@@ -4603,10 +4603,54 @@ comments as people read, download, preview and remove them; c, the browser):
   cannot be queued at the finish is left to the sweep (theirs fails the upload);
   a resume probe (`HEAD`) has no budget of its own, because Platform's wrapper
   limits writes only.
-- **Not here yet**: files on pages and canvases, an image in a page, "Allow this
+- **Not in A31**: files on pages and canvases, an image in a page, "Allow this
   file" and the re-check (A32; the allowance's columns are in the table); the
-  files of an intake email (Islestone's 4.4d, no row in this map); file names in
-  search (A11, decision 841); a check result's evidence (A33).
+  files of an intake email (Islestone's 4.4d, no row in this map); a check
+  result's evidence (A33).
+
+As built (A31b, attachments on the server: read, download, preview, remove, and
+what follows a check; Islestone's 4.4b without its browser):
+- **Who reads a file** is who reads what it is attached to: an item in a project
+  the reader does not see, or a comment that is gone, makes its file a 404.
+  Attaching to and removing from an item is its editors'; a comment's files are
+  its author's, never while it is the item's marked answer, and go with it when
+  it is deleted. A removal is soft; A31a's purge deletes it after 30 days.
+- **A comment takes the files its author sent while writing it** (`uploadIds`, at
+  most 20), in the transaction that writes it: all of them, or a 400
+  `UPLOADS_NOT_READY` and no comment. It locks the workspace's counter before
+  the uploads, as a check's promotion does, so a file whose check ends at the
+  same moment is audited once.
+- **A download** is audited (`FILE_DOWNLOADED`, ids only) and answered with a
+  redirect to a link of five minutes: the store's signed one, or for the local
+  store `…/content` with a token bound to the workspace, the file and the
+  person. Every key passes `assertPmFileKey`. A file still being checked is a
+  409, a held one a 403, to every role (`assertServable`, one seam, held by a
+  guard).
+- **A preview** is streamed through the app in a sandbox, so the page's policy
+  names no store: a PDF as it is, an image only as the copy the
+  `pm-file-thumbnail` job made (`sharp`, in the worker: WebP at 480 pixels and
+  the original's format at 2,560, turned upright, its metadata dropped). Every
+  other type is only downloaded.
+- **Bells**: an item's watchers hear "new attachment" once per uploader, item and
+  hour, never the uploader. A held file rings its uploader, or the module's
+  Owners once that person left, in the bell alone; the two types left the
+  guard's waiting list and joined the preferences. Never a file's name.
+- **Lists** count an item's own files in one grouped read after the page
+  (`attachmentCount`, Islestone's decision 517); nothing is read or answered
+  while `PM_FILES` is closed. Open items follow each other's files through
+  A28's `attachments` notices.
+- **A member who leaves** keeps nothing of theirs from being read: their files
+  stay, uploaded by a former member.
+- **Changed in the platform**: `contentDispositionHeaderWithLetters` and the S3
+  provider's `downloadFilenameLetters` keep a Bulgarian file name in a
+  download (RFC 5987); every other caller's header is as it was.
+- Differences from Islestone: a comment's file rings the watchers nothing of its
+  own, because the comment's bell already did and a comment never sent should
+  not ring; a held file of a deleted item rings nobody; the bells are gathered
+  in the check's own transaction, so they cannot be lost between it and the job.
+- **Not here yet**: the browser (A31c); file names in search (Islestone's own
+  part of its 4.4b, its decision 452: `AttachmentSearchVector` and
+  `search_attachment_names`; A11 left it to the files).
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
