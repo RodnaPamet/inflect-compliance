@@ -28,6 +28,7 @@ import { sideDoorTenantWhere } from '@/lib/edition/edition';
 import { prisma } from '@/lib/prisma';
 import '../integrations/bootstrap'; // populate the provider registry in THIS module graph (see usecases/integrations)
 import { registry, integrationRegistry } from '../integrations/registry';
+import { deliveryCheckJobId } from '../integrations/execution-rows';
 import { isWebhookEventProvider } from '../integrations/types';
 import type { WebhookProcessResult } from '../integrations/types';
 import { PrismaSyncMappingStore } from '../integrations/prisma-sync-store';
@@ -492,7 +493,7 @@ export async function processIncomingWebhook(input: WebhookInput): Promise<Webho
                 await enqueue(
                     'automation-runner',
                     { tenantId: matchedConnection.tenantId, delivery: { eventId: event.id, automationKeys } },
-                    { jobId: `automation-delivery-${event.id}` },
+                    { jobId: deliveryCheckJobId(event.id) },
                 );
                 checksStarted = automationKeys;
             }

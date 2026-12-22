@@ -23,3 +23,8 @@ export const DELIVERY_ONLY_EXECUTION = {
 export function deliveryRunId(eventId: string): string {
     return `webhook-${eventId}`;
 }
+
+/** The queue job id of those checks: colon-free, and the delivery's own. */
+export function deliveryCheckJobId(eventId: string): string {
+    return `automation-delivery-${eventId}`;
+}
