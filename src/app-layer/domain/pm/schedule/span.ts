@@ -17,6 +17,12 @@ export interface DaySpan {
     end: EpochDay;
 }
 
+/** An item's stored dates as epoch days (what `movePlannedDates` moves, A15). */
+export interface PlannedDates {
+    startDate: EpochDay | null;
+    dueDate: EpochDay | null;
+}
+
 /** The span of several spans: the earliest start to the latest end; `null` for none. */
 export function spanOf(spans: Iterable<DaySpan | null | undefined>): DaySpan | null {
     let out: DaySpan | null = null;
