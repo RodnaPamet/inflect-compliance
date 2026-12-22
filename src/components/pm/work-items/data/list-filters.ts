@@ -28,7 +28,7 @@ export interface WorkItemListFilters {
     cycleId?: string;
     /** Milestone ids and `none` (A7b). */
     milestoneId?: string;
-    /** Member ids an item waits on and `none` (nobody) (A10a). */
+    /** Member ids an item waits on, `none` (nobody) (A10a) and `me` (the caller, A12a). */
     waitingOnId?: string;
     /** `me` only: the server reads the caller from the request context. */
     watching?: 'me';
@@ -95,6 +95,11 @@ function inList(raw: string | undefined, value: string | null): boolean | undefi
     return values.includes(value);
 }
 
+/** Does the list name the caller as the person items wait on (`waitingOnId=me`, A12a)? */
+export function waitsOnMe(filters: WorkItemListFilters): boolean {
+    return !!filters.waitingOnId?.split(',').some((v) => v.trim() === 'me');
+}
+
 /** Does `row` belong in a list loaded with `filters`? `unknown` when a facet the client cannot evaluate is set. */
 export function rowBelongs(filters: WorkItemListFilters, row: WorkItemRow): 'yes' | 'no' | 'unknown' {
     const f = normaliseFilters(filters);
@@ -111,13 +116,14 @@ export function rowBelongs(filters: WorkItemListFilters, row: WorkItemRow): 'yes
         // `current` names cycles only the server resolves: undecided here.
         f.cycleId && !f.cycleId.split(',').includes('current') ? inList(f.cycleId, row.cycleId ?? null) : undefined,
         inList(f.milestoneId, row.milestoneId ?? null),
-        inList(f.waitingOnId, row.waitingOnUserId ?? null),
+        f.waitingOnId && !waitsOnMe(f) ? inList(f.waitingOnId, row.waitingOnUserId ?? null) : undefined,
         f.labelId ? f.labelId.split(',').some((id) => row.labelIds.includes(id)) : undefined,
     ];
     if (checks.some((c) => c === false)) return 'no';
     // The watcher set is not on the row: a watch or unwatch revalidates the lists.
+    // `waitingOnId=me` names the caller only the server knows: a waiting-on write revalidates those lists.
     // A field condition is the server's to decide (A5c).
-    if (f.q || f.due || f.watching || f.customFields || f.cycleId?.split(',').includes('current')) return 'unknown';
+    if (f.q || f.due || f.watching || waitsOnMe(f) || f.customFields || f.cycleId?.split(',').includes('current')) return 'unknown';
     return 'yes';
 }
 

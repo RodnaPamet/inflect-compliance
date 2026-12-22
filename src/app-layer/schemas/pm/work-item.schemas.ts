@@ -91,7 +91,7 @@ export const WorkItemQuerySchema = z
         cycleId: z.string().max(2000).optional(),
         /** Milestone ids and `none`, comma-joined (A7a). */
         milestoneId: z.string().max(2000).optional(),
-        /** User ids the item waits on and `none` (nobody), comma-joined (A10a). */
+        /** User ids the item waits on, `none` (nobody) and `me` (the caller, A12a), comma-joined (A10a). */
         waitingOnId: z.string().max(2000).optional(),
         createdById: z.string().max(2000).optional(),
         /** Only `me`: the caller's watched items, resolved from the request context. */
