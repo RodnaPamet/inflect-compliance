@@ -4711,8 +4711,8 @@ the first part of Islestone's 4.4c):
   and links to the page. An open page hears of its files through the live
   `page` notice (`op: attachments`). A purged page's files go by cascade, and
   the nightly attachment purge deletes their bytes.
-- Left for the parts after it: the pages in the browser, images inside a page's text and on a canvas (Islestone's
-  `placement`), and the search of file names.
+- Left for the parts after it: the browser (A32c), images inside a page's text
+  and on a canvas (Islestone's `placement`), and the search of file names.
 
 As built (A32b, "Allow this file" and the re-check on the server; Islestone's
 4.4c, its owner decisions 462, 463 and 520), for a file on an item, a page or a
@@ -4733,7 +4733,24 @@ comment on either:
 - **The trigger** `pm.stored_file_write_once` admits those changes and no other
   (migration `20270125110000_pm_file_recheck`).
 - An attachment's answer says `allowable` and `recheckable`, asked on the server.
-  The buttons come with the browser's part.
+
+As built (A32c, those files in the browser, in English and Bulgarian;
+Islestone's 4.4c components):
+- **Attachments** stands on a page and on a canvas between its subpages and its
+  comments: the item's own list, previews, choice, drop and paste over the
+  page's addresses, which the list and the preview read from one context
+  (`file-paths.tsx`). A comment on either takes files while it is written, waits
+  for them, and shows them under it. Closed (`PM_FILES`), the page says nothing
+  of files (`PageDetail.files`) and asks for none.
+- **A held file's row** offers "Check again" and "Allow this file" where the
+  server's answer does, on an item, a page and a comment alike; the second asks
+  for the reason in a dialog. Both load on demand. An allowed file says that an
+  owner allowed it without a clean check, and offers only its download.
+- Differences from Islestone: the dialog says the reason is kept with the file,
+  where theirs says the audit trail, because here the trail holds its length
+  alone; a page takes a paste, as an item does.
+- Not here yet: images inside a page's text and on a canvas; files on a
+  checklist's result, with the filed PDF; the search of file names.
 
 As built (A33a, checklists and their versions on the server: Islestone's
 sub-phase 4.5a without its pages):
