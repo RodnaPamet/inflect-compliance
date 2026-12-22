@@ -31,7 +31,7 @@ import { formatDate } from '@inflect/ui/lib/format-date';
 import { countedEstimate } from '@/lib/pm/work-items/estimate';
 import type { WorkItemRow } from '@/lib/pm/work-items/types';
 
-import { PriorityBadge } from '../badges';
+import { PriorityBadge, ReviewBadge } from '../badges';
 import type { WorkItemListFilters } from '../data/list-filters';
 import { memberLabel, useMembers, useWorkConfig } from '../data/use-work-config';
 import { useWorkItemList, type WorkItemListResult } from '../data/use-work-item-list';
@@ -156,6 +156,7 @@ function BoardCard(props: CardProps) {
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-tight">
                 <PriorityBadge priority={row.priority} />
+                <ReviewBadge review={row.review} compact />
                 {row.dueDate && <span className="whitespace-nowrap text-xs text-content-muted">{tCard('board.due', { date: formatDate(row.dueDate) })}</span>}
                 {estimate !== null && (
                     <span className="whitespace-nowrap rounded border border-border-subtle px-1 text-xs text-content-muted">
