@@ -49,6 +49,7 @@ import { CheckCard } from './CheckCard';
 import { SignOffBlock } from './SignOffBlock';
 
 const FailureItemDialog = dynamic(() => import('./FailureItemDialog').then((m) => m.FailureItemDialog), { ssr: false });
+const RecordPdf = dynamic(() => import('./RecordPdf').then((m) => m.RecordPdf), { ssr: false });
 const MoveDialog = dynamic(() => import('./MoveDialog').then((m) => m.MoveDialog), { ssr: false });
 
 /** The first id a completion problem names: where its link goes. */
@@ -63,7 +64,7 @@ export function ChecklistRecordView({ initial, hasWorkConfig, back }: { initial:
     const toast = useToast();
     const tenantHref = useTenantHref();
     const apiUrl = useTenantApiUrl();
-    const { data } = useChecklistRecord(initial.id, initial);
+    const { data, mutate } = useChecklistRecord(initial.id, initial);
     const w = data ?? initial;
     const writes = useChecklistRecordWrites();
     const people = w.people;
@@ -154,6 +155,7 @@ export function ChecklistRecordView({ initial, hasWorkConfig, back }: { initial:
                         </a>
                     </div>
                 )}
+                {w.pdf && <RecordPdf recordId={w.id} pdf={w.pdf} onChanged={() => void mutate()} />}
                 {w.status === 'CANCELLED' && (
                     <div className="space-y-tight rounded-md border border-border-subtle p-default" role="status">
                         <p className="text-sm text-content-emphasis">{t('cancelledBy', { name: nameOf(w.cancelledByUserId), when: w.cancelledAt ? formatDateTime(w.cancelledAt) : '' })}</p>
