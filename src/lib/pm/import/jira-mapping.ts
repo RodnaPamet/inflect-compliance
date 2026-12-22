@@ -18,7 +18,7 @@
  */
 import { z } from 'zod';
 
-import { CsvDefaultsSchema, CsvTargetSchema, foldValue, WORK_ITEM_PRIORITIES, type ImportPriority } from './csv-mapping';
+import { CsvDefaultsSchema, CsvTargetSchema, foldValue, suggestStates, WORK_ITEM_PRIORITIES, type ImportPriority } from './csv-mapping';
 
 const id = z.string().min(1).max(64);
 
@@ -88,20 +88,8 @@ export function suggestJiraStatuses(
     statuses: readonly JiraCatalogueStatus[],
     states: ReadonlyArray<{ id: string; name: string; category: string }>,
 ): Record<string, string> {
-    const byName = new Map(states.map((s) => [foldValue(s.name), s.id]));
-    const out: Record<string, string> = {};
-    for (const s of statuses) {
-        const named = byName.get(foldValue(s.name));
-        if (named) {
-            out[s.id] = named;
-            continue;
-        }
-        // Jira's "new" is the module's Unstarted (never Backlog unless that is all there is); "done" is Done, never Cancelled.
-        const prefer: string[] = s.category === 'done' ? ['DONE'] : s.category === 'indeterminate' ? ['STARTED'] : ['UNSTARTED', 'BACKLOG'];
-        const hit = prefer.map((c) => states.find((st) => st.category === c)).find(Boolean);
-        if (hit) out[s.id] = hit.id;
-    }
-    return out;
+    // Jira's "new" is the module's Unstarted (never Backlog unless that is all there is); "done" is Done, never Cancelled.
+    return suggestStates(statuses, states, (s) => (s.category === 'done' ? ['DONE'] : s.category === 'indeterminate' ? ['STARTED'] : ['UNSTARTED', 'BACKLOG']));
 }
 
 /** Suggested types: the same name, without regard to case. */
