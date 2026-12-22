@@ -94,6 +94,7 @@ describe('moduleOfJobName', () => {
             'pm-calendar-sync-connection',
             'pm-calendar-teardown',
             'pm-file-check',
+            'pm-file-thumbnail',
             'pm-file-sweep',
             'pm-attachment-purge',
             'crm-deal-stage-changed',

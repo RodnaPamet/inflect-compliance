@@ -17,7 +17,7 @@ import {
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { env } from '@/env';
-import { contentDispositionHeader } from '@/lib/http/content-disposition';
+import { contentDispositionHeader, contentDispositionHeaderWithLetters } from '@/lib/http/content-disposition';
 import type {
     StorageProvider,
     WriteResult,
@@ -154,7 +154,9 @@ export class S3StorageProvider implements StorageProvider {
             // injection as building the header ourselves — just laundered
             // through a signed URL, and served from the BUCKET's origin.
             ...(opts?.downloadFilename && {
-                ResponseContentDisposition: contentDispositionHeader(opts.downloadFilename),
+                ResponseContentDisposition: opts.downloadFilenameLetters
+                    ? contentDispositionHeaderWithLetters(opts.downloadFilename)
+                    : contentDispositionHeader(opts.downloadFilename),
             }),
         });
         return getSignedUrl(this.client, command, {
