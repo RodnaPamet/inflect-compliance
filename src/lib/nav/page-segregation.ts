@@ -281,6 +281,8 @@ export const SUBPAGES: readonly string[] = [
     '/admin/pm/files',
     '/admin/pm/webhooks',
     '/admin/pm/webhooks/[webhookId]',
+    '/admin/pm/import',
+    '/admin/pm/import/[importId]',
     '/admin/members',
     '/admin/notifications',
     '/admin/personnel',
