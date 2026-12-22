@@ -572,6 +572,27 @@ export const PM_UPLOAD_CHUNK_LIMIT: RateLimitConfig = {
 };
 
 /**
+ * The PM module's public API (Islestone module A37b, its owner decision 650),
+ * each on the VERIFIED key, never on the address: 120 reads and 60 writes a
+ * minute per key, and 1,200 requests a minute across a workspace's keys. The
+ * edge's meters (per key and per address) run first.
+ */
+export const PM_API_KEY_READ_LIMIT: RateLimitConfig = {
+    maxAttempts: 120,
+    windowMs: 60 * 1000,
+};
+
+export const PM_API_KEY_WRITE_LIMIT: RateLimitConfig = {
+    maxAttempts: 60,
+    windowMs: 60 * 1000,
+};
+
+export const PM_API_KEY_WORKSPACE_LIMIT: RateLimitConfig = {
+    maxAttempts: 1_200,
+    windowMs: 60 * 1000,
+};
+
+/**
  * Opening a CRM quote customer link (Inflect Business P06.3a): 30 per minute
  * per IP. A customer opens an offer a handful of times; the budget bounds a
  * caller guessing tokens (256 random bits each) and a link passed around too
