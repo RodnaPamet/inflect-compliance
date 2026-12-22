@@ -420,6 +420,10 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     TenantTimeSettings: 'tests/integration/pm-timesheets.test.ts',
     // PM A20b — billable rates.
     BillableRate: 'tests/integration/pm-billable-rates.test.ts',
+    // PM A18a — calendar sync: the switch, the connections, the pushed events.
+    TenantCalendarSettings: 'tests/integration/pm-calendar-sync.test.ts',
+    CalendarConnection: 'tests/integration/pm-calendar-sync.test.ts',
+    CalendarSyncedEvent: 'tests/integration/pm-calendar-sync.test.ts',
     // PM A21a — capacity and time off.
     TenantWorkloadSettings: 'tests/integration/pm-time-off.test.ts',
     MemberCapacity: 'tests/integration/pm-time-off.test.ts',

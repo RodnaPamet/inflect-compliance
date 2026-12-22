@@ -29,7 +29,9 @@
  * Since A19d the second pass also stops and records the member's running timer
  * (after the membership's lock, so one started between the passes is stopped
  * too); their time entries stay. Since A23b it also deletes their personal
- * dashboards; their shared ones stay.
+ * dashboards; their shared ones stay. Since A18a it also ends their calendar
+ * connections: torn down where a teardown can still run, deleted with their
+ * tokens where it cannot.
  *
  * The rows are reached whether or not the workspace still holds PM, because
  * the key refuses the delete either way: the module's row policy
@@ -46,6 +48,7 @@ import { WorkItemMemberRepository } from '@/app-layer/repositories/pm/WorkItemMe
 import type { PrismaTx } from '@/lib/db-context';
 
 import { deletePersonalDashboardsOfRemovedMember } from './dashboard';
+import { endCalendarOfRemovedMemberInTx } from './calendar-sync-state';
 import { stopTimerOfRemovedMemberInTx } from './time-entry';
 import { withdrawReviewerRowsOfUser } from './work-item-review-engine';
 
@@ -204,6 +207,7 @@ export const pmMemberRemovalHook: MemberRemovalHook = {
         await withPmRowsVisible(db, async () => {
             await stopTimerOfRemovedMemberInTx(db, ctx, member.userId);
             await deletePersonalDashboardsOfRemovedMember(db, ctx, member.membershipId, member.userId);
+            await endCalendarOfRemovedMemberInTx(db, ctx, member);
         });
     },
 };

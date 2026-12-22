@@ -208,6 +208,35 @@ const FOREIGN_APP_LAYER = {
         },
     ],
     ERP: [],
+    // Islestone module A18a: the module's calendar sync runs on Platform's
+    // calendar plumbing, never on a second OAuth client, egress guard or
+    // Microsoft consent of its own.
+    PM: [
+        {
+            path: 'src/app-layer/integrations/http-resilience',
+            reason: "A18a: the typed failures (a refused token, a throttle) Platform's calendar transport throws, which the module's run tells apart.",
+        },
+        {
+            path: 'src/app-layer/integrations/providers/calendar/token',
+            reason: "A18a: Platform's calendar OAuth client (PKCE, the code exchange, the refresh, the reused sign-in app). The module passes its own narrower Google scope.",
+        },
+        {
+            path: 'src/app-layer/integrations/providers/calendar/calendar-http',
+            reason: "A18a: Platform's one calendar transport: SSRF-checked, bounded, retried, a 401 refreshed once.",
+        },
+        {
+            path: 'src/app-layer/integrations/providers/calendar/google-writer',
+            reason: "A18a: Google's quota refusals read as a throttle, one reading for both syncs.",
+        },
+        {
+            path: 'src/app-layer/usecases/calendar-connectability',
+            reason: 'A18a: whether a provider may be connected (its app configured, Microsoft consented), one answer for both syncs.',
+        },
+        {
+            path: 'src/app-layer/usecases/tenant-calendar-consent',
+            reason: "A18a: the organisation's Microsoft consent and its directory, given once in Admin, Integrations.",
+        },
+    ],
 };
 
 /**
