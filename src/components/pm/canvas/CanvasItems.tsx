@@ -102,9 +102,11 @@ export interface CanvasItemsSelection {
     connector: { fromItemId: string; toItemId: string } | null;
     /** The item of the one selected work item shape. */
     itemId: string | null;
+    /** How many shapes are selected, and how many of them are no connector: what "Export" and "Tidy up" act on. */
+    count: { all: number; movable: number };
 }
 
-export const NO_CANVAS_SELECTION: CanvasItemsSelection = { convertible: [], connector: null, itemId: null };
+export const NO_CANVAS_SELECTION: CanvasItemsSelection = { convertible: [], connector: null, itemId: null, count: { all: 0, movable: 0 } };
 
 export function CanvasItemsBar({
     affordances,

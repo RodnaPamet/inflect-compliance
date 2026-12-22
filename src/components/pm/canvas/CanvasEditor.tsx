@@ -30,6 +30,9 @@
  *     may see it now. The bar above the canvas adds items, makes them from
  *     shapes and makes a connector a dependency; a pasted key or item address
  *     becomes a shape too.
+ *   - "Tidy up" and "Export" (A30c, decisions 381 and 384) stand beside it. A
+ *     drawing leaves the app only through that export, which is recorded, so
+ *     tldraw's own exports, its copies as an image and its print are removed.
  *   - `preview` (decision 391): no interface, read-only, the camera fitted. A
  *     version (A30b, Islestone's 4.2d, decision 395) is one over its records with
  *     no provider, and a compare draws an outline round each shape the newer
@@ -49,22 +52,24 @@ import { useLocale, useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
+    ArrangeMenuSubmenu,
     ArrowToolbarItem,
     atom,
     BaseBoxShapeUtil,
+    ClipboardMenuGroup,
     createShapeId,
     DEFAULT_EMBED_DEFINITIONS,
     defaultAddFontsFromNode,
     defaultHandleExternalTextContent,
     defaultHandleExternalTldrawContent,
+    DefaultContextMenu,
     DefaultMainMenu,
     DefaultToolbar,
     DrawToolbarItem,
-    EditSubmenu,
+    EditMenuSubmenu,
     type Editor,
     EllipseToolbarItem,
     EraserToolbarItem,
-    ExportFileContentSubMenu,
     FrameToolbarItem,
     getDefaultColorTheme,
     HandToolbarItem,
@@ -74,9 +79,12 @@ import {
     KeyboardShortcutsMenuItem,
     LANGUAGES,
     LineToolbarItem,
+    MiscMenuGroup,
     NoteToolbarItem,
     react,
     RectangleToolbarItem,
+    ReorderMenuSubmenu,
+    SelectAllMenuItem,
     SelectToolbarItem,
     type SvgExportContext,
     TextToolbarItem,
@@ -93,6 +101,7 @@ import {
     type TLShapePartial,
     type TLTextOptions,
     type TLUiAssetUrlOverrides,
+    type TLUiContextMenuProps,
     type TLUiOverrides,
     type TLUiTranslationKey,
     type TLUserPreferences,
@@ -100,12 +109,15 @@ import {
     ToggleEdgeScrollingItem,
     ToggleGridItem,
     ToggleKeyboardShortcutsItem,
+    ToggleLockMenuItem,
     TogglePasteAtCursorItem,
     ToggleReduceMotionItem,
     ToggleSnapModeItem,
     ToggleToolLockItem,
     ToggleWrapModeItem,
     toRichText,
+    UndoRedoGroup,
+    UnlockAllMenuItem,
     useEditor,
     useTldrawUser,
     useValue,
@@ -120,6 +132,8 @@ import { useTimelineWrites } from '@/components/pm/work-items/data/use-timeline-
 import { WorkConfigProvider } from '@/components/pm/work-items/data/use-work-config';
 import { useToast } from '@/components/ui/hooks';
 import type { DiffClass } from '@/lib/pm/canvas/diff';
+import type { ExportEditorLike } from '@/lib/pm/canvas/export';
+import type { CanvasExport } from '@/lib/pm/canvas/export-record';
 import { keepCanvasShapes } from '@/lib/pm/canvas/paste';
 import { CANVAS_PRESENCE_SELECTED_MAX, canvasPeers } from '@/lib/pm/canvas/presence';
 import {
@@ -133,6 +147,7 @@ import {
     type CanvasRichText,
     type WorkItemShapeProps,
 } from '@/lib/pm/canvas/schema';
+import type { TidyDirection, TidyEditorLike } from '@/lib/pm/canvas/tidy-up';
 import {
     connectorItems,
     gridPlacement,
@@ -154,6 +169,7 @@ import { useTenantContext } from '@/lib/tenant-context-provider';
 
 import { AddWorkItemDialog } from './AddWorkItemDialog';
 import { CanvasItemsBar, CanvasItemsProvider, NO_CANVAS_SELECTION, useCanvasItemRefs, WorkItemCard, type CanvasItemsSelection } from './CanvasItems';
+import { CanvasTools } from './CanvasTools';
 import { CreateWorkItemsDialog } from './CreateWorkItemsDialog';
 import { TLDRAW_ICONS } from './tldraw-icons';
 import { useCanvasItems } from './use-canvas-items';
@@ -171,6 +187,8 @@ const REMOVED_ACTIONS = [
     'insert-media', 'insert-embed', 'convert-to-embed', 'convert-to-bookmark', 'flatten-to-image', 'image-replace', 'video-replace', 'group', 'ungroup',
     // One page; the theme is the product's; presence carries no chat.
     'move-to-new-page', 'toggle-dark-mode', 'toggle-debug-mode', 'open-cursor-chat',
+    // Would take the drawing out of the app unrecorded: "Export" is the way (A30c).
+    'export-as-svg', 'export-as-png', 'export-all-as-svg', 'export-all-as-png', 'copy-as-svg', 'copy-as-png', 'print',
 ];
 const TLDRAW_OVERRIDES: TLUiOverrides = {
     translations: TLDRAW_TRANSLATIONS,
@@ -204,17 +222,28 @@ function CanvasToolbar() {
     );
 }
 
-/** A key of tldraw's own messages, not a sentence. */
+/** Keys of tldraw's own messages, not sentences. */
+const EDIT: TLUiTranslationKey = 'menu.edit';
 const PREFERENCES: TLUiTranslationKey = 'menu.preferences';
 
-/** tldraw's own menu without its language and colour menus: both follow the product. */
+/** tldraw's own menu without its language and colour menus (both follow the product) and its exports ("Export" above the canvas is the recorded one). */
 function CanvasMainMenu() {
     return (
         <DefaultMainMenu>
             <TldrawUiMenuGroup id="basic">
-                <EditSubmenu />
+                <TldrawUiMenuSubmenu id="edit" label={EDIT}>
+                    <UndoRedoGroup />
+                    <ClipboardMenuGroup />
+                    <MiscMenuGroup />
+                    <TldrawUiMenuGroup id="lock">
+                        <ToggleLockMenuItem />
+                        <UnlockAllMenuItem />
+                    </TldrawUiMenuGroup>
+                    <TldrawUiMenuGroup id="select-all">
+                        <SelectAllMenuItem />
+                    </TldrawUiMenuGroup>
+                </TldrawUiMenuSubmenu>
                 <ViewSubmenu />
-                <ExportFileContentSubMenu />
             </TldrawUiMenuGroup>
             <TldrawUiMenuGroup id="preferences">
                 <TldrawUiMenuSubmenu id="preferences" label={PREFERENCES}>
@@ -233,6 +262,32 @@ function CanvasMainMenu() {
                 <KeyboardShortcutsMenuItem />
             </TldrawUiMenuGroup>
         </DefaultMainMenu>
+    );
+}
+
+/** tldraw's own context menu without its exports: like it, empty (so not shown) unless the select tool is held. */
+function CanvasContextMenu(props: TLUiContextMenuProps) {
+    const editor = useEditor();
+    const selecting = useValue('canvas select tool', () => editor.getCurrentToolId() === 'select', [editor]);
+    return (
+        <DefaultContextMenu {...props}>
+            {selecting && <CanvasContextMenuContent />}
+        </DefaultContextMenu>
+    );
+}
+function CanvasContextMenuContent() {
+    return (
+        <>
+            <TldrawUiMenuGroup id="modify">
+                <EditMenuSubmenu />
+                <ArrangeMenuSubmenu />
+                <ReorderMenuSubmenu />
+            </TldrawUiMenuGroup>
+            <ClipboardMenuGroup />
+            <TldrawUiMenuGroup id="select-all">
+                <SelectAllMenuItem />
+            </TldrawUiMenuGroup>
+        </>
     );
 }
 
@@ -263,7 +318,7 @@ function DiffOutlines() {
         </svg>
     );
 }
-const TLDRAW_COMPONENTS: TLComponents = { Toolbar: CanvasToolbar, MainMenu: CanvasMainMenu, OnTheCanvas: DiffOutlines };
+const TLDRAW_COMPONENTS: TLComponents = { Toolbar: CanvasToolbar, MainMenu: CanvasMainMenu, ContextMenu: CanvasContextMenu, OnTheCanvas: DiffOutlines };
 
 const VENDOR = `/vendor/tldraw/${TLDRAW_VENDORED_VERSION}`;
 /**
@@ -413,6 +468,7 @@ function readSelection(editor: Editor): CanvasItemsSelection {
             .filter((s) => s.title !== ''),
         connector,
         itemId: only && (only.type as string) === WORK_ITEM_SHAPE_TYPE ? (only as unknown as WorkItemShape).props.workItemId : null,
+        count: { all: selected.length, movable: selected.filter((s) => s.type !== 'arrow').length },
     };
 }
 
@@ -543,7 +599,7 @@ export interface CanvasEditorProps {
     editable: boolean;
     /** `editor`: the full editor; `preview`: no interface, read-only, fitted to the content (decision 391). */
     variant: 'editor' | 'preview';
-    /** What the canvas offers with work items; without it the cards are drawn and nothing is offered. */
+    /** What the canvas offers above it; without it the cards are drawn and nothing is offered. */
     items?: CanvasPageItems;
     /** A compare: what the newer version did to each shape, outlined on it. */
     overlay?: ReadonlyMap<string, DiffClass>;
@@ -591,7 +647,7 @@ function CanvasSurface({ pageId, theme, doc, provider, userId, editable, variant
     const [itemShapes, setItemShapes] = useState(0);
     const [dialog, setDialog] = useState<ItemsDialog | null>(null);
     const refs = useCanvasItemRefs();
-    const { resolve } = useCanvasItems(pageId);
+    const { resolve, recordExport } = useCanvasItems(pageId);
     const { addDependency } = useTimelineWrites();
     const names = useRef<ItemNames>({ of: () => null, noAccess: '' });
 
@@ -659,6 +715,31 @@ function CanvasSurface({ pageId, theme, doc, provider, userId, editable, variant
                 duration: Infinity,
                 action: { label: t('canvas.items.placeThem'), onClick: () => void placeItems(unplaced.map((c) => c.workItemId)) },
             });
+        }
+    };
+
+    const tidyUp = async (direction: TidyDirection) => {
+        try {
+            const { runTidyUp } = await import('@/lib/pm/canvas/tidy-up');
+            const editor = editorRef.current;
+            if (!editor || bindingRef.current?.status().mode !== 'editing') return;
+            if (runTidyUp(editor as unknown as TidyEditorLike, direction) === 0) toast.info(t('canvas.tools.nothingToTidy'));
+        } catch {
+            toast.error(t('canvas.tools.tidyFailed'));
+        }
+    };
+
+    const exportDrawing = async (format: CanvasExport['format'], picked: 'light' | 'dark') => {
+        try {
+            const { exportCanvas, EmptyCanvasExportError } = await import('@/lib/pm/canvas/export');
+            const editor = editorRef.current;
+            if (!editor) return;
+            await exportCanvas(editor as unknown as ExportEditorLike, { format, theme: picked }, recordExport).catch((err: unknown) => {
+                if (!(err instanceof EmptyCanvasExportError)) throw err;
+                toast.info(t('canvas.tools.nothingToExport'));
+            });
+        } catch {
+            toast.error(t('canvas.tools.exportFailed'));
         }
     };
 
@@ -756,14 +837,23 @@ function CanvasSurface({ pageId, theme, doc, provider, userId, editable, variant
     return (
         <div className="flex h-full w-full flex-col" data-variant={variant}>
             {variant === 'editor' && items && (
-                <CanvasItemsBar
-                    affordances={items.affordances}
-                    editable={mode === 'editing'}
-                    selection={selection}
-                    onAdd={() => setDialog({ kind: 'add' })}
-                    onCreate={() => setDialog({ kind: 'create', shapes: selection.convertible })}
-                    onDependency={() => selection.connector && setDialog({ kind: 'dependency', ...selection.connector })}
-                />
+                <div className="flex flex-wrap items-center gap-tight p-2 empty:hidden">
+                    <CanvasItemsBar
+                        affordances={items.affordances}
+                        editable={mode === 'editing'}
+                        selection={selection}
+                        onAdd={() => setDialog({ kind: 'add' })}
+                        onCreate={() => setDialog({ kind: 'create', shapes: selection.convertible })}
+                        onDependency={() => selection.connector && setDialog({ kind: 'dependency', ...selection.connector })}
+                    />
+                    <CanvasTools
+                        affordances={items.affordances}
+                        editable={mode === 'editing'}
+                        selected={selection.count}
+                        onTidyUp={(direction) => void tidyUp(direction)}
+                        onExport={(format, picked) => void exportDrawing(format, picked)}
+                    />
+                </div>
             )}
             <div className="min-h-0 w-full flex-1">
                 <Tldraw

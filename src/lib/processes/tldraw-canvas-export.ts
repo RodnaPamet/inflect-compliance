@@ -98,12 +98,13 @@ export function injectBackgroundRect(svg: string, background: string): string {
 }
 
 /**
- * Draw a transparent PNG onto an opaque background.
+ * Draw a transparent PNG onto an opaque background. The PM canvas's export
+ * (`src/lib/pm/canvas/export.ts`) draws on it too.
  *
  * The uncovered five lines this file's header refers to. Isolated so the
  * decision (which colour) is testable even though the drawing is not.
  */
-async function compositeOntoBackground(blob: Blob, background: string): Promise<Blob> {
+export async function compositeOntoBackground(blob: Blob, background: string): Promise<Blob> {
     const bitmap = await createImageBitmap(blob);
     const canvas = document.createElement('canvas');
     canvas.width = bitmap.width;
