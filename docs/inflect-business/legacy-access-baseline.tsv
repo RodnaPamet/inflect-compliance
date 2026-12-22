@@ -199,6 +199,7 @@ page	pm/projects/[projectKey]/intake	-	REFUSE	REFUSE	REFUSE
 page	pm/projects/[projectKey]/milestones	-	REFUSE	REFUSE	REFUSE
 page	pm/projects/[projectKey]/milestones/[milestoneId]	-	REFUSE	REFUSE	REFUSE
 page	pm/projects/[projectKey]/pages	-	REFUSE	REFUSE	REFUSE
+page	pm/time	-	REFUSE	REFUSE	REFUSE
 page	pm/views	-	REFUSE	REFUSE	REFUSE
 page	pm/work-items	-	REFUSE	REFUSE	REFUSE
 page	pm/work-items/[workItemKey]	-	REFUSE	REFUSE	REFUSE
