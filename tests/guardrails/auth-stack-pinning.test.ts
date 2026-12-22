@@ -169,13 +169,14 @@ describe('GAP-04 ratchet — route handler shape', () => {
         // export const { GET, POST } = handlers` is the v5 pattern,
         // and `@/auth` no longer exports `handlers`.
         //
-        // Since Infleqt Audit 5a the route calls `handleNextAuthRequest`,
-        // v4's own route handler with the origin chosen per request; that
-        // module calls v4's `AuthHandler` (see
+        // Since Infleqt Audit 5a the route's GET and POST each call
+        // `handleNextAuthRequest`, which calls v4's public `NextAuth(req, res,
+        // options)` with the origin chosen per request (see
         // tests/unit/next-auth-host-route.test.ts for its behaviour).
-        expect(src).toMatch(/handleNextAuthRequest\(req, params\.nextauth, authOptions\)/);
+        expect(src.match(/handleNextAuthRequest\(req, params\.nextauth, authOptions\)/g)).toHaveLength(2);
         expect(src).not.toMatch(/import\s*\{\s*handlers\s*\}\s*from\s*['"]@\/auth['"]/);
         const hostRoute = readRepoFile('src/lib/auth/next-auth-host-route.ts');
-        expect(hostRoute).toMatch(/import \{ AuthHandler \} from '\.\.\/\.\.\/\.\.\/node_modules\/next-auth\/core';/);
+        expect(hostRoute).toMatch(/^import NextAuth, \{ type AuthOptions \} from 'next-auth';$/m);
+        expect(hostRoute).not.toMatch(/node_modules/);
     });
 });

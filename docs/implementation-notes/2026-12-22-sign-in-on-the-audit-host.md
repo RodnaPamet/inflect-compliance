@@ -21,21 +21,24 @@ Both now take their origin from one rule, `signInOrigin`: the request's host
 `AUDIT_EDITION_HOSTS`, the configured origin otherwise.
 
 For NextAuth there is no option to set the origin, so the catch-all route calls
-`handleNextAuthRequest`, a copy of v4's `NextAuthRouteHandler` that calls
-`AuthHandler` itself, with `NEXTAUTH_URL` reading as the chosen origin for the
-length of that call. `AuthHandler` computes its origin before its first await
-(`toInternalRequest` has no await for a plain request object), so the variable
-is set and restored with no other request's code able to run between.
+`handleNextAuthRequest`. It reads the body, cookies and headers first, then
+calls next-auth's public handler in its Pages Router form, `NextAuth(req, res,
+options)`, with a request and a collecting response shaped from the App Router
+request. `NEXTAUTH_URL` reads as the chosen origin for the length of that call.
+That form calls `AuthHandler` with no await first, and `AuthHandler` computes its
+origin before its own first await (`toInternalRequest` has no await for a plain
+request object). So the variable is set and restored with no other request's
+code able to run between.
 
 ## Files
 
 | File | Role |
 | --- | --- |
 | `src/lib/auth/sign-in-origin.ts` | `signInOrigin` (the rule) and `signInBaseUrl` (the SSO routes' base) |
-| `src/lib/auth/next-auth-host-route.ts` | v4's route handler with the per-request origin |
+| `src/lib/auth/next-auth-host-route.ts` | next-auth's Pages Router handler, called with the per-request origin |
 | `src/app/api/auth/[...nextauth]/route.ts` | Calls it, keeping the POST rate limit |
 | `src/app/api/auth/sso/{oidc,saml}/{start,callback}/route.ts` | Callback, issuer and error redirects from `signInBaseUrl` |
-| `tests/unit/next-auth-host-route.test.ts` | Real `AuthHandler` for both hosts, interleaved; next-auth pinned |
+| `tests/unit/next-auth-host-route.test.ts` | The real handler for both hosts, interleaved, and a whole OAuth sign-in; next-auth pinned |
 | `tests/guardrails/auth-stack-pinning.test.ts` | The v4 route-shape assertion follows the handler |
 
 ## Decisions
@@ -45,13 +48,15 @@ is set and restored with no other request's code able to run between.
   provider's callback, so nothing but a listed audit host is ever used.
   `app.inflect.bg` and every other host keep the configured origin, so
   Inflect Compliance behaves exactly as before.
-- **Calling `AuthHandler` through its file path.** next-auth's export map
-  publishes neither its core handler nor its Next helpers, and
-  `NextAuth(authOptions)` awaits the body and `params` before it reads the
-  origin, so a swap around it would race. The two files imported are the
-  ones `next-auth/next` imports itself; the version is pinned in package.json
-  and asserted by the test, which also fails if the origin read ever moves
-  after an await.
+- **The Pages Router form of the public handler.** next-auth's export map
+  publishes neither its core handler nor its Next helpers, and importing them
+  by a `node_modules` path breaks in a worktree (the first push did, and the
+  dependency-paths ratchet refused it). The App Router form,
+  `NextAuth(authOptions)`, awaits the body and `params` before it reads the
+  origin, so a swap around it would race. The Pages Router form is the same
+  `AuthHandler` behind the same export, reached with no await first. The
+  version is pinned in package.json and asserted by the test, which also fails
+  if the origin read ever moves after an await.
 - **A session per host.** Cookies carry no `domain`, so a person signed in on
   one host is not signed in on the other. Sharing one would need a parent
   domain the two hosts do not have.

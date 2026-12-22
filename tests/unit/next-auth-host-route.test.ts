@@ -18,7 +18,17 @@ const current = new AsyncLocalStorage<NextRequest>();
 
 jest.mock('next/headers', () => ({
     headers: async () => current.getStore()!.headers,
-    cookies: async () => ({ getAll: () => [] }),
+    cookies: async () => ({
+        getAll: () =>
+            (current.getStore()!.headers.get('cookie') ?? '')
+                .split(';')
+                .map((part) => part.trim())
+                .filter(Boolean)
+                .map((part) => {
+                    const i = part.indexOf('=');
+                    return { name: part.slice(0, i), value: decodeURIComponent(part.slice(i + 1)) };
+                }),
+    }),
 }));
 
 import GoogleProvider from 'next-auth/providers/google';
@@ -33,7 +43,23 @@ function options(): AuthOptions {
     return {
         secret: 'test-secret-for-the-origin-check', // pragma: allowlist secret
         session: { strategy: 'jwt' },
-        providers: [GoogleProvider({ clientId: 'id', clientSecret: 'secret' })], // pragma: allowlist secret
+        providers: [
+            GoogleProvider({ clientId: 'id', clientSecret: 'secret' }), // pragma: allowlist secret
+            // An OAuth provider with explicit endpoints, so a sign-in builds
+            // its authorization URL without fetching a discovery document.
+            {
+                id: 'acme',
+                name: 'Acme',
+                type: 'oauth',
+                clientId: 'acme-id',
+                clientSecret: 'acme-secret', // pragma: allowlist secret
+                authorization: { url: 'https://idp.example.com/authorize', params: { scope: 'openid' } },
+                token: 'https://idp.example.com/token',
+                userinfo: 'https://idp.example.com/userinfo',
+                checks: ['state'],
+                profile: (p: { sub: string }) => ({ id: p.sub }),
+            },
+        ],
     };
 }
 
@@ -63,9 +89,10 @@ afterAll(() => {
 
 describe('the next-auth this reasoning was read off', () => {
     it('is the pinned 4.24.15, whose AuthHandler reads the origin before its first await', () => {
-        const pkg = JSON.parse(
-            fs.readFileSync(path.join(process.cwd(), 'node_modules/next-auth/package.json'), 'utf8'),
-        ) as { version: string };
+        // Located by resolution: `next-auth` resolves to the package's own
+        // index, beside its package.json (whose subpath the exports map hides).
+        const pkgFile = path.join(path.dirname(require.resolve('next-auth')), 'package.json');
+        const pkg = JSON.parse(fs.readFileSync(pkgFile, 'utf8')) as { version: string };
         expect(pkg.version).toBe('4.24.15');
         const root = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8')) as {
             dependencies: Record<string, string>;
@@ -85,13 +112,14 @@ describe('NextAuth answers on the host the sign-in started on', () => {
     });
 
     it('keeps the configured origin for every other host', async () => {
-        for (const h of [
+        const others: Record<string, string>[] = [
             { 'x-forwarded-host': 'app.inflect.bg' },
             { host: 'evil.example.com' },
             { 'x-forwarded-host': 'audit.infleqt.io.evil.example.com' },
             { 'x-forwarded-host': 'x.audit.infleqt.io' },
             {},
-        ]) {
+        ];
+        for (const h of others) {
             await expect(googleCallbackFor(h)).resolves.toBe(`${APP}/api/auth/callback/google`);
         }
     });
@@ -117,6 +145,65 @@ describe('NextAuth answers on the host the sign-in started on', () => {
             );
         });
         expect(process.env.NEXTAUTH_URL).toBe(APP);
+    });
+});
+
+describe('a whole OAuth sign-in through the handler', () => {
+    /** Run one request through the handler with the given headers. */
+    async function send(url: string, init: { method?: string; headers: Record<string, string>; body?: string }) {
+        const req = new NextRequest(url, init);
+        const nextauth = new URL(url).pathname.replace('/api/auth/', '').split('/');
+        return current.run(req, () => handleNextAuthRequest(req, nextauth, options()));
+    }
+
+    async function signInFrom(host: string) {
+        const csrf = await send('http://app:3000/api/auth/csrf', { headers: { 'x-forwarded-host': host } });
+        expect(csrf.status).toBe(200);
+        const { csrfToken } = (await csrf.json()) as { csrfToken: string };
+        const setCookies = csrf.headers.getSetCookie();
+        expect(setCookies.some((c) => c.includes('next-auth.csrf-token'))).toBe(true);
+        const cookie = setCookies.map((c) => c.split(';')[0]).join('; ');
+
+        return send('http://app:3000/api/auth/signin/acme', {
+            method: 'POST',
+            headers: {
+                'x-forwarded-host': host,
+                cookie,
+                'content-type': 'application/x-www-form-urlencoded',
+            },
+            body: new URLSearchParams({ csrfToken, callbackUrl: `https://${host}/dashboard`, json: 'true' }).toString(),
+        });
+    }
+
+    it('sends the identity provider back to the audit host, with the state cookie set', async () => {
+        const res = await signInFrom('audit.infleqt.io');
+        expect(res.status).toBe(200);
+        expect(res.headers.get('location')).toBeNull();
+        const { url } = (await res.json()) as { url: string };
+        const authorize = new URL(url);
+        expect(authorize.origin).toBe('https://idp.example.com');
+        expect(authorize.searchParams.get('redirect_uri')).toBe('https://audit.infleqt.io/api/auth/callback/acme');
+        expect(res.headers.getSetCookie().some((c) => c.includes('next-auth.state'))).toBe(true);
+    });
+
+    it('sends it back to the configured origin from any other host', async () => {
+        const res = await signInFrom('app.inflect.bg');
+        const { url } = (await res.json()) as { url: string };
+        expect(new URL(url).searchParams.get('redirect_uri')).toBe(`${APP}/api/auth/callback/acme`);
+    });
+
+    it('answers a redirect, not JSON, when the form does not ask for JSON', async () => {
+        const csrf = await send('http://app:3000/api/auth/csrf', { headers: { 'x-forwarded-host': 'audit.infleqt.io' } });
+        const { csrfToken } = (await csrf.json()) as { csrfToken: string };
+        const cookie = csrf.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+        const res = await send('http://app:3000/api/auth/signin/acme', {
+            method: 'POST',
+            headers: { 'x-forwarded-host': 'audit.infleqt.io', cookie, 'content-type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams({ csrfToken }).toString(),
+        });
+        expect(res.status).toBe(302);
+        const location = new URL(res.headers.get('location')!);
+        expect(location.searchParams.get('redirect_uri')).toBe('https://audit.infleqt.io/api/auth/callback/acme');
     });
 });
 

@@ -11,36 +11,35 @@
  * domain came back to `app.inflect.bg`, where its state and PKCE cookies did
  * not exist, and failed.
  *
- * WHAT THIS DOES. Exactly what v4's `NextAuthRouteHandler` does (read the
- * body, the cookies and the headers, call `AuthHandler`, turn its answer into
- * a `Response`), with one change: `NEXTAUTH_URL` reads as the origin
- * `signInOrigin` chose while `AuthHandler` computes its origin.
+ * WHAT THIS DOES. It calls next-auth's own public handler, `NextAuth(req, res,
+ * options)`, in its Pages Router form (`NextAuthApiHandler`), with a request
+ * and response shaped from the App Router request, and turns what it wrote
+ * into a `Response`. One change: `NEXTAUTH_URL` reads as the origin
+ * `signInOrigin` chose while next-auth computes its origin.
  *
- * WHY THAT IS SAFE TO DO WITH A GLOBAL. `AuthHandler` reads the origin in its
- * synchronous prefix: its first statement awaits `toInternalRequest`, an
- * `async` function whose body, for the plain object passed here, contains no
- * `await`, so `detectOrigin` runs inside the call itself. Every await this
- * module needs (the body, `cookies()`, `headers()`) happens BEFORE the
- * variable is set, and the variable is restored as soon as the call returns
- * its promise, so no other request's code can run while it holds the swapped
- * value. `tests/unit/next-auth-host-route.test.ts` runs the real `AuthHandler`
- * for two hosts at once and fails if that ever stops being true, and it pins
- * the next-auth version this reasoning was read off.
+ * WHY THAT IS SAFE TO DO WITH A GLOBAL. `NextAuthApiHandler` calls
+ * `AuthHandler` with no `await` before it, and `AuthHandler` reads the origin
+ * in its own synchronous prefix: its first statement awaits
+ * `toInternalRequest`, an `async` function whose body, for the plain object
+ * passed here, contains no `await`, so `detectOrigin` runs inside the call
+ * itself. Every await this module needs (the body, `cookies()`, `headers()`)
+ * happens BEFORE the variable is set, and the variable is restored as soon as
+ * the call returns its promise, so no other request's code can run while it
+ * holds the swapped value. `tests/unit/next-auth-host-route.test.ts` runs the
+ * real handler for two hosts at once and fails if that ever stops being true,
+ * and it pins the next-auth version this reasoning was read off.
+ *
+ * WHY NOT THE APP ROUTER FORM. `NextAuthRouteHandler` awaits the params, the
+ * body, `cookies()` and `headers()` before it calls `AuthHandler`, so another
+ * request could run while the variable is swapped. The Pages Router form is
+ * the same `AuthHandler` behind the same public export, entered without them.
  *
  * Nothing else in next-auth reads `NEXTAUTH_URL` during a request but
  * `getToken`'s secure-cookie default, which only asks whether it starts with
  * `https://`; both hosts do.
  */
 import type { NextRequest } from 'next/server';
-import type { AuthOptions } from 'next-auth';
-
-// next-auth's package map exports neither its core handler nor its Next
-// helpers, and `NextAuth(authOptions)` reads the origin after awaits this
-// module cannot reach. These are the two files `next-auth/next` itself
-// imports, by path; the version they were read at is pinned in package.json
-// and asserted by the unit test.
-import { AuthHandler } from '../../../node_modules/next-auth/core';
-import { getBody, toResponse } from '../../../node_modules/next-auth/next/utils';
+import NextAuth, { type AuthOptions } from 'next-auth';
 
 import { signInOrigin } from './sign-in-origin';
 
@@ -60,46 +59,90 @@ export function withNextAuthOrigin<T>(origin: string | undefined, call: () => T)
     }
 }
 
+/** The body the Pages Router hands next-auth: a parsed form or JSON object. */
+async function readBody(req: NextRequest): Promise<Record<string, unknown> | undefined> {
+    if (req.method !== 'POST' || !req.body) return undefined;
+    const contentType = req.headers.get('content-type') ?? '';
+    if (contentType.includes('application/json')) return (await req.json()) as Record<string, unknown>;
+    if (contentType.includes('application/x-www-form-urlencoded')) {
+        return Object.fromEntries(new URLSearchParams(await req.text()));
+    }
+    return undefined;
+}
+
+/**
+ * The part of a Pages Router response next-auth writes to: a status, headers
+ * (`Set-Cookie` as an array of serialised cookies), and one of a redirect's
+ * `end()`, `json()` or `send()`.
+ */
+class CollectedResponse {
+    statusCode = 200;
+    private readonly headers = new Map<string, string | string[]>();
+    private body: BodyInit | null = null;
+
+    status(code: number): this {
+        this.statusCode = code;
+        return this;
+    }
+    getHeader(name: string): string | string[] | undefined {
+        return this.headers.get(name.toLowerCase());
+    }
+    setHeader(name: string, value: string | string[]): this {
+        this.headers.set(name.toLowerCase(), value);
+        return this;
+    }
+    end(): void {
+        this.body = null;
+    }
+    json(value: unknown): void {
+        this.setHeader('content-type', 'application/json');
+        this.body = JSON.stringify(value);
+    }
+    send(value: unknown): void {
+        if (value === undefined || value === null) this.body = null;
+        else if (typeof value === 'string') this.body = value;
+        else if (this.getHeader('content-type') === 'application/x-www-form-urlencoded') {
+            this.body = new URLSearchParams(value as Record<string, string>).toString();
+        } else {
+            if (this.getHeader('content-type') === undefined) this.setHeader('content-type', 'application/json');
+            this.body = JSON.stringify(value);
+        }
+    }
+    toResponse(): Response {
+        const headers = new Headers();
+        for (const [name, value] of this.headers) {
+            for (const v of Array.isArray(value) ? value : [value]) headers.append(name, v);
+        }
+        return new Response(this.body, { status: this.statusCode, headers });
+    }
+}
+
 /** NextAuth for one App Router request, on the origin `signInOrigin` chooses. */
 export async function handleNextAuthRequest(
     req: NextRequest,
     nextauth: readonly string[] | undefined,
     options: AuthOptions,
 ): Promise<Response> {
-    options.secret ??= process.env.NEXTAUTH_SECRET ?? process.env.AUTH_SECRET;
-
     const { headers, cookies } = await import('next/headers');
-    const query = Object.fromEntries(req.nextUrl.searchParams);
-    const body = await getBody(req);
+    const body = await readBody(req);
     const cookieJar = Object.fromEntries((await cookies()).getAll().map((c) => [c.name, c.value]));
     const headerMap: Record<string, string> = Object.fromEntries(await headers());
 
-    const origin = signInOrigin(req.headers, process.env.NEXTAUTH_URL);
-    const internalResponse = await withNextAuthOrigin(origin, () =>
-        AuthHandler({
-            req: {
-                body,
-                query,
-                cookies: cookieJar,
-                headers: headerMap,
-                method: req.method,
-                action: nextauth?.[0] as never,
-                providerId: nextauth?.[1],
-                error: query.error ?? nextauth?.[1],
-            },
-            options,
-        }),
-    );
+    const apiReq = {
+        method: req.method,
+        query: { ...Object.fromEntries(req.nextUrl.searchParams), nextauth: nextauth ? [...nextauth] : undefined },
+        body,
+        cookies: cookieJar,
+        headers: headerMap,
+    };
+    const res = new CollectedResponse();
 
-    const response = toResponse(internalResponse);
-    const redirect = response.headers.get('Location');
-    if (body?.json === 'true' && redirect) {
-        response.headers.delete('Location');
-        response.headers.set('Content-Type', 'application/json');
-        return new Response(JSON.stringify({ url: redirect }), {
-            status: internalResponse.status,
-            headers: response.headers,
-        });
-    }
-    return response;
+    const origin = signInOrigin(req.headers, process.env.NEXTAUTH_URL);
+    await withNextAuthOrigin(origin, () =>
+        // The Pages Router signature: `NextAuth(req, res, options)`. Its types
+        // name Next's API request and response, of which next-auth reads only
+        // what `apiReq` and `CollectedResponse` carry.
+        (NextAuth as unknown as (q: unknown, r: unknown, o: AuthOptions) => Promise<unknown>)(apiReq, res, options),
+    );
+    return res.toResponse();
 }
