@@ -1,12 +1,12 @@
 /**
- * Uploads' and attachments' client-safe shapes and rules (Islestone module A31;
- * Islestone's `src/lib/files/attachments.ts`, sub-phase 4.4b, same licensor;
+ * Uploads' and attachments' client-safe shapes and rules (Islestone modules A31
+ * and A32; Islestone's `src/lib/files/attachments.ts`, sub-phases 4.4b and 4.4c, same licensor;
  * its ADR 0017 and owner decisions 456 and 458 to 461). Read by the routes'
  * answers and by the browser; nothing here reads the server.
  */
 
-/** At most this many attachments on one item, uploads on their way counted. */
-export const ATTACHMENTS_PER_ITEM = 200;
+/** At most this many attachments on one item or page, uploads on their way counted. */
+export const ATTACHMENTS_PER_PARENT = 200;
 
 /** At most this many files one comment takes when it is sent. */
 export const COMMENT_UPLOADS_MAX = 20;
@@ -63,6 +63,13 @@ export interface WorkItemAttachmentsData {
     /** Whether the reader may attach to the item, and to a comment they write on it; both false where a start would be refused. */
     viewer: { attach: boolean; attachToComment: boolean };
 }
+
+/** Where a page's upload goes (A32a): the page itself, or the comment being written on it. */
+export const PAGE_UPLOAD_TARGETS = ['LISTED', 'COMMENT'] as const;
+export type PageUploadTarget = (typeof PAGE_UPLOAD_TARGETS)[number];
+
+/** A page's own files, as an item's (A32a). */
+export type PageAttachmentsData = WorkItemAttachmentsData;
 
 /** `?as=` of the read route. */
 export const FILE_READS = ['download', 'preview', 'thumbnail'] as const;

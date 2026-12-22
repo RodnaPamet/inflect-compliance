@@ -1,12 +1,12 @@
 // ─────────────────────────────────────────────────────────────────
-//  The PM module's files (Islestone; module map, A31; Islestone's
-//  `prisma/schema/files.prisma`, sub-phases 4.4a and 4.4b, same licensor; its
+//  The PM module's files (Islestone; module map, A31 and A32; Islestone's
+//  `prisma/schema/files.prisma`, sub-phases 4.4a to 4.4c, same licensor; its
 //  ADR 0017 and owner decisions 448 to 465), in the `pm` schema.
 //
 //  The bytes live in the Platform's store (`src/lib/storage`) under the
 //  module's own prefixes; these tables are the module's own, beside GRC's
 //  `FileRecord`, because a module file is held until its check has answered,
-//  belongs to an item or a comment, and is counted against the workspace.
+//  belongs to an item, a page or a comment, and is counted against the workspace.
 //
 //    StoredFile         one row per stored object: its encrypted name, its
 //                       DETECTED type, byte count, hash and malware check. It
@@ -22,7 +22,8 @@
 //
 //  What Prisma cannot declare (the CHECKs, the write-once and the removal
 //  trigger, row-level security with the module-visibility policy, the grants)
-//  lives in migration `20270115100000_pm_files`.
+//  lives in migration `20270115100000_pm_files`, and a page's in
+//  `20270125100100_pm_page_files`.
 // ─────────────────────────────────────────────────────────────────
 
 /// The Platform's store that wrote an object (`src/lib/storage`).
@@ -44,11 +45,12 @@ enum FileCheck {
   @@schema("pm")
 }
 
-/// What a file is attached to. A page's files, embedded images and an intake
-/// request's email files come with their areas (A32 and after).
+/// What a file is attached to: an item, a page (A32a), or a comment on either.
+/// Embedded images and an intake request's email files come with their areas.
 enum AttachmentParent {
   WORK_ITEM
   COMMENT
+  PAGE
 
   @@schema("pm")
 }
@@ -129,10 +131,14 @@ model Attachment {
   /// deletes attachments first, then the files none names.
   storedFileId    String
   parent          AttachmentParent
-  /// The item, and for a COMMENT the comment's item.
-  workItemId      String
-  /// COMMENT: under `(commentId, workItemId, tenantId)`, so it is a comment of
-  /// that item.
+  /// The item, and for a COMMENT on an item the comment's item. One of the item
+  /// and the page is set (CHECK).
+  workItemId      String?
+  /// The page, a canvas included (A32a), and for a COMMENT on a page the
+  /// comment's page.
+  pageId          String?
+  /// COMMENT: under `(commentId, workItemId, tenantId)` or `(commentId, pageId,
+  /// tenantId)`, so it is a comment of that item or page.
   commentId       String?
   /// An actor stamp, no FK.
   createdByUserId String
@@ -141,12 +147,16 @@ model Attachment {
   /// The delete group (the comment's, when the comment goes).
   deletionId      String?
 
-  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  storedFile StoredFile @relation(fields: [storedFileId, tenantId], references: [id, tenantId], onDelete: NoAction, onUpdate: NoAction)
-  workItem   WorkItem   @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade, onUpdate: NoAction)
-  comment    PmComment? @relation(fields: [commentId, workItemId, tenantId], references: [id, workItemId, tenantId], onDelete: Cascade, onUpdate: NoAction)
+  tenant      Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  storedFile  StoredFile @relation(fields: [storedFileId, tenantId], references: [id, tenantId], onDelete: NoAction, onUpdate: NoAction)
+  workItem    WorkItem?  @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade, onUpdate: NoAction)
+  comment     PmComment? @relation(fields: [commentId, workItemId, tenantId], references: [id, workItemId, tenantId], onDelete: Cascade, onUpdate: NoAction)
+  /// A purged page takes its files with it.
+  page        Page?      @relation(fields: [pageId, tenantId], references: [id, tenantId], onDelete: Cascade, onUpdate: NoAction)
+  pageComment PmComment? @relation("PmAttachmentPageComment", fields: [commentId, pageId, tenantId], references: [id, pageId, tenantId], onDelete: Cascade, onUpdate: NoAction)
 
   @@index([tenantId, workItemId, createdAt])
+  @@index([tenantId, pageId, createdAt])
   @@index([tenantId, commentId])
   @@index([tenantId, storedFileId])
   /// The purge's pages: attachments soft-deleted before the window.
@@ -163,7 +173,9 @@ model FileUpload {
   /// The intended parent, checked again when the upload is claimed; plain
   /// columns: a parent gone by then ends the upload `PARENT_GONE`.
   parent           AttachmentParent
-  workItemId       String
+  /// One of the item and the page is set (CHECK).
+  workItemId       String?
+  pageId           String?
   /// NULL for a comment's draft: the comment is not posted yet.
   commentId        String?
   /// ENCRYPTED, sanitised.
@@ -184,8 +196,9 @@ model FileUpload {
 
   @@index([tenantId, storedFileId])
   @@index([tenantId, uploadedByUserId])
-  /// An item's uploads on their way (the cap's count).
+  /// An item's uploads on their way (the cap's count), and a page's.
   @@index([tenantId, workItemId])
+  @@index([tenantId, pageId])
   /// The sweep's finished, unclaimed uploads and the ones past their time.
   @@index([tenantId, expiresAt])
   @@schema("pm")

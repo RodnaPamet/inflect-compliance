@@ -671,21 +671,28 @@ const OWNERS_TOLD = 50;
 /**
  * The malware check holds a file (A31b; Islestone's decisions 462 and 463): in
  * the bell alone, to whoever uploaded it, or to the module's Owners once that
- * person left. Never the file's name. A file whose item is gone rings nobody:
- * nobody can open it to see why.
+ * person left. Never the file's name; one on a page (A32a) says "a page", never
+ * its title. A file whose item or page is gone rings nobody: nobody can open it
+ * to see why.
  */
 export function ringFileHeld(db: PrismaTx, ctx: RequestContext, check: 'QUARANTINED' | 'UNCHECKED', file: { id: string; uploadedByUserId: string }): void {
     const type = `PM_FILE_${check}` as const;
     deferAfterCommit(db, ctx.tenantId, () =>
         runInPmContext(ctx, async (after) => {
-            const workItemId = await FileRepository.itemOfFile(after, ctx, file.id);
-            const [item] = workItemId ? await WorkItemRepository.listForFanOut(after, ctx, [workItemId]) : [];
-            if (!item) return;
+            const place = await FileRepository.placeOfFile(after, ctx, file.id);
+            const [item] = place?.workItemId ? await WorkItemRepository.listForFanOut(after, ctx, [place.workItemId]) : [];
+            const page = place?.pageId ? await pageForBells(after, ctx, place.pageId, null) : null;
+            if (!item && !page) return;
             const toUploader = (await PmMemberRepository.activeUserIds(after, ctx, [file.uploadedByUserId])).has(file.uploadedByUserId);
             const told = toUploader ? [file.uploadedByUserId] : await PmMemberRepository.holdersOf(after, ctx, (p) => p.pm_admin.allow_files, OWNERS_TOLD);
-            const { label, linkUrl } = itemWords(item, await resolveTenantSlugForLinks(after, ctx));
-            const kind: PmBellKind = toUploader ? type : `${type}_OWNERS`;
-            await writePmBells(after, ctx.tenantId, told.map((userId) => ({ kind, userId, params: { label }, linkUrl, dedupeKey: bellKeys.fileHeld(ctx.tenantId, type, item.id, file.id, userId) })));
+            if (page) {
+                const kind: PmBellKind = toUploader ? `${type}_PAGE` : `${type}_PAGE_OWNERS`;
+                await writePmBells(after, ctx.tenantId, told.map((userId) => ({ kind, userId, params: {}, linkUrl: page.path, dedupeKey: bellKeys.fileHeldOnPage(ctx.tenantId, type, page.id, file.id, userId) })));
+            } else if (item) {
+                const { label, linkUrl } = itemWords(item, await resolveTenantSlugForLinks(after, ctx));
+                const kind: PmBellKind = toUploader ? type : `${type}_OWNERS`;
+                await writePmBells(after, ctx.tenantId, told.map((userId) => ({ kind, userId, params: { label }, linkUrl, dedupeKey: bellKeys.fileHeld(ctx.tenantId, type, item.id, file.id, userId) })));
+            }
         }).then(() => undefined),
     );
 }
