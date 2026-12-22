@@ -4,6 +4,7 @@ import { runWithRequestContext, getRequestContext } from '@/lib/observability/co
 import { logger, extractErrorMeta } from '@/lib/observability/logger';
 import { getTracer } from '@/lib/observability/tracing';
 import { recordRequestMetrics, recordRequestError } from '@/lib/observability/metrics';
+import { maskCapabilitySegments } from '@/lib/observability/vital-route';
 import { captureError } from '@/lib/observability/sentry';
 import { SpanStatusCode } from '@opentelemetry/api';
 import {
@@ -139,7 +140,10 @@ export function withApiErrorHandling<Context = unknown>(
         // `await params` resolves a non-thenable to itself.)
         const ctx = ctxIn as Context;
         const requestId = requestIdOrNew(req.headers.get('x-request-id'));
-        const route = req.nextUrl.pathname;
+        // Masked HERE because this one value feeds the request context (so every
+        // log line inside the request), the failure message, the span, the
+        // metrics and Sentry. Some public paths carry a credential as a segment.
+        const route = maskCapabilitySegments(req.nextUrl.pathname);
         const method = req.method;
         const startTime = performance.now();
         // #5996 — the reader's language, read once: error messages are worded

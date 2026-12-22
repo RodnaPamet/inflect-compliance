@@ -104,7 +104,7 @@ flowchart LR
 
   subgraph L2["LAYER 2 · Orchestration and workflow"]
     direction TB
-    LF["Agent-flow canvas on tldraw<br/>draw, save as draft, preview built;<br/>runs on the Tool Runner; Langflow not adopted"]:::partial
+    LF["Agent-flow canvas on tldraw<br/>draw, review, run and replay, all phases done;<br/>runs on the Tool Runner; Langflow not adopted"]:::done
     FL["Flue<br/>phases 1-3 shipped"]:::done
     CV["Canvas, rule builder,<br/>agent profiles (ours)"]:::done
   end
@@ -339,8 +339,14 @@ Of the residuals from the 2026-10-09 audit of Flue Phase 1 (made against
 - **Inspect scores drawn flows** (5.5, 2026-12-11): task set version 2 adds
   five Tool Runner tasks (a flow cannot widen tools, a read-only flow proposes
   nothing, a checkpoint parks the run, an unapproved edit does not run,
-  `LOCAL_ONLY` is unchanged by a flow); no record of them exists yet.
-- Phase 5 is complete. Phase 2 and the stored layout record (3.2) are done. [`langflow.md`](./ai-architecture/langflow.md) plans it in the
+  `LOCAL_ONLY` is unchanged by a flow). All five passed on 2026-12-18
+  (`evals/inspect/records/tool-runner-2026-12-18T16-17-39Z.json`, task set
+  version 4).
+- **The editor keeps its history** (3.1 and 4.3, 2026-12-22): a panel lists the
+  agent's versions and opens any of them to read, each connection says why it is
+  dashed, and an end-to-end test proves draw, save, submit and a second
+  person's review and approval.
+- All five phases are complete. [`langflow.md`](./ai-architecture/langflow.md) plans it in the
   product as a second editor for the agent profile (D-L2-1, decided
   2026-10-29); Langflow itself is not adopted.
 - The process canvas is switching drawing engines tenant by tenant, from
@@ -1082,7 +1088,7 @@ timeline
     Wave 2 : Inspect 0-3, governed-run records and model comparison, 0 and 2 done
            : Models chosen by records, nemotron-reasoning 3
            : ARES 0-3
-           : Agent-flow canvas 1-4, view every agent, author, preview, 1-2 done, 3-4 built
+           : Agent-flow canvas 1-4, view every agent, author, preview, done
            : Agent Pay 0-1, spending authority on the register, 1 partly built
   section Guards
     Wave 3 : Presidio 0-3, PII redaction, 0 done, 1 seam built, parked
@@ -1123,8 +1129,8 @@ flowchart LR
   RX1["W1 · role axis<br/>worker by API key, done"]:::done
   IS2["W2 · Inspect 0-3"]:::partial
   NR3["W2 · models chosen<br/>by records"]:::todo
-  AF1["W2 · Agent-flow canvas 1-4<br/>view, author, preview"]:::partial
-  AF4["W3 · Agent-flow canvas 5<br/>run and replay"]:::todo
+  AF1["W2 · Agent-flow canvas 1-4<br/>view, author, preview"]:::done
+  AF4["W3 · Agent-flow canvas 5<br/>run and replay"]:::done
   PR2["W3 · Presidio 0-3"]:::partial
   NG2["W3 · NeMo 0-3"]:::partial
   GA2["W3 · Garak 2-3"]:::partial

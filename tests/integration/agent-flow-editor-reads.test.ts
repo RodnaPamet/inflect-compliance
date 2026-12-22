@@ -42,6 +42,7 @@ import { profileRunKey } from '@/lib/agentic/agent-profile';
 import type { AgentFlow } from '@/lib/agentic/agent-flow';
 import { runMessage } from '@/lib/agentic/flue/run-message';
 import { systemBlocksFor } from '@/lib/agentic/tool-runner/params';
+import { PROFILE_MEMORY_OFF } from '@/lib/agentic/memory/profile-memory';
 import { draftFromFlow, flowVersionBody } from '@/lib/processes/agent-flow/agent-flow-document';
 import type { RequestContext } from '@/app-layer/types';
 import { makeRequestContext } from '../helpers/make-context';
@@ -90,6 +91,10 @@ const BASE = {
     maxTurns: 10,
     outputKind: 'ANSWER_ONLY',
     allowedTriggers: ['TEST_RUN', 'ASK'],
+    // Off, which a save that left it out would put back to the engine's own.
+    compactionThresholdTokens: 0,
+    deferredToolNames: [] as string[],
+    memory: PROFILE_MEMORY_OFF,
     subagents: [] as Array<{
         name: string;
         instructions: string;
@@ -223,6 +228,7 @@ describeFn('the flow editor’s reads, and its one write (real DB)', () => {
         const row = await prisma.agentProfileVersion.findUniqueOrThrow({ where: { id: created.versionId } });
         expect(row.status).toBe('DRAFT');
         expect([...row.toolNames].sort()).toEqual(['list_controls', 'list_risks']);
+        expect(row.compactionThresholdTokens).toBe(0);
         const audit = await prisma.auditLog.findFirst({
             where: { tenantId: TA, entityId: created.versionId, action: 'AGENT_PROFILE_VERSION_CREATED' },
         });

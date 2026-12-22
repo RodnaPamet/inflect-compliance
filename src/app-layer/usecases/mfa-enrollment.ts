@@ -22,7 +22,7 @@ import {
     decryptTotpSecret,
     matchTotpStep,
 } from '@/lib/security/totp-crypto';
-import { badRequest, forbidden, internal } from '@/lib/errors/types';
+import { badRequest, conflict, forbidden, internal } from '@/lib/errors/types';
 import { sendEmail } from '@/lib/mailer';
 import {
     isOwnerManagedRole,
@@ -32,6 +32,9 @@ import {
 import { env } from '@/env';
 import { recordMfaEnrolled } from '@/lib/observability/business-metrics';
 import { assertActingAsPerson } from '../policies/person-only.policies';
+import { workspaceStillAsksThisSession } from '@/lib/auth/workspace-mfa';
+import { MFA_CHALLENGE_REQUIRED } from '@/lib/auth/mfa-refusals';
+import { currentSessionIdFromCookies } from '@/lib/security/session-tracker';
 
 // ─── Types ──────────────────────────────────────────────────────────
 
@@ -51,7 +54,8 @@ export interface MfaEnrollmentVerifyResult {
 /**
  * Starts MFA enrollment for the current user.
  * Generates a TOTP secret, encrypts it, and stores an unverified enrollment.
- * If an unverified enrollment already exists, replaces it.
+ * If an unverified enrollment already exists, replaces it. A verified one is
+ * refused: it is removed first, which takes having proven it.
  *
  * Returns the plaintext secret and otpauth URI for the user to scan.
  * The secret is ONLY returned here — it cannot be retrieved after.
@@ -61,6 +65,17 @@ export async function startMfaEnrollment(
 ): Promise<MfaEnrollmentStartResult> {
     assertActingAsPerson(ctx, 'Enrolling a second factor');
     const authSecret = getAuthSecret();
+
+    const enrollmentKey = {
+        userId_tenantId_type: { userId: ctx.userId, tenantId: ctx.tenantId, type: 'TOTP' as const },
+    };
+    const existing = await prisma.userMfaEnrollment.findUnique({
+        where: enrollmentKey,
+        select: { isVerified: true },
+    });
+    if (existing?.isVerified) {
+        throw conflict('MFA is already enrolled and verified. Remove existing enrollment first.');
+    }
 
     // Generate new TOTP secret
     const secret = generateTotpSecret();
@@ -72,15 +87,11 @@ export async function startMfaEnrollment(
         select: { email: true },
     });
 
-    // Upsert: replace any existing unverified enrollment, or create new
+    // Upsert: replace any existing unverified enrollment, or create new. The
+    // filter keeps a row verified since the read above: the write then meets
+    // the unique key and answers 409 rather than replacing it.
     const enrollment = await prisma.userMfaEnrollment.upsert({
-        where: {
-            userId_tenantId_type: {
-                userId: ctx.userId,
-                tenantId: ctx.tenantId,
-                type: 'TOTP',
-            },
-        },
+        where: { ...enrollmentKey, isVerified: false },
         create: {
             userId: ctx.userId,
             tenantId: ctx.tenantId,
@@ -98,8 +109,8 @@ export async function startMfaEnrollment(
     const uri = generateTotpUri(secret, user.email);
 
     // Starting changes nothing a sign-in checks — the row is unverified until
-    // a code proves it, and the route refuses a start over a verified one —
-    // but it is the first half of adding a factor, so it is recorded (#4646).
+    // a code proves it, and a verified one is never started over — but it is
+    // the first half of adding a factor, so it is recorded (#4646).
     await logEvent(prisma, ctx, {
         action: 'MFA_ENROLLMENT_STARTED',
         entityType: 'UserMfaEnrollment',
@@ -213,32 +224,20 @@ export async function removeMfaEnrollment(
 ): Promise<{ removed: boolean }> {
     const effectiveUserId = targetUserId || ctx.userId;
 
-    // A session that has not satisfied its MFA challenge may not remove an
-    // enrolment — its own least of all.
+    // A session that has not given this workspace's code may not remove an
+    // enrolment, its own least of all.
     //
-    // This closes a hole that pre-dates the enrolment page being reachable
-    // while `mfaPending`, and it is the reason that page can be reachable at
-    // all. Under a REQUIRED policy an unenrolled user is `mfaPending` from
-    // first sign-in and must be able to reach `/t/<slug>/security/mfa` to
-    // enrol — but `isMfaAllowedPath` is PATH-scoped, not METHOD-scoped, so
-    // opening the enrolment APIs necessarily opens this DELETE too. The edge
-    // routes by path; the state check has to live here.
-    //
-    // Without it, a password alone defeats the second factor entirely through
-    // the UI: sign in -> mfaPending -> reach the enrolment page -> Remove ->
-    // enrol the attacker's own authenticator -> `lastChallengeAt >= token.iat`
-    // -> `auth.ts` clears `mfaPending`. No crafted requests, no admin rights.
+    // The state check lives here because the edge cannot make it: the
+    // enrolment page and its APIs stay reachable while a code is owed
+    // (`isMfaAllowedPath`), or somebody not yet enrolled could never enrol,
+    // and that opening is by path, not by method, so this DELETE is in it.
     //
     // It holds for the admin branch too, deliberately: an administrator who
     // has not completed their own challenge should not be removing anybody's
-    // second factor. That is the same principle #2223 applies to every other
-    // privileged surface.
+    // second factor.
     //
-    // "Not pending" is asked of THIS workspace, not only the primary one: a
-    // workspace that wants a code and is not the primary is in
-    // `mfaPendingTenantIds`, and `mfaPending` alone says nothing about it.
-    // And it is asked of a SESSION: an API key or an agent has none, and
-    // `auth()` returning null must not read as "not pending".
+    // It is asked of a SESSION: an API key or an agent has none, and `auth()`
+    // returning null must not read as "nothing owed".
     if (ctx.apiKeyId || ctx.agentId) {
         await auditMfaRemovalDenied(ctx, effectiveUserId);
         assertActingAsPerson(ctx, 'Removing a second factor');
@@ -248,14 +247,24 @@ export async function removeMfaEnrollment(
         await auditMfaRemovalDenied(ctx, effectiveUserId);
         throw forbidden('Removing a second factor needs your own signed-in session.');
     }
-    if (
-        session.user.mfaPending === true ||
-        (session.user.mfaPendingTenantIds ?? []).includes(ctx.tenantId)
-    ) {
+    const owesCode = await workspaceStillAsksThisSession({
+        userId: ctx.userId,
+        tenantId: ctx.tenantId,
+        primaryPending: session.user.mfaPending === true,
+        // A workspace in the claim was asked at sign-in. That answer is too old
+        // for one's own authenticator, which may have been added since: a
+        // session never asked for a code has not proven it.
+        claimedTenantIds:
+            effectiveUserId === ctx.userId ? [] : (session.user.memberships ?? []).map((m) => m.tenantId),
+        pendingTenantIds: session.user.mfaPendingTenantIds ?? [],
+        sessionId: currentSessionIdFromCookies,
+    });
+    if (owesCode) {
         await auditMfaRemovalDenied(ctx, effectiveUserId);
         throw forbidden(
             'Complete the MFA challenge before changing enrollment. Removing a '
             + 'second factor requires having proven it.',
+            { reason: MFA_CHALLENGE_REQUIRED },
         );
     }
 
