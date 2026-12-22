@@ -2,8 +2,8 @@
 
 /**
  * The PM module's intake reads and writes (Islestone module A8; Islestone's
- * `intake-data.ts`, same licensor, without the attachments and blocked
- * senders, which come with A31 and A9). Reads go through the tenant SWR cache
+ * `intake-data.ts`, same licensor, without the attachments, which come with
+ * A31). Reads go through the tenant SWR cache
  * at the routes' own paths; writes go through `pmSend` and then revalidate
  * every intake read. Every triage write sends the version the person read in
  * `If-Match`. Nothing here decides who may write: the pages receive
@@ -14,7 +14,7 @@ import { useSWRConfig } from 'swr';
 
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { ApiClientError, pmSend } from '@/lib/pm/data/api-client';
-import type { IntakeFormData, IntakeRequestDetail, IntakeRequestPage, IntakeView, OpenIntakeForm, ProjectIntakeSettings } from '@/lib/pm/intake/types';
+import type { IntakeBlockedSenderView, IntakeFormData, IntakeRequestDetail, IntakeRequestPage, IntakeView, OpenIntakeForm, ProjectIntakeSettings } from '@/lib/pm/intake/types';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
 export const INTAKE_PATHS = {
@@ -27,6 +27,10 @@ export const INTAKE_PATHS = {
     openForms: '/pm/intake/open-forms',
     projects: '/pm/intake/projects',
     projectIntake: (projectId: string) => `/pm/projects/${encodeURIComponent(projectId)}/intake`,
+    emailAddress: (projectId: string) => `/pm/projects/${encodeURIComponent(projectId)}/intake/email-address`,
+    blockedSenders: '/pm/intake/blocked-senders',
+    findBlockedSender: '/pm/intake/blocked-senders/find',
+    blockedSender: (id: string) => `/pm/intake/blocked-senders/${encodeURIComponent(id)}`,
     send: (formId: string) => `/pm/intake/forms/${encodeURIComponent(formId)}/requests`,
 } as const;
 
@@ -35,6 +39,7 @@ export const useIntakeRequest = (id: string | null) => useTenantSWR<IntakeReques
 export const useIntakeForms = (enabled = true) => useTenantSWR<IntakeFormData[]>(enabled ? INTAKE_PATHS.forms : null);
 export const useOpenIntakeForms = () => useTenantSWR<OpenIntakeForm[]>(INTAKE_PATHS.openForms);
 export const useProjectIntakes = (enabled = true) => useTenantSWR<ProjectIntakeSettings[]>(enabled ? INTAKE_PATHS.projects : null);
+export const useBlockedSenders = (enabled = true) => useTenantSWR<IntakeBlockedSenderView[]>(enabled ? INTAKE_PATHS.blockedSenders : null);
 export const usePendingIntakeCount = (enabled: boolean) =>
     useTenantSWR<{ total: number; byProject: Record<string, number> }>(enabled ? INTAKE_PATHS.count : null, { refreshInterval: 60_000 });
 
