@@ -4,6 +4,7 @@
  * reads their own once it is approved. Nobody else reads one, a manager
  * included, and every read is recorded.
  */
+import type { Prisma } from '@prisma/client';
 import type { PrismaTx } from '@/lib/db-context';
 import { runInTenantReadContext } from '@/lib/db-context';
 import type { RequestContext } from '@/app-layer/types';
@@ -67,9 +68,20 @@ export interface SpecialistPayslip extends PayslipView {
 export async function getErpPayslip(ctx: RequestContext, payslipId: string): Promise<SpecialistPayslip> {
     await assertPayrollRead(ctx, 'ErpPayslip', payslipId);
     if (!isErpRecordId(payslipId)) throw payslipGone();
+    return specialistPayslip(ctx, { id: payslipId });
+}
+
+/** The same payslip, named by its run and the employment it pays. */
+export async function getErpPayslipOfRun(ctx: RequestContext, runId: string, employmentId: string): Promise<SpecialistPayslip> {
+    await assertPayrollRead(ctx, 'ErpPayRun', runId);
+    if (!isErpRecordId(runId) || !isErpRecordId(employmentId)) throw payslipGone();
+    return specialistPayslip(ctx, { runId, employmentId });
+}
+
+async function specialistPayslip(ctx: RequestContext, which: Prisma.ErpPayslipWhereInput): Promise<SpecialistPayslip> {
     return runInTenantReadContext(ctx, async (db) => {
         const row = await db.erpPayslip.findFirst({
-            where: { id: payslipId, tenantId: ctx.tenantId },
+            where: { ...which, tenantId: ctx.tenantId },
             select: { ...slipWithRun, employment: { select: { employmentNumber: true, employeeId: true } } },
         });
         if (!row) throw payslipGone();

@@ -165,10 +165,10 @@ export const REACH: Readonly<Record<string, string>> = {
 type Handler = (req: NextRequest, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>;
 export const handlers = new Map<string, Handler>();
 
-/** Every handler git lists under the module's employment routes. */
+/** Every handler git lists under the module's employment routes, payroll's apart: those are in `erp-payroll-routes.ts`. */
 export async function loadHandlers(): Promise<string[]> {
     const found: string[] = [];
-    for (const file of repoRelativeFiles().filter((f) => f.startsWith(ROOT) && f.endsWith('/route.ts'))) {
+    for (const file of repoRelativeFiles().filter((f) => f.startsWith(ROOT) && !f.startsWith(`${ROOT}payroll/`) && f.endsWith('/route.ts'))) {
         const at = file.slice(ROOT.length, -'/route.ts'.length);
         const mod = (await import(`@/app/api/t/[tenantSlug]/erp/hr/${at}/route`)) as Record<string, unknown>;
         for (const method of ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE']) {

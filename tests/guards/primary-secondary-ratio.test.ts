@@ -743,7 +743,12 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // page, "Record start" on an employment ready to start, and "Approve month" on
 // a month with nothing in its way. The attendance tabs' "Shift" and "Absence"
 // triggers, every row act and every step are secondary or ghost.
-const MAX_PRIMARY_COUNT = 251;
+// 2026-12-22 — Inflect Business P23 payroll: 251 -> 253. Two are earned: "Pay
+// run" on the list of pay runs, its one create, and the one next step of a pay
+// run (hand over, then approve, then enter in the ledger; never two at once).
+// Every dialog commits through the shared employment dialog counted above, and
+// the setup panels' and the person page's triggers are secondary.
+const MAX_PRIMARY_COUNT = 253;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

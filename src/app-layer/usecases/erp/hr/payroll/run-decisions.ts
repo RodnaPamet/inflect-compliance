@@ -190,6 +190,7 @@ export async function approveErpPayRun(ctx: RequestContext, runId: string, input
             action: 'ERP_PAY_RUN_APPROVED', entityType: 'ErpPayRun', entityId: run.id,
             detailsJson: {
                 category: 'custom', event: 'erp_pay_run_approved', bookId: run.bookId, periodCode: run.periodCode, runKind: run.runKind, approverIsPaid,
+                isolatedAcknowledged: input.acknowledgeIsolated === true, smallGroupAcknowledged: input.acknowledgeSmallGroup === true,
             },
         });
         return payRunReceipt(await db.erpPayRun.findUniqueOrThrow({ where: { id: run.id }, select: payRunSelect }));

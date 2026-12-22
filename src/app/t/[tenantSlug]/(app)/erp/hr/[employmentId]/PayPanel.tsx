@@ -22,12 +22,14 @@ import { employmentPath } from '../hr-ui';
 import { EMPTY_STATUTORY, statutoryOf } from '../statutory-draft';
 import { StatutoryFields } from '../StatutoryFields';
 import { useHrSend, useHrT } from '../use-hr-ui';
+import { PayrollDetailsSection } from './PayrollDetailsSection';
 
 export function PayPanel({ detail, access, onReread }: { detail: EmploymentDetail; access: HrAccess; onReread: () => void }) {
     return (
         <div className="space-y-section" id="erp-hr-pay">
             {/* Keyed by the version, so a changed contract's pay is read again. */}
             <PayVersions key={detail.version} employmentId={detail.id} />
+            <PayrollDetailsSection employmentId={detail.id} />
             <StatutorySection detail={detail} access={access} onReread={onReread} />
         </div>
     );
