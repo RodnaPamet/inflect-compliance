@@ -1170,7 +1170,7 @@ sub-phases it brings and its rough size.
 | A35 (built, in five parts) | Automation engine | 5.1a–b | L |
 | A36 (built, in four parts) | Automation triggers, actions and builder, and the rules as a flow | 5.1c–d | L |
 | A37 (built) | Public API v1, idempotent requests, webhooks, project-restricted keys | 5.2 | L |
-| A38 (in parts; comment by email and Slack's connection are built, its messages, previews, pages and posts are left) | Slack and comment by email | 5.4 | L |
+| A38 (in parts; comment by email, Slack's connection, creating from a message and previews are built, its pages and posts are left) | Slack and comment by email | 5.4 | L |
 | A39 (built, in five parts) | Importers: framework, CSV, Jira | 5.5a–b | L |
 | A40 (built, in two parts) | Linear importer (new) | 5.5c | M |
 | A41 | Perf: the scale seed's module data, the remaining plan checks, latency scenarios, the Redis and memory measurement | H2 to H5 | M |
@@ -5575,14 +5575,46 @@ channel posts A38e, so it does nothing for a person yet and nobody should open i
   stored, so another workspace's app is never uninstalled by it; a bare 401 from
   Slack does not count as "the app is gone"; an event is remembered after its job is
   queued, not before; a failed disconnect can be queued again.
-- **To open it, after A38d, the owner**: registers one Slack app for the deployment
-  (the manifest comes with A38c) with the bot scopes `commands`, `chat:write`,
-  `links:read`, `links:write`, `users:read`, `channels:read` and `groups:read`, no
-  user scope, token rotation off, the event URL
-  `https://<host>/api/pm-chat/slack/events` with the bot events `app_uninstalled` and
-  `tokens_revoked`, and the redirect URLs `https://<host>/api/pm-chat/slack/callback`
-  and `…/identity-callback`; turns on public distribution; accepts Slack's row in
-  `docs/sub-processors.md`, with its DPA; sets the four values, then `PM_SLACK=1`.
+- **To open it, after A38d, the owner** follows `docs/deployment.md`, "Slack for the
+  PM module".
+
+As built (A38c, creating a work item from Slack and previews of links, on the
+server; the rest of its 5.4a, its owner decisions 706 to 709, 712, 783 and 786):
+- **Creating.** "Create work item" on a message's menu, and `/islestone new
+  <title>`, open one form: project, type, title, description. From a message the
+  title is its first line and the description its text, people by display name
+  (ten at most, within 800 ms). The submit goes through `createWorkItemInTx` as the
+  member who linked that Slack user, so every rule of a create holds; the text
+  mentions nobody, and whoever holds `pm_work_items.edit` gets the message's address
+  as a link of the item. It waits 1.5 seconds for its turn in the project, then
+  says "busy". A refusal is said beside its field. Nothing is posted in the channel.
+- **Who acts** (`usecases/pm/chat-create.ts`): the Slack team names the workspace,
+  which must hold PM, and the Slack user the member, resolved again on each act
+  with the keys they hold now. What they do is audited `via: 'slack'` with the
+  connection and the link. An unlinked user is asked, privately, to link.
+- **Previews** (`pm-chat-preview`, one attempt): at most five links of a posted
+  message, to `/t/<slug>/pm/work-items/<key>` on `APP_URL` in the connection's own
+  workspace, as the poster sees them; key, title, state, assignee, due date and
+  project alone. None in a direct message, nor where Slack does not say the channel
+  is the organisation's own.
+- **The receivers** `interactions`, `commands` and `options` stand behind A38b's
+  gate, which reads a form as its fields after the signature; each is an exact
+  public path with the events' budget. `response_url` is the one address of a
+  payload that is called, held to `https://hooks.slack.com/{actions,commands}/…`.
+- **Words** are `modules.pm.chat.slack`, in the workspace's default language. The
+  menu entry and the command's own hint are the Slack app's, one text for every
+  workspace, in English (`deploy/slack/app-manifest.yml`).
+- **A token Slack no longer honours** stops the connection from any of these calls.
+- **Changed from Islestone**: the member is resolved by Platform's own
+  `resolveMemberContextWithReason` rather than folded into one raw statement (its
+  decision 783 counts four before the form opens), so a member's keys are decided
+  in one place; the link's last use is written at most once a minute; help answers
+  "not connected" from a Slack team nobody connected.
+- **A38b put right** (migration `20270210100000`): the Slack workspace's name moves
+  to `ChatConnection.workspaceNameEncrypted`. The manifest's columns are matched by
+  name, and `nameEncrypted` is also a column of `User` and `VendorContact` that another
+  layer seals (`encryption-layers-own-disjoint-columns`). `ChatIdentity` gains an index
+  on the person, whom a sign-out everywhere is asked by.
 
 As built (A39a, the importer's framework with CSV on the server; its pages are
 A39b, Jira A39c to A39e):
