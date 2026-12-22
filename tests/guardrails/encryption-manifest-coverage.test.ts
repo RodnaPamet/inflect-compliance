@@ -115,6 +115,12 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     'CalendarSyncedEvent.contentHash':
         'A SHA-256 of what was pushed into the member\'s own calendar, compared to skip an unchanged event ' +
         '(Islestone module A18a); the title itself is not kept here.',
+    'ChecklistVersion.contentHash':
+        "A SHA-256 over the whole of a PM checklist's version (Islestone module A33a), compared to skip a save that changes nothing and named in a completed " +
+        "record's own hash. The description and guidance it covers stay encrypted; a digest over the whole text discloses neither.",
+    'ChecklistSection.contentHash':
+        'A SHA-256 over one section of a PM checklist (Islestone module A33a), compared to decide whether a sign-off carries over to a newer version; ' +
+        'the guidance it covers stays encrypted.',
     'StoredFile.contentType':
         "The media type the file check read from a file's first bytes (Islestone module A31a), such as image/png: one of the detector's own names, never " +
         "the browser's or the person's.",
