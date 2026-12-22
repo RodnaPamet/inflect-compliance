@@ -60,7 +60,7 @@ import { ARROW, BINDING_END, BINDING_START, DOCUMENT, GEO, NOTE, PAGE, WORK_ITEM
 import { canvasDocumentOf, canvasRecordsOf, fakeCanvasProvider } from '../helpers/pm-canvas-document';
 import { CONFIG, installFetch, PROJECT, renderTimeline, row, type Reply } from '../helpers/pm-timeline-harness';
 
-const ALL = { placeItems: true, createWorkItems: true, addDependencies: true };
+const ALL = { placeItems: true, createWorkItems: true, addDependencies: true, tidyUp: true, export: true };
 const EDITOR: CanvasPageItems = {
     affordances: ALL,
     projectId: PROJECT,
@@ -248,7 +248,7 @@ describe('the bar', () => {
 
     it('offers no dependency on an item this reader may not see, and nothing the server did not offer', async () => {
         const { select } = await mount([card(1, 'wi-1'), card(2, 'wi-secret'), ...joined('shape:item1', 'shape:item2')], {
-            items: { affordances: { placeItems: false, createWorkItems: false, addDependencies: true }, projectId: null, create: null },
+            items: { affordances: { placeItems: false, createWorkItems: false, addDependencies: true, tidyUp: false, export: false }, projectId: null, create: null },
         });
         await screen.findByRole('link', { name: 'WEB-1 Item 1' });
         await select(ARROW.id);

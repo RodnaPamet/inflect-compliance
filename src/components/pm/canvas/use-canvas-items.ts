@@ -4,13 +4,14 @@
  * What a canvas's work items read and write beside the shared refs read
  * (Islestone module A30a; Islestone's `use-canvas-items.ts`, sub-phase 4.2c,
  * same licensor; its owner decisions 392 and 393): a pasted key or item address
- * to an item the person may see, and "Create work items", whose new rows every
- * mounted list then reads.
+ * to an item the person may see, "Create work items", whose new rows every
+ * mounted list then reads, and the record an export of the drawing makes (A30c).
  */
 import { useMemo } from 'react';
 
 import { useWorkItemCache } from '@/components/pm/work-items/data/work-item-cache';
 import { apiGet } from '@/lib/api-client';
+import type { CanvasExport } from '@/lib/pm/canvas/export-record';
 import type { CanvasCreatedItem, PastedItem } from '@/lib/pm/canvas/work-items';
 import { pmSend } from '@/lib/pm/data/api-client';
 import type { WorkItemRef } from '@/lib/pm/work-items/refs';
@@ -38,6 +39,8 @@ export function useCanvasItems(pageId: string) {
                 cache.revalidateLists();
                 return items;
             },
+            /** Record that the drawing is about to be made a file of; answers the file's name (A30c). */
+            recordExport: (made: CanvasExport) => pmSend<{ filename: string }>('POST', apiUrl(`/pm/pages/${encodeURIComponent(pageId)}/canvas/export`), made),
         }),
         [apiUrl, cache, pageId],
     );
