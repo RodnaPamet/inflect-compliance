@@ -362,7 +362,8 @@
       "pmRoadmap": "Roadmap",
       "pmGoals": "Goals",
       "pmInitiatives": "Initiatives",
-      "pmWebhooks": "Webhooks"
+      "pmWebhooks": "Webhooks",
+      "pmNotificationPreferences": "Notification preferences"
     },
     "sections": {
       "accessReviews": "Access reviews",
@@ -30342,6 +30343,11 @@
             "body": "Whether members may sync their open items and their projects' milestones to their own Google or Outlook calendar.",
             "open": "Manage calendar sync"
           },
+          "chat": {
+            "title": "Chat",
+            "body": "The Slack workspaces members create work items from and see previews in, and who linked an account.",
+            "open": "Manage chat"
+          },
           "timeTracking": {
             "title": "Time tracking",
             "body": "Whether members' weeks of time need approval, who is told of a submitted one, and the billable rates.",
@@ -30515,6 +30521,7 @@
           "workingCalendars": "Working calendars",
           "recipientLists": "Recipient lists",
           "calendarSync": "Calendar sync",
+          "chat": "Chat",
           "timeTracking": "Time tracking",
           "workload": "Workload",
           "files": "Files",
@@ -34568,6 +34575,97 @@
             "project": "Project {key}",
             "linkPrompt": "Link your Islestone account to show previews of work items you can see."
           }
+        },
+        "settings": {
+          "title": "Chat",
+          "description": "Connect Slack so members can create work items from messages and see previews of links to work items.",
+          "closed": "Slack is not available on this deployment.",
+          "managersOnly": "Only Owners and Admins can see and change chat connections.",
+          "standing": "Each member links their own Slack account. Everything done from Slack is done as that member, with their permissions.",
+          "loadFailed": "The chat connections could not be loaded.",
+          "loading": "Loading…",
+          "connect": "Connect Slack",
+          "atLimit": "The workspace has its {limit} Slack connections. Disconnect one to connect another.",
+          "empty": "No Slack workspace connected yet",
+          "stateLabel": "Status",
+          "state": {
+            "CONNECTED": "Connected",
+            "DISCONNECTING": "Disconnecting",
+            "REMOVED_AT_PROVIDER": "Stopped in Slack",
+            "UNINSTALLED_AT_PROVIDER": "Removed in Slack",
+            "TOKEN_REFUSED": "Access revoked in Slack"
+          },
+          "stoppedHelp": "Nothing can be done from this Slack workspace now. Connect Slack again to use it. Members keep their linked accounts.",
+          "connectedLabel": "Connected",
+          "lastActivityLabel": "Last activity",
+          "neverActive": "None yet",
+          "showLinked": "Linked accounts ({count})",
+          "showLinkedOf": "Linked accounts ({count}) in {name}",
+          "hideLinked": "Hide linked accounts",
+          "hideLinkedOf": "Hide linked accounts in {name}",
+          "linkedOf": "Linked accounts in {name}",
+          "linkedEmpty": "No member has linked an account yet",
+          "linkedLoadFailed": "The linked accounts could not be loaded.",
+          "formerMember": "A former member",
+          "lastActed": "last used {when}",
+          "neverActed": "not used yet",
+          "removeLink": "Remove",
+          "removeLinkOf": "Remove the linked account of {name}",
+          "loadMore": "Load more",
+          "disconnectBody": "Disconnecting removes Islestone from this Slack workspace and removes every member's linked account. Work items already created stay.",
+          "disconnect": "Disconnect",
+          "disconnectOf": "Disconnect {name}",
+          "outcome": {
+            "connected": "Slack is connected.",
+            "declined": "Slack was not connected: the install was cancelled.",
+            "failed": "Slack could not be connected. Try again.",
+            "refused": "Slack refused the install. Try again.",
+            "in_use": "This Slack workspace is already connected to another Islestone workspace.",
+            "org_install": "An install for a whole Slack Enterprise organisation is not supported. Install it in one Slack workspace.",
+            "limit": "This workspace already has as many Slack connections as it can.",
+            "disconnecting": "This Slack workspace is still being disconnected. Try again in a few minutes.",
+            "wrong_app": "That install was of another Slack app."
+          }
+        },
+        "accounts": {
+          "title": "Linked accounts",
+          "description": "Link your Slack account so you can create work items from Slack and see previews of links, as yourself.",
+          "loadingAria": "Loading your linked accounts",
+          "closed": "Slack is not available on this deployment.",
+          "loadFailed": "Your linked accounts could not be loaded.",
+          "loading": "Loading…",
+          "whatHeading": "What a link lets Slack do",
+          "whatCreate": "Create work items from a message or with /islestone new, as you, in projects you can create in.",
+          "whatPreview": "Show previews of links to work items you can see, in channels that belong to your organisation.",
+          "whatElse": "Nothing else: no comments, assignments, status changes, reviews or time from Slack.",
+          "empty": "No Slack workspace is connected to this workspace yet. An Owner or Admin connects one in the Islestone settings, under Chat.",
+          "slackWorkspace": "Slack: {name}",
+          "linkedSince": "Linked since {when}",
+          "unlink": "Unlink",
+          "unlinkOf": "Unlink your account in {name}",
+          "stopped": "This Slack workspace is not connected now.",
+          "unlinkedState": "Your Slack account is not linked.",
+          "link": "Link",
+          "linkOf": "Link your account in {name}",
+          "linkBody": "Link your Slack account to use Islestone from Slack.",
+          "open": "Open linked accounts",
+          "outcome": {
+            "linked": "Your Slack account is linked.",
+            "declined": "Your Slack account was not linked: the sign-in was cancelled.",
+            "failed": "Your Slack account could not be linked. Try again.",
+            "refused": "Slack could not confirm your sign-in. Try again.",
+            "in_use": "That Slack account is linked to another member.",
+            "already_linked": "You have already linked another Slack account in that Slack workspace. Unlink it first.",
+            "not_connected": "You signed in to a Slack workspace that is not connected to this workspace."
+          }
+        },
+        "web": {
+          "disconnected": "Disconnecting {name}",
+          "removedLink": "Removed the linked account of {name}",
+          "formerMember": "a former member",
+          "unlinked": "Unlinked your account in {name}",
+          "undo": "Undo",
+          "failed": "That did not work. Try again."
         }
       },
       "hereNow": {
