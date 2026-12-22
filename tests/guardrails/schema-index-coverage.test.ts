@@ -928,6 +928,10 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ErpJournalLine:
         'usecases/erp/journals.ts reads one journal\'s lines (equality on tenantId and journalId, ORDER BY lineNo, take 200), ' +
         'served by the unique [journalId, lineNo].',
+    ErpSourceEvent:
+        'usecases/erp/journals.ts::postErpSourceEvent reads the other revisions of one source document (equality on bookId, ' +
+        'sourceSystem, documentType, sourceId and effectType, ORDER BY revision, take 100), served by the unique [bookId, ' +
+        'sourceSystem, documentType, sourceId, revision, effectType]; a document carries a handful of revisions.',
     // ── The PM module's work configuration (Islestone module A2a) ──
     Team:
         'repositories/pm/TeamRepository.ts lists a workspace\'s teams (equality on tenantId, ORDER BY name, id, take 200), ' +
