@@ -6,11 +6,11 @@
  * decisions 205, 207, 211, 212, 214 and 218): its ancestors, title and
  * description, status and health shown with their names, due date and lead,
  * the health control and its history, progress across its subtree and its
- * direct items, its child goals and initiatives (each with progress, health
+ * direct items, the forecast of its open items (A23c), its child goals and initiatives (each with progress, health
  * and dates), the items naming it directly, "Add child goal" (refused past
  * three levels, with the reason) and "Add initiative", Archive (Completed or
  * Cancelled only) and Delete through the undo toast. Every write follows the
- * server's `goalAffordances`. Its forecast arrives with A23.
+ * server's `goalAffordances`.
  */
 import { Plus } from 'lucide-react';
 import Link from 'next/link';
@@ -19,6 +19,7 @@ import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 
 import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
+import { ForecastSection } from '@/components/pm/analytics/forecast';
 import { memberLabel, useMembers } from '@/components/pm/work-items/data/use-work-config';
 import { Button } from '@/components/ui/button';
 import { ROADMAP_PAGES } from '@/lib/pm/goals/paths';
@@ -54,11 +55,14 @@ export function GoalView({
     initialDetail,
     goalOptions,
     affordances,
+    forecast = false,
     back,
 }: {
     initialDetail: GoalDetail;
     goalOptions: ViewGoal[];
     affordances: RoadmapAffordances;
+    /** The forecast of the goal's open items (A23c; `mayViewAnalytics`, asked on the server). */
+    forecast?: boolean;
     /** The page's back affordance: where the reader came from, else the goals. */
     back?: { smart: true };
 }) {
@@ -141,6 +145,8 @@ export function GoalView({
                 <p className="text-xs text-content-muted">{t('detail.progressHint')}</p>
                 <ProgressCell name={goal.title} summary={goal} />
             </section>
+
+            {forecast && !goal.archived && <ForecastSection filters={{ goalId: goal.id }} />}
 
             <section aria-labelledby="pm-goal-children" className="space-y-default">
                 <div className="flex flex-wrap items-center justify-between gap-tight">

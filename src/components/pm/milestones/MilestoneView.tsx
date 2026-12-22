@@ -2,8 +2,8 @@
 
 /**
  * One PM milestone's page (Islestone module A7b; Islestone's
- * `components/milestones/MilestoneView.tsx`, same licensor, without the
- * forecast): its due date and progress, and its work items in the shared
+ * `components/milestones/MilestoneView.tsx`, same licensor): its due date and
+ * progress, the forecast of its open items (A23c), and its work items in the shared
  * list and board (`WorkItemsView` scoped to the project and the milestone,
  * so writes flow through the one cache and an item whose milestone changes
  * leaves or joins this list). A viewer the server offers `manageMilestones`
@@ -14,6 +14,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 
+import { ForecastSection } from '@/components/pm/analytics/forecast';
 import { WorkItemsView } from '@/components/pm/work-items/WorkItemsView';
 import { Button } from '@/components/ui/button';
 import { formatDate } from '@inflect/ui/lib/format-date';
@@ -76,12 +77,15 @@ export function MilestoneView({
     initialMilestone,
     affordances,
     savedViews,
+    forecast = false,
     back,
 }: {
     project: { id: string; teamId: string; name: string; keyPrefix: string; archived: boolean };
     initialMilestone: MilestoneData;
     affordances: MilestoneAffordances;
     savedViews: SavedViewAffordances | null;
+    /** The forecast of the milestone's open items (A23c; `mayViewAnalytics`, asked on the server). */
+    forecast?: boolean;
     /** The page's back affordance (a milestone goes back to its project's milestones). */
     back?: { smart: true };
 }) {
@@ -99,12 +103,15 @@ export function MilestoneView({
             back={back}
             savedViews={savedViews}
             summary={
-                <MilestoneSummary
-                    milestone={milestone}
-                    projectId={project.id}
-                    milestonesHref={tenantHref(`/pm/projects/${encodeURIComponent(project.keyPrefix)}/milestones`)}
-                    editable={affordances.manageMilestones && !project.archived}
-                />
+                <div className="space-y-default">
+                    <MilestoneSummary
+                        milestone={milestone}
+                        projectId={project.id}
+                        milestonesHref={tenantHref(`/pm/projects/${encodeURIComponent(project.keyPrefix)}/milestones`)}
+                        editable={affordances.manageMilestones && !project.archived}
+                    />
+                    {forecast && !project.archived && <ForecastSection filters={{ projectId: project.id, milestoneId: milestone.id }} compact />}
+                </div>
             }
         />
     );

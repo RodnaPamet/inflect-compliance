@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 
+import { ForecastSection } from '@/components/pm/analytics/forecast';
 import { WorkConfigProvider } from '@/components/pm/work-items/data/use-work-config';
 import { WorkItemsView } from '@/components/pm/work-items/WorkItemsView';
 import { ProjectMilestonesLink } from '@/components/pm/milestones/ProjectMilestonesLink';
@@ -7,6 +8,7 @@ import { ProjectPagesLink } from '@/components/pm/pages/ProjectPagesLink';
 import { ProjectRecipientListsLink } from '@/components/pm/recipient-lists/ProjectRecipientListsLink';
 import { ProjectDueDate } from '@/components/pm/projects/ProjectDueDate';
 import { ProjectTimeButton } from '@/components/pm/time/ProjectTimeButton';
+import { mayViewAnalytics } from '@/app-layer/policies/pm/analytics';
 import { mayReadMilestones } from '@/app-layer/policies/pm/milestone';
 import { mayReadPages } from '@/app-layer/policies/pm/page';
 import { mayManageItemTemplates } from '@/app-layer/policies/pm/template';
@@ -32,6 +34,8 @@ export default async function PmProjectPage({
     const { ctx, config, affordances, savedViews } = await pmWorkItemPageContext(tenantSlug, { projectKeyPrefix: projectKey });
     const project = config.projects.find((p) => p.keyPrefix === projectKey.toUpperCase());
     if (!project) notFound();
+    // The forecast of the project's open items, and the toolbar's action for its filters (A23c).
+    const forecast = mayViewAnalytics(ctx);
     return (
         <WorkConfigProvider config={config} affordances={affordances}>
             <WorkItemsView
@@ -41,6 +45,8 @@ export default async function PmProjectPage({
                 viewKey={`project:${project.id}`}
                 back={{ smart: true }}
                 savedViews={savedViews}
+                forecast={forecast}
+                summary={forecast && !project.archived ? <ForecastSection filters={{ projectId: project.id }} compact /> : undefined}
                 links={
                     <>
                         {/* Its deadline (A14c): an archived project's is read-only. */}
