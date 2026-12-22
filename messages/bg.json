@@ -22092,6 +22092,8 @@
       "TIME_ENTRY_CREATED": "Добавен запис за време",
       "TIME_ENTRY_UPDATED": "Променен запис за време",
       "TIME_ENTRY_DELETED": "Изтрит запис за време",
+      "BILLABLE_RATE_SET": "Зададена ставка за фактуриране",
+      "BILLABLE_RATE_REMOVED": "Премахната ставка за фактуриране",
       "TIMESHEET_SUBMITTED": "Подаден отчет за работното време",
       "TIMESHEET_WITHDRAWN": "Оттеглен отчет за работното време",
       "TIMESHEET_APPROVED": "Одобрен отчет за работното време",
@@ -22677,6 +22679,7 @@
       "working_calendar_holiday": "Почивен ден в работен календар",
       "audit_evidence_request_relation": "Свързани искания за доказателства",
       "time_entry": "Запис за време",
+      "billable_rate": "Ставка за фактуриране",
       "timesheet": "Отчет за работното време",
       "tenant_time_settings": "Настройки за отчитане на времето",
       "mention": "Споменаване"

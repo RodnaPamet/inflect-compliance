@@ -566,6 +566,8 @@ model Tenant {
   // A20a: timesheets and the workspace's time tracking settings.
   pmTimesheets              Timesheet[]
   pmTimeSettings            TenantTimeSettings?
+  /// Islestone module A20b: the workspace's billable rates.
+  pmBillableRates           BillableRate[]
   // A12d: mentions.
   pmMentions                Mention[]
   // A12e: each member's notification preferences.
@@ -1649,6 +1651,8 @@ model User {
   pmSavedViews               SavedView[]        @relation("PmSavedViewCreator")
   pmTimeEntries              TimeEntry[]        @relation("PmTimeEntryPerson")
   pmTimesheets               Timesheet[]        @relation("PmTimesheetPerson")
+  /// Islestone module A20b: the person's own billable rates.
+  pmBillableRates            BillableRate[]     @relation("PmBillableRateMember")
   pmReviewers                WorkItemReviewer[] @relation("PmWorkItemReviewerPerson")
 
   @@schema("public")

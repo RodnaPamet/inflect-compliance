@@ -157,13 +157,30 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     {
         name: "time: a day's total and the running timer",
         methods: ['TimeEntryRepository.dayTotal', 'TimeEntryRepository.running'],
-        indexes: ['TimeEntry_tenantId_userId_workDate_idx', 'TimeEntry_one_timer_per_person|TimeEntry_tenantId_userId_workDate_idx'],
+        // A20b: or the totals' index, which holds every column a day's sum reads.
+        indexes: ['TimeEntry_tenantId_userId_workDate_idx|TimeEntry_window_totals_idx', 'TimeEntry_one_timer_per_person|TimeEntry_tenantId_userId_workDate_idx'],
         maxBuffers: 50,
         maxBuffers100k: 150,
     },
     { name: "time: an item's total and first page", methods: ['TimeEntryRepository.itemTotals', 'TimeEntryRepository.itemPage'], indexes: ['TimeEntry_tenantId_workItemId_workDate_idx'], maxBuffers: 50, maxBuffers100k: 100 },
     // A20a: a week's sums (a submit, a decision, the status line) and a page of the weeks to approve, Islestone's budgets.
-    { name: "time: a week's sums", methods: ['TimeEntryRepository.weekSums'], indexes: ['TimeEntry_tenantId_userId_workDate_idx'], maxBuffers: 250, maxBuffers100k: 750 },
+    { name: "time: a week's sums", methods: ['TimeEntryRepository.weekSums'], indexes: ['TimeEntry_tenantId_userId_workDate_idx|TimeEntry_window_totals_idx'], maxBuffers: 250, maxBuffers100k: 750 },
+    // A20b: Time totals over a quarter, by person and by project, and the count a refusal names, each from the
+    // totals' index alone; the lines a rates holder's amounts are priced from read the table for the frozen rates.
+    {
+        name: 'time: totals of a quarter by person and by project',
+        methods: ['TimeEntryRepository.totals', 'TimeEntryRepository.countTotalsGroups'],
+        indexes: ['TimeEntry_window_totals_idx'],
+        maxBuffers: 1_700,
+        maxBuffers100k: 16_000,
+    },
+    {
+        name: "time: a quarter's priced lines",
+        methods: ['TimeEntryRepository.amountLines'],
+        indexes: ['TimeEntry_tenantId_projectId_workDate_idx|TimeEntry_tenantId_userId_workDate_idx|TimeEntry_tenantId_workItemId_workDate_idx|TimeEntry_window_totals_idx'],
+        maxBuffers: 1_250,
+        maxBuffers100k: 12_500,
+    },
     { name: "time: a page of weeks' sums", methods: ['TimeEntryRepository.sumsForWeeks'], indexes: ['TimeEntry_tenantId_userId_workDate_idx'], maxBuffers: 6_000, maxBuffers100k: 9_000 },
 ];
 
