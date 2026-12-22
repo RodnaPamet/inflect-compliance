@@ -22513,7 +22513,12 @@
       "ERP_SUPPLIER_BILL_SEEN_AGAIN": "Входяща фактура качена отново",
       "ERP_SUPPLIER_BILL_APPROVED": "Входяща фактура одобрена",
       "ERP_SUPPLIER_BILL_REJECTED": "Входяща фактура отхвърлена",
-      "ERP_SUPPLIER_BILL_POSTED": "Осчетоводена входяща фактура"
+      "ERP_SUPPLIER_BILL_POSTED": "Осчетоводена входяща фактура",
+      "ERP_ALLOCATION_RECORDED": "Съпоставени открити позиции",
+      "ERP_ALLOCATION_REVERSED": "Сторнирано съпоставяне на открити позиции",
+      "ERP_DISPUTE_RAISED": "Оспорена открита позиция",
+      "ERP_DISPUTE_RESOLVED": "Разрешен спор по открита позиция",
+      "ERP_DUE_REMINDERS_QUEUED": "Подготвени напомняния за падеж"
     },
     "entity": {
       "access_review": "Преглед на достъпа",
@@ -23042,6 +23047,9 @@
       "erp_routed_source": "Насочен източник",
       "erp_sales_document": "Документ за продажба",
       "erp_supplier_bill": "Входяща фактура",
+      "erp_allocation": "Съпоставяне на открити позиции",
+      "erp_open_item_dispute": "Спор по открита позиция",
+      "erp_due_reminder": "Напомняне за падеж",
       "time_entry": "Запис за време",
       "billable_rate": "Ставка за фактуриране",
       "timesheet": "Отчет за работното време",

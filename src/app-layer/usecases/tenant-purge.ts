@@ -170,6 +170,10 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     // P16.2: a supplier bill is a received tax document; what was read and
     // approved is kept with the book.
     'ErpSupplierBill',
+    // P16.3b: what matched what, and what was disputed, is kept with the
+    // open items it reads; a due reminder is operational and purged.
+    'ErpAllocation',
+    'ErpOpenItemDispute',
     'ExternalWriteJournal',
     'IdentityWriteJournal',
     'Incident',
