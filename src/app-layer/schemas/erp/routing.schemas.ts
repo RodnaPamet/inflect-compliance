@@ -40,4 +40,7 @@ export const ErpExternalResultBody = z
 
 export const ErpRoutingReviewBody = z.object({ decision: z.enum(['CONFIRMED', 'VOIDED']), expectedVersion: version }).strict();
 
+/** Turning the second approver on is permanent, and the body says it is understood. */
+export const ErpCorrectionApprovalBody = z.object({ permanent: z.literal(true) }).strict();
+
 export const ErpSalePreviewBody = z.object({ documentDay: day, lines: z.array(line).min(1).max(200) }).strict();

@@ -494,6 +494,9 @@ model ErpRoutedSource {
   status              ErpRoutingStatus @default(ROUTED)
   holdCode            String?
   externalDocumentRef String?
+  /// The first of two approvals, where the correction needs a second approver.
+  firstApprovedByUserId String?
+  firstApprovedAt     DateTime?
   reviewCode          String?
   reviewedByUserId    String?
   reviewedAt          DateTime?
@@ -508,5 +511,19 @@ model ErpRoutedSource {
   @@unique([tenantId, eventId])
   @@index([tenantId, bookId, status])
   @@index([tenantId, routeId])
+  @@schema("public")
+}
+
+/// A workspace's choice that ERP's own correction of something the external
+/// issuer already issued is confirmed by two approvers besides whoever
+/// prepared it (P16.H). A row means on, no row means off. Turned on once by a
+/// person holding the approver's key, and never off: no update, no delete.
+model ErpCorrectionApprovalRule {
+  id               String   @id @default(cuid())
+  tenantId         String   @unique
+  tenant           Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  turnedOnByUserId String
+  turnedOnAt       DateTime @default(now())
+
   @@schema("public")
 }

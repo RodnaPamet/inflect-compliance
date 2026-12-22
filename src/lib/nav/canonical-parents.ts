@@ -278,6 +278,7 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/admin/pm/working-calendars/[teamId]': { href: '/admin/pm/working-calendars', labelKey: 'parentLabels.pmWorkingCalendars' },
     '/admin/pm/workload': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/pm/files': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
+    '/admin/erp': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/mcp': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/members': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/notifications': { href: '/admin', labelKey: 'sections.admin' },

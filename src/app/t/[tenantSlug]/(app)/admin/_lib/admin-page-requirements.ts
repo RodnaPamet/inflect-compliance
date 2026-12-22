@@ -166,6 +166,8 @@ export const ADMIN_PAGE_REQUIREMENTS = {
     '/admin/pm/working-calendars/[teamId]': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
     '/admin/pm/workload': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
     '/admin/pm/files': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
+    // ERP's second approver (P16.H): its route takes the approver's key, held by a person and never a key.
+    '/admin/erp': { keys: ['admin.view', 'erp_accounting.accounting_approve'] },
     // `listAgentCredentials` asserts `canAdmin`.
     '/admin/mcp': { keys: ['admin.view'], tier: 'canAdmin' },
     // The legacy reconciliation queue (#5695, owner decisions 2026-11-15: the

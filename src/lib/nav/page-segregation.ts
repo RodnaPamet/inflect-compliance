@@ -281,6 +281,8 @@ export const SUBPAGES: readonly string[] = [
     '/admin/pm/working-calendars/[teamId]',
     '/admin/pm/workload',
     '/admin/pm/files',
+    // P16.H: ERP's section of the admin console (behind the module gate).
+    '/admin/erp',
     '/admin/members',
     '/admin/notifications',
     '/admin/personnel',
