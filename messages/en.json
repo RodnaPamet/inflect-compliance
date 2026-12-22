@@ -28883,7 +28883,8 @@
           "type": "Type",
           "cycle": "Cycle",
           "milestone": "Milestone",
-          "waitingOn": "Waiting on"
+          "waitingOn": "Waiting on",
+          "estimate": "Estimate"
         },
         "bulk": {
           "setState": "Set state",
@@ -28942,7 +28943,8 @@
           "milestone": "Milestone",
           "template": "Template",
           "repeat": "Repeat",
-          "waitingOn": "Waiting on"
+          "waitingOn": "Waiting on",
+          "estimate": "Estimate"
         },
         "projects": {
           "title": "Projects",
@@ -29169,6 +29171,7 @@
           "dueInDays": "Due in days",
           "dueInDaysHint": "Optional. The due date is this many days after the day the work item is made.",
           "dueInDaysInvalid": "Due in days is a whole number from 0 to {max}.",
+          "estimate": "Estimate",
           "subItems": "Sub-items",
           "subItemsHint": "One title per line, at most {max}; each becomes a sub-item.",
           "required": "A template needs a name and a work item title.",
@@ -29272,7 +29275,8 @@
             "dueDate": "Due date",
             "cycle": "Cycle",
             "milestone": "Milestone",
-            "answer": "Answer"
+            "answer": "Answer",
+            "estimate": "Estimate"
           },
           "requirement": {
             "REQUIRED": "Required",
@@ -29305,6 +29309,21 @@
           "markCommentBy": "Mark the comment by {name} as the answer",
           "dialogDescription": "Marking the answer moves this work item to a Done state. Choose which one.",
           "doneState": "Done state"
+        },
+        "estimate": {
+          "pointsPlaceholder": "0 to 100",
+          "hoursPlaceholder": "2h 30m",
+          "pointsHint": "Whole points, from 0 to 100.",
+          "hoursHint": "Hours and minutes, such as 2h 30m, 1.5h or 45m.",
+          "pointsInvalid": "Give a whole number of points from 0 to 100.",
+          "hoursInvalid": "Give a duration such as 2h 30m, 1.5h or 45m, of at most 1,000 hours.",
+          "points": "{count, plural, one {# pt} other {# pts}}",
+          "cardPrefix": "Estimate",
+          "duration": {
+            "hoursMinutes": "{hours}h {minutes}m",
+            "hours": "{hours}h",
+            "minutes": "{minutes}m"
+          }
         }
       },
       "settings": {
@@ -29356,6 +29375,8 @@
           "actions": "Actions",
           "rename": "Rename",
           "renameNamed": "Rename {name}",
+          "edit": "Edit",
+          "editNamed": "Edit {name}",
           "delete": "Delete",
           "deleteNamed": "Delete {name}",
           "archive": "Archive",
@@ -29377,17 +29398,25 @@
           "create": "Team",
           "createTitle": "New team",
           "createSubmit": "Create team",
-          "renameTitle": "Rename team",
+          "editTitle": "Edit team",
           "empty": "No teams yet. A team comes before its first project.",
           "col": {
-            "name": "Name"
+            "name": "Name",
+            "estimates": "Estimates"
           },
           "editWorkflow": "Workflow",
           "editWorkflowNamed": "Edit the workflow of {name}",
           "created": "Team {name} created",
           "deleted": "Team {name} deleted",
           "resource": "team",
-          "resourcePlural": "teams"
+          "resourcePlural": "teams",
+          "estimateUnit": {
+            "legend": "Estimates in",
+            "OFF": "Off",
+            "POINTS": "Points",
+            "HOURS": "Hours",
+            "hint": "Changing it keeps every estimate: items keep their value in the other unit, hidden and not counted, and show it again if you switch back."
+          }
         },
         "states": {
           "title": "{team}: workflow",
@@ -29824,9 +29853,31 @@
           "truncated": "This cycle has more work items than the chart reads; it counts the first 5,000.",
           "loading": "Loading the burn-up…",
           "empty": "The burn-up starts on the cycle's first day.",
-          "aria": "Burn-up: scope {scope}, completed {completed} today",
           "tooltip": "Scope {scope} · started {started} · completed {completed}",
-          "caption": "Scope, started and completed work items at the end of each day"
+          "caption": "Scope, started and completed work items at the end of each day",
+          "measure": {
+            "label": "Count",
+            "items": "Items",
+            "points": "Points",
+            "hours": "Hours",
+            "unestimated": "Not estimated",
+            "unavailable": "This cycle's team no longer estimates in this unit; the chart counts items.",
+            "summary": {
+              "points": {
+                "all": "{scope, plural, one {# point} other {# points}} in scope, every item estimated",
+                "some": "{scope, plural, one {# point} other {# points}} in scope, {count, plural, one {# item} other {# items}} not estimated"
+              },
+              "hours": {
+                "all": "{scope} in scope, every item estimated",
+                "some": "{scope} in scope, {count, plural, one {# item} other {# items}} not estimated"
+              }
+            },
+            "aria": {
+              "items": "Burn-up: scope {scope}, completed {completed} today",
+              "points": "Burn-up in points: scope {scope}, completed {completed} today",
+              "hours": "Burn-up in hours: scope {scope}, completed {completed} today"
+            }
+          }
         },
         "noTeamsDescription": "Cycles belong to a team."
       },
@@ -30063,7 +30114,8 @@
           "cycle": "Cycle",
           "milestone": "Milestone",
           "dueDate": "Due date",
-          "startDate": "Start date"
+          "startDate": "Start date",
+          "estimate": "Estimate"
         },
         "decline": {
           "title": "Decline the request",

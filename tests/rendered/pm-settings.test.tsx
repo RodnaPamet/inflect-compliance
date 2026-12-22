@@ -287,12 +287,12 @@ describe('Teams', () => {
         expect(screen.getByLabelText(/Name/)).toHaveValue('Core');
     });
 
-    it('renames a team', async () => {
+    it('renames a team, leaving how it estimates alone', async () => {
         mockReads['/pm/teams'] = TEAMS;
         mockReads['/pm/work-item-types?includeArchived=true'] = [];
         mockSend.mockResolvedValue({});
         renderPage(<TeamsSettings affordances={ALL} />);
-        fireEvent.click(await screen.findByRole('button', { name: 'Rename Core' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Edit Core' }));
         fireEvent.change(screen.getByLabelText(/Name/), { target: { value: 'Core platform' } });
         fireEvent.click(screen.getByRole('button', { name: 'Save' }));
         await waitFor(() => expect(mockSend).toHaveBeenCalledWith('PATCH', '/api/t/acme/pm/teams/team-1', { name: 'Core platform' }));

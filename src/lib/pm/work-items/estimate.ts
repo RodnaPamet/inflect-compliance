@@ -9,9 +9,10 @@
  *     100) and `estimateMinutes` (hours stored as minutes, 0 to 60,000). Only
  *     the column of the item's team's current unit is shown, written and
  *     counted; the other is kept, so switching back restores it.
- *   - Hours are entered as "2h 30m", "2.5h", "2h", "45m" or "150m"; a bare
- *     number is hours ("1.5" is 90 minutes). Minutes are whole: a fraction
- *     of a minute is refused, never rounded.
+ *   - Hours are entered as "2h 30m", "2.5h", "2h", "45m" or "150m", or with
+ *     the Bulgarian units ("2 ч 30 мин"); a bare number is hours ("1.5" is 90
+ *     minutes). Minutes are whole: a fraction of a minute is refused, never
+ *     rounded.
  *
  * Client-safe: no Prisma runtime, no server import.
  */
@@ -49,12 +50,12 @@ export function isValidEstimate(unit: EstimateUnitValue, value: number): boolean
     return value <= (unit === 'POINTS' ? ESTIMATE_LIMITS.pointsMax : ESTIMATE_LIMITS.minutesMax);
 }
 
-const DURATION = /^(?:(\d+(?:\.\d+)?)\s*h(?:ours?|rs?)?)?\s*(?:(\d+)\s*m(?:in(?:utes?|s)?)?)?$/i;
+const DURATION = /^(?:(\d+(?:\.\d+)?)\s*(?:h(?:ours?|rs?)?|ч(?:ас(?:а|ове)?)?)\.?)?\s*(?:(\d+)\s*(?:m(?:in(?:utes?|s)?)?|м(?:ин(?:ути|ута)?)?)\.?)?$/iu;
 
 /**
  * Parse a duration the person typed into whole minutes: "2h 30m", "2.5h",
- * "2h", "45m", "150m", "1.5" (hours). `null` for anything else, for a
- * fraction of a minute, and for more than the limit.
+ * "2h", "45m", "150m", "1.5" (hours), "2 ч 30 мин". `null` for anything else,
+ * for a fraction of a minute, and for more than the limit.
  */
 export function parseDuration(text: string): number | null {
     const raw = text.trim().replace(',', '.');
@@ -73,7 +74,10 @@ export function parseDuration(text: string): number | null {
     return isValidEstimate('HOURS', rounded) ? rounded : null;
 }
 
-/** Minutes as "2h 30m", "45m", "3h", "0m". */
+/**
+ * Minutes as "2h 30m", "45m", "3h", "0m": the server's audit text. A view
+ * words it in the reader's language (`useDurationText`).
+ */
 export function formatDuration(minutes: number): string {
     const h = Math.floor(minutes / 60);
     const m = minutes % 60;
@@ -92,10 +96,4 @@ export function parsePoints(text: string): number | null {
 /** Parse an estimate typed in `unit`'s form. */
 export function parseEstimate(unit: EstimateUnitValue, text: string): number | null {
     return unit === 'POINTS' ? parsePoints(text) : parseDuration(text);
-}
-
-/** The value as it is entered again in a form ("5", "2h 30m"). */
-export function estimateInputText(unit: EstimateUnitValue, value: number | null): string {
-    if (value === null) return '';
-    return unit === 'POINTS' ? String(value) : formatDuration(value);
 }

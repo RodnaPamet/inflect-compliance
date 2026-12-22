@@ -5,8 +5,8 @@
  * it), type, state, priority, assignee, labels and due date (Islestone module
  * A3; Islestone's `NewWorkItemModal.tsx`, same licensor; cycles came with
  * A6, milestones with A7, item templates with A7c3, the type's field set with
- * A10b; estimates arrive with their area, and the description's editor with
- * A12). A field the type hides is not offered or sent; one it requires is
+ * A10b, the estimate in the project's team's unit with A19b; the description's
+ * editor arrives with A12). A field the type hides is not offered or sent; one it requires is
  * marked, its custom fields and its start date offered too, and a create that
  * leaves one empty is stopped here with the check the server makes. From a
  * template, the form is filled from it and only what the person
@@ -33,6 +33,7 @@ import { useMediaQuery } from '@inflect/ui/components/ui/hooks/use-media-query';
 import { ApiClientError } from '@/lib/pm/data/api-client';
 import { itemTextPlainText } from '@/lib/pm/item-text';
 import type { CustomFieldValueData } from '@/lib/pm/work-items/custom-fields';
+import { countedEstimate, estimateColumnOf } from '@/lib/pm/work-items/estimate';
 import { fieldOfMember, fieldSetGaps, requirementOf, type FieldKey } from '@/lib/pm/work-items/field-sets';
 import type { WorkItemDetailData, WorkItemPriority } from '@/lib/pm/work-items/types';
 
@@ -42,6 +43,7 @@ import { useItemTemplates } from './data/use-item-templates';
 import { useWorkConfig } from './data/use-work-config';
 import { useWorkItemMutations } from './data/use-work-item-mutations';
 import { CustomFieldInput } from './fields/CustomFieldInput';
+import { EstimateInput } from './fields/EstimateInput';
 import { AssigneePicker, CyclePicker, LabelsPicker, MilestonePicker, PriorityPicker, StatePicker, TypePicker, WaitingOnPicker } from './pickers';
 
 export interface NewWorkItemInitial {
@@ -74,6 +76,8 @@ interface FormState {
     milestoneId: string | null;
     /** Whom the item waits on (A10a), offered while the chosen state is open. */
     waitingOnUserId: string | null;
+    /** The estimate in the project's team's unit (A19b): points, or minutes for hours. */
+    estimate: number | null;
     /** The item template the form started from (A7c3), or none. */
     templateId: string | null;
 }
@@ -125,6 +129,7 @@ export function NewWorkItemModal({
             cycleId: initial?.cycleId && config.cycleById.get(initial.cycleId)?.teamId === teamId ? initial.cycleId : null,
             milestoneId: initial?.milestoneId && config.milestoneById.get(initial.milestoneId)?.projectId === projectId ? initial.milestoneId : null,
             waitingOnUserId: null,
+            estimate: null,
             templateId: null,
         };
     }, [config, initial, liveProjects]);
@@ -170,6 +175,8 @@ export function NewWorkItemModal({
     const fieldSet = useFieldSet(form.typeId || undefined, open && form.projectId ? form.projectId : undefined, liveFields.map((f) => f.id));
     const offered = (key: FieldKey) => requirementOf(fieldSet, key) !== 'HIDDEN';
     const isRequired = (key: FieldKey) => requirementOf(fieldSet, key) === 'REQUIRED';
+    // The estimate (A19b): offered in the project's team's unit, when it estimates.
+    const estimateUnit = config.estimateUnitOfProject(form.projectId) ?? null;
     const requiredFields = liveFields.filter((f) => isRequired(`cf:${f.id}`));
 
     const requestClose = () => {
@@ -203,6 +210,7 @@ export function NewWorkItemModal({
             assigneeId: tpl.assigneeId,
             labelIds: tpl.labelIds,
             dueDate: due ? toYMD(due) : null,
+            estimate: countedEstimate(config.estimateUnitOfProject(f.projectId), tpl),
         }));
     };
 
@@ -221,6 +229,8 @@ export function NewWorkItemModal({
             cycleId: f.cycleId && config.cycleById.get(f.cycleId)?.teamId === team ? f.cycleId : null,
             // A milestone belongs to a project: another project clears it.
             milestoneId: f.milestoneId && config.milestoneById.get(f.milestoneId)?.projectId === projectId ? f.milestoneId : null,
+            // An estimate is in the team's unit: a team with another unit clears it.
+            estimate: config.estimateUnitOfTeam(team) === config.estimateUnitOfProject(f.projectId) ? f.estimate : null,
             // A template and custom fields belong to a project.
             templateId: null,
             customFields: {},
@@ -244,6 +254,7 @@ export function NewWorkItemModal({
                 dueDate: form.dueDate,
                 cycleId: form.cycleId,
                 milestoneId: form.milestoneId,
+                estimate: form.estimate,
                 // The server adds the template's own field values.
                 customFields: { ...template?.customFields, ...form.customFields },
             });
@@ -273,6 +284,7 @@ export function NewWorkItemModal({
             ...(form.cycleId ? { cycleId: form.cycleId } : {}),
             ...(form.milestoneId ? { milestoneId: form.milestoneId } : {}),
             ...(form.waitingOnUserId && !stateClosed ? { waitingOnUserId: form.waitingOnUserId } : {}),
+            ...(form.estimate !== null && estimateUnit && offered('estimate') ? { [estimateColumnOf(estimateUnit)]: form.estimate } : {}),
             ...(initial?.parentId ? { parentId: initial.parentId } : {}),
         };
         // From a template, send it and only what the person changed: the
@@ -287,6 +299,11 @@ export function NewWorkItemModal({
             if (touched.has('labelIds') && form.labelIds.length === 0) body.labelIds = [];
             if (touched.has('description') && !form.description.trim()) body.description = null;
             if (touched.has('milestoneId') && !form.milestoneId) body.milestoneId = null;
+            // The template's estimate stands unless the person changed it (A19b).
+            if (!touched.has('estimate')) {
+                delete body.estimatePoints;
+                delete body.estimateMinutes;
+            } else if (form.estimate === null && estimateUnit && offered('estimate')) body[estimateColumnOf(estimateUnit)] = null;
         }
         // A value held for a field this type hides (chosen for another type) is not sent.
         for (const member of Object.keys(body)) {
@@ -388,6 +405,11 @@ export function NewWorkItemModal({
                                 {(config.milestonesOfProject(form.projectId).length > 0 || isRequired('milestone')) && offered('milestone') && (
                                     <FormField label={t('fields.milestone')} required={isRequired('milestone')}>
                                         <MilestonePicker id="pm-work-item-milestone-input" projectId={form.projectId} value={form.milestoneId} onChange={(v) => set('milestoneId', v)} />
+                                    </FormField>
+                                )}
+                                {estimateUnit && offered('estimate') && (
+                                    <FormField label={t('fields.estimate')} required={isRequired('estimate')}>
+                                        <EstimateInput id="pm-work-item-estimate-input" unit={estimateUnit} value={form.estimate} live onChange={(v) => set('estimate', v)} />
                                     </FormField>
                                 )}
                                 {offered('dueDate') && (
