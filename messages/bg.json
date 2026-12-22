@@ -32160,7 +32160,12 @@
               "draw": "Рисунка",
               "line": "Линия",
               "workItem": "Работен елемент",
-              "end": "Край на съединител"
+              "islestone-electrical": "Символ",
+              "islestone-conductor": "Проводник",
+              "islestone-title-block": "Надписно поле",
+              "islestone-array-layout": "Разположение на модули",
+              "end": "Край на съединител",
+              "conductorEnd": "Край на проводник"
             }
           }
         },
@@ -34298,16 +34303,40 @@
       "electrical": {
         "symbols": {
           "pv-module": "Фотоволтаичен модул",
+          "pv-string": "Фотоволтаичен стринг",
+          "pv-array": "Фотоволтаично поле",
           "optimiser": "Оптимизатор",
           "combiner-box": "Събирателна кутия",
+          "fuse": "Предпазител",
+          "isolator": "Разединител",
+          "spd": "Устройство за защита от пренапрежения",
           "inverter": "Инвертор",
           "hybrid-inverter": "Хибриден инвертор",
           "charge-controller": "Контролер на заряда",
           "battery": "Батерия",
+          "breaker": "Автоматичен прекъсвач",
+          "rcd": "Дефектнотокова защита",
+          "rcbo": "Дефектнотокова защита с прекъсвач (RCBO)",
+          "contactor": "Контактор",
+          "changeover-switch": "Превключвател на захранването",
+          "distribution-board": "Разпределително табло",
+          "busbar": "Събирателна шина",
           "meter": "Електромер",
+          "current-transformer": "Токов трансформатор",
           "monitoring-device": "Устройство за наблюдение",
+          "grid-connection": "Точка на присъединяване към мрежата",
+          "mv-transformer": "Трансформатор СрН",
+          "ring-main-unit": "Кръгова разпределителна уредба (RMU)",
+          "mv-switchgear": "Разпределителна уредба СрН",
+          "mv-circuit-breaker": "Прекъсвач СрН",
+          "mv-current-transformer": "Токов трансформатор СрН",
+          "protection-relay": "Релейна защита",
+          "mv-grid-connection": "Точка на присъединяване СрН",
           "generator": "Генератор",
-          "ev-charger": "Зарядна станция за електромобили"
+          "load": "Товар",
+          "ev-charger": "Зарядна станция за електромобили",
+          "earth-electrode": "Заземител",
+          "earthing-terminal": "Главна заземителна шина"
         },
         "fields": {
           "pmaxWp": "Максимална мощност (STC)",
@@ -34391,6 +34420,23 @@
             "AC1": "Еднофазна",
             "AC3": "Трифазна"
           }
+        },
+        "inspector": {
+          "conductor": "Проводник",
+          "arrayLayout": "Разположение на модули"
+        },
+        "titleBlock": {
+          "heading": "Надписно поле",
+          "project": "Проект",
+          "site": "Обект",
+          "designer": "Проектант",
+          "revision": "Ревизия",
+          "date": "Дата"
+        },
+        "layout": {
+          "notToScale": "Без мащаб",
+          "tilt": "наклон {value}°",
+          "azimuth": "азимут {value}°"
         }
       },
       "import": {
