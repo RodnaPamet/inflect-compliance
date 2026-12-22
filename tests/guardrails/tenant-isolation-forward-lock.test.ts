@@ -69,6 +69,8 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     ErpItemBarcode: 'tests/integration/erp-inventory-master.test.ts',
     ErpSupplierItemTerm: 'tests/integration/erp-inventory-master.test.ts',
     ErpPurchasingPolicy: 'tests/integration/erp-inventory-master.test.ts',
+    ErpPurchaseOrder: 'tests/integration/erp-purchase-orders.test.ts',
+    ErpPurchaseOrderLine: 'tests/integration/erp-purchase-orders.test.ts',
     // Vector store Phase 1.7 — both tables, one file, against the real tables
     // with pgvector loaded and RLS live: B's nearest-neighbour query, key
     // listing, chunk read, write and delete never reach A's rows, the

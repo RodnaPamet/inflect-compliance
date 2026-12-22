@@ -4315,3 +4315,17 @@ enum ErpStockTracking {
 
   @@schema("public")
 }
+
+/// Where an ERP purchase order stands (P25.1b). PARTIALLY_RECEIVED and
+/// RECEIVED are written by the stock journal alone.
+enum ErpPurchaseOrderStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  PARTIALLY_RECEIVED
+  RECEIVED
+  CLOSED
+  CANCELLED
+
+  @@schema("public")
+}

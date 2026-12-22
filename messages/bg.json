@@ -21881,7 +21881,14 @@
       "ERP_DISPUTE_RAISED": "Оспорена открита позиция",
       "ERP_DISPUTE_RESOLVED": "Разрешен спор по открита позиция",
       "ERP_DUE_REMINDERS_QUEUED": "Подготвени напомняния за падеж",
-      "ERP_DUE_REMINDERS_WITHDRAWN": "Оттеглени напомняния за падеж"
+      "ERP_DUE_REMINDERS_WITHDRAWN": "Оттеглени напомняния за падеж",
+      "ERP_PURCHASE_ORDER_DRAFTED": "Създадена чернова на поръчка към доставчик",
+      "ERP_PURCHASE_ORDER_EDITED": "Променена чернова на поръчка към доставчик",
+      "ERP_PURCHASE_ORDER_SUBMITTED": "Поръчка към доставчик изпратена за одобрение",
+      "ERP_PURCHASE_ORDER_APPROVED": "Одобрена поръчка към доставчик",
+      "ERP_PURCHASE_ORDER_RETURNED": "Поръчка към доставчик върната за корекция",
+      "ERP_PURCHASE_ORDER_CANCELLED": "Отказана поръчка към доставчик",
+      "ERP_PURCHASE_ORDER_CLOSED": "Приключена поръчка към доставчик"
     },
     "entity": {
       "access_review": "Преглед на достъпа",
@@ -22366,10 +22373,15 @@
       "erp_item_unit_conversion": "Мерна единица на артикул",
       "erp_item_barcode": "Баркод на артикул",
       "erp_supplier_item_term": "Условия на доставчик",
-      "erp_purchasing_policy": "Политика за покупки"
+      "erp_purchasing_policy": "Политика за покупки",
+      "erp_purchase_order": "Поръчка към доставчик",
+      "erp_purchase_order_line": "Ред от поръчка към доставчик"
     }
   },
   "workspaceText": {
+    "erpPurchaseApproval": {
+      "title": "Одобрете поръчка към доставчик {order}"
+    },
     "nis2GapTask": {
       "title": "Отговорете на въпросите от оценката на пропуските по NIS2 за {group} ({count})",
       "count": {

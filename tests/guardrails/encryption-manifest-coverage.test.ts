@@ -104,6 +104,8 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'compared by the database at all.',
     'AgentProfileVersion.personaContentHash':
         "SHA-256 of a persona in Inflect's own catalogue (agent personas, Step 2): the persona text is shipped source, so the hash reveals nothing a tenant wrote.",
+    'ErpPurchaseOrder.contentHash':
+        'SHA-256 of what one purchase order asks for: ids, day, quantities and amounts, no free text. The approval names it.',
     'ErpSalesDocument.contentHash':
         'The hex SHA-256 of a sales document\'s canonical frozen content (Inflect Business P16.1), never the ' +
         'content: frozen by the document trigger and recomputed on every rendering to prove the stored ' +

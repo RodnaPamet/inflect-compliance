@@ -159,6 +159,9 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     // open items it reads; a due reminder is operational and purged.
     'ErpAllocation',
     'ErpOpenItemDispute',
+    // P25.1b: a purchase order is the authority behind a receipt and its bill.
+    'ErpPurchaseOrder',
+    'ErpPurchaseOrderLine',
     'ExternalWriteJournal',
     'IdentityWriteJournal',
     'Incident',

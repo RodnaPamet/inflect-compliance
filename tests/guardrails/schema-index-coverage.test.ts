@@ -809,6 +809,13 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'usecases/erp/open-items.ts::runErpDueReminders reads one book\'s queued reminders (equality on tenantId and bookId, ' +
         'deliveryStatus, ORDER BY createdAt, take 200), served by [tenantId, bookId, createdAt] and the unique ' +
         '[tenantId, openItemId, reminderStage].',
+    ErpPurchaseOrder:
+        'usecases/erp/purchase-orders.ts::listErpPurchaseOrders lists a workspace\'s orders (equality on tenantId, optional ' +
+        'status/supplierId/warehouseId, ORDER BY createdAt, id, take 101), served by [tenantId, status, createdAt] and ' +
+        '[tenantId, supplierId, createdAt]; numbering and replays read the uniques [tenantId, orderNumber] and [tenantId, commandId].',
+    ErpPurchaseOrderLine:
+        'usecases/erp/purchase-orders.ts reads one order\'s lines of one revision (equality on tenantId, orderId and revision, ' +
+        'ORDER BY lineNo, take 100), served by the unique [tenantId, orderId, revision, lineNo].',
     ErpAccountingPolicy:
         'usecases/erp/books.ts reads one book\'s policy revisions (equality on tenantId and bookId, optionally status, ' +
         'ORDER BY revision or effectiveFrom, take 500), served by [tenantId, bookId, status] and the unique [bookId, revision].',

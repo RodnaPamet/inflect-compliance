@@ -460,6 +460,8 @@ model Tenant {
   erpItemBarcodes               ErpItemBarcode[]
   erpSupplierItemTerms          ErpSupplierItemTerm[]
   erpPurchasingPolicies         ErpPurchasingPolicy[]
+  erpPurchaseOrders             ErpPurchaseOrder[]
+  erpPurchaseOrderLines         ErpPurchaseOrderLine[]
   crmPeople                     CrmPerson[]
   crmAccountPeople              CrmAccountPerson[]
   crmIdentifiers                CrmIdentifier[]

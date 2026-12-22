@@ -63,3 +63,93 @@ model ErpPurchasingPolicy {
   @@unique([tenantId])
   @@schema("public")
 }
+
+/// A purchase order (P25.1b): what the workspace asks one supplier to deliver
+/// to one warehouse. Drafted, submitted, approved by a second person
+/// (trigger, CHECK), then received by the stock journal alone. An accounting
+/// record (U21): retained by the tenant purge, so everything it names but its
+/// lines is a plain id.
+model ErpPurchaseOrder {
+  id                String                 @id @default(cuid())
+  tenantId          String
+  /// Sequential in the workspace; printed as `PO-0001`.
+  orderNumber       Int
+  supplierId        String
+  warehouseId       String
+  /// The currency of every price and total on it.
+  currency          String
+  expectedDay       DateTime               @db.Date
+  status            ErpPurchaseOrderStatus @default(DRAFT)
+  /// Which set of lines is the order's. Each edit of a draft writes a new set;
+  /// earlier ones stay as they were written.
+  revision          Int                    @default(1)
+  lineCount         Int
+  /// The sum of its lines, in minor units, without VAT.
+  netMinor          Int
+  /// SHA-256 of what it says. An approval names it.
+  contentHash       String
+  /// The approver's task for the latest submission, a plain id.
+  approvalTaskId    String?
+  submittedByUserId String?
+  submittedAt       DateTime?
+  approvedByUserId  String?
+  approvedAt        DateTime?
+  /// Why it was returned to draft, until it is submitted again: a closed code.
+  decisionCode      String?
+  returnedByUserId  String?
+  returnedAt        DateTime?
+  /// Why it was cancelled, or closed before all of it came: closed codes.
+  cancelCode        String?
+  closeCode         String?
+  endedByUserId     String?
+  endedAt           DateTime?
+  createdByUserId   String
+  commandId         String
+  commandHash       String
+  version           Int                    @default(1)
+  createdAt         DateTime               @default(now())
+
+  tenant Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  lines  ErpPurchaseOrderLine[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, orderNumber])
+  @@unique([tenantId, commandId])
+  @@index([tenantId, status, createdAt])
+  @@index([tenantId, supplierId, createdAt])
+  @@schema("public")
+}
+
+/// One line of one revision of a purchase order, written once (trigger). Only
+/// the received and returned quantities move, and only from the stock journal.
+model ErpPurchaseOrderLine {
+  id               String  @id @default(cuid())
+  tenantId         String
+  orderId          String
+  /// The order's revision it belongs to: read the order's current one.
+  revision         Int
+  lineNo           Int
+  itemId           String
+  /// The supplier's own code, as its terms read when the line was written.
+  supplierSku      String?
+  /// The unit it is ordered in, and how much: canonical decimal text.
+  unitCode         String
+  quantityText     String
+  /// The same quantity in the item's base unit.
+  baseQuantity     Decimal @db.Decimal(20, 6)
+  /// Per ordered unit, in major units of the order's currency.
+  unitPrice        String
+  netMinor         Int
+  vatRateBp        Int
+  /// In the base unit, kept by the stock journal's trigger.
+  receivedQuantity Decimal @default(0) @db.Decimal(20, 6)
+  returnedQuantity Decimal @default(0) @db.Decimal(20, 6)
+
+  tenant Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  order  ErpPurchaseOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, orderId, revision, lineNo])
+  @@index([tenantId, itemId])
+  @@schema("public")
+}

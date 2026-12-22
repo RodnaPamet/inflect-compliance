@@ -21881,7 +21881,14 @@
       "ERP_DISPUTE_RAISED": "Open item disputed",
       "ERP_DISPUTE_RESOLVED": "Open item dispute resolved",
       "ERP_DUE_REMINDERS_QUEUED": "Due reminders queued",
-      "ERP_DUE_REMINDERS_WITHDRAWN": "Due reminders withdrawn"
+      "ERP_DUE_REMINDERS_WITHDRAWN": "Due reminders withdrawn",
+      "ERP_PURCHASE_ORDER_DRAFTED": "Purchase order drafted",
+      "ERP_PURCHASE_ORDER_EDITED": "Purchase order edited",
+      "ERP_PURCHASE_ORDER_SUBMITTED": "Purchase order submitted for approval",
+      "ERP_PURCHASE_ORDER_APPROVED": "Purchase order approved",
+      "ERP_PURCHASE_ORDER_RETURNED": "Purchase order returned to draft",
+      "ERP_PURCHASE_ORDER_CANCELLED": "Purchase order cancelled",
+      "ERP_PURCHASE_ORDER_CLOSED": "Purchase order closed"
     },
     "entity": {
       "access_review": "Access review",
@@ -22366,10 +22373,15 @@
       "erp_item_unit_conversion": "Item unit",
       "erp_item_barcode": "Item barcode",
       "erp_supplier_item_term": "Supplier terms",
-      "erp_purchasing_policy": "Purchasing policy"
+      "erp_purchasing_policy": "Purchasing policy",
+      "erp_purchase_order": "Purchase order",
+      "erp_purchase_order_line": "Purchase order line"
     }
   },
   "workspaceText": {
+    "erpPurchaseApproval": {
+      "title": "Approve purchase order {order}"
+    },
     "nis2GapTask": {
       "title": "Answer the NIS2 gap assessment questions for {group} ({count})",
       "count": {
