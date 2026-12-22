@@ -3,13 +3,16 @@
 /**
  * The PM module's settings → Import (Islestone module A39b; Islestone's
  * `ImportSettings.tsx`, sub-phase 5.5a, same licensor; its owner decisions 719
- * to 743): the workspace's imports, newest first, each with its file, status,
+ * to 743): the workspace's imports, newest first, each with its file or Jira
+ * project, status,
  * who started it and what it created, and "CSV import" to choose a file. The
  * import opens on its own page, where it is mapped, checked and run. Whether the
  * person may start one and whether the deployment opens imports are asked on the
- * server; closed, the page says so and reads nothing.
+ * server; closed, the page says so and reads nothing. The connected Jira sites
+ * (A39e) load apart from the page.
  */
 import { Plus } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 
@@ -23,6 +26,8 @@ import { formatDateTime } from '@inflect/ui/lib/format-date';
 import { ChooseCsvButton } from './ChooseCsvButton';
 import { useImports } from './use-imports';
 
+const JiraSources = dynamic(() => import('./JiraSources').then((m) => m.JiraSources), { ssr: false });
+
 function ImportRow({ item }: { item: WorkImportListItem }) {
     const t = useTranslations('modules.pm.import');
     const tenantHref = useTenantHref();
@@ -33,10 +38,10 @@ function ImportRow({ item }: { item: WorkImportListItem }) {
                 <div className="flex flex-wrap items-center justify-between gap-tight">
                     <Heading level={2} id={headingId}>
                         <Link href={tenantHref(`/admin/pm/import/${item.id}`)} className="hover:underline">
-                            {item.fileName ?? t('untitled')}
+                            {item.jira ? t('jira.title', { key: item.jira.projectKey, site: item.jira.site }) : (item.fileName ?? t('untitled'))}
                         </Link>
                     </Heading>
-                    <span className="text-sm text-content-muted">{t(`status.${item.status}`)}</span>
+                    <span className="text-sm text-content-muted">{t(item.jira && item.status === 'CHECKING' ? 'jira.statusChecking' : `status.${item.status}`)}</span>
                 </div>
                 <dl className="grid grid-cols-1 gap-x-default gap-y-tight text-sm md:grid-cols-3">
                     <div>
@@ -57,7 +62,7 @@ function ImportRow({ item }: { item: WorkImportListItem }) {
     );
 }
 
-export function ImportSettings({ canImport, open, back }: { /** `pm_admin.manage` and a person. */ canImport: boolean; /** The deployment's switch, `PM_IMPORTS`. */ open: boolean; back?: PageHeaderBack }) {
+export function ImportSettings({ canImport, open, jiraOpen = false, back }: { /** `pm_admin.manage` and a person. */ canImport: boolean; /** The deployment's switch, `PM_IMPORTS`. */ open: boolean; /** Jira's own switch, `PM_IMPORT_JIRA`. */ jiraOpen?: boolean; back?: PageHeaderBack }) {
     const t = useTranslations('modules.pm.import');
     const { data, error } = useImports(open && canImport);
     const list = data?.imports ?? [];
@@ -74,6 +79,7 @@ export function ImportSettings({ canImport, open, back }: { /** `pm_admin.manage
             {!open && <p className="text-sm text-content-muted">{t('closed')}</p>}
             {open && !canImport && <p className="text-sm text-content-muted">{t('readOnly')}</p>}
             {open && canImport && <p className="text-sm text-content-muted">{t('fileHint')}</p>}
+            {open && canImport && <JiraSources open={jiraOpen} />}
             {error && (
                 <p role="alert" className="text-sm text-content-error">
                     {t('loadFailed')}
