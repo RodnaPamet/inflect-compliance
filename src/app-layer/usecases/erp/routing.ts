@@ -40,6 +40,7 @@ import {
     type ErpSourceKindCode,
     type SaleLine,
 } from '@/lib/erp/routing';
+import { ERP_ROUTING_INTAKE_ACTIVE } from '@/lib/erp/routing-brake';
 import { readPolicyInForceInTx } from './books';
 import { assertErp, assertErpPerson, erpStaleVersion, isErpRecordId } from './policy';
 
@@ -108,6 +109,13 @@ function cleanLines(value: unknown): SaleLine[] {
         }
         return { label, netMinor: line.netMinor as number, vatRateBp: line.vatRateBp as number };
     });
+}
+
+/** New bindings stop while the brake is off; results, reviews, authority revisions and reads go on. */
+function assertIntakeActive() {
+    if (!ERP_ROUTING_INTAKE_ACTIVE) {
+        throw new ConflictError('ERP routing is paused while in-flight sources are reconciled.', { reason: 'ERP_ROUTING_PAUSED' });
+    }
 }
 
 function currencyOfDay(day: string): 'BGN' | 'EUR' {
@@ -198,7 +206,8 @@ export interface ErpSourceInput {
  * first binding and its issuer, whenever it arrives.
  */
 export async function bindErpSource(ctx: RequestContext, input: ErpSourceInput) {
-    await assertErp(ctx, 'accounting_manage', 'ErpRoutedSource', input.bookId);
+    await assertErpPerson(ctx, 'accounting_manage', 'ErpRoutedSource', input.bookId);
+    assertIntakeActive();
     if (!(ERP_SOURCE_KINDS as readonly string[]).includes(input.sourceKind)) throw badRequest('Unknown source kind.', { reason: 'ERP_FIELD_INVALID', field: 'sourceKind' });
     if (typeof input.sourceRef !== 'string' || !SOURCE_REF.test(input.sourceRef)) {
         throw badRequest('A source reference is 1 to 64 letters, digits or ._:-.', { reason: 'ERP_FIELD_INVALID', field: 'sourceRef' });
@@ -260,7 +269,7 @@ export async function bindErpSource(ctx: RequestContext, input: ErpSourceInput) 
                 sourceKind: input.sourceKind, sourceRef: input.sourceRef, sourceRevision: input.sourceRevision, sourceHash,
                 contractVersion: input.contractVersion, eventId: input.eventId, documentDay: dayAsDate(input.documentDay),
                 currency: input.currency, grossMinor: priced.grossMinor, status: holdCode ? 'HELD_FOR_REVIEW' : 'ROUTED', holdCode,
-                boundByUserId: ctx.userId ?? 'system:erp-routing',
+                boundByUserId: ctx.userId as string,
             },
             select: bindingSelect,
         });
@@ -316,7 +325,14 @@ export async function recordErpExternalResult(
         await lockBook(db, b.bookId);
         const fresh = await readBinding(db, ctx, bindingId);
         const target = input.outcome === 'ISSUED' ? 'EXTERNAL_CONFIRMED' : 'HELD_FOR_REVIEW';
-        if (fresh.status === target && fresh.version === input.expectedVersion + 1) return { ...bindingView(fresh), replayed: true };
+        if (fresh.status === target && fresh.version === input.expectedVersion + 1) {
+            // A replay repeats the same answer: the same document, or the same
+            // unresolved hold. Another document for the same revision is never
+            // folded into the first.
+            if (input.outcome === 'ISSUED' && fresh.externalDocumentRef === ref) return { ...bindingView(fresh), replayed: true };
+            if (input.outcome === 'UNRESOLVED' && fresh.holdCode === 'EXTERNAL_RESULT_UNRESOLVED') return { ...bindingView(fresh), replayed: true };
+            throw new ConflictError('Another result is already recorded for this source.', { reason: 'ERP_EXTERNAL_RESULT_DIFFERS' });
+        }
         if (fresh.issuer !== 'EXTERNAL_HANDOFF') throw new ConflictError('This source is issued by ERP, not externally.', { reason: 'ERP_SOURCE_NOT_EXTERNAL' });
         if (fresh.version !== input.expectedVersion) throw erpStaleVersion('routed source', bindingView(fresh));
         if (fresh.status !== 'ROUTED') throw new ConflictError('This source is not waiting for an external result.', { reason: 'ERP_SOURCE_STATE' });
@@ -362,6 +378,24 @@ export async function reviewErpRoutedSource(
         }
         if (fresh.version !== input.expectedVersion) throw erpStaleVersion('routed source', bindingView(fresh));
         if (fresh.status !== 'HELD_FOR_REVIEW') throw new ConflictError('This source is not held for review.', { reason: 'ERP_SOURCE_STATE' });
+        if (input.decision === 'CONFIRMED' && fresh.holdCode === 'CROSSES_CUTOVER') {
+            // A correction across the cutover is confirmed on its new issuer
+            // only once every earlier revision sent to the other issuer has
+            // settled, so the two issuers never both hold the source open.
+            const inFlight = await db.erpRoutedSource.findFirst({
+                where: {
+                    tenantId: ctx.tenantId, sourceKind: fresh.sourceKind, sourceRef: fresh.sourceRef,
+                    sourceRevision: { lt: fresh.sourceRevision }, issuer: { not: fresh.issuer },
+                    status: { in: ['ROUTED', 'HELD_FOR_REVIEW'] },
+                },
+                select: { id: true, sourceRevision: true },
+            });
+            if (inFlight) {
+                throw new ConflictError('An earlier revision is still open with the other issuer; settle it first.', {
+                    reason: 'ERP_EARLIER_REVISION_IN_FLIGHT', bindingId: inFlight.id, sourceRevision: inFlight.sourceRevision,
+                });
+            }
+        }
         const done = await db.erpRoutedSource.update({
             where: { id: fresh.id },
             data: { status: 'REVIEWED', reviewCode: input.decision, reviewedByUserId: ctx.userId, reviewedAt: now, version: fresh.version + 1 },
