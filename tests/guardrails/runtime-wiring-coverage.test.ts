@@ -138,6 +138,7 @@ const ON_DEMAND_JOBS: Readonly<Record<string, string>> = {
     'pm-page-purge': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
     'pm-page-sortkey-rebalance': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
     'pm-page-version-compaction': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
+    'pm-search-index-rebuild': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM, and when a module Admin asks for a rebuild (requestSearchIndexRebuild)',
     'pm-timesheet-reminder': 'enqueued nightly by module-maintenance-dispatch, delayed until 09:20 in NOTIFICATIONS_TZ, once per live workspace holding PM',
     'pm-calendar-sync-dispatch': 'enqueued every quarter of an hour by module-quarter-hour-dispatch, once per live workspace holding PM, while PM_CALENDAR_SYNC is 1',
     'pm-calendar-sync-connection': "enqueued per connected calendar by pm-calendar-sync-dispatch, by a connection made and after a change its member's calendar shows",
