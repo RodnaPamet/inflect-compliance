@@ -1307,7 +1307,12 @@ api	pm/goals/[goalId]	DELETE	REFUSE	REFUSE	REFUSE
 api	pm/goals/[goalId]/archive	POST	REFUSE	REFUSE	REFUSE
 api	pm/goals/[goalId]/health	PUT	REFUSE	REFUSE	REFUSE
 api	pm/goals/[goalId]/restore	POST	REFUSE	REFUSE	REFUSE
+api	pm/import-sources	GET	REFUSE	REFUSE	REFUSE
+api	pm/import-sources	POST	REFUSE	REFUSE	REFUSE
+api	pm/import-sources/[sourceId]	DELETE	REFUSE	REFUSE	REFUSE
+api	pm/import-sources/[sourceId]/catalogue	GET	REFUSE	REFUSE	REFUSE
 api	pm/imports	GET	REFUSE	REFUSE	REFUSE
+api	pm/imports	POST	REFUSE	REFUSE	REFUSE
 api	pm/imports/[importId]	GET	REFUSE	REFUSE	REFUSE
 api	pm/imports/[importId]/cancel	POST	REFUSE	REFUSE	REFUSE
 api	pm/imports/[importId]/dry-run	POST	REFUSE	REFUSE	REFUSE
@@ -1580,6 +1585,7 @@ api	pm/work-items/[workItemId]/custom-fields/[fieldId]	PUT	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/cycle	PUT	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/estimate	PUT	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/goal	PUT	REFUSE	REFUSE	REFUSE
+api	pm/work-items/[workItemId]/imported-changes	GET	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/labels	POST	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/labels	PUT	REFUSE	REFUSE	REFUSE
 api	pm/work-items/[workItemId]/labels/[labelId]	DELETE	REFUSE	REFUSE	REFUSE
