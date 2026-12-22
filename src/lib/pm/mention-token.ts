@@ -4,8 +4,8 @@
  * many people one text may mention. A mention in an item-text document is a
  * `personMention { id }` node; the token is its plain-text projection
  * (`itemTextPlainText`), which the search text strips, so a mention never
- * becomes a lexeme. A2b adds `mentionTarget` and `mentionIdsOf`; A12 brings
- * the rest of Islestone's grammar (`parseMentionIds`, keys in text).
+ * becomes a lexeme. A2b added `mentionTarget` and `mentionIdsOf`; the keys a text
+ * names are `./keys-in-text.ts` (A12d).
  *
  * Pure and client-safe. Copied from Islestone (`src/app-layer/domain/mention.ts`,
  * its first part), same licensor.
