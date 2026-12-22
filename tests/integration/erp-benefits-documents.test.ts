@@ -20,6 +20,8 @@ import {
 import { generateApiKey } from '@/lib/auth/api-key-auth';
 import type { DocumentDetails } from '@/lib/erp/benefits/contract';
 
+jest.mock('@/lib/erp/declarations/brakes', () => require('../helpers/erp-declaration-brakes').mockedBrakes());
+
 jest.mock('@/lib/auth', () => ({
     __esModule: true,
     ...jest.requireActual('@/lib/auth'),
@@ -260,7 +262,7 @@ describe('over HTTP', () => {
         };
 
         it('is not there in a workspace without ERP, for an owner holding every key', async () => {
-            expect(handlers.size).toBe(22);
+            expect(handlers.size).toBe(24);
             expect(await everywhere(await off.addMember('boss', Role.OWNER, ['erp.payroll_view', 'erp.bank_view', 'erp.medical_view']), off.tenantId)).toEqual(['404 MODULE_NOT_GRANTED']);
         });
 

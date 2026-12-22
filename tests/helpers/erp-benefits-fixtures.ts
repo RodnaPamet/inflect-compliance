@@ -1,8 +1,8 @@
 /**
  * An employer who files certificates to НОИ (Inflect Business P24.2): one
  * book, the people who prepare, approve and sign, and synthetic employees with
- * everything a certificate is worked out from. Filing itself belongs to the
- * shared attempts, so `file` writes their rows the way those guards ask.
+ * everything a certificate is worked out from. `file` takes the shared attempts'
+ * own steps, so a suite that files releases the handoff brake first.
  */
 import { randomUUID } from 'crypto';
 import { Role, type PrismaClient } from '@prisma/client';
@@ -12,8 +12,9 @@ import { approveNoiCertificate, prepareNoiCertificate, submitNoiCertificate } fr
 import { saveBenefitDetails } from '@/app-layer/usecases/erp/hr/benefits/details';
 import { recordBenefitDocument } from '@/app-layer/usecases/erp/hr/benefits/documents';
 import { activateNoiMandate, requestNoiMandate } from '@/app-layer/usecases/erp/hr/benefits/mandates';
-import { settleCertificateInTx, type SettledCertificate } from '@/app-layer/usecases/erp/hr/benefits/settle';
-import { runInTenantContext } from '@/lib/db-context';
+import type { SettledCertificate } from '@/app-layer/usecases/erp/hr/benefits/settle';
+import { handOffAttempts, prepareCertificateAttempt } from '@/app-layer/usecases/erp/hr/declarations/attempts';
+import { recordDecision, recordReceipt } from '@/app-layer/usecases/erp/hr/declarations/outcomes';
 import type { ApplicationDetails, BenefitAccount, ServiceStatement, SickNoteDetails } from '@/lib/erp/benefits/contract';
 import type { BenefitCertificateView, BenefitDocumentRow, PrepareCertificateInput, RecordDocumentInput } from '@/lib/erp/benefits/wire';
 import { hashForLookup } from '@/lib/security/encryption';
@@ -117,33 +118,12 @@ export async function openBenefitShop(prisma: PrismaClient, label: string): Prom
             return approveNoiCertificate(approver, made.id, { expectedVersion: sent.version, contentHash: made.contentHash, acceptedWarnings: made.warnings }, now);
         },
         async file(certificate, { outcome, codes = [] }, now = NOW) {
-            const c = await prisma.erpNoiCertificate.findUniqueOrThrow({ where: { id: certificate.id } });
-            const incomingNumber = `SYN-IN-${randomUUID().slice(0, 8)}`;
-            return runInTenantContext(signer, async (db) => {
-                const a = await db.erpDeclarationAttempt.create({
-                    data: {
-                        tenantId, bookId, attemptService: c.annex === 'ANNEX_9' ? 'NOI_ANNEX_9' : 'NOI_ANNEX_10', certificateId: c.id, attemptNo: 1, attemptStatus: 'READY',
-                        contentHash: c.contentHash, adapterCode: 'SYNTHETIC', attemptChannel: 'PORTAL_HANDOFF', ownerUserId: signerId, authorityId: asked.id,
-                        commandId: randomUUID(), commandHash: '2'.repeat(64), createdByUserId: signerId,
-                    },
-                });
-                const steps = [
-                    ['HANDED_OFF', 'READY', 'DISPATCHING', { dispatchedAt: now, dispatchedByUserId: signerId }],
-                    ['RECEIPT', 'DISPATCHING', 'RECEIVED', { incomingNumber, receivedAt: now }],
-                    [outcome, 'RECEIVED', outcome, { settledAt: now }],
-                ] as const;
-                for (const [n, [eventKind, fromStatus, toStatus, data]] of steps.entries()) {
-                    await db.erpDeclarationAttemptEvent.create({
-                        data: {
-                            tenantId, attemptId: a.id, attemptVersion: n + 2, eventKind, fromStatus, toStatus, occurredAt: now, acquisition: 'PORTAL',
-                            incomingNumber: n > 0 ? incomingNumber : null, noticeSha256: n === 2 ? '3'.repeat(64) : null, outcomeCodes: codes,
-                            ownerUserId: signerId, recordedByUserId: signerId, commandId: randomUUID(), commandHash: '4'.repeat(64),
-                        },
-                    });
-                    await db.erpDeclarationAttempt.update({ where: { id: a.id }, data: { ...data, attemptStatus: toStatus, version: n + 2 } });
-                }
-                return settleCertificateInTx(db, signer, c.id, { outcome, codes, incomingNumber: outcome === 'ACCEPTED' ? incomingNumber : null, decidedAt: now });
-            });
+            const { attempts: [ready] } = await prepareCertificateAttempt(signer, { certificateId: certificate.id, mandateId: asked.id, commandId: randomUUID() }, now);
+            const { attempts: [sent] } = await handOffAttempts(signer, { attempts: [{ attemptId: ready.id, expectedVersion: ready.version }], commandId: randomUUID() }, now);
+            const said = { receivedAt: now.toISOString(), decidedAt: now.toISOString(), acquisition: 'PORTAL', noticeSha256: '3'.repeat(64) };
+            const got = await recordReceipt(signer, sent.id, { ...said, expectedVersion: sent.version, incomingNumber: `SYN-IN-${randomUUID().slice(0, 8)}`, commandId: randomUUID() }, now);
+            const answer = await recordDecision(signer, sent.id, { ...said, expectedVersion: got.version, outcome, codes, commandId: randomUUID() }, now);
+            return answer.certificate as SettledCertificate;
         },
         async close() {
             const mine = { where: { tenantId } };

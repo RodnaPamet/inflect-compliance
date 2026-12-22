@@ -17,17 +17,13 @@ import { saveBenefitDetails } from '@/app-layer/usecases/erp/hr/benefits/details
 import { changeBenefitDocument, readBenefitDocument, withdrawBenefitDocument } from '@/app-layer/usecases/erp/hr/benefits/documents';
 import { activateNoiMandate, assertNoiMandateLiveInTx, listNoiMandates, requestNoiMandate, revokeNoiMandate } from '@/app-layer/usecases/erp/hr/benefits/mandates';
 import { certificateForAttemptInTx, settleCertificateInTx } from '@/app-layer/usecases/erp/hr/benefits/settle';
+import { payrollBrakes } from '../helpers/erp-declaration-brakes';
 import { runInTenantContext } from '@/lib/db-context';
 import type { Annex10, Annex9 } from '@/lib/erp/benefits/certificates';
 import { encryptWithKey } from '@/lib/security/encryption';
 import { getTenantDek } from '@/lib/security/tenant-key-manager';
 
-const mockBrakes = { prepare: true };
-jest.mock('@/lib/erp/declarations/brakes', () => ({
-    get ERP_DECLARATION_PREPARE_ACTIVE() { return mockBrakes.prepare; },
-    ERP_DECLARATION_DISPATCH_ACTIVE: false,
-    ERP_DECLARATION_PAYMENTS_ACTIVE: true,
-}));
+jest.mock('@/lib/erp/declarations/brakes', () => require('../helpers/erp-declaration-brakes').mockedBrakes());
 
 const prisma: PrismaClient = prismaTestClient();
 jest.setTimeout(300_000);
@@ -36,7 +32,7 @@ let shop: BenefitShop;
 beforeAll(async () => {
     shop = await openBenefitShop(prisma, 'noi');
 });
-afterEach(() => Object.assign(mockBrakes, { prepare: true }));
+afterEach(() => Object.assign(payrollBrakes, { prepare: true }));
 afterAll(async () => {
     await shop.close();
     await prisma.$disconnect();
@@ -312,7 +308,7 @@ describe('twice, at once and by hand', () => {
 
     it('pauses preparing and nothing else', async () => {
         const d = await shop.paper(await shop.person('Synthetic Worker Paused'));
-        mockBrakes.prepare = false;
+        payrollBrakes.prepare = false;
         expect(await reasonOf(shop.prepare(d))).toBe('ERP_DECLARATION_PREPARE_PAUSED');
         expect((await readBenefitDocument(shop.preparer, d.id, NOW)).id).toBe(d.id);
     });
@@ -343,7 +339,13 @@ describe('twice, at once and by hand', () => {
         await expect(change({ certificateStatus: 'DRAFT', version: 4 })).rejects.toThrow(/ERP_BENEFIT_|constraint/);
         // Withdrawn while an approved certificate waits: it is not filed any more.
         await withdrawBenefitDocument(shop.preparer, d.id, { expectedVersion: await versionOf(d.id), code: 'RECORDED_IN_ERROR' }, NOW);
-        await expect(shop.file(made, { outcome: 'ACCEPTED' })).rejects.toThrow('ERP_BENEFIT_DOCUMENT_NOT_VALID');
+        await expect(shop.file(made, { outcome: 'ACCEPTED' })).rejects.toMatchObject({ details: { reason: 'ERP_BENEFIT_SOURCE_CHANGED' } });
+        await expect(prisma.erpDeclarationAttempt.create({
+            data: {
+                tenantId: shop.ws.tenantId, bookId: shop.ws.bookId, attemptService: 'NOI_ANNEX_9', certificateId: made.id, attemptNo: 1, attemptStatus: 'READY', contentHash: made.contentHash, adapterCode: 'SYN',
+                attemptChannel: 'PORTAL_HANDOFF', ownerUserId: 'x', authorityId: shop.mandateId, commandId: randomUUID(), commandHash: '2'.repeat(64), createdByUserId: 'x',
+            },
+        })).rejects.toThrow('ERP_BENEFIT_DOCUMENT_NOT_VALID');
         expect(await runInTenantContext(shop.signer, (db) => certificateForAttemptInTx(db, shop.signer, made.id))).toMatchObject({ sourceChanged: true });
         // A key rotation re-wraps the text and changes nothing else.
         const stored = async () => (await prisma.$queryRawUnsafe<Array<{ v: string }>>('SELECT "certificatePayload" AS v FROM "ErpNoiCertificate" WHERE "id" = $1', made.id))[0].v;

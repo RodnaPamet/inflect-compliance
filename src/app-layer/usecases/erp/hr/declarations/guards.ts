@@ -13,7 +13,7 @@ import { keyedChangeDigest } from '@/lib/security/encryption';
 import { isUnique } from '../../bank-accounts';
 import { invalidField } from '../payroll/setup';
 
-const REFUSAL = /ERP_DECLARATION_[A-Z_]+(?=:)/;
+const REFUSAL = /ERP_(?:DECLARATION|BENEFIT)_[A-Z_]+(?=:)/;
 
 export async function asDeclarationRefusal<T>(write: () => Promise<T>): Promise<T> {
     try {
