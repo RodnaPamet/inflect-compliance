@@ -6,8 +6,9 @@
  *   1. Only `PageVersionRepository` names `PageVersion` in SQL or uses its
  *      Prisma delegate under `src/`.
  *   2. Its `insert` is called by one function, `writePlannedVersions`
- *      (`src/app-layer/usecases/pm/page-content-store.ts`), which only
- *      `storePageContent` calls, in the store's own transaction: a save and a
+ *      (`src/app-layer/usecases/pm/page-version-store.ts`), which only the two
+ *      store paths call, a text page's (`storePageContent`) and a canvas's
+ *      (`storeCanvasContent`, A30b), in the store's own transaction: a save and a
  *      restore reach it only through the collaboration server's private port,
  *      so a version holds what the live document held.
  *   3. Its `deleteAutomatic` is called by the compaction alone; the trigger
@@ -22,7 +23,7 @@ import * as ts from 'typescript';
 import { repoFiles, repoRelative } from '../helpers/repo-files';
 
 const SEAM = 'src/app-layer/repositories/pm/PageVersionRepository.ts';
-const STORE = 'src/app-layer/usecases/pm/page-content-store.ts';
+const WRITER = 'src/app-layer/usecases/pm/page-version-store.ts';
 
 interface Source {
     rel: string;
@@ -64,9 +65,12 @@ describe("a page's versions: one writer each way", () => {
         expect(tableTouchers(SOURCES)).toEqual([]);
     });
 
-    it('only the store path inserts a version', () => {
-        expect(callersOf(SOURCES, 'PageVersionRepository.insert')).toEqual([`${STORE}#writePlannedVersions`]);
-        expect(callersOf(SOURCES, 'writePlannedVersions')).toEqual([`${STORE}#storePageContent`]);
+    it('only the store paths insert a version', () => {
+        expect(callersOf(SOURCES, 'PageVersionRepository.insert')).toEqual([`${WRITER}#writePlannedVersions`]);
+        expect(callersOf(SOURCES, 'writePlannedVersions')).toEqual([
+            'src/app-layer/usecases/pm/canvas-content-store.ts#storeCanvasContent',
+            'src/app-layer/usecases/pm/page-content-store.ts#storePageContent',
+        ]);
     });
 
     it('only the compaction deletes one', () => {
