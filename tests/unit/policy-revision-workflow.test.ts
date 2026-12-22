@@ -275,6 +275,7 @@ describe('publishPolicy on a PUBLISHED policy', () => {
         mockDb.policyAcknowledgementAssignment.findMany.mockResolvedValue([
             { userId: 'u-staff', assignedById: 'u-admin' },
         ]);
+        mockDb.tenantMembership.findMany.mockResolvedValue([{ userId: 'u-staff' }]);
 
         await publishPolicy(admin, 'p1', 'v2');
 
