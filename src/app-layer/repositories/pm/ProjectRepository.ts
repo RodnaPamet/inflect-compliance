@@ -1,8 +1,8 @@
 /**
  * The PM module's projects and their key prefixes and sequences (Islestone
  * module A2; Islestone's `ProjectRepository.ts`, same licensor; search,
- * initiatives, the roadmap, time and tombstones arrive with their areas; A14
- * the due date).
+ * the roadmap, time and tombstones arrive with their areas; A14 the due date,
+ * A16 the initiative).
  *
  * Reads carry the caller's project visibility (`projectRowVisibilityWhere`),
  * so a guest sees only granted projects and a deleted project reads as absent.
@@ -22,6 +22,7 @@ export const projectSelect = {
     teamId: true,
     name: true,
     keyPrefix: true,
+    initiativeId: true,
     dueDate: true,
     version: true,
     archivedAt: true,
@@ -82,9 +83,9 @@ export class ProjectRepository {
     }
 
     /** A project with its first prefix and an empty key sequence, in the caller's transaction. */
-    static async create(db: PrismaTx, ctx: RequestContext, data: { teamId: string; name: string; keyPrefix: string; dueDate?: Date | null }) {
+    static async create(db: PrismaTx, ctx: RequestContext, data: { teamId: string; name: string; keyPrefix: string; dueDate?: Date | null; initiativeId?: string | null }) {
         const project = await db.project.create({
-            data: { tenantId: ctx.tenantId, teamId: data.teamId, name: data.name, keyPrefix: data.keyPrefix, dueDate: data.dueDate ?? null },
+            data: { tenantId: ctx.tenantId, teamId: data.teamId, name: data.name, keyPrefix: data.keyPrefix, dueDate: data.dueDate ?? null, initiativeId: data.initiativeId ?? null },
             select: projectSelect,
         });
         await db.projectKeyPrefix.create({ data: { tenantId: ctx.tenantId, prefix: data.keyPrefix, projectId: project.id } });
@@ -129,6 +130,48 @@ export class ProjectRepository {
         const result = await db.project.updateMany({ where: { id, tenantId: ctx.tenantId, deletedAt: null }, data: { dueDate } });
         if (result.count > 0) recordNotice(db, ctx.tenantId, ...projectNotices([id]));
         return result;
+    }
+
+    /**
+     * Name the project's initiative, or clear it: a versioned write of
+     * a live project; `expectedVersion` (from `If-Match`) must match when
+     * given. Returns the rows changed.
+     */
+    static async setInitiative(db: PrismaTx, ctx: RequestContext, id: string, expectedVersion: number | undefined, initiativeId: string | null): Promise<number> {
+        const r = await db.project.updateMany({
+            where: { id, tenantId: ctx.tenantId, deletedAt: null, ...(expectedVersion !== undefined ? { version: expectedVersion } : {}) },
+            data: { initiativeId, version: { increment: 1 } },
+        });
+        if (r.count > 0) recordNotice(db, ctx.tenantId, ...projectNotices([id]));
+        return r.count;
+    }
+
+    /** The live, visible projects (archived ones included) of the given initiatives, each with its initiative (their progress), at most `take`. */
+    static async linksOfInitiatives(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, initiativeIds: readonly string[], take: number): Promise<Array<{ id: string; initiativeId: string }>> {
+        if (initiativeIds.length === 0) return [];
+        const rows = await db.project.findMany({
+            where: { tenantId: ctx.tenantId, initiativeId: { in: [...initiativeIds] }, AND: [projectRowVisibilityWhere(v, { includeArchived: true })] },
+            orderBy: { id: 'asc' },
+            take,
+            select: { id: true, initiativeId: true },
+        });
+        return rows.flatMap((r) => (r.initiativeId ? [{ id: r.id, initiativeId: r.initiativeId }] : []));
+    }
+
+    /** An initiative's live, visible projects (archived ones included), by name. */
+    static async listOfInitiative(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, initiativeId: string) {
+        return db.project.findMany({
+            where: { tenantId: ctx.tenantId, initiativeId, AND: [projectRowVisibilityWhere(v, { includeArchived: true })] },
+            orderBy: [{ name: 'asc' }, { id: 'asc' }],
+            take: PROJECT_LIST_TAKE,
+            select: projectSelect,
+        });
+    }
+
+    /** How many projects (deleted ones included) name the given initiatives: what a purge unlinks. */
+    static async countNamingInitiatives(db: PrismaTx, ctx: RequestContext, initiativeIds: readonly string[]): Promise<number> {
+        if (initiativeIds.length === 0) return 0;
+        return db.project.count({ where: { tenantId: ctx.tenantId, initiativeId: { in: [...initiativeIds] } } });
     }
 
     static async setArchived(db: PrismaTx, ctx: RequestContext, id: string, archivedAt: Date | null) {
