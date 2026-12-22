@@ -91,6 +91,12 @@ export class InitiativeRepository {
         return db.initiative.findFirst({ where: { id, tenantId: ctx.tenantId }, select: initiativeSelect });
     }
 
+    /** Whether each named initiative exists and is live (the list's `initiativeId` filter, A16b). */
+    static async liveness(db: PrismaTx, ctx: Ctx, ids: readonly string[]): Promise<Array<{ id: string; deletedAt: Date | null }>> {
+        if (ids.length === 0) return [];
+        return db.initiative.findMany({ where: { tenantId: ctx.tenantId, id: { in: [...ids] } }, take: INITIATIVES_LIST_TAKE, select: { id: true, deletedAt: true } });
+    }
+
     /** Lock one initiative's row for a versioned write. */
     static async lock(db: PrismaTx, ctx: Ctx, id: string): Promise<boolean> {
         const rows = await db.$queryRaw<{ id: string }[]>`
