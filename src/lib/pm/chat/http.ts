@@ -4,9 +4,10 @@
  * deployment's switch as a 404 in front of every route, the receiver's gate, the
  * sealed state cookie, and where a callback sends the browser back.
  *
- * `POST /api/pm-chat/slack/events` is public at the edge (`PUBLIC_API_REGEXES`),
- * so `acceptSlackRequest` is all that stands in front of its usecase
- * (`tests/guards/pm-chat-egress-and-receiver.test.ts` holds the route to it):
+ * The four POSTs under `/api/pm-chat/slack/` (`events`, and A38c's `interactions`,
+ * `commands` and `options`) are public at the edge (`PUBLIC_API_REGEXES`), so
+ * `acceptSlackRequest` is all that stands in front of their usecases
+ * (`tests/guards/pm-chat-egress-and-receiver.test.ts` holds each route to it):
  *
  * 1. Slack closed on the deployment: 404, nothing read;
  * 2. a per-IP bound (Slack sends every workspace's events from its own addresses);
@@ -44,8 +45,11 @@ export function whenSlackOpen<A extends unknown[]>(handler: (req: NextRequest, .
 /** What the gate answers: a response to return as it is, or a verified payload. */
 export type SlackAdmission = { answer: Response } | { answer: null; payload: unknown };
 
-/** A verified request of Slack's, or the answer to give without one. */
-export async function acceptSlackRequest(req: NextRequest): Promise<SlackAdmission> {
+/**
+ * A verified request of Slack's, or the answer to give without one. Events are
+ * JSON; what a person does is a form, answered as its fields.
+ */
+export async function acceptSlackRequest(req: NextRequest, body: 'json' | 'form' = 'json'): Promise<SlackAdmission> {
     if (!isPmSlackAvailable()) throw notFound();
     if (!isRateLimitBypassed()) {
         const blocked = enforceRateLimit(req, { scope: 'pm-slack-receiver', config: PM_SLACK_RECEIVER_LIMIT }).response;
@@ -57,6 +61,7 @@ export async function acceptSlackRequest(req: NextRequest): Promise<SlackAdmissi
         logger.warn('slack request refused', { component: 'pm-chat', reason: check.reason });
         throw new AppError('The request signature is not valid.', 'SLACK_SIGNATURE_REFUSED', 401);
     }
+    if (body === 'form') return { answer: null, payload: Object.fromEntries(new URLSearchParams(rawBody)) };
     try {
         return { answer: null, payload: JSON.parse(rawBody) as unknown };
     } catch {
