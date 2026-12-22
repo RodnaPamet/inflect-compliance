@@ -22,14 +22,12 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { capturePlans } from './plan-env';
 
 import type { RequestContext } from '@/app-layer/types';
-import { resolveMemberContext } from '@/app-layer/context-system';
 import type { PrismaTx } from '@/lib/db-context';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { prisma } from '@/lib/prisma';
 
-import { memberEmail, projectPrefix, shapeOf, type Shape } from '../../scripts/pm-seed-scale/shapes';
+import { projectPrefix, shapeOf, type Shape } from '../../scripts/pm-seed-scale/shapes';
 import { verifyShape } from '../../scripts/pm-seed-scale/seed';
-import { hashForLookup } from '@/lib/security/encryption';
 
 import { conditionMisses, judgePlans, type CapturedPlan, type PlanVerdict } from './plan-capture';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
@@ -42,6 +40,7 @@ import { WorkItemRelationRepository } from '@/app-layer/repositories/pm/WorkItem
 import { WorkloadRepository } from '@/app-layer/repositories/pm/WorkloadRepository';
 import { WorkItemTransitionRepository, type RecordScope } from '@/app-layer/repositories/pm/WorkItemTransitionRepository';
 import { getAnalyticsCounts, getDurations, getFlow, getThroughput } from '@/app-layer/usecases/pm/analytics';
+import { getForecast, type ForecastQuery } from '@/app-layer/usecases/pm/analytics-forecast';
 import { getTimeWaiting } from '@/app-layer/usecases/pm/analytics-waiting';
 import { getWorkItemCalendar } from '@/app-layer/usecases/pm/work-item-calendar';
 import { getWorkItemTimeline } from '@/app-layer/usecases/pm/work-item-timeline';
@@ -64,7 +63,9 @@ import { CALENDAR_ITEM_LIMIT } from '@/lib/pm/work-items/calendar';
 import { TIMELINE_CONTEXT_LIMIT, TIMELINE_ITEM_LIMIT } from '@/lib/pm/work-items/timeline';
 import { SORT_KEY_REBALANCE_LENGTH } from '@/app-layer/domain/pm/fractional-index';
 import { dueDatesRemindedOn } from '@/app-layer/domain/pm/work-item-due';
+import type { ForecastResponse } from '@/lib/pm/analytics/types';
 import { bufferBudgetAt, PM_PLAN_CHECKED_QUERIES } from './plan-checked-queries';
+import { seededOwner } from './seeded-owner';
 
 jest.setTimeout(300_000);
 
@@ -269,6 +270,14 @@ const RUNNERS: Record<string, Runner> = {
         const openReviewItemIds = [...new Set(spans.filter((sp) => sp.end === null).map((sp) => sp.workItemId))];
         return WorkItemTransitionRepository.waitSpans(db, c, await recordScope(db, c, { projectIds: [w.projectId] }), { start: window.from, asOf: window.asOf, itemLimit: 20_000, reviewItemIds, openReviewItemIds });
     },
+    // A23a: the forecast's own reads: the workspace's history, the largest project's items, and 64 weeks' record of a
+    // project of an eighth of the items (Islestone's largest, which its budget is for, is a tenth at 10k).
+    "forecast: the history's first recorded row, the workspace": async (db, c) => WorkItemTransitionRepository.firstRecordedAt(db, c, { visibility: await visibleProjects(c, db), projectIds: null, teamId: null }),
+    'forecast: the open items per project': async (db, c) => WorkItemRepository.openCountsByProject(db, c, await visibleProjects(c, db), { projectId: w.bigProjectId }, null),
+    "forecast: the record's completions of a project": async (db, c) => {
+        const asOf = new Date();
+        return WorkItemTransitionRepository.completionSpanRows(db, c, await recordScope(db, c, { projectIds: [w.projectId] }), { from: new Date(asOf.getTime() - 64 * 7 * DAY_MS), asOf }, 20_001);
+    },
     'timeline: working calendars': async (db, c) => {
         await resolveWorkingCalendars(db, c, [w.teamId]);
         return resolveWorkingCalendars(db, c);
@@ -426,14 +435,9 @@ const shape: Shape = shapeOf(process.env.PM_PERF_SHAPE ?? '10k');
 let ctx: RequestContext;
 
 beforeAll(async () => {
-    const tenant = await prisma.tenant.findUnique({ where: { slug: shape.slug }, select: { id: true } });
-    if (!tenant) throw new Error(`pm-perf: ${shape.slug} is not seeded (run scripts/pm-seed-scale/seed.ts --shape ${shape.name})`);
-    const owner = await prisma.user.findUnique({ where: { emailHash: hashForLookup(memberEmail(shape.slug, 0)) }, select: { id: true } });
-    if (!owner) throw new Error(`pm-perf: ${shape.slug} has no owner`);
-    const resolved = await resolveMemberContext({ tenantId: tenant.id, userId: owner.id, job: 'pm-perf' });
-    if (!resolved) throw new Error(`pm-perf: the owner of ${shape.slug} does not resolve`);
-    ctx = resolved;
-    w = await loadWorld(tenant.id, owner.id);
+    const seeded = await seededOwner(shape);
+    ctx = seeded.ctx;
+    w = await loadWorld(ctx.tenantId, seeded.ownerId);
     // Islestone's deterministic statistics, so a plan does not flip between runs: the visibility map set (an index-only
     // scan fetches no heap page at random), and ANALYZE sampling every row at 10k (300 x 1,000 rows), where the default
     // target samples 30,000 at random and the same query could take another plan the next night.
@@ -549,6 +553,23 @@ describe(`the PM module's plan checks (${process.env.PM_PERF_SHAPE ?? '10k'})`, 
         };
         expect(done).toBeGreaterThan(0);
         expect(Object.entries(counted).filter(([, n]) => n < 3 || n > 7)).toEqual([]);
+    });
+
+    // Islestone's budgets (its 3.6c): a forecast at most 8 statements, a cycle's at most 9.
+    it("a forecast asks the module's tables at most 8 statements, a cycle's at most 9", async () => {
+        const answers: ForecastResponse[] = [];
+        const statementsOf = async (query: ForecastQuery) => (await capturePlans(async () => void answers.push(await getForecast(ctx, query)))).filter((p) => /\bpm"?\."/.test(p.query)).length;
+        const counted = {
+            project: await statementsOf({ projectId: w.bigProjectId, priority: 'URGENT' }),
+            workspace: await statementsOf({ basedOn: 'workspace' }),
+            cycle: await statementsOf({ teamId: w.teamId, cycleId: w.cycleId }),
+        };
+        // The project's forecast gave dates and its own record, so every read was asked.
+        expect(answers[0]!.refused).toBeNull();
+        expect(answers[0]!.record.status).toBe('SHOWN');
+        expect(Math.min(...Object.values(counted))).toBeGreaterThanOrEqual(5);
+        expect(Math.max(counted.project, counted.workspace)).toBeLessThanOrEqual(8);
+        expect(counted.cycle).toBeLessThanOrEqual(9);
     });
 
     for (const q of PM_PLAN_CHECKED_QUERIES) {
