@@ -1,5 +1,6 @@
 import { RequestContext } from '../types';
 import { FindingRepository } from '../repositories/FindingRepository';
+import { canReadEvidence } from '../policies/evidence.policies';
 import {
     assertCanCreateFinding,
     assertCanUpdateFinding,
@@ -124,6 +125,7 @@ export async function getFinding(ctx: RequestContext, id: string) {
         const person = (userId: string | null) => people.find((p) => p.id === userId) ?? null;
         return {
             ...finding,
+            evidenceLinks: canReadEvidence(ctx) ? finding.evidenceLinks : [],
             reviewPeople: {
                 raisedBy: person(finding.raisedByUserId),
                 preparedBy: person(finding.preparedByUserId),

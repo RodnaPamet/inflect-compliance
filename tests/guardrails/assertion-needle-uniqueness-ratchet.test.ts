@@ -1347,7 +1347,10 @@ const HIGHLY_AMBIGUOUS_NEEDLE_BASELINE = 142;
 // sidebar's workspace switcher was replaced by the module switcher, and the
 // structural test's switcher block went with it, taking one un-analysable
 // whole-file read. Measured.
-const UNANALYSABLE_READ_BASELINE = 1364;
+// 1364 -> 1357 on 2026-12-22. Four un-analysable whole-file reads went with the
+// route that served a file by its storage key, and three in
+// `evidence-review-authz` became `functionBodyOf` reads. Measured.
+const UNANALYSABLE_READ_BASELINE = 1357;
 
 /**
  * Floor on the share of whole-file reads whose needle is recovered.

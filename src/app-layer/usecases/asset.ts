@@ -5,6 +5,7 @@ import type { TaskLinkEntityType, AssetType, AssetStatus, Prisma } from '@prisma
 import { assertCanReadAssets, assertCanCreateAsset, assertCanEditAsset } from '../policies/asset.policies';
 import { assertCanAdmin } from '../policies/common';
 import { canReadControls } from '../policies/control.policies';
+import { assertCanReadEvidence } from '../policies/evidence.policies';
 import { logEvent } from '../events/audit';
 import { notFound, badRequest, ConflictError } from '@/lib/errors/types';
 import { ASSET_NAME_TAKEN } from '@/lib/asset-name-taken';
@@ -885,6 +886,7 @@ export async function listAssetsWithDeleted(
 /** Asset attached-evidence payload — `{ links, evidence }` for the shared sub-table. */
 export async function getAssetEvidenceTab(ctx: RequestContext, assetId: string) {
     assertCanReadAssets(ctx);
+    assertCanReadEvidence(ctx);
     return runInTenantContext(ctx, async (db) => {
         const asset = await db.asset.findFirst({
             where: { id: assetId, tenantId: ctx.tenantId },

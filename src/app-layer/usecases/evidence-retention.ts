@@ -9,7 +9,7 @@
 import { Prisma, RetentionPolicy } from '@prisma/client';
 import { RequestContext } from '../types';
 import { assertCanRead, assertCanWrite, assertCanAdmin } from '../policies/common';
-import { assertCanEditEvidence } from '../policies/evidence.policies';
+import { assertCanEditEvidence, assertCanReadEvidence } from '../policies/evidence.policies';
 import { logEvent } from '../events/audit';
 import { bumpEntityCacheVersion } from '@/lib/cache/list-cache';
 import { runInTenantContext } from '@/lib/db-context';
@@ -113,6 +113,7 @@ export async function updateEvidenceRetention(
  */
 export async function listExpiringEvidence(ctx: RequestContext, days: number = 30) {
     assertCanRead(ctx);
+    assertCanReadEvidence(ctx);
     const future = new Date(Date.now() + days * 86_400_000);
 
     return runInTenantContext(ctx, async (db) => {
@@ -139,6 +140,7 @@ export async function listExpiringEvidence(ctx: RequestContext, days: number = 3
  */
 export async function listExpiredEvidence(ctx: RequestContext) {
     assertCanRead(ctx);
+    assertCanReadEvidence(ctx);
 
     return runInTenantContext(ctx, async (db) => {
         const rows = await db.evidence.findMany({
@@ -286,6 +288,7 @@ export async function runRetentionSweepUsecase(
  */
 export async function getRetentionMetrics(ctx: RequestContext) {
     assertCanRead(ctx);
+    assertCanReadEvidence(ctx);
     const now = new Date();
     const in30Days = new Date(Date.now() + 30 * 86_400_000);
 

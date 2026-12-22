@@ -43,9 +43,9 @@ export const COARSE = {
 export const GRANTS = {
     // `tasksCreate` / `tasksEdit` since #4415 — the detail sheet's linked-tasks
     // panel asks them separately. Set as the built-in roles hold them.
-    ADMIN: { evidenceEdit: true, evidenceUpload: true, adminManage: true, controlsEdit: true, tasksCreate: true, tasksEdit: true },
-    EDITOR: { evidenceEdit: true, evidenceUpload: true, adminManage: false, controlsEdit: true, tasksCreate: true, tasksEdit: true },
-    READER: { evidenceEdit: false, evidenceUpload: false, adminManage: false, controlsEdit: false, tasksCreate: false, tasksEdit: false },
+    ADMIN: { evidenceEdit: true, evidenceUpload: true, evidenceDownload: true, adminManage: true, controlsEdit: true, tasksCreate: true, tasksEdit: true },
+    EDITOR: { evidenceEdit: true, evidenceUpload: true, evidenceDownload: true, adminManage: false, controlsEdit: true, tasksCreate: true, tasksEdit: true },
+    READER: { evidenceEdit: false, evidenceUpload: false, evidenceDownload: true, adminManage: false, controlsEdit: false, tasksCreate: false, tasksEdit: false },
 } as const;
 
 export function evidenceRow(overrides: Partial<EvidenceRowFixture> = {}): EvidenceRowFixture {

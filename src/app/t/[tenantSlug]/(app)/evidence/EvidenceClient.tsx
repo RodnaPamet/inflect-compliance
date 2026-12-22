@@ -109,6 +109,8 @@ interface EvidenceGrants {
     evidenceEdit: boolean;
     /** `evidence.upload` — upload a file, ZIP import, replace a file. */
     evidenceUpload: boolean;
+    /** `evidence.download` — every download and file preview. */
+    evidenceDownload: boolean;
     /** `admin.manage` — the bulk-delete route's gate. */
     adminManage: boolean;
     /** `controls.edit` — the details panel's link and unlink-a-control routes' gate. */
@@ -352,9 +354,9 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
                     controlLinkCount: ev.evidenceControlLinks?.length ?? 0,
                     requestLinkCount: ev._count?.evidenceRequestLinks ?? 0,
                 },
-                permissions,
+                { canWrite: permissions.canWrite, canDownload: grants.evidenceDownload },
             ),
-        [permissions],
+        [permissions.canWrite, grants.evidenceDownload],
     );
     // Stabilise across renders so dependent useCallbacks don't get a
     // fresh identity every cycle (was a real exhaustive-deps warning).
@@ -1740,6 +1742,7 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
                 canWrite={permissions.canWrite}
                 canEditControlLinks={canEditControlLinks}
                 canEdit={canEditEvidence}
+                canDownload={grants.evidenceDownload}
                 canCreateTasks={canCreateTasks}
                 canEditTasks={canEditTasks}
                 canAdmin={permissions.canAdmin}

@@ -1485,6 +1485,19 @@ new tenant-membership creation path).
   systems have no view key, by owner decision.
   `tests/guards/keyed-domain-usecases-ask-their-domain-key.test.ts` holds it
   (evidence and files have their own suite).
+- **Evidence answers to its own keys on every path.** Every evidence read asks
+  `evidence.view` (`assertCanReadEvidence`), and every path that hands out a
+  file's bytes or a signed URL to a member also asks `evidence.download`
+  (`assertCanDownloadEvidence`, before `serveEvidenceFileInTx`), never the coarse
+  `canRead`. A surface that is ABOUT evidence refuses; one that shows it beside a
+  control, a risk or another record leaves it out (`canReadEvidence`). No route
+  serves a file by its storage key, and the local storage provider has no signed
+  URL: a file is reached through the record that holds it. An access review's
+  own page serves its closing report under `access_reviews.view`.
+  An edit or a file replacement of APPROVED or SUBMITTED evidence writes a
+  `SUBMITTED` review row for whoever made it, in the same transaction, and
+  everybody who submitted since the last decision is refused its approval,
+  single and bulk.
 - **An OWNER or AI_ADMIN membership never carries a custom role** (#3720, #3699).
   A custom role REPLACES the membership's permissions, so on an OWNER it was a
   demotion an ADMIN could perform while the enum role — and so every last-OWNER
@@ -3066,6 +3079,12 @@ wrote nothing. Rules that are easy to undo:
   under `admin.agent_registry`, while every role holds `access_reviews.view`.
   Every read of them — detail, subject list, packs, the evidence read tool, the
   evidence file route — narrows to the campaign's reviewer or a register reader.
+  The rule follows the FILE, not the route: the closed campaign's Evidence row is
+  listed for every evidence reader, and whatever hands out its bytes (the
+  register's download, the External auditor's, the SharePoint pack bundle) asks
+  the same predicate (`services/agent-campaign-evidence-access.ts`); the
+  knowledge index never takes such a file. A new path that reads a stored
+  evidence file asks it too.
 
 **A2A peers** (`usecases/peer-agents.ts`, since #3673) are agents in another
 organisation, registered for identity and attribution and never for authority

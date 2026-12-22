@@ -5,6 +5,7 @@ import { RiskTemplateRepository } from '../repositories/RiskTemplateRepository';
 import { assertCanAdmin } from '../policies/common';
 import { assertCanUpdateControl, canReadControls } from '../policies/control.policies';
 import { assertCanCreateRisk, assertCanUpdateRisk, assertCanReadRisk } from '../policies/risk.policies';
+import { assertCanReadEvidence } from '../policies/evidence.policies';
 import { logEvent } from '../events/audit';
 import { emitAutomationEvent } from '../automation';
 import { emitRiskCreatedEvent } from './risk-automation-events';
@@ -1013,6 +1014,7 @@ export async function linkControlToRisk(ctx: RequestContext, riskId: string, con
 /** Risk attached-evidence payload — `{ links, evidence }` for the shared sub-table. */
 export async function getRiskEvidenceTab(ctx: RequestContext, riskId: string) {
     assertCanReadRisk(ctx);
+    assertCanReadEvidence(ctx);
     return runInTenantContext(ctx, async (db) => {
         const risk = await db.risk.findFirst({
             where: { id: riskId, tenantId: ctx.tenantId },

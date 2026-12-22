@@ -56,9 +56,9 @@ const READERS: Readonly<Record<string, string>> = {
     'src/app-layer/usecases/access-review.ts': 'narrows an AGENT campaign’s subjects to the reviewer or a register reader',
     'src/app-layer/usecases/access-review-connected.ts': 'narrows the subject list the same way; the remediation wording for an agent',
     'src/app-layer/usecases/agent-recertification-evidence.ts': 'the pack evidence read refuses any campaign that is not AGENT',
+    'src/app-layer/services/agent-campaign-evidence-access.ts': 'narrows an AGENT campaign’s evidence file to the reviewer or a register reader, on every path that serves it',
     'src/app/api/t/[tenantSlug]/access-reviews/[reviewId]/close/route.ts': 'dispatches an AGENT campaign to the agent close',
     'src/app/api/t/[tenantSlug]/access-reviews/[reviewId]/connected-decisions/[decisionId]/route.ts': 'dispatches an AGENT subject to the agent decide',
-    'src/app/api/t/[tenantSlug]/access-reviews/[reviewId]/evidence/route.ts': 'narrows an AGENT campaign’s evidence file to the reviewer or a register reader',
     'src/app/t/[tenantSlug]/(app)/access-reviews/[reviewId]/AccessReviewDetailClient.tsx': 'renders agent subjects, packs and narrowings, and the agent-flow controls',
     'src/app/t/[tenantSlug]/(app)/access-reviews/AccessReviewsClient.tsx': 'offers AGENT in the create modal, posting to its own route',
 };

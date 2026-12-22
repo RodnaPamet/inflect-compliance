@@ -20,6 +20,26 @@ export function assertCanReadEvidence(ctx: RequestContext): void {
     }
 }
 
+/**
+ * The same answer as `assertCanReadEvidence`, for a read of ANOTHER record that
+ * names evidence among other things: that record is still served, and its
+ * evidence is left out rather than refused with it.
+ */
+export function canReadEvidence(ctx: RequestContext): boolean {
+    return ctx.appPermissions.evidence.view;
+}
+
+/**
+ * Take the bytes of a file, on whichever path they leave: the register's own
+ * download and preview, and any bundle or export that carries them.
+ */
+export function assertCanDownloadEvidence(ctx: RequestContext): void {
+    assertCanReadEvidence(ctx);
+    if (!ctx.appPermissions.evidence.download) {
+        throw forbidden('You do not have permission to download evidence.');
+    }
+}
+
 /** Create / edit an evidence record (TEXT/LINK body, metadata, owner, tags). */
 export function assertCanEditEvidence(ctx: RequestContext): void {
     if (!ctx.appPermissions.evidence.edit) {
@@ -44,10 +64,7 @@ export function assertCanUploadEvidence(ctx: RequestContext): void {
  * caller is therefore not searched over evidence files at all.
  */
 export function assertCanSearchEvidenceFileText(ctx: RequestContext): void {
-    assertCanReadEvidence(ctx);
-    if (!ctx.appPermissions.evidence.download) {
-        throw forbidden('You do not have permission to download evidence.');
-    }
+    assertCanDownloadEvidence(ctx);
     if (!ctx.permissions.canWrite) {
         throw forbidden('Searching evidence file text needs the write tier; read access covers linked evidence only.');
     }

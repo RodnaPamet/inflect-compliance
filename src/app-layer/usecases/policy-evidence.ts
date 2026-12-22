@@ -8,6 +8,7 @@
  * into navigable links. Mirrors the control→evidence link pattern.
  */
 import { RequestContext } from '../types';
+import { canReadEvidence } from '../policies/evidence.policies';
 import { assertCanReadPolicies, assertCanWritePolicies } from '../policies/policy.policies';
 import { logEvent } from '../events/audit';
 import { runInTenantContext } from '@/lib/db-context';
@@ -16,7 +17,7 @@ import { sanitizePlainText } from '@/lib/security/sanitize';
 
 export async function listPolicyEvidenceItems(ctx: RequestContext, policyId: string) {
     assertCanReadPolicies(ctx);
-    return runInTenantContext(ctx, (db) =>
+    const items = await runInTenantContext(ctx, (db) =>
         db.policyEvidenceItem.findMany({
             where: { tenantId: ctx.tenantId, policyId },
             orderBy: { sortOrder: 'asc' },
@@ -24,6 +25,8 @@ export async function listPolicyEvidenceItems(ctx: RequestContext, policyId: str
             take: 200,
         }),
     );
+    // The checklist is the policy's own; the record behind an item is evidence.
+    return canReadEvidence(ctx) ? items : items.map((i) => ({ ...i, evidence: null }));
 }
 
 /** Add a manual evidence-to-retain checklist item to a policy. */

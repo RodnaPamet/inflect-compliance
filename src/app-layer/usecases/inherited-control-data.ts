@@ -13,14 +13,16 @@
  * as every other repository read.
  *
  * Keys: the asset, risk or policy the tab belongs to is refused without its
- * view key; the rows are left out without the key of what they list (evidence,
- * tests, frameworks); and the control each row came through is not named
- * without `controls.view`. The same rule as the traceability panels.
+ * view key. An evidence tab is about evidence, so it is refused without
+ * `evidence.view` too; test and mapping rows are left out without the key of
+ * what they list. The control each row came through is not named without
+ * `controls.view`, the same rule as the traceability panels.
  */
 import { RequestContext } from '../types';
 import { assertCanReadAssets } from '../policies/asset.policies';
 import { canReadControls } from '../policies/control.policies';
 import { canViewDomain } from '../policies/discovery.policies';
+import { assertCanReadEvidence } from '../policies/evidence.policies';
 import { assertCanReadPolicies } from '../policies/policy.policies';
 import { assertCanReadRisk } from '../policies/risk.policies';
 import { runInTenantContext } from '@/lib/db-context';
@@ -154,19 +156,19 @@ async function mappingsForControls(
 
 // ─── Public usecases ───
 
-export function getAssetInheritedEvidence(ctx: RequestContext, assetId: string) {
+export async function getAssetInheritedEvidence(ctx: RequestContext, assetId: string) {
     assertCanReadAssets(ctx);
+    assertCanReadEvidence(ctx);
     return runInTenantContext(ctx, async (db) => {
-        if (!canViewDomain(ctx, 'evidence')) return [];
         const { controlIds, byId } = await controlsForAsset(db, ctx, assetId);
         return evidenceForControls(db, ctx.tenantId, controlIds, byId);
     });
 }
 
-export function getRiskInheritedEvidence(ctx: RequestContext, riskId: string) {
+export async function getRiskInheritedEvidence(ctx: RequestContext, riskId: string) {
     assertCanReadRisk(ctx);
+    assertCanReadEvidence(ctx);
     return runInTenantContext(ctx, async (db) => {
-        if (!canViewDomain(ctx, 'evidence')) return [];
         const { controlIds, byId } = await controlsForRisk(db, ctx, riskId);
         return evidenceForControls(db, ctx.tenantId, controlIds, byId);
     });

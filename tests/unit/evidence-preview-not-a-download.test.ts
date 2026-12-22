@@ -17,6 +17,7 @@ import { NextRequest } from 'next/server';
 type Holder = { id: string; deletedAt: Date | null; isArchived: boolean; _count: { evidenceControlLinks: number } };
 const mockDb = {
     fileRecord: { findFirst: jest.fn(async () => null) },
+    accessReview: { findMany: jest.fn(async () => []) },
     evidence: { findMany: jest.fn<Promise<Holder[]>, [unknown]>() },
 };
 

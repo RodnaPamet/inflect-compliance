@@ -11,6 +11,7 @@ import {
     assertCanApprovePolicies,
     assertCanAdminPolicies,
 } from '../policies/policy.policies';
+import { canReadEvidence } from '../policies/evidence.policies';
 import { logEvent } from '../events/audit';
 import { enqueueEmail } from '../notifications/enqueue';
 import { resolveTenantSlugForLinks, tenantPageLink } from '../notifications/tenant-link';
@@ -154,6 +155,9 @@ export async function getPolicy(ctx: RequestContext, policyId: string) {
     return runInTenantContext(ctx, async (db) => {
         const policy = await PolicyRepository.getById(db, ctx, policyId);
         if (!policy) throw notFound('Policy not found');
+        if (!canReadEvidence(ctx)) {
+            return { ...policy, evidenceItems: policy.evidenceItems.map((i) => ({ ...i, evidence: null })) };
+        }
         return policy;
     });
 }

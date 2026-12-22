@@ -3,6 +3,8 @@ import { getTenantCtx } from '@/app-layer/context';
 import { listEvidence, getEvidenceRetentionMetrics } from '@/app-layer/usecases/evidence';
 import { listControls } from '@/app-layer/usecases/control';
 import { canReadControls } from '@/app-layer/policies/control.policies';
+import { canReadEvidence } from '@/app-layer/policies/evidence.policies';
+import { ForbiddenPage } from '@/components/ForbiddenPage';
 import { EvidenceClient } from './EvidenceClient';
 
 export const dynamic = 'force-dynamic';
@@ -33,6 +35,12 @@ export default async function EvidencePage({
         getTranslations('common'),
         getTenantCtx({ tenantSlug }),
     ]);
+
+    // The register's own key: a custom role with `evidence.view` off is refused
+    // here, as `GET /evidence` refuses it, before any of its rows are read.
+    if (!canReadEvidence(ctx)) {
+        return <ForbiddenPage title={t('accessTitle')} message={t('accessMessage')} />;
+    }
 
     // Controls are a supporting list here — the pickers and the Linked
     // control filter. A custom role may view evidence without viewing
@@ -75,6 +83,7 @@ export default async function EvidencePage({
             grants={{
                 evidenceEdit: ctx.appPermissions.evidence.edit,
                 evidenceUpload: ctx.appPermissions.evidence.upload,
+                evidenceDownload: ctx.appPermissions.evidence.download,
                 adminManage: ctx.appPermissions.admin.manage,
                 controlsEdit: ctx.appPermissions.controls.edit,
                 tasksCreate: ctx.appPermissions.tasks.create,

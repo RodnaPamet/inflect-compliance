@@ -45,6 +45,7 @@ jest.mock('@/app-layer/repositories/EvidenceRepository', () => ({
         listControlLinks: jest.fn(async () => []),
         unlinkControl: jest.fn(async () => 1),
         setTags: jest.fn(async () => undefined),
+        addReview: jest.fn(async () => undefined),
     },
 }));
 
@@ -262,6 +263,8 @@ describe('evidence.updateEvidence sanitises what it writes, three-state', () => 
         mockDb.evidence.findFirst.mockResolvedValue({ type: 'TEXT', status: 'APPROVED', content: 'Approved body' });
         await updateEvidence(ctx, 'ev-1', { content: `Edited body${SCRIPT}` });
         expect(updatePatch()).toMatchObject({ content: 'Edited body', status: 'SUBMITTED' });
+        // The edit is a submission by whoever made it.
+        expect(EvidenceRepository.addReview).toHaveBeenCalledWith(mockDb, ctx, 'ev-1', 'SUBMITTED');
     });
 
     it('keeps an approval when added markup sanitises back to the approved body', async () => {

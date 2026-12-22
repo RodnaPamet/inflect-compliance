@@ -505,31 +505,43 @@ export class EvidenceRepository {
     }
 
     /**
-     * Segregation-of-duties source: for each evidence id, the reviewer
-     * who last SUBMITTED it. One `findMany` (newest-first) reduced into a
-     * per-evidence map — no per-id read (query-shape guardrails). Rows
-     * without a SUBMITTED review are simply absent from the map; the
-     * caller falls back to `Evidence.ownerUserId`.
+     * Segregation-of-duties source: for each evidence id, everybody who
+     * SUBMITTED what is now under review — every submission since the last
+     * decision, because a change to the content while it waits is a
+     * submission too, and the people before it have not stopped being its
+     * authors. With no submission since the last decision, the latest one
+     * before it. One `findMany` (newest-first) reduced into a per-evidence
+     * map — no per-id read (query-shape guardrails). Evidence nobody
+     * submitted is simply absent from the map; the caller falls back to
+     * `Evidence.ownerUserId`.
      */
     static async getLatestSubmitters(
         db: PrismaTx,
         ctx: RequestContext,
         evidenceIds: string[],
-    ): Promise<Map<string, string>> {
-        const map = new Map<string, string>();
+    ): Promise<Map<string, ReadonlySet<string>>> {
+        const map = new Map<string, Set<string>>();
         if (evidenceIds.length === 0) return map;
         const reviews = await db.evidenceReview.findMany({ // guardrail-allow: unbounded
             where: {
                 tenantId: ctx.tenantId,
                 evidenceId: { in: evidenceIds },
-                action: 'SUBMITTED',
+                action: { in: ['SUBMITTED', 'APPROVED', 'REJECTED'] },
             },
-            select: { evidenceId: true, reviewerId: true },
+            select: { evidenceId: true, reviewerId: true, action: true },
             orderBy: { createdAt: 'desc' },
         });
-        // Newest-first ⇒ the first row seen per evidence is the latest.
+        const decided = new Set<string>();
         for (const r of reviews) {
-            if (!map.has(r.evidenceId)) map.set(r.evidenceId, r.reviewerId);
+            if (decided.has(r.evidenceId)) continue;
+            const submitters = map.get(r.evidenceId);
+            if (r.action !== 'SUBMITTED') {
+                if (submitters) decided.add(r.evidenceId);
+            } else if (submitters) {
+                submitters.add(r.reviewerId);
+            } else {
+                map.set(r.evidenceId, new Set([r.reviewerId]));
+            }
         }
         return map;
     }

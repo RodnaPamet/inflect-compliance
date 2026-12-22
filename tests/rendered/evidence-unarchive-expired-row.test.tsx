@@ -148,7 +148,7 @@ it('an expired row whose archive flag is off offers Unarchive, and it reaches th
                     tenantSlug="acme"
                     permissions={{ canRead: true, canWrite: true, canAdmin: false, canAudit: false, canExport: true }}
                     // An Editor's grants, as the server page passes them.
-                    grants={{ evidenceEdit: true, evidenceUpload: true, adminManage: false, controlsEdit: true, tasksCreate: true, tasksEdit: true }}
+                    grants={{ evidenceEdit: true, evidenceUpload: true, evidenceDownload: true, adminManage: false, controlsEdit: true, tasksCreate: true, tasksEdit: true }}
                     translations={{}}
                 />
             </TooltipProvider>
@@ -183,7 +183,7 @@ it('a member without evidence.edit is offered neither Archive nor Unarchive', as
                     initialMetrics={METRICS}
                     tenantSlug="acme"
                     permissions={{ canRead: true, canWrite: true, canAdmin: false, canAudit: false, canExport: true }}
-                    grants={{ evidenceEdit: false, evidenceUpload: true, adminManage: false, controlsEdit: true, tasksCreate: true, tasksEdit: true }}
+                    grants={{ evidenceEdit: false, evidenceUpload: true, evidenceDownload: true, adminManage: false, controlsEdit: true, tasksCreate: true, tasksEdit: true }}
                     translations={{}}
                 />
             </TooltipProvider>

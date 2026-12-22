@@ -157,6 +157,7 @@ jest.mock('@/app-layer/repositories/EvidenceRepository', () => ({
         filterExistingControlIds: jest.fn(async () => new Set<string>()),
         create: jest.fn(async () => ({ id: 'ev-1', title: 'updated.pdf' })),
         createControlLinks: jest.fn(async () => undefined),
+        addReview: jest.fn(async () => undefined),
     },
 }));
 

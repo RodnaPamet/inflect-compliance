@@ -21,6 +21,7 @@ import type { PrismaTx } from '@/lib/db-context';
 import { deploymentParserRevision } from '@/lib/ai/parsing';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import type { RequestContext } from '../types';
+import { agentCampaignFileIds } from './agent-campaign-evidence-access';
 
 /** Every model the index reads, by its Prisma model name. */
 export const KNOWLEDGE_SOURCE_MODELS = ['PolicyVersion', 'FileRecord'] as const;
@@ -49,7 +50,9 @@ export type NotIndexableReason =
     /** A file a newer version replaced (`previousFileRecordId` names it). */
     | 'REPLACED'
     /** A file no live, unarchived evidence record holds. */
-    | 'NO_LIVE_EVIDENCE';
+    | 'NO_LIVE_EVIDENCE'
+    /** An agent recertification's evidence, which its own rule serves to few (`agent-campaign-evidence-access`). */
+    | 'RESTRICTED_FILE';
 
 /** The stored file a `FileRecord` source names: what the index job reads and parses. */
 export interface IndexableFile {
@@ -119,7 +122,10 @@ async function readPolicyVersion(db: PrismaTx, ctx: RequestContext, sourceId: st
  * a parser is configured (otherwise nothing changes, G9), the row is STORED and
  * not soft-deleted, the scan said CLEAN (never PENDING, never the scanner-off
  * mode's synthetic verdict, which is not persisted), no newer version replaced
- * it, and a live evidence record that is not archived holds it.
+ * it, a live evidence record that is not archived holds it, and it is not an
+ * agent recertification's evidence. A search answers everybody who may
+ * download evidence, and that file is served to its reviewer and the register's
+ * holders only.
  */
 async function readFileRecord(db: PrismaTx, ctx: RequestContext, sourceId: string): Promise<SourceText> {
     const file = await db.fileRecord.findFirst({
@@ -149,6 +155,9 @@ async function readFileRecord(db: PrismaTx, ctx: RequestContext, sourceId: strin
         select: { id: true },
     });
     if (!holder) return { indexable: false, reason: 'NO_LIVE_EVIDENCE' };
+    if ((await agentCampaignFileIds(db, ctx.tenantId, [sourceId])).size > 0) {
+        return { indexable: false, reason: 'RESTRICTED_FILE' };
+    }
     return {
         indexable: true,
         file: {
@@ -213,7 +222,7 @@ async function citePolicyVersions(
  * A file is cited by the evidence record that holds it — the oldest live,
  * unarchived one when the upload's SHA-256 dedup shares it — at the record's
  * file version. A file that is no longer indexable by the reader's rules
- * (replaced, deleted, no live holder) has no citation, so a stale hit on it is
+ * (replaced, deleted, no live holder, restricted) has no citation, so a stale hit on it is
  * dropped rather than cited.
  */
 async function citeFileRecords(
@@ -222,7 +231,7 @@ async function citeFileRecords(
     sourceIds: readonly string[],
 ): Promise<Map<string, KnowledgeCitation>> {
     if (sourceIds.length === 0) return new Map();
-    const [files, newer, holders] = await Promise.all([
+    const [files, newer, holders, restricted] = await Promise.all([
         db.fileRecord.findMany({
             where: { tenantId: ctx.tenantId, id: { in: [...sourceIds] }, status: 'STORED', deletedAt: null, scanStatus: 'CLEAN' },
             select: { id: true },
@@ -240,9 +249,10 @@ async function citeFileRecords(
             // A shared file has a handful of holders; one is cited.
             take: sourceIds.length * 10,
         }),
+        agentCampaignFileIds(db, ctx.tenantId, sourceIds),
     ]);
     const replaced = new Set(newer.map((n) => n.previousFileRecordId));
-    const live = new Set(files.map((f) => f.id).filter((id) => !replaced.has(id)));
+    const live = new Set(files.map((f) => f.id).filter((id) => !replaced.has(id) && !restricted.has(id)));
     const out = new Map<string, KnowledgeCitation>();
     for (const h of holders) {
         if (!h.fileRecordId || !live.has(h.fileRecordId) || out.has(h.fileRecordId)) continue;

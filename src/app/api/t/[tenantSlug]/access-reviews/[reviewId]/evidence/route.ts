@@ -12,7 +12,8 @@
  * #3674 — an AGENT campaign's evidence lists its subjects, which are register
  * data, so it is served only to the campaign's reviewer or a holder of
  * `admin.agent_registry`, the narrowing every other read of those subjects
- * takes. Every role holds `access_reviews.view`.
+ * takes. Every role holds `access_reviews.view`. The evidence register's
+ * download asks the same rule of the same file.
  */
 import { NextRequest } from 'next/server';
 import { Readable } from 'node:stream';
@@ -23,7 +24,7 @@ import { isDownloadAllowed, getBlockedReason } from '@/lib/storage/av-scan';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { notFound, forbidden } from '@/lib/errors/types';
 import { contentDispositionHeader } from '@/lib/http/content-disposition';
-import { mayReadAgentSubjects } from '@/lib/access-review/scope';
+import { assertMayReadCampaignEvidence } from '@/app-layer/services/agent-campaign-evidence-access';
 
 export const GET = withApiErrorHandling(
     requirePermission<{ tenantSlug: string; reviewId: string }>(
@@ -35,16 +36,7 @@ export const GET = withApiErrorHandling(
                     select: { evidenceFileRecordId: true, scope: true, reviewerUserId: true },
                 });
                 if (!review) throw notFound('Access review not found');
-                if (
-                    review.scope === 'AGENT'
-                    && !mayReadAgentSubjects({
-                        userId: ctx.userId,
-                        reviewerUserId: review.reviewerUserId,
-                        holdsAgentRegistry: ctx.appPermissions?.admin?.agent_registry === true,
-                    })
-                ) {
-                    throw forbidden('An agent campaign’s evidence is readable by its reviewer and by holders of admin.agent_registry');
-                }
+                assertMayReadCampaignEvidence(ctx, review);
                 if (!review.evidenceFileRecordId) {
                     throw notFound(
                         'No evidence artifact has been generated for this campaign yet.',

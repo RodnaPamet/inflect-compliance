@@ -29,9 +29,9 @@ Click **{{ui:nav.evidence}}** under {{ui:nav.comply}} in the sidebar. The breadc
 
 Readers, Auditors and AI admins see no **{{ui:evidence.addEvidence}}** button and no edit, archive or review buttons, and they cannot tick rows or cards. **{{ui:evidence.list.bulkDelete}}** is for Owners and Admins. Readers, Auditors and AI admins get a download button only on evidence linked to a control; on other evidence the details panel reads **{{ui:evidence.detail.downloadNeedsControl}}**.
 
-Whatever your role, nobody can approve or reject evidence they submitted for review; another Owner or Admin must do it. Only {{ui:evidence.statusLabels.SUBMITTED}} evidence can be approved or rejected, and a rejection needs a reason. Nobody can download archived evidence, so archived evidence shows no download button.
+Whatever your role, nobody can approve or reject evidence they submitted for review; another Owner or Admin must do it. Changing the note, the link address or the file of evidence that is approved or waiting for review counts as submitting it. Only {{ui:evidence.statusLabels.SUBMITTED}} evidence can be approved or rejected, and a rejection needs a reason. Nobody can download archived evidence, so archived evidence shows no download button.
 
-If your workspace uses custom roles, the page shows the add, edit, archive, unarchive, submit and bulk buttons only when both the built-in role your custom role is based on and the evidence permissions the custom role was given allow them. Linking evidence to a control, or unlinking it, also needs permission to edit controls, wherever you do it. Without that permission, the details panel shows no control picker and no cross, the forms that add evidence have no control field, and the edit form shows the linked controls but does not let you change them. A custom role that cannot view controls can still open this page, but the {{ui:evidence.filters.controlId}} filter and the control pickers offer no controls. In the details panel, the **{{ui:panels.linkedTasks.task}}** button needs the **{{ui:admin.resourceLabels.tasks}}** permission **{{ui:admin.roles.actions.create}}**.
+If your workspace uses custom roles, a role without permission to view evidence cannot open this page, and finds no evidence listed on controls, risks, assets and other records; a role that may view evidence but not download it sees no download button. The page shows the add, edit, archive, unarchive, submit and bulk buttons only when both the built-in role your custom role is based on and the evidence permissions the custom role was given allow them. Linking evidence to a control, or unlinking it, also needs permission to edit controls, wherever you do it. Without that permission, the details panel shows no control picker and no cross, the forms that add evidence have no control field, and the edit form shows the linked controls but does not let you change them. A custom role that cannot view controls can still open this page, but the {{ui:evidence.filters.controlId}} filter and the control pickers offer no controls. In the details panel, the **{{ui:panels.linkedTasks.task}}** button needs the **{{ui:admin.resourceLabels.tasks}}** permission **{{ui:admin.roles.actions.create}}**.
 
 ## What it is for
 
@@ -138,6 +138,8 @@ In the list view, tick up to 100 rows, choose an action from **{{ui:common.table
 
 Click **{{ui:evidence.list.downloadFile}}** on a row, the download button on a gallery card, or **{{ui:evidence.detail.download}}** in the details panel. When the same file is uploaded to several records, Inflect keeps one copy that they share, and it downloads through a record that is still live. Archiving or deleting one of those records does not block the others.
 
+The file an access review of AI agents produces downloads only for that review's reviewer and for people who manage the agent register. Everyone else sees the record, and the details panel says why there is no download.
+
 ### Discuss the evidence
 
 Open a record's details: its comments are at the bottom of the panel. Each comment starts a discussion, and the **{{ui:comments.reply}}** button under it adds a reply to that discussion. Anyone who can open the evidence reads the comments; Owners, Admins, Editors and Auditors write them. Commenting never lets you edit the evidence itself.
@@ -150,7 +152,7 @@ A new comment tells the evidence's owner in the notification bell; a reply also 
 
 - **New evidence** starts as {{ui:evidence.statusLabels.DRAFT}}. Nobody has reviewed it yet.
 - **Approval and rejection** send a notification to the evidence's owner, when a member is set as owner. A rejection's notification carries the reason.
-- **Changing approved evidence**, by editing its note or link address or replacing its file, sends it back to {{ui:evidence.statusLabels.SUBMITTED}}. Other edits leave the approval in place.
+- **Changing approved evidence**, by editing its note or link address or replacing its file, sends it back to {{ui:evidence.statusLabels.SUBMITTED}}, and an Owner or Admin other than the person who changed it approves it. Other edits leave the approval in place.
 - **Review dates.** Once a day, approved evidence whose next review date has passed becomes {{ui:evidence.statusLabels.NEEDS_REVIEW}}. This page has no field for the next review date; evidence that an integration collects automatically carries one.
 - **Retention dates.** Once a day, evidence whose retention date has passed is archived and marked {{ui:evidence.list.retentionExpired}}. Evidence archived that way is deleted for good 365 days after it expired, unless you unarchive it or give it a retention date that has not passed. Evidence you archive yourself is kept.
 - **Deleted evidence** leaves the library at once and is removed for good after 90 days. Until then an Owner or Admin can restore it through the Inflect API; this page has no restore button.

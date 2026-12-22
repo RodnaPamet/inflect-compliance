@@ -5,6 +5,7 @@
  * a preview, which reads the same route) only where it would succeed.
  *
  * The route refuses:
+ *   - a custom role without `evidence.download`;
  *   - archived evidence, for every role ("Evidence has been archived and is
  *     no longer available for download");
  *   - evidence linked to no control and to no evidence request (#6038), for a
@@ -30,8 +31,8 @@ export interface DownloadableEvidence {
 
 export function mayDownloadEvidenceFile(
     ev: DownloadableEvidence,
-    viewer: { canWrite: boolean },
+    viewer: { canWrite: boolean; canDownload: boolean },
 ): boolean {
-    if (ev.isArchived) return false;
+    if (!viewer.canDownload || ev.isArchived) return false;
     return viewer.canWrite || ev.controlLinkCount > 0 || (ev.requestLinkCount ?? 0) > 0;
 }

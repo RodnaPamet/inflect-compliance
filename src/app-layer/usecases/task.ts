@@ -2,6 +2,7 @@ import { RequestContext } from '../types';
 import { TaskRepository, TaskLinkRepository, TaskCommentRepository, TaskWatcherRepository, TaskFilters, TaskListParams } from '../repositories/TaskRepository';
 import { assertCanReadTasks, assertCanWriteTasks, assertCanCreateTask, assertCanAssignTasks, assertCanCommentOnTasks } from '../policies/task.policies';
 import { assertCanAdmin } from '../policies/common';
+import { assertCanReadEvidence } from '../policies/evidence.policies';
 import { assertCanDoAuditFieldwork } from '../policies/audit-fieldwork.policies';
 import { logEvent } from '../events/audit';
 import { emitAutomationEvent } from '../automation';
@@ -1775,6 +1776,7 @@ export async function removeTaskLink(
  */
 export async function getTaskEvidenceTab(ctx: RequestContext, taskId: string) {
     assertCanReadTasks(ctx);
+    assertCanReadEvidence(ctx);
     return runInTenantContext(ctx, async (db) => {
         await requireVisibleTask(db, ctx, taskId);
         const evidence = await db.evidence.findMany({

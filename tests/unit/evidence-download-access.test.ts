@@ -5,12 +5,16 @@
  */
 import { mayDownloadEvidenceFile } from '@/lib/evidence-download-access';
 
-const reader = { canWrite: false };
-const editor = { canWrite: true };
+const reader = { canWrite: false, canDownload: true };
+const editor = { canWrite: true, canDownload: true };
 
 describe('mayDownloadEvidenceFile', () => {
     it('refuses archived evidence to everybody', () => {
         expect(mayDownloadEvidenceFile({ isArchived: true, controlLinkCount: 3 }, editor)).toBe(false);
+    });
+
+    it('refuses a role without the download grant, whatever its tier', () => {
+        expect(mayDownloadEvidenceFile({ controlLinkCount: 3 }, { canWrite: true, canDownload: false })).toBe(false);
     });
 
     it('lets the write tier download unlinked evidence', () => {

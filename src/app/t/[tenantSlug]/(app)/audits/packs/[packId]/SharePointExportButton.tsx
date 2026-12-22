@@ -136,6 +136,7 @@ export function SharePointExportButton({ packId }: { packId: string }) {
                         ['sizeCapped', 'sharepoint.skipReasonSizeCapped'],
                         ['unreadable', 'sharepoint.skipReasonUnreadable'],
                         ['foreignKey', 'sharepoint.skipReasonForeignKey'],
+                        ['restricted', 'sharepoint.skipReasonRestricted'],
                     ] as const
                 )
                     .filter(([key]) => (skipped[key] ?? 0) > 0)
