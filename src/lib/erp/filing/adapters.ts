@@ -24,6 +24,9 @@ export type SigningRefusedCode = (typeof SIGNING_REFUSED_CODES)[number];
 /** What a person saw when it is not known whether the file arrived. */
 export const UNCERTAIN_CODES = ['PORTAL_NO_ANSWER', 'CONNECTION_LOST', 'NUMBER_NOT_SHOWN'] as const;
 export type UncertainCode = (typeof UNCERTAIN_CODES)[number];
+/** Why a recorded incoming number is taken off an attempt. */
+export const RECEIPT_WITHDRAWN_CODES = ['MISTYPED_NUMBER', 'ANOTHER_FILING', 'NOT_A_RECEIPT'] as const;
+export type ReceiptWithdrawnCode = (typeof RECEIPT_WITHDRAWN_CODES)[number];
 /** What Inflect saw when a direct channel was asked, were one ever approved. */
 export type TransportUncertainCode = 'NO_ANSWER' | 'UNREADABLE_ANSWER' | 'ANSWERED_UNCONFIRMED';
 
@@ -36,12 +39,14 @@ export interface FilingAdapter<S extends ErpPacketService = ErpPacketService> {
     readonly notSentCodes: readonly NotSentCode[];
     readonly signingRefusedCodes: readonly SigningRefusedCode[];
     readonly uncertainCodes: readonly UncertainCode[];
+    readonly receiptWithdrawnCodes: readonly ReceiptWithdrawnCode[];
     /** How the service writes the codes of a refusal. Neither publishes a closed list. */
     readonly rejectionCode: RegExp;
 }
 
 const PORTAL = {
     version: 1, channel: 'PORTAL_HANDOFF', notSentCodes: NOT_SENT_CODES, signingRefusedCodes: SIGNING_REFUSED_CODES, uncertainCodes: UNCERTAIN_CODES,
+    receiptWithdrawnCodes: RECEIPT_WITHDRAWN_CODES,
     rejectionCode: /^[\p{L}\p{N}][\p{L}\p{N} ._:/#№-]{0,119}$/u,
 } as const;
 

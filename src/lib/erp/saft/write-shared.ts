@@ -6,7 +6,7 @@ import { SAFT_RULES } from './rules';
 import { NO_TAX_CODE, SAFT_TAX_TYPES, saftTaxCode } from './codes-tax';
 import { SAFT_VAT_REGISTRATION_TYPE } from './codes';
 import type { SaftAddress, SaftParent, SaftProfile } from './profile-rules';
-import type { SaftProductRecord, SaftStructure } from './records';
+import type { SaftProductRecord, SaftStated, SaftStructure } from './records';
 import { SAFT_TEXT, type SaftXmlWriter } from './xml-writer';
 
 const { t9, t18, t35, t70, t256 } = SAFT_TEXT;
@@ -133,13 +133,13 @@ export function writeNoProduct(w: SaftXmlWriter, unit: string): void {
     });
 }
 
-/** A tax amount in the file's own currency. */
-export function writeTax(w: SaftXmlWriter, taxType: string, taxCode: string, percentage: string | null, baseMinor: number | bigint | null, taxMinor: number | bigint, currency: string): void {
+/** The base is in the book's currency; the tax also as the document stated it. */
+export function writeTax(w: SaftXmlWriter, taxType: string, taxCode: string, percentage: string | null, baseMinor: number | bigint | null, taxMinor: number | bigint, currency: string, stated: SaftStated | null = null): void {
     w.group('TaxInformation', () => {
         w.raw('TaxType', taxType).raw('TaxCode', taxCode);
         if (percentage !== null) w.raw('TaxPercentage', percentage);
         if (baseMinor !== null) w.money('TaxBase', baseMinor);
-        w.amount('TaxAmount', taxMinor, currency);
+        w.amount('TaxAmount', taxMinor, currency, stated);
     });
 }
 

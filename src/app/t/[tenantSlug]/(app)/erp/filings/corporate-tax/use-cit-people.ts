@@ -12,8 +12,10 @@ export function useCitPeople(tenantSlug: string, userId: string): (id: string | 
     return useCallback(
         (id: string | null): string => {
             if (id === null) return '—';
-            return id === userId ? t('people.you') : (names.get(id) ?? t('people.someone'));
+            if (id === userId) return t('people.you');
+            // Until the members are read, nobody is called a former one.
+            return names.get(id) ?? (data ? t('people.someone') : '…');
         },
-        [names, t, userId],
+        [data, names, t, userId],
     );
 }

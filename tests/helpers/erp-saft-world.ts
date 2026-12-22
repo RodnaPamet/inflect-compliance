@@ -34,7 +34,7 @@ const STATEMENT_LINES: Readonly<Record<string, string>> = {
 /** What a person would choose where no suggestion fits the test's chart. */
 const CHOSEN: Readonly<Record<string, string>> = { '602': '60212', '609': '60901', '2414': '241', '504': '503' };
 
-export type LedgerLine = { accountCode: string; side: 'DEBIT' | 'CREDIT'; amount: string; customerId?: string; supplierId?: string };
+export type LedgerLine = { accountCode: string; side: 'DEBIT' | 'CREDIT'; amount: string; customerId?: string; supplierId?: string; currency?: string; rate?: string };
 type Keeps = 'RECEIVABLE' | 'PAYABLE' | 'NONE';
 
 export function saftWorld(prisma: PrismaClient, prefix: string) {

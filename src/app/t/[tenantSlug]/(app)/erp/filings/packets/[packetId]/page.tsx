@@ -7,7 +7,6 @@ import { getErpFilingPacket } from '@/app-layer/usecases/erp/filing/packets';
 import { listNapAuthorities } from '@/app-layer/usecases/erp/filings';
 import { holdsErpKey } from '@/app-layer/usecases/erp/policy';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
-import { ERP_FILING_DISPATCH_ACTIVE } from '@/lib/erp/filing/brake';
 import { authoritiesFor } from '@/lib/erp/filing/filing-ui';
 import { toWire } from '@/lib/erp/ledger-ui';
 import { NotFoundError } from '@/lib/errors/types';
@@ -41,8 +40,6 @@ export default async function ErpFilingPacketPage({ params }: { params: Promise<
     const [book, authorities] = await Promise.all([getErpBook(ctx, detail.packet.bookId), listNapAuthorities(ctx)]);
     const year = detail.packet.periodLabel.slice(0, 4);
     const currency = (book.periods.find((p) => p.periodCode.startsWith(year)) ?? book.periods[0])?.currency ?? 'EUR';
-    // Everything that keeps a file from being handed off, the pause of every submission first.
-    const stops = [ERP_FILING_DISPATCH_ACTIVE ? null : 'ERP_FILING_DISPATCH_PAUSED', detail.handoffStopped].filter((r): r is string => r !== null);
 
     return (
         <PacketClient
@@ -50,7 +47,6 @@ export default async function ErpFilingPacketPage({ params }: { params: Promise<
             company={book.entityLabel}
             currency={currency}
             authorities={authoritiesFor(toWire(authorities), book.taxpayerId, detail.packet.filingService)}
-            handoffStops={stops}
             userId={ctx.userId ?? ''}
         />
     );

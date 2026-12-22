@@ -24,7 +24,7 @@ export function SetupView({ bookId, year, archived, filterDefs, strip, notice }:
                 !bookId ? (
                     <InlineEmptyState title={t('erp.filings.noBooks')} description={t('erp.filings.noBooksDesc')} />
                 ) : (
-                    <div className="space-y-section" id="erp-filings-setup">
+                    <div className="space-y-section md:min-h-0 md:flex-1 md:overflow-y-auto" id="erp-filings-setup">
                         {ERP_PACKET_SERVICES.map((service) => (
                             <FilingRulesCard key={`${service}|${year}`} bookId={bookId} service={service} year={year} archived={archived} />
                         ))}

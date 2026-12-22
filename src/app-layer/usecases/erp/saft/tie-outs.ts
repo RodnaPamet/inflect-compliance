@@ -8,6 +8,8 @@
 import type { PrismaTx } from '@/lib/db-context';
 import { Prisma } from '@prisma/client';
 import { SELF_ASSESSED } from '@/lib/erp/saft/mappings';
+import { ERP_BILLS_SOURCE_SYSTEM } from '../document-posting';
+import { ERP_SALES_SOURCE_SYSTEM } from '../sales-documents';
 import { frozenPackagesInTx } from '../tax-support';
 import { bankAccountIds } from './sections/journals';
 import { accountSumsInTx, closingOf, type LedgerSum } from './sections/ledger-sums';
@@ -29,6 +31,8 @@ export interface MonthSums {
     readonly purchases: Tally;
     /** Net of the documents in the book's own currency, by register: those the books can be asked about. */
     readonly nets: Record<string, string>;
+    /** What the documents of every currency come to with their own tax, in euro, by register. */
+    readonly due: Record<string, string>;
     /** VAT of the documents the return of this month reports, by register. */
     readonly vat: Record<string, string>;
     /** Balances of the parties, by the kind of control account. */
@@ -72,6 +76,10 @@ async function tieLedger(db: PrismaTx, c: SaftCompany, month: SaftMonth, sums: R
     tieBalances(c, t.ties, 'CLOSING_BALANCE', sums, closingOf, month.close.frozen);
     // The first month a company closes here has nothing before it to open with but the ledger itself.
     if (month.before) tieBalances(c, t.ties, 'OPENING_BALANCE', sums, (s) => s.openingMinor, month.before.frozen);
+    else {
+        const opened = [...sums].filter(([, s]) => s.openingMinor !== ZERO).map(([id]) => c.accounts.get(id)?.code ?? id).sort();
+        if (opened.length > 0) c.findings.warn('OPENING_NOT_COMPARED', month.label, { accounts: String(opened.length) });
+    }
     const posted = await db.erpJournal.count({ where: { tenantId: c.tenantId, bookId: c.book.id, status: 'POSTED', entryDate: { gte: new Date(`${c.startsOn}T00:00:00Z`), lte: new Date(`${c.endsOn}T00:00:00Z`) } } });
     tie(c, t.ties, 'LEDGER_COUNT', t.ledger.entries, posted);
     const all = [...sums.values()];
@@ -103,6 +111,26 @@ async function tieDocuments(db: PrismaTx, c: SaftCompany, t: MonthSums): Promise
     tie(c, t.ties, 'SALES_NET', BigInt(t.nets.SALES ?? '0'), sales.a);
     tie(c, t.ties, 'PURCHASES_COUNT', t.purchases.entries, bills.n);
     tie(c, t.ties, 'PURCHASES_NET', BigInt(t.nets.PURCHASES ?? '0'), bills.a);
+}
+
+/**
+ * The documents of every currency against what the ledger holds for them on
+ * the customers' and suppliers' accounts: their entries, what reversed those
+ * in the month, and what was posted again in their place. A document whose
+ * entry was taken back and not posted again makes the two differ.
+ */
+async function tieDocumentsToLedger(db: PrismaTx, c: SaftCompany, t: MonthSums): Promise<void> {
+    const booked = async (table: Prisma.Sql, system: string, kind: 'RECEIVABLE' | 'PAYABLE', signed: Prisma.Sql) => numbers(await db.$queryRaw<Count[]>`
+        WITH d AS (SELECT d."id", d."journalId" FROM ${table} d JOIN "ErpJournal" j ON j."id" = d."journalId" WHERE d."tenantId" = ${c.tenantId} AND ${inMonth(c)}),
+             own AS (SELECT "journalId" AS "id" FROM d UNION
+                     SELECT e."journalId" FROM "ErpSourceEvent" e JOIN d ON d."id" = e."sourceId" WHERE e."tenantId" = ${c.tenantId} AND e."bookId" = ${c.book.id} AND e."sourceSystem" = ${system})
+        SELECT '0' AS "n", '0' AS "b", COALESCE(SUM(${signed}), 0)::text AS "a"
+          FROM "ErpJournal" j JOIN "ErpJournalLine" l ON l."journalId" = j."id" AND l."tenantId" = ${c.tenantId} JOIN "ErpAccount" x ON x."id" = l."accountId" AND x."controlKind"::text = ${kind}
+         WHERE ${inMonth(c)} AND (j."id" IN (SELECT "id" FROM own) OR j."reversesJournalId" IN (SELECT "id" FROM own))`);
+    const sales = await booked(Prisma.sql`"ErpSalesDocument"`, ERP_SALES_SOURCE_SYSTEM, 'RECEIVABLE', Prisma.sql`l."debitMinor"::bigint - l."creditMinor"`);
+    const bills = await booked(Prisma.sql`"ErpSupplierBill"`, ERP_BILLS_SOURCE_SYSTEM, 'PAYABLE', Prisma.sql`l."creditMinor"::bigint - l."debitMinor"`);
+    tie(c, t.ties, 'SALES_LEDGER', BigInt(t.due.SALES ?? '0'), sales.a);
+    tie(c, t.ties, 'PURCHASES_LEDGER', BigInt(t.due.PURCHASES ?? '0'), bills.a);
 }
 
 /** Money that settled a party's or the tax office's account, asked of the ledger directly. */
@@ -168,8 +196,28 @@ export async function tieMonthInTx(db: PrismaTx, c: SaftCompany, month: SaftMont
     await tieLedger(db, c, month, sums, t);
     tieParties(c, sums, t);
     await tieDocuments(db, c, t);
+    await tieDocumentsToLedger(db, c, t);
     await tiePayments(db, c, t);
     await tieVat(db, c, month, t);
+}
+
+/** НАП's groups of fixed assets and their depreciation; financial assets and goodwill are not in this file. */
+const ASSET_GROUPS = /^2[014]/;
+/** More classes than one book has. */
+const CLASSES_MAX = 500;
+
+/**
+ * An asset account with a balance that no registered asset stands behind:
+ * the file lists the register, so it would leave that value out in silence.
+ */
+async function reportUnregisteredAccounts(db: PrismaTx, c: SaftCompany, balances: Readonly<Record<string, string>>, sums: ReadonlyMap<string, LedgerSum>): Promise<void> {
+    const classes = await db.erpAssetClass.findMany({ where: { tenantId: c.tenantId, bookId: c.book.id }, orderBy: { code: 'asc' }, take: CLASSES_MAX, select: { costAccount: true, accumulatedAccount: true } });
+    const kept = new Set(classes.flatMap((x) => [x.costAccount, x.accumulatedAccount]));
+    for (const [id, sum] of sums) {
+        const account = c.accounts.get(id);
+        if (!account || account.code in balances || closingOf(sum) === ZERO) continue;
+        if (kept.has(account.code) || ASSET_GROUPS.test(account.nra ?? '')) c.findings.block('ASSET_ACCOUNT_UNREGISTERED', account.code, { ledgerMinor: String(closingOf(sum)) });
+    }
 }
 
 /** The register's cost and depreciation against what the ledger holds on the same accounts at the year's end. */
@@ -181,6 +229,7 @@ export async function tieYearInTx(db: PrismaTx, c: SaftCompany, frozen: SaftClos
         const sum = account && sums.get(account.id);
         tie(c, ties, 'ASSET_BALANCE', BigInt(balances[code]), sum ? closingOf(sum) : ZERO, code);
     }
+    await reportUnregisteredAccounts(db, c, balances, sums);
     const side = (of: (code: string) => bigint) => Object.keys(balances).reduce((x, code) => x + of(code), ZERO);
     ties.push({
         code: 'ASSET_BALANCE', file: String(side((code) => BigInt(balances[code]))),

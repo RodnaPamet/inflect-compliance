@@ -22,19 +22,25 @@ export interface CitRowRule {
     readonly parent: string | null;
     /** Whether a person may state an amount on it: always, only as an addition to what is computed, or never. */
     readonly stated: 'YES' | 'ADDITION' | 'NO';
+    /**
+     * Whether a stated zero says something an empty row does not. Row 15 alone:
+     * left empty the tax goes on whole, and a zero says foreign tax relief took
+     * all of it. On every other row zero and nothing are the same amount.
+     */
+    readonly zeroAnswers: boolean;
 }
 
 type Numbers = string | readonly [string | null, string];
 
 function row(
     column: CitColumn, code: string, numbers: Numbers, label: string, article: string | null = null,
-    over: Partial<Pick<CitRowRule, 'kind' | 'parent' | 'stated'>> = {},
+    over: Partial<Pick<CitRowRule, 'kind' | 'parent' | 'stated' | 'zeroAnswers'>> = {},
 ): CitRowRule {
     const [y2024, y2025] = typeof numbers === 'string' ? [numbers, numbers] : numbers;
     const kind = over.kind ?? (column === 'HEAD' || column === 'TAIL' ? 'COMPUTED' : 'OWN');
     return {
         code, numbers: { 2024: y2024, 2025: y2025 }, label, article, column, kind, parent: over.parent ?? null,
-        stated: over.stated ?? (kind === 'OWN' || kind === 'PART' ? 'YES' : 'NO'),
+        stated: over.stated ?? (kind === 'OWN' || kind === 'PART' ? 'YES' : 'NO'), zeroAnswers: over.zeroAnswers ?? false,
     };
 }
 
@@ -138,7 +144,7 @@ const TAIL: readonly CitRowRule[] = [
     row('TAIL', '1210', '12.1', 'Данъчна печалба'),
     row('TAIL', '1220', '12.2', 'Данъчна загуба'),
     row('TAIL', '1400', '14', 'Корпоративен данък', 'чл. 20'),
-    row('TAIL', '1500', '15', 'Данък след прилагане на методите за избягване на двойното данъчно облагане', null, YES),
+    row('TAIL', '1500', '15', 'Данък след прилагане на методите за избягване на двойното данъчно облагане', null, { ...YES, zeroAnswers: true }),
     row('TAIL', '1600', '16', 'Преотстъпен данък', null, YES),
     row('TAIL', '1700', '17', 'Дължим корпоративен данък'),
     row('TAIL', '1800', '18', 'Направени авансови вноски за годината'),

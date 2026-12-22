@@ -8,6 +8,7 @@
 import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext } from '@/lib/db-context';
 import { SAFT_GAP_CODES, SAFT_SUBJECTS_MAX, type SaftGapCode, type SaftReadiness } from '@/lib/erp/saft/contract';
+import { SAFT_WARNING_CODES } from '@/lib/erp/saft/warnings';
 import { SaftXmlWriter } from '@/lib/erp/saft/xml-writer';
 import { filingPeriodBounds } from '@/lib/erp/filing/contract';
 import { cleanFilingPeriod } from '../filing/support';
@@ -30,6 +31,14 @@ const GAP_OF: Readonly<Record<string, SaftGapCode>> = {
     PARTY_COUNTRY_UNKNOWN: 'PARTY_NUMBER', PARTY_NUMBER_INVALID: 'PARTY_NUMBER', PARTY_NUMBER_MISSING: 'PARTY_NUMBER',
     ...Object.fromEntries(SAFT_GAP_CODES.map((code) => [code, code])),
 };
+
+function warningsOf(findings: SaftFindings): SaftReadiness['warnings'] {
+    const state = findings.state();
+    return SAFT_WARNING_CODES.flatMap((code) => {
+        const group = state[code];
+        return group ? [{ code, count: group.subjects.length + group.more, subjects: group.subjects.flatMap((s) => (s.subject === null ? [] : [s.subject])) }] : [];
+    });
+}
 
 function gapsOf(findings: SaftFindings): SaftReadiness['gaps'] {
     const gaps = new Map<SaftGapCode, { count: number; subjects: string[] }>();
@@ -91,5 +100,5 @@ export async function getErpSaftReadiness(ctx: RequestContext, input: { bookId: 
     const complete = datasetKind === 'ON_DEMAND' ? true
         : datasetKind === 'MONTHLY' ? await scan(monthGapScan.empty(), monthGapScan.stages) : await scan(yearGapScan.empty(), yearGapScan.stages);
     const gaps = gapsOf(findings);
-    return { periodLabel, datasetKind, ready: complete && gaps.length === 0, complete, gaps };
+    return { periodLabel, datasetKind, ready: complete && gaps.length === 0, complete, gaps, warnings: warningsOf(findings) };
 }

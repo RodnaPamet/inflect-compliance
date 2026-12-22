@@ -1,13 +1,14 @@
 /**
  * The dated rules of the Bulgarian SAF-T file (Inflect Business P19). Pure
- * and client-safe. The object is hashed into every packet, so a changed rule
+ * and client-safe: the page's own words read it, so a Node built-in reached
+ * from here fails the client import guard. The object is hashed into every packet, so a changed rule
  * makes an unfinished packet stale and asks for the accountant's opinion again.
  *
  * The day a file is FILED decides its schema, not its period: a correction of
  * an old month follows the schema in force when it leaves.
  */
 import { addCalendarDays, isWorkingDay } from '@/lib/working-days';
-import { nextPeriodCode, periodBounds } from '../books';
+import { lastDayOf, nextPeriodOf } from './months';
 
 export interface SaftSchemaVersion {
     readonly auditFileVersion: string;
@@ -84,8 +85,8 @@ export function freeCorrectionEnds(monthLabel: string): string {
     const year = Number(monthLabel.slice(0, 4));
     if (year > SAFT_RULES.lastFirstYear) {
         let label = monthLabel;
-        for (let i = 0; i < SAFT_RULES.laterCorrectionMonths; i += 1) label = nextPeriodCode(label);
-        return toWorkingDay(periodBounds(label).endsOn);
+        for (let i = 0; i < SAFT_RULES.laterCorrectionMonths; i += 1) label = nextPeriodOf(label);
+        return toWorkingDay(lastDayOf(label));
     }
     return toWorkingDay(addCalendarDays(`${year + 1}-${SAFT_RULES.firstYearReplaceTo}`, -1));
 }

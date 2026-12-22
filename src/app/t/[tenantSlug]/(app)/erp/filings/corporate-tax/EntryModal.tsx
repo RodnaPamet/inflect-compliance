@@ -62,7 +62,9 @@ export function EntryModal({
         return codes.filter((o) => !taken.has(o.value));
     }, [entryKind, labelOf, t, taken, year]);
 
-    const onTop = entryKind === 'ADJUSTMENT' && CIT_ROW_OF.get(entryCode)?.stated === 'ADDITION';
+    const rule = entryKind === 'ADJUSTMENT' ? CIT_ROW_OF.get(entryCode) : undefined;
+    const onTop = rule?.stated === 'ADDITION';
+    const zeroAnswers = rule?.zeroAnswers === true;
     const usedMinor = factMinor(citAmountInput(used));
     const amountMinor = factMinor(citAmountInput(amount));
     const usedTooHigh = entryKind === 'LOSS' && usedMinor !== null && amountMinor !== null && BigInt(usedMinor) > BigInt(amountMinor);
@@ -70,7 +72,7 @@ export function EntryModal({
     const refWrong = proofRef.trim() !== '' && !isCloseRef(proofRef);
     const complete =
         entryCode !== '' &&
-        isCitAmount(amount) &&
+        isCitAmount(amount, zeroAnswers) &&
         isCloseRef(proofRef) &&
         !shaWrong &&
         (entryKind !== 'LOSS' || (isCitFigure(used) && !usedTooHigh)) &&
@@ -119,7 +121,15 @@ export function EntryModal({
                 search={entryKind === 'ADJUSTMENT'}
             />
             {onTop && <CheckLine id="erp-cit-entry-addition" label={t('entry.addition')} hint={t('entry.additionHint')} checked={addition} onChange={setAddition} />}
-            <AmountField id="erp-cit-entry-amount" kind="entry" label={t(`entries.${entryKind}.amount`)} currency={currency} value={amount} onChange={setAmount} />
+            <AmountField
+                id="erp-cit-entry-amount"
+                kind={zeroAnswers ? 'entryOrZero' : 'entry'}
+                label={t(`entries.${entryKind}.amount`)}
+                description={zeroAnswers ? t('entry.zeroHint') : undefined}
+                currency={currency}
+                value={amount}
+                onChange={setAmount}
+            />
             {entryKind === 'LOSS' && (
                 <AmountField
                     id="erp-cit-entry-used"

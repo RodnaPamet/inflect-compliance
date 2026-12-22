@@ -333,7 +333,7 @@ model ErpFilingAttemptEvent {
   /// The attempt's version after this step.
   attemptVersion   Int
   /// `PREPARED`, `HANDED_OFF`, `SIGNING_REFUSED`, `UNCERTAIN`, `RECEIPT`,
-  /// `ACCEPTED`, `REJECTED`, `NOT_SENT` or `OWNER_CHANGED`.
+  /// `RECEIPT_WITHDRAWN`, `ACCEPTED`, `REJECTED`, `NOT_SENT` or `OWNER_CHANGED`.
   eventKind        String
   fromStatus       String?
   toStatus         String

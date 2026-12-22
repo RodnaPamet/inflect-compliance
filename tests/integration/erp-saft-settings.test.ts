@@ -3,6 +3,7 @@
  * routes that read and write them (Inflect Business P19). The routes are read
  * from disk, so a new one is asked about here or fails here.
  */
+import type { Prisma } from '@prisma/client';
 import { readdirSync, readFileSync, statSync } from 'fs';
 import { join } from 'path';
 import { NextRequest } from 'next/server';
@@ -15,6 +16,7 @@ import { runInTenantContext } from '@/lib/db-context';
 import { generateApiKey } from '@/lib/auth/api-key-auth';
 import { getErpSaftParty, getErpSaftProfile, listErpSaftParties, saveErpSaftParty, saveErpSaftProfile } from '@/app-layer/usecases/erp/saft/profile';
 import { listErpSaftMappings, setErpSaftMappings } from '@/app-layer/usecases/erp/saft/mappings';
+import { getErpSaftReadiness } from '@/app-layer/usecases/erp/saft/readiness';
 
 let mockSignedIn: { userId: string; email: string } | null = null;
 jest.mock('@/lib/auth', () => {
@@ -204,5 +206,76 @@ describe('who reaches a SAF-T route', () => {
         expect(await kept()).toEqual(before);
         for (const route of ROUTES.filter((r) => r.method !== 'GET')) expect([route.name, (await ask(route, s.w.T1, { person: 'clerk' })).status]).toEqual([route.name, 200]);
         expect(await kept()).toEqual(before.map((n) => n + 1));
+    });
+});
+
+// ─── Rows that no longer read ──────────────────────────────────────────
+
+describe('details stored under rules that have changed since', () => {
+    const inBulgaria = { address: address(), identifier: { kind: 'FROM_RECORD', value: null }, related: false };
+    let old: AssetBook;
+    /** What an earlier build could have left behind; the database itself never lets a stored revision change. */
+    const spoil = (table: 'ErpSaftProfile' | 'ErpSaftParty', column: string, text: string) => prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+        await tx.$executeRaw`SET LOCAL session_replication_role = replica`;
+        await tx.$executeRawUnsafe(`UPDATE "${table}" SET "${column}" = $1 WHERE "bookId" = $2`, text, old.bookId);
+    });
+
+    beforeAll(async () => {
+        old = await s.openBook('SS2', '200000874', months(2026, 1));
+        const clerk = await s.t.as('clerk');
+        for (const [revision, city] of [[0, 'София'], [1, 'Русе']] as const) {
+            await saveErpSaftProfile(clerk, { bookId: old.bookId, expectedRevision: revision, profile: saftProfile({ address: address(city) }) });
+            await saveErpSaftParty(clerk, { bookId: old.bookId, partyKind: 'CUSTOMER', partyId: customerId, expectedRevision: revision, details: { ...inBulgaria, address: address(city), identifier: { kind: 'PERSON_BG', value: '0041010002' } } });
+        }
+    });
+
+    it.each(['{"companyName": 7}', 'not even JSON'])('open as nothing at their own revision, and are saved over: %s', async (text) => {
+        const [clerk, reader] = [await s.t.as('clerk'), await s.t.as('reader')];
+        await spoil('ErpSaftProfile', 'saftProfileJson', text);
+        await spoil('ErpSaftParty', 'saftPartyJson', text);
+        const company = await getErpSaftProfile(reader, { bookId: old.bookId });
+        const revision = company.details?.revision as number;
+        expect(company.details).toMatchObject({ profile: null });
+        expect(revision).toBeGreaterThanOrEqual(2);
+        const party = await getErpSaftParty(reader, { bookId: old.bookId, partyKind: 'CUSTOMER', partyId: customerId });
+        expect(party).toMatchObject({ details: null, revision, can: { edit: false } });
+        expect((await listErpSaftParties(reader, { bookId: old.bookId, partyKind: 'CUSTOMER' })).items.find((i) => i.partyId === customerId)).toMatchObject({ complete: false, revision });
+        const r = await getErpSaftReadiness(reader, { bookId: old.bookId, periodLabel: '2026-01' });
+        expect(r.gaps.map((g) => g.code)).toContain('PROFILE_MISSING');
+
+        expect(await saveErpSaftProfile(clerk, { bookId: old.bookId, expectedRevision: revision, profile: saftProfile() })).toMatchObject({ revision: revision + 1, replayed: false });
+        expect(await saveErpSaftParty(clerk, { bookId: old.bookId, partyKind: 'CUSTOMER', partyId: customerId, expectedRevision: revision, details: { ...inBulgaria, identifier: { kind: 'PERSON_BG', value: '0041010002' } } })).toMatchObject({ revision: revision + 1, details: { address: { city: 'София' } } });
+    });
+});
+
+describe('the list of customers', () => {
+    const names = async (over: Record<string, unknown>) => (await listErpSaftParties(await s.t.as('clerk'), { bookId: book.bookId, partyKind: 'CUSTOMER', ...over })).items.map((i) => i.legalName).sort();
+
+    it('is searched by any part of a name, however it is typed, over every record and not one page', async () => {
+        expect(await names({ search: 'ПЕТРОВ', limit: 1 })).toEqual(['Иван Петров']);
+        expect(await names({ search: 'muster' })).toEqual(['Muster GmbH']);
+        expect(await names({ search: 'nobody at all' })).toEqual([]);
+    });
+
+    it('is narrowed to those still without details, a full page at a time', async () => {
+        for (const n of [1, 2, 3]) await s.t.customer(`Без адрес ${n} ООД`, 'BG', null);
+        const seen: string[] = [];
+        let cursor: string | undefined;
+        for (let pages = 0; pages < 10; pages += 1) {
+            const page = await listErpSaftParties(await s.t.as('clerk'), { bookId: book.bookId, partyKind: 'CUSTOMER', state: 'MISSING', limit: 2, ...(cursor ? { cursor } : {}) });
+            expect(page.items.every((i) => !i.complete)).toBe(true);
+            if (page.nextCursor) expect(page.items).toHaveLength(2);
+            seen.push(...page.items.map((i) => i.legalName));
+            if (!page.nextCursor) break;
+            cursor = page.nextCursor;
+        }
+        expect(seen.sort()).toEqual(['Muster GmbH', 'Без адрес 1 ООД', 'Без адрес 2 ООД', 'Без адрес 3 ООД'].sort());
+        expect(await names({ state: 'SET' })).toEqual(['Иван Петров']);
+        expect(await fieldOf(names({ state: 'BOTH' }))).toMatchObject({ field: 'state' });
+    });
+
+    it('says who may change it', async () => {
+        const can = async (person: LedgerPerson) => (await listErpSaftParties(await s.t.as(person as 'clerk'), { bookId: book.bookId, partyKind: 'CUSTOMER' })).can;
+        expect([await can('clerk'), await can('reader')]).toEqual([{ edit: true }, { edit: false }]);
     });
 });

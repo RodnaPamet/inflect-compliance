@@ -15,13 +15,39 @@ import type { FilingFinding } from '@/lib/erp/filing/contract';
 import type { FilingPacketWire } from '@/lib/erp/filing/filing-ui';
 import { groupFindings, type FindingGroup } from '@/lib/erp/filing/finding-ui';
 import { taxMoney } from '@/lib/erp/tax-ui';
+import { CIT_ADVANCE_REGIMES } from '@/lib/erp/cit/contract';
+import { useFilingPeriod } from '../../use-filing-words';
 
+const MONTHS: readonly string[] = ['periodCode', 'vatPeriod'];
 const SEVERITIES = ['BLOCKER', 'WARNING'] as const;
 /** Enough to see what kind of records are meant; the rest is counted. */
 const SHOWN = 8;
 
+const ABOUT: Readonly<Record<string, 'asset' | 'year' | 'line' | 'annex'>> = {
+    CIT_TAX_DEPRECIATION_DUE: 'asset', CIT_DISPOSAL_MONTH_CHARGED: 'asset', CIT_CAR_RATE: 'asset',
+    CIT_LOSS_DIFFERS_FROM_PRIOR: 'year', CIT_LOSS_EXPIRED: 'year', CIT_LOSS_RIGHT_LOST: 'year', CIT_LOSSES_CHANGE_RULES: 'year', CIT_FORM_NOT_PUBLISHED: 'year',
+    CIT_ROW_TO_CONFIRM: 'line', CIT_CREDIT_ABOVE_TAX: 'line', CIT_REDUCTION_ABOVE_TAX: 'line', CIT_INTEREST_BOTH_RULES: 'line', CIT_ANNEX_NEEDED: 'annex',
+};
+
+/** What a finding is about, with a word in front of a bare number or a place in the file. */
+function useSubject() {
+    const t = useTranslations('modules');
+    return (code: string, subject: string | null): string | null => {
+        if (subject === null) return null;
+        const about = ABOUT[code];
+        if (about) return t(`erp.filings.findingSubject.${about}`, { value: subject });
+        const regime = CIT_ADVANCE_REGIMES.find((r) => r === subject);
+        if (regime) return t(`erp.corporateTax.advanceRegime.${regime}`);
+        const journal = /^journal (.+)$/.exec(subject)?.[1];
+        if (journal) return t('erp.filings.findingSubject.journal', { value: journal });
+        return subject.startsWith('/AuditFile/') ? t('erp.filings.findingSubject.place', { value: subject.split('/').slice(3).join(' / ') }) : subject;
+    };
+}
+
 function Finding({ group, accepted }: { group: FindingGroup; accepted: boolean }) {
     const t = useTranslations('modules');
+    const subjectOf = useSubject();
+    const period = useFilingPeriod();
     const left = group.more + Math.max(0, group.details.length - SHOWN);
     return (
         <ShadedRow as="li" padding="none">
@@ -34,7 +60,7 @@ function Finding({ group, accepted }: { group: FindingGroup; accepted: boolean }
                     <ul className="space-y-tight text-sm text-content-muted">
                         {group.details.slice(0, SHOWN).map((d, i) => (
                             <li key={i} className="break-words">
-                                {[d.subject, ...d.values.map((v) => `${t(`erp.filings.findingValue.${v.name}`)}: ${v.text}`)].filter(Boolean).join(', ')}
+                                {[subjectOf(group.code, d.subject), ...d.values.map((v) => `${t(`erp.filings.findingValue.${v.name}`)}: ${MONTHS.includes(v.name) ? period(v.text, true) : v.text}`)].filter(Boolean).join(', ')}
                             </li>
                         ))}
                     </ul>

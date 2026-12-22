@@ -10,7 +10,7 @@ import type { FilingAttemptDetailWire, FilingPacketDetailWire } from './filing-u
 
 /** One sentence per state (`erp.filings.wait.<code>`). */
 export const PACKET_WAITS = [
-    'BUILDING', 'OUTDATED', 'BLOCKERS', 'STOPPED', 'SUBMIT', 'SUBMIT_OTHER', 'APPROVE', 'APPROVE_OWN', 'APPROVE_OTHER', 'PREPARE_ATTEMPT', 'PREPARE_ATTEMPT_OTHER', 'ATTEMPT', 'CLOSED',
+    'BUILDING', 'OUTDATED', 'BLOCKERS', 'STOPPED', 'SUBMIT', 'SUBMIT_OTHER', 'APPROVE', 'APPROVE_OWN', 'APPROVE_OTHER', 'PREPARE_ATTEMPT', 'PREPARE_ATTEMPT_OTHER', 'WRITTEN_NOTICE', 'ATTEMPT', 'CLOSED',
     'ACCEPTED', 'REJECTED',
 ] as const;
 export type PacketWait = (typeof PACKET_WAITS)[number];
@@ -25,6 +25,9 @@ export function packetWait(d: FilingPacketDetailWire): PacketWait {
     if (p.packetStatus === 'WITHDRAWN' || p.packetStatus === 'INVALIDATED') return 'CLOSED';
     if (openAttemptOf(d)) return 'ATTEMPT';
     if (!d.current) return 'OUTDATED';
+    if (p.packetStatus === 'APPROVED' && p.amendmentBasis === 'WRITTEN_NOTICE') return 'WRITTEN_NOTICE';
+    // Something decided since the approval keeps it from being filed: the server says what.
+    if (p.packetStatus === 'APPROVED' && d.stopped) return 'STOPPED';
     if (p.packetStatus === 'APPROVED') return d.can.prepareAttempt ? 'PREPARE_ATTEMPT' : 'PREPARE_ATTEMPT_OTHER';
     if (p.blockerCount > 0) return 'BLOCKERS';
     if (d.stopped) return 'STOPPED';
@@ -49,12 +52,12 @@ export function packetSteps(d: Pick<FilingPacketDetailWire, 'can'>): { step: Pac
 }
 
 /** Every step of a submission, the one it waits for first (`erp.filings.attempt.step.<code>`). */
-export const ATTEMPT_ACTIONS = ['handOff', 'receipt', 'decision', 'uncertain', 'signingRefused', 'notSent', 'owner'] as const;
+export const ATTEMPT_ACTIONS = ['handOff', 'receipt', 'decision', 'uncertain', 'signingRefused', 'notSent', 'receiptWithdrawn', 'owner'] as const;
 export type AttemptAction = (typeof ATTEMPT_ACTIONS)[number];
 export function attemptActions(can: FilingAttemptDetailWire['can']): AttemptAction[] {
     const offered: Readonly<Record<AttemptAction, boolean>> = {
         handOff: can.handOff, receipt: can.recordReceipt, decision: can.recordAcceptance || can.recordRejection, uncertain: can.markUncertain,
-        signingRefused: can.recordSigningRefusal, notSent: can.recordNotSent, owner: can.changeOwner,
+        signingRefused: can.recordSigningRefusal, notSent: can.recordNotSent, receiptWithdrawn: can.withdrawReceipt, owner: can.changeOwner,
     };
     return ATTEMPT_ACTIONS.filter((a) => offered[a]);
 }
@@ -69,5 +72,6 @@ export function fileSizeText(bytes: number, locale: string): string {
 export const ATTEMPT_CODES = [
     'CANCELLED_BEFORE_HANDOFF', 'NOT_SUBMITTED', 'NOT_IN_PORTAL', 'SIGNER_DECLINED', 'CERTIFICATE_EXPIRED', 'CERTIFICATE_REFUSED', 'MANDATE_MISSING', 'PORTAL_NO_ANSWER',
     'CONNECTION_LOST', 'NUMBER_NOT_SHOWN', 'NO_ANSWER', 'UNREADABLE_ANSWER', 'ANSWERED_UNCONFIRMED',
+    'MISTYPED_NUMBER', 'ANOTHER_FILING', 'NOT_A_RECEIPT',
 ] as const;
 export const attemptCodeKey = (code: string): (typeof ATTEMPT_CODES)[number] | null => ATTEMPT_CODES.find((c) => c === code) ?? null;

@@ -5,7 +5,7 @@
  * with whether the file has an address and a number for it. A row opens its
  * details, to change or, for a reader, to look at.
  */
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { EntityListPage } from '@/components/layout/EntityListPage';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -16,7 +16,7 @@ import { createColumns } from '@/components/ui/table';
 import { ToggleGroup } from '@/components/ui/toggle-group';
 import { BulletList } from '@inflect/ui/components/ui/icons/glyphs';
 import type { SaftPartyKind, SaftPartyListItem } from '@/lib/erp/saft/contract';
-import { countryLabel, SAFT_PARTY_KINDS_UI, SAFT_ROW_VARIANT, saftPartiesPath, saftPartyKindOf, type SaftPartiesWire } from '@/lib/erp/saft/saft-ui';
+import { countryLabel, SAFT_PARTY_KINDS_UI, SAFT_ROW_VARIANT, saftPartiesPath, saftPartyKindOf, saftPartyStateOf, type SaftPartiesWire } from '@/lib/erp/saft/saft-ui';
 import { MoreRows } from './fields';
 import { PartyModal } from './PartyModal';
 import type { SaftViewProps } from './SaftClient';
@@ -29,16 +29,10 @@ export function PartiesView({ bookId, filterDefs, strip, header, noBook, kind, o
     const t = useTranslations('modules.erp.saft');
     const locale = useLocale();
     const { search, state } = useFilters();
-    const list = useSaftPages<SaftPartyListItem, SaftPartiesWire>(bookId ? saftPartiesPath(bookId, kind) : null);
+    const term = search.trim();
+    const wanted = saftPartyStateOf(state.partyState?.[0]);
+    const list = useSaftPages<SaftPartyListItem, SaftPartiesWire>(bookId ? saftPartiesPath(bookId, kind, { search: term, state: wanted }) : null);
     const { dialog, open, close, done, stale } = useSaftDialog<SaftPartyListItem>(list.reread);
-    // The revision the server named in a refusal, by record: see PartyModal.
-    const [learned, setLearned] = useState<Readonly<Record<string, number>>>({});
-    const term = search.trim().toLowerCase();
-    const wanted = state.partyState?.[0];
-    const rows = useMemo(
-        () => list.items.filter((r) => (!wanted || stateOf(r) === wanted) && (!term || r.legalName.toLowerCase().includes(term))),
-        [list.items, wanted, term],
-    );
     const columns = useMemo(
         () =>
             createColumns<SaftPartyListItem>([
@@ -72,13 +66,19 @@ export function PartiesView({ bookId, filterDefs, strip, header, noBook, kind, o
                     {bookId && choice}
                 </div>
             }
-            banner={list.failed ? <InlineNotice variant="error">{t('loadFailed')}</InlineNotice> : undefined}
+            banner={
+                list.failed ? (
+                    <InlineNotice variant="error">{t('loadFailed')}</InlineNotice>
+                ) : list.first && !list.first.can.edit ? (
+                    <InlineNotice variant="info">{t('company.askKeeper')}</InlineNotice>
+                ) : undefined
+            }
             filters={{ defs: filterDefs, searchId: 'erp-saft-parties-search', searchPlaceholder: t('parties.searchPlaceholder') }}
             {...(!bookId
                 ? { body: noBook }
                 : {
                       table: {
-                          data: rows,
+                          data: list.items,
                           columns,
                           loading: list.loading,
                           getRowId: (r: SaftPartyListItem) => r.partyId,
@@ -103,13 +103,9 @@ export function PartiesView({ bookId, filterDefs, strip, header, noBook, kind, o
                     bookId={bookId}
                     kind={kind}
                     party={dialog}
-                    learnedRevision={learned[dialog.partyId] ?? 0}
                     onClose={close}
                     onDone={done}
-                    onStale={(revision) => {
-                        if (revision !== null) setLearned((held) => ({ ...held, [dialog.partyId]: revision }));
-                        stale();
-                    }}
+                    onStale={stale}
                 />
             )}
         </EntityListPage>

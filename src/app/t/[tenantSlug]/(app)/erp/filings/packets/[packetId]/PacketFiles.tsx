@@ -3,8 +3,8 @@
 /**
  * The files of a packet (Inflect Business P19): what a person uploads at the
  * НАП portal. Each keeps the bytes the packet froze, and the server checks
- * them again before every download. The checksum of the whole packet is what
- * was approved, so it is shown to be compared.
+ * them again before every download. Each file's own checksum is what the
+ * person who uploads or signs it compares; the packet's is what was approved.
  */
 import { useLocale, useTranslations } from 'next-intl';
 import { Download } from 'lucide-react';
@@ -49,6 +49,12 @@ export function PacketFiles({ packet, mayDownload }: { packet: FilingPacketWire;
                                 <span className="text-content-muted">{fileSizeText(file.byteLength, locale)}</span>
                                 <span className="text-content-muted">{t('erp.filings.packet.records', { count: file.recordCount })}</span>
                             </div>
+                            {file.sha256 && (
+                                <div className="flex flex-wrap items-center gap-x-compact px-3 pb-3 text-xs">
+                                    <span className="text-content-muted">{t('erp.filings.packet.fileHash')}</span>
+                                    <CopyText value={file.sha256} label={t('erp.filings.packet.fileHashOf', { name })} className="break-all font-mono" />
+                                </div>
+                            )}
                         </ShadedRow>
                     );
                 })}

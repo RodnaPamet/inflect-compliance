@@ -34,7 +34,7 @@ export function notSentCodesFor(status: ErpAttemptStatus): readonly NotSentCode[
 
 export const FILING_NEXT_STEPS = [
     'DECIDE_SCOPE', 'WAIT_FOR_PERIOD_END', 'PREPARE_PACKET', 'CONTINUE_PACKET', 'SUBMIT_PACKET', 'APPROVE_PACKET', 'PREPARE_ATTEMPT', 'HAND_OFF', 'RECORD_RECEIPT',
-    'FIND_OUT', 'RECORD_DECISION', 'CORRECT_REJECTION', 'USE_TAX_PACKAGES', 'NONE',
+    'FIND_OUT', 'RECORD_DECISION', 'CORRECT_REJECTION', 'TELL_NAP_IN_WRITING', 'REOPEN_FILING', 'USE_TAX_PACKAGES', 'NONE',
 ] as const;
 export type FilingNextStep = (typeof FILING_NEXT_STEPS)[number];
 
@@ -55,10 +55,25 @@ export function attemptWaitingSince(a: AttemptState & { readonly createdAt: Date
 export interface FilingStanding {
     readonly position: 'IN_SCOPE' | 'OUT_OF_SCOPE' | 'UNDECIDED';
     readonly periodEnded: boolean;
-    /** The newest packet of the period. */
-    readonly packet: { readonly packetStatus: string; readonly settledOutcome: string | null } | null;
-    /** The newest attempt of the newest packet, as it reads now. */
+    /** The packet that decides: see `decidingPacket`. */
+    readonly packet: { readonly packetStatus: string; readonly settledOutcome: string | null; readonly amendmentBasis: string | null } | null;
+    /** The newest attempt of that packet, as it reads now. */
     readonly attemptStatus: ErpAttemptStatus | null;
+}
+
+/**
+ * The packet a period's filing is judged by: the newest one, unless that was
+ * withdrawn or invalidated after an earlier one was decided. A correction
+ * that came to nothing leaves the authority's last decision standing.
+ */
+export function decidingPacket<P extends { readonly packetStatus: string }>(newest: P | null, newestSettled: P | null): P | null {
+    if (!newest || (newest.packetStatus !== 'WITHDRAWN' && newest.packetStatus !== 'INVALIDATED')) return newest;
+    return newestSettled ?? newest;
+}
+
+/** Marked not required in the register, while it is approved that the filing is owed. */
+export function owedDespiteRegister(filingStatus: string | null | undefined, position: string): boolean {
+    return filingStatus === 'NOT_REQUIRED' && position === 'IN_SCOPE';
 }
 
 /** The one thing to do about a period's filing. What was sent outranks everything still being prepared. */
@@ -68,6 +83,8 @@ export function filingNextStep(s: FilingStanding): FilingNextStep {
     if (s.packet?.settledOutcome === 'REJECTED') return 'CORRECT_REJECTION';
     if (s.position === 'OUT_OF_SCOPE') return 'NONE';
     if (s.position === 'UNDECIDED') return 'DECIDE_SCOPE';
+    // These figures are told to НАП in a letter, so nothing is uploaded from them.
+    if (s.packet?.packetStatus === 'APPROVED' && s.packet.amendmentBasis === 'WRITTEN_NOTICE') return 'TELL_NAP_IN_WRITING';
     const steps: Partial<Record<ErpPacketStatus, FilingNextStep>> = {
         BUILDING: 'CONTINUE_PACKET', DRAFT: 'SUBMIT_PACKET', PENDING_APPROVAL: 'APPROVE_PACKET', APPROVED: 'PREPARE_ATTEMPT',
     };

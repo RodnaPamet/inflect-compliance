@@ -6,9 +6,9 @@
  */
 import { z } from 'zod';
 import { parseSignedMinor } from '@/lib/erp/ledger';
-import { NOT_SENT_CODES, SIGNING_REFUSED_CODES, UNCERTAIN_CODES } from '@/lib/erp/filing/adapters';
+import { NOT_SENT_CODES, RECEIPT_WITHDRAWN_CODES, SIGNING_REFUSED_CODES, UNCERTAIN_CODES } from '@/lib/erp/filing/adapters';
 import {
-    ERP_ATTEMPT_STATUSES, ERP_DATASET_KINDS, ERP_PACKET_SERVICES, ERP_PACKET_STATUSES, ERP_PACKET_WITHDRAW_CODES, ERP_SCOPE_DECISIONS,
+    ERP_ATTEMPT_STATUSES, ERP_DATASET_KINDS, ERP_PACKET_SERVICES, ERP_PACKET_STATUSES, ERP_PACKET_WITHDRAW_CODES, ERP_SCOPE_DECISIONS, FILING_FIRST_YEAR, FILING_LAST_YEAR, filingYearKnown,
 } from '@/lib/erp/filing/contract';
 import { ERP_COMPANY_SIZES, ERP_SAFT_EXEMPT_KINDS } from '@/lib/erp/filing/scope-rules';
 
@@ -20,10 +20,11 @@ const version = z.number().int().min(1);
 const code = z.string().min(1).max(40);
 const ref = z.string().min(1).max(120);
 const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
-const year = z.number().int().min(2000).max(2100);
+/** Deadlines are worked out with the Easter table, which ends in 2098, so a later year is refused here. */
+const year = z.number().int().min(FILING_FIRST_YEAR).max(FILING_LAST_YEAR);
 const service = z.enum(ERP_PACKET_SERVICES);
 /** `YYYY`, `YYYY-MM` or `YYYY-MM-DD..YYYY-MM-DD`; the usecase asks whether the service has it. */
-const periodLabel = z.string().regex(/^\d{4}(-\d{2})?$|^\d{4}-\d{2}-\d{2}\.\.\d{4}-\d{2}-\d{2}$/);
+const periodLabel = z.string().regex(/^\d{4}(-\d{2})?$|^\d{4}-\d{2}-\d{2}\.\.\d{4}-\d{2}-\d{2}$/).refine(filingYearKnown, 'The year is out of range.');
 const acquisition = z.enum(['PORTAL', 'EMAIL_NOTICE', 'PAPER']);
 const cursor = id.optional();
 const limit = z.coerce.number().int().min(1).max(200).optional();
@@ -66,7 +67,7 @@ const citFacts = z
     .strict();
 const saftFacts = z
     .object({
-        service: z.literal('SAF_T'), foundedYear: z.number().int().min(1850).max(2100).nullable(), vatRegistered: z.boolean(), exemptKind: z.enum(ERP_SAFT_EXEMPT_KINDS).nullable(),
+        service: z.literal('SAF_T'), foundedYear: z.number().int().min(1850).max(FILING_LAST_YEAR).nullable(), vatRegistered: z.boolean(), exemptKind: z.enum(ERP_SAFT_EXEMPT_KINDS).nullable(),
         leftScopeOn: day.nullable(),
         years: z
             .array(z.object({ year, size: z.enum(ERP_COMPANY_SIZES), netSales: amountMinor.nullable(), napReceipts: amountMinor.nullable() }).strict()
@@ -88,17 +89,21 @@ export const ErpFilingApproverSettingBody = z.object({ bookId: id, secondApprove
 
 // ─── Attempts and the calendar ────────────────────────────────────────────
 
-export const ErpFilingCalendarQuery = z.object({ bookId: id, year: z.coerce.number().int().min(2000).max(2100) }).strict();
+export const ErpFilingCalendarQuery = z.object({ bookId: id, year: z.coerce.number().int().min(FILING_FIRST_YEAR).max(FILING_LAST_YEAR) }).strict();
 export const ErpFilingAttemptListQuery = z
     .object({ bookId: id, service: service.optional(), packetId: id.optional(), status: z.enum(ERP_ATTEMPT_STATUSES).optional(), cursor, limit })
     .strict();
 export const ErpFilingAttemptPrepareBody = z.object({ packetId: id, authorityId: id, ownerUserId: id, commandId }).strict();
 export const ErpFilingAttemptHandoffBody = z.object({ expectedVersion: version, commandId, signedSha256: sha256.optional(), timestampSha256: sha256.optional() }).strict();
-export const ErpFilingAttemptSigningBody = z.object({ expectedVersion: version, commandId, code: z.enum(SIGNING_REFUSED_CODES) }).strict();
+/** After a handoff a refusal says that nothing was sent, so the usecase asks for what shows it. */
+export const ErpFilingAttemptSigningBody = z.object({ expectedVersion: version, commandId, code: z.enum(SIGNING_REFUSED_CODES), evidenceSha256: sha256.optional() }).strict();
 export const ErpFilingAttemptUncertainBody = z.object({ expectedVersion: version, commandId, code: z.enum(UNCERTAIN_CODES) }).strict();
 export const ErpFilingAttemptNotSentBody = z.object({ expectedVersion: version, commandId, code: z.enum(NOT_SENT_CODES), evidenceSha256: sha256.optional() }).strict();
 export const ErpFilingAttemptReceiptBody = z
     .object({ expectedVersion: version, commandId, incomingNumber: ref, receivedAt: moment, acquisition, noticeSha256: sha256.optional() })
+    .strict();
+export const ErpFilingAttemptReceiptWithdrawalBody = z
+    .object({ expectedVersion: version, commandId, code: z.enum(RECEIPT_WITHDRAWN_CODES), acquisition, evidenceSha256: sha256 })
     .strict();
 export const ErpFilingAttemptDecisionBody = z
     .object({

@@ -53,12 +53,13 @@ export async function getErpFilingAttempt(ctx: RequestContext, attemptId: string
         // While a direct channel may still answer, nobody says that nothing was sent.
         const inFlight = a.attemptChannel !== 'PORTAL_HANDOFF' && attempt.status === 'DISPATCHING';
         const adapter = filingAdapterFor(a.filingService);
+        const signed = events.some((e) => e.eventKind === 'HANDED_OFF' && e.signedSha256 !== null);
         return {
             attempt, events, handoffStopped: ERP_FILING_DISPATCH_ACTIVE ? handoff?.reason ?? null : 'ERP_FILING_DISPATCH_PAUSED',
-            codes: { signingRefused: adapter?.signingRefusedCodes ?? [], uncertain: adapter?.uncertainCodes ?? [], notSent: attempt.notSentCodes },
+            codes: { signingRefused: adapter?.signingRefusedCodes ?? [], uncertain: adapter?.uncertainCodes ?? [], notSent: attempt.notSentCodes, receiptWithdrawn: adapter?.receiptWithdrawnCodes ?? [] },
             can: {
-                handOff: step('HANDED_OFF') && ERP_FILING_DISPATCH_ACTIVE && !handoff, recordSigningRefusal: step('SIGNING_REFUSED') && !inFlight,
-                markUncertain: step('UNCERTAIN') && !inFlight, recordNotSent: step('NOT_SENT') && !inFlight, recordReceipt: step('RECEIPT'), recordAcceptance: step('ACCEPTED'),
+                handOff: step('HANDED_OFF') && ERP_FILING_DISPATCH_ACTIVE && !handoff, recordSigningRefusal: step('SIGNING_REFUSED') && !inFlight && !signed,
+                markUncertain: step('UNCERTAIN') && !inFlight, recordNotSent: step('NOT_SENT') && !inFlight, recordReceipt: step('RECEIPT'), withdrawReceipt: step('RECEIPT_WITHDRAWN'), recordAcceptance: step('ACCEPTED'),
                 recordRejection: step('REJECTED'), changeOwner: files && isOpenAttempt(a.attemptStatus),
             },
         };

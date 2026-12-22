@@ -15,6 +15,9 @@
  * 4,000.00, 1,000.00 of it used, takes 3,000.00: 11,600.00, and the tax is
  * 1,160.00. Advances of 1,000.00 leave 160.00 to pay.
  */
+// The dispatch pause is the engine's own stop; here a packet's own reason has to show.
+jest.mock('@/lib/erp/filing/brake', () => ({ ...jest.requireActual('@/lib/erp/filing/brake'), ERP_FILING_DISPATCH_ACTIVE: true }));
+
 import { PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { ledgerWorld, reasonOf } from '../helpers/erp-ledger-fixture';

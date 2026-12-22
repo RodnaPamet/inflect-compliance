@@ -8,6 +8,7 @@
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { FormField } from '@/components/ui/form-field';
+import { InlineNotice } from '@/components/ui/inline-notice';
 import { Textarea } from '@/components/ui/textarea';
 import { checkSaftProfile, SAFT_ACCOUNTING_BASES } from '@/lib/erp/saft/contract';
 import { SAFT_SEND, type SaftProfileWire } from '@/lib/erp/saft/saft-ui';
@@ -72,6 +73,7 @@ export function CompanyModal({ read, onClose, onDone, onStale }: { read: SaftPro
             onClose={onClose}
             onConfirm={() => void save()}
         >
+            {read.details && !stored && <InlineNotice variant="warning">{t('readAgain.company')}</InlineNotice>}
             <TextField
                 id={`${ID}-name`}
                 label={t('field.companyName')}

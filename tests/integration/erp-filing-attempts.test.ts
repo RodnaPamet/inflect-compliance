@@ -13,15 +13,19 @@ import { activateNapAuthority, createErpFiling, handOffErpFiling, recordErpFilin
 import { changeErpFilingAttemptOwner, handOffErpFilingAttempt, prepareErpFilingAttempt } from '@/app-layer/usecases/erp/filing/attempts';
 import {
     recordErpFilingDecision, recordErpFilingNotSent, recordErpFilingReceipt, recordErpFilingSigningRefusal, recordErpFilingUncertain,
+    withdrawErpFilingReceipt,
 } from '@/app-layer/usecases/erp/filing/attempt-outcomes';
 import { getErpFilingAttempt, listErpFilingAttempts, listUnresolvedErpFilingAttempts } from '@/app-layer/usecases/erp/filing/attempt-reads';
+import { approveErpFilingPacket, getErpFilingPacket, getErpFilingRules, reviewErpFilingRules, submitErpFilingPacket, withdrawErpFilingPacket } from '@/app-layer/usecases/erp/filing/packets';
+import { getErpFilingCalendar } from '@/app-layer/usecases/erp/filing/register';
 import type { FilingPacketService } from '@/app-layer/usecases/erp/filing/packet-service';
 import type { FilingTransport } from '@/app-layer/usecases/erp/filing/transport';
-import type { ErpPacketService } from '@/lib/erp/filing/contract';
+import { FILING_ADAPTERS } from '@/lib/erp/filing/adapters';
+import type { ErpAmendmentBasis, ErpPacketService } from '@/lib/erp/filing/contract';
 
 const stand = {
     dispatch: true, source: 'b'.repeat(64), refusal: null as { reason: string; message: string } | null, send: null as FilingTransport['send'] | null,
-    corrections: [] as number[],
+    corrections: [] as number[], basis: 'STATUTORY_CORRECTION' as ErpAmendmentBasis,
 };
 const mockServiceOf = (service: ErpPacketService): FilingPacketService => ({
     service,
@@ -32,7 +36,7 @@ const mockServiceOf = (service: ErpPacketService): FilingPacketService => ({
     }),
     correctionBasis: (_period, _today, corrections) => {
         stand.corrections.push(corrections);
-        return 'STATUTORY_CORRECTION';
+        return stand.basis;
     },
     handoffRefusal: () => stand.refusal,
     fileOf: (book, periodLabel) => ({ fileName: `${book.taxpayerId}_${periodLabel}.xml`, contentType: 'application/xml' }),
@@ -90,12 +94,24 @@ const decide = (r: Ready, a: Attempt, over: Partial<Parameters<typeof recordErpF
 const kinds = async (attemptId: string) =>
     (await prisma.erpFilingAttemptEvent.findMany({ where: { attemptId }, orderBy: { attemptVersion: 'asc' }, select: { eventKind: true } })).map((e) => e.eventKind);
 
+const calendarRow = async (r: Ready, year = Number(r.periodLabel.slice(0, 4))) =>
+    (await getErpFilingCalendar(r.owner, { bookId: r.bookId, year })).rows.find((x) => x.service === r.service && x.periodLabel === r.periodLabel);
+/** The accountant takes the approval of the rules back. */
+async function refuseRules(r: Ready) {
+    const controller = await t.as('controller');
+    const at = { bookId: r.bookId, service: r.service, periodLabel: r.periodLabel };
+    const { hash } = await getErpFilingRules(controller, at);
+    await reviewErpFilingRules(controller, { ...at, rulesetHash: hash, reviewOutcome: 'REFUSED', opinionRef: 'Synthetic opinion 2' });
+}
+const approve = async (p: { id: string; version: number; contentHash: string | null; warningCodes: string[] }) =>
+    approveErpFilingPacket(await t.as('controller'), p.id, { expectedVersion: p.version, contentHash: p.contentHash as string, acceptedWarnings: p.warningCodes });
+
 beforeAll(w.setUp);
 afterAll(async () => {
     await w.tearDown(f.tables());
     await prisma.$disconnect();
 });
-beforeEach(() => Object.assign(stand, { dispatch: true, source: 'b'.repeat(64), refusal: null, send: null }));
+beforeEach(() => Object.assign(stand, { dispatch: true, source: 'b'.repeat(64), refusal: null, send: null, corrections: [], basis: 'STATUTORY_CORRECTION' }));
 
 describe('before anything leaves', () => {
     it('starts one attempt, however many people ask at once, and answers a repeated command with it', async () => {
@@ -219,10 +235,43 @@ describe('handing off', () => {
     it('closes a refused signature as nothing sent, and lets the filing be tried again', async () => {
         const r = await ready();
         const a = await sent(r);
-        const command = { expectedVersion: 2, code: 'CERTIFICATE_EXPIRED' as const, commandId: t.cmd() };
+        const bare = { expectedVersion: 2, code: 'CERTIFICATE_EXPIRED' as const, commandId: t.cmd() };
+        // The file may already be with НАП, so somebody shows that it is not.
+        expect(await reasonOf(recordErpFilingSigningRefusal(r.owner, a.id, bare))).toBe('ERP_FILING_EVIDENCE_REQUIRED');
+        const command = { ...bare, evidenceSha256: SHA };
         expect(await recordErpFilingSigningRefusal(r.owner, a.id, command)).toMatchObject({ status: 'NOT_SENT', replayed: false });
         expect(await recordErpFilingSigningRefusal(r.owner, a.id, command)).toMatchObject({ status: 'NOT_SENT', replayed: true });
-        expect(await r.prepare()).toMatchObject({ attemptNo: 2 });
+        const next = await r.prepare();
+        expect(next).toMatchObject({ attemptNo: 2 });
+        // Before a handoff nothing can have left, and nothing has to be shown.
+        expect(await recordErpFilingSigningRefusal(r.owner, next.id, { expectedVersion: 1, code: 'MANDATE_MISSING', commandId: t.cmd() })).toMatchObject({ status: 'NOT_SENT' });
+    });
+
+    it('never calls a signature refused once the handoff named the signed file', async () => {
+        const r = await ready();
+        const a = await handOffErpFilingAttempt(r.owner, (await r.prepare()).id, { expectedVersion: 1, commandId: t.cmd(), signedSha256: SHA });
+        const refused = (evidenceSha256?: string) => recordErpFilingSigningRefusal(r.owner, a.id, { expectedVersion: 2, code: 'SIGNER_DECLINED', evidenceSha256, commandId: t.cmd() });
+        expect(await reasonOf(refused())).toBe('ERP_FILING_SIGNED_FILE_RECORDED');
+        expect(await reasonOf(refused(SHA))).toBe('ERP_FILING_SIGNED_FILE_RECORDED');
+        expect((await getErpFilingAttempt(r.owner, a.id)).can).toMatchObject({ recordSigningRefusal: false, recordNotSent: true });
+        const { id: _id, createdAt: _at, ...event } = await prisma.erpFilingAttemptEvent.findFirstOrThrow({ where: { attemptId: a.id, eventKind: 'HANDED_OFF' } });
+        await expect(prisma.erpFilingAttemptEvent.create({
+            data: { ...event, commandId: t.cmd(), attemptVersion: 3, eventKind: 'SIGNING_REFUSED', fromStatus: 'DISPATCHING', toStatus: 'NOT_SENT', acquisition: 'PORTAL', outcomeCodes: ['SIGNER_DECLINED'], signedSha256: null, noticeSha256: SHA },
+        })).rejects.toThrow(/ERP_FILING_SIGNED_FILE_RECORDED/);
+        expect(await recordErpFilingNotSent(r.owner, a.id, { expectedVersion: 2, code: 'NOT_SUBMITTED', evidenceSha256: SHA, commandId: t.cmd() })).toMatchObject({ status: 'NOT_SENT' });
+    });
+
+    it('reads the answer to a file already with НАП after its way of filing changed, and hands no old one off', async () => {
+        const [r, s] = [await ready(), await ready()];
+        const [a, b] = [await sent(r), await s.prepare()];
+        const raised = jest.replaceProperty(FILING_ADAPTERS as { SAF_T: typeof FILING_ADAPTERS.SAF_T }, 'SAF_T', { ...FILING_ADAPTERS.SAF_T, version: 2, adapterCode: 'NAP_SAFT_PORTAL/2' });
+        try {
+            expect(await reasonOf(handOff(s, b))).toBe('ERP_FILING_ADAPTER_MISMATCH');
+            const received = await receipt(r, a);
+            expect(await decide(r, received)).toMatchObject({ status: 'ACCEPTED', adapterCode: 'NAP_SAFT_PORTAL/1' });
+        } finally {
+            raised.restore();
+        }
     });
 
     it('keeps an attempt a person is unsure of open until a receipt turns up', async () => {
@@ -342,9 +391,35 @@ describe('what the authority answers', () => {
         expect(await r.filing()).toMatchObject({ status: 'FILED', filingReference: number });
         // A file that replaced a rejected first one used up no statutory correction; the third one did.
         await f.draft(r.bookId, 'SAF_T', r.periodLabel, third.packetId);
-        expect(stand.corrections).toEqual([0, 1]);
+        // Each is worked out again at every step forward, with the same count.
+        expect(stand.corrections.at(-1)).toBe(1);
+        expect(new Set(stand.corrections.slice(0, -1))).toEqual(new Set([0]));
         const { rows } = await listErpFilingAttempts(await t.as('reader'), { bookId: r.bookId });
         expect(rows.map((x) => [x.attemptNo, x.status])).toEqual([[3, 'ACCEPTED'], [2, 'ACCEPTED'], [1, 'REJECTED']]);
+    });
+
+    it('takes a mistyped number off, keeps it in the history and frees it for the filing it belongs to', async () => {
+        const [r, s] = [await ready(), await ready('CIT_ANNUAL_RETURN')];
+        const [a, b] = [await sent(r), await sent(s)];
+        const number = incoming();
+        const received = await receipt(r, a, number);
+        expect((await getErpFilingAttempt(r.owner, a.id)).can.withdrawReceipt).toBe(true);
+        const input = { expectedVersion: received.version, code: 'ANOTHER_FILING' as const, acquisition: 'PORTAL', evidenceSha256: SHA, commandId: t.cmd() };
+        expect(await reasonOf(withdrawErpFilingReceipt(r.owner, a.id, { ...input, evidenceSha256: '', commandId: t.cmd() }))).toBe('ERP_FILING_EVIDENCE_REQUIRED');
+        expect(await reasonOf(withdrawErpFilingReceipt(r.owner, a.id, { ...input, code: 'BECAUSE' as 'ANOTHER_FILING', commandId: t.cmd() }))).toBe('ERP_FIELD_INVALID');
+        expect(await reasonOf(withdrawErpFilingReceipt(s.owner, b.id, { ...input, expectedVersion: 2, commandId: t.cmd() }))).toBe('ERP_FILING_ATTEMPT_STATE');
+        // The number leaves the attempt only by this step.
+        await expect(prisma.erpFilingAttempt.update({ where: { id: a.id }, data: { incomingNumber: null, receivedAt: null, attemptStatus: 'UNKNOWN', version: received.version + 1 } }))
+            .rejects.toThrow(/ERP_FILING_ATTEMPT_FIXED/);
+        const undone = await withdrawErpFilingReceipt(r.owner, a.id, input);
+        expect(undone).toMatchObject({ status: 'UNKNOWN', incomingNumber: null, nextStep: 'FIND_OUT', notSentCodes: ['NOT_IN_PORTAL'], replayed: false });
+        expect(await withdrawErpFilingReceipt(r.owner, a.id, input)).toMatchObject({ replayed: true });
+        expect((await getErpFilingAttempt(r.owner, a.id)).events.at(-1)).toMatchObject({ eventKind: 'RECEIPT_WITHDRAWN', incomingNumber: number, outcomeCodes: ['ANOTHER_FILING'], noticeSha256: SHA });
+        expect(await receipt(s, b, number)).toMatchObject({ status: 'RECEIVED', incomingNumber: number });
+        expect(await reasonOf(receipt(r, undone, number))).toBe('ERP_TAX_INCOMING_NUMBER_USED');
+        const right = incoming();
+        expect(await decide(r, await receipt(r, undone, right))).toMatchObject({ status: 'ACCEPTED', incomingNumber: right });
+        expect(await r.filing()).toMatchObject({ status: 'FILED', filingReference: right });
     });
 
     it('takes a rejection before any number, and the day the notice names', async () => {
@@ -356,7 +431,116 @@ describe('what the authority answers', () => {
     });
 });
 
+describe('what may change while a filing goes forward', () => {
+    it('works out again how a filing is corrected at approval, at the attempt and at the handoff', async () => {
+        const r = await ready('CIT_ANNUAL_RETURN');
+        const first = await decide(r, await receipt(r, await sent(r)));
+        const d = await f.draft(r.bookId, r.service, r.periodLabel, first.packetId);
+        const waiting = await submitErpFilingPacket(await t.as('clerk'), d.id, { expectedVersion: d.version });
+        const changed = async (step: () => Promise<unknown>) => {
+            stand.basis = 'WRITTEN_NOTICE';
+            const reason = await reasonOf(step());
+            stand.basis = 'STATUTORY_CORRECTION';
+            return reason;
+        };
+        expect(await changed(() => approve(waiting))).toBe('ERP_FILING_CORRECTION_BASIS_CHANGED');
+        const packet = await approve(waiting);
+        expect(await changed(() => r.prepare(packet.id))).toBe('ERP_FILING_CORRECTION_BASIS_CHANGED');
+        const a = await r.prepare(packet.id);
+        expect(await changed(() => handOff(r, a))).toBe('ERP_FILING_CORRECTION_BASIS_CHANGED');
+        expect(await handOff(r, a)).toMatchObject({ status: 'DISPATCHING' });
+    });
+
+    it('asks for the newest opinion on the rules at approval, at the attempt and at the handoff', async () => {
+        const r = await ready();
+        const a = await r.prepare();
+        await refuseRules(r);
+        expect(await reasonOf(handOff(r, a))).toBe('ERP_TAX_RULESET_NOT_APPROVED');
+        await recordErpFilingNotSent(r.owner, a.id, { expectedVersion: 1, code: 'CANCELLED_BEFORE_HANDOFF', commandId: t.cmd() });
+        expect(await reasonOf(r.prepare())).toBe('ERP_TAX_RULESET_NOT_APPROVED');
+        // The database reads the newest one too.
+        const { id: _id, createdAt: _at, ...row } = await prisma.erpFilingAttempt.findFirstOrThrow({ where: { id: a.id } });
+        await expect(prisma.erpFilingAttempt.create({ data: { ...row, commandId: t.cmd(), attemptNo: 2, attemptStatus: 'READY', version: 1, settledAt: null, replacesAttemptId: a.id } }))
+            .rejects.toThrow(/ERP_TAX_RULESET_NOT_APPROVED/);
+        await f.approveRules(r.bookId, r.service, r.periodLabel);
+        await withdrawErpFilingPacket(r.owner, r.packet.id, { expectedVersion: r.packet.version, code: 'PREPARED_IN_ERROR' });
+        const d = await f.draft(r.bookId, r.service, r.periodLabel);
+        const waiting = await submitErpFilingPacket(await t.as('clerk'), d.id, { expectedVersion: d.version });
+        await refuseRules(r);
+        expect(await reasonOf(approve(waiting))).toBe('ERP_TAX_RULESET_NOT_APPROVED');
+        await f.approveRules(r.bookId, r.service, r.periodLabel);
+        expect(await approve(waiting)).toMatchObject({ packetStatus: 'APPROVED' });
+    });
+
+    it('lets what is filed be corrected again once a correction is taken back', async () => {
+        const r = await ready();
+        await decide(r, await receipt(r, await sent(r)));
+        const can = async () => (await getErpFilingPacket(r.owner, r.packet.id)).can;
+        expect(await can()).toMatchObject({ correct: true });
+        const d = await f.draft(r.bookId, r.service, r.periodLabel, r.packet.id);
+        expect(await can()).toMatchObject({ correct: false });
+        expect(await calendarRow(r)).toMatchObject({ nextStep: 'SUBMIT_PACKET' });
+        await withdrawErpFilingPacket(await t.as('clerk'), d.id, { expectedVersion: d.version, code: 'PREPARED_IN_ERROR' });
+        expect(await can()).toMatchObject({ correct: true });
+        expect(await calendarRow(r)).toMatchObject({ settled: true, nextStep: 'NONE', packet: { id: r.packet.id } });
+    });
+
+    it('makes no attempt from figures that НАП is told in writing', async () => {
+        const r = await ready();
+        await decide(r, await receipt(r, await sent(r)));
+        stand.basis = 'WRITTEN_NOTICE';
+        const notice = await f.approved(r.bookId, r.service, r.periodLabel, r.packet.id);
+        expect(notice).toMatchObject({ packetStatus: 'APPROVED', amendmentBasis: 'WRITTEN_NOTICE' });
+        expect((await getErpFilingPacket(r.owner, notice.id)).can.prepareAttempt).toBe(false);
+        expect(await reasonOf(r.prepare(notice.id))).toBe('ERP_FILING_WRITTEN_NOTICE_NEEDED');
+        expect(await calendarRow(r)).toMatchObject({ nextStep: 'TELL_NAP_IN_WRITING', packet: { id: notice.id } });
+        const { id, createdAt: _at, ...row } = await prisma.erpFilingAttempt.findFirstOrThrow({ where: { packetId: r.packet.id } });
+        const { packetHash } = await prisma.erpFilingPacket.findFirstOrThrow({ where: { id: notice.id } });
+        await expect(prisma.erpFilingAttempt.create({
+            data: {
+                ...row, commandId: t.cmd(), packetId: notice.id, packetHash: packetHash as string, attemptNo: 2, attemptStatus: 'READY', version: 1, replacesAttemptId: id,
+                dispatchedAt: null, dispatchedByUserId: null, incomingNumber: null, receivedAt: null, settledAt: null,
+            },
+        })).rejects.toThrow(/ERP_FILING_WRITTEN_NOTICE_NEEDED/);
+    });
+});
+
 describe('the register', () => {
+    it('opens a filing again that was marked not required and is owed after all', async () => {
+        const r = await ready();
+        const filing = await createErpFiling(r.owner, { bookId: r.bookId, service: 'SAF_T', periodLabel: r.periodLabel, deadline: '2026-03-02' });
+        await f.approveScope(r.bookId, 'SAF_T', 'OUT_OF_SCOPE');
+        const waived = await recordErpFilingOutcome(r.owner, filing.id, { outcome: 'NOT_REQUIRED', expectedVersion: 1 });
+        const reopen = (expectedVersion = waived.version) => recordErpFilingOutcome(r.owner, filing.id, { outcome: 'OPEN', expectedVersion });
+        expect(await calendarRow(r)).toMatchObject({ settled: true, nextStep: 'NONE' });
+        expect(await reasonOf(reopen())).toBe('ERP_FILING_SCOPE_NOT_APPROVED');
+        await expect(prisma.erpFilingObligation.update({ where: { id: filing.id }, data: { status: 'OPEN', version: waived.version + 1 } })).rejects.toThrow(/ERP_FILING_SCOPE_NOT_APPROVED/);
+
+        await f.approveScope(r.bookId, 'SAF_T', 'IN_SCOPE');
+        expect(await calendarRow(r)).toMatchObject({ position: 'IN_SCOPE', settled: false, overdue: true, nextStep: 'REOPEN_FILING' });
+        expect(await reasonOf(r.prepare())).toBe('ERP_FILING_NOT_REQUIRED');
+        expect(await reasonOf(recordErpFilingOutcome(await t.as('clerk'), filing.id, { outcome: 'OPEN', expectedVersion: waived.version }))).toBe('ERP_FILINGS_MANAGE_REQUIRED');
+        expect(await reasonOf(reopen(1))).toBe('ERP_STALE_VERSION');
+        expect(await reopen()).toMatchObject({ status: 'OPEN', replayed: false });
+        expect(await reopen()).toMatchObject({ status: 'OPEN', replayed: true });
+        const trail = await prisma.auditLog.findMany({ where: { tenantId: w.T1, entityId: filing.id, action: { startsWith: 'ERP_FILING_' } }, orderBy: { createdAt: 'asc' }, select: { action: true } });
+        expect(trail.map((x) => x.action).slice(-2)).toEqual(['ERP_FILING_NOT_REQUIRED', 'ERP_FILING_REOPENED']);
+        expect(await r.prepare()).toMatchObject({ status: 'READY' });
+    });
+
+    it('takes an authority from the first hour of its first day in Sofia', async () => {
+        const r = await ready();
+        const { authority, activationCode } = await requestNapAuthority(await t.as('owner'), {
+            taxpayerId: r.taxpayerId, representativeRef: 'REP-1', services: ['SAF_T'], secretRef: 'vault://synthetic/nap', delegationEvidenceRef: 'DEL-1', validFrom: '2027-06-15', validTo: '2027-07-15',
+        } as Parameters<typeof requestNapAuthority>[1]);
+        const live = await activateNapAuthority(await t.as('controller'), authority.id, { activationCode, expectedVersion: 1 });
+        const at = (iso: string) => prepareErpFilingAttempt(r.owner, { ...r.input, authorityId: live.id, commandId: t.cmd() }, new Date(iso));
+        expect(await reasonOf(at('2027-06-14T20:30:00Z'))).toBe('ERP_NAP_AUTHORITY_NOT_YET_VALID');
+        expect(await reasonOf(at('2027-07-15T21:30:00Z'))).toBe('ERP_NAP_AUTHORITY_EXPIRED');
+        // Half past midnight in Sofia, still the day before in UTC.
+        expect(await at('2027-06-14T21:30:00Z')).toMatchObject({ status: 'READY' });
+    });
+
     it('hands off and closes a packet service only by its attempt, and waves it away only when that was approved', async () => {
         const r = await ready();
         const filing = await createErpFiling(r.owner, { bookId: r.bookId, service: 'SAF_T', periodLabel: '2026-02', deadline: '2026-03-31' });
@@ -377,7 +561,7 @@ describe('the register', () => {
 
 it('writes no name, address or secret into the history of an attempt', async () => {
     const rows = await prisma.auditLog.findMany({ where: { tenantId: w.T1, entity: 'ErpFilingAttempt' }, select: { action: true, detailsJson: true, details: true } });
-    const steps = ['PREPARED', 'HANDED_OFF', 'NOT_SENT', 'OWNER_CHANGED', 'SIGNING_REFUSED', 'UNCERTAIN', 'RECEIPT', 'ACCEPTED', 'REJECTED'];
+    const steps = ['PREPARED', 'HANDED_OFF', 'NOT_SENT', 'OWNER_CHANGED', 'SIGNING_REFUSED', 'UNCERTAIN', 'RECEIPT', 'RECEIPT_WITHDRAWN', 'ACCEPTED', 'REJECTED'];
     expect(rows.map((x) => x.action)).toEqual(expect.arrayContaining(steps.map((step) => `ERP_FILING_ATTEMPT_${step}`)));
     expect(JSON.stringify(rows)).not.toMatch(/@|vault:\/\/|Подател/);
 });

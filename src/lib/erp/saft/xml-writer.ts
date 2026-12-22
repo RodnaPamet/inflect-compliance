@@ -8,6 +8,7 @@
  * person has seen it.
  */
 import { minorAsText } from '../ledger';
+import type { SaftStated } from './records';
 
 export const SAFT_NAMESPACE = 'mf:nra:dgti:dxxxx:declaration:v1';
 const PREFIX = 'nsSAFT:';
@@ -46,6 +47,19 @@ export function quantityText(micro: bigint): string {
     const digits = (negative ? -micro : micro).toString().padStart(7, '0');
     const parts = digits.slice(-6).replace(/0+$/, '');
     return `${negative ? '-' : ''}${digits.slice(0, -6)}${parts === '' ? '' : `.${parts}`}`;
+}
+
+/** The digits the format gives a rate. The ledger keeps up to nine. */
+const RATE_DIGITS = 4;
+
+/** A rate as the file writes it, or null when it is too small for four digits and would read as nothing. */
+export function exchangeRateText(rate: string): string | null {
+    const [whole, frac = ''] = rate.split('.');
+    const digits = frac.padEnd(RATE_DIGITS + 1, '0');
+    const kept = BigInt(whole + digits.slice(0, RATE_DIGITS)) + (digits[RATE_DIGITS] >= '5' ? BigInt(1) : ZERO);
+    if (kept === ZERO) return null;
+    const text = kept.toString().padStart(RATE_DIGITS + 1, '0');
+    return `${text.slice(0, -RATE_DIGITS)}.${text.slice(-RATE_DIGITS)}`;
 }
 
 /** One element a line, so a check that names a line names a place. */
@@ -118,13 +132,17 @@ export class SaftXmlWriter {
         return this.raw(name, moneyText(minor));
     }
 
-    /** The four-part amount. Everything here is in the book's own currency. */
-    amount(name: string, minor: number | bigint, currency: string, withRate = false): this {
+    /**
+     * The four-part amount. `Amount` is always in the book's currency; the
+     * other three say what the document said, or the same again without one.
+     */
+    amount(name: string, minor: number | bigint, currency: string, stated: SaftStated | null = null): this {
         return this.group(name, () => {
             this.money('Amount', minor);
-            this.raw('CurrencyCode', currency);
-            this.money('CurrencyAmount', minor);
-            if (withRate) this.raw('ExchangeRate', '1.0000');
+            this.raw('CurrencyCode', stated?.currency ?? currency);
+            this.money('CurrencyAmount', stated?.amountMinor ?? minor);
+            const rate = stated && exchangeRateText(stated.rate);
+            if (rate) this.raw('ExchangeRate', rate);
         });
     }
 

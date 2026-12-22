@@ -21846,6 +21846,7 @@
       "ERP_FILING_HANDED_OFF": "Tax filing handed off",
       "ERP_FILING_FILED": "Tax filing filed",
       "ERP_FILING_NOT_REQUIRED": "Tax filing not required",
+      "ERP_FILING_REOPENED": "Tax filing opened again",
       "ERP_FILING_SCOPE_PROPOSED": "Decision whether a filing is due stated",
       "ERP_FILING_SCOPE_APPROVED": "Decision whether a filing is due approved",
       "ERP_FILING_SCOPE_DECLINED": "Decision whether a filing is due declined",
@@ -21863,6 +21864,7 @@
       "ERP_FILING_ATTEMPT_SIGNING_REFUSED": "Signing refused on a filing attempt",
       "ERP_FILING_ATTEMPT_UNCERTAIN": "Filing attempt with an unknown result",
       "ERP_FILING_ATTEMPT_RECEIPT": "NRA incoming number recorded on a filing attempt",
+      "ERP_FILING_ATTEMPT_RECEIPT_WITHDRAWN": "NRA incoming number taken back from a filing attempt",
       "ERP_FILING_ATTEMPT_ACCEPTED": "Filing attempt accepted by the NRA",
       "ERP_FILING_ATTEMPT_REJECTED": "Filing attempt rejected by the NRA",
       "ERP_FILING_ATTEMPT_NOT_SENT": "Filing attempt closed as not sent",
@@ -31446,7 +31448,7 @@
           "blockedGaps": "The file can be prepared once everything listed as missing is set.",
           "limits": "Good to know",
           "notConfirmed": "We check the file against the published SAF-T rules. The National Revenue Agency has not yet confirmed that its own check gives the same answer.",
-          "stock": "The stock file, which the agency asks for on request, needs the inventory part of the product. It is not available yet."
+          "stock": "The stock file, which the NRA asks for on request, needs the inventory part of the product. It is not available yet."
         },
         "gaps": {
           "count": "{count} in all",
@@ -31466,14 +31468,15 @@
           "PARTY_NUMBER": "Customers or suppliers without a usable number",
           "VAT_DECISION_MISSING": "Documents without a VAT decision",
           "STOCK_SOURCE_MISSING": "There are no stock records",
-          "OTHER": "Something else is missing"
+          "OTHER": "Something else is missing",
+          "VAT_NUMBER_MISSING": "The book has no VAT number"
         },
         "gapHelp": {
           "PERIOD_NOT_LOCKED": "The file takes only figures that can no longer change. A yearly file needs every month of the year closed.",
           "PROFILE_MISSING": "The file begins with the company’s address, contact person and bank accounts.",
-          "ACCOUNT_UNMAPPED": "Each account used in the period needs its match in the agency’s chart of accounts.",
-          "VAT_TREATMENT_UNMAPPED": "Each VAT treatment used in the period needs its match in the agency’s list.",
-          "UNIT_UNMAPPED": "Each unit on an invoice needs its match in the agency’s list.",
+          "ACCOUNT_UNMAPPED": "Each account used in the period needs its match in the NRA’s chart of accounts.",
+          "VAT_TREATMENT_UNMAPPED": "Each VAT treatment used in the period needs its match in the NRA’s list.",
+          "UNIT_UNMAPPED": "Each unit on an invoice needs its match in the NRA’s list.",
           "ITEM_UNMAPPED": "Goods need an eight-digit customs code; a service has one code of its own.",
           "ASSET_CLASS_UNMAPPED": "Each class of fixed assets needs its tax category.",
           "CUSTOMER_DETAILS_MISSING": "The file states the town and the country of every customer in the period.",
@@ -31481,7 +31484,8 @@
           "PARTY_NUMBER": "The number on the record is missing or not valid. Check both customers and suppliers.",
           "VAT_DECISION_MISSING": "Somebody must decide the VAT treatment of each document first.",
           "STOCK_SOURCE_MISSING": "This file needs the inventory part of the product, which is not available yet.",
-          "OTHER": "This version of the page has no words for it. Ask whoever supports the product."
+          "OTHER": "This version of the page has no words for it. Ask whoever supports the product.",
+          "VAT_NUMBER_MISSING": "The company is registered for VAT in this period, so the file has to state its number."
         },
         "gapAction": {
           "PERIOD_NOT_LOCKED": "Open the month close",
@@ -31495,7 +31499,8 @@
           "SUPPLIER_DETAILS_MISSING": "Open suppliers",
           "PARTY_NUMBER": "Check numbers",
           "VAT_DECISION_MISSING": "Open VAT",
-          "STOCK_SOURCE_MISSING": "Open stock"
+          "STOCK_SOURCE_MISSING": "Open stock",
+          "VAT_NUMBER_MISSING": "Open the books"
         },
         "company": {
           "title": "Company details",
@@ -31513,7 +31518,7 @@
           "vatNumber": "VAT number",
           "noVat": "Not registered for VAT",
           "contact": "Contact person",
-          "contactHint": "Whom the agency can ask about the file.",
+          "contactHint": "Whom the NRA can ask about the file.",
           "reach": "Telephone and email",
           "nameHint": "As it is registered, at most 70 characters.",
           "ibansHint": "One IBAN per line.",
@@ -31589,7 +31594,7 @@
           "identifierValue": "This number is not valid for the chosen kind."
         },
         "parties": {
-          "description": "The file states an address and a number for every customer and supplier in the period.",
+          "description": "The file states an address and a number for every customer and supplier in the period. Open one to fill it in.",
           "kindLabel": "Which list",
           "kind": {
             "CUSTOMER": "Customers",
@@ -31624,7 +31629,7 @@
           "VAT_EU": "VAT number in another EU country",
           "NUMBER_ABROAD": "Number in a country outside the EU",
           "PERSON_BG": "Bulgarian personal number",
-          "NRA_NUMBER": "Number given by the revenue agency",
+          "NRA_NUMBER": "Number given by the NRA",
           "OWN_CODE": "No number: use our own code"
         },
         "identifierHint": {
@@ -31644,7 +31649,7 @@
           "ASSET_CATEGORY": "Asset classes"
         },
         "codes": {
-          "description": "The agency has its own lists of codes. Say which of its codes stands for each of yours.",
+          "description": "The NRA has its own lists of codes. Open each of yours and choose the NRA code that stands for it.",
           "kindLabel": "Which codes",
           "colOwn": {
             "ACCOUNT": "Our account",
@@ -31653,7 +31658,7 @@
             "UNIT": "Our unit",
             "ASSET_CATEGORY": "Our asset class"
           },
-          "colTarget": "Agency code",
+          "colTarget": "NRA code",
           "suggested": "Suggested: {target}",
           "searchPlaceholder": "Search codes…",
           "resource": "code",
@@ -31672,14 +31677,14 @@
           "applyChosen": "Apply {count, plural, one {# suggestion} other {# suggestions}}",
           "applied": "{count, plural, one {# code is} other {# codes are}} set.",
           "formDesc": {
-            "ACCOUNT": "Choose the account in the agency’s chart that this one belongs to.",
-            "VAT_TREATMENT": "Choose the agency’s tax code for this treatment.",
+            "ACCOUNT": "Choose the account in the NRA’s chart that this one belongs to.",
+            "VAT_TREATMENT": "Choose the NRA’s tax code for this treatment.",
             "ITEM_COMMODITY": "Goods are named by their customs code. All services share one code.",
-            "UNIT": "Choose the agency’s unit for this one.",
+            "UNIT": "Choose the NRA’s unit for this one.",
             "ASSET_CATEGORY": "Choose the tax depreciation category and what kind of asset it is."
           },
           "target": {
-            "ACCOUNT": "Account in the agency’s chart",
+            "ACCOUNT": "Account in the NRA’s chart",
             "VAT_TREATMENT": "Agency tax code",
             "ITEM_COMMODITY": "Customs code",
             "UNIT": "Agency unit",
@@ -31716,14 +31721,14 @@
           "noCategory": "No tax category",
           "unitHint": "Search by a word or a code, in Bulgarian or English.",
           "unitType": "Type at least two letters.",
-          "unitNone": "No such unit in the agency’s list."
+          "unitNone": "No such unit in the NRA’s list."
         },
         "reason": {
           "SAME_CODE": "It has the same code.",
           "PARENT_CODE": "It begins with this account’s code.",
           "CONTROL_ACCOUNT": "It is the usual account for what this one is used for.",
           "SAME_NAME": "It has the same name.",
-          "TAX_TREATMENT": "It is the agency’s code for this treatment.",
+          "TAX_TREATMENT": "It is the NRA’s code for this treatment.",
           "SERVICE": "It is kept as a service.",
           "TAX_CATEGORY": "The asset class already has this tax category."
         },
@@ -31737,12 +31742,12 @@
         "refusal": {
           "ERP_STALE_VERSION": "Somebody changed this meanwhile. Close it and open it again.",
           "ERP_FIELD_INVALID": "One of the fields is not right.",
-          "ERP_SAFT_CODE_UNKNOWN": "This code is not in the agency’s list. Check it.",
+          "ERP_SAFT_CODE_UNKNOWN": "This code is not in the NRA’s list. Check it.",
           "ERP_SAFT_SOURCE_UNKNOWN": "The books no longer have this code. Reload the page.",
           "ERP_SAFT_CURRENCY": "A SAF-T file is prepared only for books kept in euro.",
           "ERP_SAFT_PERIOD_NOT_LOCKED": "Close the period first.",
           "ERP_SAFT_STOCK_SOURCE_MISSING": "This file needs the inventory part of the product, which is not available yet.",
-          "ERP_SAFT_VALIDATOR_UNVERIFIED": "The file cannot be handed in yet, because the agency has not confirmed that its check agrees with ours.",
+          "ERP_SAFT_VALIDATOR_UNVERIFIED": "The file cannot be handed in yet, because the NRA has not confirmed that its check agrees with ours.",
           "ERP_SAFT_TOO_LARGE": "This period has more records than one file can take. Ask whoever supports the product.",
           "ERP_PERSON_REQUIRED": "Only a person can do this, not an API key.",
           "FORBIDDEN": "You may not change this. Ask whoever keeps the books.",
@@ -31784,7 +31789,9 @@
           "ASSET_BALANCE": "Book value of assets",
           "STOCK_LINES": "Stock movements",
           "STOCK_RECEIVED": "Quantity received",
-          "STOCK_ISSUED": "Quantity issued"
+          "STOCK_ISSUED": "Quantity issued",
+          "SALES_LEDGER": "Sales documents, as in the customers’ accounts",
+          "PURCHASES_LEDGER": "Purchase documents, as in the suppliers’ accounts"
         },
         "count": {
           "accounts": "Accounts",
@@ -31822,6 +31829,19 @@
             "INVALID": "The file does not follow the published SAF-T rules. It must not be handed in.",
             "UNRESOLVED": "The file could not be checked against the published SAF-T rules."
           }
+        },
+        "warnings": {
+          "title": "Worth checking"
+        },
+        "warning": {
+          "DOCUMENT_REVERSED": "Documents whose entry was reversed"
+        },
+        "warningHelp": {
+          "DOCUMENT_REVERSED": "Each still goes into the file. If the reversal was meant to cancel the document, the totals will not agree until the document is corrected."
+        },
+        "readAgain": {
+          "company": "The saved details can no longer be used. Enter them again. Saving makes a new version.",
+          "party": "What was saved here can no longer be used. Enter it again. Saving makes a new version."
         }
       },
       "settings": {
@@ -31848,7 +31868,7 @@
       },
       "corporateTax": {
         "title": "Corporate tax",
-        "description": "From the year’s accounting result to the tax due, line by line. A working schedule for the annual return under Article 92. Nothing here is sent to the revenue agency (NAP).",
+        "description": "From the year’s accounting result to the tax due. Nothing here is sent to the NRA.",
         "loadFailed": "This year’s corporate tax could not be read. Reload the page to try again.",
         "noPeriods": "No accounting months yet",
         "noPeriodsDesc": "Open the first month of this book in the ledger. The year can then be chosen here.",
@@ -31883,7 +31903,8 @@
           "toPay": "Left to pay",
           "overpaid": "Overpaid",
           "settled": "Fully covered by the advances paid",
-          "afterAdvances": "After {amount} paid in advance"
+          "afterAdvances": "After {amount} paid in advance",
+          "withoutAdvances": "Nothing was paid in advance"
         },
         "step": {
           "NO_RULES": "There are no tax rules for {year} here",
@@ -31901,7 +31922,7 @@
           "BLOCKERS": "Each problem is listed in the computation, with the place to fix it.",
           "BOOK": "The tax worked out below differs from what the books show. Propose the entry on December’s close. Another person approves it.",
           "LOCK": "The tax is on the books. Once December is locked the figures are final and the filing packet can be prepared.",
-          "PREPARE": "The tax on the books agrees with the computation. Prepare the packet, have it approved, and file the return yourself."
+          "PREPARE": "The tax on the books agrees with the computation. The next steps are the filing packet, its approval and the filing itself, which a person does."
         },
         "stepReadOnly": "Somebody who keeps the books does this.",
         "stepAction": {
@@ -31982,7 +32003,8 @@
           "CIT_STATEMENTS_NOT_APPROVED": "The financial statements are not approved",
           "CIT_STATEMENTS_TO_CORRECT": "The approved financial statements need a correction",
           "CIT_FORM_NOT_PUBLISHED": "The form for this year is not published",
-          "generic": "Something to check"
+          "generic": "Something to check",
+          "CIT_DEFERRED_TAX": "Deferred tax was booked at the close"
         },
         "finding": {
           "moreAssets": "{about}: this also holds for {more} more assets.",
@@ -32015,7 +32037,8 @@
           "CIT_STATEMENTS_NOT_APPROVED": "The return rests on the year’s financial statements, and none is approved yet.",
           "CIT_STATEMENTS_TO_CORRECT": "The year changed after the statements were approved. Prepare a new revision.",
           "CIT_FORM_NOT_PUBLISHED": "The form for {about} is not published yet. The line numbers follow the last known form and may change.",
-          "generic": "A check found something this page has no words for yet. Ask your accountant before filing."
+          "generic": "A check found something this page has no words for yet. Ask your accountant before filing.",
+          "CIT_DEFERRED_TAX": "{amount} of the tax booked at the close is deferred tax. It is not part of the tax due and is not compared with it. Check that it was meant as deferred tax."
         },
         "rows": {
           "title": "From accounting result to tax due",
@@ -32208,12 +32231,14 @@
           "badRef": "Use letters, digits, spaces and . _ : / # № - only, starting with a letter or digit.",
           "explanationHint": "Why the amount changes the tax result. The approver and an inspector read this.",
           "shaHint": "Optional. The SHA-256 checksum of the file, 64 characters, if you want to tie the amount to that exact file.",
-          "badSha": "A SHA-256 checksum is 64 characters: digits and the letters a to f."
+          "badSha": "A SHA-256 checksum is 64 characters: digits and the letters a to f.",
+          "zeroHint": "Zero is an answer here: it says tax paid abroad covers the whole tax. Leave the line out if there is no such relief."
         },
         "badAmount": {
           "entry": "Enter an amount above zero with at most two decimals, such as 1200.50.",
           "figure": "Enter zero or an amount with at most two decimals, such as 1200.50.",
-          "signed": "Enter an amount with at most two decimals. It may start with a minus."
+          "signed": "Enter an amount with at most two decimals. It may start with a minus.",
+          "entryOrZero": "Enter zero or an amount with at most two decimals, such as 1200.50."
         },
         "field": {
           "entryCode": "Line, year or month",
@@ -32345,7 +32370,7 @@
         },
         "packet": {
           "notice": "A working schedule, not the form itself",
-          "noticeHint": "Use it to fill in the annual return in the revenue agency’s portal. This page files nothing.",
+          "noticeHint": "Use it to fill in the annual return in the NRA’s portal. This page files nothing.",
           "title": "Corporate tax for {year}",
           "unknown": "This packet’s contents cannot be shown here",
           "unknownHint": "It was made in a format this version of the page does not know. The packet itself is unchanged. Download its files to read it.",
@@ -32549,7 +32574,9 @@
           "RECORD_DECISION": "Record the NRA’s decision",
           "CORRECT_REJECTION": "Correct what was rejected",
           "USE_TAX_PACKAGES": "Continue on the VAT page",
-          "NONE": "Nothing to do"
+          "NONE": "Nothing to do",
+          "TELL_NAP_IN_WRITING": "Tell the NRA in writing",
+          "REOPEN_FILING": "Open it again: it is owed"
         },
         "calendar": {
           "colFiling": "Filing",
@@ -32669,7 +32696,8 @@
           "done": {
             "APPROVED": "The decision is approved.",
             "DECLINED": "The decision is declined."
-          }
+          },
+          "how": "Each decision says whether the company owes a filing and why. Only an approved one counts in the calendar."
         },
         "facts": {
           "vatRegistered": "Registered for VAT",
@@ -32720,7 +32748,8 @@
         "submissions": {
           "which": "{period}, version {revision}, submission {no}",
           "colStatus": "Status",
-          "waits": "{count, plural, one {# day} other {# days}} open",
+          "waits": "{count, plural, one {# day open} other {# days open}}",
+          "openedToday": "Opened today",
           "colPrepared": "Prepared",
           "emptyMatchingTitle": "No submissions match",
           "noSubmissions": "No submissions yet",
@@ -32774,7 +32803,7 @@
           "turnOff": {
             "title": "Let one person approve?",
             "description": "Whoever states a decision or prepares a filing packet may also approve it.",
-            "marked": "Everything one person approves alone is marked for good. You can turn this back on at any time.",
+            "marked": "Everything one person approves alone is marked for good. You can ask for a second person again at any time.",
             "confirm": "Let one person approve"
           },
           "turnOn": {
@@ -32900,7 +32929,9 @@
               "description": "A new version is prepared from the books as they are now. The accepted one stays unchanged.",
               "afterRejection": "A new version is prepared from the books as they are now. Correct what the NRA rejected first."
             }
-          }
+          },
+          "fileHash": "Checksum (SHA-256)",
+          "fileHashOf": "Checksum of {name}"
         },
         "wait": {
           "BUILDING": "The packet is not finished. Whoever prepares it can continue.",
@@ -32915,7 +32946,8 @@
           "PREPARE_ATTEMPT_OTHER": "The packet is approved. It waits for whoever files with the NRA.",
           "ATTEMPT": "A submission is under way. Its next step is under Submissions.",
           "ACCEPTED": "The NRA accepted this packet. If the books change, prepare a correction.",
-          "REJECTED": "The NRA rejected this packet. Correct what it named, then prepare a new version."
+          "REJECTED": "The NRA rejected this packet. Correct what it named, then prepare a new version.",
+          "WRITTEN_NOTICE": "The NRA is told of this correction in writing. The packet holds the figures for that letter, and nothing is uploaded from it."
         },
         "withdrawCode": {
           "PREPARED_IN_ERROR": "It was prepared by mistake",
@@ -32944,7 +32976,7 @@
           "name": "Submission {no}",
           "how": "Nothing is sent to the NRA from here. A person uploads the files at the NRA portal, then records the incoming number here.",
           "none": "No submissions yet",
-          "noneHint": "A submission starts once the packet is approved.",
+          "noneHint": "Prepare one from the approved packet.",
           "incomingNumber": "Incoming number",
           "incomingNumberHint": "Exactly as the NRA gave it.",
           "receivedAt": "Received",
@@ -32987,7 +33019,8 @@
             "uncertain": "Not certain it was sent",
             "signingRefused": "Signing failed",
             "notSent": "Close as not sent",
-            "owner": "Change who is responsible"
+            "owner": "Change who is responsible",
+            "receiptWithdrawn": "Wrong incoming number"
           },
           "done": {
             "handOff": "The submission is handed off.",
@@ -32997,7 +33030,8 @@
             "signingRefused": "It is recorded that signing failed.",
             "notSent": "The submission is closed as not sent.",
             "owner": "The responsible person is changed.",
-            "prepare": "The submission is prepared."
+            "prepare": "The submission is prepared.",
+            "receiptWithdrawn": "The incoming number is taken back."
           },
           "confirm": {
             "handOff": {
@@ -33022,20 +33056,27 @@
             },
             "signingRefused": {
               "title": "Did the signing fail?",
-              "description": "The filing was not signed, so nothing was sent. You can hand it off again.",
+              "description": "If the filing was not signed, nothing was sent. You can hand it off again.",
               "confirm": "Record"
             },
             "notSent": {
               "title": "Close this as not sent?",
               "description": "Do this only if nothing reached the NRA. A new submission can then be prepared.",
-              "confirm": "Close"
+              "confirm": "Close as not sent"
             },
             "owner": {
               "title": "Change who is responsible?",
               "description": "The new person records the number and the answer from now on.",
               "confirm": "Change"
+            },
+            "receiptWithdrawn": {
+              "title": "Take this incoming number back?",
+              "description": "The submission waits for its right number again. The history keeps the number written by mistake.",
+              "confirm": "Take back"
             }
-          }
+          },
+          "mistake": "Checksum of what shows the mistake",
+          "mistakeHint": "For example the page of the portal with the right number. Read it from the file."
         },
         "attemptEvent": {
           "PREPARED": "Prepared",
@@ -33046,7 +33087,8 @@
           "ACCEPTED": "Accepted by the NRA",
           "REJECTED": "Rejected by the NRA",
           "NOT_SENT": "Closed as not sent",
-          "OWNER_CHANGED": "Responsible person changed"
+          "OWNER_CHANGED": "Responsible person changed",
+          "RECEIPT_WITHDRAWN": "Incoming number taken back"
         },
         "attemptCode": {
           "CANCELLED_BEFORE_HANDOFF": "Cancelled before it was handed off",
@@ -33061,7 +33103,10 @@
           "NUMBER_NOT_SHOWN": "No incoming number was shown",
           "NO_ANSWER": "No answer came",
           "UNREADABLE_ANSWER": "The answer could not be read",
-          "ANSWERED_UNCONFIRMED": "There was an answer, but nothing confirms it"
+          "ANSWERED_UNCONFIRMED": "There was an answer, but nothing confirms it",
+          "MISTYPED_NUMBER": "The number was written wrongly",
+          "ANOTHER_FILING": "The number belongs to another filing",
+          "NOT_A_RECEIPT": "This was not an incoming number"
         },
         "need": {
           "reason": "Choose a reason.",
@@ -33075,7 +33120,8 @@
           "moment": "Choose the day and the time.",
           "notice": "Add the checksum of the NRA’s notice, or read it from the file.",
           "outcome": "Choose the decision.",
-          "fewerCodes": "Write at most {max} error codes."
+          "fewerCodes": "Write at most {max} error codes.",
+          "mistake": "Add the checksum of what shows the mistake."
         },
         "finding": {
           "CIT_FACTS_MISSING": "State whether the company was active and how it handles losses and advances.",
@@ -33124,8 +33170,7 @@
           "DOCUMENT_NOT_IN_VAT_RETURN": "A document is in this file, but not in the month’s VAT return.",
           "DOCUMENT_IN_OTHER_VAT_MONTH": "A document’s VAT is reported in another month.",
           "VAT_ENTRY_NOT_IN_FILE": "The VAT return has entries that this file does not hold.",
-          "DOCUMENT_CURRENCY": "A document is not in the currency of the book.",
-          "DOCUMENT_FOREIGN_CURRENCY": "A document was issued in a foreign currency. The file holds it in euro.",
+          "DOCUMENT_CURRENCY": "The entry of a document does not show its amounts in its own currency, or the NRA does not list that currency.",
           "DOCUMENT_NOT_POSTED": "An approved document is not posted to the ledger.",
           "BALANCE_CURRENCY": "An account has a balance in another currency.",
           "PAYMENT_NOT_CLASSIFIED": "A journal moves money in a way the payment section cannot show.",
@@ -33154,7 +33199,37 @@
           "TWICE": "A record is in the file twice.",
           "HEADER": "The general details of the file are not right.",
           "TOTALS": "The amounts of a record do not add up.",
-          "generic": "A check found something this page has no words for yet. Ask your accountant before filing."
+          "generic": "A check found something this page has no words for yet. Ask your accountant before filing.",
+          "DOCUMENT_REVERSED": "The entry behind a document was reversed. Check whether the document still belongs in this month.",
+          "OPENING_NOT_COMPARED": "The opening balances could not be compared, because the month before is not closed here. Check them against your earlier books.",
+          "VAT_NUMBER_MISSING": "The company is registered for VAT in this period, but the book has no VAT number.",
+          "ASSET_ACCOUNT_UNREGISTERED": "An asset account has a balance, but no registered asset uses it.",
+          "DOUBT_TOTAL_SIGNS": "A total is right only if credit lines are taken off debit lines. The NRA does not say which way it adds them.",
+          "DOUBT_INVOICE_PARTY": "A sale names a supplier, or a purchase names a customer. That is expected only for a self-charge protocol.",
+          "DOUBT_INVOICE_NO_PARTY": "A document names no customer or supplier.",
+          "DOUBT_INVOICE_DATE": "A document is dated after the month of the file.",
+          "DOUBT_INVOICE_PERIOD": "A document belongs to another month than the file.",
+          "DOUBT_PAYMENT_DATE": "A payment is posted outside the month of the file.",
+          "DOUBT_NO_PARTY": "A ledger line names no customer or supplier in the form the NRA expects.",
+          "DOUBT_TWO_PARTIES": "A ledger line names both a customer and a supplier. The NRA expects one of them.",
+          "DOUBT_TRANSACTION_TWICE": "The same ledger entry is in the file twice.",
+          "DOUBT_POSTING_DATE": "A ledger entry is posted outside the month of the file.",
+          "DOUBT_BYTE_ORDER_MARK": "The file starts with a hidden mark that the NRA’s examples do not have.",
+          "DOUBT_EIK_LENGTH": "The company number in the file does not have nine digits. The NRA does not describe files for a branch.",
+          "DOUBT_EIK_CHECK_DIGIT": "The last digit of a company number does not match the rest. Check it for a typing mistake.",
+          "DOUBT_HEADER_COMMENT_CYRILLIC": "The letter for the kind of file is Cyrillic. The NRA’s examples use a Latin one.",
+          "DOUBT_FILE_VERSION": "The file states another version of the format than the one in force.",
+          "DOUBT_SCHEMA_LOCATION": "The file names a place to load the format from. The NRA’s examples do not.",
+          "DOUBT_ANALYSIS_NOT_LISTED": "An analytical code is used that the file does not list.",
+          "DOUBT_PARTY_ACCOUNT_NOT_LISTED": "The account of a customer or supplier is not among the accounts in the file.",
+          "DOUBT_EMPTY_RECORD_NOT_PUBLISHED": "A part of the file has no records and holds an empty one in their place. The NRA does not say how to show an empty part, so its service may refuse this.",
+          "DOUBT_TAX_PERCENTAGE": "A tax rate looks like a fraction. Twenty per cent is written 20.",
+          "DOUBT_QUANTITY_ISSUED_SIGN": "The total of issued stock is positive while its lines are negative. The NRA’s rules can be read either way.",
+          "DOUBT_ASSET_DATE": "A movement of an asset is dated outside the year of the file.",
+          "DOUBT_MOVEMENT_DATE": "A stock movement is dated outside the period of the file.",
+          "DOUBT_PARTY_ID_PERSON": "A company number has ten digits, like a personal number. A private person is marked differently.",
+          "DOUBT_PERSONAL_NUMBER_CHECK_DIGIT": "The last digit of a personal number does not match the rest. Check it for a typing mistake.",
+          "DOUBT_IBAN_CHECK_DIGITS": "The control digits of an IBAN do not match. Check it for a typing mistake."
         },
         "findingValue": {
           "amount": "Amount",
@@ -33195,7 +33270,9 @@
           "vat": "VAT",
           "vatPeriod": "VAT month",
           "written": "Written, bytes",
-          "year": "Year"
+          "year": "Year",
+          "accounts": "Accounts",
+          "reversedOn": "Reversed on"
         },
         "refusal": {
           "ERP_ASSET_REGISTER_TOO_LARGE": "The asset register is too large to be read for this packet.",
@@ -33217,8 +33294,7 @@
           "ERP_FILING_CHANNEL_NOT_VERIFIED": "Sending directly to the NRA is not available. A person files at the portal.",
           "ERP_FILING_CONTENT_CHANGED": "This is not the content you read. Read the packet again.",
           "ERP_FILING_DEADLINE_NEEDED": "Choose the day the NRA named first.",
-          "ERP_FILING_DEADLINE_PASSED": "The day passed after this correction was prepared. Prepare it again.",
-          "ERP_FILING_DISPATCH_PAUSED": "Handing filings off is switched off for now. Nothing can be sent or recorded as sent.",
+          "ERP_FILING_DISPATCH_PAUSED": "Handing filings off is switched off for now. Answers to what was already handed off can still be recorded.",
           "ERP_FILING_EVENT_TIME": "The time comes after the step before it, and is not in the future.",
           "ERP_FILING_EVIDENCE_REQUIRED": "Keep the document that shows this, and add its checksum.",
           "ERP_FILING_FILES_RESTRICTED": "The files name people and accounts. Only people who prepare, approve or file them may open them.",
@@ -33227,7 +33303,7 @@
           "ERP_FILING_NEEDS_PROCESSING_DECISION": "An incoming number does not close this. Record the NRA’s decision on the submission.",
           "ERP_FILING_NOTHING_TO_CORRECT": "Nothing filed for this period can be corrected.",
           "ERP_FILING_NOT_OPEN": "This filing was already handed off or closed. Read it again.",
-          "ERP_FILING_NOT_REQUIRED": "It is recorded that this filing is not required, and that is final.",
+          "ERP_FILING_NOT_REQUIRED": "It is recorded that this filing is not required. Open it again in the calendar first, if it is owed.",
           "ERP_FILING_NOT_SENT_CODE": "This reason does not show that nothing was sent.",
           "ERP_FILING_NO_RULES": "There are no rules for this period yet.",
           "ERP_FILING_OUT_OF_SCOPE": "It was approved that this filing is not owed for the period.",
@@ -33269,7 +33345,24 @@
           "ERP_TAX_RULESET_NOT_APPROVED": "An accountant approves the rules first, under Setup.",
           "ERP_TAX_RULES_CHANGED": "The rules changed since you read them. They have been read again; review them once more.",
           "NO_ANSWER": "No answer came back. You can send the same step again; it is not done twice.",
-          "generic": "This could not be done. Read the page again and try once more."
+          "generic": "This could not be done. Read the page again and try once more.",
+          "ERP_FILING_CORRECTION_BASIS_CHANGED": "How this filing may be corrected has changed since. Prepare the correction again.",
+          "ERP_FILING_SIGNED_FILE_RECORDED": "A signed file was recorded at the handoff. Say what became of that file instead.",
+          "ERP_FILING_WRITTEN_NOTICE_NEEDED": "The NRA is told of this correction in writing, so there is nothing to submit from here."
+        },
+        "reopen": {
+          "title": "Open {service}, {period} again?",
+          "description": "It was marked as not required, but it was decided since that it is owed. The history keeps both.",
+          "confirm": "Open again",
+          "done": "The filing is open again."
+        },
+        "findingSubject": {
+          "asset": "Asset {value}",
+          "year": "Year {value}",
+          "line": "Line {value}",
+          "annex": "Form {value}",
+          "journal": "Journal entry {value}",
+          "place": "Place in the file: {value}"
         }
       }
     },

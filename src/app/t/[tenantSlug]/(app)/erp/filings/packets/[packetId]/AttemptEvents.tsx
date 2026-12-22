@@ -22,9 +22,9 @@ export function AttemptEvents({ events, nameOf }: { events: readonly FilingAttem
                         return key && e.eventKind !== 'REJECTED' ? t(`erp.filings.attemptCode.${key}`) : code;
                     });
                     const more = [
-                        ...codes,
+                        ...(e.eventKind === 'REJECTED' && codes.length > 0 ? [`${t('erp.filings.attempt.codes')}: ${codes.join(', ')}`] : codes),
                         ...(e.incomingNumber ? [`${t('erp.filings.attempt.incomingNumber')}: ${e.incomingNumber}`] : []),
-                        ...(e.acquisition ? [t(`erp.taxPackage.acquisition.${e.acquisition}`)] : []),
+                        ...(e.acquisition && e.acquisition !== 'INFLECT' ? [t(`erp.taxPackage.acquisition.${e.acquisition}`)] : []),
                         ...(e.eventKind === 'OWNER_CHANGED' ? [nameOf(e.ownerUserId)] : []),
                     ];
                     return (

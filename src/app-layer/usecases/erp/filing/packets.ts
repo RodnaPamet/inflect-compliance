@@ -19,14 +19,16 @@ import { logEvent } from '@/app-layer/events/audit';
 import { ConflictError, forbidden, internal, notFound } from '@/lib/errors/types';
 import { contentHashOf, sha256Hex } from '@/lib/erp/vat/hash';
 import { ERP_TAX_PACKAGES_ACTIVE } from '@/lib/erp/tax-brake';
+import { ERP_FILING_DISPATCH_ACTIVE } from '@/lib/erp/filing/brake';
 import { filingDeadline } from '@/lib/erp/filing/calendar';
 import {
     ERP_PACKET_PART_KINDS, ERP_PACKET_SERVICES, ERP_PACKET_STATUSES, ERP_PACKET_WITHDRAW_CODES, FILING_FINDINGS_MAX, filingPeriodBounds,
-    OPEN_ATTEMPT_STATUSES, OPEN_PACKET_STATUSES, warningCodesOf, type ErpAmendmentBasis, type ErpDatasetKind, type ErpPacketPartKind, type ErpPacketService,
+    OPEN_ATTEMPT_STATUSES, OPEN_PACKET_STATUSES, warningCodesOf, type ErpDatasetKind, type ErpPacketPartKind, type ErpPacketService,
     type FilingFinding,
 } from '@/lib/erp/filing/contract';
 import { assertErp, assertErpCommandId, assertErpPerson, erpFingerprint, erpPageSize, erpStaleVersion, holdsErpKey, isErpPerson, isErpRecordId, recordErpDenial } from '../policy';
 import { asJson, cleanTaxRef, lockTaxBook, oneOf, readTaxBook, sofiaDay } from '../tax-support';
+import { amendmentOf, correctionBasisRefusalInTx, rulesRefusalInTx } from './amendments';
 import type { FilingBook, FilingPacketService } from './packet-service';
 import { packetServiceOf } from './services';
 import { cleanFilingPeriod, filingOnePersonAllowedInTx, scopeInForceInTx } from './support';
@@ -43,12 +45,23 @@ const packetSelect = {
 } as const satisfies Prisma.ErpFilingPacketSelect;
 export type FilingPacketRow = Prisma.ErpFilingPacketGetPayload<{ select: typeof packetSelect }>;
 
+/**
+ * The hash of a file kept in pieces. A service that splits a file joins it
+ * once, to check it, and states the whole file's size and hash in its frozen
+ * content. Null when it stated none, or stated another file's.
+ */
+function wholeFileHash(content: unknown, byteLength: number): string | null {
+    const stated = (content ?? {}) as { sha256?: unknown; byteLength?: unknown };
+    return typeof stated.sha256 === 'string' && /^[0-9a-f]{64}$/.test(stated.sha256) && stated.byteLength === byteLength ? stated.sha256 : null;
+}
+
 /** A packet as a screen reads it: what it says and every step taken, without its working state. */
 export function filingPacketView(p: FilingPacketRow) {
     const { buildJson, commandId, commandHash, contentJson, findingsJson, parts, ...row } = p;
     const files = [...new Set(parts.map((x) => x.partKind))].map((partKind) => {
         const own = parts.filter((x) => x.partKind === partKind);
-        return { partKind, pieces: own.length, byteLength: own.reduce((n, x) => n + x.byteLength, 0), recordCount: own.reduce((n, x) => n + x.recordCount, 0) };
+        const byteLength = own.reduce((n, x) => n + x.byteLength, 0);
+        return { partKind, pieces: own.length, byteLength, recordCount: own.reduce((n, x) => n + x.recordCount, 0), sha256: own.length === 1 ? own[0].partSha256 : wholeFileHash(contentJson, byteLength) };
     });
     return { ...row, content: contentJson, findings: (findingsJson ?? []) as unknown as FilingFinding[], files };
 }
@@ -88,40 +101,6 @@ async function moveFilingPacketInTx(db: PrismaTx, ctx: RequestContext, from: Fil
 }
 
 // ─── Prepare ──────────────────────────────────────────────────────────────
-
-type SettledPacket = { id: string; settledOutcome: string | null; amendsPacketId: string | null; amendmentBasis: string | null };
-
-/** Accepted statutory corrections of a period. One accepted after a rejection counts as what the rejected one was. */
-function statutoryCorrectionsTaken(settled: readonly SettledPacket[]): number {
-    const byId = new Map(settled.map((s) => [s.id, s]));
-    const isStatutory = (first: SettledPacket): boolean => {
-        let s: SettledPacket | undefined = first;
-        while (s?.amendmentBasis === 'REJECTED_BY_AUTHORITY' && s.amendsPacketId) s = byId.get(s.amendsPacketId);
-        return s?.amendmentBasis === 'STATUTORY_CORRECTION';
-    };
-    return settled.filter((s) => s.settledOutcome === 'ACCEPTED' && isStatutory(s)).length;
-}
-
-/** Which settled packet a new one corrects, and how. A first packet corrects none. */
-async function amendmentOf(
-    db: PrismaTx, ctx: RequestContext, bookId: string, service: FilingPacketService, periodLabel: string, corrects: string | undefined, today: string,
-): Promise<{ amendsPacketId: string; amendmentBasis: ErpAmendmentBasis } | Record<string, never>> {
-    const settled = await db.erpFilingPacket.findMany({
-        where: { tenantId: ctx.tenantId, bookId, filingService: service.service, periodLabel, settledOutcome: { not: null } },
-        orderBy: { revision: 'desc' }, take: 50, select: { id: true, settledOutcome: true, amendsPacketId: true, amendmentBasis: true },
-    });
-    const last = settled[0];
-    if (!last) {
-        if (corrects) throw new ConflictError('Nothing filed for this period can be corrected.', { reason: 'ERP_FILING_NOTHING_TO_CORRECT' });
-        return {};
-    }
-    // A rejected one is replaced by the next; an accepted one only when a person says they correct it.
-    if (last.settledOutcome === 'REJECTED') return { amendsPacketId: last.id, amendmentBasis: 'REJECTED_BY_AUTHORITY' };
-    if (corrects !== last.id) throw new ConflictError('This period is already accepted. Say which filing you correct.', { reason: 'ERP_FILING_ALREADY_ACCEPTED', packetId: last.id });
-    const basis = service.correctionBasis(periodLabel, today, statutoryCorrectionsTaken(settled));
-    if (typeof basis !== 'string') throw new ConflictError(basis.message, { reason: basis.reason });
-    return { amendsPacketId: last.id, amendmentBasis: basis };
-}
 
 /** Start a period's packet. It is written by `continueErpFilingPacket`, one step at a time. */
 export async function prepareErpFilingPacket(
@@ -206,7 +185,12 @@ export async function continueErpFilingPacket(ctx: RequestContext, packetId: str
                 },
             });
         }
-        if (!step.done) return { row: await moveFilingPacketInTx(db, ctx, p, { buildJson: asJson(step.state) }), stale: false, replayed: false };
+        // Whoever wrote a piece of it worked on it, so they do not approve it as a second person.
+        const wrote = [...p.contributorUserIds, p.preparedByUserId, ctx.userId as string];
+        if (!step.done) {
+            const row = await moveFilingPacketInTx(db, ctx, p, { buildJson: asJson(step.state), contributorUserIds: [...new Set(wrote)].sort() });
+            return { row, stale: false, replayed: false };
+        }
         const parts = await db.erpFilingPacketPart.findMany({
             where: { tenantId: ctx.tenantId, packetId: p.id }, orderBy: [{ partKind: 'asc' }, { partNo: 'asc' }], take: 2_000, select: { partKind: true, partNo: true, partSha256: true },
         });
@@ -217,7 +201,7 @@ export async function continueErpFilingPacket(ctx: RequestContext, packetId: str
             packetStatus: 'DRAFT', buildJson: Prisma.DbNull, contentJson: content,
             contentHash: contentHashOf({ contract: ERP_FILING_PACKET_CONTRACT, service: p.filingService, periodLabel: p.periodLabel, content, parts }),
             findingsJson: asJson([...blockers, ...warnings].slice(0, FILING_FINDINGS_MAX)), blockerCount: blockers.length, warningCount: warnings.length,
-            warningCodes: warningCodesOf(step.findings), contributorUserIds: [...new Set([p.preparedByUserId, ...step.contributorUserIds])].sort(),
+            warningCodes: warningCodesOf(step.findings), contributorUserIds: [...new Set([...wrote, ...step.contributorUserIds])].sort(),
         });
         await logEvent(db, ctx, {
             action: 'ERP_FILING_PACKET_PREPARED', entityType: 'ErpFilingPacket', entityId: row.id,
@@ -266,15 +250,7 @@ async function refusalToAdvance(db: PrismaTx, ctx: RequestContext, p: FilingPack
     if (today <= filingPeriodBounds(p.periodLabel).endsOn) return new ConflictError('The period has not ended.', { reason: 'ERP_FILING_PERIOD_NOT_ENDED' });
     const scope = await scopeInForceInTx(db, ctx, p.bookId, p.filingService as ErpPacketService, p.periodLabel);
     if (scope?.scopeDecision !== 'IN_SCOPE') return new ConflictError('It is no longer approved that this filing is owed for the period.', { reason: 'ERP_FILING_OUT_OF_SCOPE' });
-    const due = filingDeadline(p.filingService as ErpPacketService, p.periodLabel);
-    if (p.amendmentBasis === 'REPLACE_BEFORE_DEADLINE' && due && today > due.dueDay) {
-        return new ConflictError('The deadline passed since this correction was prepared. Prepare it again.', { reason: 'ERP_FILING_DEADLINE_PASSED' });
-    }
-    const review = await db.erpTaxRulesetReview.findFirst({
-        where: { tenantId: ctx.tenantId, bookId: p.bookId, rulesetVersion: p.rulesetVersion, rulesetHash: p.rulesetHash }, orderBy: { createdAt: 'desc' }, select: { reviewOutcome: true },
-    });
-    if (review?.reviewOutcome !== 'APPROVED') return new ConflictError('An accountant approves these rules first.', { reason: 'ERP_TAX_RULESET_NOT_APPROVED' });
-    return null;
+    return (await correctionBasisRefusalInTx(db, ctx, serviceOf(p), p, now)) ?? rulesRefusalInTx(db, ctx, p);
 }
 
 /** The approved packet's hash: the figures and files, what they came from, the rules and the accepted warnings. */
@@ -444,7 +420,7 @@ export async function getErpFilingRules(ctx: RequestContext, input: { bookId: st
     return runInTenantContext(ctx, async (db) => {
         const book = await readTaxBook(db, ctx, input.bookId);
         const reviews = await db.erpTaxRulesetReview.findMany({
-            where: { tenantId: ctx.tenantId, bookId: book.id, rulesetVersion: rules.version }, orderBy: { createdAt: 'desc' }, take: 20, select: reviewSelect,
+            where: { tenantId: ctx.tenantId, bookId: book.id, rulesetVersion: rules.version }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 20, select: reviewSelect,
         });
         return {
             bookId: book.id, service: code, periodLabel, ...rules, reviews, approved: reviews.find((r) => r.rulesetHash === rules.hash)?.reviewOutcome === 'APPROVED',
@@ -467,7 +443,7 @@ export async function reviewErpFilingRules(
         const book = await readTaxBook(db, ctx, input.bookId);
         await lockTaxBook(db, book.id);
         const last = await db.erpTaxRulesetReview.findFirst({
-            where: { tenantId: ctx.tenantId, bookId: book.id, rulesetVersion: rules.version, rulesetHash: rules.hash }, orderBy: { createdAt: 'desc' }, select: reviewSelect,
+            where: { tenantId: ctx.tenantId, bookId: book.id, rulesetVersion: rules.version, rulesetHash: rules.hash }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: reviewSelect,
         });
         if (last && last.reviewOutcome === reviewOutcome && last.opinionRef === opinionRef && last.reviewedByUserId === ctx.userId) return { ...last, replayed: true };
         const row = await db.erpTaxRulesetReview.create({
@@ -516,7 +492,7 @@ export async function listErpFilingPackets(
     });
 }
 
-export async function getErpFilingPacket(ctx: RequestContext, packetId: string) {
+export async function getErpFilingPacket(ctx: RequestContext, packetId: string, now = new Date()) {
     await assertErp(ctx, 'view', 'ErpFilingPacket', packetId);
     return runInTenantContext(ctx, async (db) => {
         const p = await readFilingPacketInTx(db, ctx, packetId);
@@ -540,21 +516,25 @@ export async function getErpFilingPacket(ctx: RequestContext, packetId: string) 
         const draft = p.packetStatus === 'DRAFT' || p.packetStatus === 'PENDING_APPROVAL';
         const live = draft || (p.packetStatus === 'APPROVED' && !p.settledOutcome);
         const current = live ? await filingPacketIsCurrentInTx(db, ctx, p) : true;
-        const refusal = draft ? await refusalToAdvance(db, ctx, p, new Date()) : null;
+        const refusal = live ? await refusalToAdvance(db, ctx, p, now) : null;
         const ready = draft && current && ERP_TAX_PACKAGES_ACTIVE && refusal === null;
         const own = workedOn(p, ctx.userId);
         const separate = own && !(await filingOnePersonAllowedInTx(db, ctx, p.bookId));
+        // What came after the authority's last decision and was closed again leaves that decision to be corrected.
+        const lastDecided = revisions.find((r) => r.settledOutcome !== null);
+        const underWay = revisions.some((r) => r.settledOutcome === null && (OPEN_PACKET_STATUSES as readonly string[]).includes(r.packetStatus));
         const attemptOpen = attempts.some((a) => (OPEN_ATTEMPT_STATUSES as readonly string[]).includes(a.attemptStatus));
         const handoff = packetServiceOf(p.filingService).handoffRefusal(p.periodLabel);
         return {
             packet: filingPacketView(p), own, revisions, filing, attempts, current, deadline: filingDeadline(service, p.periodLabel),
-            stopped: refusal ? (refusal.details as { reason?: string } | undefined)?.reason ?? null : null, handoffStopped: handoff?.reason ?? null,
+            stopped: refusal ? (refusal.details as { reason?: string } | undefined)?.reason ?? null : null,
+            handoffStopped: ERP_FILING_DISPATCH_ACTIVE ? handoff?.reason ?? null : 'ERP_FILING_DISPATCH_PAUSED',
             can: {
                 continueBuild: manages && p.packetStatus === 'BUILDING' && ERP_TAX_PACKAGES_ACTIVE, submit: manages && p.packetStatus === 'DRAFT' && ready,
                 approve: approves && !separate && p.packetStatus === 'PENDING_APPROVAL' && ready, returnToPreparer: approves && p.packetStatus === 'PENDING_APPROVAL',
                 withdraw: !attemptOpen && !p.settledOutcome && ((manages && (draft || p.packetStatus === 'BUILDING')) || (manages && approves && p.packetStatus === 'APPROVED')),
-                prepareAttempt: files && p.packetStatus === 'APPROVED' && !p.settledOutcome && !attemptOpen && current,
-                correct: manages && ERP_TAX_PACKAGES_ACTIVE && p.settledOutcome !== null && revisions[0]?.id === p.id, downloadFiles: mayReadFilingFiles(ctx) && p.packetStatus !== 'BUILDING',
+                prepareAttempt: files && p.packetStatus === 'APPROVED' && !p.settledOutcome && !attemptOpen && current && refusal === null && p.amendmentBasis !== 'WRITTEN_NOTICE',
+                correct: manages && ERP_TAX_PACKAGES_ACTIVE && lastDecided?.id === p.id && !underWay, downloadFiles: mayReadFilingFiles(ctx) && p.packetStatus !== 'BUILDING',
             },
         };
     });

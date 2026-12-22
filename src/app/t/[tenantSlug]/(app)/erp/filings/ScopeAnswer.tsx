@@ -10,14 +10,16 @@ import { InlineNotice } from '@/components/ui/inline-notice';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { missingFact } from '@/lib/erp/filing/scope-form';
 import type { ScopeProposal } from '@/lib/erp/filing/scope-rules';
+import { useFilingPeriod } from './use-filing-words';
 
 export function ScopeAnswer({ proposal }: { proposal: ScopeProposal }) {
     const t = useTranslations('modules');
+    const period = useFilingPeriod();
     return (
         <div className="space-y-compact" id="erp-scope-answer" role="status">
             <div className="flex flex-wrap items-center gap-compact">
                 <span className="text-sm font-medium text-content-emphasis">
-                    {proposal.cohort ? t('erp.filings.scope.group', { cohort: proposal.cohort, month: proposal.firstPeriod ?? '' }) : t('erp.filings.scope.rulesSay')}
+                    {proposal.cohort ? t('erp.filings.scope.group', { cohort: proposal.cohort, month: proposal.firstPeriod ? period(proposal.firstPeriod, true) : '' }) : t('erp.filings.scope.rulesSay')}
                 </span>
                 <StatusBadge variant={proposal.confidence === 'CONFIRMED' ? 'success' : 'warning'}>{t(`erp.filings.scope.confidence.${proposal.confidence}`)}</StatusBadge>
             </div>

@@ -4,7 +4,7 @@
  */
 import { adapterMatches, FILING_ADAPTERS, filingAdapterFor, type FilingAdapter } from '@/lib/erp/filing/adapters';
 import { ERP_PACKET_SERVICES } from '@/lib/erp/filing/contract';
-import { adapterOfAttempt, askTransport, channelOf, transportOfAttempt } from '@/app-layer/usecases/erp/filing/adapters';
+import { adapterOfAttempt, answerAdapterOf, askTransport, channelOf, transportOfAttempt } from '@/app-layer/usecases/erp/filing/adapters';
 import { approvedTransportFor, type FilingTransport } from '@/app-layer/usecases/erp/filing/transport';
 
 const reasonOf = (run: () => unknown) => { try { run(); return null; } catch (e) { return (e as { details?: { reason?: string } }).details?.reason; } };
@@ -23,6 +23,12 @@ describe('the adapters', () => {
         expect(reasonOf(() => adapterOfAttempt({ filingService: 'CIT_ANNUAL_RETURN', adapterCode: 'NAP_SAFT_PORTAL/1' }))).toBe('ERP_FILING_ADAPTER_MISMATCH');
         expect(reasonOf(() => adapterOfAttempt({ filingService: 'VAT_RETURN', adapterCode: 'NAP_SAFT_PORTAL/1' }))).toBe('ERP_FILING_ADAPTER_MISMATCH');
         expect(adapterOfAttempt({ filingService: 'SAF_T', adapterCode: 'NAP_SAFT_PORTAL/1' }).service).toBe('SAF_T');
+    });
+
+    it('read the answer to an attempt whatever version it left with, and never another service\'s', () => {
+        expect(reasonOf(() => adapterOfAttempt({ filingService: 'SAF_T', adapterCode: 'NAP_SAFT_PORTAL/0' }))).toBe('ERP_FILING_ADAPTER_MISMATCH');
+        expect(answerAdapterOf({ filingService: 'SAF_T' })).toBe(FILING_ADAPTERS.SAF_T);
+        expect(() => answerAdapterOf({ filingService: 'VAT_RETURN' })).toThrow();
     });
 
     it('have no direct channel for any service', () => {

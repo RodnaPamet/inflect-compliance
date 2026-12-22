@@ -14,16 +14,18 @@ import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError } from '@/lib/errors/types';
 import { dayAsDate, isCalendarDay } from '@/lib/erp/books';
 import { effectiveAttemptStatus, notSentCodesFor } from '@/lib/erp/filing/attempt-rules';
-import { NOT_SENT_CODES, SIGNING_REFUSED_CODES, UNCERTAIN_CODES, type NotSentCode, type SigningRefusedCode, type UncertainCode } from '@/lib/erp/filing/adapters';
+import {
+    NOT_SENT_CODES, RECEIPT_WITHDRAWN_CODES, SIGNING_REFUSED_CODES, UNCERTAIN_CODES, type NotSentCode, type ReceiptWithdrawnCode, type SigningRefusedCode, type UncertainCode,
+} from '@/lib/erp/filing/adapters';
 import type { ErpPacketService } from '@/lib/erp/filing/contract';
 import { rejectionCorrectionDay } from '@/lib/erp/filing/scope-rules';
 import { assertErpPerson } from '../policy';
 import { ERP_TAX_ACQUISITIONS } from '../tax-filings';
 import { cleanTaxRef, oneOf, sofiaDay } from '../tax-support';
-import { adapterOfAttempt } from './adapters';
+import { answerAdapterOf } from './adapters';
 import {
-    assertAttemptStep, assertAttemptVersion, attemptCommand, attemptReplayed, attemptView, cleanMomentAfter, cleanSha256, lockAttempt, writeAttemptStep, type AttemptCommand,
-    type AttemptRow,
+    assertAttemptStep, assertAttemptVersion, attemptCommand, attemptReplayed, attemptView, cleanMomentAfter, cleanSha256, lockAttempt, signedFileRecordedInTx, writeAttemptStep,
+    type AttemptCommand, type AttemptRow,
 } from './attempt-support';
 import { settleFilingPacketInTx } from './packets';
 import { scopeInForceInTx } from './support';
@@ -47,18 +49,35 @@ function assertNotInFlight(a: AttemptRow, now: Date): void {
     }
 }
 
-/** The file could not be signed, so nothing was sent. */
-export async function recordErpFilingSigningRefusal(ctx: RequestContext, attemptId: string, input: { expectedVersion: number; code: SigningRefusedCode; commandId: string }, now = new Date()) {
+/**
+ * The file could not be signed, so nothing was sent. After a handoff that is
+ * a claim about something that may already have left, so it takes the same
+ * evidence as "not sent", and a handoff that named the signed file's hash
+ * rules it out: that file was signed.
+ */
+export async function recordErpFilingSigningRefusal(
+    ctx: RequestContext, attemptId: string, input: { expectedVersion: number; code: SigningRefusedCode; evidenceSha256?: string; commandId: string }, now = new Date(),
+) {
     await assertErpPerson(ctx, 'filings_manage', 'ErpFilingAttempt', attemptId);
     const code = oneOf(input.code, SIGNING_REFUSED_CODES, 'code');
-    const command = attemptCommand(ctx, input.commandId, { attemptId, step: 'SIGNING_REFUSED', expectedVersion: input.expectedVersion, code });
+    const noticeSha256 = cleanSha256(input.evidenceSha256, 'evidenceSha256');
+    const command = attemptCommand(ctx, input.commandId, { attemptId, step: 'SIGNING_REFUSED', expectedVersion: input.expectedVersion, code, noticeSha256 });
     return record(ctx, attemptId, input.expectedVersion, command, now, async (db, a) => {
         assertAttemptStep(a, 'SIGNING_REFUSED');
         assertNotInFlight(a, now);
         if (effectiveAttemptStatus(a, now) === 'UNKNOWN') {
             throw new ConflictError('It is not certain whether this was sent. Look in the portal first.', { reason: 'ERP_FILING_ATTEMPT_UNCERTAIN' });
         }
-        return writeAttemptStep(db, ctx, a, command, { kind: 'SIGNING_REFUSED', occurredAt: now, acquisition: 'INFLECT', codes: [code], data: { settledAt: now } });
+        const handedOff = a.attemptStatus === 'DISPATCHING';
+        if (handedOff && (await signedFileRecordedInTx(db, ctx, a.id))) {
+            throw new ConflictError('A signed file was recorded at the handoff, so signing was not refused. Say what became of the file.', { reason: 'ERP_FILING_SIGNED_FILE_RECORDED' });
+        }
+        if (handedOff && !noticeSha256) {
+            throw badRequest('Keep what shows that nothing was sent, and give its hash.', { reason: 'ERP_FILING_EVIDENCE_REQUIRED', field: 'evidenceSha256' });
+        }
+        return writeAttemptStep(db, ctx, a, command, {
+            kind: 'SIGNING_REFUSED', occurredAt: now, acquisition: handedOff ? 'PORTAL' : 'INFLECT', codes: [code], noticeSha256, data: { settledAt: now },
+        });
     });
 }
 
@@ -141,6 +160,28 @@ export async function recordErpFilingReceipt(ctx: RequestContext, attemptId: str
     });
 }
 
+/**
+ * Take a wrongly recorded incoming number off an attempt. The number stays in
+ * the history and is free for the filing it belongs to. The attempt is then
+ * uncertain again, because the only thing that said the file arrived is gone.
+ */
+export async function withdrawErpFilingReceipt(
+    ctx: RequestContext, attemptId: string, input: { expectedVersion: number; code: ReceiptWithdrawnCode; acquisition: string; evidenceSha256: string; commandId: string }, now = new Date(),
+) {
+    await assertErpPerson(ctx, 'filings_manage', 'ErpFilingAttempt', attemptId);
+    const code = oneOf(input.code, RECEIPT_WITHDRAWN_CODES, 'code');
+    const acquisition = oneOf(input.acquisition, ERP_TAX_ACQUISITIONS, 'acquisition');
+    const noticeSha256 = cleanSha256(input.evidenceSha256, 'evidenceSha256');
+    if (!noticeSha256) throw badRequest('Keep what shows the mistake, and give its hash.', { reason: 'ERP_FILING_EVIDENCE_REQUIRED', field: 'evidenceSha256' });
+    const command = attemptCommand(ctx, input.commandId, { attemptId, step: 'RECEIPT_WITHDRAWN', expectedVersion: input.expectedVersion, code, acquisition, noticeSha256 });
+    return record(ctx, attemptId, input.expectedVersion, command, now, async (db, a) => {
+        assertAttemptStep(a, 'RECEIPT_WITHDRAWN');
+        return writeAttemptStep(db, ctx, a, command, {
+            kind: 'RECEIPT_WITHDRAWN', occurredAt: now, acquisition, codes: [code], incomingNumber: a.incomingNumber, noticeSha256, data: { incomingNumber: null, receivedAt: null },
+        });
+    });
+}
+
 export interface ErpFilingDecisionInput {
     expectedVersion: number;
     outcome: 'ACCEPTED' | 'REJECTED';
@@ -189,7 +230,7 @@ export async function recordErpFilingDecision(ctx: RequestContext, attemptId: st
             throw new ConflictError('Record the incoming number before the decision.', { reason: 'ERP_FILING_ATTEMPT_STATE', attemptStatus: a.attemptStatus });
         }
         assertAttemptStep(a, outcome);
-        const adapter = adapterOfAttempt(a);
+        const adapter = answerAdapterOf(a);
         if (codes.some((c) => !adapter.rejectionCode.test(c))) throw badRequest('This is not one of the listed codes.', { reason: 'ERP_FIELD_INVALID', field: 'rejectionCodes' });
         const decidedAt = cleanMomentAfter(input.decidedAt, a.receivedAt ?? a.dispatchedAt, now);
         const due = outcome === 'REJECTED' ? await correctionDueDayInTx(db, ctx, a, input.correctionDueDay, sofiaDay(decidedAt)) : null;

@@ -106,7 +106,7 @@ export function DecisionsView({ bookId, year, today, archived, userId, filterDef
             banner={
                 notice ?? (
                     <InlineNotice variant={list.failed ? 'error' : 'info'} id="erp-filings-decisions-notice">
-                        {t(list.failed ? 'erp.filings.loadFailed' : 'erp.filings.scope.why')}
+                        {t(list.failed ? 'erp.filings.loadFailed' : 'erp.filings.scope.how')}
                     </InlineNotice>
                 )
             }

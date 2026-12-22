@@ -7,7 +7,7 @@
  * seam is built and tested with an injected transport so that naming a
  * channel later changes this one answer and none of the rules around it.
  */
-import { ConflictError } from '@/lib/errors/types';
+import { ConflictError, internal } from '@/lib/errors/types';
 import { adapterMatches, filingAdapterFor, type FilingAdapter, type FilingChannel, type TransportUncertainCode } from '@/lib/erp/filing/adapters';
 import type { ErpPacketService } from '@/lib/erp/filing/contract';
 import { approvedTransportFor, type FilingTransport, type TransportFiling } from './transport';
@@ -20,6 +20,17 @@ export function adapterOfAttempt(attempt: { readonly filingService: string; read
     if (!adapter || !adapterMatches(adapter, attempt)) {
         throw new ConflictError('This attempt was prepared for another way of filing. Close it as not sent and prepare a new one.', { reason: 'ERP_FILING_ADAPTER_MISMATCH' });
     }
+    return adapter;
+}
+
+/**
+ * The adapter an attempt's answer is read by: the one its service uses
+ * today. The attempt keeps the code of the one it was handed off with, but a
+ * file already with НАП is decided whatever changed here since.
+ */
+export function answerAdapterOf(attempt: { readonly filingService: string }): FilingAdapter {
+    const adapter = filingAdapterFor(attempt.filingService);
+    if (!adapter) throw internal('An attempt names a service with no adapter.');
     return adapter;
 }
 

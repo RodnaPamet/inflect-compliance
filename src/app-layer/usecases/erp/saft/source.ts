@@ -14,6 +14,7 @@ import { erpNameKey } from '@/lib/erp/normalize';
 import { contentHashOf } from '@/lib/erp/vat/hash';
 import type { FilingBook } from '../filing/packet-service';
 import { frozenPackagesInTx } from '../tax-support';
+import { vatRegisteredInTx } from './company';
 import { requireSaftMonthInTx, requireSaftYearInTx } from './period';
 import { newestSaftProfileInTx } from './profile';
 import { saftStockRegistry, type SaftStockScope, type SaftStockSource } from './stock-source';
@@ -112,7 +113,7 @@ export async function readSaftSourceHash(db: PrismaTx, tenantId: string, book: F
     const facts = kind === 'MONTHLY' ? await monthFacts(db, s)
         : kind === 'ANNUAL' ? await yearFacts(db, s)
             : { stock: await (await requireStockSourceInTx(db, s)).fingerprint(db, s) };
-    return contentHashOf({ contract: 'inflect-erp-saft-source/1', periodLabel, taxpayerId: book.taxpayerId, vatNumber: book.vatNumber, label: book.entityLabel, ...(await typed(db, s)), ...facts });
+    return contentHashOf({ contract: 'inflect-erp-saft-source/1', periodLabel, taxpayerId: book.taxpayerId, vatNumber: book.vatNumber, vatRegistered: await vatRegisteredInTx(db, tenantId, book, s), label: book.entityLabel, ...(await typed(db, s)), ...facts });
 }
 
 /** Everybody whose own words the file repeats: the company's details, the codes chosen, and the details of the parties the ledger names. */

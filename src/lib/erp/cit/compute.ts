@@ -51,7 +51,8 @@ class Sheet {
     constructor(private readonly rules: readonly CitRowRule[], private readonly numbersOf: 2024 | 2025) {}
 
     add(code: string, amountMinor: bigint, source: Omit<CitRowSource, 'amountMinor'>): void {
-        if (amountMinor === ZERO) return;
+        // A zero somebody stated is kept where it answers the row; any other says nothing.
+        if (amountMinor === ZERO && !(source.kind === 'ENTRY' && CIT_ROW_OF.get(code)?.zeroAnswers)) return;
         const held = this.sources.get(code) ?? [];
         held.push({ ...source, amountMinor: amountMinor.toString() });
         this.sources.set(code, held);

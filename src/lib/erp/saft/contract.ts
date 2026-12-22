@@ -4,6 +4,7 @@
  */
 import type { SaftAddress, SaftPartyDetails, SaftProfile } from './profile-rules';
 import type { SaftMappingDetail, SaftMappingKind, SaftSuggestion } from './mappings';
+import type { SaftWarningCode } from './warnings';
 
 export type { SaftAddress, SaftPartyDetails, SaftProfile, SaftMappingDetail, SaftMappingKind, SaftSuggestion };
 export { SAFT_ACCOUNTING_BASES, SAFT_GROUP_POSITIONS, checkSaftParty, checkSaftProfile } from './profile-rules';
@@ -43,8 +44,8 @@ export interface SaftMappingChange {
 }
 
 /** What stands between a period and its file, by code. `subjects` are ids and codes, never names. */
-export interface SaftReadinessItem {
-    readonly code: SaftGapCode;
+export interface SaftReadinessItem<Code extends string = SaftGapCode> {
+    readonly code: Code;
     readonly count: number;
     /** The first of them. */
     readonly subjects: readonly string[];
@@ -52,7 +53,7 @@ export interface SaftReadinessItem {
 
 /** Every refusal a build would end in for want of something the company can supply. */
 export const SAFT_GAP_CODES = [
-    'PERIOD_NOT_LOCKED', 'PROFILE_MISSING', 'ACCOUNT_UNMAPPED', 'VAT_TREATMENT_UNMAPPED', 'UNIT_UNMAPPED', 'ITEM_UNMAPPED', 'ASSET_CLASS_UNMAPPED',
+    'PERIOD_NOT_LOCKED', 'PROFILE_MISSING', 'VAT_NUMBER_MISSING', 'ACCOUNT_UNMAPPED', 'VAT_TREATMENT_UNMAPPED', 'UNIT_UNMAPPED', 'ITEM_UNMAPPED', 'ASSET_CLASS_UNMAPPED',
     'CUSTOMER_DETAILS_MISSING', 'SUPPLIER_DETAILS_MISSING', 'PARTY_NUMBER', 'VAT_DECISION_MISSING', 'STOCK_SOURCE_MISSING',
 ] as const;
 export type SaftGapCode = (typeof SAFT_GAP_CODES)[number];
@@ -65,6 +66,8 @@ export interface SaftReadiness {
     /** False when the period has more records than one answer reads, so more may be missing. */
     readonly complete: boolean;
     readonly gaps: readonly SaftReadinessItem[];
+    /** Worth a person's look before the file is prepared. They do not make the period unready. */
+    readonly warnings: readonly SaftReadinessItem<SaftWarningCode>[];
 }
 
 export const SAFT_MAPPING_CHANGES_MAX = 200;

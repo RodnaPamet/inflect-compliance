@@ -10,6 +10,7 @@ import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/hooks';
 import { InlineNotice } from '@/components/ui/inline-notice';
+import { Skeleton } from '@/components/ui/skeleton';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { filingApproverPath, type FilingApproverWire } from '@/lib/erp/filing/filing-ui';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
@@ -43,6 +44,7 @@ export function FilingApproverCard({ bookId, archived }: { bookId: string; archi
                 ) : undefined
             }
         >
+            {!read.error && !setting && <Skeleton className="h-12 w-full" />}
             {read.error && !setting && <InlineNotice variant="error">{t('erp.filings.approver.failed')}</InlineNotice>}
             {setting && (
                 <>

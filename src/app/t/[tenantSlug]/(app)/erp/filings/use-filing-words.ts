@@ -6,10 +6,16 @@ import { useLocale, useTranslations } from 'next-intl';
 import { filingPeriodText } from '@/lib/erp/filing/filing-ui';
 import { formatDate } from '@inflect/ui/lib/format-date';
 
-/** A year or a month reads as it is; a requested span of days as its two ends. */
-export function useFilingPeriod(): (periodLabel: string) => string {
+/** A year or a month reads as it is; a requested span of days as its two ends. Inside a sentence Bulgarian writes a month in lower case. */
+export function useFilingPeriod(): (periodLabel: string, inSentence?: boolean) => string {
     const locale = useLocale();
-    return useCallback((periodLabel: string) => filingPeriodText(periodLabel, locale, formatDate), [locale]);
+    return useCallback(
+        (periodLabel: string, inSentence = false) => {
+            const text = filingPeriodText(periodLabel, locale, formatDate).replace(/ г\.$/, '\u00a0г.');
+            return inSentence && locale === 'bg' ? text.charAt(0).toLocaleLowerCase(locale) + text.slice(1) : text;
+        },
+        [locale],
+    );
 }
 
 /** From a day to a day, or from a day on. */

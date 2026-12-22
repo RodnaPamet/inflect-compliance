@@ -46,6 +46,8 @@ export function CompanyView({ bookId, filterDefs, strip, header, noBook }: SaftV
                     noBook
                 ) : !wire ? (
                     read.error ? null : <Skeleton className="h-40 w-full" />
+                ) : !p && wire.details ? (
+                    <InlineNotice variant="warning">{t('readAgain.company')}</InlineNotice>
                 ) : !p ? (
                     <InlineEmptyState title={t('company.noDetails')} description={t(wire.can.edit ? 'company.noDetailsDesc' : 'company.askKeeper')} />
                 ) : (

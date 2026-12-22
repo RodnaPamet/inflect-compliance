@@ -28,6 +28,8 @@ export const CIT_ENTRIES_MAX = 500;
 const CARS_MAX = 100;
 const INCOME_LINES = new Set(['PL.1', 'PL.2', 'PL.3', 'PL.4', 'PL.5']);
 const TAX_LINES = new Set(['PL.17', 'PL.18']);
+/** Deferred tax assets, and the provision deferred tax liabilities stand in. Tax owed to the budget is on neither. */
+const DEFERRED_LINES = new Set(['BS.A.IV', 'BS.D.2']);
 const DEPRECIATION_LINE = 'PL.14';
 const FINANCIAL_LINE = 'PL.16';
 
@@ -82,11 +84,20 @@ async function sums(db: PrismaTx, where: Prisma.ErpJournalLineWhereInput): Promi
     return new Map(groups.map((g) => [g.accountId, { debit: BigInt(g._sum.debitMinor ?? 0), credit: BigInt(g._sum.creditMinor ?? 0) }]));
 }
 
-/** A year's income and expense, with the close's own tax entries and the closing transfer apart. */
-async function readResultInTx(db: PrismaTx, tenantId: string, bookId: string, taxYear: number, currency: string) {
+/**
+ * A year's income and expense, with the close's own tax entries and the
+ * closing transfer apart. Which statement line an account stands on is the
+ * frozen month's answer (`lineOf`, by account code), never the chart's of
+ * today: moving an account after the close must not move a closed year's tax.
+ */
+async function readResultInTx(db: PrismaTx, tenantId: string, bookId: string, taxYear: number, currency: string, lineOf: ReadonlyMap<string, string | null>) {
     const inYear = { gte: dayAsDate(`${taxYear}-01-01`), lte: dayAsDate(`${taxYear}-12-31`) };
+    const codes = [...lineOf].filter(([, line]) => line?.startsWith('PL.') === true || DEFERRED_LINES.has(line ?? '')).map(([code]) => code);
+    const held = codes.length === 0 ? [] : await db.erpAccount.findMany({
+        where: { tenantId, bookId, code: { in: codes } }, select: { id: true, code: true }, orderBy: { code: 'asc' }, take: codes.length,
+    });
     const of = (journal: Prisma.ErpJournalWhereInput): Promise<Sums> => sums(db, {
-        tenantId, bookId, account: { statementLine: { startsWith: 'PL.' } }, journal: { status: 'POSTED', currency, entryDate: inYear, ...journal },
+        tenantId, bookId, accountId: { in: held.map((a) => a.id) }, journal: { status: 'POSTED', currency, entryDate: inYear, ...journal },
     });
     // Either one taken back by hand leaves both sides out, as the frozen result does.
     const closeEntry = (documentType: string): Prisma.ErpJournalWhereInput => {
@@ -97,13 +108,12 @@ async function readResultInTx(db: PrismaTx, tenantId: string, bookId: string, ta
     const taxed = await of(closeEntry('CORPORATE_TAX'));
     const transferred = await of(closeEntry(ERP_CLOSING_TRANSFER_DOCUMENT));
     const opened = await of({ OR: [{ kind: 'OPENING' }, { reverses: { is: { kind: 'OPENING', entryDate: inYear } } }] });
-    const accounts = all.size === 0 ? [] : await db.erpAccount.findMany({
-        where: { tenantId, bookId, id: { in: [...all.keys()] } }, select: { id: true, code: true, statementLine: true }, orderBy: { code: 'asc' }, take: all.size,
-    });
     const net = (s: Sums, id: string) => { const x = s.get(id); return x ? x.credit - x.debit : ZERO; };
-    const out = { incomeMinor: ZERO, netSalesMinor: ZERO, expenseMinor: ZERO, financialExpenseMinor: ZERO, depreciationMinor: ZERO, otherTaxMinor: ZERO, bookedTaxMinor: ZERO, openedMinor: ZERO, resultMoved: false };
-    for (const a of accounts) {
-        const line = a.statementLine ?? '';
+    const out = { incomeMinor: ZERO, netSalesMinor: ZERO, expenseMinor: ZERO, financialExpenseMinor: ZERO, depreciationMinor: ZERO, otherTaxMinor: ZERO, bookedTaxMinor: ZERO, deferredTaxMinor: ZERO, openedMinor: ZERO, resultMoved: false };
+    for (const a of held) {
+        const line = lineOf.get(a.code) ?? '';
+        // The other side of a tax entry says which tax it is: deferred tax moves these accounts, current tax what is owed.
+        if (DEFERRED_LINES.has(line)) { out.deferredTaxMinor += net(taxed, a.id); continue; }
         const own = net(all, a.id) - net(taxed, a.id) - net(transferred, a.id);
         out.bookedTaxMinor -= net(taxed, a.id);
         out.openedMinor += net(opened, a.id);
@@ -115,6 +125,7 @@ async function readResultInTx(db: PrismaTx, tenantId: string, bookId: string, ta
         if (line === DEPRECIATION_LINE) out.depreciationMinor -= own;
         if (line === FINANCIAL_LINE) out.financialExpenseMinor -= own;
     }
+    out.bookedTaxMinor -= out.deferredTaxMinor;
     return out;
 }
 
@@ -213,22 +224,33 @@ async function readActiveEntriesInTx(db: PrismaTx, tenantId: string, bookId: str
     });
 }
 
+/** Whoever took an entry out decided the figures as much as whoever put one in. */
+async function readRemoversInTx(db: PrismaTx, tenantId: string, bookId: string, taxYear: number): Promise<string[]> {
+    const rows = await db.erpCitEntry.findMany({
+        where: { tenantId, bookId, taxYear, entryStatus: 'REMOVED', removedByUserId: { not: null } },
+        select: { removedByUserId: true }, distinct: ['removedByUserId'], orderBy: { removedByUserId: 'asc' }, take: CIT_ENTRIES_MAX,
+    });
+    return rows.map((r) => r.removedByUserId).filter((id): id is string => id !== null);
+}
+
 /** Read and compute a year on the standing already established for it. */
 export async function readCitYearSourceInTx(
     db: PrismaTx, ctx: RequestContext, bookId: string, taxYear: number, ruleset: CitRuleset, standing: CitStanding & { readonly basis: CitBasis },
 ): Promise<CitYearSource> {
     const { tenantId } = ctx;
-    const result = await readResultInTx(db, tenantId, bookId, taxYear, ruleset.currency);
+    // The year's result stands in its last frozen month; a month closed without a run after it held nothing.
+    const last = [...standing.closes].reverse().find((m) => m.runId !== null && m.frozenHash !== null);
+    const snapshot = last ? await readProvisionalCloseInTx(db, tenantId, bookId, last.periodCode) : null;
+    const lineOf = new Map((snapshot?.frozen.trialBalance ?? []).filter((b) => b.currency === ruleset.currency).map((b) => [b.accountCode, b.statementLine]));
+    const result = await readResultInTx(db, tenantId, bookId, taxYear, ruleset.currency, lineOf);
     const assets = await readAssetsInTx(db, tenantId, bookId, taxYear, ruleset);
     const facts = await readCitFactsInTx(db, tenantId, bookId, taxYear);
     const entries = await readActiveEntriesInTx(db, tenantId, bookId, taxYear);
+    const removers = await readRemoversInTx(db, tenantId, bookId, taxYear);
     const priorLosses = await readPriorLossesInTx(db, tenantId, bookId, taxYear, ruleset.currency);
     const statements = await db.erpStatementSet.findFirst({
         where: { tenantId, bookId, fiscalYear: taxYear, statementBasis: 'FINAL', setStatus: 'APPROVED' }, select: { id: true, contentHash: true, correctionRequiredAt: true },
     });
-    // The year's result stands in its last frozen month; a month closed without a run after it held nothing.
-    const last = [...standing.closes].reverse().find((m) => m.runId !== null && m.frozenHash !== null);
-    const snapshot = last ? await readProvisionalCloseInTx(db, tenantId, bookId, last.periodCode) : null;
     const frozen = last && snapshot
         ? { periodCode: last.periodCode, closeRunId: snapshot.runId, frozenHash: snapshot.frozenHash, resultBeforeTaxMinor: snapshot.frozen.resultBeforeTaxMinor } : null;
 
@@ -242,7 +264,7 @@ export async function readCitYearSourceInTx(
     });
     const own = citYearFindings(ruleset, {
         basis: standing.basis, resultMinor: result.incomeMinor - result.expenseMinor - result.otherTaxMinor, frozenResultMinor: BigInt(frozen?.resultBeforeTaxMinor ?? '0'),
-        taxDueMinor: BigInt(computation.taxDueMinor), bookedTaxMinor: result.bookedTaxMinor, otherTaxMinor: result.otherTaxMinor, openedMinor: result.openedMinor,
+        taxDueMinor: BigInt(computation.taxDueMinor), bookedTaxMinor: result.bookedTaxMinor, deferredTaxMinor: result.deferredTaxMinor, otherTaxMinor: result.otherTaxMinor, openedMinor: result.openedMinor,
         ledgerDepreciationMinor: result.depreciationMinor, registerDepreciationMinor: assets.registerDepreciationMinor, taxDue: assets.taxDue,
         chargedInDisposalMonth: assets.chargedInDisposalMonth, categoryV: assets.categoryV, statements: statements ? { toCorrect: statements.correctionRequiredAt !== null } : null,
         losses: computation.losses.years, priorLosses,
@@ -250,10 +272,10 @@ export async function readCitYearSourceInTx(
     return {
         basis: standing.basis, computation, findings: [...own, ...computation.findings],
         close: {
-            basis: standing.basis, frozen, bookedTaxMinor: result.bookedTaxMinor.toString(),
+            basis: standing.basis, frozen, bookedTaxMinor: result.bookedTaxMinor.toString(), deferredTaxMinor: result.deferredTaxMinor.toString(),
             approvedStatements: statements?.contentHash ? { setId: statements.id, contentHash: statements.contentHash } : null,
         },
-        contributorUserIds: [...new Set([...(facts ? [facts.statedByUserId, facts.updatedByUserId] : []), ...entries.map((e) => e.statedByUserId)])].sort(),
+        contributorUserIds: [...new Set([...(facts ? [facts.statedByUserId, facts.updatedByUserId] : []), ...entries.map((e) => e.statedByUserId), ...removers])].sort(),
         sourceHash: contentHashOf(plain({
             taxYear, months: standing.closes.map((m) => [m.periodCode, m.periodStatus, m.closeStatus, m.frozenHash, m.hasPostings]), result, assets,
             facts: facts?.citFactsJson ?? null, entries: entries.map((e) => [e.id, e.entryKind, e.entryCode, e.amountMinor, e.usedMinor]), priorLosses,

@@ -177,23 +177,24 @@ interface Year {
     facts?: unknown;
     bookedTaxMinor?: string;
     input?: Partial<CitInput>;
+    canManage?: boolean;
 }
 const stated = (facts: Record<string, unknown> = {}) => ({ version: 7, updatedAt: '2027-01-11T08:00:00.000Z', updatedByUserId: 'u-ana', facts: { ...FACTS, ...facts } });
 
-function yearOf({ basis = 'PROVISIONAL', unavailable, findings = [], entries = [entry()], facts = stated(), bookedTaxMinor = '0', input }: Year = {}): CitYearWire {
+function yearOf({ basis = 'PROVISIONAL', unavailable, findings = [], entries = [entry()], facts = stated(), bookedTaxMinor = '0', input, canManage = true }: Year = {}): CitYearWire {
     return {
-        bookId: 'b1', taxYear: 2026, facts, entries, moreRemovedEntries: false,
+        bookId: 'b1', taxYear: 2026, facts, entries, moreRemovedEntries: false, can: { manage: canManage },
         rules: unavailable === 'ERP_FILING_NO_RULES' ? null : { version: ruleset!.version, status: ruleset!.status, basis: ruleset!.basis, currency: 'EUR', form: ruleset!.form },
         reading: unavailable
             ? { basis: null, unavailable, months: unavailable === 'ERP_CIT_MONTHS_NOT_CLOSED' ? ['2026-11', '2026-12'] : [] }
             : {
                   basis, unavailable: null, months: [], findings, computation: { ...compute(input).figures, findings: [] },
-                  close: { basis, frozen: { periodCode: '2026-12', closeRunId: 'run-12', frozenHash: 'h', resultBeforeTaxMinor: '10000000' }, bookedTaxMinor, approvedStatements: null },
+                  close: { basis, frozen: { periodCode: '2026-12', closeRunId: 'run-12', frozenHash: 'h', resultBeforeTaxMinor: '10000000' }, bookedTaxMinor, deferredTaxMinor: '0', approvedStatements: null },
               },
     } as unknown as CitYearWire;
 }
 
-function renderYear(year: Year = {}, { view = 'computation', canManage = true }: { view?: (typeof CIT_VIEWS)[number]; canManage?: boolean } = {}) {
+function renderYear(year: Year = {}, { view = 'computation' }: { view?: (typeof CIT_VIEWS)[number] } = {}) {
     const seed = yearOf(year);
     render(
         <CorporateTaxClient
@@ -204,7 +205,6 @@ function renderYear(year: Year = {}, { view = 'computation', canManage = true }:
             initialYears={['2027', '2026']}
             today="2027-02-01"
             userId="u-me"
-            canManage={canManage}
             initialView={view}
             serverFilters={{ book: 'b1', year: '2026' }}
             seed={seed}
@@ -265,7 +265,7 @@ describe('what the year needs next', () => {
 
     it('names the months still open before it can work anything out', () => {
         renderYear({ unavailable: 'ERP_CIT_MONTHS_NOT_CLOSED' });
-        expect(byId('erp-cit-next')).toHaveTextContent('2026-11, 2026-12');
+        expect(byId('erp-cit-next')).toHaveTextContent('November 2026, December 2026');
         expect(screen.getByTestId('erp-cit-kpi-due')).toHaveTextContent('—');
         expect(screen.queryByTestId('erp-cit-row-0100')).toBeNull();
     });
@@ -292,7 +292,7 @@ describe('what the year needs next', () => {
     });
 
     it('offers a reader no action and says who acts', () => {
-        renderYear({}, { canManage: false });
+        renderYear({ canManage: false });
         expect(byId('erp-cit-step')).toBeNull();
         expect(byId('erp-cit-next')).toHaveTextContent('Somebody who keeps the books does this.');
     });
@@ -408,6 +408,18 @@ describe('the amounts a person states', () => {
         expect(byId('erp-cit-entry-form-confirm')).toBeDisabled();
     });
 
+    it('takes a zero only for the line where zero is an answer', async () => {
+        renderYear({ entries: [] }, { view: 'amounts' });
+        await fillAdjustment();
+        type('erp-cit-entry-amount', '0');
+        expect(byId('erp-cit-entry-form-confirm')).toBeDisabled();
+        choose('erp-cit-entry-code', '1500');
+        expect(byId('erp-cit-entry-form-confirm')).toBeEnabled();
+        fetchMock.mockReturnValueOnce(respond(201, { id: 'e8' }));
+        await press('erp-cit-entry-form-confirm');
+        expect(sent().body).toMatchObject({ entryCode: '1500', amount: '0' });
+    });
+
     it('keeps the form open on a refusal and says which field', async () => {
         renderYear({ entries: [] }, { view: 'amounts' });
         await fillAdjustment();
@@ -487,8 +499,8 @@ describe('the amounts a person states', () => {
 
     it('keeps what was removed on record, and offers a reader no change', async () => {
         renderYear(
-            { entries: [entry(), entry({ id: 'e0', entryStatus: 'REMOVED', removedByUserId: 'u-ana', removedAt: '2027-01-12T08:00:00.000Z' })] },
-            { view: 'amounts', canManage: false },
+            { entries: [entry(), entry({ id: 'e0', entryStatus: 'REMOVED', removedByUserId: 'u-ana', removedAt: '2027-01-12T08:00:00.000Z' })], canManage: false },
+            { view: 'amounts' },
         );
         expect(screen.queryByTestId('erp-cit-entry-e0')).toBeNull();
         await press('erp-cit-removed-ADJUSTMENT');
@@ -538,7 +550,7 @@ describe("the year's facts", () => {
     });
 
     it('starts with the year itself and offers a reader no change', () => {
-        renderYear({ facts: null }, { view: 'facts', canManage: false });
+        renderYear({ facts: null, canManage: false }, { view: 'facts' });
         expect(screen.getByTestId('erp-cit-facts-year')).toBeInTheDocument();
         expect(screen.queryByTestId('erp-cit-facts-donations')).toBeNull();
         expect(byId('erp-cit-facts-change-year')).toBeNull();
@@ -548,7 +560,7 @@ describe("the year's facts", () => {
 describe('the frozen schedule of an approved packet', () => {
     const content = (over: Record<string, unknown> = {}) => ({
         contract: CIT_CONTENT_CONTRACT, document: 'WORKING_SCHEDULE', notice: 'n', noticeBg: 'n', bookCode: 'MAIN', entity: 'Acme Ltd', taxYear: 2026, currency: 'EUR',
-        form: ruleset.form, ruleset: ruleset.version, close: { basis: 'LOCKED', frozen: null, bookedTaxMinor: '0', approvedStatements: null },
+        form: ruleset.form, ruleset: ruleset.version, close: { basis: 'LOCKED', frozen: null, bookedTaxMinor: '0', deferredTaxMinor: '0', approvedStatements: null },
         computation: compute().figures, notIncluded: ['ROW_1300', 'SOMETHING_NEW'], ...over,
     });
 

@@ -124,6 +124,7 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
         'erp/filings/attempts/[attemptId]/owner',
         'erp/filings/attempts/[attemptId]/processing-decision',
         'erp/filings/attempts/[attemptId]/receipt',
+        'erp/filings/attempts/[attemptId]/receipt-withdrawal',
         'erp/filings/attempts/[attemptId]/signing-refusal',
         'erp/filings/attempts/[attemptId]/uncertain',
         'erp/filings/attempts/unresolved',

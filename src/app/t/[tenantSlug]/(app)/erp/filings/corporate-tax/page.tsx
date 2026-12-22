@@ -2,7 +2,7 @@ import { getTranslations } from 'next-intl/server';
 import { getTenantCtx } from '@/app-layer/context';
 import { getErpBook, listErpBooks } from '@/app-layer/usecases/erp/books';
 import { getErpCitYear } from '@/app-layer/usecases/erp/cit/year';
-import { holdsErpKey, isErpPerson } from '@/app-layer/usecases/erp/policy';
+import { holdsErpKey } from '@/app-layer/usecases/erp/policy';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
 import { ConflictError } from '@/lib/errors/types';
 import { citViewOf } from '@/lib/erp/cit/cit-ui';
@@ -69,7 +69,6 @@ export default async function ErpCorporateTaxPage({
             initialYears={years}
             today={today}
             userId={ctx.userId}
-            canManage={isErpPerson(ctx) && holdsErpKey(ctx, 'accounting_manage')}
             initialView={citViewOf(first(sp.view))}
             serverFilters={serverFilters}
             seed={seed ? toWire(seed) : null}

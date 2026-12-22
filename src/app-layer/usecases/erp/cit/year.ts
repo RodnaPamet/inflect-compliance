@@ -7,7 +7,7 @@
 import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { citRulesetFor, type CitRuleset } from '@/lib/erp/cit/ruleset';
-import { assertErp } from '../policy';
+import { assertErp, holdsErpKey, isErpPerson } from '../policy';
 import { readTaxBook } from '../tax-support';
 import { citEntryView } from './entries';
 import { citFactsViewInTx } from './facts';
@@ -25,7 +25,10 @@ export async function getErpCitYear(ctx: RequestContext, input: { readonly bookI
             take: CIT_ENTRIES_MAX * 2 + 1, select: citEntrySelect,
         });
         return {
-            bookId: book.id, taxYear, facts: await citFactsViewInTx(db, ctx.tenantId, book.id, taxYear),
+            bookId: book.id, taxYear,
+            /** Whether the reader may state facts and amounts here and prepare the year, as the server decides it. */
+            can: { manage: isErpPerson(ctx) && holdsErpKey(ctx, 'accounting_manage') },
+            facts: await citFactsViewInTx(db, ctx.tenantId, book.id, taxYear),
             entries: rows.slice(0, CIT_ENTRIES_MAX * 2).map(citEntryView), moreRemovedEntries: rows.length > CIT_ENTRIES_MAX * 2,
             rules: ruleset && { version: ruleset.version, status: ruleset.status, basis: ruleset.basis, currency: ruleset.currency, form: ruleset.form },
             reading: await readingInTx(db, ctx, book.id, taxYear, ruleset),

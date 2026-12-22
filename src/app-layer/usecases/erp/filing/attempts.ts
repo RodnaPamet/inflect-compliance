@@ -27,24 +27,30 @@ import {
     assertAttemptOwnerInTx, assertAttemptStep, assertAttemptVersion, attemptCommand, attemptReplayed, attemptView, cleanSha256, isOpenAttempt, lockAttempt, readAttempt,
     writeAttemptStep, type AttemptRow,
 } from './attempt-support';
+import { correctionBasisRefusalInTx, rulesRefusalInTx } from './amendments';
 import { filingPacketIsCurrentInTx, readApprovedPacketInTx, readFilingPacketInTx } from './packets';
 import { packetServiceOf } from './services';
 import { scopeInForceInTx } from './support';
 
 /** The approved packet, still true to its sources and still owed. Asked when an attempt starts and when it leaves. */
-async function fileablePacketInTx(db: PrismaTx, ctx: RequestContext, packetId: string) {
+async function fileablePacketInTx(db: PrismaTx, ctx: RequestContext, packetId: string, now: Date) {
     const p = await readApprovedPacketInTx(db, ctx, packetId);
+    if (p.amendmentBasis === 'WRITTEN_NOTICE') {
+        throw new ConflictError('НАП is told of this correction in writing. The packet holds the figures for that letter, and nothing is uploaded from it.', { reason: 'ERP_FILING_WRITTEN_NOTICE_NEEDED' });
+    }
     if (!(await filingPacketIsCurrentInTx(db, ctx, p))) {
         throw new ConflictError('A record this was prepared from changed. Prepare it again.', { reason: 'ERP_FILING_SOURCE_CHANGED' });
     }
     const scope = await scopeInForceInTx(db, ctx, p.bookId, p.filingService as ErpPacketService, p.periodLabel);
     if (scope?.scopeDecision !== 'IN_SCOPE') throw new ConflictError('It is no longer approved that this filing is owed for the period.', { reason: 'ERP_FILING_OUT_OF_SCOPE' });
+    const refusal = (await correctionBasisRefusalInTx(db, ctx, packetServiceOf(p.filingService), p, now)) ?? (await rulesRefusalInTx(db, ctx, p));
+    if (refusal) throw refusal;
     return p;
 }
 
 function assertStillRequired(filing: { readonly status: string }): void {
     if (filing.status === 'NOT_REQUIRED') {
-        throw new ConflictError('The register says this filing is not required, and that is final.', { reason: 'ERP_FILING_NOT_REQUIRED' });
+        throw new ConflictError('The register says this filing is not required. Open it again first, if it is owed after all.', { reason: 'ERP_FILING_NOT_REQUIRED' });
     }
 }
 
@@ -60,7 +66,7 @@ export async function prepareErpFilingAttempt(ctx: RequestContext, input: { pack
             if (before.commandHash !== command.commandHash) throw new ConflictError('This command id was used for something else.', { reason: 'ERP_COMMAND_REUSED' });
             return { ...attemptView(await readAttempt(db, ctx, before.id), now), replayed: true };
         }
-        const p = await fileablePacketInTx(db, ctx, input.packetId);
+        const p = await fileablePacketInTx(db, ctx, input.packetId, now);
         const service = p.filingService as ErpPacketService;
         const due = filingDeadline(service, p.periodLabel);
         const filing = await ensureErpFilingInTx(db, ctx, { bookId: book.id, service, periodLabel: p.periodLabel, deadline: due?.dueDay ?? null });
@@ -137,7 +143,7 @@ export async function handOffErpFilingAttempt(
         assertAttemptStep(a, 'HANDED_OFF');
         assertAttemptVersion(a, input.expectedVersion, now);
         adapterOfAttempt(a);
-        const p = await fileablePacketInTx(db, ctx, a.packetId);
+        const p = await fileablePacketInTx(db, ctx, a.packetId, now);
         const refusal = packetServiceOf(p.filingService).handoffRefusal(p.periodLabel);
         if (refusal) throw new ConflictError(refusal.message, { reason: refusal.reason });
         const transport = transportOfAttempt(a);

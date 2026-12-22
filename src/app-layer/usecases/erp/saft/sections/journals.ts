@@ -9,7 +9,7 @@
 import type { PrismaTx } from '@/lib/db-context';
 import { dateAsDay, dayAsDate } from '@/lib/erp/books';
 import { saftPartyPair } from '@/lib/erp/saft/identification';
-import type { SaftPayment, SaftPaymentLine, SaftTransaction } from '@/lib/erp/saft/records';
+import type { SaftPayment, SaftPaymentLine, SaftStated, SaftTransaction } from '@/lib/erp/saft/records';
 import { sofiaDay } from '../../tax-support';
 import { isBankAccount, isPartyAccount, nraAccountOf, type SaftCompany } from '../company';
 import { loadSaftParties, type SaftParty } from './parties';
@@ -29,8 +29,14 @@ export interface SaftJournal {
     readonly lines: ReadonlyArray<{
         readonly lineNo: number; readonly accountId: string; readonly debitMinor: number; readonly creditMinor: number;
         readonly customerId: string | null; readonly supplierId: string | null; readonly documentRef: string | null; readonly text: string;
+        /** The amount in the source's own currency, when that is not the book's. */
+        readonly stated: SaftStated | null;
     }>;
 }
+
+/** What a ledger line says in its own currency; nothing when that is the book's. */
+export const statedOf = (c: SaftCompany, l: { readonly lineCurrency: string; readonly amountMinor: number; readonly rate: string }): SaftStated | null =>
+    (l.lineCurrency === c.currency ? null : { currency: l.lineCurrency, amountMinor: l.amountMinor, rate: l.rate });
 
 /** A page of the period's journals by number. With `touching`, only those with a line on one of the accounts. */
 export async function loadJournals(db: PrismaTx, c: SaftCompany, after: number, touching?: readonly string[]): Promise<{ journals: SaftJournal[]; next: number | null }> {
@@ -47,7 +53,7 @@ export async function loadJournals(db: PrismaTx, c: SaftCompany, after: number, 
     const taken = heads.slice(0, count);
     const rows = await db.erpJournalLine.findMany({
         where: { tenantId: c.tenantId, journalId: { in: taken.map((j) => j.id) } }, orderBy: [{ journalId: 'asc' }, { lineNo: 'asc' }], take: lines + 1,
-        select: { journalId: true, lineNo: true, accountId: true, debitMinor: true, creditMinor: true, customerId: true, supplierId: true, documentRef: true, memo: true },
+        select: { journalId: true, lineNo: true, accountId: true, debitMinor: true, creditMinor: true, customerId: true, supplierId: true, documentRef: true, memo: true, amountMinor: true, lineCurrency: true, rate: true },
     });
     const linesOf = new Map<string, typeof rows>();
     for (const row of rows) linesOf.set(row.journalId, [...(linesOf.get(row.journalId) ?? []), row]);
@@ -57,7 +63,7 @@ export async function loadJournals(db: PrismaTx, c: SaftCompany, after: number, 
             number: j.number as number, documentDay: dateAsDay(j.documentDate), entryDay: dateAsDay(j.entryDate), enteredDay: sofiaDay(j.createdAt), text,
             lines: (linesOf.get(j.id) ?? []).map((l) => ({
                 lineNo: l.lineNo, accountId: l.accountId, debitMinor: l.debitMinor, creditMinor: l.creditMinor, customerId: l.customerId, supplierId: l.supplierId,
-                documentRef: l.documentRef?.trim() || null, text: j.restricted ? NEUTRAL_TEXT : l.memo?.trim() || text,
+                documentRef: l.documentRef?.trim() || null, text: j.restricted ? NEUTRAL_TEXT : l.memo?.trim() || text, stated: statedOf(c, l),
             })),
         };
     });
@@ -94,7 +100,7 @@ export function toTransaction(c: SaftCompany, j: SaftJournal, parties: PartiesBy
             return {
                 recordId: String(l.lineNo), accountId: nraAccountOf(c, account), ownCode: account?.code ?? '', documentRef: l.documentRef,
                 ...(named ? saftPartyPair(c.ownId, customerOf(parties, l.customerId), supplierOf(parties, l.supplierId)) : head),
-                text: l.text, side: l.debitMinor !== 0 ? 'DEBIT' as const : 'CREDIT' as const, amountMinor: l.debitMinor !== 0 ? l.debitMinor : l.creditMinor,
+                text: l.text, side: l.debitMinor !== 0 ? 'DEBIT' as const : 'CREDIT' as const, amountMinor: l.debitMinor !== 0 ? l.debitMinor : l.creditMinor, stated: l.stated,
             };
         }),
     };
@@ -114,7 +120,7 @@ export function toPayment(c: SaftCompany, j: SaftJournal, parties: PartiesById):
         const tax = /^45/.test(account?.nra ?? '');
         if (!party && !tax) return [];
         const pair = party ? saftPartyPair(c.ownId, customerOf(parties, l.customerId), supplierOf(parties, l.supplierId)) : saftPartyPair(c.ownId, null, null);
-        return [{ documentRef: l.documentRef, accountId: nraAccountOf(c, account), ...pair, incoming: l.creditMinor !== 0, amountMinor: l.creditMinor !== 0 ? l.creditMinor : l.debitMinor }];
+        return [{ documentRef: l.documentRef, accountId: nraAccountOf(c, account), ...pair, incoming: l.creditMinor !== 0, amountMinor: l.creditMinor !== 0 ? l.creditMinor : l.debitMinor, stated: l.stated }];
     });
     if (lines.length < others.length) c.findings.warn('PAYMENT_NOT_CLASSIFIED', `journal ${j.number}`);
     if (lines.length === 0) return null;

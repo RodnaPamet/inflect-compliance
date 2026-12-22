@@ -9,7 +9,7 @@ import { writeNoProduct, writeProduct, writeTaxTable, writeUnits } from '@/lib/e
 import { TOO_LARGE, type SaftFlow, type SaftStage, type StageRun } from './build';
 import { nraAccountOf, watched, type SaftAccountFacts, type SaftCompany } from './company';
 import type { SaftMonth } from './period';
-import { loadDocuments, reportUnpostedDocuments, type DocumentRun } from './sections/documents';
+import { loadDocuments, reportReversedDocuments, reportUnpostedDocuments, type DocumentRun } from './sections/documents';
 import { companyFacts, startFile } from './sections/header';
 import { bankAccountIds, loadJournals, partiesOfJournals, toPayment, toTransaction } from './sections/journals';
 import { accountSumsInTx, closingOf, type LedgerSum, type PartySide } from './sections/ledger-sums';
@@ -31,7 +31,7 @@ export interface MonthTally extends MonthSums {
 }
 
 const emptyMonth = (): MonthTally => ({
-    ledger: tally(), payments: tally(), sales: tally(), protocols: tally(), purchases: tally(), nets: {}, vat: {}, parties: {}, ties: [], codes: [], items: [], unnamed: 0, paymentCount: 0, partyRecords: { CUSTOMER: 0, SUPPLIER: 0 },
+    ledger: tally(), payments: tally(), sales: tally(), protocols: tally(), purchases: tally(), nets: {}, due: {}, vat: {}, parties: {}, ties: [], codes: [], items: [], unnamed: 0, paymentCount: 0, partyRecords: { CUSTOMER: 0, SUPPLIER: 0 },
 });
 
 type Run = StageRun<MonthTally>;
@@ -73,8 +73,8 @@ const scanDocuments = ({ run, tally: name }: (typeof RUNS)[number]): SaftStage<M
             addTo(t[name], 1, debitMinor, creditMinor);
             const net = d.invoice.lines.reduce((s, l) => s + l.netMinor, 0);
             const vat = d.invoice.lines.reduce((s, l) => s + l.vatMinor, 0);
-            if (d.foreignCurrency) c.findings.warn('DOCUMENT_FOREIGN_CURRENCY', d.sourceId, { currency: d.foreignCurrency, netMinor: String(net) });
-            else addKey(t.nets, run, net);
+            if (d.ownCurrency) addKey(t.nets, run, net);
+            addKey(t.due, run, d.dueMinor);
             if (d.vatPeriod === c.label) addKey(t.vat, run, vat);
             else if (d.vatPeriod !== null && run !== 'PROTOCOLS') c.findings.warn('DOCUMENT_IN_OTHER_VAT_MONTH', d.sourceId, { vatPeriod: d.vatPeriod, netMinor: String(net), vatMinor: String(vat) });
             t.codes = union(t.codes, d.invoice.lines.map((l) => l.taxCode));
@@ -124,6 +124,7 @@ const scanSettings: SaftStage<MonthTally> = {
         for (const account of listedAccounts(c, await accountSumsInTx(db, c))) nraAccountOf(c, account);
         await loadProducts(db, c, t.items);
         await reportUnpostedDocuments(db, c);
+        await reportReversedDocuments(db, c);
         if (t.unnamed > 0) c.findings.warn('LINES_WITHOUT_ITEM', null, { lines: String(t.unnamed) });
         return { next: null, work: 50 };
     },

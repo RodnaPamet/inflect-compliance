@@ -72,7 +72,7 @@ export function SubmissionsView({ bookId, unresolved, userId, filterDefs, strip,
                         ) : (
                             <span className="flex flex-col">
                                 <span className="text-content-default">{t(`erp.filings.nextStep.${r.nextStep}`)}</span>
-                                <span className="text-xs text-content-muted">{t('erp.filings.submissions.waits', { count: r.ageDays })}</span>
+                                <span className="text-xs text-content-muted">{r.ageDays === 0 ? t('erp.filings.submissions.openedToday') : t('erp.filings.submissions.waits', { count: r.ageDays })}</span>
                             </span>
                         ),
                 },

@@ -156,6 +156,7 @@ import { ATTEMPT_ACTIONS, ATTEMPT_CODES, PACKET_STEPS, PACKET_TABS, PACKET_WAITS
 import { ERP_COMPANY_SIZES, ERP_SAFT_EXEMPT_KINDS, ERP_SCOPE_BASIS_CODES } from '@/lib/erp/filing/scope-rules';
 
 const HASH = 'a'.repeat(64);
+const FILE_HASH = 'f'.repeat(64);
 const BOOK = { id: 'b1', code: 'MAIN', entityLabel: 'Acme Ltd', archived: false };
 
 function filing(over: Partial<CalendarRowWire> = {}): CalendarRowWire {
@@ -172,7 +173,7 @@ function packet(over: Record<string, unknown> = {}, can: Partial<Can> = {}, rest
     const row = {
         id: 'p1', bookId: 'b1', filingService: 'CIT_ANNUAL_RETURN', datasetKind: 'ANNUAL_RETURN', periodLabel: '2025', revision: 2, packetStatus: 'DRAFT', settledOutcome: null,
         blockerCount: 0, warningCount: 1, findings: [WARNING], warningCodes: ['CIT_CAR_RATE'], acceptedWarnings: [], contentHash: HASH, content: null, closedCode: null,
-        files: [{ partKind: 'CIT_SCHEDULE_CSV', pieces: 1, byteLength: 2048, recordCount: 3 }], preparedByUserId: 'u-ana', createdAt: '2026-03-02T08:00:00.000Z',
+        files: [{ partKind: 'CIT_SCHEDULE_CSV', pieces: 1, byteLength: 2048, recordCount: 3, sha256: FILE_HASH }], amendmentBasis: null, preparedByUserId: 'u-ana', createdAt: '2026-03-02T08:00:00.000Z',
         approvedAt: null, approvedByUserId: null, approvedAlone: false, submittedAt: null, contributorUserIds: ['u-ana'], version: 6, ...over,
     };
     return {
@@ -184,8 +185,8 @@ function packet(over: Record<string, unknown> = {}, can: Partial<Can> = {}, rest
 function attempt(status: string, can: Partial<FilingAttemptDetailWire['can']>, over: Record<string, unknown> = {}): FilingAttemptDetailWire {
     return {
         attempt: { id: 'a1', attemptNo: 1, status, attemptStatus: status, version: 4, ownerUserId: 'u-ana', incomingNumber: null, receivedAt: null, correctionDueDay: null, ...over },
-        events: [], handoffStopped: null, codes: { signingRefused: ['SIGNER_DECLINED'], uncertain: ['PORTAL_NO_ANSWER', 'CONNECTION_LOST'], notSent: ['NOT_IN_PORTAL'] },
-        can: { handOff: false, recordSigningRefusal: false, markUncertain: false, recordNotSent: false, recordReceipt: false, recordAcceptance: false, recordRejection: false, changeOwner: false, ...can },
+        events: [], handoffStopped: null, codes: { signingRefused: ['SIGNER_DECLINED'], uncertain: ['PORTAL_NO_ANSWER', 'CONNECTION_LOST'], notSent: ['NOT_IN_PORTAL'], receiptWithdrawn: ['MISTYPED_NUMBER', 'ANOTHER_FILING'] },
+        can: { handOff: false, recordSigningRefusal: false, markUncertain: false, recordNotSent: false, recordReceipt: false, withdrawReceipt: false, recordAcceptance: false, recordRejection: false, changeOwner: false, ...can },
     } as unknown as FilingAttemptDetailWire;
 }
 
@@ -218,7 +219,7 @@ async function press(id: string) {
 const choose = (id: string, value: string) => act(async () => void fireEvent.change(screen.getByTestId(id), { target: { value } }));
 const type = (id: string, value: string) => act(async () => void fireEvent.change(byId(id) ?? screen.getByTestId(id), { target: { value } }));
 
-function renderFilings(rows: CalendarRowWire[], view: FilingView = 'calendar', unresolved: unknown[] = []) {
+function renderFilings(rows: CalendarRowWire[], view: FilingView = 'calendar', unresolved: unknown[] = [], reopenFiling = true) {
     return render(
         <FilingsClient
             books={[BOOK]}
@@ -228,15 +229,15 @@ function renderFilings(rows: CalendarRowWire[], view: FilingView = 'calendar', u
             today="2026-05-12"
             initialView={view}
             serverFilters={{}}
-            calendar={{ rows } as unknown as FilingCalendarWire}
+            calendar={{ rows, can: { prepareAttempt: false, reopenFiling } } as unknown as FilingCalendarWire}
             unresolved={{ rows: unresolved, truncated: false } as unknown as UnresolvedAttemptsWire}
             userId="u-me"
         />,
     );
 }
 const AUTHORITY = { id: 'n1', representativeRef: 'POA-14', validTo: '2027-01-31' } as unknown as NapAuthorityWire;
-function renderPacket(detail: FilingPacketDetailWire, handoffStops: string[] = []) {
-    return render(<PacketClient detail={detail} company="Acme Ltd" currency="EUR" authorities={[AUTHORITY]} handoffStops={handoffStops} userId="u-me" />);
+function renderPacket(detail: FilingPacketDetailWire) {
+    return render(<PacketClient detail={detail} company="Acme Ltd" currency="EUR" authorities={[AUTHORITY]} userId="u-me" />);
 }
 
 describe('the calendar of a year', () => {
@@ -256,6 +257,22 @@ describe('the calendar of a year', () => {
         await press('erp-filings-step-SAF_T-2026-03');
         expect(screen.getByTestId('erp-filings-decisions-table')).toBeInTheDocument();
         expect(window.location.search).toContain('view=decisions');
+    });
+
+    it('opens a filing again that was marked not required and is owed, naming the version on screen', async () => {
+        const row = filing({ nextStep: 'REOPEN_FILING', filing: { id: 'o1', status: 'NOT_REQUIRED', deadline: '2026-06-30', filingReference: null, version: 4 } });
+        const { unmount } = renderFilings([row], 'calendar', [], false);
+        expect(byId('erp-filings-step-CIT_ANNUAL_RETURN-2025')).toBeNull();
+        unmount();
+        renderFilings([row]);
+        await press('erp-filings-step-CIT_ANNUAL_RETURN-2025');
+        fetchMock.mockImplementationOnce(() => refuse('ERP_FILING_SCOPE_NOT_APPROVED')).mockImplementation(() => respond(200, {}));
+        await press('erp-filing-reopen-confirm');
+        expect(byId('erp-filing-reopen-confirm')).not.toBeNull();
+        await press('erp-filing-reopen-confirm');
+        expect(sent(1)).toEqual({ url: '/api/t/acme/erp/filings/o1/outcome', body: { outcome: 'OPEN', expectedVersion: 4 } });
+        expect(byId('erp-filing-reopen-confirm')).toBeNull();
+        expect(mockToast.success).toHaveBeenCalledTimes(1);
     });
 
     it('offers no step where there is none to take', () => {
@@ -421,9 +438,27 @@ describe('one packet', () => {
     });
 
     it('says why an approved packet cannot be handed off yet', () => {
-        renderPacket(packet({ packetStatus: 'APPROVED' }, { prepareAttempt: true }), ['ERP_FILING_CHANNEL_NOT_VERIFIED', 'ERP_FILING_DISPATCH_PAUSED']);
-        expect(byId('erp-packet-no-handoff')?.querySelectorAll('li')).toHaveLength(2);
+        const { unmount } = renderPacket(packet({ packetStatus: 'APPROVED' }, { prepareAttempt: true }));
+        expect(byId('erp-packet-no-handoff')).toBeNull();
+        unmount();
+        // The server names the reason, the switch included: the page adds none of its own.
+        renderPacket(packet({ packetStatus: 'APPROVED' }, { prepareAttempt: true }, { handoffStopped: 'ERP_FILING_DISPATCH_PAUSED' }));
+        expect(byId('erp-packet-no-handoff')).toHaveTextContent('switched off');
         expect(byId('erp-packet-no-handoff')?.textContent).not.toMatch(/ERP_/);
+    });
+
+    it('shows figures that НАП is told in writing as such, and offers no submission of them', () => {
+        renderPacket(packet({ packetStatus: 'APPROVED', amendmentBasis: 'WRITTEN_NOTICE' }, {}, { handoffStopped: 'ERP_FILING_DISPATCH_PAUSED' }));
+        expect(byId('erp-packet-wait')).toHaveTextContent('in writing');
+        expect(byId('erp-packet-no-handoff')).toBeNull();
+        expect(byId('erp-packet-prepareAttempt')).toBeNull();
+    });
+
+    it('gives each file its own checksum beside the one that was approved', async () => {
+        renderPacket(packet());
+        fireEvent.click(screen.getByRole('tab', { name: 'Files (1)' }));
+        expect(byId('erp-packet-files')).toHaveTextContent(FILE_HASH);
+        expect(byId('erp-packet-files')).toHaveTextContent(HASH);
     });
 });
 
@@ -469,6 +504,34 @@ describe('a submission', () => {
         fetchMock.mockImplementation(() => respond(200, {}));
         await press('erp-attempt-uncertain-form-confirm');
         expect(sent()).toMatchObject({ url: '/api/t/acme/erp/filings/attempts/a1/uncertain', body: { expectedVersion: 4, code: 'CONNECTION_LOST' } });
+    });
+
+    it('takes a mistyped number off for a listed reason and with what shows the mistake', async () => {
+        waiting(attempt('RECEIVED', { withdrawReceipt: true, recordAcceptance: true }, { incomingNumber: 'NRA-1' }));
+        await press('erp-attempt-1-receiptWithdrawn');
+        await choose('erp-attempt-code', 'MISTYPED_NUMBER');
+        await press('erp-attempt-receiptWithdrawn-form-confirm');
+        expect(fetchMock).not.toHaveBeenCalled();
+        await type('erp-attempt-evidence', HASH);
+        fetchMock.mockImplementation(() => respond(200, {}));
+        await press('erp-attempt-receiptWithdrawn-form-confirm');
+        expect(sent()).toMatchObject({
+            url: '/api/t/acme/erp/filings/attempts/a1/receipt-withdrawal', body: { expectedVersion: 4, code: 'MISTYPED_NUMBER', acquisition: 'PORTAL', evidenceSha256: HASH },
+        });
+    });
+
+    it.each([['READY', 0], ['DISPATCHING', 1]])('asks what shows a refused signature only once the file was handed off (%s)', async (status, asked) => {
+        waiting(attempt(status, { recordSigningRefusal: true }));
+        await press('erp-attempt-1-signingRefused');
+        await choose('erp-attempt-code', 'SIGNER_DECLINED');
+        expect(document.querySelectorAll('#erp-attempt-evidence')).toHaveLength(asked);
+        fetchMock.mockImplementation(() => respond(200, {}));
+        await press('erp-attempt-signingRefused-form-confirm');
+        expect(fetchMock).toHaveBeenCalledTimes(1 - asked);
+        if (!asked) return;
+        await type('erp-attempt-evidence', HASH);
+        await press('erp-attempt-signingRefused-form-confirm');
+        expect(sent().body).toMatchObject({ code: 'SIGNER_DECLINED', evidenceSha256: HASH });
     });
 
     it('is prepared for the chosen authority and person', async () => {

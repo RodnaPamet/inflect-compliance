@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/hooks';
 import { InlineEmptyState } from '@/components/ui/inline-empty-state';
 import { InlineNotice } from '@/components/ui/inline-notice';
+import { Skeleton } from '@/components/ui/skeleton';
 import { StatusBadge } from '@/components/ui/status-badge';
 import type { ErpPacketService } from '@/lib/erp/filing/contract';
 import { filingRulesPath, type FilingRulesWire } from '@/lib/erp/filing/filing-ui';
@@ -48,6 +49,7 @@ export function FilingRulesCard({ bookId, service, year, archived }: { bookId: s
                 ) : undefined
             }
         >
+            {!read.error && !rules && <Skeleton className="h-12 w-full" />}
             {read.error && !rules && <InlineNotice variant={none ? 'info' : 'error'}>{none ? t('erp.filings.rules.noneForYear', { year }) : reason ? refusal(reason) : t('erp.filings.loadFailed')}</InlineNotice>}
             {rules && (
                 <>

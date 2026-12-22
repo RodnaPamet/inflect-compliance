@@ -11,6 +11,8 @@ import { saftWorld, months } from '../helpers/erp-saft-world';
 import type { AssetBook } from '../helpers/erp-assets-fixture';
 import { closeErpFiscalPeriod } from '@/app-layer/usecases/erp/books';
 import { getErpSaftReadiness } from '@/app-layer/usecases/erp/saft/readiness';
+import { listErpSaftMappings, setErpSaftMappings } from '@/app-layer/usecases/erp/saft/mappings';
+import { withdrawErpFilingPacket } from '@/app-layer/usecases/erp/filing/packets';
 import { saftFileName } from '@/lib/erp/saft/file-names';
 import { validateSaft } from '@/lib/erp/saft/validator';
 
@@ -92,6 +94,31 @@ describe('a year with three assets', () => {
         ]));
         // Tax category IV at 50% for the eleven months from the month of use.
         expect(assets[0]).toMatch(/<NumberMonthsDepreciationDuring>11<\/NumberMonthsDepreciationDuring>\s*<DepreciationForPeriod>550\.00</);
+    });
+
+    it('an account of assets with a balance and nothing in the register behind it stops the file, and is named', async () => {
+        const clerk = await s.t.as('clerk');
+        const state = async () => {
+            const { items } = await listErpSaftMappings(clerk, { bookId: book.bookId, mappingKind: 'ACCOUNT', limit: 100 });
+            return items.find((i) => i.sourceKey === '499') as (typeof items)[number];
+        };
+        const mapTo = async (targetCode: string | null) => {
+            const { detail, revision } = await state();
+            await setErpSaftMappings(clerk, { bookId: book.bookId, mappingKind: 'ACCOUNT', changes: [{ sourceKey: '499', targetCode, detail, expectedRevision: revision }] });
+        };
+        const withdraw = async () => {
+            const open = await prisma.erpFilingPacket.findFirstOrThrow({ where: { bookId: book.bookId, periodLabel: '2026', packetStatus: { not: 'WITHDRAWN' } }, select: { id: true, version: true } });
+            await withdrawErpFilingPacket(clerk, open.id, { expectedVersion: open.version, code: 'PREPARED_IN_ERROR' });
+        };
+        const before = (await state()).targetCode;
+        await withdraw();
+        // The company says its own 499 is what the agency calls machines; the register holds no machine on it.
+        await mapTo('205');
+        const packet = await s.f.draft(book.bookId, 'SAF_T', '2026');
+        expect(packet.findings.filter((x) => x.severity === 'BLOCKER')).toEqual([expect.objectContaining({ code: 'ASSET_ACCOUNT_UNREGISTERED', subject: '499' })]);
+        await withdraw();
+        await mapTo(before);
+        expect(blockersOf(await s.f.draft(book.bookId, 'SAF_T', '2026'))).toEqual([]);
     });
 
     it('its months carry the sale of an asset and the transfer of the result', async () => {

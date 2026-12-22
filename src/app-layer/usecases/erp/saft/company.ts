@@ -6,6 +6,7 @@
  */
 import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError } from '@/lib/errors/types';
+import { dateAsDay } from '@/lib/erp/books';
 import { datasetKindOf, filingPeriodBounds } from '@/lib/erp/filing/contract';
 import { accountTypeOf, type SaftAccountType } from '@/lib/erp/saft/mappings';
 import { ownSaftId } from '@/lib/erp/saft/identification';
@@ -13,6 +14,21 @@ import type { SaftXmlWriter } from '@/lib/erp/saft/xml-writer';
 import type { FilingBook } from '../filing/packet-service';
 import type { SaftFindings } from './findings';
 import { newestSaftMappingsInTx, type StoredMapping } from './mappings';
+
+/**
+ * Whether approved accounting rules register the book for VAT on any day of
+ * the span. Today's registration says nothing about a month before it, or
+ * after it ended. A book with no approved rules answers with its number.
+ */
+export async function vatRegisteredInTx(db: PrismaTx, tenantId: string, book: FilingBook, days: { readonly startsOn: string; readonly endsOn: string }): Promise<boolean> {
+    const policies = await db.erpAccountingPolicy.findMany({
+        where: { tenantId, bookId: book.id, status: 'APPROVED' }, orderBy: { effectiveFrom: 'desc' }, take: 200, select: { effectiveFrom: true, vatStatus: true },
+    });
+    if (policies.length === 0) return book.vatNumber !== null;
+    const upTo = policies.filter((p) => dateAsDay(p.effectiveFrom) <= days.endsOn);
+    const atStart = upTo.findIndex((p) => dateAsDay(p.effectiveFrom) <= days.startsOn);
+    return upTo.slice(0, atStart === -1 ? upTo.length : atStart + 1).some((p) => p.vatStatus === 'REGISTERED');
+}
 
 /** More accounts than one book has. */
 const ACCOUNTS_MAX = 20_000;
@@ -47,6 +63,7 @@ export interface SaftCompany extends SaftSpan {
     readonly book: FilingBook;
     readonly currency: string;
     readonly ownId: string;
+    /** On any day of the period, not today. */
     readonly vatRegistered: boolean;
     readonly accounts: ReadonlyMap<string, SaftAccountFacts>;
     readonly byCode: ReadonlyMap<string, SaftAccountFacts>;
@@ -71,7 +88,7 @@ export async function loadSaftCompanyInTx(db: PrismaTx, tenantId: string, book: 
         return { id: a.id, code: a.code, label: a.label, controlKind: a.controlKind, nra: m?.targetCode ?? null, type: accountTypeOf(a, m?.detail ?? null) };
     });
     return {
-        ...span, tenantId, book, currency: stored.baseCurrency, ownId: ownSaftId(book.taxpayerId), vatRegistered: book.vatNumber !== null,
+        ...span, tenantId, book, currency: stored.baseCurrency, ownId: ownSaftId(book.taxpayerId), vatRegistered: await vatRegisteredInTx(db, tenantId, book, span),
         accounts: new Map(facts.map((a) => [a.id, a])), byCode: new Map(facts.map((a) => [a.code, a])), vat, findings,
     };
 }

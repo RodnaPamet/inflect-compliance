@@ -1165,6 +1165,7 @@ api	erp/filings/attempts/[attemptId]/not-sent	POST	REFUSE	REFUSE	REFUSE
 api	erp/filings/attempts/[attemptId]/owner	POST	REFUSE	REFUSE	REFUSE
 api	erp/filings/attempts/[attemptId]/processing-decision	POST	REFUSE	REFUSE	REFUSE
 api	erp/filings/attempts/[attemptId]/receipt	POST	REFUSE	REFUSE	REFUSE
+api	erp/filings/attempts/[attemptId]/receipt-withdrawal	POST	REFUSE	REFUSE	REFUSE
 api	erp/filings/attempts/[attemptId]/signing-refusal	POST	REFUSE	REFUSE	REFUSE
 api	erp/filings/attempts/[attemptId]/uncertain	POST	REFUSE	REFUSE	REFUSE
 api	erp/filings/attempts/unresolved	GET	REFUSE	REFUSE	REFUSE

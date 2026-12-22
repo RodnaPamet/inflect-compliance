@@ -3,6 +3,9 @@
  * Business P19), against the real database: every count and total in the file
  * is worked out here by hand from what was posted.
  */
+// The dispatch pause is the engine's own stop; here a packet's own reason has to show.
+jest.mock('@/lib/erp/filing/brake', () => ({ ...jest.requireActual('@/lib/erp/filing/brake'), ERP_FILING_DISPATCH_ACTIVE: true }));
+
 import { writeFileSync } from 'fs';
 import type { Prisma } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';

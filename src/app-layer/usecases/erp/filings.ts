@@ -20,7 +20,9 @@
  * filing is handed off only with an approved package and closed only by
  * НАП's processing decision on it (P17). A corporate tax or SAF-T filing is
  * handed off and closed only by its attempt (P19, `filing/attempts.ts`), and
- * waved away only when that was approved. Nothing here contacts НАП.
+ * waved away only when that was approved; when a later approved decision says
+ * the filing is owed, a person opens it again. Validity and "today" are days
+ * in Sofia, where НАП's days are counted. Nothing here contacts НАП.
  *
  * @module usecases/erp/filings
  */
@@ -49,7 +51,7 @@ import {
 import { assertErp, assertErpPerson, erpStaleVersion, isErpRecordId } from './policy';
 import { scopeInForceInTx } from './filing/support';
 import { assertApprovedPackageInTx, assertNotRequiredInTx, isPackagedService } from './tax-filings';
-import { lockTaxBook } from './tax-support';
+import { lockTaxBook, sofiaDay } from './tax-support';
 
 const TAXPAYER = /^[0-9]{9}([0-9]{4})?$/;
 // Latin or Cyrillic letters: a portal reference may carry either.
@@ -78,14 +80,10 @@ const filingSelect = {
 type AuthorityRow = Prisma.ErpNapAuthorityGetPayload<{ select: typeof authoritySelect }>;
 type FilingRow = Prisma.ErpFilingObligationGetPayload<{ select: typeof filingSelect }>;
 
-function todayOf(now: Date): string {
-    return now.toISOString().slice(0, 10);
-}
-
 function authorityView(a: AuthorityRow, now: Date, viewerUserId?: string) {
     const validFrom = dateAsDay(a.validFrom);
     const validTo = dateAsDay(a.validTo);
-    const today = todayOf(now);
+    const today = sofiaDay(now);
     const state = napAuthorityState({ status: a.status, validFrom, validTo }, today);
     return {
         ...a,
@@ -158,7 +156,7 @@ export async function requestNapAuthority(ctx: RequestContext, input: NapAuthori
     if (span > NAP_AUTHORITY_MAX_DAYS) {
         throw badRequest('An authority is valid for at most 365 days.', { reason: 'ERP_NAP_AUTHORITY_TOO_LONG', maxDays: NAP_AUTHORITY_MAX_DAYS });
     }
-    if (input.validTo < todayOf(now)) throw badRequest('An authority cannot end in the past.', { reason: 'ERP_FIELD_INVALID', field: 'validTo' });
+    if (input.validTo < sofiaDay(now)) throw badRequest('An authority cannot end in the past.', { reason: 'ERP_FIELD_INVALID', field: 'validTo' });
 
     const code = `nac_${randomBytes(24).toString('base64url')}`;
     return runInTenantContext(ctx, async (db) => {
@@ -309,7 +307,7 @@ export async function assertNapAuthorityLiveInTx(
     await db.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `erp-nap-authority:${authorityId}`);
     const a = await db.erpNapAuthority.findFirst({ where: { id: authorityId, tenantId }, select: authoritySelect });
     if (!a) throw notFound('Authority not found.');
-    const state = napAuthorityState({ status: a.status, validFrom: dateAsDay(a.validFrom), validTo: dateAsDay(a.validTo) }, todayOf(now));
+    const state = napAuthorityState({ status: a.status, validFrom: dateAsDay(a.validFrom), validTo: dateAsDay(a.validTo) }, sofiaDay(now));
     if (state !== 'ACTIVE') {
         throw new ConflictError('This authority cannot be used now.', { reason: `ERP_NAP_AUTHORITY_${state}` });
     }
@@ -474,11 +472,29 @@ export async function handOffErpFiling(
     });
 }
 
-/** Record the portal's receipt for a handed-off filing, or mark an open one not required. */
+const OUTCOME_FROM = { FILED: 'HANDED_OFF', NOT_REQUIRED: 'OPEN', OPEN: 'NOT_REQUIRED' } as const;
+const OUTCOME_ACTION = { FILED: 'ERP_FILING_FILED', NOT_REQUIRED: 'ERP_FILING_NOT_REQUIRED', OPEN: 'ERP_FILING_REOPENED' } as const;
+
+/**
+ * A corporate tax or SAF-T filing leaves "owed" and comes back to it only on
+ * the scope decision in force: a person who found out later that the company
+ * does owe the filing is not held to the earlier answer.
+ */
+async function assertScopeSaysInTx(db: PrismaTx, ctx: RequestContext, f: { bookId: string; service: ErpPacketService; periodLabel: string }, outcome: 'NOT_REQUIRED' | 'OPEN') {
+    const decision = (await scopeInForceInTx(db, ctx, f.bookId, f.service, f.periodLabel))?.scopeDecision;
+    if (outcome === 'NOT_REQUIRED' && decision !== 'OUT_OF_SCOPE') {
+        throw new ConflictError('It was not approved that this filing is not owed. Decide that first.', { reason: 'ERP_FILING_SCOPE_NOT_APPROVED' });
+    }
+    if (outcome === 'OPEN' && decision !== 'IN_SCOPE') {
+        throw new ConflictError('It was not approved that this filing is owed. Decide that first.', { reason: 'ERP_FILING_SCOPE_NOT_APPROVED' });
+    }
+}
+
+/** Record the portal's receipt for a handed-off filing, mark an open one not required, or open one again that is owed after all. */
 export async function recordErpFilingOutcome(
     ctx: RequestContext,
     filingId: string,
-    input: { outcome: 'FILED' | 'NOT_REQUIRED'; filingReference?: string; filedOn?: string; expectedVersion: number },
+    input: { outcome: 'FILED' | 'NOT_REQUIRED' | 'OPEN'; filingReference?: string; filedOn?: string; expectedVersion: number },
 ) {
     await assertErpPerson(ctx, 'filings_manage', 'ErpFilingObligation', filingId);
     if (input.outcome === 'FILED' && (!input.filedOn || !isCalendarDay(input.filedOn))) throw badRequest('The filing day is YYYY-MM-DD.', { reason: 'ERP_FIELD_INVALID', field: 'filedOn' });
@@ -490,8 +506,8 @@ export async function recordErpFilingOutcome(
         if (isPacketService(f.service) && input.outcome === 'FILED') {
             throw new ConflictError('An incoming number does not close this filing. Record НАП\'s decision on the attempt.', { reason: 'ERP_FILING_NEEDS_PROCESSING_DECISION' });
         }
-        const from = input.outcome === 'FILED' ? 'HANDED_OFF' : 'OPEN';
-        if (f.status !== from) throw new ConflictError('This filing cannot move to that state.', { reason: 'ERP_FILING_STATE' });
+        // A VAT or VIES filing is not required only while nothing in the books says it is, so it is never opened again.
+        if (f.status !== OUTCOME_FROM[input.outcome] || (input.outcome === 'OPEN' && !isPacketService(f.service))) throw new ConflictError('This filing cannot move to that state.', { reason: 'ERP_FILING_STATE' });
         if (f.version !== input.expectedVersion) throw erpStaleVersion('filing', filingView(rest));
         if (isPackagedService(f.service)) {
             // НАП's processing decision closes it, recorded on the package (P17).
@@ -500,8 +516,8 @@ export async function recordErpFilingOutcome(
             }
             await assertNotRequiredInTx(db, ctx, f.bookId, f.service, f.periodLabel);
         }
-        if (isPacketService(f.service) && (await scopeInForceInTx(db, ctx, f.bookId, f.service, f.periodLabel))?.scopeDecision !== 'OUT_OF_SCOPE') {
-            throw new ConflictError('It was not approved that this filing is not owed. Decide that first.', { reason: 'ERP_FILING_SCOPE_NOT_APPROVED' });
+        if (isPacketService(f.service) && input.outcome !== 'FILED') {
+            await assertScopeSaysInTx(db, ctx, { bookId: f.bookId, service: f.service, periodLabel: f.periodLabel }, input.outcome);
         }
         const done = await db.erpFilingObligation.update({
             where: { id: f.id },
@@ -512,9 +528,9 @@ export async function recordErpFilingOutcome(
             select: filingSelect,
         });
         await logEvent(db, ctx, {
-            action: input.outcome === 'FILED' ? 'ERP_FILING_FILED' : 'ERP_FILING_NOT_REQUIRED',
+            action: OUTCOME_ACTION[input.outcome],
             entityType: 'ErpFilingObligation', entityId: done.id,
-            detailsJson: { category: 'custom', event: input.outcome === 'FILED' ? 'erp_filing_filed' : 'erp_filing_not_required', service: done.service },
+            detailsJson: { category: 'custom', event: OUTCOME_ACTION[input.outcome].toLowerCase(), service: done.service, periodLabel: done.periodLabel },
         });
         return { ...filingView(done), replayed: false };
     });

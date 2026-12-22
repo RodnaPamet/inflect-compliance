@@ -50,7 +50,7 @@ export function FilingsStrip({
                     size="sm"
                     label={t('erp.filings.kpi.next')}
                     value={nextDay ? formatDate(nextDay) : none}
-                    description={next ? `${t(`erp.filings.service.${next.service}`)}, ${period(next.periodLabel)}` : undefined}
+                    description={next ? `${t(`erp.filings.service.${next.service}`)}, ${period(next.periodLabel, true)}` : undefined}
                     data-testid="erp-filings-kpi-next"
                 />
                 <KPIStat

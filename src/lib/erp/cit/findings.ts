@@ -18,7 +18,9 @@ export interface CitYearChecks {
     readonly resultMinor: bigint;
     readonly frozenResultMinor: bigint;
     readonly taxDueMinor: bigint;
+    /** Current tax only: the deferred part of the same entries stands apart. */
     readonly bookedTaxMinor: bigint;
+    readonly deferredTaxMinor: bigint;
     /** Taxes on the result that no close entry booked: left out of the result, and shown. */
     readonly otherTaxMinor: bigint;
     /** Income and expense entered as opening balances of the year. */
@@ -71,6 +73,7 @@ export function citYearFindings(ruleset: CitRuleset, checks: CitYearChecks): Fil
     add(checks.resultMinor !== checks.frozenResultMinor, 'CIT_RESULT_NOT_FROZEN', { resultMinor: checks.resultMinor.toString(), frozenMinor: checks.frozenResultMinor.toString() });
     // Before the lock the difference is what is still to be booked, which the estimate says itself.
     add(checks.basis === 'LOCKED' && checks.bookedTaxMinor !== checks.taxDueMinor, 'CIT_BOOKED_TAX_DIFFERS', { bookedMinor: checks.bookedTaxMinor.toString(), dueMinor: checks.taxDueMinor.toString() });
+    add(checks.deferredTaxMinor !== ZERO, 'CIT_DEFERRED_TAX', { amountMinor: checks.deferredTaxMinor.toString() });
     add(checks.otherTaxMinor !== ZERO, 'CIT_TAX_LEFT_OUT', { amountMinor: checks.otherTaxMinor.toString() });
     add(checks.openedMinor !== ZERO, 'CIT_OPENING_RESULT', { amountMinor: checks.openedMinor.toString() });
     add(checks.ledgerDepreciationMinor !== checks.registerDepreciationMinor, 'CIT_DEPRECIATION_OUTSIDE_REGISTER', {

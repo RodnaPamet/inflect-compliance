@@ -6,7 +6,7 @@
  */
 import { NO_TAX_CODE, saftTaxCode } from './codes-tax';
 import { SAFT_PAYMENT_WAYS } from './codes';
-import type { SaftAccountRecord, SaftInvoice, SaftInvoiceLine, SaftPartyRecord, SaftPayment, SaftTransaction } from './records';
+import type { SaftAccountRecord, SaftInvoice, SaftInvoiceLine, SaftPartyRecord, SaftPayment, SaftPaymentLine, SaftStated, SaftTransaction } from './records';
 import { SAFT_WIDTHS, writeAddress, writeNoStructure, writeStructure, writeTax } from './write-shared';
 import type { SaftXmlWriter } from './xml-writer';
 
@@ -81,7 +81,7 @@ export function writeTransaction(w: SaftXmlWriter, t: SaftTransaction, year: num
             w.group('TransactionLine', () => {
                 w.raw('RecordID', line.recordId).raw('AccountID', line.accountId).text('TaxpayerAccountID', line.ownCode, t70).optional('SourceDocumentID', line.documentRef, t35);
                 w.raw('CustomerID', line.customerId).raw('SupplierID', line.supplierId).text('Description', line.text, t256);
-                w.amount(line.side === 'DEBIT' ? 'DebitAmount' : 'CreditAmount', line.amountMinor, currency);
+                w.amount(line.side === 'DEBIT' ? 'DebitAmount' : 'CreditAmount', line.amountMinor, currency, line.stated);
                 // НАП asks for a tax code here only for the taxes on expenses and at source.
                 noTax(w, currency);
             });
@@ -96,7 +96,7 @@ export function writeNoTransactions(w: SaftXmlWriter, year: number, month: numbe
         w.raw('SystemEntryDate', NO_DAY).raw('GLPostingDate', NO_DAY).raw('CustomerID', '0').raw('SupplierID', '0');
         w.group('TransactionLine', () => {
             w.raw('RecordID', '1').raw('AccountID', NO_ACCOUNT).raw('TaxpayerAccountID', '0').raw('CustomerID', '0').raw('SupplierID', '0').raw('Description', ' ');
-            w.amount('DebitAmount', 0, currency, true);
+            w.amount('DebitAmount', 0, currency, { currency, amountMinor: 0, rate: '1' });
             noTax(w, currency);
         });
     });
@@ -113,6 +113,7 @@ export function openInvoices(w: SaftXmlWriter, section: SaftInvoiceSection, tota
 }
 
 const size = (minor: number): number => Math.abs(minor);
+const sizeStated = (s: SaftStated | null | undefined): SaftStated | null => (s ? { ...s, amountMinor: size(s.amountMinor) } : null);
 
 /** The two sides of the section's totals: a credit note stands on the credit side with a positive amount. */
 export function invoiceSides(invoice: SaftInvoice): { debitMinor: number; creditMinor: number } {
@@ -136,8 +137,8 @@ function writeInvoiceLine(w: SaftXmlWriter, invoice: SaftInvoice, line: SaftInvo
         w.raw('TaxPointDate', invoice.taxPointDay);
         const { corrects } = invoice;
         if (corrects) w.group('References', () => { w.group('CreditNote', () => { w.text('Reference', corrects.number, t35).text('Reason', corrects.text, t256); }); });
-        w.text('Description', line.text, t256).amount('InvoiceLineAmount', size(line.netMinor), currency).raw('DebitCreditIndicator', back ? 'C' : 'D');
-        writeTax(w, tax.taxType, tax.code, tax.percentage, tax === NO_TAX_CODE ? null : size(line.netMinor), size(line.vatMinor), currency);
+        w.text('Description', line.text, t256).amount('InvoiceLineAmount', size(line.netMinor), currency, sizeStated(line.netStated)).raw('DebitCreditIndicator', back ? 'C' : 'D');
+        writeTax(w, tax.taxType, tax.code, tax.percentage, tax === NO_TAX_CODE ? null : size(line.netMinor), size(line.vatMinor), currency, sizeStated(line.vatStated));
     });
 }
 
@@ -184,6 +185,13 @@ export function openPayments(w: SaftXmlWriter, totals: SaftSectionTotals): void 
     writeTotals(w, totals);
 }
 
+/** What the whole payment came to in its own currency: only when every line has the same one at the same rate. */
+function settledIn(lines: readonly SaftPaymentLine[]): SaftStated | null {
+    const first = lines[0]?.stated;
+    if (!first || lines.some((l) => l.stated?.currency !== first.currency || l.stated.rate !== first.rate)) return null;
+    return sizeStated({ ...first, amountMinor: lines.reduce((sum, l) => sum + (l.incoming ? 1 : -1) * (l.stated?.amountMinor ?? 0), 0) });
+}
+
 export function writePayment(w: SaftXmlWriter, p: SaftPayment, year: number, month: number, currency: string): void {
     const way = SAFT_PAYMENT_WAYS[p.way];
     w.group('Payment', () => {
@@ -191,10 +199,10 @@ export function writePayment(w: SaftXmlWriter, p: SaftPayment, year: number, mon
         w.raw('PaymentMethod', way.method).text('Description', p.text, t256);
         p.lines.forEach((line, i) => w.group('PaymentLine', () => {
             w.raw('LineNumber', i + 1).optional('SourceDocumentID', line.documentRef, t35).raw('AccountID', line.accountId).raw('CustomerID', line.customerId).raw('SupplierID', line.supplierId);
-            w.text('Description', p.text, t256).raw('DebitCreditIndicator', line.incoming ? 'D' : 'C').amount('PaymentLineAmount', line.amountMinor, currency);
+            w.text('Description', p.text, t256).raw('DebitCreditIndicator', line.incoming ? 'D' : 'C').amount('PaymentLineAmount', line.amountMinor, currency, line.stated);
         }));
         const total = p.lines.reduce((sum, l) => sum + (l.incoming ? l.amountMinor : -l.amountMinor), 0);
-        w.group('PaymentSettlement', () => { w.amount('SettlementAmount', size(total), currency).raw('SettlementDate', p.day).raw('PaymentMechanism', way.mechanism); });
+        w.group('PaymentSettlement', () => { w.amount('SettlementAmount', size(total), currency, settledIn(p.lines)).raw('SettlementDate', p.day).raw('PaymentMechanism', way.mechanism); });
         w.group('PaymentDocumentTotals', () => { w.money('GrossTotal', size(total)); });
     });
 }

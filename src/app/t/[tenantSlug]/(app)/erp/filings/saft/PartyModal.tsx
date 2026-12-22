@@ -26,11 +26,9 @@ const ID = 'erp-saft-party-form';
 interface Shared {
     bookId: string;
     kind: SaftPartyKind;
-    /** The newest revision a refusal named: a record that no longer reads is answered as if it had none. */
-    learnedRevision: number;
     onClose: () => void;
     onDone: (message: string) => void;
-    onStale: (revision: number | null) => void;
+    onStale: () => void;
 }
 
 export function PartyModal({ party, ...shared }: Shared & { party: SaftPartyListItem }) {
@@ -62,6 +60,8 @@ function PartyFacts({ party, onClose }: { party: SaftPartyWire; onClose: () => v
                     <Fact label={t('field.identifierKind')} value={[t(`identifier.${d.identifier.kind}`), d.identifier.value].filter(Boolean).join(': ')} />
                     <Fact label={t('party.relatedShort')} value={t(d.related ? 'yes' : 'no')} />
                 </dl>
+            ) : party.revision > 0 ? (
+                <InlineNotice variant="warning">{t('readAgain.party')}</InlineNotice>
             ) : (
                 <p className="text-sm text-content-muted">{t('party.nothingEntered')}</p>
             )}
@@ -69,7 +69,7 @@ function PartyFacts({ party, onClose }: { party: SaftPartyWire; onClose: () => v
     );
 }
 
-function PartyForm({ bookId, kind: partyKind, party, learnedRevision, onClose, onDone, onStale }: Shared & { party: SaftPartyWire }) {
+function PartyForm({ bookId, kind: partyKind, party, onClose, onDone, onStale }: Shared & { party: SaftPartyWire }) {
     const t = useTranslations('modules.erp.saft');
     const stored = party.details;
     const [address, setAddress] = useState(() => addressDraftOf(stored?.address ?? null, party.countryCode));
@@ -77,7 +77,7 @@ function PartyForm({ bookId, kind: partyKind, party, learnedRevision, onClose, o
     const [value, setValue] = useState(stored?.identifier.value ?? '');
     const [related, setRelated] = useState(stored?.related ?? false);
     const { setProblem, errorOf } = useFieldProblem();
-    const { saving, error, setError, send } = useSaftSend((details) => onStale(typeof details?.revision === 'number' ? details.revision : null));
+    const { saving, error, setError, send } = useSaftSend(onStale);
     const kept = kind === 'PERSON_BG' && stored?.identifier.kind === 'PERSON_BG' && value === stored.identifier.value;
     // A kind on record that no longer fits the country stays in the list, so the form says what is there.
     const fitting = identifierKindsFor(party.countryCode);
@@ -94,7 +94,7 @@ function PartyForm({ bookId, kind: partyKind, party, learnedRevision, onClose, o
         const saved = await send(SAFT_SEND.party(party.partyId), {
             bookId,
             partyKind,
-            expectedRevision: Math.max(party.revision, learnedRevision),
+            expectedRevision: party.revision,
             details: kept ? { ...checked.value, identifier } : checked.value,
         });
         if (saved) onDone(t('party.saved', { name: party.legalName }));
@@ -110,6 +110,7 @@ function PartyForm({ bookId, kind: partyKind, party, learnedRevision, onClose, o
             onClose={onClose}
             onConfirm={() => void save()}
         >
+            {!stored && party.revision > 0 && <InlineNotice variant="warning">{t('readAgain.party')}</InlineNotice>}
             <AddressFields id={`${ID}-address`} value={address} onChange={setAddress} errorOf={errorOf} />
             <FieldGroup id={`${ID}-number`} title={t('party.number')}>
                 <ChoiceField

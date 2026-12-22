@@ -10,9 +10,9 @@
 import type { estimateErpCorporateTax } from '@/app-layer/usecases/erp/cit/estimate';
 import type { getErpCitYear } from '@/app-layer/usecases/erp/cit/year';
 import type { FilingFinding } from '../filing/contract';
-import { minorAsText, parseAmountMinor } from '../ledger';
+import { minorAsText } from '../ledger';
 import type { Wire } from '../ledger-ui';
-import { CIT_CONTENT_CONTRACT, CIT_FINDING_CODES, factMinor, type CitContent, type CitFindingCode, type CitRow, type CitRowSource } from './contract';
+import { CIT_CONTENT_CONTRACT, CIT_FINDING_CODES, entryMinor, factMinor, type CitContent, type CitFindingCode, type CitRow, type CitRowSource } from './contract';
 
 // ─── What the API returns, as the browser holds it ────────────────────────
 
@@ -74,9 +74,10 @@ const TOTALS = new Set(['0310', '0320', '0610', '0620', '0700', '0800', '1210', 
 
 export const isCitTotal = (code: string) => TOTALS.has(code);
 
-export function citRowsShown<T extends Pick<CitRow, 'code' | 'amountMinor'>>(rows: readonly T[], all: boolean): T[] {
+/** A line at zero is left out unless somebody stated that zero. */
+export function citRowsShown<T extends Pick<CitRow, 'code' | 'amountMinor' | 'sources'>>(rows: readonly T[], all: boolean): T[] {
     if (all) return [...rows];
-    const filled = new Set(rows.filter((r) => r.amountMinor !== '0').map((r) => r.code));
+    const filled = new Set(rows.filter((r) => r.amountMinor !== '0' || r.sources.some((s) => s.kind === 'ENTRY')).map((r) => r.code));
     const kept = new Set([...ALWAYS, ...PAIRS.filter((p) => !p.some((c) => filled.has(c))).map((p) => p[0])]);
     return rows.filter((r) => filled.has(r.code) || kept.has(r.code));
 }
@@ -111,7 +112,7 @@ const PLACES: Readonly<Partial<Record<CitFindingCode, CitPlace>>> = {
     CIT_ADVANCE_REGIME_MISSING: 'facts', CIT_OVERPAID_USE_MISSING: 'facts',
     CIT_CREDIT_ABOVE_TAX: 'amounts', CIT_REDUCTION_ABOVE_TAX: 'amounts', CIT_ADVANCES_NOT_STATED: 'amounts', CIT_LOSS_EXPIRED: 'amounts',
     CIT_LOSS_DIFFERS_FROM_PRIOR: 'amounts',
-    CIT_RESULT_NOT_FROZEN: 'close', CIT_BOOKED_TAX_DIFFERS: 'close', CIT_TAX_LEFT_OUT: 'close',
+    CIT_RESULT_NOT_FROZEN: 'close', CIT_BOOKED_TAX_DIFFERS: 'close', CIT_DEFERRED_TAX: 'close', CIT_TAX_LEFT_OUT: 'close',
     CIT_TAX_DEPRECIATION_DUE: 'assets', CIT_DEPRECIATION_OUTSIDE_REGISTER: 'assets', CIT_DISPOSAL_MONTH_CHARGED: 'assets', CIT_CAR_RATE: 'assets',
     CIT_STATEMENTS_NOT_APPROVED: 'statements', CIT_STATEMENTS_TO_CORRECT: 'statements',
 };
@@ -124,8 +125,8 @@ export const citFindingsSorted = <T extends Pick<FilingFinding, 'severity'>>(fin
 
 /** An amount as a Bulgarian or an English reader writes it, in the API's spelling. */
 export const citAmountInput = (text: string) => text.trim().replace(/\s+/g, '').replace(',', '.');
-/** An amount of an entry: above zero. */
-export const isCitAmount = (text: string) => parseAmountMinor(citAmountInput(text)) !== null;
+/** An amount of an entry: above zero, or zero on a line where zero is an answer. */
+export const isCitAmount = (text: string, zeroAnswers = false) => entryMinor(citAmountInput(text), zeroAnswers) !== null;
 /** A stated figure: zero is an answer. */
 export const isCitFigure = (text: string, signed = false) => factMinor(citAmountInput(text), signed) !== null;
 /** A stored figure as the form shows it. */

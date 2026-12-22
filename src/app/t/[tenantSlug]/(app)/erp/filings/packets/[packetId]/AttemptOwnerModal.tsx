@@ -14,8 +14,8 @@ export function AttemptOwnerModal({ detail, onClose, onStale, onDone }: AttemptM
     const t = useTranslations('modules');
     const { saving, error, setError, send } = useFilingSend(onStale);
     const [commandId, setCommandId] = useState(() => newErpCommandId('owner'));
-    const [ownerUserId, setOwnerUserId] = useState<string | null>(null);
     const { attempt } = detail;
+    const [ownerUserId, setOwnerUserId] = useState<string | null>(attempt.ownerUserId);
 
     async function submit() {
         if (!ownerUserId || ownerUserId === attempt.ownerUserId) return setError(t('erp.filings.need.otherOwner'));

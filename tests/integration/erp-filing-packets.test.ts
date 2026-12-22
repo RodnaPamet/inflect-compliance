@@ -4,6 +4,7 @@
  * content, a second person, and a correction that names what it corrects. The
  * two services' own figures are tested with them; here they are a stand-in.
  */
+import { createHash } from 'crypto';
 import { PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { ledgerWorld, reasonOf } from '../helpers/erp-ledger-fixture';
@@ -17,7 +18,8 @@ import {
 import type { FilingPacketService } from '@/app-layer/usecases/erp/filing/packet-service';
 import type { FilingFinding } from '@/lib/erp/filing/contract';
 
-const stand = { source: 'b'.repeat(64), findings: [] as FilingFinding[], contributors: [] as string[] };
+const stand = { source: 'b'.repeat(64), findings: [] as FilingFinding[], contributors: [] as string[], dispatch: true, handoff: null as { reason: string; message: string } | null };
+const WHOLE = Buffer.from('piece 1;piece 2;piece 3;');
 const mockService: FilingPacketService = {
     service: 'SAF_T',
     rulesOf: (p) => (p < '2020' ? null : { version: 'stand-in/1', hash: 'c'.repeat(64) }),
@@ -25,13 +27,14 @@ const mockService: FilingPacketService = {
     buildStep: async (_db, _ctx, _book, _p, state) => {
         const n = ((state as { n: number } | null)?.n ?? 0) + 1;
         const parts = [{ partKind: 'SAFT_XML' as const, partNo: n, bytes: Buffer.from(`piece ${n};`), recordCount: 1 }];
-        return n < 3 ? { done: false, state: { n }, parts } : { done: true, parts, content: { pieces: n }, findings: stand.findings, contributorUserIds: stand.contributors };
+        return n < 3 ? { done: false, state: { n }, parts } : { done: true, parts, content: { pieces: n, sha256: createHash('sha256').update(WHOLE).digest('hex'), byteLength: WHOLE.length }, findings: stand.findings, contributorUserIds: stand.contributors };
     },
     correctionBasis: (_p, _today, corrections) => (corrections === 0 ? 'STATUTORY_CORRECTION' : { reason: 'ERP_TEST_ONE_CORRECTION', message: 'Only one.' }),
-    handoffRefusal: () => null,
+    handoffRefusal: () => stand.handoff,
     fileOf: (book, periodLabel) => ({ fileName: `${book.taxpayerId}_${periodLabel}.xml`, contentType: 'application/xml' }),
 };
 jest.mock('@/app-layer/usecases/erp/filing/services', () => ({ packetServiceOf: () => mockService }));
+jest.mock('@/lib/erp/filing/brake', () => Object.defineProperty({ ...jest.requireActual('@/lib/erp/filing/brake') }, 'ERP_FILING_DISPATCH_ACTIVE', { enumerable: true, get: () => stand.dispatch }));
 
 const prisma: PrismaClient = prismaTestClient();
 jest.setTimeout(300_000);
@@ -56,7 +59,7 @@ afterAll(async () => {
     await w.tearDown(f.tables());
     await prisma.$disconnect();
 });
-beforeEach(() => Object.assign(stand, { source: 'b'.repeat(64), findings: [], contributors: [] }));
+beforeEach(() => Object.assign(stand, { source: 'b'.repeat(64), findings: [], contributors: [], dispatch: true, handoff: null }));
 
 describe('preparing', () => {
     it('refuses a period nobody decided on, one decided out, one with no rules and one that is not a period', async () => {
@@ -103,6 +106,15 @@ describe('preparing', () => {
             data: { tenantId: w.T1, packetId: p.id, partKind: 'SAFT_XML', partNo: 4, partSha256: 'a'.repeat(64), byteLength: 1, recordCount: 1, filingPartBase64: 'YQ==' },
         })).rejects.toThrow(/ERP_FILING_PACKET_FIXED/);
         await expect(runInTenantContext(clerk, (db) => db.erpFilingPacket.deleteMany({ where: { id: p.id } }))).rejects.toThrow(/permission denied/);
+    });
+
+    it('reads a year it has no calendar for as a mistake, and names each file by its hash', async () => {
+        const bookId = await newBook();
+        for (const label of ['2099-01', '1999-12', '2099', '2098-12-01..2099-01-05']) expect([label, await reasonOf(start(bookId, label))]).toEqual([label, 'ERP_FIELD_INVALID']);
+        const d = await f.draft(bookId, 'SAF_T', '2026-01');
+        const file = await readErpFilingFile(await t.as('clerk'), d.id, 'SAFT_XML');
+        const read = await getErpFilingPacket(await t.as('clerk'), d.id);
+        expect(read.packet.files).toMatchObject([{ byteLength: file.bytes.length, sha256: createHash('sha256').update(file.bytes).digest('hex') }]);
     });
 
     it('stops when a record changes while it is written, and keeps what it wrote marked', async () => {
@@ -168,6 +180,31 @@ describe('approving', () => {
         expect(await approveErpFilingPacket(controller, s.id, yes)).toMatchObject({ replayed: true });
     });
 
+    it('counts whoever wrote one step of the file among those who prepared it', async () => {
+        const bookId = await newBook();
+        const [clerk, controller, owner] = [await t.as('clerk'), await t.as('controller'), await t.as('owner')];
+        const p = await start(bookId);
+        await continueErpFilingPacket(clerk, p.id, { expectedVersion: 1 });
+        await continueErpFilingPacket(controller, p.id, { expectedVersion: 2 });
+        const d = await continueErpFilingPacket(clerk, p.id, { expectedVersion: 3 });
+        const s = await submitErpFilingPacket(clerk, d.id, { expectedVersion: d.version });
+        const yes = { expectedVersion: s.version, contentHash: s.contentHash as string, acceptedWarnings: [] };
+        expect(await reasonOf(approveErpFilingPacket(controller, s.id, yes))).toBe('ERP_FILING_SELF_APPROVAL');
+        expect((await getErpFilingPacket(controller, s.id)).can.approve).toBe(false);
+        expect(await approveErpFilingPacket(owner, s.id, yes)).toMatchObject({ packetStatus: 'APPROVED', approvedAlone: false });
+    });
+
+    it('says that handing off is switched off before anything the service holds back', async () => {
+        const bookId = await newBook();
+        const p = await f.approved(bookId, 'SAF_T', '2026-01');
+        const read = async () => (await getErpFilingPacket(await t.as('owner'), p.id)).handoffStopped;
+        expect(await read()).toBeNull();
+        stand.handoff = { reason: 'ERP_SAFT_VALIDATOR_UNVERIFIED', message: 'Not verified.' };
+        expect(await read()).toBe('ERP_SAFT_VALIDATOR_UNVERIFIED');
+        stand.dispatch = false;
+        expect(await read()).toBe('ERP_FILING_DISPATCH_PAUSED');
+    });
+
     it('marks an approval out of date when a record changed, and refuses a period that has not ended', async () => {
         const bookId = await newBook();
         const d = await f.draft(bookId, 'SAF_T', '2026-01');
@@ -176,7 +213,7 @@ describe('approving', () => {
         expect(await reasonOf(approveErpFilingPacket(await t.as('controller'), s.id, { expectedVersion: s.version, contentHash: s.contentHash as string, acceptedWarnings: [] })))
             .toBe('ERP_FILING_SOURCE_CHANGED');
         expect(await prisma.erpFilingPacket.findUniqueOrThrow({ where: { id: s.id } })).toMatchObject({ packetStatus: 'INVALIDATED' });
-        const early = await f.draft(bookId, 'SAF_T', '2099-01');
+        const early = await f.draft(bookId, 'SAF_T', '2098-01');
         expect(await reasonOf(submitErpFilingPacket(await t.as('clerk'), early.id, { expectedVersion: early.version }))).toBe('ERP_FILING_PERIOD_NOT_ENDED');
         expect((await listErpFilingPackets(await t.as('reader'), { bookId })).rows.map((r) => r.packetStatus)).toEqual(['DRAFT', 'INVALIDATED']);
     });

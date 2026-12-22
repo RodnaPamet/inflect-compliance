@@ -45,7 +45,9 @@ export const ErpSaftProfileBody = z
     })
     .strict();
 
-export const ErpSaftPartiesQuery = z.object({ bookId: id, partyKind, ...page }).strict();
+export const ErpSaftPartiesQuery = z
+    .object({ bookId: id, partyKind, search: z.string().trim().min(1).max(100).optional(), state: z.enum(['MISSING', 'SET']).optional(), ...page })
+    .strict();
 export const ErpSaftPartyQuery = z.object({ bookId: id, partyKind }).strict();
 
 export const ErpSaftPartyBody = z

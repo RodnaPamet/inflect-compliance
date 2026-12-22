@@ -14,7 +14,7 @@ import type { getErpFilingCalendar } from '@/app-layer/usecases/erp/filing/regis
 import type { listErpFilingScopes } from '@/app-layer/usecases/erp/filing/scope';
 import type { listNapAuthorities } from '@/app-layer/usecases/erp/filings';
 import type { Wire } from '../ledger-ui';
-import { warningCodesOf, type ErpAttemptStatus, type ErpPacketService, type ErpPacketStatus, type FilingFinding } from './contract';
+import { filingYearKnown, warningCodesOf, type ErpAttemptStatus, type ErpPacketService, type ErpPacketStatus, type FilingFinding } from './contract';
 import type { FilingNextStep } from './attempt-rules';
 
 // ─── What the API returns ─────────────────────────────────────────────────
@@ -50,7 +50,7 @@ export function filingYears(today: string): string[] {
     return Array.from({ length: 8 }, (_, i) => String(now + 1 - i));
 }
 export const filingYearOf = (value: string | null | undefined, today: string): string =>
-    (value && /^20\d{2}$/.test(value) ? value : today.slice(0, 4));
+    (value && /^20\d{2}$/.test(value) && filingYearKnown(value) ? value : today.slice(0, 4));
 
 export const CALENDAR_SERVICES = ['VAT_RETURN', 'VIES_RETURN', 'CIT_ANNUAL_RETURN', 'SAF_T'] as const satisfies ReadonlyArray<CalendarRowWire['service']>;
 
@@ -58,7 +58,8 @@ export const CALENDAR_SERVICES = ['VAT_RETURN', 'VIES_RETURN', 'CIT_ANNUAL_RETUR
 export const CALENDAR_STANDINGS = ['OVERDUE', 'TO_DECIDE', 'OPEN', 'DONE', 'NOT_OWED'] as const;
 export type CalendarStanding = (typeof CALENDAR_STANDINGS)[number];
 export function calendarStanding(row: Pick<CalendarRowWire, 'overdue' | 'position' | 'settled' | 'filing'>): CalendarStanding {
-    if (row.position === 'OUT_OF_SCOPE' || row.filing?.status === 'NOT_REQUIRED') return 'NOT_OWED';
+    // Marked not required, but decided since that it is owed: the register is what is out of date.
+    if (row.position === 'OUT_OF_SCOPE' || (row.filing?.status === 'NOT_REQUIRED' && row.settled)) return 'NOT_OWED';
     if (row.settled) return 'DONE';
     if (row.overdue) return 'OVERDUE';
     return row.position === 'UNDECIDED' ? 'TO_DECIDE' : 'OPEN';
@@ -104,7 +105,8 @@ export function servicePageHref(tenantSlug: string, service: CalendarRowWire['se
 /** Where the one next step of a filing is done, or null when there is nothing to do now. */
 export function nextStepHref(tenantSlug: string, bookId: string, row: Pick<CalendarRowWire, 'service' | 'periodLabel' | 'nextStep' | 'packet'>): string | null {
     const step: FilingNextStep = row.nextStep;
-    if (step === 'NONE' || step === 'WAIT_FOR_PERIOD_END') return null;
+    // Opening a filing again is done in the calendar itself.
+    if (step === 'NONE' || step === 'WAIT_FOR_PERIOD_END' || step === 'REOPEN_FILING') return null;
     if (step === 'DECIDE_SCOPE') return `/t/${tenantSlug}/erp/filings?${query({ book: bookId, view: 'decisions', service: row.service })}`;
     if (step === 'PREPARE_PACKET' || step === 'USE_TAX_PACKAGES' || !row.packet) return servicePageHref(tenantSlug, row.service, bookId, row.periodLabel);
     return packetHref(tenantSlug, row.packet.id);
@@ -168,12 +170,12 @@ export const FILING_REFUSALS = [
     'ERP_ASSET_REGISTER_TOO_LARGE', 'ERP_CIT_FORM_NOT_PUBLISHED', 'ERP_CIT_MONTHS_NOT_CLOSED', 'ERP_CIT_TOO_MANY_ENTRIES', 'ERP_CIT_TOO_OLD', 'ERP_CIT_YEAR_LOCKED', 'ERP_CIT_YEAR_NOT_LOCKED',
     'ERP_COMMAND_REUSED', 'ERP_FIELD_INVALID', 'ERP_FILING_ADAPTER_MISMATCH', 'ERP_FILING_ALREADY_ACCEPTED', 'ERP_FILING_APPROVER_OWNER_ONLY', 'ERP_FILING_ATTEMPT_IN_FLIGHT',
     'ERP_FILING_ATTEMPT_OPEN', 'ERP_FILING_ATTEMPT_STATE', 'ERP_FILING_ATTEMPT_UNCERTAIN', 'ERP_FILING_CHANNEL_NOT_VERIFIED', 'ERP_FILING_CONTENT_CHANGED',
-    'ERP_FILING_DEADLINE_NEEDED', 'ERP_FILING_DEADLINE_PASSED', 'ERP_FILING_DISPATCH_PAUSED', 'ERP_FILING_EVENT_TIME', 'ERP_FILING_EVIDENCE_REQUIRED', 'ERP_FILING_FILES_RESTRICTED',
+    'ERP_FILING_CORRECTION_BASIS_CHANGED', 'ERP_FILING_DEADLINE_NEEDED', 'ERP_FILING_DISPATCH_PAUSED', 'ERP_FILING_EVENT_TIME', 'ERP_FILING_EVIDENCE_REQUIRED', 'ERP_FILING_FILES_RESTRICTED',
     'ERP_FILING_FILE_ALTERED', 'ERP_FILING_NEEDS_ATTEMPT', 'ERP_FILING_NEEDS_PROCESSING_DECISION', 'ERP_FILING_NOTHING_TO_CORRECT', 'ERP_FILING_NOT_OPEN', 'ERP_FILING_NOT_REQUIRED',
     'ERP_FILING_NOT_SENT_CODE', 'ERP_FILING_NO_RULES', 'ERP_FILING_OUT_OF_SCOPE', 'ERP_FILING_OWNER_NOT_ELIGIBLE', 'ERP_FILING_PACKET_ALTERED', 'ERP_FILING_PACKET_BLOCKED',
     'ERP_FILING_PACKET_OPEN', 'ERP_FILING_PACKET_STATE', 'ERP_FILING_PERIOD_NOT_ENDED', 'ERP_FILING_SCOPE_DECIDED', 'ERP_FILING_SCOPE_NOT_APPROVED', 'ERP_FILING_SCOPE_NOT_DECIDED',
-    'ERP_FILING_SCOPE_NOT_PROPOSED', 'ERP_FILING_SCOPE_PROPOSED', 'ERP_FILING_SCOPE_RULES_CHANGED', 'ERP_FILING_SELF_APPROVAL', 'ERP_FILING_SOURCE_CHANGED', 'ERP_FILING_STATE',
-    'ERP_FILING_WARNINGS_NOT_ACCEPTED', 'ERP_NAP_AUTHORITY_EXPIRED', 'ERP_NAP_AUTHORITY_NOT_REQUESTED', 'ERP_NAP_AUTHORITY_REVOKED', 'ERP_NAP_AUTHORITY_SERVICE',
+    'ERP_FILING_SCOPE_NOT_PROPOSED', 'ERP_FILING_SCOPE_PROPOSED', 'ERP_FILING_SCOPE_RULES_CHANGED', 'ERP_FILING_SELF_APPROVAL', 'ERP_FILING_SIGNED_FILE_RECORDED', 'ERP_FILING_SOURCE_CHANGED',
+    'ERP_FILING_STATE', 'ERP_FILING_WARNINGS_NOT_ACCEPTED', 'ERP_FILING_WRITTEN_NOTICE_NEEDED', 'ERP_NAP_AUTHORITY_EXPIRED', 'ERP_NAP_AUTHORITY_NOT_REQUESTED', 'ERP_NAP_AUTHORITY_REVOKED', 'ERP_NAP_AUTHORITY_SERVICE',
     'ERP_NAP_AUTHORITY_TAXPAYER', 'ERP_NAP_AUTHORITY_UNKNOWN', 'ERP_PERSON_REQUIRED', 'ERP_SAFT_CODE_UNKNOWN', 'ERP_SAFT_CURRENCY', 'ERP_SAFT_PERIOD_NOT_LOCKED',
     'ERP_SAFT_SOURCE_UNKNOWN', 'ERP_SAFT_STOCK_SOURCE_MISSING', 'ERP_SAFT_TOO_LARGE', 'ERP_SAFT_VALIDATOR_UNVERIFIED', 'ERP_SECRET_REFUSED', 'ERP_STALE_VERSION',
     'ERP_TAX_INCOMING_NUMBER_USED', 'ERP_TAX_NO_RULES', 'ERP_TAX_PAUSED', 'ERP_TAX_RULESET_NOT_APPROVED', 'ERP_TAX_RULES_CHANGED',

@@ -3,14 +3,16 @@
 /**
  * The year's filings by the day they are due (Inflect Business P19): where
  * each stands, whose it is, and the one thing to do next, which opens the
- * place where it is done. Nothing is decided here.
+ * place where it is done. A filing marked not required that is owed after all
+ * is opened again from here. Nothing is decided here.
  */
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { EntityListPage } from '@/components/layout/EntityListPage';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useFilters } from '@/components/ui/filter';
+import { useToast } from '@/components/ui/hooks';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { createColumns } from '@/components/ui/table';
 import { BulletList } from '@inflect/ui/components/ui/icons/glyphs';
@@ -20,14 +22,18 @@ import { useTenantContext } from '@/lib/tenant-context-provider';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { useClosePeople } from '../close/use-people';
 import type { FilingViewProps } from './FilingsClient';
+import { ReopenFilingModal, type ReopenableFiling } from './ReopenFilingModal';
 import { useFilingPeriod } from './use-filing-words';
 
-export function CalendarView({ bookId, year, calendar, userId, filterDefs, strip, notice, decide }: FilingViewProps) {
+export function CalendarView({ bookId, year, calendar, userId, filterDefs, strip, notice, refresh, archived, decide }: FilingViewProps) {
     const t = useTranslations('modules');
     const push = useGuardedPush();
     const { tenantSlug } = useTenantContext();
     const nameOf = useClosePeople(userId);
     const period = useFilingPeriod();
+    const toast = useToast();
+    const [reopening, setReopening] = useState<ReopenableFiling | null>(null);
+    const mayReopen = Boolean(calendar?.can.reopenFiling) && !archived;
     const { state } = useFilters();
     const service = state.service?.[0];
     const standing = state.standing?.[0];
@@ -47,7 +53,7 @@ export function CalendarView({ bookId, year, calendar, userId, filterDefs, strip
                         <span className="flex flex-col">
                             <span className="font-medium text-content-emphasis">{t(`erp.filings.service.${r.service}`)}</span>
                             <span className="text-xs text-content-muted">
-                                {r.datasetKind ? t('erp.filings.calendar.kindPeriod', { kind: t(`erp.filings.datasetKind.${r.datasetKind}`), period: period(r.periodLabel) }) : period(r.periodLabel)}
+                                {r.datasetKind ? t('erp.filings.calendar.kindPeriod', { kind: t(`erp.filings.datasetKind.${r.datasetKind}`), period: period(r.periodLabel, true) }) : period(r.periodLabel)}
                             </span>
                         </span>
                     ),
@@ -83,7 +89,9 @@ export function CalendarView({ bookId, year, calendar, userId, filterDefs, strip
                     cell: ({ row: { original: r } }) => {
                         const words = t(`erp.filings.nextStep.${r.nextStep}`);
                         const href = bookId ? nextStepHref(tenantSlug, bookId, r) : null;
-                        if (!href) return <span className="text-content-muted">{words}</span>;
+                        const { filing } = r;
+                        const reopen = r.nextStep === 'REOPEN_FILING' && filing && mayReopen ? { id: filing.id, version: filing.version, service: r.service, periodLabel: r.periodLabel } : null;
+                        if (!href && !reopen) return <span className="text-content-muted">{words}</span>;
                         return (
                             <Button
                                 variant="secondary"
@@ -91,8 +99,9 @@ export function CalendarView({ bookId, year, calendar, userId, filterDefs, strip
                                 id={`erp-filings-step-${r.service}-${r.periodLabel}`}
                                 onClick={(e) => {
                                     e.stopPropagation();
-                                    if (r.nextStep === 'DECIDE_SCOPE') decide(r.service);
-                                    else push(href);
+                                    if (reopen) setReopening(reopen);
+                                    else if (r.nextStep === 'DECIDE_SCOPE') decide(r.service);
+                                    else if (href) push(href);
                                 }}
                             >
                                 {words}
@@ -106,7 +115,7 @@ export function CalendarView({ bookId, year, calendar, userId, filterDefs, strip
                     cell: ({ row }) => <span className="text-content-muted">{row.original.ownerUserId ? nameOf(row.original.ownerUserId) : '—'}</span>,
                 },
             ]),
-        [t, period, nameOf, bookId, tenantSlug, push, decide],
+        [t, period, nameOf, bookId, tenantSlug, push, decide, mayReopen],
     );
 
     const empty = !bookId
@@ -136,6 +145,23 @@ export function CalendarView({ bookId, year, calendar, userId, filterDefs, strip
                 resourceName: (plural) => (plural ? t('erp.filings.calendar.resourcePlural') : t('erp.filings.calendar.resourceSingular')),
                 emptyState: <EmptyState icon={BulletList} title={empty.title} description={empty.description} />,
             }}
-        />
+        >
+            {reopening && (
+                <ReopenFilingModal
+                    filing={reopening}
+                    onClose={() => setReopening(null)}
+                    onStale={() => {
+                        setReopening(null);
+                        toast.error(t('erp.filings.refusal.ERP_STALE_VERSION'));
+                        refresh();
+                    }}
+                    onDone={() => {
+                        setReopening(null);
+                        toast.success(t('erp.filings.reopen.done'));
+                        refresh();
+                    }}
+                />
+            )}
+        </EntityListPage>
     );
 }

@@ -13,6 +13,8 @@ export function CitStrip({ data, money, view, go }: CitPageProps & { view: CitVi
     const none = <span className="text-content-muted">—</span>;
     const overpaid = figures !== null && figures.balanceMinor.startsWith('-');
     const settled = figures?.balanceMinor === '0';
+    const advances = figures && figures.advancesMinor !== '0' ? t('kpi.afterAdvances', { amount: money(figures.advancesMinor) }) : t('kpi.withoutAdvances');
+    const paidNote = settled ? t('kpi.settled') : advances;
     return (
         <div className="space-y-default">
             <div className="grid grid-cols-2 gap-default md:grid-cols-4" id="erp-cit-figures">
@@ -23,7 +25,7 @@ export function CitStrip({ data, money, view, go }: CitPageProps & { view: CitVi
                     size="sm"
                     label={overpaid ? t('kpi.overpaid') : t('kpi.toPay')}
                     value={figures ? money(overpaid ? figures.balanceMinor.slice(1) : figures.balanceMinor) : none}
-                    description={figures ? (settled ? t('kpi.settled') : t('kpi.afterAdvances', { amount: money(figures.advancesMinor) })) : undefined}
+                    description={figures ? paidNote : undefined}
                     data-testid="erp-cit-kpi-balance"
                 />
             </div>

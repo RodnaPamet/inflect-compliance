@@ -18,8 +18,9 @@ import type { SaftReadiness } from '@/lib/erp/saft/contract';
 import { saftReadinessPath, type SaftPlace } from '@/lib/erp/saft/saft-ui';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { PacketPanel } from '../packets/PacketPanel';
+import { useFilingPeriod } from '../use-filing-words';
 import { PageBody, Section } from './fields';
-import { GapList } from './GapList';
+import { GapList, WarningList } from './GapList';
 import type { SaftViewProps } from './SaftClient';
 import { saftReadReason, useSaftRefusal } from './use-saft-send';
 
@@ -65,11 +66,13 @@ export function FileView({
 function PeriodFile({ tenantSlug, bookId, period, onGo }: { tenantSlug: string; bookId: string; period: string; onGo: (place: Partial<SaftPlace>) => void }) {
     const t = useTranslations('modules.erp.saft');
     const refusal = useSaftRefusal();
+    const words = useFilingPeriod();
     const readiness = useTenantSWR<SaftReadiness>(saftReadinessPath(bookId, period));
-    const label = period.length === 4 ? t('period.year', { year: period }) : period;
+    const label = period.length === 4 ? t('period.year', { year: period }) : words(period, true);
     const read = readiness.data ?? null;
     const failed = readiness.error && !read ? refusal(saftReadReason(readiness.error)) : null;
     const gaps = read?.gaps ?? [];
+    const warnings = read?.warnings ?? [];
     const blockedNote = failed ? t('file.blockedUnread') : !read ? t('file.blockedReading') : gaps.length > 0 ? t('file.blockedGaps') : undefined;
     return (
         <PageBody>
@@ -91,6 +94,11 @@ function PeriodFile({ tenantSlug, bookId, period, onGo }: { tenantSlug: string; 
                     </div>
                 )}
             </Section>
+            {warnings.length > 0 && (
+                <Section id="erp-saft-worth-checking" title={t('warnings.title')}>
+                    <WarningList warnings={warnings} />
+                </Section>
+            )}
             <PacketPanel
                 tenantSlug={tenantSlug}
                 bookId={bookId}

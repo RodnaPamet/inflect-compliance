@@ -56,7 +56,7 @@ export function ChoiceField({
     );
 }
 
-/** `kind` says what the server takes: an entry above zero, a figure that may be zero, or one that may be below it. */
+/** `kind` says what the server takes: an entry above zero, one that may be zero, a figure that may be zero, or one that may be below it. */
 export function AmountField({
     id,
     label,
@@ -74,14 +74,14 @@ export function AmountField({
     currency: string;
     value: string;
     onChange: (value: string) => void;
-    kind?: 'entry' | 'figure' | 'signed';
+    kind?: 'entry' | 'entryOrZero' | 'figure' | 'signed';
     required?: boolean;
     /** A rule of the form itself, such as "at most the loss". */
     problem?: string;
 }) {
     const t = useTranslations('modules.erp.corporateTax');
     const typed = value.trim() !== '';
-    const valid = kind === 'entry' ? isCitAmount(value) : isCitFigure(value, kind === 'signed');
+    const valid = kind === 'entry' || kind === 'entryOrZero' ? isCitAmount(value, kind === 'entryOrZero') : isCitFigure(value, kind === 'signed');
     return (
         <FormField label={t('amountIn', { label, currency })} description={description} error={typed && !valid ? t(`badAmount.${kind}`) : problem} required={required}>
             <Input id={id} inputMode={kind === 'signed' ? 'text' : 'decimal'} value={value} maxLength={24} onChange={(e) => onChange(e.target.value)} />

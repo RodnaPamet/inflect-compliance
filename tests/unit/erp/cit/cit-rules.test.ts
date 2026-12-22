@@ -1,6 +1,7 @@
 /** The edges of the corporate tax rules (P19): limits, rounding, losses that run out, advances and what is left to a person. */
 import { nextAdvances } from '@/lib/erp/cit/advances';
-import { citFinding, CIT_FINDING_CODES, factMinor, type CitInterestInputs, type CitNextYear } from '@/lib/erp/cit/contract';
+import { citRowsShown, isCitAmount } from '@/lib/erp/cit/cit-ui';
+import { CIT_ENTRY_MAX_MINOR, citFinding, CIT_FINDING_CODES, entryMinor, factMinor, type CitInterestInputs, type CitNextYear } from '@/lib/erp/cit/contract';
 import { carRateFinding, citYearFindings, type CitYearChecks } from '@/lib/erp/cit/findings';
 import { donationLimit, interestLimit } from '@/lib/erp/cit/limits';
 import { CIT_ROWS } from '@/lib/erp/cit/rows';
@@ -52,6 +53,36 @@ describe('the tax row', () => {
         const ceded = compute({ result: 100_000, stated: [['1600', 10_000.01]] });
         expect(ceded.taxDueMinor).toBe('0');
         expect(codesOf(ceded)).toContain('CIT_REDUCTION_ABOVE_TAX:1600');
+    });
+});
+
+describe('a line where zero is an answer', () => {
+    it('is line 15 alone: foreign tax relief that takes the whole tax leaves a tax of zero, never the tax before it', () => {
+        expect(CIT_ROWS.filter((r) => r.zeroAnswers).map((r) => r.code)).toEqual(['1500']);
+        const silent = compute({ result: 100_000 });
+        const zero = compute({ result: 100_000, stated: [['1500', 0], ['7092', 0]] });
+        expect(silent.rows.find((r) => r.code === '1500')?.sources).toEqual([]);
+        expect(zero.rows.find((r) => r.code === '1500')).toMatchObject({ amountMinor: '0', sources: [{ kind: 'ENTRY', entryId: 'entry-0', amountMinor: '0' }] });
+        // A nothing on any other line is no statement at all.
+        expect(zero.rows.find((r) => r.code === '7092')?.sources).toEqual([]);
+        expect([silent.taxDueMinor, zero.taxDueMinor]).toEqual([text(10_000), '0']);
+        expect(codesOf(silent)).not.toContain('CIT_ANNEX_NEEDED:1012');
+        expect(codesOf(zero)).toContain('CIT_ANNEX_NEEDED:1012');
+    });
+
+    it('stays on the page beside the lines that carry money', () => {
+        const zero = compute({ result: 100_000, stated: [['1500', 0], ['7092', 0]] });
+        const shown = citRowsShown(zero.rows, false).map((r) => r.code);
+        expect(shown).toContain('1500');
+        expect(shown).not.toContain('7092');
+    });
+
+    it.each<[string, boolean, number | null]>([
+        ['0', false, null], ['0', true, 0], ['0.00', true, 0], ['12.30', false, 1_230], ['20000000.01', false, 2_000_000_001], ['21474836.47', false, CIT_ENTRY_MAX_MINOR],
+        ['21474836.48', false, null], ['-1', true, null], ['1.234', true, null], ['', true, null],
+    ])('reads %s where a zero answers: %s', (typed, zeroAnswers, minor) => {
+        expect(entryMinor(typed, zeroAnswers)).toBe(minor);
+        expect(isCitAmount(typed, zeroAnswers)).toBe(minor !== null);
     });
 });
 
@@ -223,7 +254,7 @@ describe('what is left to a person', () => {
 
 describe('the year against its close', () => {
     const agrees: CitYearChecks = {
-        basis: 'LOCKED', resultMinor: cents(10), frozenResultMinor: cents(10), taxDueMinor: cents(1), bookedTaxMinor: cents(1), otherTaxMinor: ZERO, openedMinor: ZERO,
+        basis: 'LOCKED', resultMinor: cents(10), frozenResultMinor: cents(10), taxDueMinor: cents(1), bookedTaxMinor: cents(1), deferredTaxMinor: ZERO, otherTaxMinor: ZERO, openedMinor: ZERO,
         ledgerDepreciationMinor: ZERO, registerDepreciationMinor: ZERO, taxDue: [], chargedInDisposalMonth: [], categoryV: [], statements: { toCorrect: false }, losses: [], priorLosses: null,
     };
     const found = (over: Partial<CitYearChecks>) => citYearFindings(EUR, { ...agrees, ...over }).map((f) => `${f.severity} ${f.code}${f.subject ? ` ${f.subject}` : ''}`);
@@ -250,6 +281,12 @@ describe('the year against its close', () => {
         expect(found({ chargedInDisposalMonth: [{ assetNumber: 3, periodCode: '2026-07', amountMinor: cents(1) }] })).toEqual(['WARNING CIT_DISPOSAL_MONTH_CHARGED 3']);
     });
 
+    it('shows deferred tax beside the tax that is due, and never counts it as booked', () => {
+        const out = citYearFindings(EUR, { ...agrees, deferredTaxMinor: cents(4) });
+        expect(out).toEqual([{ code: 'CIT_DEFERRED_TAX', severity: 'WARNING', values: { amountMinor: '400' } }]);
+        expect(found({ deferredTaxMinor: cents(1), bookedTaxMinor: ZERO })).toEqual(['BLOCKER CIT_BOOKED_TAX_DIFFERS', 'WARNING CIT_DEFERRED_TAX']);
+    });
+
     it('names twenty assets and counts the rest', () => {
         const many = Array.from({ length: 23 }, (_, i) => ({ assetNumber: i + 1, amountMinor: cents(1) }));
         const out = citYearFindings(EUR, { ...agrees, taxDue: many });
@@ -274,7 +311,7 @@ describe('the year against its close', () => {
 });
 
 describe('the schedule', () => {
-    const close = { basis: 'LOCKED' as const, frozen: null, bookedTaxMinor: '0', approvedStatements: null };
+    const close = { basis: 'LOCKED' as const, frozen: null, bookedTaxMinor: '0', deferredTaxMinor: '0', approvedStatements: null };
     const content = citContent({ ruleset: EUR, bookCode: 'MAIN', entity: '=cmd', close, computation: compute({ result: 100_000, stated: [['7092', 2_000]], losses: [[2024, 10, 0]] }) });
 
     it("states that it is a working schedule and not НАП's form, that the form is not published, and what it leaves out", () => {

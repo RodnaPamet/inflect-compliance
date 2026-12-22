@@ -44,7 +44,7 @@ export interface CitPageProps {
     /** Today in Bulgaria. */
     today: string;
     userId: string;
-    /** A signed-in person who keeps the books: the server takes a change from nobody else. */
+    /** The server's own answer (`can.manage`): it takes a change from nobody else. */
     canManage: boolean;
     /** The currency the year's tax is in. */
     currency: string;
@@ -62,7 +62,6 @@ interface Props {
     initialYears: string[];
     today: string;
     userId: string;
-    canManage: boolean;
     initialView: CitView;
     serverFilters: Record<string, string>;
     seed: CitYearWire | null;
@@ -102,7 +101,7 @@ function readRefusal(error: unknown): { reason: string | null; details: Record<s
     return { reason: typeof details?.reason === 'string' ? details.reason : null, details };
 }
 
-function CorporateTaxInner({ tenantSlug, books, initialBookId, initialYear, initialYears, today, userId, canManage, initialView, seed }: Props) {
+function CorporateTaxInner({ tenantSlug, books, initialBookId, initialYear, initialYears, today, userId, initialView, seed }: Props) {
     const t = useTranslations('modules.erp.corporateTax');
     const locale = useLocale();
     const refusal = useCitRefusal();
@@ -146,7 +145,7 @@ function CorporateTaxInner({ tenantSlug, books, initialBookId, initialYear, init
     const page: CitPageProps | null =
         data && bookId && year
             ? {
-                  tenantSlug, bookId, year, data, today, userId, canManage, currency, go, refresh,
+                  tenantSlug, bookId, year, data, today, userId, canManage: data.can.manage, currency, go, refresh,
                   estimate: { data: estimate.data ?? null, failed: Boolean(estimate.error) },
                   money: (minor) => closeMoney(minor, currency, locale),
                   open: dialogs.open,
@@ -180,7 +179,7 @@ function CorporateTaxInner({ tenantSlug, books, initialBookId, initialYear, init
             body={
                 page && step ? (
                     // A list, a dialog and its figures belong to the book and year they were opened for.
-                    <div key={`${bookId}:${year}`}>
+                    <div key={`${bookId}:${year}`} className="md:min-h-0 md:flex-1 md:overflow-y-auto">
                         <CitBody {...page} view={view} step={step} />
                     </div>
                 ) : read.isLoading || bookRead.isLoading ? (

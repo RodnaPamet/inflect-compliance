@@ -104,7 +104,7 @@ export function AttemptCard({
                 </div>
             )}
             <AttemptEvents events={detail.events} nameOf={nameOf} />
-            {(action === 'handOff' || action === 'uncertain' || action === 'signingRefused' || action === 'notSent') && <AttemptStepModal {...modal} step={action} />}
+            {(action === 'handOff' || action === 'uncertain' || action === 'signingRefused' || action === 'notSent' || action === 'receiptWithdrawn') && <AttemptStepModal {...modal} step={action} />}
             {(action === 'receipt' || action === 'decision') && <AttemptAnswerModal {...modal} answer={action} />}
             {action === 'owner' && <AttemptOwnerModal {...modal} />}
         </Card>

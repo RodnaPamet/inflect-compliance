@@ -173,8 +173,10 @@ export interface CitCloseFacts {
     readonly basis: CitBasis;
     /** The last month of the year whose figures were frozen, usually December; null for a year with no entry at all. */
     readonly frozen: { readonly periodCode: string; readonly closeRunId: string; readonly frozenHash: string; readonly resultBeforeTaxMinor: string } | null;
-    /** Corporate tax on the ledger through the close's own entries. */
+    /** Current corporate tax on the ledger through the close's own entries: what the return's tax is compared with. */
     readonly bookedTaxMinor: string;
+    /** Deferred tax the same entries booked, an expense positive. It is no part of what the return owes. */
+    readonly deferredTaxMinor: string;
     readonly approvedStatements: { readonly setId: string; readonly contentHash: string } | null;
 }
 
@@ -205,7 +207,7 @@ const BLOCKERS = [
 const WARNINGS = [
     'CIT_NO_RETURN_NEEDED', 'CIT_INTEREST_NOT_STATED', 'CIT_INTEREST_BOTH_RULES', 'CIT_LOSS_EXPIRED', 'CIT_LOSS_RIGHT_LOST', 'CIT_LOSSES_CHANGE_RULES',
     'CIT_LOSS_DIFFERS_FROM_PRIOR', 'CIT_ANNEX_NEEDED', 'CIT_ROW_TO_CONFIRM', 'CIT_ADVANCE_REGIME_MISSING', 'CIT_ADVANCES_NOT_STATED', 'CIT_ADVANCE_INTEREST',
-    'CIT_OVERPAID_USE_MISSING', 'CIT_TAX_LEFT_OUT', 'CIT_OPENING_RESULT', 'CIT_DEPRECIATION_OUTSIDE_REGISTER', 'CIT_DISPOSAL_MONTH_CHARGED',
+    'CIT_OVERPAID_USE_MISSING', 'CIT_DEFERRED_TAX', 'CIT_TAX_LEFT_OUT', 'CIT_OPENING_RESULT', 'CIT_DEPRECIATION_OUTSIDE_REGISTER', 'CIT_DISPOSAL_MONTH_CHARGED',
     'CIT_CAR_RATE', 'CIT_STATEMENTS_NOT_APPROVED', 'CIT_STATEMENTS_TO_CORRECT', 'CIT_FORM_NOT_PUBLISHED',
 ] as const;
 
@@ -218,6 +220,16 @@ export function citFinding(code: CitFindingCode, about: { subject?: string; valu
 }
 
 const FACT_AMOUNT = /^(0|[1-9][0-9]{0,12})(\.[0-9]{1,2})?$/;
+
+/** The most an entry's money column holds. A year's tax figure is no ledger line, so the line's own limit does not bind it. */
+export const CIT_ENTRY_MAX_MINOR = 2_147_483_647;
+
+/** An amount a person enters, in minor units, or null: above zero, or zero where a zero answers the row. */
+export function entryMinor(text: unknown, zeroAnswers = false): number | null {
+    const minor = factMinor(text);
+    if (minor === null || BigInt(minor) > BigInt(CIT_ENTRY_MAX_MINOR) || (minor === '0' && !zeroAnswers)) return null;
+    return Number(minor);
+}
 
 /** An amount a person states, as minor-unit text, or null. Zero is an answer; equity alone may be negative. */
 export function factMinor(text: unknown, signed = false): string | null {

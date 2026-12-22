@@ -1,5 +1,5 @@
 /** What an attempt reads as, what a filing needs next, and which filings a year asks for (Inflect Business P19). */
-import { ATTEMPT_ANSWER_GRACE_MS, attemptNextStep, attemptWaitingSince, effectiveAttemptStatus, filingNextStep, notSentCodesFor, type FilingStanding } from '@/lib/erp/filing/attempt-rules';
+import { ATTEMPT_ANSWER_GRACE_MS, attemptNextStep, attemptWaitingSince, decidingPacket, effectiveAttemptStatus, filingNextStep, notSentCodesFor, owedDespiteRegister, type FilingStanding } from '@/lib/erp/filing/attempt-rules';
 import { ERP_ATTEMPT_STATUSES } from '@/lib/erp/filing/contract';
 import { expectedFilings, positionOf, type ScopeSpan } from '@/lib/erp/filing/register-rules';
 
@@ -30,7 +30,8 @@ describe('an attempt', () => {
 
 describe('the next step', () => {
     const s = (over: Partial<FilingStanding> = {}): FilingStanding => ({ position: 'IN_SCOPE', periodEnded: true, packet: null, attemptStatus: null, ...over });
-    const p = (packetStatus: string, settledOutcome: string | null = null) => ({ packet: { packetStatus, settledOutcome } });
+    const p = (packetStatus: string, settledOutcome: string | null = null) => ({ packet: { packetStatus, settledOutcome, amendmentBasis: null } });
+    const notice = (packetStatus: string, settledOutcome: string | null = null) => ({ packet: { packetStatus, settledOutcome, amendmentBasis: 'WRITTEN_NOTICE' } });
     it.each([
         [s({ position: 'UNDECIDED' }), 'DECIDE_SCOPE'],
         [s({ position: 'OUT_OF_SCOPE' }), 'NONE'],
@@ -51,7 +52,26 @@ describe('the next step', () => {
         [s({ ...p('APPROVED', 'REJECTED'), attemptStatus: 'REJECTED' }), 'CORRECT_REJECTION'],
         [s({ ...p('APPROVED', 'ACCEPTED'), attemptStatus: 'ACCEPTED' }), 'NONE'],
         [s(p('INVALIDATED')), 'PREPARE_PACKET'],
+        [s(notice('DRAFT')), 'SUBMIT_PACKET'],
+        [s(notice('APPROVED')), 'TELL_NAP_IN_WRITING'],
     ])('%j → %s', (standing, step) => expect(filingNextStep(standing)).toBe(step));
+
+    it('comes from the newest filing НАП decided once what followed it was taken back', () => {
+        const row = (id: string, packetStatus: string, settledOutcome: string | null = null) => ({ id, packetStatus, settledOutcome });
+        const filed = row('filed', 'APPROVED', 'ACCEPTED');
+        for (const s2 of ['WITHDRAWN', 'INVALIDATED']) expect(decidingPacket(row('next', s2), filed)?.id).toBe('filed');
+        for (const s2 of ['BUILDING', 'DRAFT', 'PENDING_APPROVAL', 'APPROVED']) expect(decidingPacket(row('next', s2), filed)?.id).toBe('next');
+        expect(decidingPacket(row('only', 'WITHDRAWN'), null)?.id).toBe('only');
+        expect(decidingPacket(null, null)).toBeNull();
+    });
+
+    it('is to open a filing again only when it was marked not required and is owed', () => {
+        expect(owedDespiteRegister('NOT_REQUIRED', 'IN_SCOPE')).toBe(true);
+        for (const [status, position] of [['NOT_REQUIRED', 'OUT_OF_SCOPE'], ['NOT_REQUIRED', 'UNDECIDED'], ['OPEN', 'IN_SCOPE'], ['FILED', 'IN_SCOPE']] as const) {
+            expect(owedDespiteRegister(status, position)).toBe(false);
+        }
+        expect(owedDespiteRegister(undefined, 'IN_SCOPE')).toBe(false);
+    });
 
     it('is named for every state of an attempt', () => {
         expect(ERP_ATTEMPT_STATUSES.map(attemptNextStep)).toEqual(['HAND_OFF', 'RECORD_RECEIPT', 'FIND_OUT', 'RECORD_DECISION', 'NONE', 'CORRECT_REJECTION', 'PREPARE_ATTEMPT']);

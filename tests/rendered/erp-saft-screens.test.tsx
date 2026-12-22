@@ -8,7 +8,8 @@
  *   3. A suggestion is applied by a person, and only the ones they left ticked.
  *   4. A reader sees everything and is offered no change.
  *   5. A stored file shows each of its totals beside the books' own.
- *   6. Every code the server can answer has words in both languages.
+ *   6. Details that no longer read are entered again, at their own version.
+ *   7. Every code the server can answer has words in both languages.
  */
 import * as React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -115,6 +116,7 @@ import { filingPacketsPath } from '@/lib/erp/filing/filing-ui';
 import { SAFT_ACCOUNTING_BASES, SAFT_GROUP_POSITIONS, SAFT_IDENTIFIER_KINDS } from '@/lib/erp/saft/contract';
 import { SAFT_MAPPING_KINDS, SAFT_VAT_KEYS } from '@/lib/erp/saft/mappings';
 import { SAFT_RULES } from '@/lib/erp/saft/rules';
+import { SAFT_WARNING_CODES } from '@/lib/erp/saft/warnings';
 import {
     defaultSaftPeriod,
     identifierKindsFor,
@@ -192,8 +194,8 @@ function renderPage(view: SaftView = 'file', over: Record<string, unknown> = {})
         />,
     );
 }
-const ready = (gaps: unknown[], complete = true) =>
-    mockSwrStore.set(saftReadinessPath('b1', '2026-02'), { bookId: 'b1', periodLabel: '2026-02', period: null, locked: true, gaps, ready: complete && gaps.length === 0, complete });
+const ready = (gaps: unknown[], complete = true, warnings: unknown[] = []) =>
+    mockSwrStore.set(saftReadinessPath('b1', '2026-02'), { bookId: 'b1', periodLabel: '2026-02', period: null, locked: true, gaps, warnings, ready: complete && gaps.length === 0, complete });
 
 describe('the file of a period', () => {
     it('lists what is missing with where it is set, and offers no file', () => {
@@ -215,7 +217,7 @@ describe('the file of a period', () => {
 
     it('opens the list a missing thing belongs to and says so in the URL', () => {
         ready([{ code: 'SUPPLIER_DETAILS_MISSING', count: 1, subjects: [] }]);
-        mockSwrStore.set(saftPartiesPath('b1', 'SUPPLIER'), { items: [{ partyId: 's1', legalName: 'Доставчик ООД', countryCode: 'BG', complete: false }], nextCursor: null });
+        mockSwrStore.set(saftPartiesPath('b1', 'SUPPLIER'), { items: [{ partyId: 's1', legalName: 'Доставчик ООД', countryCode: 'BG', complete: false, revision: 0 }], nextCursor: null, can: { edit: true } });
         renderPage();
         fireEvent.click(screen.getByRole('button', { name: 'Open suppliers' }));
         expect(screen.getAllByText('Доставчик ООД').length).toBeGreaterThan(0);
@@ -227,6 +229,15 @@ describe('the file of a period', () => {
         renderPage();
         expect(document.getElementById('erp-packet-prepare')).toBeEnabled();
         expect(screen.getByText(/Nothing is missing/)).toBeInTheDocument();
+    });
+
+    it('says what is worth a look without holding the file back, and prints no record’s id', () => {
+        ready([], true, [{ code: 'DOCUMENT_REVERSED', count: 2, subjects: ['cmsecretrecordid000000002'] }]);
+        renderPage();
+        expect(screen.getByTestId('erp-saft-warning-DOCUMENT_REVERSED')).toHaveTextContent('Documents whose entry was reversed');
+        expect(screen.getByTestId('erp-saft-warning-DOCUMENT_REVERSED')).toHaveTextContent('2 in all');
+        expect(screen.queryByText(/cmsecretrecordid/)).toBeNull();
+        expect(document.getElementById('erp-packet-prepare')).toBeEnabled();
     });
 
     it('never says nothing is missing when it did not read everything', () => {
@@ -291,6 +302,24 @@ describe('the company’s details', () => {
         expect(screen.queryByRole('dialog')).toBeNull();
     });
 
+    it('opens details that no longer read, says so, and saves over them at their own version', async () => {
+        mockSwrStore.set(saftProfilePath('b1'), profileWire({ details: { revision: 6, savedAt: '2026-03-01T08:00:00.000Z', profile: null } }));
+        mockFetch.mockResolvedValue(answer(200, { revision: 7, replayed: false }));
+        renderPage('company');
+        const note = /The saved details can no longer be used\. Enter them again\./;
+        expect(screen.getByText(note)).toBeInTheDocument();
+        fireEvent.click(document.getElementById('erp-saft-company-edit') as HTMLElement);
+        const dialog = screen.getByRole('dialog');
+        expect(within(dialog).getByText(note)).toBeInTheDocument();
+        const type = (field: string, value: string) => fireEvent.change(document.getElementById(`erp-saft-company-form-${field}`) as HTMLElement, { target: { value } });
+        for (const [field, value] of Object.entries({ 'address-city': 'София', 'address-postalCode': '1000', firstName: 'Ана', lastName: 'Пробна', telephone: '+359888123456', email: 'ana@example.com', ibans: 'BG80BNBG96611020345678' })) type(field, value);
+        fireEvent.change(screen.getByTestId('erp-saft-company-form-basis'), { target: { value: 'A' } });
+        fireEvent.change(screen.getByTestId('erp-saft-company-form-group-position'), { target: { value: '5' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Save details' }));
+        await waitFor(() => expect(mockToast.success).toHaveBeenCalled());
+        expect(sent()).toMatchObject({ method: 'PUT', body: { expectedRevision: 6 } });
+    });
+
     it('offers a reader no change', () => {
         mockSwrStore.set(saftProfilePath('b1'), profileWire({ details: null, can: { edit: false } }));
         renderPage('company');
@@ -300,13 +329,13 @@ describe('the company’s details', () => {
 });
 
 describe('customers and suppliers', () => {
-    const party = { partyId: 'p1', legalName: 'Иван Пробен', countryCode: 'BG', complete: true };
+    const party = { partyId: 'p1', legalName: 'Иван Пробен', countryCode: 'BG', complete: true, revision: 4 };
     const wire = (over: Record<string, unknown> = {}) => ({
         partyId: 'p1', legalName: 'Иван Пробен', countryCode: 'BG', revision: 4,
         details: { address: profile.address, identifier: { kind: 'PERSON_BG', value: '******1234' }, related: false }, can: { edit: true }, ...over,
     });
     const openParty = () => {
-        mockSwrStore.set(saftPartiesPath('b1', 'CUSTOMER'), { items: [party], nextCursor: null });
+        mockSwrStore.set(saftPartiesPath('b1', 'CUSTOMER'), { items: [party], nextCursor: null, can: { edit: true } });
         renderPage('parties');
         fireEvent.click(screen.getAllByText('Иван Пробен')[0]);
     };
@@ -330,19 +359,36 @@ describe('customers and suppliers', () => {
         expect(mockFetch).not.toHaveBeenCalled();
     });
 
-    it('learns the revision a refusal names, so a record that no longer reads can be entered again', async () => {
-        mockSwrStore.set(saftPartyPath('b1', 'CUSTOMER', 'p1'), wire({ revision: 0, details: { ...wire().details, identifier: { kind: 'FROM_RECORD', value: null } } }));
-        mockFetch.mockResolvedValueOnce(answer(409, { error: { code: 'CONFLICT', message: 'x', details: { reason: 'ERP_STALE_VERSION', revision: 7 } } }));
+    it('opens a record that no longer reads, says so, and saves over it at its own version', async () => {
+        mockSwrStore.set(saftPartyPath('b1', 'CUSTOMER', 'p1'), wire({ revision: 7, details: null }));
+        mockFetch.mockResolvedValue(answer(200, { revision: 8, replayed: false }));
         openParty();
+        expect(screen.getByText(/What was saved here can no longer be used\. Enter it again\./)).toBeInTheDocument();
+        fireEvent.change(document.getElementById('erp-saft-party-form-address-city') as HTMLElement, { target: { value: 'София' } });
+        fireEvent.change(document.getElementById('erp-saft-party-form-address-postalCode') as HTMLElement, { target: { value: '1000' } });
         fireEvent.click(screen.getByRole('button', { name: 'Save details' }));
-        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-        mockFetch.mockResolvedValueOnce(answer(200, { revision: 8, replayed: false }));
-        fireEvent.click(screen.getAllByText('Иван Пробен')[0]);
-        fireEvent.click(screen.getByRole('button', { name: 'Save details' }));
-        await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2));
-        expect(sent(0).body.expectedRevision).toBe(0);
-        expect(sent(1).body.expectedRevision).toBe(7);
         await waitFor(() => expect(mockToast.success).toHaveBeenCalled());
+        expect(sent().body.expectedRevision).toBe(7);
+    });
+
+    it('says nothing of the kind where nothing was ever saved', () => {
+        mockSwrStore.set(saftPartyPath('b1', 'CUSTOMER', 'p1'), wire({ revision: 0, details: null }));
+        openParty();
+        expect(screen.queryByText(/can no longer be used/)).toBeNull();
+    });
+
+    it('asks the server for the names typed and for those still missing, and never narrows a page itself', async () => {
+        window.history.replaceState(null, '', '/t/acme/erp/filings/saft?view=parties&partyState=MISSING&q=%D0%BF%D1%80%D0%BE');
+        // The server answers with a row this browser would have dropped by either measure.
+        mockSwrStore.set(saftPartiesPath('b1', 'CUSTOMER', { search: 'про', state: 'MISSING' }), { items: [{ ...party, legalName: 'Muster GmbH' }], nextCursor: null, can: { edit: true } });
+        renderPage('parties');
+        expect((await screen.findAllByText('Muster GmbH')).length).toBeGreaterThan(0);
+    });
+
+    it('tells a reader who may fill them in, as the server says', () => {
+        mockSwrStore.set(saftPartiesPath('b1', 'CUSTOMER'), { items: [party], nextCursor: null, can: { edit: false } });
+        renderPage('parties');
+        expect(screen.getByText('Somebody who keeps the books has to enter them.')).toBeInTheDocument();
     });
 
     it('shows a reader the details without a way to change them', () => {
@@ -392,7 +438,7 @@ describe('the codes', () => {
         fireEvent.click(screen.getAllByText('Account 401')[0]);
         await screen.findByTestId('erp-saft-code-form-target');
         fireEvent.click(screen.getByRole('button', { name: 'Save code' }));
-        expect(await screen.findByText(/^401: This code is not in the agency/)).toBeInTheDocument();
+        expect(await screen.findByText(/^401: This code is not in the NRA/)).toBeInTheDocument();
         expect(screen.getByRole('dialog')).toBeInTheDocument();
     });
 
@@ -480,6 +526,7 @@ describe('what the page knows by itself', () => {
             ...[...SAFT_REFUSALS, 'generic'].map((c) => `saft.refusal.${c}`),
             ...[...Object.keys(SAFT_GAP_GOAL), 'OTHER'].flatMap((c) => [`saft.gap.${c}`, `saft.gapHelp.${c}`]),
             ...Object.keys(SAFT_GAP_GOAL).map((c) => `saft.gapAction.${c}`),
+            ...SAFT_WARNING_CODES.flatMap((c) => [`saft.warning.${c}`, `saft.warningHelp.${c}`]),
             ...SAFT_TIES.map((c) => `saft.tie.${c}`),
             ...SAFT_COUNTS.map((c) => `saft.count.${c}`),
             ...SAFT_FIELDS.map((c) => `saft.field.${c}`),

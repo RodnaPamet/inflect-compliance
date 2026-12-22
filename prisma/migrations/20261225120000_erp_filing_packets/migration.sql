@@ -2,12 +2,16 @@
 -- packets and the attempts to file them.
 --
 -- Additive: eleven new tables, one widened CHECK (a SAF-T filing's period may
--- be a year or a range of days) and one new trigger on the filing register
--- (a corporate tax or SAF-T filing is handed off and closed only through an
--- attempt). No existing row is read or written.
+-- be a year or a range of days), one new trigger on the filing register (a
+-- corporate tax or SAF-T filing is handed off and closed only through an
+-- attempt) and the register's own guard replaced (a corporate tax or SAF-T
+-- filing marked not required may be opened again once it is approved that it
+-- is owed, and an authority is live by the day in Sofia, not in UTC). No
+-- existing row is read or written.
 -- ROLLBACK: forward-fix only. Before use, drop the trigger
 -- erp_filing_attempt_decides and the eleven tables, and restore
--- "ErpFilingObligation_shape" from 20261221234000_erp_filing_register.
+-- "ErpFilingObligation_shape" from 20261221234000_erp_filing_register and
+-- erp_filing_obligation_guard() from 20261223110000_erp_tax_returns.
 
 CREATE TABLE "ErpFilingScope" (
     "id" TEXT NOT NULL,
@@ -328,7 +332,7 @@ ALTER TABLE "ErpFilingScope" ADD CONSTRAINT "ErpFilingScope_shape" CHECK (
 ALTER TABLE "ErpFilingApproverSetting" ADD CONSTRAINT "ErpFilingApproverSetting_shape" CHECK ("revision" >= 1);
 ALTER TABLE "ErpCitYear" ADD CONSTRAINT "ErpCitYear_shape" CHECK ("taxYear" BETWEEN 2000 AND 2199 AND "version" >= 1);
 ALTER TABLE "ErpCitEntry" ADD CONSTRAINT "ErpCitEntry_shape" CHECK (
-    "taxYear" BETWEEN 2000 AND 2199 AND "version" >= 1 AND "amountMinor" > 0
+    "taxYear" BETWEEN 2000 AND 2199 AND "version" >= 1 AND ("amountMinor" > 0 OR ("amountMinor" = 0 AND "entryKind" = 'ADJUSTMENT' AND "entryCode" = '1500'))
     AND "entryStatus" IN ('ACTIVE', 'REMOVED') AND (("entryStatus" = 'REMOVED') = ("removedByUserId" IS NOT NULL AND "removedAt" IS NOT NULL))
     AND ("proofSha256" IS NULL OR "proofSha256" ~ '^[0-9a-f]{64}$')
     AND (("entryKind" = 'ADJUSTMENT' AND "entryCode" ~ '^[0-9]{4,5}$' AND "usedMinor" IS NULL AND "occurredOn" IS NULL AND "citExplanation" IS NOT NULL)
@@ -389,10 +393,12 @@ ALTER TABLE "ErpFilingAttemptEvent" ADD CONSTRAINT "ErpFilingAttemptEvent_shape"
     AND ("noticeSha256" IS NULL OR "noticeSha256" ~ '^[0-9a-f]{64}$')
     AND (("eventKind" = 'PREPARED' AND "fromStatus" IS NULL AND "toStatus" = 'READY')
       OR ("eventKind" = 'HANDED_OFF' AND "fromStatus" IS NOT NULL AND "fromStatus" = 'READY' AND "toStatus" = 'DISPATCHING')
-      OR ("eventKind" = 'SIGNING_REFUSED' AND "fromStatus" IS NOT NULL AND "fromStatus" IN ('READY', 'DISPATCHING') AND "toStatus" = 'NOT_SENT' AND cardinality("outcomeCodes") = 1)
+      OR ("eventKind" = 'SIGNING_REFUSED' AND "fromStatus" IS NOT NULL AND "fromStatus" IN ('READY', 'DISPATCHING') AND "toStatus" = 'NOT_SENT' AND cardinality("outcomeCodes") = 1
+          AND ("fromStatus" = 'READY' OR ("noticeSha256" IS NOT NULL AND "acquisition" <> 'INFLECT')))
       OR ("eventKind" = 'NOT_SENT' AND "fromStatus" IS NOT NULL AND "fromStatus" IN ('READY', 'DISPATCHING', 'UNKNOWN') AND "toStatus" = 'NOT_SENT' AND cardinality("outcomeCodes") = 1)
       OR ("eventKind" = 'UNCERTAIN' AND "fromStatus" IS NOT NULL AND "fromStatus" = 'DISPATCHING' AND "toStatus" = 'UNKNOWN' AND cardinality("outcomeCodes") = 1)
       OR ("eventKind" = 'RECEIPT' AND "fromStatus" IS NOT NULL AND "fromStatus" IN ('DISPATCHING', 'UNKNOWN') AND "toStatus" = 'RECEIVED' AND "incomingNumber" IS NOT NULL AND "acquisition" <> 'INFLECT')
+      OR ("eventKind" = 'RECEIPT_WITHDRAWN' AND "fromStatus" IS NOT NULL AND "fromStatus" = 'RECEIVED' AND "toStatus" = 'UNKNOWN' AND "incomingNumber" IS NOT NULL AND "noticeSha256" IS NOT NULL AND "acquisition" <> 'INFLECT' AND cardinality("outcomeCodes") = 1)
       OR ("eventKind" = 'ACCEPTED' AND "fromStatus" IS NOT NULL AND "fromStatus" = 'RECEIVED' AND "toStatus" = 'ACCEPTED' AND "noticeSha256" IS NOT NULL AND "acquisition" <> 'INFLECT' AND cardinality("outcomeCodes") = 0)
       OR ("eventKind" = 'REJECTED' AND "fromStatus" IS NOT NULL AND "fromStatus" IN ('DISPATCHING', 'UNKNOWN', 'RECEIVED') AND "toStatus" = 'REJECTED' AND "noticeSha256" IS NOT NULL AND "acquisition" <> 'INFLECT' AND cardinality("outcomeCodes") BETWEEN 1 AND 50)
       OR ("eventKind" = 'OWNER_CHANGED' AND "fromStatus" IS NOT NULL AND "fromStatus" = "toStatus" AND "fromStatus" IN ('READY', 'DISPATCHING', 'UNKNOWN', 'RECEIVED')))
@@ -448,6 +454,14 @@ LANGUAGE sql STABLE AS $$
 $$;
 
 -- ─── Scope decisions ───────────────────────────────────────────────────────
+-- Whether the newest review of exactly these rules approved them.
+CREATE OR REPLACE FUNCTION erp_filing_rules_approved(tenant text, book text, rules_version text, rules_hash text) RETURNS boolean
+LANGUAGE sql STABLE AS $$
+    SELECT coalesce((SELECT r."reviewOutcome" = 'APPROVED' FROM "ErpTaxRulesetReview" r
+        WHERE r."tenantId" = tenant AND r."bookId" = book AND r."rulesetVersion" = rules_version AND r."rulesetHash" = rules_hash
+        ORDER BY r."createdAt" DESC, r."id" DESC LIMIT 1), false);
+$$;
+
 CREATE OR REPLACE FUNCTION erp_filing_scope_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE
@@ -514,7 +528,6 @@ DECLARE
     content text[] := ARRAY['contentHash', 'contentJson', 'buildJson', 'findingsJson', 'blockerCount', 'warningCount', 'warningCodes', 'contributorUserIds'];
     moving text[] := ARRAY['packetStatus', 'submittedByUserId', 'submittedAt', 'approvedByUserId', 'approvedAlone', 'approvedAt', 'packetHash', 'acceptedWarnings',
                            'settledOutcome', 'settledAt', 'closedCode', 'closedByUserId', 'closedAt', 'version'];
-    outcome text;
 BEGIN
     IF TG_OP = 'INSERT' THEN
         IF NEW."packetStatus" <> 'BUILDING' OR NEW."version" <> 1 THEN
@@ -553,10 +566,7 @@ BEGIN
         RAISE EXCEPTION 'ERP_FILING_PACKET_FIXED: a recorded step is never rewritten';
     END IF;
     IF NEW."packetStatus" = 'APPROVED' AND OLD."packetStatus" <> 'APPROVED' THEN
-        SELECT r."reviewOutcome" INTO outcome FROM "ErpTaxRulesetReview" r
-         WHERE r."tenantId" = NEW."tenantId" AND r."bookId" = NEW."bookId" AND r."rulesetVersion" = NEW."rulesetVersion" AND r."rulesetHash" = NEW."rulesetHash"
-         ORDER BY r."createdAt" DESC, r."id" DESC LIMIT 1;
-        IF outcome IS DISTINCT FROM 'APPROVED' THEN
+        IF NOT erp_filing_rules_approved(NEW."tenantId", NEW."bookId", NEW."rulesetVersion", NEW."rulesetHash") THEN
             RAISE EXCEPTION 'ERP_TAX_RULESET_NOT_APPROVED: an accountant approves these rules first';
         END IF;
         IF NEW."approvedAlone" AND NOT erp_filing_one_person_allowed(NEW."tenantId", NEW."bookId") THEN
@@ -595,6 +605,11 @@ BEGIN
     ELSIF NEW."attemptVersion" <> t."version" + 1 OR NEW."fromStatus" IS DISTINCT FROM t."attemptStatus" THEN
         RAISE EXCEPTION 'ERP_FILING_ATTEMPT_FIXED: this step does not follow where the attempt stands';
     END IF;
+    -- A signed file that went out was signed: nobody can say afterwards that signing was refused.
+    IF NEW."eventKind" = 'SIGNING_REFUSED' AND EXISTS (
+        SELECT 1 FROM "ErpFilingAttemptEvent" h WHERE h."attemptId" = NEW."attemptId" AND h."eventKind" = 'HANDED_OFF' AND h."signedSha256" IS NOT NULL) THEN
+        RAISE EXCEPTION 'ERP_FILING_SIGNED_FILE_RECORDED: the handoff names a signed file';
+    END IF;
     RETURN NEW;
 END;
 $$;
@@ -612,13 +627,19 @@ BEGIN
         IF NEW."attemptStatus" <> 'READY' OR NEW."version" <> 1 THEN
             RAISE EXCEPTION 'ERP_FILING_ATTEMPT_FIXED: an attempt starts ready';
         END IF;
-        SELECT "tenantId", "bookId", "filingService", "periodLabel", "packetStatus", "packetHash", "settledOutcome" INTO p FROM "ErpFilingPacket" WHERE "id" = NEW."packetId";
+        SELECT "tenantId", "bookId", "filingService", "periodLabel", "packetStatus", "packetHash", "settledOutcome", "amendmentBasis", "rulesetVersion", "rulesetHash" INTO p FROM "ErpFilingPacket" WHERE "id" = NEW."packetId";
         SELECT "tenantId", "bookId", "service"::text AS service, "periodLabel", "status"::text AS status INTO f FROM "ErpFilingObligation" WHERE "id" = NEW."filingId";
         IF p."tenantId" IS DISTINCT FROM NEW."tenantId" OR p."bookId" IS DISTINCT FROM NEW."bookId" OR p."filingService" IS DISTINCT FROM NEW."filingService"
            OR p."packetStatus" IS DISTINCT FROM 'APPROVED' OR p."settledOutcome" IS NOT NULL OR p."packetHash" IS DISTINCT FROM NEW."packetHash"
            OR f."tenantId" IS DISTINCT FROM NEW."tenantId" OR f."bookId" IS DISTINCT FROM NEW."bookId" OR f.service IS DISTINCT FROM NEW."filingService"
            OR f."periodLabel" IS DISTINCT FROM p."periodLabel" OR f.status = 'NOT_REQUIRED' THEN
             RAISE EXCEPTION 'ERP_FILING_ATTEMPT_FIXED: an attempt files an approved packet of its own filing';
+        END IF;
+        IF p."amendmentBasis" IS NOT DISTINCT FROM 'WRITTEN_NOTICE' THEN
+            RAISE EXCEPTION 'ERP_FILING_WRITTEN_NOTICE_NEEDED: this correction is told to the authority in writing';
+        END IF;
+        IF NOT erp_filing_rules_approved(NEW."tenantId", NEW."bookId", p."rulesetVersion", p."rulesetHash") THEN
+            RAISE EXCEPTION 'ERP_TAX_RULESET_NOT_APPROVED: an accountant approves these rules first';
         END IF;
         IF NEW."replacesAttemptId" IS NOT NULL AND NOT EXISTS (
             SELECT 1 FROM "ErpFilingAttempt" o WHERE o."id" = NEW."replacesAttemptId" AND o."tenantId" = NEW."tenantId" AND o."filingId" = NEW."filingId"
@@ -633,14 +654,24 @@ BEGIN
     IF OLD."attemptStatus" IN ('ACCEPTED', 'REJECTED', 'NOT_SENT') THEN
         RAISE EXCEPTION 'ERP_FILING_ATTEMPT_FIXED: a settled attempt is final';
     END IF;
+    SELECT "eventKind", "fromStatus", "toStatus", "incomingNumber", "ownerUserId" INTO e FROM "ErpFilingAttemptEvent"
+     WHERE "attemptId" = NEW."id" AND "attemptVersion" = NEW."version";
+    -- One way back: a receipt recorded by mistake is taken off the attempt, whole, and its number stays in the history.
     IF OLD."dispatchedAt" IS NOT NULL AND (NEW."dispatchedAt" IS DISTINCT FROM OLD."dispatchedAt" OR NEW."dispatchedByUserId" IS DISTINCT FROM OLD."dispatchedByUserId")
-       OR OLD."receivedAt" IS NOT NULL AND (NEW."receivedAt" IS DISTINCT FROM OLD."receivedAt" OR NEW."incomingNumber" IS DISTINCT FROM OLD."incomingNumber") THEN
+       OR OLD."receivedAt" IS NOT NULL AND (NEW."receivedAt" IS DISTINCT FROM OLD."receivedAt" OR NEW."incomingNumber" IS DISTINCT FROM OLD."incomingNumber")
+          AND NOT (OLD."attemptStatus" = 'RECEIVED' AND NEW."attemptStatus" = 'UNKNOWN' AND NEW."receivedAt" IS NULL AND NEW."incomingNumber" IS NULL
+                   AND e."eventKind" IS NOT DISTINCT FROM 'RECEIPT_WITHDRAWN' AND e."incomingNumber" IS NOT DISTINCT FROM OLD."incomingNumber") THEN
         RAISE EXCEPTION 'ERP_FILING_ATTEMPT_FIXED: a recorded step is never rewritten';
     END IF;
-    SELECT "fromStatus", "toStatus", "incomingNumber", "ownerUserId" INTO e FROM "ErpFilingAttemptEvent"
-     WHERE "attemptId" = NEW."id" AND "attemptVersion" = NEW."version";
-    IF NOT FOUND OR e."fromStatus" IS DISTINCT FROM OLD."attemptStatus" OR e."toStatus" IS DISTINCT FROM NEW."attemptStatus"
+    IF NEW."attemptStatus" = 'DISPATCHING' AND OLD."attemptStatus" <> 'DISPATCHING' THEN
+        SELECT "rulesetVersion", "rulesetHash" INTO p FROM "ErpFilingPacket" WHERE "id" = NEW."packetId";
+        IF NOT erp_filing_rules_approved(NEW."tenantId", NEW."bookId", p."rulesetVersion", p."rulesetHash") THEN
+            RAISE EXCEPTION 'ERP_TAX_RULESET_NOT_APPROVED: an accountant approves these rules first';
+        END IF;
+    END IF;
+    IF e."eventKind" IS NULL OR e."fromStatus" IS DISTINCT FROM OLD."attemptStatus" OR e."toStatus" IS DISTINCT FROM NEW."attemptStatus"
        OR e."ownerUserId" IS DISTINCT FROM NEW."ownerUserId"
+       OR (OLD."attemptStatus" = 'RECEIVED' AND NEW."attemptStatus" = 'UNKNOWN' AND NEW."incomingNumber" IS NOT NULL)
        OR (NEW."attemptStatus" = 'RECEIVED' AND OLD."attemptStatus" <> 'RECEIVED' AND e."incomingNumber" IS DISTINCT FROM NEW."incomingNumber") THEN
         RAISE EXCEPTION 'ERP_FILING_ATTEMPT_FIXED: a step is written to the history first';
     END IF;
@@ -650,7 +681,60 @@ $$;
 CREATE TRIGGER erp_filing_attempt_guard BEFORE INSERT OR UPDATE ON "ErpFilingAttempt" FOR EACH ROW EXECUTE FUNCTION erp_filing_attempt_guard();
 
 -- ─── The register follows the attempts ─────────────────────────────────────
--- Beside erp_filing_obligation_guard (P14, P17), which stays as it is.
+-- The register's guard of P14 and P17, whole, with two changes: a corporate
+-- tax or SAF-T filing marked "not required" may be opened again, and an
+-- authority is live by the day in Sofia, the day it was given for.
+CREATE OR REPLACE FUNCTION erp_filing_obligation_guard() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+    a RECORD;
+    book_taxpayer text;
+BEGIN
+    IF NEW."tenantId" IS DISTINCT FROM OLD."tenantId"
+       OR NEW."bookId" IS DISTINCT FROM OLD."bookId"
+       OR NEW."service" IS DISTINCT FROM OLD."service"
+       OR NEW."periodLabel" IS DISTINCT FROM OLD."periodLabel"
+       OR NEW."createdAt" IS DISTINCT FROM OLD."createdAt"
+       OR NEW."createdByUserId" IS DISTINCT FROM OLD."createdByUserId" THEN
+        RAISE EXCEPTION 'ERP_FILING_FIXED: a filing''s book, service and period never change';
+    END IF;
+    -- "Not required" is taken back only for a filing whose scope is decided here; erp_filing_attempt_decides asks that decision.
+    IF OLD."status" = 'FILED' OR (OLD."status" = 'NOT_REQUIRED' AND NOT (NEW."status" = 'OPEN' AND NEW."service" IN ('CIT_ANNUAL_RETURN', 'SAF_T'))) THEN
+        RAISE EXCEPTION 'ERP_FILING_FIXED: a settled filing is final';
+    END IF;
+    IF NEW."status" IS DISTINCT FROM OLD."status"
+       AND NOT ((OLD."status" = 'OPEN' AND NEW."status" IN ('HANDED_OFF', 'NOT_REQUIRED'))
+             OR (OLD."status" = 'HANDED_OFF' AND NEW."status" = 'FILED')
+             OR (OLD."status" = 'NOT_REQUIRED' AND NEW."status" = 'OPEN')) THEN
+        RAISE EXCEPTION 'ERP_FILING_FIXED: a filing moves only forward';
+    END IF;
+    IF OLD."status" = 'HANDED_OFF' AND (NEW."authorityId" IS DISTINCT FROM OLD."authorityId"
+       OR NEW."handedOffAt" IS DISTINCT FROM OLD."handedOffAt"
+       OR NEW."handedOffByUserId" IS DISTINCT FROM OLD."handedOffByUserId") THEN
+        RAISE EXCEPTION 'ERP_FILING_FIXED: a handoff is never rewritten';
+    END IF;
+    IF NEW."status" = 'HANDED_OFF' AND OLD."status" = 'OPEN' THEN
+        SELECT "status", "validFrom", "validTo", "services", "taxpayerId" INTO a
+          FROM "ErpNapAuthority" WHERE "id" = NEW."authorityId" AND "tenantId" = NEW."tenantId";
+        SELECT "taxpayerId" INTO book_taxpayer FROM "ErpBook" WHERE "id" = NEW."bookId";
+        IF NOT FOUND OR a."status" IS DISTINCT FROM 'ACTIVE'
+           OR (now() AT TIME ZONE 'Europe/Sofia')::date < a."validFrom" OR (now() AT TIME ZONE 'Europe/Sofia')::date > a."validTo"
+           OR NOT (NEW."service" = ANY (a."services"))
+           OR a."taxpayerId" IS DISTINCT FROM book_taxpayer THEN
+            RAISE EXCEPTION 'ERP_NAP_AUTHORITY_NOT_LIVE: a handoff needs an active authority for this service and taxpayer';
+        END IF;
+    END IF;
+    IF NEW."status" = 'FILED' AND OLD."status" <> 'FILED' AND NEW."service" IN ('VAT_RETURN', 'VIES_RETURN') AND NOT EXISTS (
+        SELECT 1 FROM "ErpTaxPackage" p
+         WHERE p."tenantId" = NEW."tenantId" AND p."bookId" = NEW."bookId" AND p."taxService" = NEW."service"::text AND p."periodCode" = NEW."periodLabel"
+           AND p."packageStatus" = 'ACCEPTED' AND p."incomingNumber" = NEW."filingReference") THEN
+        RAISE EXCEPTION 'ERP_FILING_NEEDS_PROCESSING_DECISION: an incoming number is not an acceptance';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+-- Beside it: what an attempt and an approved scope decide.
 CREATE OR REPLACE FUNCTION erp_filing_attempt_decides() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
@@ -660,6 +744,10 @@ BEGIN
     IF NEW."status" = 'NOT_REQUIRED'
        AND erp_filing_scope_of(NEW."tenantId", NEW."bookId", NEW."service"::text, NEW."periodLabel") IS DISTINCT FROM 'OUT_OF_SCOPE' THEN
         RAISE EXCEPTION 'ERP_FILING_SCOPE_NOT_APPROVED: nobody approved that this filing is not owed for the period';
+    END IF;
+    IF NEW."status" = 'OPEN'
+       AND erp_filing_scope_of(NEW."tenantId", NEW."bookId", NEW."service"::text, NEW."periodLabel") IS DISTINCT FROM 'IN_SCOPE' THEN
+        RAISE EXCEPTION 'ERP_FILING_SCOPE_NOT_APPROVED: nobody approved that this filing is owed for the period';
     END IF;
     IF NEW."status" = 'HANDED_OFF' AND NOT EXISTS (
         SELECT 1 FROM "ErpFilingAttempt" t WHERE t."tenantId" = NEW."tenantId" AND t."filingId" = NEW."id" AND t."attemptStatus" = 'DISPATCHING' AND t."authorityId" = NEW."authorityId") THEN

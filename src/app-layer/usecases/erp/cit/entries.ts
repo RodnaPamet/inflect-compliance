@@ -9,9 +9,9 @@ import { logEvent } from '@/app-layer/events/audit';
 import { runInTenantContext } from '@/lib/db-context';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { dateAsDay, dayAsDate } from '@/lib/erp/books';
-import { CIT_ENTRY_KINDS, factMinor, type CitEntryKind } from '@/lib/erp/cit/contract';
+import { CIT_ENTRY_KINDS, CIT_ENTRY_MAX_MINOR, entryMinor, factMinor, type CitEntryKind } from '@/lib/erp/cit/contract';
 import { CIT_ROW_OF } from '@/lib/erp/cit/rows';
-import { parseAmountMinor } from '@/lib/erp/ledger';
+import { minorAsText } from '@/lib/erp/ledger';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { assertVersion, cleanDay, commandReused } from '../close/support';
 import { assertErpCommandId, assertErpPerson, erpFingerprint, erpStaleVersion, isErpRecordId } from '../policy';
@@ -91,6 +91,17 @@ function cleanExplanation(value: unknown, needed: boolean): string | null {
     return text === '' ? null : text;
 }
 
+/** A zero is refused with a sentence of its own where it would say nothing, and so is more than the column holds. */
+function cleanAmount(value: unknown, zeroAnswers: boolean): number {
+    const amountMinor = entryMinor(value, zeroAnswers);
+    if (amountMinor !== null) return amountMinor;
+    const stated = factMinor(value);
+    if (stated !== null && BigInt(stated) > BigInt(CIT_ENTRY_MAX_MINOR)) {
+        throw badRequest('This amount is larger than an entry holds.', { reason: 'ERP_FIELD_INVALID', field: 'amount', max: minorAsText(BigInt(CIT_ENTRY_MAX_MINOR)) });
+    }
+    throw badRequest('An amount is written like 1234.56 and is above zero.', { reason: 'ERP_FIELD_INVALID', field: 'amount' });
+}
+
 function onlyFor(kind: CitEntryKind, input: CitEntryInput): void {
     const extra = input.used != null && kind !== 'LOSS' ? 'used' : input.occurredOn != null && kind !== 'ADVANCE' ? 'occurredOn' : null;
     if (extra) throw badRequest('This kind of entry has no such field.', { reason: 'ERP_FIELD_INVALID', field: extra });
@@ -100,8 +111,7 @@ function cleanEntry(input: CitEntryInput, taxYear: number, now: Date) {
     const entryKind = oneOf(input.entryKind, CIT_ENTRY_KINDS, 'entryKind');
     onlyFor(entryKind, input);
     const code = typeof input.entryCode === 'string' ? input.entryCode : '';
-    const amountMinor = parseAmountMinor(input.amount);
-    if (amountMinor === null) throw badRequest('An amount is written like 1234.56 and is above zero.', { reason: 'ERP_FIELD_INVALID', field: 'amount' });
+    const amountMinor = cleanAmount(input.amount, entryKind === 'ADJUSTMENT' && CIT_ROW_OF.get(code)?.zeroAnswers === true);
     if (input.proofSha256 != null && !SHA256.test(input.proofSha256)) {
         throw badRequest('A checksum is 64 hexadecimal characters.', { reason: 'ERP_FIELD_INVALID', field: 'proofSha256' });
     }

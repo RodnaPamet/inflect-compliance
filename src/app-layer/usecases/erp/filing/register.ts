@@ -11,9 +11,9 @@ import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext } from '@/lib/db-context';
 import { badRequest } from '@/lib/errors/types';
 import { dateAsDay, dayAsDate, periodBounds } from '@/lib/erp/books';
-import type { FilingNextStep } from '@/lib/erp/filing/attempt-rules';
+import { owedDespiteRegister, type FilingNextStep } from '@/lib/erp/filing/attempt-rules';
 import type { FilingDeadline } from '@/lib/erp/filing/calendar';
-import type { ErpDatasetKind, ErpPacketService, ErpScopeDecision } from '@/lib/erp/filing/contract';
+import { FILING_FIRST_YEAR, FILING_LAST_YEAR, type ErpDatasetKind, type ErpPacketService, type ErpScopeDecision } from '@/lib/erp/filing/contract';
 import { expectedFilings, monthsOf } from '@/lib/erp/filing/register-rules';
 import { taxDeadline } from '@/lib/erp/vat/deadline';
 import { rulesetForPeriod } from '@/lib/erp/vat/ruleset';
@@ -54,11 +54,12 @@ function dates(deadline: FilingDeadline | null, filing: FilingRef | null) {
 export async function getErpFilingCalendar(ctx: RequestContext, query: { bookId: string; year: number }, now = new Date()) {
     await assertErp(ctx, 'view', 'ErpFilingObligation', query.bookId);
     const { year } = query;
-    if (!Number.isInteger(year) || year < 2000 || year > 2100) throw badRequest('A year is written YYYY.', { reason: 'ERP_FIELD_INVALID', field: 'year' });
+    if (!Number.isInteger(year) || year < FILING_FIRST_YEAR || year > FILING_LAST_YEAR) throw badRequest('Deadlines are known for the years 2000 to 2098.', { reason: 'ERP_FIELD_INVALID', field: 'year' });
     return runInTenantContext(ctx, async (db) => {
         const book = await readTaxBook(db, ctx, query.bookId);
         const where = { tenantId: ctx.tenantId, bookId: book.id };
         const today = sofiaDay(now);
+        const mayFile = isErpPerson(ctx) && holdsErpKey(ctx, 'filings_manage');
         const first = await db.erpFiscalPeriod.findFirst({ where, orderBy: { startsOn: 'asc' }, select: { startsOn: true } });
         const filings = await db.erpFilingObligation.findMany({
             where: { ...where, periodLabel: { startsWith: String(year) } }, orderBy: [{ deadline: 'asc' }, { id: 'asc' }], take: 500,
@@ -75,15 +76,15 @@ export async function getErpFilingCalendar(ctx: RequestContext, query: { bookId:
         const expected = expectedFilings(year, first ? dateAsDay(first.startsOn) : null, onDemand);
         const standing = await standingsInTx(db, ctx, book.id, [...new Set(expected.map((e) => e.periodLabel))], now);
         const rows: FilingCalendarRow[] = expected.map((e) => {
-            const { position, packet, attempt, nextStep } = standing(e.service, e.periodLabel);
+            const { position, packet, attempt, correctionDueDay, nextStep } = standing(e.service, e.periodLabel);
             const filing = filingOf.get(`${e.service}|${e.periodLabel}`) ?? null;
             const due = dates(e.deadline, filing);
-            const correctionDueDay = attempt?.attemptStatus === 'REJECTED' ? attempt.correctionDueDay : null;
-            const settled = position === 'OUT_OF_SCOPE' || (filing !== null && DONE.includes(filing.status) && correctionDueDay === null);
+            const owedAgain = owedDespiteRegister(filing?.status, position);
+            const settled = position === 'OUT_OF_SCOPE' || (!owedAgain && filing !== null && DONE.includes(filing.status) && correctionDueDay === null);
             const by = correctionDueDay ?? due.dueDay;
             return {
                 service: e.service, datasetKind: e.datasetKind, periodLabel: e.periodLabel, position, ...due, filing, packet, taxPackage: null, attempt, ownerUserId: attempt?.ownerUserId ?? null,
-                correctionDueDay, settled, overdue: position === 'IN_SCOPE' && !settled && by !== null && by < today, nextStep: filing?.status === 'NOT_REQUIRED' ? 'NONE' : nextStep,
+                correctionDueDay, settled, overdue: position === 'IN_SCOPE' && !settled && by !== null && by < today, nextStep: owedAgain ? 'REOPEN_FILING' : filing?.status === 'NOT_REQUIRED' ? 'NONE' : nextStep,
             };
         });
 
@@ -114,6 +115,6 @@ export async function getErpFilingCalendar(ctx: RequestContext, query: { bookId:
             }
         }
         rows.sort((a, b) => (a.dueDay ?? '9999').localeCompare(b.dueDay ?? '9999') || a.service.localeCompare(b.service) || a.periodLabel.localeCompare(b.periodLabel));
-        return { bookId: book.id, year, today, rows, can: { prepareAttempt: isErpPerson(ctx) && holdsErpKey(ctx, 'filings_manage') } };
+        return { bookId: book.id, year, today, rows, can: { prepareAttempt: mayFile, reopenFiling: mayFile } };
     });
 }

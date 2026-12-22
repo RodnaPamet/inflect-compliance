@@ -195,6 +195,8 @@ describe('the calendar', () => {
 
     it('refuses what is not a year', async () => {
         const { bookId } = await newBook();
-        expect(await reasonOf(getErpFilingCalendar(await t.as('reader'), { bookId, year: 26 }))).toBe('ERP_FIELD_INVALID');
+        const reader = await t.as('reader');
+        for (const year of [26, 1999, 2099, 2026.5]) expect([year, await reasonOf(getErpFilingCalendar(reader, { bookId, year }))]).toEqual([year, 'ERP_FIELD_INVALID']);
+        expect((await getErpFilingCalendar(reader, { bookId, year: 2098 })).rows.length).toBeGreaterThan(0);
     });
 });

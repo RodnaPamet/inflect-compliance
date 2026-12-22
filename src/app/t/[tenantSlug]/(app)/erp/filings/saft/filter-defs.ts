@@ -1,8 +1,8 @@
 /**
  * The filters of the SAF-T page (Inflect Business P19): the book every view
  * reads, the month or year of the file, and on the two lists whether a row is
- * set yet. The lists have no such filter on the server, so that one narrows
- * the rows on screen.
+ * set yet. The server answers that one for customers and suppliers; for the
+ * codes it narrows the rows on screen.
  */
 import { createTypedFilterDefs, optionsFromEnum } from '@/components/ui/filter/filter-definitions';
 // FilterDefInput.icon is typed LucideIcon; allowlisted like every *filter-defs.ts.

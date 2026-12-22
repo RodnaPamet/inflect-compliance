@@ -11,8 +11,8 @@ import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { StatusBadge } from '@/components/ui/status-badge';
-import type { SaftReadinessItem } from '@/lib/erp/saft/contract';
-import { isSaftGap, SAFT_GAP_GOAL, SAFT_GAPS_NAMING_CODES, type SaftPlace } from '@/lib/erp/saft/saft-ui';
+import type { SaftReadiness, SaftReadinessItem } from '@/lib/erp/saft/contract';
+import { isSaftGap, isSaftWarning, SAFT_GAP_GOAL, SAFT_GAPS_NAMING_CODES, type SaftPlace } from '@/lib/erp/saft/saft-ui';
 import { useVatTreatmentWords } from './use-vat-words';
 
 /** How many codes a row names before it says how many more there are. */
@@ -41,7 +41,7 @@ export function GapList({ tenantSlug, gaps, onGo }: { tenantSlug: string; gaps: 
             );
         }
         return (
-            <Link href={goal.page === 'close' ? `/t/${tenantSlug}/erp/close` : `/t/${tenantSlug}/erp/tax`} className={buttonVariants({ variant: 'secondary', size: 'sm' })} id={id}>
+            <Link href={`/t/${tenantSlug}/erp/${goal.page}`} className={buttonVariants({ variant: 'secondary', size: 'sm' })} id={id}>
                 {words}
             </Link>
         );
@@ -65,6 +65,24 @@ export function GapList({ tenantSlug, gaps, onGo }: { tenantSlug: string; gaps: 
                     </ShadedRow>
                 );
             })}
+        </ul>
+    );
+}
+
+/** What a person should look at before the file is prepared, though it does not stop them. */
+export function WarningList({ warnings }: { warnings: SaftReadiness['warnings'] }) {
+    const t = useTranslations('modules.erp.saft');
+    return (
+        <ul className="space-y-compact text-sm" id="erp-saft-warnings">
+            {warnings.map(({ code, count }) => (
+                <ShadedRow as="li" key={code} className="space-y-tight" data-testid={`erp-saft-warning-${code}`}>
+                    <div className="flex flex-wrap items-center gap-tight">
+                        <span className="font-medium text-content-emphasis">{t(isSaftWarning(code) ? `warning.${code}` : 'gap.OTHER')}</span>
+                        <StatusBadge variant="warning">{t('gaps.count', { count })}</StatusBadge>
+                    </div>
+                    <p className="text-content-muted">{t(isSaftWarning(code) ? `warningHelp.${code}` : 'gapHelp.OTHER')}</p>
+                </ShadedRow>
+            ))}
         </ul>
     );
 }

@@ -7,8 +7,10 @@
  */
 import type { StatusBadgeVariant } from '@/components/ui/status-badge';
 import { SAFT_COUNTRIES, SAFT_EU_COUNTRIES } from './codes';
+import { SAFT_WARNING_CODES, type SaftWarningCode } from './warnings';
 import type { SaftGapCode, SaftMappingChange, SaftMappingDetail, SaftMappingKind, SaftMappingRow, SaftPartyDetails, SaftPartyKind, SaftPartyListItem, SaftProfile, SaftSuggestion } from './contract';
 import type { SaftIdentifierKind } from './identification';
+import { SAFT_RULES } from './rules';
 
 // ─── Views and paths ───────────────────────────────────────────────────
 
@@ -49,7 +51,13 @@ const query = (params: Record<string, string>) => new URLSearchParams(params).to
 
 export const saftReadinessPath = (bookId: string, periodLabel: string) => `${ROOT}/readiness?${query({ bookId, periodLabel })}`;
 export const saftProfilePath = (bookId: string) => `${ROOT}/profile?${query({ bookId })}`;
-export const saftPartiesPath = (bookId: string, partyKind: SaftPartyKind) => `${ROOT}/parties?${query({ bookId, partyKind, limit: String(SAFT_PAGE) })}`;
+export type SaftPartyState = 'MISSING' | 'SET';
+export const saftPartyStateOf = (value: unknown): SaftPartyState | null => (value === 'MISSING' || value === 'SET' ? value : null);
+/** The search and the state are the server's to answer: the records on screen are one page of them. */
+export const saftPartiesPath = (bookId: string, partyKind: SaftPartyKind, only: { readonly search?: string; readonly state?: SaftPartyState | null } = {}) => {
+    const search = (only.search ?? '').trim().slice(0, 100);
+    return `${ROOT}/parties?${query({ bookId, partyKind, ...(search ? { search } : {}), ...(only.state ? { state: only.state } : {}), limit: String(SAFT_PAGE) })}`;
+};
 export const saftPartyPath = (bookId: string, partyKind: SaftPartyKind, partyId: string) => `${ROOT}/parties/${partyId}?${query({ bookId, partyKind })}`;
 export const saftMappingsPath = (bookId: string, mappingKind: SaftMappingKind) => `${ROOT}/mappings?${query({ bookId, mappingKind, limit: String(SAFT_PAGE) })}`;
 export const saftUnitsPath = (words: string) => `${ROOT}/units?${query({ words })}`;
@@ -60,18 +68,21 @@ export const SAFT_SEND = { profile: `${ROOT}/profile`, mappings: `${ROOT}/mappin
 
 export interface SaftProfileWire {
     readonly book: { readonly id: string; readonly taxpayerId: string; readonly vatNumber: string | null; readonly entityLabel: string };
-    readonly details: { readonly revision: number; readonly savedAt: string; readonly profile: SaftProfile } | null;
+    /** `profile` is null when what is stored no longer reads: it is entered again, over that revision. */
+    readonly details: { readonly revision: number; readonly savedAt: string; readonly profile: SaftProfile | null } | null;
     readonly can: { readonly edit: boolean };
 }
 export interface SaftPartiesWire {
     readonly items: SaftPartyListItem[];
     readonly nextCursor: string | null;
+    readonly can: { readonly edit: boolean };
 }
 export interface SaftPartyWire {
     readonly partyId: string;
     readonly legalName: string;
     readonly countryCode: string;
     readonly revision: number;
+    /** Null with a revision above 0: something was saved that can no longer be used. */
     readonly details: SaftPartyDetails | null;
     readonly can: { readonly edit: boolean };
 }
@@ -86,12 +97,8 @@ export interface SaftUnitsWire {
 
 // ─── Periods ───────────────────────────────────────────────────────────
 
-/**
- * The first month and the first year with a SAF-T file. The dated rules say
- * the same; they are not imported, because they reach server-only code, and a
- * test holds the two equal.
- */
-export const SAFT_STARTS = { month: '2026-01', year: '2026' } as const;
+/** The first month and the first year with a SAF-T file, as the dated rules say. */
+export const SAFT_STARTS = { month: SAFT_RULES.monthlyFrom, year: SAFT_RULES.annualFrom } as const;
 
 /** The months and years of a book that a SAF-T file exists for, newest first, each year above its months. */
 export function saftPeriods(periodCodes: readonly string[]): string[] {
@@ -110,12 +117,13 @@ export function defaultSaftPeriod(periods: readonly string[], today: string): st
 
 // ─── What is missing, and where it is set ──────────────────────────────
 
-export type SaftGapGoal = { readonly page: 'close' | 'tax' } | { readonly place: Partial<SaftPlace> & { readonly view: SaftView } } | null;
+export type SaftGapGoal = { readonly page: 'close' | 'tax' | 'accounting' } | { readonly place: Partial<SaftPlace> & { readonly view: SaftView } } | null;
 
 /** Where a person sets what is missing. Stock has no such place yet. */
 export const SAFT_GAP_GOAL: Readonly<Record<SaftGapCode, SaftGapGoal>> = {
     PERIOD_NOT_LOCKED: { page: 'close' },
     PROFILE_MISSING: { place: { view: 'company' } },
+    VAT_NUMBER_MISSING: { page: 'accounting' },
     ACCOUNT_UNMAPPED: { place: { view: 'codes', kind: 'ACCOUNT' } },
     VAT_TREATMENT_UNMAPPED: { place: { view: 'codes', kind: 'VAT_TREATMENT' } },
     UNIT_UNMAPPED: { place: { view: 'codes', kind: 'UNIT' } },
@@ -127,6 +135,9 @@ export const SAFT_GAP_GOAL: Readonly<Record<SaftGapCode, SaftGapGoal>> = {
     VAT_DECISION_MISSING: { page: 'tax' },
     STOCK_SOURCE_MISSING: null,
 };
+
+/** What a period's documents ask a person to look at. None of them stops the file by itself. */
+export const isSaftWarning = (code: string): code is SaftWarningCode => SAFT_WARNING_CODES.some((c) => c === code);
 export const isSaftGap = (code: string): code is SaftGapCode => Object.hasOwn(SAFT_GAP_GOAL, code);
 
 /** The gaps whose subjects are codes a person knows. The others name records by id, which says nothing on a page. */
@@ -232,8 +243,8 @@ export const saftTieUnit = (code: string): 'COUNT' | 'QUANTITY' | 'MONEY' => (CO
 export const SAFT_TIE_SECTIONS = {
     ledger: ['OPENING_BALANCE', 'CLOSING_BALANCE', 'LEDGER_COUNT', 'LEDGER_DEBIT', 'LEDGER_CREDIT'],
     parties: ['RECEIVABLE_OPENING', 'RECEIVABLE_CLOSING', 'PAYABLE_OPENING', 'PAYABLE_CLOSING'],
-    sales: ['SALES_COUNT', 'SALES_NET', 'SALES_VAT', 'VAT_RETURN_SALES'],
-    purchases: ['PURCHASES_COUNT', 'PURCHASES_NET', 'PURCHASES_VAT', 'VAT_RETURN_FULL_CREDIT', 'VAT_RETURN_PARTIAL_CREDIT'],
+    sales: ['SALES_COUNT', 'SALES_NET', 'SALES_VAT', 'SALES_LEDGER', 'VAT_RETURN_SALES'],
+    purchases: ['PURCHASES_COUNT', 'PURCHASES_NET', 'PURCHASES_VAT', 'PURCHASES_LEDGER', 'VAT_RETURN_FULL_CREDIT', 'VAT_RETURN_PARTIAL_CREDIT'],
     payments: ['PAYMENT_LINES', 'PAYMENTS_IN', 'PAYMENTS_OUT'],
     assets: ['ASSET_BALANCE'],
     stock: ['STOCK_LINES', 'STOCK_RECEIVED', 'STOCK_ISSUED'],

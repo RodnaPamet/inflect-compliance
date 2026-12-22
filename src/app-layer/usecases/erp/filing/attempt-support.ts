@@ -127,10 +127,18 @@ export async function writeAttemptStep(db: PrismaTx, ctx: RequestContext, a: Att
         action: `ERP_FILING_ATTEMPT_${s.kind}`, entityType: 'ErpFilingAttempt', entityId: row.id,
         detailsJson: {
             category: 'custom', event: `erp_filing_attempt_${s.kind.toLowerCase()}`, bookId: row.bookId, service: row.filingService, periodLabel: row.packet.periodLabel,
-            attemptNo: row.attemptNo, packetId: row.packetId, from: a.attemptStatus, to, outcomeCodes: [...(s.codes ?? [])], incomingNumber: row.incomingNumber, ownerUserId,
+            attemptNo: row.attemptNo, packetId: row.packetId, from: a.attemptStatus, to, outcomeCodes: [...(s.codes ?? [])], incomingNumber: row.incomingNumber ?? s.incomingNumber ?? null, ownerUserId,
         },
     });
     return row;
+}
+
+/** Whether the handoff of an attempt named the signed file it sent. */
+export async function signedFileRecordedInTx(db: PrismaTx, ctx: RequestContext, attemptId: string): Promise<boolean> {
+    const handoff = await db.erpFilingAttemptEvent.findFirst({
+        where: { tenantId: ctx.tenantId, attemptId, eventKind: 'HANDED_OFF', signedSha256: { not: null } }, select: { id: true },
+    });
+    return handoff !== null;
 }
 
 /** Somebody always answers for an attempt: an active member who may file. */

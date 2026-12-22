@@ -7,6 +7,16 @@ import type { SaftAddress } from './profile-rules';
 import type { SaftInvoiceType, SaftPaymentWay } from './codes';
 import type { SaftAccountType } from './mappings';
 
+/**
+ * An amount as its own document stated it, where that is not the book's
+ * currency. `rate` is the ledger's: euro for one unit of the currency.
+ */
+export interface SaftStated {
+    readonly currency: string;
+    readonly amountMinor: number;
+    readonly rate: string;
+}
+
 /** A company or a person as the master lists and the assets name it. */
 export interface SaftStructure {
     readonly registrationNumber: string;
@@ -54,6 +64,7 @@ export interface SaftTransactionLine {
     readonly text: string;
     readonly side: 'DEBIT' | 'CREDIT';
     readonly amountMinor: number;
+    readonly stated?: SaftStated | null;
 }
 
 export interface SaftTransaction {
@@ -78,6 +89,9 @@ export interface SaftInvoiceLine {
     readonly netMinor: number;
     readonly taxCode: string;
     readonly vatMinor: number;
+    readonly netStated?: SaftStated | null;
+    /** Only the document's own VAT has a statement: tax the company charges itself is in the book's currency. */
+    readonly vatStated?: SaftStated | null;
 }
 
 export interface SaftInvoice {
@@ -104,6 +118,7 @@ export interface SaftPaymentLine {
     readonly supplierId: string;
     readonly incoming: boolean;
     readonly amountMinor: number;
+    readonly stated?: SaftStated | null;
 }
 
 export interface SaftPayment {

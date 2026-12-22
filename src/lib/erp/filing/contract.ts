@@ -48,6 +48,20 @@ export function warningCodesOf(findings: readonly FilingFinding[]): string[] {
     return [...new Set(findings.filter((f) => f.severity === 'WARNING').map((f) => f.code))].sort();
 }
 
+/**
+ * The first and last period year a filing may name. A deadline falls in the
+ * year after its period, and the table of Orthodox Easter that moves one off
+ * a holiday ends with 2099, so 2098 is the last period whose day is known.
+ */
+export const FILING_FIRST_YEAR = 2000;
+export const FILING_LAST_YEAR = 2098;
+
+/** Whether a period label or a day begins with a year a filing can be about. */
+export function filingYearKnown(label: string): boolean {
+    const year = Number(label.slice(0, 4));
+    return Number.isInteger(year) && year >= FILING_FIRST_YEAR && year <= FILING_LAST_YEAR;
+}
+
 const YEAR = /^\d{4}$/;
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -55,13 +69,13 @@ const isDay = (v: string): boolean => DAY.test(v) && new Date(`${v}T00:00:00Z`).
 
 /** Which data set a period label asks a service for, or null when it is not one of its labels. */
 export function datasetKindOf(service: ErpPacketService, label: unknown): ErpDatasetKind | null {
-    if (typeof label !== 'string') return null;
+    if (typeof label !== 'string' || !filingYearKnown(label)) return null;
     if (service === 'CIT_ANNUAL_RETURN') return YEAR.test(label) ? 'ANNUAL_RETURN' : null;
     if (YEAR.test(label)) return 'ANNUAL';
     if (MONTH.test(label)) return 'MONTHLY';
     const [from, to, more] = label.split('..');
     if (more !== undefined || to === undefined) return null;
-    const valid = (() => { try { return isDay(from) && isDay(to) && from <= to; } catch { return false; } })();
+    const valid = (() => { try { return isDay(from) && isDay(to) && from <= to && filingYearKnown(to); } catch { return false; } })();
     return valid ? 'ON_DEMAND' : null;
 }
 
@@ -85,7 +99,7 @@ export type ErpAttemptStatus = (typeof ERP_ATTEMPT_STATUSES)[number];
 export const OPEN_ATTEMPT_STATUSES = ['READY', 'DISPATCHING', 'UNKNOWN', 'RECEIVED'] as const;
 
 export const ERP_ATTEMPT_EVENT_KINDS = [
-    'PREPARED', 'HANDED_OFF', 'SIGNING_REFUSED', 'UNCERTAIN', 'RECEIPT', 'ACCEPTED', 'REJECTED', 'NOT_SENT', 'OWNER_CHANGED',
+    'PREPARED', 'HANDED_OFF', 'SIGNING_REFUSED', 'UNCERTAIN', 'RECEIPT', 'RECEIPT_WITHDRAWN', 'ACCEPTED', 'REJECTED', 'NOT_SENT', 'OWNER_CHANGED',
 ] as const;
 export type ErpAttemptEventKind = (typeof ERP_ATTEMPT_EVENT_KINDS)[number];
 
@@ -96,6 +110,8 @@ export const ATTEMPT_STEPS: Readonly<Record<Exclude<ErpAttemptEventKind, 'PREPAR
     NOT_SENT: { from: ['READY', 'DISPATCHING', 'UNKNOWN'], to: 'NOT_SENT' },
     UNCERTAIN: { from: ['DISPATCHING'], to: 'UNKNOWN' },
     RECEIPT: { from: ['DISPATCHING', 'UNKNOWN'], to: 'RECEIVED' },
+    /** The number was somebody else's or misread. What happened to the file is then unknown again. */
+    RECEIPT_WITHDRAWN: { from: ['RECEIVED'], to: 'UNKNOWN' },
     ACCEPTED: { from: ['RECEIVED'], to: 'ACCEPTED' },
     REJECTED: { from: ['DISPATCHING', 'UNKNOWN', 'RECEIVED'], to: 'REJECTED' },
 };

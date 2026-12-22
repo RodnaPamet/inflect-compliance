@@ -15,6 +15,7 @@ import { citComputed, citFindingKey, citFindingPlace, citFindingsSorted, type Ci
 import { CIT_ADVANCE_REGIMES } from '@/lib/erp/cit/contract';
 import { CIT_ROW_OF } from '@/lib/erp/cit/rows';
 import { closeRunHref } from '@/lib/erp/close/close-ui';
+import { useFilingPeriod } from '../use-filing-words';
 import type { CitPageProps } from './CorporateTaxClient';
 import { Section } from './fields';
 import { useRowLabel } from './use-row-label';
@@ -25,6 +26,7 @@ const ANNEXES = ['1011', '1012', '1013'] as const;
 export function CitFindings({ findings, ...page }: CitPageProps & { findings: readonly Finding[] }) {
     const t = useTranslations('modules.erp.corporateTax');
     const labelOf = useRowLabel();
+    const period = useFilingPeriod();
     const { money } = page;
 
     /** What the finding is about, in words: a line, a year, an annex, an asset or a way of paying. */
@@ -37,7 +39,7 @@ export function CitFindings({ findings, ...page }: CitPageProps & { findings: re
         return CIT_ROW_OF.has(subject) ? labelOf(subject) : subject;
     }
     function sentence(f: Finding): string {
-        const values = Object.entries(f.values ?? {}).map(([key, value]) => (key.endsWith('Minor') ? [key.slice(0, -5), money(value)] : [key, value]));
+        const values = Object.entries(f.values ?? {}).map(([key, value]) => (key.endsWith('Minor') ? [key.slice(0, -5), money(value)] : [key, key === 'periodCode' ? period(value, true) : value]));
         const about = aboutOf(f.subject);
         // Past the first assets the server names only how many more there are.
         if (f.values?.more) return t('finding.moreAssets', { about: t(`findingTitle.${citFindingKey(f.code)}`), more: f.values.more });

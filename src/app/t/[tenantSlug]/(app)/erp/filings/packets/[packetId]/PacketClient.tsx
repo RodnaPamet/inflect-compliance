@@ -22,7 +22,7 @@ import { useToast } from '@/components/ui/hooks';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { MetaStrip, type MetaItem } from '@/components/ui/meta-strip';
 import { PACKET_STATE_VARIANT, packetHref, packetState, type FilingPacketDetailWire, type NapAuthorityWire } from '@/lib/erp/filing/filing-ui';
-import { PACKET_TABS, packetSteps, packetTabOf, packetWait, type PacketStep, type PacketTab } from '@/lib/erp/filing/packet-ui';
+import { openAttemptOf, PACKET_TABS, packetSteps, packetTabOf, packetWait, type PacketStep, type PacketTab } from '@/lib/erp/filing/packet-ui';
 import { useTenantContext } from '@/lib/tenant-context-provider';
 import { formatDate, formatDateTime } from '@inflect/ui/lib/format-date';
 import { useClosePeople } from '../../../close/use-people';
@@ -43,14 +43,13 @@ import { PacketSubmissions } from './PacketSubmissions';
 const STEP_ICON: Readonly<Record<PacketStep, React.ReactElement>> = {
     continueBuild: <Play />, submit: <Send />, approve: <CheckCircle2 />, prepareAttempt: <Upload />, correct: <FilePen />, returnToPreparer: <Undo2 />, withdraw: <Ban />,
 };
-const WAIT_VARIANT = { BLOCKERS: 'error', STOPPED: 'warning', OUTDATED: 'warning', CLOSED: 'info', ACCEPTED: 'success', REJECTED: 'error' } as const;
+const WAIT_VARIANT = { BLOCKERS: 'error', STOPPED: 'warning', OUTDATED: 'warning', WRITTEN_NOTICE: 'warning', CLOSED: 'info', ACCEPTED: 'success', REJECTED: 'error' } as const;
 
 export function PacketClient({
     detail,
     company,
     currency,
     authorities,
-    handoffStops,
     userId,
 }: {
     detail: FilingPacketDetailWire;
@@ -58,8 +57,6 @@ export function PacketClient({
     currency: string;
     /** The powers of attorney that may file this for the company today. */
     authorities: readonly NapAuthorityWire[];
-    /** Why nothing can be handed off yet, as refusal codes. */
-    handoffStops: readonly string[];
     userId: string;
 }) {
     const t = useTranslations('modules');
@@ -75,11 +72,13 @@ export function PacketClient({
 
     const { packet } = detail;
     const service = t(`erp.filings.service.${packet.filingService}`);
-    const title = t('erp.filings.packet.title', { service, period: period(packet.periodLabel) });
+    const title = t('erp.filings.packet.title', { service, period: period(packet.periodLabel, true) });
     const state = packetState(packet);
     const wait = packetWait(detail);
     const due = packet.settledOutcome ? null : (detail.filing?.deadline ?? detail.deadline?.dueDay ?? null);
-    const waitsForHandoff = packet.packetStatus === 'APPROVED' && !packet.settledOutcome;
+    // A submission already handed off no longer waits for the hand-off.
+    const open = openAttemptOf(detail);
+    const waitsForHandoff = packet.packetStatus === 'APPROVED' && !packet.settledOutcome && wait !== 'WRITTEN_NOTICE' && (!open || open.attemptStatus === 'READY');
 
     const close = (ok: boolean, message: string) => {
         setStep(null);
@@ -131,13 +130,9 @@ export function PacketClient({
                         {wait === 'STOPPED' ? refusal(detail.stopped) : wait === 'CLOSED' ? t(`erp.filings.closedCode.${packet.closedCode ?? 'SOURCE_CHANGED'}`) : t(`erp.filings.wait.${wait}`)}
                     </InlineNotice>
                 )}
-                {waitsForHandoff && handoffStops.length > 0 && (
+                {waitsForHandoff && detail.handoffStopped && (
                     <InlineNotice variant="warning" id="erp-packet-no-handoff" title={t('erp.filings.packet.noHandoff')}>
-                        <ul className="space-y-tight">
-                            {handoffStops.map((reason) => (
-                                <li key={reason}>{refusal(reason)}</li>
-                            ))}
-                        </ul>
+                        {refusal(detail.handoffStopped)}
                     </InlineNotice>
                 )}
                 {packet.approvedAlone && <InlineNotice variant="info">{t('erp.filings.packet.approvedAloneNote')}</InlineNotice>}
