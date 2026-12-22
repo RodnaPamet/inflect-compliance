@@ -35120,6 +35120,13 @@
           "linkDescription": "The symbol shows the work item's key, and the work item lists this canvas.",
           "searchLabel": "Find a work item",
           "linkSubmit": "Link"
+        },
+        "print": {
+          "open": "Print view",
+          "notice": "The tables are read from the drawing's values. They are not a design verification; a qualified designer must check the design before it is built.",
+          "drawing": "Single-line diagram",
+          "withoutTitleBlock": "This drawing has no title block.",
+          "marginApplied": "Conductor lengths include a {margin} % margin, rounded up to whole metres."
         }
       },
       "import": {
