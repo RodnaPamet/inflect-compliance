@@ -77,6 +77,7 @@ const EXCEPTIONS: Record<string, string> = {
     'soa#listInstalledFrameworks': 'names installed frameworks, so it asks frameworks.view',
     'task-module#moduleTasksChanged': 'moves a cache version after a module has written its own task',
     'task-module#moduleTaskWhere': "builds a where clause for a module's own task reads, which ask the module's key",
+    'task-module-membership#anyModuleTaskAmong': 'answers yes or no about task rows the caller has already read under tasks.view',
     'task-reminders#getTaskReminderPreferences': "a person's own reminder settings, no task",
     'task-reminders#setTaskReminderPreferences': "a person's own reminder settings, no task",
     // Run by a job or by the auditor agent, whose identity is the check.
