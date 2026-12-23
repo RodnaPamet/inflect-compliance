@@ -50,7 +50,7 @@ job, daily at 06:19 UTC ──────┤
 
 | File | Role |
 | --- | --- |
-| `prisma/schema/agentic.prisma`, `prisma/migrations/20261222180000_agent_signing_directory/` | The table, its CHECKs, RLS, and the shared retired-agent trigger |
+| `prisma/schema/agentic.prisma`, `prisma/migrations/20261223060000_agent_signing_directory/` | The table, its CHECKs, RLS, and the shared retired-agent trigger |
 | `src/lib/agentic/signing-directory.ts` | The pure half: outcomes, what each does to the finding, the finding's text |
 | `src/lib/agentic/spending-authority.ts` | `liveSpendingAuthorityWhere`: neither withdrawn nor expired |
 | `src/lib/web-bot-auth/directory-reader.ts` | An `http_error` now carries its status |
