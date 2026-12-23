@@ -1,0 +1,117 @@
+// ─────────────────────────────────────────────────────────────────
+//  The PM module's cycles and the transition record (Islestone; module map,
+//  A6; Islestone's sub-phase 2.5a, same licensor), in the `pm` schema.
+//
+//  What Prisma cannot declare lives in migration
+//  `20261219220000_pm_cycles_and_transitions`: the cycle CHECKs, the
+//  no-overlap exclusion constraint, the transition trigger, row-level
+//  security with the module-visibility policy, and the grants (`app_user`
+//  holds SELECT alone on the transition record).
+// ─────────────────────────────────────────────────────────────────
+
+/// Where a closing cycle's unfinished items go (Islestone's ADR 0006
+/// "Cycle schedule"): the team's next cycle, or out of cycles.
+enum CycleRollover {
+  NEXT_CYCLE
+  NO_CYCLE
+
+  @@schema("pm")
+}
+
+/// A team's cycle schedule: one per team. While enabled it keeps the current
+/// window and `upcomingCount` more filled; enabled or not, it says where a
+/// closing cycle's unfinished items go.
+model CycleSchedule {
+  id            String        @id @default(cuid())
+  tenantId      String
+  teamId        String
+  enabled       Boolean       @default(true)
+  /// 1 to 8 (CHECK).
+  lengthWeeks   Int           @default(2)
+  /// The first cycle's start; every scheduled cycle starts a whole number of
+  /// lengths after it.
+  firstStartsOn DateTime      @db.Date
+  /// 1 to 6 (CHECK).
+  upcomingCount Int           @default(2)
+  rollover      CycleRollover @default(NEXT_CYCLE)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  team   Team   @relation(fields: [teamId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  /// One per team; also the target the one-to-one relation needs.
+  @@unique([teamId, tenantId])
+  @@index([tenantId, teamId])
+  @@schema("pm")
+}
+
+/// A time-boxed period of one team (Islestone's ADR 0006 "Cycle"). Cycles of
+/// a team never overlap (the exclusion constraint `Cycle_no_overlap`). Status
+/// is derived from the dates and `completedAt`, never stored.
+model Cycle {
+  id           String    @id @default(cuid())
+  tenantId     String
+  teamId       String
+  /// The team's next number, under the team's cycle lock.
+  number       Int
+  /// Optional; shown as "Cycle <number>" when absent. Plaintext, sanitised.
+  name         String?
+  startsOn     DateTime  @db.Date
+  endsOn       DateTime  @db.Date
+  /// Made by the team's schedule (the schedule may replace it while it is
+  /// upcoming and empty), as against a one-off cycle a person made.
+  fromSchedule Boolean   @default(false)
+  /// Set once, by the rollover that closes the cycle.
+  completedAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  team      Team       @relation(fields: [teamId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  workItems WorkItem[]
+
+  @@unique([id, tenantId])
+  /// Target of WorkItem's composite FK: a cycle of another team cannot be stored.
+  @@unique([id, teamId, tenantId])
+  @@unique([tenantId, teamId, number])
+  @@index([tenantId, teamId, startsOn])
+  /// The rollover's scan: open cycles by end date.
+  @@index([tenantId, completedAt, endsOn])
+  @@schema("pm")
+}
+
+/// One recorded change to a work item's state, cycle, project or deletion
+/// (Islestone's ADR 0006 "Transition"). Written ONLY by the trigger
+/// `pm.work_item_transition_record` (SECURITY DEFINER; `app_user` holds
+/// SELECT alone), each row the item's picture after the change; read by the
+/// burn-up and, later, by the module's analytics. No FK to `WorkItem`: the
+/// rows outlive an item's purge and go with the workspace (Islestone's owner
+/// decision 66). A column a later area records (a milestone, waiting on, an
+/// estimate) joins the trigger in its own migration.
+model WorkItemTransition {
+  id                BigInt                 @id @default(autoincrement())
+  tenantId          String
+  workItemId        String
+  projectId         String
+  teamId            String
+  stateId           String
+  stateCategory     WorkflowStateCategory
+  /// The state category before the change, NULL on the insert row
+  /// (Islestone's decision 310): a completion is a row in DONE whose
+  /// `fromStateCategory` is not DONE, read through the partial index
+  /// `WorkItemTransition_completions` (SQL only).
+  fromStateCategory WorkflowStateCategory?
+  cycleId           String?
+  /// A7a: the item's milestone after the change.
+  milestoneId       String?
+  deleted           Boolean
+  at                DateTime               @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, cycleId, workItemId])
+  @@index([tenantId, workItemId, at])
+  @@index([tenantId, projectId, at])
+  @@schema("pm")
+}

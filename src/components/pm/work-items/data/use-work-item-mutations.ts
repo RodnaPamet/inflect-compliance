@@ -27,6 +27,7 @@ import { useToast, useToastWithUndo } from '@/components/ui/hooks';
 import { ApiClientError, pmSend, refusalReasonOf } from '@/lib/pm/data/api-client';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import type { ItemTextDocument } from '@/lib/pm/item-text';
+import type { CustomFieldValueData } from '@/lib/pm/work-items/custom-fields';
 import type { WorkItemDetailData, WorkItemRow, WorkflowStateCategory } from '@/lib/pm/work-items/types';
 
 import { enqueueItemWrite } from './item-write-queue';
@@ -49,11 +50,19 @@ export function toRow(item: WorkItemRow): WorkItemRow {
         assigneeId: item.assigneeId,
         createdByUserId: item.createdByUserId,
         parentId: item.parentId,
+        cycleId: item.cycleId ?? null,
+        milestoneId: item.milestoneId ?? null,
+        recurrenceId: item.recurrenceId ?? null,
+        occurrenceOn: item.occurrenceOn ?? null,
+        repeats: item.repeats ?? false,
         sortKey: item.sortKey,
         startDate: item.startDate,
         dueDate: item.dueDate,
         version: item.version,
         labelIds: item.labelIds,
+        // Only when the answer carried them (A5c): a row from a list across
+        // projects has none, and must not clear a detail's values.
+        ...(item.customFields ? { customFields: item.customFields } : {}),
         createdAt: item.createdAt,
         updatedAt: item.updatedAt,
     };
@@ -200,6 +209,30 @@ export function useWorkItemMutations() {
             /** Assign or clear (`If-Match`). */
             assign(item: WorkItemRow, assigneeId: string | null) {
                 return write(item, { assigneeId }, (version) => pmSend<WorkItemDetailData>('POST', url(`/${item.id}/assign`), { assigneeId }, { ifMatch: version }));
+            },
+
+            /** Put the item in a cycle of its team, or take it out (A6c; `PUT`, `If-Match`). */
+            setCycle(item: WorkItemRow, cycleId: string | null) {
+                return write(item, { cycleId }, (version) => pmSend<WorkItemDetailData>('PUT', url(`/${item.id}/cycle`), { cycleId }, { ifMatch: version }));
+            },
+
+            /** Aim the item at a milestone of its project, or clear it (A7b; `PUT`, `If-Match`). */
+            setMilestone(item: WorkItemRow, milestoneId: string | null) {
+                return write(item, { milestoneId }, (version) => pmSend<WorkItemDetailData>('PUT', url(`/${item.id}/milestone`), { milestoneId }, { ifMatch: version }));
+            },
+
+            /**
+             * Set or clear one custom field's value (A5c; `PUT`, `If-Match`),
+             * optimistic over the row's `customFields`.
+             */
+            setCustomField(item: WorkItemRow, fieldId: string, value: CustomFieldValueData | null) {
+                const next = { ...(item.customFields ?? {}) };
+                const empty = value === null || value === false || (Array.isArray(value) && value.length === 0) || value === '';
+                if (empty) delete next[fieldId];
+                else next[fieldId] = value;
+                return write(item, { customFields: next }, (version) =>
+                    pmSend<WorkItemDetailData>('PUT', url(`/${item.id}/custom-fields/${encodeURIComponent(fieldId)}`), { value: empty ? null : value }, { ifMatch: version }),
+                );
             },
 
             /** A board drop: the state and the place among the column's neighbours, in one request (`POST /move`). */

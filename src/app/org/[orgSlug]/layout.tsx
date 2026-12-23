@@ -9,7 +9,7 @@ import { auth } from '@/auth';
 import { isWorkspaceMfaRefusal } from '@/lib/auth/workspace-mfa';
 import { mfaChallengeSlug } from '@/lib/auth/session-mfa';
 import { getOrgServerContext } from '@/lib/server/org-context.server';
-import { orgModuleFlags } from '@/lib/server/org-modules.server';
+import { moduleFlagsAdmittedByEdition, orgModuleFlags } from '@/lib/server/org-modules.server';
 import { OrgProvider } from '@/lib/org-context-provider';
 import { AppShell } from '@/components/layout/AppShell';
 import { CommandPaletteTopBarButton } from '@/components/command-palette';
@@ -91,11 +91,7 @@ export default async function OrgLayout({
     // The modules the organization holds (P01.4), as far as its edition
     // admits their pages: the sidebar's module switcher lists them. No module
     // named anywhere reads nothing.
-    const held = await orgModuleFlags(orgCtx.organization.id);
-    const modules = {
-        crm: held.crm === true && editionAdmitsOrgPath(orgCtx.edition, `/org/${orgCtx.organization.slug}/crm`),
-        erp: held.erp === true && editionAdmitsOrgPath(orgCtx.edition, `/org/${orgCtx.organization.slug}/erp`),
-    };
+    const modules = moduleFlagsAdmittedByEdition(await orgModuleFlags(orgCtx.organization.id), orgCtx.edition, orgCtx.organization.slug);
 
     return (
         <OrgProvider

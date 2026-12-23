@@ -10,13 +10,21 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
-import { WORKFLOW_STATE_CATEGORIES, type Member, type ViewState, type WorkItemAffordances, type WorkItemViewConfig, type WorkflowStateCategory } from '@/lib/pm/work-items/types';
+import { WORKFLOW_STATE_CATEGORIES, type Member, type ViewCycle, type ViewMilestone, type ViewState, type WorkItemAffordances, type WorkItemViewConfig, type WorkflowStateCategory } from '@/lib/pm/work-items/types';
 
 export interface WorkConfigIndex extends WorkItemViewConfig {
     projectById: Map<string, WorkItemViewConfig['projects'][number]>;
     stateById: Map<string, ViewState>;
     typeById: Map<string, WorkItemViewConfig['types'][number]>;
     labelById: Map<string, WorkItemViewConfig['labels'][number]>;
+    /** Every team's cycles by id (A6c). */
+    cycleById: Map<string, ViewCycle>;
+    /** A team's cycles that take items (not completed), oldest first (A6c). */
+    openCyclesOfTeam: (teamId: string) => ViewCycle[];
+    /** Every visible project's milestones by id (A7b). */
+    milestoneById: Map<string, ViewMilestone>;
+    /** A project's milestones, in the project's order (A7b). */
+    milestonesOfProject: (projectId: string) => ViewMilestone[];
     statesOfTeam: (teamId: string) => ViewState[];
     /** A team's default state of a category (the first of it when none is marked). */
     defaultStateOf: (teamId: string, category: WorkflowStateCategory) => ViewState | undefined;
@@ -24,8 +32,8 @@ export interface WorkConfigIndex extends WorkItemViewConfig {
     affordances: WorkItemAffordances;
 }
 
-const EMPTY: WorkItemViewConfig = { projects: [], teams: [], states: [], types: [], labels: [] };
-const NOTHING: WorkItemAffordances = { create: false, edit: false, assign: false, comment: false, delete: false };
+const EMPTY: WorkItemViewConfig = { projects: [], teams: [], states: [], types: [], labels: [], customFields: [], cycles: [], milestones: [] };
+const NOTHING: WorkItemAffordances = { create: false, edit: false, assign: false, comment: false, delete: false, manageCustomFields: false };
 
 export function indexConfig(config: WorkItemViewConfig, affordances: WorkItemAffordances = NOTHING): WorkConfigIndex {
     const byTeam = new Map<string, ViewState[]>();
@@ -49,6 +57,14 @@ export function indexConfig(config: WorkItemViewConfig, affordances: WorkItemAff
         stateById: new Map(config.states.map((s) => [s.id, s])),
         typeById: new Map(config.types.map((t) => [t.id, t])),
         labelById: new Map(config.labels.map((l) => [l.id, l])),
+        cycleById: new Map(config.cycles.map((c) => [c.id, c])),
+        openCyclesOfTeam: (teamId) =>
+            config.cycles
+                .filter((c) => c.teamId === teamId && c.status !== 'completed')
+                .sort((a, b) => (a.startsOn < b.startsOn ? -1 : a.startsOn > b.startsOn ? 1 : 0)),
+        milestoneById: new Map(config.milestones.map((m) => [m.id, m])),
+        // The server answers each project's milestones in its order.
+        milestonesOfProject: (projectId) => config.milestones.filter((m) => m.projectId === projectId),
         statesOfTeam: (teamId) => byTeam.get(teamId) ?? [],
         defaultStateOf: (teamId, category) => {
             const ofCategory = (byTeam.get(teamId) ?? []).filter((s) => s.category === category);

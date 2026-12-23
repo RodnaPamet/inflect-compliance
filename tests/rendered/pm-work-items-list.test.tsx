@@ -15,6 +15,7 @@
 import * as React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { SWRConfig } from 'swr';
+import userEvent from '@testing-library/user-event';
 
 jest.mock('next-intl', () => {
     const en = jest.requireActual('../../messages/en.json') as Record<string, unknown>;
@@ -85,9 +86,12 @@ const CONFIG: WorkItemViewConfig = {
     ],
     types: [{ id: 'ty-task', name: 'Task', icon: null, color: null }],
     labels: [],
+    customFields: [],
+    cycles: [],
+    milestones: [],
 };
-const ALL: WorkItemAffordances = { create: true, edit: true, assign: true, comment: true, delete: true };
-const NONE: WorkItemAffordances = { create: false, edit: false, assign: false, comment: false, delete: false };
+const ALL: WorkItemAffordances = { create: true, edit: true, assign: true, comment: true, delete: true, manageCustomFields: true };
+const NONE: WorkItemAffordances = { create: false, edit: false, assign: false, comment: false, delete: false, manageCustomFields: false };
 
 function item(over: Partial<WorkItemRow>): WorkItemRow {
     return {
@@ -104,6 +108,7 @@ function item(over: Partial<WorkItemRow>): WorkItemRow {
         assigneeId: 'u-ana',
         createdByUserId: 'u-ana',
         parentId: null,
+        cycleId: null, milestoneId: null,
         sortKey: 'a0',
         startDate: null,
         dueDate: '2026-12-24',
@@ -115,14 +120,18 @@ function item(over: Partial<WorkItemRow>): WorkItemRow {
     };
 }
 
-function renderList(opts: { search?: string; affordances?: WorkItemAffordances } = {}) {
+const FIELDS: WorkItemViewConfig['customFields'] = [
+    { id: 'cf-stage', projectId: 'p-web', name: 'Stage', type: 'SELECT', archived: false, options: [{ id: 'o-draft', name: 'Draft', archived: false, color: null }, { id: 'o-live', name: 'Live', archived: false, color: null }] },
+];
+
+function renderList(opts: { search?: string; affordances?: WorkItemAffordances; fields?: WorkItemViewConfig['customFields']; projectId?: string; scope?: { projectId?: string; teamId?: string; cycleId?: string; milestoneId?: string }; summary?: React.ReactNode; cycles?: WorkItemViewConfig['cycles']; milestones?: WorkItemViewConfig['milestones']; links?: React.ReactNode } = {}) {
     mockSearch = opts.search ?? '';
     window.history.replaceState({}, '', `/t/acme/pm/work-items${mockSearch ? `?${mockSearch}` : ''}`);
     const serverFilters = Object.fromEntries(new URLSearchParams(mockSearch));
     return render(
         <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-            <WorkConfigProvider config={CONFIG} affordances={opts.affordances ?? ALL}>
-                <WorkItemsView scope={{}} title="Work items" viewKey="test" serverFilters={serverFilters} />
+            <WorkConfigProvider config={{ ...CONFIG, customFields: opts.fields ?? [], cycles: opts.cycles ?? [], milestones: opts.milestones ?? [] }} affordances={opts.affordances ?? ALL}>
+                <WorkItemsView scope={opts.scope ?? (opts.projectId ? { projectId: opts.projectId } : {})} title="Work items" viewKey="test" serverFilters={serverFilters} summary={opts.summary} links={opts.links} />
             </WorkConfigProvider>
         </SWRConfig>,
     );
@@ -156,6 +165,79 @@ describe('the PM work-item list', () => {
         renderList({ search: 'stateCategory=STARTED' });
         await table().findByText('Fix the footer');
         expect(mockApiGet.mock.calls[0]![0]).toBe('/api/t/acme/pm/work-items?stateCategory=STARTED&order=manual&limit=50');
+    });
+
+    it('sends the chosen sort to the server and remembers it for the view (A5c2)', async () => {
+        window.localStorage.clear();
+        const { unmount } = renderList();
+        await table().findByText('Fix the footer');
+        await userEvent.click(screen.getByRole('combobox', { name: 'Sort by' }));
+        await userEvent.click(await screen.findByRole('option', { name: 'Priority' }));
+        await waitFor(() => expect(mockApiGet.mock.calls.at(-1)![0]).toBe('/api/t/acme/pm/work-items?order=priority&limit=50'));
+        unmount();
+        mockApiGet.mockClear();
+        renderList();
+        await table().findByText('Fix the footer');
+        expect(mockApiGet.mock.calls[0]![0]).toBe('/api/t/acme/pm/work-items?order=priority&limit=50');
+        window.localStorage.clear();
+    });
+
+    it("offers a project's sortable field as a sort, read with its value rows (A5c2)", async () => {
+        window.localStorage.clear();
+        renderList({ fields: FIELDS, projectId: 'p-web' });
+        await table().findByText('Fix the footer');
+        await userEvent.click(screen.getByRole('combobox', { name: 'Sort by' }));
+        await userEvent.click(await screen.findByRole('option', { name: 'Stage' }));
+        await waitFor(() => expect(mockApiGet.mock.calls.at(-1)![0]).toBe('/api/t/acme/pm/work-items?projectId=p-web&order=cf%3Acf-stage&limit=50'));
+        window.localStorage.clear();
+    });
+
+    it('shows a field column the person turned on, with each row\'s value (A5c2)', async () => {
+        window.localStorage.clear();
+        window.localStorage.setItem('inflect:pm:col-vis:work-items:test', JSON.stringify(['key', 'title', 'cf:cf-stage']));
+        mockApiGet.mockResolvedValue({ items: [item({ customFields: { 'cf-stage': 'o-live' } }), item({ id: 'w-2', key: 'WEB-2', title: 'Write the brief', sortKey: 'a1' })], pageInfo: { hasNextPage: false } });
+        renderList({ fields: FIELDS, projectId: 'p-web' });
+        await table().findByText('Fix the footer');
+        expect(await table().findByText('Live')).toBeInTheDocument();
+        expect(table().getByRole('columnheader', { name: /Stage/ })).toBeInTheDocument();
+        window.localStorage.clear();
+    });
+
+    it("a cycle's page reads that cycle's items of its team, shows its summary and offers no cycle filter (A6c2)", async () => {
+        const cycles = [{ id: 'cy-1', teamId: 't-core', number: 3, name: null, startsOn: '2026-12-14', endsOn: '2026-12-27', status: 'current' as const }];
+        renderList({ scope: { teamId: 't-core', cycleId: 'cy-1' }, summary: <p>Cycle figures</p>, cycles });
+        await table().findByText('Fix the footer');
+        expect(mockApiGet.mock.calls[0]![0]).toBe('/api/t/acme/pm/work-items?teamId=t-core&cycleId=cy-1&order=manual&limit=50');
+        expect(screen.getByText('Cycle figures')).toBeInTheDocument();
+    });
+
+    it("a milestone's page reads that milestone's items of its project, shows its summary and its links (A7b)", async () => {
+        const milestones = [{ id: 'm-beta', projectId: 'p-web', name: 'Beta', dueDate: null }];
+        renderList({ scope: { projectId: 'p-web', teamId: 't-core', milestoneId: 'm-beta' }, summary: <p>Milestone figures</p>, links: <a href="/x">Milestones</a>, milestones });
+        await table().findByText('Fix the footer');
+        expect(mockApiGet.mock.calls[0]![0]).toBe('/api/t/acme/pm/work-items?projectId=p-web&milestoneId=m-beta&order=manual&limit=50');
+        expect(screen.getByText('Milestone figures')).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Milestones' })).toBeInTheDocument();
+    });
+
+    it("reads the milestone filter from the address as the list's milestoneId (A7b1)", async () => {
+        const milestones = [{ id: 'm-beta', projectId: 'p-web', name: 'Beta', dueDate: null }];
+        renderList({ search: 'milestoneId=m-beta,none', milestones });
+        await table().findByText('Fix the footer');
+        expect(mockApiGet.mock.calls[0]![0]).toBe('/api/t/acme/pm/work-items?milestoneId=m-beta%2Cnone&order=manual&limit=50');
+    });
+
+    it("reads the cycle filter from the address as the list's cycleId (A6c1)", async () => {
+        const cycles = [{ id: 'cy-1', teamId: 't-core', number: 3, name: null, startsOn: '2026-12-14', endsOn: '2026-12-27', status: 'current' as const }];
+        renderList({ search: 'cycleId=current,none', cycles });
+        await table().findByText('Fix the footer');
+        expect(mockApiGet.mock.calls[0]![0]).toBe('/api/t/acme/pm/work-items?cycleId=current%2Cnone&order=manual&limit=50');
+    });
+
+    it('reads a field condition from the address as cf.<id> (A5c2)', async () => {
+        renderList({ fields: FIELDS, projectId: 'p-web', search: 'cf.cf-stage=o-live' });
+        await table().findByText('Fix the footer');
+        expect(mockApiGet.mock.calls[0]![0]).toContain('cf.cf-stage=any%3Ao-live');
     });
 
     it('offers the create trigger and the Deleted view only from the server affordances', async () => {

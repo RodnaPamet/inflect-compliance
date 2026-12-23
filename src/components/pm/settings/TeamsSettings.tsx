@@ -157,7 +157,7 @@ export function TeamsSettings({ affordances, back }: { affordances: PmSettingsAf
                 onSubmit={submit}
             >
                 <FormField label={t('common.name')} required>
-                    <Input id="pm-team-name-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} autoFocus />
+                    <Input id="pm-team-name-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} />
                 </FormField>
             </SettingsFormModal>
         </EntityListPage>

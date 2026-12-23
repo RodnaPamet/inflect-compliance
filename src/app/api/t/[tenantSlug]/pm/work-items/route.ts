@@ -10,13 +10,14 @@ import { jsonResponse } from '@/lib/api-response';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { requirePermission } from '@/lib/security/permission-middleware';
 import { createWorkItem, listWorkItems } from '@/app-layer/usecases/pm/work-item';
-import { CreateWorkItemSchema, WorkItemQuerySchema } from '@/app-layer/schemas/pm/work-item.schemas';
+import { CreateWorkItemSchema, splitListQuery, WorkItemQuerySchema } from '@/app-layer/schemas/pm/work-item.schemas';
 import { parseJsonBody } from '@/lib/validation/route';
 
 export const GET = withApiErrorHandling(
     requirePermission<{ tenantSlug: string }>('pm_work_items.view', async (req: NextRequest, _args, ctx) => {
-        const query = WorkItemQuerySchema.parse(Object.fromEntries(req.nextUrl.searchParams));
-        return jsonResponse(await listWorkItems(ctx, query));
+        const { rest, customFields } = splitListQuery(req.nextUrl.searchParams);
+        const query = WorkItemQuerySchema.parse(rest);
+        return jsonResponse(await listWorkItems(ctx, { ...query, customFields }));
     }),
 );
 

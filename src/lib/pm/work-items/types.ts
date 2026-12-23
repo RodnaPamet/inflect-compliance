@@ -12,6 +12,8 @@
 import type { WorkflowStateCategory, WorkItemPriority } from '@prisma/client';
 
 import type { ItemTextDocument } from '@/lib/pm/item-text';
+import type { CustomFieldType, CustomFieldValueData } from '@/lib/pm/work-items/custom-fields';
+import type { PmSavedViewConfig } from '@/lib/pm/work-items/saved-view';
 
 export type { WorkflowStateCategory, WorkItemPriority };
 
@@ -33,11 +35,23 @@ export interface WorkItemRow {
     assigneeId: string | null;
     createdByUserId: string;
     parentId: string | null;
+    /** The cycle the item is planned in (A6c), a cycle of its own team, or none. */
+    cycleId: string | null;
+    /** The milestone the item is aimed at (A7b), one of its own project's, or none. */
+    milestoneId: string | null;
+    /** The repeat this item is an occurrence of (A7d), or none; absent on a row built before A7d. */
+    recurrenceId?: string | null;
+    /** The occurrence's date, when the item is one (A7d). */
+    occurrenceOn?: string | null;
+    /** The item has a repeat set on it (A7d). */
+    repeats?: boolean;
     sortKey: string;
     startDate: string | null;
     dueDate: string | null;
     version: number;
     labelIds: string[];
+    /** The custom-field values by field id (A5b): on the detail and a one-project list's rows; absent where the read carries none. */
+    customFields?: Record<string, CustomFieldValueData>;
     createdAt: string;
     updatedAt: string;
 }
@@ -90,6 +104,24 @@ export interface ViewLabel {
     color: string | null;
 }
 
+export interface ViewCustomFieldOption {
+    id: string;
+    name: string;
+    color: string | null;
+    archived: boolean;
+}
+
+/** A project's custom field as the views render it (A5c). */
+export interface ViewCustomField {
+    id: string;
+    projectId: string;
+    name: string;
+    type: CustomFieldType;
+    archived: boolean;
+    /** In option order, archived ones included (they stay on the items that hold them). */
+    options: ViewCustomFieldOption[];
+}
+
 /** What every work-item view renders with: small sets, read once on the server. */
 export interface WorkItemViewConfig {
     projects: ViewProject[];
@@ -98,6 +130,12 @@ export interface WorkItemViewConfig {
     states: ViewState[];
     types: ViewType[];
     labels: ViewLabel[];
+    /** The page's project's live custom fields (A5c); none on a page across projects. */
+    customFields: ViewCustomField[];
+    /** Every team's cycles (A6c), newest first; none for a reader without `pm_cycles.view`. */
+    cycles: ViewCycle[];
+    /** The visible projects' milestones (A7b), each project's in its order; none for a reader without `pm_projects.view`. */
+    milestones: ViewMilestone[];
 }
 
 /** A member a picker offers (`GET /pm/members`). */
@@ -115,6 +153,148 @@ export interface WorkItemAffordances {
     assign: boolean;
     comment: boolean;
     delete: boolean;
+    /** Define the project's custom fields (`pm_projects.edit`, A5c). */
+    manageCustomFields: boolean;
+}
+
+/** A cycle's status, derived from its dates and the rollover (A6a). */
+export type CycleStatusName = 'upcoming' | 'current' | 'ended' | 'completed';
+
+/** A cycle as the views name it (pickers, filters, lanes and the column; A6). */
+export interface ViewCycle {
+    id: string;
+    teamId: string;
+    number: number;
+    name: string | null;
+    /** `YYYY-MM-DD`, inclusive. */
+    startsOn: string;
+    endsOn: string;
+    status: CycleStatusName;
+}
+
+/** A cycle's live, visible items not cancelled: in scope, started (or done), done. */
+export interface CycleCounts {
+    scope: number;
+    started: number;
+    completed: number;
+}
+
+/** A cycle as `GET /pm/cycles` and `GET /pm/cycles/:id` return it (A6a). */
+export interface CycleData extends ViewCycle {
+    fromSchedule: boolean;
+    completedAt: string | null;
+    daysLeft: number;
+    counts: CycleCounts;
+}
+
+/** What a cycle page offers this viewer (`cycleAffordances`, asked on the server, A6c). */
+export interface CycleAffordances {
+    manageCycles: boolean;
+    planItems: boolean;
+}
+
+/** A milestone as the views name it (pickers, filters, lanes and the column; A7). */
+export interface ViewMilestone {
+    id: string;
+    projectId: string;
+    name: string;
+    /** `YYYY-MM-DD`, or none. */
+    dueDate: string | null;
+}
+
+/** A milestone's live, visible items not cancelled (`scope`) and the done ones (A7a). */
+export interface MilestoneProgress {
+    scope: number;
+    done: number;
+}
+
+/** A milestone as `GET /pm/projects/:id/milestones` returns it (A7a): progress and "late" derived on the read. */
+export interface MilestoneData extends ViewMilestone {
+    progress: MilestoneProgress;
+    late: boolean;
+}
+
+/** What a milestone page offers this viewer (`milestoneAffordances`, asked on the server). */
+export interface MilestoneAffordances {
+    manageMilestones: boolean;
+    planItems: boolean;
+}
+
+/** An item template as `GET /pm/projects/:id/item-templates` returns it (A7c1). */
+export interface WorkItemTemplateData {
+    id: string;
+    projectId: string;
+    name: string;
+    title: string;
+    /** The document while it is current, else the stored text converted. */
+    description: ItemTextDocument | null;
+    typeId: string | null;
+    priority: WorkItemPriority;
+    labelIds: string[];
+    assigneeId: string | null;
+    dueInDays: number | null;
+    /** Field id → the value as a create takes it. */
+    customFields: Record<string, unknown>;
+    subItems: Array<{ title: string }>;
+    archived: boolean;
+}
+
+/** What a templates manager offers this viewer (`templateAffordances`, asked on the server). */
+export interface TemplateAffordances {
+    manageItemTemplates: boolean;
+    useProjectTemplates: boolean;
+    manageProjectTemplates: boolean;
+}
+
+/** One day of a cycle's burn-up (A6b): items in scope, started (or done) and done at the day's end. */
+export interface BurnUpPointData {
+    date: string;
+    scope: number;
+    started: number;
+    completed: number;
+}
+
+/** `GET /pm/cycles/:id/burn-up`: no points before the cycle starts; `truncated` past the item cap. */
+export interface BurnUpData {
+    points: BurnUpPointData[];
+    truncated: boolean;
+}
+
+/** A team's cycle settings (`GET /pm/teams/:id/cycle-schedule`); `saved` false: never saved, the defaults. */
+export interface CycleScheduleData {
+    teamId: string;
+    saved: boolean;
+    enabled: boolean;
+    lengthWeeks: number;
+    firstStartsOn: string;
+    upcomingCount: number;
+    rollover: 'NEXT_CYCLE' | 'NO_CYCLE';
+}
+
+/**
+ * What the views menu offers this viewer (`savedViewAffordances`, asked on
+ * the server, A5c4); `null` on a page for a reader without `pm_views.view`.
+ */
+export interface SavedViewAffordances {
+    savePersonal: boolean;
+    saveShared: boolean;
+    /** A module Admin deletes someone else's shared view. */
+    moderate: boolean;
+}
+
+/** One saved view as the API answers it (`toSavedViewDto`, A5a). */
+export interface SavedViewData {
+    id: string;
+    name: string;
+    visibility: 'PERSONAL' | 'SHARED';
+    projectId: string | null;
+    project: { keyPrefix: string; name: string } | null;
+    layout: 'LIST' | 'BOARD';
+    config: PmSavedViewConfig;
+    createdByUserId: string;
+    mine: boolean;
+    createdAt: string;
+    updatedAt: string;
 }
 
 /** One comment (`GET /pm/work-items/:id/comments`), with what the reader may do with it. */
@@ -173,4 +353,35 @@ export type ActivityEntry =
 export interface ActivityPage {
     items: ActivityEntry[];
     pageInfo: { nextCursor?: string; hasNextPage: boolean };
+}
+
+/** How often a repeat comes round (A7d). */
+export type RecurrenceFrequencyName = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY';
+/** Why a repeat is on hold (A7d). */
+export type RecurrenceHoldName = 'OWNER_NOT_ACTIVE' | 'OWNER_NOT_PERMITTED' | 'SOURCE_DELETED' | 'PROJECT_ARCHIVED' | 'ENDED' | 'HELD_BY_MEMBER';
+
+/** A repeat as `GET /pm/work-items/:id/recurrence` returns it (A7d). */
+export interface RecurrenceData {
+    id: string;
+    frequency: RecurrenceFrequencyName;
+    interval: number;
+    /** Weekly only: 0 (Sunday) to 6 (Saturday), sorted. */
+    weekdays: number[];
+    firstOn: string;
+    endsOn: string | null;
+    maxOccurrences: number | null;
+    leadDays: number;
+    nextOccurrenceOn: string | null;
+    occurrenceCount: number;
+    ownerUserId: string;
+    heldAt: string | null;
+    heldReason: RecurrenceHoldName | null;
+}
+
+/** An item's place in a series: the repeat set on it, and the series it is an occurrence of (A7d). */
+export interface WorkItemSeriesData {
+    rule: RecurrenceData | null;
+    occurrenceOf: { id: string; key: string; occurrenceOn: string | null } | null;
+    /** Whether the viewer may set, change or stop the repeat (asked on the server). */
+    viewer: { set: boolean; stop: boolean };
 }

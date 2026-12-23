@@ -1044,6 +1044,9 @@ export interface JobPayloadMap {
     'pm-work-item-purge': { tenantId: string };
     /** Islestone module A2d: the PM rewrite of a workspace's long sort keys, keeping their order. */
     'pm-work-item-sortkey-rebalance': { tenantId: string };
+    /** Islestone module A6b: close a workspace's ended PM cycles and move their unfinished items on. */
+    'pm-cycle-rollover': { tenantId: string };
+    'pm-work-item-recurrence': { tenantId: string };
     /** Inflect Business P05.3: send due module task reminders. */
     'task-reminder-dispatch': TaskReminderDispatchPayload;
     /** Inflect Business P05.3: re-derive waiting task reminders. */
@@ -2195,6 +2198,24 @@ export const JOB_DEFAULTS: Record<JobName, {
     'pm-work-item-sortkey-rebalance': {
         // Retried: each project is one transaction that rewrites its keys in
         // order, so a retry rewrites only the projects still past the bound.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-cycle-rollover': {
+        // Retried: each team is one transaction, a cycle closes by a
+        // conditional update and the schedule's windows are refused twice by
+        // the overlap check, so a retry changes only what is left.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-work-item-recurrence': {
+        // Retried: each occurrence is claimed on its stamped date by a
+        // conditional update in the copy's own transaction, backed by the
+        // occurrence unique, so a retry makes only what is left.
         attempts: 3,
         backoff: { type: 'exponential', delay: 60_000 },
         removeOnComplete: 100,

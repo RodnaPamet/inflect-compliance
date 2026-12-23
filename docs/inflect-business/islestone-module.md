@@ -2,10 +2,11 @@
 
 > **Status: living design** — the owner decided on 2026-12-17 that Islestone,
 > the project-management product, becomes a module of this application, built
-> on this codebase (owner decisions 798 to 802). Nothing of the module exists
-> in the code yet. "Current state (true today)" records what is true now: the
-> decisions, Islestone as it stands, and the parts of this repository that
-> decide how a module joins. "Roadmap (future direction)" is the plan: the
+> on this codebase (owner decisions 798 to 802). It is built area by area: the
+> table under "Feature areas" marks what is built, and an "As built" note
+> records each part. "Current state (true today)" records what was true when the
+> map was drawn: the decisions, Islestone as it stood, and the parts of this
+> repository that decide how a module joins. "Roadmap (future direction)" is the plan: the
 > platform changes, the module's foundations and every Islestone subsystem in
 > order, then Islestone's retirement. The owner answered the map's thirty
 > questions the same day, each on its recommendation (decisions 807 to 836,
@@ -1128,12 +1129,12 @@ sub-phases it brings and its rough size.
 | PR | Area | Islestone | Size |
 |---|---|---|---|
 | A1 (built) | Work core model: teams, states, projects, keys, types, items, relations, labels, `PmComment`, watchers, links | 2.1 | L |
-| A2 (in four parts) | Work core usecases, routes, activity, purge and rebalance jobs, the graph lock | 2.2 | L |
-| A3 (in four parts) | List, board, detail, My Work | 2.3 | L |
-| A4 | The module's settings | decision 55 | M |
-| A5 | Custom fields and saved views | 2.4 | M |
-| A6 | Cycles, the transition record, burn-up, rollover | 2.5a | M |
-| A7 | Milestones, templates, repeats | 2.5b–d | M |
+| A2 (built, in four parts) | Work core usecases, routes, activity, purge and rebalance jobs, the graph lock | 2.2 | L |
+| A3 (built, in four parts) | List, board, detail, My Work | 2.3 | L |
+| A4 (built) | The module's settings | decision 55 | M |
+| A5 (built) | Custom fields and saved views | 2.4 | M |
+| A6 (built) | Cycles, the transition record, burn-up, rollover | 2.5a | M |
+| A7 (built) | Milestones, templates, repeats | 2.5b–d | M |
 | A8 | Intake: internal forms and triage | 2.6a | M |
 | A9 | Public forms and inbound email (off in production) | 2.6b–c | M |
 | A10 | Waiting on, field sets, questions | 2.4b | M |
@@ -1477,6 +1478,466 @@ As built (A4b, projects):
   page again after a create.
 - **Cut to A2**: no due date, initiative, custom fields, rates or templates;
   each arrives with its part.
+
+As built (A5a, custom fields and saved views: the model, the usecases and
+the routes):
+- **The model.** `prisma/schema/pm-fields.prisma`, in `pm`: Islestone's 2.4
+  tables `CustomField`, `CustomFieldOption`, `CustomFieldValue` and
+  `SavedView` with their three enums, migration
+  `20261219200000_pm_custom_fields_and_views` (COLLATE "C" on both sort keys,
+  the value's one-column CHECK, the checkbox and text caps, one value per item
+  and field, row-level security with `module_visibility`). A value carries its
+  item's and its field's project in both composite keys, so a move to another
+  project clears the moved items' values first; a person value names a member
+  through a NO ACTION key, cleared by the module's member-removal hook after
+  the same id-ordered lock as the unassignment (`lockItemsNamingMember`).
+- **Fields** are defined under `pm_projects.edit` (Islestone's decision 58)
+  and read under `pm_projects.view`, under `/pm/projects/:projectId/custom-fields`:
+  eight types, a type that never changes, archived and never deleted, options
+  archived or deleted while no value holds them (`OPTION_IN_USE`), at most 50
+  fields a project and 200 options a field.
+- **Values** are written under `pm_work_items.edit`
+  (`PUT /pm/work-items/:workItemId/custom-fields/:fieldId`, `If-Match`
+  optional): one versioned write, then the rows replaced, audited by naming
+  the field, never the value. The detail read answers `customFields`.
+- **Saved views** under `/pm/views`, on the `pm_views` keys: personal or
+  shared, a VIEWER saving only personal ones, only the creator changing one,
+  a module Admin (`pm_admin.manage`) deleting another person's shared view as
+  `SAVED_VIEW_MODERATED`. The configuration (`PmSavedViewConfigSchema`) names
+  exactly what the module's views have today: the work-item filters and a
+  field's `cf.<id>`, the manual and recently changed orders, the board's
+  lanes, the list and board layouts. A stored configuration that no longer
+  parses reads as the defaults.
+- **Cut to A5a**: the list's sorts by created, due date, priority, key and a
+  field (with the priority rank and the sort indexes), the field filters and
+  the values on list rows are A5b's; the field manager, the values on the
+  detail, the columns, lanes and the views menu are A5c's; field sets (A10),
+  a create's initial values and templates' values (A7) arrive with their
+  parts.
+
+As built (A5b, the list's sorts and field filters):
+- **Sorts.** The list route's `order` is a named sort, `manual`, `updated`,
+  `created`, `due`, `priority` or `key` (`src/lib/pm/work-items/list-sorts.ts`,
+  each with its default direction), or `cf:<fieldId>`; `dir` is `asc` or
+  `desc`. A named sort is the multi-column keyset of `src/lib/pm/pagination.ts`
+  (`listSortSpec`, nulls last); a field's is `listByCustomField` (the value
+  rows in value order, a select by its option's order, then the items with no
+  value, read by id once). A field of a type that cannot be sorted is 400
+  `FIELD_NOT_SORTABLE`.
+- **`priorityRank`** on `pm."WorkItem"` (migration `20261219210000_pm_list_sorts`),
+  URGENT 1 to NONE 5, written only by the trigger `work_item_priority_rank` on
+  every insert and on any update of either column, because Postgres orders
+  the enum by declaration (NONE first). The sorts read
+  `[tenantId, projectId, createdAt|dueDate|priorityRank, id]`, the key sort
+  the unique `(tenantId, projectId, number)`.
+- **Field filters.** Each `cf.<fieldId>` query parameter is read apart from
+  the strict query schema (`splitListQuery`) and parsed against its field by
+  `resolveListCustomFields` (`usecases/pm/list-custom-fields.ts`): an unknown
+  field is 400 `UNKNOWN_FIELD`, an operator its type does not take a 400, at
+  most 10 a query. A negative condition includes empty values.
+- **Rows** of a one-project list carry their values (`customFields`, by
+  field id), read with the rows; a list across projects reads none, as fields
+  show only on a project's page.
+- **Saved views** store every named sort and `cf:<fieldId>`.
+- **Performance.** Islestone's seven plan checks of the sorts and field
+  filters, its budgets unchanged; the scale seed gives each project
+  Islestone's five fields and each item a value of each with chance 0.6.
+- **Cut to A5b**: the list's sort and filter controls, the columns, the
+  lanes and the client cache's ordering of the new sorts are A5c's.
+
+As built (A5c1, the field manager and the values on the detail):
+- **The field manager** (`src/components/pm/work-items/fields/CustomFieldsManager.tsx`,
+  loaded on demand) on a project's page and on each live project of the
+  module's settings → Projects, offered on `manageCustomFields`
+  (`pm_projects.edit`, asked on the server in `workItemAffordances`): create a
+  field and a select's options, rename, reorder, archive and restore, add and
+  archive options, and remove an unused option through the undo toast. Closing
+  it on a project's page refreshes the page, so its configuration carries the
+  new fields.
+- **The view configuration** of a project's page carries that project's live
+  fields (`getPmWorkItemViewConfig(ctx, { projectKeyPrefix })`); a page across
+  projects carries none.
+- **The detail** (page and sheet) shows the item's project's live fields,
+  read from the API wherever it opens (`useProjectCustomFields`), each through
+  `CustomFieldInput` by type, and writes one value with `If-Match`
+  (`useWorkItemMutations().setCustomField`), optimistic and rolled back on a
+  refusal. A row from a list across projects carries no values and never
+  clears a detail's.
+- **Cut to A5c1**: the list's sort control, the field columns and filters are
+  A5c2's; the field lanes are A5c3's, the saved-views menu and page A5c4's; the
+  per-type field rules are A10's.
+
+As built (A5c2, the list's sort control and the field columns and filters):
+- **The sort control** beside the layout toggle (list layout only): the named
+  orders of `LIST_SORTS` and, on a project's page, each live sortable field
+  (`cf:<id>`), sent as the list's `order`. It is remembered per view in local
+  storage (`inflect:pm:work-items:sort:<view>`); a remembered field sort whose
+  field is gone falls back to the manual order. The page reads no rows until
+  the remembered layout and sort are known, so a view never reads a list in an
+  order it will not show.
+- **Field columns**: one per live field on a project's page (`cf:<id>`),
+  hidden until the person turns it on in the columns gear, the value read
+  through `customFieldText`; a URL value is a link.
+- **Field filters**: one per live field, kept in the address as `cf.<id>` and
+  sent to the server as the list's `cf.<id>` condition
+  (`customFieldFilterParam`); the client never decides a field condition, so a
+  changed row in a filtered list is the server's to place (`rowBelongs`
+  answers unknown).
+- **Placement**: the cache places a changed row itself only in the manual
+  order and in recently changed first (`clientOrdered`); in any other order a
+  row keeps its place until the list is read again. A write's answer carries no
+  field values, so the cache keeps the values the row was read with.
+
+As built (A5c3, the board's field lanes):
+- **Field lanes**: on a project's page the board's swimlanes also offer each
+  live laneable field (`cf:<id>`: a select, a multi-select, a person, a
+  checkbox; `isLaneableField`), headed by option names, a member's name or
+  "Checked", with the "No value" lane last. A multi-select's row sits in the
+  lane of its first option in option order (`customFieldLaneKey`). A stored
+  lane naming a field that is gone, archived or not laneable reads as no
+  lanes (`laneByOf`).
+- **Moves**: a drop or a keyboard move across a select's, a person's or a
+  checkbox's lanes sets the value through the field write (`PUT
+  /pm/work-items/:id/custom-fields/:fieldId`, `If-Match`), for a person who
+  edits work items; a multi-select's lanes are fixed, as labels' are.
+- **Saved views** store a field lane (`laneBy` `cf:<id>`).
+- **Cut to A5c3**: the saved-views menu and the Views page are A5c4's.
+
+As built (A5c4, the saved-views menu and the Views page):
+- **The views menu** on the Work items page and a project's page
+  (`SavedViewsMenu.tsx`, data `use-saved-views.ts` over A5a's `/pm/views`
+  routes): pick a view to apply it (its filters, search, sort, layout,
+  swimlanes and visible columns), save the current state as a personal view
+  or, with `pm_views.share`, a shared one, update or rename the applied view
+  when it is the reader's own, and delete it through the undo toast (a module
+  Admin also deletes someone else's shared view). What it offers is
+  `savedViewAffordances`, asked on the server by the page
+  (`pmWorkItemPageContext().savedViews`); a reader without `pm_views.view` gets
+  no menu. The server decides again on every write.
+- **The Views page** (`/pm/views`, in the module's rail behind
+  `pm_views.view`): every view the member can see, their own personal ones and
+  every shared one in a scope they see, each linking to its page with
+  `?view=<id>`, which applies it once it has loaded. A caller without the key
+  gets the page's 404.
+
+As built (A6a, cycles, schedules and the transition record):
+- **Model** (`prisma/schema/pm-cycles.prisma`, migration
+  `20261219220000_pm_cycles_and_transitions`): `Cycle` (a team's, numbered,
+  an optional name, inclusive dates, `fromSchedule`, closed once by
+  `completedAt`; the exclusion constraint `Cycle_no_overlap` keeps a team's
+  cycles apart), `CycleSchedule` (one per team: length, first start, upcoming
+  count, where unfinished items go) and `WorkItem.cycleId`, a composite key to
+  a cycle of the item's own team, RESTRICT. Row-level security with the
+  module policy on all three.
+- **The transition record** (`WorkItemTransition`): written ONLY by the
+  SECURITY DEFINER trigger `pm.work_item_transition_record`, one row on every
+  insert and on every change of state, cycle, project or deletion, each the
+  item's picture after the change and the category before it
+  (`fromStateCategory`, NULL on the insert row; Islestone's decision 310 taken
+  at once). `app_user` holds SELECT alone. No key to the item: the rows
+  outlive its purge. The record starts at the migration; the partial indexes
+  `WorkItemTransition_completions` and `_creations` serve the later reads.
+- **Usecases** (`usecases/pm/cycle.ts`) and routes: `GET`/`POST /pm/cycles`,
+  `GET`/`PATCH`/`DELETE /pm/cycles/:id`, `GET`/`PUT
+  /pm/teams/:id/cycle-schedule` under `pm_cycles.view` / `.manage`, and `PUT
+  /pm/work-items/:id/cycle` under `pm_work_items.edit` (a single-field
+  versioned write; another team's cycle a 400, a completed one 409
+  `CYCLE_COMPLETED`). A one-off cycle ends today or later, lasts at most 112
+  days and overlaps none of its team (409 `CYCLE_OVERLAP`), under the team's
+  cycle lock; only an upcoming cycle is deleted, its items taken out first;
+  saving an enabled schedule replaces its own empty upcoming cycles and fills
+  the current window and the upcoming ones. Status is derived, "today" the
+  date in `NOTIFICATIONS_TZ` through the clock seam. A move to another team
+  clears the cycle in the same `UPDATE`.
+- **Seed and plan checks**: twelve fortnightly cycles a team, half closed,
+  and about a third of the items in one; "counts: cycles" and "cycle delete:
+  its items" at Islestone's budgets.
+- **Cut to A6a**: the burn-up and the nightly rollover are A6b's; the Cycles
+  pages and an item's cycle in the views are A6c's.
+
+As built (A6b, the burn-up and the rollover):
+- **The burn-up** (`GET /pm/cycles/:id/burn-up`, `pm_cycles.view`;
+  `getCycleBurnUp`): one point a day from the cycle's start to the earlier of
+  its end and today, each the items in scope, started (or done) and done at
+  the day's end in `NOTIFICATIONS_TZ`, computed on every read by the pure
+  `domain/pm/burn-up.ts` (Islestone's, cut to items: no points or hours until
+  estimates land) from the transition record (`WorkItemTransitionRepository`,
+  the only SQL against it: the items ever in the cycle, at most 5,000 and
+  `truncated` past them, then their rows up to now). Only items of projects
+  the caller can see count, as in the cycle's counts; an upcoming cycle has no
+  points. Nothing is stored.
+- **The rollover** (`pm-cycle-rollover`, enqueued nightly per workspace
+  holding PM by `module-maintenance-dispatch`; `usecases/pm/cycle-rollover.ts`,
+  as the workspace's system user): per team, in one transaction under the
+  team's cycle lock, it fills the schedule, closes every open cycle that ended
+  before today once (`claimClose`), and moves the closed cycle's live, open
+  items in live, unarchived projects to the next cycle, or out of cycles under
+  `NO_CYCLE` or when none exists, a page of 500 at a time locked in id order,
+  each move versioned and audited `WORK_ITEM_CYCLE_CHANGED` (reason
+  `rollover`), then one counts-only `CYCLE_COMPLETED`. No bell, mail or
+  automation event (the module has no automations yet). A second run the same
+  day closes and moves nothing.
+- **The seed's history** (`scripts/pm-seed-scale/history.ts`, Islestone's
+  3.6a step cut to the record's columns): each workspace's record replaced by
+  a back-dated year ending on every item's current picture, about four rows
+  an item, verified on every run (each item's last row its picture, each
+  row's category before it its previous row's). With one row an item the
+  burn-up's reads would scan the whole table.
+- **Plan checks**: "cycles: the burn-up's items and rows" at Islestone's
+  budgets, and the rollover's page read beside "cycle delete: its items".
+
+As built (A6c1, an item's cycle in the views):
+- **The list's filter** (`cycleId` on `GET /pm/work-items`, in the filter
+  keys and a saved view's filters): cycle ids and `none`, comma-joined, and
+  `current`, which the usecase turns into the ids of the cycles current today
+  (each team's) before the repository builds its `where`. The placement rule
+  decides ids and `none` from the row and leaves `current` to the server.
+- **The view configuration** carries every team's cycles (`viewCyclesInTx`,
+  none without `pm_cycles.view`), for the filter's options, the column and
+  the pickers; the client indexes them (`cycleById`, `openCyclesOfTeam`).
+- **The item's cycle**: the detail's Cycle picker (the team's cycles that
+  take items, the held one kept when it has completed) through `PUT
+  /pm/work-items/:id/cycle` with `If-Match`; the create dialog's Cycle field,
+  and `cycleId` on a create (`assertCycleTakesItems`: the project's team's, not
+  completed); the list's Cycle column, hidden by default. The item row
+  carries `cycleId`.
+- **Cut to A6c1**: the Cycles pages and a cycle's page are A6c2's; board
+  lanes by cycle are A6c3's.
+
+As built (A6c2, the Cycles pages):
+- **Cycles** (`/pm/cycles`, in the module's rail behind `pm_cycles.view`;
+  `CyclesView`): one section per team, its current cycle with scope, started,
+  completed, days left and a progress bar, then its upcoming and completed
+  cycles, each linking to its page. A reader the server offers
+  `manageCycles` gets the team's cycle schedule, "New cycle" and Delete on an
+  upcoming cycle, through the undo toast.
+- **A cycle's page** (`/pm/cycles/[cycleId]`; `CycleView`): the shared list
+  and board scoped to the cycle and its team (`WorkItemsView` with
+  `scope.cycleId`, so the list reads `cycleId` and `teamId`, offers no cycle
+  filter, and a new item joins the cycle), with the cycle's figures and its
+  burn-up above (`summary`, the list page's KPI slot): the chart from the
+  shared chart platform and the same points as a table. Edit and, while
+  upcoming, Delete for `manageCycles`. An unknown or invisible cycle is a 404.
+- **The server reads** (`src/lib/pm/server/cycle-pages.server.ts`): the cycles
+  or one cycle first, so a refusal is the 404 before anything else is read;
+  then the view configuration and the affordances.
+- Islestone's measure switch (points and hours) and the cycle's forecast are
+  not ported: estimates and forecasting land with their own areas.
+
+As built (A6c3, the board's cycle lanes): "By cycle" among the board's
+swimlanes and a saved view's (`laneBy: 'cycle'`), the lanes the cycles
+present among the loaded cards, oldest first, and "No cycle" last. A move
+across lanes is the item's versioned cycle write (`PUT
+/pm/work-items/:id/cycle`); the server refuses another team's cycle or a
+completed one, and the card returns to its lane.
+
+As built (A7a, milestones):
+- **Model** (`prisma/schema/pm-planning.prisma`, migration
+  `20261219230000_pm_milestones`): `Milestone` (a project's: a name unique in
+  the project, an optional date-only due date, `sortKey` in the C collation)
+  and `WorkItem.milestoneId`, a composite key to a milestone of the item's own
+  project, `NO ACTION`, so a workspace's or project's cascade passes while a
+  plain delete of a named milestone is refused. Row-level security with the
+  module policy. The transition trigger now records the item's milestone too
+  (`WorkItemTransition.milestoneId`, in its `UPDATE OF` list).
+- **Usecases** (`usecases/pm/milestone.ts`, Islestone's without its import,
+  calendar sync, automation event and field-set check) and routes: `GET`/`POST
+  /pm/projects/:id/milestones` and `GET`/`PATCH`/`DELETE
+  /pm/projects/:id/milestones/:milestoneId` under `pm_projects.view` /
+  `.edit` (Islestone's decision 72), and `PUT /pm/work-items/:id/milestone`
+  under `pm_work_items.edit` (a single-field versioned write; another
+  project's milestone a 400). Every milestone write takes the project's row
+  lock; an archived project's are read-only. Progress and "late" are derived
+  on each read (`domain/pm/progress.ts`: scope leaves cancelled items out,
+  "late" a past due date with open items, today in `NOTIFICATIONS_TZ`).
+  Deleting one takes it off every item first, deleted ones too, at most 5,000
+  (409 `MILESTONE_TOO_LARGE` above), each audited. A create takes
+  `milestoneId`; a move to another project clears it in the same `UPDATE`;
+  the list takes `milestoneId` (ids and `none`).
+- **Seed and plan checks**: three milestones a project and about two items
+  in five aimed at one, in the back-dated history too; "counts: milestones"
+  and "milestone delete: its items" at Islestone's budgets.
+- **Cut to A7a**: the milestone pages, the picker, the list's filter and
+  column and the board's lanes are A7b's.
+
+As built (A7b1, an item's milestone in the views):
+- **The view configuration** carries the visible projects' milestones, each
+  project's in its order (`viewMilestonesInTx`, none without
+  `pm_projects.view`); the client indexes them (`milestoneById`,
+  `milestonesOfProject`). The item row carries `milestoneId`.
+- **The item's milestone**: the detail's Milestone picker (the project's
+  milestones and "No milestone", shown while the project has any or the item
+  holds one) through `PUT /pm/work-items/:id/milestone` with `If-Match`; the
+  create dialog's Milestone field, cleared when the project changes; the
+  list's Milestone column, hidden by default.
+- **The list's filter** (`milestoneId`: ids and `none`, in the filter keys and
+  a saved view's filters), its options the scope's milestones (named with the
+  project's key on a page across projects); the placement rule decides it
+  from the row.
+- **The board's lanes**: "By milestone" (`laneBy: 'milestone'`, a saved
+  view's too), each project's milestones in its order and "No milestone"
+  last. A move across lanes is the item's versioned milestone write, offered
+  only on a board of one project (`laneMovableInScope`), since a milestone is
+  one project's.
+
+As built (A7b2, the milestone pages):
+- **A project's milestones** (`/pm/projects/[projectKey]/milestones`, linked
+  from the project page's header for a reader of milestones;
+  `MilestonesView`): each in the project's order with its due date, its
+  progress (done of scope) and a "late" or "complete" mark, linking to its
+  page. A reader the server offers `manageMilestones`, on a project that is
+  not archived, gets "Milestone" (a new one), Move up and down (one PATCH
+  naming the neighbour), Edit and Delete through the undo toast.
+- **A milestone's page** (`/pm/projects/[projectKey]/milestones/[milestoneId]`;
+  `MilestoneView`): the shared list and board scoped to the project and the
+  milestone (`WorkItemsView` with `scope.milestoneId`, so the list reads
+  `milestoneId`, offers no milestone filter, and a new item counts towards
+  it), with its due date, scope, done and share done above, and Edit and
+  Delete for `manageMilestones`. An unknown or invisible milestone is a 404.
+- **The server reads** (`src/lib/pm/server/milestone-pages.server.ts`): the
+  project by its key from the view configuration, then its milestones or the
+  one milestone, and the affordances. Islestone's milestone forecast is not
+  ported: forecasting lands with its own area.
+
+As built (A7c1, item templates):
+- **Model** (`prisma/schema/pm-planning.prisma`, migration
+  `20261219240000_pm_item_templates`): `WorkItemTemplate` (a project's: a
+  name unique in the project, a title, a description encrypted with its
+  document, a type (RESTRICT), a priority, an assignee checked and never
+  keyed, "due in N days" held to 0..3650 by CHECK, field values and sub-item
+  titles as JSON, `sortKey` in the C collation; archived or deleted by a
+  member who edits the project) and `WorkItemTemplateLabel` (cascading both
+  ways). Row-level security with the module policy on both. A member's
+  removal clears a template's assignee in both passes, audited by id.
+- **Usecases** (`usecases/pm/work-item-template.ts`, Islestone's without the
+  estimate) and routes: `GET`/`POST /pm/projects/:id/item-templates` and
+  `PATCH`/`DELETE /pm/projects/:id/item-templates/:templateId` under
+  `pm_projects.view` / `.edit` (Islestone's decision 71). Every save is
+  checked against the project as it is (labels it may carry, an active member
+  with a role in projects, live fields and options); an archived project's
+  templates are read-only.
+- **A create from a template** (`templateId` on `POST /pm/work-items`; the
+  title and type then come from the template unless the request names
+  them): the ONE projection (`domain/pm/work-item-template.ts`), the request
+  winning for every field it names, what no longer fits skipped and named in
+  `templateSkipped` and the create's audit entry, the template's sub-items
+  made in the same transaction under the graph lock (`insertTemplateItemInTx`,
+  the path A7c2's starter items take). A template's people are read
+  unlocked and each person the create names is locked after its own rows, a
+  removal's order. A create also takes its own field values now
+  (`customFields`, written in its transaction at version 1).
+- **Cut to A7c1**: project templates are A7c2's, the templates manager and
+  the create dialog's picker A7c3's.
+
+As built (A7c2, project templates):
+- **Model** (`prisma/schema/pm-planning.prisma`, migration
+  `20261219250000_pm_project_templates`): `ProjectTemplate`, a workspace's: a
+  name unique in it, its content one document encrypted as a whole
+  (`contentVersion` held to 1 by CHECK), `sortKey` in the C collation. Row-level
+  security with the module policy.
+- **The content** (`ProjectTemplateContentSchema`, version 1): custom fields
+  with their live options, milestones with "due in N days", item templates
+  and starter items with sub-items; types and labels named, never referenced;
+  no person. Islestone's field rules, project due date, estimates and
+  checklists join it as optional members with their areas, still version 1.
+- **Usecases** (`usecases/pm/project-template.ts`) and routes: `GET /pm/project-templates`
+  under `pm_projects.create` (names only, unless the viewer manages them:
+  counts and archived ones too), `POST` ("Save as template", from a project,
+  its open items with their open sub-items when asked; at most 256 KB, 409
+  `TEMPLATE_TOO_LARGE`) and `PATCH`/`DELETE /pm/project-templates/:id` under
+  `pm_admin.manage` (Islestone's decision 71: admins configure). The content is
+  not edited in the browser.
+- **A project from a template** (`templateId` on `POST /pm/projects`):
+  applied in the create's transaction, so a failure leaves no project; the
+  fields, milestones dated from today, item templates, and starter items
+  through the one projection and `insertTemplateItemInTx`, each audited with
+  the template. A type or label matched by name, a team's own label first;
+  what matches nothing is named in `fromTemplate.skipped` and the
+  `PROJECT_CREATED` entry. The new project is seen by no one else, so its
+  starter items' parent links take no graph lock.
+- **Plan check**: "templates: open items of a project" at Islestone's budgets.
+
+As built (A7c3a, item templates in the browser):
+- **The templates manager** (`components/pm/work-items/templates/`), opened
+  from the project page's "Templates" button for a viewer who may edit the
+  project (`mayManageItemTemplates`, asked on the server) on a project that
+  is not archived: the project's templates, archived ones marked; create,
+  edit, archive, restore, and delete through the undo toast. The description
+  is plain text until the module's editor (A12), and an edit sends it only
+  when it changed, so a formatted one is kept. Field values are set through
+  the API.
+- **The create dialog's Template picker**, offered while the project has a
+  live template: choosing one fills the form, and the create sends
+  `templateId` and only the fields the person then changed (a cleared one as
+  cleared), so the server applies the rest, its sub-items and field values,
+  and skips what no longer fits. Another project clears the template.
+- Data through `data/use-item-templates.ts`; the manager's writes read the
+  picker's list again.
+
+As built (A7c3b, project templates in the browser):
+- **Settings → Project templates** (`/admin/pm/project-templates`, a page of
+  the module's admin section behind `pm_admin.view`; `ProjectTemplatesSettings`):
+  the workspace's templates with what each holds (an unreadable one says so),
+  archived ones marked; rename, archive, restore, and delete through the undo
+  toast for a viewer the server offers `manageProjectTemplates`. The
+  settings landing page counts them.
+- **"Save as template"** on settings → Projects, for the same viewer: a name
+  (the project's to start) and whether its open work items come too.
+- **The project create dialog's Template picker** (shared by settings and the
+  Projects page), shown while the workspace has a live template; what the
+  template named and the workspace no longer holds is told after the create.
+
+As built (A7d1, repeats):
+- **The model** (`pm-planning.prisma`, migration `20261219260000_pm_repeats`):
+  `WorkItemRecurrence`, one per item (CHECKs: interval 1..99, lead days
+  0..30, max occurrences 2..1000, weekdays on a weekly rule only, the end after
+  the first date, a hold with its reason); `WorkItem.recurrenceId` and
+  `occurrenceOn`, an occurrence's date beside its rule by CHECK, one item per
+  rule and date by a partial unique, and the rule link
+  `ON DELETE SET NULL ("recurrenceId")`, so stopping a repeat keeps its items.
+  The hold enum is `RecurrenceHold`, never "Pause".
+- **One date module**, `domain/pm/recurrence.ts`, copied from Islestone's with
+  its property tests (date-only, the month-end clamp from the first date, only
+  the latest missed occurrence).
+- **Setting a repeat** (`usecases/pm/recurrence.ts`; `GET`/`PUT`/`DELETE
+  /pm/work-items/:id/recurrence`): on an item with a due date (409
+  `RECURRENCE_NEEDS_DUE_DATE`), under `pm_work_items.create` and `.edit`;
+  stopping under `.edit`. Whoever sets or resumes a running repeat is its
+  owner; a hold keeps the owner. The request stamps the next date (after the
+  first, not before today plus the lead days) and never makes an occurrence.
+  The read answers the viewer's `set` and `stop`, asked on the server. Audited
+  `RECURRENCE_SET`, `_UPDATED`, `_HELD`, `_RESUMED`, `_REMOVED`, `_ENDED`.
+- **The job** `pm-work-item-recurrence`, a nightly job of the manifest, so
+  Platform's `module-maintenance-dispatch` enqueues it once a day for every
+  live workspace holding PM (`usecases/pm/recurrence-run.ts`): each due rule's
+  owner is re-resolved (`resolveMemberContext`) and the copy made AS them,
+  inside the workspace's graph queue, through `createWorkItemInTx` (its new
+  `CreateInTxOptions`: the occurrence, the projected sub-items, the audit
+  metadata) in the transaction that claims the stamped date; the source is
+  projected through `templateToCreateInput`, its start date kept at its
+  distance from the due date. An owner gone is `OWNER_NOT_ACTIVE`, without the
+  create key or the project `OWNER_NOT_PERMITTED`, a deleted source
+  `SOURCE_DELETED`, an archived project `PROJECT_ARCHIVED`, each written as the
+  workspace system user naming the owner; never a copy as the system user.
+- **Rows** carry `recurrenceId`, `occurrenceOn` and `repeats` for the series
+  mark (A7d2). Islestone's goal, estimate, waiting on and field-set copies
+  arrive with those areas.
+- **The tenant purge**: an item and its repeat reference each other, so
+  `deletionOrder` (`tenant-purge.ts`) now breaks a cycle at a table on it that
+  the others let go, never at a table the cycle references (it took
+  `TenantMembership`, which an assigned item holds).
+
+As built (A7d2, repeats in the browser):
+- **The detail's Repeat row** (`detail/RepeatControl.tsx`): the rule in one
+  line, its next copy or why it is on hold, and for a viewer the read's
+  `viewer` admits, set or change it (one PUT with what the dialog states),
+  put it on hold or resume it (resuming makes them its owner), and stop it
+  through the undo toast. An item with no due date says it needs one. A copy
+  names its date and links to the item where the repeat was set.
+- **The series mark** beside a list row's title: "Repeats" on the item a
+  repeat is set on, "In a series" on each copy.
+- Data through `data/use-recurrence.ts`; copy `modules.pm.workItems.repeat.*`
+  in both catalogues.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.

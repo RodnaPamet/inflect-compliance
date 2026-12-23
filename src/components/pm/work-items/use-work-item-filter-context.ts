@@ -14,6 +14,8 @@ import { useMemo } from 'react';
 
 import { useFilterContext, useFilters, type FilterContextValue } from '@/components/ui/filter';
 
+import { customFieldFilterParam, fieldIdOfFilterKey } from '@/lib/pm/work-items/custom-fields';
+
 import type { WorkItemListFilters } from './data/list-filters';
 import { useMembers, useWorkConfig } from './data/use-work-config';
 import { buildWorkItemFilterDefs, WORK_ITEM_FILTER_KEYS, type FilterScope } from './filter-defs';
@@ -26,16 +28,32 @@ export function useWorkItemFilterContext(
     const config = useWorkConfig();
     const { members } = useMembers();
     const defs = useMemo(() => buildWorkItemFilterDefs(config, members, scope, (k, v) => tFilterCtx(k, v)), [config, members, scope, tFilterCtx]);
-    const filterCtx = useFilterContext(defs.filters, [...WORK_ITEM_FILTER_KEYS], { serverFilters });
+    // The fixed keys and the page's field filters (`cf.<id>`, A5c).
+    const keys = useMemo(() => [...new Set<string>([...WORK_ITEM_FILTER_KEYS, ...defs.filterKeys])], [defs.filterKeys]);
+    const filterCtx = useFilterContext(defs.filters, keys, { serverFilters });
     return { filterCtx, filterDefs: defs.filters };
 }
 
 /** The filter system's state as list filters (comma-joined values and the search), inside a `FilterProvider`. */
 export function useListFiltersFromContext(): WorkItemListFilters {
     const { state, search } = useFilters();
+    const config = useWorkConfig();
     return useMemo<WorkItemListFilters>(() => {
         const joined: Record<string, string> = {};
-        for (const [key, values] of Object.entries(state)) if (values.length) joined[key] = values.join(',');
-        return { ...joined, q: search };
-    }, [state, search]);
+        const customFields: Record<string, string> = {};
+        const typeOf = new Map(config.customFields.map((f) => [f.id, f.type]));
+        for (const [key, values] of Object.entries(state)) {
+            if (!values.length) continue;
+            const fieldId = fieldIdOfFilterKey(key);
+            if (fieldId) {
+                // A field filter (A5c): only a field this page knows the type of.
+                const type = typeOf.get(fieldId);
+                const param = type ? customFieldFilterParam(type, values) : undefined;
+                if (param) customFields[fieldId] = param;
+                continue;
+            }
+            joined[key] = values.join(',');
+        }
+        return { ...joined, q: search, ...(Object.keys(customFields).length ? { customFields } : {}) };
+    }, [state, search, config]);
 }

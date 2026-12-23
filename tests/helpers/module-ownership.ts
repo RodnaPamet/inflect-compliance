@@ -557,6 +557,7 @@ export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind;
     'src/app-layer/usecases/org-members.ts': reader('BEHAVIOUR', 'An audit firm leaver hands clients over on removal'),
     'src/app-layer/usecases/org-module-grants.ts': reader('RULE', 'An audit-edition organization is refused a CRM or ERP grant (U16, proposed answer)'),
     'src/app-layer/usecases/module-subscriptions.ts': reader('RULE', 'An audit-edition organization is refused a CRM, ERP or Business subscription, as it is refused a grant (U16, proposed answer)'),
+    'src/lib/server/org-modules.server.ts': reader('NARROWS', 'The organization’s module switcher lists only the module pages the edition admits (`moduleFlagsAdmittedByEdition`)'),
     'src/app-layer/usecases/org-product-edition.ts': reader('RULE', 'The one writer of the edition'),
     'src/app-layer/usecases/peer-invitations.ts': reader('DOOR', 'a2a'),
     'src/app-layer/usecases/request-status-bells.ts': reader('GATE', 'The status bell switch, audit edition only'),
