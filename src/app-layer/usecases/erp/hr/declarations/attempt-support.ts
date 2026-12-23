@@ -20,6 +20,7 @@ import { assertPayrollPrepare, lockPayrollInTx } from '../payroll/gate';
 import { invalidField } from '../payroll/setup';
 import { assertErpHr, assertMedicalView } from '../policy';
 import { actorId } from '../records';
+import { mayOwnFiling } from './choices';
 
 export const attemptSelect = {
     id: true, bookId: true, attemptService: true, declarationId: true, certificateId: true, attemptNo: true, attemptStatus: true, contentHash: true, adapterCode: true, attemptChannel: true,
@@ -175,8 +176,7 @@ export async function assertOwnerInTx(db: PrismaTx, ctx: RequestContext, userId:
             select: { role: true, restrictedAccess: true, customRole: { select: { permissionsJson: true, baseRole: true } } },
         })
         : null;
-    const keys = member ? permissionsForMembership(member) : null;
-    if (!keys?.erp_hr.payroll_prepare || !keys.erp.payroll_view) {
+    if (!member || !mayOwnFiling(permissionsForMembership(member))) {
         throw new ConflictError('The owner of an attempt is an active member who prepares payroll.', { reason: 'ERP_DECLARATION_OWNER_NOT_ELIGIBLE' });
     }
 }

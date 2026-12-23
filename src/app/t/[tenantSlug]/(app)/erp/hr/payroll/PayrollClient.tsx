@@ -24,6 +24,7 @@ import { ToggleGroup } from '@/components/ui/toggle-group';
 import type { PayrollBook } from '@/app-layer/usecases/erp/hr/payroll/setup';
 import { useHrT } from '../use-hr-ui';
 import { buildPayRunFilters, PAYROLL_VIEWS, payrollViewOf, PAY_RUN_FILTER_KEYS, type PayrollView } from './filter-defs';
+import { PayrollNav } from './PayrollNav';
 import { RunsView } from './RunsView';
 import { AccountsPanel } from './setup/AccountsPanel';
 import { EmployerPanel } from './setup/EmployerPanel';
@@ -86,6 +87,7 @@ function PayrollInner({ books, initialBookId, initialView, today, filters }: Pro
             ) : (
                 <>
                     <ListPageShell.Filters className="space-y-default">
+                        <PayrollNav current="payroll" bookId={bookId} />
                         {books.length > 1 && (
                             <FormField label={t('erp.payroll.book.label')} className="max-w-md">
                                 <Combobox

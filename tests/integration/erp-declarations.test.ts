@@ -16,6 +16,7 @@ import { payrollBrakes } from '../helpers/erp-declaration-brakes';
 import { amountsIn, reasonOf, type PaidPerson } from '../helpers/erp-payroll-fixtures';
 import { openPayoutShop, type PayoutShop } from '../helpers/erp-payroll-payments';
 import { approveDeclaration, discardDeclaration, prepareDeclaration, submitDeclaration, type DeclarationReceipt } from '@/app-layer/usecases/erp/hr/declarations/declarations';
+import { readFilingChoices } from '@/app-layer/usecases/erp/hr/declarations/choices';
 import { handOffAttempts, prepareDeclarationAttempts } from '@/app-layer/usecases/erp/hr/declarations/attempts';
 import { saveDeclarationEmployer, saveDeclarationName } from '@/app-layer/usecases/erp/hr/declarations/details';
 import { keepProtocol, readProtocol } from '@/app-layer/usecases/erp/hr/declarations/outcomes';
@@ -106,7 +107,10 @@ it('one rejection repeats no accepted filing and no payment', async () => {
     const partly = await decide(first.NAP_D1, 'PARTLY_ACCEPTED', { records: results });
     expect(partly.refileDueOn).not.toBeNull();
     // One form is decided. The declaration waits for the other.
-    expect((await readDeclaration(w.clerk, d.id)).outcome).toBeNull();
+    // Both forms have their numbers by now: the authority has them, and nothing is settled yet.
+    const waiting = await readDeclaration(w.clerk, d.id);
+    expect(waiting).toMatchObject({ outcome: null, numbered: true });
+    expect(waiting.attempts.map((a) => typeof a.ownerName)).toEqual(['string', 'string']);
     await decide(first.NAP_D6, 'ACCEPTED');
     const settled = await readDeclaration(w.clerk, d.id);
     expect(settled.outcome).toBe('PARTLY_ACCEPTED');
@@ -217,4 +221,21 @@ it('withdraws what is owed only while no declaration needs it', async () => {
     await withdrawErpPaymentObligation(w.clerk, o.id, { expectedVersion: o.version });
     // Nothing about the filing changed because a payment was withdrawn.
     expect((await readDeclarationMonth(w.clerk, { bookId: w.bookId, declarationKind: 'CONTRIBUTIONS', periodLabel: JULY })).reconciled).toBe(true);
+});
+
+it('offers a preparer the authorities in force and who may answer for a filing', async () => {
+    // Another service's authority is not offered.
+    await w.shop.ws.addAuthority('EMPLOYMENT_REGISTER');
+    const choices = await readFilingChoices(w.clerk, w.bookId);
+    expect(choices.authorities.map((a) => a.id)).toEqual([authorityId]);
+    const owners = choices.owners.map((o) => o.userId);
+    expect(owners).toContain(w.clerk.userId);
+    expect(owners).not.toContain(w.blind.userId);
+    expect((await readFilingChoices(w.clerk, w.bookId, new Date(Date.now() + 400 * 86_400_000))).authorities).toEqual([]);
+    expect(await reasonOf(readFilingChoices(w.blind, w.bookId))).not.toBeNull();
+    // The page says that filing is off, rather than leaving the button out in silence.
+    const d = await prisma.erpDeclaration.findFirstOrThrow({ where: { tenantId: w.tenantId }, select: { id: true } });
+    expect((await readDeclaration(w.clerk, d.id)).dispatchActive).toBe(true);
+    payrollBrakes.dispatch = false;
+    expect(await readDeclaration(w.clerk, d.id)).toMatchObject({ dispatchActive: false, can: { handOff: false } });
 });
