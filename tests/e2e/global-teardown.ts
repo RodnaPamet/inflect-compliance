@@ -51,8 +51,9 @@ const TRACKER_PATH = resolvePath(__dirname, '.tenant-tracker.jsonl');
 interface TenantTrackerEntry {
     tenantId: string;
     tenantSlug: string;
-    ownerUserId: string;
+    ownerUserId?: string;
     createdAt: string;
+    modules?: readonly 'PM'[];
 }
 
 /**
@@ -196,6 +197,19 @@ async function deleteTenant(
                     entry.tenantId,
                 );
             }
+            // The PM module's tables (Islestone module HN), read from the
+            // catalogue: every table of its schema carries `tenantId`, and
+            // with the foreign keys off nothing cascades to them.
+            if (entry.modules?.includes('PM')) {
+                const pmTables = await tx.$queryRaw<Array<{ name: string }>>`
+                    SELECT c.table_name::text AS name
+                    FROM information_schema.columns c
+                    JOIN information_schema.tables t USING (table_schema, table_name)
+                    WHERE c.table_schema = 'pm' AND c.column_name = 'tenantId' AND t.table_type = 'BASE TABLE'`;
+                for (const { name } of pmTables) {
+                    await tryStmt(`DELETE FROM "pm"."${name}" WHERE "tenantId" = $1`, entry.tenantId);
+                }
+            }
             // Tenant DELETE is intentionally NOT inside a savepoint —
             // a failure here means an unlisted child table still has
             // FK references. That's a real operational signal (the
@@ -214,9 +228,13 @@ async function deleteTenant(
         // Owner-user records created by createIsolatedTenant carry the
         // unique e2e.test domain so accidentally targeting a real
         // user is impossible.
-        await prisma.user
-            .delete({ where: { id: entry.ownerUserId } })
-            .catch(() => undefined);
+        // A tenant of the seed's own organization names no owner: the
+        // person is the seed's, and the next run signs in as them.
+        if (entry.ownerUserId) {
+            await prisma.user
+                .delete({ where: { id: entry.ownerUserId } })
+                .catch(() => undefined);
+        }
 
         return { ok: true };
     } catch (err) {
