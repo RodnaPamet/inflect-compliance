@@ -117,6 +117,7 @@ function step(seq: number, kind: string, status: string): RunStepRow {
         subagent: null,
         compaction: null,
         modelTurn: null,
+        textWithheld: false,
         proposals: [],
     } as RunStepRow;
 }

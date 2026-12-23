@@ -360,6 +360,20 @@ describe('initTelemetry — enabled bootstrap', () => {
         expect(sampler.toString()).toContain('remoteParentNotSampled=AlwaysOnSampler');
     });
 
+    it('takes link secrets out of a span before the exporter reads it', async () => {
+        enableOtel();
+        await initTelemetry();
+
+        // Processors run in order, so the exporting one comes last.
+        const { spanProcessors } = traceProviderConfigs[0] as { spanProcessors: object[] };
+        expect(spanProcessors).toHaveLength(2);
+        const [first, last] = spanProcessors as [{ onStart(span: unknown): void }, object];
+        const setAttribute = jest.fn();
+        first.onStart({ name: 'GET', attributes: { 'http.target': '/invite/secret' }, setAttribute });
+        expect(setAttribute).toHaveBeenCalledWith('http.target', '/invite/[token]');
+        expect(last.constructor.name).toBe('BatchSpanProcessor');
+    });
+
     it('registers the tracer provider and the meter provider globally', async () => {
         enableOtel();
         await initTelemetry();

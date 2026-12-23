@@ -5166,6 +5166,15 @@
         "back": "Back",
         "opened": "{count, plural, one {# request sent.} other {# requests sent.}}"
       },
+      "draftDiscussion": {
+        "title": "The client will see this discussion",
+        "body": "The client reads every comment here once the request is opened, also those written while it is a draft. Keep what is only for your firm under Notes, which the client never sees."
+      },
+      "resubmitted": {
+        "title": "This request was submitted again",
+        "body": "The response changed after you opened this page. Read what was submitted now before you accept or return it.",
+        "show": "Show what was submitted"
+      },
       "act": {
         "returnTitle": "Return to the people asked",
         "reopenTitle": "Reopen the accepted request",
@@ -14564,6 +14573,8 @@
           "detailLabel": "Technical detail"
         },
         "spanDerived": "Prompt not visible to Inflect: this call ran in your Anthropic workspace, and its decision record covers what Inflect sent.",
+        "textWithheld": "Text withheld. It may repeat records that are one person’s own, so what it was asked, what it read and what it answered are shown only to the person it ran for.",
+        "stepTextWithheld": "Input and output withheld.",
         "code": {
           "program": "Program ({language})",
           "programUnreadable": "The program could not be read from this step.",
@@ -14764,6 +14775,7 @@
       },
       "toolServer": "on {name}",
       "toolServerUnknown": "on an outside tool server",
+      "summaryWithheld": "Summary withheld. It may repeat records that are one person’s own, so only the person it was written for can read it.",
       "guard": {
         "CLEAN": "Guard: passed",
         "FLAGGED": "Guard: flagged",
@@ -16222,6 +16234,7 @@
         "RETIRED": "Retired"
       },
       "field": {
+        "persona": "Started from",
         "instructions": "Instructions",
         "flow": "Drawn flow: the steps, in the order the agent is told to follow them, then every connection",
         "tools": "Tools",
@@ -16407,6 +16420,58 @@
         "open": "Open on canvas",
         "compare": "See the changes on canvas",
         "compareIntro": "Version {to} drawn against version {from}, in force: each tool, skill and trigger it adds or removes, and the model settings it changes."
+      },
+      "persona": {
+        "action": "Start from a persona",
+        "title": "Start from a persona",
+        "description": "A persona is a starting point written by Inflect: instructions, tools and settings you can change before you save. It grants the agent nothing, and a second person still approves the version.",
+        "loadFailed": "Couldn't load the personas.",
+        "use": "Use",
+        "useNamed": "Use {name}",
+        "ungranted": "This agent is not granted {count} of this persona's {total} tools:",
+        "grantHint": "A persona works as written only when the agent is granted its tools. Grant each one on the Tools tab first, or start without them.",
+        "openTools": "Open Tools",
+        "fillsPurpose": "This agent's AI system states no purpose yet. If you save a persona without changing it, the persona's purpose is recorded there.",
+        "editorTitle": "Start from {name}",
+        "lost": "The agent is not granted, or cannot mount, these, so they were left out: {items}. Without recall_memory, memory is off; with no propose tool, the agent only answers. Before you save, edit the instructions so they no longer name a tool that was left out, or grant the tools and start again.",
+        "savedWithPurpose": "Draft saved. The AI system's purpose was recorded from the persona.",
+        "sourceUnchanged": "{name}, version {version}, unchanged",
+        "sourceEdited": "{name}, version {version}, edited",
+        "line": {
+          "FIRST": "First line",
+          "SECOND": "Second line",
+          "THIRD": "Third line"
+        },
+        "domain": {
+          "CONTROLS": "Controls",
+          "EVIDENCE": "Evidence",
+          "RISK": "Risk",
+          "COMPLIANCE": "Compliance",
+          "PRIVACY": "Privacy",
+          "AI_GOVERNANCE": "AI governance",
+          "THIRD_PARTY": "Third parties",
+          "AUDIT": "Audit"
+        },
+        "name": {
+          "control-drafting": "Control drafting",
+          "evidence-collection": "Evidence collection",
+          "risk-analysis": "Risk analysis",
+          "compliance-monitoring": "Compliance monitoring",
+          "privacy-assessment": "Privacy assessment",
+          "ai-governance": "AI governance",
+          "third-party-risk": "Third-party risk",
+          "audit-evidence": "Audit evidence"
+        },
+        "about": {
+          "control-drafting": "Drafts control descriptions and policies for review, from the workspace's frameworks, controls and coverage gaps.",
+          "evidence-collection": "Lists evidence that is expiring or missing for the workspace's controls, and the tasks that would collect it.",
+          "risk-analysis": "Reviews the risk register against the workspace's controls and posture, and proposes risks it finds missing.",
+          "compliance-monitoring": "Reports on the workspace's compliance posture, its gaps, expiring evidence and open findings, and proposes findings for review.",
+          "privacy-assessment": "Reviews how the workspace's documented processing of personal data is controlled, and proposes privacy risks for review.",
+          "ai-governance": "Reviews the workspace's use of AI systems against the EU AI Act, and proposes the risks and controls that follow.",
+          "third-party-risk": "Reviews the risks the workspace takes on through its suppliers, and proposes supplier risks for review.",
+          "audit-evidence": "Gathers the records an internal audit needs and says where the evidence falls short, without changing anything."
+        }
       }
     },
     "oversightAccess": {

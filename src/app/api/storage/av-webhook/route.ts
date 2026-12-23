@@ -19,6 +19,8 @@ import crypto from 'crypto';
 import prisma from '@/lib/prisma';
 import { logger } from '@/lib/observability/logger';
 import { jsonResponse } from '@/lib/api-response';
+import { readCappedBody } from '@/lib/http/read-capped-body';
+import { WEBHOOK_MAX_BODY_BYTES, webhookBodyTooLarge } from '@/lib/security/webhook-admission';
 import { appendAuditEntry } from '@/lib/audit/audit-writer';
 import { runInTenantJobContext, type PrismaTx } from '@/lib/db-context';
 
@@ -84,7 +86,10 @@ const VALID_STATUSES = ['clean', 'infected', 'skipped'] as const;
 
 export async function POST(req: NextRequest) {
     try {
-        const rawBody = await req.text();
+        // Capped: this runs before the signature is checked.
+        const read = await readCappedBody(req, WEBHOOK_MAX_BODY_BYTES);
+        if (!read.ok) return webhookBodyTooLarge();
+        const rawBody = read.body;
 
         // ─── Authenticate webhook ───
         const secret = getWebhookSecret();

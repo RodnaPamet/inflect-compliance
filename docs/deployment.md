@@ -366,7 +366,7 @@ a file that had never run.
 | | |
 | --- | --- |
 | `deploy/apply.sh` | Pushes the canonical set to the VM. Preflights first and stops; `CONFIRM=1` applies. `DRY_RUN=1` validates the repo file locally and contacts no VM at all (usable in CI). `HOST_CONFIG_ONLY=1 CONFIRM=1` pushes only the host config set and reloads its service — it recreates no container, so it needs no service window. `ROLLBACK=1` names the newest compose backup whose content differs from the live file (an apply that changes nothing still backs it up) and validates it; with `CONFIRM=1` it restores it, runs `up -d` and health-verifies. `APPLY_PUBLIC_LOG=1` is for a run whose output is a public log (the `VM apply` workflow): what a tool on the VM prints is reduced to shape. |
-| `deploy/check-drift.sh` | Compares repo against VM by sha256. Exit 0 in sync, 1 drift in a file `apply.sh` can push, 2 the VM was unreachable (UNKNOWN — never read as "no drift"), 3 only an `UNRECONCILED` file differs — today just the Caddyfile. |
+| `deploy/check-drift.sh` | Compares repo against VM by sha256. Exit 0 in sync, 1 drift in a file `apply.sh` can push, 2 the VM was unreachable (UNKNOWN — never read as "no drift"), 3 only an `UNRECONCILED` file differs: a list that is empty today, so a Caddyfile that differs is ordinary drift, exit 1. |
 
 Run `check-drift.sh` on a weekly cadence so a hand-edit on the VM surfaces in
 days rather than during an incident. It runs from an operator's machine or a
@@ -590,9 +590,9 @@ scripts. The preflight checks for the presence of a KEY and prints only
 
 ### Outstanding operator actions
 
-Two things need an operator, and `apply.sh` refuses to proceed past the first.
+One thing needs an operator, and `apply.sh` refuses to proceed past it.
 
-1. **`REDIS_PASSWORD` is absent from the host env files.** Redis auth reaches
+-  **`REDIS_PASSWORD` is absent from the host env files.** Redis auth reaches
    the app embedded inside `REDIS_URL`; the compose file needs the credential
    as a standalone variable for `--requirepass` and `REDISCLI_AUTH`. Add
    `REDIS_PASSWORD=` to `/opt/inflect/.env.prod`, set to the credential already
@@ -601,28 +601,19 @@ Two things need an operator, and `apply.sh` refuses to proceed past the first.
    by design; do it by hand. Until then `apply.sh` stops in preflight having
    changed nothing, which is the fail-fast working.
 
-2. **`deploy/caddy/Caddyfile` — CONTENT reconciled 2026-09-26, push still
-   blocked.** It used to diverge in both directions: the live copy served a
-   second vhost, `app.inflect.bg`, the repo copy did not define, and the repo
-   copy carried work the live copy never received. The repo copy is now the
-   **superset** — it defines both hostnames through one shared `(app_site)`
-   snippet, so a change reaches both names or neither, which is how they drifted
-   in the first place. Validated with `caddy validate`, and both configs adapt
-   to the same two hostnames.
+### How the Caddyfile reaches the VM
 
-   One correction to the old note while it was being acted on: it said the live
-   copy never received the retry settings. It had them — `lb_try_duration 120s`
-   and `lb_try_interval 250ms`. What it genuinely lacked was HTTP/3 and the
-   Cache-Control matchers.
+`deploy/caddy/Caddyfile` is the source of truth for
+`/opt/inflect/caddy/Caddyfile`, and `apply.sh` pushes it: with everything else
+in a full apply, or alone with `CADDY_ONLY=1 CONFIRM=1 deploy/apply.sh` (the
+`VM apply` workflow's `caddy-apply` action). Do not hand-edit the VM's copy.
 
-   It stays in `UNRECONCILED` and `apply.sh` still does not push it, for a
-   MECHANICAL reason rather than a decision: the push loop stages through
-   `/tmp/${remote_base}.new.${TS}`, which for a nested path becomes
-   `/tmp/caddy/Caddyfile.new.…` — a directory that does not exist on the VM.
-   Pushing needs a flattened staging name first, and `apply.sh` is the push
-   path for every other canonical file, so that change wants its own diff and
-   its own review. Until then the VM keeps its hand-edited copy, which serves
-   both hostnames correctly and lacks only HTTP/3 and the cache headers.
+The preflight validates the file with the running container's own `caddy`, and
+compares the hostnames it serves with those served now. The push keeps a backup,
+places the file and runs `caddy reload`, which recreates no container and keeps
+the listeners and the certificates, so the Caddyfile alone needs no service
+window. It then fetches every hostname over public HTTPS. A reload that fails,
+or a hostname that stops answering, puts the backup back and reloads again.
 
 ### The pipelock overlay
 
@@ -1289,7 +1280,8 @@ No approval sits between steps 1 and 3. See
 ### Backup, restore and scaling
 
 - **Backup and restore** are a nightly dump of the database to a bucket. It does
-  not hold the evidence uploads or the env file. The recovery point, retention,
+  not hold the evidence uploads or the env file. A continuous backup of the
+  database and the uploads is built and off. The recovery point, retention,
   restore steps and what the dump does not protect against are
   in [`docs/disaster-recovery.md`](disaster-recovery.md).
 - **Scaling** is vertical: one VM, one `app` container and one `worker`
@@ -1304,9 +1296,9 @@ runs in the `production` GitHub environment, whose reviewer approves every run.
 | Workflow | What it does |
 | --- | --- |
 | `Scanner VM` (`scanner-vm.yml`) | Configures, checks and starts the harness scanner (`deploy/harness-scanner/README.md`). |
-| `Restore drill` (`restore-drill.yml`) | `mode: preflight` checks that a recent database backup exists and that there is room to restore it; `mode: drill` restores it into a throwaway container on the VM, checks the copy and removes it (`deploy/restore-drill/`). It also starts itself on the 1st of each month, and waits for the same approval. |
+| `Restore drill` (`restore-drill.yml`) | `mode: preflight` checks that a recent database backup exists and that there is room to restore it; `mode: drill` restores it into a throwaway container on the VM, checks the copy and removes it (`deploy/restore-drill/`). `mode: continuous` restores the database as it was 15 minutes ago from continuous backup, with the same checks, and fails saying so while that is off. It also starts itself on the 1st of each month, in `drill` mode, and waits for the same approval. |
 | `VM capacity` (`vm-capacity.yml`) | `mode: snapshot` prints memory, CPU and disk per container now; `mode: history` prints what the capacity recorder wrote over the last `hours` (`deploy/capacity/`). |
-| `VM check` (`vm-check.yml`) | Runs one check from a fixed read-only list (`deploy/vm-check/remote.sh`): `containers` (names, images and states, plus the image digest and version of the connection pooler, whose Compose line names a moving tag), `library-sync`, `log-errors`, `access-review-dates`, `bcrypt`, `automation-rules`, `posture-provider-names`, `tei-embed-timing`, `migrate-role`, `calendar-observations` (counts of the calendar push's vendor answers, #5957; see `docs/runbooks/calendar-vendor-verification.md`), `managed-agents-workspace-header` (the Managed Agents engine's workspace-header tally lines summed per endpoint, #5962; see `docs/claude-managed-agents-design.md`), `audit-job-writes` (whether a scheduled job's audit row is landing, #2851), `parser-window`, `disk` (space and inodes per filesystem, what `/tmp` is mounted as, and the sizes of the directories that grow; added when a `VM apply` failed writing to `/tmp`, #6124), `images` (every Docker image's repository, tag, short digest, size and age, the containers that use it, running or stopped, and Docker's own disk-use summary; what a prune would take, #6178. It reads `docker images --all`, marks each row the default listing hides, and prints the default count, the `--all` count and Docker's total, so an image neither listing names shows as a gap), `watchtower-cleanup` (what Watchtower's `--cleanup` did since its container started: updates found, image removals tried, and its error lines per day sorted into fixed kinds; counts only, #6178), `image-prune` (the unnamed-image prune's timer and its last 8 days of `image-prune:` lines, #6178; see "The unnamed-image prune"), `knowledge-index` (the evidence PDFs the knowledge index should hold, per size band: indexed, indexed with a page on every passage, and not indexed; plus passages against vectors; counts only, see `docs/ai-architecture/ragflow.md`), `audit-domain` (Infleqt Audit 5a: the A records `audit.infleqt.io` resolves to from the VM and whether they are its address, what HTTPS `/api/readyz` answers on it, the app's settings for the domain and for client files reduced to shapes (the audit hosts, the senders' domains, the virus-scan mode, whether a scanner host is set, the upload limit, how many file types are allowed), and the scanner container's health). |
+| `VM check` (`vm-check.yml`) | Runs one check from a fixed read-only list (`deploy/vm-check/remote.sh`): `containers` (names, images and states, plus the image digest and version of the connection pooler, whose Compose line names a moving tag), `library-sync`, `log-errors`, `access-review-dates`, `bcrypt`, `automation-rules`, `posture-provider-names`, `tei-embed-timing`, `migrate-role`, `calendar-observations` (counts of the calendar push's vendor answers, #5957; see `docs/runbooks/calendar-vendor-verification.md`), `managed-agents-workspace-header` (the Managed Agents engine's workspace-header tally lines summed per endpoint, #5962; see `docs/claude-managed-agents-design.md`), `audit-job-writes` (whether a scheduled job's audit row is landing, #2851), `parser-window`, `disk` (space and inodes per filesystem, what `/tmp` is mounted as, and the sizes of the directories that grow; added when a `VM apply` failed writing to `/tmp`, #6124), `images` (every Docker image's repository, tag, short digest, size and age, the containers that use it, running or stopped, and Docker's own disk-use summary; what a prune would take, #6178. It reads `docker images --all`, marks each row the default listing hides, and prints the default count, the `--all` count and Docker's total, so an image neither listing names shows as a gap), `watchtower-cleanup` (what Watchtower's `--cleanup` did since its container started: updates found, image removals tried, and its error lines per day sorted into fixed kinds; counts only, #6178), `image-prune` (the unnamed-image prune's timer and its last 8 days of `image-prune:` lines, #6178; see "The unnamed-image prune"), `knowledge-index` (the evidence PDFs the knowledge index should hold, per size band: indexed, indexed with a page on every passage, and not indexed; plus passages against vectors; counts only, see `docs/ai-architecture/ragflow.md`), `backup-sizes` (the database's size, how much change log it writes a day, and the uploaded files' number and size: what continuous backup has to copy), `continuous-backup` (whether continuous backup is on; if it is, how old the newest change, whole copy and file copy in the bucket are, and it fails on a fault; if it is off, whether anything of it is left behind), `audit-domain` (Infleqt Audit 5a: the A records `audit.infleqt.io` resolves to from the VM and whether they are its address, what HTTPS `/api/readyz` answers on it, the app's settings for the domain and for client files reduced to shapes (the audit hosts, the senders' domains, the virus-scan mode, whether a scanner host is set, the upload limit, how many file types are allowed), and the scanner container's health). |
 
 `VM check` is how a Claude Code session looks at production without holding a
 credential: the session dispatches it, the reviewer approves, and the session
@@ -1465,6 +1457,9 @@ owner's to make.
 | `audit-entity-index-preflight` | `deploy/vm-apply/remote.sh` (decision 846): whether `AuditLog_tenantId_entityId_createdAt_idx` exists and is valid, and `AuditLog`'s estimated row count; changes nothing |
 | `audit-entity-index` | the same report, then, only if the index is missing or invalid, `CREATE INDEX CONCURRENTLY` on `AuditLog("tenantId", "entityId", "createdAt")` (an invalid leftover dropped CONCURRENTLY first), so no audited write waits on it; fails unless the index ends valid. Run it before the release whose migration adds the index with `IF NOT EXISTS` (the Islestone module's item Activity, A2c): on a database where it has not run, that migration builds the index with a plain CREATE INDEX, which blocks audited writes while it builds |
 | `prune-images` | `deploy/vm-apply/remote.sh` (#6178): `docker image rm` of each image no container, running or stopped, uses, by its own reference (`repo:tag`, or the id of an untagged image), never `--force` and never `image prune` / `system prune`, so docker refuses one a container took up meanwhile; Docling's image (`ghcr.io/docling-project/docling-serve-cpu`) is kept, because its container exists only in the nightly parser window. It walks `docker images --all`, so images the default listing hides are included: docker refuses one that a used image is built on, and one already removed with the image above it is reported as gone. Prints the disk use before and after and each image's outcome. The `VM check` action `images` lists what it would remove. A removed image is pulled again by the next `up` that names it. Unnamed leftovers are also removed daily by the unnamed-image prune timer; this action is for the named ones |
+| `continuous-backup-preflight` | `deploy/continuous-backup/continuous-backup.sh preflight`, through `deploy/vm-apply/remote.sh`: read-only. Whether continuous backup is on, and whether everything it needs holds: Postgres's settings, disk, memory, the bucket key, the bucket's expiry rule and the alert path |
+| `continuous-backup-on` | the same preflight, then the switch: two Postgres settings by a reload, a replication slot, and the systemd units. It succeeds only once the first changes, a whole copy of the database and every uploaded file are in the bucket and the alert metric was accepted; otherwise it turns everything off again. Run while on, it repairs. Restarts no service. **Off is the default, and it stays off until this runs** (`docs/disaster-recovery.md`, "Continuous backup") |
+| `continuous-backup-off` | stops and removes the units, the receiver, the slot, both settings (by a reload) and its files on the VM. The bucket's objects stay until they expire. Restarts no service |
 
 Every action that writes runs its preflight first in the same run and writes
 only if it passed. The input is a choice, never a command, a path, a host or a

@@ -19,6 +19,8 @@
  *      decision row, each tool call's arguments. Prompts and tool results are
  *      not retained, so they go as placeholders naming their digest. Every text
  *      passes the egress scan first; one it holds back goes as a placeholder.
+ *      A run that read a person's own data (`services/personal-run-text.ts`)
+ *      sends no text at all: every one goes as a placeholder saying so.
  *   5. POSTs them and settles the row from the service's per-sink answer.
  *
  * Outcomes, each a status and an Inflect code (`outcomeReason`):
@@ -57,6 +59,7 @@ import {
     requestAgentObservabilityToken,
     type TransientFailure,
 } from '../integrations/providers/microsoft-agent-365/observability';
+import { runsWithPersonalData } from '../services/personal-run-text';
 import { readAgent365Connection, resolveOwnerSponsor, type WithDb } from './agent-entra-identity';
 
 /** Rows taken per sweep. The next sweep carries on. */
@@ -270,10 +273,12 @@ async function readRunFacts(
             take: MAX_CALLS_READ + 1,
             select: { id: true, seq: true, at: true, toolCalled: true, inputJson: true, status: true },
         });
-        return { run, decisions, tools };
+        // Microsoft's readers are not the person the run acted for.
+        const personal = (await runsWithPersonalData(db, sys.tenantId, [runId])).has(runId);
+        return { run, decisions, tools, personal };
     });
     if (!read) return null;
-    const { run } = read;
+    const { run, personal } = read;
     // Model-call rows only: the external-tool disclosure rows share the run's
     // `sessionRef` and are not model calls.
     const decisions = read.decisions.filter((d) => d.feature.startsWith('agentic-run:'));
@@ -285,7 +290,10 @@ async function readRunFacts(
         if (starter.ok) user = { id: starter.sponsorObjectId, isPerson: true };
     }
 
-    const scan = (text: string | null, label: string): Promise<ExportContent> => scannedContent(sys, text, `${runId}:${label}`);
+    const scan = async (text: string, label: string): Promise<ExportContent> =>
+        personal
+            ? { kind: 'WITHHELD', reason: 'PERSONAL_DATA', digest: null }
+            : scannedContent(sys, text, `${runId}:${label}`);
     const traceId = sha256(`agent365-trace:${run.id}`).slice(0, 32);
     const endMs = (run.completedAt ?? run.updatedAt).getTime();
 

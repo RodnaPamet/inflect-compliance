@@ -76,6 +76,8 @@ import {
 import { isLiveRunStatus, LIVE_RUN_STATUSES } from '@/lib/agentic/run-concurrency';
 import { parseEnumListFilter } from '@/app-layer/domain/list-filter';
 import { assertCanRead, assertCanWrite } from '@/app-layer/policies/common';
+import { runsWithheldFrom } from '@/app-layer/services/personal-run-text';
+import { withholdStepText } from '@/lib/agentic/run-step-projection';
 import { badRequest, notFound, forbidden, staleData } from '@/lib/errors/types';
 import { appendAuditEntry, appendAuditEntryOrQueue } from '@/lib/audit';
 import { assertRunStartNotByExchangeOnlyKey, enforceMcpCapability } from '@/lib/mcp/auth';
@@ -1231,6 +1233,18 @@ export async function abortWorkflowRun(ctx: RequestContext, runId: string): Prom
     }
 }
 
+/**
+ * A run's own text columns as this reader may see them: whole, or kept back
+ * and said to be (`services/personal-run-text.ts`). The status, the error, the
+ * spend and who started it stay, because standing over a run is not standing
+ * over the records it read.
+ */
+function withRunTextFor<T extends { contextJson: string | null; summary: string | null }>(row: T, withheld: boolean) {
+    return withheld
+        ? { ...row, contextJson: null, summary: null, textWithheld: true }
+        : { ...row, textWithheld: false };
+}
+
 export async function getWorkflowRun(ctx: RequestContext, runId: string) {
     assertCanRead(ctx);
     const run = await runInTenantContext(ctx, async (db) => {
@@ -1272,7 +1286,12 @@ export async function getWorkflowRun(ctx: RequestContext, runId: string) {
             },
         });
         if (!row) return null;
-        return { ...row, driver: await readRecordedRunDriver(db, ctx.tenantId, row.id) };
+        const withheld = (await runsWithheldFrom(db, ctx, [row.id])).has(row.id);
+        return {
+            ...withRunTextFor(row, withheld),
+            steps: withheld ? row.steps.map(withholdStepText) : row.steps,
+            driver: await readRecordedRunDriver(db, ctx.tenantId, row.id),
+        };
     });
     if (!run) throw notFound('Workflow run not found');
     return run;
@@ -1345,7 +1364,12 @@ export async function listWorkflowRuns(
             ctx,
             runs.filter((r) => r.status === 'AWAITING_APPROVAL').map((r) => r.id),
         );
-        return runs.map((r) => ({ ...r, driver: driverOf(r.id), waitingOnProposalId: waitingOn.get(r.id) ?? null }));
+        const withheld = await runsWithheldFrom(db, ctx, runs.map((r) => r.id));
+        return runs.map((r) => ({
+            ...withRunTextFor(r, withheld.has(r.id)),
+            driver: driverOf(r.id),
+            waitingOnProposalId: waitingOn.get(r.id) ?? null,
+        }));
     });
 }
 
@@ -1831,6 +1855,10 @@ async function createSealedRun(
                     // because it is write-once at the database: the counter a
                     // cycle is bounded by must not be resettable.
                     agentInvokeDepth: ctx.agentInvokeDepth ?? null,
+                    // It has read nothing yet. The read funnel turns this true
+                    // (`lib/mcp/personal-reads.ts`); NULL is an older row's
+                    // "not recorded".
+                    readPersonalData: false,
                     // …and under WHICH VERSION of that agent's declared policy.
                     // `NO_POLICY_CARD` (0) for a human-started run — the question
                     // was asked and the answer was "none", which is a different

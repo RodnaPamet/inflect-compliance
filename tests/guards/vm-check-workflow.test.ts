@@ -168,7 +168,8 @@ describe('the scripts it runs', () => {
         // posture-provider-names.
         // +audit-job-writes (#2851): the AuditLog JOB-rows-per-week read.
         // +knowledge-index: the evidence PDFs in the knowledge index.
-        expect(psql).toHaveLength(6);
+        // +backup-sizes and +continuous-backup: sizes, and the slot's state.
+        expect(psql).toHaveLength(8);
         expect(psql.filter((l) => !l.includes("PGOPTIONS='-c default_transaction_read_only=on'"))).toEqual([]);
         // bcrypt's probe, and posture-provider-names' digest step — the second
         // reads the query's rows on stdin and runs no query of its own.
@@ -261,7 +262,8 @@ describe('the scripts it runs', () => {
         // moved this literal from 2 to 3, so merging them had to move it again —
         // which is exactly the kind of count two green branches get wrong.
         // +audit-job-writes (#2851). +knowledge-index (one heredoc, two statements).
-        expect(queries).toHaveLength(6);
+        // +backup-sizes, +continuous-backup.
+        expect(queries).toHaveLength(8);
         expect(queries.filter((q) => !/^\s*SELECT\b/.test(q))).toEqual([]);
         expect(queries.filter((q) => /\b(INSERT|UPDATE|DELETE|ALTER|DROP|CREATE|TRUNCATE|GRANT|COPY|SET)\b/i.test(q))).toEqual([]);
     });

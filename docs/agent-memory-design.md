@@ -220,7 +220,12 @@ what it saw and writes them through `writeExtractedMemories`
   and model: nothing new is sent to a new party, and no transcript is stored.
 - **Whether a run remembers** (`rememberRefusal`, in this order): the brake;
   the version's mode as the workspace's switch leaves it (read now); not a Test
-  run; not a run an A2A peer started; the guard not in audit mode; the run's
+  run; not a run an A2A peer started; not a run that read data that is a
+  person's own (a module's records, or a member's mail and files through Work
+  IQ: `PERSONAL_SOURCE`, `src/lib/mcp/personal-reads.ts`), because an agent's
+  memories reach everybody it runs for and the run's final answer can repeat
+  what its tools returned, so leaving those results out of the material would
+  not be enough; the guard not in audit mode; the run's
   steps and tokens left covering the pass's worst case (both calls' output
   budgets and inputs), so remember is never what crosses a cap; something to
   read. Each refusal skips the pass and the run settles as it would have.

@@ -1,5 +1,7 @@
 /**
- * #5070 — re-encrypt the GLOBAL PII columns under the current primary KEK.
+ * #5070 — re-encrypt the GLOBAL encrypted columns under the current primary
+ * KEK: the PII of `User` and `Account`, and what the field-encryption layer
+ * seals on the tables every tenant shares (framework and template texts).
  *
  * The per-tenant rotation job (`POST /api/t/{slug}/admin/key-rotation`) cannot
  * do this. Its sweep skips any model with no `tenantId` column, deliberately:
@@ -19,7 +21,7 @@
  *   1. LOOKUP_HASH_KEY pinned to the outgoing key (#5071).
  *   2. Deploy the new DATA_ENCRYPTION_KEY with the old as _PREVIOUS.
  *   3. Per tenant: POST .../admin/key-rotation  ← tenant-scoped columns
- *   4. THIS SCRIPT, once                        ← global PII columns
+ *   4. THIS SCRIPT, once                        ← global columns
  *   5. Only when 3 AND 4 report zero v1 rows: remove _PREVIOUS.
  *
  * ## Usage
@@ -35,15 +37,12 @@
  * column and counts.
  */
 import { prisma } from '@/lib/prisma';
-import {
-    PII_ENCRYPTED_COLUMNS,
-    PII_GLOBAL_MODELS,
-} from '@/lib/security/pii-middleware';
-import { rotateGlobalPiiColumns } from '@/app-layer/jobs/key-rotation';
+import { modelTable } from '@/lib/db/model-table';
+import { globalRotationColumns, rotateGlobalColumns } from '@/app-layer/jobs/key-rotation';
 
 async function countV1(model: string, column: string): Promise<number> {
     const rows = await prisma.$queryRawUnsafe<Array<{ n: bigint }>>(
-        `SELECT COUNT(*)::bigint AS n FROM "${model}" WHERE "${column}" LIKE 'v1:%'`,
+        `SELECT COUNT(*)::bigint AS n FROM ${modelTable(model)} WHERE "${column}" LIKE 'v1:%'`,
     );
     return Number(rows[0]?.n ?? 0);
 }
@@ -56,12 +55,10 @@ async function main(): Promise<void> {
     // careless edit away from writing during a dry run.
     if (!execute) {
         let total = 0;
-        for (const model of PII_GLOBAL_MODELS) {
-            for (const column of PII_ENCRYPTED_COLUMNS[model] ?? []) {
-                const n = await countV1(model, column);
-                total += n;
-                console.log(`[rotate-global-pii] ${model}.${column}: ${n} v1 row(s)`);
-            }
+        for (const { model, field } of globalRotationColumns()) {
+            const n = await countV1(model, field);
+            total += n;
+            console.log(`[rotate-global-pii] ${model}.${field}: ${n} v1 row(s)`);
         }
         console.log(
             `[rotate-global-pii] DRY RUN — ${total} row(s) would be rewritten. `
@@ -70,7 +67,7 @@ async function main(): Promise<void> {
         return;
     }
 
-    const result = await rotateGlobalPiiColumns();
+    const result = await rotateGlobalColumns();
     for (const f of result.perField) {
         console.log(
             `[rotate-global-pii] ${f.model}.${f.field}: scanned=${f.scanned} `

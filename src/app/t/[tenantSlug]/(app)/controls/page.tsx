@@ -1,6 +1,8 @@
 import { getTenantCtx } from '@/app-layer/context';
 import { listControls } from '@/app-layer/usecases/control';
 import { cachedSsrPayload } from '@/lib/cache/ssr-cache';
+import { taskRowScopeKey } from '@/lib/cache/list-cache';
+import { assertCanReadControls } from '@/app-layer/policies/control.policies';
 import { ControlsClient } from './ControlsClient';
 
 export const dynamic = 'force-dynamic';
@@ -57,7 +59,7 @@ export default async function ControlsPage({
     }
 
     // SSR payload cache — only the unfiltered list (the common load) is
-    // cached per-tenant; filtered loads bypass (their data is already
+    // cached; filtered loads bypass (their data is already
     // covered by the list-cache layer). Tenant-version-keyed, so any write
     // invalidates it. See docs/response-caching.md.
     const fetchControls = () =>
@@ -65,7 +67,14 @@ export default async function ControlsPage({
     const controls =
         Object.keys(filters).length > 0
             ? await fetchControls()
-            : await cachedSsrPayload({ tenantId: ctx.tenantId, route: 'controls', ttlSeconds: 30, compute: fetchControls });
+            : await cachedSsrPayload({
+                tenantId: ctx.tenantId,
+                route: 'controls',
+                scope: taskRowScopeKey(ctx),
+                authorize: () => assertCanReadControls(ctx),
+                ttlSeconds: 30,
+                compute: fetchControls,
+            });
 
     return (
         <ControlsClient
