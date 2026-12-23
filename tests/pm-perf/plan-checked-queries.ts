@@ -471,6 +471,17 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
         maxBuffers: 40,
         maxBuffers100k: 60,
     },
+    // Asked of every completed record of the shape, where a run asks of the last eight days': a hundred, at about five pages
+    // each, 486 measured at 10k (2026-12-23). The shape's audit trail is small and the planner reads it by action; on one of
+    // 400,000 entries it asks by record, four pages more for each (tried by hand). The 100k figure is an estimate: the page
+    // of a hundred ends the walk there too, over indexes one level deeper.
+    {
+        name: 'checklist records: the completed ones nobody was told of',
+        methods: ['ChecklistRecordRepository.sendsDue'],
+        indexes: ['ChecklistRecord_tenantId_status_completedAt_idx', 'AuditLog_tenantId_entityId_createdAt_idx|AuditLog_tenantId_action_idx'],
+        maxBuffers: 600,
+        maxBuffers100k: 900,
+    },
     // ── Imports (A39a): Islestone's entries of its 5.5a and their budgets. The import's own tables are not guarded, so
     // only the undo's walk names a method; each runner reads what its name says ──
     // The chunk's records: Islestone's budgets are 160 and 200, on Postgres 17, which reads the ids of one array in one walk
@@ -600,6 +611,7 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'ChecklistRecordRepository.recordOfResult': "Not a list read: one check result's record by primary key (an evidence file's read, its bell and its re-check, A32d).",
     'ChecklistRecordRepository.liveResultOf': "Not a list read: one check's result on one record, on CheckResult_recordId_checkId_key (A32d).",
     'ChecklistRecordRepository.evidenceTarget': "Not a list read: one check result by primary key, joined to its record, check, section and project by theirs, its record's sign-offs on their own index (whether its evidence may change, A32d).",
+    'FileRepository.liveRecordPdf': "Not a list read: the one live PDF of a checklist record, on Attachment_tenantId_checklistRecordId_idx (A33e).",
     'FileRepository.listRecordPdfs': "Not a list read: one checklist record's PDFs, at most two, on Attachment_tenantId_checklistRecordId_idx (A32f).",
     'FileRepository.placeOfFile': "Not a list read: one stored file's first live attachment on Attachment_tenantId_storedFileId_idx, else its upload (a held file's bell, A31b).",
     'FileRepository.attachmentsOfFile': "Not a list read: one stored file's attachments on Attachment_tenantId_storedFileId_idx, at most FILE_SWEEP_PAGE (a check's outcome, A31a).",

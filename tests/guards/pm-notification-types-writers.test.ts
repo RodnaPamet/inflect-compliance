@@ -52,13 +52,12 @@ const READER = 'src/app-layer/repositories/pm/PmInboxRepository.ts';
 const DELIVERIES = 'src/app-layer/notifications/pm/deliveries.ts';
 
 /**
- * The bell types nothing writes yet, so they have no sentence. They landed a release
- * before their writers (A31): a running version that does not know a value cannot read
- * a row that holds it, and a bell is read by every part of the product.
+ * The bell types nothing writes yet, so they have no sentence. A type lands a release
+ * before its writer (A31): a running version that does not know a value cannot read
+ * a row that holds it, and a bell is read by every part of the product. None since
+ * the checklists' two were written (A33d, A33e).
  */
-const AWAITING: readonly string[] = [
-    'PM_CHECKLIST_RECORD_COMPLETED',
-];
+const AWAITING: readonly string[] = [];
 
 const sources = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] })
     .map(repoRelative)
