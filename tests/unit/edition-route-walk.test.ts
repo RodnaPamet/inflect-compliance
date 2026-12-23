@@ -696,6 +696,15 @@ describe('6. the organization console of an audit firm', () => {
         expect(layout).toContain('editionAdmitsOrgPath(orgCtx.edition, pathname)');
         expect(layout).toContain('.get(PATHNAME_HEADER)');
     });
+
+    it('and an audit firm’s console wears Infleqt Audit’s initials, as its workspaces do (4UH)', () => {
+        for (const [file, name] of [
+            ['src/app/org/[orgSlug]/layout.tsx', 'OrgLayout'],
+            ['src/app/t/[tenantSlug]/(app)/layout.tsx', 'AppLayout'],
+        ]) {
+            expect(functionBodyOf(read(file), name)).toMatch(/=== 'AUDIT'\s+\? \{ initials: AUDIT_BRAND_INITIALS,/);
+        }
+    });
 });
 
 describe('6b. an organization\'s module pages (Inflect Business P01.4, P11.3b2) and APIs (P11.3b)', () => {

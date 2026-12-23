@@ -24,9 +24,8 @@ const A = 'evreq-elig-a';
 const C = 'evreq-elig-c';
 const ORG_A = 'evreq-elig-org-a';
 const ORG_C = 'evreq-elig-org-c';
-/** Every person the suite makes. The e-mail column is encrypted, so the cleanup finds them by its lookup hash. */
-const PEOPLE = ['auditor', 'auditor2', 'editor', 'client', 'formerClient', 'compAuditor', 'compEditor', 'compReader'] as const;
-const emailOf = (key: (typeof PEOPLE)[number]) => `${key}@evreq-elig.test`;
+const EMAIL = '@evreq-elig.test';
+const KEYS = ['auditor', 'auditor2', 'editor', 'client', 'formerClient', 'compAuditor', 'compEditor', 'compReader'];
 
 const people: Record<string, string> = {};
 const ctx: Record<string, RequestContext> = {};
@@ -45,11 +44,12 @@ async function clear() {
     await deleteAuditRowsForTenants(prisma, [A, C]);
     await prisma.tenant.deleteMany({ where: { id: { in: [A, C] } } });
     await prisma.organization.deleteMany({ where: { id: { in: [ORG_A, ORG_C] } } });
-    await prisma.user.deleteMany({ where: { emailHash: { in: PEOPLE.map((key) => hashForLookup(emailOf(key))) } } });
+    // By hash: the address is encrypted, so no match on it finds anybody.
+    await prisma.user.deleteMany({ where: { emailHash: { in: KEYS.map((k) => hashForLookup(`${k}${EMAIL}`)) } } });
 }
 
-async function person(key: (typeof PEOPLE)[number], tenantId: string, role: Role, status: 'ACTIVE' | 'DEACTIVATED' = 'ACTIVE') {
-    const email = emailOf(key);
+async function person(key: string, tenantId: string, role: Role, status: 'ACTIVE' | 'DEACTIVATED' = 'ACTIVE') {
+    const email = `${key}${EMAIL}`;
     const user = await prisma.user.create({ data: { email, emailHash: hashForLookup(email), name: key } });
     await prisma.tenantMembership.create({
         data: {

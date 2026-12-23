@@ -919,6 +919,7 @@ export const EvidenceRequestListQuerySchema = z
         firmField1: z.string().min(1).max(64).optional(),
         firmField2: z.string().min(1).max(64).optional(),
         firmField3: z.string().min(1).max(64).optional(),
+        /** Audit edition only (owner decision 168): refused elsewhere, never an empty list. */
         tag: z.string().min(1).max(80).optional(),
     })
     .strict();
@@ -965,7 +966,7 @@ export const CreateEvidenceRequestSchema = z
     .strict()
     .openapi('EvidenceRequestCreateRequest', {
         description:
-            'Request evidence from the client for an audit. The caller is always a requester; up to four more may be named, each doing audit fieldwork. Up to five requestees, each able to upload evidence, never a requester. Saved as a draft unless `open` is true; when opening, `notifyByEmail` emails the requestees. `primaryRequesterId` and `primaryRequesteeId` choose the primary of each side, one of its people; the first of each side when absent. A draft may carry `release`, the day (tomorrow or later) it opens by itself as the caller, with or without the opening email. In an audit firm\'s client workspace, `restrictions` restricts it on the client: `visibility` (only the client users asked see it), `downloads` (a client user downloads only the files they uploaded), `colleagues` (no client user adds colleagues).',
+            'Request evidence from the client for an audit. The caller is always a requester; up to four more may be named, each doing audit fieldwork. Up to five requestees, each able to upload evidence, never a requester. Saved as a draft unless `open` is true; when opening, `notifyByEmail` emails the requestees. The rest is an audit firm\'s client workspace\'s only, refused elsewhere with a 403: `primaryRequesterId` and `primaryRequesteeId` choose the primary of each side, one of its people (the first of each side when absent); `tags` puts the firm\'s tags on it; `release`, on a draft, is the day (tomorrow or later) it opens by itself as the caller, with or without the opening email; `restrictions` restricts it on the client: `visibility` (only the client users asked see it), `downloads` (a client user downloads only the files they uploaded), `colleagues` (no client user adds colleagues).',
     });
 
 export const UpdateEvidenceRequestSchema = z
@@ -987,7 +988,7 @@ export const UpdateEvidenceRequestSchema = z
     .strict()
     .openapi('EvidenceRequestUpdateRequest', {
         description:
-            'A requester changes a draft, open or returned request. Lists of people replace the stored ones; `primaryRequesterId` / `primaryRequesteeId` move a side\'s primary to one of its people, and a side whose primary is removed takes the next person in order. `firmFields` sets the audit firm\'s request fields, a live value of each named field. On a draft, `release` sets the day it opens by itself (null takes the date off). In an audit firm\'s client workspace, `restrictions` sets the switches it names on the client and keeps the others. `expectedUpdatedAt` is the `updatedAt` of the request the edit was made from: one changed since is refused with a 409 (`EVIDENCE_REQUEST_CHANGED`), and nothing is saved.',
+            'A requester changes a draft, open or returned request. Lists of people replace the stored ones. In an audit firm\'s client workspace, and refused elsewhere with a 403: `primaryRequesterId` / `primaryRequesteeId` move a side\'s primary to one of its people, and a side whose primary is removed takes the next person in order; `release`, on a draft, sets the day it opens by itself (null takes the date off); `restrictions` sets the switches it names on the client and keeps the others. `firmFields` sets the audit firm\'s request fields, a live value of each named field. `expectedUpdatedAt` is the `updatedAt` of the request the edit was made from: one changed since is refused with a 409 (`EVIDENCE_REQUEST_CHANGED`), and nothing is saved.',
     });
 
 export const OpenEvidenceRequestsSchema = z
@@ -1009,7 +1010,7 @@ export const SetEvidenceRequestReleaseSchema = z
     .strict()
     .openapi('EvidenceRequestReleaseRequest', {
         description:
-            'Give drafts of one audit a release date, all or none: each opens by itself from 08:00 on that day, as the caller, with or without the opening email. The caller must be able to open each draft now. `release: null` takes the dates off.',
+            'Audit firm client workspaces only. Give drafts of one audit a release date, all or none: each opens by itself from 08:00 on that day, as the caller, with or without the opening email. The caller must be able to open each draft now. `release: null` takes the dates off.',
     });
 
 export const EvidenceRequestTransitionSchema = z
@@ -1079,7 +1080,7 @@ export const LinkEvidenceToRequestSchema = z
 export const EvidenceRequestNoteSchema = z
     .object({ text: z.string().min(1).max(8000) })
     .strict()
-    .openapi('EvidenceRequestNoteRequest', { description: 'A note the firm keeps on an evidence request; never shown to the client.' });
+    .openapi('EvidenceRequestNoteRequest', { description: 'Audit firm client workspaces only. A note the firm keeps on an evidence request; never shown to the client.' });
 
 /** Infleqt Audit 4Ul — change a request's restrictions on the client from its page; at least one switch. */
 export const SetEvidenceRequestRestrictionsSchema = EvidenceRequestRestrictionsSchema.refine(
@@ -1096,14 +1097,14 @@ export const EvidenceRequestBellSchema = z
     .strict()
     .openapi('EvidenceRequestBellRequest', {
         description:
-            "The caller's own bell for an evidence request. ON: every step and comment; OFF: nothing from it; DEFAULT: the usual rules.",
+            "Audit firm client workspaces only. The caller's own bell for an evidence request. ON: every step and comment; OFF: nothing from it; DEFAULT: the usual rules.",
     });
 
 /** Infleqt Audit 4Uh — a tag typed on a request; the usecase trims, bounds and folds it. */
 export const EvidenceRequestTagSchema = z
     .object({ label: z.string().min(1).max(80) })
     .strict()
-    .openapi('EvidenceRequestTagRequest', { description: 'A tag the firm puts on an evidence request to sort its work; never shown to the client.' });
+    .openapi('EvidenceRequestTagRequest', { description: 'Audit firm client workspaces only. A tag the firm puts on an evidence request to sort its work; never shown to the client.' });
 
 /** Infleqt Audit 4Uo — another request of this workspace to relate to one; firm only. */
 export const EvidenceRequestRelationSchema = z

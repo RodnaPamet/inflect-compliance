@@ -46,6 +46,10 @@ jest.mock('@/app-layer/policies/client-scope', () => ({
         ctx.client ? { userId: ctx.userId, level: ctx.client.level } : null,
 }));
 
+// A person's own bell for a request counts only in the audit edition (decision 168).
+const mockEdition = jest.fn<Promise<string | null>, []>(async () => 'AUDIT');
+jest.mock('@/lib/edition/tenant-edition', () => ({ readTenantEdition: () => mockEdition() }));
+
 const mockWarn = jest.fn();
 jest.mock('@/lib/observability/logger', () => ({
     logger: { warn: (...args: unknown[]) => mockWarn(...args), info: jest.fn(), error: jest.fn(), debug: jest.fn() },
@@ -382,7 +386,7 @@ describe('a firm member on an evidence request', () => {
         expect(mockNotify).toHaveBeenCalledWith(
             db,
             ['firm-1'],
-            expect.objectContaining({ linkUrl: '/t/acme/audits?selected=aud-1' }),
+            expect.objectContaining({ linkUrl: '/t/acme/audits/requests/req-1?tab=discussion' }),
         );
         expect(mockNotify.mock.calls[0][2].clientUserIds ?? []).toEqual([]);
     });
@@ -397,7 +401,7 @@ describe('a firm member on an evidence request', () => {
         const [, recipients, payload] = mockNotify.mock.calls[0];
         expect([...recipients].sort()).toEqual(['client-1', 'firm-1']);
         expect(payload).toEqual(
-            expect.objectContaining({ clientUserIds: ['client-1'], clientLinkUrl: '/t/acme/client/requests/req-1' }),
+            expect.objectContaining({ clientUserIds: ['client-1'], clientLinkUrl: '/t/acme/client/requests/req-1?tab=discussion' }),
         );
     });
 });
@@ -542,7 +546,7 @@ describe('a Client on a request', () => {
             ['client-2', 'firm-1'],
             expect.objectContaining({
                 isReply: true,
-                clientLinkUrl: '/t/acme/client/requests/req-1',
+                clientLinkUrl: '/t/acme/client/requests/req-1?tab=discussion',
                 clientUserIds: ['client-1', 'client-2'],
             }),
         );
@@ -603,6 +607,19 @@ describe('commentRecipients', () => {
         expect(out).toEqual(['client-1']);
         // Nobody switched the bell on, so the request's status is not read.
         expect(mockDb.auditEvidenceRequest.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('outside the audit edition no stored bell choice counts', async () => {
+        mockEdition.mockResolvedValueOnce(null);
+        mockDb.auditEvidenceRequestBell.findMany.mockResolvedValueOnce([
+            { requestId: 'req-1', userId: 'owner', bellOn: false },
+            { requestId: 'req-1', userId: 'watcher', bellOn: true },
+        ]);
+        mockDb.tenantMembership.findMany.mockImplementation(async ({ where }: { where: { userId: { in: string[] } } }) =>
+            where.userId.in.map((userId) => ({ userId, role: 'AUDITOR', customRole: null })),
+        );
+        const out = await commentRecipients(db, ctx(), { type: 'EVIDENCE_REQUEST', id: 'req-1' }, ['owner'], null);
+        expect(out).toEqual(['owner']);
     });
 
     it('adds the people whose bell is on, but not on a request never sent', async () => {

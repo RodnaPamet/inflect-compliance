@@ -48,6 +48,14 @@ the defect fixed, and measures both.
 - `mobile-layout-records.spec.ts` covers the P0 pages whose records the seed
   lacks (a test plan, a business impact analysis). It creates them through the
   API in an isolated tenant.
+- `mobile-audit-requests.spec.ts` covers the evidence-request screens of an
+  audit firm and its client: the auditors' list, form, request page and import,
+  the client's list and request page, and the firm's settings. It opens a
+  client workspace of its own under the seeded firm, fills it through the API
+  with long titles and an unbroken file name. It then opens each tab of the
+  request page on both sides, My Day, and the menus and dialogs its docblock
+  lists. Its routes and baseline are `AUDIT_REQUEST_ROUTES` and
+  `AUDIT_REQUESTS_BASELINE` in `mobile-ratchet.ts`.
 - `mobile-measure.spec.ts` holds the metric proofs described above.
 - `mobile-journeys.spec.ts` and `mobile-vendor-questionnaire.spec.ts` are the
   key phone journeys (below).

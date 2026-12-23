@@ -16,11 +16,15 @@
  *     writes (decision 123): no audit row, and nobody is shown who downloaded.
  *   - The client reads templates through its own scope
  *     (`client-evidence-requests.ts`); this module is the firm's side.
+ *   - Audit edition only (decision 168): refused `NOT_IN_EDITION` elsewhere,
+ *     where a template already stored stays, hidden.
  */
 import { Prisma } from '@prisma/client';
 
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
-import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
+import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/types';
+import { NOT_IN_EDITION } from '@/lib/edition/edition';
+import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { isAuditReadOnly } from '@/lib/audit-lifecycle';
 import {
     evidenceRequestLabel,
@@ -93,6 +97,13 @@ export function clientTemplateViewOf(row: TemplateRow): ClientRequestTemplateVie
 }
 
 // ─── The request ────────────────────────────────────────────────────
+
+/** Audit edition only (owner decision 168): asked after the caller's own permission, before any request is read. */
+async function assertInEdition(ctx: RequestContext): Promise<void> {
+    if ((await readTenantEdition({ tenantId: ctx.tenantId })) !== 'AUDIT') {
+        throw forbidden(NOT_IN_EDITION, { reason: NOT_IN_EDITION });
+    }
+}
 
 const requestFactsSelect = {
     id: true,
@@ -184,6 +195,7 @@ async function namesOf(db: PrismaTx, ids: readonly string[]): Promise<Map<string
 /** A request's templates, oldest first, for anybody on the firm's side who sees the request. */
 export async function listRequestTemplates(ctx: RequestContext, requestId: string): Promise<RequestTemplateView[]> {
     assertCanReadEvidenceRequests(ctx);
+    await assertInEdition(ctx);
     return runInTenantContext(ctx, async (db) => {
         await readRequest(db, ctx, requestId);
         const rows = await db.auditEvidenceRequestTemplate.findMany({
@@ -200,6 +212,7 @@ export async function listRequestTemplates(ctx: RequestContext, requestId: strin
 /** The bytes of a template, for anybody on the firm's side who sees the request. */
 export async function downloadRequestTemplate(ctx: RequestContext, requestId: string, templateId: string) {
     assertCanReadEvidenceRequests(ctx);
+    await assertInEdition(ctx);
     return runInTenantContext(ctx, async (db) => {
         await readRequest(db, ctx, requestId);
         const template = await db.auditEvidenceRequestTemplate.findFirst({
@@ -224,6 +237,7 @@ export async function addRequestTemplate(
     file: File,
 ): Promise<RequestTemplateView> {
     assertCanReadEvidenceRequests(ctx);
+    await assertInEdition(ctx);
     await runInTenantContext(ctx, async (db) => {
         await readEditableRequest(db, ctx, requestId);
         await assertRoom(db, ctx, requestId);
@@ -252,6 +266,7 @@ export async function addRequestTemplate(
 /** Remove a template; its file goes too when nothing else holds it. */
 export async function removeRequestTemplate(ctx: RequestContext, requestId: string, templateId: string): Promise<void> {
     assertCanReadEvidenceRequests(ctx);
+    await assertInEdition(ctx);
     const files = await runInTenantContext(ctx, async (db) => {
         const row = await readEditableRequest(db, ctx, requestId);
         const template = await db.auditEvidenceRequestTemplate.findFirst({

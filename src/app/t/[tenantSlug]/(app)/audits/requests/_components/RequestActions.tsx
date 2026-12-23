@@ -17,6 +17,8 @@
  *     another one is refused)
  *   Schedule / change release (4Uj) → a day and the email choice, then POST …/release
  *   Take release off (4Uj) → POST …/release with `release: null`
+ *
+ * The two release acts are the audit edition's only (decision 168).
  */
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
@@ -24,6 +26,7 @@ import { useTranslations } from 'next-intl';
 import { ActionCluster, type ActionClusterOverflowItem } from '@/components/ui/ActionCluster';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { useToast } from '@/components/ui/hooks';
+import { useAuditRequestFeatures } from '@/components/evidence-requests/use-audit-request-features';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
 import { EmailChoiceModal } from './EmailChoiceModal';
@@ -88,6 +91,7 @@ export function RequestActions({
     const t = useTranslations('audits');
     const toast = useToast();
     const apiUrl = useTenantApiUrl();
+    const auditFeatures = useAuditRequestFeatures();
     const [busy, setBusy] = useState(false);
     const [askEmail, setAskEmail] = useState(false);
     const [askRelease, setAskRelease] = useState(false);
@@ -169,6 +173,17 @@ export function RequestActions({
         else setConfirmStep(step as ConfirmStep);
     }
 
+    const overflowItem = (entry: 'EDIT' | RequestTransition): ActionClusterOverflowItem =>
+        entry === 'EDIT'
+            ? { label: t('evidenceRequests.detail.edit'), onClick: () => onEdit?.(), id: 'evidence-request-edit' }
+            : {
+                  label: t(`evidenceRequests.transition.${entry}`),
+                  onClick: () => start(entry),
+                  disabled: busy,
+                  id: `evidence-request-${entry.toLowerCase()}`,
+                  tone: entry === 'CANCEL' ? 'destructive' : 'default',
+              };
+
     const needsReason = textStep === 'RETURN' || textStep === 'REOPEN';
     const textTitle =
         textStep === 'SUBMIT'
@@ -202,20 +217,9 @@ export function RequestActions({
                         : undefined
                 }
                 overflow={[
-                    ...layout.overflow.map(
-                        (entry): ActionClusterOverflowItem =>
-                            entry === 'EDIT'
-                                ? { label: t('evidenceRequests.detail.edit'), onClick: () => onEdit?.(), id: 'evidence-request-edit' }
-                                : {
-                                      label: t(`evidenceRequests.transition.${entry}`),
-                                      onClick: () => start(entry),
-                                      disabled: busy,
-                                      id: `evidence-request-${entry.toLowerCase()}`,
-                                      tone: entry === 'CANCEL' ? 'destructive' : 'default',
-                                  },
-                    ),
+                    ...layout.overflow.filter((entry) => entry !== 'CANCEL').map(overflowItem),
                     // A release date (4Uj): offered to whoever may open the draft now.
-                    ...(request.actions.transitions.includes('OPEN')
+                    ...(auditFeatures && request.actions.transitions.includes('OPEN')
                         ? [
                               {
                                   label: request.release
@@ -230,7 +234,7 @@ export function RequestActions({
                               },
                           ]
                         : []),
-                    ...(request.release && request.actions.edit
+                    ...(auditFeatures && request.release && request.actions.edit
                         ? [
                               {
                                   label: t('evidenceRequests.release.clear'),
@@ -240,6 +244,8 @@ export function RequestActions({
                               },
                           ]
                         : []),
+                    // Cancelling stays last, after what is done more often.
+                    ...layout.overflow.filter((entry) => entry === 'CANCEL').map(overflowItem),
                 ]}
             />
 

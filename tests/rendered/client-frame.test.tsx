@@ -69,6 +69,14 @@ describe('the client frame', () => {
         expect(within(header).getByText('Audited by Acme Audit').id).toBe('client-area-firm');
     });
 
+    it('shows both names whole: a long one wraps, and is never cut on a phone (4UH)', async () => {
+        await renderFrame();
+        for (const id of ['client-area-workspace', 'client-area-firm']) {
+            expect(document.getElementById(id)).toHaveClass('wrap-anywhere');
+            expect(document.getElementById(id)).not.toHaveClass('truncate');
+        }
+    });
+
     it('names no firm when the workspace has no organization to name', async () => {
         loadClientMock.mockResolvedValue({ ctx: {}, workspaceName: 'Acme Client Ltd', firmName: null });
         const header = await renderFrame();

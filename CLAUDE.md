@@ -1299,6 +1299,19 @@ new tenant-membership creation path).
   together (`createEvidenceRequestsInTx`) under `REQUEST_BULK_TX`; what is due
   in an audit is due only while it is live (`LIVE_AUDIT_STATUSES` in
   `lib/audit-lifecycle.ts`).
+  **What only an audit firm has** (4UH, decision 168): My Day, notes, template
+  files, tags, primary people, release dates, the per-request bell, the
+  restrictions and the Excel export. Each usecase asks `assertInEdition` in its
+  own file, after the caller's permission and before any input or row, and
+  refuses `NOT_IN_EDITION`; an answer in Inflect Compliance LEAVES THE KEY OUT
+  (`toView`), never null. The screens ask once (`useAuditRequestFeatures`) and
+  are never the gate. What a Compliance workspace already stores stays, hidden;
+  a stored bell choice is ignored there, and a stored release date still runs.
+  The list, page, form and CSV are both products'
+  (`evidence-requests-in-compliance.test.ts` holds the answers in both kinds of
+  Compliance workspace, `request-edition-surfaces.test.tsx` the screens in both
+  editions, each feature's own suite its answers in the audit edition). In Bulgarian a
+  request is „заявка“ (decision 170, `evidence-request-wording.test.ts`).
   **Its colleagues** (3c, #6238; decisions 67-70): a manager adds colleagues on
   the request page (`addClientRequestColleagues`, the seventh write template),
   only adding, ACTIVE Clients only, five at most; each one added gets the
@@ -1354,6 +1367,12 @@ new tenant-membership creation path).
   runs the whole exchange with two auditors and two client users, in a client
   workspace the seed's partner opens for the run. `makeRequestContext('CLIENT')`
   has `canRead` false, as the real context builds it.
+  Since 4UH (#6460) every act the request modules export has a row in
+  `tests/integration/evidence-request-refusals.test.ts` saying who is refused it
+  (a client, a sibling workspace of the same firm, somebody not asked), and
+  every answer of the Client namespace is held to an exact list of keys in
+  `client-request-payloads.test.ts`. A new act or a new key fails there until
+  somebody decides who may see it.
   **Its dashboard** (4c, #6244; decisions 89-92): `getClientDashboard`
   (`usecases/client-dashboard.ts`) reads only through
   `clientEvidenceRequestWhere`, over planned and in-progress audits, and the
@@ -1708,6 +1727,24 @@ address until proved. It vouches only for the `email` claim it sent, so that cla
 stored address (`oauthVouchesForAddress`). An OAuth sign-in never continues the session already in
 the browser: the adapter's `getUser` answers nobody and `linkAccount` takes only the user it just
 created (`src/lib/auth/oauth-account-adapter.ts`). Do not restore linking while signed in there.
+
+**A sign-in started on a configured audit host ends on it** (Infleqt Audit 5a,
+owner decision 2026-12-22). NextAuth v4 has one origin, `NEXTAUTH_URL`, so the
+catch-all route calls `handleNextAuthRequest` (`src/lib/auth/next-auth-host-route.ts`),
+next-auth's public handler in its Pages Router form (`NextAuth(req, res,
+options)`, which reaches `AuthHandler` with no await first) with `NEXTAUTH_URL`
+reading as `signInOrigin`'s choice while it computes its origin: the request's
+host when it is EXACTLY one
+of `AUDIT_EDITION_HOSTS`, the configured origin for any other host. Google and
+Microsoft are sent back to that host, and the four SSO routes build their
+callbacks from `signInBaseUrl`. Every await happens before the swap and the
+variable is restored as the call returns, because `AuthHandler` reads it in its
+synchronous prefix; `tests/unit/next-auth-host-route.test.ts` runs the real
+handler for both hosts at once, a whole OAuth sign-in included, and pins
+next-auth 4.24.15, so re-read that prefix before any next-auth bump. Never import
+next-auth by a `node_modules` path: its export map hides `core`, and a written
+path breaks in a worktree. Never widen the host test past the exact
+list: the origin becomes a redirect and an identity provider's callback.
 
 **SSO sign-in goes through NextAuth, and its session reaches one workspace.**
 The SAML and OIDC callbacks do not mint a session. They verify the identity

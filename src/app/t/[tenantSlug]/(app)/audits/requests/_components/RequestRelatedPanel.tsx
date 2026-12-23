@@ -11,7 +11,6 @@
  * audit firm's client workspace, and the routes ask again.
  */
 import { useMemo, useState } from 'react';
-import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
@@ -19,6 +18,7 @@ import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { TextLink } from '@/components/ui/text-link';
 import { useToast, useToastWithUndo } from '@/components/ui/hooks';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
@@ -26,7 +26,9 @@ import { formatDate } from '@inflect/ui/lib/format-date';
 
 import {
     EVIDENCE_REQUESTS_ENDPOINT,
+    REQUEST_LIST_READ,
     STATUS_VARIANT,
+    WHOLE_CHOICE,
     refusalMessage,
     useRequestStatusLabel,
     type EvidenceRequestListPayload,
@@ -61,7 +63,7 @@ export function RequestRelatedPanel({ tenantSlug, requestId }: { tenantSlug: str
     const full = data ? related.length >= data.cap : false;
 
     // The workspace's requests, for the picker; only fetched when links can change.
-    const all = useTenantSWR<EvidenceRequestListPayload>(editable ? EVIDENCE_REQUESTS_ENDPOINT : null);
+    const all = useTenantSWR<EvidenceRequestListPayload>(editable ? EVIDENCE_REQUESTS_ENDPOINT : null, REQUEST_LIST_READ);
     // Past the read cap (4UH) that is only the newest audits', and last year's
     // request is what is usually wanted: its audit is chosen and read on its own.
     const [fromAuditId, setFromAuditId] = useState('');
@@ -71,7 +73,7 @@ export function RequestRelatedPanel({ tenantSlug, requestId }: { tenantSlug: str
     );
     const ofAudit = useTenantSWR<EvidenceRequestListPayload>(
         fromAuditId ? `${EVIDENCE_REQUESTS_ENDPOINT}?auditIds=${encodeURIComponent(fromAuditId)}` : null,
-        { keepPreviousData: false },
+        { ...REQUEST_LIST_READ, keepPreviousData: false },
     );
     const source = fromAuditId ? ofAudit : all;
     const options = useMemo(
@@ -146,16 +148,16 @@ export function RequestRelatedPanel({ tenantSlug, requestId }: { tenantSlug: str
                         <ShadedRow as="li" padding="sm" key={r.id} data-related-id={r.id}>
                             <div className="flex flex-wrap items-center justify-between gap-tight">
                                 <div className="min-w-0 space-y-tight">
-                                    <Link
+                                    <TextLink
                                         href={`/t/${tenantSlug}/audits/requests/${encodeURIComponent(r.id)}`}
-                                        className="font-medium text-content-emphasis underline-offset-2 hover:underline wrap-anywhere"
+                                        className="max-w-full wrap-anywhere"
                                         id={`evidence-request-related-${r.id}`}
                                     >
-                                        {r.label} · {r.title}
-                                    </Link>
+                                        {`${r.label} · ${r.title}`}
+                                    </TextLink>
                                     <div className="flex flex-wrap items-center gap-x-compact gap-y-tight text-xs text-content-muted">
                                         <StatusBadge variant={STATUS_VARIANT[r.status]}>{statusLabel(r.status)}</StatusBadge>
-                                        <span>{r.auditTitle}</span>
+                                        <span className="wrap-anywhere">{r.auditTitle}</span>
                                         {r.dueDate && <span className="tabular-nums">{t('due', { date: formatDate(r.dueDate) })}</span>}
                                     </div>
                                 </div>
@@ -191,7 +193,8 @@ export function RequestRelatedPanel({ tenantSlug, requestId }: { tenantSlug: str
                                 }}
                                 placeholder={t('auditPlaceholder')}
                                 matchTriggerWidth
-                                buttonProps={{ className: 'w-full', 'aria-label': t('audit') }}
+                                {...WHOLE_CHOICE}
+                                buttonProps={{ ...WHOLE_CHOICE.buttonProps, 'aria-label': t('audit') }}
                                 caret
                             />
                         </div>
@@ -205,7 +208,8 @@ export function RequestRelatedPanel({ tenantSlug, requestId }: { tenantSlug: str
                             placeholder={t('pickPlaceholder')}
                             loading={source.isLoading}
                             matchTriggerWidth
-                            buttonProps={{ className: 'w-full', 'aria-label': t('pick') }}
+                            {...WHOLE_CHOICE}
+                            buttonProps={{ ...WHOLE_CHOICE.buttonProps, 'aria-label': t('pick') }}
                             caret
                         />
                     </div>

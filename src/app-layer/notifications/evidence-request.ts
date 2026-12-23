@@ -156,7 +156,9 @@ export function buildEvidenceRequestDueDedupeKey(
  * Client is sent to the client's own request page (Infleqt Audit 3e); everybody
  * else to the auditors'. A cancelled request is not a Client's to read
  * (decision 44), so its page answers "not found" to them: that bell leads to
- * their request list instead (4UH).
+ * their request list instead (4UH). `sentence` words a kind for readers whose
+ * page does not show what the usual sentence sends them to read; the kind, and
+ * so who hears and the key, stay the same.
  */
 export async function createEvidenceRequestNotifications(
     db: Pick<PrismaClient, 'notification' | 'tenantMembership'>,
@@ -164,11 +166,12 @@ export async function createEvidenceRequestNotifications(
     target: EvidenceRequestBellTarget,
     recipientUserIds: readonly string[],
     dedupeKeyFor: (userId: string) => string,
+    { sentence = kind }: { sentence?: EvidenceRequestBellKind | 'EVIDENCE_REQUEST_RELEASE_FAILED_NO_REASON' } = {},
 ): Promise<{ created: number }> {
     if (recipientUserIds.length === 0) return { created: 0 };
 
-    const title = STOCK_NOTIFICATIONS[kind].title;
-    const message = stockNotificationText(kind, { label: evidenceRequestBellLabel(target) });
+    const title = STOCK_NOTIFICATIONS[sentence].title;
+    const message = stockNotificationText(sentence, { label: evidenceRequestBellLabel(target) });
     const firmLink = `/t/${target.tenantSlug}/audits/requests/${target.requestId}`;
     const clientLink =
         kind === 'EVIDENCE_REQUEST_CANCELLED'

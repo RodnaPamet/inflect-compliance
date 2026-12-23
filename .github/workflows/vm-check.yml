@@ -53,6 +53,7 @@ on:
                     - watchtower-cleanup
                     - image-prune
                     - knowledge-index
+                    - audit-domain
                     - backup-sizes
                     - continuous-backup
 

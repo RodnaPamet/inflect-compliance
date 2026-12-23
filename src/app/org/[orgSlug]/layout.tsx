@@ -1,6 +1,7 @@
 import { notFound, redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import { PATHNAME_HEADER } from '@/lib/auth/guard';
+import { AUDIT_BRAND_INITIALS } from '@/lib/edition/brand';
 import { editionAdmitsOrgPath, orgEditionHome } from '@/lib/edition/edition';
 import { frameHelpHref } from '@/lib/edition/help-links';
 import { unstable_noStore as noStore } from 'next/cache';
@@ -90,6 +91,7 @@ export default async function OrgLayout({
     }
 
     const tc = await getTranslations('common');
+    const tNav = await getTranslations('nav');
     // The modules the organization holds (P01.4), as far as its edition
     // admits their pages: the sidebar's module switcher lists them. No module
     // named anywhere reads nothing.
@@ -116,6 +118,12 @@ export default async function OrgLayout({
                     memberships: session.user.memberships,
                 }}
                 appName={tc('appName')}
+                // Infleqt Audit's wordmark, as in the firm's workspaces (0d).
+                brand={
+                    orgCtx.edition === 'AUDIT'
+                        ? { initials: AUDIT_BRAND_INITIALS, ariaLabel: tNav('brandHomeAuditNamed', { initials: AUDIT_BRAND_INITIALS }) }
+                        : undefined
+                }
                 // The palette's touch trigger (#5821), phone-only. No assistant
                 // here: it is mounted by the tenant layout alone.
                 topBarActions={<CommandPaletteTopBarButton />}

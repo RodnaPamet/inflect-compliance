@@ -5,6 +5,7 @@
  * decisions 143-147). Three choices: the usual rules (no choice made), every
  * step and comment of this request, or nothing from it. The server keeps the
  * choice; this control reads it and sets it, and shows nothing until it knows.
+ * The audit edition's only (decision 168): the page mounts it nowhere else.
  */
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
@@ -91,6 +92,9 @@ export function RequestBell({ requestId }: { requestId: string }) {
                 icon={ICON[data.state]}
                 disabled={busy}
                 aria-label={t('buttonLabel', { state: t(`state.${data.state}`) })}
+                // A phone's header holds the next step too: the bell alone there, named by its label.
+                textWrapperClassName="max-md:hidden"
+                className="pointer-coarse:min-w-11"
                 id="evidence-request-bell"
             >
                 {t(`state.${data.state}`)}
