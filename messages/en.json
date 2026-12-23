@@ -33752,6 +33752,28 @@
           "NEXT_RULE": "A Next or Otherwise rule",
           "MANUAL": "A person (Run now or Run again)"
         },
+        "reason": {
+          "CONDITIONS_NOT_MET": "The conditions were not met",
+          "OUT_OF_SCOPE": "Outside the rule's project",
+          "RULE_NOT_ON": "The rule was not on",
+          "LIMIT_REACHED": "A limit on executions was reached",
+          "DEPTH_LIMIT": "Too many rules in one cascade",
+          "PROJECT_ARCHIVED": "The project is archived or deleted",
+          "CONFIG_INVALID": "The action's settings are not valid",
+          "NO_ITEM": "The event names no work item",
+          "ITEM_GONE": "The work item no longer exists",
+          "ITEM_CLOSED": "The work item is done or cancelled",
+          "OPEN_ITEM_EXISTS": "The item it created earlier is still open",
+          "STEP_ALREADY_ADDED": "The review step was already added",
+          "NOTHING_TO_SAY": "The text came out empty",
+          "SETTING_GONE": "Something the rule uses no longer exists",
+          "NOT_ALLOWED_FOR_AUTOMATION": "Automation is not allowed to do this",
+          "REFUSED": "The action was refused",
+          "CONFLICT": "Another change came first",
+          "ACTION_FAILED": "The action failed",
+          "TIMED_OUT": "It ran past its time limit",
+          "NEVER_STARTED": "It never started"
+        },
         "log": {
           "title": "Execution log",
           "description": "Every time a rule ran or was refused, newest first",
