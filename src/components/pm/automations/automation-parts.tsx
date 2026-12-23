@@ -80,6 +80,12 @@ export function ExecutionStatusBadge({ status }: { status: AutomationExecutionSt
     );
 }
 
+/** Why an execution ended as it did, in words. A usecase's own reason may have none here: its code is shown, and the sheet adds the refusal's sentence. */
+export function useReasonWords(): (code: string) => string {
+    const tReason = useTranslations('modules.pm.automations.reason');
+    return useCallback((code: string) => (tReason.has(code) ? tReason(code) : code), [tReason]);
+}
+
 /** The record a page's sheet is open on, kept in the address (`?rule=<id>`, `?execution=<id>`), so a bell or a link opens it. */
 export function useOpenInAddress(param: 'rule' | 'execution'): [string | null, (id: string | null) => void] {
     const router = useRouter();
