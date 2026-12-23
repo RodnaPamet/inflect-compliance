@@ -14,6 +14,7 @@ import { headers } from 'next/headers';
 import { PATHNAME_HEADER } from '@/lib/auth/guard';
 import { editionAdmitsPage, editionHome } from '@/lib/edition/edition';
 import { AUDIT_BRAND_INITIALS } from '@/lib/edition/brand';
+import { frameHelpHref } from '@/lib/edition/help-links';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { moduleRefusalFor } from '@/lib/modules/tenant-modules';
 import { explicitPolicyHome } from '@/lib/modules/policy';
@@ -166,6 +167,9 @@ export default async function AppLayout({
                     ? { initials: AUDIT_BRAND_INITIALS, ariaLabel: tNav('brandHomeAuditNamed', { initials: AUDIT_BRAND_INITIALS }) }
                     : undefined
             }
+            // The account menu's Help row: Infleqt Audit's guides for the
+            // firm's people (5b). Inflect Compliance has none.
+            helpHref={frameHelpHref(edition)}
             // Phone-only entry points in the top bar (#5813, #5821). Both
             // render `md:hidden`; the assistant's also renders nothing unless
             // the launcher below registered it — the same gate, read once.

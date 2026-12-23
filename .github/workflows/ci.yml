@@ -638,9 +638,14 @@ jobs:
       # files, +1% types), 12,802,564K. That run passed locally and aborted
       # in CI with no type error ("Ineffective mark-compacts near heap
       # limit"). 14336 leaves about 1.6 GB of the runner for everything
-      # else. If this ceiling is reached again, measure where the types
-      # come from before raising it a third time.
-      - name: Run tsc --noEmit
+      # else.
+      #
+      # Since 2026-12-23 the need no longer grows with the project: the script
+      # is scripts/typecheck.mjs, which checks the same program but drops the
+      # checker, with its types, when the heap has no room for more. If this
+      # ceiling is reached again, look at what is loaded, not at the ceiling
+      # (docs/implementation-notes/2026-12-23-typecheck-memory.md).
+      - name: Type check (the whole project)
         run: npm run typecheck
 
       # ── The §2 boundary, which nothing enforced until now ──
@@ -694,7 +699,7 @@ jobs:
       # error injected into a rendered suite is caught, and so is one injected
       # into `src/`. A zero from a program that included nothing would look
       # identical without that.
-      - name: "Run tsc --noEmit (rendered suites)"
+      - name: "Type check (rendered suites)"
         run: npm run typecheck:rendered
 
   # ═══════════════════════════════════════════════════════════════

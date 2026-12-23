@@ -6,7 +6,7 @@ import { redactSensitiveFields, extractChangedFields } from './audit-redact';
 import { withSoftDeleteExtension } from './soft-delete';
 import { withPiiEncryptionExtension } from './security/pii-middleware';
 import { withEncryptionExtension } from './db/encryption-middleware';
-import { ENCRYPTED_FIELDS } from './security/encrypted-fields';
+import { encryptedColumnsOf } from './db/encrypted-columns';
 import { personColumnsOf } from './security/person-columns';
 import { maskActionConfig } from './automation/webhook-mask';
 import { withRlsTripwireExtension } from './db/rls-middleware';
@@ -175,8 +175,11 @@ export function buildDiffJson(
     // whether their values moved. So they go in `undiffableFields`, never in
     // `changedFields`, and their values go nowhere.
     //
+    // The set is what the write path SEALS, not the manifest alone: a model the
+    // manifest does not name (`Policy.description`) is sealed by field name.
+    //
     // `model` is optional so the 4-argument call shape keeps its exact behaviour.
-    const encrypted = new Set<string>(model ? ENCRYPTED_FIELDS[model] ?? [] : []);
+    const encrypted = encryptedColumnsOf(model);
 
     // `priorState === undefined` means no reader was available; `null` means
     // the reader ran and found no row. Only the first is a fallback — the

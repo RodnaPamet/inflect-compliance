@@ -86,6 +86,7 @@ import { runJob } from '@/lib/observability/job-runner';
 import { logger } from '@/lib/observability/logger';
 import { runInTenantContext } from '@/lib/db-context';
 import { prisma } from '@/lib/prisma';
+import { CONFINED_ROLES } from '@/lib/roles';
 import { recordKillSwitchDrill } from '@/lib/observability/integration-metrics';
 import {
     KILL_SCOPES,
@@ -565,7 +566,7 @@ async function resolveDrillActor(tenantId: string): Promise<string | null> {
         // Never an outside party (#6041): an External auditor is not the
         // tenant's accountable person, even in a tenant with nobody else.
         // Nor a Client (Infleqt Audit 2a): a person at the audited company.
-        where: { tenantId, status: 'ACTIVE', role: { notIn: ['EXTERNAL_AUDITOR', 'CLIENT'] } },
+        where: { tenantId, status: 'ACTIVE', role: { notIn: [...CONFINED_ROLES] } },
         orderBy: [{ role: 'asc' }, { createdAt: 'asc' }],
         select: { userId: true },
     });

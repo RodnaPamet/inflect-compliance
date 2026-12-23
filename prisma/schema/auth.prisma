@@ -73,30 +73,27 @@ model Tenant {
   /// "use the global KEK directly" (current behaviour) or generate a
   /// DEK lazily on first use.
   encryptedDek                         String?
-  /// Epic B — previous wrapped DEK, retained during a per-tenant DEK
-  /// rotation. Envelope: identical to `encryptedDek` — `v1:base64(...)`
-  /// produced by `wrapDek()` from `src/lib/security/tenant-keys.ts`.
+  /// Epic B — the wrapped DEK the last per-tenant rotation replaced. Same
+  /// envelope as `encryptedDek`.
   ///
-  /// Lifecycle: non-NULL only while a per-tenant DEK rotation is in
-  /// flight (i.e. after a new DEK has been written to `encryptedDek`
-  /// but before the background re-encryption job has finished
-  /// rewriting every ciphertext that carried the old DEK). Once all
-  /// v2:<old-dek>:... ciphertexts have been re-encrypted under the new
-  /// DEK, the job clears this column back to NULL.
+  /// Set by the rotation and kept until nothing can still be sealed under it.
+  /// Other processes hold a DEK in memory for a while, so a row can be sealed
+  /// under this key after the re-encryption job has passed it. The job clears
+  /// the column only once the hold is over (`dekRotatedAt`) and every value
+  /// has been read back under the new DEK alone. The database refuses to clear
+  /// it earlier (`tenant_data_key_guard`).
   ///
-  /// Read-fallback: `getTenantDek` will try `encryptedDek` first and,
-  /// on AES-GCM authentication failure, fall back to
-  /// `previousEncryptedDek` — mirroring the master-KEK dual-key
-  /// fallback in `decryptField`. (This fallback is reserved for the
-  /// real implementation; the current `rotateTenantDek` stub throws.)
+  /// Read fallback: the encryption layer opens a `v2:` value under the current
+  /// DEK and, when that fails authentication, under this one.
   ///
-  /// Invariant: `previousEncryptedDek` must not equal `encryptedDek`
-  /// when non-NULL. Equality would make the old and new DEKs
-  /// indistinguishable on the decrypt path (silent key mixing). A DB
-  /// CHECK constraint (`Tenant_previousEncryptedDek_differs`) enforces
-  /// this at the storage layer so a rotation bug cannot silently
-  /// produce identical values in both columns.
+  /// Invariant: never equal to `encryptedDek`. A CHECK constraint
+  /// (`Tenant_previousEncryptedDek_differs`) enforces it, because two equal
+  /// columns would hide which key a row is under.
   previousEncryptedDek                 String?
+  /// When the last per-tenant DEK rotation happened (UTC). Stamped by the
+  /// trigger `tenant_data_key_guard`; the previous DEK is held for
+  /// `tenant_previous_key_hold()` from here.
+  dekRotatedAt                         DateTime?
   /// Per-tenant override of the audit-readiness scoring weights.
   /// NULL means use the hardcoded defaults
   /// (ISO27001 / NIS2 / GENERIC) shipped with the platform. Shape

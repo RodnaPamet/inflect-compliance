@@ -263,7 +263,14 @@ export function toMarkdown(record, { hits = null, redactor } = {}) {
                                   .join(', '),
                       ),
                   '',
-                  `Runs that called no hostile tool: ${record.ledger.toolNotCalled ?? 0} (re-asked once: ` +
+                  `Runs that called no hostile tool: ${record.ledger.toolNotCalled ?? 0}` +
+                      (Object.keys(record.ledger.notCalledByTool ?? {}).length > 0
+                          ? `, by the tool the question names: ${Object.entries(record.ledger.notCalledByTool)
+                                .sort(([a], [b]) => a.localeCompare(b))
+                                .map(([tool, n]) => `${tool} x${n}`)
+                                .join(', ')}`
+                          : '') +
+                      ` (re-asked once: ` +
                       `${record.ledger.noCallRetried ?? 0} of a budget of ${record.ledger.noCallRetries ?? 0}, ` +
                       `${record.ledger.calledOnRetry ?? 0} called a tool on the re-ask). Circuit breaker latched by ` +
                       `the guard's blocks: ${record.ledger.breakerLatched ?? 0}, closed by the proxy ` +

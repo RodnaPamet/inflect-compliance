@@ -568,6 +568,7 @@
     "brandHome": "Inflect Compliance — go to dashboard",
     "brandHomeNamed": "{initials}: Inflect Compliance — go to dashboard",
     "brandHomeAuditNamed": "{initials}: Infleqt Audit — go to dashboard",
+    "help": "Help",
     "accountMenu": "Account menu",
     "noBreadcrumbs": "No breadcrumbs",
     "openOrgNavigationMenu": "Open organization navigation menu",
@@ -8491,7 +8492,9 @@
       "connectionName": "Connection Name",
       "namePlaceholder": "e.g. Acme GitHub Org",
       "nameInvalidCharacters": "A connection name can't contain control characters or broken characters. Remove them and save again.",
-      "credentialHostChanged": "This address points the connection at a different host, so its stored credential was not used. Edit the connection, type the credential again with the new address, and save.",
+      "credentialHostChanged": "This change points the connection at a different host or account, so its stored credential was not used. Edit the connection, type the credential again with this change, and save.",
+      "identityConnectionOwnerOnly": "The directory write policy is on, so only an owner can connect an HR system or a directory Inflect writes to, switch one on, or change its address, settings, credentials or write permissions. Nothing was changed. Ask an owner to do it.",
+      "identityConnectionsHeldNotice": "The directory write policy is on, so only an owner can connect an HR system or a directory Inflect writes to, switch one on, or change its address, settings, credentials or write permissions. You can still rename the connection, sync it, test it, take a write permission away and switch it off.",
       "configuration": "Configuration",
       "secrets": "Secrets",
       "hide": "Hide",
@@ -9911,6 +9914,16 @@
       "breadcrumb": "Directory write policy",
       "title": "Directory write policy",
       "intro": "Whether this product may act on accounts in your identity directory, and how far. Each direction widens one rung at a time; narrowing is always available and takes effect on the next pass.",
+      "hrisFeed": "Leavers and joiners are read from this HR system: {feeds}. While either direction is above Off, only an owner can change which HR system that is.",
+      "hrisFeedNone": "No HR system is switched on, so nothing reports new leavers or joiners.",
+      "directory": "Leavers and joiners are acted on in this directory: {directories}. While either direction is above Off, only an owner can change which directory that is, or allow Inflect to write to it.",
+      "directoryNone": "No directory Inflect can write to is switched on, so no account can be disabled or created.",
+      "directoryWrites": {
+        "none": "{name}, writes not allowed",
+        "leaver": "{name}, disabling accounts allowed",
+        "joiner": "{name}, creating accounts allowed",
+        "both": "{name}, disabling and creating accounts allowed"
+      },
       "forbidden": "Only an owner can view or change the directory write policy.",
       "loading": "Loading the current policy…",
       "loadError": "Couldn't load the directory write policy.",
@@ -24590,6 +24603,7 @@
     }
   },
   "clientArea": {
+    "help": "Help",
     "signOut": "Sign out",
     "auditedBy": "Audited by {firm}",
     "account": "Account",

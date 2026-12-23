@@ -21,6 +21,9 @@
  *     new DEK counts them as skipped (decrypt-under-previous fails),
  *     not errors, and still clears previousEncryptedDek.
  *   - batchSize clamp (Math.max(1, ...)) via batchSize: 0.
+ *   - the previous key's hold: a clean sweep inside it moves the rows and
+ *     keeps the key, and `resumeHeldDekRotations` enqueues the sweep again
+ *     once the hold is over, for the workspaces that are due and no other.
  */
 import { randomUUID } from 'crypto';
 import type { PrismaClient } from '@prisma/client';
@@ -30,18 +33,20 @@ import { generateDek, wrapDek } from '@/lib/security/tenant-keys';
 import { encryptWithKey } from '@/lib/security/encryption';
 import { hashForLookup } from '@/lib/security/encryption';
 import {
+    resumeHeldDekRotations,
     runTenantDekRotation,
-    _resetTenantDekRotationForTests,
 } from '@/app-layer/jobs/tenant-dek-rotation';
 import { _resetTenantDekCache } from '@/lib/security/tenant-key-manager';
 import { deleteAuditRowsForTenants } from '../../helpers/audit-cleanup';
+import { elapseDekHold } from '../../helpers/dek-rotation';
+import { enqueue } from '@/app-layer/jobs/queue';
 
 // Mock the BullMQ queue boundary so no Redis is required (matches the
-// integration test's mock). The job itself doesn't enqueue, but
-// tenant-key-manager (imported transitively) does.
+// integration test's mock).
 jest.mock('@/app-layer/jobs/queue', () => ({
     enqueue: jest.fn().mockResolvedValue({ id: 'unit-test-job' }),
 }));
+const enqueueMock = jest.mocked(enqueue);
 
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
 
@@ -67,7 +72,7 @@ describeFn('runTenantDekRotation — executor branches (real DB)', () => {
     });
 
     beforeEach(() => {
-        _resetTenantDekRotationForTests();
+        enqueueMock.mockClear();
         _resetTenantDekCache();
     });
 
@@ -144,6 +149,8 @@ describeFn('runTenantDekRotation — executor branches (real DB)', () => {
                 },
             });
 
+            await elapseDekHold(prisma, tenant.id);
+
             // No onProgress → the reportProgress `if (!onProgress) return`
             // short-circuit is exercised on every call site.
             const res = await runTenantDekRotation({
@@ -152,6 +159,7 @@ describeFn('runTenantDekRotation — executor branches (real DB)', () => {
             });
             expect(res.totalErrors).toBe(0);
             expect(res.previousEncryptedDekCleared).toBe(true);
+            expect(res.previousDekHeldUntil).toBeNull();
             expect(res.totalRewritten).toBeGreaterThanOrEqual(1);
 
             const after = await prisma.tenant.findUnique({
@@ -187,6 +195,8 @@ describeFn('runTenantDekRotation — executor branches (real DB)', () => {
                 data: { tenantId: tenant.id, title: 'already-new', threat: encryptWithKey(newDek, 'new plaintext') },
             });
 
+            await elapseDekHold(prisma, tenant.id);
+
             // batchSize: 0 → clamped to Math.max(1, 0) = 1, exercising the
             // clamp branch + per-batch cursor pagination.
             const res = await runTenantDekRotation({
@@ -200,6 +210,56 @@ describeFn('runTenantDekRotation — executor branches (real DB)', () => {
             expect(res.previousEncryptedDekCleared).toBe(true);
         } finally {
             await cleanupTenant(tenant.id);
+        }
+    });
+
+    it('inside the hold: the rows move, the previous key stays, and the daily job finishes it once it is due', async () => {
+        const rotating = async (label: string) => {
+            const slug = `${SUITE}-${label}-${randomUUID().slice(0, 6)}`;
+            return prisma.tenant.create({
+                data: {
+                    name: slug,
+                    slug,
+                    encryptedDek: wrapDek(generateDek()),
+                    previousEncryptedDek: wrapDek(generateDek()),
+                },
+            });
+        };
+        const held = await rotating('held');
+        const due = await rotating('due');
+        try {
+            const res = await runTenantDekRotation({ tenantId: held.id, initiatedByUserId: actorUserId });
+            expect(res.totalErrors).toBe(0);
+            expect(res.previousEncryptedDekCleared).toBe(false);
+            expect(Date.parse(res.previousDekHeldUntil!)).toBeGreaterThan(Date.now());
+            expect(
+                (await prisma.tenant.findUniqueOrThrow({ where: { id: held.id } })).previousEncryptedDek,
+            ).toBe(held.previousEncryptedDek);
+
+            await elapseDekHold(prisma, due.id);
+            expect(await resumeHeldDekRotations({ tenantId: held.id })).toEqual({ due: 0, enqueued: 0 });
+            expect(await resumeHeldDekRotations({ tenantId: due.id })).toEqual({ due: 1, enqueued: 1 });
+
+            // Every due workspace, when none is named.
+            enqueueMock.mockClear();
+            await resumeHeldDekRotations();
+            const asked = enqueueMock.mock.calls.map(([name, payload]) => ({ name, payload }));
+            expect(asked).toContainEqual({
+                name: 'tenant-dek-rotation',
+                payload: { tenantId: due.id, initiatedByUserId: null },
+            });
+            expect(asked.filter(({ payload }) => 'tenantId' in payload && payload.tenantId === held.id)).toEqual([]);
+
+            // One that could not be enqueued is not counted as asked for.
+            enqueueMock.mockRejectedValueOnce(new Error('queue unavailable'));
+            expect(await resumeHeldDekRotations({ tenantId: due.id })).toEqual({ due: 1, enqueued: 0 });
+
+            // The run the daily job asks for has no initiator, and finishes.
+            const finished = await runTenantDekRotation({ tenantId: due.id, initiatedByUserId: null });
+            expect(finished.previousEncryptedDekCleared).toBe(true);
+        } finally {
+            await cleanupTenant(held.id);
+            await cleanupTenant(due.id);
         }
     });
 });

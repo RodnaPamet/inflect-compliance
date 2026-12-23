@@ -12,8 +12,9 @@
  * Two independent gates now stand in the way, either of which stops that:
  *
  *   1. **Every recipient must resolve.** An address is acceptable only if it
- *      belongs to an ACTIVE member of the tenant, or matches the tenant's
- *      configured external allowlist. Anything else is rejected by name.
+ *      belongs to an ACTIVE member of the tenant whose role reaches the
+ *      product, or matches the tenant's configured external allowlist.
+ *      Anything else is rejected by name.
  *   2. **Aiming off-tenant is an elevation.** If any recipient is a non-member,
  *      the caller needs `reports.schedule_external` (OWNER/ADMIN), because a
  *      schedule keeps sending long after its author loses access.
@@ -31,6 +32,7 @@ import type { RequestContext } from '../types';
 import { runInTenantContext } from '@/lib/db-context';
 import { badRequest, forbidden } from '@/lib/errors/types';
 import { hashForLookup } from '@/lib/security/encryption';
+import { CONFINED_ROLES } from '@/lib/roles';
 
 /**
  * Hard cap on recipients per schedule.
@@ -149,6 +151,10 @@ function uniqueNormalised(recipients: string[]): string[] {
 /**
  * Sort addresses into ACTIVE members, allowlisted externals, and the rest.
  *
+ * A member confined to a namespace of its own (an External auditor, a Client)
+ * opens no report here, so its address is an outside one: an administrator
+ * puts it on the allowlist, as for an audit firm with no account.
+ *
  * Membership is matched on `User.emailHash` (#5185). `User.email` is stored
  * encrypted with a random IV, and the PII middleware rewrites an equality on
  * it to the hash column only for the queried model's OWN fields, never a
@@ -171,6 +177,7 @@ async function classifyRecipients(
                 where: {
                     tenantId: ctx.tenantId,
                     status: 'ACTIVE',
+                    role: { notIn: [...CONFINED_ROLES] },
                     user: { emailHash: { in: [...hashByEmail.values()] } },
                 },
                 select: { user: { select: { emailHash: true } } },

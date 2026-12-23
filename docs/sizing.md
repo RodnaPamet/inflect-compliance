@@ -25,7 +25,7 @@ The services in `deploy/docker-compose.prod.yml`:
 | `caddy` | `caddy:2.11-alpine` | TLS and reverse proxy. Publishes the only host ports, 80 and 443. | 256 MB, 1.0 CPU |
 | `app` | `ghcr.io/rodnapamet/inflect-compliance:latest` | Next.js web server. Runs `prisma migrate deploy` when it starts. | 1 GB, 1.5 CPU (memory from measured peaks, C1b) |
 | `worker` | the same image | BullMQ worker and scheduler (`scripts/worker.ts`, `scripts/scheduler.ts`). | 1 GB, 1.0 CPU, half CPU weight (memory from measured peaks, C1b) |
-| `pgbouncer` | `edoburu/pgbouncer:latest` | Transaction-mode pool between `app`/`worker` and Postgres. | 128 MB, 1.0 CPU; `DEFAULT_POOL_SIZE` 25, `MAX_DB_CONNECTIONS` 50, `MAX_CLIENT_CONN` 200 |
+| `pgbouncer` | `edoburu/pgbouncer:v1.26.2-p0`, by digest | Transaction-mode pool between `app`/`worker` and Postgres. | 128 MB, 1.0 CPU; `DEFAULT_POOL_SIZE` 25, `MAX_DB_CONNECTIONS` 50, `MAX_CLIENT_CONN` 200 |
 | `postgres` | `ghcr.io/rodnapamet/postgres-pgvector:16-alpine` (`postgres:16-alpine` plus pgvector) | The database. | 2 GB, 1.5 CPU; `max_connections` is not set |
 | `redis` | `redis:7-alpine` | BullMQ job queue, rate limits, cache. AOF persistence on. | 768 MB, 1.0 CPU; `--maxmemory 256mb`, `--maxmemory-policy noeviction` |
 | `clamav` | `clamav/clamav:1.4.7`, by digest | Virus scan of uploaded files. | 3 GB, 1.0 CPU, half CPU weight |

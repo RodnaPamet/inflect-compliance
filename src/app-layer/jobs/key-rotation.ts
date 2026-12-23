@@ -4,10 +4,11 @@
  * Rotates one tenant's key material forward onto the currently-
  * primary `DATA_ENCRYPTION_KEY`. Two concrete side-effects:
  *
- *   1. **Re-wrap the tenant DEK.** `Tenant.encryptedDek` holds the
- *      tenant's 32-byte DEK wrapped under the KEK. After a master-
- *      KEK rotation the DEK is still valid — we just need to re-wrap
- *      it under the new KEK so the row stays readable once
+ *   1. **Re-wrap the tenant's DEKs.** `Tenant.encryptedDek` holds the
+ *      tenant's 32-byte DEK wrapped under the KEK, and while a workspace
+ *      rotation is open `Tenant.previousEncryptedDek` holds the one it
+ *      replaced. After a master-KEK rotation both are still valid — they
+ *      need re-wrapping under the new KEK so the row stays readable once
  *      `DATA_ENCRYPTION_KEY_PREVIOUS` is retired.
  *
  *   2. **Re-encrypt v1 ciphertexts.** Any column the field-encryption
@@ -20,12 +21,16 @@
  *      previous-key env var without losing access. A
  *      `TENANT_SEALED_COLUMNS` value is re-sealed through
  *      `sealTenantSecret` instead (#5969), which moves it under the
- *      tenant's own key (`v2:`) once that brake is off.
+ *      tenant's own key (`v2:`) once that brake is off. So is a value whose
+ *      row refuses the rewrite: a write-once row may admit only a re-seal
+ *      under the tenant's key.
  *
  *      Such a column can also hold text somebody typed that starts
  *      `v1:` ("v1: first draft"), stored unencrypted while the write path
  *      judged ciphertext by its prefix. It is encrypted here rather than
- *      reported as a value no key opens.
+ *      reported as a value no key opens. A damaged ciphertext can look like
+ *      one, so each is logged (`sealed_as_text`) for a person to look at while
+ *      the previous key is still configured.
  *
  *      v2 ciphertexts are out of scope — they're wrapped under the
  *      tenant DEK, not the master KEK, so master rotation leaves
@@ -42,6 +47,14 @@
  *   progress intact; re-running the job picks up from wherever the
  *   SELECT cursor stops finding v1 rows belonging to this tenant.
  *
+ * ## Overlap with a workspace key rotation
+ *
+ * The two never undo each other. The re-wrap is conditional on both key
+ * columns still holding what it read, and moves both at once; the workspace
+ * rotation's swap and its retirement are conditional the same way; and the
+ * `tenant_data_key_guard` trigger refuses the current key changing alone while
+ * a rotation is open. Whichever loses reads the row again.
+ *
  * ## Idempotency
  *
  * - DEK re-wrap is a no-op if the DEK is already wrapped under the
@@ -54,12 +67,9 @@
  *
  *   - Tenant-DEK rotation (generating a new per-tenant DEK and
  *     re-encrypting every v2 ciphertext). That's a separate
- *     higher-privilege operation that requires a dedicated schema
- *     column to hold both old and new wrapped DEKs atomically.
- *     See `rotateTenantDek` in `src/lib/security/tenant-key-manager.ts`
- *     — stubbed today with a runbook-carrying error, pending real
- *     implementation. The `previousEncryptedDek` schema column this
- *     stub reserves is now in place.
+ *     higher-privilege operation: `rotateTenantDek` in
+ *     `src/lib/security/tenant-key-manager.ts`, and its sweep in
+ *     `tenant-dek-rotation.ts`.
  *   - Master-key material distribution. The operator still sets
  *     `DATA_ENCRYPTION_KEY` / `DATA_ENCRYPTION_KEY_PREVIOUS`
  *     outside the application.
@@ -76,13 +86,14 @@ import {
     encryptField,
     decryptField,
     isSealedEnvelope,
+    mayBeDamagedEnvelope,
 } from '@/lib/security/encryption';
 import {
     unwrapDek,
     wrapDek,
     isWrappedDek,
 } from '@/lib/security/tenant-keys';
-import { clearTenantDekCache } from '@/lib/security/tenant-key-manager';
+import { clearTenantDekCache, clearTenantPreviousDekCache } from '@/lib/security/tenant-key-manager';
 import { TENANT_SEALED_COLUMNS } from '@/lib/security/encrypted-fields';
 import { sealTenantSecret } from '@/lib/security/tenant-sealed';
 import {
@@ -138,53 +149,75 @@ function assertIdentifier(name: string, kind: string): void {
 
 // ─── DEK re-wrap ────────────────────────────────────────────────────
 
+/** How often a re-wrap is tried again when the key columns moved under it. */
+const REWRAP_ATTEMPTS = 3;
+
 /**
- * Re-wrap this tenant's DEK under the current primary KEK. Idempotent
+ * Re-wrap this tenant's DEKs under the current primary KEK: the current one,
+ * and the previous one while a workspace key rotation is open. Idempotent
  * in outcome (the unwrapped DEK bytes are identical; only the wrap
  * changes) but we always perform the work — we can't cheaply check
  * "is this already under the primary KEK?" without decrypting with
  * the current primary, which we're doing anyway.
  *
- * Also invalidates the tenant-key-manager cache for this tenant so
+ * Conditional on the two values read. A workspace rotation that landed since
+ * would otherwise be undone: its new key overwritten by a re-wrap of the one it
+ * replaced.
+ *
+ * Also invalidates the tenant-key-manager caches for this tenant so
  * subsequent requests re-unwrap fresh under the new KEK.
  */
-async function rewrapTenantDek(tenantId: string): Promise<{
+async function rewrapTenantDeks(tenantId: string): Promise<{
     ok: boolean;
     error?: string;
 }> {
-    const tenant = await prisma.tenant.findUnique({
-        where: { id: tenantId },
-        select: { encryptedDek: true },
-    });
-    if (!tenant) {
-        return { ok: false, error: 'tenant not found' };
-    }
-    if (!tenant.encryptedDek) {
-        // No DEK yet — handled by tenant-key-manager's lazy-init path.
-        // Not our concern.
-        return { ok: true };
-    }
-    if (!isWrappedDek(tenant.encryptedDek)) {
-        return { ok: false, error: 'encryptedDek is not a valid wrapped DEK' };
-    }
-
     try {
-        // Dual-KEK decrypt handles the rotation: if the DEK was wrapped
-        // under the OLD KEK and primary is NEW, the fallback inside
-        // `decryptField` unwraps successfully.
-        const dek = unwrapDek(tenant.encryptedDek);
-        const rewrapped = wrapDek(dek);
-        await prisma.tenant.update({
-            where: { id: tenantId },
-            data: { encryptedDek: rewrapped },
-        });
-        // Drop the cached raw DEK so future requests re-unwrap under
-        // the new KEK. (The raw bytes are identical, so functionally
-        // the cache is already correct — but clearing keeps the
-        // invariant "cached DEK came from the latest wrap" true,
-        // which simplifies future rotation debugging.)
-        clearTenantDekCache(tenantId);
-        return { ok: true };
+        // Re-reads one row, and only after a lost compare-and-swap.
+        for (let attempt = 0; attempt < REWRAP_ATTEMPTS; attempt++) { // guardrail-allow: n+1
+            const tenant = await prisma.tenant.findUnique({
+                where: { id: tenantId },
+                select: { encryptedDek: true, previousEncryptedDek: true },
+            });
+            if (!tenant) {
+                return { ok: false, error: 'tenant not found' };
+            }
+            const { encryptedDek, previousEncryptedDek } = tenant;
+            if (!encryptedDek) {
+                // No DEK yet — handled by tenant-key-manager's lazy-init path.
+                // Not our concern.
+                return { ok: true };
+            }
+            if (!isWrappedDek(encryptedDek)) {
+                return { ok: false, error: 'encryptedDek is not a valid wrapped DEK' };
+            }
+            if (previousEncryptedDek && !isWrappedDek(previousEncryptedDek)) {
+                return { ok: false, error: 'previousEncryptedDek is not a valid wrapped DEK' };
+            }
+
+            // Dual-KEK decrypt handles the rotation: if a DEK was wrapped
+            // under the OLD KEK and primary is NEW, the fallback inside
+            // `decryptField` unwraps successfully.
+            const updated = await prisma.tenant.updateMany({
+                where: { id: tenantId, encryptedDek, previousEncryptedDek },
+                data: {
+                    encryptedDek: wrapDek(unwrapDek(encryptedDek)),
+                    ...(previousEncryptedDek
+                        ? { previousEncryptedDek: wrapDek(unwrapDek(previousEncryptedDek)) }
+                        : {}),
+                },
+            });
+            if (updated.count === 1) {
+                // Drop the cached raw DEKs so future requests re-unwrap under
+                // the new KEK. (The raw bytes are identical, so functionally
+                // the cache is already correct — but clearing keeps the
+                // invariant "cached DEK came from the latest wrap" true,
+                // which simplifies future rotation debugging.)
+                clearTenantDekCache(tenantId);
+                clearTenantPreviousDekCache(tenantId);
+                return { ok: true };
+            }
+        }
+        return { ok: false, error: 'the key columns changed during every attempt' };
     } catch (err) {
         return {
             ok: false,
@@ -197,6 +230,9 @@ async function rewrapTenantDek(tenantId: string): Promise<{
 
 /** The sweep's page size. Named once so the two sweeps cannot disagree. */
 const DEFAULT_BATCH_SIZE = 500;
+
+/** How a decrypted value is sealed again. */
+type Seal = (plaintext: string) => string | Promise<string>;
 
 async function rewriteV1Field(
     /**
@@ -215,7 +251,7 @@ async function rewriteV1Field(
      * `TENANT_SEALED_COLUMNS` column passes `sealTenantSecret` for its tenant
      * (#5969).
      */
-    seal: (plaintext: string) => string | Promise<string> = encryptField,
+    seal: Seal = encryptField,
     /**
      * Whether the column holds text people type, and so may hold a `v1:` value
      * that never was ciphertext. True for an `encryptedColumns` one. A credential or a
@@ -223,6 +259,8 @@ async function rewriteV1Field(
      * decrypt stays an error.
      */
     holdsTypedText = false,
+    /** Tried once when the row refuses the first. */
+    sealWhenRefused?: Seal,
 ): Promise<KeyRotationPerFieldResult> {
     assertIdentifier(model, 'model');
     assertIdentifier(field, 'field');
@@ -273,6 +311,17 @@ async function rewriteV1Field(
     `;
     const bindsFor = (lastId: string | null): unknown[] =>
         scoped ? [tenantId, batchSize, lastId] : [batchSize, lastId];
+    // Conditional on the value read: a user edit that landed after the SELECT
+    // is newer than our plaintext and must not be overwritten with it (#5109).
+    // A row that moved on was written by the middleware under the current key,
+    // so it needs nothing from this sweep.
+    const store = (row: { id: string; value: string }, fresh: string): Promise<number> =>
+        prisma.$executeRawUnsafe(
+            `UPDATE ${modelTable(model)} SET "${field}" = $1 WHERE ${idAsText(model)} = $2 AND "${field}" = $3`,
+            fresh,
+            row.id,
+            row.value,
+        );
     let lastId: string | null = null;
 
     while (true) {
@@ -297,10 +346,10 @@ async function rewriteV1Field(
         out.scanned += rows.length;
 
         for (const row of rows) {
+            const typedText = holdsTypedText && !isSealedEnvelope(row.value);
             let plaintext: string;
             try {
                 // Dual-KEK decrypt — handles both keys.
-                const typedText = holdsTypedText && !isSealedEnvelope(row.value);
                 plaintext = typedText ? row.value : decryptField(row.value);
             } catch (err) {
                 out.errors++;
@@ -334,18 +383,26 @@ async function rewriteV1Field(
             }
 
             try {
-                // Conditional on the value read: a user edit that landed
-                // after the SELECT is newer than our plaintext and must
-                // not be overwritten with it (#5109). A row that moved on
-                // was written by the middleware under the current key, so
-                // it needs nothing from this sweep.
-                const updated = await prisma.$executeRawUnsafe(
-                    `UPDATE ${modelTable(model)} SET "${field}" = $1 WHERE ${idAsText(model)} = $2 AND "${field}" = $3`,
-                    fresh,
-                    row.id,
-                    row.value,
-                );
+                let updated: number;
+                try {
+                    updated = await store(row, fresh);
+                } catch (err) {
+                    // A write-once row may admit one change: its sealed value
+                    // moving under the tenant's own key.
+                    if (!sealWhenRefused) throw err;
+                    updated = await store(row, await sealWhenRefused(plaintext));
+                }
                 if (updated > 0) out.rewritten++;
+                if (updated > 0 && typedText) {
+                    logger.warn('key-rotation.sealed_as_text', {
+                        component: 'key-rotation',
+                        tenantId,
+                        model,
+                        field,
+                        id: row.id,
+                        mayBeDamagedCiphertext: mayBeDamagedEnvelope(row.value),
+                    });
+                }
             } catch (err) {
                 out.errors++;
                 logger.error('key-rotation.update_failed', {
@@ -371,7 +428,7 @@ async function rewriteV1Field(
 /**
  * Run the full rotation for one tenant. Structured as:
  *   1. Audit-log "started" event.
- *   2. Re-wrap Tenant.encryptedDek.
+ *   2. Re-wrap Tenant.encryptedDek, and previousEncryptedDek when it is set.
  *   3. For each encrypted (model, field) whose model has a tenantId
  *      column, re-encrypt v1 ciphertexts.
  *   4. Audit-log "completed" event with summary.
@@ -430,7 +487,7 @@ export async function runKeyRotation(
             });
 
             // 1. DEK re-wrap.
-            const dekOutcome = await rewrapTenantDek(options.tenantId);
+            const dekOutcome = await rewrapTenantDeks(options.tenantId);
 
             // 2. v1 re-encrypt per (model, field) that carries tenantId.
             //    A model without one cannot be swept per tenant; its
@@ -471,12 +528,19 @@ export async function runKeyRotation(
             interface Rotatable {
                 model: string;
                 fields: readonly string[];
-                seal: (plaintext: string) => string | Promise<string>;
+                seal: Seal;
                 holdsTypedText: boolean;
+                sealWhenRefused?: Seal;
             }
             const rotatable: Rotatable[] = [
                 ...encryptedColumns().filter((c) => c.hasTenant).map(
-                    ({ model, field }): Rotatable => ({ model, fields: [field], seal: encryptField, holdsTypedText: true }),
+                    ({ model, field }): Rotatable => ({
+                        model,
+                        fields: [field],
+                        seal: encryptField,
+                        holdsTypedText: true,
+                        sealWhenRefused: tenantSeal,
+                    }),
                 ),
                 ...Object.entries(TENANT_SEALED_COLUMNS).map(
                     ([model, fields]): Rotatable => ({ model, fields, seal: tenantSeal, holdsTypedText: false }),
@@ -489,7 +553,7 @@ export async function runKeyRotation(
                 })),
             ];
 
-            for (const { model, fields, seal, holdsTypedText } of rotatable) {
+            for (const { model, fields, seal, holdsTypedText, sealWhenRefused } of rotatable) {
                 // Probe — does this model have a tenantId column? We
                 // infer from the Prisma model by attempting a small
                 // COUNT(*). Cheaper than walking DMMF; the probe
@@ -505,6 +569,7 @@ export async function runKeyRotation(
                         batchSize,
                         seal,
                         holdsTypedText,
+                        sealWhenRefused,
                     );
                     perField.push(result);
                     totalScanned += result.scanned;

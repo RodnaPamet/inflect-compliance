@@ -1,13 +1,15 @@
 /**
  * Per-tenant DEK rotation re-encrypt sweep.
  *
- * Triggered by `rotateTenantDek` (in `src/lib/security/tenant-key-manager.ts`)
+ * Enqueued by `rotateTenantDek` (in `src/lib/security/tenant-key-manager.ts`)
  * AFTER the atomic DEK swap moves the prior wrapped DEK into
  * `Tenant.previousEncryptedDek` and writes a fresh DEK to
- * `Tenant.encryptedDek`. This job's job is to walk every v2
- * ciphertext belonging to the rotated tenant and rewrite it under the
- * new primary DEK, then clear `previousEncryptedDek` so the dual-DEK
- * fallback in the encryption middleware can stop attempting it.
+ * `Tenant.encryptedDek`, and again by the daily `data-lifecycle` job once the
+ * previous key may be retired (`resumeHeldDekRotations`). It walks every v2
+ * ciphertext belonging to the rotated tenant and rewrites it under the
+ * new primary DEK, then clears `previousEncryptedDek`.
+ *
+ * The rule it keeps: a key is retired only once nothing is sealed under it.
  *
  * ## Concrete steps
  *
@@ -19,7 +21,8 @@
  *
  *   2. For each (model, field) the field-encryption layer writes
  *      (`encryptedColumns`, wider than the manifest), and in
- *      `TENANT_SEALED_COLUMNS` (#5969), walk rows carrying a v2 ciphertext.
+ *      `TENANT_SEALED_COLUMNS` (#5969), and in the columns the layer sealed
+ *      once (`FORMERLY_SEALED_COLUMNS`), walk rows carrying a v2 ciphertext.
  *      A table with no `tenantId` can hold this tenant's values too, sealed
  *      in its context; there, a value that opens under neither of its keys is
  *      another tenant's, and is left alone rather than counted as an error.
@@ -32,40 +35,48 @@
  *        - Re-encrypt with the new primary DEK.
  *        - Single-row UPDATE.
  *
- *   3. On success (totalErrors === 0), clear
- *      `Tenant.previousEncryptedDek` and invalidate the previous-DEK
- *      cache. On failure, leave the column populated — the dual-DEK
- *      fallback keeps reads working until the operator investigates
- *      and re-enqueues.
+ *   3. Retire the previous DEK, only when all of these hold:
+ *        - Its HOLD was over when the job started. Other processes keep the
+ *          key they read for up to `KEY_CACHE_TTL_MS`, so a value can be
+ *          sealed under the previous key after the sweep passed its row. The
+ *          hold is the database's (`tenant_previous_key_hold()`), and its
+ *          trigger refuses an earlier retirement from any writer.
+ *        - The sweep had no error.
+ *        - A second, read-only pass over the same columns finds every value
+ *          of the workspace opening under the new key alone.
+ *      During the hold a clean run ends with `previousEncryptedDekCleared:
+ *      false` and `previousDekHeldUntil`, and the daily job finishes it. After
+ *      a failure the column stays populated, so the dual-DEK fallback keeps
+ *      reads working, and the daily job tries again.
  *
  * ## Idempotency
  *
- * Re-runs after a crash are safe:
- *   - Rows already rewritten under the new primary FAIL the
- *     decrypt-under-previous step and are skipped (we count them as
- *     "skipped: already rewritten" rather than "errors").
- *   - The final clear-previous step is gated on `totalErrors === 0`,
- *     so a partial sweep stays partial until the operator's investigation.
+ * Every run starts from the row and the stored values, so a re-run after a
+ * crash, an error or during the hold is safe, and two runs at once are too:
+ * each UPDATE is conditional on the value read, and the retirement on both
+ * key columns read.
  *
  * ## What this job does NOT do
  *
  *   - Master-KEK rotation. That's `key-rotation.ts`. The two are
  *     orthogonal: this job uses tenant DEKs (v2); `key-rotation.ts`
- *     handles v1 ciphertexts under the master KEK and re-wraps the
- *     tenant's wrapped-DEK under the new master KEK.
+ *     handles v1 ciphertexts under the master KEK and re-wraps BOTH of the
+ *     tenant's wrapped DEKs, so the two rotations may overlap.
  *   - v1 ciphertexts. Those carry no tenant-DEK envelope; they're
  *     untouched by a per-tenant DEK rotation.
  *   - Pre-encryption legacy values. Only values starting `v2:` are read.
  *     Most are ciphertext; the rest are text somebody typed ("v2: rollout
  *     plan"), stored unencrypted while the write path judged ciphertext by
  *     its prefix. Those are encrypted here, because counting them as
- *     unreadable would keep the previous DEK for ever.
+ *     unreadable would keep the previous DEK for ever. A damaged ciphertext
+ *     can look like one, so each is logged (`sealed_as_text`) for a person to
+ *     look at while the previous DEK is still held.
  */
 
 import crypto from 'crypto';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
-import { encryptedColumns, idAsText } from '@/lib/db/encrypted-columns';
+import { FORMERLY_SEALED_COLUMNS, encryptedColumns, idAsText } from '@/lib/db/encrypted-columns';
 import { modelTable } from '@/lib/db/model-table';
 import { runJob } from '@/lib/observability/job-runner';
 import { logger } from '@/lib/observability/logger';
@@ -73,6 +84,7 @@ import {
     encryptWithKey,
     decryptWithKey,
     isSealedEnvelope,
+    mayBeDamagedEnvelope,
 } from '@/lib/security/encryption';
 import {
     unwrapDek,
@@ -83,6 +95,7 @@ import {
 } from '@/lib/security/tenant-key-manager';
 import { TENANT_SEALED_COLUMNS } from '@/lib/security/encrypted-fields';
 import { appendAuditEntry } from '@/lib/audit/audit-writer';
+import { enqueue } from './queue';
 
 // ─── Types ──────────────────────────────────────────────────────────
 
@@ -99,7 +112,8 @@ export interface TenantDekRotationProgress {
      * Lifecycle phase. Strict ordering:
      *   - `starting`    job entered, fields not yet enumerated
      *   - `sweeping`    iterating per (model, field), per-batch updates
-     *   - `finalising`  sweep done, clearing previousEncryptedDek
+     *   - `finalising`  sweep done; checking and retiring the previous DEK
+     *                   when its hold is over
      *   - `complete`    final state, no further updates
      *   - `noop`        previousEncryptedDek already clear (sibling won)
      */
@@ -120,7 +134,8 @@ export interface TenantDekRotationProgress {
 
 export interface TenantDekRotationOptions {
     tenantId: string;
-    initiatedByUserId: string;
+    /** Null when the daily job finishes a rotation nobody is waiting for. */
+    initiatedByUserId: string | null;
     requestId?: string;
     /** Override SELECT batch size per (model, field). Default 500. */
     batchSize?: number;
@@ -146,6 +161,8 @@ export interface TenantDekRotationPerFieldResult {
 export interface TenantDekRotationResult {
     tenantId: string;
     previousEncryptedDekCleared: boolean;
+    /** Set while the previous DEK is kept because its hold is not over. */
+    previousDekHeldUntil: string | null;
     perField: TenantDekRotationPerFieldResult[];
     totalScanned: number;
     totalRewritten: number;
@@ -215,7 +232,64 @@ function isUndefinedColumnError(err: unknown): boolean {
     return err instanceof Error && /column "?tenantId"? does not exist/i.test(err.message);
 }
 
-// ─── Per-field sweep ────────────────────────────────────────────────
+// ─── Walking one column ─────────────────────────────────────────────
+
+interface SweepColumn {
+    model: string;
+    field: string;
+    /**
+     * Whether the column holds text people type, and so may hold a `v2:` value
+     * that never was ciphertext. A tenant's encrypted field may; a `TENANT_SEALED_COLUMNS`
+     * credential may not, so there an unreadable value stays an error.
+     */
+    holdsTypedText: boolean;
+    /** The table has no `tenantId`, so its rows may be another tenant's. */
+    shared: boolean;
+}
+
+interface RotationKeys {
+    tenantId: string;
+    previousDek: Buffer;
+    newDek: Buffer;
+}
+
+/**
+ * The `v2:` values of one column, a page at a time.
+ *
+ * Raw SQL, so the encryption middleware does not decrypt them on the way.
+ * Cursor pagination on `id` is mandatory: rewritten rows are STILL `v2:%` (just
+ * now under the new DEK), so a no-cursor SELECT would re-fetch the same first
+ * page indefinitely.
+ */
+function sealedPages(
+    { model, field, shared }: SweepColumn,
+    tenantId: string,
+    batchSize: number,
+): AsyncGenerator<Array<{ id: string; value: string }>> {
+    // Here, not in the generator: a bad name is thrown, never counted as a column that could not be read.
+    assertIdentifier(model, 'model');
+    assertIdentifier(field, 'field');
+    const sql = `
+            SELECT ${idAsText(model)} AS id, "${field}" AS value
+            FROM ${modelTable(model)}
+            WHERE "${field}" IS NOT NULL
+              AND "${field}" LIKE 'v2:%'
+              AND ($2::text IS NULL OR ${idAsText(model)} > $2)
+              ${shared ? '' : 'AND "tenantId" = $3'}
+            ORDER BY ${idAsText(model)}
+            LIMIT $1
+        `;
+    return (async function* () {
+        let lastId: string | null = null;
+        while (true) {
+            const binds: unknown[] = shared ? [batchSize, lastId] : [batchSize, lastId, tenantId];
+            const rows: Array<{ id: string; value: string }> = await prisma.$queryRawUnsafe(sql, ...binds);
+            if (rows.length > 0) yield rows;
+            if (rows.length < batchSize) return;
+            lastId = rows[rows.length - 1].id;
+        }
+    })();
+}
 
 function readsUnder(key: Buffer, value: string): boolean {
     try {
@@ -226,26 +300,15 @@ function readsUnder(key: Buffer, value: string): boolean {
     }
 }
 
+// ─── Per-field sweep ────────────────────────────────────────────────
+
 async function sweepV2Field(
-    tenantId: string,
-    previousDek: Buffer,
-    newDek: Buffer,
-    model: string,
-    field: string,
+    { tenantId, previousDek, newDek }: RotationKeys,
+    column: SweepColumn,
     batchSize: number,
-    /**
-     * Whether the column holds text people type, and so may hold a `v2:` value
-     * that never was ciphertext. A tenant's encrypted field may; a `TENANT_SEALED_COLUMNS`
-     * credential may not, so there an unreadable value stays an error.
-     */
-    holdsTypedText: boolean,
-    /** The table has no `tenantId`, so its rows may be another tenant's. */
-    shared: boolean,
     onBatch?: (batch: TenantDekRotationPerFieldResult) => Promise<void>,
 ): Promise<TenantDekRotationPerFieldResult> {
-    assertIdentifier(model, 'model');
-    assertIdentifier(field, 'field');
-
+    const { model, field, holdsTypedText, shared } = column;
     const out: TenantDekRotationPerFieldResult = {
         model,
         field,
@@ -255,33 +318,11 @@ async function sweepV2Field(
         errors: 0,
     };
 
-    // Read raw SQL — bypass the encryption middleware so we see actual
-    // v2 ciphertexts (not decrypted plaintext from the middleware's
-    // read path).
-    //
-    // Cursor pagination on `id` is mandatory here: rewritten rows are
-    // STILL `v2:%` (just now under the new DEK), so a no-cursor
-    // SELECT would re-fetch the same first batch indefinitely. We
-    // advance the cursor on every row processed (rewritten OR
-    // skipped), guaranteeing forward progress.
-    let lastId: string | null = null;
-
+    const pages = sealedPages(column, tenantId, batchSize);
     while (true) {
-        const sql = `
-            SELECT ${idAsText(model)} AS id, "${field}" AS value
-            FROM ${modelTable(model)}
-            WHERE "${field}" IS NOT NULL
-              AND "${field}" LIKE 'v2:%'
-              AND ($2::text IS NULL OR ${idAsText(model)} > $2)
-              ${shared ? '' : 'AND "tenantId" = $3'}
-            ORDER BY ${idAsText(model)}
-            LIMIT $1
-        `;
-        const binds = shared ? [batchSize, lastId] : [batchSize, lastId, tenantId];
-
-        let rows: Array<{ id: string; value: string }>;
+        let page: IteratorResult<Array<{ id: string; value: string }>>;
         try {
-            rows = await prisma.$queryRawUnsafe<Array<{ id: string; value: string }>>(sql, ...binds);
+            page = await pages.next();
         } catch (err) {
             logger.error('tenant-dek-rotation.select_failed', {
                 component: 'tenant-dek-rotation',
@@ -293,8 +334,8 @@ async function sweepV2Field(
             out.errors++;
             return out;
         }
-
-        if (rows.length === 0) break;
+        if (page.done) break;
+        const rows = page.value;
         out.scanned += rows.length;
 
         for (const row of rows) {
@@ -356,6 +397,16 @@ async function sweepV2Field(
                 );
                 if (updated > 0) {
                     out.rewritten++;
+                    if (typedText) {
+                        logger.warn('tenant-dek-rotation.sealed_as_text', {
+                            component: 'tenant-dek-rotation',
+                            tenantId,
+                            model,
+                            field,
+                            id: row.id,
+                            mayBeDamagedCiphertext: mayBeDamagedEnvelope(row.value),
+                        });
+                    }
                 } else {
                     // The row moved on. It is settled only if its current
                     // value reads under the new DEK (or the row is gone or
@@ -395,10 +446,6 @@ async function sweepV2Field(
             }
         }
 
-        // Advance cursor unconditionally so we don't re-fetch
-        // rewritten rows on the next page.
-        lastId = rows[rows.length - 1].id;
-
         // GAP-22: per-batch progress hook. Snapshot, not mutation —
         // the caller assembles the cross-field aggregate.
         if (onBatch) {
@@ -409,28 +456,116 @@ async function sweepV2Field(
                 // updateProgress must not stop the sweep.
             }
         }
-
-        if (rows.length < batchSize) break;
     }
 
     return out;
 }
 
+// ─── Retiring the previous key ──────────────────────────────────────
+
+/** Whether the previous key's hold is over, by the database's own clock and rule. */
+async function previousKeyHold(tenantId: string): Promise<{ over: boolean; until: Date | null }> {
+    const [row] = await prisma.$queryRaw<Array<{ over: boolean; until: Date | null }>>`
+        SELECT "dekRotatedAt" + tenant_previous_key_hold() AS "until",
+               COALESCE("dekRotatedAt" + tenant_previous_key_hold() <= clock_timestamp() AT TIME ZONE 'UTC', false) AS "over"
+          FROM "Tenant" WHERE id = ${tenantId}`;
+    return row ?? { over: false, until: null };
+}
+
+/** Counts one failure of the check and names the row, never its value. */
+function countFailure(
+    out: TenantDekRotationPerFieldResult,
+    tenantId: string,
+    event: string,
+    context: { id?: string; error?: unknown },
+): void {
+    out.errors++;
+    logger.error(`tenant-dek-rotation.${event}`, {
+        component: 'tenant-dek-rotation',
+        tenantId,
+        model: out.model,
+        field: out.field,
+        id: context.id,
+        error: context.error instanceof Error ? context.error.message : undefined,
+    });
+}
+
+/**
+ * Reads every value of the workspace back under the new key alone, and adds
+ * each one that does not open to its column's errors. Returns how many.
+ *
+ * A pass of its own, after the sweep: the sweep vouches for the rows it saw,
+ * and this one for the rows there are.
+ */
+async function verifyNewKeyAlone(
+    keys: RotationKeys,
+    columns: readonly SweepColumn[],
+    perField: TenantDekRotationPerFieldResult[],
+    batchSize: number,
+): Promise<number> {
+    const { tenantId, previousDek, newDek } = keys;
+    let failures = 0;
+    for (const [index, column] of columns.entries()) {
+        const out = perField[index];
+        const before = out.errors;
+        try {
+            for await (const rows of sealedPages(column, tenantId, batchSize)) {
+                for (const row of rows) {
+                    // Without a workspace on the row, all that can be asked is
+                    // that the previous key opens nothing here any more.
+                    const settled = column.shared
+                        ? !readsUnder(previousDek, row.value)
+                        : readsUnder(newDek, row.value);
+                    if (!settled) countFailure(out, tenantId, 'not_under_new_key', { id: row.id });
+                }
+            }
+        } catch (error) {
+            countFailure(out, tenantId, 'verification_failed', { error });
+        }
+        failures += out.errors - before;
+    }
+    return failures;
+}
+
+/** How often the retirement is tried again when a master-key rotation re-wrapped the row meanwhile. */
+const RETIRE_ATTEMPTS = 3;
+
+/**
+ * Clears `Tenant.previousEncryptedDek`, only while the row still holds the two
+ * keys this run verified. A master-key rotation may have re-wrapped them since;
+ * the keys inside decide, not the wraps.
+ */
+async function retirePreviousKey(keys: RotationKeys): Promise<boolean> {
+    const { tenantId, previousDek, newDek } = keys;
+    // Re-reads one row, and only after a lost compare-and-swap.
+    for (let attempt = 0; attempt < RETIRE_ATTEMPTS; attempt++) { // guardrail-allow: n+1
+        const row = await prisma.tenant.findUnique({
+            where: { id: tenantId },
+            select: { encryptedDek: true, previousEncryptedDek: true },
+        });
+        if (!row?.encryptedDek || !unwrapDek(row.encryptedDek).equals(newDek)) return false;
+        if (row.previousEncryptedDek === null) return true; // another run retired it
+        if (!unwrapDek(row.previousEncryptedDek).equals(previousDek)) return false;
+
+        const cleared = await prisma.tenant.updateMany({
+            where: {
+                id: tenantId,
+                encryptedDek: row.encryptedDek,
+                previousEncryptedDek: row.previousEncryptedDek,
+            },
+            data: { previousEncryptedDek: null },
+        });
+        if (cleared.count === 1) return true;
+    }
+    return false;
+}
+
 // ─── Public entry point ─────────────────────────────────────────────
 
 /**
- * Run the full per-tenant DEK re-encrypt sweep. Structured as:
- *   1. Audit-log "started" event.
- *   2. Resolve previous DEK directly (bypass cache — we want a fresh
- *      read of the column).
- *   3. Resolve new primary DEK via the manager's cache.
- *   4. For each encrypted (model, field), shared tables included,
- *      sweep v2 ciphertexts.
- *   5. On totalErrors === 0: clear `previousEncryptedDek`, drop the
- *      previous-DEK cache, log + audit completion.
- *   6. On totalErrors > 0: leave `previousEncryptedDek` populated for
- *      the dual-DEK fallback; audit completion with errors so the
- *      operator can investigate and re-enqueue.
+ * Run the per-tenant DEK re-encrypt sweep, and retire the previous DEK when it
+ * may go (see the module docblock for the conditions). With errors, or during
+ * the hold, `previousEncryptedDek` stays for the dual-DEK fallback.
  */
 export async function runTenantDekRotation(
     options: TenantDekRotationOptions,
@@ -514,6 +649,7 @@ export async function runTenantDekRotation(
                 return {
                     tenantId,
                     previousEncryptedDekCleared: false,
+                    previousDekHeldUntil: null,
                     perField: [],
                     totalScanned: 0,
                     totalRewritten: 0,
@@ -546,6 +682,12 @@ export async function runTenantDekRotation(
                 );
             }
 
+            const keys: RotationKeys = { tenantId, previousDek, newDek };
+
+            // Asked BEFORE the sweep: what the sweep and the check after it
+            // read must all have been written after the hold was over.
+            const hold = await previousKeyHold(tenantId);
+
             const perField: TenantDekRotationPerFieldResult[] = [];
             let totalScanned = 0;
             let totalRewritten = 0;
@@ -555,14 +697,16 @@ export async function runTenantDekRotation(
             // First pass — enumerate the (model, field) pairs we'll
             // sweep so the progress payload can include `fieldsTotal`
             // from the very first update.
-            const fieldsToSweep: Array<{ model: string; field: string; holdsTypedText: boolean; shared: boolean }> =
-                encryptedColumns().map(({ model, field, hasTenant }) => ({
-                    model,
-                    field,
-                    // Typed text on a shared table belongs to no tenant's key.
-                    holdsTypedText: hasTenant,
-                    shared: !hasTenant,
-                }));
+            const fieldsToSweep: SweepColumn[] = encryptedColumns().map(({ model, field, hasTenant }) => ({
+                model,
+                field,
+                // Typed text on a shared table belongs to no tenant's key.
+                holdsTypedText: hasTenant,
+                shared: !hasTenant,
+            }));
+            for (const { model, field, hasTenant } of FORMERLY_SEALED_COLUMNS) {
+                fieldsToSweep.push({ model, field, holdsTypedText: false, shared: !hasTenant });
+            }
             // The columns sealed explicitly under the tenant's key through
             // `sealTenantSecret` (#5969): every integration's credentials.
             // Their `v2:` values are the same envelope under the same key, so
@@ -576,7 +720,7 @@ export async function runTenantDekRotation(
             const fieldsTotal = fieldsToSweep.length;
 
             for (let idx = 0; idx < fieldsToSweep.length; idx++) {
-                const { model, field, holdsTypedText, shared } = fieldsToSweep[idx];
+                const { model, field } = fieldsToSweep[idx];
 
                 // Initial per-field update — useful for surfacing the
                 // model+field name even before the first batch lands.
@@ -593,14 +737,9 @@ export async function runTenantDekRotation(
                 });
 
                 const result = await sweepV2Field(
-                    tenantId,
-                    previousDek,
-                    newDek,
-                    model,
-                    field,
+                    keys,
+                    fieldsToSweep[idx],
                     batchSize,
-                    holdsTypedText,
-                    shared,
                     // Per-batch progress: roll the running per-field
                     // counters into the cumulative totals so the GET
                     // status endpoint shows monotonic increase.
@@ -635,28 +774,17 @@ export async function runTenantDekRotation(
                 totalErrors,
             });
 
-            // Final clear — only when the sweep is clean. A partial
-            // sweep (errors > 0) leaves previousEncryptedDek
-            // populated so the middleware's fallback keeps reads
-            // working; the operator re-enqueues after investigation.
+            // The previous key goes only when its hold is over, the sweep was
+            // clean, and every value then reads under the new key alone.
             let previousEncryptedDekCleared = false;
-            if (totalErrors === 0) {
-                await prisma.tenant.update({
-                    where: { id: tenantId },
-                    data: { previousEncryptedDek: null },
-                });
-                clearTenantPreviousDekCache(tenantId);
-                // Every row either was rewritten under the new DEK or
-                // was verified to read under it, so the previous DEK is
-                // no longer needed by any row this sweep saw.
-                previousEncryptedDekCleared = true;
-            } else {
-                // Drop the in-process previous-DEK cache anyway so a
-                // re-run in this process picks up whatever fresh
-                // state the operator's investigation left behind.
-                clearTenantPreviousDekCache(tenantId);
-                clearTenantDekCache(tenantId);
+            if (hold.over && totalErrors === 0) {
+                totalErrors += await verifyNewKeyAlone(keys, fieldsToSweep, perField, batchSize);
+                previousEncryptedDekCleared = totalErrors === 0 && (await retirePreviousKey(keys));
             }
+            const previousDekHeldUntil = hold.over ? null : (hold.until?.toISOString() ?? null);
+            // Whatever happened, this process asks the row again.
+            clearTenantPreviousDekCache(tenantId);
+            clearTenantDekCache(tenantId);
 
             const durationMs = Date.now() - started;
 
@@ -671,6 +799,7 @@ export async function runTenantDekRotation(
                 metadataJson: {
                     jobRunId,
                     previousEncryptedDekCleared,
+                    previousDekHeldUntil,
                     totalScanned,
                     totalRewritten,
                     totalSkipped,
@@ -685,6 +814,7 @@ export async function runTenantDekRotation(
                 tenantId,
                 jobRunId,
                 previousEncryptedDekCleared,
+                previousDekHeldUntil,
                 totalScanned,
                 totalRewritten,
                 totalSkipped,
@@ -705,6 +835,7 @@ export async function runTenantDekRotation(
             return {
                 tenantId,
                 previousEncryptedDekCleared,
+                previousDekHeldUntil,
                 perField,
                 totalScanned,
                 totalRewritten,
@@ -721,4 +852,38 @@ export async function runTenantDekRotation(
 /** @internal — expose for tests that need to reset cross-run state. */
 export function _resetTenantDekRotationForTests(): void {
     _modelHasTenantIdCache.clear();
+}
+
+// ─── Finishing held rotations ───────────────────────────────────────
+
+/**
+ * Enqueues the sweep again for every workspace whose previous key may now be
+ * retired: its hold is over and it is still on the row. Run daily by
+ * `data-lifecycle`, so a rotation is finished without an operator, and one that
+ * ended with an error or was never enqueued is tried again.
+ */
+export async function resumeHeldDekRotations(
+    options: { tenantId?: string } = {},
+): Promise<{ due: number; enqueued: number }> {
+    const due = await prisma.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM "Tenant"
+         WHERE "previousEncryptedDek" IS NOT NULL
+           AND "dekRotatedAt" + tenant_previous_key_hold() <= clock_timestamp() AT TIME ZONE 'UTC'
+           AND (${options.tenantId ?? null}::text IS NULL OR id = ${options.tenantId ?? null})
+         ORDER BY id`;
+    let enqueued = 0;
+    for (const { id: tenantId } of due) {
+        try {
+            await enqueue('tenant-dek-rotation', { tenantId, initiatedByUserId: null });
+            enqueued++;
+        } catch (err) {
+            // The next daily run asks again.
+            logger.error('tenant-dek-rotation.resume_enqueue_failed', {
+                component: 'tenant-dek-rotation',
+                tenantId,
+                error: err instanceof Error ? err.message : String(err),
+            });
+        }
+    }
+    return { due: due.length, enqueued };
 }

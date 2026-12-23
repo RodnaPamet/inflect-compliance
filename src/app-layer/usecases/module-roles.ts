@@ -43,6 +43,7 @@ import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/typ
 import { announceAccessChange } from '@/lib/modules/access-changes';
 import { GRANTED_MODULES, type GrantedModuleId } from '@/lib/modules/gate';
 import { MODULE_ROLE_LAYERS } from '@/lib/modules/role-layers';
+import { isConfinedRole } from '@/lib/roles';
 import { tenantHoldsModule } from '@/lib/server/module-grants.server';
 import { logEvent } from '../events/audit';
 import { SetModuleRoleSchema } from '../schemas/module-roles.schemas';
@@ -56,9 +57,6 @@ export const MODULE_ROLE_CONFINED_ROLE = 'MODULE_ROLE_CONFINED_ROLE';
 export const MODULE_ROLE_WORKSPACE_OWNER = 'MODULE_ROLE_WORKSPACE_OWNER';
 export const MODULE_ROLE_OWNER_TIER = 'MODULE_ROLE_OWNER_TIER';
 export const MODULE_ROLE_CHANGED_MEANWHILE = 'MODULE_ROLE_CHANGED_MEANWHILE';
-
-/** The two roles that hold nothing, whatever is set. */
-const CONFINED_ROLES: readonly string[] = ['EXTERNAL_AUDITOR', 'CLIENT'];
 
 function isGrantedModule(value: string): value is GrantedModuleId {
     return (GRANTED_MODULES as readonly string[]).includes(value);
@@ -166,7 +164,7 @@ export async function setMembershipModuleRole(
                     reason: MODULE_ROLE_WORKSPACE_OWNER,
                 });
             }
-            if (CONFINED_ROLES.includes(membership.role)) {
+            if (isConfinedRole(membership.role)) {
                 throw new ConflictError('An external auditor or a client holds no module role.', {
                     reason: MODULE_ROLE_CONFINED_ROLE,
                 });

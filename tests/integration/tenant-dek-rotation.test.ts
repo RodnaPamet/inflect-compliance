@@ -44,6 +44,7 @@ import { DB_AVAILABLE } from './db-helper';
 import { prismaTestClient } from '../helpers/db';
 import type { PrismaClient } from '@prisma/client';
 import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
+import { elapseDekHold } from '../helpers/dek-rotation';
 
 // Mock the BullMQ queue so we don't need Redis for an integration
 // test focused on DB behaviour. Real job execution is covered by
@@ -300,6 +301,8 @@ describeFn('rotateTenantDek (integration — real DB)', () => {
 
         // ── Phase 2: run the sweep ──────────────────────────────────
         // Capture progress payloads so we can assert live observability.
+        // The previous key's hold is over, so this run retires it too.
+        await elapseDekHold(prisma, tenant.id);
         const progressEvents: TenantDekRotationProgress[] = [];
         const sweepResult = await runTenantDekRotation({
             tenantId: tenant.id,
@@ -415,6 +418,7 @@ describeFn('rotateTenantDek (integration — real DB)', () => {
             where: { id: tenantId },
             data: { encryptedDek: wrapDek(newDek), previousEncryptedDek: wrapDek(oldDek) },
         });
+        await elapseDekHold(prisma, tenantId);
         return newDek;
     }
 
