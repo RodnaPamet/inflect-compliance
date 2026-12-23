@@ -16,6 +16,11 @@
  * re-wraps the ciphertext, the one change the triggers admit), and no ended
  * round ever disappears.
  *
+ * The same sequences prove what the lists read of a review (A41d): after every
+ * command, the item's mark (`ReviewRepository.glanceOf`) says what its rounds
+ * read whole say, and `itemIdsAsking` finds the item for exactly the people
+ * the filter "reviewer" finds it for.
+ *
  * A command a person could be refused (a typed 4xx) is a no-op for the
  * sequence; anything else, a trigger refusing the product's own write
  * included, fails the property. Islestone's
@@ -38,6 +43,9 @@ import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
 import { DB_AVAILABLE } from './db-helper';
 import { runTenantDekRotation } from '@/app-layer/jobs/tenant-dek-rotation';
+import { reviewSummaryOf } from '@/app-layer/domain/pm/review-steps';
+import { ReviewRepository } from '@/app-layer/repositories/pm/ReviewRepository';
+import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
 import type { RequestContext } from '@/app-layer/types';
 import { createProject } from '@/app-layer/usecases/pm/project';
 import { createRecipientList } from '@/app-layer/usecases/pm/recipient-list';
@@ -176,6 +184,35 @@ describeFn('an earlier round is never rewritten, whatever the sequence', () => {
         }
     }
 
+    /** The marks the lists' read answered, by state (`none` for an item without a review). */
+    const marks = new Set<string>();
+
+    /** The lists' two review reads (A41d) against the rows read whole. */
+    async function checkGlance(item: string): Promise<void> {
+        const rounds = await prisma.workItemReviewRound.findMany({
+            where: { workItemId: item },
+            orderBy: { number: 'desc' },
+            select: { number: true, status: true, steps: { orderBy: { position: 'asc' }, select: { status: true, name: true, dueOn: true, reviewers: { where: { outcome: null, withdrawnAt: null }, select: { userId: true } } } } },
+        });
+        const day = (d: Date | null) => d?.toISOString().slice(0, 10) ?? null;
+        const open = (r: (typeof rounds)[number]) => r.steps.filter((s) => s.status === 'OPEN');
+        const whole = reviewSummaryOf(rounds.map((r) => ({ number: r.number, status: r.status, stepCount: r.steps.length, steps: open(r).map((s) => ({ name: s.name, dueOn: day(s.dueOn), pendingCount: s.reviewers.length })) })));
+        const everyone = Object.values(users);
+        const asked = everyone.filter((u) => rounds.some((r) => open(r).some((s) => s.reviewers.some((v) => v.userId === u))));
+        await runInPmContext(as('OWNER'), async (db) => {
+            const c = as('OWNER');
+            const glance = (await ReviewRepository.glanceOf(db, c, [item, 'no-such-item'])).get(item) ?? [];
+            const mark = reviewSummaryOf(glance.map((r) => ({ ...r, steps: r.steps.map((s) => ({ ...s, dueOn: day(s.dueOn) })) })));
+            expect(mark).toEqual(whole);
+            marks.add(mark?.state ?? 'none');
+            const found = await Promise.all(everyone.map(async (u) => ((await ReviewRepository.itemIdsAsking(db, c, [u])) ?? []).includes(item)));
+            expect(everyone.filter((_, i) => found[i])).toEqual(asked);
+            // The filter the lists keep past the bound finds the same items.
+            const filtered = WorkItemRepository._buildWhere(c, { kind: 'ALL' }, { reviewerId: everyone.join(',') });
+            expect((await db.workItem.count({ where: { AND: [filtered, { id: item }] } })) === 1).toBe(asked.length > 0 && (await db.workItem.count({ where: { id: item, deletedAt: null } })) === 1);
+        });
+    }
+
     /** The commands, each a real usecase as a real person. */
     const C = {
         edit: (a: Reviewer, useList: boolean) =>
@@ -273,6 +310,7 @@ describeFn('an earlier round is never rewritten, whatever the sequence', () => {
             run: async (m, ended) => {
                 await write(m);
                 await checkHistory(m.item, ended);
+                await checkGlance(m.item);
             },
             toString: () => label,
         };
@@ -309,6 +347,8 @@ describeFn('an earlier round is never rewritten, whatever the sequence', () => {
         ]);
         const statuses = await prisma.workItemReviewRound.findMany({ where: { id: { in: [...ended.keys()] } }, select: { status: true } });
         expect(new Set(statuses.map((r) => r.status))).toEqual(new Set(['RETURNED', 'COMPLETED', 'WITHDRAWN']));
+        // Every state a mark can say was compared.
+        expect([...marks].sort()).toEqual(['open', 'planned', 'returned', 'signedOff', 'withdrawn']);
         const texts = await prisma.workItemReviewer.count({ where: { roundId: { in: [...ended.keys()] }, responseText: { not: null } } });
         expect(texts).toBeGreaterThanOrEqual(3);
     });
