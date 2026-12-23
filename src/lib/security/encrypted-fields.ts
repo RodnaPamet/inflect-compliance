@@ -196,8 +196,10 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // ─── Automation ────────────────────────────────────
     //  The WEBHOOK HMAC signing key. Previously lived in
     //  `actionConfigJson.secretRef` — a plain JSON column — despite the type
-    //  documenting it as "never the raw secret".
-    AutomationRule: ['webhookSecretEncrypted'],
+    //  documenting it as "never the raw secret". Beside it, the WEBHOOK
+    //  address and header values as one JSON string; `actionConfigJson` holds
+    //  only their masked form (`src/lib/automation/webhook-mask.ts`).
+    AutomationRule: ['webhookSecretEncrypted', 'webhookDestinationEncrypted'],
 
     // ─── Personal calendar connection (#5937) ──────────
     //  The user's Google / Microsoft OAuth payload (access token, refresh

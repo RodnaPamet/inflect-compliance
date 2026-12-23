@@ -86,6 +86,12 @@ register lists a request through its subject's ACTIVE membership
 tenant's register shows an erased request; reading one takes a role that is not
 `app_user`.
 
+An ACTIVE membership shows a workspace every request of a member who joined it
+themselves (`TenantMembership.acceptedAt`). For a member who has not, it shows
+only the requests recorded in that workspace
+(`DataSubjectRequest.recordedInTenantId`), because the ones they made elsewhere
+are another customer's.
+
 The register therefore has two writers of requests — `dsar-register.ts` (an
 admin, in a tenant) and `fulfilErasureRequestWithin` (the erasure, as the
 system) — plus the container-start format repair `dsr-legacy-decrypt.ts`.
@@ -159,6 +165,8 @@ Two deviations from the original brief, both flagged: (a) `DataSubjectRequest`
 carries **no `tenantId`** — a DSAR is user-scoped/cross-tenant, and a `tenantId`
 column would (correctly) pull the table into the RLS-coverage requirement; the
 relevant tenants are derived from the user's memberships at execution time.
+`recordedInTenantId` names the workspace that recorded the request (an
+older one takes it from the audit row its recording wrote). It has no foreign key, because the request outlives the workspace.
 (b) The interactive intake (HTTP route + verification email) sequences with the
 export pipeline (Stage 2) rather than landing as a non-executing stub here.
 

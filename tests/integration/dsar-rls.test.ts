@@ -62,10 +62,13 @@ async function mkTenant(id: string) {
     });
 }
 
-/** ADMIN, never OWNER — an OWNER row would arm the last-OWNER guard on cleanup. */
-async function mkMembership(tenantId: string, userId: string, status: 'ACTIVE' | 'DEACTIVATED' = 'ACTIVE') {
+/**
+ * ADMIN, never OWNER — an OWNER row would arm the last-OWNER guard on cleanup.
+ * The person joined themselves unless `joined` is false.
+ */
+async function mkMembership(tenantId: string, userId: string, joined = true) {
     await globalPrisma.tenantMembership.create({
-        data: { tenantId, userId, role: 'ADMIN', status },
+        data: { tenantId, userId, role: 'ADMIN', status: 'ACTIVE', acceptedAt: joined ? new Date() : null },
     });
 }
 
@@ -143,7 +146,24 @@ describeFn('DataSubjectRequest RLS', () => {
         await expect(visibleTo(TENANT_A)).resolves.toEqual([DSAR_A]);
     });
 
-    it('a subject in BOTH tenants is visible to both', async () => {
+    it('a member who did not join themselves surfaces only the requests recorded here', async () => {
+        // A tenant can hold a membership the person never agreed to; what they
+        // asked for elsewhere is not its business.
+        await mkMembership(TENANT_B, USER_A, false);
+        try {
+            await expect(visibleTo(TENANT_B)).resolves.toEqual([DSAR_B]);
+            await globalPrisma.dataSubjectRequest.update({
+                where: { id: DSAR_A },
+                data: { recordedInTenantId: TENANT_B },
+            });
+            await expect(visibleTo(TENANT_B)).resolves.toEqual([DSAR_A, DSAR_B]);
+        } finally {
+            await globalPrisma.dataSubjectRequest.update({ where: { id: DSAR_A }, data: { recordedInTenantId: null } });
+            await globalPrisma.tenantMembership.deleteMany({ where: { tenantId: TENANT_B, userId: USER_A } });
+        }
+    });
+
+    it('a subject who joined BOTH tenants is visible to both', async () => {
         // Correct by design: their request is legitimately each tenant's
         // business, and this matches `scopedToTenantMembers()` exactly.
         await mkMembership(TENANT_B, USER_A);

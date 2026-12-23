@@ -15,17 +15,27 @@
  * other credential on this binding), which version (1.0 only), the quota, the
  * replay check, the egress guard and the answer. A request the core is never
  * asked about is refused for its SHAPE only: bytes that do not decode, a
- * missing or malformed `tenant`, or a body over the A2A cap.
+ * missing or malformed `tenant`, or a body over the A2A cap. Before any of it
+ * comes the per-address limit the HTTP doors get from `withApiErrorHandling`,
+ * which this process never passes through: over it, RESOURCE_EXHAUSTED, with
+ * nothing decoded, looked up or recorded.
  *
  * Messages are bounded by the same caps as the HTTP doors: 64 KiB in, 256 KiB
  * out, enforced by grpc-js before a handler runs.
  */
-import { randomUUID } from 'node:crypto';
+import { isIP } from 'node:net';
 
 import * as grpc from '@grpc/grpc-js';
 
 import { handleInboundA2a } from '@/app-layer/usecases/a2a-inbound';
 import { logger } from '@/lib/observability/logger';
+import { requestIdOrNew } from '@/lib/observability/request-id';
+import {
+    API_MUTATION_LIMIT,
+    buildRateLimitKey,
+    checkRateLimit,
+    isRateLimitBypassed,
+} from '@/lib/security/rate-limit-middleware';
 
 import { grpcRefusal, grpcToJsonRpc, type A2aGrpcRefusal } from './grpc-binding';
 
@@ -49,12 +59,49 @@ function statusError(refused: A2aGrpcRefusal): Partial<grpc.StatusObject> {
     return { code: refused.code, details: refused.status.message, metadata };
 }
 
+/** The limiter's scope: this door has its own budget, as each scope does. */
+const A2A_GRPC_RATE_LIMIT_SCOPE = 'a2a-grpc';
+
+/**
+ * The address a call is counted against. Caddy SETS `x-real-ip` to the address
+ * that connected to it, replacing whatever the caller sent, and it is the only
+ * way in from outside the compose network. `x-forwarded-for` is not read: a
+ * list is something a caller can add to. A call with no such header (the
+ * healthcheck, in-network) is counted against its own socket's address.
+ */
+function callerAddress(metadata: grpc.Metadata, peer: string): string {
+    const real = metadataValue(metadata, 'x-real-ip')?.trim();
+    if (real && isIP(real)) return real;
+    return peer.replace(/:\d+$/, '');
+}
+
+/** True when this call is over its address's budget. Charged once per call. */
+function overAddressLimit(metadata: grpc.Metadata, peer: string): boolean {
+    if (isRateLimitBypassed()) return false;
+    const key = buildRateLimitKey(A2A_GRPC_RATE_LIMIT_SCOPE, callerAddress(metadata, peer));
+    const result = checkRateLimit(key, API_MUTATION_LIMIT);
+    if (result.allowed) return false;
+    // No address in the line: it is personal data (#5306).
+    logger.warn('rate-limit.blocked', {
+        component: 'a2a-grpc',
+        scope: 'a2a-grpc',
+        retryAfterMs: result.retryAfterMs,
+    });
+    return true;
+}
+
 type Decided =
     | { readonly refused: A2aGrpcRefusal }
     | { readonly answer: Awaited<ReturnType<typeof handleInboundA2a>> };
 
-/** The one path every method takes: decode, translate, and ask the core. */
-async function serve(method: A2aGrpcMethod, bytes: Buffer, metadata: grpc.Metadata, signal: AbortSignal): Promise<Decided> {
+/** The one path every method takes: count, decode, translate, and ask the core. */
+async function serve(
+    method: A2aGrpcMethod,
+    call: { readonly request: Buffer; readonly metadata: grpc.Metadata; getPeer(): string },
+    signal: AbortSignal,
+): Promise<Decided> {
+    const { request: bytes, metadata } = call;
+    if (overAddressLimit(metadata, call.getPeer())) return { refused: grpcRefusal(429, null) };
     let request: unknown;
     try {
         request = method.decodeRequest(bytes);
@@ -72,7 +119,7 @@ async function serve(method: A2aGrpcMethod, bytes: Buffer, metadata: grpc.Metada
         // REST interface; the core refuses any other version on this binding.
         protocolVersion: metadataValue(metadata, A2A_VERSION_HEADER) ?? '1.0',
         body: route.body,
-        requestId: metadataValue(metadata, 'x-request-id') ?? randomUUID(),
+        requestId: requestIdOrNew(metadataValue(metadata, 'x-request-id')),
         signal,
         binding: 'GRPC',
     });
@@ -88,7 +135,7 @@ function unaryHandler(method: A2aGrpcMethod): grpc.handleUnaryCall<Buffer, Buffe
     return (call, callback) => {
         const aborted = new AbortController();
         call.on('cancelled', () => aborted.abort());
-        serve(method, call.request, call.metadata, aborted.signal)
+        serve(method, call, aborted.signal)
             .then((decided) => {
                 if ('refused' in decided) return callback(statusError(decided.refused));
                 const { answer } = decided;
@@ -131,7 +178,7 @@ function streamHandler(method: A2aGrpcMethod): grpc.handleServerStreamingCall<Bu
         const fail = (refused: A2aGrpcRefusal) => {
             call.emit('error', statusError(refused));
         };
-        serve(method, call.request, call.metadata, aborted.signal)
+        serve(method, call, aborted.signal)
             .then(async (decided) => {
                 if ('refused' in decided) return fail(decided.refused);
                 const { answer } = decided;

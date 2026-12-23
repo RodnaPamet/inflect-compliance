@@ -111,7 +111,7 @@ export default async function AgentRunDetailPage({
     // that called `run_code`: names, sizes and hashes, never the bytes, which
     // the file route serves. A failed read shows no files rather than failing
     // the page; the program and its output still render from the steps.
-    const codeFiles = steps.some((s) => s.tool === RUN_CODE_STEP_TOOL)
+    const codeFiles = !run.textWithheld && steps.some((s) => s.tool === RUN_CODE_STEP_TOOL)
         ? await listRunCodeFiles(ctx, run.id).catch(() => [])
         : [];
 
@@ -133,6 +133,7 @@ export default async function AgentRunDetailPage({
                 startedAt: run.startedAt.toISOString(),
                 completedAt: run.completedAt ? run.completedAt.toISOString() : null,
                 summary: localizedRunSummary(run.workflowKey, run.summary, (key, values) => tWorkflows(key, values)),
+                textWithheld: run.textWithheld,
                 errorMessage: run.errorMessage,
                 // THE CAUSE (#3537). Projected explicitly like every other
                 // field here — the usecase returns the whole row and the whole

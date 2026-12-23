@@ -32,6 +32,12 @@
  *                                   reader demotion). Manual rows are
  *                                   excluded from the predicate so
  *                                   they never trigger an audit row.
+ *   - `FIRM_STAFF_UNASSIGNED`   — written for each client an audit
+ *                                   firm's staff member left with the
+ *                                   firm.
+ *
+ * What was given to a membership that ends goes with it, and the row names
+ * it (`standingCleared`, `usecases/membership-standing.ts`).
  *
  * Tenants with no access change (pre-existing manual membership;
  * reader add/remove with no fan-out; same-role no-op) get NO audit
@@ -52,7 +58,18 @@
  * counted the other as still an owner and both committed (#5373).
  */
 
-import { handOverLeaverClientOwnership, releaseFirmStaffAssignments, type ClientOwnershipHandover } from './firm-client-team';
+import {
+    FIRM_STAFF_CLIENT_ROLE,
+    handOverLeaverClientOwnership,
+    releaseFirmStaffAssignments,
+    type ClientOwnershipHandover,
+} from './firm-client-team';
+import {
+    readOrgStandingInTx,
+    reportAuditorsAcrossInTx,
+    standingClearedDetails,
+    type HeldStanding,
+} from './membership-standing';
 import prisma from '@/lib/prisma';
 import {
     provisionOrgAdminToTenants,
@@ -75,7 +92,11 @@ import { appendOrgAuditEntry } from '@/lib/audit/org-audit-writer';
 // Per-tenant fan-out action strings written into the per-tenant
 // AuditLog chain. Distinct from the Epic B `OrgAuditAction` Prisma
 // enum (imported above), which targets the org-scoped `OrgAuditLog`.
-type TenantFanoutAuditAction = 'ORG_ADMIN_PROVISIONED' | 'ORG_ADMIN_DEPROVISIONED' | 'FIRM_CLIENT_OWNERSHIP_HANDED_OVER';
+type TenantFanoutAuditAction =
+    | 'ORG_ADMIN_PROVISIONED'
+    | 'ORG_ADMIN_DEPROVISIONED'
+    | 'FIRM_CLIENT_OWNERSHIP_HANDED_OVER'
+    | 'FIRM_STAFF_UNASSIGNED';
 type OrgAuditSource =
     | 'org_member_added'
     | 'org_member_removed'
@@ -105,7 +126,7 @@ async function emitOrgMembershipAudit(
         tenantIds: ReadonlyArray<string>;
         previousOrgRole?: OrgRole;
         newOrgRole?: OrgRole;
-        /** Per-tenant details beside the shared ones (the 1H handover's new owner). */
+        /** Per-tenant details beside the shared ones: the 1H handover's new owner, what a membership held. */
         perTenant?: ReadonlyMap<string, Record<string, unknown>>;
     },
 ): Promise<void> {
@@ -322,6 +343,8 @@ export async function addOrgMember(
         );
     }
 
+    // No `acceptedAt`: an administrator adds them, they have not joined
+    // themselves (`@/lib/auth/membership-agreement`).
     const membership = await prisma.orgMembership.create({
         data: {
             organizationId: ctx.organizationId,
@@ -394,6 +417,20 @@ export async function addOrgMember(
         user: { id: user.id, email: user.email },
         provision,
     };
+}
+
+/** The rows of `held` for the workspaces whose membership ended. */
+function heldIn(held: ReadonlyMap<string, HeldStanding>, tenantIds: readonly string[]): HeldStanding[] {
+    return tenantIds.flatMap((tenantId) => held.get(tenantId) ?? []);
+}
+
+/** `perTenant` for the audit fan-out: what each ended membership held, beside `extra`. */
+function perTenantOf(
+    held: ReadonlyMap<string, HeldStanding>,
+    tenantIds: readonly string[],
+    extra: (tenantId: string) => Record<string, unknown> = () => ({}),
+): Map<string, Record<string, unknown>> {
+    return new Map(tenantIds.map((id) => [id, { ...extra(id), ...standingClearedDetails(held.get(id)) }]));
 }
 
 // ── removeOrgMember ───────────────────────────────────────────────────
@@ -553,12 +590,19 @@ export async function removeOrgMember(
     // commit on its own before a delete the last-owner trigger could still
     // refuse, leaving the member with the org role and no tenant access.
     let handedOver: ClientOwnershipHandover[] = [];
+    let released: string[] = [];
+    let held: ReadonlyMap<string, HeldStanding> = new Map();
     const deprovision = await prisma.$transaction(async (tx) => {
         let fanIn: DeprovisionResult | undefined;
-        if (isOrgAdminTier(membership.role)) {
+        const wasAdmin = isOrgAdminTier(membership.role);
+        if (wasAdmin) {
             await lockOrgAdministrators(tx, ctx.organizationId);
             if (isOrgOwner(membership.role)) await assertNotLastOwner(tx, ctx, 'remove');
             await assertNotLastAdministrator(tx, ctx, 'remove');
+        }
+        // Before any workspace row goes: what each membership held.
+        held = await readOrgStandingInTx(tx, ctx.organizationId, userId);
+        if (wasAdmin) {
             // Fan-in BEFORE deleting the OrgMembership, inside the same
             // transaction, so the user's tenant-side ADMIN rows go only
             // if the org-admin status goes too.
@@ -567,7 +611,7 @@ export async function removeOrgMember(
         // An audit firm's staff leave their clients with the firm (Infleqt
         // Audit 1b): only the assignments the firm tagged, in this
         // transaction, so a refused removal takes no client access with it.
-        await releaseFirmStaffAssignments(tx, ctx.organizationId, userId);
+        released = await releaseFirmStaffAssignments(tx, ctx.organizationId, userId);
         // A partner who opened clients leaves an audit firm without them
         // (Infleqt Audit 1H, decision 41): the remover takes each client the
         // leaver was the only Owner of, and the leaver's Owner rows go, in
@@ -578,19 +622,32 @@ export async function removeOrgMember(
         await tx.orgMembership.delete({
             where: { id: membership.id },
         });
+        const ended = [...(fanIn?.tenantIds ?? []), ...released, ...handedOver.map((h) => h.tenantId)];
+        await reportAuditorsAcrossInTx(tx, ctx.requestId, heldIn(held, ended));
         return fanIn;
     });
 
+    await emitOrgMembershipAudit(ctx, {
+        action: 'FIRM_STAFF_UNASSIGNED',
+        sourceAction: 'org_member_removed',
+        targetUserId: userId,
+        tenantIds: released,
+        previousOrgRole: membership.role,
+        perTenant: perTenantOf(held, released, () => ({ role: FIRM_STAFF_CLIENT_ROLE })),
+    });
+
     if (handedOver.length > 0) {
+        const tenantIds = handedOver.map((h) => h.tenantId);
+        const promotedIn = new Set(handedOver.filter((h) => h.promoted).map((h) => h.tenantId));
         await emitOrgMembershipAudit(ctx, {
             action: 'FIRM_CLIENT_OWNERSHIP_HANDED_OVER',
             sourceAction: 'org_member_removed',
             targetUserId: userId,
-            tenantIds: handedOver.map((h) => h.tenantId),
+            tenantIds,
             previousOrgRole: membership.role,
-            perTenant: new Map(
-                handedOver.map((h) => [h.tenantId, { newOwnerUserId: h.promoted ? ctx.userId : null }]),
-            ),
+            perTenant: perTenantOf(held, tenantIds, (id) => ({
+                newOwnerUserId: promotedIn.has(id) ? ctx.userId : null,
+            })),
         });
     }
 
@@ -601,6 +658,7 @@ export async function removeOrgMember(
             targetUserId: userId,
             tenantIds: deprovision.tenantIds,
             previousOrgRole: membership.role,
+            perTenant: perTenantOf(held, deprovision.tenantIds),
         });
     }
 
@@ -769,6 +827,7 @@ export async function changeOrgMemberRole(
 
     const transition = transitionOf(existing.role, newRole);
 
+    let held: ReadonlyMap<string, HeldStanding> = new Map();
     const result = await prisma.$transaction(async (tx) => {
         // Re-check the guards INSIDE the transaction, after taking the
         // organization's lock (#5373). The lock is what makes this tight:
@@ -779,6 +838,8 @@ export async function changeOrgMemberRole(
         if (isOrgAdminTier(existing.role) && newRole === 'ORG_READER') {
             await assertNotLastAdministrator(tx, ctx, 'demote');
         }
+        // Before any workspace row goes: what each membership held.
+        held = await readOrgStandingInTx(tx, ctx.organizationId, userId);
 
         const updated = await tx.orgMembership.update({
             where: { id: existing.id },
@@ -799,7 +860,7 @@ export async function changeOrgMemberRole(
             // their client assignments (Infleqt Audit 1b), so the fan-out
             // below gives ADMIN on every client, those included; without this
             // skipDuplicates would keep the assigned ones at Auditor.
-            await releaseFirmStaffAssignments(tx, ctx.organizationId, userId);
+            const released = await releaseFirmStaffAssignments(tx, ctx.organizationId, userId);
             // Fan out ADMIN rows into every child tenant. Idempotent
             // — pre-existing manual memberships are preserved by the
             // unique-on-(tenantId, userId) skipDuplicates path.
@@ -808,6 +869,7 @@ export async function changeOrgMemberRole(
                 userId,
                 tx,
             );
+            await reportAuditorsAcrossInTx(tx, ctx.requestId, heldIn(held, released));
         } else if (transition === 'admin_to_reader') {
             // Fan in. `deprovisionOrgAdmin` deletes ONLY rows tagged
             // `provisionedByOrgId === ctx.organizationId` AND
@@ -818,6 +880,7 @@ export async function changeOrgMemberRole(
                 userId,
                 tx,
             );
+            await reportAuditorsAcrossInTx(tx, ctx.requestId, heldIn(held, deprovision.tenantIds));
         }
 
         return { updated, provision, deprovision };
@@ -838,6 +901,8 @@ export async function changeOrgMemberRole(
             tenantIds: result.provision.tenantIds,
             previousOrgRole: 'ORG_READER',
             newOrgRole: newRole,
+            // A staff assignment the fan-out replaced: what it held.
+            perTenant: perTenantOf(held, result.provision.tenantIds),
         });
     } else if (
         transition === 'admin_to_reader' &&
@@ -851,6 +916,7 @@ export async function changeOrgMemberRole(
             tenantIds: result.deprovision.tenantIds,
             previousOrgRole: existing.role,
             newOrgRole: 'ORG_READER',
+            perTenant: perTenantOf(held, result.deprovision.tenantIds),
         });
     }
 

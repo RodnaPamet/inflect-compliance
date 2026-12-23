@@ -44,7 +44,7 @@ const CHUNKS_OF_DELETED: Readonly<Record<string, string>> = {
         SELECT "id" FROM "PolicyVersion" WHERE "tenantId" = $1 AND "policyId" = $2)`,
     PolicyVersion: `"sourceModel" = 'PolicyVersion' AND "sourceId" = $2`,
     // An evidence file (document parsing Phase 2.4): its row is deleted when
-    // the purge reclaims its bytes (`purgeEvidenceBlobs`), and its parsed
+    // the purge reclaims its bytes (`stored-file-release.ts`), and its parsed
     // chunks go first, their vectors with them by cascade.
     FileRecord: `"sourceModel" = 'FileRecord' AND "sourceId" = $2`,
 };

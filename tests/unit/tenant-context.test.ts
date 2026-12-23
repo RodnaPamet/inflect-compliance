@@ -50,6 +50,7 @@ const MEMBERSHIP = {
     tenantId: 'tenant-1',
     userId: 'user-1',
     role: 'EDITOR' as const,
+    status: 'ACTIVE' as const,
     createdAt: new Date(),
     updatedAt: new Date(),
 };
@@ -99,6 +100,18 @@ describe('resolveTenantContext', () => {
             resolveTenantContext({ tenantSlug: 'acme-corp' }, 'user-1')
         ).rejects.toThrow();
     });
+
+    it.each(['INVITED', 'DEACTIVATED', 'REMOVED', 'A_STATUS_ADDED_LATER'])(
+        'refuses a %s membership: only an ACTIVE one opens the workspace',
+        async (status) => {
+            mockPrisma.tenant.findUnique.mockResolvedValue(TENANT);
+            mockPrisma.tenantMembership.findUnique.mockResolvedValue({ ...MEMBERSHIP, status });
+
+            await expect(resolveTenantContext({ tenantSlug: 'acme-corp' }, 'user-1')).rejects.toMatchObject({
+                status: 403,
+            });
+        },
+    );
 
     it('throws notFound when no identifier provided', async () => {
         await expect(

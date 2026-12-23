@@ -34,6 +34,8 @@ function db(overrides: Record<string, unknown> = {}) {
         vendorAssessment: { findFirst: hit },
         tenantMembership: { findFirst: hit },
         fileRecord: { findFirst: hit },
+        // `holdForAttach`: every file asked for is still there.
+        $queryRaw: jest.fn(async (_sql: unknown, _tenantId: string, ids: string[]) => ids.map((id) => ({ id }))),
         ...overrides,
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any;
@@ -134,6 +136,11 @@ describe('assertFileInTenant', () => {
             id: 'file-1',
             tenantId: ctx.tenantId,
         });
+    });
+
+    it('rejects a file deleted since it was read', async () => {
+        const d = db({ $queryRaw: jest.fn(async () => []) });
+        await expect(assertFileInTenant(d, ctx, 'file-1')).rejects.toThrow(/File not found/i);
     });
 
     it('rejects a foreign fileId', async () => {

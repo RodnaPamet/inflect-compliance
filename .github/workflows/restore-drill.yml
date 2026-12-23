@@ -14,8 +14,10 @@
 # restores nothing, and `restore-drill-freshness.yml` reports it.
 #
 # `preflight` is read-only. `drill` runs the same preflight first and restores
-# only if it passed. Two named modes and no other input, because a free-text
-# value would be a way to run anything on production.
+# only if it passed. `continuous` restores the database as it was 15 minutes ago
+# from continuous backup (deploy/continuous-backup/), and fails saying so while
+# that is off. Three named modes and no other input, because a free-text value
+# would be a way to run anything on production.
 #
 # THE LOGS ARE PUBLIC, because the repository is. The scripts print verdicts,
 # versions, schema names and times: never a row, a customer count, a key or a
@@ -31,13 +33,14 @@ on:
     workflow_dispatch:
         inputs:
             mode:
-                description: preflight only reads; drill restores the newest backup into a throwaway container
+                description: preflight only reads; drill restores the newest backup into a throwaway container; continuous restores a minute from continuous backup, when that is on
                 required: true
                 type: choice
                 default: preflight
                 options:
                     - preflight
                     - drill
+                    - continuous
 
 concurrency:
     group: restore-drill
@@ -50,7 +53,8 @@ permissions:
 jobs:
     restore-drill:
         # `restore-drill-freshness.yml` finds a passed drill by this name, so a
-        # passed preflight never counts as one.
+        # passed preflight never counts as one. Neither does `continuous`: it
+        # does not touch the nightly backup.
         name: Restore drill (${{ inputs.mode || 'drill' }})
         if: github.ref == 'refs/heads/main'
         runs-on: ubuntu-latest

@@ -95,6 +95,7 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/app-layer/usecases/evidence-request-bells.ts': 'refuses a Client its own request bell (4Uk); reads only',
     'src/app-layer/notifications/digest-dispatcher.ts': 'resolveRecipients: the firm’s digests are never sent to a Client (4UH); reads only',
     'src/app-layer/notifications/client-links.ts': 'readClientUserIds: which bell recipients are Clients, to link them to the client page (3e); reads only',
+    'src/app-layer/usecases/policy.ts': 'whom a new policy version asks to acknowledge it: a Client is left out; reads only',
     'src/app-layer/usecases/comments.ts': 'a comment bell reaches the Clients a request is asked of (3e); reads only',
     'src/app-layer/usecases/audit-evidence-requests.ts': 'emailOpenedRequests sends a Client to its own request list, emailReturnedRequest emails the Clients asked (3e); reads only',
     'src/app-layer/usecases/client-weekly-summary.ts': 'a Client\u2019s own Monday summary switch reads its own CLIENT membership (3e part 2); reads only',
@@ -111,6 +112,7 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/app/api/t/[tenantSlug]/admin/_lib/create-invite-handler.ts': 'the email’s English role label',
     'src/lib/email/invite-email.ts': 'the role the invitation email words',
     'src/lib/auth/workspace-mfa.ts': 'effectiveMfaPolicy: a Client always owes an MFA code (2d); reads only',
+    'src/app-layer/usecases/scim-users.ts': 'findOrganizationTie: a Client membership elsewhere in the organization ties nobody to this workspace; reads only',
     'src/lib/server/module-grants.server.ts': 'seatHolderMembership: a Client’s membership keeps no module seat (P12.1c); reads only',
 };
 

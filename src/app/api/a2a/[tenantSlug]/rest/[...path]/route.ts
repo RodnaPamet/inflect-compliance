@@ -16,12 +16,14 @@
  * turned back (`restAnswer`, `restEventStream`). `binding: 'HTTP+JSON'` makes
  * the core refuse any credential but a host consumer's (owner decision: a
  * peer's receipt covers a JSON-RPC body, and a REST read has none) and any
- * version but 1.0. Triaged `PROTOCOL_CREDENTIAL` in
- * `tests/guardrails/api-route-has-some-authorization.test.ts`.
+ * version but 1.0. `withApiErrorHandling` limits only mutations, so a GET here
+ * is counted by address in `serve`, before anything is looked up. Triaged
+ * `PROTOCOL_CREDENTIAL` in `tests/guardrails/api-route-has-some-authorization.test.ts`.
  */
 import { NextRequest, NextResponse } from 'next/server';
 
 import { withApiErrorHandling } from '@/lib/errors/api';
+import { API_READ_LIMIT, enforceRateLimit, isRateLimitBypassed } from '@/lib/security/rate-limit-middleware';
 import { readA2aBody } from '@/lib/agentic/a2a/body';
 import { A2A_SSE_HEADERS } from '@/lib/agentic/a2a/stream';
 import { A2A_VERSION_HEADER } from '@/lib/agentic/a2a/version';
@@ -42,6 +44,15 @@ function answer(status: number, body: string, headers: Record<string, string> = 
 }
 
 async function serve(method: A2aRestMethod, req: NextRequest, { params }: Params): Promise<NextResponse> {
+    // The core records a refused caller on the workspace's trail, so an
+    // address is held to a budget before it is asked, reads included.
+    if (method === 'GET' && !isRateLimitBypassed()) {
+        const { response } = enforceRateLimit(req, { scope: 'a2a-rest-read', config: API_READ_LIMIT });
+        if (response) {
+            const refused = restError(429, null);
+            return answer(refused.status, refused.body, { 'retry-after': response.headers.get('retry-after') ?? '60' });
+        }
+    }
     const { tenantSlug, path } = await params;
     let body = '';
     if (method === 'POST') {

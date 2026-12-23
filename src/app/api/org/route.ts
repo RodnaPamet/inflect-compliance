@@ -53,6 +53,7 @@ export const POST = withApiErrorHandling(
                         organizationId: org.id,
                         userId: session.userId,
                         role: 'ORG_OWNER',
+                        acceptedAt: new Date(),
                     },
                 });
                 // Epic 41 — seed the default dashboard preset inside

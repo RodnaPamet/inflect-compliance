@@ -161,12 +161,15 @@ export default function AdminSecurityPage() {
             if (!res.ok) {
                 throw new Error(apiErrorMessage(data, t('security.failedRevoke')));
             }
-            if (data.currentSessionKept === false) {
-                setSuccess(t('security.allRevokedIncludingYou', { count: data.usersAffected }));
-                leaveForSignIn();
-            } else {
-                setSuccess(t('security.allRevoked', { count: data.usersAffected }));
-            }
+            const signedOutHere = data.currentSessionKept === false;
+            const summary = t(signedOutHere ? 'security.allRevokedIncludingYou' : 'security.allRevoked', {
+                count: data.usersAffected,
+            });
+            const limited = data.usersLimitedToThisWorkspace ?? 0;
+            setSuccess(
+                limited > 0 ? `${summary} ${t('security.allRevokedSomeHereOnly', { count: limited })}` : summary,
+            );
+            if (signedOutHere) leaveForSignIn();
         } catch (err) {
             setError(err instanceof Error ? err.message : t('security.bulkRevocationFailed'));
         } finally {
@@ -188,9 +191,14 @@ export default function AdminSecurityPage() {
             });
             const data = await res.json().catch(() => ({}));
             if (res.ok) {
-                setSuccess(t('security.userSessionsRevoked', { name: memberName(target) }));
                 setRevokeTarget(null);
-                setTimeout(() => setSuccess(null), 3000);
+                if (data.reach === 'THIS_WORKSPACE') {
+                    // Not a full sign-out, so it stays on screen to be read.
+                    setSuccess(t('security.userSessionsRevokedHereOnly', { name: memberName(target) }));
+                } else {
+                    setSuccess(t('security.userSessionsRevoked', { name: memberName(target) }));
+                    setTimeout(() => setSuccess(null), 3000);
+                }
             } else {
                 throw new Error(apiErrorMessage(data, t('security.failedRevokeUser')));
             }

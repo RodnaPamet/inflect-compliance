@@ -3,16 +3,11 @@
  *
  * THIS TEST IS A COMPENSATING CONTROL, not a nice-to-have.
  *
- * `DataSubjectRequest` has no `tenantId`, so it is on neither isolation axis:
- * no `tenant_isolation` RLS policy exists for the table, and every structural
- * guardrail (rls-coverage, tenant-isolation-*, the forward-lock) iterates
- * tenant-scoped models and therefore cannot see it. `runInTenantContext` sets
- * `app.tenant_id` but no policy consults it here.
- *
- * That leaves `scopedToTenantMembers()` in `usecases/dsar-register.ts` as the
- * ONLY thing standing between a tenant admin and every rights request on the
- * platform — and a query that drops the join returns other tenants' rows while
- * CI stays green. These assertions are what would catch that.
+ * `DataSubjectRequest` has no `tenantId`, so the ordinary tenant filter does
+ * not exist for it and the guardrails that walk tenant-scoped models do not see
+ * it. `scopedToTenantMembers()` in `usecases/dsar-register.ts` is the filter;
+ * the table's own row policy states the same rule in SQL, and
+ * `tests/integration/dsar-rls.test.ts` holds that half on its own.
  *
  * RUN: npx jest tests/integration/dsar-register-isolation.test.ts
  */
@@ -59,11 +54,12 @@ describeFn('DSAR register — tenant isolation (integration)', () => {
         userA = uA.id;
         userB = uB.id;
 
-        // Each subject is an ACTIVE member of exactly one tenant.
+        // Each subject is an ACTIVE member of exactly one tenant, and joined it.
+        const acceptedAt = new Date();
         await prisma.tenantMembership.createMany({
             data: [
-                { tenantId: tenantA, userId: userA, role: Role.READER, status: 'ACTIVE' },
-                { tenantId: tenantB, userId: userB, role: Role.READER, status: 'ACTIVE' },
+                { tenantId: tenantA, userId: userA, role: Role.READER, status: 'ACTIVE', acceptedAt },
+                { tenantId: tenantB, userId: userB, role: Role.READER, status: 'ACTIVE', acceptedAt },
             ],
         });
 

@@ -4,7 +4,7 @@ An API key lets another system, such as a CI pipeline, read or change your works
 
 ## Before you start
 
-- You need the Owner or Admin role. With a custom role, what you can do depends on the permissions your role was given.
+- You need the Owner or Admin role. With a custom role, what you can do depends on the permissions your role was given, and you can give a key only permissions you hold yourself.
 - Decide what the other system needs to do. Give the key only the scopes it needs.
 - Decide how long the key should live. A key with no expiry works until someone revokes it.
 - Have a safe place ready for the key, such as the other system's secret store. The full key is shown only once.
@@ -57,6 +57,7 @@ To replace a key without a gap, create the new key first. Switch the other syste
 | What you see | What it means | What to do |
 | --- | --- | --- |
 | **{{ui:admin.apiKeys.createKey}}** stays greyed out | The key has no name, or no scope is chosen | Type a name and pick at least one scope |
+| A message that starts **Cannot grant permissions you do not hold** | One of the scopes gives a permission your custom role does not include | Choose narrower scopes, or ask someone who holds those permissions to create the key |
 | A message starting **Too many requests** | More than five attempts to create a key came from your network within an hour | Wait for the time the message gives. It can be up to an hour |
 | **{{ui:admin.apiKeys.copyFailedToast}}** | Your browser blocked the copy | Click **{{ui:admin.apiKeys.showKey}}**, then select the key and copy it by hand |
 | You dismissed the key before copying it | The full key is never shown again | Create a new key, then revoke the one you could not copy |

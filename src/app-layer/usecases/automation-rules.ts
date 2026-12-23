@@ -28,15 +28,16 @@ import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { ACTION_CONFIG_BY_TYPE } from '../schemas/automation.schemas';
 import { recordAutomationRuleCreated } from '@/lib/observability/business-metrics';
-import { resolveWebhookSecretWrite, toPublicRule } from '../automation/webhook-secret';
+import { resolveWebhookSecretWrite, toPublicRule, withoutSecretRef } from '../automation/webhook-secret';
+import { isUnsealedWebhook, resolveWebhookDestinationWrite } from '../automation/webhook-destination';
 import { readinessRefusal, ruleReadinessProblems } from '../automation/rule-readiness';
 import { findCanvasStepForRule } from '../services/canvas-rule-link';
 
 type StoredRule = Parameters<typeof toPublicRule>[0] & Parameters<typeof ruleReadinessProblems>[0];
 
 /**
- * A rule as it leaves this module: without its signing key
- * (`webhook-secret.ts`), and with what it still lacks before it can run
+ * A rule as it leaves this module: without its signing key and with its webhook
+ * address masked (`webhook-secret.ts`), and with what it still lacks before it can run
  * (`rule-readiness.ts`), so every surface shows the server's own answer.
  */
 function present<T extends StoredRule>(rule: T) {
@@ -189,7 +190,7 @@ export async function listAutomationRules(
 ) {
     assertCanReadAutomation(ctx);
     // `toPublicRule` on every rule that leaves this module: the row carries
-    // the decrypted webhook signing key (see `webhook-secret.ts`).
+    // the decrypted webhook signing key and address (see `webhook-secret.ts`).
     return runInTenantContext(ctx, async (db) =>
         (await AutomationRuleRepository.list(db, ctx, filters)).map(present),
     );
@@ -219,10 +220,17 @@ export async function createAutomationRule(
             incomingConfig: input.actionConfig,
             requestedSecret: input.webhookSecret,
         });
+        // Nor do the address and the header values: the config keeps their
+        // masked form.
+        const destinationWrite = resolveWebhookDestinationWrite({
+            effectiveActionType: input.actionType,
+            incomingConfig: secretWrite.config,
+        });
         const rule = await AutomationRuleRepository.create(db, ctx, {
             ...input,
-            actionConfig: secretWrite.config as CreateAutomationRuleInput['actionConfig'],
+            actionConfig: destinationWrite.config as CreateAutomationRuleInput['actionConfig'],
             webhookSecret: secretWrite.secret ?? null,
+            webhookDestination: destinationWrite.destination ?? null,
             name: sanitizePlainText(input.name),
             description: sanitizeOptional(input.description),
         });
@@ -269,15 +277,14 @@ export async function updateAutomationRule(
             elseRuleId: input.elseRuleId,
         });
 
+        const existing = await AutomationRuleRepository.getById(db, ctx, id);
+        if (!existing) throw notFound('Automation rule not found');
+
         // An ARCHIVED rule's status does not move through this edit (#5284).
         // The toggle refuses an archived rule; this PUT took any status, so the
         // canvas inspector's switch, which used it, re-enabled archived rules.
-        if (input.status !== undefined) {
-            const current = await AutomationRuleRepository.getById(db, ctx, id);
-            if (!current) throw notFound('Automation rule not found');
-            if (current.status === 'ARCHIVED' && input.status !== 'ARCHIVED') {
-                throw conflict('This rule is archived. An archived rule cannot be enabled or disabled.');
-            }
+        if (input.status !== undefined && existing.status === 'ARCHIVED' && input.status !== 'ARCHIVED') {
+            throw conflict('This rule is archived. An archived rule cannot be enabled or disabled.');
         }
 
         // Cross-field action validation against the EFFECTIVE type.
@@ -293,42 +300,48 @@ export async function updateAutomationRule(
         // it lives here, where both halves are available — the incoming value
         // when supplied, the persisted one otherwise.
         let secretWrite: ReturnType<typeof resolveWebhookSecretWrite> | null = null;
-        if (
+        let destinationWrite: ReturnType<typeof resolveWebhookDestinationWrite> | null = null;
+        const effectiveType = input.actionType ?? existing.actionType;
+        // A webhook rule stored before its address was sealed is sealed by any
+        // edit, a rename included, from the values it already has.
+        const sealsStored =
+            input.actionConfig === undefined && effectiveType === 'WEBHOOK' && isUnsealedWebhook(existing);
+        const touchesAction =
             input.actionType !== undefined ||
             input.actionConfig !== undefined ||
-            input.webhookSecret !== undefined
-        ) {
-            const existing = await AutomationRuleRepository.getById(db, ctx, id);
-            if (!existing) throw notFound('Automation rule not found');
+            input.webhookSecret !== undefined;
+        const schema = ACTION_CONFIG_BY_TYPE[effectiveType as keyof typeof ACTION_CONFIG_BY_TYPE];
+        if (touchesAction && schema) {
+            const res = schema.safeParse(input.actionConfig ?? (existing.actionConfigJson as unknown));
+            if (!res.success) {
+                throw badRequest(
+                    `Invalid config for ${effectiveType}: ${res.error.issues[0]?.message ?? 'invalid'}`,
+                );
+            }
+        }
+        if (touchesAction || sealsStored) {
+            const incomingConfig = sealsStored ? withoutSecretRef(existing.actionConfigJson) : input.actionConfig;
             secretWrite = resolveWebhookSecretWrite({
-                effectiveActionType: input.actionType ?? existing.actionType,
-                incomingConfig: input.actionConfig,
+                effectiveActionType: effectiveType,
+                incomingConfig,
                 requestedSecret: input.webhookSecret,
                 existing,
             });
-            const effectiveType = input.actionType ?? existing.actionType;
-            const effectiveConfig =
-                input.actionConfig ?? (existing.actionConfigJson as unknown);
-            const schema = ACTION_CONFIG_BY_TYPE[
-                effectiveType as keyof typeof ACTION_CONFIG_BY_TYPE
-            ];
-            if (schema) {
-                const res = schema.safeParse(effectiveConfig);
-                if (!res.success) {
-                    throw badRequest(
-                        `Invalid config for ${effectiveType}: ${res.error.issues[0]?.message ?? 'invalid'}`,
-                    );
-                }
-            }
+            destinationWrite = resolveWebhookDestinationWrite({
+                effectiveActionType: effectiveType,
+                incomingConfig: secretWrite.config,
+                existing,
+            });
         }
         const rule = await AutomationRuleRepository.update(db, ctx, id, {
             ...input,
-            ...(secretWrite
+            ...(secretWrite && destinationWrite
                 ? {
-                      ...(input.actionConfig !== undefined
-                          ? { actionConfig: secretWrite.config as UpdateAutomationRuleInput['actionConfig'] }
+                      ...(destinationWrite.config !== undefined
+                          ? { actionConfig: destinationWrite.config as UpdateAutomationRuleInput['actionConfig'] }
                           : {}),
                       webhookSecret: secretWrite.secret,
+                      webhookDestination: destinationWrite.destination,
                   }
                 : {}),
             ...(input.name !== undefined ? { name: sanitizePlainText(input.name) } : {}),

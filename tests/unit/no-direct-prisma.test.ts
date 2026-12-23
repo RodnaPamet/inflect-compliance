@@ -72,6 +72,10 @@ describe('CI Guard: No direct prisma in tenant-scoped code', () => {
     const USECASE_ALLOWLIST: string[] = [
         'sso.ts', 'mfa.ts', 'mfa-enrollment.ts', 'mfa-challenge.ts',
         'session-security.ts', 'webhook-processor.ts', 'scim-users.ts',
+        // The invitation of a directory's person who has an account already: the
+        // same token-authenticated caller as scim-users, with no user session to
+        // bind a tenant context to. Every query names the token's tenant.
+        'scim-invited-users.ts',
         // EI-3 — scim-groups resolves SCIM externalIds → IC users via a global
         // userIdentityLink lookup (cross-context, like scim-users); group
         // mutations themselves run inside runInTenantContext.

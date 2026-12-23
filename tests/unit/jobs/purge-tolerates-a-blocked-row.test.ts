@@ -27,6 +27,14 @@ jest.mock('@/lib/observability/job-runner', () => ({
 jest.mock('@/lib/observability/logger', () => ({
     logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
 }));
+// The stored files behind two of the models are tests/integration/stored-file-holders.test.ts's.
+const FILE = { id: 'f-1', tenantId: 't-1', pathKey: 'k', storageProvider: 'local', status: 'STORED', uploadedByUserId: null };
+jest.mock('@/app-layer/services/stored-file-release', () => ({
+    lockFiles: jest.fn(async () => [FILE]),
+    claimUnheldFiles: jest.fn(async () => ({ claimed: [FILE], held: 0 })),
+    deleteFileBytes: jest.fn(async () => true),
+    releaseClaimedFiles: jest.fn(async () => ({ deleted: 1, held: 0, failed: 0 })),
+}));
 
 const MODELS = [...SOFT_DELETE_MODELS] as string[];
 const keyOf = (m: string) => m.charAt(0).toLowerCase() + m.slice(1);
@@ -39,6 +47,7 @@ function makeDb(onDelete: (sql: string, id: string) => void) {
             return 1;
         }),
         auditLog: { create: jest.fn(async () => ({})) },
+        $transaction: jest.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(db)),
     };
     for (const model of MODELS) {
         db[keyOf(model)] = {

@@ -137,6 +137,9 @@ export async function sweepTenant(tenantId: string, now: Date): Promise<number> 
                 entityType: 'AutomationExecution',
                 entityId: exec.id,
                 detailsJson: {
+                    category: 'status_change',
+                    fromStatus: 'RUNNING',
+                    toStatus: 'FAILED',
                     ruleId: exec.ruleId,
                     slaWindowMinutes: windowMin,
                     breachAction: exec.rule.slaBreachActionType ?? null,

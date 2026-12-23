@@ -62,6 +62,8 @@ const scanUploadOrRefuseMock = jest.fn(async () => undefined);
 const logEventMock = jest.fn(async () => undefined);
 
 const mockDb = {
+    // `holdForAttach`: every file asked for is still there.
+    $queryRaw: jest.fn(async (_sql: unknown, _tenantId: string, ids: string[]) => ids.map((id) => ({ id }))),
     fileRecord: {
         findFirst: jest.fn(async ({ where }: { where: Record<string, unknown> }) => {
             return table.find((r) => matches(r, where)) ?? null;

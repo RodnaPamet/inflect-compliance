@@ -36,7 +36,7 @@ set -euo pipefail
 
 ACTION="${1:?action}"
 case "$ACTION" in
-    preflight | apply | caddy-preflight | caddy-apply | retire-lab-vhosts-preflight | retire-lab-vhosts | host-config-preflight | host-config-apply | rollback-preflight | rollback | retire-lab-containers | recreate-legacy-mcp-proving | retire-legacy-mcp-proving | retire-capacity-recorder | refresh-env-prod-example | retire-tei-embed | retire-tei-rerank | dsar-erase-preflight | dsar-erase | prune-images | postgres-refresh-preflight | postgres-refresh | audit-entity-index-preflight | audit-entity-index) ;;
+    preflight | apply | caddy-preflight | caddy-apply | retire-lab-vhosts-preflight | retire-lab-vhosts | host-config-preflight | host-config-apply | rollback-preflight | rollback | retire-lab-containers | recreate-legacy-mcp-proving | retire-legacy-mcp-proving | retire-capacity-recorder | refresh-env-prod-example | retire-tei-embed | retire-tei-rerank | dsar-erase-preflight | dsar-erase | prune-images | postgres-refresh-preflight | postgres-refresh | audit-entity-index-preflight | audit-entity-index | continuous-backup-preflight | continuous-backup-on | continuous-backup-off) ;;
     *) echo "unknown action: $ACTION" >&2; exit 2 ;;
 esac
 
@@ -88,6 +88,11 @@ on_vm() {
     if [ "$ACTION" = refresh-env-prod-example ]; then
         files+=("$HERE/../.env.prod.example")
     fi
+    # The script and the units it installs. No other action carries them, so no
+    # other action can turn continuous backup on.
+    if [[ "$ACTION" = continuous-backup-* ]]; then
+        files+=("$HERE/../continuous-backup/continuous-backup.sh" "$HERE/../continuous-backup/"*.service "$HERE/../continuous-backup/"*.timer)
+    fi
     # shellcheck disable=SC2016  # $HOME is the VM user's, expanded there
     # Its stdout is discarded: on a runner this is the first ssh, which makes a
     # key and prints ssh-keygen's banner and randomart on stdout.
@@ -121,6 +126,9 @@ case "$ACTION" in
     postgres-refresh)            on_vm ;;
     audit-entity-index-preflight) on_vm ;;
     audit-entity-index)          on_vm ;;
+    continuous-backup-preflight) on_vm ;;
+    continuous-backup-on)        on_vm ;;
+    continuous-backup-off)       on_vm ;;
 esac
 
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then

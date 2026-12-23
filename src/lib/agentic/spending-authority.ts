@@ -54,6 +54,8 @@ export const SPENDING_AUTHORITY_UNREVIEWED = 'SPENDING_AUTHORITY_UNREVIEWED' as 
 /** The finding raised when an ACTIVE agent's envelope is declared or widened. */
 export const SPENDING_AUTHORITY_WIDENED_FINDING_SOURCE_KIND = 'SPENDING_AUTHORITY_WIDENED';
 export const SPENDING_AUTHORITY_WIDENED_FINDING_SEVERITY = 'HIGH' as const;
+/** That finding's `sourceRef`: one per agent and rail. */
+export const spendingWidenedRefOf = (agentId: string, rail: SpendingRail): string => `${agentId}:${rail}`;
 
 /**
  * The longest run of digits an identifier may carry. A primary account number
@@ -117,6 +119,15 @@ export interface SpendingEnvelope {
 /** An empty merchant scope is UNRESTRICTED: the widest scope there is. */
 export function isUnrestrictedScope(e: Pick<SpendingEnvelope, 'merchantDomains' | 'merchantCategoryCodes'>): boolean {
     return e.merchantDomains.length === 0 && e.merchantCategoryCodes.length === 0;
+}
+
+/**
+ * The envelope is on record and no second person has reviewed it: DECLARED, or
+ * suspended before anybody did. The rule `readUnreviewedSpendingAuthority` asks
+ * of the database, for a caller that already holds the row.
+ */
+export function awaitsSecondPersonReview(e: { readonly status: string; readonly reviewedAt: Date | string | null }): boolean {
+    return e.status === 'DECLARED' || (e.status === 'SUSPENDED_REQUESTED' && e.reviewedAt === null);
 }
 
 const subsetOf = (a: readonly string[], b: readonly string[]) => {

@@ -95,6 +95,7 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/app/api/t/[tenantSlug]/admin/_lib/create-invite-handler.ts': 'the invite email’s role label',
     'src/lib/email/invite-email.ts': 'the invite email’s worded roles',
     'src/app-layer/usecases/access-review.ts': 'a campaign never MODIFIES it (submission and close)',
+    'src/app-layer/usecases/policy.ts': 'whom a new policy version asks to acknowledge it: an External auditor is left out; reads only',
     'src/app-layer/jobs/agent-kill-switch-drill.ts': 'resolveDrillActor never picks it',
     'src/app-layer/usecases/agent-365-messages.ts': 'a Teams or Outlook message from it starts no run (ROLES_THAT_RUN_NO_AGENT); reads only',
     'src/app-layer/jobs/agentic-evidence-emission.ts': 'resolveEmissionActor never picks it',
@@ -106,6 +107,7 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     // external auditor found it"), which happens to share the spelling.
     'src/app/t/[tenantSlug]/(app)/tasks/[taskId]/page.tsx': 'finding source label, not a role',
     'src/app/t/[tenantSlug]/(app)/tasks/_form/NewTaskFields.tsx': 'finding source option, not a role',
+    'src/app-layer/usecases/scim-users.ts': 'findOrganizationTie: an External auditor membership elsewhere in the organization ties nobody to this workspace; reads only',
     'src/lib/server/module-grants.server.ts': 'seatHolderMembership: an External auditor’s membership keeps no module seat (P12.1c); reads only',
 };
 

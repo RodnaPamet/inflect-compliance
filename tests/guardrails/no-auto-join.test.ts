@@ -98,7 +98,9 @@ const ALLOWLISTED_MEMBERSHIP_SITES: ReadonlyArray<AllowlistedSite> = [
         reason:
             'SCIM 2.0 provisioning. Enterprise identity-sync protocol; ' +
             'the SCIM token itself is tenant-scoped and authorised by ' +
-            'admin.scim. Audit-chained as SCIM_USER_PROVISIONED.',
+            'admin.scim. A person with an account and no tie to the ' +
+            'workspace is invited instead (scim-invited-users.ts). ' +
+            'Audit-chained as SCIM_USER_CREATED.',
     },
     {
         file: 'src/app-layer/usecases/org-provisioning.ts',

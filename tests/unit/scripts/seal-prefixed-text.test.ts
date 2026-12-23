@@ -2,8 +2,9 @@
  * The arguments of `scripts/seal-prefixed-text.ts`, and the columns it covers.
  * What it does to rows is `tests/integration/seal-prefixed-text.test.ts`.
  */
+import { encryptedColumns } from '@/lib/db/encrypted-columns';
 import { ENCRYPTED_FIELDS } from '@/lib/security/encrypted-fields';
-import { encryptedColumns, parseSealArgs } from '../../../scripts/seal-prefixed-text';
+import { parseSealArgs } from '../../../scripts/seal-prefixed-text';
 
 describe('the arguments', () => {
     it('writes nothing unless told to', () => {

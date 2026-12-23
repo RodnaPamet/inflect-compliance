@@ -447,6 +447,14 @@ const CYRILLIC = /[Ѐ-ӿ]/;
  */
 const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: readonly string[]; why: string }>> = {
     'src/app-layer/events/audit.ts': { sites: 1, codes: [], why: 'logEvent itself, carrying its caller’s code' },
+    'src/app-layer/events/scim-audit.ts': {
+        sites: 1,
+        codes: [
+            'SCIM_USER_CREATED', 'SCIM_USER_UPDATED', 'SCIM_USER_DEACTIVATED', 'SCIM_USER_REACTIVATED',
+            'SCIM_USER_INVITED', 'SCIM_USER_INVITE_WITHDRAWN',
+        ],
+        why: 'the audit helper’s parameter',
+    },
     'src/app-layer/jobs/dsar-erasure.ts': { sites: 1, codes: ['ERASURE_EXECUTED'], why: 'imported ERASURE_EXECUTED_ACTION' },
     'src/app-layer/repositories/DashboardRepository.ts': { sites: 1, codes: [], why: 'projects a stored row for the feed' },
     'src/app-layer/usecases/access-review.ts': {
@@ -516,11 +524,6 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         why: 'FINDING_REVIEW_<action>, the action a FindingReviewAction union (#6036)',
     },
     'src/app-layer/usecases/org-members.ts': { sites: 1, codes: ['ORG_ADMIN_PROVISIONED', 'ORG_ADMIN_DEPROVISIONED'], why: 'TenantFanoutAuditAction' },
-    'src/app-layer/usecases/scim-users.ts': {
-        sites: 1,
-        codes: ['SCIM_USER_CREATED', 'SCIM_USER_UPDATED', 'SCIM_USER_DEACTIVATED', 'SCIM_USER_REACTIVATED'],
-        why: 'the audit helper’s parameter',
-    },
     'src/app/t/[tenantSlug]/(app)/admin/audit-log/page.tsx': { sites: 2, codes: [], why: 'the page reads stored rows' },
     'src/lib/audit-log.ts': { sites: 2, codes: [], why: 'a pass-through writer' },
     'src/lib/audit/audit-writer.ts': { sites: 1, codes: [], why: 'the hash-chained writer itself' },

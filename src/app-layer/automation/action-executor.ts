@@ -16,6 +16,7 @@ import type { PrismaClient } from '@prisma/client';
 import { enqueue } from '../jobs/queue';
 import { UPDATE_STATUS_TARGETS } from '@/lib/automation/status-allowlist';
 import { safeFetch, SsrfBlockedError, RedirectNotAllowedError } from './webhook-safety';
+import { inAppOrWebHref } from '@/lib/security/safe-url';
 import { isNotificationsEnabled } from '../notifications/settings';
 import { TERMINAL_TASK_STATUSES, isTerminalStatus } from '../domain/task-status';
 import { createTask as createTaskUsecase, setTaskStatus } from '../usecases/task';
@@ -33,8 +34,11 @@ import type {
     NotifyUserActionConfig,
     CreateTaskActionConfig,
     UpdateStatusActionConfig,
-    WebhookActionConfig,
 } from './types';
+import { actingUserIdOf } from './acting-person';
+import { openWebhookConfig } from './webhook-destination';
+import { effectiveWebhookSecret } from './webhook-secret';
+import { maskWebhookUrl } from '@/lib/automation/webhook-mask';
 
 type ActorResolution =
     | { ok: true; ctx: RequestContext }
@@ -43,18 +47,20 @@ type ActorResolution =
 /**
  * Build the RequestContext an automation action executes under.
  *
- * The principal is the RULE AUTHOR — authoring a rule requires `canAdmin`
- * (`assertCanManageAutomation`), so the author is the accountable party for
- * everything the rule does. The member whose action happened to FIRE the
- * trigger is provenance, not authority: they may be a READER who merely
- * created a risk, and borrowing their identity to run an admin-shaped action
- * would be an escalation in both directions. Only an author-less (legacy /
- * seeded) rule falls back to the firing actor, and that actor is resolved
- * through the same real-membership path.
+ * The principal is the rule's ACTING PERSON (`acting-person.ts`): whoever last
+ * decided what the rule does, its author until somebody else has. Deciding that
+ * requires `canAdmin` (`assertCanManageAutomation`), so they are the
+ * accountable party for everything the rule does. The member whose action
+ * happened to FIRE the trigger is provenance, not authority: they may be a
+ * READER who merely created a risk, and borrowing their identity to run an
+ * admin-shaped action would be an escalation in both directions. Only a rule
+ * nobody is recorded against (legacy / seeded) falls back to the firing actor,
+ * and that actor is resolved through the same real-membership path.
  *
  * The role is re-resolved from `TenantMembership` on EVERY execution and
  * never fabricated, so:
- *   • a demoted or removed author loses the authority their rule carried;
+ *   • an acting person who is demoted or removed takes the rule's authority
+ *     with them;
  *   • a custom role that withholds a granular flag keeps withholding it here;
  *   • an INVITED / DEACTIVATED / REMOVED membership cannot execute at all.
  *
@@ -168,6 +174,10 @@ export interface ExecutableRule {
     actionType: string;
     actionConfigJson: unknown;
     createdByUserId: string | null;
+    /** Whoever last decided what the rule does; null means its author. */
+    decidedByUserId?: string | null;
+    /** WEBHOOK address and header values, decrypted on read (`webhook-destination.ts`). */
+    webhookDestinationEncrypted?: string | null;
     /**
      * WEBHOOK HMAC key, decrypted on read by the Epic B middleware.
      *
@@ -344,7 +354,7 @@ async function notifyUser(
             type: 'GENERAL',
             title: rule.name,
             message: cfg.message ?? rule.name,
-            linkUrl: cfg.linkUrl ?? null,
+            linkUrl: inAppOrWebHref(cfg.linkUrl),
             ...(owner ? { sourceModule: owner } : {}),
         })),
         skipDuplicates: true,
@@ -366,9 +376,9 @@ async function createTask(db: Db, rule: ExecutableRule, event: ActionEvent): Pro
                 'creates fires the rule again, so it would re-trigger itself without end',
         };
     }
-    // Author first, firing actor only as the author-less fallback — see
-    // `resolveActorCtx`.
-    const principalUserId = rule.createdByUserId ?? event.actorUserId;
+    // The acting person first, the firing actor only for a rule nobody is
+    // recorded against — see `resolveActorCtx`.
+    const principalUserId = actingUserIdOf(rule) ?? event.actorUserId;
     if (!principalUserId) return { ok: false, summary: 'No actor to own the created task' };
     // Resolve real authority BEFORE any read or write, so an unauthorised rule
     // leaves no trace beyond the FAILED execution row carrying the reason.
@@ -499,10 +509,10 @@ function refusedSummary(
  *               exists on the HTTP path either, so this handler is now no
  *               weaker than a human clicking the same button.
  *
- * The write is authorised as the RULE AUTHOR (see `resolveActorCtx`), so a
- * reviewer-gated task can only be closed by a rule whose author IS the named
- * reviewer. Everything else FAILS the execution with the gate's own reason on
- * `errorMessage` — never a silent no-op.
+ * The write is authorised as the rule's ACTING PERSON (see `resolveActorCtx`),
+ * so a reviewer-gated task can only be closed by a rule whose content the named
+ * reviewer decided. Everything else FAILS the execution with the gate's own
+ * reason on `errorMessage` — never a silent no-op.
  */
 async function updateStatus(db: Db, rule: ExecutableRule, event: ActionEvent): Promise<ActionResult> {
     const cfg = rule.actionConfigJson as UpdateStatusActionConfig;
@@ -554,7 +564,7 @@ async function updateStatus(db: Db, rule: ExecutableRule, event: ActionEvent): P
 
     // Authority BEFORE any write, so an unauthorised rule leaves no trace
     // beyond the FAILED execution row carrying the reason (the #1874 pattern).
-    const principalUserId = rule.createdByUserId ?? event.actorUserId;
+    const principalUserId = actingUserIdOf(rule) ?? event.actorUserId;
     if (!principalUserId) return { ok: false, summary: 'No actor to authorise the status change' };
     const resolved = await resolveActorCtx(db, event.tenantId, principalUserId);
     if (!resolved.ok) return { ok: false, summary: resolved.summary };
@@ -614,9 +624,23 @@ async function updateStatus(db: Db, rule: ExecutableRule, event: ActionEvent): P
     };
 }
 
+/** A failed request's error code (`ECONNRESET`), else its class name. */
+function failureCodeOf(err: unknown): string {
+    if (!(err instanceof Error)) return 'unknown error';
+    for (const e of [err, err.cause]) {
+        const code = (e as { code?: unknown } | undefined)?.code;
+        if (typeof code === 'string' && /^[A-Z0-9_]{2,64}$/.test(code)) return code;
+    }
+    return err.name;
+}
+
 async function fireWebhook(rule: ExecutableRule, event: ActionEvent): Promise<ActionResult> {
-    const cfg = rule.actionConfigJson as WebhookActionConfig;
-    if (!cfg?.url) return { ok: false, summary: 'No webhook URL configured' };
+    const cfg = openWebhookConfig(rule);
+    if (!cfg) return { ok: false, summary: 'Webhook address could not be read; enter it again on the rule' };
+    if (!cfg.url) return { ok: false, summary: 'No webhook URL configured' };
+    // Execution history is read by every member, so an outcome names the host
+    // and nothing after it.
+    const destination = maskWebhookUrl(cfg.url);
     const body = JSON.stringify({
         rule: { id: rule.id, name: rule.name },
         event: { name: event.event, entityType: event.entityType, entityId: event.entityId },
@@ -648,9 +672,9 @@ async function fireWebhook(rule: ExecutableRule, event: ActionEvent): Promise<Ac
     // Prefer the ENCRYPTED column. `actionConfig.secretRef` is the legacy
     // location — a plain JSON column that stored the raw key in clear despite
     // the type claiming otherwise. The fallback keeps already-configured
-    // webhooks signing until `scripts/migrate-webhook-secrets.ts` has swept
-    // them across; it is removed once that reports zero remaining.
-    const signingSecret = rule.webhookSecretEncrypted ?? cfg.secretRef;
+    // webhooks signing until the daily sweep (`webhook-backfill.ts`) has moved
+    // them across.
+    const signingSecret = effectiveWebhookSecret(rule);
     if (signingSecret) {
         const sig = createHmac('sha256', signingSecret).update(body).digest('hex');
         headers['X-Inflect-Signature'] = `sha256=${sig}`;
@@ -668,7 +692,7 @@ async function fireWebhook(rule: ExecutableRule, event: ActionEvent): Promise<Ac
         });
         return {
             ok: res.ok,
-            summary: `Webhook ${cfg.url} → ${res.status}`,
+            summary: `Webhook ${destination} → ${res.status}`,
             detail: { status: res.status },
         };
     } catch (err) {
@@ -680,9 +704,16 @@ async function fireWebhook(rule: ExecutableRule, event: ActionEvent): Promise<Ac
             // Reported as a clean execution outcome rather than rethrown, so a
             // misconfigured endpoint fails the ONE rule instead of escaping as
             // an unhandled throw through the dispatcher.
-            return { ok: false, summary: `Webhook redirect refused: ${err.message}` };
+            // Its message carries the redirect's target, which can carry the
+            // request's own query, so only the status is recorded.
+            return {
+                ok: false,
+                summary: `Webhook redirect refused: ${destination} answered ${err.status}. Configure the final URL directly.`,
+            };
         }
-        throw err;
+        // A client error can quote the whole address or a header value in its
+        // message, so the outcome is its code, never its text.
+        return { ok: false, summary: `Webhook ${destination} failed: ${failureCodeOf(err)}` };
     } finally {
         clearTimeout(timer);
     }
@@ -734,13 +765,14 @@ async function invokeAgent(rule: ExecutableRule, event: ActionEvent): Promise<Ac
     if (!cfg?.workflowKey) return { ok: false, summary: 'No workflow configured' };
 
     // WHOSE AUTHORITY the run executes under. Owner decision, 2026-10-13: the
-    // rule owner's permissions, stamped `actorType: 'JOB'` so the audit trail
-    // does not claim a person acted. A rule with no owner has no authority to
-    // inherit and the dispatcher refuses it by name.
+    // rule owner's permissions, the owner being the person the rule acts as,
+    // stamped `actorType: 'JOB'` so the audit trail does not claim a person
+    // acted. A rule with no owner has no authority to inherit and the
+    // dispatcher refuses it by name.
     const currentDepth = Number(event.data?.__agentInvokeDepth ?? 0);
     await enqueue('agent-invoke-dispatch', {
         tenantId: event.tenantId,
-        ownerUserId: rule.createdByUserId,
+        ownerUserId: actingUserIdOf(rule),
         agentId: cfg.agentId,
         workflowKey: cfg.workflowKey,
         // The TRIGGER EVENT's typed fields, projected by the mapping the rule

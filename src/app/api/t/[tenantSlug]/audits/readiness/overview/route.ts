@@ -15,6 +15,7 @@ import { withApiErrorHandling } from '@/lib/errors/api';
 import { jsonResponse } from '@/lib/api-response';
 import { cachedAggregationRead } from '@/lib/cache/aggregation-cache';
 import { AGGREGATIONS } from '@/lib/cache/aggregation-registry';
+import { taskRowScopeKey } from '@/lib/cache/list-cache';
 import { assertCanViewPack } from '@/app-layer/policies/audit-readiness.policies';
 
 export const GET = withApiErrorHandling(
@@ -23,6 +24,7 @@ export const GET = withApiErrorHandling(
         const ctx = await getTenantCtx(params, req);
         const overview = await cachedAggregationRead({
             scopeKey: ctx.tenantId,
+            rowScope: taskRowScopeKey(ctx),
             aggregation: 'audits-readiness-overview',
             dependsOn: AGGREGATIONS['audits-readiness-overview'].dependsOn,
             ttlSeconds: AGGREGATIONS['audits-readiness-overview'].ttlSeconds,

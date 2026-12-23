@@ -97,6 +97,18 @@
  * revives a withdrawn artefact whose basis holds again never revives it.
  * `withdrawRetiredAgentEvidenceInTx` is retirement's half; the withdrawal sweep
  * asks the same question on every tick, for any period still open.
+ *
+ * ── SPENDING AUTHORITY, PER AGENT (Agent Pay 3.1) ──────────────────────────
+ *
+ * A per-agent kind with no tenant-wide twin: one artefact per agent that held a
+ * spending-authority envelope in the month, whether or not anything was recorded
+ * against it. Every per-agent rule above holds for it unchanged. Its status is a
+ * completeness claim, as a harness month's is, so it is planned, corrected in one
+ * direction and re-asserted for closed months by the same code
+ * (`reconcileClosedSpendingAuthorityPeriods`), with one difference: an envelope is
+ * a row changed in place, so an agent whose envelope changed after the month ended
+ * is left out of that month's re-emission and its artefact stands as last written
+ * (`services/spending-authority-facts.ts`).
  */
 import { Prisma } from '@prisma/client';
 import { internal } from '@/lib/errors/types';
@@ -117,8 +129,10 @@ import {
     ARTEFACT_KIND_PROBE_RUNS,
     ARTEFACT_KIND_RECEIPTS,
     ARTEFACT_KIND_RECEIPTS_PER_AGENT,
+    ARTEFACT_KIND_SPENDING_AUTHORITY_PER_AGENT,
     EVIDENCE_TARGETS,
     HARNESS_SCANNER_CAP,
+    PER_AGENT_DIGEST_BASIS,
     buildAgentDecisionArtefact,
     buildAgentReceiptArtefact,
     buildDecisionArtefact,
@@ -160,6 +174,13 @@ import {
 import { HARNESS_LEVELS, type HarnessLevel } from '@/lib/agentic/harness-ladder';
 import { harnessScanCompleteness, type HarnessStoredReach } from '@/lib/agentic/harness-read-model';
 import {
+    buildSpendingAuthorityArtefact,
+    spendingArtefactEvidenceStatus,
+    spendingDigestFacts,
+    spendingReadWasBounded,
+} from '@/lib/agentic/spending-authority-evidence';
+import { loadSpendingAuthorityMonth } from '@/app-layer/services/spending-authority-facts';
+import {
     canonicalRequirementCode,
     frameworkFamilyId,
     requirementCodeSpellings,
@@ -187,8 +208,8 @@ const PROBE_RUN_CAP = 200;
 const PROBE_KEY_HOLDER_CAP = 200;
 /** Closed months one tick may re-emit. The previous month is always one of them. */
 const CLOSED_PERIOD_CAP = 12;
-/** Closed-month artefacts, and late scans into them, one tick reads. */
-const CLOSED_ARTEFACT_CAP = 500;
+/** Closed months, and late scans into them, one tick reads. */
+const CLOSED_MONTH_READ_CAP = 500;
 const LATE_SCAN_CAP = 1_000;
 /** Approved-but-incomplete harness artefacts one tick puts back. */
 const UNSAFE_APPROVAL_CAP = 500;
@@ -229,9 +250,9 @@ export interface EmissionReport {
      * absence is ambiguous, and "you have no agentic controls" is a different
      * instruction to an operator than "your agents did nothing".
      *
-     * About the kinds THIS pass emits (receipts and decision records). A
-     * catalogue holding only a passport target framework (ISO 27001, SOC 2)
-     * reports false here, because nothing this pass writes can land on it.
+     * About the kinds THIS pass emits, so not the weekly passports: a
+     * catalogue holding only a framework that nothing but a passport targets
+     * (ISO 27001 clauses 5.19 to 5.23, say) reports false here.
      */
     readonly anyTargetInstalled: boolean;
     readonly artefacts: readonly EmittedArtefact[];
@@ -1002,6 +1023,7 @@ function asPlannedStatus(value: string | null): HarnessPlannedStatus | null {
 const STATUS_JUDGED_KIND_NOUN: Readonly<Partial<Record<AgenticArtefactKind, string>>> = {
     [ARTEFACT_KIND_HARNESS_SCANS]: 'agent harness scans',
     [ARTEFACT_KIND_PROBE_RUNS]: 'agent probe runs',
+    [ARTEFACT_KIND_SPENDING_AUTHORITY_PER_AGENT]: 'agent spending authority records',
 };
 
 async function logEmitterStatusChange(
@@ -1392,7 +1414,8 @@ export async function emitAgenticEvidence(
             installedKinds.has(ARTEFACT_KIND_RECEIPTS) ||
             installedKinds.has(ARTEFACT_KIND_DECISIONS) ||
             installedKinds.has(ARTEFACT_KIND_HARNESS_SCANS) ||
-            installedKinds.has(ARTEFACT_KIND_PROBE_RUNS);
+            installedKinds.has(ARTEFACT_KIND_PROBE_RUNS) ||
+            installedKinds.has(ARTEFACT_KIND_SPENDING_AUTHORITY_PER_AGENT);
         if (!anyInstalled) {
             return { anyInstalled: false, plans: [] as ArtefactPlan[], actorUserId: null };
         }
@@ -1457,6 +1480,10 @@ export async function emitAgenticEvidence(
                 decisionTargets: agentDecisionTargets,
             })),
         );
+        if (wants(ARTEFACT_KIND_SPENDING_AUTHORITY_PER_AGENT)) {
+            const targets = byKind.get(ARTEFACT_KIND_SPENDING_AUTHORITY_PER_AGENT) ?? [];
+            if (targets.length > 0) plans.push(...(await planSpendingAuthorityArtefacts(db, ctx, period, targets)));
+        }
 
         if (needHarness) {
             const harness = await loadHarnessFacts(db, ctx, period);
@@ -1636,7 +1663,49 @@ async function planPerAgentArtefacts(
     return plans;
 }
 
-// ── Closed harness months ───────────────────────────────────────────────────
+/**
+ * One month of spending authority for every agent that held an envelope in it
+ * and is not retired, on each target control (Agent Pay 3.1). The month's
+ * population is the ENVELOPE, so an agent with one and no event in the month
+ * still gets its artefact: that nothing changed is what the month says.
+ */
+async function planSpendingAuthorityArtefacts(
+    db: PrismaTx,
+    ctx: RequestContext,
+    period: ArtefactPeriod,
+    targets: readonly TargetControl[],
+): Promise<ArtefactPlan[]> {
+    const kind = ARTEFACT_KIND_SPENDING_AUTHORITY_PER_AGENT;
+    const month = await loadSpendingAuthorityMonth(db, ctx, period, PER_AGENT_CAP);
+    if (month.pastCap) {
+        // Loud and deterministic, as for the other per-agent kinds; unlike
+        // theirs, no tenant-wide artefact counts the agents left out.
+        log('warn', 'Agentic evidence: more agents with spending authority this month than one tenant is cut into', {
+            tenantId: ctx.tenantId,
+            period: period.label,
+            cap: PER_AGENT_CAP,
+        });
+    }
+
+    const plans: ArtefactPlan[] = [];
+    for (const [agentId, facts] of month.byAgent) {
+        const digest = perAgentPopulationDigest(
+            kind,
+            period.start,
+            agentId,
+            spendingDigestFacts(facts),
+            spendingReadWasBounded(facts),
+        );
+        const body = buildSpendingAuthorityArtefact(period, agentId, facts, digest, PER_AGENT_DIGEST_BASIS);
+        const status = spendingArtefactEvidenceStatus(body.completeness);
+        for (const control of targets) {
+            plans.push(planFor(kind, control, period, digest, facts.envelopes.length, body, status, agentId));
+        }
+    }
+    return plans;
+}
+
+// ── Closed months ───────────────────────────────────────────────────────────
 
 export interface ClosedHarnessReconciliation {
     /** The closed months re-emitted, newest first. */
@@ -1686,8 +1755,25 @@ export async function reconcileClosedProbePeriods(
     return reconcileClosedPeriods(ctx, ARTEFACT_KIND_PROBE_RUNS, options);
 }
 
+/**
+ * The same for one agent's month of spending authority (Agent Pay 3.1). The late
+ * record is a harness scan, as for the harness kind: it is what the month's
+ * search for undeclared payment rests on. The previous month is re-emitted every
+ * tick, so what happened after its last tick reaches it too; an agent whose
+ * envelope changed after the month ended is left out by the loader.
+ */
+export async function reconcileClosedSpendingAuthorityPeriods(
+    ctx: RequestContext,
+    options: { now?: Date } = {},
+): Promise<ClosedHarnessReconciliation> {
+    return reconcileClosedPeriods(ctx, ARTEFACT_KIND_SPENDING_AUTHORITY_PER_AGENT, options);
+}
+
 /** The kinds whose status is a completeness claim, and so whose closed months are re-asserted. */
-type StatusJudgedKind = typeof ARTEFACT_KIND_HARNESS_SCANS | typeof ARTEFACT_KIND_PROBE_RUNS;
+type StatusJudgedKind =
+    | typeof ARTEFACT_KIND_HARNESS_SCANS
+    | typeof ARTEFACT_KIND_PROBE_RUNS
+    | typeof ARTEFACT_KIND_SPENDING_AUTHORITY_PER_AGENT;
 
 /**
  * The source records that arrived late into the months from `since` up to
@@ -1736,26 +1822,25 @@ async function reconcileClosedPeriods(
     const previous = monthlyPeriod(new Date(current.start.getTime() - 1));
 
     const older = await runInTenantContext(ctx, async (db) => {
-        const closed = await db.agenticEvidenceArtefact.findMany({
+        // One row per month, not per artefact: a per-agent kind has as many rows a
+        // month as agents times controls. The earliest stamp of a month's rows is
+        // the one a late record must beat.
+        const closed = await db.agenticEvidenceArtefact.groupBy({
+            by: ['periodStart'],
             where: {
                 tenantId: ctx.tenantId,
                 kind,
                 status: 'CURRENT',
                 periodStart: { lt: previous.start },
             },
-            select: { periodStart: true, lastEmittedAt: true },
+            _min: { lastEmittedAt: true },
             orderBy: { periodStart: 'desc' },
-            take: CLOSED_ARTEFACT_CAP,
+            take: CLOSED_MONTH_READ_CAP,
         });
-        if (closed.length === 0) return [];
-        // A month's artefacts (one per control) were last emitted together; the
-        // earliest stamp is the one a late scan must beat.
-        const emittedAt = new Map<number, number>();
-        for (const a of closed) {
-            const key = a.periodStart.getTime();
-            const at = a.lastEmittedAt.getTime();
-            emittedAt.set(key, Math.min(emittedAt.get(key) ?? at, at));
-        }
+        const emittedAt = new Map(
+            closed.flatMap((m) => (m._min.lastEmittedAt === null ? [] : [[m.periodStart.getTime(), m._min.lastEmittedAt.getTime()]] as const)),
+        );
+        if (emittedAt.size === 0) return [];
         const earliestStart = Math.min(...emittedAt.keys());
         const earliestEmit = Math.min(...emittedAt.values());
         const late = await lateSourceRecords(db, ctx, kind, {
@@ -1982,7 +2067,7 @@ export async function withdrawStaleAgenticEvidence(
         // The period the artefact COVERS, by its kind: a passport's notice
         // names its ISO week (`2026-W42`), not the month the week starts in.
         const period = periodForKind(row.kind, row.periodStart);
-        const notice = buildWithdrawalNotice(period, reason, at, row.sourceDigest, row.agentId);
+        const notice = buildWithdrawalNotice(period, reason, at, row.sourceDigest, row.agentId, row.kind);
         await runInTenantContext(ctx, async (db) => {
             await db.evidence.update({
                 where: { id: row.evidenceId },
@@ -2127,6 +2212,7 @@ export async function withdrawRetiredAgentEvidenceInTx(
             now,
             row.sourceDigest,
             agentId,
+            row.kind,
         );
         await db.evidence.update({
             where: { id: row.evidenceId },

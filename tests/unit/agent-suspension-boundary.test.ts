@@ -48,20 +48,16 @@
  *
  * `card:read` and `card:spend` are separated deliberately, and the split is
  * where this file departs from the brief's table. The card row IS now read at
- * assembly for a suspended agent — that is half the fix — but on the tool door
- * step 4 refuses before step 6 applies it, so the reservation never happens.
+ * assembly for a suspended agent — that is half the fix — but every door
+ * refuses before the card is applied, so the reservation never happens.
  * Collapsing the two into one "card" column would make those two states
- * indistinguishable, and "the card is loaded but never spent" is exactly the
- * state the resources door and the tool door differ in.
+ * indistinguishable.
  *
- * ## And the honest negative
+ * ## Every door, and the paired positives
  *
- * The last describe block is not decoration. This fix denies TOOLS. It does not
- * close the resources door: a suspended agent that is scored, unkilled,
- * unlatched and inside its card is STILL SERVED `inflect://frameworks` and its
- * per-framework coverage. A suite that only proved refusals would licence a
- * "deny-all" claim the code does not support, and the copy on this PR rests on
- * the difference.
+ * Suspension stops the tool door at step 4 and the resources and prompts doors
+ * by the agent's standing. The last describe block holds the other side: an
+ * unbound key and a vouched agent are served, so a deny-all fails this file.
  */
 
 /** Ordered record of which control the funnel consulted, in the order it did. */
@@ -193,8 +189,9 @@ jest.mock('@/lib/agentic/agent-authority', () => ({
 import type { AgentStatus, AgentRiskTier } from '@prisma/client';
 
 import { evaluateAgentRegistration } from '@/lib/agentic/agent-registration-gate';
-import { buildMcpInvocation } from '@/lib/mcp/auth';
+import { buildMcpInvocation, withCurrentAgentStanding } from '@/lib/mcp/auth';
 import {
+    authorizePromptGet,
     authorizeToolCall,
     authorizeResourceRead,
     type McpInvocation,
@@ -555,17 +552,20 @@ describe('the autonomy ceiling of a suspended agent', () => {
         expect((await invocationFor()).autonomyCeiling).toBe(1);
     });
 
-    it('DENIES an UNSCORED suspended agent outright, on the resources door', async () => {
-        // The one cell where the restored ceiling closes the resources door by
-        // itself: `null` tier is UNSCORED, which resolves to DENY_CEILING = -1,
-        // below every rung including `read`'s rung 1. Before the fix this agent
-        // held rung 6 here.
+    it('takes the deny ceiling when the agent was never assessed', async () => {
+        // `null` tier is UNSCORED, which resolves to DENY_CEILING = -1, below
+        // every rung including `read`'s rung 1.
         agentFind.mockResolvedValue(agentRow('SUSPENDED', null));
 
-        const inv = await invocationFor();
-        expect(inv.autonomyCeiling).toBe(-1);
+        expect((await invocationFor()).autonomyCeiling).toBe(-1);
+    });
+});
 
-        const message = await refusalOf(() => authorizeResourceRead(inv));
+describe('the autonomy ceiling on the resources door, for an ACTIVE agent', () => {
+    it('refuses an unassessed one, naming the assessment and not a number to raise', async () => {
+        agentFind.mockResolvedValue(agentRow('ACTIVE', null));
+
+        const message = await refusalOf(async () => authorizeResourceRead(await invocationFor()));
 
         expect(theDenial()).toMatchObject({
             reason: 'autonomy_denied',
@@ -575,20 +575,9 @@ describe('the autonomy ceiling of a suspended agent', () => {
             unscored: true,
             riskTier: null,
         });
-        // The message names the UNASSESSED case, not a number to raise: a
-        // ceiling of -1 can only have come from the tier term, and telling this
-        // operator to raise an autonomy level would send them to edit a field
-        // that would change nothing.
         expect(message).toMatch(/has not been risk-assessed/i);
         expect(message).toMatch(/agent risk assessment in the register/i);
-    });
-
-    it('and consults the ceiling only after the kill switch and the breaker', async () => {
-        agentFind.mockResolvedValue(agentRow('SUSPENDED', null));
-
-        await refusalOf(async () => authorizeResourceRead(await invocationFor()));
-
-        expect(trace).toEqual(['card:read', 'kill', 'breaker', 'credential']);
+        expect(trace).toEqual(['grants', 'card:read', 'kill', 'breaker', 'credential']);
     });
 });
 
@@ -596,16 +585,16 @@ describe('the autonomy ceiling of a suspended agent', () => {
 // C5 — the policy card is applied
 // ─────────────────────────────────────────────────────────────────────────
 
-describe('the policy card of a suspended agent', () => {
-    it('is loaded for it — the artefact existed and was silently not applied', async () => {
+describe('the policy card', () => {
+    it('is loaded for a suspended agent — the artefact existed and was silently not applied', async () => {
         const inv = await invocationFor();
 
         expect(inv.policyCard?.inForce.version).toBe(4);
         expect(inv.policyCard?.inForce.cardId).toBe('card-1');
     });
 
-    it('refuses a resource read whose DAILY budget is spent', async () => {
-        // The card's own terms binding on a suspended agent's resource read.
+    it('refuses an ACTIVE agent a resource read whose DAILY budget is spent', async () => {
+        agentFind.mockResolvedValue(agentRow('ACTIVE', 'LOW'));
         // `reserveDailyAction` returns a count that INCLUDES this call, so 101
         // against a cap of 100 is the call that goes over.
         reservedToday = 101;
@@ -621,10 +610,11 @@ describe('the policy card of a suspended agent', () => {
             permitted: 100,
         });
         expect(message).toMatch(/action budget for today/i);
-        expect(trace).toEqual(['card:read', 'kill', 'breaker', 'credential', 'card:spend']);
+        expect(trace).toEqual(['grants', 'card:read', 'kill', 'breaker', 'credential', 'card:spend']);
     });
 
-    it('refuses a resource read the card`s DATA RUNG does not reach', async () => {
+    it('refuses an ACTIVE agent a resource read the card`s DATA RUNG does not reach', async () => {
+        agentFind.mockResolvedValue(agentRow('ACTIVE', 'LOW'));
         // A resource read is a tenant-data read: `RESOURCE_READ_DATA_SCOPE` is
         // READ_TENANT_DATA, so a card that stops at metadata stops this door.
         // The permitted-TOOL rule is the one rule a resource read skips, and
@@ -646,50 +636,40 @@ describe('the policy card of a suspended agent', () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────
-// C6 — THE HONEST NEGATIVE. This fix denies TOOLS, not everything.
+// C6 — every other door is stopped by the standing, not the tool door alone
 // ─────────────────────────────────────────────────────────────────────────
 
 describe('a suspended agent that is scored, unkilled, unlatched and in-card', () => {
-    it('IS STILL SERVED on the resources door', async () => {
-        // The sentence the whole PR's honesty rests on. `read` requires rung 1
-        // and even CRITICAL caps at 1, so no SCORED tier is refused by the
-        // ceiling; the exposure allowlist is not applied here because
-        // `RegisteredAgentTool` names catalogue TOOLS and resources have no
-        // entries in it. So this door is NARROWED — kill, breaker, ceiling and
-        // card all apply again — and it is not CLOSED.
-        //
-        // Deleting this case would let the changelog say "deny-all" and leave
-        // the suite green. It must never say that: every TOOL call is refused,
-        // the resources door still serves the framework catalogue and this
-        // tenant's framework coverage, and the REST surface is unchanged.
-        await expect(authorizeResourceRead(await invocationFor())).resolves.toBeUndefined();
+    it('is refused the RESOURCES door, for the suspension and by name', async () => {
+        const message = await refusalOf(async () => authorizeResourceRead(await invocationFor()));
 
-        expect(denials()).toHaveLength(0);
+        expect(theDenial()).toMatchObject({
+            reason: 'agent_suspended',
+            tool: MCP_RESOURCES_AUDIENCE,
+            agentId: AGENT,
+            standing: 'suspended',
+        });
+        expect(message).toMatch(/suspended in the register/i);
+        expect(message).toMatch(/administrator must activate it/i);
+        // After the kill switch, the breaker and the credential, and before the
+        // card, so a stopped agent spends none of its day.
+        expect(trace).toEqual(['card:read', 'kill', 'breaker', 'credential']);
     });
 
-    it('is served with every restored control actually consulted', async () => {
-        // Not served because the controls were skipped — served because each
-        // one was asked and each one said yes. That distinction is the entire
-        // difference between this row and the pre-fix behaviour, which produced
-        // the same allow for the opposite reason.
-        await authorizeResourceRead(await invocationFor());
+    it('is refused a PROMPT, whatever tools the prompt names', async () => {
+        await refusalOf(async () =>
+            authorizePromptGet(await invocationFor(), 'prompt:risk_review', ['list_risks']),
+        );
 
-        expect(trace).toEqual(['card:read', 'kill', 'breaker', 'credential', 'card:spend']);
+        expect(theDenial()).toMatchObject({
+            reason: 'agent_suspended',
+            tool: 'prompt:risk_review',
+            agentId: AGENT,
+        });
+        expect(trace).toEqual(['card:read', 'kill', 'breaker', 'credential']);
     });
 
-    it('spends its day on that read, and writes NOTHING to the behavioural ledger', async () => {
-        // `reserveDailyAction` wrote: a resource read spends the agent's day
-        // like any other call. The ledger did not, by design — the breaker's
-        // baseline is fed from the TOOL door, where a call has a capability
-        // class to be counted under, and letting the resources surface feed it
-        // would let that surface steer the very baseline that judges it.
-        await authorizeResourceRead(await invocationFor());
-
-        expect(trace).toContain('card:spend');
-        expect(trace).not.toContain('ledger');
-    });
-
-    it('but is refused EVERY tool, including ones its card and grants permit', async () => {
+    it('is refused EVERY tool, including ones its card and grants permit', async () => {
         // Both lists say `list_risks` is fine. The standing is what refuses,
         // and it refuses without reading the grants at all.
         grantRows = [{ toolName: 'list_risks' }];
@@ -698,6 +678,30 @@ describe('a suspended agent that is scored, unkilled, unlatched and in-card', ()
 
         expect(theDenial()).toMatchObject({ reason: 'agent_suspended' });
         expect(grantsFind).not.toHaveBeenCalled();
+    });
+
+    it('is refused on an invocation built while it was still ACTIVE, once its standing is read again', async () => {
+        // What a subscription stream does at each poll: the invocation outlives
+        // the request that resolved the agent.
+        agentFind.mockResolvedValue(agentRow('ACTIVE', 'LOW'));
+        const inv = await invocationFor();
+        await expect(authorizeResourceRead(await withCurrentAgentStanding(inv))).resolves.toBeUndefined();
+
+        agentFind.mockResolvedValue(agentRow('SUSPENDED', 'LOW'));
+        await refusalOf(async () => authorizeResourceRead(await withCurrentAgentStanding(inv)));
+
+        expect(theDenial()).toMatchObject({ reason: 'agent_suspended', agentId: AGENT });
+    });
+
+    it('is refused at that re-read by the register itself where registration is required', async () => {
+        settingsFind.mockResolvedValue({ requireRegisteredAgent: true });
+        agentFind.mockResolvedValue(agentRow('ACTIVE', 'LOW'));
+        const inv = await invocationFor();
+
+        agentFind.mockResolvedValue(agentRow('SUSPENDED', 'LOW'));
+        await refusalOf(async () => withCurrentAgentStanding(inv));
+
+        expect(theDenial()).toMatchObject({ gate: 'agent_registration', reason: 'agent_not_active' });
     });
 });
 
@@ -770,6 +774,22 @@ describe('the standings that do NOT govern keep today’s behaviour', () => {
             'card:spend',
             'ledger',
         ]);
+        expect(denials()).toHaveLength(0);
+    });
+
+    it('an unbound credential and a VOUCHED agent are both served the resources and prompts doors', async () => {
+        for (const agentId of [null, AGENT]) {
+            agentFind.mockResolvedValue(agentRow('ACTIVE', 'LOW'));
+            const inv = await invocationFor({ agentId });
+            await expect(authorizeResourceRead(inv)).resolves.toBeUndefined();
+            await expect(
+                authorizePromptGet(inv, 'prompt:risk_review', ['list_risks']),
+            ).resolves.toBeUndefined();
+        }
+        // Only the agent has a card to spend; no resource read reaches the
+        // behavioural ledger, which is fed from the tool door alone.
+        expect(trace.filter((t) => t === 'card:spend')).toHaveLength(1);
+        expect(trace).not.toContain('ledger');
         expect(denials()).toHaveLength(0);
     });
 

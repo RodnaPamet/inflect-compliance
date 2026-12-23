@@ -52,6 +52,7 @@
  * which a read-only run is never offered (#5374). The server refuses each of
  * these again.
  */
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
@@ -79,12 +80,17 @@ import { BehaviourEditorSheet } from './BehaviourEditorSheet';
 import { BehaviourRejectModal } from './BehaviourRejectModal';
 import {
     catalogueOverBudget,
+    draftFromPersona,
+    type PersonaOption,
     type ProfilePerson,
     type ProfileVersionStatus,
     type ProfileVersionView,
     type ProfileView,
 } from './behaviour-types';
 import type { BehaviourTabProps } from './types';
+
+/** Loaded on demand: most visits never open it. */
+const BehaviourPersonaSheet = dynamic(() => import('./BehaviourPersonaSheet').then((m) => m.BehaviourPersonaSheet));
 
 const STATUS_VARIANT: Record<ProfileVersionStatus, StatusBadgeVariant> = {
     DRAFT: 'neutral',
@@ -94,7 +100,7 @@ const STATUS_VARIANT: Record<ProfileVersionStatus, StatusBadgeVariant> = {
     RETIRED: 'warning',
 };
 
-export function BehaviourTab({ agentId, refreshToken, retired, onOpenRuns, canvasHref = null }: BehaviourTabProps) {
+export function BehaviourTab({ agentId, refreshToken, retired, onOpenRuns, onOpenTools, canvasHref = null }: BehaviourTabProps) {
     const t = useTranslations('agents.behaviour');
     const apiUrl = useTenantApiUrl();
     const toast = useToast();
@@ -104,6 +110,8 @@ export function BehaviourTab({ agentId, refreshToken, retired, onOpenRuns, canva
     }, [refreshToken, mutate]);
 
     const [editing, setEditing] = useState<{ from: ProfileVersionView | null } | null>(null);
+    const [choosingPersona, setChoosingPersona] = useState(false);
+    const [persona, setPersona] = useState<PersonaOption | null>(null);
     const [rejecting, setRejecting] = useState<ProfileVersionView | null>(null);
     const [rejectError, setRejectError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
@@ -245,16 +253,29 @@ export function BehaviourTab({ agentId, refreshToken, retired, onOpenRuns, canva
                     {!retired ? (
                         // Secondary: a card action inside a tab, the agent-detail
                         // precedent (`primary-secondary-ratio`).
-                        <Button
-                            variant="secondary"
-                            size="sm"
-                            icon={data.profile ? undefined : <Plus />}
-                            disabled={busy}
-                            data-testid="behaviour-write"
-                            onClick={() => setEditing({ from: open ?? inForce })}
-                        >
-                            {data.profile ? t('editAction') : t('createAction')}
-                        </Button>
+                        <div className="flex flex-wrap gap-tight">
+                            {data.personasOffered === true ? (
+                                <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    disabled={busy}
+                                    data-testid="behaviour-from-persona"
+                                    onClick={() => setChoosingPersona(true)}
+                                >
+                                    {t('persona.action')}
+                                </Button>
+                            ) : null}
+                            <Button
+                                variant="secondary"
+                                size="sm"
+                                icon={data.profile ? undefined : <Plus />}
+                                disabled={busy}
+                                data-testid="behaviour-write"
+                                onClick={() => setEditing({ from: open ?? inForce })}
+                            >
+                                {data.profile ? t('editAction') : t('createAction')}
+                            </Button>
+                        </div>
                     ) : null}
                 </div>
                 {retired ? <InlineNotice variant="info" data-testid="behaviour-retired">{t('retired')}</InlineNotice> : null}
@@ -540,6 +561,31 @@ export function BehaviourTab({ agentId, refreshToken, retired, onOpenRuns, canva
                     }}
                 />
             ) : null}
+            {choosingPersona ? (
+                <BehaviourPersonaSheet
+                    agentId={agentId}
+                    onClose={() => setChoosingPersona(false)}
+                    onOpenTools={onOpenTools}
+                    onChoose={(chosen) => {
+                        setChoosingPersona(false);
+                        setPersona(chosen);
+                    }}
+                />
+            ) : null}
+            {persona ? (
+                <BehaviourEditorSheet
+                    agentId={agentId}
+                    view={data}
+                    from={draftFromPersona(persona, data.options.tools)}
+                    persona={{ key: persona.key, version: persona.version }}
+                    supersedes={null}
+                    onClose={() => setPersona(null)}
+                    onSaved={() => {
+                        setPersona(null);
+                        void mutate();
+                    }}
+                />
+            ) : null}
             {rejecting ? (
                 <BehaviourRejectModal
                     version={rejecting.version}
@@ -613,6 +659,19 @@ function VersionBody({ v, workspaceMemoryEnabled }: { v: ProfileVersionView; wor
                 </>
             ) : null}
             <dl className="grid grid-cols-2 gap-x-default gap-y-tight text-xs text-content-muted">
+                {/* WHERE THE PROFILE CAME FROM (agent personas, Step 2): the
+                    mark is frozen; "edited" is the server's comparison. */}
+                {v.persona ? (
+                    <>
+                        <dt>{t('field.persona')}</dt>
+                        <dd data-testid={`behaviour-version-${v.version}-persona`}>
+                            {t(v.persona.edited ? 'persona.sourceEdited' : 'persona.sourceUnchanged', {
+                                name: t(`persona.name.${v.persona.key}`),
+                                version: v.persona.version,
+                            })}
+                        </dd>
+                    </>
+                ) : null}
                 <dt>{t('field.tools')}</dt>
                 <dd data-testid={`behaviour-version-${v.version}-tools`}>{v.toolNames.join(', ')}</dd>
                 <dt>{t('field.skills')}</dt>

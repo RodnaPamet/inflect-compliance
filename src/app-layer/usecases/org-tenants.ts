@@ -31,6 +31,7 @@ import { Prisma } from '@prisma/client';
 import prisma from '@/lib/prisma';
 import { generateAndWrapDek } from '@/lib/security/tenant-keys';
 import { provisionAllOrgAdminsToTenant } from './org-provisioning';
+import { splitByReach } from '@/lib/auth/membership-agreement';
 import { ConflictError, notFound } from '@/lib/errors/types';
 import type { OrgContext } from '@/app-layer/types';
 import { forbidden } from '@/lib/errors/types';
@@ -39,6 +40,7 @@ import { getBillingMode, type Plan } from '@/lib/billing/entitlements';
 import { recordTenantDeleted } from '@/lib/observability/business-metrics';
 import { appendAuditEntryWithin } from '@/lib/audit/audit-writer';
 import { appendOrgAuditEntry } from '@/lib/audit/org-audit-writer';
+import { clearStandingInTx, clearedCodes } from './membership-standing';
 
 export interface CreateTenantUnderOrgInput {
     name: string;
@@ -108,6 +110,8 @@ export async function createTenantUnderOrg(
                     userId: ctx.userId,
                     role: 'OWNER',
                     status: 'ACTIVE',
+                    // The creator belongs here by their own act.
+                    acceptedAt: new Date(),
                 },
             });
 
@@ -270,6 +274,13 @@ export async function deleteTenantUnderOrg(
     // function that needs the open transaction handed to it. Sequencing is
     // unchanged: an array runs its entries in order, and so do these awaits.
     const revokedAt = new Date();
+    // Read before the memberships are deactivated below: how far the removal
+    // may reach each person is a fact about the workspace they still belong to.
+    const members = await prisma.tenantMembership.findMany({
+        where: { tenantId: tenant.id },
+        select: { userId: true },
+    });
+    const reach = await splitByReach(tenant.id, members.map((m) => m.userId));
     const revoked = await prisma.$transaction(async (tx) => {
         await tx.tenant.update({
             where: { id: tenant.id },
@@ -294,6 +305,11 @@ export async function deleteTenantUnderOrg(
             where: { tenantId: tenant.id, status: { in: ['ACTIVE', 'INVITED'] } },
             data: { status: 'DEACTIVATED', deactivatedAt: revokedAt },
         });
+        // What was given to a membership ends with it, so a workspace restored
+        // by hand comes back with none of it. The row below names, by user id,
+        // what each person held. No auditor agent is reported: the workspace
+        // its finding would be read in is gone.
+        const ended = await clearStandingInTx(tx, { tenantId: tenant.id });
 
     /*
         THIRD: invalidate every affected session (#3166).
@@ -310,11 +326,14 @@ export async function deleteTenantUnderOrg(
         forces the next request to re-mint from the database, where both
         filters above now apply.
 
-        A relation filter rather than a pre-query for the ids: it keeps this
-        a single statement inside the SAME transaction, so a session cannot
-        survive a removal that committed. Scoped to users who hold a
-        membership in THIS tenant — `updateMany` with no filter would log
-        out the entire installation.
+        Inside the SAME transaction, so a session cannot survive a removal
+        that committed. Scoped to users who hold a membership in THIS tenant —
+        `updateMany` with no filter would log out the entire installation —
+        and, of those, to the ones this workspace may reach everywhere
+        (`splitByReach`). A person who never joined it themselves and works
+        for another customer keeps those sign-ins: only the ones opened for
+        this workspace end. Their token drops the workspace at its next
+        re-read of the memberships, and every server gate refuses it already.
 
         NOT `revokeAllTenantSessions`: that helper requires a tenant-scoped
         context with `canAdmin`, and this runs in an ORG context where the
@@ -323,8 +342,12 @@ export async function deleteTenantUnderOrg(
         permission check that has already been made at the route.
     */
         await tx.user.updateMany({
-            where: { tenantMemberships: { some: { tenantId: tenant.id } } },
+            where: { id: { in: reach.everywhere } },
             data: { sessionVersion: { increment: 1 } },
+        });
+        await tx.userSession.updateMany({
+            where: { tenantId: tenant.id, userId: { in: reach.thisWorkspace }, revokedAt: null },
+            data: { revokedAt, revokedReason: `admin:workspace-removed:${ctx.userId}` },
         });
 
         /*
@@ -431,6 +454,9 @@ export async function deleteTenantUnderOrg(
                 revokedMemberships: revokedMemberships.count,
                 disabledConnections: disabledConnections.count,
                 revokedScimTokens: revokedScimTokens.count,
+                ...(ended.length > 0
+                    ? { standingCleared: ended.map((held) => ({ userId: held.userId, ...clearedCodes(held) })) }
+                    : {}),
             },
             requestId: ctx.requestId,
         });

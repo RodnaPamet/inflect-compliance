@@ -178,9 +178,9 @@ committed record, and decides:
 | `DAY_SPENT` | it is Sunday, or a Ragas run was already started today (UTC) | nothing: the next weekly run measures it |
 | `STALE` | none of these | an issue, `Ragas measurement due: <key>`, with the command that starts the run |
 
-**It starts no run.** A run outside Sunday costs about USD 4.70, so a person
-starts each one, or closes the issue and leaves the key to the weekly run; a
-key has one issue, open or closed, so nobody is asked again. The workflow may
+**It starts no run** (D-EV-13, 2026-12-22: ask each time). A run outside
+Sunday costs about USD 4.70, so a person starts each one, or closes the issue
+and leaves the key to the weekly run; a key has one issue, open or closed, so nobody is asked again. The workflow may
 read the past runs and write an issue, and cannot dispatch anything. The run a
 person starts carries the key in its title and is the weekly run in every
 other respect: the same USD 10.00 share through the same proxy, and the same
