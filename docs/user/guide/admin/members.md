@@ -65,7 +65,7 @@ The three-dot menu at the end of a row lists only the actions you can apply to t
 
 - **{{ui:admin.members.changeRole}}** opens the role editor in the row, the same as clicking the role. Active members only.
 - **{{ui:admin.members.viewSessions}}** opens the member's sessions. Active members only.
-- **{{ui:admin.members.resetMfa}}** removes the member's authenticator, so they set one up again at their next sign-in. Active members only, never your own row, and on an Owner's or an AI admin's row only for an Owner.
+- **{{ui:admin.members.resetMfa}}** removes the member's authenticator app and passkeys in this workspace, so they set one up again at their next sign-in. Active members only, never your own row, and on an Owner's or an AI admin's row only for an Owner.
 - **{{ui:admin.members.deactivate}}** ends the member's access and keeps their row. Active members only.
 - **{{ui:admin.members.remove}}** takes the member out of the workspace. Active and deactivated members.
 
@@ -121,7 +121,7 @@ Revoking a session does not stop the member signing in again. To end their acces
 
 ### Reset a member's MFA
 
-When a member has lost their authenticator app, choose **{{ui:admin.members.resetMfa}}** in their row's menu and confirm **{{ui:admin.members.resetMfaTitle}}** The member gets an email saying you reset it, and the next time they sign in to the workspace they set up an authenticator app again. If they had not set one up, the page says there was nothing to reset. You reset your own MFA on your [{{ui:mfa.pageTitle}}](../account/mfa.md) page, not here.
+When a member has lost their authenticator app or passkey and has no other second step, choose **{{ui:admin.members.resetMfa}}** in their row's menu and confirm **{{ui:admin.members.resetMfaTitle}}** The member gets an email saying you reset it, and the next time they sign in to the workspace they set up an authenticator app or a passkey again. If they had not set one up, the page says there was nothing to reset. You reset your own MFA on your [{{ui:mfa.pageTitle}}](../account/mfa.md) page, not here.
 
 ### Deactivate or remove members
 

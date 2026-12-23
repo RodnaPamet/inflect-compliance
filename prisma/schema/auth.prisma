@@ -336,6 +336,7 @@ model Tenant {
   securitySettings                     TenantSecuritySettings?
   identityLinks                        UserIdentityLink[]
   mfaEnrollments                       UserMfaEnrollment[]
+  passkeys                             UserPasskey[]
   userNotificationPrefs                UserNotificationPreference[]
   vendors                              Vendor[]
   vendorAssessments                    VendorAssessment[]
@@ -1508,6 +1509,7 @@ model User {
   tenantMemberships             TenantMembership[]
   identityLinks                 UserIdentityLink[]
   mfaEnrollments                UserMfaEnrollment[]
+  passkeys                      UserPasskey[]
   notificationPreferences       UserNotificationPreference[]
   ownedVendors                  Vendor[]                        @relation("VendorOwner")
   assessmentsDecided            VendorAssessment[]              @relation("AssessmentDecider")
@@ -2435,6 +2437,44 @@ model UserMfaEnrollment {
 
   @@unique([userId, tenantId, type])
   @@index([userId])
+  @@index([tenantId])
+  @@schema("public")
+}
+
+/// A passkey (WebAuthn credential) one person added as their second factor in
+/// one workspace, beside or instead of an authenticator app
+/// (`src/app-layer/usecases/passkeys.ts`).
+///
+/// Per WORKSPACE, as `UserMfaEnrollment` is: a workspace's own identity
+/// provider can sign somebody in to that workspace alone, so a factor added
+/// there must not count anywhere else, and an admin's reset reaches only
+/// their own workspace.
+///
+/// Only the public half is here. `rpId` is the host name the passkey was made
+/// on: a browser offers it on that host and no other.
+model UserPasskey {
+  id           String    @id @default(cuid())
+  userId       String
+  tenantId     String
+  rpId         String
+  /// The authenticator's id for the credential, base64url.
+  credentialId String    @unique
+  /// The COSE public key, base64url.
+  publicKey    String
+  /// The authenticator's signature counter at its last use. Most passkeys
+  /// always report 0; one that counts and does not move forward is refused.
+  signCount    Int       @default(0)
+  /// How the browser may reach the authenticator (internal, hybrid, usb, …).
+  transports   String[]  @default([])
+  /// Whether the passkey is backed up to its provider's account, as the
+  /// authenticator last reported.
+  synced       Boolean   @default(false)
+  createdAt    DateTime  @default(now())
+  lastUsedAt   DateTime?
+  tenant       Tenant    @relation(fields: [tenantId], references: [id])
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, tenantId])
   @@index([tenantId])
   @@schema("public")
 }

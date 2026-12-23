@@ -523,6 +523,11 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         codes: ['FINDING_REVIEW_PREPARE', 'FINDING_REVIEW_APPROVE', 'FINDING_REVIEW_RETURN'],
         why: 'FINDING_REVIEW_<action>, the action a FindingReviewAction union (#6036)',
     },
+    'src/app-layer/usecases/mfa-challenge.ts': {
+        sites: 1,
+        codes: ['MFA_CHALLENGE_PASSED', 'MFA_CHALLENGE_FAILED'],
+        why: 'the audit helper’s parameter, shared by a code and a passkey',
+    },
     'src/app-layer/usecases/pm/cycle.ts': {
         sites: 1,
         codes: ['CYCLE_CREATED', 'CYCLE_UPDATED', 'CYCLE_DELETED'],

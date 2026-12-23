@@ -12,8 +12,8 @@
  * workspace whose policy asks for a code goes in `mfaPendingTenantIds`. The
  * edge then holds that workspace's own paths, and org paths, until its own
  * challenge is passed (`pendingMfaWorkspaceSlug` in src/lib/auth/guard.ts).
- * Enrolment is per workspace (`UserMfaEnrollment` is keyed on user AND
- * tenant), so each workspace's code is its own.
+ * A second factor is per workspace, the authenticator app and the passkey
+ * alike (`second-factors.ts`), so each workspace's code is its own.
  *
  * A challenge counts for this session only when THIS session passed it: the
  * pass is recorded on the session's own `UserSession` row
@@ -33,6 +33,7 @@ import { ForbiddenError, forbidden } from '@/lib/errors/types';
 import { sessionOwesAnyCode, type SessionMfaClaims } from '@/lib/auth/session-mfa';
 import { isRefusedByEntraGate } from '@/lib/auth/entra-gate-scope';
 import { membershipsEnforcementAdmits, type SignInMethod } from '@/lib/auth/sso-enforcement';
+import { workspacesWithSecondFactor } from './second-factors';
 
 /** The role whose membership always owes a code, whatever its workspace's policy. */
 const ALWAYS_ASKED_ROLE = 'CLIENT';
@@ -55,9 +56,9 @@ export function alwaysAskedTenantIds(memberships: ReadonlyArray<{ tenantId: stri
 }
 
 /** Whether a workspace's policy asks this person for a code at sign-in. */
-export function policyAsksForCode(policy: MfaPolicy, hasVerifiedEnrollment: boolean): boolean {
+export function policyAsksForCode(policy: MfaPolicy, hasFactor: boolean): boolean {
     if (policy === 'REQUIRED') return true;
-    if (policy === 'OPTIONAL') return hasVerifiedEnrollment;
+    if (policy === 'OPTIONAL') return hasFactor;
     return false;
 }
 
@@ -68,17 +69,13 @@ export async function workspacesAskingForCode(
 ): Promise<string[]> {
     if (tenantIds.length === 0) return [];
     const ids = [...tenantIds];
-    const [settings, enrollments, memberships] = await Promise.all([
+    const [settings, withFactor, memberships] = await Promise.all([
         prisma.tenantSecuritySettings.findMany({
             where: { tenantId: { in: ids } },
             select: { tenantId: true, mfaPolicy: true },
             take: ids.length,
         }),
-        prisma.userMfaEnrollment.findMany({
-            where: { userId, tenantId: { in: ids }, type: 'TOTP' },
-            select: { tenantId: true, isVerified: true },
-            take: ids.length,
-        }),
+        workspacesWithSecondFactor(userId, ids),
         // The membership's role: a Client's always owes a code (2d).
         prisma.tenantMembership.findMany({
             where: { userId, tenantId: { in: ids } },
@@ -88,9 +85,8 @@ export async function workspacesAskingForCode(
     ]);
     const policyOf = new Map(settings.map((s) => [s.tenantId, s.mfaPolicy]));
     const roleOf = new Map(memberships.map((m) => [m.tenantId, m.role]));
-    const verified = new Set(enrollments.filter((e) => e.isVerified).map((e) => e.tenantId));
     return ids.filter((id) =>
-        policyAsksForCode(effectiveMfaPolicy(policyOf.get(id) ?? 'DISABLED', roleOf.get(id)), verified.has(id)),
+        policyAsksForCode(effectiveMfaPolicy(policyOf.get(id) ?? 'DISABLED', roleOf.get(id)), withFactor.has(id)),
     );
 }
 

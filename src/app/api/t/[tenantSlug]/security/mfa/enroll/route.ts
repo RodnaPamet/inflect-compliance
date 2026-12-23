@@ -5,11 +5,13 @@ import { getUserMfaStatus } from '@/app-layer/usecases/mfa';
 import { removeMfaEnrollment } from '@/app-layer/usecases/mfa-enrollment';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { jsonResponse } from '@/lib/api-response';
+import { passkeyHostOf } from '@/lib/auth/passkey-host';
 
 /**
  * GET /api/t/[tenantSlug]/security/mfa/enroll
  *
- * Returns the current user's MFA enrollment status for this tenant.
+ * Returns the current user's second factors in this tenant: the authenticator
+ * app's status and their passkeys.
  */
 export const GET = withApiErrorHandling(async (
     req: NextRequest,
@@ -18,7 +20,7 @@ export const GET = withApiErrorHandling(async (
     const params = await paramsPromise;
     const ctx = await getTenantCtx(params, req);
     const session = await auth();
-    const status = await getUserMfaStatus(ctx, session?.user?.tenantId);
+    const status = await getUserMfaStatus(ctx, session?.user?.tenantId, passkeyHostOf(req.headers));
 
     return jsonResponse(status);
 });
@@ -26,7 +28,8 @@ export const GET = withApiErrorHandling(async (
 /**
  * DELETE /api/t/[tenantSlug]/security/mfa/enroll
  *
- * Removes MFA enrollment for the authenticated user (or a target user if admin).
+ * Removes the authenticated user's own authenticator app, or, as an admin,
+ * every second factor of a target user.
  * Body (optional): { targetUserId: "..." }
  */
 export const DELETE = withApiErrorHandling(async (

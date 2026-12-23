@@ -61,6 +61,7 @@ import {
     workspacesStillAskingForCode,
 } from '@/lib/auth/workspace-mfa';
 import { everySignInOwesACode } from '@/lib/auth/second-factor-floor';
+import { hasSecondFactor } from '@/lib/auth/second-factors';
 import { SessionRevokedError } from '@/lib/auth/session-revoked';
 import { isTenantSystemUserId } from '@/lib/tenant-system-user';
 import { claimAccountForVerifiedEmail, oauthVouchesForAddress } from '@/lib/auth/oauth-email-trust';
@@ -1087,22 +1088,11 @@ export const authOptions: NextAuthOptions = {
                         });
                         const policy = secSettings?.mfaPolicy ?? 'DISABLED';
 
-                        if (policy === 'REQUIRED' || policy === 'OPTIONAL') {
-                            const enrollment = await prisma.userMfaEnrollment.findUnique({
-                                where: {
-                                    userId_tenantId_type: {
-                                        userId: token.userId!,
-                                        tenantId: activeTenantId,
-                                        type: 'TOTP',
-                                    },
-                                },
-                            });
-
-                            if (policy === 'REQUIRED') {
-                                token.mfaPending = true;
-                            } else if (policy === 'OPTIONAL' && enrollment?.isVerified) {
-                                token.mfaPending = true;
-                            }
+                        if (
+                            policy === 'REQUIRED' ||
+                            (policy === 'OPTIONAL' && (await hasSecondFactor(token.userId!, activeTenantId)))
+                        ) {
+                            token.mfaPending = true;
                         }
                     } catch {
                         if (token.mfaFailClosed) {

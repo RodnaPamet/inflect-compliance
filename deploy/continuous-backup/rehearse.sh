@@ -279,8 +279,14 @@ docker rm -f box
 
 step "the receiver is stopped, the database works on, the receiver resumes: no hole"
 systemctl stop inflect-continuous-backup-receive.service
+# The stand-in's stop is a signal: the receiver still says goodbye to the
+# database, which frees the slot a moment later. Only then is it down.
+tries=0
+until [ "$(q 'SELECT active FROM pg_replication_slots')" = f ]; do
+    tries=$((tries + 1)); [ "$tries" -lt 100 ] || bad "the receiver was not stopped"; sleep 0.2
+done
 for i in 1 2 3; do write "while-down-$i"; q 'SELECT pg_switch_wal()' >/dev/null; done
-[ "$(q 'SELECT active FROM pg_replication_slots')" = f ] || bad "the receiver was not stopped"
+[ "$(q 'SELECT active FROM pg_replication_slots')" = f ] || bad "the receiver came back while it was stopped"
 systemctl start inflect-continuous-backup-receive.service
 settle; fire send
 T2="$(moment)"; AT2="$(q "$digest")"; settle; fire send

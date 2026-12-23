@@ -1409,9 +1409,14 @@ api	security-testing/findings	GET	ADMIT	ADMIT	REFUSE
 api	security-testing/findings/[id]	PATCH	ADMIT	ADMIT	REFUSE
 api	security-testing/ingest	POST	ADMIT	ADMIT	REFUSE
 api	security-testing/runs	GET	ADMIT	ADMIT	REFUSE
+api	security/mfa/challenge/passkey/start	POST	ADMIT	ADMIT	ADMIT
+api	security/mfa/challenge/passkey/verify	POST	ADMIT	ADMIT	ADMIT
 api	security/mfa/challenge/verify	POST	ADMIT	ADMIT	ADMIT
 api	security/mfa/enroll	GET	ADMIT	ADMIT	ADMIT
 api	security/mfa/enroll	DELETE	ADMIT	ADMIT	ADMIT
+api	security/mfa/enroll/passkey/start	POST	ADMIT	ADMIT	ADMIT
+api	security/mfa/enroll/passkey/verify	POST	ADMIT	ADMIT	ADMIT
+api	security/mfa/enroll/passkeys/[passkeyId]	DELETE	ADMIT	ADMIT	ADMIT
 api	security/mfa/enroll/start	POST	ADMIT	ADMIT	ADMIT
 api	security/mfa/enroll/verify	POST	ADMIT	ADMIT	ADMIT
 api	security/mfa/policy	GET	ADMIT	ADMIT	ADMIT
