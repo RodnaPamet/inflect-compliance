@@ -431,7 +431,8 @@ export interface WidgetTask {
     text: string;
     start: Date;
     end?: Date;
-    open: boolean;
+    /** Only on a row with rows under it: the widget announces it as expanded. */
+    open?: true;
     pmKey: string;
     pmKind: ChartTask['kind'];
     pmCritical: boolean;
@@ -444,8 +445,8 @@ export interface WidgetTask {
 
 export const addOneDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
 
-/** The widget's task for a view-model row: the end is exclusive, one day past the last day drawn. */
-export function toWidgetTask(task: ChartTask, floatLabel: string, contextGroupLabel: string): WidgetTask {
+/** The widget's task for a view-model row: the end is exclusive, one day past the last day drawn. `hasRows`: rows stand under it. */
+export function toWidgetTask(task: ChartTask, floatLabel: string, contextGroupLabel: string, hasRows: boolean): WidgetTask {
     const start = localDate(task.start);
     return {
         id: task.id,
@@ -454,7 +455,7 @@ export function toWidgetTask(task: ChartTask, floatLabel: string, contextGroupLa
         text: task.kind === 'context-group' ? contextGroupLabel : task.text,
         start,
         ...(task.type === 'milestone' ? {} : { end: addOneDay(localDate(task.end)) }),
-        open: true,
+        ...(hasRows ? { open: true as const } : {}),
         // The module's own fields, read back by the template and the columns.
         pmKey: task.key,
         pmKind: task.kind,
