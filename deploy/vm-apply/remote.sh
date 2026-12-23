@@ -99,6 +99,17 @@
 #   continuous-backup-off        the reverse: its units, its slot, both
 #                                settings and its files on the VM. What is in
 #                                the bucket stays
+#   knowledge-backfill-preflight in the worker container, what the knowledge
+#                                index does not hold and why (`node
+#                                dist/knowledge-backfill.mjs --all --totals`):
+#                                counts, and the outcome code of each missing
+#                                file's last run. Writes nothing
+#   knowledge-backfill           the same report, then, only if it was
+#                                printed, the same command with `--confirm`:
+#                                it queues one `knowledge-index` job per
+#                                missing source, files for the nightly parser
+#                                window. It deletes nothing, and a source the
+#                                index already holds is not touched
 #
 # Each checks its preconditions before it changes anything, and stops if one
 # fails.
@@ -199,6 +210,30 @@ dsar_erase_present() {
     compose -f docker-compose.prod.yml exec -T app test -f dist/dsar-erase.mjs 2>&1 | shape \
         || { echo "precondition: the running app image has no dist/dsar-erase.mjs (older than #5940). Nothing was changed." >&2; exit 1; }
     echo "precondition: the app container carries dist/dsar-erase.mjs"
+}
+
+# The knowledge backfill's own lines, and nothing else: with `--totals` every
+# line it means to print starts `[knowledge-backfill] ` and carries counts and
+# codes only (scripts/knowledge-backfill.ts); its log lines, a compose warning
+# or a runtime's stack are counted and withheld. No totals line is a failure,
+# whatever the command's exit code: an image older than `--totals` ignores the
+# flag and prints one line per workspace, which is withheld here, and the write
+# action must not go on to `--confirm` after a report nobody could read.
+backfill_lines() {
+    awk '
+        /^\[knowledge-backfill\] / { print; if ($2 == "totals") seen = 1; next }
+        { n++ }
+        END {
+            if (n > 0) printf "  [%d line(s) withheld: this log is public]\n", n
+            if (!seen) { print "no totals line: the command failed, or the running worker image is older than this action"; exit 1 }
+        }'
+}
+
+# The backfill command, in the running worker container, with fixed arguments:
+# the only word passed is, for the write action, `--confirm`. Its exit code is
+# the command's (pipefail).
+knowledge_backfill() {
+    compose -f docker-compose.prod.yml exec -T worker node dist/knowledge-backfill.mjs --all --totals "$@" 2>&1 | backfill_lines
 }
 
 retire_tei_service() {
@@ -708,6 +743,18 @@ continuous-backup-on)
 
 continuous-backup-off)
     bash "$STAGE/continuous-backup.sh" off
+    ;;
+
+knowledge-backfill-preflight)
+    knowledge_backfill
+    ;;
+
+knowledge-backfill)
+    # The report, then the write only if the report was printed (set -e). The
+    # plan is read again by the write; a source indexed in between is no
+    # longer a candidate, and one queued twice is parsed twice and stored once.
+    knowledge_backfill
+    knowledge_backfill --confirm
     ;;
 
 *)

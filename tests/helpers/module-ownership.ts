@@ -620,6 +620,7 @@ export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind;
     'src/lib/auth/passkey-host.ts': reader('BEHAVIOUR', 'The audit edition’s own hosts are hosts a passkey may be made for'),
     'src/lib/auth/password-management.ts': reader('BEHAVIOUR', 'Email branding'),
     'src/lib/auth/sign-in-destinations.ts': reader('RULE', "Carries each membership's edition to the sign-in picker"),
+    'src/lib/auth/sign-in-origin.ts': reader('BEHAVIOUR', 'A sign-in started on an audit host ends on it (Infleqt Audit 5a)'),
     'src/lib/billing/module-trial.ts': reader('RULE', "An owner's trial is refused to an audit-edition organization, as the operator's subscription is"),
     'src/lib/email/invite-email.ts': reader('BEHAVIOUR', 'Email branding'),
     'src/lib/mcp/auth.ts': reader('DOOR', 'mcp'),
