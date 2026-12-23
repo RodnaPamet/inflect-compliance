@@ -6047,7 +6047,7 @@ pass through like any other.
 | H1 | No read or write crosses workspaces, on every table, as the database role | **New** `pm-two-workspaces`: the 105 tables of schema `pm`, taken from the catalogue, as `app_user`; read, change, delete, insert, hand over, no workspace bound, no module. Beside it the areas' own isolation tests and `rls-coverage` (P) |
 | H1 | Lockout, revocation that signs out, an invitation burnt on a mismatch | P: `auth-brute-force`, `invite-redemption` (its case 2). **New** `session-revocation-signs-out`, through the real session route: the platform's own revocation tests compared numbers and never asked it. In the module: **new** `pm-access-loss`, `pm-page-collaboration` |
 | H1 | Another workspace's slug refused | **New** `pm-permission-matrix`: a person outside the workspace gets one same refusal on every route |
-| H1 | DAST nightly and blocking; dependency audit and container scan blocking | P: `dast-workflow-pinning`, `security-gate-strictness`. **Open:** the scanned workspace does not hold the module, so its pages and routes are not scanned |
+| H1 | DAST nightly and blocking; dependency audit and container scan blocking | P: `dast-workflow-pinning`, `security-gate-strictness`. The module's pages are scanned since HM, below; its data routes are not (a spider follows links) |
 | H1 | First-load budget per route; no server variables in the client | P: `bundle-size-budget` measures every route (the module's are in `tenant-default`), `client-reachable-modules-import-no-server-env` |
 | H1 | axe on the shell and the primitives | P: `tests/e2e/a11y.spec.ts` and the primitives' rendered tests. The module's pages: axe in their rendered tests |
 | H1 | A restore performed and written down | P: the monthly `Restore drill` workflow (`docs/deployment.md`). Schema `pm` is in the same dump |
@@ -6101,8 +6101,9 @@ reads the address and compares ranges (`webhook-safety.ts`, for every caller).
 
 **Open, for a person or a later part:**
 1. The screen-reader pass below. Nobody has run it, here or in Islestone.
-2. The module in the nightly DAST scan and in one browser flow: both seed a workspace that
-   does not hold it. Islestone's `board-accessibility.spec.ts` is the flow to port first.
+2. The module in one browser flow: no spec opens it. Islestone's
+   `board-accessibility.spec.ts` is the flow to port first. (The other half of this item, the
+   security scans, is closed by HM.)
 3. The 50,000-row import at night: Islestone has a scheduled job for it, this repository
    none. By hand: `IMPORT_CSV_ROWS=50000 npx jest --selectProjects node --maxWorkers=1
    tests/integration/pm-import-csv.test.ts -t 'one large file'`.
@@ -6131,6 +6132,38 @@ panel). A difference from "listen for" is an issue.
 | 13 | A dashboard | Tab through the widgets; arrows in Counts | Each widget's title once; Counts scrolls; each chart's one sentence |
 | 14 | Admin, Import | Send a file with mistakes; run the check | The error at its field; the counts; the import's progress without repeating every second |
 | 15 | A public form, signed out | Leave a required answer empty; send | The question's name with "required"; focus on the first mistake; the thanks after sending |
+
+As built (HM, the module in the security scans; it closes the first half of open item 2):
+
+No module was in the scans or in the browser suite before: CRM and ERP are granted to no
+seeded workspace. The seed now has one that holds PM (`prisma/pm-workspace-seed.ts`):
+
+- **An organization of its own**, `acme-pm`, and not a grant to `acme-org`: PM is not combined
+  with CRM or ERP (836), so that grant would have kept both out of the seed, and every scan
+  and spec over `acme-corp` stays as it was. It is in EXPLICIT mode, as the module is sold
+  alone, so its workspace `acme-projects` reaches the Platform's pages and PM, and a scan
+  spends its minutes there. Owner `pm-owner@acme.com`, reader `pm-reader@acme.com`, and one
+  record of each kind that has a page, made through the usecases: a page nothing links to is
+  a page a spider never finds.
+- **The release flag names it** (`MODULE_PREVIEW_PM_TENANTS`) in both scan workflows, the E2E
+  job and `.env.e2e.example`. The seed asks it too, since its records pass the module's gate:
+  a run without it (a load test, the mobile audit) makes the workspace without records.
+- **The nightly baseline** has two more roles, `pm-owner` and `pm-reader` (the widest and the
+  narrowest; a member's pages are among the owner's). **The weekly full scan** has a second
+  job, `pm-owner`, with an hour of its own. Each starts at `/t/acme-projects/pm`: from `/` a
+  record lies past the spider's depth of five.
+- **It cannot pass over a workspace that lost the module**: the login step fails unless that
+  page answers 200, and `pm-seeded-workspace` asks the same on every pull request, with the
+  flag read from the workflow files; it takes the flag and the grant away in turn.
+- `.zap/rules.tsv` has no new rule: nothing of the module has been scanned yet, and a rule
+  needs a finding. **Read the first night for:** the two new jobs reaching "Log in" (200) and
+  the count of `/pm/` addresses in `report_json.json` (at least the projects list, `SITE`,
+  an item, a page, a dashboard); any alert on them that the same rule does not raise on the
+  other roles (the canvas and the editor bring styles, workers and `blob:` addresses of their
+  own); 10099 and 10027 matching the module's own copy, as they did the members page's. For the
+  first Sunday: whether the second job ends within its 60 minutes.
+- Left out: the scans open none of the module's switches (public forms, intake by email,
+  files, imports, chat), so the public form pages are not scanned yet.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
