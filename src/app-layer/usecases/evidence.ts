@@ -18,6 +18,7 @@ import { CreateEvidenceSchema, UpdateEvidenceSchema } from '@/lib/schemas';
 import { evidenceContentRole, isEvidenceContentEditable } from '@/lib/evidence-content';
 import { sanitizePlainText, sanitizeUrlText } from '@/lib/security/sanitize';
 import { resolveTenantSlugForLinks, tenantPageLink } from '../notifications/tenant-link';
+import { refuseModuleTaskWrite } from './task-module';
 
 /**
  * Epic D.2 three-state preserving wrapper over `sanitizePlainText`.
@@ -900,6 +901,7 @@ import {
 import type { StorageDomain } from '@/lib/storage';
 import { isDownloadAllowed, getBlockedReason } from '@/lib/storage/av-scan';
 import { scanUploadOrRefuse } from '../services/file-scan';
+import { runWithWrittenFile } from '../services/written-file';
 import { agentCampaignFilesWithheldFrom, assertMayReadAgentCampaignFile } from '../services/agent-campaign-evidence-access';
 import { SIGNED_DOWNLOAD_URL_TTL_SECONDS } from '@/lib/storage/signed-url-policy';
 import { Readable } from 'stream';
@@ -947,7 +949,7 @@ export async function refuseIfHashKnownInfected(
         via: 're-upload' | 'replacement';
     },
 ): Promise<void> {
-    const known = await runInTenantContext(ctx, async (db) => {
+    const known = await runWithWrittenFile(ctx, { storage, pathKey: arrival.pathKey }, async (db) => {
         const row = await FileRepository.findBySha256(db, ctx.tenantId, written.sha256);
         if (row?.scanStatus !== 'INFECTED') return null;
 
@@ -1074,7 +1076,7 @@ export async function uploadEvidenceFile(
     );
 
     // Create FileRecord + Evidence in a transaction
-    const result = await runInTenantContext(ctx, async (db) => {
+    const result = await runWithWrittenFile(ctx, { storage, pathKey }, async (db) => {
         const taskId = metadata.taskId || null;
         const riskId = metadata.riskId || null;
         const assetId = metadata.assetId || null;
@@ -1092,9 +1094,10 @@ export async function uploadEvidenceFile(
         if (taskId) {
             const task = await db.task.findFirst({
                 where: { id: taskId, tenantId: ctx.tenantId },
-                select: { id: true },
+                select: { id: true, sourceModule: true },
             });
             if (!task) throw badRequest('INVALID_TASK', 'Task not found or belongs to a different tenant');
+            refuseModuleTaskWrite([task]);
         }
 
         // Validate risk belongs to the same tenant
@@ -1442,7 +1445,7 @@ export async function replaceEvidenceFile(ctx: RequestContext, evidenceId: strin
         { pathKey, originalName, via: 'replacement' },
     );
 
-    const result = await runInTenantContext(ctx, async (db) => {
+    const result = await runWithWrittenFile(ctx, { storage, pathKey }, async (db) => {
         // R5-P2 #4 — swapping the bytes under an APPROVED artifact must void the
         // prior approval: the reviewer signed off on DIFFERENT content. Reset to
         // SUBMITTED so it re-enters the review queue instead of silently carrying

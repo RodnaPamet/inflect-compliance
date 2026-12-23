@@ -3,12 +3,12 @@
 # NAMED CHANGES TO THE PRODUCTION VM — the VM half.
 #
 # Runs ON the VM, as root, from `vm.sh`, which the dispatch-only `VM apply`
-# workflow runs (.github/workflows/vm-apply.yml). It carries the twelve
+# workflow runs (.github/workflows/vm-apply.yml). It carries the
 # actions `deploy/apply.sh` has no mode for, from the capacity budget C1
 # runbook (docs/implementation-notes/2026-11-12-capacity-c1.md), C1b, #5308,
 # the two TEI services' rollbacks, the DSAR erasure (#5940), the image prune
-# (#6178), the Postgres image refresh and the proving server's recreation and
-# retirement:
+# (#6178), the Postgres image refresh, the proving server's recreation and
+# retirement, and the continuous backup's switch:
 #
 #   remote.sh <action> <stage-dir>
 #
@@ -86,6 +86,19 @@
 #                                build an index CONCURRENTLY; it runs before
 #                                the release whose migration says CREATE INDEX
 #                                IF NOT EXISTS
+#   continuous-backup-preflight  whether continuous backup could be turned on:
+#                                Postgres's settings and slots, the bucket and
+#                                its key, disk, memory and the alert path;
+#                                changes nothing (deploy/continuous-backup/)
+#   continuous-backup-on         the same, then, only if all of it passed,
+#                                turns it on: a replication slot, two settings
+#                                by a reload, and the host units. It restarts
+#                                nothing, sees a first copy of everything in
+#                                the bucket, and undoes itself if it cannot.
+#                                Run again while on, it repairs
+#   continuous-backup-off        the reverse: its units, its slot, both
+#                                settings and its files on the VM. What is in
+#                                the bucket stays
 #
 # Each checks its preconditions before it changes anything, and stops if one
 # fails.
@@ -683,6 +696,18 @@ audit-entity-index)
     audit_index_state
     [ "$AUDIT_INDEX" = valid ] || { echo "the index is $AUDIT_INDEX after the build" >&2; exit 1; }
     echo "AuditLog's entity index is built and valid"
+    ;;
+
+continuous-backup-preflight)
+    bash "$STAGE/continuous-backup.sh" preflight
+    ;;
+
+continuous-backup-on)
+    bash "$STAGE/continuous-backup.sh" on
+    ;;
+
+continuous-backup-off)
+    bash "$STAGE/continuous-backup.sh" off
     ;;
 
 *)

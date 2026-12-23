@@ -126,7 +126,9 @@ of `VM check` — dispatch it from `main` with one action from its fixed
 list (`deploy/vm-apply/vm.sh`: `apply.sh`'s preflight / apply, the
 Caddy-only and host-config-only modes, the OrangeHRM lab's vhost and
 container retirement, the proving server's recreation and removal, a rollback to
-the newest compose backup that differs from the live file), the owner
+the newest compose backup that differs from the live file, and continuous
+backup's preflight / on / off, which is OFF until the owner runs it, see
+`docs/disaster-recovery.md`), the owner
 approves the run in `production`, and the job uses the same identity.
 The in-file `main`-only `if` and the action list bind only an
 unmodified branch: a dispatch runs the files of the ref it names, so
@@ -414,9 +416,16 @@ shorter or malformed one is text and is returned as stored, and one with
 the shape that does not decrypt still refuses the read. Rows written
 before this rule that begin with a prefix are repaired with
 `scripts/seal-prefixed-text.ts` (dry run by default;
-`docs/epic-b-encryption.md`, "Values that begin with a prefix"), which is
-run once before the next key rotation, because a rotation counts such a
-value as an error and does not finish.
+`docs/epic-b-encryption.md`, "Values that begin with a prefix"); a key
+rotation seals the ones in the rows it sweeps.
+
+**Anything that walks stored ciphertext walks `encryptedColumns()`**
+(`src/lib/db/encrypted-columns.ts`), never the manifest: the extension also
+encrypts a column that only shares a manifest field's name
+(`Policy.description`, `Cve.summary`). Both rotation sweeps walked the manifest
+alone, and a workspace rotation left such values under the key it then dropped.
+A write-once trigger on any of those columns must admit the re-wrap, to `v1:`
+as well as `v2:`.
 
 Key hierarchy: `DATA_ENCRYPTION_KEY` (master KEK) wraps a per-tenant
 DEK on `Tenant.encryptedDek`. New tenants get a DEK at creation via
@@ -434,7 +443,9 @@ next master-key rotation then re-wraps every existing DEK.
 **GAP-03 — production fail-fast.** The master KEK is REQUIRED in
 production. Three independent checks each refuse to start a prod
 process whose `DATA_ENCRYPTION_KEY` is missing, shorter than 32
-chars, or equal to the documented dev fallback:
+chars, equal to the documented dev fallback, or still a template's
+placeholder (`isPlaceholderEncryptionKey`; the primary key only, so a
+deployment can rotate off one):
 
   1. zod schema in `src/env.ts` — fires at module load, `superRefine`
      on the field reads `process.env.NODE_ENV` directly.
@@ -1780,14 +1791,24 @@ stored files by the prefix `tenants/<tenantId>/` on every provider in reach
 provider refused. Every tombstone is selected every day, so the first run also
 deletes what workspaces purged before this left behind (owner decision,
 2026-12-22).
+One workspace that cannot be purged keeps everything and never holds back the
+later ones: each is caught on its own, counted, logged by id and code (never the
+error's text, which can quote a row), and the run throws at the end so the job
+fails. Each purge is one transaction of at most `TENANT_PURGE_TX_TIMEOUT_MS`;
+Prisma's default of five seconds would roll back any sizeable workspace.
 **A stored file's bytes go only through `services/stored-file-release.ts`**, when
 nothing holds the `FileRecord` any more: one record can back many, because
 identical uploads share it. Holders are every foreign key onto it, read from the
 live catalogue, plus `PLAIN_FILE_REFERENCES`; a new reference without a foreign
 key is listed there or `tests/guards/stored-file-references.test.ts` fails. The
 claim is made in the transaction that removes the holder and the bytes go after
-the commit. Code that points a record at an existing file calls
-`FileRepository.holdForAttach` first, in its own transaction.
+the commit. The versions a file replaced (`previousFileRecordId`) are claimed
+with it: only the newer file names them, so one left behind is never found
+again. Code that points a record at an existing file calls
+`FileRepository.holdForAttach` first, in its own transaction. An upload records
+its stored bytes through `runWithWrittenFile` (`services/written-file.ts`), which
+deletes them when that transaction's work is refused, and keeps them when only
+the commit failed, because a row may name them.
 An agent's memories (`AgentMemory`) are deleted by no person in two places only,
 both through `AgentMemoryRepository` (agent memory, Step 8, owner decision
 D-MEM-10): the `data-lifecycle` job's `purgeRetiredAgentMemories` (a row past
@@ -5372,7 +5393,10 @@ undone:
   `ManagedAgentsCleanup` row in `PURGED_KEY_DESTROYED_UNFINISHED`, ids only,
   with the `AgenticManagedAgentsCleanupUnfinished` alert; nothing retries it (a
   CHECK keeps a purge record from being OPEN). Do not add a retry that needs a
-  key: there is none after the purge, by decision.
+  key: there is none after the purge, by decision. A purge whose transaction
+  failed still has its rows and the key, so the next run attempts again and
+  CONTINUES that purge's one record per connection: never a second one, and the
+  metric and the alert only when its status changes.
 - **Done is removed or 404, and nothing else.** A 401/403 is `AUTH_REFUSED`, a
   running session `SESSION_STILL_RUNNING`, a cut-off pass `DEADLINE`; each keeps
   the record open. A removal or DSAR record is retried by `data-lifecycle`,
@@ -6073,9 +6097,10 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
 - **A module task is written only by its module** (P05.1b, U23). The
   generic task usecases refuse a module task by name (409
   `MODULE_TASK_OWN_ROUTES`: edit, status, assign, delete, every bulk verb,
-  links, comments, watchers, evidence and the checklist), through
-  `refuseModuleTaskWrite` in `usecases/task-module.ts`, the Platform writer a
-  module calls. `bindModuleTaskWriter` names the module for the transaction
+  links, comments, watchers, evidence (an upload naming the task included)
+  and the checklist), through `refuseModuleTaskWrite` in
+  `usecases/task-module.ts`, the Platform writer a module calls.
+  `bindModuleTaskWriter` names the module for the transaction
   (`app.task_writer_module`, only for a held module and a person), and the
   RESTRICTIVE `module_task_writer_*` policies on `Task` and its three
   children admit an `app_user` write of a module row only under that name.
@@ -6105,8 +6130,8 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `crm_private_note_author` against `app.user_id`, the OWNER included),
   never on the timeline, and no audit row carries the body; the import
   reversal learns only WHICH accounts carry one, through the SECURITY
-  DEFINER `crm_accounts_with_private_notes`. The legacy due email skips
-  module tasks (`sourceModule: null`), so a CRM task is reminded only by
+  DEFINER `crm_accounts_with_private_notes`. The legacy due email and
+  deadline digest skip module tasks (`sourceModule: null`), so a CRM task is reminded only by
   P05.3's per-due-version notices. The routes (P05.1c) are `crm/tasks`
   (GET list, POST create), `crm/tasks/[taskId]` (GET, PATCH title and
   description) and one POST per command (`start`, `complete`, `reopen`,

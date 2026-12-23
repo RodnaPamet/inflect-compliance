@@ -9,7 +9,7 @@ import '@/lib/zod-jitless';
 import { parseCidr } from "@/lib/security/cidr";
 import { createEnv } from '@t3-oss/env-nextjs';
 import { z } from 'zod';
-import { DEV_FALLBACK_DATA_ENCRYPTION_KEY } from '@/lib/security/encryption-constants';
+import { DEV_FALLBACK_DATA_ENCRYPTION_KEY, isPlaceholderEncryptionKey } from '@/lib/security/encryption-constants';
 import { AGENT_FLUE_MODEL_DEFAULT } from '@/lib/ai/model-defaults';
 import { checkWebBotAuthSeed, seedRefusalMessage } from '@/lib/web-bot-auth/seed';
 
@@ -287,6 +287,15 @@ export const env = createEnv({
                             'DATA_ENCRYPTION_KEY equals the documented dev ' +
                             'fallback. Refusing to boot — generate a real ' +
                             'key with: openssl rand -base64 48',
+                    });
+                }
+                if (isPlaceholderEncryptionKey(val)) {
+                    ctx.addIssue({
+                        code: z.ZodIssueCode.custom,
+                        message:
+                            'DATA_ENCRYPTION_KEY is still the placeholder from ' +
+                            'an environment template. Refusing to boot — ' +
+                            'generate a real key with: openssl rand -base64 48',
                     });
                 }
             }),

@@ -27,6 +27,13 @@
  * when the schema gains one that is not. A soft-deleted holder still holds: it
  * can be restored.
  *
+ * ## The versions a file replaced
+ *
+ * Replacing an evidence file keeps the old one, and only the new file's
+ * `previousFileRecordId` names it. So a file is claimed together with the
+ * versions behind it: each goes once every file that replaced it has gone, and
+ * a version something else holds keeps itself and what it replaced.
+ *
  * @module app-layer/services/stored-file-release
  */
 import type { PrismaTx } from '@/lib/db-context';
@@ -106,7 +113,15 @@ export interface ClaimInput {
 interface LockedFile extends ClaimedFile {
     readonly status: string;
     readonly uploadedByUserId: string | null;
+    readonly previousFileRecordId: string | null;
 }
+
+/**
+ * Older versions one claim follows. Real chains are single digits; this keeps
+ * the claim inside its transaction's few seconds and ends a chain that loops.
+ * Versions past it go when the daily purge removes the record that names them.
+ */
+const MAX_OLDER_VERSIONS = 100;
 
 interface ForeignKeyHolder {
     readonly schema: string;
@@ -178,25 +193,60 @@ export async function heldFileIds(
     return new Set(files.filter((f) => refs.has(f.id) || refs.has(f.pathKey)).map((f) => f.id));
 }
 
+/** These files and the versions behind them. */
+async function withOlderVersions(tx: PrismaTx, tenantId: string, ids: readonly string[]): Promise<string[]> {
+    if (ids.length === 0) return [];
+    const rows = await tx.$queryRawUnsafe<Array<{ id: string }>>(
+        `WITH RECURSIVE "chain" AS (
+            SELECT "id", "previousFileRecordId", 0 AS "depth" FROM "FileRecord"
+             WHERE "tenantId" = $1 AND "id" = ANY($2::text[])
+            UNION
+            SELECT f."id", f."previousFileRecordId", c."depth" + 1 FROM "chain" c
+              JOIN "FileRecord" f ON f."tenantId" = $1 AND f."id" = c."previousFileRecordId"
+             WHERE c."depth" < ${MAX_OLDER_VERSIONS}
+         )
+         SELECT DISTINCT "id" FROM "chain"`,
+        tenantId,
+        [...ids],
+    );
+    return rows.map((row) => row.id);
+}
+
 /** Lock these files, in id order so two callers cannot deadlock on them. */
 export async function lockFiles(tx: PrismaTx, tenantId: string, ids: readonly string[]): Promise<LockedFile[]> {
     if (ids.length === 0) return [];
     return tx.$queryRawUnsafe<LockedFile[]>(
-        `SELECT "id", "tenantId", "pathKey", "storageProvider", "status"::text AS "status", "uploadedByUserId" FROM "FileRecord"
+        `SELECT "id", "tenantId", "pathKey", "storageProvider", "status"::text AS "status", "uploadedByUserId", "previousFileRecordId" FROM "FileRecord"
           WHERE "tenantId" = $1 AND "id" = ANY($2::text[]) ORDER BY "id" FOR UPDATE`,
         tenantId,
         [...ids],
     );
 }
 
-/** Mark the files nothing holds `DELETED`, and drop what was derived from them. See the module note. */
+/**
+ * Mark the files nothing holds `DELETED`, with the versions they replaced, and
+ * drop what was derived from them. See the module note.
+ */
 export async function claimUnheldFiles(tx: PrismaTx, input: ClaimInput): Promise<FileClaim> {
-    const ids = [...new Set(input.fileRecordIds.filter((id): id is string => !!id))];
-    const files = (await lockFiles(tx, input.tenantId, ids)).filter((f) =>
-        f.status !== 'DELETED'
-        && (!input.storedOnly || f.status === 'STORED')
+    const asked = [...new Set(input.fileRecordIds.filter((id): id is string => !!id))];
+    const live = (await lockFiles(tx, input.tenantId, await withOlderVersions(tx, input.tenantId, asked)))
+        .filter((f) => f.status !== 'DELETED');
+    const files = live.filter((f) =>
+        (!input.storedOnly || f.status === 'STORED')
         && (!input.uploadedByUserId || f.uploadedByUserId === input.uploadedByUserId));
-    const held = await heldFileIds(files, input.tenantId, input.removing, input.reader);
+    // What holds each file from outside these: they are decided together, below.
+    const outside = await heldFileIds(files, input.tenantId, {
+        ...input.removing,
+        FileRecord: [...(input.removing?.FileRecord ?? []), ...live.map((f) => f.id)],
+    }, input.reader);
+
+    // A file that stays keeps every version behind it.
+    const previous = new Map(live.map((f) => [f.id, f.previousFileRecordId]));
+    const held = new Set<string>();
+    for (const file of live) {
+        if (files.includes(file) && !outside.has(file.id)) continue;
+        for (let id: string | null | undefined = file.id; id && !held.has(id); id = previous.get(id)) held.add(id);
+    }
     const claimed = files.filter((f) => !held.has(f.id));
     if (claimed.length > 0) {
         for (const file of claimed) {
@@ -207,7 +257,7 @@ export async function claimUnheldFiles(tx: PrismaTx, input: ClaimInput): Promise
             data: { status: 'DELETED', deletedByUserId: input.deletedByUserId ?? null },
         });
     }
-    return { claimed, held: held.size };
+    return { claimed, held: files.length - claimed.length };
 }
 
 /**
