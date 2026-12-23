@@ -29,6 +29,7 @@
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { AGENT_PERSONAS_ACTIVE } from '@/lib/agentic/personas/brake';
 import { AGENT_PERSONAS, personaByKey, personaProfileInput, type AgentPersona } from '@/lib/agentic/personas';
+import { readToolMounted } from '@/lib/mcp/mount-gated-tools';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError, notFound } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
@@ -52,6 +53,12 @@ export interface AgentPersonaOption {
     input: AgentProfileVersionInput;
     /** Tools it names that the agent is not granted: a person grants each on the Tools tab (D2). */
     ungrantedTools: string[];
+    /**
+     * Tools it names that no agent is offered in this deployment today, because
+     * the feature behind them is off or not yet shown to work (`search_knowledge`).
+     * A grant does not change that, and the persona is told to use them.
+     */
+    unavailableTools: string[];
 }
 
 export interface AgentPersonaOptions {
@@ -108,6 +115,7 @@ export async function listPersonasForAgent(ctx: RequestContext, agentId: string)
                 intendedPurpose: p.intendedPurpose,
                 input: personaProfileInput(p),
                 ungrantedTools: p.toolNames.filter((t) => !granted.has(t)),
+                unavailableTools: p.toolNames.filter((t) => !readToolMounted(t)),
             })),
         };
     });

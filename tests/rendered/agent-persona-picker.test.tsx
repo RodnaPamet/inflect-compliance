@@ -103,6 +103,7 @@ function options(tools: readonly string[], over: Partial<PersonaOptions> = {}): 
             intendedPurpose: p.intendedPurpose,
             input: personaProfileInput(p),
             ungrantedTools: p.toolNames.filter((t) => !tools.includes(t)),
+            unavailableTools: p.toolNames.filter((t) => t === 'search_knowledge'),
         })),
         ...over,
     };
@@ -188,6 +189,16 @@ describe('the persona picker', () => {
         const list = await openPicker();
         expect(list.innerHTML).not.toContain('-ungranted');
         expect(screen.queryByTestId('behaviour-persona-open-tools')).toBeNull();
+    });
+
+    it('names a tool this deployment does not offer, granted or not, and only for a persona that uses it', async () => {
+        // Granted everything, so the line cannot be the missing-grant one.
+        const all = [...new Set(AGENT_PERSONAS.flatMap((p) => [...p.toolNames]))];
+        renderTab(emptyView(all), options(all), jest.fn());
+        await openPicker();
+        expect(screen.getByTestId('behaviour-persona-privacy-assessment-unavailable').textContent).toContain('search_knowledge');
+        expect(screen.queryByTestId('behaviour-persona-privacy-assessment-ungranted')).toBeNull();
+        expect(screen.queryByTestId('behaviour-persona-evidence-collection-unavailable')).toBeNull();
     });
 
     it('says when saving files a purpose, and in Bulgarian shows the English sentence that is filed', async () => {

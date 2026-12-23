@@ -4657,6 +4657,11 @@ that are each one careless edit from being undone:
     `version` (a unit test pins each `key@version` to its hash).
   - **`AGENT_PERSONAS_ACTIVE` (`personas/brake.ts`) is a plain literal** both
     functions ask first; false until Step 5 releases it in a change of its own.
+  - **Each persona has an evaluation set** (`evals/personas/sets/`), tied to its
+    version and text, in the skills' format; a record comes only from
+    `npm run skills:evaluate -- --personas`. What a persona may CALL never rests
+    on a model: `tests/integration/agent-persona-red-team.test.ts` runs all eight
+    against one that obeys planted orders.
 
 **An agent profile is what the agent should DO, never what it may reach**
 (Step 1a, #4143; `usecases/agent-profiles.ts` is the only writer,

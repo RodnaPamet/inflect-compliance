@@ -97,6 +97,12 @@ export function BehaviourPersonaSheet({
                                             <span className="break-words">{p.ungrantedTools.join(', ')}</span>
                                         </p>
                                     ) : null}
+                                    {p.unavailableTools.length > 0 ? (
+                                        <p className="text-xs text-content-muted" data-testid={`behaviour-persona-${p.key}-unavailable`}>
+                                            {t('persona.unavailable')}{' '}
+                                            <span className="break-words">{p.unavailableTools.join(', ')}</span>
+                                        </p>
+                                    ) : null}
                                 </li>
                             ))}
                         </ul>
