@@ -23,6 +23,8 @@
  * - The "Agent engines" section renders for every admin (owner decision
  *   2026-10-25, #4139). It reads `GET /admin/agent-driver`, which is
  *   `admin.view`, and it decides for itself whether to offer the control.
+ * - "Agents by module" (Inflect Business P12.3c) renders for every admin:
+ *   its GET is `admin.view`, and it renders nothing where no module is held.
  * - "Agent builder" (Inflect Business P11.3c2b) sits behind
  *   `admin.agent_registry`, the key of every builder route, and renders
  *   nothing where the builder page would not open.
@@ -48,6 +50,7 @@ import { Agent365TelemetrySection } from './Agent365TelemetrySection';
 import { HostedAgentsSection } from './HostedAgentsSection';
 import { ManagedAgentsSwitchSection } from './ManagedAgentsSwitchSection';
 import { CodeExecutionSwitchSection } from './CodeExecutionSwitchSection';
+import { ModuleAgentUsageSection } from './ModuleAgentUsageSection';
 
 export default function AiFeaturesPage() {
     const t = useTranslations('admin');
@@ -97,6 +100,13 @@ export default function AiFeaturesPage() {
             <CodeExecutionSwitchSection />
 
             <AgentEnginesSection />
+
+            {/*
+                Agents' use of each module (Inflect Business P12.3c; U25): every
+                admin reads it, as they read the engine gate above. No fallback:
+                it renders nothing where the workspace holds no module.
+            */}
+            <ModuleAgentUsageSection />
 
             {/*
                 The agent builder (Inflect Business P11.3c2b; U25): a link to

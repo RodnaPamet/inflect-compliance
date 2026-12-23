@@ -11,6 +11,15 @@
  *   4. After the transaction commits — `provisionAllOrgAdminsToTenant`
  *      so every existing ORG_ADMIN of the org gets an ADMIN
  *      membership in the new tenant.
+ *   5. The workspace's modules (Inflect Business P12.3b): the organization
+ *      admin's explicit choice among the organization's granted modules,
+ *      written as per-workspace opt-outs in the same transaction by the
+ *      module grant writer (`org-module-grants.ts`), and, after the commit,
+ *      a review of the access that resulted: who holds the workspace and
+ *      what the creator holds of each module (in full, to read, waiting for
+ *      a seat, not yet, or switched off). The review is best-effort, like
+ *      the provisioning: a failure to read it leaves `access` null and the
+ *      workspace exactly as created.
  *
  * The creator's OWNER membership has `provisionedByOrgId = NULL` —
  * it's manually granted, not auto-provisioned. If the creator is later
@@ -40,6 +49,15 @@ import { getBillingMode, type Plan } from '@/lib/billing/entitlements';
 import { recordTenantDeleted } from '@/lib/observability/business-metrics';
 import { appendAuditEntryWithin } from '@/lib/audit/audit-writer';
 import { appendOrgAuditEntry } from '@/lib/audit/org-audit-writer';
+import {
+    applyNewWorkspaceModulesInTx,
+    auditNewWorkspaceModuleChoice,
+    planNewWorkspaceModulesInTx,
+    type NewWorkspaceModulePlan,
+} from './org-module-grants';
+import { readModuleAccess } from '@/lib/server/module-grants.server';
+import type { GrantedModuleId } from '@/lib/modules/gate';
+import type { ModulePolicyMode } from '@/lib/modules/policy';
 import { clearStandingInTx, clearedCodes } from './membership-standing';
 
 export interface CreateTenantUnderOrgInput {
@@ -47,6 +65,36 @@ export interface CreateTenantUnderOrgInput {
     slug: string;
     /** The client's financial year end, asked by an audit firm (1a). */
     financialYearEnd?: UpdateFinancialYearEndInput | null;
+    /**
+     * The organization's granted modules the workspace keeps (P12.3b). Absent
+     * keeps every granted module, as before; an empty list keeps none.
+     */
+    modules?: readonly GrantedModuleId[] | null;
+}
+
+/** What the creator holds of one of the organization's modules in the new workspace. */
+export type NewWorkspaceModuleAccess =
+    /** Held in every key and every path. */
+    | 'FULL'
+    /** The organization's term for it lapsed or is suspended: read only. */
+    | 'READ_ONLY'
+    /** Bought by the seat, and the creator holds none yet. */
+    | 'NEEDS_SEAT'
+    /** Chosen, but not reachable yet: no plan covers it, or it is not released to the workspace. */
+    | 'NOT_HELD'
+    /** Not chosen: switched off for the workspace. */
+    | 'SWITCHED_OFF';
+
+/** The review of the access a new workspace was created with (P12.3b). */
+export interface NewWorkspaceAccessReview {
+    /** The organization's module policy: EXPLICIT reaches the modules and the platform alone, no GRC or Audit. */
+    readonly mode: ModulePolicyMode;
+    /** The creator's role in the new workspace. */
+    readonly creatorRole: 'OWNER';
+    /** The organization admins given the workspace as ADMIN, besides the creator. */
+    readonly provisionedAdmins: number;
+    /** Each of the organization's granted modules, in registry order. */
+    readonly modules: ReadonlyArray<{ readonly module: GrantedModuleId; readonly access: NewWorkspaceModuleAccess }>;
 }
 
 export interface CreateTenantUnderOrgResult {
@@ -55,6 +103,20 @@ export interface CreateTenantUnderOrgResult {
      *  creator's OWNER row is excluded (skipped on the unique
      *  constraint), so this count covers the OTHER admins. */
     provisionedAdmins: number;
+    /** The review of the resulting access; null when it could not be read. */
+    access: NewWorkspaceAccessReview | null;
+}
+
+function moduleAccessOf(
+    m: GrantedModuleId,
+    plan: NewWorkspaceModulePlan,
+    held: { full: GrantedModuleId[]; readOnly: GrantedModuleId[]; unseated?: GrantedModuleId[] },
+): NewWorkspaceModuleAccess {
+    if (!plan.kept.includes(m)) return 'SWITCHED_OFF';
+    if (held.full.includes(m)) return 'FULL';
+    if (held.readOnly.includes(m)) return 'READ_ONLY';
+    if (held.unseated?.includes(m)) return 'NEEDS_SEAT';
+    return 'NOT_HELD';
 }
 
 /**
@@ -82,9 +144,16 @@ export async function createTenantUnderOrg(
     let tenantId = '';
     let tenantName = name;
     let tenantSlug = slug;
+    let plan: NewWorkspaceModulePlan | null = null;
 
     try {
         await prisma.$transaction(async (tx) => {
+            // The modules first, under the organization's grant lock: a
+            // module it does not hold refuses the whole creation (P12.3b).
+            const modulePlan = await planNewWorkspaceModulesInTx(tx, {
+                organizationId: ctx.organizationId,
+                chosen: input.modules ?? null,
+            });
             const { wrapped } = generateAndWrapDek();
             const tenant = await tx.tenant.create({
                 data: {
@@ -118,6 +187,9 @@ export async function createTenantUnderOrg(
             await tx.tenantOnboarding.create({
                 data: { tenantId: tenant.id },
             });
+
+            await applyNewWorkspaceModulesInTx(tx, { tenantId: tenant.id, plan: modulePlan });
+            plan = modulePlan;
         });
     } catch (err) {
         // Translate the Prisma unique-violation on Tenant.slug into a
@@ -158,6 +230,33 @@ export async function createTenantUnderOrg(
         });
     }
 
+    const decided = plan as NewWorkspaceModulePlan | null;
+    let access: NewWorkspaceAccessReview | null = null;
+    if (decided) {
+        await auditNewWorkspaceModuleChoice(ctx, { tenantId, tenantSlug, plan: decided });
+        try {
+            const held = await readModuleAccess(
+                { id: tenantId, slug: tenantSlug, organizationId: ctx.organizationId },
+                { userId: ctx.userId },
+            );
+            access = {
+                mode: decided.mode,
+                creatorRole: 'OWNER',
+                provisionedAdmins,
+                modules: decided.granted.map((m) => ({ module: m, access: moduleAccessOf(m, decided, held) })),
+            };
+        } catch (err) {
+            // The workspace is created as chosen; only the review is missing.
+            logger.warn('org-tenants.access_review_failed', {
+                component: 'org-tenants',
+                organizationId: ctx.organizationId,
+                tenantId,
+                requestId: ctx.requestId,
+                error: err instanceof Error ? err.message : String(err),
+            });
+        }
+    }
+
     logger.info('org-tenants.created', {
         component: 'org-tenants',
         organizationId: ctx.organizationId,
@@ -165,12 +264,14 @@ export async function createTenantUnderOrg(
         slug: tenantSlug,
         creatorUserId: ctx.userId,
         provisionedAdmins,
+        modulesKept: decided?.kept.length ?? null,
         requestId: ctx.requestId,
     });
 
     return {
         tenant: { id: tenantId, name: tenantName, slug: tenantSlug },
         provisionedAdmins,
+        access,
     };
 }
 

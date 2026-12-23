@@ -11,6 +11,15 @@
  * that page never read). When "Choose later" is selected, we just redirect
  * to the new workspace's dashboard.
  *
+ * In an organization that holds modules (Inflect Business P12.3b), the form
+ * also lists them, every one chosen by default: leaving one out switches it
+ * off for the new workspace, in the creating transaction. In an organization
+ * that uses modules on their own (explicit module mode) the framework picker
+ * is not offered, since the workspace has no compliance product. Either way,
+ * a successful creation shows `NewWorkspaceReview`, the server's review of
+ * the access that resulted, and "Open workspace" goes on from there; an
+ * organization with neither keeps the direct redirect.
+ *
  * The slug is auto-derived from the name on the first keystroke and
  * stops auto-syncing once the user edits it manually — the same
  * UX pattern used in the standard onboarding flow.
@@ -36,7 +45,12 @@ import { TextLink } from '@/components/ui/text-link';
 import { Heading } from '@/components/ui/typography';
 import { refreshSessionClaims } from '@/lib/auth/refresh-session-claims';
 import { ShadedRow } from '@/components/ui/shaded-row';
+import { Checkbox } from '@/components/ui/checkbox';
 import { financialYearEndOf } from '@/lib/financial-year-end';
+import type { GrantedModuleId } from '@/lib/modules/gate';
+import type { NewWorkspaceAccessReview } from '@/app-layer/usecases/org-tenants';
+import { NewWorkspaceReview } from './NewWorkspaceReview';
+import { newWorkspaceLanding } from './new-workspace-ui';
 
 // Only an audit firm's form asks the year end, so its pickers load on demand
 // rather than sitting in every organization's First Load JS.
@@ -50,6 +64,16 @@ interface Props {
      * page, which read it with the organization.
      */
     audit?: boolean;
+    /**
+     * The modules the organization holds (P12.3b), in registry order: each is
+     * offered, chosen by default. Empty or absent: no module choice.
+     */
+    modules?: readonly GrantedModuleId[];
+    /**
+     * The organization uses modules on their own (explicit module mode): the
+     * workspace has no compliance product, so no framework is offered.
+     */
+    modulesOnly?: boolean;
 }
 
 interface FrameworkOption {
@@ -106,10 +130,21 @@ function validate({ name, slug }: { name: string; slug: string }, t: OrgTranslat
     return errors;
 }
 
-export function NewTenantForm({ orgSlug, audit = false }: Props) {
+export function NewTenantForm({ orgSlug, audit = false, modules = [], modulesOnly = false }: Props) {
     const router = useRouter();
     const t = useTranslations('org');
+    const tm = useTranslations('modules');
     const tYearEnd = useTranslations('financialYearEnd');
+    // A module choice and its review are offered only where the organization
+    // holds modules or uses them on their own; an audit firm holds none.
+    const choosesModules = !audit && modules.length > 0;
+    const reviews = !audit && (modules.length > 0 || modulesOnly);
+    const offersFramework = !audit && !modulesOnly;
+    const [chosenModules, setChosenModules] = useState<readonly GrantedModuleId[]>(modules);
+    const [created, setCreated] = useState<{ slug: string; name: string; access: NewWorkspaceAccessReview } | null>(
+        null,
+    );
+    const [opening, setOpening] = useState(false);
     const FRAMEWORK_OPTIONS = useMemo(() => buildFrameworkOptions(t), [t]);
     // An audit firm opens a CLIENT (Infleqt Audit 1a): it gives the client's
     // financial year end, and the workspace starts with no framework (owner
@@ -167,6 +202,7 @@ export function NewTenantForm({ orgSlug, audit = false }: Props) {
                         name: name.trim(),
                         slug: slug.trim(),
                         ...(audit && yearEnd ? { financialYearEnd: yearEnd } : {}),
+                        ...(choosesModules ? { modules: modules.filter((m) => chosenModules.includes(m)) } : {}),
                     }),
                 });
                 if (!res.ok) {
@@ -181,17 +217,22 @@ export function NewTenantForm({ orgSlug, audit = false }: Props) {
                     setSubmitting(false);
                     return;
                 }
-                const body = (await res.json()) as { tenant: { slug: string } };
+                const body = (await res.json()) as {
+                    tenant: { slug: string; name?: string };
+                    access?: NewWorkspaceAccessReview | null;
+                };
                 const newSlug = body.tenant.slug;
                 // Pick up the just-granted OWNER membership in the JWT
                 // before navigating into the new tenant (see `refreshSessionClaims`).
                 await refreshSessionClaims();
-                if (audit || framework === 'later') {
-                    router.push(`/t/${newSlug}/dashboard`);
-                } else {
-                    // Straight to installing the chosen framework.
-                    router.push(`/t/${newSlug}/frameworks/${framework}/install`);
+                if (reviews && body.access) {
+                    // The review first; "Open workspace" goes on from there.
+                    setCreated({ slug: newSlug, name: body.tenant.name ?? name.trim(), access: body.access });
+                    setSubmitting(false);
+                    return;
                 }
+                // Straight to installing the chosen framework, or the dashboard.
+                router.push(newWorkspaceLanding({ slug: newSlug, access: null, framework, audit }));
             } catch {
                 // A network failure's own message ("Failed to fetch") says
                 // nothing a person can act on.
@@ -199,8 +240,31 @@ export function NewTenantForm({ orgSlug, audit = false }: Props) {
                 setSubmitting(false);
             }
         },
-        [orgSlug, name, slug, framework, hasErrors, router, t, audit, yearEnd],
+        [orgSlug, name, slug, framework, hasErrors, router, t, audit, yearEnd, choosesModules, modules, chosenModules, reviews],
     );
+
+    const toggleModule = useCallback((m: GrantedModuleId, on: boolean) => {
+        setChosenModules((current) => (on ? [...current.filter((c) => c !== m), m] : current.filter((c) => c !== m)));
+    }, []);
+
+    if (created) {
+        return (
+            <div className="max-w-xl mx-auto space-y-section">
+                <NewWorkspaceReview
+                    orgSlug={orgSlug}
+                    workspaceName={created.name}
+                    access={created.access}
+                    opening={opening}
+                    onOpen={() => {
+                        setOpening(true);
+                        router.push(
+                            newWorkspaceLanding({ slug: created.slug, access: created.access, framework, audit }),
+                        );
+                    }}
+                />
+            </div>
+        );
+    }
 
     return (
         <div className="max-w-xl mx-auto space-y-section">
@@ -218,7 +282,7 @@ export function NewTenantForm({ orgSlug, audit = false }: Props) {
                     {audit ? t('newClient.title') : t('newTenant.title')}
                 </Heading>
                 <p className="text-sm text-content-muted mt-1">
-                    {audit ? t('newClient.subtitle') : t('newTenant.subtitle')}
+                    {audit ? t('newClient.subtitle') : modulesOnly ? t('newTenant.subtitleModules') : t('newTenant.subtitle')}
                 </p>
             </div>
 
@@ -289,7 +353,46 @@ export function NewTenantForm({ orgSlug, audit = false }: Props) {
                     </FormField>
                 )}
 
-                {!audit && (
+                {choosesModules && (
+                    <div className="space-y-tight" data-testid="org-new-tenant-modules">
+                        <p className="text-sm font-medium text-content-emphasis">{t('newTenant.modulesLabel')}</p>
+                        <p className="text-xs text-content-muted">{t('newTenant.modulesHint')}</p>
+                        {modulesOnly && (
+                            <p className="text-xs text-content-muted" data-testid="org-new-tenant-modules-only">
+                                {t('newTenant.modulesOnlyHint')}
+                            </p>
+                        )}
+                        <div className="space-y-1.5 pt-1">
+                            {modules.map((m) => {
+                                const id = `org-new-tenant-module-${m}`;
+                                const checked = chosenModules.includes(m);
+                                return (
+                                    <ShadedRow
+                                        as="label"
+                                        key={m}
+                                        htmlFor={id}
+                                        interactive
+                                        selected={checked}
+                                        className="flex items-center gap-compact"
+                                    >
+                                        <Checkbox
+                                            id={id}
+                                            size="sm"
+                                            checked={checked}
+                                            onCheckedChange={(v) => toggleModule(m, v === true)}
+                                            data-testid={id}
+                                        />
+                                        <span className="text-sm font-medium text-content-emphasis">
+                                            {tm(`names.${m}`)}
+                                        </span>
+                                    </ShadedRow>
+                                );
+                            })}
+                        </div>
+                    </div>
+                )}
+
+                {offersFramework && (
                 <div className="space-y-tight" data-testid="org-new-tenant-framework-group">
                     <p className="text-sm font-medium text-content-emphasis">
                         {t('newTenant.startingFramework')}
