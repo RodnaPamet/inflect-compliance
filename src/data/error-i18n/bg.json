@@ -1119,6 +1119,7 @@
   "Process map not found": "Картата на процеса не е намерена",
   "Processed avatar is too large — re-select a smaller image.": "Обработеният аватар е твърде голям — изберете по-малко изображение.",
   "Product not found.": "Продуктът не е намерен.",
+  "Product prices are set by a person, not a key.": "Цените на продуктите се определят от човек, а не от ключ.",
   "Project not found": "Проектът не е намерен",
   "Proposal is already {0}": "Предложението вече е в статус {0}",
   "Proposal is no longer pending": "Предложението вече не чака решение",
