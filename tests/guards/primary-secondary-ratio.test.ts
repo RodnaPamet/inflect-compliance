@@ -794,12 +794,13 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // The waiting list's own acts are secondary; each opens its dialog.
 // 2026-12-22: P19 (266) and P25 (241 -> 265) on one tree: 266 + 24 = 290.
 //
-// 2026-12-23 — Inflect Business P26, the stock value page: 290 -> 294. Four
-// primaries are earned, one per surface: the changes list's one create, the
-// one commit of the page's shared form dialog, and the approval in the sheet
-// of a change and in the sheet of a policy. "Value stock" and the three adds
-// of the setup are secondary.
-const MAX_PRIMARY_COUNT = 294;
+// 2026-12-23 — Inflect Business P26, stock value and stock check: 290 -> 296.
+// Six primaries are earned, one per surface. Stock value: the changes list's
+// one create, the one commit of the page's shared form dialog, and the
+// approval in the sheet of a change and in the sheet of a policy. Stock check:
+// "Export", the one create of the exports view, and the commit of the one
+// dialog shell its acts use. "Value stock" and the setup's adds are secondary.
+const MAX_PRIMARY_COUNT = 296;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

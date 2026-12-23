@@ -61,7 +61,7 @@ export { ERP_ADJUSTMENT_KINDS, ERP_COST_HOLD_CODES, ERP_COST_METHODS, ERP_VALUE_
 
 const ref = encodeURIComponent;
 export const costingBase = (bookId: string) => `/erp/books/${ref(bookId)}/stock-costing`;
-export const costingSetupPath = (bookId: string) => `${costingBase(bookId)}/setup`;
+export const costingSetupPath = (bookId: string) => `${costingBase(bookId)}/rules`;
 export const stockValuesPath = (bookId: string, q: { warehouseId?: string | null; costMethod?: string | null; search?: string | null; withEmpty?: boolean }) =>
     erpPath(`${costingBase(bookId)}/values`, {
         warehouseId: q.warehouseId, costMethod: q.costMethod, q: q.search?.trim().slice(0, 100), empty: q.withEmpty ? 'true' : null, pageSize: STOCK_VALUE_PAGE_SIZE,

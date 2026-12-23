@@ -336,6 +336,7 @@ export interface GoodsNotBilled {
     readonly purchaseOrder: string;
     readonly lineNo: number;
     readonly supplierId: string;
+    readonly supplierLabel: string;
     readonly warehouseId: string;
     readonly warehouseCode: string;
     readonly itemId: string;
@@ -368,7 +369,7 @@ export async function listErpGoodsNotBilled(ctx: RequestContext, bookId: string,
             tenantId, bookId, asOf,
         );
         const rows = await db.$queryRawUnsafe<{
-            id: string; orderId: string; orderNumber: number; lineNo: number; supplierId: string; warehouseId: string; warehouseCode: string; itemId: string; sku: string; unitCode: string;
+            id: string; orderId: string; orderNumber: number; lineNo: number; supplierId: string; supplierLabel: string; warehouseId: string; warehouseCode: string; itemId: string; sku: string; unitCode: string;
             received: string; back: string; billed: string; open: string;
         }[]>(
             `WITH line AS (
@@ -379,10 +380,10 @@ export async function listErpGoodsNotBilled(ctx: RequestContext, bookId: string,
                   LEFT JOIN "ErpBillMatchLine" b ON b."tenantId" = e."tenantId" AND b."id" = e."billMatchLineId"
                   JOIN LATERAL (SELECT COALESCE(SUM(l."amountMinor"), 0) AS "amount" FROM "ErpValueEntryLine" l WHERE l."tenantId" = e."tenantId" AND l."entryId" = e."id" AND l."accountRole" = 'RECEIVED') r ON true
                  WHERE e."tenantId" = $1 AND e."bookId" = $2 AND e."entryDay" <= $3::date AND e."purchaseOrderLineId" > $4 GROUP BY 1 HAVING SUM(r."amount") <> 0)
-             SELECT line."id", o."id" AS "orderId", o."orderNumber", pl."lineNo", o."supplierId", o."warehouseId", w."warehouseCode", pl."itemId", i."sku", u."unitCode",
+             SELECT line."id", o."id" AS "orderId", o."orderNumber", pl."lineNo", o."supplierId", s."legalName" AS "supplierLabel", o."warehouseId", w."warehouseCode", pl."itemId", i."sku", u."unitCode",
                     line."received"::text, line."back"::text, line."billed"::text, line."open"::text
                FROM line JOIN "ErpPurchaseOrderLine" pl ON pl."tenantId" = $1 AND pl."id" = line."id" JOIN "ErpPurchaseOrder" o ON o."tenantId" = $1 AND o."id" = pl."orderId"
-               JOIN "ErpWarehouseBook" w ON w."tenantId" = $1 AND w."warehouseId" = o."warehouseId" JOIN "ErpItem" i ON i."tenantId" = $1 AND i."id" = pl."itemId"
+               JOIN "ErpSupplier" s ON s."tenantId" = $1 AND s."id" = o."supplierId" JOIN "ErpWarehouseBook" w ON w."tenantId" = $1 AND w."warehouseId" = o."warehouseId" JOIN "ErpItem" i ON i."tenantId" = $1 AND i."id" = pl."itemId"
                JOIN "ErpUnit" u ON u."tenantId" = $1 AND u."id" = i."unitId" ORDER BY line."id" LIMIT $5`,
             tenantId, bookId, asOf, input.cursor ?? '', take + 1,
         );
@@ -406,7 +407,7 @@ export async function listErpGoodsNotBilled(ctx: RequestContext, bookId: string,
             // Receipts undone and goods sent back leave from the oldest, as the bills do.
             const since = openSince(came, all - received + back + billed);
             return {
-                purchaseOrderLineId: r.id, purchaseOrderId: r.orderId, purchaseOrder: purchaseOrderLabel(r.orderNumber), lineNo: r.lineNo, supplierId: r.supplierId, warehouseId: r.warehouseId,
+                purchaseOrderLineId: r.id, purchaseOrderId: r.orderId, purchaseOrder: purchaseOrderLabel(r.orderNumber), lineNo: r.lineNo, supplierId: r.supplierId, supplierLabel: r.supplierLabel, warehouseId: r.warehouseId,
                 warehouseCode: r.warehouseCode, itemId: r.itemId, sku: r.sku, unitCode: r.unitCode, receivedQuantity: formatQuantity(received - back), billedQuantity: formatQuantity(billed), openMinor: r.open,
                 openSince: since, ageDays: since === null ? null : daysBetween(since, asOf),
             };

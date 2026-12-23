@@ -3,7 +3,7 @@
 /**
  * One frozen set of figures (Inflect Business P18): the result before tax,
  * the lines that were still open when it was frozen, what moved since the
- * freeze before it, and the trial balance.
+ * freeze before it, the lines whose gap was explained, and the trial balance.
  */
 import { useMemo } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
@@ -15,6 +15,8 @@ import { createColumns, DataTable } from '@/components/ui/table';
 import { Heading } from '@/components/ui/typography';
 import { closeBase, closeMoney, type CloseRunWire, type CloseSnapshotWire } from '@/lib/erp/close/close-ui';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
+import { ExplainedList } from './ExplainedList';
+import { FigureList } from './FigureList';
 
 type BalanceRow = CloseSnapshotWire['frozen']['trialBalance'][number];
 type Difference = CloseSnapshotWire['differences'][number];
@@ -109,6 +111,15 @@ export function SnapshotSheet({ run, snapshotNo, onClose }: { run: CloseRunWire;
                                 )}
                             </section>
                         )}
+                        {data.frozen.sources
+                            .filter((s) => s.explained && s.explained.length > 0)
+                            .map((s) => (
+                                <section key={s.code} className="space-y-compact" aria-label={t(`erp.close.item.${s.code}`)} data-testid={`erp-close-snapshot-source-${s.code}`}>
+                                    <Heading level={2}>{t(`erp.close.item.${s.code}`)}</Heading>
+                                    <FigureList figures={s.figures} itemCode={s.code} />
+                                    <ExplainedList explained={s.explained ?? []} itemCode={s.code} currency={data.frozen.currency} />
+                                </section>
+                            ))}
                         <section className="space-y-compact" aria-label={t('erp.close.frozen.trialBalance')}>
                             <Heading level={2}>{t('erp.close.frozen.trialBalance')}</Heading>
                             <DataTable<BalanceRow>
