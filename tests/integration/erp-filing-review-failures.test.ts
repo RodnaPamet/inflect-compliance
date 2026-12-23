@@ -8,11 +8,12 @@
 import type { PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { payrollBrakes } from '../helpers/erp-declaration-brakes';
-import { cmd, openFilingShop, results, sha, writeAs, type FilingShop } from '../helpers/erp-filing-review';
+import { cmd, JULY, openFilingShop, results, sha, writeAs, type FilingShop } from '../helpers/erp-filing-review';
 import { reasonOf } from '../helpers/erp-payroll-fixtures';
 import { runInTenantContext } from '@/lib/db/rls-middleware';
 import { encryptField, hashForLookup } from '@/lib/security/encryption';
 import { saveDeclarationName } from '@/app-layer/usecases/erp/hr/declarations/details';
+import { readDeclarationPayments } from '@/app-layer/usecases/erp/hr/declarations/payments';
 import { readDeclaration } from '@/app-layer/usecases/erp/hr/declarations/views';
 import { approveDeclaration, discardDeclaration, submitDeclaration } from '@/app-layer/usecases/erp/hr/declarations/declarations';
 
@@ -254,5 +255,68 @@ describe('rows changed behind the usecases', () => {
         await tamper(columnPayload);
         await s.accepted(ok.id, 'H1');
         expect((await s.month()).reconciled).toBe(true);
+    });
+});
+
+describe('one form taken and the other refused', () => {
+    let s: FilingShop;
+    beforeAll(async () => { s = await openFilingShop(prisma, 'fr-e', ['Synthetic Test Papa', 'Synthetic Test Quebec', 'Synthetic Test Romeo']); });
+    afterAll(() => s.close());
+    const sent = async (id: string) => { const d = await readDeclaration(s.w.clerk, id); return [d.records.length, d.columns.length]; };
+    const services = async (id: string) => (await readDeclaration(s.w.clerk, id)).attempts.map((a) => a.service).sort();
+
+    it('sends form 6 again alone, then form 1 alone, and answers while handing off is stopped', async () => {
+        // Form 1 taken, form 6 refused.
+        const first = await s.approved(await s.prepare());
+        const one = await s.filed(first.id, 'P1');
+        payrollBrakes.dispatch = false;
+        await s.decide(one.NAP_D1, 'ACCEPTED');
+        await s.decide(one.NAP_D6, 'REJECTED', { codes: ['E-6'] });
+        const between = await s.month();
+        expect(between.reconciled).toBe(false);
+        expect(between.people.map((p) => p.state)).toEqual(['ACCEPTED', 'ACCEPTED', 'ACCEPTED']);
+        const second = await s.approved(await s.prepare());
+        expect(await sent(second.id)).toEqual([0, 1]);
+        // Made ready, not handed off, and nothing of it is written.
+        const ready = Object.values(await s.ready(second.id));
+        expect(ready.map((a) => a.service)).toEqual(['NAP_D6']);
+        expect(await reasonOf(s.handOff(ready))).toBe('ERP_DECLARATION_DISPATCH_PAUSED');
+        expect((await readDeclaration(s.w.clerk, second.id)).attempts[0]).toMatchObject({ status: 'READY', version: 1 });
+        payrollBrakes.dispatch = true;
+        const [handed] = Object.values(await s.handOff(ready));
+        await s.decide(await s.receipt(handed, 'P2'), 'ACCEPTED');
+        const whole = await s.month();
+        expect([whole.reconciled, [...new Set(whole.people.map((p) => p.acceptedReference))]]).toEqual([true, ['P1-NAP_D1']]);
+
+        // The reverse, on a rise of one person: form 6 taken, form 1 refused.
+        await s.raise(s.people[1], '80.00');
+        const third = await s.approved(await s.prepare('CONTRIBUTIONS', { increaseBasis: 'ADDITIONAL_INCOME' }));
+        expect(await services(third.id)).toEqual([]);
+        const two = await s.filed(third.id, 'P3');
+        await s.decide(two.NAP_D6, 'ACCEPTED');
+        await s.decide(two.NAP_D1, 'REJECTED', { codes: ['E-1'] });
+        const fourth = await s.approved(await s.prepare('CONTRIBUTIONS', { increaseBasis: 'ADDITIONAL_INCOME' }));
+        const [records, columns] = await sent(fourth.id);
+        expect(columns).toBe(0);
+        expect(records).toBeGreaterThan(0);
+        await s.accepted(fourth.id, 'P4');
+        const end = await s.month();
+        expect(end.reconciled).toBe(true);
+        expect(s.people.map((p) => end.people.find((x) => x.employmentId === p.id)?.acceptedReference)).toEqual(['P1-NAP_D1', 'P4-NAP_D1', 'P1-NAP_D1']);
+        expect(await s.payments()).toEqual([]);
+    });
+
+    it('keeps the day to file apart from the day to pay', async () => {
+        const rows = await prisma.erpDeclaration.findMany({
+            where: { tenantId: s.w.tenantId }, orderBy: { sequence: 'asc' }, select: { dueOn: true, liabilities: { select: { dueOn: true } } },
+        });
+        const day = (d: Date) => d.toISOString().slice(0, 10);
+        const august = ['2026-08-25', ['2026-08-25']];
+        // More pay found in September is filed by its end, and paid by the 25th after it.
+        const september = ['2026-09-30', ['2026-10-25']];
+        expect(rows.map((r) => [day(r.dueOn), [...new Set(r.liabilities.map((l) => day(l.dueOn)))]])).toEqual([august, august, september, september]);
+        // Nobody asked for July's payment yet. It is as late as it was, whatever was declared since.
+        const view = await readDeclarationPayments(s.w.clerk, { bookId: s.w.bookId, declarationKind: 'CONTRIBUTIONS', periodLabel: JULY });
+        expect([...new Set(view.liabilities.filter((l) => l.outcome === 'TO_PROPOSE').map((l) => l.dueOn))]).toEqual(['2026-08-25']);
     });
 });

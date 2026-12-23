@@ -61,18 +61,28 @@ interface PlannedLiability {
     readonly asked: readonly AskedUnderKey[];
 }
 
+/** Liabilities read of one month: far more than its declarations hold. */
+const STATED_READ_MAX = 1_000;
+
 /** Every liability the newest declaration holds, and any an earlier one asked for that it no longer does. */
 async function planMonthInTx(db: PrismaTx, ctx: RequestContext, month: DeclarationMonth, newest: DeclarationRow | null): Promise<PlannedLiability[]> {
-    const owed = newest === null ? [] : await db.erpDeclarationLiability.findMany({
-        where: { tenantId: ctx.tenantId, declarationId: newest.id }, select: { liability: true, amountMinor: true, dueOn: true }, take: DECLARED_LIABILITIES.length,
+    const stated = newest === null ? [] : await db.erpDeclarationLiability.findMany({
+        where: { tenantId: ctx.tenantId, declaration: { ...month, declarationStatus: 'APPROVED' } },
+        select: { declarationId: true, liability: true, amountMinor: true, dueOn: true }, orderBy: [{ dueOn: 'asc' }, { id: 'asc' }], take: STATED_READ_MAX,
     });
+    const owed = stated.filter((o) => o.declarationId === newest?.id);
     const keyOf = (liability: DeclaredLiability) => declarationPaymentKey(month.declarationKind, month.periodLabel, liability);
     const asked = await askedUnderKeysInTx(db, ctx, { bookId: month.bookId, source: DECLARATION_PAYMENT_SOURCE, keys: DECLARED_LIABILITIES.map(keyOf) });
     return DECLARED_LIABILITIES.flatMap((liability) => {
         const sourceKey = keyOf(liability);
         const row = owed.find((o) => o.liability === liability);
         const own = asked.filter((a) => a.sourceKey === sourceKey);
-        return row === undefined && own.length === 0 ? [] : [{ liability, sourceKey, dueOn: row?.dueOn ?? null, plan: planDeclarationPayment(row?.amountMinor ?? 0, own), asked: own }];
+        if (row === undefined && own.length === 0) return [];
+        const plan = planDeclarationPayment(row?.amountMinor ?? 0, own);
+        // What an earlier declaration stated and nobody asked for yet stays due on its own day, not on the later one's.
+        const oldest = stated.find((o) => o.liability === liability && o.amountMinor > plan.carriedMinor);
+        const dueOn = row === undefined ? null : plan.outcome === 'TO_PROPOSE' && oldest !== undefined ? oldest.dueOn : row.dueOn;
+        return [{ liability, sourceKey, dueOn, plan, asked: own }];
     });
 }
 
