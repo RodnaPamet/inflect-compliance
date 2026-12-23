@@ -21,13 +21,13 @@ export function useHrT(): HrTranslate {
     return t as unknown as HrTranslate;
 }
 
-export type HrSender = <T = unknown>(path: string, body: unknown, method?: 'POST' | 'PUT') => Promise<HrSendResult<T>>;
+export type HrSender = <T = unknown>(path: string, body: unknown, method?: 'POST' | 'PUT' | 'PATCH') => Promise<HrSendResult<T>>;
 
 export function useHrSend(): HrSender {
     const apiUrl = useTenantApiUrl();
     const t = useHrT();
     return useCallback(
-        <T,>(path: string, body: unknown, method: 'POST' | 'PUT' = 'POST') => hrSend<T>(apiUrl(path), method, body, t('erp.hr.common.failed')),
+        <T,>(path: string, body: unknown, method: 'POST' | 'PUT' | 'PATCH' = 'POST') => hrSend<T>(apiUrl(path), method, body, t('erp.hr.common.failed')),
         [apiUrl, t],
     );
 }

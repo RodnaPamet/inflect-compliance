@@ -18,7 +18,7 @@ import { badRequest, ConflictError } from '@/lib/errors/types';
 import { dateAsDay, dayAsDate } from '@/lib/erp/books';
 import { isSickNote, kindOf, documentNumberOf, leaveStartOf, WITHDRAWAL_CODES, type DocumentDetails, type ServiceStatement, type WithdrawalCode } from '@/lib/erp/benefits/contract';
 import { certificateDueOn, keepUntil, lastCorrectionOn } from '@/lib/erp/benefits/deadlines';
-import { isOpenState } from '@/lib/erp/benefits/certificates';
+import { isOpenState, STATED_WHEN_PREPARING } from '@/lib/erp/benefits/certificates';
 import type { BenefitDocumentDetail, BenefitDocumentRow, BenefitPage, ChangeDocumentInput, RecordDocumentInput } from '@/lib/erp/benefits/wire';
 import { assertErpCommandId, erpPageSize, erpStaleVersion, isErpRecordId } from '../../policy';
 import { readEmploymentInTx } from '../employment-views';
@@ -138,7 +138,9 @@ async function detailInTx(db: PrismaTx, ctx: RequestContext, d: DocumentRecord, 
         absencesToLink: live && d.absenceId === null ? await absencesToLinkInTx(db, ctx, d) : [],
         can: {
             change: may && live, hold: may && d.documentStatus === 'RECORDED', release: may && d.documentStatus === 'ON_HOLD', withdraw: may && live,
-            prepare: may && next.code !== null && (next.code === 'DELETE' || worked.built.payload !== null),
+            prepare: may && next.code !== null && (next.code === 'DELETE' || worked.built.problems.every((p) => STATED_WHEN_PREPARING.includes(p))),
+            // What is only said on the certificate, a leave cut short for one, may change after НОИ accepted it.
+            restate: may && next.why === 'NOTHING_CHANGED' && worked.built.payload !== null,
         },
     };
 }

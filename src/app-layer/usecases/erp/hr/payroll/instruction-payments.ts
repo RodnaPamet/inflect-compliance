@@ -202,7 +202,7 @@ export async function readSalaryPayments(ctx: RequestContext, runId: string) {
         });
         return {
             runId: run.id, bookId: run.bookId, periodCode: run.periodCode, currency: 'EUR' as const, items,
-            can: { register: mayRegisterPayments(ctx) && items.some((i) => i.state === 'READY') },
+            can: { register: mayRegisterPayments(ctx) && items.some((i) => i.state === 'READY' || i.code === 'POSSIBLE_DUPLICATE') },
         };
     }, PAY_RUN_TX);
 }

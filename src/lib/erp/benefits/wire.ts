@@ -69,6 +69,8 @@ export interface BenefitDocumentDetail extends BenefitDocumentRow {
         readonly release: boolean;
         readonly withdraw: boolean;
         readonly prepare: boolean;
+        /** НОИ holds what the records say, and what is said only on the certificate can still be corrected. */
+        readonly restate: boolean;
     };
 }
 

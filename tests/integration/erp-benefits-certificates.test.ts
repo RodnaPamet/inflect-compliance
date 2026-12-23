@@ -15,7 +15,7 @@ import {
 } from '@/app-layer/usecases/erp/hr/benefits/certificates';
 import { saveBenefitDetails } from '@/app-layer/usecases/erp/hr/benefits/details';
 import { changeBenefitDocument, readBenefitDocument, withdrawBenefitDocument } from '@/app-layer/usecases/erp/hr/benefits/documents';
-import { activateNoiMandate, assertNoiMandateLiveInTx, listNoiMandates, requestNoiMandate, revokeNoiMandate } from '@/app-layer/usecases/erp/hr/benefits/mandates';
+import { activateNoiMandate, assertNoiMandateLiveInTx, listBenefitEmployers, listNoiMandates, requestNoiMandate, revokeNoiMandate } from '@/app-layer/usecases/erp/hr/benefits/mandates';
 import { certificateForAttemptInTx, settleCertificateInTx } from '@/app-layer/usecases/erp/hr/benefits/settle';
 import { payrollBrakes } from '../helpers/erp-declaration-brakes';
 import { runInTenantContext } from '@/lib/db-context';
@@ -91,7 +91,7 @@ describe('a sick note, handed over to accepted', () => {
         expect(done).toMatchObject({ result: 'ACCEPTED', can: { discard: false } });
         expect(done.acceptedReference).toMatch(/^SYN-IN-/);
         const after = await readBenefitDocument(shop.preparer, d.id, NOW);
-        expect(after).toMatchObject({ state: 'ACCEPTED', next: { code: null, why: 'NOTHING_CHANGED' }, can: { prepare: false } });
+        expect(after).toMatchObject({ state: 'ACCEPTED', next: { code: null, why: 'NOTHING_CHANGED' }, can: { prepare: false, restate: true } });
         expect(await reasonOf(shop.prepare(after))).toBe('ERP_BENEFIT_NOTHING_TO_FILE');
 
         // The account goes to НОИ once: the next note's certificate leaves it out.
@@ -123,6 +123,22 @@ describe('a sick note, handed over to accepted', () => {
         await prisma.erpEmployeeStatutoryRecord.updateMany({ where: { employeeId: bare.employeeId }, data: { bankIban: IBAN, version: { increment: 1 } } });
         expect((await readBenefitDocument(shop.preparer, d.id, NOW)).problems).toContain('ACCOUNT_NOT_DECLARED');
     });
+
+    it('offers preparing when all that is missing is said while preparing', async () => {
+        const person = await shop.person('Synthetic Worker Unpaid');
+        const details = application();
+        const day = new Date(`${details.startsOn}T00:00:00Z`);
+        const leave = await prisma.erpAbsence.create({
+            data: { tenantId: shop.ws.tenantId, employmentId: person.id, absenceKind: 'UNPAID_LEAVE', startsOn: day, endsOn: day, workingDays: 1, requestedByUserId: shop.preparer.userId },
+        });
+        await prisma.erpAbsence.update({
+            where: { id: leave.id }, data: { absenceStatus: 'APPROVED', decidedByUserId: shop.approver.userId, decidedAt: NOW, version: { increment: 1 } },
+        });
+        const d = await shop.paper(person, { details });
+        expect(await readBenefitDocument(shop.preparer, d.id, NOW)).toMatchObject({ problems: ['INSURED_THAT_DAY_NOT_STATED'], can: { prepare: true } });
+        expect(await reasonOf(shop.prepare(d))).toBe('ERP_BENEFIT_CERTIFICATE_BLOCKED');
+        expect(await shop.prepare(d, { insuredThatDay: false })).toMatchObject({ status: 'DRAFT' });
+    });
 });
 
 describe('who may do what', () => {
@@ -132,7 +148,7 @@ describe('who may do what', () => {
         for (const ctx of [shop.preparer, shop.approver]) expect(await reasonOf(readNoiCertificateContent(ctx, made.id, NOW))).toBe('ERP_BENEFIT_NOT_THE_SIGNER');
         expect(await denials('ERP_BENEFIT_NOT_THE_SIGNER')).toBe(2);
         for (const act of [
-            readNoiCertificate(shop.hr, made.id, NOW), readNoiCertificateContent(shop.hr, made.id, NOW), listNoiCertificates(shop.hr, {}, NOW), listNoiMandates(shop.hr, shop.ws.bookId, NOW),
+            readNoiCertificate(shop.hr, made.id, NOW), readNoiCertificateContent(shop.hr, made.id, NOW), listNoiCertificates(shop.hr, {}, NOW), listNoiMandates(shop.hr, shop.ws.bookId, NOW), listBenefitEmployers(shop.hr),
         ]) expect(await reasonOf(act)).toBe('ERP_MEDICAL_VIEW_REQUIRED');
         const reads = () => prisma.auditLog.findMany({ where: { tenantId: shop.ws.tenantId, entityId: made.id, action: 'ERP_NOI_CERTIFICATE_READ' } });
         expect(await reads()).toHaveLength(0);
@@ -170,6 +186,8 @@ describe('who may do what', () => {
         expect(await requestNoiMandate(shop.preparer, ask, NOW)).toMatchObject({ id: m.id, replayed: true });
         expect(await reasonOf(requestNoiMandate(shop.preparer, { ...ask, validTo: null }, NOW))).toBe('ERP_HR_COMMAND_REUSED');
         expect(await reasonOf(requestNoiMandate(shop.preparer, { ...ask, signerUserId: 'nobody', commandId: randomUUID() }, NOW))).toBe('ERP_FIELD_INVALID');
+        // Whoever only approves has an employer to choose as well.
+        expect(await listBenefitEmployers(shop.approver)).toEqual([{ id: shop.ws.bookId, code: expect.any(String), name: expect.any(String) }]);
         // Neither who asked nor whom it names.
         for (const ctx of [shop.preparer, shop.approver]) expect(await reasonOf(activateNoiMandate(ctx, m.id, { expectedVersion: 1 }, NOW))).toBe('ERP_BENEFIT_SAME_PERSON');
         const live = (id: string, need: { bookId?: string; signerUserId?: string } = {}, now = NOW) =>

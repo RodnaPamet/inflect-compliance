@@ -30,6 +30,9 @@ export type CertificateProblem =
     | 'CONTRACT_TERM_NOT_STATED'
     | 'LEAVE_ORDER_MISSING';
 
+/** Said while preparing the certificate, so missing until then stops nobody from starting. */
+export const STATED_WHEN_PREPARING: readonly CertificateProblem[] = ['INSURED_THAT_DAY_NOT_STATED', 'CONTRACT_TERM_NOT_STATED'];
+
 export type CertificateWarning =
     | NoteWarning
     | 'ABSENCE_DATES_DIFFER'
