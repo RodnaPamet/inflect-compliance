@@ -18,7 +18,7 @@ import { ToggleGroup } from '@/components/ui/toggle-group';
 import { AUTOMATION_ANALYTICS_WINDOWS, type AutomationAnalyticsData } from '@/lib/pm/automation/types';
 import { Heading } from '@inflect/ui/components/ui/typography';
 
-import { AutomationsTabs } from './automation-parts';
+import { AutomationsTabs, useReasonWords } from './automation-parts';
 import { useAutomationAnalytics } from './use-automations';
 
 const ExecutionsChart = dynamic(() => import('./ExecutionsChart').then((m) => m.ExecutionsChart), { ssr: false });
@@ -84,6 +84,7 @@ function Figures({ data }: { data: AutomationAnalyticsData }) {
 
 function RuleTables({ data }: { data: AutomationAnalyticsData }) {
     const t = useTranslations('modules.pm.automations');
+    const reasonWords = useReasonWords();
     const nameOf = (r: { name: string | null }) => r.name ?? t('analytics.tables.ruleGone');
     const tables = [
         {
@@ -96,7 +97,7 @@ function RuleTables({ data }: { data: AutomationAnalyticsData }) {
             columns: [t('analytics.tables.rule'), t('analytics.tables.average'), t('analytics.tables.finished')],
             rows: data.slowestRules.map((r) => [nameOf(r), t('analytics.tables.seconds', { seconds: Math.round(r.averageMs / 100) / 10 }), r.finished] as const),
         },
-        { key: 'reasons', columns: [t('analytics.tables.code'), t('analytics.tables.count')], rows: data.reasons.map((r) => [r.code, r.count] as const) },
+        { key: 'reasons', columns: [t('analytics.tables.code'), t('analytics.tables.count')], rows: data.reasons.map((r) => [reasonWords(r.code), r.count] as const) },
     ] as const;
     return (
         <div className="grid gap-section lg:grid-cols-3">
