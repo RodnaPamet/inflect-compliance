@@ -31,7 +31,14 @@
   (`SIGN_UP_BY_INVITATION_ONLY`), and an invitation's account still registers.
   Verification and password-reset emails asked for on that host carry its name
   and link to it. The host picks wording only; what a signed-in person reaches
-  is the organization's edition. DNS and the proxy for the domain are 5a.
+  is the organization's edition.
+- **Sign-in on the audit domain** (5a, #6246). A sign-in started on a
+  configured audit host ends on it, by every method: NextAuth answers on the
+  host the request came in on when that host is EXACTLY one of
+  `AUDIT_EDITION_HOSTS` (`handleNextAuthRequest`, `signInOrigin`), so Google
+  and Microsoft are sent back to it, and a workspace's SSO round trip runs on
+  it (`signInBaseUrl`). Any other host keeps `NEXTAUTH_URL` / `APP_URL`. Each
+  host keeps its own session cookie.
 - **No AI** (0d). Every AI route is outside the edition, the app shows no
   assistant to such a workspace, and the AI feature gate refuses it
   (`AI_NOT_IN_EDITION`) whatever its own AI switches say.
@@ -482,6 +489,10 @@ only the requests asked of their company and a dashboard of them.
 | 169 | (4UH) The hardening ships as three pull requests: the defects; the edition gates, the phone and the Bulgarian wording; the refusal proofs and the browser test. |
 | 170 | (4UH) In Bulgarian a request is "заявка". Asked by is "Поискана от", Asked of "Отправена към", sent to the client "Изпратена", submitted by the client "Подадена". |
 | 171 | (4UH) A defect in code both products share is fixed in both. |
+| 180 | (5a) `audit.infleqt.io` points at the existing VM and is served by the same web server and app as Inflect Compliance. The owner adds the DNS record. (168 to 179 are left to 4UH.) |
+| 181 | (5a) Every sign-in method works on both domains: a sign-in started on one ends on it, and each host keeps its own session. The Google and Microsoft app registrations list both callback addresses. |
+| 182 | (5a) Infleqt Audit email goes out from `noreply@infleqt.io`, set once the mail relay has verified `infleqt.io`. |
+| 183 | (5a) Every email about an audit firm's workspace links to `audit.infleqt.io`. |
 | 184 | (5b) The Infleqt Audit guides are a section of the existing help site, not a site of their own. |
 | 185 | (5b) The guides are written in English first; the Bulgarian guides follow as their own pull request. |
 | 186 | (5b) The guides are step-by-step how-tos: for the firm, setting up a client, inviting its people, sending and reviewing requests and following them; for the client, accepting the invitation, answering a request, adding colleagues and choosing emails. No page-by-page reference. |

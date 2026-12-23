@@ -1703,6 +1703,24 @@ stored address (`oauthVouchesForAddress`). An OAuth sign-in never continues the 
 the browser: the adapter's `getUser` answers nobody and `linkAccount` takes only the user it just
 created (`src/lib/auth/oauth-account-adapter.ts`). Do not restore linking while signed in there.
 
+**A sign-in started on a configured audit host ends on it** (Infleqt Audit 5a,
+owner decision 2026-12-22). NextAuth v4 has one origin, `NEXTAUTH_URL`, so the
+catch-all route calls `handleNextAuthRequest` (`src/lib/auth/next-auth-host-route.ts`),
+next-auth's public handler in its Pages Router form (`NextAuth(req, res,
+options)`, which reaches `AuthHandler` with no await first) with `NEXTAUTH_URL`
+reading as `signInOrigin`'s choice while it computes its origin: the request's
+host when it is EXACTLY one
+of `AUDIT_EDITION_HOSTS`, the configured origin for any other host. Google and
+Microsoft are sent back to that host, and the four SSO routes build their
+callbacks from `signInBaseUrl`. Every await happens before the swap and the
+variable is restored as the call returns, because `AuthHandler` reads it in its
+synchronous prefix; `tests/unit/next-auth-host-route.test.ts` runs the real
+handler for both hosts at once, a whole OAuth sign-in included, and pins
+next-auth 4.24.15, so re-read that prefix before any next-auth bump. Never import
+next-auth by a `node_modules` path: its export map hides `core`, and a written
+path breaks in a worktree. Never widen the host test past the exact
+list: the origin becomes a redirect and an identity provider's callback.
+
 **SSO sign-in goes through NextAuth, and its session reaches one workspace.**
 The SAML and OIDC callbacks do not mint a session. They verify the identity
 provider's answer and issue a single-use, 60-second hand-off
