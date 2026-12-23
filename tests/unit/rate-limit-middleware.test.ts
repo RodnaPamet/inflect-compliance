@@ -57,6 +57,7 @@ import {
     CRM_QUOTE_DOCUMENT_READ_LIMIT,
     CRM_BOOKING_LINK_READ_LIMIT,
     CRM_BOOKING_LINK_ACT_LIMIT,
+    WEBHOOK_INBOUND_LIMIT,
 } from '@/lib/security/rate-limit';
 import { NextRequest, NextResponse } from 'next/server';
 
@@ -556,6 +557,9 @@ describe('Preset policy sanity', () => {
         // once (P08.3b); the use budget bounds racing a reschedule.
         ['CRM_BOOKING_LINK_READ_LIMIT', CRM_BOOKING_LINK_READ_LIMIT, 30, 60 * 1000, undefined],
         ['CRM_BOOKING_LINK_ACT_LIMIT', CRM_BOOKING_LINK_ACT_LIMIT, 10, 60 * 1000, undefined],
+        // A ceiling for a provider that delivers for all its customers from a
+        // few addresses; the signature decides who sent a delivery.
+        ['WEBHOOK_INBOUND_LIMIT', WEBHOOK_INBOUND_LIMIT, 600, 60 * 1000, undefined],
     ];
 
     it('the pinned table covers every preset the module exports', () => {

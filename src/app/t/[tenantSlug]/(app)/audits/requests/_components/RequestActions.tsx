@@ -13,6 +13,8 @@
  *   Submit  → an optional note, then POST …/transition
  *   Return / Reopen → a reason (required), then POST …/transition
  *   Accept / Cancel → a confirmation, then POST …/transition
+ *     (Accept and Return name the submission the page showed, so a decision on
+ *     another one is refused)
  *   Schedule / change release (4Uj) → a day and the email choice, then POST …/release
  *   Take release off (4Uj) → POST …/release with `release: null`
  *
@@ -32,7 +34,7 @@ import { ReleaseModal } from './ReleaseFields';
 import { RequestDialog } from './RequestDialog';
 import {
     EVIDENCE_REQUESTS_ENDPOINT,
-    refusalMessage,
+    refusalOf,
     type EvidenceRequestRow,
     type RequestTransition,
 } from './request-types';
@@ -72,10 +74,19 @@ export function RequestActions({
     request,
     onChanged,
     onEdit,
+    readSubmittedAt,
+    awaitingRead = false,
+    onStale,
 }: {
     request: EvidenceRequestRow;
     onChanged: (row: EvidenceRequestRow) => void;
     onEdit?: () => void;
+    /** The submission the person read (`useReadSubmission`), sent with their decision. */
+    readSubmittedAt?: string | null;
+    /** A newer submission waits to be read: neither Accept nor Return is offered until it is. */
+    awaitingRead?: boolean;
+    /** The server says the request is no longer as shown: read it again. */
+    onStale?: () => void;
 }) {
     const t = useTranslations('audits');
     const toast = useToast();
@@ -90,7 +101,10 @@ export function RequestActions({
     const [error, setError] = useState('');
 
     const base = `${EVIDENCE_REQUESTS_ENDPOINT}/${encodeURIComponent(request.id)}`;
-    const layout = requestActionLayout(request.actions.transitions, !!(request.actions.edit && onEdit));
+    const offered = awaitingRead
+        ? request.actions.transitions.filter((s) => s !== 'ACCEPT' && s !== 'RETURN')
+        : request.actions.transitions;
+    const layout = requestActionLayout(offered, !!(request.actions.edit && onEdit));
 
     async function post(path: string, body: unknown): Promise<boolean> {
         setBusy(true);
@@ -102,9 +116,10 @@ export function RequestActions({
                 body: JSON.stringify(body),
             });
             if (!res.ok) {
-                const message = await refusalMessage(res, t('evidenceRequests.act.failed'));
+                const { message, reason } = await refusalOf(res, t('evidenceRequests.act.failed'));
                 setError(message);
                 toast.error(message);
+                if (reason === 'EVIDENCE_REQUEST_CHANGED' || reason === 'WRONG_STATUS') onStale?.();
                 return false;
             }
             const data = (await res.json()) as
@@ -138,7 +153,11 @@ export function RequestActions({
     }
 
     async function transition(step: Exclude<RequestTransition, 'OPEN'>, extra: Record<string, unknown> = {}) {
-        if (await post(`${base}/transition`, { transition: step, ...extra })) {
+        const decided =
+            step === 'ACCEPT' || step === 'RETURN'
+                ? { expectedSubmittedAt: readSubmittedAt ?? request.submittedAt ?? undefined }
+                : {};
+        if (await post(`${base}/transition`, { transition: step, ...extra, ...decided })) {
             setTextStep(null);
             setConfirmStep(null);
             setText('');

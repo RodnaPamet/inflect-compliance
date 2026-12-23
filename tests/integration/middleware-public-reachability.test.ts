@@ -53,8 +53,8 @@ describe('middleware reachability — token/slug-authed public API routes (H1)',
         await middleware(req('POST', '/api/t/acme/devices/report', { authorization: 'Bearer icdt_x' }), {} as any);
         // Both public surfaces consulted the edge limiter.
         const keys = (checkApiReadRateLimit as jest.Mock).mock.calls.map((c) => c[2]);
-        expect(keys.some((k: string) => k.startsWith('apitrust:'))).toBe(true);
-        expect(keys.some((k: string) => k.startsWith('devreport:'))).toBe(true);
+        // Fixed scopes: neither the slug nor the presented bearer is in them.
+        expect(keys).toEqual(['apitrust', 'devreport']);
     });
 
     // P08.3d: a customer's booking link page has no session, is limited by

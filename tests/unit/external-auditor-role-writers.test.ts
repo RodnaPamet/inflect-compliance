@@ -95,6 +95,7 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/app/api/t/[tenantSlug]/admin/_lib/create-invite-handler.ts': 'the invite email’s role label',
     'src/lib/email/invite-email.ts': 'the invite email’s worded roles',
     'src/app-layer/usecases/access-review.ts': 'a campaign never MODIFIES it (submission and close)',
+    'src/app-layer/usecases/policy.ts': 'whom a new policy version asks to acknowledge it: an External auditor is left out; reads only',
     'src/app-layer/jobs/agent-kill-switch-drill.ts': 'resolveDrillActor never picks it',
     'src/app-layer/usecases/agent-365-messages.ts': 'a Teams or Outlook message from it starts no run (ROLES_THAT_RUN_NO_AGENT); reads only',
     'src/app-layer/jobs/agentic-evidence-emission.ts': 'resolveEmissionActor never picks it',

@@ -32,6 +32,7 @@ const TOP_BAR_SWITCHER = 'src/components/layout/org-workspace-switcher.tsx';
 const ORG_NAV = 'src/components/layout/OrgSidebarNav.tsx';
 const NEW_TENANT_PAGE = 'src/app/org/[orgSlug]/(app)/tenants/new/page.tsx';
 const NEW_TENANT_FORM = 'src/app/org/[orgSlug]/(app)/tenants/new/NewTenantForm.tsx';
+const NEW_WORKSPACE_UI = 'src/app/org/[orgSlug]/(app)/tenants/new/new-workspace-ui.ts';
 const TENANTS_TABLE = 'src/app/org/[orgSlug]/(app)/tenants/TenantsTable.tsx';
 
 describe('P01.4 — the org sidebar header is the module switcher, not a second workspace switcher', () => {
@@ -104,20 +105,26 @@ describe('Epic O-4 — new-tenant page structural contract', () => {
         // client-side and drives the post-creation redirect target only.
         // The year end (1a) rides only on an audit firm's form, and only when
         // chosen: `tests/rendered/firm-console.test.tsx` holds the body sent.
+        // The module choice (P12.3b) rides only where the organization holds
+        // modules: `tests/rendered/org-new-workspace-modules.test.tsx` holds it.
         expect(src).toMatch(
-            /body:\s*JSON\.stringify\(\{\s*name:[^,]+,\s*slug:[^,]+,\s*\.\.\.\(audit && yearEnd \? \{ financialYearEnd: yearEnd \} : \{\}\),\s*\}\)/,
+            /body:\s*JSON\.stringify\(\{\s*name:[^,]+,\s*slug:[^,]+,\s*\.\.\.\(audit && yearEnd \? \{ financialYearEnd: yearEnd \} : \{\}\),\s*\.\.\.\(choosesModules \? \{ modules: [^}]+\} : \{\}\),\s*\}\)/,
         );
     });
 
     it('redirects to the chosen framework\'s install page when one is picked, otherwise dashboard', () => {
-        const src = read(NEW_TENANT_FORM);
-        expect(src).toMatch(/router\.push\(`\/t\/\$\{newSlug\}\/dashboard`\)/);
+        // Where a new workspace opens is one function (P12.3b), which the form
+        // calls for the direct redirect and for the review's "Open workspace";
+        // `tests/rendered/org-new-workspace-form.test.tsx` holds where it goes.
+        const form = read(NEW_TENANT_FORM);
+        expect(form).toMatch(/router\.push\(newWorkspaceLanding\(\{ slug: newSlug, access: null, framework, audit \}\)\)/);
+        const landing = read(NEW_WORKSPACE_UI);
+        expect(landing).toMatch(/return `\/t\/\$\{slug\}\/dashboard`;/);
         // The install page itself (#4844): the frameworks list never read
         // the `?install=` hint this used to pass.
-        expect(src).toMatch(
-            /router\.push\(`\/t\/\$\{newSlug\}\/frameworks\/\$\{framework\}\/install`\)/,
-        );
-        expect(src).not.toMatch(/\?install=/);
+        expect(landing).toMatch(/return `\/t\/\$\{slug\}\/frameworks\/\$\{framework\}\/install`;/);
+        expect(form).not.toMatch(/\?install=/);
+        expect(landing).not.toMatch(/\?install=/);
     });
 
     it('validates the slug with the API contract regex before sending', () => {

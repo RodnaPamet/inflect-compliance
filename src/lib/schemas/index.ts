@@ -1027,11 +1027,12 @@ export const EvidenceRequestTransitionSchema = z
         transition: z.enum(['SUBMIT', 'ACCEPT', 'RETURN', 'REOPEN', 'CANCEL']),
         reason: z.string().max(5000).nullish(),
         responseNote: z.string().max(5000).nullish(),
+        expectedSubmittedAt: z.string().datetime().optional(),
     })
     .strict()
     .openapi('EvidenceRequestTransitionRequest', {
         description:
-            'SUBMIT (a requestee), ACCEPT, RETURN, REOPEN or CANCEL (a requester). RETURN and REOPEN need a reason. Nobody accepts a response they submitted.',
+            'SUBMIT (a requestee), ACCEPT, RETURN, REOPEN or CANCEL (a requester). RETURN and REOPEN need a reason. Nobody accepts a response they submitted. `expectedSubmittedAt` is the `submittedAt` of the response the decision was made on: another response submitted since is refused with a 409 (`EVIDENCE_REQUEST_CHANGED`). ACCEPT needs it when the client provided any item (400 `SUBMISSION_NOT_NAMED` without it).',
     });
 
 export const ImportEvidenceRequestsSchema = z

@@ -526,6 +526,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         purgeSoftDeletedOlderThan,
         purgeExpiredEvidenceOlderThan,
         purgeIdentityArtefactsOlderThan,
+        purgeIntegrationWebhookEventsOlderThan,
         purgeLegacyAccessSnapshotsOlderThan,
         purgeRetiredAgentMemories,
         finishFileReleases,
@@ -545,6 +546,12 @@ executorRegistry.register('data-lifecycle', async (payload) => {
     // `retentionUntil` — see the function's docblock for why they are not in
     // RETENTION_MODELS.
     const identityPurge = await purgeIdentityArtefactsOlderThan({
+        tenantId: payload.tenantId,
+        dryRun: payload.dryRun,
+    });
+    // Inbound integration deliveries, by age: verified ones on the operational
+    // clock, unverified ones on a shorter one.
+    const webhookEventPurge = await purgeIntegrationWebhookEventsOlderThan({
         tenantId: payload.tenantId,
         dryRun: payload.dryRun,
     });
@@ -658,6 +665,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
     const totalScanned = purgeResults.reduce((s, r) => s + r.scanned, 0)
         + evidencePurge.scanned
         + identityPurge.reduce((s, r) => s + r.scanned, 0)
+        + webhookEventPurge.reduce((s, r) => s + r.scanned, 0)
         + legacySnapshotPurge.reduce((s, r) => s + r.scanned, 0)
         + agentMemoryPurge.reduce((s, r) => s + r.scanned, 0)
         + agentVisitPurge.scanned
@@ -666,21 +674,26 @@ executorRegistry.register('data-lifecycle', async (payload) => {
     const totalActioned = purgeResults.reduce((s, r) => s + r.purged, 0)
         + evidencePurge.purged
         + identityPurge.reduce((s, r) => s + r.purged, 0)
+        + webhookEventPurge.reduce((s, r) => s + r.purged, 0)
         + legacySnapshotPurge.reduce((s, r) => s + r.purged, 0)
         + agentMemoryPurge.reduce((s, r) => s + r.purged, 0)
         + agentVisitPurge.purged
         + retentionResults.reduce((s, r) => s + r.expired, 0)
         + tenantPurge.reduce((s, r) => s + r.totalRows, 0);
+    const rowsFailed = purgeResults.reduce((s, r) => s + r.failed, evidencePurge.failed);
 
     return makeResult(
         'data-lifecycle', startedAt, startMs,
         totalScanned, totalActioned, 0,
         {
+            webhookEventPurge,
             purgeResults, evidencePurge, identityPurge, legacySnapshotPurge, agentMemoryPurge,
             webhookRulesSealed,
             agentVisitPurge, retentionResults, tenantPurge, managedAgentsCleanup, codeSandboxes, workIqTokensExpired, workIqToolListsExpired,
             fileReleases,
         },
+        // Reported last: a row that failed held back no other row and no later step.
+        fanOutOutcome('data-lifecycle', rowsFailed, 'record(s) could not be purged'),
     );
 });
 

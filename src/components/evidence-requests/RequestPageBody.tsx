@@ -64,6 +64,8 @@ export function RequestPageBody({
     description,
     besideDescription,
     tabs,
+    tab,
+    onTabChange,
 }: {
     /** `evidence-request` or `client-request`: every id below starts with it. */
     idPrefix: string;
@@ -76,12 +78,20 @@ export function RequestPageBody({
     /** Beside the description on a wide screen, under it otherwise: the firm's notes (4Ue). */
     besideDescription?: ReactNode;
     tabs: RequestTab[];
+    /** The chosen tab, for a page that opens one itself; absent, the choice stays here. */
+    tab?: RequestTabKey;
+    onTabChange?: (tab: RequestTabKey) => void;
 }) {
     const t = useTranslations('requestPage');
     const params = useSearchParams();
-    const [active, setActive] = useState<RequestTabKey>(() => initialRequestTab(params?.get('tab') ?? null, tabs));
+    const [chosen, setChosen] = useState<RequestTabKey>(() => initialRequestTab(params?.get('tab') ?? null, tabs));
+    const active = tab ?? chosen;
+    const setActive = (next: RequestTabKey) => {
+        setChosen(next);
+        onTabChange?.(next);
+    };
     const [descriptionOpen, setDescriptionOpen] = useState(true);
-    const current = tabs.find((tab) => tab.key === active) ?? tabs[0];
+    const current = tabs.find((candidate) => candidate.key === active) ?? tabs[0];
 
     return (
         <div className="grid grid-cols-1 gap-section md:grid-cols-[minmax(0,17rem)_minmax(0,1fr)]" data-testid={`${idPrefix}-detail`}>
@@ -141,13 +151,13 @@ export function RequestPageBody({
                             idPrefix={`${idPrefix}-tab-`}
                             selected={active}
                             onSelect={setActive}
-                            options={tabs.map((tab) => ({
-                                id: tab.key,
-                                label: tab.label,
+                            options={tabs.map((option) => ({
+                                id: option.key,
+                                label: option.label,
                                 badge:
-                                    tab.count !== undefined ? (
+                                    option.count !== undefined ? (
                                         <span className="ml-tight rounded-full bg-bg-muted px-tight text-xs tabular-nums text-content-muted">
-                                            {tab.count}
+                                            {option.count}
                                         </span>
                                     ) : undefined,
                             }))}

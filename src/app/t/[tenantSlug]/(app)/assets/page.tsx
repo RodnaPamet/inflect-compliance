@@ -2,6 +2,8 @@ import { getTranslations } from 'next-intl/server';
 import { getTenantCtx } from '@/app-layer/context';
 import { listAssets } from '@/app-layer/usecases/asset';
 import { cachedSsrPayload } from '@/lib/cache/ssr-cache';
+import { taskRowScopeKey } from '@/lib/cache/list-cache';
+import { assertCanRead } from '@/app-layer/policies/common';
 import { AssetsClient } from './AssetsClient';
 
 export const dynamic = 'force-dynamic';
@@ -40,7 +42,14 @@ export default async function AssetsPage({
     const assets =
         Object.keys(filters).length > 0
             ? await fetchAssets()
-            : await cachedSsrPayload({ tenantId: ctx.tenantId, route: 'assets', ttlSeconds: 30, compute: fetchAssets });
+            : await cachedSsrPayload({
+                tenantId: ctx.tenantId,
+                route: 'assets',
+                scope: taskRowScopeKey(ctx),
+                authorize: () => assertCanRead(ctx),
+                ttlSeconds: 30,
+                compute: fetchAssets,
+            });
 
     // Render the client directly (no wrapping <div>): the wrapper was a
     // plain block that severed ListPageShell's `md:flex-1 md:min-h-0`

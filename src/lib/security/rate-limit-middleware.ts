@@ -408,5 +408,6 @@ export {
     AGENT_QUESTION_LIMIT,
     MCP_PER_KEY_LIMIT,
     MCP_IP_CEILING_LIMIT,
+    WEBHOOK_INBOUND_LIMIT,
 } from './rate-limit';
 export type { RateLimitConfig, RateLimitResult } from './rate-limit';

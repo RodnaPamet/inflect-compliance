@@ -17,11 +17,13 @@
  *     `$executeRaw` write is the residual risk — code review is the
  *     backstop). See docs/response-caching.md.
  *
- *   • **Tenant/org-scoped, NOT user-scoped.** The key includes the scope
- *     id (tenantId, or organizationId for org aggregations) but no
- *     userId — two users in the same tenant share the cached aggregate.
- *     Do NOT cache per-user payloads at this layer (use
- *     `cachedDashboardRead`, which keys on userId, for those).
+ *   • **Tenant/org-scoped, and as wide as the rows allow.** The key
+ *     includes the scope id (tenantId, or organizationId for org
+ *     aggregations) and the row scope. An aggregate over rows everybody
+ *     sees alike is shared by the whole tenant (`SHARED_ROW_SCOPE`); one
+ *     that reads tasks is the reader's own once the tenant holds a module
+ *     (`taskRowScopeKey`), because a hit skips the row-level security
+ *     that would have decided which tasks are counted.
  *
  *   • **Fail-open + no-Redis bypass**, mirroring `cachedListRead`: a
  *     Redis hiccup or an unconfigured `REDIS_URL` falls through to
@@ -42,12 +44,23 @@ import {
 import { entityVersionKey, stableStringify } from '@/lib/cache/list-cache';
 import type { AggregationEntity } from '@/lib/cache/aggregation-registry';
 
-const AGG_PREFIX = 'inflect:cache:v1:agg';
+/** Raise the version when the key's meaning changes: an entry of an older build is then never read. */
+const AGG_PREFIX = 'inflect:cache:v2:agg';
 const DEFAULT_TTL_SECONDS = 60;
 
 export interface CachedAggregationOptions<T> {
-    /** Cache scope id: `ctx.tenantId` for tenant aggregations, `ctx.organizationId` for org ones. */
+    /**
+     * Cache scope id: `ctx.tenantId` for tenant aggregations, `ctx.organizationId`
+     * for org ones. Names the version counters too, so nothing else goes in it: a
+     * counter under any other id is one no write bumps.
+     */
     scopeKey: string;
+    /**
+     * The row scope, part of the entry's key: `taskRowScopeKey(ctx)` for an
+     * aggregate that reads tasks (it depends on `'task'`), `SHARED_ROW_SCOPE`
+     * for one that reads none. Required, so a new caller has to say which.
+     */
+    rowScope: string;
     /** Stable identifier for the aggregation — the registry key (also the metric label). */
     aggregation: string;
     /** Entities whose version counters key this read. A bump on any invalidates it. */
@@ -106,7 +119,8 @@ export async function cachedAggregationRead<T>(opts: CachedAggregationOptions<T>
         .digest('hex')
         .slice(0, 16);
 
-    const cacheKey = `${AGG_PREFIX}:${opts.aggregation}:${opts.scopeKey}:v[${composedVersion}]:${paramHash}`;
+    const cacheKey =
+        `${AGG_PREFIX}:${opts.aggregation}:${opts.scopeKey}:m${opts.rowScope}:v[${composedVersion}]:${paramHash}`;
 
     // ── HIT path ──
     let raw: string | null = null;

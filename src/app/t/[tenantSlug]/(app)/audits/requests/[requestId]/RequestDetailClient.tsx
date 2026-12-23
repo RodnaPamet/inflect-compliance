@@ -13,8 +13,9 @@
  * the status, the due date and the next step, with everything else in a
  * "More" menu (decision 107). The buttons come from
  * the request's own `actions`, so this page offers exactly what the server
- * would take from this viewer. A draft the viewer may not see reads as not
- * found, as the API answers.
+ * would take from this viewer. A response submitted again while the page is
+ * open is announced and shown before Accept or Return is offered again. A draft
+ * the viewer may not see reads as not found, as the API answers.
  *
  * The bell, the release date, primary people, tags, the notes and the
  * template files are the audit edition's only (decision 168): Inflect
@@ -26,6 +27,7 @@ import { useTranslations } from 'next-intl';
 
 import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
 import { LazyCommentThread } from '@/components/comments/LazyCommentThread';
+import { Button } from '@/components/ui/button';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { MetaStrip } from '@/components/ui/meta-strip';
 import { Heading } from '@/components/ui/typography';
@@ -35,7 +37,7 @@ import { extractMutationError } from '@/lib/mutations';
 import { requestHistory } from '@/lib/audit-evidence-requests/history';
 
 import { RequestItemList } from '@/components/evidence-requests/RequestItemList';
-import { RequestHistoryList, RequestPageBody } from '@/components/evidence-requests/RequestPageBody';
+import { RequestHistoryList, RequestPageBody, type RequestTabKey } from '@/components/evidence-requests/RequestPageBody';
 import { RequestPeople, type RequestPerson } from '@/components/evidence-requests/RequestPeople';
 import { useToast } from '@/components/ui/hooks';
 import { sharedRequestRow, useAuditRequestFeatures } from '@/components/evidence-requests/use-audit-request-features';
@@ -50,6 +52,7 @@ import { RequestActions } from '../_components/RequestActions';
 import { RequestBell } from '../_components/RequestBell';
 import { RequestRestrictionsField } from '../_components/RequestRestrictions';
 import { requestFormHref } from '../_components/RequestFormPage';
+import { useReadSubmission } from '../_components/useReadSubmission';
 import { useGuardedPush } from '@/lib/nav/use-guarded-push';
 import {
     EVIDENCE_REQUESTS_ENDPOINT,
@@ -75,6 +78,9 @@ export function RequestDetailClient({ tenantSlug, requestId }: { tenantSlug: str
         const row = optimistic ?? data;
         return row && !auditFeatures ? sharedRequestRow(row) : row;
     }, [optimistic, data, auditFeatures]);
+    // The submission this person's decision is made on, and the tab it is shown in.
+    const submission = useReadSubmission(r);
+    const [tab, setTab] = useState<RequestTabKey | undefined>(undefined);
 
     const onChanged = (row: EvidenceRequestRow) => {
         setOptimistic(null);
@@ -157,7 +163,16 @@ export function RequestDetailClient({ tenantSlug, requestId }: { tenantSlug: str
                 r && (auditFeatures || r.actions.edit || r.actions.transitions.length > 0) ? (
                     <>
                         {auditFeatures && <RequestBell requestId={r.id} />}
-                        <RequestActions request={r} onChanged={onChanged} onEdit={() => push(requestFormHref(tenantSlug, { requestId, back: `/t/${tenantSlug}/audits/requests/${encodeURIComponent(requestId)}` }))} />
+                        <RequestActions
+                            // A dialog opened on the submission before does not outlive it.
+                            key={submission.replaced ? 'resubmitted' : 'read'}
+                            request={r}
+                            onChanged={onChanged}
+                            onEdit={() => push(requestFormHref(tenantSlug, { requestId, back: `/t/${tenantSlug}/audits/requests/${encodeURIComponent(requestId)}` }))}
+                            readSubmittedAt={submission.submittedAt}
+                            awaitingRead={submission.replaced}
+                            onStale={() => void mutate()}
+                        />
                     </>
                 ) : undefined
             }
@@ -262,8 +277,31 @@ export function RequestDetailClient({ tenantSlug, requestId }: { tenantSlug: str
                                   ]
                                 : []),
                         ]}
+                        tab={tab}
+                        onTabChange={setTab}
                         notice={
-                            r.status === 'RETURNED' && r.returnReason ? (
+                            submission.replaced ? (
+                                <InlineNotice
+                                    variant="warning"
+                                    title={t('evidenceRequests.resubmitted.title')}
+                                    id="evidence-request-resubmitted"
+                                >
+                                    <div className="space-y-compact">
+                                        <p>{t('evidenceRequests.resubmitted.body')}</p>
+                                        <Button
+                                            variant="secondary"
+                                            size="sm"
+                                            id="evidence-request-show-resubmitted"
+                                            onClick={() => {
+                                                setTab('documents');
+                                                submission.readCurrent();
+                                            }}
+                                        >
+                                            {t('evidenceRequests.resubmitted.show')}
+                                        </Button>
+                                    </div>
+                                </InlineNotice>
+                            ) : r.status === 'RETURNED' && r.returnReason ? (
                                 <InlineNotice variant="warning" title={tp('step.RETURNED')} id="evidence-request-returned">
                                     <span className="whitespace-pre-wrap wrap-anywhere">{r.returnReason}</span>
                                 </InlineNotice>
@@ -329,7 +367,19 @@ export function RequestDetailClient({ tenantSlug, requestId }: { tenantSlug: str
                                 key: 'discussion',
                                 label: tp('tabs.discussion'),
                                 content: (
-                                    <LazyCommentThread targetType="EVIDENCE_REQUEST" targetId={r.id} idPrefix="evidence-request-comments" />
+                                    <div className="space-y-default">
+                                        {/* Comments are for both sides, and a draft is the firm's alone until it is opened. */}
+                                        {auditFeatures && r.status === 'DRAFT' && (
+                                            <InlineNotice
+                                                variant="info"
+                                                title={t('evidenceRequests.draftDiscussion.title')}
+                                                id="evidence-request-draft-discussion"
+                                            >
+                                                {t('evidenceRequests.draftDiscussion.body')}
+                                            </InlineNotice>
+                                        )}
+                                        <LazyCommentThread targetType="EVIDENCE_REQUEST" targetId={r.id} idPrefix="evidence-request-comments" />
+                                    </div>
                                 ),
                             },
                             {

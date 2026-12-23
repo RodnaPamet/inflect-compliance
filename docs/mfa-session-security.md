@@ -4,8 +4,15 @@
 
 Epic 4 implements tenant-level MFA enforcement, TOTP enrollment, session revocation, and brute-force protections. All features are tenant-scoped with server-side enforcement only.
 
+**Every sign-in owes one code** (owner decision, 2026-12-22), whatever the
+method (password, Google, Microsoft or a workspace's SSO) and whatever the
+workspace's policy says. `everySignInOwesACode()` in
+`src/lib/auth/second-factor-floor.ts` is the one reader of that rule, and a
+tenant's `mfaPolicy` only adds to it: it decides whether that workspace also
+asks a person whose session gave its code in another one.
+
 The *policy* is tenant-scoped; the *enforcement* is not. `mfaPending` is set
-from the active tenant's `mfaPolicy` and then rides the session, so the edge
+at sign-in and then rides the session, so the edge
 gate applies it to every authenticated request the user makes — tenant routes,
 the 93 flat API routes, `/api/org/**` and `/api/admin` alike. Until #2223 the
 gate was keyed on the `/t/` URL prefix instead, which left everything outside
@@ -30,11 +37,11 @@ enrolment pages and APIs stay reachable throughout.
 ## Architecture
 
 ```
-Login → JWT callback → check tenant MFA policy
- ├─ DISABLED → full access
- ├─ OPTIONAL + enrolled → mfaPending=true → challenge
- ├─ OPTIONAL + not enrolled → full access
- └─ REQUIRED → mfaPending=true → challenge
+Login → JWT callback
+ ├─ primary workspace → mfaPending=true → challenge, or set-up when not enrolled
+ └─ every other workspace, by its own policy
+     ├─ DISABLED, or OPTIONAL + not enrolled there → nothing more
+     └─ OPTIONAL + enrolled there, or REQUIRED → mfaPendingTenantIds
 
 Middleware intercepts EVERY authenticated request when mfaPending=true
  ├─ Pages → redirect to /t/[slug]/auth/mfa   (slug from the URL, else the token)
@@ -45,6 +52,36 @@ Session revocation: sessionVersion bump (all of a person's JWTs) or
 UserSession.revokedAt (one sign-in each, named by the JWT's userSessionId)
  └─ JWT callback detects either → SessionRevokedError → no session
 ```
+
+## Every sign-in owes one code
+
+The code is owed in the session's PRIMARY workspace (the oldest membership; an
+SSO session has only its own), so a person in five workspaces that ask for
+nothing themselves gives one code, not five. Somebody not enrolled there is
+sent to set up an authenticator app, and the code that completes the set-up is
+that session's pass: nobody enrols and is then asked again.
+
+- **Once per sign-in.** A session lasts 30 days from the sign-in unless the
+  workspace set a shorter maximum age, and nothing asks for the code again
+  before it ends.
+- **A failed policy read does not let anybody through.** The floor is not read
+  from the database, so `mfaFailClosed` now matters only for the other
+  workspaces, and for a deployment with the floor off.
+- **If the primary workspace changes during a session** (the person left it),
+  the new primary asks only when this session has given no code anywhere.
+- **Sessions open when the rule arrived continue** until they end. Revoke All
+  on the security page makes a workspace's members sign in again at once.
+- **An account with no workspace** has nowhere to enrol and reaches no
+  workspace data. It is asked at its first sign-in after it joins one.
+- **`MFA_REQUIRED_FOR_EVERYONE=0` turns the rule off** for the deployment,
+  leaving each workspace's policy. Unset is ON, except under
+  `AUTH_TEST_MODE=1`, whose harnesses sign in with a password and no phone.
+
+Known limits: the first person to sign in with a not-yet-enrolled account's
+password can enrol their own authenticator, so the rule protects an account
+from its first set-up on. There are no backup codes; an Owner or Admin resets
+a member's enrolment on the Members page, and only another Owner resets an
+Owner's.
 
 ## Which workspaces ask, and how a challenge clears
 
@@ -76,6 +113,9 @@ the flag; when both fail, the token keeps the value a previous pass read.
 
 ## MFA Policy Modes
 
+What each policy asks of a workspace that is not the session's primary one (and
+of every workspace when the floor is off):
+
 | Policy | Not Enrolled | Enrolled (verified) | Admin Protection |
 |--------|-------------|-------------------|------------------|
 | **DISABLED** | Full access | Full access | None needed |
@@ -93,14 +133,17 @@ the flag; when both fail, the token keeps the value a previous pass read.
 1. `POST /security/mfa/enroll/start` → generates secret, returns `otpauthUrl` + `secret`
 2. User scans QR or copies setup key into authenticator app
 3. `POST /security/mfa/enroll/verify` → verifies first code, marks enrollment as verified
-4. On next login, if policy requires → challenge page
+   and records this session's pass for the workspace
+4. On every later login → challenge page
 
 A verified enrollment is never started over: `enroll/start` answers 409 until it
 is removed. Removing one's own needs a session that gave this workspace's code
 (its `UserSession` row lists the workspace), so a session opened before the
 authenticator was added passes the challenge first; the refusal names
 `MFA_CHALLENGE_REQUIRED` and the page links to the challenge. Under a DISABLED
-policy, or for an enrollment never finished, no code is asked for.
+policy, or for an enrollment never finished, no code is asked for. With the
+floor on, somebody who removes their authenticator sets one up again at their
+next sign-in, which is how a person moves to a new phone.
 
 ## Session Revocation
 
@@ -168,6 +211,7 @@ These are the audit events actually emitted today (via `logEvent`):
 | Variable | Purpose |
 |----------|---------|
 | `AUTH_SECRET` | Used for TOTP secret encryption (AES-256-GCM with HKDF) |
+| `MFA_REQUIRED_FOR_EVERYONE` | `0` leaves MFA to each workspace's policy; unset or `1`, every sign-in owes one code |
 | `NODE_ENV` | Controls secure cookie flags |
 
 ## Routes Reference
@@ -202,5 +246,4 @@ These are the audit events actually emitted today (via `logEvent`):
 - **Backup codes**: Not implemented. Add as an alternative 2FA method when the user loses their authenticator. Requires schema addition and separate verify flow.
 - **Redis rate limiting**: Current in-memory limiter works for single-instance. For HA/multi-instance, replace with Redis-backed sliding window.
 - **QR code rendering**: Challenge page shows a setup key and QR icon placeholder. Add a real QR code library (e.g., `qrcode`) for better enrollment UX.
-- **Admin MFA enrollment reset**: Let admins reset a user's MFA enrollment (for lost device recovery). Currently users must contact admin to downgrade policy.
 - **Enrollment audit events**: the action names `MFA_ENROLLMENT_STARTED`, `MFA_ENROLLED` and `MFA_ENROLLMENT_VERIFY_FAILED` are reserved but NOT yet emitted — `mfa-enrollment.ts` makes no `logEvent` calls. Wire `logEvent` into the enrollment start/verify/remove paths so these surface in the audit trail alongside the policy, challenge and session-revoke events above.

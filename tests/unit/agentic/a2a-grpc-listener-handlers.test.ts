@@ -73,6 +73,9 @@ class FakeUnaryCall extends EventEmitter {
     constructor(public request: Buffer, public metadata: grpc.Metadata) {
         super();
     }
+    getPeer() {
+        return '192.0.2.1:50000';
+    }
 }
 
 class FakeStreamCall extends EventEmitter {
@@ -80,6 +83,9 @@ class FakeStreamCall extends EventEmitter {
     ended = 0;
     constructor(public request: Buffer, public metadata: grpc.Metadata) {
         super();
+    }
+    getPeer() {
+        return '192.0.2.1:50000';
     }
     write(b: Buffer) {
         this.written.push(b);

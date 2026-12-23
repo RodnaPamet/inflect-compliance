@@ -30,6 +30,7 @@ import { withApiErrorHandling } from '@/lib/errors/api';
 import { jsonResponse } from '@/lib/api-response';
 import { cachedAggregationRead } from '@/lib/cache/aggregation-cache';
 import { AGGREGATIONS } from '@/lib/cache/aggregation-registry';
+import { SHARED_ROW_SCOPE } from '@/lib/cache/list-cache';
 import { assertCanReadTests } from '@/app-layer/policies/test.policies';
 
 export const GET = withApiErrorHandling(
@@ -42,6 +43,7 @@ export const GET = withApiErrorHandling(
 
         const dashboard = await cachedAggregationRead({
             scopeKey: ctx.tenantId,
+            rowScope: SHARED_ROW_SCOPE,
             aggregation: 'tests-dashboard',
             dependsOn: AGGREGATIONS['tests-dashboard'].dependsOn,
             ttlSeconds: AGGREGATIONS['tests-dashboard'].ttlSeconds,

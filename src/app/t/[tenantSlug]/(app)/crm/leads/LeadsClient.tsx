@@ -36,6 +36,8 @@ interface Props {
     initialFilters: Record<string, string>;
     managesTeam: boolean;
     mayCreate: boolean;
+    /** Open the new-lead form at once (`?new=1`, the CRM home's first-lead offer). */
+    openNew?: boolean;
 }
 
 function useFilterDefs(managesTeam: boolean) {
@@ -58,14 +60,24 @@ export function LeadsClient(props: Props) {
     );
 }
 
-function LeadsInner({ initial, initialPath, managesTeam, mayCreate }: Props) {
+function LeadsInner({ initial, initialPath, managesTeam, mayCreate, openNew = false }: Props) {
     const t = useCrmT();
     const href = useCrmHref();
     const push = useGuardedPush();
     const filterDefs = useFilterDefs(managesTeam);
     const { state, hasActive } = useFilters();
     const ownerName = useMemberName(t('crm.common.unknownMember'));
-    const [creating, setCreating] = useState(false);
+    const [creating, setCreating] = useState(openNew);
+
+    /** Close the form, and drop `?new=1` so a reload does not open it again. */
+    const closeNew = useCallback(() => {
+        setCreating(false);
+        const url = new URL(window.location.href);
+        if (url.searchParams.has('new')) {
+            url.searchParams.delete('new');
+            window.history.replaceState(window.history.state, '', url);
+        }
+    }, []);
 
     const query = useMemo(
         () => leadListQuery({ status: state.status?.[0], queue: state.queue?.[0] }, managesTeam),
@@ -169,9 +181,9 @@ function LeadsInner({ initial, initialPath, managesTeam, mayCreate }: Props) {
         >
             <NewLeadModal
                 open={creating}
-                onClose={() => setCreating(false)}
+                onClose={closeNew}
                 onCreated={(id) => {
-                    setCreating(false);
+                    closeNew();
                     push(href(`crm/leads/${id}`));
                 }}
             />
