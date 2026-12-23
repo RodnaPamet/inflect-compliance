@@ -61,7 +61,7 @@ export function PlanSection(props: PlanSectionProps) {
                 {t('heading')}
             </Heading>
             {props.editable && (
-                <>
+                <div className="relative flex flex-wrap gap-tight">
                     <Button variant="secondary" size="sm" text={t('arrayLayout')} onClick={props.onPlaceArrayLayout} data-testid="electrical-place-array-layout" />
                     {props.onAddUnderlay && (
                         <>
@@ -92,7 +92,7 @@ export function PlanSection(props: PlanSectionProps) {
                             data-testid="electrical-underlay-lock"
                         />
                     )}
-                </>
+                </div>
             )}
             <p className="text-xs text-content-muted" data-testid="electrical-scale-status">
                 {props.scale === undefined ? t('unscaled') : t('scaleIs', { value: props.scale })}
