@@ -97,6 +97,14 @@ export interface WorkItemDetailData extends WorkItemRow {
     answer?: { id: string; authorUserId: string; body: ItemTextDocument | null; mentions?: string[]; editedAt: string | null; createdAt: string } | null;
 }
 
+/** `GET /pm/work-items/by-key/<key>`: the item sits under `item`, beside the key it has now. */
+export interface WorkItemByKey {
+    item: WorkItemRow;
+    canonicalKey: string;
+    /** The asked key is an old one: a retired prefix, or a moved item's. */
+    redirected: boolean;
+}
+
 export interface ViewProject {
     id: string;
     teamId: string;
