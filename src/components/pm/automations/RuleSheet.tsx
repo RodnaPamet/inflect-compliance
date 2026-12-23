@@ -29,7 +29,7 @@ import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
 
-import { ExecutionStatusBadge, RuleStatusBadge } from './automation-parts';
+import { ExecutionStatusBadge, RuleStatusBadge, useReasonWords } from './automation-parts';
 import { actionWords, conditionCount, filterWords, keyWords, statusKey, triggerWords } from './rule-words';
 import { automationRefusal, useAutomationRule, useAutomationWrites, useRecentExecutions } from './use-automations';
 import { useRuleNames } from './use-rule-names';
@@ -265,6 +265,7 @@ function DryRunResult({ result }: { result: AutomationDryRunData }) {
 function RecentExecutions({ ruleId }: { ruleId: string }) {
     const t = useTranslations('modules.pm.automations');
     const tenantHref = useTenantHref();
+    const reasonWords = useReasonWords();
     const { data, error } = useRecentExecutions(ruleId);
     return (
         <section aria-labelledby="pm-automation-recent" className="space-y-default">
@@ -286,7 +287,7 @@ function RecentExecutions({ ruleId }: { ruleId: string }) {
                                 {formatDateTime(e.createdAt)}
                             </Link>
                             <span className="flex items-center gap-tight">
-                                {e.failureReason && <code className="text-xs text-content-muted">{e.failureReason}</code>}
+                                {e.failureReason && <span className="text-xs text-content-muted">{reasonWords(e.failureReason)}</span>}
                                 <ExecutionStatusBadge status={e.status} />
                             </span>
                         </li>
