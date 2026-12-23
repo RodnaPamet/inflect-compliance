@@ -23,6 +23,7 @@ import type { RequestContext } from '@/app-layer/types';
 
 const prisma: PrismaClient = prismaTestClient();
 const T = 'my-day-it';
+const ORG = 'my-day-it-org';
 const EMAIL = '@my-day-it.test';
 const KEYS = ['auditor', 'auditor2', 'manager', 'contributor'];
 const NOW = new Date('2026-12-18T23:30:00Z');
@@ -40,6 +41,7 @@ async function clear() {
     await prisma.tenantMembership.deleteMany({ where: { tenantId: T } });
     await deleteAuditRowsForTenants(prisma, [T]);
     await prisma.tenant.deleteMany({ where: { id: T } });
+    await prisma.organization.deleteMany({ where: { id: ORG } });
     await prisma.user.deleteMany({ where: { emailHash: { in: KEYS.map((k) => hashForLookup(`${k}${EMAIL}`)) } } });
 }
 
@@ -99,7 +101,9 @@ const daysOf = (g: MyDayGroup | null) => Object.fromEntries((g?.items ?? []).map
 
 beforeAll(async () => {
     await clear();
-    await prisma.tenant.create({ data: { id: T, name: T, slug: T } });
+    // An audit firm's client workspace: My Day is the audit edition's (decision 168).
+    await prisma.organization.create({ data: { id: ORG, name: 'Audit firm', slug: ORG, productEdition: 'AUDIT' } });
+    await prisma.tenant.create({ data: { id: T, name: T, slug: T, organizationId: ORG } });
     await member('auditor', Role.AUDITOR);
     await member('auditor2', Role.AUDITOR);
     await member('manager', Role.CLIENT, 'MANAGER');

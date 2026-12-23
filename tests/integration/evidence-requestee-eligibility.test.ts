@@ -25,6 +25,7 @@ const C = 'evreq-elig-c';
 const ORG_A = 'evreq-elig-org-a';
 const ORG_C = 'evreq-elig-org-c';
 const EMAIL = '@evreq-elig.test';
+const KEYS = ['auditor', 'auditor2', 'editor', 'client', 'formerClient', 'compAuditor', 'compEditor', 'compReader'];
 
 const people: Record<string, string> = {};
 const ctx: Record<string, RequestContext> = {};
@@ -43,7 +44,8 @@ async function clear() {
     await deleteAuditRowsForTenants(prisma, [A, C]);
     await prisma.tenant.deleteMany({ where: { id: { in: [A, C] } } });
     await prisma.organization.deleteMany({ where: { id: { in: [ORG_A, ORG_C] } } });
-    await prisma.user.deleteMany({ where: { email: { endsWith: EMAIL } } });
+    // By hash: the address is encrypted, so no match on it finds anybody.
+    await prisma.user.deleteMany({ where: { emailHash: { in: KEYS.map((k) => hashForLookup(`${k}${EMAIL}`)) } } });
 }
 
 async function person(key: string, tenantId: string, role: Role, status: 'ACTIVE' | 'DEACTIVATED' = 'ACTIVE') {

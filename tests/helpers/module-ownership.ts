@@ -44,8 +44,9 @@
  *      over every route on disk.
  *   3. The gates stricter than the edition (`AUDIT_EDITION_ONLY_GATES`): the
  *      Client's context, the Client people usecase, the firm's client team,
- *      copying evidence requests forward and the status-bell switch refuse
- *      every workspace outside the audit edition, which the Compliance
+ *      what an audit firm adds to evidence requests (owner decision 168: the
+ *      list, page and form are both products') and the status-bell switch
+ *      refuse every workspace outside the audit edition, which the Compliance
  *      edition's "every tenant path" would otherwise read as admitted. Every
  *      file that reads the edition is classified in `EDITION_READERS`, so a
  *      new gate cannot go unread.
@@ -385,6 +386,10 @@ export function moduleSelfGateOf(route: RouteOnDisk): GrantedModuleId | null {
  * `scope: 'route'` gates every method of a route whose code matches
  * `reaches` (for a page: the page, and every `layout.tsx` and `load.ts` above
  * it). `scope: 'method'` gates only a method whose handler matches.
+ *
+ * `routeless` names why a gate refuses no route today: a panel of a page both
+ * products open. Its refusal is held as the others' are, and a route handler
+ * that starts calling it is read as refused at once.
  */
 export interface AuditOnlyGate {
     readonly name: string;
@@ -396,6 +401,18 @@ export interface AuditOnlyGate {
     readonly call: string;
     readonly scope: 'route' | 'method';
     readonly reaches: RegExp;
+    readonly routeless?: string;
+}
+
+/** The refusal in the per-file pattern of the evidence-request usecases (`assertInEdition`). */
+const REFUSES_OUTSIDE_AUDIT_EDITION =
+    /\(await readTenantEdition\(\{ tenantId: ctx\.tenantId \}\)\) !== 'AUDIT'\)\s*\{\s*throw forbidden\(NOT_IN_EDITION/;
+
+/** One of decision 168's evidence-request features: every entry asks `assertInEdition` in its own file. */
+function requestFeatureGate(
+    gate: Pick<AuditOnlyGate, 'name' | 'refusedIn' | 'entries' | 'scope' | 'reaches' | 'routeless'>,
+): AuditOnlyGate {
+    return { inFunction: 'assertInEdition', refusal: REFUSES_OUTSIDE_AUDIT_EDITION, call: 'await assertInEdition(ctx)', ...gate };
 }
 
 export const AUDIT_EDITION_ONLY_GATES: readonly AuditOnlyGate[] = [
@@ -476,16 +493,72 @@ export const AUDIT_EDITION_ONLY_GATES: readonly AuditOnlyGate[] = [
         scope: 'method',
         reaches: /\bsetRequestStatusBells\(/,
     },
-    {
+    requestFeatureGate({
         name: 'evidence-request-relations',
         refusedIn: 'src/app-layer/usecases/evidence-request-relations.ts',
-        inFunction: 'assertInEdition',
-        refusal: /\(await readTenantEdition\(\{ tenantId: ctx\.tenantId \}\)\) !== 'AUDIT'\)\s*\{\s*throw forbidden\(NOT_IN_EDITION/,
         entries: ['listRelatedRequests', 'linkRelatedRequest', 'unlinkRelatedRequest'],
-        call: 'await assertInEdition(ctx)',
         scope: 'route',
         reaches: /@\/app-layer\/usecases\/evidence-request-relations['"]/,
-    },
+    }),
+    requestFeatureGate({
+        name: 'evidence-request-notes',
+        refusedIn: 'src/app-layer/usecases/evidence-request-notes.ts',
+        entries: ['listRequestNotes', 'addRequestNote', 'editRequestNote', 'deleteRequestNote'],
+        scope: 'route',
+        reaches: /@\/app-layer\/usecases\/evidence-request-notes['"]/,
+    }),
+    requestFeatureGate({
+        name: 'evidence-request-templates',
+        refusedIn: 'src/app-layer/usecases/evidence-request-templates.ts',
+        entries: ['listRequestTemplates', 'downloadRequestTemplate', 'addRequestTemplate', 'removeRequestTemplate'],
+        scope: 'route',
+        reaches: /@\/app-layer\/usecases\/evidence-request-templates['"]/,
+    }),
+    requestFeatureGate({
+        name: 'evidence-request-tags',
+        refusedIn: 'src/app-layer/usecases/evidence-request-tags.ts',
+        entries: ['addRequestTag', 'removeRequestTag', 'listWorkspaceRequestTags'],
+        scope: 'route',
+        reaches: /@\/app-layer\/usecases\/evidence-request-tags['"]/,
+    }),
+    requestFeatureGate({
+        name: 'evidence-request-bell',
+        refusedIn: 'src/app-layer/usecases/evidence-request-bells.ts',
+        entries: ['getEvidenceRequestBell', 'setEvidenceRequestBell'],
+        scope: 'route',
+        reaches: /@\/app-layer\/usecases\/evidence-request-bells['"]/,
+    }),
+    requestFeatureGate({
+        name: 'evidence-request-export',
+        refusedIn: 'src/app-layer/usecases/evidence-request-export.ts',
+        entries: ['exportEvidenceRequestsWorkbook'],
+        scope: 'method',
+        reaches: /\bexportEvidenceRequestsWorkbook\(/,
+    }),
+    requestFeatureGate({
+        name: 'evidence-request-my-day',
+        refusedIn: 'src/app-layer/usecases/evidence-request-my-day.ts',
+        entries: ['getMyDay'],
+        scope: 'method',
+        reaches: /\bgetMyDay\(/,
+        routeless: 'The request list page asks for it only in the audit edition, and opens in both.',
+    }),
+    // On create and edit the same refusal guards fields, not the route: a
+    // plain request is both products', so those rows stay ADMIT.
+    requestFeatureGate({
+        name: 'evidence-request-release',
+        refusedIn: 'src/app-layer/usecases/audit-evidence-requests.ts',
+        entries: ['setEvidenceRequestRelease', 'createEvidenceRequest', 'updateEvidenceRequest'],
+        scope: 'method',
+        reaches: /\bsetEvidenceRequestRelease\(/,
+    }),
+    requestFeatureGate({
+        name: 'evidence-request-restrictions',
+        refusedIn: 'src/app-layer/usecases/audit-evidence-requests.ts',
+        entries: ['setEvidenceRequestRestrictions'],
+        scope: 'method',
+        reaches: /\bsetEvidenceRequestRestrictions\(/,
+    }),
 ];
 
 /**
@@ -537,17 +610,23 @@ export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind;
     'src/app-layer/context.ts': reader('GATE', 'getClientCtx; the other builders apply the rule'),
     'src/app-layer/notifications/processOutbox.ts': reader('BEHAVIOUR', "An audit firm's workspace email links to the audit domain (Infleqt Audit 5a)"),
     'src/app-layer/notifications/settings.ts': reader('BEHAVIOUR', 'Default sender name and address'),
+    'src/app-layer/notifications/evidence-request-bells.ts': reader('BEHAVIOUR', 'A stored per-request bell choice counts only in the audit edition; elsewhere nobody is offered the switch'),
     'src/app-layer/types.ts': reader('RULE', 'Carries the edition on the organization context'),
     'src/app-layer/usecases/a2a-agent-card.ts': reader('DOOR', 'a2a'),
     'src/app-layer/usecases/a2a-host-consumer-token.ts': reader('DOOR', 'a2a'),
     'src/app-layer/usecases/a2a-inbound.ts': reader('DOOR', 'a2a'),
     'src/app-layer/usecases/agent-365-messages.ts': reader('DOOR', 'agent365-message'),
-    'src/app-layer/usecases/audit-evidence-requests.ts': reader('GATE', 'Copying requests forward, audit edition only'),
+    'src/app-layer/usecases/audit-evidence-requests.ts': reader('GATE', 'Copying requests forward, find and replace, release dates and the client restrictions, audit edition only; the list, page and form are both products’, and leave out elsewhere what decision 168 keeps to it'),
     'src/app-layer/usecases/client-people.ts': reader('GATE', 'Client people, audit edition only'),
     'src/app-layer/usecases/custom-roles.ts': reader('ROLE', 'A custom role is based only on a role the edition admits'),
     'src/app-layer/usecases/entra-grant-auth.ts': reader('DOOR', 'integration-inbound'),
     'src/app-layer/usecases/evidence-request-relations.ts': reader('GATE', 'Related evidence requests (Infleqt Audit 4Uo) are the audit edition’s; every entry refuses elsewhere'),
-    'src/app-layer/usecases/evidence-request-export.ts': reader('BEHAVIOUR', 'The request list export (Infleqt Audit 4Un) adds the audit edition’s columns there; it reaches nobody the list does not'),
+    'src/app-layer/usecases/evidence-request-export.ts': reader('GATE', 'The auditors’ Excel export (Infleqt Audit 4Un), audit edition only; the CSV is both products’'),
+    'src/app-layer/usecases/evidence-request-notes.ts': reader('GATE', 'The firm’s notes on a request (Infleqt Audit 4Ue), audit edition only'),
+    'src/app-layer/usecases/evidence-request-templates.ts': reader('GATE', 'Template files on a request (Infleqt Audit 4Uf), audit edition only'),
+    'src/app-layer/usecases/evidence-request-tags.ts': reader('GATE', 'The firm’s tags on a request (Infleqt Audit 4Uh), audit edition only'),
+    'src/app-layer/usecases/evidence-request-bells.ts': reader('GATE', 'A person’s bell for one request (Infleqt Audit 4Uk), audit edition only'),
+    'src/app-layer/usecases/evidence-request-my-day.ts': reader('GATE', 'An auditor’s My Day (Infleqt Audit 4Ud), audit edition only'),
     'src/app-layer/usecases/evidence-requestee-eligibility.ts': reader('NARROWS', 'Only a Client is asked an evidence request in the audit edition'),
     'src/app-layer/usecases/firm-client-team.ts': reader('GATE', 'Client team assignment, audit edition only'),
     'src/app-layer/usecases/firm-request-fields.ts': reader('GATE', 'The firm request fields (Infleqt Audit 4Ug), audit edition only'),
@@ -562,6 +641,7 @@ export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind;
     'src/app-layer/usecases/peer-invitations.ts': reader('DOOR', 'a2a'),
     'src/app-layer/usecases/request-status-bells.ts': reader('GATE', 'The status bell switch, audit edition only'),
     'src/app-layer/jobs/client-request-digest.ts': reader('NARROWS', 'The Monday summary goes only to Clients in an audit edition workspace'),
+    'src/app-layer/jobs/evidence-request-release.ts': reader('BEHAVIOUR', 'What the bell for a release that was not done says: the reason is on the page only in the audit edition. The release itself asks no edition'),
     'src/app-layer/usecases/search.ts': reader('RULE', 'Drops a search hit whose link the rule refuses'),
     'src/app-layer/usecases/sso.ts': reader('ROLE', 'JIT provisioning refuses a role outside the edition'),
     'src/app-layer/usecases/tenant-admin.ts': reader('ROLE', 'A member is given only a role the edition admits'),
@@ -597,15 +677,14 @@ export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind;
     'src/app/t/[tenantSlug]/(app)/admin/rbac/page.tsx': reader('BEHAVIOUR', 'Role options and labels'),
     'src/app/t/[tenantSlug]/(app)/admin/roles/page.tsx': reader('BEHAVIOUR', 'Role options and labels'),
     'src/app/t/[tenantSlug]/(app)/admin/security/page.tsx': reader('BEHAVIOUR', 'Shows a firm-only section'),
-    'src/app/t/[tenantSlug]/(app)/audits/requests/[requestId]/RequestDetailClient.tsx': reader('BEHAVIOUR', 'Offers the Related tab only in the audit edition (the server refuses it elsewhere), and says there that the client will read a draft\'s discussion'),
-    'src/app/t/[tenantSlug]/(app)/audits/requests/_components/AuditRequestsPanel.tsx': reader('BEHAVIOUR', 'Offers copy forward only where the gate admits it'),
-    'src/app/t/[tenantSlug]/(app)/audits/requests/_components/RequestFormPage.tsx': reader('BEHAVIOUR', 'Offers the client restrictions on a new request only in the audit edition; the server refuses them elsewhere'),
+    'src/app/t/[tenantSlug]/(app)/audits/requests/page.tsx': reader('BEHAVIOUR', 'Asks for My Day only in the audit edition; the list opens in both'),
     'src/app/t/[tenantSlug]/(app)/layout.tsx': reader('RULE', 'The (app) layout applies editionAdmitsTenantPath'),
     'src/app/t/[tenantSlug]/client/layout.tsx': reader('BEHAVIOUR', 'The client frame links to the client help guides (Infleqt Audit 5b)'),
     'src/app/t/[tenantSlug]/layout.tsx': reader('RULE', 'Carries the edition to the workspace context'),
     'src/app/tenants/page.tsx': reader('BEHAVIOUR', 'Role label'),
     'src/auth.ts': reader('RULE', 'Puts the edition in the token the edge reads'),
     'src/components/command-palette/use-palette-commands.ts': reader('RULE', 'Hides a command whose link the rule refuses'),
+    'src/components/evidence-requests/use-audit-request-features.ts': reader('BEHAVIOUR', 'The one question the request screens ask before offering an audit-edition feature; the server refuses each one elsewhere'),
     'src/components/layout/OrgSidebarNav.tsx': reader('RULE', 'Hides navigation the organization rule refuses'),
     'src/components/layout/SidebarNav.tsx': reader('RULE', 'Hides navigation the rule refuses'),
     'src/components/layout/org-workspace-switcher.tsx': reader('BEHAVIOUR', 'Role label'),

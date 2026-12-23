@@ -32,6 +32,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
@@ -67,7 +68,7 @@ import {
 } from './RequestFormFirmFields';
 import { RequestFormTags } from './RequestTagsField';
 import { RestrictionChoices } from './RequestRestrictions';
-import { useEdition } from '@/lib/edition/use-edition';
+import { sharedRequestRow, useAuditRequestFeatures } from '@/components/evidence-requests/use-audit-request-features';
 import {
     NO_RESTRICTIONS,
     REQUEST_RESTRICTIONS,
@@ -81,7 +82,7 @@ import {
     hasTemplateChanges,
     type TemplateChanges,
 } from './RequestFormTemplates';
-import { EVIDENCE_REQUESTS_ENDPOINT, MAX_PEOPLE_PER_SIDE, refusalOf, type EvidenceRequestRow } from './request-types';
+import { EVIDENCE_REQUESTS_ENDPOINT, MAX_PEOPLE_PER_SIDE, WHOLE_CHOICE, refusalOf, type EvidenceRequestRow } from './request-types';
 
 interface AuditChoice {
     id: string;
@@ -229,20 +230,22 @@ const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.l
  * the page has read since. Measured against a newer row, a colleague's change
  * would look like this person undoing it: a restriction lifted, a release date
  * put back, a client's colleague removed. `expectedUpdatedAt` has the server
- * refuse the save when the request changed since. Null when nothing changed.
- * Exported for tests.
+ * refuse the save when the request changed since. `offered` names what the form
+ * showed: a side's primary moves by itself when its first person is taken off,
+ * and a form that shows no primaries must not send that. Null when nothing
+ * changed. Exported for tests.
  */
 export function editBody(
     form: FormState,
     filledFrom: EvidenceRequestRow,
     firmFields: readonly FirmFieldDefinition[],
-    restrictionsOffered: boolean,
+    offered: { restrictions: boolean; primaries: boolean },
 ): Record<string, unknown> | null {
     const before = formOf(filledFrom);
     const requesters = !sameIds(form.requesterIds, before.requesterIds);
     const requestees = !sameIds(form.requesteeIds, before.requesteeIds);
-    const primaryRequester = effectivePrimary(form.primaryRequesterId, form.requesterIds);
-    const primaryRequestee = effectivePrimary(form.primaryRequesteeId, form.requesteeIds);
+    const primaryRequester = offered.primaries ? effectivePrimary(form.primaryRequesterId, form.requesterIds) : null;
+    const primaryRequestee = offered.primaries ? effectivePrimary(form.primaryRequesteeId, form.requesteeIds) : null;
     const firm = firmFieldsBody(firmFields, form.firmValues, before.firmValues);
     const changes: Record<string, unknown> = {
         ...(form.title.trim() !== before.title ? { title: form.title.trim() } : {}),
@@ -261,7 +264,7 @@ export function editBody(
             : {}),
         ...(firm ? { firmFields: firm } : {}),
         ...releaseBody(form.release, filledFrom),
-        ...restrictionsBody(form.restrictions, filledFrom, restrictionsOffered),
+        ...restrictionsBody(form.restrictions, filledFrom, offered.restrictions),
     };
     return Object.keys(changes).length > 0 ? { ...changes, expectedUpdatedAt: filledFrom.updatedAt } : null;
 }
@@ -308,6 +311,7 @@ export function RequestFormPage({
     const apiUrl = useTenantApiUrl();
     const me = useCurrentUserId();
     const push = useGuardedPush();
+    const router = useRouter();
     const toast = useToast();
     const editing = requestId !== undefined;
     const backHref = safeBackHref(tenantSlug, back);
@@ -315,7 +319,12 @@ export function RequestFormPage({
     const existingQuery = useTenantSWR<EvidenceRequestRow>(
         editing ? `${EVIDENCE_REQUESTS_ENDPOINT}/${encodeURIComponent(requestId)}` : null,
     );
-    const existing = existingQuery.data;
+    // Tags, templates, primaries, the release date, firm fields and the
+    // restrictions are the audit edition's only (decision 168): elsewhere the
+    // form shows none, sends none and asks for none.
+    const auditFeatures = useAuditRequestFeatures();
+    const asShown = useCallback((row: EvidenceRequestRow) => (auditFeatures ? row : sharedRequestRow(row)), [auditFeatures]);
+    const existing = useMemo(() => existingQuery.data && asShown(existingQuery.data), [existingQuery.data, asShown]);
     const auditsQuery = useTenantSWR<CappedList<AuditChoice> | AuditChoice[]>(editing ? null : CACHE_KEYS.audits.list());
     const auditOptions = useMemo<ComboboxOption[] | undefined>(() => {
         if (!auditsQuery.data) return undefined;
@@ -352,7 +361,7 @@ export function RequestFormPage({
     async function readLatest(): Promise<EvidenceRequestRow | null> {
         try {
             const res = await fetch(apiUrl(`${EVIDENCE_REQUESTS_ENDPOINT}/${encodeURIComponent(requestId ?? '')}`));
-            return res.ok ? ((await res.json()) as EvidenceRequestRow) : null;
+            return res.ok ? asShown((await res.json()) as EvidenceRequestRow) : null;
         } catch {
             return null;
         }
@@ -374,17 +383,19 @@ export function RequestFormPage({
     const update = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
 
     // The firm's named fields and their lists (4Ug); none outside an audit firm.
-    const firmFieldsQuery = useTenantSWR<{ fields: FirmFieldDefinition[] }>(`${EVIDENCE_REQUESTS_ENDPOINT}/firm-fields`);
+    const firmFieldsQuery = useTenantSWR<{ fields: FirmFieldDefinition[] }>(
+        auditFeatures ? `${EVIDENCE_REQUESTS_ENDPOINT}/firm-fields` : null,
+    );
     const firmFields = firmFieldsQuery.data?.fields ?? [];
     // Restrictions on the client (4Ul): an audit firm's client workspace only;
     // an edit shows them while the server says the caller may change them.
-    const edition = useEdition();
-    const restrictionsOffered = editing ? filledFrom?.clientRestrictions?.editable === true : edition === 'AUDIT';
+    const restrictionsOffered = editing ? filledFrom?.clientRestrictions?.editable === true : auditFeatures;
+    const offered = { restrictions: restrictionsOffered, primaries: auditFeatures };
 
     // Fill the form from the request being edited. The page's cached copy can
     // be old, so a newer read replaces it while nothing was typed; once
     // something was, what was typed stays and the person is told at once.
-    const untouched = editing && filledFrom !== null && editBody(form, filledFrom, firmFields, restrictionsOffered) === null;
+    const untouched = editing && filledFrom !== null && editBody(form, filledFrom, firmFields, offered) === null;
     useEffect(() => {
         if (!existing || busy) return;
         if (filledFrom?.id !== existing.id) {
@@ -424,8 +435,8 @@ export function RequestFormPage({
             auditChecklistItemId: form.auditChecklistItemId || null,
             requesteeIds: form.requesteeIds,
             requesterIds: requesterPicks,
-            ...(primaryRequester ? { primaryRequesterId: primaryRequester } : {}),
-            ...(primaryRequestee ? { primaryRequesteeId: primaryRequestee } : {}),
+            ...(auditFeatures && primaryRequester ? { primaryRequesterId: primaryRequester } : {}),
+            ...(auditFeatures && primaryRequestee ? { primaryRequesteeId: primaryRequestee } : {}),
             firmFields: firmFieldsBody(firmFields, form.firmValues, null),
             ...(form.tags.length > 0 ? { tags: form.tags } : {}),
             // A release date belongs to a draft (4Uj): never sent with "Request", which opens it now.
@@ -446,7 +457,7 @@ export function RequestFormPage({
             let row: { id: string; label: string };
             // An edit's saved request, kept as the page's own copy of it.
             let saved: EvidenceRequestRow | null = null;
-            const changes = editing && filledFrom ? editBody(form, filledFrom, firmFields, restrictionsOffered) : null;
+            const changes = editing && filledFrom ? editBody(form, filledFrom, firmFields, offered) : null;
             if (editing && filledFrom && !changes) {
                 // Nothing of the request changed; its files may have.
                 row = filledFrom;
@@ -472,7 +483,7 @@ export function RequestFormPage({
                     // Changed since, perhaps by this person's own save whose
                     // answer was lost: with nothing left to change, it is done.
                     const latest = await readLatest();
-                    if (!latest || editBody(form, latest, firmFields, restrictionsOffered)) {
+                    if (!latest || editBody(form, latest, firmFields, offered)) {
                         // What was typed stays; the person chooses when to load the newer request.
                         setStale(true);
                         return;
@@ -481,7 +492,7 @@ export function RequestFormPage({
                     row = latest;
                 } else {
                     const answered = (await res.json()) as EvidenceRequestRow;
-                    if (editing) saved = answered;
+                    if (editing) saved = asShown(answered);
                     row = answered;
                 }
             }
@@ -510,14 +521,18 @@ export function RequestFormPage({
                 if (failed.length > 0) toast.error(tTemplates('formFailed', { names: failed.join(', ') }));
                 if (openFailed) toast.error(tTemplates('openFailed', { label: row.label }));
                 push(`/t/${tenantSlug}/audits/requests/${encodeURIComponent(row.id)}`);
+                router.refresh();
                 return;
             }
             if (!editing && addAnother) {
                 setForm((f) => nextRequestForm(f));
                 titleRef.current?.focus();
+                router.refresh();
                 return;
             }
             push(backHref);
+            // After the push, so the page gone back to is read again: it may be one kept from before.
+            router.refresh();
         } catch {
             setError(t('evidenceRequests.form.failed'));
             setAskEmail(false);
@@ -554,7 +569,8 @@ export function RequestFormPage({
                 </InlineNotice>
             ) : (
                 <form id="evidence-request-form" onSubmit={submit} className="space-y-section">
-                    <fieldset disabled={busy || (editing && !filledFrom)} className="m-0 space-y-section border-0 p-0">
+                    {/* `min-w-0`: a fieldset is as wide as its widest line, so one long name pushed the form off a phone. */}
+                    <fieldset disabled={busy || (editing && !filledFrom)} className="m-0 min-w-0 space-y-section border-0 p-0">
                         <FormSection eyebrow={t('evidenceRequests.form.sectionRequest')} data-testid="evidence-request-form-request">
                             {lockedAudit ? (
                                 <FormField label={t('evidenceRequests.form.labelAudit')}>
@@ -579,7 +595,7 @@ export function RequestFormPage({
                                         placeholder={t('evidenceRequests.chooseAudit.placeholder')}
                                         matchTriggerWidth
                                         forceDropdown
-                                        buttonProps={{ className: 'w-full' }}
+                                        {...WHOLE_CHOICE}
                                         caret
                                     />
                                 </FormField>
@@ -632,13 +648,15 @@ export function RequestFormPage({
                             </div>
                         </FormSection>
 
-                        <RequestFormTemplates
-                            existing={existing?.templates ?? []}
-                            changes={templates}
-                            onChange={setTemplates}
-                            pickerKey={pickerKey}
-                            onPicked={() => setPickerKey((k) => k + 1)}
-                        />
+                        {auditFeatures && (
+                            <RequestFormTemplates
+                                existing={existing?.templates ?? []}
+                                changes={templates}
+                                onChange={setTemplates}
+                                pickerKey={pickerKey}
+                                onPicked={() => setPickerKey((k) => k + 1)}
+                            />
+                        )}
 
                         <RequestFormFirmFields
                             fields={firmFields}
@@ -646,14 +664,14 @@ export function RequestFormPage({
                             onChange={(next) => update('firmValues', next)}
                         />
 
-                        {!editing && (
+                        {auditFeatures && !editing && (
                             <FormSection eyebrow={t('evidenceRequests.tags.formSection')} data-testid="evidence-request-form-tags">
                                 <RequestFormTags labels={form.tags} onChange={(next) => update('tags', next)} />
                             </FormSection>
                         )}
 
                         {/* A release date (4Uj): for a new request saved as a draft, or a draft. */}
-                        {(!editing || existing?.status === 'DRAFT') && (
+                        {auditFeatures && (!editing || existing?.status === 'DRAFT') && (
                             <FormSection eyebrow={t('evidenceRequests.release.formSection')} data-testid="evidence-request-form-release">
                                 <ReleaseFields
                                     idPrefix="evidence-request-form-release"
@@ -685,6 +703,7 @@ export function RequestFormPage({
                                     tenantSlug={tenantSlug}
                                     multiple
                                     selectedIds={requesterPicks}
+                                    placeholder={t('evidenceRequests.form.requestersPlaceholder')}
                                     maxSelected={otherRequesterCap}
                                     // Nobody stands on both sides; on a new request the caller is implied.
                                     filter={(m) => !form.requesteeIds.includes(m.id) && (editing || m.id !== me)}
@@ -702,6 +721,7 @@ export function RequestFormPage({
                                     audience="evidence-requestee"
                                     multiple
                                     selectedIds={form.requesteeIds}
+                                    placeholder={t('evidenceRequests.form.requesteesPlaceholder')}
                                     maxSelected={MAX_PEOPLE_PER_SIDE}
                                     filter={(m) => !allRequesters.includes(m.id)}
                                     onChange={(ids) => update('requesteeIds', ids)}
@@ -710,7 +730,7 @@ export function RequestFormPage({
                                 />
                             </FormField>
                             {/* Each side's primary (4Ui), once there is a choice to make. */}
-                            {allRequesters.length > 1 && (
+                            {auditFeatures && allRequesters.length > 1 && (
                                 <FormField label={t('evidenceRequests.form.labelPrimaryRequester')} hint={t('evidenceRequests.form.primaryHint')}>
                                     <UserCombobox
                                         id="evidence-request-primary-requester"
@@ -723,7 +743,7 @@ export function RequestFormPage({
                                     />
                                 </FormField>
                             )}
-                            {form.requesteeIds.length > 1 && (
+                            {auditFeatures && form.requesteeIds.length > 1 && (
                                 <FormField label={t('evidenceRequests.form.labelPrimaryRequestee')} hint={t('evidenceRequests.form.primaryHint')}>
                                     <UserCombobox
                                         id="evidence-request-primary-requestee"
