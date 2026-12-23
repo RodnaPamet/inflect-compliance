@@ -44,8 +44,6 @@ const LIST_SELECT = {
     memoryText: true,
     category: true,
     provenance: true,
-    guardVerdict: true,
-    guardRuleIds: true,
     subjectUserId: true,
     supersedesId: true,
     supersededAt: true,

@@ -36,7 +36,9 @@
  * (`mayReadAgentActivity`, #3710), and compose on `admin.view` alone; receipts,
  * quarantine, decisions, review quality and external tools gate themselves on
  * `admin.agent_registry`; the governance pack (`/agents/reports`) on the
- * INVENTORY read, the view key or the register key (`mayReadAgentInventory`).
+ * INVENTORY read, the view key or the register key (`mayReadAgentInventory`);
+ * and Memory on `agent_memory.view` with the edge's verdict on its reads
+ * (`agentMemoryAffordances`), which each page computes on the server.
  * A menu entry has to ask the question its destination asks, or it offers a
  * link that renders a ForbiddenPage.
  *
@@ -118,12 +120,13 @@ export interface AgentsViewsMenuProps {
      */
     oversightReads?: Readonly<{ decisions: boolean; receipts: boolean; quarantine: boolean }>;
     /**
-     * `agent_memory.view` — the Memory page's gate (agent memory, Step 9).
-     * Defaults to `canInvestigate`: the built-in roles that hold the register
-     * key are exactly the ones that hold this key (OWNER, ADMIN, AI_ADMIN); the
-     * register and the Memory page pass the key itself.
+     * Whether the Memory page opens for this viewer (agent memory, Step 9):
+     * `agent_memory.view` AND the edge's verdict on its reads, computed on the
+     * server by `agentMemoryAffordances`. Required, with no default: a custom
+     * role sets this key apart from the register key, so no other gate stands
+     * in for it.
      */
-    canReadMemories?: boolean;
+    canReadMemories: boolean;
 }
 
 export function AgentsViewsMenu({
@@ -136,7 +139,7 @@ export function AgentsViewsMenu({
     proposalsAwaitingReview = null,
     canSetOrphanPass = false,
     oversightReads,
-    canReadMemories = canInvestigate,
+    canReadMemories,
 }: AgentsViewsMenuProps) {
     const reads = oversightReads ?? {
         decisions: canInvestigate,
@@ -194,7 +197,7 @@ export function AgentsViewsMenu({
                             // What each agent remembers between runs (Step 9):
                             // read it, and delete one or all. OPERATE, beside
                             // Activity: it is the agents' own working state.
-                            // `agent_memory.view`, as its page asks.
+                            // `agentMemoryAffordances`, as its page asks.
                             id: 'agents-view-memory',
                             label: t('views.memory'),
                             icon: <Book2 className="size-4" />,

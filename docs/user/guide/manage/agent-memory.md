@@ -56,9 +56,10 @@ Some runs add nothing at all:
 - test runs;
 - runs started by an outside agent or assistant;
 - runs that read CRM records, or a member's own mail and files;
-- runs that have nearly used up their limits.
+- runs that have nearly used up their limits;
+- every run, while the workspace's AI guard is set to only record what it finds instead of blocking it.
 
-An agent holds at most 500 memories in use. When it is full, it keeps nothing new until some expire or you delete some.
+An agent holds at most 500 memories in use. When it is full, it can still replace a memory with a newer one, but it adds nothing new until some expire or you delete some.
 
 ## What you see
 
@@ -71,6 +72,8 @@ One row for each agent that holds memories, the one that remembered most recentl
 | {{ui:agents.memory.colLive}} | Memories that have not been replaced and have not expired. The agent looks up only the kinds its behaviour names, and none while memory is off for the workspace |
 | {{ui:agents.memory.colTotal}} | Every memory it holds, replaced and expired ones included |
 | {{ui:agents.memory.colLastRemembered}} | When the newest memory it still holds was kept |
+
+While memory is off for the workspace, a notice above the list says so: {{ui:agents.memory.workspaceOff}}
 
 The **{{ui:common.ui.filter}}** button filters by {{ui:agents.memory.filters.status}} and holds the search box, which finds agents by name.
 
@@ -85,7 +88,7 @@ Click its row. A panel opens beside the list, newest memory first. Each memory s
 - **{{ui:agents.memory.sheet.about}}**, the person it is about, if it is linked to one. Someone removed from the workspace shows as "{{ui:agents.memory.sheet.formerMember}}", and a member whose profile has no name as "{{ui:agents.memory.sheet.unnamedMember}}";
 - **{{ui:agents.memory.sheet.source}}**, a link to the run it came from.
 
-The panel starts with the memories in use. Turn on **{{ui:agents.memory.sheet.showHistory}}** to see the others that have not been deleted yet. **{{ui:agents.memory.sheet.openAgent}}** goes to the agent's own page.
+The panel starts with the memories in use. Turn on **{{ui:agents.memory.sheet.showHistory}}** to see the others that have not been deleted yet. It lists up to 500 memories, and says so when the agent is full. **{{ui:agents.memory.sheet.openAgent}}** goes to the agent's own page.
 
 Each time you open an agent's memories, the workspace's audit log records that you did, with the number shown but not their text.
 
@@ -97,7 +100,7 @@ Memories cannot be edited. If one is wrong, delete it. A later run can learn the
 
 ### Delete everything an agent remembers
 
-1. Click **{{ui:agents.memory.sheet.wipeOpen}}** at the bottom of the panel. If it is greyed out, turn on **{{ui:agents.memory.sheet.showHistory}}** first.
+1. Click **{{ui:agents.memory.sheet.wipeOpen}}** at the bottom of the panel. It is available whenever the agent holds any memory, also when only replaced or expired ones are left.
 2. Type the agent's name exactly.
 3. Click **{{ui:agents.memory.wipe.confirm}}**.
 
@@ -116,7 +119,7 @@ This does not turn memory off. If its behaviour still says **{{ui:agents.behavio
 
 - **They expire.** The behaviour version sets how long: 7, 30, 90, 180 or 365 days. The time is fixed when the memory is kept, so a new version changes only the memories kept after it. An agent stops using an expired memory at once, and a daily clean-up deletes it.
 - **They are replaced.** When the agent judges that a new fact replaces an older memory, it stops using the older one at once. It does not always notice, so delete an outdated memory yourself. The replaced one is deleted at the next daily clean-up, unless an Owner chose to keep it longer with **{{ui:admin.agentOversight.setting.agentMemoryReplacedKeepDays.name}}** under [AI features](../admin/ai-features.md). It is never kept past its own expiry.
-- **People can be erased.** When a person's data is erased, every memory linked to them is deleted with it: those that show **{{ui:agents.memory.sheet.about}}** and that person. A memory that mentions somebody without that link is not found, so look for those here and delete them. Removing somebody from the workspace deletes no memories.
+- **People can be erased.** When a person's data is erased, every memory linked to them is deleted with it. A memory that mentions them but is linked to nobody, or to somebody else, is not found. Before the erasure, look for memories that mention the person and delete them, whatever **{{ui:agents.memory.sheet.about}}** says. Removing somebody from the workspace deletes no memories.
 
 Turning memory off for the workspace deletes nothing. Agents stop using their memories, which still expire, and you can still read and delete them here.
 
@@ -124,10 +127,12 @@ Turning memory off for the workspace deletes nothing. Agents stop using their me
 
 | What you see | What it means | What to do |
 | --- | --- | --- |
-| **{{ui:agents.memory.emptyTitle}}** | {{ui:agents.memory.emptyDesc}} | Nothing, or [turn memory on](#turn-memory-on-for-an-agent) for an agent. If memory is on and completed runs still add nothing, ask whoever runs your Inflect installation whether memory search is set up |
+| **{{ui:agents.memory.emptyTitle}}** | {{ui:agents.memory.emptyDesc}} | Nothing, or [turn memory on](#turn-memory-on-for-an-agent) for an agent. If memory is on and completed runs still add nothing, ask whoever runs your Inflect installation whether memory search is set up, and whether the AI guard blocks what it finds rather than only recording it |
 | **{{ui:agents.memory.emptyMatchingTitle}}** | {{ui:agents.memory.emptyMatchingDesc}} | Clear the filter or the search |
 | **{{ui:agents.memory.sheet.emptyTitle}}** | {{ui:agents.memory.sheet.emptyDesc}} | Turn on **{{ui:agents.memory.sheet.showHistory}}** to see the rest |
-| {{ui:agents.memory.sheet.truncated}} | The panel shows 200 at most | Delete some to see older ones |
+| {{ui:agents.memory.workspaceOff}} | An Owner has not turned memory on, or has turned it off again | Ask an Owner, if agents should use memory |
+| {{ui:agents.memory.sheet.full}} | The agent has reached the limit of 500 memories in use | Delete the ones it no longer needs |
+| {{ui:agents.memory.sheet.truncated}} | The panel shows 500 at most, replaced and expired ones included | Delete some to see older ones |
 | {{ui:agents.memory.indexTruncated}} | The list shows 500 agents at most | Nothing |
 | **{{ui:agents.memory.sheet.readFailed}}**, or the reason the server gave | The panel could not load, or your membership cannot read memories | Close it and open it again, or ask an Owner |
 | **{{ui:agents.memory.forbiddenTitle}}** | {{ui:agents.memory.forbiddenMessage}} | Ask an Owner |

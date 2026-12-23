@@ -158,7 +158,7 @@ beforeEach(() => {
 describe('the list', () => {
     it('reads from the gated triage endpoint and nothing else', () => {
         mockPage([makeRow()]);
-        render(<QuarantineClient tenantSlug="acme" />);
+        render(<QuarantineClient canReadMemories={false} tenantSlug="acme" />);
         expect(mockSWR).toHaveBeenCalled();
         expect(mockSWR.mock.calls[0][0]).toBe(QUARANTINE_ENDPOINT);
         expect(QUARANTINE_ENDPOINT).toBe('/admin/mcp/quarantine');
@@ -166,7 +166,7 @@ describe('the list', () => {
 
     it('renders the agent, the rules that fired and the digest', () => {
         mockPage([makeRow()]);
-        render(<QuarantineClient tenantSlug="acme" />);
+        render(<QuarantineClient canReadMemories={false} tenantSlug="acme" />);
 
         // By name and in words (#4898), not the register id or the rule ids.
         expect(screen.getByText('Reconciler')).toBeInTheDocument();
@@ -177,7 +177,7 @@ describe('the list', () => {
 
     it('names an unattributed credential instead of showing a dash', () => {
         mockPage([makeRow({ agentId: null })]);
-        render(<QuarantineClient tenantSlug="acme" />);
+        render(<QuarantineClient canReadMemories={false} tenantSlug="acme" />);
 
         expect(screen.getByText(EN.unattributed)).toBeInTheDocument();
         expect(screen.queryByText('—')).not.toBeInTheDocument();
@@ -185,12 +185,12 @@ describe('the list', () => {
 
     it('says so when the server cut the page short, and stays quiet when it did not', () => {
         mockPage([makeRow()], true);
-        const { unmount } = render(<QuarantineClient tenantSlug="acme" />);
+        const { unmount } = render(<QuarantineClient canReadMemories={false} tenantSlug="acme" />);
         expect(screen.getByText(withShown(EN.truncated, 1))).toBeInTheDocument();
         unmount();
 
         mockPage([makeRow()], false);
-        render(<QuarantineClient tenantSlug="acme" />);
+        render(<QuarantineClient canReadMemories={false} tenantSlug="acme" />);
         expect(screen.queryByText(withShown(EN.truncated, 1))).not.toBeInTheDocument();
     });
 });
@@ -198,7 +198,7 @@ describe('the list', () => {
 describe('the detail sheet — the evidence the audit row cannot carry', () => {
     it('renders the attempted payload verbatim on row click', () => {
         mockPage([makeRow()]);
-        render(<QuarantineClient tenantSlug="acme" />);
+        render(<QuarantineClient canReadMemories={false} tenantSlug="acme" />);
 
         // Not present until asked for: the list must stay scannable.
         expect(screen.queryByTestId('quarantine-payload')).not.toBeInTheDocument();
@@ -215,7 +215,7 @@ describe('the detail sheet — the evidence the audit row cannot carry', () => {
     it('renders the payload as inert text — never as markup', () => {
         const html = '<img src=x onerror="alert(1)">';
         mockPage([makeRow({ payloadJson: JSON.stringify({ title: html }) })]);
-        render(<QuarantineClient tenantSlug="acme" />);
+        render(<QuarantineClient canReadMemories={false} tenantSlug="acme" />);
         fireEvent.click(screen.getByTestId('quarantine-row-prop-1'));
 
         const payload = screen.getByTestId('quarantine-payload');
@@ -226,7 +226,7 @@ describe('the detail sheet — the evidence the audit row cannot carry', () => {
 
     it('offers no approve or reject control — quarantine is terminal', () => {
         mockPage([makeRow()]);
-        render(<QuarantineClient tenantSlug="acme" />);
+        render(<QuarantineClient canReadMemories={false} tenantSlug="acme" />);
         fireEvent.click(screen.getByTestId('quarantine-row-prop-1'));
 
         // The payload assertion above is what stops this passing vacuously:
@@ -241,7 +241,7 @@ describe('the detail sheet — the evidence the audit row cannot carry', () => {
 describe('the columns carry signal, or they are not there', () => {
     it('has no guard-verdict column — every row on this endpoint carries the same verdict', () => {
         mockPage([makeRow()]);
-        render(<QuarantineClient tenantSlug="acme" />);
+        render(<QuarantineClient canReadMemories={false} tenantSlug="acme" />);
 
         // The positive companion: the column whose value VARIES is present, so
         // the two absences below cannot pass on a table that rendered nothing.
@@ -259,7 +259,7 @@ describe('the columns carry signal, or they are not there', () => {
 describe('the copy tells the truth about what was searched', () => {
     it('a search that matches nothing on a TRUNCATED page says the older rows were never searched', async () => {
         mockPage(rows(3), true);
-        render(<QuarantineClient tenantSlug="acme" />);
+        render(<QuarantineClient canReadMemories={false} tenantSlug="acme" />);
         await typeSearch('no-such-phrase-anywhere');
 
         await waitFor(() => {
@@ -275,7 +275,7 @@ describe('the copy tells the truth about what was searched', () => {
 
     it('the same search on a COMPLETE page gets the plain message, not the truncated one', async () => {
         mockPage(rows(3), false);
-        render(<QuarantineClient tenantSlug="acme" />);
+        render(<QuarantineClient canReadMemories={false} tenantSlug="acme" />);
         await typeSearch('no-such-phrase-anywhere');
 
         await waitFor(() => {
@@ -290,7 +290,7 @@ describe('the copy tells the truth about what was searched', () => {
 
     it('a page that loaded nothing at all says so, search box or not', async () => {
         mockPage([], false);
-        render(<QuarantineClient tenantSlug="acme" />);
+        render(<QuarantineClient canReadMemories={false} tenantSlug="acme" />);
         await typeSearch('anything');
 
         // "No quarantined proposals match [your search]" would be the wrong
@@ -303,12 +303,12 @@ describe('the copy tells the truth about what was searched', () => {
 
     it('the header count stops claiming a total once the server cut the page short', () => {
         mockPage(rows(2), true);
-        const { unmount } = render(<QuarantineClient tenantSlug="acme" />);
+        const { unmount } = render(<QuarantineClient canReadMemories={false} tenantSlug="acme" />);
         expect(screen.getByText(EN.countTruncated.replace('{total}', '2'))).toBeInTheDocument();
         unmount();
 
         mockPage(rows(2), false);
-        render(<QuarantineClient tenantSlug="acme" />);
+        render(<QuarantineClient canReadMemories={false} tenantSlug="acme" />);
         expect(screen.getByText(EN.count.replace('{total}', '2'))).toBeInTheDocument();
     });
 
@@ -355,14 +355,14 @@ describe('the two pure helpers', () => {
 describe('a row names who made it, and the sheet speaks in words (#4898)', () => {
     it('a composed request names the person, not an unattributed credential', () => {
         mockPage([makeRow({ agentId: null, agentName: null, proposedViaKeyId: null, composed: true, composedByName: 'Ada Lovelace' })]);
-        render(<QuarantineClient tenantSlug="acme" />);
+        render(<QuarantineClient canReadMemories={false} tenantSlug="acme" />);
         expect(screen.getByText('Composed by Ada Lovelace')).toBeInTheDocument();
         expect(screen.queryByText(EN.unattributed)).toBeNull();
     });
 
     it('the sheet links the agent and the target, and words the proposal, provenance, key and rules', () => {
         mockPage([makeRow({ operation: 'UPDATE', targetEntityId: 'risk-9' })]);
-        render(<QuarantineClient tenantSlug="acme" />);
+        render(<QuarantineClient canReadMemories={false} tenantSlug="acme" />);
         fireEvent.click(screen.getByTestId('quarantine-row-prop-1'));
         const sheet = screen.getByTestId('quarantine-detail');
         expect(within(sheet).getByTestId('quarantine-agent-link')).toHaveAttribute('href', '/t/acme/agents/agent-reconciler');
@@ -386,7 +386,7 @@ describe('a row names who made it, and the sheet speaks in words (#4898)', () =>
             }
         ).agents;
         mockPage([makeRow({ kind: 'PROCESS_MAP' })]);
-        render(<QuarantineClient tenantSlug="acme" />);
+        render(<QuarantineClient canReadMemories={false} tenantSlug="acme" />);
         const listed = EN.kindOperation
             .replace('{kind}', agents.proposals.kind.PROCESS_MAP)
             .replace('{operation}', agents.quarantine.operation.CREATE);
@@ -402,7 +402,7 @@ describe('a row names who made it, and the sheet speaks in words (#4898)', () =>
 
     it('the rationale is prose, and only the attempted content is a code block', () => {
         mockPage([makeRow()]);
-        render(<QuarantineClient tenantSlug="acme" />);
+        render(<QuarantineClient canReadMemories={false} tenantSlug="acme" />);
         fireEvent.click(screen.getByTestId('quarantine-row-prop-1'));
         expect(screen.getByTestId('quarantine-rationale').tagName).toBe('P');
         expect(screen.getByTestId('quarantine-payload').tagName).toBe('PRE');

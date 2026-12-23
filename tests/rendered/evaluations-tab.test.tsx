@@ -258,6 +258,7 @@ describe('5. the page offers the tab on the server’s answer', () => {
     const page = async (canReadEvaluations?: boolean) => {
         render(
             <ReportsClient
+                canReadMemories={false}
                 tab="evaluations"
                 tenantSlug="acme"
                 evaluations={view()}

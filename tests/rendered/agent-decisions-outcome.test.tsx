@@ -122,6 +122,7 @@ function rowWith(humanOutcome: string): DecisionRow {
 function renderOne(humanOutcome: string) {
     return render(
         <DecisionsClient
+            canReadMemories={false}
             tenantSlug="acme"
             decisions={[rowWith(humanOutcome)]}
             digest={null}

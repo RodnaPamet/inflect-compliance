@@ -96,6 +96,49 @@ export function edgeAdmitsAgentTabReads(
     );
 }
 
+/**
+ * Would the edge admit this session's request for one agent's memories? The
+ * Memory page's sheet reads them with a GET and deletes them with a DELETE,
+ * both under `/api/t/:slug/admin/agents/:agentId/memories`. OWNER, ADMIN and
+ * AI_ADMIN are admitted, and no other membership, whatever key a custom role
+ * grants. `'defer'` admits, as at the edge.
+ */
+export function edgeAdmitsAgentMemory(
+    tenantSlug: string,
+    claims: EdgeAdminClaims | null | undefined,
+    method: 'GET' | 'DELETE',
+): boolean {
+    return (
+        checkAdminAccess(
+            // Any agent's id: the edge matches the subtree, never the id.
+            `/api/t/${tenantSlug}/admin/agents/any/memories`,
+            claims?.role ?? null,
+            claims?.memberships ?? null,
+            method,
+        ) !== 'deny'
+    );
+}
+
+export interface AgentMemoryAffordances {
+    /** Open the Memory page, and be offered it in the Views menu. */
+    canRead: boolean;
+    /** Delete one memory, or every memory of an agent. */
+    canManage: boolean;
+}
+
+/** The Memory page's two answers: the route's key AND the edge, as its reads and deletes ask them. */
+export function agentMemoryAffordances(
+    ctx: Pick<RequestContext, 'appPermissions'>,
+    tenantSlug: string,
+    claims: EdgeAdminClaims | null | undefined,
+): AgentMemoryAffordances {
+    const keys = ctx.appPermissions?.agent_memory;
+    return {
+        canRead: keys?.view === true && edgeAdmitsAgentMemory(tenantSlug, claims, 'GET'),
+        canManage: keys?.manage === true && edgeAdmitsAgentMemory(tenantSlug, claims, 'DELETE'),
+    };
+}
+
 export interface AgentRegisterAffordances {
     /**
      * Register an agent, amend one, activate, suspend or retire it, and answer

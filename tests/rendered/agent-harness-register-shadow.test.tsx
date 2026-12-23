@@ -196,6 +196,7 @@ const renderTab = (canRegisterShadow?: boolean) =>
     render(
         <Providers>
             <ReportsClient
+                canReadMemories={false}
                 tab="harness"
                 tenantSlug="acme"
                 harness={view()}
@@ -510,6 +511,7 @@ describe('the stored review suggestion shows in the dialog, names nobody, and is
         render(
             <Providers>
                 <ReportsClient
+                    canReadMemories={false}
                     tab="harness"
                     tenantSlug="acme"
                     harness={view(rows)}
@@ -614,6 +616,7 @@ describe('an unregistered identity is registered from its own list, through the 
         render(
             <Providers>
                 <ReportsClient
+                    canReadMemories={false}
                     tab="harness"
                     tenantSlug="acme"
                     harness={view([], identities)}

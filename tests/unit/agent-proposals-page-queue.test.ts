@@ -9,6 +9,9 @@
  *   · each row carries the signatures and key prefix the annotation read found.
  */
 const getTenantCtxMock = jest.fn();
+jest.mock('@/lib/agentic/viewer-agent-memory', () => ({
+    viewerAgentMemoryAffordances: async () => ({ canRead: false, canManage: false }),
+}));
 jest.mock('@/app-layer/context', () => ({ getTenantCtx: (...a: unknown[]) => getTenantCtxMock(...a) }));
 
 const listAgentProposals = jest.fn();
