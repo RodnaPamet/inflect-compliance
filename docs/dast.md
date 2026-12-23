@@ -25,7 +25,7 @@ requests**. Those need the **Full (active) scan**, ZAP's destructive
 sibling, which fuzzes inputs + submits forms. That now runs as a
 **separate WEEKLY workflow** (`.github/workflows/dast-full.yml`,
 `zaproxy/action-full-scan`, Sundays 05:00 UTC + dispatch) — authenticated
-as OWNER, blocking since 2026-10-12 (any un-allowlisted alert fails it,
+as OWNER, of the seed workspace and of the PM module's, blocking since 2026-10-12 (any un-allowlisted alert fails it,
 and a HIGH fails it even when allowlisted), SARIF category `zap-full`. It is
 SAFE because it only ever targets the **ephemeral CI app** (fresh seeded
 Postgres, no real data, no SMTP, rate-limiting off) — never a real env.
@@ -49,8 +49,9 @@ Postgres, no real data, no SMTP, rate-limiting off) — never a real env.
   `viewer@acme.com`, AUDITOR `auditor@acme.com`, CLIENT
   `client@acme.com`) — each logs in separately and scans that role's
   reachable surface, with a per-role SARIF category
-  (`zap-baseline-<role>`), issue title, and artifact. The five jobs run
-  in parallel (≈ single-scan wall-clock, ~5× runner minutes).
+  (`zap-baseline-<role>`), issue title, and artifact. With the PM
+  module's two roles below, seven jobs run in parallel (≈ single-scan
+  wall-clock, ~7× runner minutes).
 - **The Client scan** (Infleqt Audit 2H). A Client exists only in an
   audit firm's workspace, so the seed creates one apart from
   `acme-corp`: the audit-edition organization `acme-audit`, its client
@@ -69,6 +70,30 @@ Postgres, no real data, no SMTP, rate-limiting off) — never a real env.
   test + `requirePermission` gates + e2e); true DAST BAC detection
   would need ZAP's Access Control add-on (Automation Framework) — a
   separate future investment.
+- **The PM module's scans** (Islestone module HM). A module is granted to
+  an organization, and PM is not combined with CRM or ERP (decision 836),
+  so the seed gives it a workspace of its own instead of granting it to
+  `acme-org`: the organization `acme-pm` in EXPLICIT mode, which reaches
+  the Platform's pages and PM alone, its workspace `acme-projects`, the
+  owner `pm-owner@acme.com` and the reader `pm-reader@acme.com`, with one
+  record of each kind that has a page (`prisma/pm-workspace-seed.ts`).
+  - *Roles.* `pm-owner` and `pm-reader`, the widest and the narrowest of the
+    module's roles, in the nightly baseline; `pm-owner` in the weekly full
+    scan (SARIF `zap-full-pm-owner`), as a job with an hour of its own. The
+    other roles' scans are unchanged.
+  - *Where it starts.* The matrix entry's `home` (`/t/acme-projects/pm`) is
+    the scan's target. ZAP requests a target's path first and then crawls
+    the whole host from `/` and from that page. From `/` alone the module's
+    records would lie past the spider's default depth of five.
+  - *What fails when the module is lost.* The login step requires `home` to
+    answer 200; a workspace without the grant, or not named in
+    `MODULE_PREVIEW_PM_TENANTS` (set in the job's `env`, for the seed and the
+    app), answers a redirect, and the job stops there. On a pull request the
+    same is held by `tests/integration/pm-seeded-workspace.test.ts`.
+  - *What it does not reach.* The module's data API: the spider follows links,
+    and the pages call the API from the browser. The authorization of those
+    routes is `pm-permission-matrix`'s. Nor what a switch keeps closed (public
+    forms, intake by email, files, imports, chat): the scan opens none.
 
 ## Reporting
 
