@@ -2339,6 +2339,11 @@ jobs:
 
       - name: Seed test database
         run: npx tsx prisma/seed.ts
+        env:
+          # The seed's PM workspace gets its records only where the module's
+          # release flag names it (prisma/pm-workspace-seed.ts). The server's own
+          # copy of the flag is in .env.e2e.example, with the specs' workspaces.
+          MODULE_PREVIEW_PM_TENANTS: acme-projects
 
       - name: Create upload directory
         run: mkdir -p /tmp/ci-uploads
