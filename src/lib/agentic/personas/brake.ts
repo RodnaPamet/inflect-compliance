@@ -9,12 +9,12 @@
  * persona is an ordinary profile version, and keeps its source mark, its
  * approval and its runs.
  *
- * False until Step 5 has red-teamed every persona, then released in a change of
- * its own so that reverting it is the rollback. Never an environment variable,
+ * Released once Step 5 had red-teamed every persona, in a change of its own:
+ * reverting that change is the rollback. Never an environment variable,
  * a template or a tenant setting, and nothing in `src/` writes it
  * (`tests/guards/agent-persona-adoption-seam.test.ts`). Tests that need the
  * other value reach it only through a `jest.mock` of this leaf module.
  *
  * @module lib/agentic/personas/brake
  */
-export const AGENT_PERSONAS_ACTIVE = false;
+export const AGENT_PERSONAS_ACTIVE = true;

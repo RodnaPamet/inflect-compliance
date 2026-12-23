@@ -22,7 +22,7 @@ GET answers what the adoption would answer, asked the same way: `blocked`,
 | File | Role |
 | --- | --- |
 | `src/app-layer/usecases/agent-persona-adoption.ts` | List and adopt |
-| `src/lib/agentic/personas/brake.ts` | `AGENT_PERSONAS_ACTIVE`, false until Step 5 |
+| `src/lib/agentic/personas/brake.ts` | `AGENT_PERSONAS_ACTIVE`, false when this step shipped |
 | `src/app-layer/usecases/agent-profiles.ts` | `PersonaAdoptionSource.alongside`, run in the profile's transaction |
 | `src/app-layer/repositories/AiSystemRepository.ts` | `fillEmptyPurpose`, under a row lock |
 | `src/app/api/t/[tenantSlug]/admin/agents/[agentId]/profile/personas/route.ts` | The route |
