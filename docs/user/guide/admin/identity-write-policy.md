@@ -27,6 +27,8 @@ When someone leaves, their directory account should be disabled the same day. Wh
 
 Two cards, **{{ui:admin.writeLadder.direction.leaver}}** and **{{ui:admin.writeLadder.direction.joiner}}**. Each shows its current step, a line on what the direction covers, the buttons to move it, and links to its passes page and to the [{{ui:admin.identityWriteJournal.title}}](identity-write-journal.md), where the effect of each step shows.
 
+Above the cards, the page names the HR system that leavers and joiners are read from, and the directory they are acted on in with what Inflect may write to it, or says that none is enabled. Check both before you widen a direction. While either direction is above {{ui:admin.writeLadder.mode.DISABLED}}, only an Owner can connect or enable an HR system or that directory, change its address, settings or credentials, or allow writes to the directory, on the [{{ui:admin.integrations.title}}](integrations.md) page.
+
 Each direction has three steps:
 
 | Step | What Inflect does |

@@ -32,6 +32,7 @@ import { tenantPageLink } from '@/app-layer/notifications/tenant-link';
 import { buildSystemContext } from '@/app-layer/context-system';
 import { logEvent } from '@/app-layer/events/audit';
 import { stockNotificationText, stockNotificationTitle } from '@/lib/notifications/stock-notifications';
+import { CONFINED_ROLES } from '@/lib/roles';
 
 const FRAMEWORK_UPDATE_SOURCE = 'FRAMEWORK_UPDATE';
 
@@ -222,9 +223,10 @@ export async function propagateFrameworkDelta(diffId: string): Promise<Propagate
                 },
             });
 
-            // Notify the tenant's active members (in-app, deduped per user/day).
+            // Notify the tenant's active members who can open the page (in-app,
+            // deduped per user/day).
             const members = await db.tenantMembership.findMany({
-                where: { tenantId, status: 'ACTIVE' },
+                where: { tenantId, status: 'ACTIVE', role: { notIn: [...CONFINED_ROLES] } },
                 select: { userId: true },
             });
             const day = diff.createdAt.toISOString().slice(0, 10);

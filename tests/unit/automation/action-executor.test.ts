@@ -170,9 +170,15 @@ describe('NOTIFY_USER', () => {
         const res = await notify({ userIds: ['u-1', 'foreign-1'] });
 
         // ACTIVE only (#5305): a DEACTIVATED or INVITED member is not told the
-        // rule's message, which is business content.
+        // rule's message, which is business content. Nor is a member whose role
+        // reaches none of it.
         expect(db.tenantMembership.findMany).toHaveBeenCalledWith({
-            where: { tenantId: 't-1', userId: { in: ['u-1', 'foreign-1'] }, status: 'ACTIVE' },
+            where: {
+                tenantId: 't-1',
+                userId: { in: ['u-1', 'foreign-1'] },
+                status: 'ACTIVE',
+                role: { notIn: ['EXTERNAL_AUDITOR', 'CLIENT'] },
+            },
             select: { userId: true },
         });
         // Only the real member is written — a foreign id can neither be

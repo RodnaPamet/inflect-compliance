@@ -31,6 +31,7 @@ import type { PrismaClient } from '@prisma/client';
 import { logger } from '@/lib/observability/logger';
 import { enqueueEmail } from '../notifications/enqueue';
 import { appendAuditEntry } from '@/lib/audit';
+import { CONFINED_ROLES } from '@/lib/roles';
 import { reopenExpiredHarnessAcceptances } from '../usecases/agent-harness-acceptance';
 
 export const REMINDER_WINDOWS: readonly (30 | 14 | 7)[] = [30, 14, 7];
@@ -165,8 +166,9 @@ export async function runExceptionExpiryMonitor(
     let inWindowCount = 0;
 
     // The accepters and approvers who still hold an ACTIVE membership in the
-    // exception's tenant, read once (#5298). Somebody who has left is not
-    // emailed about the tenant's controls.
+    // exception's tenant, read once (#5298). Somebody who has left, or who
+    // came back in a role that cannot open a control, is not emailed about the
+    // tenant's controls.
     const people = candidates.flatMap((ex) =>
         [ex.riskAcceptedByUserId, ex.approvedByUserId]
             .filter((u): u is string => !!u)
@@ -175,7 +177,7 @@ export async function runExceptionExpiryMonitor(
     const activeMembers = new Set<string>();
     if (people.length) {
         const memberships = await db.tenantMembership.findMany({ // guardrail-allow: unbounded -- bounded by the candidate exceptions
-            where: { status: 'ACTIVE', OR: people },
+            where: { status: 'ACTIVE', role: { notIn: [...CONFINED_ROLES] }, OR: people },
             select: { tenantId: true, userId: true },
         });
         for (const m of memberships) activeMembers.add(`${m.tenantId}:${m.userId}`);

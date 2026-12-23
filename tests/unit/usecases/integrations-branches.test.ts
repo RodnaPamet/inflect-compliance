@@ -151,7 +151,10 @@ describe('the secrets bag cannot get around the config validator — #2843 findi
         const findFirst = jest.fn().mockResolvedValue(null);
         providerIsAd();
         mockRunInTx.mockImplementationOnce(async (_ctx, fn) =>
-            fn({ integrationConnection: { create, findFirst } } as never),
+            fn({
+                integrationConnection: { create, findFirst },
+                tenantSecuritySettings: { findUnique: async () => null },
+            } as never),
         );
         return create;
     }
@@ -223,7 +226,13 @@ describe('upsertIntegrationConnection — security-weakening flags in the audit 
         // which is what an empty tenant looks like.
         const findFirst = jest.fn().mockResolvedValue(null);
         mockRunInTx.mockImplementationOnce(async (_ctx, fn) =>
-            fn({ integrationConnection: { create, findFirst } } as never),
+            fn({
+                integrationConnection: { create, findFirst },
+                // No settings row: the directory write policy is off.
+                tenantSecuritySettings: { findUnique: async () => null },
+                // The advisory lock an enabled HRIS connection is saved under.
+                $executeRawUnsafe: async () => 0,
+            } as never),
         );
         return create;
     }
@@ -269,6 +278,18 @@ describe('upsertIntegrationConnection — security-weakening flags in the audit 
         });
 
         expect(auditDetails().securityFlagsEnabled).toStrictEqual(['writesEnabled']);
+    });
+
+    it("records the joiner's grant the same way", async () => {
+        stubCreate();
+
+        await upsertIntegrationConnection(makeRequestContext('ADMIN'), {
+            provider: 'entra-id',
+            name: 'Entra',
+            configJson: { writesEnabled: false, joinerWritesEnabled: true },
+        });
+
+        expect(auditDetails().securityFlagsEnabled).toStrictEqual(['joinerWritesEnabled']);
     });
 
     it('records the HRIS write-back grant the same way', async () => {
@@ -342,7 +363,10 @@ describe('upsertIntegrationConnection — the value written is the VALIDATED con
     it('stores the validator output, not the submitted object', async () => {
         const create = jest.fn().mockResolvedValue({ id: 'conn-new' });
         mockRunInTx.mockImplementationOnce(async (_ctx, fn) =>
-            fn({ integrationConnection: { create } } as never),
+            fn({
+                integrationConnection: { create },
+                tenantSecuritySettings: { findUnique: async () => null },
+            } as never),
         );
         const submitted = { host: 'ldaps://dc.example.com', extra: 'dropped-by-validator' };
         const validated = { host: 'ldaps://dc.example.com' };

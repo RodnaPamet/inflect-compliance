@@ -94,10 +94,14 @@ Detection windows are configurable via job payload:
 ### Recipient Resolution
 
 ```
-DueItem.ownerUserId → User.email  (batch query)
+DueItem.ownerUserId → ACTIVE TenantMembership of the item's tenant → User.email  (batch query)
                      ↓ if null
 tenantId → TenantMembership(ADMIN|OWNER) → User.email
 ```
+
+An owner with no ACTIVE membership receives nothing, and their items are not sent to the
+admins instead. The same holds for the two roles confined to their own pages: an External
+auditor receives no digest, and a Client only the evidence requests it was asked for.
 
 ## Digest Categories & Templates
 

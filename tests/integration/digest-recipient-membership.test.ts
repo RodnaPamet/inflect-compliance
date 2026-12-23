@@ -192,7 +192,7 @@ describeFn('digest recipients — membership scoping', () => {
     // Infleqt Audit 4UH: every link in a digest opens a firm page a Client is
     // refused, and the Monday summary is the one email it can switch off.
     it.each(['DEADLINE_DIGEST', 'EVIDENCE_EXPIRY_DIGEST', 'VENDOR_RENEWAL_DIGEST'] as const)(
-        'never sends a Client a %s, and leaves every other role as it was',
+        'sends a %s to the firm\'s own people, and to neither confined role',
         async (category) => {
             const result = await dispatchDigest({
                 category,
@@ -204,9 +204,10 @@ describeFn('digest recipients — membership scoping', () => {
                 now: new Date('2026-06-12T09:00:00Z'),
             });
 
-            expect(await queuedRecipients(TENANT_A)).toEqual([activeOwner.email, external.email].sort());
-            // Left out on purpose, so not reported as an owner nobody could find.
-            expect(result).toMatchObject({ enqueued: 2, clientItems: 1, unroutable: 0 });
+            expect(await queuedRecipients(TENANT_A)).toEqual([activeOwner.email]);
+            // A Client is left out on purpose, so it is not reported as an owner
+            // nobody could find; an External auditor opens no record of the firm's.
+            expect(result).toMatchObject({ enqueued: 1, clientItems: 1, unroutable: 1 });
         },
     );
 

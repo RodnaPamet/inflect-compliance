@@ -516,6 +516,88 @@ describe('creating a connection', () => {
     });
 });
 
+// ─── the systems the identity lifecycle reads and writes ─────────────────
+
+describe('an HR system or a written directory while the directory write policy is on', () => {
+    const WITH_HR = [
+        ...PROVIDERS,
+        provider({
+            id: 'bamboohr',
+            displayName: 'BambooHR',
+            category: 'hris',
+            configSchema: {
+                configFields: [{ key: 'subdomain', label: 'Subdomain', type: 'string', required: true }],
+                secretFields: [],
+            },
+        }),
+        provider({ id: 'entra-id', displayName: 'Microsoft Entra ID', category: 'identity' }),
+    ];
+    const HELD = ['bamboohr', 'active-directory', 'entra-id'];
+    const hr = conn({ id: 'c-hr', provider: 'bamboohr', name: 'Corp HR', configJson: { subdomain: 'acme' } });
+    const list = (connections: unknown[], heldProviders: string[]): Reply => ({
+        body: { connections, availableProviders: WITH_HR, webhookBaseUrl: '', heldProviders },
+    });
+    const ownerOnly: Reply = {
+        status: 403,
+        body: {
+            error: {
+                code: 'FORBIDDEN',
+                message: 'the server sentence, in English',
+                requestId: 'req-1',
+                details: { reason: 'IDENTITY_CONNECTION_IS_OWNER_TIER', fields: ['subdomain'] },
+            },
+        },
+    };
+
+    it('offers an admin no Connect and no Enable for either, says why, and keeps the rest', async () => {
+        const off = { ...hr, id: 'c-hr-off', name: 'Old HR', isEnabled: false };
+        const oktaOff = conn({ id: 'c-okta-off', name: 'Old directory', isEnabled: false });
+        const entraOff = conn({ id: 'c-entra-off', provider: 'entra-id', name: 'Entra', isEnabled: false });
+        serve([], {}, list([hr, off, entraOff, oktaOff], HELD));
+        await renderPage();
+
+        expect(screen.getByTestId('integrations-identity-connections-held')).toHaveTextContent(
+            'only an owner can connect an HR system or a directory Inflect writes to',
+        );
+        expect(byIdOrNull('connect-bamboohr-btn')).toBeNull();
+        expect(byIdOrNull('enable-c-hr-off-btn')).toBeNull();
+        expect(byIdOrNull('connect-entra-id-btn')).toBeNull();
+        expect(byIdOrNull('enable-c-entra-off-btn')).toBeNull();
+        // Another system is not held, and the brake never is.
+        expect(byIdOrNull('connect-okta-btn')).not.toBeNull();
+        expect(byIdOrNull('enable-c-okta-off-btn')).not.toBeNull();
+        expect(screen.getAllByRole('button', { name: 'Disable integration' })).toHaveLength(1);
+        expect(screen.getAllByRole('button', { name: 'Edit connection' })).toHaveLength(4);
+    });
+
+    it('offers all of it, with no notice, where the server holds nothing', async () => {
+        serve([], {}, list([{ ...hr, isEnabled: false }], []));
+        await renderPage();
+        expect(screen.queryByTestId('integrations-identity-connections-held')).toBeNull();
+        expect(byIdOrNull('connect-bamboohr-btn')).not.toBeNull();
+        expect(byIdOrNull('connect-entra-id-btn')).not.toBeNull();
+        expect(byIdOrNull('enable-c-hr-btn')).not.toBeNull();
+    });
+
+    it("words a refused edit in the page's own language", async () => {
+        serve([], { 'POST /admin/integrations': () => ownerOnly }, list([hr], HELD));
+        await renderPage();
+        fireEvent.click(screen.getByRole('button', { name: 'Edit connection' }));
+        fireEvent.change(screen.getByDisplayValue('acme'), { target: { value: 'other' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Update Connection' }));
+        await waitFor(() => expect(message()).toHaveTextContent('Ask an owner to do it.'));
+        expect(message()).not.toHaveTextContent('the server sentence');
+    });
+
+    it('words a refused Enable the same way, when the policy moved after the page loaded', async () => {
+        serve([], { 'POST /admin/integrations': () => ownerOnly }, list([{ ...hr, isEnabled: false }], []));
+        await renderPage();
+        fireEvent.click(screen.getByRole('button', { name: 'Enable integration' }));
+        await waitFor(() => expect(message()).toHaveTextContent('Ask an owner to do it.'));
+        expect(message()).not.toHaveTextContent('the server sentence');
+    });
+});
+
 // ─── offered only where the server takes it (#4466 finding 9) ────────────
 
 describe('the controls offered, by who is asking', () => {

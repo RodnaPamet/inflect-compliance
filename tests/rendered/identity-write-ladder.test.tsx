@@ -159,6 +159,53 @@ describe('identity write ladder — the operator surface', () => {
         ).toBeInTheDocument();
     });
 
+    it('names the HR system both directions believe', () => {
+        setPayload(state('DISABLED'), { hrisFeeds: [{ name: 'Corp HR', provider: 'bamboohr' }] });
+        render(<WriteLadderClient />);
+        expect(screen.getByTestId('write-ladder-hris-feed')).toHaveTextContent(
+            'Leavers and joiners are read from this HR system: Corp HR (BambooHR).',
+        );
+    });
+
+    it('says when no HR system is switched on', () => {
+        setPayload(state('DISABLED'), { hrisFeeds: [] });
+        render(<WriteLadderClient />);
+        expect(screen.getByTestId('write-ladder-hris-feed')).toHaveTextContent('No HR system is switched on');
+    });
+
+    it('names each directory switched on, and what it permits', () => {
+        setPayload(state('DISABLED'), {
+            directories: [
+                { name: 'Corp', provider: 'entra-id', leaverWrites: true, joinerWrites: true },
+                { name: 'Plant AD', provider: 'active-directory', leaverWrites: false, joinerWrites: false },
+            ],
+        });
+        render(<WriteLadderClient />);
+        const notice = screen.getByTestId('write-ladder-directory');
+        expect(notice).toHaveTextContent('Leavers and joiners are acted on in this directory:');
+        expect(notice).toHaveTextContent('Corp (Microsoft Entra ID), disabling and creating accounts allowed;');
+        expect(notice).toHaveTextContent(/Plant AD \(.*Active Directory.*\), writes not allowed\./);
+    });
+
+    it.each([
+        [true, false, 'disabling accounts allowed'],
+        [false, true, 'creating accounts allowed'],
+    ])('says which of the two is allowed (leaver %s, joiner %s)', (leaverWrites, joinerWrites, words) => {
+        setPayload(state('DISABLED'), {
+            directories: [{ name: 'Corp', provider: 'entra-id', leaverWrites, joinerWrites }],
+        });
+        render(<WriteLadderClient />);
+        expect(screen.getByTestId('write-ladder-directory')).toHaveTextContent(`Corp (Microsoft Entra ID), ${words}.`);
+    });
+
+    it('says when no directory Inflect can write to is switched on', () => {
+        setPayload(state('DISABLED'), { directories: [] });
+        render(<WriteLadderClient />);
+        expect(screen.getByTestId('write-ladder-directory')).toHaveTextContent(
+            'No directory Inflect can write to is switched on',
+        );
+    });
+
     it('confirms a widen and writes nothing until the operator confirms', async () => {
         const bodies = mockFetch();
         render(<WriteLadderClient />);

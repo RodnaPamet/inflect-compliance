@@ -107,6 +107,10 @@ const recipientKey = (tenantId: string, userId: string) => `${tenantId}:${userId
  * tenant and DEACTIVATED in another, and a userId-only key would collapse those
  * into one entry and leak the second tenant's deadlines to them.
  *
+ * An ACTIVE membership is not enough by itself: a person who left and came back
+ * as an External auditor is ACTIVE, still named on the records they had, and can
+ * open none of them, so an External auditor is not a recipient at all.
+ *
  * Still ONE query, not one per tenant — a read inside the caller's loop would
  * trip the N+1 guardrail.
  *
@@ -126,6 +130,7 @@ async function resolveRecipients(
     const memberships = await prisma.tenantMembership.findMany({
         where: {
             status: 'ACTIVE',
+            role: { not: 'EXTERNAL_AUDITOR' },
             OR: pairs.map(({ tenantId, userId }) => ({ tenantId, userId })),
         },
         select: {
@@ -448,10 +453,11 @@ export async function dispatchDigest(
             const recipient = recipients.get(key);
             if (!recipient) {
                 // Either the user is gone, or — the common case — they are no
-                // longer an active member of THIS tenant. Their items are not
-                // re-routed to admins: `groupItems` already classified them as
-                // owned, and an offboarded owner's deadlines becoming admin
-                // mail on the night of deactivation would be its own surprise.
+                // longer an active member of THIS tenant, or their role does
+                // not open the item. Their items are not re-routed to admins:
+                // `groupItems` already classified them as owned, and an
+                // offboarded owner's deadlines becoming admin mail on the night
+                // of deactivation would be its own surprise.
                 unroutable += userItems.length;
                 logger.warn('digest recipient not resolvable', {
                     component: 'digest-dispatcher',

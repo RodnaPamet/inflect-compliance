@@ -39,6 +39,7 @@ import {
     buildEvidenceRequestDueDedupeKey,
     createEvidenceRequestNotifications,
     evidenceRequestRecipients,
+    mayHearOfEvidenceRequest,
 } from '../notifications/evidence-request';
 
 export interface EvidenceRequestDueNotificationOptions {
@@ -126,17 +127,23 @@ export async function processEvidenceRequestDueNotifications(
         .map((r) => ({ r, window: r.dueDate ? classifyDueWindow(r.dueDate, now, tz) : null }))
         .filter((d): d is { r: (typeof requests)[number]; window: TaskDueWindow } => d.window !== null);
 
-    // Who is still a member, read once for every tenant the reminders touch.
+    // Who is still a member, read once for every tenant the reminders touch. An
+    // External auditor is asked nothing and opens no request, so is never one.
     const people = [...new Set(due.flatMap(({ r }) => [...r.requesters, ...r.requestees].map((p) => p.userId)))];
     const tenants = [...new Set(due.map(({ r }) => r.tenantId))];
     const memberships = people.length === 0
         ? []
         : await db.tenantMembership.findMany({
-              where: { tenantId: { in: tenants }, userId: { in: people }, status: 'ACTIVE' },
+              where: {
+                  tenantId: { in: tenants },
+                  userId: { in: people },
+                  status: 'ACTIVE',
+                  role: { not: 'EXTERNAL_AUDITOR' },
+              },
               select: { tenantId: true, userId: true, role: true, user: { select: { email: true, name: true } } },
               take: tenants.length * people.length,
           });
-    const active = new Set(memberships.map((m) => `${m.tenantId}:${m.userId}`));
+    const roleOf = new Map(memberships.map((m) => [`${m.tenantId}:${m.userId}`, m.role]));
     // The Clients among them, who are also emailed (3e part 2).
     const clients = new Map(
         memberships
@@ -160,12 +167,13 @@ export async function processEvidenceRequestDueNotifications(
 
     for (const { r, window } of due) {
         const kind = EVIDENCE_REQUEST_DUE_KIND[window];
+        const asked = new Set(r.requestees.map((p) => p.userId));
         const recipients = evidenceRequestRecipients(
             kind,
             r.requesters.map((p) => p.userId),
-            r.requestees.map((p) => p.userId),
+            [...asked],
             null,
-        ).filter((userId) => active.has(`${r.tenantId}:${userId}`));
+        ).filter((userId) => mayHearOfEvidenceRequest(roleOf.get(`${r.tenantId}:${userId}`), asked.has(userId)));
         const heard = applyRequestBells(recipients, choicesOf(bells, r.id), { subscribersHear: false, actorUserId: null });
         if (heard.length === 0) continue;
         // guardrail-allow: n+1 — one insert per request due on a window; the scan is capped

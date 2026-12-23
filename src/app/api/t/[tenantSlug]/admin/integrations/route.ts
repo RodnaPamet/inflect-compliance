@@ -20,6 +20,7 @@ import {
     updateConnectionTestStatus,
     testConnectionCredentials,
 } from '@/app-layer/usecases/integrations';
+import { listProvidersHeldFromCaller } from '@/app-layer/usecases/identity-connection-trust';
 import { registry } from '@/app-layer/integrations/registry';
 import { jsonResponse } from '@/lib/api-response';
 import { publicBaseUrl } from '@/lib/http/public-base-url';
@@ -103,6 +104,9 @@ export const GET = withApiErrorHandling(
         // Managed Agents switch is on for it.
         availableProviders: await listAvailableProvidersFor(ctx),
         webhookBaseUrl: `${baseUrl}/api/integrations/webhooks`,
+        // The providers this caller is refused connecting or switching on now,
+        // so the page does not offer it.
+        heldProviders: await listProvidersHeldFromCaller(ctx),
     });
     }),
 );

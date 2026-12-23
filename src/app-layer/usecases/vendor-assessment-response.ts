@@ -31,6 +31,7 @@ import { runWithAuditContext } from '@/lib/audit-context';
 import { ensureTenantSystemUser } from '../context-system';
 import type { RequestContext } from '../types';
 import { enqueueEmail } from '../notifications/enqueue';
+import { resolveWorkspaceRecipient } from '../notifications/workspace-recipient';
 import { logger } from '@/lib/observability/logger';
 
 /**
@@ -588,11 +589,8 @@ async function notifyAssessmentSubmitted(
 ): Promise<void> {
     try {
         const { prisma } = await import('@/lib/prisma');
-        const requester = await prisma.user.findUnique({
-            where: { id: assessment.requestedByUserId },
-            select: { email: true, name: true },
-        });
-        if (!requester?.email) return;
+        const requester = await resolveWorkspaceRecipient(prisma, assessment.tenantId, assessment.requestedByUserId);
+        if (!requester) return;
         const ctx = await loadVendorAssessmentContext(assessment);
         if (!ctx) return;
 
@@ -600,7 +598,7 @@ async function notifyAssessmentSubmitted(
             await enqueueEmail(tx, {
                 tenantId: assessment.tenantId,
                 type: 'VENDOR_ASSESSMENT_SUBMITTED',
-                toEmail: requester.email!,
+                toEmail: requester.email,
                 entityId: assessment.id,
                 payload: {
                     requesterName: requester.name ?? 'there',

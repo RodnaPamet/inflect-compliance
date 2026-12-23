@@ -175,7 +175,7 @@ export function isConnectionNameCharacterRefusal(body: unknown): boolean {
     );
 }
 
-/** The refusal of a save or a Test that would send a stored credential to another host. */
+/** The refusal of a save or a Test that would send a stored credential to another host or customer account. */
 export const STORED_CREDENTIAL_HOST_CHANGED = 'STORED_CREDENTIAL_HOST_CHANGED' as const;
 
 /**
@@ -184,13 +184,23 @@ export const STORED_CREDENTIAL_HOST_CHANGED = 'STORED_CREDENTIAL_HOST_CHANGED' a
  * in the reader's language.
  */
 export function isStoredCredentialHostRefusal(body: unknown): boolean {
-    if (!body || typeof body !== 'object') return false;
+    return refusalReasonOf(body) === STORED_CREDENTIAL_HOST_CHANGED;
+}
+
+/** The refusal of a change to the HR feed or the written directory that only an owner may make. */
+export const IDENTITY_CONNECTION_IS_OWNER_TIER = 'IDENTITY_CONNECTION_IS_OWNER_TIER' as const;
+
+/** Whether a save was refused because it changes which HR system or directory the lifecycle acts on. */
+export function isIdentityConnectionOwnerRefusal(body: unknown): boolean {
+    return refusalReasonOf(body) === IDENTITY_CONNECTION_IS_OWNER_TIER;
+}
+
+/** `error.details.reason` of a refused request, when it carries one. */
+function refusalReasonOf(body: unknown): unknown {
+    if (!body || typeof body !== 'object') return undefined;
     const error = (body as { error?: unknown }).error;
-    if (!error || typeof error !== 'object') return false;
+    if (!error || typeof error !== 'object') return undefined;
     const details = (error as { details?: unknown }).details;
-    return (
-        !!details &&
-        typeof details === 'object' &&
-        (details as { reason?: unknown }).reason === STORED_CREDENTIAL_HOST_CHANGED
-    );
+    if (!details || typeof details !== 'object') return undefined;
+    return (details as { reason?: unknown }).reason;
 }
