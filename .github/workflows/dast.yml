@@ -10,7 +10,8 @@ name: DAST (ZAP Baseline)
 #   - Baseline (passive) only. The Full/active scan (destructive request
 #     mutation — XSS/SQLi probes) is a separate WEEKLY workflow follow-up.
 #   - AUTHENTICATED, MULTI-ROLE. A per-role matrix logs in as each seeded
-#     role (OWNER/EDITOR/READER/AUDITOR/CLIENT) via the real NextAuth credentials
+#     role (OWNER/EDITOR/READER/AUDITOR/CLIENT, and the PM module's owner and
+#     reader) via the real NextAuth credentials
 #     flow and scans that role's reachable surface. NOTE: this is per-role
 #     PASSIVE surface coverage, NOT automated broken-access-control
 #     detection (BAC is enforced + tested at the app layer:
@@ -50,9 +51,9 @@ jobs:
     timeout-minutes: 20
 
     # One scan per seeded role. fail-fast: false so one role's scan
-    # failing never cancels the others. The five jobs run in parallel
+    # failing never cancels the others. The seven jobs run in parallel
     # (isolated runners + services), so wall-clock ≈ a single scan;
-    # runner-minutes are ~5×. (No distinct ADMIN-role seed user exists —
+    # runner-minutes are ~7×. (No distinct ADMIN-role seed user exists —
     # OWNER covers the admin tier; add an admin@ seed if ADMIN-specific
     # surface coverage is later needed.)
     strategy:
@@ -68,6 +69,13 @@ jobs:
           # login step passes the challenge in `mfaSlug` (.zap/pass-mfa.mjs);
           # otherwise its scan would reach nothing but the MFA pages.
           - { role: client, email: 'client@acme.com', mfaSlug: 'acme-client' }
+          # The PM module (Islestone module HM), in the seed's own PM workspace
+          # (prisma/pm-workspace-seed.ts): the module's widest role and its
+          # narrowest. `home` is where the scan starts, and the login step fails
+          # unless it answers 200, so a workspace that lost the module never
+          # goes green over the Platform's pages alone.
+          - { role: pm-owner, email: 'pm-owner@acme.com', home: '/t/acme-projects/pm' }
+          - { role: pm-reader, email: 'pm-reader@acme.com', home: '/t/acme-projects/pm' }
 
     services:
       postgres:
@@ -116,6 +124,9 @@ jobs:
       # job level, so `npm ci` keeps devDeps (patch-package postinstall).
       PORT: '3006'
       SKIP_ENV_VALIDATION: '1'
+      # The PM module's release flag, for the seed and for the app: it names the
+      # seed's PM workspace and no other, so the other roles' scans are unchanged.
+      MODULE_PREVIEW_PM_TENANTS: acme-projects
 
     steps:
       - uses: actions/checkout@v7
@@ -185,6 +196,7 @@ jobs:
         env:
           LOGIN_EMAIL: ${{ matrix.user.email }}
           MFA_SLUG: ${{ matrix.user.mfaSlug }}
+          SCAN_HOME: ${{ matrix.user.home }}
         run: |
           set -euo pipefail
           JAR="$(mktemp)"
@@ -213,6 +225,14 @@ jobs:
             echo "/t/$MFA_SLUG/client as $LOGIN_EMAIL → HTTP $home"
             if [ "$home" != "200" ]; then echo "::error::After the MFA pass the namespace home answered HTTP $home, not 200"; exit 1; fi
           fi
+          # A role whose scan starts inside a module must be let into it. A
+          # workspace that does not hold the module (no grant, or not named by
+          # the release flag) answers a redirect, and curl does not follow it.
+          if [ -n "${SCAN_HOME:-}" ]; then
+            start="$(curl -s -o /dev/null -w '%{http_code}' -H "Cookie: next-auth.session-token=$SESSION" "http://localhost:3006$SCAN_HOME")"
+            echo "$SCAN_HOME as $LOGIN_EMAIL → HTTP $start"
+            if [ "$start" != "200" ]; then echo "::error::The scan's start page $SCAN_HOME answered HTTP $start, not 200: the workspace does not hold the module"; exit 1; fi
+          fi
           # Sanity: the cookie must actually authenticate an API call.
           code="$(curl -s -o /dev/null -w '%{http_code}' -H "Cookie: next-auth.session-token=$SESSION" http://localhost:3006/api/auth/me)"
           echo "/api/auth/me as $LOGIN_EMAIL → HTTP $code"
@@ -238,7 +258,11 @@ jobs:
         # green nightly. A green run now means a scan actually happened.
         uses: zaproxy/action-baseline@v0.15.0
         with:
-          target: 'http://localhost:3006'
+          # A path here is requested first and seeds the spider beside the host
+          # itself (zap-baseline.py resets the crawl to the host). From `/` alone a
+          # module's records lie past the spider's depth of five: `/` answers
+          # through three redirects before the first page with links.
+          target: 'http://localhost:3006${{ matrix.user.home }}'
           rules_file_name: '.zap/rules.tsv'
           cmd_options: '-z "-config api.disablekey=true"'
           token: ${{ secrets.GITHUB_TOKEN }}

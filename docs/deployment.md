@@ -255,9 +255,23 @@ would split a page's editors.
 - **Rolling it back**: revert the Compose file and the Caddyfile in the
   repository and apply both the same way. Pages turn read only; their content
   stays in Postgres.
-- **Rolling back a release that raised the page schema** (`PAGE_SCHEMA_REVISION`):
-  nothing to do first. The pages the later release saved open read only in the
-  older one, saying so, and open for editing again with the later release.
+- **Rolling back a release that raised the format of a page or a canvas**
+  (`PAGE_SCHEMA_REVISION`, `CANVAS_SCHEMA_REVISION`): the pages and canvases that
+  the later release saved open read only in the older one, saying so, and open for
+  editing again with the later release. Two releases need more than that:
+  - **From a release with canvases to one without them.** The older release does
+    not know a canvas: it opens one as an empty text page that can be written in,
+    and what is written there replaces the canvas's stored words (its drawing
+    stays). So close live editing first: take the `/collab` route out of
+    `deploy/caddy/Caddyfile` in the repository and apply it (`CADDY_ONLY=1
+    CONFIRM=1 deploy/apply.sh`, or the `VM apply` workflow's `caddy-apply`). Every
+    page is read only while the older release runs. Put the route back once the
+    later release runs again.
+  - **From a release with pictures inside pages and canvases to one without them.**
+    The older release lists those pictures among the page's files, where they can be
+    removed, and a picture removed there is gone from the page as well. So tell the
+    people who write pages not to remove files from a page until the later release
+    runs again.
 
 ### Automation rules from web events (`AUTOMATION_WEB_EVENTS_ENABLED`)
 
@@ -456,6 +470,34 @@ Resend receives the mail, so this switch adds a sub-processor.
 Closed again, the webhook answers 200 and reads nothing, so an email that arrives
 meanwhile is not taken in later. The projects keep their addresses.
 
+### Comments by email (`PM_EMAIL_COMMENTS`)
+
+Open, an email that tells a member about a comment carries the comment's text, and
+a reply to that email is posted as the member's own comment. The replies come in
+through Resend, by the same domain, key and webhook as intake by email. The two
+switches do not depend on each other: either can be open alone.
+
+1. **The receiving side.** Do steps 1 to 6 of
+   [Intake by email](#intake-by-email-pm_intake_email) above, unless they are done;
+   not its step 7. For the agreement, note that Resend then also receives what
+   members write in their replies. Step 6 is not optional here: without
+   `PM_INTAKE_EMAIL_AUTHSERV_ID` every reply is refused.
+2. **The sending side.** The deployment must send email (`SMTP_HOST`).
+3. Set `PM_EMAIL_COMMENTS=1` and recreate `app` and `worker`. A production process
+   refuses to start with it when `PM_RESEND_API_KEY` or `PM_RESEND_WEBHOOK_SECRET`
+   is missing, and says which.
+4. In a workspace, as a member: Inbox, notification preferences, turn on email for
+   "Comments on watched work items", which is off for everyone until they choose it.
+   Have a colleague comment on an item you watch, reply to the email from the address
+   you sign in with, and see your comment on the item.
+
+What bounds it is in the code: 30 replies an hour from one address and 300 a day for
+a workspace; a reply address stops working 90 days after the last email that
+carried it. A reply's attachments are not kept.
+
+Closed again, the emails say only that there is a comment and carry no reply address,
+and a reply that arrives meanwhile is not posted later. The members' choices are kept.
+
 ### Calendar sync (`PM_CALENDAR_SYNC`)
 
 Open, a member can have their own open items, and the milestones of their
@@ -540,6 +582,25 @@ site and import one of its projects. The module only reads there.
 
 Closed again, a connected site can still be removed, which destroys its token here.
 Revoke the token in Atlassian as well.
+
+### Imports from Linear (`PM_IMPORT_LINEAR`)
+
+Open beside `PM_IMPORTS`, an administrator can connect their company's Linear
+workspace and import one of its teams. The module only reads there. It does not
+depend on the Jira switch.
+
+1. Open `PM_IMPORTS` and `PM_FILES` first: the files an issue names go through the
+   files' store and malware check. A production process refuses to start with
+   `PM_IMPORT_LINEAR=1` and no files.
+2. The server must reach `api.linear.app` and `uploads.linear.app` over HTTPS.
+3. Set `PM_IMPORT_LINEAR=1` and recreate `app` and `worker`.
+4. In the workspace: Settings, Import, "Connect Linear", with an API key made in
+   Linear under Settings, Account, Security & Access. A key that may only read is
+   enough. It has never been run against a real Linear workspace, so import a
+   small team first and compare the result with Linear.
+
+Closed again, a connected workspace can still be removed, which destroys its key
+here. Revoke the key in Linear as well.
 
 ### Slack for the PM module (`PM_SLACK`)
 
@@ -1498,9 +1559,12 @@ and `infra/helm/` and `infra/terraform/` do not exist.
    only on a passing scan pushes it to GHCR as `:latest` and `:sha-<short>`.
    A running publish is never cancelled by the next push (#4280). A push that
    lands while one is building waits, and only the newest waiting push is built.
-3. Watchtower on the VM polls `:latest` every 60 seconds and rolls the `app` and
-   `worker` containers onto a new image. It updates only those two. A change to
-   the stack's structure goes through `deploy/apply.sh`.
+3. Watchtower on the VM polls `:latest` every 60 seconds and rolls the containers
+   that carry its label in `deploy/docker-compose.prod.yml` onto a new image: the
+   four that run this repository's image, `app`, `worker`, `a2a-grpc` and `collab`.
+   It updates no other. It replaces them one after another, so for a short while
+   some run the new image and some the old one. A change to the stack's structure
+   goes through `deploy/apply.sh`.
 4. The `app` container runs `prisma migrate deploy` when it starts
    (`scripts/entrypoint.sh`), so a merged migration applies when the new image
    first starts.
@@ -1511,11 +1575,14 @@ No approval sits between steps 1 and 3. See
 ### Rolling back
 
 - **The image.** Every published image keeps its `:sha-<short>` tag in GHCR. To
-  run a previous image, pin `app` and `worker` to that tag in
-  `deploy/docker-compose.prod.yml` and apply it with `deploy/apply.sh`, as for
-  any structural change. A pinned tag never moves, so Watchtower finds nothing
-  newer for those two services until the pin is removed. Merging a revert also
-  works, but builds a new image.
+  run a previous image, pin `app`, `worker`, `a2a-grpc` and `collab` to that tag
+  in `deploy/docker-compose.prod.yml`, all four to the same one, and apply it with
+  `deploy/apply.sh`, as for any structural change. One left on `:latest` keeps
+  running the release you are leaving. A pinned tag never moves, so Watchtower
+  finds nothing newer for those four services until the pins are removed. An image
+  from before a service existed does not carry its program: when going back that
+  far, take the service and its Caddy route out instead of pinning it. Merging a
+  revert also works, but builds a new image.
 - **The schema does not roll back.** Running an image older than a migration
   runs old code against the new schema, so write migrations
   **expand-and-contract**:
@@ -1532,8 +1599,8 @@ No approval sits between steps 1 and 3. See
   not hold the evidence uploads or the env file. The recovery point, retention,
   restore steps and what the dump does not protect against are
   in [`docs/disaster-recovery.md`](disaster-recovery.md).
-- **Scaling** is vertical: one VM, one `app` container and one `worker`
-  container, with no autoscaling. More capacity means a larger machine type.
+- **Scaling** is vertical: one VM and one container of each service (`collab` must
+  never be two), with no autoscaling. More capacity means a larger machine type.
 
 ### Read-only checks without a key
 

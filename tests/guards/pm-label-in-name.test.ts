@@ -114,7 +114,8 @@ function mismatches(found: Labelled[]): string[] {
     );
 }
 
-const FOUND = tsxUnder(path.join(ROOT, 'src/components/pm')).flatMap((file) => labelledIn(path.relative(ROOT, file), fs.readFileSync(file, 'utf8')));
+/** The module's components, and the shared package's: one that moves there stays judged. */
+const FOUND = ['src/components/pm', 'packages/ui/src'].flatMap((dir) => tsxUnder(path.join(ROOT, dir))).flatMap((file) => labelledIn(path.relative(ROOT, file), fs.readFileSync(file, 'utf8')));
 
 describe('a control of the PM module is named by the label it shows', () => {
     it('finds the controls it judges', () => {

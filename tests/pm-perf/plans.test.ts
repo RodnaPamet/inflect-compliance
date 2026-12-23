@@ -290,7 +290,8 @@ const RUNNERS: Record<string, Runner> = {
     'list: project, label filter': (db, c) => list({ projectId: w.projectId, labelId: w.labelId })(db, c),
     'list: the Deleted view': async (db, c) => WorkItemRepository.listDeleted(db, c, await visibleProjects(c, db)),
     'board: one column (by state)': (db, c) => list({ projectId: w.bigProjectId, stateId: w.stateId })(db, c),
-    'my work: to review': (db, c) => list({ reviewerId: 'me' })(db, c),
+    // As the list's filters are resolved: the items waiting on the person, then the list of them (A41d).
+    'my work: to review': async (db, c) => list({ reviewerId: 'me', reviewItemIds: (await ReviewRepository.itemIdsAsking(db, c, [c.userId]))! })(db, c),
     'my work: assigned': (db, c) => list({ assigneeId: w.heavyUserId, stateCategory: open })(db, c),
     'my work: created': (db, c) => list({ createdById: w.heavyUserId, stateCategory: open })(db, c),
     'my work: due soon': (db, c) => list({ assigneeId: w.heavyUserId, due: 'soon' })(db, c),
@@ -546,6 +547,8 @@ const RUNNERS: Record<string, Runner> = {
     },
     'checklist record PDF: its evidence files (300 checks)': (db, c) => ChecklistRecordRepository.evidenceFilesOf(db, c, w.recordId),
     'checklist record PDFs: those to file, or to draw once more': (db, c) => ChecklistRecordRepository.pdfsDue(db, c, new Date(), new Date(Date.now() - PDF_WINDOW_MS)),
+    'checklist records: the completed ones nobody was told of': (db, c) =>
+        ChecklistRecordRepository.sendsDue(db, c, { completedBefore: new Date(), since: new Date(0), pdfsAwaitedSince: new Date(Date.now() - PDF_WINDOW_MS) }),
     // The chunk's hundred items; the walks' first page from the import's start.
     "imports: a chunk's records by source id": (db, c) => ImportedEntityRepository.findMany(db, c, { sourceKind: 'CSV', sourceWorkspaceId: w.imported.sourceWorkspaceId }, 'WORK_ITEM', w.imported.sourceEntityIds),
     'imports: the staged walk': (db, c) => ImportStagedRepository.page(db, c, w.imported.importId, 0, 500),
@@ -588,6 +591,12 @@ const RUNNERS: Record<string, Runner> = {
     "list: a goal's items (its project's or their own)": (db, c) => list({ goalId: 'g', goalScope: { projectIds: [w.projectId, w.bigProjectId], goalIds: w.goalIds.slice(0, 3) } })(db, c),
     "automations: the dispatcher's rules for an event": (db, c) => AutomationRuleRepository.listForEvent(db, c, 'WORK_ITEM_STATE_CHANGED', w.projectId, 100),
     'automations: the execution log, newest first': (db, c) => AutomationExecutionRepository.page(db, c, {}, undefined, 51),
+    // A status the seed's log holds, and one nothing has: the read that finds nothing ends early too (A41d).
+    'automations: the execution log, by a status': async (db, c) => {
+        const failed = await AutomationExecutionRepository.page(db, c, { status: 'FAILED' }, undefined, 51);
+        const none = await AutomationExecutionRepository.page(db, c, { status: 'CANCELLED' }, undefined, 51);
+        if (failed.length !== 51 || none.length !== 0) throw new Error('pm-perf: the seeded log has no failed execution, or a cancelled one');
+    },
     "automations: a rule's executions": (db, c) => AutomationExecutionRepository.page(db, c, { ruleId: w.ruleId }, undefined, 51),
     'automations: the figures of 90 days': (db, c) => AutomationExecutionRepository.measuredSince(db, c, daysAgo(90), AUTOMATION_ANALYTICS_MAX_ROWS + 1),
     'automations: the watchdog and the waiting events': async (db, c) => {

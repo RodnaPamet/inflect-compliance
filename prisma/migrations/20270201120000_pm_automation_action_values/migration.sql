@@ -3,14 +3,37 @@
 -- "Call webhook" (its owner decision 659).
 --
 -- A Prisma client meeting a stored value it was not generated with fails the whole
--- read. No row can hold one of these before every reader knows it: a rule naming one
--- is refused by every release before the one that comes with this migration.
+-- read. The commits keep readers ahead of writers: a rule naming one of these is
+-- refused by every release before the one that comes with this migration. Two images
+-- running side by side are another matter. While that release replaces the one before
+-- it, a container still on the older image fails to list a workspace's rules, and to
+-- run any rule on the same trigger, once one rule holds one of these. So nobody
+-- should save such a rule until every container runs the new image.
 --
 -- In a migration of its own, each `IF NOT EXISTS`, so a re-run after a partial
 -- failure survives (`tests/guardrails/migration-enum-isolation.test.ts`).
 --
 -- Rollback: PostgreSQL cannot drop an enum value without recreating the type, so the
--- values outlive a rollback of the application. Before one, give the rules that hold
--- them another action, an archived one included.
+-- values outlive a rollback of the application, and the older image cannot read a rule
+-- that holds one. The application cannot clear them all: it refuses to change an
+-- archived rule, and the older image reads archived rules too (the archived list, the
+-- rule's own page, a rule that names it as its next). So with `app` and `worker`
+-- stopped and before the older image starts, as the database's owner, first keep the
+-- list, then give each such rule an action the older image knows and turn it off:
+--
+--   SELECT "id", "actionType"::text, "status"::text FROM "pm"."PmAutomationRule"
+--    WHERE "actionType"::text IN ('ADD_REVIEW_STEP', 'WEBHOOK');
+--
+--   UPDATE "pm"."PmAutomationRule"
+--      SET "actionType" = 'NOTIFY',
+--          "status" = CASE WHEN "status" = 'ENABLED' THEN 'DISABLED' ELSE "status" END,
+--          "nextFireAt" = NULL,
+--          "version" = "version" + 1
+--    WHERE "actionType"::text IN ('ADD_REVIEW_STEP', 'WEBHOOK');
+--
+-- The rule keeps the settings of its real action, which the older image shows as an
+-- action it cannot read. Leave these rules off there. After going forward
+-- again, set each rule's "actionType" back from the list, then turn it on in the
+-- application.
 ALTER TYPE "pm"."PmAutomationActionType" ADD VALUE IF NOT EXISTS 'ADD_REVIEW_STEP';
 ALTER TYPE "pm"."PmAutomationActionType" ADD VALUE IF NOT EXISTS 'WEBHOOK';

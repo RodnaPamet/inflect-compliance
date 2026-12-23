@@ -13,8 +13,8 @@
  * deployment opens comment by email (A38a; Islestone's decision 714).
  *
  * A returned timesheet (A20a) is the person's own, a page's mention (A26a) is
- * about no item, and an automation rule's notice (A35c) says the rule's words, so
- * each goes one by one.
+ * about no item, a sign-off asked (A33d) and a completion (A33e) are about a checklist record, and an
+ * automation rule's notice (A35c) says the rule's words, so each goes one by one.
  *
  * Every row names the module (`sourceModules`), so the outbox sends it only
  * while the workspace still holds it.
@@ -147,6 +147,53 @@ export async function mailPageMentioned(db: PrismaTx, ctx: RequestContext, page:
         sourceModules: ['PM'],
         requestId: ctx.requestId,
     });
+}
+
+/** A checklist section ready for one person's sign-off, to them at once (A33d; Islestone's decision 475): the section and the record, never a remark, a check or its guidance. */
+export async function mailSignOffRequested(db: PrismaTx, ctx: RequestContext, asked: { signOffId: string; section: string; record: string; path: string }, to: MailContact): Promise<void> {
+    await enqueueEmail(db, {
+        tenantId: ctx.tenantId,
+        type: 'PM_CHECKLIST_SIGN_OFF_REQUESTED',
+        toEmail: to.email,
+        entityId: `signOff:${asked.signOffId}`,
+        payload: { module: 'PM', fields: { name: to.name || to.email, label: asked.section, record: asked.record, link: appLink(asked.path) } },
+        sourceModules: ['PM'],
+        requestId: ctx.requestId,
+    });
+}
+
+/** What a completed record's email is about, in the outbox row's key: the record and its reader, whom the outbox asks about again as it leaves. */
+const recordEmailEntity = (recordId: string, userId: string) => `record:${recordId}:${userId}`;
+const RECORD_EMAIL = /:record:([\w-]{1,64}):([\w-]{1,64}):\d{4}-\d{2}-\d{2}$/;
+
+/** The record and the reader a completed record's queued email names, or null. */
+export function recordEmailOf(dedupeKey: string): { recordId: string; userId: string } | null {
+    const found = RECORD_EMAIL.exec(dedupeKey);
+    return found ? { recordId: found[1]!, userId: found[2]! } : null;
+}
+
+/** A completed checklist record, to one of its people at once (A33e; Islestone's decision 475): the record and what its checks came to, never a check, a remark or a person. Its PDF joins it as it leaves. */
+export async function mailRecordCompleted(
+    db: PrismaTx,
+    ctx: RequestContext,
+    done: { recordId: string; userId: string; record: string; counts: Readonly<Record<'passed' | 'failed' | 'notApplicable' | 'opened', number>>; path: string },
+    to: MailContact,
+): Promise<boolean> {
+    const { passed, failed, notApplicable, opened } = done.counts;
+    return Boolean(
+        await enqueueEmail(db, {
+            tenantId: ctx.tenantId,
+            type: 'PM_CHECKLIST_RECORD_COMPLETED',
+            toEmail: to.email,
+            entityId: recordEmailEntity(done.recordId, done.userId),
+            payload: {
+                module: 'PM',
+                fields: { name: to.name || to.email, label: done.record, passed: String(passed), failed: String(failed), notApplicable: String(notApplicable), opened: String(opened), link: appLink(done.path) },
+            },
+            sourceModules: ['PM'],
+            requestId: ctx.requestId,
+        }),
+    );
 }
 
 /** An automation rule's notice to one person at once (A35c; Islestone's decision 624): the rule's name and the words it was given, and where to look. */

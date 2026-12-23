@@ -5,11 +5,12 @@
  * assigned in one action), an item waits on you, you were mentioned, your
  * review is asked or an item was returned, your timesheet was returned (A20a),
  * you were mentioned on a page (A26a), somebody commented on an item you watch
- * (A38a), an automation rule told you something
- * (A35c), and the daily digest.
+ * (A38a), a checklist section is ready for your sign-off (A33d), a checklist record
+ * was completed (A33e; `./record-email.ts`), an automation
+ * rule told you something (A35c), and the daily digest.
  *
- * They name an item's key, title and type, a page's title, a due date, a review
- * step, who did it, a bell's own sentence, and the words an automation rule was
+ * They name an item's key, title and type, a page's title, a checklist record and
+ * its section, a due date, a review step, who did it, a bell's own sentence, and the words an automation rule was
  * given to say: never a description's, a page's, a comment's, a review
  * response's or a returned timesheet's text, which are encrypted at rest while
  * an email is not (Islestone's decision 130), but for the comment an email about a
@@ -38,7 +39,7 @@ const subheading = (s: string) => `<h3 style="color: #1a1a2e; font-size: 15px; m
 const callout = (labels: readonly string[]) =>
     `<div style="background: #f4f6fa; border-left: 4px solid #4f46e5; padding: 12px 16px; margin: 16px 0; border-radius: 4px;">${labels.map((l) => `<p style="margin: 0; font-weight: 600; color: #444;">${escapeHtml(l)}</p>`).join('')}</div>`;
 
-/** The email of one act: who did what, the item or items it names, a comment's words where it carries them, and one button. */
+/** The email of one act: who did what, the item or items it names, a comment's words or a sentence more where it carries them, and one button. */
 function act(subject: string, heading: string, greeting: string, lede: string, labels: readonly string[], href: string, action: string, comment?: Quoted): ModuleEmailContent {
     return {
         subject: oneLine(subject),
@@ -65,7 +66,7 @@ function quoted(fields: ModuleEmailFields, t: WorkspaceTranslator): Quoted | und
 }
 
 /** The acts these emails tell a member of. */
-const ACTS: readonly EmailNotificationType[] = ['PM_WORK_ITEM_ASSIGNED', 'PM_WORK_ITEM_WAITING_ON', 'PM_WORK_ITEM_MENTIONED', 'PM_WORK_ITEM_REVIEW_REQUESTED', 'PM_WORK_ITEM_REVIEW_RETURNED', 'PM_TIMESHEET_RETURNED', 'PM_PAGE_MENTIONED', 'PM_AUTOMATION_NOTICE', 'PM_WORK_ITEM_COMMENTED'];
+const ACTS: readonly EmailNotificationType[] = ['PM_WORK_ITEM_ASSIGNED', 'PM_WORK_ITEM_WAITING_ON', 'PM_WORK_ITEM_MENTIONED', 'PM_WORK_ITEM_REVIEW_REQUESTED', 'PM_WORK_ITEM_REVIEW_RETURNED', 'PM_TIMESHEET_RETURNED', 'PM_PAGE_MENTIONED', 'PM_AUTOMATION_NOTICE', 'PM_WORK_ITEM_COMMENTED', 'PM_CHECKLIST_SIGN_OFF_REQUESTED', 'PM_CHECKLIST_RECORD_COMPLETED'];
 
 /** The email to a member for `type`, or null when the type is not one of these. */
 export async function buildNoticeEmail(type: EmailNotificationType, fields: ModuleEmailFields, locale: Locale): Promise<ModuleEmailContent | null> {
@@ -107,6 +108,13 @@ export async function buildNoticeEmail(type: EmailNotificationType, fields: Modu
             return act(t('commented.subject', { label }), t('commented.heading'), greeting, t('commented.line', { who: who ?? t('mentioned.somebody') }), [label], href, t('openItem'), quoted(fields, t));
         case 'PM_PAGE_MENTIONED':
             return act(t('pageMentioned.subject', { label }), t('mentioned.heading'), greeting, t('pageMentioned.line', { who: who ?? t('mentioned.somebody') }), [label], href, t('pageMentioned.open'));
+        case 'PM_CHECKLIST_SIGN_OFF_REQUESTED':
+            return act(t('signOff.subject', { label }), t('signOff.heading'), greeting, t('signOff.line', { record: field(fields, 'record') }), [label], href, t('signOff.open'));
+        case 'PM_CHECKLIST_RECORD_COMPLETED': {
+            const counts = Object.fromEntries(['passed', 'failed', 'notApplicable', 'opened'].map((k) => [k, field(fields, k)]));
+            const pdf = t('recordCompleted.pdf.unavailable');
+            return act(t('recordCompleted.subject', { label }), t('recordCompleted.heading'), greeting, t('recordCompleted.line', counts), [label], href, t('signOff.open'), { text: pdf, html: paragraph(pdf), reply: null });
+        }
         case 'PM_WORK_ITEM_REVIEW_REQUESTED':
         case 'PM_WORK_ITEM_REVIEW_RETURNED': {
             const copy = type === 'PM_WORK_ITEM_REVIEW_REQUESTED' ? 'reviewRequested' : 'reviewReturned';

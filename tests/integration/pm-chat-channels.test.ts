@@ -250,6 +250,8 @@ describeFn('Slack channels automation rules post to', () => {
         expect(await runChatChannelPost(postOf(own.id, id, { workItemId: elsewhereId }))).toBe('nothing');
         expect(await runChatChannelPost(postOf(own.id, id, { workItemId: 'gone' }))).toBe('nothing');
         const other = await rule({ name: 'People only' }, { userIds: [world.users.mia] });
+        // Stored without the field, so the release before the channels, which reads a configuration strictly, still reads it.
+        expect(Object.keys(other.actionConfig as object).sort()).toEqual(['recipientListIds', 'roles', 'userIds', 'words']);
         expect(await runChatChannelPost(postOf(other.id, id))).toBe('nothing');
         await archiveAutomationRule(a.ctx, own.id, own.version);
         expect(await runChatChannelPost(postOf(own.id, id))).toBe('nothing');

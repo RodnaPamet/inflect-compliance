@@ -5,7 +5,7 @@
  *
  * A usecase says what happened, inside its transaction and next to its audit
  * entry (`ringAssigned`, `ringWaitingOn`, `ringDue`, `ringMentioned`, `ringCommentNotPosted`, `ringReview…`,
- * `ringWatchers`, `ringPageMentioned`, `ringPageCommented`, `ringIntakeReceived`, `ringIntakeWoken`, `ringTimesheet…`, `ringTimeOffChanged`, `ringCalendarChangeNotApplied`, `ringFileHeld`, `ringRuleHeld`, `ringLimitReached`, `ringWebhookHeld`, `ringChatConnectionStopped`, `ringChatChannelStopped`). Nothing is written there: the
+ * `ringWatchers`, `ringPageMentioned`, `ringPageCommented`, `ringIntakeReceived`, `ringIntakeWoken`, `ringTimesheet…`, `ringTimeOffChanged`, `ringCalendarChangeNotApplied`, `ringFileHeld`, `ringSignOffs`, `tellRecordCompleted`, `ringRuleHeld`, `ringLimitReached`, `ringWebhookHeld`, `ringChatConnectionStopped`, `ringChatChannelStopped`). Nothing is written there: the
  * bells of one transaction are gathered and written together after it
  * commits, in a transaction of their own, so a rolled-back change rings
  * nobody and a bell that fails never undoes the change (`deferAfterCommit`
@@ -39,12 +39,12 @@ import { formatKey } from '@/app-layer/domain/pm/work-item-key';
 import { isClosedCategory } from '@/app-layer/domain/pm/workflow-state';
 import { writePmBells, type PmBell } from '@/app-layer/notifications/pm/bells';
 import { readDeliveries, type DeliveryOf } from '@/app-layer/notifications/pm/deliveries';
-import { mailAutomationNotice, mailPageMentioned, mailPmNotices, mailTimesheetReturned, pmHomeLink, type PmMailNotice } from '@/app-layer/notifications/pm/mail';
+import { mailAutomationNotice, mailPageMentioned, mailPmNotices, mailRecordCompleted, mailSignOffRequested, mailTimesheetReturned, pmHomeLink, type PmMailNotice } from '@/app-layer/notifications/pm/mail';
 import { appLink } from '@/app-layer/notifications/app-link';
 import { resolveListRecipients } from '@/app-layer/notifications/pm/recipient-list';
 import { resolveTenantSlugForLinks, tenantPageLink } from '@/app-layer/notifications/tenant-link';
 import { resolveProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
-import { ChecklistRecordRepository } from '@/app-layer/repositories/pm/ChecklistRecordRepository';
+import { ChecklistRecordRepository, type SignOffFacts } from '@/app-layer/repositories/pm/ChecklistRecordRepository';
 import { FileRepository } from '@/app-layer/repositories/pm/FileRepository';
 import { IntakeRepository } from '@/app-layer/repositories/pm/IntakeRepository';
 import { PageRepository } from '@/app-layer/repositories/pm/PageRepository';
@@ -61,7 +61,7 @@ import { env } from '@/env';
 import type { AutomationRuleHold } from '@prisma/client';
 import type { PrismaTx } from '@/lib/db-context';
 import type { PmPermissionSet } from '@/lib/modules/pm/contract/roles';
-import { A_WORK_ITEM, SOMEBODY, watchPhrase, type PmBellKind } from '@/lib/modules/pm/notification-sentences';
+import { A_WORK_ITEM, SOMEBODY, checklistRecordLabel, watchPhrase, type PmBellKind } from '@/lib/modules/pm/notification-sentences';
 import { recordLabel } from '@/lib/notifications/stock-notifications';
 import { logger } from '@/lib/observability/logger';
 import { todayClock } from '@/lib/pm/clock';
@@ -776,6 +776,105 @@ export function ringFileHeld(db: PrismaTx, ctx: RequestContext, check: 'QUARANTI
             }
         }).then(() => undefined),
     );
+}
+
+// ─── Checklists ───────────────────────────────────────────────────────────
+
+/** Where a checklist record opens. */
+const recordLink = (slug: string | null, recordId: string) => tenantPageLink(slug, `/pm/checklists/records/${encodeURIComponent(recordId)}`);
+
+/** A bell about one sign-off, to one person. */
+const signOffBell = (ctx: RequestContext, slug: string | null, fact: SignOffFacts, says: 'ready' | 'needsSigner', userId: string): PmBell => ({
+    kind: says === 'ready' ? 'PM_CHECKLIST_SIGN_OFF_REQUESTED' : 'PM_CHECKLIST_SIGN_OFF_NEEDS_SIGNER',
+    userId,
+    params: { section: fact.sectionTitle, record: checklistRecordLabel({ ...fact, name: fact.recordName }) },
+    linkUrl: recordLink(slug, fact.recordId),
+    dedupeKey: bellKeys.signOff(ctx.tenantId, fact.recordId, fact.id, says, userId),
+});
+
+/**
+ * These sections of a checklist record became ready to sign (A33d; Islestone's
+ * decision 475): each one's named signer hears it, and by email at once unless
+ * they chose otherwise, while the sign-off is still theirs to give and they
+ * still read the record. Nobody, for a section their own act made ready;
+ * `unattended`: a file's check did, whoever asked for it.
+ */
+export function ringSignOffs(db: PrismaTx, ctx: RequestContext, signOffIds: readonly string[], unattended = false): void {
+    if (signOffIds.length === 0) return;
+    deferAfterCommit(db, ctx.tenantId, () =>
+        runInPmContext(ctx, async (after) => {
+            const asked = (await ChecklistRecordRepository.openSignOffs(after, ctx, signOffIds)).filter((f) => f.signerUserId !== null && (unattended || f.signerUserId !== ctx.userId));
+            if (asked.length === 0) return;
+            const signers = asked.map((f) => f.signerUserId!);
+            // One record's sign-offs, so one project's readers.
+            const readers = await PmMemberRepository.checklistReadersAmong(after, ctx, asked[0]!.projectId, signers, false);
+            const told = asked.filter((f) => readers.has(f.signerUserId!));
+            const slug = await resolveTenantSlugForLinks(after, ctx);
+            const { deliveryOf } = await writePmBells(after, ctx.tenantId, told.map((f) => signOffBell(ctx, slug, f, 'ready', f.signerUserId!)));
+            const mailed = told.filter((f) => deliveryOf(f.signerUserId!, 'PM_CHECKLIST_SIGN_OFF_REQUESTED').email === 'IMMEDIATE');
+            const contacts = mailed.length > 0 ? await PmMemberRepository.contactsOf(after, ctx, mailed.map((f) => f.signerUserId!)) : new Map();
+            for (const f of mailed) {
+                const [to, path] = [contacts.get(f.signerUserId!), recordLink(slug, f.recordId)];
+                // guardrail-allow: n+1 — one outbox row per section newly ready; a write readies one or two.
+                if (to && path !== null) await mailSignOffRequested(after, ctx, { signOffId: f.id, section: f.sectionTitle, record: checklistRecordLabel({ ...f, name: f.recordName }), path }, to);
+            }
+        }).then(() => undefined),
+    );
+}
+
+/**
+ * Sign-offs left with nobody to give them (A33d; Islestone's decisions 540 and
+ * 541), once a member's removal has committed: whoever may name another hears it,
+ * the record's starter while they still read it, or else the module's Owners.
+ * In the bell alone. Answers how many bells were new.
+ */
+export async function tellSignOffsWithoutSigner(db: PrismaTx, ctx: RequestContext): Promise<number> {
+    const facts = await ChecklistRecordRepository.signOffsWithoutSigner(db, ctx);
+    if (facts.length === 0) return 0;
+    const starters = new Map<string, Set<string>>();
+    for (const projectId of new Set(facts.map((f) => f.projectId))) {
+        // guardrail-allow: n+1 — one read a project, of the records one member signed for.
+        starters.set(projectId, await PmMemberRepository.checklistReadersAmong(db, ctx, projectId, facts.filter((f) => f.projectId === projectId).map((f) => f.startedByUserId), false));
+    }
+    const orphaned = facts.some((f) => !starters.get(f.projectId)!.has(f.startedByUserId));
+    const owners = orphaned ? await PmMemberRepository.holdersOf(db, ctx, (p) => p.pm_admin.allow_files, OWNERS_TOLD) : [];
+    const slug = await resolveTenantSlugForLinks(db, ctx);
+    const bells = facts.flatMap((f) => (starters.get(f.projectId)!.has(f.startedByUserId) ? [f.startedByUserId] : owners).map((userId) => signOffBell(ctx, slug, f, 'needsSigner', userId)));
+    return (await writePmBells(db, ctx.tenantId, bells)).count;
+}
+
+/** A completed record as its people are told of it: what it is, and what its checks came to. */
+export interface CompletedRecordNotice {
+    recordId: string;
+    name: string | null;
+    checklistName: string;
+    projectName: string;
+    counts: { passed: number; failed: number; notApplicable: number; opened: number };
+}
+
+/**
+ * A checklist record was completed (A33e; Islestone's decision 475): each of
+ * `people`, whom the caller resolved in this transaction, hears it once ever, in
+ * the bell and by email at once unless they chose otherwise. Answers how many
+ * emails were queued.
+ */
+export async function tellRecordCompleted(db: PrismaTx, ctx: RequestContext, done: CompletedRecordNotice, people: readonly string[]): Promise<number> {
+    if (people.length === 0) return 0;
+    const slug = await resolveTenantSlugForLinks(db, ctx);
+    const [path, record] = [recordLink(slug, done.recordId), checklistRecordLabel(done)];
+    const { passed, failed, notApplicable, opened } = done.counts;
+    const params = { record, passed: String(passed), failed: String(failed), notApplicable: String(notApplicable), opened: String(opened) };
+    const { deliveryOf } = await writePmBells(db, ctx.tenantId, people.map((userId) => ({ kind: 'PM_CHECKLIST_RECORD_COMPLETED', userId, params, linkUrl: path, dedupeKey: bellKeys.recordCompleted(ctx.tenantId, done.recordId, userId) })));
+    const mailed = people.filter((id) => deliveryOf(id, 'PM_CHECKLIST_RECORD_COMPLETED').email === 'IMMEDIATE');
+    if (path === null || mailed.length === 0) return 0;
+    const contacts = await PmMemberRepository.contactsOf(db, ctx, mailed);
+    let emails = 0;
+    for (const userId of mailed) {
+        const to = contacts.get(userId);
+        // guardrail-allow: n+1 — one outbox row a person: a list holds a bounded number, and a record its signers.
+        if (to && (await mailRecordCompleted(db, ctx, { recordId: done.recordId, userId, record, counts: done.counts, path }, to))) emails += 1;
+    }
+    return emails;
 }
 
 // ─── Automation rules ─────────────────────────────────────────────────────

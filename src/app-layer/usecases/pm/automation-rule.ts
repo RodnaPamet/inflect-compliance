@@ -232,6 +232,13 @@ async function checkRule(db: PrismaTx, ctx: RequestContext, ruleId: string | nul
 
 const jsonOrNull = (value: unknown) => (value === null || value === undefined ? Prisma.DbNull : (value as Prisma.InputJsonValue));
 
+/**
+ * What is stored of an action. A notice that posts to no Slack channel is stored without the field: the
+ * release before the channels reads a configuration strictly, and would hold such a rule if it took over again.
+ */
+const storedAction = ({ actionType, config }: PlannedRule['action']) =>
+    actionType === 'NOTIFY' && config.chatChannelIds.length === 0 ? { ...config, chatChannelIds: undefined } : config;
+
 /** The columns a checked rule is stored in. */
 const columnsOf = (rule: PlannedRule) => ({
     triggerEvent: rule.triggerEvent,
@@ -239,7 +246,7 @@ const columnsOf = (rule: PlannedRule) => ({
     conditionJson: jsonOrNull(rule.conditions),
     scheduleConfigJson: jsonOrNull(rule.schedule),
     actionType: rule.action.actionType,
-    actionConfigJson: JSON.stringify(rule.action.config),
+    actionConfigJson: JSON.stringify(storedAction(rule.action)),
     nextRuleId: rule.nextRuleId,
     elseRuleId: rule.elseRuleId,
 });

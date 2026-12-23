@@ -1040,7 +1040,8 @@ enum NotificationType {
   PM_PAGE_COMMENTED
   PM_FILE_QUARANTINED
   PM_FILE_UNCHECKED
-  // A33b, readers-first: a sign-off asked of a person, and a completed record.
+  // The later parts, readers first: each value shipped a release before its writer (decisions 812, 842).
+  // A33b: a sign-off asked of a person, and a completed record.
   PM_CHECKLIST_SIGN_OFF_REQUESTED
   PM_CHECKLIST_RECORD_COMPLETED
   // A35c: a rule's own notice, and three about rules, to those who manage them.
@@ -1162,7 +1163,8 @@ enum EmailNotificationType {
   PM_WORK_ITEM_REVIEW_RETURNED
   PM_TIMESHEET_RETURNED
   PM_PAGE_MENTIONED
-  // A33b, readers-first.
+  // The later parts, readers first (decisions 812, 842).
+  // A33b: the same two.
   PM_CHECKLIST_SIGN_OFF_REQUESTED
   PM_CHECKLIST_RECORD_COMPLETED
   // A35c: a rule's own notice, to whoever takes it at once.

@@ -38,6 +38,8 @@ interface PreferenceRule {
     readonly immediate: boolean;
     /** Rung in the bell alone: no email is offered. The CHECK `PmNotificationPreference_in_app_only_types` holds the same list. */
     readonly inAppOnly?: true;
+    /** Never taken in the daily digest, whose email carries no attachment (A33e). The CHECK `PmNotificationPreference_no_daily_types` holds the same list. */
+    readonly noDaily?: true;
     /** What the digest lists for a DAILY choice: the type's unread bells, or the work items themselves. */
     readonly digest: 'bells' | 'items';
     /** What its bell is about, which decides who may still read it (`bellSubject`); null where each bell's key says it. */
@@ -54,7 +56,10 @@ const rules = <T extends NotificationType>(m: Record<T, PreferenceRule>): Readon
  * due dates, watched items and comments on watched pages, none for intake. Of a review (its owner decision
  * 161): a request and a return at once, the reminders in the digest, a
  * completion in the bell only. A returned timesheet is mailed
- * at once, the other timesheet bells are not (its owner decision 276). Time off
+ * at once, the other timesheet bells are not (its owner decision 276), and so is a
+ * checklist section's sign-off asked of them (A33d; its owner decision 475). A completed
+ * checklist record is mailed at once or not at all, because its email carries the
+ * record's PDF and the digest carries none (A33e; 475). Time off
  * another person changed is told in the bell alone (its owner decision 300), and
  * so is a file the malware check holds (its owner decisions 462 and 463), and a
  * webhook put on hold (its owner decision 656). An automation
@@ -89,6 +94,8 @@ export const PREFERENCE_RULES = rules({
     PM_EMAIL_COMMENT_NOT_POSTED: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'ownReply' },
     PM_FILE_QUARANTINED: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'workItem' },
     PM_FILE_UNCHECKED: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'workItem' },
+    PM_CHECKLIST_SIGN_OFF_REQUESTED: { default: { inApp: true, email: 'IMMEDIATE' }, immediate: true, digest: 'bells', about: 'checklistRecord' },
+    PM_CHECKLIST_RECORD_COMPLETED: { default: { inApp: true, email: 'IMMEDIATE' }, immediate: true, noDaily: true, digest: 'bells', about: 'checklistRecord' },
     PM_AUTOMATION_NOTICE: { default: { inApp: true, email: 'DAILY' }, immediate: true, digest: 'bells', about: null },
     PM_AUTOMATION_RULE_HELD: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'automationRules' },
     PM_AUTOMATION_LIMIT_REACHED: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'automationRules' },
@@ -115,7 +122,7 @@ export const EMAIL_DELIVERIES = ['OFF', 'IMMEDIATE', 'DAILY'] as const satisfies
 /** The email choices a type offers. */
 export function emailChoicesFor(type: PreferenceType): EmailDelivery[] {
     const rule: PreferenceRule = PREFERENCE_RULES[type];
-    return EMAIL_DELIVERIES.filter((d) => d === 'OFF' || (!rule.inAppOnly && (d !== 'IMMEDIATE' || rule.immediate)));
+    return EMAIL_DELIVERIES.filter((d) => d === 'OFF' || (!rule.inAppOnly && (d === 'IMMEDIATE' ? rule.immediate : !rule.noDaily)));
 }
 
 /** What the workspace's settings allow (`TenantNotificationSettings`). */
@@ -146,6 +153,8 @@ export function resolveDelivery(type: PreferenceType, stored: { inApp: boolean; 
     const chosen: PreferenceChoice = stored ? { inApp: stored.inApp, email: stored.emailDelivery } : { ...rule.default };
     // A type that stopped offering "at once" would leave such a row: never louder than the type allows, never silently off.
     if (chosen.email === 'IMMEDIATE' && !rule.immediate) chosen.email = 'DAILY';
+    // And a stored "daily" of a type the digest never carries: at once, never silently off.
+    if (chosen.email === 'DAILY' && rule.noDaily) chosen.email = 'IMMEDIATE';
     if (rule.inAppOnly) chosen.email = 'OFF';
 
     const muted = ceiling.mutedInAppTypes.includes(type);
@@ -163,11 +172,12 @@ export function resolveDelivery(type: PreferenceType, stored: { inApp: boolean; 
     return { chosen, isDefault: !stored, inApp, email, inAppCap: chosen.inApp && muted ? 'WORKSPACE_MUTED' : null, emailCap };
 }
 
-/** Why a choice cannot be saved, or null: an email of a type told in the bell alone, "at once" where the type does not offer it, a digest of a type whose bell is off. */
-export function choiceRefusal(type: PreferenceType, choice: PreferenceChoice): 'EMAIL_NOT_OFFERED' | 'IMMEDIATE_NOT_OFFERED' | 'DAILY_NEEDS_IN_APP' | null {
+/** Why a choice cannot be saved, or null: an email of a type told in the bell alone, "at once" or the daily digest where the type does not offer it, a digest of a type whose bell is off. */
+export function choiceRefusal(type: PreferenceType, choice: PreferenceChoice): 'EMAIL_NOT_OFFERED' | 'IMMEDIATE_NOT_OFFERED' | 'DAILY_NOT_OFFERED' | 'DAILY_NEEDS_IN_APP' | null {
     const rule: PreferenceRule = PREFERENCE_RULES[type];
     if (choice.email !== 'OFF' && rule.inAppOnly) return 'EMAIL_NOT_OFFERED';
     if (choice.email === 'IMMEDIATE' && !rule.immediate) return 'IMMEDIATE_NOT_OFFERED';
+    if (choice.email === 'DAILY' && rule.noDaily) return 'DAILY_NOT_OFFERED';
     if (choice.email === 'DAILY' && !choice.inApp && rule.digest === 'bells') return 'DAILY_NEEDS_IN_APP';
     return null;
 }
