@@ -8,20 +8,12 @@ import { randomUUID } from 'crypto';
 import { NextRequest } from 'next/server';
 import type { PrismaClient } from '@prisma/client';
 import { isValidEgn } from '@/lib/erp/hr/identifiers';
-import { addCalendarDays, isWorkingDay } from '@/lib/working-days';
-import { todayPlus, type HrWorkspace } from './erp-hr-fixtures';
+import { todayPlus, workingDayFrom, type HrWorkspace } from './erp-hr-fixtures';
 import { repoRelativeFiles } from './repo-files';
 
 export const ROOT = 'src/app/api/t/[tenantSlug]/erp/hr/';
 export const command = () => `cmd-${randomUUID()}`;
 export const randomId = () => `c${randomUUID().replace(/-/g, '').slice(0, 24)}`;
-
-/** The first working day from `day`, forwards or back, public holidays passed over. */
-export function workingDayFrom(day: string, step: 1 | -1): string {
-    let at = day;
-    while (!isWorkingDay(at)) at = addCalendarDays(at, step);
-    return at;
-}
 
 export function egnOf(serial: number): string {
     const base = `850715${String(serial).padStart(3, '0')}`;
@@ -233,7 +225,7 @@ export async function world(prisma: PrismaClient, at: HrWorkspace, owner: string
     });
     const day = workingDayFrom(todayPlus(-7), -1);
     await made('POST shifts', { employmentId: e.id, shiftKind: 'WORKED', workedOn: day, startMinute: 540, endMinute: 1080, breakMinutes: 60, commandId: command() });
-    const sick = workingDayFrom(todayPlus(1), 1);
+    const sick = workingDayFrom(todayPlus(1));
     await made('POST absences', {
         employmentId: e.id, absenceKind: 'SICKNESS', startsOn: sick, endsOn: sick, commandId: command(),
         medicalCertificateRef: `CERT-${serial}`, medicalNote: `MEDNOTE ${serial}`,

@@ -17,9 +17,9 @@ import path from 'node:path';
 import { PrismaClient, Role } from '@prisma/client';
 
 import { prismaTestClient } from '../helpers/db';
-import { asDate, openHrWorkspace, todayPlus, type HrWorkspace } from '../helpers/erp-hr-fixtures';
+import { asDate, openHrWorkspace, todayPlus, workingDayFrom, type HrWorkspace } from '../helpers/erp-hr-fixtures';
 import {
-    ROUTES, REACH, SWEPT_APART, CANCEL, E, call, command, egnOf, loadHandlers, bare, nameOf, randomId, route, session, terms, workingDayFrom, world, type Extra, type Ids, type Key, type Route,
+    ROUTES, REACH, SWEPT_APART, CANCEL, E, call, command, egnOf, loadHandlers, bare, nameOf, randomId, route, session, terms, world, type Extra, type Ids, type Key, type Route,
 } from '../helpers/erp-hr-routes';
 import { loadPayrollHandlers } from '../helpers/erp-payroll-routes';
 import { REPO_ROOT, repoRelativeFiles } from '../helpers/repo-files';
@@ -29,6 +29,7 @@ import { generateApiKey } from '@/lib/auth/api-key-auth';
 import { readHrAccess } from '@/app-layer/usecases/erp/hr/access';
 import { readApprovedTimeForPayroll } from '@/app-layer/usecases/erp/hr/months';
 import { openEmploymentWhere } from '@/app-layer/usecases/erp/hr/policy';
+import { addCalendarDays } from '@/lib/working-days';
 
 jest.mock('@/lib/auth', () => ({
     __esModule: true,
@@ -95,7 +96,7 @@ beforeAll(async () => {
     // Older ones, so a page taken after a hidden or a foreign record would show something.
     for (let n = 0; n < 3; n += 1) {
         const e = await w.employ({ employeeId: await w.addEmployee(`Older ${n}`), startOn: todayPlus(-60), accountUserId: n === 0 ? who.reader : null });
-        const at = asDate('2026-11-02');
+        const at = asDate(todayPlus(-40));
         await prisma.erpShift.create({
             data: {
                 tenantId: w.tenantId, employmentId: e.id, shiftKind: 'PLANNED', workedOn: at, startsAt: at, endsAt: new Date(at.getTime() + 3_600_000), breakMinutes: 0,
@@ -411,7 +412,8 @@ describe('what a list gives away', () => {
         const lead = await w.addMember('lead', Role.READER, ['erp.payroll_view']);
         await w.employ({ employeeId: managerEmployeeId, startOn: todayPlus(-60), accountUserId: lead });
         await prisma.employee.updateMany({ where: { id: { in: [hidden.employeeId, open.employeeId] } }, data: { managerEmployeeId } });
-        const day = workingDayFrom(todayPlus(12), 1); // past the sickness `world` records
+        // The day after the sickness every employment of `world` already carries.
+        const day = workingDayFrom(addCalendarDays(workingDayFrom(todayPlus(1)), 1));
         const waiting = await prisma.erpAbsence.create({
             data: {
                 tenantId: w.tenantId, employmentId: hidden.employmentId, absenceKind: 'UNPAID_LEAVE', absenceStatus: 'REQUESTED',
