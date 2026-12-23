@@ -5,11 +5,11 @@
  * assigned in one action), an item waits on you, you were mentioned, your
  * review is asked or an item was returned, your timesheet was returned (A20a),
  * you were mentioned on a page (A26a), somebody commented on an item you watch
- * (A38a), an automation rule told you something
- * (A35c), and the daily digest.
+ * (A38a), a checklist section is ready for your sign-off (A33d), an automation
+ * rule told you something (A35c), and the daily digest.
  *
- * They name an item's key, title and type, a page's title, a due date, a review
- * step, who did it, a bell's own sentence, and the words an automation rule was
+ * They name an item's key, title and type, a page's title, a checklist record and
+ * its section, a due date, a review step, who did it, a bell's own sentence, and the words an automation rule was
  * given to say: never a description's, a page's, a comment's, a review
  * response's or a returned timesheet's text, which are encrypted at rest while
  * an email is not (Islestone's decision 130), but for the comment an email about a
@@ -65,7 +65,7 @@ function quoted(fields: ModuleEmailFields, t: WorkspaceTranslator): Quoted | und
 }
 
 /** The acts these emails tell a member of. */
-const ACTS: readonly EmailNotificationType[] = ['PM_WORK_ITEM_ASSIGNED', 'PM_WORK_ITEM_WAITING_ON', 'PM_WORK_ITEM_MENTIONED', 'PM_WORK_ITEM_REVIEW_REQUESTED', 'PM_WORK_ITEM_REVIEW_RETURNED', 'PM_TIMESHEET_RETURNED', 'PM_PAGE_MENTIONED', 'PM_AUTOMATION_NOTICE', 'PM_WORK_ITEM_COMMENTED'];
+const ACTS: readonly EmailNotificationType[] = ['PM_WORK_ITEM_ASSIGNED', 'PM_WORK_ITEM_WAITING_ON', 'PM_WORK_ITEM_MENTIONED', 'PM_WORK_ITEM_REVIEW_REQUESTED', 'PM_WORK_ITEM_REVIEW_RETURNED', 'PM_TIMESHEET_RETURNED', 'PM_PAGE_MENTIONED', 'PM_AUTOMATION_NOTICE', 'PM_WORK_ITEM_COMMENTED', 'PM_CHECKLIST_SIGN_OFF_REQUESTED'];
 
 /** The email to a member for `type`, or null when the type is not one of these. */
 export async function buildNoticeEmail(type: EmailNotificationType, fields: ModuleEmailFields, locale: Locale): Promise<ModuleEmailContent | null> {
@@ -107,6 +107,8 @@ export async function buildNoticeEmail(type: EmailNotificationType, fields: Modu
             return act(t('commented.subject', { label }), t('commented.heading'), greeting, t('commented.line', { who: who ?? t('mentioned.somebody') }), [label], href, t('openItem'), quoted(fields, t));
         case 'PM_PAGE_MENTIONED':
             return act(t('pageMentioned.subject', { label }), t('mentioned.heading'), greeting, t('pageMentioned.line', { who: who ?? t('mentioned.somebody') }), [label], href, t('pageMentioned.open'));
+        case 'PM_CHECKLIST_SIGN_OFF_REQUESTED':
+            return act(t('signOff.subject', { label }), t('signOff.heading'), greeting, t('signOff.line', { record: field(fields, 'record') }), [label], href, t('signOff.open'));
         case 'PM_WORK_ITEM_REVIEW_REQUESTED':
         case 'PM_WORK_ITEM_REVIEW_RETURNED': {
             const copy = type === 'PM_WORK_ITEM_REVIEW_REQUESTED' ? 'reviewRequested' : 'reviewReturned';
