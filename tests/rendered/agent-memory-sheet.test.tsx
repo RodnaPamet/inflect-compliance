@@ -63,6 +63,7 @@ function memory(id: string, text: string, extra: Partial<AgentMemoryWire> = {}):
         sourceRunId: 'run-1',
         subjectUserId: null,
         subjectName: null,
+        subjectIsMember: false,
         supersededAt: null,
         expiresAt: '2027-01-20T00:00:00.000Z',
         createdAt: '2026-12-20T10:00:00.000Z',
@@ -83,7 +84,7 @@ beforeEach(() => {
                 truncated: false,
                 memories: [
                     memory('m-1', '<b>Evidence</b> goes to the GRC share.'),
-                    memory('m-2', 'Mira prefers PDF.', { subjectUserId: 'u-mira', subjectName: 'Mira Member' }),
+                    memory('m-2', 'Mira prefers PDF.', { subjectUserId: 'u-mira', subjectName: 'Mira Member', subjectIsMember: true }),
                 ],
             }),
         };
@@ -105,6 +106,23 @@ it('renders memory text as text, with the person it is about', async () => {
     expect(document.querySelector('[data-testid="agent-memory-m-1"] b')).toBeNull();
     expect(screen.getByText('Mira Member')).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledWith('/api/t/acme/admin/agents/ag-1/memories');
+});
+
+it('tells a member with no name apart from a person who has left', async () => {
+    fetchMock.mockImplementation(async () => ({
+        ok: true,
+        json: async () => ({
+            truncated: false,
+            memories: [
+                memory('m-3', 'Signs off exports.', { subjectUserId: 'u-unnamed', subjectIsMember: true }),
+                memory('m-4', 'Owned vendor reviews.', { subjectUserId: 'u-left' }),
+            ],
+        }),
+    }));
+    renderSheet(true);
+    const unnamed = await screen.findByTestId('agent-memory-m-3');
+    expect(unnamed.textContent).toContain('a member with no name on their profile');
+    expect(screen.getByTestId('agent-memory-m-4').textContent).toContain('a person no longer in this workspace');
 });
 
 it('deletes one memory through the undo toast, aimed at that memory', async () => {
