@@ -6,7 +6,7 @@ inflect · agentic · agent personas · design v1 · 2026-12-21
 > 2026-12-21: eight starting points for an agent profile, written by Inflect,
 > on the IIA Three Lines model and the area of work. The **Current state**
 > section is true today; the **Roadmap** section is the plan, one pull request
-> per step, and Steps 1 to 4 are built. This document is the source of truth for
+> per step, and every step is built. This document is the source of truth for
 > intent. If the code contradicts a fact here, the code wins and the pull
 > request that finds it corrects this document. If a step would have to deviate
 > from a decision below, stop and ask the owner.
@@ -114,10 +114,10 @@ would fill the AI system's purpose, and why the caller may not adopt one, if
 they may not. POST adopts one as the profile's first version, at DRAFT. Rules,
 held by `tests/integration/agent-persona-adoption.test.ts`:
 
-- **It is switched off.** `AGENT_PERSONAS_ACTIVE`
-  (`src/lib/agentic/personas/brake.ts`) is `false`: both functions refuse first
-  (404, `PERSONAS_NOT_AVAILABLE`) until Step 5 releases it. The brake holds the
-  offering only; a version already adopted keeps its mark, approval and runs.
+- **It has a brake.** `AGENT_PERSONAS_ACTIVE`
+  (`src/lib/agentic/personas/brake.ts`) is `true`. Set back to `false`, both
+  functions refuse first (404, `PERSONAS_NOT_AVAILABLE`) and the picker is
+  hidden. The brake holds the offering only; a version already adopted keeps its mark, approval and runs.
 - **An adoption is an ordinary save.** It goes through `createAgentProfile`, so
   grants, skills, the text scan, the budgets and the second person's approval
   apply unchanged. Only this usecase may name a source
@@ -143,7 +143,7 @@ held by `tests/integration/agent-persona-adoption.test.ts`:
 "Start from a persona" is a button on the agent's Behaviour tab, beside the one
 that writes a profile from nothing (D1). It is shown only when the server says
 the viewer may adopt (`personasOffered` on the profile view), so it is hidden
-while personas are switched off. Rules, held by
+if the brake is on. Rules, held by
 `tests/rendered/agent-persona-picker.test.tsx`:
 
 - **The sheet only chooses.** It lists each persona with its line, areas and
@@ -205,8 +205,7 @@ and none is needed for a persona to be offered.
 
 1. **Catalogue and guards.** Built.
 2. **Source mark.** Built.
-3. **Adoption.** Built, and switched off until Step 5.
-4. **Picker.** Built, and hidden until Step 5.
-5. **Evaluation, red team, release.** The red team and the evaluation sets are
-   built. The release is `AGENT_PERSONAS_ACTIVE` set to `true`, in a change of
-   its own.
+3. **Adoption.** Built.
+4. **Picker.** Built.
+5. **Evaluation, red team, release.** Built and released. What remains is a
+   record per persona from a real model, which the owner starts.
