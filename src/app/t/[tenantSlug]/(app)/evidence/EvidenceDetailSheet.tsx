@@ -83,6 +83,8 @@ export interface EvidenceDetailSheetProps {
      * base can lack. Defaults to `canWrite`.
      */
     canEdit?: boolean;
+    /** The custom-role `evidence.download` grant, which the route asserts. */
+    canDownload?: boolean;
     /**
      * The linked-tasks panel's CREATE affordance — `tasks.create`, which is
      * what its POST is gated on. Separate from the key below because the two
@@ -173,6 +175,8 @@ interface EvidenceDetailPayload {
         assetId: string;
         asset: { id: string; key: string | null; name: string };
     }>;
+    /** Set when the record's file is an agent recertification's and the viewer may not read it. */
+    fileWithheld?: boolean;
     /** #6038 — how many audit evidence requests it answers (download gate). */
     _count?: { evidenceRequestLinks?: number };
     /** EP-3 — the controls this evidence satisfies (many-to-many). */
@@ -211,6 +215,7 @@ export function EvidenceDetailSheet({
     canWrite,
     canEditControlLinks = canWrite,
     canEdit = canWrite,
+    canDownload = true,
     canCreateTasks = canWrite,
     canEditTasks = canWrite,
     canAdmin,
@@ -238,14 +243,14 @@ export function EvidenceDetailSheet({
     const { mutate: mutateDetail } = detailQuery;
     // `downloadEvidenceFile`'s record gates. The preview reads the same
     // route, so it is gated with the download rather than left to 403.
-    const downloadAllowed = evidence
+    const downloadAllowed = evidence && !evidence.fileWithheld
         ? mayDownloadEvidenceFile(
               {
                   isArchived: evidence.isArchived,
                   controlLinkCount: (evidence.evidenceControlLinks ?? []).length,
                   requestLinkCount: evidence._count?.evidenceRequestLinks ?? 0,
               },
-              { canWrite },
+              { canWrite, canDownload },
           )
         : false;
     // What `content` means for this row — note / url / internal pathKey.
@@ -498,9 +503,13 @@ export function EvidenceDetailSheet({
                                     className="text-sm text-content-muted"
                                     id="evidence-sheet-download-refused"
                                 >
-                                    {evidence.isArchived
-                                        ? t('detail.downloadArchived')
-                                        : t('detail.downloadNeedsControl')}
+                                    {!canDownload
+                                        ? t('detail.downloadNotGranted')
+                                        : evidence.fileWithheld
+                                        ? t('detail.downloadAgentCampaign')
+                                        : evidence.isArchived
+                                          ? t('detail.downloadArchived')
+                                          : t('detail.downloadNeedsControl')}
                                 </p>
                             )}
                             {evidence.fileRecordId && downloadAllowed && (

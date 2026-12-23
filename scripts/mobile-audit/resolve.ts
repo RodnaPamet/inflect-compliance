@@ -158,8 +158,14 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
     // The PM module's record pages (Islestone module A3) open only in a
     // workspace that holds PM, and the seed workspace holds no module: each
     // one is reported, not dropped, until the audit runs with PM granted to it.
+    [`${T}/pm/cycles/[cycleId]`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM cycle' }),
     [`${T}/pm/projects/[projectKey]`]: async () =>
         ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM project' }),
+    [`${T}/pm/projects/[projectKey]/milestones`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM project' }),
+    [`${T}/pm/projects/[projectKey]/milestones/[milestoneId]`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM milestone' }),
     [`${T}/pm/work-items/[workItemKey]`]: async () =>
         ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM work item' }),
     [`${T}/admin/pm/teams/[teamId]`]: async () =>

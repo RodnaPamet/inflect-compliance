@@ -531,6 +531,15 @@ export function isSealedEnvelope(value: string | null | undefined): value is str
 }
 
 /**
+ * Whether a value that is not an envelope may be what is left of one: a version
+ * prefix with a long run of base64 right behind it. A hint for the person who
+ * reads the log, never a reason to treat the value differently.
+ */
+export function mayBeDamagedEnvelope(value: string): boolean {
+    return !isSealedEnvelope(value) && /^v[12]:[A-Za-z0-9+/]{24}/.test(value);
+}
+
+/**
  * Return the envelope version for a ciphertext, or null if the input
  * is not a recognised encrypted value. The encryption middleware
  * dispatches on this to route each ciphertext to the right key.

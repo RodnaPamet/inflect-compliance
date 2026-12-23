@@ -2,6 +2,7 @@
 
 import { useOrgEdition } from '@/lib/org-context-provider';
 import { orgRoleLabel, tenantRoleLabel } from '@/lib/edition/roles';
+import { startsWithCiphertext } from '@/lib/security/ciphertext-start';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { ScrollText } from 'lucide-react';
@@ -229,12 +230,12 @@ function word(t: OrgTranslate, keys: Record<string, string>, value: unknown): st
 /**
  * Defensive renderer — strips PII ciphertext envelopes that may leak
  * through if the read-side decryption fails. Same pattern as
- * `user-combobox.tsx::isCiphertextEnvelope` (PR #82).
+ * `user-combobox.tsx::readableField` (PR #82).
  */
 function readableField(value: string | null | undefined): string | null {
     const trimmed = value?.trim();
     if (!trimmed) return null;
-    if (trimmed.startsWith('v1:') || trimmed.startsWith('v2:')) return null;
+    if (startsWithCiphertext(trimmed)) return null;
     return trimmed;
 }
 

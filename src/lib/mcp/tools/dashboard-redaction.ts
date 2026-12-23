@@ -126,7 +126,8 @@ export const ACTIVITY_DOMAIN_ENTITIES = {
     'evidence.view': [
         'Evidence', 'EvidenceAssetLink', 'EvidenceControlLink', 'EvidenceReview',
         'EvidenceRiskLink', 'EvidenceTag', 'FileRecord',
-        // `logEvent` spelling of a file download (`usecases/file.ts`).
+        // The entity of a file download recorded by storage key. Nothing writes it
+        // any more, and the trail keeps the rows that did.
         'File',
     ],
     'policies.view': [
@@ -364,7 +365,9 @@ const MODULE_ENTITY_PREFIXES = ['crm', 'erp'] as const;
 export const MODULE_ACTIVITY_ENTITIES: readonly string[] = [
     'Team', 'WorkflowState', 'Project', 'ProjectKeyPrefix', 'ProjectKeySequence', 'WorkItemType',
     'WorkItem', 'WorkItemKeyAlias', 'WorkItemRelation', 'Label', 'WorkItemLabel', 'PmComment',
-    'WorkItemWatcher', 'WorkItemLink',
+    'WorkItemWatcher', 'WorkItemLink', 'CycleSchedule', 'Cycle', 'WorkItemTransition', 'CustomField',
+    'CustomFieldOption', 'CustomFieldValue', 'SavedView', 'Milestone', 'WorkItemTemplate',
+    'WorkItemTemplateLabel', 'ProjectTemplate', 'WorkItemRecurrence',
     // Platform rows that carry a module's event, or what a rule matched, whole.
     'ModuleOutboxEvent', 'AutomationExecution',
 ];

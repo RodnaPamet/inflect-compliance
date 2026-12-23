@@ -574,8 +574,8 @@ describeFn('FileRepository (integration — real DB)', () => {
 
     // R5-P1 #1 — `isFileOwnedByTenant` was removed. It treated a match on the
     // caller-writable `Evidence.content` as proof of file ownership (the
-    // cross-tenant read chain). Ownership now resolves through the tenant-scoped
-    // FileRecord directly in `downloadFile` (+ assertTenantKey).
+    // cross-tenant read chain). A file is served through the record that
+    // holds it, resolved in the caller's tenant.
 
     // ── RLS isolation ────────────────────────────────────────────────
 

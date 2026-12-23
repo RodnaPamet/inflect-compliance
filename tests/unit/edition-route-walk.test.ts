@@ -411,7 +411,6 @@ const FLAT_CONTEXT_DIRS = [
     'clauses',
     'dashboard',
     'evidence',
-    'files',
     'findings',
     'mapping',
     'notifications',

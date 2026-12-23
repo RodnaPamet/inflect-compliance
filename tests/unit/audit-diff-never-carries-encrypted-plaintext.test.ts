@@ -148,6 +148,25 @@ describe('an audit diff never carries an encrypted field’s plaintext (#5292)',
         expect((diff?.before as Record<string, unknown>)?.department).toBe('Sales');
     });
 
+    it.each([
+        ['Policy', 'description'],
+        ['ProcessMap', 'description'],
+        ['Framework', 'description'],
+    ])('%s.%s, sealed by its name and not by the manifest, is withheld the same way', (model, field) => {
+        expect(ENCRYPTED_FIELDS[model]).toBeUndefined();
+        const diff = buildDiffJson(
+            'update',
+            { [field]: 'v2:AbCdEf==', version: 2 },
+            { [field]: 'v2:AbCdEf==', version: 2 },
+            { [field]: 'the old plaintext description', version: 1 },
+            model,
+        );
+        expect(JSON.stringify(diff)).not.toContain('the old plaintext description');
+        expect(JSON.stringify(diff)).not.toContain('v2:');
+        expect(diff?.undiffableFields).toStrictEqual([field]);
+        expect(diff?.changedFields).toStrictEqual(['version']);
+    });
+
     it('and so does a call that passes NO model — the existing call shape', () => {
         // 300+ existing assertions call the 4-arg form. It must not change.
         const diff = buildDiffJson(

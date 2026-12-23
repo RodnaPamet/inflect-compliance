@@ -4,6 +4,7 @@ import { cachedSsrPayload } from '@/lib/cache/ssr-cache';
 import { taskRowScopeKey } from '@/lib/cache/list-cache';
 import { assertCanReadTasks } from '@/app-layer/policies/task.policies';
 import { TasksClient } from './TasksClient';
+import { ForbiddenPage } from '@/components/ForbiddenPage';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,6 +34,9 @@ export default async function TasksPage({
     const { tenantSlug } = await params;
     const sp = await searchParams;
     const ctx = await getTenantCtx({ tenantSlug });
+    if (!ctx.appPermissions.tasks.view) {
+        return <ForbiddenPage />;
+    }
 
     // Build filters from searchParams for server-side data fetch. The
     // whitelist mirrors the live filter keys (filter-defs) so a bookmarked

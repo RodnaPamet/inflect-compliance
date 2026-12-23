@@ -1,7 +1,12 @@
 import { RequestContext } from '../types';
 import { EvidenceRepository, EvidenceListFilters } from '../repositories/EvidenceRepository';
 import { assertCanRead, assertCanWrite, assertCanAdmin } from '../policies/common';
-import { assertCanReadEvidence, assertCanEditEvidence, assertCanUploadEvidence } from '../policies/evidence.policies';
+import {
+    assertCanDownloadEvidence,
+    assertCanEditEvidence,
+    assertCanReadEvidence,
+    assertCanUploadEvidence,
+} from '../policies/evidence.policies';
 import { logEvent } from '../events/audit';
 import { assertMayChangeEvidenceControlLinks } from './evidence-control-links';
 import { notFound, badRequest, forbidden, conflict } from '@/lib/errors/types';
@@ -11,6 +16,7 @@ import type { EvidenceType, ReviewCadence } from '@prisma/client';
 import { z } from 'zod';
 import { CreateEvidenceSchema, UpdateEvidenceSchema } from '@/lib/schemas';
 import { evidenceContentRole, isEvidenceContentEditable } from '@/lib/evidence-content';
+import { CONFINED_ROLES } from '@/lib/roles';
 import { sanitizePlainText, sanitizeUrlText } from '@/lib/security/sanitize';
 import { resolveTenantSlugForLinks, tenantPageLink } from '../notifications/tenant-link';
 import { refuseModuleTaskWrite } from './task-module';
@@ -113,6 +119,7 @@ export async function listEvidence(
     options: { take?: number } = {},
 ) {
     assertCanRead(ctx);
+    assertCanReadEvidence(ctx);
     return cachedListRead({
         ctx,
         entity: 'evidence',
@@ -134,6 +141,7 @@ export async function listEvidencePaginated(ctx: RequestContext, params: {
     filters?: { type?: string; controlId?: string; q?: string; archived?: boolean; expiring?: boolean };
 }) {
     assertCanRead(ctx);
+    assertCanReadEvidence(ctx);
     return cachedListRead({
         ctx,
         entity: 'evidence',
@@ -148,9 +156,15 @@ export async function listEvidencePaginated(ctx: RequestContext, params: {
 
 export async function getEvidence(ctx: RequestContext, id: string) {
     assertCanRead(ctx);
+    assertCanReadEvidence(ctx);
     return runInTenantContext(ctx, async (db) => {
         const evidence = await EvidenceRepository.getById(db, ctx, id);
         if (!evidence) throw notFound('Evidence not found');
+        // The record is everybody's who reads evidence; its file may not be.
+        const fileWithheld = evidence.fileRecordId
+            ? (await agentCampaignFilesWithheldFrom(db, ctx, [evidence.fileRecordId])).size > 0
+            : false;
+        const record = fileWithheld ? { ...evidence, fileWithheld: true as const } : evidence;
         // SP-3/audit — surface a SharePoint source link + last-sync time when
         // this evidence was imported from SharePoint (one mapping per evidence).
         const spMapping = await db.integrationSyncMapping.findFirst({
@@ -164,9 +178,9 @@ export async function getEvidence(ctx: RequestContext, id: string) {
         });
         // Only attach `sharePoint` when the evidence is SP-sourced — keeps the
         // shape unchanged for the common (non-SharePoint) case.
-        if (!spMapping?.sourceUrl) return evidence;
+        if (!spMapping?.sourceUrl) return record;
         return {
-            ...evidence,
+            ...record,
             sharePoint: {
                 sourceUrl: spMapping.sourceUrl,
                 lastSyncedAt: spMapping.lastSyncedAt ? spMapping.lastSyncedAt.toISOString() : null,
@@ -343,10 +357,13 @@ export async function updateEvidence(ctx: RequestContext, id: string, data: z.in
         // item voids the prior approval the same way replacing a file does:
         // the reviewer signed off on DIFFERENT content. Reset to SUBMITTED so
         // it re-enters review, but only when the content actually changes.
-        const contentReReview =
-            existing.status === 'APPROVED' &&
+        // The same change to an item already waiting leaves it waiting. Either
+        // way the person making it is recorded below as a submitter of what
+        // the reviewer will now read, so they do not decide it themselves.
+        const contentSubmitted =
             content !== undefined &&
-            content !== existing.content;
+            content !== existing.content &&
+            CHANGED_CONTENT_AWAITS_REVIEW.has(existing.status);
 
         // Only an owner the edit CHANGES is checked (#5164). The edit modal
         // sends the stored owner back on every save, so re-checking it made
@@ -359,7 +376,7 @@ export async function updateEvidence(ctx: RequestContext, id: string, data: z.in
         const evidence = await EvidenceRepository.update(db, ctx, id, {
             title,
             content,
-            ...(contentReReview ? { status: 'SUBMITTED' } : {}),
+            ...(contentSubmitted ? { status: 'SUBMITTED' } : {}),
             category,
             description,
             // B8 follow-up — folder is editable post-create. The
@@ -374,6 +391,7 @@ export async function updateEvidence(ctx: RequestContext, id: string, data: z.in
         });
 
         if (!evidence) throw notFound('Evidence not found');
+        if (contentSubmitted) await EvidenceRepository.addReview(db, ctx, id, 'SUBMITTED');
 
         // Tags reconcile to exactly the supplied set (three-state, like
         // controlIds): omitted ⇒ untouched, [] ⇒ cleared.
@@ -421,6 +439,7 @@ export async function updateEvidence(ctx: RequestContext, id: string, data: z.in
  */
 export async function linkEvidenceToControl(ctx: RequestContext, evidenceId: string, controlId: string) {
     assertCanWrite(ctx);
+    assertCanReadEvidence(ctx);
     const result = await runInTenantContext(ctx, async (db) => {
         const evidence = await EvidenceRepository.getById(db, ctx, evidenceId);
         if (!evidence) throw notFound('Evidence not found');
@@ -460,6 +479,7 @@ export async function linkEvidenceToControl(ctx: RequestContext, evidenceId: str
  */
 export async function unlinkEvidenceFromControl(ctx: RequestContext, evidenceId: string, controlId: string) {
     assertCanWrite(ctx);
+    assertCanReadEvidence(ctx);
     const result = await runInTenantContext(ctx, async (db) => {
         const evidence = await EvidenceRepository.getById(db, ctx, evidenceId);
         if (!evidence) throw notFound('Evidence not found');
@@ -513,22 +533,23 @@ const EVIDENCE_TRANSITIONS: Record<string, ReadonlySet<string>> = {
 };
 
 /**
- * Segregation of duties — resolve the person who authored/submitted a
- * piece of evidence so a reviewer can be blocked from approving their
- * own work. The submitter is the reviewer of the latest `SUBMITTED`
- * `EvidenceReview`; when no such review exists we fall back to the
- * evidence's `ownerUserId`. Enforced UNCONDITIONALLY — there is no
- * per-tenant "allow self-review" setting today.
+ * Segregation of duties — is `userId` one of the people who submitted what is
+ * now under review, so that they may not decide it? The submitters are those of
+ * `EvidenceRepository.getLatestSubmitters`; evidence nobody submitted answers
+ * with its `ownerUserId`. Asked by the single and the bulk path alike, and
+ * enforced UNCONDITIONALLY — there is no per-tenant "allow self-review"
+ * setting today.
  */
-async function resolveEvidenceSubmitter(
-    db: import('@/lib/db-context').PrismaTx,
-    ctx: RequestContext,
-    evidenceId: string,
-    ownerUserId: string | null,
-): Promise<string | null> {
-    const submitters = await EvidenceRepository.getLatestSubmitters(db, ctx, [evidenceId]);
-    return submitters.get(evidenceId) ?? ownerUserId ?? null;
+function isOwnSubmission(
+    submitters: ReadonlyMap<string, ReadonlySet<string>>,
+    evidence: { id: string; ownerUserId: string | null },
+    userId: string,
+): boolean {
+    return submitters.get(evidence.id)?.has(userId) ?? evidence.ownerUserId === userId;
 }
+
+/** The statuses under which changed content is (again) waiting for a reviewer. */
+const CHANGED_CONTENT_AWAITS_REVIEW: ReadonlySet<string> = new Set(['APPROVED', 'SUBMITTED']);
 
 /**
  * Fire the owner notification for an APPROVED / REJECTED decision.
@@ -582,7 +603,12 @@ async function notifyEvidenceOwner(
         // user whose id was stamped onto the row). Owners are validated at write
         // time now; this is the read-side backstop.
         const member = await db.tenantMembership.findFirst({
-            where: { tenantId: ctx.tenantId, userId: evidence.ownerUserId, status: 'ACTIVE' },
+            where: {
+                tenantId: ctx.tenantId,
+                userId: evidence.ownerUserId,
+                status: 'ACTIVE',
+                role: { notIn: [...CONFINED_ROLES] },
+            },
             select: { id: true },
         });
         if (!member) return;
@@ -618,7 +644,8 @@ export async function reviewEvidence(ctx: RequestContext, id: string, data: { ac
     if (action === 'SUBMITTED') {
         assertCanEditEvidence(ctx); // EDITOR-tier evidence.edit grant
     } else if (action === 'APPROVED' || action === 'REJECTED') {
-        assertCanAdmin(ctx); // ADMIN
+        assertCanAdmin(ctx); // ADMIN, who may also open what they review
+        assertCanReadEvidence(ctx);
     } else {
         throw badRequest('Invalid review action');
     }
@@ -650,8 +677,8 @@ export async function reviewEvidence(ctx: RequestContext, id: string, data: { ac
         // Segregation of duties — a reviewer may not approve/reject
         // evidence they submitted or own. Enforced unconditionally.
         if (newStatus === 'APPROVED' || newStatus === 'REJECTED') {
-            const submitterId = await resolveEvidenceSubmitter(db, ctx, id, evidence.ownerUserId ?? null);
-            if (submitterId && submitterId === ctx.userId) {
+            const submitters = await EvidenceRepository.getLatestSubmitters(db, ctx, [id]);
+            if (isOwnSubmission(submitters, evidence, ctx.userId)) {
                 throw forbidden(
                     'You cannot review evidence you submitted. Segregation of duties requires a different reviewer.',
                 );
@@ -700,6 +727,7 @@ import { withDeleted } from '@/lib/soft-delete';
 /** Bulk soft-delete evidence selected in the table action bar. */
 export async function bulkDeleteEvidence(ctx: RequestContext, evidenceIds: string[]) {
     assertCanAdmin(ctx);
+    assertCanEditEvidence(ctx);
     const result = await runInTenantContext(ctx, async (db) => {
         const rows = await EvidenceRepository.listByIds(db, ctx, evidenceIds);
         if (rows.length === 0) return { deleted: 0 };
@@ -724,6 +752,7 @@ export async function bulkDeleteEvidence(ctx: RequestContext, evidenceIds: strin
 
 export async function deleteEvidence(ctx: RequestContext, id: string) {
     assertCanAdmin(ctx);
+    assertCanEditEvidence(ctx);
     const result = await runInTenantContext(ctx, async (db) => {
         const evidence = await EvidenceRepository.getById(db, ctx, id);
         if (!evidence) throw notFound('Evidence not found');
@@ -752,6 +781,7 @@ export async function deleteEvidence(ctx: RequestContext, id: string) {
 }
 
 export async function restoreEvidence(ctx: RequestContext, id: string) {
+    assertCanEditEvidence(ctx);
     const result = await restoreEntity(ctx, 'Evidence', id);
     await bumpEntityCacheVersion(ctx, 'evidence');
     // Its file comes back into the knowledge index, in the parser's window.
@@ -763,6 +793,7 @@ export async function restoreEvidence(ctx: RequestContext, id: string) {
 }
 
 export async function purgeEvidence(ctx: RequestContext, id: string) {
+    assertCanEditEvidence(ctx);
     const result = await purgeEntity(ctx, 'Evidence', id);
     await bumpEntityCacheVersion(ctx, 'evidence');
     return result;
@@ -770,6 +801,7 @@ export async function purgeEvidence(ctx: RequestContext, id: string) {
 
 export async function listEvidenceWithDeleted(ctx: RequestContext) {
     assertCanAdmin(ctx);
+    assertCanReadEvidence(ctx);
     return runInTenantContext(ctx, (db) =>
         db.evidence.findMany(withDeleted({ where: { tenantId: ctx.tenantId }, orderBy: { createdAt: 'desc' as const } }))
     );
@@ -780,6 +812,7 @@ export async function listEvidenceWithDeleted(ctx: RequestContext) {
  */
 export async function getEvidenceMetrics(ctx: RequestContext) {
     assertCanAdmin(ctx);
+    assertCanReadEvidence(ctx);
     const tenantId = ctx.tenantId;
 
     return runInTenantContext(ctx, async (db) => {
@@ -854,6 +887,7 @@ export async function getEvidenceMetrics(ctx: RequestContext) {
  */
 export async function getEvidenceRetentionMetrics(ctx: RequestContext) {
     assertCanRead(ctx);
+    assertCanReadEvidence(ctx);
     return runInTenantContext(ctx, (db) =>
         EvidenceRepository.retentionMetrics(db, ctx),
     );
@@ -874,6 +908,7 @@ import type { StorageDomain } from '@/lib/storage';
 import { isDownloadAllowed, getBlockedReason } from '@/lib/storage/av-scan';
 import { scanUploadOrRefuse } from '../services/file-scan';
 import { runWithWrittenFile } from '../services/written-file';
+import { agentCampaignFilesWithheldFrom, assertMayReadAgentCampaignFile } from '../services/agent-campaign-evidence-access';
 import { SIGNED_DOWNLOAD_URL_TTL_SECONDS } from '@/lib/storage/signed-url-policy';
 import { Readable } from 'stream';
 import { env } from '@/env';
@@ -1293,6 +1328,7 @@ interface FileVersionRecord {
  */
 export async function getEvidenceFileVersions(ctx: RequestContext, evidenceId: string) {
     assertCanRead(ctx);
+    assertCanReadEvidence(ctx);
 
     return runInTenantContext(ctx, async (db) => {
         const evidence = await db.evidence.findFirst({
@@ -1367,18 +1403,12 @@ export async function replaceEvidenceFile(ctx: RequestContext, evidenceId: strin
     const target = await runInTenantContext(ctx, async (db) => {
         const ev = await db.evidence.findFirst({
             where: { id: evidenceId, tenantId: ctx.tenantId, deletedAt: null },
-            select: { id: true, type: true, fileRecordId: true, fileVersion: true, title: true, status: true },
+            select: { id: true, type: true, fileRecordId: true, fileVersion: true, title: true },
         });
         if (!ev) throw notFound('Evidence not found');
         if (ev.type !== 'FILE') throw badRequest('NOT_FILE_EVIDENCE', 'Only FILE-type evidence can have its file replaced');
         return ev;
     });
-
-    // R5-P2 #4 — swapping the bytes under an APPROVED artifact must void the
-    // prior approval: the reviewer signed off on DIFFERENT content. Reset to
-    // SUBMITTED so it re-enters the review queue instead of silently carrying
-    // an APPROVED badge over unreviewed bytes.
-    const requiresReReview = target.status === 'APPROVED';
 
     const storage = getStorageProvider();
     const originalName = file.name || 'unnamed';
@@ -1422,6 +1452,20 @@ export async function replaceEvidenceFile(ctx: RequestContext, evidenceId: strin
     );
 
     const result = await runWithWrittenFile(ctx, { storage, pathKey }, async (db) => {
+        // R5-P2 #4 — swapping the bytes under an APPROVED artifact must void the
+        // prior approval: the reviewer signed off on DIFFERENT content. Reset to
+        // SUBMITTED so it re-enters the review queue instead of silently carrying
+        // an APPROVED badge over unreviewed bytes. As for an edited body, the
+        // person replacing the file becomes a submitter of what is under review.
+        // Read here, not with `target`: an approval can land during the scan and
+        // the write to storage.
+        const current = await db.evidence.findFirst({
+            where: { id: evidenceId, tenantId: ctx.tenantId, deletedAt: null },
+            select: { status: true },
+        });
+        if (!current) throw notFound('Evidence not found');
+        const fileSubmitted = CHANGED_CONTENT_AWAITS_REVIEW.has(current.status);
+
         // New FileRecord, chained to the one it supersedes.
         const fileRecord = await FileRepository.createPending(db, ctx, {
             pathKey,
@@ -1441,8 +1485,8 @@ export async function replaceEvidenceFile(ctx: RequestContext, evidenceId: strin
             });
         }
 
-        // Repoint the Evidence at the new file + bump the version. Status,
-        // reviews, retention, and control links are untouched.
+        // Repoint the Evidence at the new file + bump the version. Retention
+        // and control links are untouched.
         const updated = await db.evidence.update({
             where: { id: evidenceId },
             data: {
@@ -1451,9 +1495,10 @@ export async function replaceEvidenceFile(ctx: RequestContext, evidenceId: strin
                 fileSize: writeResult.sizeBytes,
                 content: pathKey,
                 fileVersion: target.fileVersion + 1,
-                ...(requiresReReview ? { status: 'SUBMITTED' } : {}),
+                ...(fileSubmitted ? { status: 'SUBMITTED' } : {}),
             },
         });
+        if (fileSubmitted) await EvidenceRepository.addReview(db, ctx, evidenceId, 'SUBMITTED');
 
         await logEvent(db, ctx, {
             action: 'EVIDENCE_FILE_REPLACED',
@@ -1504,6 +1549,7 @@ export async function replaceEvidenceFile(ctx: RequestContext, evidenceId: strin
  */
 export async function getEvidenceFileRecord(ctx: RequestContext, fileId: string) {
     assertCanRead(ctx);
+    assertCanReadEvidence(ctx);
 
     return runInTenantContext(ctx, async (db) => {
         const fileRecord = await FileRepository.getById(db, ctx, fileId);
@@ -1576,6 +1622,7 @@ export async function downloadEvidenceFile(
     options: { purpose?: EvidenceFilePurpose } = {},
 ) {
     assertCanRead(ctx);
+    assertCanDownloadEvidence(ctx);
     return runInTenantContext(ctx, (db) =>
         serveEvidenceFileInTx(db, ctx, fileId, options.purpose ?? 'download', memberHolderRule(ctx)),
     );
@@ -1586,7 +1633,8 @@ export async function downloadEvidenceFile(
  * (#6043: shared with the External auditor's download, which brings its own
  * `holderRule`). The gates, in order: a STORED file in the tenant, the tenant
  * key, the AV scan, the version chain walked to its head, an owning record
- * that is neither orphaned, deleted nor archived — then the caller's rule.
+ * that is neither orphaned, deleted nor archived — then the caller's rule,
+ * then the rule of a file an agent recertification filed.
  * Only then is `EVIDENCE_DOWNLOADED` / `EVIDENCE_PREVIEWED` written and the
  * file read.
  */
@@ -1692,6 +1740,7 @@ export async function serveEvidenceFileInTx(
         }
 
         await holderRule(db, evidence, live);
+        await assertMayReadAgentCampaignFile(db, ctx, fileId);
 
         await logEvent(db, ctx, {
             action: EVIDENCE_FILE_AUDIT_ACTION[purpose],
@@ -1809,7 +1858,7 @@ export async function bulkAssignEvidence(
  *
  * This mirrors the single-item `reviewEvidence` approval semantics
  * rather than bypassing them:
- *   - reviewer tier required (`assertCanAdmin`);
+ *   - reviewer tier required (`assertCanAdmin`), and `evidence.view`;
  *   - only rows currently in `SUBMITTED` are eligible — DRAFT /
  *     REJECTED / NEEDS_REVIEW / already-APPROVED are skipped, so the
  *     SUBMITTED intermediate is never bypassed;
@@ -1826,6 +1875,7 @@ export async function bulkAssignEvidence(
  */
 export async function bulkApproveEvidence(ctx: RequestContext, evidenceIds: string[]) {
     assertCanAdmin(ctx);
+    assertCanReadEvidence(ctx);
     const counts = await runInTenantContext(ctx, async (db) => {
         const rows = await EvidenceRepository.listByIds(db, ctx, evidenceIds);
         const submitted = rows.filter((r) => r.status === 'SUBMITTED');
@@ -1841,8 +1891,7 @@ export async function bulkApproveEvidence(ctx: RequestContext, evidenceIds: stri
         const toApprove: typeof submitted = [];
         let skippedSelfReview = 0;
         for (const r of submitted) {
-            const submitterId = submitters.get(r.id) ?? r.ownerUserId ?? null;
-            if (submitterId && submitterId === ctx.userId) {
+            if (isOwnSubmission(submitters, r, ctx.userId)) {
                 skippedSelfReview += 1;
             } else {
                 toApprove.push(r);
@@ -1860,7 +1909,12 @@ export async function bulkApproveEvidence(ctx: RequestContext, evidenceIds: stri
             ];
             const owners = ownerIds.length > 0
                 ? await db.tenantMembership.findMany({
-                    where: { tenantId: ctx.tenantId, userId: { in: ownerIds }, status: 'ACTIVE' },
+                    where: {
+                        tenantId: ctx.tenantId,
+                        userId: { in: ownerIds },
+                        status: 'ACTIVE',
+                        role: { notIn: [...CONFINED_ROLES] },
+                    },
                     select: { userId: true },
                     take: ownerIds.length,
                 })

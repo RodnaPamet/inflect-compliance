@@ -13,7 +13,7 @@
 import type { PrismaClient } from '@prisma/client';
 import type { RequestContext } from '../types';
 import { runInTenantContext } from '@/lib/db-context';
-import { assertCanRead } from '../policies/common';
+import { assertCanReadRisk } from '../policies/risk.policies';
 import { resolveALE } from './fair-calculator';
 import { riskStatusNeedsTreatment } from '../domain/risk-status';
 
@@ -84,7 +84,7 @@ export async function cleanupSnapshots(db: PrismaClient, tenantId: string, reten
 }
 
 export async function getRiskHistory(ctx: RequestContext, riskId: string, opts: { since?: Date; until?: Date } = {}) {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     return runInTenantContext(ctx, (db) =>
         db.riskSnapshot.findMany({
             where: { tenantId: ctx.tenantId, riskId, ...(opts.since || opts.until ? { snapshotAt: { ...(opts.since ? { gte: opts.since } : {}), ...(opts.until ? { lte: opts.until } : {}) } } : {}) },
@@ -94,7 +94,7 @@ export async function getRiskHistory(ctx: RequestContext, riskId: string, opts: 
 }
 
 export async function getPortfolioTrend(ctx: RequestContext, opts: { since?: Date; until?: Date } = {}) {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     return runInTenantContext(ctx, (db) =>
         db.portfolioSnapshot.findMany({
             where: { tenantId: ctx.tenantId, ...(opts.since || opts.until ? { snapshotAt: { ...(opts.since ? { gte: opts.since } : {}), ...(opts.until ? { lte: opts.until } : {}) } } : {}) },

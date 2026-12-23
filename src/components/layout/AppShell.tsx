@@ -95,6 +95,8 @@ interface AppShellProps {
      * Compliance's. Forwarded to `<TopChrome brand>`.
      */
     brand?: { initials: string; ariaLabel: string };
+    /** The account menu's Help row (Infleqt Audit 5b). Forwarded to `<TopChrome helpHref>`. */
+    helpHref?: string;
     children: React.ReactNode;
 }
 
@@ -126,6 +128,7 @@ export function AppShell({
     variant = 'tenant',
     topBarActions,
     brand,
+    helpHref,
     children,
 }: AppShellProps) {
     const handleLogout = useCallback(async () => {
@@ -177,6 +180,7 @@ export function AppShell({
                     onMobileMenuClick={onMobileMenuClick}
                     actions={topBarActions}
                     brand={brand}
+                    helpHref={helpHref}
                     // T08 (#3003) — sign-out is handed down, not imported.
                     // `UserMenu` no longer pulls `signOut` from
                     // `next-auth/react`, so a vendoring product does not

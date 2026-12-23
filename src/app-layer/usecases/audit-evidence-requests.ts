@@ -74,11 +74,13 @@ import {
     assertCanTagEvidenceRequests,
     assertCanTransitionEvidenceRequest,
 } from '../policies/audit-evidence-request.policies';
+import { assertCanDownloadEvidence } from '../policies/evidence.policies';
 import { enqueueEmail } from '../notifications/enqueue';
 import {
     buildEvidenceRequestStepDedupeKey,
     createEvidenceRequestNotifications,
     evidenceRequestRecipients,
+    mayHearOfEvidenceRequest,
     type EvidenceRequestStepKind,
 } from '../notifications/evidence-request';
 import { logEvent } from '../events/audit';
@@ -1818,10 +1820,12 @@ async function promoteClientItemsInTx(db: PrismaTx, ctx: RequestContext, row: Re
  * The bytes of a file the company uploaded, for anybody who reads the request
  * on the auditor side. The item is read beside that read
  * (`assertCanReadEvidenceRequests` and `loadRequest`, which keeps a draft from
- * anybody not doing fieldwork); the serving gates are the Client's own.
+ * anybody not doing fieldwork); the serving gates are the Client's own. The file
+ * is evidence, so the member's own evidence grants decide its download too.
  */
 export async function downloadRequestClientFile(ctx: RequestContext, requestId: string, itemId: string) {
     assertCanReadEvidenceRequests(ctx);
+    assertCanDownloadEvidence(ctx);
     return runInTenantContext(ctx, async (db) => {
         const row = await loadRequest(db, ctx, requestId);
         const item = await db.auditEvidenceRequestClientItem.findFirst({
@@ -1941,8 +1945,10 @@ function stepStamp(
  * Ring the bell for a step that has committed (#6040). Its own transaction,
  * after the step's, and it never throws: a bell that fails is logged and never
  * undoes the step. The audience is the kind's (`notifications/evidence-request.ts`),
- * without the actor, and only people still ACTIVE in this tenant. A request
- * never sent rings nobody: a draft, or a draft being cancelled. `onlyUserIds` narrows it (people added by an edit); `actAt` names the
+ * without the actor, and only people still ACTIVE in this tenant whose role
+ * hears of it (`mayHearOfEvidenceRequest`). A request never sent rings nobody:
+ * a draft, or a draft being cancelled. `onlyUserIds` narrows it (people added
+ * by an edit); `actAt` names the
  * act when the step wrote no stamp of its own.
  */
 export async function notifyEvidenceRequestStep(
@@ -1987,10 +1993,10 @@ export async function notifyEvidenceRequestStep(
             if (everyone.length === 0 && !subscribed) return;
             const memberships = await db.tenantMembership.findMany({
                 where: { tenantId: ctx.tenantId, userId: { in: everyone }, status: 'ACTIVE' },
-                select: { userId: true, evidenceRequestStatusBells: true },
+                select: { userId: true, role: true, evidenceRequestStatusBells: true },
                 take: everyone.length,
             });
-            const active = new Set(memberships.map((m) => m.userId));
+            const roleOf = new Map(memberships.map((m) => [m.userId, m.role]));
             // Infleqt Audit 3c (owner decision 69): in an audit edition
             // workspace an auditor hears a status change only with their own
             // switch on. Somebody asked to answer is always told.
@@ -2000,7 +2006,11 @@ export async function notifyEvidenceRequestStep(
                 const actAt = opts.actAt ?? stepStamp(kind, row) ?? new Date();
                 const askedOf = new Set(row.requestees.map((p) => p.userId));
                 const told = applyRequestBells(
-                    people.filter((id) => active.has(id) && (!auditEdition || askedOf.has(id) || bellsOn.has(id))),
+                    people.filter(
+                        (id) =>
+                            mayHearOfEvidenceRequest(roleOf.get(id), askedOf.has(id)) &&
+                            (!auditEdition || askedOf.has(id) || bellsOn.has(id)),
+                    ),
                     choicesOf(bells, row.id),
                     { subscribersHear: true, actorUserId: ctx.userId },
                 ).filter((id) => !only || only.has(id));
@@ -2027,7 +2037,7 @@ export async function notifyEvidenceRequestStep(
 /**
  * One email per requestee per act, listing every request the act opened for
  * them (an act opens requests of one audit). Addresses are resolved through an ACTIVE membership
- * of this tenant. A failure is logged and never undoes the opening.
+ * of this tenant, never an External auditor's. A failure is logged and never undoes the opening.
  */
 export async function emailOpenedRequests(ctx: RequestContext, requestIds: readonly string[]): Promise<void> {
     if (!ctx.tenantSlug || requestIds.length === 0) return;
@@ -2050,7 +2060,12 @@ export async function emailOpenedRequests(ctx: RequestContext, requestIds: reado
             const people = [...new Set(rows.flatMap((r) => r.requestees.map((p) => p.userId)))];
             if (people.length === 0) return;
             const memberships = await db.tenantMembership.findMany({
-                where: { tenantId: ctx.tenantId, userId: { in: people }, status: 'ACTIVE' },
+                where: {
+                    tenantId: ctx.tenantId,
+                    userId: { in: people },
+                    status: 'ACTIVE',
+                    role: { not: 'EXTERNAL_AUDITOR' },
+                },
                 select: { userId: true, role: true, user: { select: { email: true, name: true } } },
                 take: people.length,
             });

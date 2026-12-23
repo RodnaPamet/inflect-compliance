@@ -43,6 +43,9 @@ model Team {
   workflowStates WorkflowState[]
   projects       Project[]
   labels         Label[]
+  /// A6: the team's cycles and its cycle schedule.
+  cycles         Cycle[]
+  cycleSchedule  CycleSchedule?
 
   @@unique([id, tenantId])
   @@unique([tenantId, name])
@@ -99,9 +102,16 @@ model Project {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  team      Team       @relation(fields: [teamId, tenantId], references: [id, tenantId], onDelete: Restrict)
-  workItems WorkItem[]
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  team         Team          @relation(fields: [teamId, tenantId], references: [id, tenantId], onDelete: Restrict)
+  workItems    WorkItem[]
+  /// A5a: the project's custom fields and its saved views.
+  customFields CustomField[]
+  savedViews   SavedView[]
+  /// A7a: the project's milestones.
+  milestones   Milestone[]
+  /// A7c: the project's item templates.
+  itemTemplates WorkItemTemplate[]
 
   @@unique([id, tenantId])
   /// Target of WorkItem's composite FK: an item's team is its project's team.
@@ -165,6 +175,8 @@ model WorkItemType {
 
   tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   workItems WorkItem[]
+  /// A7c: the item templates of this type (RESTRICT: a type an active template names is not deleted).
+  templates WorkItemTemplate[]
 
   @@unique([tenantId, name])
   @@unique([id, tenantId])
@@ -195,6 +207,10 @@ model WorkItem {
   /// Denormalised; held by the composite FK to `WorkflowState`.
   stateCategory   WorkflowStateCategory
   priority        WorkItemPriority      @default(NONE)
+  /// The "urgent first" sort's rank (URGENT 1 … NONE 5), written ONLY by the
+  /// trigger `work_item_priority_rank` (Islestone's 2.4; A5b): Postgres orders
+  /// the enum by declaration, which sorts NONE first.
+  priorityRank    Int                   @default(5)
   /// The one accountable person (Islestone's ADR 0003): a member, FK to
   /// `TenantMembership(tenantId, userId)`, ON DELETE RESTRICT; the module's
   /// member-removal hook clears it first.
@@ -220,6 +236,24 @@ model WorkItem {
   deletedByUserId String?
   /// Rows deleted together share it, so a restore brings back exactly them.
   deletionId      String?
+  /// A6: the cycle of the item's own team it is planned in, by the composite
+  /// FK to `Cycle(id, teamId, tenantId)`, RESTRICT: deleting a named cycle
+  /// clears its items first. A move to another team clears it in the same
+  /// `UPDATE`.
+  cycleId         String?
+  /// A7a: the milestone of the item's own project it is aimed at, by the
+  /// composite FK to `Milestone(id, projectId, tenantId)`, NO ACTION: a
+  /// workspace's or project's cascade passes, a plain delete of a named
+  /// milestone is refused (the usecase clears its items first). A move to
+  /// another project clears it in the same `UPDATE`.
+  milestoneId     String?
+  /// A7d: the repeat this item is an occurrence of, by the composite FK to
+  /// `WorkItemRecurrence(id, tenantId)`, `ON DELETE SET NULL ("recurrenceId")`
+  /// in SQL: stopping a repeat keeps its items.
+  recurrenceId    String?
+  /// A7d: the occurrence's date; set exactly while `recurrenceId` is (a
+  /// CHECK, and one item per rule and date by a partial unique).
+  occurrenceOn    DateTime?             @db.Date
 
   tenant    Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   project   Project           @relation(fields: [projectId, teamId, tenantId], references: [id, teamId, tenantId], onDelete: Cascade)
@@ -227,15 +261,22 @@ model WorkItem {
   type      WorkItemType      @relation(fields: [typeId, tenantId], references: [id, tenantId], onDelete: Restrict)
   assignee  TenantMembership? @relation("PmWorkItemAssignee", fields: [tenantId, assigneeId], references: [tenantId, userId], onDelete: Restrict)
   createdBy User              @relation("PmWorkItemCreator", fields: [createdByUserId], references: [id])
+  cycle     Cycle?            @relation(fields: [cycleId, teamId, tenantId], references: [id, teamId, tenantId], onDelete: Restrict, onUpdate: NoAction)
+  milestone Milestone?        @relation(fields: [milestoneId, projectId, tenantId], references: [id, projectId, tenantId], onDelete: NoAction, onUpdate: NoAction)
   parent    WorkItem?         @relation("PmWorkItemParent", fields: [parentId, projectId, tenantId], references: [id, projectId, tenantId], onDelete: NoAction, onUpdate: NoAction)
   subItems  WorkItem[]        @relation("PmWorkItemParent")
+  recurrence  WorkItemRecurrence? @relation("PmRecurrenceOccurrences", fields: [recurrenceId, tenantId], references: [id, tenantId], onDelete: SetNull, onUpdate: NoAction)
+  /// A7d: the repeat set on this item.
+  repeat      WorkItemRecurrence? @relation("PmRecurrenceSource")
 
-  relationsFrom WorkItemRelation[] @relation("PmWorkItemRelationFrom")
-  relationsTo   WorkItemRelation[] @relation("PmWorkItemRelationTo")
-  labels        WorkItemLabel[]
-  comments      PmComment[]
-  watchers      WorkItemWatcher[]
-  links         WorkItemLink[]
+  relationsFrom     WorkItemRelation[] @relation("PmWorkItemRelationFrom")
+  relationsTo       WorkItemRelation[] @relation("PmWorkItemRelationTo")
+  labels            WorkItemLabel[]
+  comments          PmComment[]
+  watchers          WorkItemWatcher[]
+  links             WorkItemLink[]
+  /// A5a: the item's custom-field values.
+  customFieldValues CustomFieldValue[]
 
   @@unique([tenantId, projectId, number])
   @@unique([id, tenantId])
@@ -249,10 +290,20 @@ model WorkItem {
   @@index([tenantId, parentId, sortKey])
   @@index([tenantId, createdByUserId, createdAt])
   @@index([tenantId, projectId, updatedAt, id])
+  /// The list sorts by created, due date and priority (A5b).
+  @@index([tenantId, projectId, createdAt, id])
+  @@index([tenantId, projectId, dueDate, id])
+  @@index([tenantId, projectId, priorityRank, id])
   @@index([tenantId, sortKey, id])
   @@index([tenantId, assigneeId, sortKey, id])
   @@index([tenantId, dueDate, id])
   @@index([tenantId, typeId])
+  /// A6: a cycle's counts and the burn-up's scope.
+  @@index([tenantId, cycleId, stateCategory])
+  /// A7a: a milestone's progress and its delete's items.
+  @@index([tenantId, milestoneId, stateCategory])
+  /// A7d: a rule's occurrences (the series mark, the job's check).
+  @@index([tenantId, recurrenceId])
   /// Deleting or merging a state finds its items across projects.
   @@index([tenantId, stateId])
   @@index([tenantId, deletionId])
@@ -319,6 +370,8 @@ model Label {
   tenant    Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   team      Team?           @relation(fields: [teamId, tenantId], references: [id, tenantId], onDelete: Cascade)
   workItems WorkItemLabel[]
+  /// A7c: the item templates that give this label.
+  templates WorkItemTemplateLabel[]
 
   @@unique([id, tenantId])
   @@unique([tenantId, teamId, name])

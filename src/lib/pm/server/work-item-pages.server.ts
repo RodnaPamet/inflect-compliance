@@ -8,15 +8,22 @@
  */
 import { getTenantCtx } from '@/app-layer/context';
 import type { RequestContext } from '@/app-layer/types';
+import { savedViewAffordances } from '@/app-layer/policies/pm/saved-view';
+import { holdsPmKey } from '@/app-layer/usecases/pm/policy';
 import { getPmWorkItemViewConfig, workItemAffordances } from '@/app-layer/usecases/pm/work-item-views';
 import { isAppError } from '@/lib/errors/types';
-import type { WorkItemAffordances, WorkItemViewConfig } from '@/lib/pm/work-items/types';
+import type { SavedViewAffordances, WorkItemAffordances, WorkItemViewConfig } from '@/lib/pm/work-items/types';
 
-export async function pmWorkItemPageContext(tenantSlug: string): Promise<{ ctx: RequestContext; config: WorkItemViewConfig; affordances: WorkItemAffordances }> {
+export async function pmWorkItemPageContext(
+    tenantSlug: string,
+    opts: { projectKeyPrefix?: string } = {},
+): Promise<{ ctx: RequestContext; config: WorkItemViewConfig; affordances: WorkItemAffordances; savedViews: SavedViewAffordances | null }> {
     try {
         const ctx = await getTenantCtx({ tenantSlug });
-        const config = await getPmWorkItemViewConfig(ctx);
-        return { ctx, config, affordances: workItemAffordances(ctx) };
+        const config = await getPmWorkItemViewConfig(ctx, opts);
+        // A5c4: the views menu only for a reader of views; what it offers is the server's.
+        const savedViews = holdsPmKey(ctx, 'pm_views', 'view') ? savedViewAffordances(ctx) : null;
+        return { ctx, config, affordances: workItemAffordances(ctx), savedViews };
     } catch (err) {
         // `next/navigation` is reached dynamically: nothing under `src/lib` may
         // import a Next-only module statically (the worker bundles this tree).

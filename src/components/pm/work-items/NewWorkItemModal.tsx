@@ -3,9 +3,12 @@
 /**
  * Create a PM work item: title, description, project (unless the view fixes
  * it), type, state, priority, assignee, labels and due date (Islestone module
- * A3; Islestone's `NewWorkItemModal.tsx`, same licensor, cut to A2's fields:
- * templates, cycles, milestones, custom fields, field sets and estimates
- * arrive with their areas, and the description's editor with A12). The
+ * A3; Islestone's `NewWorkItemModal.tsx`, same licensor; cycles came with
+ * A6, milestones with A7, item templates with A7c3; custom fields, field sets
+ * and estimates arrive with their areas, and the description's editor with
+ * A12). From a template, the form is filled from it and only what the person
+ * then changes is sent: the server applies the rest, its sub-items and field
+ * values, and skips what no longer fits. The
  * description is plain text the server keeps as an item-text document by its
  * lines. The server's refusal is shown in the dialog with the text kept;
  * closing a dirty form asks first. The created row reaches every list through
@@ -24,11 +27,13 @@ import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { Textarea } from '@/components/ui/textarea';
 import { ApiClientError } from '@/lib/pm/data/api-client';
+import { itemTextPlainText } from '@/lib/pm/item-text';
 import type { WorkItemDetailData, WorkItemPriority } from '@/lib/pm/work-items/types';
 
+import { useItemTemplates } from './data/use-item-templates';
 import { useWorkConfig } from './data/use-work-config';
 import { useWorkItemMutations } from './data/use-work-item-mutations';
-import { AssigneePicker, LabelsPicker, PriorityPicker, StatePicker, TypePicker } from './pickers';
+import { AssigneePicker, CyclePicker, LabelsPicker, MilestonePicker, PriorityPicker, StatePicker, TypePicker } from './pickers';
 
 export interface NewWorkItemInitial {
     projectId?: string;
@@ -36,6 +41,10 @@ export interface NewWorkItemInitial {
     parentId?: string;
     /** Shown above the form when a parent is preset. */
     parentKey?: string;
+    /** The cycle a new item joins (a cycle's page, A6c), when it is the project's team's. */
+    cycleId?: string;
+    /** The milestone a new item counts towards (a milestone's page, A7b), when it is the project's. */
+    milestoneId?: string;
 }
 
 interface FormState {
@@ -48,7 +57,14 @@ interface FormState {
     assigneeId: string | null;
     labelIds: string[];
     dueDate: string | null;
+    cycleId: string | null;
+    milestoneId: string | null;
+    /** The item template the form started from (A7c3), or none. */
+    templateId: string | null;
 }
+
+/** The fields a template fills; once chosen, only what the person then changes is sent (the server applies the rest). */
+const TEMPLATE_FIELDS = ['title', 'description', 'typeId', 'priority', 'assigneeId', 'labelIds', 'dueDate', 'milestoneId'] as const;
 
 export function NewWorkItemModal({
     open,
@@ -83,10 +99,15 @@ export function NewWorkItemModal({
             assigneeId: null,
             labelIds: [],
             dueDate: null,
+            cycleId: initial?.cycleId && config.cycleById.get(initial.cycleId)?.teamId === teamId ? initial.cycleId : null,
+            milestoneId: initial?.milestoneId && config.milestoneById.get(initial.milestoneId)?.projectId === projectId ? initial.milestoneId : null,
+            templateId: null,
         };
     }, [config, initial, liveProjects]);
 
     const [form, setForm] = useState<FormState>(blank);
+    // The fields the person changed since a template filled the form.
+    const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
     const [error, setError] = useState<string | null>(null);
     const [submitting, setSubmitting] = useState(false);
     const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -97,6 +118,7 @@ export function NewWorkItemModal({
     useEffect(() => {
         if (open && !wasOpen.current) {
             setForm(blank);
+            setTouched(new Set());
             setError(null);
         }
         wasOpen.current = open;
@@ -109,7 +131,33 @@ export function NewWorkItemModal({
         if (dirty && !submitting) setConfirmDiscard(true);
         else onOpenChange(false);
     };
-    const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
+    const set = <K extends keyof FormState>(key: K, value: FormState[K]) => {
+        setForm((f) => ({ ...f, [key]: value }));
+        setTouched((prev) => (prev.has(key) ? prev : new Set([...prev, key])));
+    };
+    const { data: templates } = useItemTemplates(open && form.projectId ? form.projectId : null);
+
+    /** Fill the form from a template; the server applies its sub-items and field values. */
+    const applyTemplate = (templateId: string | null) => {
+        const tpl = templateId ? (templates ?? []).find((x) => x.id === templateId) : undefined;
+        setTouched(new Set());
+        if (!tpl) {
+            setForm((f) => ({ ...f, templateId: null }));
+            return;
+        }
+        const due = tpl.dueInDays !== null ? new Date(Date.now() + tpl.dueInDays * 86_400_000) : null;
+        setForm((f) => ({
+            ...f,
+            templateId: tpl.id,
+            title: tpl.title,
+            description: tpl.description ? itemTextPlainText(tpl.description) : '',
+            typeId: tpl.typeId ?? f.typeId,
+            priority: tpl.priority,
+            assigneeId: tpl.assigneeId,
+            labelIds: tpl.labelIds,
+            dueDate: due ? toYMD(due) : null,
+        }));
+    };
 
     const changeProject = (projectId: string) => {
         const team = config.projectById.get(projectId)?.teamId ?? '';
@@ -122,6 +170,12 @@ export function NewWorkItemModal({
                 const label = config.labelById.get(id);
                 return !!label && (label.teamId === null || label.teamId === team);
             }),
+            // A cycle belongs to a team: another team's project clears it.
+            cycleId: f.cycleId && config.cycleById.get(f.cycleId)?.teamId === team ? f.cycleId : null,
+            // A milestone belongs to a project: another project clears it.
+            milestoneId: f.milestoneId && config.milestoneById.get(f.milestoneId)?.projectId === projectId ? f.milestoneId : null,
+            // A template belongs to a project.
+            templateId: null,
         }));
     };
 
@@ -133,7 +187,7 @@ export function NewWorkItemModal({
         }
         setSubmitting(true);
         setError(null);
-        const result = await mutations.create({
+        const full: Record<string, unknown> = {
             projectId: form.projectId,
             typeId: form.typeId,
             title: form.title.trim(),
@@ -143,8 +197,24 @@ export function NewWorkItemModal({
             ...(form.assigneeId ? { assigneeId: form.assigneeId } : {}),
             ...(form.labelIds.length ? { labelIds: form.labelIds } : {}),
             ...(form.dueDate ? { dueDate: form.dueDate } : {}),
+            ...(form.cycleId ? { cycleId: form.cycleId } : {}),
+            ...(form.milestoneId ? { milestoneId: form.milestoneId } : {}),
             ...(initial?.parentId ? { parentId: initial.parentId } : {}),
-        });
+        };
+        // From a template, send it and only what the person changed: the
+        // server fills the rest (and skips what no longer fits, naming it).
+        const body: Record<string, unknown> = form.templateId
+            ? Object.fromEntries(Object.entries(full).filter(([k]) => !(TEMPLATE_FIELDS as readonly string[]).includes(k) || touched.has(k)))
+            : full;
+        if (form.templateId) {
+            body.templateId = form.templateId;
+            if (touched.has('dueDate') && !form.dueDate) body.dueDate = null;
+            if (touched.has('assigneeId') && !form.assigneeId) body.assigneeId = null;
+            if (touched.has('labelIds') && form.labelIds.length === 0) body.labelIds = [];
+            if (touched.has('description') && !form.description.trim()) body.description = null;
+            if (touched.has('milestoneId') && !form.milestoneId) body.milestoneId = null;
+        }
+        const result = await mutations.create(body);
         setSubmitting(false);
         if (result instanceof ApiClientError) {
             setError(result.reason ?? t('toast.failed'));
@@ -155,6 +225,7 @@ export function NewWorkItemModal({
     };
 
     const projectOptions = liveProjects.map((p) => ({ value: p.id, label: `${p.name} (${p.keyPrefix})` }));
+    const templateOptions = [{ value: '', label: t('new.noTemplate') }, ...(templates ?? []).map((x) => ({ value: x.id, label: x.name }))];
 
     return (
         <>
@@ -173,6 +244,17 @@ export function NewWorkItemModal({
                     <Modal.Body>
                         <div className="space-y-default">
                             {liveProjects.length === 0 && <p role="alert">{t('new.noProjects')}</p>}
+                            {(templates ?? []).length > 0 && (
+                                <FormField label={t('fields.template')} description={form.templateId ? t('new.templateHint') : undefined}>
+                                    <Combobox
+                                        id="pm-work-item-template-input"
+                                        selected={templateOptions.find((o) => o.value === (form.templateId ?? '')) ?? null}
+                                        setSelected={(o) => o && applyTemplate(o.value || null)}
+                                        options={templateOptions}
+                                        caret
+                                    />
+                                </FormField>
+                            )}
                             <FormField label={t('fields.title')} required>
                                 <Input id="pm-work-item-title-input" value={form.title} onChange={(e) => set('title', e.target.value)} autoFocus maxLength={500} />
                             </FormField>
@@ -208,6 +290,16 @@ export function NewWorkItemModal({
                                 <FormField label={t('fields.labels')}>
                                     <LabelsPicker id="pm-work-item-labels-input" teamId={teamId} value={form.labelIds} onChange={(v) => set('labelIds', v)} />
                                 </FormField>
+                                {config.openCyclesOfTeam(teamId).length > 0 && (
+                                    <FormField label={t('fields.cycle')}>
+                                        <CyclePicker id="pm-work-item-cycle-input" teamId={teamId} value={form.cycleId} onChange={(v) => set('cycleId', v)} />
+                                    </FormField>
+                                )}
+                                {config.milestonesOfProject(form.projectId).length > 0 && (
+                                    <FormField label={t('fields.milestone')}>
+                                        <MilestonePicker id="pm-work-item-milestone-input" projectId={form.projectId} value={form.milestoneId} onChange={(v) => set('milestoneId', v)} />
+                                    </FormField>
+                                )}
                                 <FormField label={t('fields.dueDate')}>
                                     <DatePicker id="pm-work-item-due-input" value={parseYMD(form.dueDate)} onChange={(d) => set('dueDate', toYMD(d))} clearable />
                                 </FormField>

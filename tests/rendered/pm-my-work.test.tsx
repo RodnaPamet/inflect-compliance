@@ -77,9 +77,12 @@ const CONFIG: WorkItemViewConfig = {
     states: [{ id: 's-todo', teamId: 't-core', name: 'Todo', category: 'UNSTARTED', isDefault: true }],
     types: [{ id: 'ty-task', name: 'Task', icon: null, color: null }],
     labels: [],
+    customFields: [],
+    cycles: [],
+    milestones: [],
 };
-const ALL: WorkItemAffordances = { create: true, edit: true, assign: true, comment: true, delete: true };
-const READ: WorkItemAffordances = { create: false, edit: false, assign: false, comment: false, delete: false };
+const ALL: WorkItemAffordances = { create: true, edit: true, assign: true, comment: true, delete: true, manageCustomFields: true };
+const READ: WorkItemAffordances = { create: false, edit: false, assign: false, comment: false, delete: false, manageCustomFields: false };
 
 const MINE: WorkItemRow = {
     id: 'w-1',
@@ -95,6 +98,7 @@ const MINE: WorkItemRow = {
     assigneeId: 'u-ana',
     createdByUserId: 'u-bo',
     parentId: null,
+    cycleId: null, milestoneId: null,
     sortKey: 'a0',
     startDate: null,
     dueDate: null,

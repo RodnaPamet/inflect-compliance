@@ -113,6 +113,8 @@ export interface PersonaOption {
     intendedPurpose: string;
     input: Omit<ProfileDraftSource, 'flow' | 'subagents' | 'compactionThresholdTokens' | 'deferredToolNames'>;
     ungrantedTools: string[];
+    /** Tools it names that no agent is offered in this deployment today, granted or not. */
+    unavailableTools: string[];
 }
 
 export interface PersonaOptions {

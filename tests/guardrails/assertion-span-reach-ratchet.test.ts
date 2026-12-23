@@ -227,7 +227,9 @@ const UNBOUNDED_INTERIOR_SPAN_BASELINE = 138;
 //   edge limiter's call to a `trust:` prefix; the scope is a fixed word now and
 //   the needle is the whole call. It was bounded, so the unbounded baseline
 //   does not move.
-const INTERIOR_SPAN_BASELINE = 290;
+// 290 -> 289 (2026-12-22): `evidence-review-authz`'s re-review check reads each
+//   usecase through `functionBodyOf`, and its bounded span went. Measured.
+const INTERIOR_SPAN_BASELINE = 289;
 
 /**
  * `toMatch` arguments whose pattern this detector could not recover.

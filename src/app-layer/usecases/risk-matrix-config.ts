@@ -27,7 +27,7 @@
 import type { Prisma } from '@prisma/client';
 
 import { runInTenantContext } from '@/lib/db/rls-middleware';
-import { assertCanRead } from '@/app-layer/policies/common';
+import { assertCanReadRisk } from '@/app-layer/policies/risk.policies';
 import { forbidden, badRequest } from '@/lib/errors/types';
 import { logEvent } from '@/app-layer/events/audit';
 import { bumpEntityCacheVersion } from '@/lib/cache/list-cache';
@@ -64,7 +64,7 @@ import type { RequestContext } from '@/app-layer/types';
 export async function getRiskMatrixConfig(
     ctx: RequestContext,
 ): Promise<RiskMatrixConfigShape> {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     const row = await runInTenantContext(ctx, (db) =>
         db.riskMatrixConfig.findUnique({
             where: { tenantId: ctx.tenantId },
@@ -89,7 +89,7 @@ export async function getRiskMatrixConfig(
  * never by the number of risks.
  */
 export async function listRiskLevelsInUse(ctx: RequestContext): Promise<RiskLevelsInUse[]> {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     const groups = await runInTenantContext(ctx, (db) =>
         db.risk.groupBy({
             by: ['likelihood', 'impact', 'residualLikelihood', 'residualImpact'],

@@ -759,6 +759,40 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     WorkItemLabel:
         'repositories/pm/LabelRepository.ts drains one label\'s rows (equality on tenantId and labelId, ORDER BY workItemId, ' +
         'take 500), served by [tenantId, labelId, workItemId].',
+    CustomField:
+        "repositories/pm/CustomFieldRepository.ts lists one project's fields (equality on tenantId and projectId, ORDER BY "
+        + 'sortKey, id, take 50) and reads the given ids; served by [tenantId, projectId, sortKey] (A5a).',
+    CustomFieldValue:
+        "repositories/pm/CustomFieldRepository.ts reads one item's values (equality on tenantId and workItemId, ORDER BY id, "
+        + "take 200) and one item's held options of a field; served by [tenantId, workItemId] (A5a).",
+    SavedView:
+        "repositories/pm/SavedViewRepository.ts lists the views a person may read (equality on tenantId, the person's own or "
+        + 'SHARED, an optional projectId, ORDER BY name, id, take 201), served by [tenantId, createdByUserId, projectId] and '
+        + '[tenantId, visibility, projectId]; a workspace holds tens of views (A5a).',
+    Cycle:
+        "repositories/pm/CycleRepository.ts lists a team's or the workspace's cycles (equality on tenantId and teamId, ORDER BY "
+        + "startsOn, id, take 500), served by [tenantId, teamId, startsOn]; the rollover's open cycles by [tenantId, completedAt, "
+        + 'endsOn]; a team makes a cycle a fortnight (A6a).',
+    WorkItemRecurrence:
+        "repositories/pm/RecurrenceRepository.ts reads a workspace's due repeats (equality on tenantId, nextOccurrenceOn <= a "
+        + 'horizon, ORDER BY nextOccurrenceOn, id, take 1,000), served by [tenantId, nextOccurrenceOn] (A7d).',
+    ProjectTemplate:
+        "repositories/pm/ProjectTemplateRepository.ts lists a workspace's project templates (equality on tenantId, ORDER BY "
+        + 'sortKey, id, take 200), served by [tenantId, sortKey]; a workspace holds a handful (A7c2).',
+    WorkItemTemplate:
+        "repositories/pm/WorkItemTemplateRepository.ts lists a project's item templates (equality on tenantId and projectId, ORDER BY "
+        + 'sortKey, id, take 200), served by [tenantId, projectId, sortKey]; a project holds a handful (A7c1).',
+    Milestone:
+        "repositories/pm/MilestoneRepository.ts lists a project's milestones (equality on tenantId and projectId, ORDER BY "
+        + 'sortKey, id, take 200), served by [tenantId, projectId, sortKey], and the views\' milestones of a set of projects '
+        + '(projectId IN, take 2,000) by the same index; a project holds a handful (A7a).',
+    CycleSchedule:
+        "repositories/pm/CycleRepository.ts lists the workspace's schedules (equality on tenantId, take 500), one per team, "
+        + 'served by [tenantId, teamId] (A6a).',
+    WorkItemTransition:
+        "repositories/pm/WorkItemTransitionRepository.ts reads the items ever in a cycle (equality on tenantId and cycleId, "
+        + 'DISTINCT workItemId, take 5,001), served by [tenantId, cycleId, workItemId], and those items\' rows (equality on '
+        + 'tenantId, workItemId IN, at <= now, take 100,000), served by [tenantId, workItemId, at] (A6b).',
     CrmQuoteDocumentLink:
         'usecases/crm/quote-documents.ts reads one revision\'s customer links newest first (equality on tenantId ' +
         'and revisionId, ORDER BY createdAt DESC, take 100), served by [tenantId, revisionId, createdAt]; a ' +
@@ -1224,7 +1258,7 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     UserCalendarConnection: 'listCalendarConnections filters by (tenantId, userId) and orders by provider — covered by the tenantId-leading @@unique([tenantId, userId, provider]); bounded take = the provider count (2). The push fan-out\'s (tenantId, provider, revokedAt) scan has its own composite.',
     UserCalendarEventMapping: 'The calendar push\'s MappingStore.list (#5937 step 2) filters by (tenantId, userId, provider) for one person\'s one connection — the leading three columns of @@index([tenantId, userId, provider, state]) and of the @@unique identity key; ordered by id only for a stable read; bounded take = MAPPING_READ_CAP.',
     Employee: 'listEmployees filters by tenantId (+status IN) — covered by @@index([tenantId, status]); bounded take = PERSONNEL_ROSTER_CAP + 1, and a count over the same filter only when that cap is passed. The #3051 step-5c target populations read (tenantId, status TERMINATED) with the same index, one of them adding hrisRecordId IS NOT NULL as an in-page filter; bounded take = MAX_POPULATION_ROWS + 1.',
-    EvidenceReview: 'getLatestSubmitters (evidence review-gate SoD) filters by (tenantId, evidenceId IN […]) + action equality, orders by createdAt desc — covered by @@index([tenantId, evidenceId]); action is a small in-page equality filter; bounded by the evidenceId set (bulk cap ≤100).',
+    EvidenceReview: 'getLatestSubmitters (evidence review-gate SoD) filters by (tenantId, evidenceId IN […]) + action IN, orders by createdAt desc — covered by @@index([tenantId, evidenceId]); action is a small in-page filter; bounded by the evidenceId set (bulk cap ≤100).',
     EvidenceControlLink: 'listControlLinks filters by (tenantId, evidenceId) — covered by @@index([tenantId, evidenceId]); bounded by the single evidence row it lists links for.',
     EvidenceRiskLink: 'Risk evidence tab filters by (tenantId, riskId) — covered by @@index([tenantId, riskId]); bounded by take: 500.',
     EvidenceAssetLink: 'Asset evidence tab filters by (tenantId, assetId) — covered by @@index([tenantId, assetId]); bounded by take: 500.',

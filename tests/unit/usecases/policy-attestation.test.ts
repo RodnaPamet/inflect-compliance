@@ -309,7 +309,7 @@ describe('requirePolicyAcknowledgement (campaign)', () => {
         tenantDb.policyAcknowledgementAssignment.createManyAndReturn.mockResolvedValueOnce([{ userId: 'u1' }]);
         await requirePolicyAcknowledgement(makeRequestContext('ADMIN'), 'p1', { audience: { type: 'role', role: 'EDITOR' as any } });
         const where = tenantDb.tenantMembership.findMany.mock.calls[0][0].where;
-        expect(where.role).toBe('EDITOR');
+        expect(where.role).toEqual({ equals: 'EDITOR', notIn: ['EXTERNAL_AUDITOR', 'CLIENT'] });
         expect(where.status).toBe('ACTIVE');
     });
 });
@@ -333,7 +333,7 @@ describe('getPolicyAcknowledgementRoster', () => {
 
         const roster = await getPolicyAcknowledgementRoster(makeRequestContext(role), 'p1');
 
-        expect(policyCalls).toEqual(['audit']);
+        expect(policyCalls).toEqual(['audit', 'read']);
         expect(roster.acknowledgedCount).toBe(1);
         expect(roster.attestations.map((a) => a.userId)).toEqual(['u1']);
     });
@@ -442,8 +442,13 @@ describe('requirePolicyAcknowledgement audiences and notifications', () => {
 
         expect(out).toEqual({ policyVersionId: 'v1', assignedCount: 1 });
         const where = tenantDb.tenantMembership.findMany.mock.calls[0][0].where;
-        expect(where).toEqual({ tenantId: 'tenant-1', status: 'ACTIVE', userId: { in: ['u1', 'stale-id'] } });
-        expect(where).not.toHaveProperty('role');
+        // No role is asked for; the roles that cannot open a policy are left out.
+        expect(where).toEqual({
+            tenantId: 'tenant-1',
+            status: 'ACTIVE',
+            role: { notIn: ['EXTERNAL_AUDITOR', 'CLIENT'] },
+            userId: { in: ['u1', 'stale-id'] },
+        });
         expect(tenantDb.policyAcknowledgementAssignment.createManyAndReturn.mock.calls[0][0].data).toHaveLength(1);
     });
 

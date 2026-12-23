@@ -372,11 +372,13 @@ describeFn('the PM work items', () => {
         expect(config.teams.map((t) => t.id)).toContain(teamId);
         expect(config.states.filter((s) => s.teamId === teamId).map((s) => s.name)).toEqual(expect.arrayContaining(['Todo', 'Done']));
         expect(config.types.length).toBeGreaterThan(0);
+        // A page across projects carries no custom fields (A5c).
+        expect(config.customFields).toEqual([]);
         const roster = (await listPmMembers(viewer)).map((m) => m.id);
         // An AI_ADMIN holds no role in the module, so no picker offers them.
         expect(roster).toEqual(expect.arrayContaining([users.owner, users.member, users.viewer]));
         expect(roster).not.toContain(users.outsider);
-        expect(workItemAffordances(viewer)).toEqual({ create: false, edit: false, assign: false, comment: false, delete: false });
+        expect(workItemAffordances(viewer)).toEqual({ create: false, edit: false, assign: false, comment: false, delete: false, manageCustomFields: false });
         expect(workItemAffordances(as('member', 'MEMBER', A, 'EDITOR'))).toMatchObject({ create: true, edit: true, comment: true });
         // A workspace that does not hold the module reads none of it.
         expect(await reason(getPmWorkItemViewConfig(as('owner', 'OWNER', B)))).toBe('MODULE_NOT_GRANTED');

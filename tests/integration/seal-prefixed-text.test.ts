@@ -9,6 +9,7 @@ import { randomUUID } from 'crypto';
 import type { PrismaClient } from '@prisma/client';
 import { DB_AVAILABLE } from './db-helper';
 import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
+import { elapseDekHold } from '../helpers/dek-rotation';
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
 import prisma from '@/lib/prisma';
@@ -196,6 +197,7 @@ describeFn('values that begin with an envelope prefix and are not envelopes', ()
     test('a key rotation that an unreadable value held up finishes after the repair', async () => {
         const id = await store(UNREADABLE);
         await rotateTenantDek({ tenantId, initiatedByUserId: userId });
+        await elapseDekHold(raw, tenantId);
         const sweep = () => runTenantDekRotation({ tenantId, initiatedByUserId: userId });
         expect(await sweep()).toMatchObject({ totalErrors: 1, previousEncryptedDekCleared: false });
 

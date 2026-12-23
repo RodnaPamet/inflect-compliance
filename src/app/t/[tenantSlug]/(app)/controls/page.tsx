@@ -4,6 +4,7 @@ import { cachedSsrPayload } from '@/lib/cache/ssr-cache';
 import { taskRowScopeKey } from '@/lib/cache/list-cache';
 import { assertCanReadControls } from '@/app-layer/policies/control.policies';
 import { ControlsClient } from './ControlsClient';
+import { ForbiddenPage } from '@/components/ForbiddenPage';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,6 +32,9 @@ export default async function ControlsPage({
     const { tenantSlug } = await params;
     const sp = await searchParams;
     const ctx = await getTenantCtx({ tenantSlug });
+    if (!ctx.appPermissions.controls.view) {
+        return <ForbiddenPage />;
+    }
 
     // Build filters from searchParams for server-side data fetch.
     // Keys here must stay in sync with the Controls filter config
@@ -92,7 +96,7 @@ export default async function ControlsPage({
                 // `risks.create`.
                 risks: { create: ctx.appPermissions.risks.create },
                 // Bulk delete and the Deleted view's Restore / Purge routes
-                // are `requirePermission('admin.manage')`.
+                // are `admin.manage` + `controls.edit`.
                 admin: { manage: ctx.appPermissions.admin.manage },
             }}
         />
