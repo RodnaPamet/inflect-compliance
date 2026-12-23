@@ -136,6 +136,13 @@ describe('two people at once', () => {
         expect(sent.filter((m) => m === 'done')).toHaveLength(1);
         const receipt = (n: string) => recordReceipt(s.signer, a.id, { ...said(NOW), expectedVersion: 2, incomingNumber: n, commandId: cmd() }, NOW);
         expect((await both([receipt('SYN-PAIR-1'), receipt('SYN-PAIR-2')])).filter((m) => m === 'done')).toHaveLength(1);
+        // Handing off is stopped: what is out is still answered, and nothing else leaves.
+        payrollBrakes.dispatch = false;
+        const other = await s.approved(await s.paper(await s.person('Synthetic Pair Bravo')));
+        await ready(other.id);
+        const waits = await prisma.erpDeclarationAttempt.findFirstOrThrow({ where: { certificateId: other.id } });
+        expect(await reasonOf(send(waits))).toBe('ERP_DECLARATION_DISPATCH_PAUSED');
+        expect(await prisma.erpDeclarationAttempt.findUniqueOrThrow({ where: { id: waits.id } })).toEqual(waits);
         const answer = (outcome: 'ACCEPTED' | 'REJECTED') => recordDecision(s.signer, a.id, { ...said(NOW), expectedVersion: 3, outcome, codes: outcome === 'REJECTED' ? ['E-1'] : [], commandId: cmd() }, NOW);
         expect((await both([answer('ACCEPTED'), answer('REJECTED')])).filter((m) => m === 'done')).toHaveLength(1);
         const [row, certificate] = await Promise.all([
