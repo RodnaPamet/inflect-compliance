@@ -54,22 +54,20 @@ export interface PlanCheckedQuery {
     knownFinding?: { id: string; fails: 'conditions' | 'seqScans' };
     /**
      * Over its budget since the seed gained rows the budget was measured
-     * without, and reported (A41a). A budget goes up by an owner decision
-     * alone, so the budget stays as it is, the report shows it exceeded, and
-     * the check holds the query to `upTo` until the owner decides.
+     * without, and reported (A41a; three of its five came back within theirs
+     * in A41d). A budget goes up by an owner decision alone, so the budget
+     * stays as it is, the report shows it exceeded, and the check holds the
+     * query to `upTo` until the owner decides.
      */
     overBudget?: { upTo: number; because: string };
 }
 
-/** What puts four lists over their budgets (A41a). */
-const REVIEW_ROWS = 'the lists read their reviews since the seed holds rounds (A41a): the round table whole at 10k, 130 buffers, then the steps and the reviewers still asked';
-
 export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     // ── The work items (A2b) ──
     { name: 'list: project, manual order', methods: ['WorkItemRepository.list'], indexes: ['WorkItem_tenantId_projectId_sortKey_id_idx'], maxBuffers: 700, maxBuffers100k: 800 },
-    { name: 'list: project, by updated', methods: ['WorkItemRepository.list'], indexes: ['WorkItem_tenantId_projectId_updatedAt_id_idx'], maxBuffers: 500, maxBuffers100k: 500, overBudget: { upTo: 700, because: REVIEW_ROWS } },
+    { name: 'list: project, by updated', methods: ['WorkItemRepository.list'], indexes: ['WorkItem_tenantId_projectId_updatedAt_id_idx'], maxBuffers: 500, maxBuffers100k: 500 },
     // ── The list sorts and field filters (A5b): Islestone's entries of the same names, its budgets unchanged ──
-    { name: 'list: project, by created', methods: ['WorkItemRepository.list'], indexes: ['WorkItem_tenantId_projectId_createdAt_id_idx'], maxBuffers: 500, maxBuffers100k: 500, overBudget: { upTo: 700, because: REVIEW_ROWS } },
+    { name: 'list: project, by created', methods: ['WorkItemRepository.list'], indexes: ['WorkItem_tenantId_projectId_createdAt_id_idx'], maxBuffers: 500, maxBuffers100k: 500 },
     { name: 'list: project, by due date', methods: ['WorkItemRepository.list'], indexes: ['WorkItem_tenantId_projectId_dueDate_id_idx'], maxBuffers: 850, maxBuffers100k: 950 },
     { name: 'list: project, by priority', methods: ['WorkItemRepository.list'], indexes: ['WorkItem_tenantId_projectId_priorityRank_id_idx'], maxBuffers: 750, maxBuffers100k: 900 },
     { name: 'list: project, by key', methods: ['WorkItemRepository.list'], indexes: ['WorkItem_tenantId_projectId_number_key'], maxBuffers: 1000, maxBuffers100k: 2100 },
@@ -85,9 +83,9 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     {
         name: 'my work: to review',
         methods: ['WorkItemRepository.list'],
-        indexes: ['WorkItemReviewer_tenantId_userId_withdrawnAt_idx'],
+        indexes: ['WorkItemReviewer_asked_idx', 'WorkItemReviewStep_open'],
         maxBuffers: 200, maxBuffers100k: 16000,
-        overBudget: { upTo: 5200, because: 'the budget was measured on empty review tables; with 79 reviews waiting on the person, each item is looked up once a live project (10)' },
+        overBudget: { upTo: 1200, because: 'the budget was measured on empty review tables; the 79 items waiting on the person cost 317 to read, a page of 51 their labels 125, and each has an open round whose step and reviewers are shown, 408 (A41d)' },
     },
     { name: 'my work: assigned', methods: ['WorkItemRepository.list'], indexes: ['WorkItem_tenantId_assigneeId_sortKey_id_idx'], maxBuffers: 1000, maxBuffers100k: 1200 },
     { name: 'my work: created', methods: ['WorkItemRepository.list'], indexes: ['WorkItem_tenantId_createdByUserId_createdAt_idx'], maxBuffers: 1400, maxBuffers100k: 2000 },
@@ -139,7 +137,7 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     // what an item pushes are named here too, where Islestone exempts the walk. A whole project is read, so any
     // index that leads with the project serves it, as for a purged one, and the context rows are probed by their ids on
     // a key or, at 100k, on the covering index, the same probe ──
-    { name: 'timeline: scope, count and context', methods: ['WorkItemRepository.listForTimeline', 'WorkItemRepository.countForTimeline', 'WorkItemRepository.timelineContextRows'], indexes: ['WorkItem_tenantId_projectId_sortKey_id_idx|WorkItem_tenantId_projectId_number_key|WorkItem_tenantId_projectId_stateId_sortKey_idx|WorkItem_tenantId_projectId_updatedAt_id_idx', 'WorkItem_pkey|WorkItem_id_tenantId_key|WorkItem_id_projectId_tenantId_key|WorkItem_tenantId_id_covering'], maxBuffers: 2000, maxBuffers100k: 6300 },
+    { name: 'timeline: scope, count and context', methods: ['WorkItemRepository.listForTimeline', 'WorkItemRepository.countForTimeline', 'WorkItemRepository.timelineContextRows'], indexes: ['WorkItem_tenantId_projectId_sortKey_id_idx|WorkItem_tenantId_projectId_number_key|WorkItem_tenantId_projectId_stateId_sortKey_idx|WorkItem_tenantId_projectId_updatedAt_id_idx', 'WorkItem_pkey|WorkItem_id_tenantId_key|WorkItem_id_projectId_tenantId_key|WorkItem_tenantId_id_covering|WorkItem_search_live_ids'], maxBuffers: 2000, maxBuffers100k: 6300 },
     // The item's probe by id may take `WorkItem_search_live_ids` (A11a), the partial index of live items: the same probe
     // by key on a smaller index (Islestone's owner decision 548). Measured at 10k: 16 buffers.
     { name: 'timeline: what an item pushes', methods: ['WorkItemRelationRepository.liveBlocksReach'], indexes: ['WorkItemRelation_tenantId_fromId_type_toId_key', 'WorkItem_pkey|WorkItem_id_tenantId_key|WorkItem_id_projectId_tenantId_key|WorkItem_search_live_ids'], maxBuffers: 1000, maxBuffers100k: 1000 },
@@ -212,7 +210,7 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     // 10k, 300 buffers, but the planner prefers an index that holds the workspace too, and at 100k it is three levels deep as
     // well. Any of the three is the same probe by key (Islestone's decision 548 accepts its own such index).
     // Or `WorkItem_search_live_ids` (A11a), as above; measured at 10k on it: 402 buffers, inside the same budget.
-    { name: 'refs: work items (100 ids)', methods: ['WorkItemRepository.refsByIds'], indexes: ['WorkItem_pkey|WorkItem_id_tenantId_key|WorkItem_tenantId_id_covering|WorkItem_search_live_ids'], maxBuffers: 420, maxBuffers100k: 450, overBudget: { upTo: 900, because: REVIEW_ROWS } },
+    { name: 'refs: work items (100 ids)', methods: ['WorkItemRepository.refsByIds'], indexes: ['WorkItem_pkey|WorkItem_id_tenantId_key|WorkItem_tenantId_id_covering|WorkItem_search_live_ids'], maxBuffers: 420, maxBuffers100k: 450, overBudget: { upTo: 600, because: "the items alone are 400 of the 420, or of the 450 at 100k: 100 probes by key, three index pages and the item's own; their review marks cost a page an item and what the open ones show, 160 (A41d)" } },
     // A28a: the live views' rows read, the same probe by key, with each row's labels, review and values. Islestone's budgets are
     // 1,700 and 1,900. At 100k that holds (1,198 measured, 2026-12-22: 100 probes of `CustomFieldValue_tenantId_workItemId_idx`
     // for the values). At 10k the values' whole table is 1,469 pages, and the planner reads all of it rather than probe it 100
@@ -390,7 +388,6 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
         indexes: ['Attachment_tenantId_workItemId_createdAt_idx'],
         maxBuffers: 600,
         maxBuffers100k: 900,
-        overBudget: { upTo: 900, because: REVIEW_ROWS },
     },
     {
         // A Jira import again (A39d): what each item an earlier import wrote holds already, a hundred items a read.
@@ -548,7 +545,7 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     // were measured at 10k, about one and a half times what the read touched; at 100k they are estimates, by how far the seed's
     // caps let each table grow, until the first run there ──
     { name: 'my work: watching', methods: ['WorkItemRepository.list'], indexes: ['WorkItemWatcher_tenantId_userId_idx'], maxBuffers: 1600, maxBuffers100k: 3500 },
-    { name: 'job: review reminders', methods: [], indexes: ['WorkItemReviewer_tenantId_userId_withdrawnAt_idx'], maxBuffers: 13000, maxBuffers100k: 130000 },
+    { name: 'job: review reminders', methods: [], indexes: ['WorkItemReviewer_tenantId_workItemId_idx|WorkItemReviewer_asked_idx|WorkItemReviewStep_roundId_position_key'], maxBuffers: 13000, maxBuffers100k: 130000 },
     { name: 'counts: items in a state', methods: ['TeamRepository.countItemsInState', 'ReviewRepository.itemsInStateRequiringReview', 'WorkItemRepository.lockInState'], indexes: ['WorkItem_tenantId_stateId_idx'], maxBuffers: 6500, maxBuffers100k: 21000, locks: true },
     {
         name: "removal: a member's items",
@@ -566,6 +563,7 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     { name: "list: a goal's items (its project's or their own)", methods: ['WorkItemRepository.list'], indexes: ['WorkItem_tenantId_sortKey_id_idx|WorkItem_tenantId_projectId_sortKey_id_idx'], maxBuffers: 1700, maxBuffers100k: 3000 },
     { name: "automations: the dispatcher's rules for an event", methods: [], indexes: ['PmAutomationRule_tenantId_triggerEvent_status_idx'], maxBuffers: 30, maxBuffers100k: 30 },
     { name: 'automations: the execution log, newest first', methods: ['AutomationExecutionRepository.page'], indexes: ['PmAutomationExecution_tenantId_createdAt_idx'], maxBuffers: 110, maxBuffers100k: 110 },
+    { name: 'automations: the execution log, by a status', methods: ['AutomationExecutionRepository.page', 'AutomationExecutionRepository.idsWithStatus'], indexes: ['PmAutomationExecution_not_succeeded'], maxBuffers: 450, maxBuffers100k: 1300 },
     { name: "automations: a rule's executions", methods: ['AutomationExecutionRepository.page'], indexes: ['PmAutomationExecution_tenantId_ruleId_createdAt_idx'], maxBuffers: 85, maxBuffers100k: 85 },
     { name: 'automations: the figures of 90 days', methods: ['AutomationExecutionRepository.measuredSince'], indexes: ['PmAutomationExecution_tenantId_createdAt_idx'], maxBuffers: 420, maxBuffers100k: 420 },
     { name: 'automations: the watchdog and the waiting events', methods: ['AutomationExecutionRepository.runningSince', 'AutomationExecutionRepository.pendingSince'], indexes: ['PmAutomationExecution_running', 'PmAutomationExecution_pending'], maxBuffers: 60, maxBuffers100k: 100 },
