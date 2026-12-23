@@ -115,12 +115,9 @@ export const payrollRoute = (name: string): PayrollRoute => PAYROLL_ROUTES.filte
 type Handler = (req: NextRequest, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>;
 const handlers = new Map<string, Handler>();
 
-/** A run's salaries to pay came with the filings, and `erp-filing-routes.ts` lists them. */
-const PAYMENTS = `${PAYROLL_ROOT}runs/[runId]/payments/route.ts`;
-
-/** Every other payroll handler git lists, by name. */
+/** Every payroll handler git lists, by name. */
 export async function loadPayrollHandlers(): Promise<string[]> {
-    for (const file of repoRelativeFiles().filter((f) => f.startsWith(PAYROLL_ROOT) && f !== PAYMENTS && f.endsWith('/route.ts'))) {
+    for (const file of repoRelativeFiles().filter((f) => f.startsWith(PAYROLL_ROOT) && f.endsWith('/route.ts'))) {
         const at = file.slice(PAYROLL_ROOT.length, -'/route.ts'.length);
         const loaded = (await import(`@/app/api/t/[tenantSlug]/erp/hr/payroll/${at}/route`)) as Record<string, unknown>;
         for (const method of ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE']) {
