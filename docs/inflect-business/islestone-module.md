@@ -6045,9 +6045,9 @@ pass through like any other.
 | H2 | Every role against every route | **New** `pm-permission-matrix`: 439 route methods, a table judged by hand, eight people, a workspace without the module, a key limited to a project. A guest holds nothing until Islestone 8.4 (decisions 204, 820); the suite fails when that changes |
 | H2 | A required field refused to a caller that skips the form | `pm-field-sets` (every field, on every path that writes it), `pm-api-idempotency` (through the public API) |
 | H2 | An earlier review round never rewritten | `pm-review-history` (random sequences; each ended round compared as it ended) |
-| H2 | Drag and drop by keyboard, spoken | `pm-work-item-board` (each step, and focus after), `pm-calendar`, the timeline's schedule table. jsdom only; the browser check is **open** below |
+| H2 | Drag and drop by keyboard, spoken | `pm-work-item-board` (each step, and focus after), `pm-calendar`, the timeline's schedule table, in jsdom. **New** `tests/e2e/pm-board-accessibility.spec.ts`: the board in a browser (HN) |
 | H2 | Public forms and email intake fuzzed: injection, size, floods | `intake-public-fuzz`, `intake-email-fuzz`, `intake-email-sender-fuzz`; at the routes `pm-intake-public`, `pm-intake-email` |
-| H2 | Browser tests in isolated workspaces | P: `e2e-isolation`. The module has no browser flow here: **open** |
+| H2 | Browser tests in isolated workspaces | P: `e2e-isolation`. **New** `pm-workspace.ts`: a workspace of its own for each mutating flow of the module (HN) |
 | H3 | Scheduler: cycles, input order, time zones and clock changes | `schedule-properties`, `timeline-properties`, `schedule-timezones` (each zone in its own process) |
 | H3 | An 85 % forecast holds about 85 % of the time | `forecast/backtest`; its bound was wide (over 65 % on one history). **New** in it: over forty histories and 1,509 forecasts, 88 % held (95 % dates: 95 %, even-chance dates: 60 %, for a date met on the day holds) |
 | H3 | One seed, one forecast; a short history is never a date | `forecast/simulate`, `forecast/timezones` |
@@ -6090,9 +6090,8 @@ reads the address and compares ranges (`webhook-safety.ts`, for every caller).
 
 **Open, for a person or a later part:**
 1. The screen-reader pass below. Nobody has run it, here or in Islestone.
-2. The module in one browser flow: no spec opens it. Islestone's
-   `board-accessibility.spec.ts` is the flow to port first. (The other half of this item, the
-   security scans, is closed by HM.)
+2. The scans are closed by HM and the browser flows by HN, below. Open of it: the steps HN
+   has not seen in a browser, and the card that leaves the board.
 3. The 50,000-row import at night: Islestone has a scheduled job for it, this repository
    none. By hand: `IMPORT_CSV_ROWS=50000 npx jest --selectProjects node --maxWorkers=1
    tests/integration/pm-import-csv.test.ts -t 'one large file'`.
@@ -6146,13 +6145,52 @@ seeded workspace. The seed now has one that holds PM (`prisma/pm-workspace-seed.
   flag read from the workflow files; it takes the flag and the grant away in turn.
 - `.zap/rules.tsv` has no new rule: nothing of the module has been scanned yet, and a rule
   needs a finding. **Read the first night for:** the two new jobs reaching "Log in" (200) and
-  the count of `/pm/` addresses in `report_json.json` (at least the projects list, `SITE`,
-  an item, a page, a dashboard); any alert on them that the same rule does not raise on the
+  the `/pm/` addresses in the ZAP log and `report_json.json`. A spider reads links in the
+  HTML as served, and the item list and the board fill after the page loads, so the rail's
+  pages, `SITE` and its pages should be there, and an item or a dashboard may not be. If one
+  is missing, name it to ZAP by a hook (`--hook`, `zap_started`, `zap.urlopen` for each
+  address); that leaves the script's newer engine for its older one, so not before a night
+  has been read. Then any alert on them that the same rule does not raise on the
   other roles (the canvas and the editor bring styles, workers and `blob:` addresses of their
   own); 10099 and 10027 matching the module's own copy, as they did the members page's. For the
   first Sunday: whether the second job ends within its 60 minutes.
 - Left out: the scans open none of the module's switches (public forms, intake by email,
   files, imports, chat), so the public form pages are not scanned yet.
+
+As built (HN, the module in the browser suite):
+
+- **A workspace that holds PM, for one test**: `pmWorkspace` and `pmPage`
+  (`tests/e2e/pm-workspace.ts`). `isolatedTenant` cannot give one, for a module is granted to an
+  organization. As the audit firm's specs do, the seed's PM owner opens a workspace under
+  `acme-pm` and signs in afresh. The release flag takes exact names, so there are sixteen
+  (`pm-e2e-01` to `-16`, in `.env.e2e.example`); a test takes the first free one. Four tests
+  use one each and CI retries twice, so twelve can be needed; with a sixth test, raise the
+  number in both files (`pm-seeded-workspace` holds them equal).
+- **The teardown clears the module's tables** of such a workspace, by the `pm` schema's
+  catalogue, and leaves the owner, who is the seed's.
+- **`pm-board-accessibility.spec.ts`**, Islestone's, three tests: moves by keyboard with axe
+  and the accessibility tree at each step, a drop into a virtualised column, visible focus.
+- **`pm-core-flow.spec.ts`**, one test: create a project and an item, move it on the board,
+  comment, find it in the list; each step read back after a reload or from the server.
+- **`a11y.spec.ts`** has six more surfaces, over `acme-projects`: My Work, a project's list,
+  board and timeline, a page, a dashboard.
+- **One element is left out of the module's axe scans**, the chrome's account button. It
+  shows a person's initials and is named without them (WCAG 2.5.3), for every person and on
+  every page. The suite did not see it: axe takes the seeded admin's initials, "AA", for a
+  text-size symbol. It is the Platform's to settle (above, "Platform's, not touched").
+- **The suite's time**: about three minutes more of one worker (a board test 20 to 35 s, the
+  core flow 19 s, a surface 5 to 6 s, here), so about one and a half with CI's two.
+- **What ran**: no build of this branch was at hand, so a build of `main`, whose PM is older,
+  behind the same HTTPS proxy. Passed there: visible focus; the keyboard moves, to the
+  refusal; the core flow, with `main`'s plain comment box; My Work and the project list
+  under axe. **Not yet seen in a browser**, as `main` has no such thing: the refusal (review
+  steps), the comment through the text editor, and axe on the board surface, the timeline,
+  a page and a dashboard.
+- **Found, open:** a card dropped after the last one loaded can leave the board. The board
+  asks for the column's next page as it drops; when the move answers before that page does,
+  SWR discards the page (`use-work-item-list.ts`: a change overlapped the read), and the
+  column stays one card short until it is read again. Two of seven runs of the virtualised
+  test failed so. Islestone has the same code. Until it is mended the test can need a retry.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
