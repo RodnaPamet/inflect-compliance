@@ -394,15 +394,12 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
         fields: ['tenantId', 'gaveUpAt', 'createdAt'],
         justification: 'AutomationEventRepository.waiting: the events nobody is handling, the oldest first, and the purge of those given up.',
     },
-    {
-        model: 'PmAutomationExecution',
-        fields: ['tenantId', 'status', 'startedAt'],
-        justification: 'AutomationExecutionRepository.runningSince and pendingSince: the executions that never ended, read every quarter of an hour.',
-    },
+    // Running, pending and not succeeded executions are partial indexes, in SQL alone: under row-level security a status is
+    // never searched on in an index that names it (A41a, A41d).
     {
         model: 'PmAutomationExecution',
         fields: ['tenantId', 'createdAt'],
-        justification: "AutomationExecutionRepository.purgePage: a workspace's executions past the window, the oldest first.",
+        justification: "AutomationExecutionRepository.page: the log, newest first; purgePage: a workspace's executions past the window, the oldest first.",
     },
     {
         model: 'PmAutomationExecution',
@@ -1100,14 +1097,14 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         + 'createdAt desc, id, take 500) and looks one address up by [tenantId, addressHash]; a workspace holds tens (A9c).',
     WorkItemReviewRound:
         "repositories/pm/ReviewRepository.ts lists one item's rounds (equality on tenantId and workItemId, ORDER BY number desc, "
-        + 'take 50), served by the unique [tenantId, workItemId, number], and the open rounds of a state\'s items (status OPEN) '
-        + 'by [tenantId, status]; an item has a handful (A13a).',
+        + 'take 50), served by the unique [tenantId, workItemId, number], and the two newest of each item of a page by '
+        + 'the hash index on workItemId (A41d); an item has a handful (A13a).',
     WorkItemTypeReviewStep:
         "repositories/pm/TypeReviewStepRepository.ts lists one type's default steps (equality on tenantId and typeId, ORDER BY "
         + 'position, take 20), served by the unique [typeId, position] and [tenantId, typeId] (A13b).',
     WorkItemReviewer:
         "repositories/pm/ReviewRepository.ts reads a step's reviewers, served by the unique [stepId, userId], and a person\'s rows "
-        + 'still asked (equality on tenantId and userId, withdrawnAt null, take 2,000) by [tenantId, userId, withdrawnAt] (A13a).',
+        + 'still asked (equality on tenantId and userId, outcome and withdrawnAt null, take 2,000) by [tenantId, userId, withdrawnAt, outcome, stepId, workItemId] (A13a, A41d).',
     WorkItemRecurrence:
         "repositories/pm/RecurrenceRepository.ts reads a workspace's due repeats (equality on tenantId, nextOccurrenceOn <= a "
         + 'horizon, ORDER BY nextOccurrenceOn, id, take 1,000), served by [tenantId, nextOccurrenceOn] (A7d).',
@@ -1156,7 +1153,7 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         + 'ones), those that listen to an event and those due a hold, all served by [tenantId, deletedAt, status] (A37c).',
     WebhookDelivery:
         "repositories/pm/WebhookRepository.ts pages one webhook's log (equality on tenantId and webhookId, ORDER BY createdAt DESC, id), served by "
-        + '[tenantId, webhookId, createdAt DESC, id], and by status by [tenantId, webhookId, status, createdAt]; the upkeep reads the waiting '
+        + '[tenantId, webhookId, createdAt DESC, id], a status being a filter on that walk (A41d); the upkeep reads the waiting '
         + 'and the claimed ones by two partial indexes (tenantId, nextAttemptAt; tenantId, leaseUntil) and the purge by [tenantId, createdAt] (A37c).',
     WorkImport:
         "repositories/pm/ImportRepository.ts lists a workspace's imports (equality on tenantId, ORDER BY createdAt DESC, id, take 50), served by "
