@@ -28,11 +28,11 @@ import { PAY_RUN_TX } from '../payroll/runs';
 import { invalidField } from '../payroll/setup';
 import { actorId } from '../records';
 import {
-    assertMayFile, assertOwnerInTx, attemptCommand, attemptReplayedInTx, attemptView, auditAttempt, isOpen, lockAttemptInTx, readAttemptInTx, writeStepInTx,
+    assertMayFile, assertMayRecord, assertOwnerInTx, attemptCommand, attemptReplayedInTx, attemptView, auditAttempt, isOpen, lockAttemptInTx, readAttemptInTx, writeStepInTx,
     assertStep, assertVersion, type AttemptRow, type AttemptView,
 } from './attempt-support';
 import { asDeclarationRefusal, cleanSha256 } from './guards';
-import { disputed, isCurrentInTx, isDisputedInTx, monthOf, readDeclarationInTx, sourceChanged } from './declarations';
+import { assertContentIntactInTx, disputed, isCurrentInTx, isDisputedInTx, monthOf, readDeclarationInTx, sourceChanged, type DeclarationRow } from './declarations';
 
 export interface PreparedAttempts {
     readonly attempts: readonly AttemptView[];
@@ -103,7 +103,7 @@ export async function prepareDeclarationAttempts(ctx: RequestContext, input: Pre
             throw new ConflictError('Only an approved declaration that is not settled is filed.', { reason: 'ERP_DECLARATION_NOT_APPROVED' });
         }
         if (await isDisputedInTx(db, ctx.tenantId, monthOf(d))) throw disputed();
-        if (!(await isCurrentInTx(db, ctx, d, now))) throw sourceChanged();
+        await assertFileableInTx(db, ctx, d, now);
         await assertAuthority(db, ctx, input.authorityId, d.bookId, now);
         await assertOwnerInTx(db, ctx, input.ownerUserId);
         const latest = await db.erpDeclarationAttempt.findMany({
@@ -120,6 +120,18 @@ export async function prepareDeclarationAttempts(ctx: RequestContext, input: Pre
         }
         return { attempts, replayed: false };
     }, PAY_RUN_TX));
+}
+
+/**
+ * It still says what payroll says; or half of it is at the authority already.
+ * Then the other half follows as it was approved, because until both are
+ * answered the month takes no correction. The next declaration carries the change.
+ */
+async function assertFileableInTx(db: PrismaTx, ctx: RequestContext, d: DeclarationRow, now: Date): Promise<void> {
+    await assertContentIntactInTx(db, ctx.tenantId, { id: d.id });
+    if (await isCurrentInTx(db, ctx, d, now)) return;
+    const begun = await db.erpDeclarationAttempt.count({ where: { tenantId: ctx.tenantId, declarationId: d.id, attemptStatus: { notIn: ['READY', 'NOT_SENT'] } } });
+    if (begun === 0) throw sourceChanged();
 }
 
 async function assertAuthority(db: PrismaTx, ctx: RequestContext, authorityId: string, bookId: string, now: Date): Promise<void> {
@@ -165,9 +177,8 @@ export async function handOffAttempts(ctx: RequestContext, input: HandOffInput, 
     const asked = [...input.attempts].sort((a, b) => a.attemptId.localeCompare(b.attemptId)).map((a) => ({ ...a, signedSha256: cleanSha256(a.signedSha256, 'signedSha256') }));
     if (asked.length === 0 || asked.length > 2 || new Set(asked.map((a) => a.attemptId)).size !== asked.length) throw badRequest('Name the attempts that go together.', invalidField('attempts'));
     const { commandId, commandHash } = attemptCommand(ctx, input.commandId, { step: 'HANDED_OFF', asked });
-    const first = await runInTenantContext(ctx, (db) => readAttemptInTx(db, ctx, asked[0].attemptId));
-    const authority = DECLARATION_ADAPTERS[first.attemptService as AttemptService].authority;
-    await assertMayFile(ctx, authority, 'ErpDeclarationAttempt', first.id);
+    // Every one named, not the first alone: the key and the caller's own record are asked before anything is told of it.
+    for (const a of asked) await assertMayRecord(ctx, a.attemptId);
     return asDeclarationRefusal(() => runInTenantContext(ctx, async (db) => {
         const rows: AttemptRow[] = [];
         for (const a of asked) rows.push(await lockAttemptInTx(db, ctx, a.attemptId));
@@ -183,7 +194,7 @@ export async function handOffAttempts(ctx: RequestContext, input: HandOffInput, 
             if (ready !== rows.length) throw new ConflictError('Both forms of this month are filed together. Hand them off in one step.', { reason: 'ERP_DECLARATION_PAIR' });
             const d = await readDeclarationInTx(db, ctx, declarationId);
             if (await isDisputedInTx(db, ctx.tenantId, monthOf(d))) throw disputed();
-            if (!(await isCurrentInTx(db, ctx, d, now))) throw sourceChanged();
+            await assertFileableInTx(db, ctx, d, now);
         }
         const filed: AttemptView[] = [];
         for (const [i, a] of rows.entries()) {

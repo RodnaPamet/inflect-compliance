@@ -462,7 +462,8 @@ CREATE OR REPLACE FUNCTION erp_insured_detail_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
     IF TG_OP = 'UPDATE' THEN
-        IF erp_hr_only_rewraps(to_jsonb(OLD) - 'updatedAt', to_jsonb(NEW) - 'updatedAt', ARRAY['insuredDetails']) THEN
+        -- The product's role holds these columns, so only the owning role, which rotates keys, re-wraps them.
+        IF current_user <> 'app_user' AND erp_hr_only_rewraps(to_jsonb(OLD) - 'updatedAt', to_jsonb(NEW) - 'updatedAt', ARRAY['insuredDetails']) THEN
             RETURN NEW;
         END IF;
         IF NEW."tenantId" IS DISTINCT FROM OLD."tenantId" OR NEW."employmentId" IS DISTINCT FROM OLD."employmentId"
@@ -661,7 +662,8 @@ BEGIN
         END IF;
         RETURN NEW;
     END IF;
-    IF erp_hr_only_rewraps(to_jsonb(OLD), to_jsonb(NEW), ARRAY['disputeNote']) THEN
+    -- The product's role holds these columns, so only the owning role, which rotates keys, re-wraps them.
+    IF current_user <> 'app_user' AND erp_hr_only_rewraps(to_jsonb(OLD), to_jsonb(NEW), ARRAY['disputeNote']) THEN
         RETURN NEW;
     END IF;
     IF (to_jsonb(NEW) - moving) IS DISTINCT FROM (to_jsonb(OLD) - moving) OR OLD."closedAt" IS NOT NULL OR NEW."closedAt" IS NULL THEN

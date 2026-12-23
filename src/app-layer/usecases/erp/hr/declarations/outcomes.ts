@@ -12,7 +12,7 @@
  */
 import { createHash } from 'node:crypto';
 import type { PrismaTx } from '@/lib/db-context';
-import { runInTenantContext, runInTenantReadContext } from '@/lib/db-context';
+import { runInTenantContext } from '@/lib/db-context';
 import type { RequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
@@ -24,12 +24,11 @@ import { effectiveAttemptStatus, notSentCodesFor } from '@/lib/erp/filing/attemp
 import { isErpRecordId } from '../../policy';
 import { cleanTaxRef, sofiaDay } from '../../tax-support';
 import { settleCertificateInTx, type SettledCertificate } from '../benefits/settle';
-import { assertNotOwnRecord } from '../own';
 import { PAY_RUN_TX } from '../payroll/runs';
 import { invalidField, requireOneOf } from '../payroll/setup';
 import { actorId } from '../records';
 import {
-    assertMayFile, assertStep, assertVersion, attemptCommand, attemptReplayedInTx, attemptView, authorityOf, cleanMoment, lockAttemptInTx, readAttemptInTx, signedFileRecordedInTx, writeStepInTx,
+    assertMayRecord, assertStep, assertVersion, attemptCommand, attemptReplayedInTx, attemptView, cleanMoment, lockAttemptInTx, readAttemptInTx, signedFileRecordedInTx, writeStepInTx,
     type AttemptCommand, type AttemptRow, type AttemptView,
 } from './attempt-support';
 import { auditDeclaration, monthOf, readDeclarationInTx } from './declarations';
@@ -38,14 +37,6 @@ import { asDeclarationRefusal, cleanSha256 } from './guards';
 export const DECLARATION_ACQUISITIONS = ['PORTAL', 'EMAIL_NOTICE', 'PAPER'] as const;
 export type DeclarationAcquisition = (typeof DECLARATION_ACQUISITIONS)[number];
 export type StepAnswer = AttemptView & { readonly replayed: boolean };
-
-/** The person answering for a step: allowed for this authority, and for НОИ never about themselves. */
-async function assertMayRecord(ctx: RequestContext, attemptId: string): Promise<void> {
-    const peek = await runInTenantReadContext(ctx, async (db) => (isErpRecordId(attemptId)
-        ? db.erpDeclarationAttempt.findFirst({ where: { id: attemptId, tenantId: ctx.tenantId }, select: { attemptService: true, certificateId: true } }) : null));
-    await assertMayFile(ctx, authorityOf(peek?.attemptService ?? 'NAP'), 'ErpDeclarationAttempt', attemptId);
-    if (peek?.certificateId) await assertNotOwnRecord(ctx, 'certificate', peek.certificateId);
-}
 
 /** Take one step a person reports, once: the same command again answers with the attempt as it is. */
 async function record(

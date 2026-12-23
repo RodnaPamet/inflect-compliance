@@ -77,7 +77,8 @@ export function planDeclarationPayment(wholeMinor: number, asked: readonly Asked
  * somebody who may read payroll sees it: a month of so few people, or what a
  * later declaration of so few records added to an amount seen before it. The
  * tax declaration holds no record of a person, so its differences count as so
- * few.
+ * few. `recordCount` counts people whose amounts the declaration changes: one
+ * sent again after a refusal, or under a right number, hides nobody else.
  */
 export function tellsOnePersonsPay(d: { readonly peopleCount: number; readonly sequence: number; readonly recordCount: number }, askedBefore: boolean): boolean {
     if (d.peopleCount < DECLARED_TOTALS_MIN) return true;

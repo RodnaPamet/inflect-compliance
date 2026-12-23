@@ -58,6 +58,8 @@ function cleanStatements(input: PrepareCertificateInput): CertificateStatements 
     };
 }
 
+const contentAltered = () =>
+    new ConflictError('This certificate no longer matches what was prepared. Nothing may be filed from it.', { reason: 'ERP_BENEFIT_CONTENT_ALTERED' });
 const documentDigest = (documentId: string, about: string) => benefitDigest('sources', { deletes: about, documentId });
 
 interface Drafted {
@@ -100,6 +102,8 @@ async function draftInTx(db: PrismaTx, ctx: RequestContext, d: DocumentRecord, i
         const about = standingId as string;
         // A deletion repeats what НОИ holds: that is what it finds the record by.
         const { content } = await readStoredCertificateInTx(db, ctx.tenantId, about);
+        const taken = await readCertificateInTx(db, ctx, about);
+        if (contentDigest(content) !== taken.contentHash) throw contentAltered();
         return { ...shared, stored: { content, statements, instructionReference }, aboutCertificateId: about, sourceHash: documentDigest(d.id, about), accountHash: null };
     }
     const content = worked.built.payload;
@@ -279,7 +283,7 @@ async function readWhole<T>(ctx: RequestContext, certificateId: string, action: 
     return readBenefits(ctx, async (db) => {
         const c = await readCertificateInTx(db, ctx, certificateId);
         const stored = await readStoredCertificateInTx(db, ctx.tenantId, c.id);
-        if (contentDigest(stored.content) !== c.contentHash) throw new ConflictError('This certificate no longer matches what was prepared. Nothing may be filed from it.', { reason: 'ERP_BENEFIT_CONTENT_ALTERED' });
+        if (contentDigest(stored.content) !== c.contentHash) throw contentAltered();
         const shown = show(c, stored);
         await logEvent(db, ctx, { action, entityType: ENTITY, entityId: c.id, detailsJson: { category: 'access', event: action.toLowerCase(), bookId: c.bookId } });
         return shown;

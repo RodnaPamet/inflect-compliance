@@ -253,7 +253,8 @@ DECLARE
     a record;
 BEGIN
     IF TG_OP = 'UPDATE' THEN
-        IF erp_hr_only_rewraps(to_jsonb(OLD), to_jsonb(NEW), ARRAY['sickDocumentDetails', 'insuredServiceStatement', 'sickHoldReference']) THEN
+        -- The product's role holds these columns, so only the owning role, which rotates keys, re-wraps them.
+        IF current_user <> 'app_user' AND erp_hr_only_rewraps(to_jsonb(OLD), to_jsonb(NEW), ARRAY['sickDocumentDetails', 'insuredServiceStatement', 'sickHoldReference']) THEN
             RETURN NEW;
         END IF;
         FOREACH k IN ARRAY fixed LOOP

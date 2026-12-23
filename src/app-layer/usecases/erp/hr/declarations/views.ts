@@ -29,7 +29,7 @@ import { PAY_RUN_TX } from '../payroll/runs';
 import { mayApprovePayroll, mayPreparePayroll, readPayrollBookInTx, requireMonth, requireOneOf } from '../payroll/setup';
 import { employeeNamesInTx, memberNamesInTx, pageGone } from '../records';
 import { assertMayFile, attemptSelect, attemptView, type AttemptView } from './attempt-support';
-import { declarationSelect, isDisputedInTx, monthOf, readDeclarationInTx, type DeclarationRow } from './declarations';
+import { assertContentIntactInTx, declarationSelect, isDisputedInTx, monthOf, readDeclarationInTx, type DeclarationRow } from './declarations';
 import { composeDeclaration, declarationSourceInTx, filedBeforeInTx, type DeclarationMonthKey } from './sources';
 
 async function recordRead(db: PrismaTx, ctx: RequestContext, entityType: 'ErpDeclaration' | 'ErpBook', entityId: string, event: string, facts: Record<string, string> = {}): Promise<void> {
@@ -225,7 +225,7 @@ export async function readDeclarationMonth(ctx: RequestContext, q: { readonly bo
         const filed = await filedBeforeInTx(db, ctx.tenantId, month);
         const rows = await db.erpDeclaration.findMany({ where: { tenantId: ctx.tenantId, bookId: book.id, declarationKind: kind, periodLabel }, orderBy: { sequence: 'desc' }, take: 200, select: declarationSelect });
         const held = acceptedRecords(filed.flatMap((f) => f.records));
-        const inRecords = sumD6([...held.values()].map(contributionsOf));
+        const inRecords = sumD6([...held.values()].flat().map(contributionsOf));
         const inColumns = sumD6(acceptedColumns(filed.flatMap((f) => f.columns)).map((c) => c.amounts));
         const owed = source?.compose.payroll ?? ZERO_D6;
         const left = source ? composeDeclaration(source.compose) : null;
@@ -273,6 +273,7 @@ export async function exportDeclarationSheet(ctx: RequestContext, declarationId:
     return runInTenantContext(ctx, async (db) => {
         const d = await readDeclarationInTx(db, ctx, declarationId);
         if (d.declarationStatus !== 'APPROVED') throw new ConflictError('Only an approved declaration is filed.', { reason: 'ERP_DECLARATION_NOT_APPROVED' });
+        await assertContentIntactInTx(db, ctx.tenantId, { id: d.id });
         const where = { tenantId: ctx.tenantId, declarationId: d.id };
         const rows = form === 'D1'
             ? recordSheet((await db.erpDeclarationRecord.findMany({ where, orderBy: { recordPosition: 'asc' }, take: 20_000, select: { recordCode: true, recordPayload: true } }))
