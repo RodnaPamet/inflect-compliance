@@ -392,7 +392,7 @@ a `userId` but stores no contact PII).
 | `AiGovSelfAssessment` | Business record | No | None today — cascade on parent/tenant delete only | Indefinite while tenant active — review w/ compliance |
 | `AiGovSelfAssessmentAnswer` | Business record | No | None today — cascade on parent/tenant delete only | Indefinite while tenant active; `note` encrypted at rest |
 | `Notification` | Operational | No | The PM module's own rows (`sourceModule` PM): marked Done 90 days ago, or read 180 days ago, removed nightly (`pm-notification-purge`, A12g); an unread one is kept. None today for the others: cascade on parent/tenant delete only | No TTL today for the other products' rows — candidate for time-boxed prune |
-| `NotificationOutbox` | Operational | No | None today — cascade on parent/tenant delete only | No TTL today — candidate for time-boxed prune |
+| `NotificationOutbox` | Operational | No | None today — cascade on parent/tenant delete only | No TTL today — candidate for time-boxed prune. A completed PM checklist record's email (A33e) carries the record's PDF (its remarks, its evidence's pictures and people's names) when it leaves: the row holds neither the file nor its name, and the copies in the recipients' mailboxes are past any retention here |
 | `OrgAuditLog` | Regulatory artefact | ind. | Immutable + hash-chained (never deleted) | Regulatory min/max — **needs legal/auditor input** |
 | `OrgDashboardWidget` | Configuration | No | Removed by its own org-plane flow (member removal / widget removal) | Lives with the ORGANIZATION, not the tenant. A tenant deletion does not touch it. |
 | `OrgInitiativeLink` | Operational | No | None today — cascade on initiative/org delete only | Append-only cross-tenant work links; pruned with the initiative |
