@@ -1104,6 +1104,8 @@ export interface JobPayloadMap {
     'pm-file-recheck': { tenantId: string; storedFileId: string; attachmentId: string; requestedByUserId: string };
     /** Islestone module A32f: draw a completed checklist record's PDF and file it on the record; `rerender` once more, when its check could not finish. */
     'pm-checklist-record-pdf': { tenantId: string; recordId: string; rerender?: boolean };
+    /** Islestone module A33e: tell a completed checklist record's people, once; with no record named, of every one nobody was told of. */
+    'pm-checklist-record-send': { tenantId: string; recordId?: string };
     /** Islestone module A34j: draw an electrical design's documentation pack and file it on its canvas, as the person who asked. */
     'pm-electrical-pack-pdf': { tenantId: string; pageId: string; requestedByUserId: string };
     /** Islestone module A31a: queue a workspace's due file checks, end its abandoned uploads and delete its removed files' bytes. */
@@ -2548,6 +2550,14 @@ export const JOB_DEFAULTS: Record<JobName, {
         // Retried: a store that did not answer. The quarter-hour sweep asks
         // again, for a day, for a record that still has no PDF; a run that finds
         // one draws nothing.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-checklist-record-send': {
+        // Retried: one transaction a record, whose audit entry is the memory of
+        // it, so a retry tells nobody twice. The quarter hour asks again.
         attempts: 3,
         backoff: { type: 'exponential', delay: 60_000 },
         removeOnComplete: 100,
