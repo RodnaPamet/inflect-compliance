@@ -300,11 +300,17 @@ describe('buildTimelineModel', () => {
 describe('the widget mapping and the cells', () => {
     it("a task's end is exclusive (one day past the due date); a diamond has no end", () => {
         const task: ChartTask = { id: 'a', parent: 0, type: 'task', text: 'A', key: 'WEB-1', start: '2026-03-02', end: '2026-03-04', kind: 'item', critical: true, late: false, lateDays: 0, conflicts: [], context: false, done: false, totalFloat: 0 };
-        const w = toWidgetTask(task, 'No float', 'Outside');
+        const w = toWidgetTask(task, 'No float', 'Outside', false);
         expect(w.start).toEqual(new Date(2026, 2, 2));
         expect(w.end).toEqual(new Date(2026, 2, 5));
         expect(w).toMatchObject({ pmKey: 'WEB-1', pmCritical: true, pmFloat: 'No float' });
-        expect(toWidgetTask({ ...task, type: 'milestone' }, '', '').end).toBeUndefined();
+        expect(toWidgetTask({ ...task, type: 'milestone' }, '', '', false).end).toBeUndefined();
+    });
+
+    it('only a row with rows under it is open, so that no other is announced as expanded', () => {
+        const task: ChartTask = { id: 'p', parent: 0, type: 'summary', text: 'P', key: 'WEB', start: '2026-03-02', end: '2026-03-04', kind: 'project', critical: false, late: false, lateDays: 0, conflicts: [], context: false, done: false, totalFloat: null };
+        expect(toWidgetTask(task, '', '', true).open).toBe(true);
+        expect(toWidgetTask(task, '', '', false)).not.toHaveProperty('open');
     });
 
     it('a cell contains today by its unit', () => {
