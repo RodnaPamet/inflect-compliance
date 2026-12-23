@@ -28599,7 +28599,9 @@
         "assets": "Fixed assets",
         "close": "Month close",
         "financialStatements": "Financial statements",
-        "filings": "Tax filings"
+        "filings": "Tax filings",
+        "stockValue": "Stock value",
+        "stockCheck": "Stock check"
       },
       "overview": {
         "title": "ERP",
@@ -32457,6 +32459,9 @@
         "approveAlone": "You also prepared this. It will be marked as approved by one person.",
         "approvedAlone": "Approved by one person"
       },
+      "stockValue": {
+        "title": "Stock value"
+      },
       "close": {
         "title": "Month close",
         "description": "Close each month in order: check every source, freeze the figures, then lock them.",
@@ -33537,6 +33542,9 @@
         "confirm": "Turn on for good",
         "turnedOn": "The second approver is on.",
         "failed": "The second approver could not be turned on. Try again."
+      },
+      "stockCheck": {
+        "title": "Stock check and audit export"
       },
       "corporateTax": {
         "title": "Corporate tax",

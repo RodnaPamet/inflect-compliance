@@ -38,6 +38,8 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
         'erp/sales-orders',
         'erp/sales-orders/deliveries',
         'erp/sales-orders/outlets',
+        'erp/stock-reconciliation',
+        'erp/stock-value',
         'erp/warehouse',
     ],
     apis: [
@@ -343,6 +345,8 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
         { href: 'erp/ledger', labelKey: 'erp.nav.ledger' },
         { href: 'erp/journals', labelKey: 'erp.nav.journals' },
         { href: 'erp/assets', labelKey: 'erp.nav.assets' },
+        { href: 'erp/stock-value', labelKey: 'erp.nav.stockValue' },
+        { href: 'erp/stock-reconciliation', labelKey: 'erp.nav.stockCheck' },
         { href: 'erp/tax', labelKey: 'erp.nav.tax' },
         { href: 'erp/close', labelKey: 'erp.nav.close' },
         { href: 'erp/filings', labelKey: 'erp.nav.filings' },
