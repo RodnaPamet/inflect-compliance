@@ -192,6 +192,8 @@ describeFn('agent memory: the retention sweep and the DSAR erasure (Step 8)', ()
 
             await purgeRetiredAgentMemories({ tenantId: TA, now: NOW, db: prisma as never });
             await expect(survives(recentA)).resolves.toBe(false);
+            // Nor does one scoped to A touch B, whose owner keeps it longer.
+            await expect(survives(recentB)).resolves.toBe(true);
         });
 
         it('a stored period off the list cannot be written, so nothing keeps a memory longer', async () => {
@@ -230,6 +232,43 @@ describeFn('agent memory: the retention sweep and the DSAR erasure (Step 8)', ()
             expect([...bases].sort()).toEqual(['EXPIRED', 'REPLACED']);
             const fromB = (await attestations(TB)).map((r) => JSON.parse(r.details ?? '{}') as Record<string, unknown>);
             expect(fromB).toEqual([expect.objectContaining({ basis: 'REPLACED', purged: 1, retentionDays: 30 })]);
+        });
+
+        it('the scheduled run, which names no tenant, sweeps each on its own period and attests each', async () => {
+            // Tenant B keeps 30 days (set above); tenant A keeps 7.
+            await prisma.tenantSecuritySettings.upsert({
+                where: { tenantId: TA },
+                create: { tenantId: TA, agentMemoryReplacedKeepDays: 7 },
+                update: { agentMemoryReplacedKeepDays: 7 },
+            });
+            const seed = (tenantId: string, agentId: string) => ({
+                expired: () => seedMemory({ tenantId, agentId, createdAt: daysAgo(40), expiresAt: daysAgo(1) }),
+                replaced: (days: number) =>
+                    seedMemory({ tenantId, agentId, createdAt: daysAgo(60), expiresAt: daysAhead(60), supersededAt: daysAgo(days) }),
+            });
+            const a = seed(TA, agentA);
+            const b = seed(TB, agentB);
+            const gone = [await a.expired(), await a.replaced(10), await b.expired(), await b.expired(), await b.replaced(40)];
+            const kept = [await a.replaced(5), await b.replaced(10)];
+            const before = { [TA]: (await attestations(TA)).length, [TB]: (await attestations(TB)).length };
+
+            await purgeRetiredAgentMemories({ now: NOW, db: prisma as never });
+
+            for (const id of gone) await expect(survives(id)).resolves.toBe(false);
+            for (const id of kept) await expect(survives(id)).resolves.toBe(true);
+            const added = async (tenantId: string) =>
+                (await attestations(tenantId))
+                    .slice(before[tenantId])
+                    .map((r) => JSON.parse(r.details ?? '{}') as Record<string, unknown>)
+                    .sort((x, y) => String(x.basis).localeCompare(String(y.basis)));
+            expect(await added(TA)).toEqual([
+                expect.objectContaining({ basis: 'EXPIRED', purged: 1 }),
+                expect.objectContaining({ basis: 'REPLACED', purged: 1, retentionDays: 7 }),
+            ]);
+            expect(await added(TB)).toEqual([
+                expect.objectContaining({ basis: 'EXPIRED', purged: 2 }),
+                expect.objectContaining({ basis: 'REPLACED', purged: 1, retentionDays: 30 }),
+            ]);
         });
     });
 

@@ -376,14 +376,28 @@ erasure flow distinguishes **PII identifying the user** (erased / pseudonymized)
 from **data they authored** (retained, attribution anonymized). Only the former
 is in scope for Art. 17.
 
-## Agent memories naming the person
+## Agent memories linked to the person
 
 An agent's memory (`AgentMemory`, `docs/agent-memory-design.md`) is not content
-the person authored: it is a fact an agent drew from a run, and it names a
-person only by their id (`subjectUserId`, owner decision D-MEM-8). The erasure
-**deletes** every memory naming the subject, in every workspace, inside its own
-transaction (owner decision D-MEM-10, agent memory Step 8), through
+the person authored: it is a fact an agent drew from a run. A fact recognised as
+being about a member carries their id (`subjectUserId`, owner decision D-MEM-8).
+The erasure
+**deletes** every memory linked to the subject that way, in every workspace,
+inside its own transaction (owner decision D-MEM-10, agent memory Step 8), through
 `AgentMemoryRepository.deleteNamingPerson`, the table's one write seam. A
 refused erasure rolls the delete back with everything else. The receipt and
 the operator command report the count (`agentMemoriesDeleted`), never a memory.
 The column has no foreign key, so `planErasure` never lists it as a blocker.
+
+**A memory that mentions the person without a link to them is not found.**
+Remember links a fact by the work email address in it and drops one the model
+marked as naming a person without an address. Two kinds stay behind:
+
+- a name with no address that the model did not mark is kept with no link;
+- a fact that names the person beside another member's address is linked to that
+  other member ("ana@example.com covers for Ivan Petrov" is linked to Ana).
+
+Each stays until somebody deletes it on the Memory page, a newer memory replaces
+it, or it expires (at most 365 days after it was kept).
+So the operator has each workspace look for such mentions before the erasure:
+`docs/runbooks/dsar-erasure.md`, step 8.

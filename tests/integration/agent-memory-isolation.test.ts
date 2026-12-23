@@ -12,6 +12,7 @@
  *     live row holds per agent and fact.
  *   - At rest: both encrypted columns are ciphertext.
  *   - Expired and superseded rows are invisible to the live list and to recall.
+ *   - A run writes its agent's memories once.
  *   - Step 3: the write embeds the text itself, so every row carries the seam's
  *     vector and revision, and a stored vector ranks its own fact first.
  */
@@ -65,7 +66,7 @@ const run = (tenantId: string, agentId: string): RequestContext =>
 function write(tenantId: string, agentId: string, facts: string[], extra: Partial<WriteExtractedMemoriesInput> = {}) {
     return writeExtractedMemories(run(tenantId, agentId), {
         agentId,
-        sourceRunId: `run-${agentId}`,
+        sourceRunId: `run-${randomUUID()}`,
         policyCardVersion: 1,
         retentionDays: 30,
         items: facts.map((text) => ({ text, category: 'FACT', guardVerdict: 'CLEAN' })),
@@ -265,11 +266,15 @@ describeFn('agent memory: the store, its isolation and its database rules', () =
             items: [{ text: 'smuggled', category: 'FACT', guardVerdict: 'CLEAN' }],
         }, EMBED))).toBe(403);
 
-        // Nor replace one of agent two's memories from its own write.
+        // Nor replace one of agent two's memories from its own write: the fact is
+        // agent one's own, and agent two's memory stays live.
         const target = two.memories[0].id;
-        expect(await status(write(TA, agentA1, ['replacement'], {
+        const attempted = await write(TA, agentA1, ['replacement'], {
             items: [{ text: 'replacement', category: 'FACT', guardVerdict: 'CLEAN', supersedesId: target }],
-        }))).toBe(409);
+        });
+        expect(attempted.results).toEqual([
+            { outcome: 'WRITTEN', memoryId: attempted.results[0].memoryId, supersededId: null },
+        ]);
         expect((await listAgentMemories(person(TA), agentA2)).memories.map((m) => m.id)).toEqual([target]);
 
         // And the database refuses the same thing written past the usecase.
@@ -342,6 +347,36 @@ describeFn('agent memory: the store, its isolation and its database rules', () =
             `dup-${SUITE}`, TA, agentA2, REV, digest!.textDigest,
         );
         expect(dup).toMatch(/AgentMemory_one_live_per_agent_digest|unique/i);
+    });
+
+    it('a fact held under another embedding model is learned again, and recall returns it', async () => {
+        const agent = await seedAgent(TA, 'a-remodelled');
+        const fact = 'The escalation contact is the duty officer.';
+        const old = await write(TA, agent, [fact]);
+        // The deployment changes its embedding model: another revision.
+        const next = { embedder: () => ({ ok: true as const, provider: new StubEmbeddingProvider(128) }) };
+        const ask = { query: 'escalation contact duty officer', limit: 5, categories: ['FACT' as const] };
+        expect(await recallAgentMemories(run(TA, agent), ask, next)).toMatchObject({ memories: [], otherRevision: 1 });
+
+        const relearned = await writeExtractedMemories(
+            run(TA, agent),
+            { agentId: agent, sourceRunId: 'run-new-model', policyCardVersion: 1, retentionDays: 30, items: [{ text: fact, category: 'FACT' }] },
+            next,
+        );
+        expect(relearned.results[0]).toMatchObject({ outcome: 'WRITTEN', supersededId: old.results[0].memoryId });
+        const recalled = await recallAgentMemories(run(TA, agent), ask, next);
+        expect(recalled.memories.map((m) => m.text)).toEqual([fact]);
+        expect(recalled.otherRevision).toBe(0);
+    });
+
+    it('a run writes its agent’s memories once', async () => {
+        const agent = await seedAgent(TA, 'a-once');
+        await write(TA, agent, ['Written the first time.'], { sourceRunId: 'run-once' });
+        expect(await status(write(TA, agent, ['Written by a repeated attempt.'], { sourceRunId: 'run-once' }))).toBe(409);
+        expect(await prisma.agentMemory.count({ where: { agentId: agent } })).toBe(1);
+        // Another agent's row from the same run id does not count.
+        const other = await seedAgent(TA, 'a-once-too');
+        expect((await write(TA, other, ['Its own fact.'], { sourceRunId: 'run-once' })).written).toBe(1);
     });
 
     it('an expired memory is invisible to the live list and recall, and its fact can be learned again', async () => {

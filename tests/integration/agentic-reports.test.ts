@@ -906,6 +906,14 @@ describe('agent inventory', () => {
         expect(before.body.agents.filter((a) => a.codeExecutionGranted)).toEqual([]);
         const ops = before.body.agents.find((a) => a.name === 'Ops agent')!.agentId;
         try {
+            // `recall_memory` is bound to a run too, and runs no code.
+            await prisma.registeredAgentTool.create({
+                data: { tenantId: T1, agentId: ops, toolName: 'recall_memory', grantedByUserId: seeded[T1].ownerUserId },
+            });
+            const recalls = await buildAgentInventoryReport(ctxFor(T1));
+            expectMeasured(recalls.metrics['inventory.agents_granted_code_execution'], 0);
+            expect(recalls.body.agents.filter((a) => a.codeExecutionGranted)).toEqual([]);
+
             await prisma.registeredAgentTool.create({
                 data: { tenantId: T1, agentId: ops, toolName: 'run_code', grantedByUserId: seeded[T1].ownerUserId },
             });
@@ -915,7 +923,7 @@ describe('agent inventory', () => {
             // Another workspace's register is not counted here.
             expectMeasured((await buildAgentInventoryReport(ctxFor(T2))).metrics['inventory.agents_granted_code_execution'], 0);
         } finally {
-            await prisma.registeredAgentTool.deleteMany({ where: { tenantId: T1, agentId: ops, toolName: 'run_code' } });
+            await prisma.registeredAgentTool.deleteMany({ where: { tenantId: T1, agentId: ops, toolName: { in: ['run_code', 'recall_memory'] } } });
         }
     });
 
