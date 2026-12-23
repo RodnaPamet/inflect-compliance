@@ -20,7 +20,7 @@ export const HR_TAXPAYER = '123456789';
 export const asDate = (day: string) => new Date(`${day}T00:00:00.000Z`);
 export const todayPlus = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 
-type RestrictedKey = 'erp.payroll_view' | 'erp.bank_view' | 'erp.medical_view';
+type RestrictedKey = 'erp.payroll_view' | 'erp.bank_view' | 'erp.medical_view' | 'erp.treasury_view';
 
 export interface HrWorkspace {
     readonly tenantId: string;
