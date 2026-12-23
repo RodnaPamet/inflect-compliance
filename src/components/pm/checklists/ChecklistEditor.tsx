@@ -15,8 +15,11 @@
  *
  * "Evidence needed" is offered where the deployment attaches files (`files`); without
  * them such a check cannot pass, so it is shown only where one already asks for it, to
- * turn it off. The recipient list is kept as it is and not offered: nothing is sent to
- * it before the completed record's email.
+ * turn it off.
+ *
+ * The recipient list (A33e) is who is sent a completed record: the workspace's lists,
+ * and on a project's checklist that project's too. It is the checklist's, not a
+ * version's, so changing it alone saves no version.
  */
 import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
@@ -34,6 +37,7 @@ import { shadedRowVariants } from '@/components/ui/shaded-row';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { Heading } from '@inflect/ui/components/ui/typography';
+import { useUsableRecipientLists, useWorkspaceRecipientLists } from '@/components/pm/recipient-lists/use-recipient-lists';
 import { memberLabel, useMembers } from '@/components/pm/work-items/data/use-work-config';
 import { ApiClientError } from '@/lib/pm/data/api-client';
 import {
@@ -141,9 +145,15 @@ export function ChecklistEditor({ initial, project, canManage, files = false, ty
     const editable = canManage && !(checklist?.archived ?? false);
     const projectId = project?.id ?? checklist?.projectId ?? null;
     const { members } = useMembers(editable && projectId !== null);
+    const projectLists = useUsableRecipientLists(projectId);
+    const workspaceLists = useWorkspaceRecipientLists(projectId === null);
+    const lists = projectId === null ? workspaceLists.data : projectLists.data;
     const checkCount = draft.sections.reduce((n, s) => n + s.checks.length, 0);
     const listId = useId();
 
+    const listOptions = useMemo<ComboboxOption[]>(() => (lists ?? []).map((l) => ({ value: l.id, label: l.name })), [lists]);
+    // A list archived since is still the checklist's: said, so that it can be cleared or replaced.
+    const chosenList = listOptions.find((o) => o.value === draft.recipientListId) ?? (draft.recipientListId && lists ? { value: draft.recipientListId, label: t('formerRecipientList') } : null);
     const typeOptions = useMemo<ComboboxOption[]>(() => types.map((ty) => ({ value: ty.id, label: ty.name })), [types]);
     const memberOptions = useMemo<ComboboxOption[]>(() => members.map((m) => ({ value: m.id, label: memberLabel(m) ?? m.id })), [members]);
 
@@ -202,7 +212,8 @@ export function ChecklistEditor({ initial, project, canManage, files = false, ty
             }
             const result = await writes.save(checklist, input);
             setDraft(draftOf(result.checklist));
-            if (!result.versionSaved) toast.success(t('savedNoVersion', { number: result.checklist.currentVersionNumber }));
+            if (!result.versionSaved && result.checklist.recipientListId !== checklist.recipientListId) toast.success(t('savedRecipientList', { number: result.checklist.currentVersionNumber }));
+            else if (!result.versionSaved) toast.success(t('savedNoVersion', { number: result.checklist.currentVersionNumber }));
             else toast.success(t('savedAsVersion', { number: result.checklist.currentVersionNumber, previous: result.checklist.currentVersionNumber - 1 }));
         } catch (err) {
             toast.error(refusalOf(err, t('saveFailed')));
@@ -268,6 +279,19 @@ export function ChecklistEditor({ initial, project, canManage, files = false, ty
                         onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))}
                     />
                 </FormField>
+                <FormField label={t('recipientList')} hint={t('recipientListHint')}>
+                    <Combobox
+                        id="checklist-recipient-list"
+                        disabled={!editable}
+                        selected={chosenList}
+                        setSelected={(o) => setDraft((d) => ({ ...d, recipientListId: o?.value ?? null }))}
+                        options={listOptions}
+                        placeholder={t('noRecipientList')}
+                    />
+                </FormField>
+                {draft.recipientListId && editable && (
+                    <Button variant="secondary" text={t('clearRecipientList')} onClick={() => setDraft((d) => ({ ...d, recipientListId: null }))} />
+                )}
             </section>
 
             <section aria-labelledby={`${listId}-sections`} className="space-y-default">
