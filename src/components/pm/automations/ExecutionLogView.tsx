@@ -22,7 +22,7 @@ import { createColumns } from '@/components/ui/table';
 import { AUTOMATION_EXECUTION_STATUSES, type AutomationExecutionData, type AutomationPageAffordances } from '@/lib/pm/automation/types';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
 
-import { AutomationsTabs, ExecutionStatusBadge, useOpenInAddress } from './automation-parts';
+import { AutomationsTabs, ExecutionStatusBadge, useOpenInAddress, useReasonWords } from './automation-parts';
 import { triggerWords } from './rule-words';
 import { useAutomationRules, useExecutionLog, type ExecutionFilters } from './use-automations';
 
@@ -59,6 +59,7 @@ export function ExecutionLogView({ serverFilters, ...props }: ExecutionLogViewPr
 
 function ExecutionLog({ affordances, back, filterDefs }: Omit<ExecutionLogViewProps, 'serverFilters'> & { filterDefs: ReturnType<typeof createFilterDefs>['filters'] }) {
     const t = useTranslations('modules.pm.automations');
+    const reasonWords = useReasonWords();
     const { state } = useFilters();
     const filters = useMemo<ExecutionFilters>(() => ({ status: AUTOMATION_EXECUTION_STATUSES.find((s) => s === state.ended?.[0]), ruleId: state.ofRule?.[0] }), [state.ended, state.ofRule]);
     const log = useExecutionLog(filters);
@@ -80,9 +81,9 @@ function ExecutionLog({ affordances, back, filterDefs }: Omit<ExecutionLogViewPr
                 { id: 'trigger', header: t('col.trigger'), cell: ({ row }) => triggerWords(t, row.original.triggerEvent) },
                 { id: 'status', header: t('col.status'), cell: ({ row }) => <ExecutionStatusBadge status={row.original.status} /> },
                 { id: 'depth', header: t('col.depth'), cell: ({ row }) => row.original.depth },
-                { id: 'reason', header: t('col.reason'), cell: ({ row }) => (row.original.failureReason ? <code className="text-xs">{row.original.failureReason}</code> : '—') },
+                { id: 'reason', header: t('col.reason'), cell: ({ row }) => (row.original.failureReason ? reasonWords(row.original.failureReason) : '—') },
             ]),
-        [t, open],
+        [t, open, reasonWords],
     );
 
     return (
