@@ -255,9 +255,23 @@ would split a page's editors.
 - **Rolling it back**: revert the Compose file and the Caddyfile in the
   repository and apply both the same way. Pages turn read only; their content
   stays in Postgres.
-- **Rolling back a release that raised the page schema** (`PAGE_SCHEMA_REVISION`):
-  nothing to do first. The pages the later release saved open read only in the
-  older one, saying so, and open for editing again with the later release.
+- **Rolling back a release that raised the format of a page or a canvas**
+  (`PAGE_SCHEMA_REVISION`, `CANVAS_SCHEMA_REVISION`): the pages and canvases that
+  the later release saved open read only in the older one, saying so, and open for
+  editing again with the later release. Two releases need more than that:
+  - **From a release with canvases to one without them.** The older release does
+    not know a canvas: it opens one as an empty text page that can be written in,
+    and what is written there replaces the canvas's stored words (its drawing
+    stays). So close live editing first: take the `/collab` route out of
+    `deploy/caddy/Caddyfile` in the repository and apply it (`CADDY_ONLY=1
+    CONFIRM=1 deploy/apply.sh`, or the `VM apply` workflow's `caddy-apply`). Every
+    page is read only while the older release runs. Put the route back once the
+    later release runs again.
+  - **From a release with pictures inside pages and canvases to one without them.**
+    The older release lists those pictures among the page's files, where they can be
+    removed, and a picture removed there is gone from the page as well. So tell the
+    people who write pages not to remove files from a page until the later release
+    runs again.
 
 ### Automation rules from web events (`AUTOMATION_WEB_EVENTS_ENABLED`)
 
