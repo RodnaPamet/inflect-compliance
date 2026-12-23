@@ -147,6 +147,7 @@ const ON_DEMAND_JOBS: Readonly<Record<string, string>> = {
     'pm-file-thumbnail': 'enqueued by pm-file-check once an image it found clean is stored',
     'pm-file-recheck': 'enqueued when a person asks for a held file to be scanned again (requestFileRecheck)',
     'pm-checklist-record-pdf': 'enqueued when a checklist record is completed, by pm-file-check when the PDF could not be checked and by pm-file-sweep',
+    'pm-checklist-record-send': "enqueued by pm-file-check once the check of a completed checklist record's PDF has ended, at its completion where no PDF is filed, and every quarter of an hour by module-quarter-hour-dispatch, once per live workspace holding PM",
     'pm-electrical-pack-pdf': 'enqueued when a person asks for the documentation pack of an electrical design as a PDF (requestElectricalPackPdf)',
     'pm-file-sweep': 'enqueued every quarter of an hour by module-quarter-hour-dispatch, once per live workspace holding PM, while PM_FILES is 1',
     'pm-attachment-purge': 'enqueued nightly by module-maintenance-dispatch, once per live workspace holding PM',
