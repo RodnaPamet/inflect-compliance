@@ -96,7 +96,7 @@ describe('B10 — advanced analytics', () => {
         });
 
         it('asserts read permission before touching the DB', () => {
-            expect(src).toMatch(/assertCanRead\(ctx\)/);
+            expect(functionBodyOf(src, 'getRiskQuantitativeAnalytics')).toMatch(/assertCanReadRisk\(ctx\)/);
         });
 
         it('emits the documented shape — totals + topByAle + byCategory + coverageSketch', () => {

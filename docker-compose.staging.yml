@@ -37,7 +37,7 @@ services:
 
   # ── PgBouncer (connection pooler) ──
   pgbouncer:
-    image: edoburu/pgbouncer:1.23.1-p2
+    image: edoburu/pgbouncer:v1.26.2-p0@sha256:001ba8507c02529935f25116d7ca678b95a1112c7b1d8b682f6d986b8c76f28c
     container_name: inflect-staging-pgbouncer
     restart: unless-stopped
     depends_on:

@@ -22,7 +22,8 @@ import { env } from '@/env';
 import { notFound, badRequest } from '@/lib/errors/types';
 import { logEvent } from '../events/audit';
 import { edgeLogger } from '@/lib/observability/edge-logger';
-import { assertCanWrite } from '../policies/common';
+import { FILE_MAX_SIZE_BYTES } from '@/lib/storage';
+import { assertCanWritePolicies, assertCanReadPolicies } from '../policies/policy.policies';
 import { createPolicyVersion } from './policy';
 import {
     getSharePointClient,
@@ -61,7 +62,7 @@ export async function linkPolicyToSharePoint(
     policyId: string,
     input: { connectionId: string; driveId: string; itemId: string },
 ): Promise<{ webUrl?: string }> {
-    assertCanWrite(ctx);
+    assertCanWritePolicies(ctx);
     const client = await resolveClient(ctx, input.connectionId);
     const item = await client.getItem(input.driveId, input.itemId);
 
@@ -115,7 +116,7 @@ export async function linkPolicyToSharePoint(
 
 /** Unlink a policy: delete the subscription + clear the SP fields. */
 export async function unlinkPolicyFromSharePoint(ctx: RequestContext, policyId: string): Promise<void> {
-    assertCanWrite(ctx);
+    assertCanWritePolicies(ctx);
     const policy = await runInTenantContext(ctx, (db) =>
         db.policy.findFirst({
             where: { id: policyId, tenantId: ctx.tenantId },
@@ -151,8 +152,13 @@ export async function unlinkPolicyFromSharePoint(ctx: RequestContext, policyId: 
     });
 }
 
-/** Push the current policy version's content to the linked SharePoint file. */
+/**
+ * Push the current policy version's content to the linked SharePoint file.
+ * Asks for the policy library only: the manual push's route asks `policies.edit`,
+ * and publish and rollback, which push here too, ask `policies.approve`.
+ */
 export async function pushPolicyToSharePoint(ctx: RequestContext, policyId: string): Promise<void> {
+    assertCanReadPolicies(ctx);
     const policy = await runInTenantContext(ctx, (db) =>
         db.policy.findFirst({
             where: { id: policyId, tenantId: ctx.tenantId },
@@ -212,7 +218,7 @@ export async function pullPolicyFromSharePoint(
     // eTag; pulling it again proposed a duplicate version each time. Only an
     // eTag both sides hold and agree on counts as unchanged.
     if (item.eTag && policy.spItemETag && item.eTag === policy.spItemETag) return { pulled: false };
-    const ab = await client.downloadItemContent(input.driveId, input.itemId);
+    const ab = await client.downloadItemContent(input.driveId, input.itemId, FILE_MAX_SIZE_BYTES);
 
     // SP-F3 — Word docs convert to HTML (mammoth); everything else is treated
     // as markdown text. Prompt-3.2 — an external pull lands as a *proposed*
@@ -248,7 +254,7 @@ export async function pullPolicyFromSharePoint(
 
 /** Manual pull by policy id (resolves the linked drive/item, then pulls). */
 export async function pullPolicyByIdFromSharePoint(ctx: RequestContext, policyId: string): Promise<{ pulled: boolean }> {
-    assertCanWrite(ctx);
+    assertCanWritePolicies(ctx);
     const policy = await runInTenantContext(ctx, (db) =>
         db.policy.findFirst({
             where: { id: policyId, tenantId: ctx.tenantId },
@@ -261,6 +267,7 @@ export async function pullPolicyByIdFromSharePoint(ctx: RequestContext, policyId
 
 /** Conflict check: the live SP eTag differs from the last-synced eTag. */
 export async function getPolicySharePointConflict(ctx: RequestContext, policyId: string): Promise<boolean> {
+    assertCanReadPolicies(ctx);
     const policy = await runInTenantContext(ctx, (db) =>
         db.policy.findFirst({
             where: { id: policyId, tenantId: ctx.tenantId },
@@ -278,6 +285,7 @@ export async function getPolicySharePointStatus(
     ctx: RequestContext,
     policyId: string,
 ): Promise<{ linked: boolean; webUrl: string | null; conflict: boolean }> {
+    assertCanReadPolicies(ctx);
     const policy = await runInTenantContext(ctx, (db) =>
         db.policy.findFirst({
             where: { id: policyId, tenantId: ctx.tenantId },

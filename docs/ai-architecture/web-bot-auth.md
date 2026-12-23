@@ -157,7 +157,7 @@ opposite rule, for the opposite reason (D-L1-5).
 ### What reaches Inflect's own door
 
 - **The anonymous public surfaces** are the trust center page `/trust/<slug>`
-  (edge rate limit `trust:<slug>` per IP through `checkApiReadRateLimit`,
+  (edge rate limit `trust` per IP through `checkApiReadRateLimit`,
   applied before the public allow), the anonymous `/api/trust/…` endpoints,
   and `/robots.txt`.
 - **A signed request to the trust center is labelled, and nothing else

@@ -1,14 +1,16 @@
 import { notFound, redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import { PATHNAME_HEADER } from '@/lib/auth/guard';
+import { AUDIT_BRAND_INITIALS } from '@/lib/edition/brand';
 import { editionAdmitsOrgPath, orgEditionHome } from '@/lib/edition/edition';
+import { frameHelpHref } from '@/lib/edition/help-links';
 import { unstable_noStore as noStore } from 'next/cache';
 import { getTranslations } from 'next-intl/server';
 import { auth } from '@/auth';
-import { isWorkspaceMfaRefusal } from '@/lib/auth/workspace-mfa';
+import { challengeSlugOf, isWorkspaceMfaRefusal } from '@/lib/auth/workspace-mfa';
 import { mfaChallengeSlug } from '@/lib/auth/session-mfa';
 import { getOrgServerContext } from '@/lib/server/org-context.server';
-import { orgModuleFlags } from '@/lib/server/org-modules.server';
+import { moduleFlagsAdmittedByEdition, orgModuleFlags } from '@/lib/server/org-modules.server';
 import { OrgProvider } from '@/lib/org-context-provider';
 import { AppShell } from '@/components/layout/AppShell';
 import { CommandPaletteTopBarButton } from '@/components/command-palette';
@@ -68,7 +70,9 @@ export default async function OrgLayout({
     } catch (err) {
         // A code still owed: the challenge, not a 404. The refusal is asked
         // before the slug is looked up, so it says nothing about the org.
-        const challenge = isWorkspaceMfaRefusal(err) ? mfaChallengeSlug(session.user) : null;
+        const challenge = isWorkspaceMfaRefusal(err)
+            ? (mfaChallengeSlug(session.user) ?? challengeSlugOf(err))
+            : null;
         if (challenge) redirect(`/t/${challenge}/auth/mfa`);
         // NotFoundError | ForbiddenError both → standard 404 surface.
         // Anti-enumeration: a non-member sees the same 404 as a
@@ -87,14 +91,11 @@ export default async function OrgLayout({
     }
 
     const tc = await getTranslations('common');
+    const tNav = await getTranslations('nav');
     // The modules the organization holds (P01.4), as far as its edition
     // admits their pages: the sidebar's module switcher lists them. No module
     // named anywhere reads nothing.
-    const held = await orgModuleFlags(orgCtx.organization.id);
-    const modules = {
-        crm: held.crm === true && editionAdmitsOrgPath(orgCtx.edition, `/org/${orgCtx.organization.slug}/crm`),
-        erp: held.erp === true && editionAdmitsOrgPath(orgCtx.edition, `/org/${orgCtx.organization.slug}/erp`),
-    };
+    const modules = moduleFlagsAdmittedByEdition(await orgModuleFlags(orgCtx.organization.id), orgCtx.edition, orgCtx.organization.slug);
 
     return (
         <OrgProvider
@@ -117,9 +118,17 @@ export default async function OrgLayout({
                     memberships: session.user.memberships,
                 }}
                 appName={tc('appName')}
+                // Infleqt Audit's wordmark, as in the firm's workspaces (0d).
+                brand={
+                    orgCtx.edition === 'AUDIT'
+                        ? { initials: AUDIT_BRAND_INITIALS, ariaLabel: tNav('brandHomeAuditNamed', { initials: AUDIT_BRAND_INITIALS }) }
+                        : undefined
+                }
                 // The palette's touch trigger (#5821), phone-only. No assistant
                 // here: it is mounted by the tenant layout alone.
                 topBarActions={<CommandPaletteTopBarButton />}
+                // The account menu's Help row: the audit firm's guides (5b).
+                helpHref={frameHelpHref(orgCtx.edition)}
             >
                 <ClientProviders>{children}</ClientProviders>
             </AppShell>

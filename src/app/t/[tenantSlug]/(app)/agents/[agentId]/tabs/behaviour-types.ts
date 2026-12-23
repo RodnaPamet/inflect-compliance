@@ -15,7 +15,10 @@ import type {
     ProfileSubagent,
     ProfileTrigger,
 } from '@/lib/agentic/agent-profile';
-import type { ProfileMemory } from '@/lib/agentic/memory/profile-memory';
+import { isProfileProposeTool } from '@/lib/agentic/agent-profile';
+import { PROFILE_MEMORY_OFF, type ProfileMemory } from '@/lib/agentic/memory/profile-memory';
+import type { PersonaDomain, PersonaLine } from '@/lib/agentic/personas/types';
+import { RECALL_MEMORY_TOOL } from '@/lib/mcp/tool-catalogue';
 
 export type ProfileVersionStatus = 'DRAFT' | 'SUBMITTED' | 'APPROVED' | 'REJECTED' | 'RETIRED';
 
@@ -74,6 +77,73 @@ export interface ProfileVersionView {
     retiredAt: string | null;
     createdAt: string;
     canDecide: boolean;
+    /**
+     * The persona the profile started from (agent personas, Step 2), whether
+     * this version differs from it, and the persona's version today. Absent or
+     * null for a profile written from nothing.
+     */
+    persona?: { key: string; version: number; edited: boolean; catalogueVersion: number | null } | null;
+}
+
+/** What the editor starts from: a version, or a persona in a version's shape. */
+export type ProfileDraftSource = Pick<
+    ProfileVersionView,
+    | 'instructions'
+    | 'toolNames'
+    | 'flow'
+    | 'subagents'
+    | 'skillRefs'
+    | 'modelTier'
+    | 'effort'
+    | 'maxTurns'
+    | 'compactionThresholdTokens'
+    | 'deferredToolNames'
+    | 'memory'
+    | 'outputKind'
+    | 'allowedTriggers'
+>;
+
+/** One persona as `GET …/profile/personas` lists it for this agent (Step 3). */
+export interface PersonaOption {
+    key: string;
+    version: number;
+    line: PersonaLine;
+    domains: PersonaDomain[];
+    /** The persona's own sentence, in English: what an unedited adoption files as the AI system's purpose. */
+    intendedPurpose: string;
+    input: Omit<ProfileDraftSource, 'flow' | 'subagents' | 'compactionThresholdTokens' | 'deferredToolNames'>;
+    ungrantedTools: string[];
+    /** Tools it names that no agent is offered in this deployment today, granted or not. */
+    unavailableTools: string[];
+}
+
+export interface PersonaOptions {
+    blocked: string | null;
+    fillsPurpose: boolean;
+    personas: PersonaOption[];
+}
+
+/**
+ * A persona as the editor's starting point. The tools stay as the persona names
+ * them, so the editor leaves the ungranted ones out BY NAME. What depends on a
+ * tool the agent lacks is turned down with it: recall without the recall tool,
+ * which the save refuses, and proposals with no propose tool, which the save
+ * takes although such a version could propose nothing.
+ *
+ * `grantedTools` is the list the editor picks from, never the persona list's own
+ * `ungrantedTools`: the two are read at different times, and a tool granted in
+ * between would be selected with its memory or its proposals switched off.
+ */
+export function draftFromPersona(persona: PersonaOption, grantedTools: readonly string[]): ProfileDraftSource {
+    const granted = persona.input.toolNames.filter((name) => grantedTools.includes(name));
+    return {
+        ...persona.input,
+        flow: null,
+        subagents: [],
+        compactionThresholdTokens: null,
+        memory: granted.includes(RECALL_MEMORY_TOOL) ? persona.input.memory : PROFILE_MEMORY_OFF,
+        outputKind: granted.some(isProfileProposeTool) ? persona.input.outputKind : 'ANSWER_ONLY',
+    };
 }
 
 export interface ProfileView {
@@ -104,6 +174,8 @@ export interface ProfileView {
      * memory Step 2). Absent reads as on, so an older view shows no notice.
      */
     workspaceMemoryEnabled?: boolean;
+    /** Whether this viewer may start the profile from a persona now (agent personas, Step 4). */
+    personasOffered?: boolean;
     limits: {
         instructionsMaxChars: number;
         maxTurns: number;

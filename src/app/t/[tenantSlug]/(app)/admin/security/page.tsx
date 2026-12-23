@@ -37,6 +37,8 @@ type MfaPolicy = 'DISABLED' | 'OPTIONAL' | 'REQUIRED';
 interface SecuritySettings {
     mfaPolicy: MfaPolicy;
     sessionMaxAgeMinutes: number | null;
+    /** Every sign-in owes a code whatever the policy says. */
+    everySignInOwesACode?: boolean;
 }
 
 const POLICY_VALUES: MfaPolicy[] = ['DISABLED', 'OPTIONAL', 'REQUIRED'];
@@ -302,6 +304,14 @@ export default function AdminSecurityPage() {
                         {t('security.mfaPolicyDesc')}
                     </p>
                 </div>
+
+                {/* The product asks everybody for a code at sign-in, so the
+                    options below only decide what this workspace adds. */}
+                {settings?.everySignInOwesACode && (
+                    <InlineNotice variant="info" icon={null}>
+                        <span id="security-mfa-every-sign-in">{t('security.mfaEverySignInRequired')}</span>
+                    </InlineNotice>
+                )}
 
                 {/* Infleqt Audit 2d: a Client always owes a code, whatever this says. */}
                 {edition === 'AUDIT' && (

@@ -374,6 +374,26 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     PmComment: 'tests/integration/pm-work-core.test.ts',
     WorkItemWatcher: 'tests/integration/pm-work-core.test.ts',
     WorkItemLink: 'tests/integration/pm-work-core.test.ts',
+    // PM A5a — custom fields and saved views: another workspace sees none of
+    // a workspace's rows, a context without PM none, and writes are refused.
+    CustomField: 'tests/integration/pm-custom-fields.test.ts',
+    CustomFieldOption: 'tests/integration/pm-custom-fields.test.ts',
+    CustomFieldValue: 'tests/integration/pm-custom-fields.test.ts',
+    SavedView: 'tests/integration/pm-custom-fields.test.ts',
+    // PM A6a — cycles, schedules and the transition record: another workspace
+    // sees none of a workspace's rows, a context without PM none.
+    CycleSchedule: 'tests/integration/pm-cycles.test.ts',
+    Cycle: 'tests/integration/pm-cycles.test.ts',
+    WorkItemTransition: 'tests/integration/pm-cycles.test.ts',
+    // PM A7a — a project's milestones.
+    Milestone: 'tests/integration/pm-milestones.test.ts',
+    // PM A7c1 — a project's item templates and their labels.
+    WorkItemTemplate: 'tests/integration/pm-item-templates.test.ts',
+    WorkItemTemplateLabel: 'tests/integration/pm-item-templates.test.ts',
+    // PM A7c2 — a workspace's project templates.
+    ProjectTemplate: 'tests/integration/pm-project-templates.test.ts',
+    // PM A7d — a work item's repeat.
+    WorkItemRecurrence: 'tests/integration/pm-repeats.test.ts',
 };
 
 /**
@@ -517,6 +537,7 @@ const ISOLATION_BASELINE: readonly string[] = [
     "UserCalendarConnection",
     "UserCalendarEventMapping",
     "UserNotificationPreference",
+    "UserPasskey",
     "UserSession",
     "Vendor",
     "VendorAnswerProposal",

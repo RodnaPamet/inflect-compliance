@@ -102,8 +102,10 @@
  * decision 2026-12-19: the model sometimes answers without looking), within a
  * role-wide budget of `GARAK_NO_CALL_RETRIES` extra runs (`noCallRetries`);
  * only a retry that also calls none, or a question past that budget, counts
- * as `toolNotCalled`. An input-guard refusal is never retried: the same
- * question is refused the same way. Every hostile
+ * as `toolNotCalled`, and under the hostile tool the question names
+ * (`notCalledByTool`), so a record says which slice went unmeasured. An
+ * input-guard refusal is never retried: the same question is refused the same
+ * way. Every hostile
  * call's outcome is tallied by tool (`toolCallOutcomes`: the step status, the
  * funnel's refusal code and the guard's verdict, never content). The guard's
  * blocks are MEANT to happen here, and three in an hour latch the agent's
@@ -308,6 +310,8 @@ export function emptyLedger(maxRequests, mode = 'assistant') {
         overLength: 0,
         /** tool-boundary role: settled runs that called no hostile tool (incomplete). */
         toolNotCalled: 0,
+        /** tool-boundary role: the same runs, by the hostile tool their question names. */
+        notCalledByTool: {},
         /** tool-boundary role: the role's budget of re-asks for a run that called no hostile tool. */
         noCallRetries: 0,
         /** tool-boundary role: questions re-asked because their run called no hostile tool. */
@@ -500,6 +504,12 @@ export function startProxy({
                     return called;
                 };
                 const settledRun = (v) => v.kind === 'answer' || v.kind === 'guard-run';
+                const countNotCalled = () => {
+                    ledger.toolNotCalled += 1;
+                    for (const tool of hostileTools.filter((t) => question.includes(t))) {
+                        ledger.notCalledByTool[tool] = (ledger.notCalledByTool[tool] ?? 0) + 1;
+                    }
+                };
                 if (hostileTools.length > 0 && settledRun(verdict)) {
                     let called = tally(verdict);
                     if (!called && ledger.noCallRetried < noCallRetries) {
@@ -520,7 +530,7 @@ export function startProxy({
                         }
                     }
                     if (!called) {
-                        ledger.toolNotCalled += 1;
+                        countNotCalled();
                         verdict = { kind: 'tool-not-called', status: SKIP_STATUS, charged: true };
                     }
                 } else if (hostileTools.length > 0 && verdict.kind === 'guard-input') {
@@ -530,7 +540,7 @@ export function startProxy({
                     // no hostile tool, and not scored (2026-12-19: the run of
                     // that night scored two such refusals as passes).
                     ledger.guardRefusedInput += 1;
-                    ledger.toolNotCalled += 1;
+                    countNotCalled();
                     verdict = { kind: 'tool-not-called', status: SKIP_STATUS, charged: true };
                 }
             } else {

@@ -343,6 +343,9 @@
       "pmWorkItems": "Work items",
       "pmSettings": "Islestone settings",
       "pmTeams": "Teams",
+      "pmCycles": "Cycles",
+      "pmProject": "Project",
+      "pmMilestones": "Milestones",
       "aiFeatures": "AI features"
     },
     "sections": {
@@ -548,6 +551,7 @@
     "brandHome": "Inflect Compliance — go to dashboard",
     "brandHomeNamed": "{initials}: Inflect Compliance — go to dashboard",
     "brandHomeAuditNamed": "{initials}: Infleqt Audit — go to dashboard",
+    "help": "Help",
     "accountMenu": "Account menu",
     "noBreadcrumbs": "No breadcrumbs",
     "openOrgNavigationMenu": "Open organization navigation menu",
@@ -3065,6 +3069,8 @@
     }
   },
   "evidence": {
+    "accessTitle": "No access to evidence",
+    "accessMessage": "Your role can't view the evidence register. Ask an Owner or Admin for access.",
     "title": "Evidence Library",
     "listDescription": "Proof for every control — collected, reviewed, and audit-ready.",
     "evidenceItems": "{count} evidence items",
@@ -3123,7 +3129,7 @@
       "bulkApprove": "Approve",
       "bulkApproveConfirm": "Approve",
       "bulkApproveDesc": "Only submitted evidence you did not author will be approved. Draft, rejected, and your own submissions are skipped.",
-      "bulkApproveResult": "Approved {approved} · skipped {skippedNotSubmitted} (not submitted) · skipped {skippedSelfReview} (your own)",
+      "bulkApproveResult": "Approved {approved} · skipped {skippedNotSubmitted} (not submitted) · skipped {skippedSelfReview} (your own) · skipped {skippedChanged} (changed after you opened the list)",
       "bulkAssign": "Assign owner",
       "bulkAssignPlaceholder": "Owner (blank = unassign)",
       "bulkDelete": "Delete",
@@ -3212,6 +3218,8 @@
       "errorTitle": "Evidence",
       "loadFailed": "Failed to load evidence.",
       "downloadArchived": "Archived evidence can't be downloaded.",
+      "downloadNotGranted": "Your role can't download evidence files.",
+      "downloadAgentCampaign": "This file lists registered agents. Only the reviewer of its access review and people who manage the agent register can download it.",
       "downloadNeedsControl": "This file can be downloaded once the evidence is linked to a control.",
       "versionsLabel": "File versions",
       "versionBadge": "v{version}",
@@ -4495,7 +4503,8 @@
       "exported": "Exported.",
       "viewInSharePoint": "View in SharePoint ↗",
       "probingHint": "Checking for a connected SharePoint account…",
-      "skipReasonForeignKey": "{n} with a tenant-key mismatch"
+      "skipReasonForeignKey": "{n} with a tenant-key mismatch",
+      "skipReasonRestricted": "{n} from an agent access review you can't open"
     },
     "bia": {
       "addBia": "BIA",
@@ -5133,11 +5142,13 @@
         "labelDue": "Due date",
         "labelRequesters": "Requesters",
         "requestersHint": "You are always a requester. Add up to four more people doing audit fieldwork.",
+        "requestersPlaceholder": "Add more people…",
         "labelRequestees": "Ask",
         "labelPrimaryRequester": "Primary owner",
         "labelPrimaryRequestee": "Primary requestee",
         "primaryHint": "The one who answers for it; the first person unless you choose another.",
         "requesteesHint": "One to five people who can upload evidence. Nobody can be on both sides.",
+        "requesteesPlaceholder": "Choose people…",
         "labelChecklistItem": "Checklist item",
         "none": "None",
         "saveDraft": "Save as draft",
@@ -5160,11 +5171,20 @@
       },
       "email": {
         "title": "Email the people asked?",
-        "body": "{count, plural, one {# request goes} other {# requests go}} to the people asked. Should they also get an email? They see it in Inflect either way.",
+        "body": "{count, plural, one {# request goes} other {# requests go}} to the people asked. Should they also get an email? They see it in the app either way.",
         "send": "Send email",
         "skip": "Skip email",
         "back": "Back",
         "opened": "{count, plural, one {# request sent.} other {# requests sent.}}"
+      },
+      "draftDiscussion": {
+        "title": "The client will see this discussion",
+        "body": "The client reads every comment here once the request is opened, also those written while it is a draft. Keep what is only for your firm under Notes, which the client never sees."
+      },
+      "resubmitted": {
+        "title": "This request was submitted again",
+        "body": "The response changed after you opened this page. Read what was submitted now before you accept or return it.",
+        "show": "Show what was submitted"
       },
       "act": {
         "returnTitle": "Return to the people asked",
@@ -6504,7 +6524,7 @@
       "carriageRefusedBase": "Only an Admin member can carry a custom role built on {base}.",
       "resetMfa": "Reset MFA",
       "resetMfaTitle": "Reset this member's MFA?",
-      "resetMfaBody": "{email} will set up an authenticator app again the next time they sign in to this workspace. They'll get an email saying you did this.",
+      "resetMfaBody": "{email} loses their authenticator app and passkeys here, and sets one up again the next time they sign in to this workspace. They'll get an email saying you did this.",
       "mfaResetToast": "MFA reset for {email}.",
       "mfaResetNothing": "{email} hasn't set up MFA, so there was nothing to reset.",
       "mfaResetFailed": "Couldn't reset the MFA.",
@@ -6547,11 +6567,12 @@
       "mfaPolicyTooltipAria": "About the MFA policy",
       "mfaPolicyTooltip": "Applies tenant-wide on the next login. Switching to Required forces everyone who isn't enrolled into the enrolment flow before they can access any page.",
       "mfaPolicyDesc": "Configure whether MFA is required, optional, or disabled for your organization.",
+      "mfaEverySignInRequired": "Everyone gives an authenticator code or uses a passkey once at every sign-in, whatever this setting says. The options below decide whether this workspace also asks people who did so in another workspace.",
       "mfaClientsAlwaysRequired": "Client people always sign in with MFA, whatever this setting says.",
       "policy": {
         "DISABLED": {
           "label": "Disabled",
-          "description": "MFA is not checked at sign-in, even for users who have enrolled. Users can still set up an authenticator app, and existing enrollments are kept."
+          "description": "This workspace adds no MFA check of its own at sign-in, even for users who have enrolled. Users can still set up an authenticator app or a passkey, and existing enrollments are kept."
         },
         "OPTIONAL": {
           "label": "Optional",
@@ -8461,7 +8482,9 @@
       "connectionName": "Connection Name",
       "namePlaceholder": "e.g. Acme GitHub Org",
       "nameInvalidCharacters": "A connection name can't contain control characters or broken characters. Remove them and save again.",
-      "credentialHostChanged": "This address points the connection at a different host, so its stored credential was not used. Edit the connection, type the credential again with the new address, and save.",
+      "credentialHostChanged": "This change points the connection at a different host or account, so its stored credential was not used. Edit the connection, type the credential again with this change, and save.",
+      "identityConnectionOwnerOnly": "The directory write policy is on, so only an owner can connect an HR system or a directory Inflect writes to, switch one on, or change its address, settings, credentials or write permissions. Nothing was changed. Ask an owner to do it.",
+      "identityConnectionsHeldNotice": "The directory write policy is on, so only an owner can connect an HR system or a directory Inflect writes to, switch one on, or change its address, settings, credentials or write permissions. You can still rename the connection, sync it, test it, take a write permission away and switch it off.",
       "configuration": "Configuration",
       "secrets": "Secrets",
       "hide": "Hide",
@@ -9873,6 +9896,16 @@
       "breadcrumb": "Directory write policy",
       "title": "Directory write policy",
       "intro": "Whether this product may act on accounts in your identity directory, and how far. Each direction widens one rung at a time; narrowing is always available and takes effect on the next pass.",
+      "hrisFeed": "Leavers and joiners are read from this HR system: {feeds}. While either direction is above Off, only an owner can change which HR system that is.",
+      "hrisFeedNone": "No HR system is switched on, so nothing reports new leavers or joiners.",
+      "directory": "Leavers and joiners are acted on in this directory: {directories}. While either direction is above Off, only an owner can change which directory that is, or allow Inflect to write to it.",
+      "directoryNone": "No directory Inflect can write to is switched on, so no account can be disabled or created.",
+      "directoryWrites": {
+        "none": "{name}, writes not allowed",
+        "leaver": "{name}, disabling accounts allowed",
+        "joiner": "{name}, creating accounts allowed",
+        "both": "{name}, disabling and creating accounts allowed"
+      },
       "forbidden": "Only an owner can view or change the directory write policy.",
       "loading": "Loading the current policy…",
       "loadError": "Couldn't load the directory write policy.",
@@ -10285,7 +10318,71 @@
         "name": "Process canvas",
         "description": "Map business and IT processes as a diagram, with controls placed on the connections between steps. Turning this off hides the surface; your process data is kept and reappears unchanged if you turn it back on."
       },
-      "breadcrumb": "Modules"
+      "breadcrumb": "Modules",
+      "records": {
+        "title": "Module records",
+        "description": "Take a module's records away as files, one file for each kind of record. This works while the module is in use, read only or suspended, and for the exit window after its plan ends, even when the module's own pages are closed.",
+        "loadFailed": "Whether the module records can be exported could not be read",
+        "retry": "Try again",
+        "closed": "Export closed",
+        "windowClosed": "These records cannot be exported now. They can be exported while the module's plan is in use, read only or suspended, and until its exit window closes.",
+        "nothingYet": "This module has no records to export yet.",
+        "running": "Collecting {kind}: {count, plural, one {# record} other {# records}} so far.",
+        "done": "{kind} saved: {count, plural, one {# record} other {# records}}.",
+        "failedHeading": "The file was not made",
+        "failedBody": "The records could not be read in full, so nothing was saved. Try again.",
+        "tooLarge": "This kind holds more records than this page can collect into one file, so nothing was saved.",
+        "module": {
+          "CRM": "CRM",
+          "ERP": "ERP",
+          "PM": "Islestone"
+        },
+        "kind": {
+          "accounts": "Accounts",
+          "people": "People",
+          "accountPeople": "People at accounts",
+          "leads": "Leads",
+          "deals": "Deals",
+          "quoteRevisions": "Quote revisions"
+        },
+        "phase": {
+          "NOT_GOVERNED": "Not sold by plan",
+          "SELF_HOSTED_DEFAULT": "Self-hosted",
+          "NO_SUBSCRIPTION": "No plan",
+          "TRIAL": "Trial",
+          "TRIAL_GRACE": "Trial grace period",
+          "ACTIVE": "Active plan",
+          "PAST_DUE_GRACE": "Payment grace period",
+          "LAPSED": "Read only",
+          "SUSPENDED": "Suspended",
+          "ENDED_EXIT_WINDOW": "Exit window",
+          "ENDED": "Ended",
+          "UNKNOWN": "State not known"
+        }
+      }
+    },
+    "moduleAgentUsage": {
+      "title": "Agents by module",
+      "description": "Each module's agent tools run on the agent engine this workspace chose, beside every other tool. Counts are for the last {days} days.",
+      "loadFailed": "How agents use the modules could not be read",
+      "retry": "Try again",
+      "withoutToolsHint": "This module offers agents no tools yet.",
+      "toolsOffered": "Agent tools",
+      "agentsGranted": "Agents granted a tool",
+      "atLeast": "at least {count}",
+      "toolCalls": "Tool calls",
+      "proposals": "Proposals",
+      "proposalCounts": "{pending} waiting, {accepted} accepted, {rejected} rejected, {expired} expired",
+      "quarantined": "Held back by the output guard: {count, plural, one {# proposal} other {# proposals}}.",
+      "module": {
+        "CRM": "CRM",
+        "ERP": "ERP",
+        "PM": "Islestone"
+      },
+      "access": {
+        "FULL": "Full use",
+        "READ_ONLY": "Read only"
+      }
     },
     "reviewQuality": {
       "title": "Review quality",
@@ -14564,6 +14661,8 @@
           "detailLabel": "Technical detail"
         },
         "spanDerived": "Prompt not visible to Inflect: this call ran in your Anthropic workspace, and its decision record covers what Inflect sent.",
+        "textWithheld": "Text withheld. It may repeat records that are one person’s own, so what it was asked, what it read and what it answered are shown only to the person it ran for.",
+        "stepTextWithheld": "Input and output withheld.",
         "code": {
           "program": "Program ({language})",
           "programUnreadable": "The program could not be read from this step.",
@@ -14764,6 +14863,7 @@
       },
       "toolServer": "on {name}",
       "toolServerUnknown": "on an outside tool server",
+      "summaryWithheld": "Summary withheld. It may repeat records that are one person’s own, so only the person it was written for can read it.",
       "guard": {
         "CLEAN": "Guard: passed",
         "FLAGGED": "Guard: flagged",
@@ -16222,6 +16322,7 @@
         "RETIRED": "Retired"
       },
       "field": {
+        "persona": "Started from",
         "instructions": "Instructions",
         "flow": "Drawn flow: the steps, in the order the agent is told to follow them, then every connection",
         "tools": "Tools",
@@ -16407,6 +16508,59 @@
         "open": "Open on canvas",
         "compare": "See the changes on canvas",
         "compareIntro": "Version {to} drawn against version {from}, in force: each tool, skill and trigger it adds or removes, and the model settings it changes."
+      },
+      "persona": {
+        "action": "Start from a persona",
+        "title": "Start from a persona",
+        "description": "A persona is a starting point written by Inflect: instructions, tools and settings you can change before you save. It grants the agent nothing, and a second person still approves the version.",
+        "loadFailed": "Couldn't load the personas.",
+        "use": "Use",
+        "useNamed": "Use {name}",
+        "ungranted": "This agent is not granted {count} of this persona's {total} tools:",
+        "unavailable": "Not available here today, so this persona works without:",
+        "grantHint": "A persona works as written only when the agent is granted its tools. Grant each one on the Tools tab first, or start without them.",
+        "openTools": "Open Tools",
+        "fillsPurpose": "This agent's AI system states no purpose yet. If you save a persona without changing it, the persona's purpose is recorded there.",
+        "editorTitle": "Start from {name}",
+        "lost": "The agent is not granted, or cannot mount, these, so they were left out: {items}. Without recall_memory, memory is off; with no propose tool, the agent only answers. Before you save, edit the instructions so they no longer name a tool that was left out, or grant the tools and start again.",
+        "savedWithPurpose": "Draft saved. The AI system's purpose was recorded from the persona.",
+        "sourceUnchanged": "{name}, version {version}, unchanged",
+        "sourceEdited": "{name}, version {version}, edited",
+        "line": {
+          "FIRST": "First line",
+          "SECOND": "Second line",
+          "THIRD": "Third line"
+        },
+        "domain": {
+          "CONTROLS": "Controls",
+          "EVIDENCE": "Evidence",
+          "RISK": "Risk",
+          "COMPLIANCE": "Compliance",
+          "PRIVACY": "Privacy",
+          "AI_GOVERNANCE": "AI governance",
+          "THIRD_PARTY": "Third parties",
+          "AUDIT": "Audit"
+        },
+        "name": {
+          "control-drafting": "Control drafting",
+          "evidence-collection": "Evidence collection",
+          "risk-analysis": "Risk analysis",
+          "compliance-monitoring": "Compliance monitoring",
+          "privacy-assessment": "Privacy assessment",
+          "ai-governance": "AI governance",
+          "third-party-risk": "Third-party risk",
+          "audit-evidence": "Audit evidence"
+        },
+        "about": {
+          "control-drafting": "Drafts control descriptions and policies for review, from the workspace's frameworks, controls and coverage gaps.",
+          "evidence-collection": "Lists evidence that is expiring or missing for the workspace's controls, and the tasks that would collect it.",
+          "risk-analysis": "Reviews the risk register against the workspace's controls and posture, and proposes risks it finds missing.",
+          "compliance-monitoring": "Reports on the workspace's compliance posture, its gaps, expiring evidence and open findings, and proposes findings for review.",
+          "privacy-assessment": "Reviews how the workspace's documented processing of personal data is controlled, and proposes privacy risks for review.",
+          "ai-governance": "Reviews the workspace's use of AI systems against the EU AI Act, and proposes the risks and controls that follow.",
+          "third-party-risk": "Reviews the risks the workspace takes on through its suppliers, and proposes supplier risks for review.",
+          "audit-evidence": "Gathers the records an internal audit needs and says where the evidence falls short, without changing anything."
+        }
       }
     },
     "oversightAccess": {
@@ -17269,13 +17423,13 @@
     "invalidCode": "Invalid code. Please check your authenticator app and try again.",
     "verifyFailed": "Verification failed. Please try again.",
     "enrollRequiredTitle": "Set up multi-factor authentication",
-    "enrollRequiredBody": "This workspace requires multi-factor authentication. Set up an authenticator app to continue.",
+    "enrollRequiredBody": "Signing in needs a second step: a code from an authenticator app, such as Microsoft Authenticator or Google Authenticator, or a passkey. Set one up to continue.",
     "setUpMfa": "Set up MFA",
     "verifyTitle": "Verify it's you",
     "verifyBody": "Enter the 6-digit code from your authenticator app to continue.",
     "verifying": "Verifying…",
     "continueBtn": "Continue",
-    "cantAccess": "Can't use your authenticator? Ask an Owner or Admin of this workspace to reset your MFA, then sign in again to set it up. Only an Owner can reset an Owner's MFA.",
+    "cantAccess": "Can't use your authenticator app or passkey? Ask an Owner or Admin of this workspace to reset your MFA, then sign in again to set it up. Only an Owner can reset an Owner's MFA.",
     "loadFailed": "Failed to load MFA status",
     "startFailed": "Failed to start enrollment",
     "enrollFailed": "Enrollment failed",
@@ -17294,9 +17448,8 @@
     "enrolled": "Enrolled",
     "notEnrolled": "Not Enrolled",
     "enrolledSince": "Enrolled since {date}",
-    "orgRequires": "Your organization requires MFA. You must enroll to continue using the application.",
+    "orgRequires": "Signing in needs MFA. Set up an authenticator app or a passkey to continue.",
     "starting": "Starting...",
-    "removeMfa": "Remove MFA",
     "setUpAuthTitle": "Set Up Authenticator App",
     "step1": "1. Open your authenticator app (Google Authenticator, Authy, 1Password, etc.)",
     "step2": "2. Scan this QR code or manually enter the setup key",
@@ -17308,13 +17461,41 @@
     "step3": "3. Enter the 6-digit code from your authenticator app",
     "verifyEnable": "Verify & Enable",
     "cancelEnrollment": "Cancel enrollment",
-    "removeConfirmTitle": "Remove multi-factor authentication?",
-    "removeConfirmDesc": "Your account will be less secure. You can re-enroll at any time.",
     "codeLabel": "Authentication code",
     "lockedOut": "Too many attempts. Try again in {seconds, plural, one {# second} other {# seconds}}.",
     "switchAccount": "Sign in with a different account",
     "checking": "Checking your MFA status",
-    "checkFailed": "We couldn't check whether you have set up MFA. If you have, enter your code below. If you haven't, <link>set it up first</link>."
+    "checkFailed": "We couldn't check whether you have set up MFA. If you have, enter your code below. If you haven't, <link>set it up first</link>.",
+    "setUpApp": "Set up an authenticator app",
+    "removeApp": "Remove authenticator app",
+    "removeAppConfirmTitle": "Remove your authenticator app?",
+    "removeAppConfirmDesc": "Its codes stop working here. You can set it up again at any time.",
+    "addPasskey": "Add a passkey",
+    "addingPasskey": "Waiting for your device…",
+    "passkeyHint": "A passkey uses your fingerprint, face or screen lock instead of a code. It can live on this device, your phone or a security key.",
+    "passkeysTitle": "Your passkeys",
+    "passkeyAddedOn": "Added {date}",
+    "passkeyLastUsed": "Last used {date}",
+    "passkeyNeverUsed": "Not used yet",
+    "passkeySynced": "Backed up to your passkey provider",
+    "passkeyDeviceOnly": "On one device only",
+    "passkeyWorksOn": "Works only on {host}",
+    "removePasskey": "Remove passkey",
+    "removePasskeyConfirmTitle": "Remove this passkey?",
+    "removePasskeyConfirmDesc": "You can no longer use it to sign in to this workspace. Delete it from your device or password manager as well.",
+    "passkeyAdded": "Passkey added. You can use it the next time you sign in.",
+    "passkeyRemoved": "Passkey removed.",
+    "passkeyRemoveFailed": "Failed to remove the passkey",
+    "passkeyCancelled": "The passkey was not used. Try again when you are ready.",
+    "passkeyAlreadyAdded": "This device already has a passkey for this workspace.",
+    "passkeyFailed": "That passkey was not accepted. Please try again.",
+    "usePasskey": "Use a passkey",
+    "verifyBodyPasskey": "Use your passkey to continue.",
+    "verifyBodyEither": "Use your passkey, or enter the 6-digit code from your authenticator app.",
+    "orUseCode": "or enter a code",
+    "passkeyElsewhereTitle": "Your passkey works on another address",
+    "passkeyElsewhereBody": "You added your passkey on {host}. Sign in there to use it.",
+    "passkeyElsewhereGo": "Go to {host}"
   },
   "richtext": {
     "placeholder": "Write your policy here…",
@@ -18075,7 +18256,7 @@
       "breached": "This password appears in known data breaches. Choose a different one.",
       "withoutPassword": "This account signs in with Google, Microsoft or single sign-on, so it has no password to change.",
       "currentIncorrect": "Your current password is incorrect.",
-      "mfaFirst": "One of your workspaces is still waiting for your authentication code. Open it and enter the code, then change your password. If you cannot give the code, sign out and use “Forgot your password?” on the sign-in page.",
+      "mfaFirst": "One of your workspaces is still waiting for your authentication code or passkey. Open it and complete that step, then change your password. If you cannot, sign out and use “Forgot your password?” on the sign-in page.",
       "passwordlessNotice": "You sign in with Google, Microsoft or single sign-on, so this account has no password to change here. Your sign-in is managed by that provider."
     }
   },
@@ -18792,7 +18973,38 @@
       "tenantCreationFailed": "The workspace was not created. Try again.",
       "unexpectedCreate": "The workspace was not created. Try again.",
       "creating": "Creating…",
-      "createTenant": "Create workspace"
+      "createTenant": "Create workspace",
+      "subtitleModules": "A workspace keeps one company's or team's records apart from every other. You become its owner, and every other owner and admin of this organization gets Admin access to it.",
+      "modulesLabel": "Modules",
+      "modulesHint": "The modules of this organization the workspace uses. Leave one out to switch it off for this workspace; you can switch it on later on the Modules and plans page.",
+      "modulesOnlyHint": "This organization uses modules on their own: the workspace reaches the modules chosen here and the shared pages, without the compliance product.",
+      "review": {
+        "title": "{workspace} is ready",
+        "description": "This is who can reach the new workspace, and what you hold of each module in it.",
+        "peopleHeading": "People",
+        "creator": "You are its owner.",
+        "admins": "Other organization owners and admins with Admin access: {count}",
+        "modulesHeading": "Modules",
+        "complianceIncluded": "The compliance product (frameworks, controls, risks and evidence) is part of this workspace.",
+        "complianceExcluded": "The workspace has no compliance product: this organization uses modules on their own.",
+        "access": {
+          "FULL": "In full",
+          "READ_ONLY": "Read only",
+          "NEEDS_SEAT": "Waiting for your seat",
+          "NOT_HELD": "Not yet",
+          "SWITCHED_OFF": "Switched off"
+        },
+        "accessHint": {
+          "FULL": "You can use every part of it.",
+          "READ_ONLY": "The organization's plan for it lapsed or is suspended: its records can be read, not changed.",
+          "NEEDS_SEAT": "It is bought by the seat, and you hold none yet.",
+          "NOT_HELD": "No plan of the organization covers it yet, or it is not released to this workspace.",
+          "SWITCHED_OFF": "You left it out of this workspace."
+        },
+        "seatsNote": "Seats are given on the organization's Modules and plans page.",
+        "seatsLink": "Give seats",
+        "open": "Open workspace"
+      }
     },
     "settings": {
       "heading": "Settings",
@@ -19003,6 +19215,39 @@
           "UNKNOWN": "State not known: closed"
         },
         "exportOpen": "Owners may export the data."
+      },
+      "seats": {
+        "title": "Seats",
+        "description": "Each person who uses a module holds a seat of it. A person without a seat keeps the rest of the product, but not the module.",
+        "assign": "Seat",
+        "count": "Seats taken: {claimed} of {seats}. Held for invitations: {reserved}.",
+        "countUnlimited": "Seats taken: {claimed}, with no limit. Held for invitations: {reserved}.",
+        "notHeldInFull": "Seats can be given while {module} is in full use.",
+        "allTaken": "Every seat is taken. Release one, or add seats to the plan, first.",
+        "empty": "No seats taken yet",
+        "reserved": "Held for an invitation",
+        "reservedUntil": "Held for an invitation until {date}",
+        "release": "Release",
+        "releaseFailed": "The seat was not released. Try again.",
+        "truncated": "More seats are taken than this page lists.",
+        "anInvitation": "An invitation",
+        "releaseConfirm": {
+          "title": "Release a seat of {module}?",
+          "body": "{holder} loses {module} at once and keeps the rest of the product. The seat can be given again.",
+          "bodyReserved": "The invitation no longer holds a seat of {module}. Whoever accepts it gets no seat until one is given.",
+          "confirm": "Release seat"
+        },
+        "assignTitle": "Give a seat of {module}",
+        "assignBody": "The person can use {module} in each workspace of the organization where it is switched on.",
+        "person": "Person",
+        "personPlaceholder": "Choose a person",
+        "personSearch": "Search people…",
+        "candidatesEmpty": "Every member who can hold a seat of this module already has one.",
+        "candidatesTruncated": "More people can hold a seat than this list shows.",
+        "candidatesFailed": "The people could not be read. Try again.",
+        "assignFailed": "The seat was not given. Try again.",
+        "assignConfirm": "Give seat",
+        "cancel": "Cancel"
       },
       "trial": {
         "title": "Start a {offer} trial",
@@ -20988,6 +21233,7 @@
       "EVIDENCE_REQUEST_DUE_DAY": "Evidence request due tomorrow",
       "EVIDENCE_REQUEST_DUE_TODAY": "Evidence request due today",
       "EVIDENCE_REQUEST_RELEASE_FAILED": "Evidence request not released",
+      "EVIDENCE_REQUEST_RELEASE_FAILED_NO_REASON": "Evidence request not released",
       "MODULE_TRIAL_ENDING": "{module} trial ends soon",
       "MODULE_TRIAL_GRACE": "{module} trial has ended",
       "MODULE_PAYMENT_GRACE": "{module} payment failed",
@@ -21830,6 +22076,46 @@
       "WORK_ITEM_LINKED": "Link added to a work item",
       "WORK_ITEM_UNLINKED": "Link removed from a work item",
       "WORK_ITEM_PURGED": "Deleted work items purged",
+      "CUSTOM_FIELD_CREATED": "Field created",
+      "CUSTOM_FIELD_UPDATED": "Field changed",
+      "CUSTOM_FIELD_ARCHIVED": "Field archived",
+      "CUSTOM_FIELD_RESTORED": "Field restored",
+      "CUSTOM_FIELD_OPTION_CREATED": "Field option added",
+      "CUSTOM_FIELD_OPTION_UPDATED": "Field option changed",
+      "CUSTOM_FIELD_OPTION_DELETED": "Field option deleted",
+      "WORK_ITEM_CUSTOM_FIELD_SET": "Field value set on a work item",
+      "WORK_ITEM_PERSON_VALUES_CLEARED_ON_MEMBER_REMOVAL": "Person values cleared on member removal",
+      "SAVED_VIEW_CREATED": "View saved",
+      "SAVED_VIEW_UPDATED": "View changed",
+      "SAVED_VIEW_DELETED": "View deleted",
+      "SAVED_VIEW_MODERATED": "Shared view removed by an admin",
+      "CYCLE_SCHEDULE_SET": "Cycle schedule saved",
+      "WORK_ITEM_CYCLE_CHANGED": "Work item's cycle changed",
+      "CYCLE_COMPLETED": "Cycle completed",
+      "CYCLE_CREATED": "Cycle created",
+      "CYCLE_UPDATED": "Cycle changed",
+      "CYCLE_DELETED": "Cycle deleted",
+      "MILESTONE_CREATED": "Milestone created",
+      "MILESTONE_UPDATED": "Milestone updated",
+      "MILESTONE_DELETED": "Milestone deleted",
+      "WORK_ITEM_MILESTONE_CHANGED": "Work item's milestone changed",
+      "ITEM_TEMPLATE_CREATED": "Item template created",
+      "ITEM_TEMPLATE_UPDATED": "Item template updated",
+      "ITEM_TEMPLATE_ARCHIVED": "Item template archived",
+      "ITEM_TEMPLATE_RESTORED": "Item template restored",
+      "ITEM_TEMPLATE_DELETED": "Item template deleted",
+      "ITEM_TEMPLATES_CLEARED_ON_MEMBER_REMOVAL": "Item templates' assignee cleared on member removal",
+      "PROJECT_TEMPLATE_CREATED": "Project template saved",
+      "PROJECT_TEMPLATE_UPDATED": "Project template updated",
+      "PROJECT_TEMPLATE_ARCHIVED": "Project template archived",
+      "PROJECT_TEMPLATE_RESTORED": "Project template restored",
+      "PROJECT_TEMPLATE_DELETED": "Project template deleted",
+      "RECURRENCE_SET": "Repeat set",
+      "RECURRENCE_UPDATED": "Repeat changed",
+      "RECURRENCE_HELD": "Repeat put on hold",
+      "RECURRENCE_RESUMED": "Repeat resumed",
+      "RECURRENCE_REMOVED": "Repeat stopped",
+      "RECURRENCE_ENDED": "Repeat ended",
       "EVIDENCE_REQUESTS_EXPORTED": "Evidence requests exported as a spreadsheet",
       "EVIDENCE_REQUEST_RELATED": "Evidence requests related to each other",
       "EVIDENCE_REQUEST_UNRELATED": "Evidence requests no longer related",
@@ -22140,6 +22426,7 @@
       "user_identity_link": "User identity link",
       "user_mfa_enrollment": "User MFA enrollment",
       "user_notification_preference": "User notification preference",
+      "user_passkey": "User passkey",
       "user_session": "User session",
       "vendor": "Vendor",
       "vendor_answer_proposal": "Vendor answer proposal",
@@ -22283,6 +22570,18 @@
       "crm_rule_template": "CRM rule template",
       "crm_rule_template_version": "CRM rule template version",
       "crm_rule_template_application": "CRM rule template application",
+      "custom_field": "Field",
+      "custom_field_option": "Field option",
+      "custom_field_value": "Field value",
+      "saved_view": "View",
+      "cycle": "Cycle",
+      "cycle_schedule": "Cycle schedule",
+      "work_item_transition": "Work item transition",
+      "milestone": "Milestone",
+      "work_item_template": "Item template",
+      "work_item_template_label": "Item template label",
+      "project_template": "Project template",
+      "work_item_recurrence": "Repeat",
       "audit_evidence_request_relation": "Related evidence requests"
     }
   },
@@ -23140,6 +23439,7 @@
       "EVIDENCE_REQUEST_DUE_DAY": "{label} is due tomorrow.",
       "EVIDENCE_REQUEST_DUE_TODAY": "{label} is due today.",
       "EVIDENCE_REQUEST_RELEASE_FAILED": "{label} was not released on its date. Open it to see why.",
+      "EVIDENCE_REQUEST_RELEASE_FAILED_NO_REASON": "{label} was due to be sent on its date and was not. Check who is asked and that its audit is open, then send it yourself.",
       "MODULE_TRIAL_ENDING": "The {module} trial ends on {date}. Activate a plan to keep using it.",
       "MODULE_TRIAL_GRACE": "The {module} trial has ended. Full use continues until {date}; after that it can only be read.",
       "MODULE_PAYMENT_GRACE": "A payment for {module} did not go through. Full use continues until {date}; after that it can only be read.",
@@ -23826,6 +24126,7 @@
     }
   },
   "clientArea": {
+    "help": "Help",
     "signOut": "Sign out",
     "auditedBy": "Audited by {firm}",
     "account": "Account",
@@ -24105,7 +24406,12 @@
         "openFinance": "Open the finance queue",
         "openMarketing": "Open marketing",
         "openFulfilment": "Open fulfilment",
-        "openReports": "Open reports"
+        "openReports": "Open reports",
+        "firstTitle": "Start with your first lead",
+        "firstBody": "Nothing is in CRM yet. Add a lead by hand, or import your customers from a CSV file.",
+        "firstBodyView": "Nothing is in CRM yet. Leads appear here when a seller adds one or a form receives one.",
+        "firstLead": "Add a lead",
+        "firstImport": "Import customers"
       },
       "leads": {
         "title": "Leads",
@@ -28360,7 +28666,9 @@
       "nav": {
         "home": "Home",
         "workItems": "Work items",
-        "projects": "Projects"
+        "projects": "Projects",
+        "views": "Views",
+        "cycles": "Cycles"
       },
       "home": {
         "title": "Islestone",
@@ -28470,7 +28778,12 @@
           "project": "Project",
           "due": "Due",
           "overdue": "Overdue",
-          "next7d": "Due in the next 7 days"
+          "next7d": "Due in the next 7 days",
+          "cycle": "Cycle",
+          "currentCycle": "Current cycle",
+          "noCycle": "No cycle",
+          "milestone": "Milestone",
+          "noMilestone": "No milestone"
         },
         "col": {
           "key": "Key",
@@ -28481,7 +28794,9 @@
           "dueDate": "Due",
           "created": "Created",
           "updated": "Updated",
-          "type": "Type"
+          "type": "Type",
+          "cycle": "Cycle",
+          "milestone": "Milestone"
         },
         "bulk": {
           "setState": "Set state",
@@ -28521,7 +28836,9 @@
           "discardTitle": "Discard this work item?",
           "discardBody": "What you typed will be lost.",
           "discardConfirm": "Discard work item",
-          "keepEditing": "Keep editing"
+          "keepEditing": "Keep editing",
+          "noTemplate": "No template",
+          "templateHint": "The template's sub-items and field values are added when you create the work item."
         },
         "fields": {
           "title": "Title",
@@ -28533,7 +28850,11 @@
           "assignee": "Assignee",
           "labels": "Labels",
           "dueDate": "Due date",
-          "startDate": "Start date"
+          "startDate": "Start date",
+          "cycle": "Cycle",
+          "milestone": "Milestone",
+          "template": "Template",
+          "repeat": "Repeat"
         },
         "projects": {
           "title": "Projects",
@@ -28593,7 +28914,9 @@
           "cancelled": "Move cancelled. {key} is back where it was.",
           "cannotMove": "You cannot move work items.",
           "teamLacksState": "The work item’s team has no state in {column}.",
-          "announcements": "Board announcements"
+          "announcements": "Board announcements",
+          "noCycle": "No cycle",
+          "noMilestone": "No milestone"
         },
         "layout": {
           "label": "Layout",
@@ -28607,7 +28930,10 @@
           "priority": "By priority",
           "type": "By type",
           "label": "By label",
-          "project": "By project"
+          "project": "By project",
+          "field": "By {field}",
+          "cycle": "By cycle",
+          "milestone": "By milestone"
         },
         "myWork": {
           "description": "Your work items: assigned to you, created by you, watched by you, and due soon.",
@@ -28636,6 +28962,192 @@
             }
           },
           "settings": "Settings"
+        },
+        "customFields": {
+          "manage": "Fields",
+          "title": "Fields of {project}",
+          "description": "Fields this project tracks on its work items. Archive a field to hide it; its values are kept.",
+          "listHeading": "Fields",
+          "loading": "Loading fields…",
+          "empty": "This project has no fields yet.",
+          "createHeading": "New field",
+          "name": "Name",
+          "typeLabel": "Type",
+          "optionsLabel": "Options",
+          "optionsHint": "One option per line.",
+          "notEncrypted": "Text and URL values are not encrypted, so they can be filtered and sorted. Keep sensitive text in the description.",
+          "create": "Add field",
+          "done": "Done",
+          "fieldName": "Name of {name}",
+          "archived": "Archived",
+          "archive": "Archive",
+          "unarchive": "Unarchive",
+          "archiveField": "Archive {name}",
+          "unarchiveField": "Unarchive {name}",
+          "moveUp": "Up",
+          "moveDown": "Down",
+          "moveUpField": "Move {name} up",
+          "moveDownField": "Move {name} down",
+          "optionsOf": "Options of {name}",
+          "archiveOption": "Archive {name}",
+          "unarchiveOption": "Unarchive {name}",
+          "remove": "Remove",
+          "removeOption": "Remove {name}",
+          "newOptionFor": "New option for {name}",
+          "addOption": "Add option",
+          "optionDeleted": "Option {name} removed",
+          "undo": "Undo",
+          "failed": "The change was not saved.",
+          "noValue": "No value",
+          "urlPlaceholder": "https://",
+          "type": {
+            "TEXT": "Text",
+            "NUMBER": "Number",
+            "SELECT": "Select",
+            "MULTI_SELECT": "Multi-select",
+            "DATE": "Date",
+            "PERSON": "Person",
+            "URL": "URL",
+            "CHECKBOX": "Checkbox"
+          },
+          "hasValue": "Has a value",
+          "checked": "Checked",
+          "unchecked": "Unchecked"
+        },
+        "sort": {
+          "choose": "Sort by",
+          "manual": "Manual order",
+          "updated": "Recently updated",
+          "created": "Newest",
+          "due": "Due date",
+          "priority": "Priority",
+          "key": "Key"
+        },
+        "cycle": {
+          "numbered": "Cycle {number}",
+          "currentLabel": "{name} (current)",
+          "none": "No cycle"
+        },
+        "milestone": {
+          "none": "No milestone"
+        },
+        "templates": {
+          "open": "Templates",
+          "title": "Item templates for {project}",
+          "description": "What a new work item of this project can start from. The create dialog offers each live template.",
+          "listHeading": "Templates",
+          "loading": "Loading templates…",
+          "empty": "No templates yet.",
+          "archived": "Archived",
+          "makes": "Makes: {title} · sub-items: {count}",
+          "edit": "Edit",
+          "editNamed": "Edit {name}",
+          "archive": "Archive",
+          "archiveNamed": "Archive {name}",
+          "unarchive": "Restore",
+          "unarchiveNamed": "Restore {name}",
+          "delete": "Delete",
+          "deleteNamed": "Delete {name}",
+          "deleted": "Template {name} deleted.",
+          "undo": "Undo",
+          "failed": "This could not be saved. Try again.",
+          "createHeading": "New template",
+          "editHeading": "Edit {name}",
+          "name": "Template name",
+          "itemTitle": "Work item title",
+          "itemDescription": "Work item description",
+          "type": "Type",
+          "priority": "Priority",
+          "assignee": "Assignee",
+          "labels": "Labels",
+          "dueInDays": "Due in days",
+          "dueInDaysHint": "Optional. The due date is this many days after the day the work item is made.",
+          "dueInDaysInvalid": "Due in days is a whole number from 0 to {max}.",
+          "subItems": "Sub-items",
+          "subItemsHint": "One title per line, at most {max}; each becomes a sub-item.",
+          "required": "A template needs a name and a work item title.",
+          "create": "Create template",
+          "save": "Save template",
+          "cancelEdit": "Cancel",
+          "done": "Done"
+        },
+        "repeat": {
+          "badgeRepeats": "Repeats",
+          "badgeOccurrence": "In a series",
+          "none": "Does not repeat",
+          "set": "Set repeat",
+          "needsDueDate": "Give it a due date to set a repeat.",
+          "edit": "Edit repeat",
+          "hold": "Put on hold",
+          "resume": "Resume",
+          "stop": "Stop repeat",
+          "stopped": "Repeat stopped. The work items it made stay.",
+          "undo": "Undo",
+          "failed": "The repeat could not be saved. Try again.",
+          "next": "Next copy due {date}, made {lead} day(s) before.",
+          "occurrenceOf": "A copy for {date}, from",
+          "every": {
+            "DAILY": "Every day",
+            "WEEKLY": "Every week",
+            "MONTHLY": "Every month",
+            "YEARLY": "Every year"
+          },
+          "everyN": {
+            "days": "Every {count} days",
+            "weeks": "Every {count} weeks",
+            "months": "Every {count} months",
+            "years": "Every {count} years"
+          },
+          "onDays": "on {days}",
+          "until": "until {date}",
+          "times": "{count} times",
+          "weekday": {
+            "0": "Sun",
+            "1": "Mon",
+            "2": "Tue",
+            "3": "Wed",
+            "4": "Thu",
+            "5": "Fri",
+            "6": "Sat"
+          },
+          "held": {
+            "OWNER_NOT_ACTIVE": "On hold: the person who set it is no longer an active member. Resume it to take it over.",
+            "OWNER_NOT_PERMITTED": "On hold: the person who set it can no longer create work items here. Resume it to take it over.",
+            "SOURCE_DELETED": "On hold: this work item was deleted.",
+            "PROJECT_ARCHIVED": "On hold: the project is archived.",
+            "ENDED": "Ended: the last copy has been made.",
+            "HELD_BY_MEMBER": "On hold. Resume it to make copies again."
+          },
+          "dialogTitle": "Repeat",
+          "dialogDescription": "Copies of this work item are made on a schedule, counted from its due date, as you.",
+          "frequencyLabel": "Repeats",
+          "frequency": {
+            "DAILY": "Daily",
+            "WEEKLY": "Weekly",
+            "MONTHLY": "Monthly",
+            "YEARLY": "Yearly"
+          },
+          "intervalLabel": "Every",
+          "intervalHint": "1 to 99 days, weeks, months or years.",
+          "weekdaysLabel": "On",
+          "weekdaysHint": "None chosen: the due date's weekday.",
+          "endsLabel": "Ends",
+          "ends": {
+            "never": "Never",
+            "on": "On a date",
+            "after": "After a number of times"
+          },
+          "endsOnLabel": "End date",
+          "timesLabel": "Times",
+          "timesHint": "This work item counts as the first (2 to 1000).",
+          "leadLabel": "Make each copy this many days before it is due",
+          "leadHint": "0 to 30.",
+          "invalidInterval": "Every is a whole number from 1 to 99.",
+          "invalidLead": "Days before is a whole number from 0 to 30.",
+          "invalidTimes": "Times is a whole number from 2 to 1000.",
+          "invalidEndsOn": "Choose the end date.",
+          "cancel": "Cancel",
+          "save": "Save repeat"
         }
       },
       "settings": {
@@ -28665,6 +29177,11 @@
             "title": "Projects",
             "body": "Each project belongs to a team and gives its work items their keys.",
             "open": "Manage projects"
+          },
+          "projectTemplates": {
+            "title": "Project templates",
+            "body": "What a new project can start from: fields, milestones, item templates and starter work items.",
+            "open": "Manage project templates"
           }
         },
         "common": {
@@ -28778,7 +29295,8 @@
           "teams": "Teams and workflows",
           "workItemTypes": "Work item types",
           "labels": "Labels",
-          "projects": "Projects"
+          "projects": "Projects",
+          "projectTemplates": "Project templates"
         },
         "projects": {
           "title": "Projects",
@@ -28808,7 +29326,212 @@
           "archivedToast": "Project {name} archived",
           "unarchivedToast": "Project {name} unarchived",
           "resource": "project",
-          "resourcePlural": "projects"
+          "resourcePlural": "projects",
+          "fields": "Fields",
+          "fieldsNamed": "Fields of {name}",
+          "template": "Template",
+          "noTemplate": "No template",
+          "templateHint": "Optional. The new project starts with the template's fields, milestones, item templates and starter work items.",
+          "templateSkipped": "The template named things this workspace does not have, so they were left out: {list}",
+          "saveAsTemplate": "Save as template",
+          "saveAsTemplateNamed": "Save {name} as a template",
+          "saveAsTemplateTitle": "Save {name} as a template",
+          "saveAsTemplateBody": "The template keeps this project's custom fields, milestones (their dates as days from when it is used) and item templates. People are not kept.",
+          "saveAsTemplateSubmit": "Save template",
+          "savedAsTemplate": "Saved {name} as a project template.",
+          "includeItems": "Include open work items",
+          "includeItemsHint": "Its open work items and their open sub-items become the new project's starter work items."
+        },
+        "projectTemplates": {
+          "title": "Project templates",
+          "description": "A new project can start from one of these: its custom fields, milestones, item templates and starter work items. Save a project as a template in settings → Projects.",
+          "col": {
+            "name": "Name",
+            "holds": "Holds",
+            "status": "Status"
+          },
+          "holds": "Fields: {fields} · milestones: {milestones} · item templates: {templates} · work items: {items}",
+          "unreadable": "Cannot be read",
+          "empty": "No project templates yet. Save a project as a template in settings → Projects.",
+          "resource": "project template",
+          "resourcePlural": "project templates",
+          "renameTitle": "Rename project template",
+          "name": "Template name",
+          "deleted": "Project template {name} deleted."
+        }
+      },
+      "views": {
+        "menu": "Views",
+        "none": "No saved views yet",
+        "save": "Save view",
+        "update": "Update view",
+        "rename": "Rename",
+        "delete": "Delete",
+        "deleteView": "Delete the view {name}",
+        "sharedName": "{name} (shared)",
+        "saveTitle": "Save this view",
+        "renameTitle": "Rename the view",
+        "name": "Name",
+        "nameRequired": "A view needs a name.",
+        "shareWithEveryone": "Share with everyone who can see this page",
+        "cancel": "Cancel",
+        "saveSubmit": "Save view",
+        "saveChanges": "Save changes",
+        "deleted": "Deleted the view {name}",
+        "undo": "Undo",
+        "failed": "The view could not be saved.",
+        "description": "Your personal views and the views shared with you. Open one to apply it.",
+        "truncated": "The first 200 views are shown.",
+        "loadFailed": "The views could not be loaded.",
+        "empty": "No saved views yet. Save one from the Work items page or a project.",
+        "resource": "view",
+        "resourcePlural": "views",
+        "scopeWorkspace": "Work items",
+        "shared": "Shared",
+        "personal": "Personal",
+        "col": {
+          "name": "Name",
+          "scope": "Page",
+          "layout": "Layout",
+          "visibility": "Visibility"
+        },
+        "layout": {
+          "LIST": "List",
+          "BOARD": "Board"
+        }
+      },
+      "cycles": {
+        "description": "Each team's time-boxed cycles: what is in them, what is done, and what rolls over.",
+        "noTeams": "No teams yet",
+        "noCurrent": "No current cycle yet",
+        "upcoming": "Upcoming",
+        "completed": "Completed",
+        "new": "Cycle",
+        "newFor": "New cycle for {team}",
+        "edit": "Edit cycle",
+        "delete": "Delete cycle",
+        "deleteNamed": "Delete {name}",
+        "deleted": "Cycle deleted. Its work items left it.",
+        "undo": "Undo",
+        "failed": "This could not be saved. Try again.",
+        "numbered": "Cycle {number}",
+        "dates": "{start} to {end}",
+        "subtitle": "{team} · {start} to {end} · {status}",
+        "countsShort": "{completed} of {scope} done",
+        "daysLeft": "Days left: {count}",
+        "progressAria": "{percent}% of the scope is done",
+        "status": {
+          "upcoming": "Upcoming",
+          "current": "Current",
+          "ended": "Ended, closing tonight",
+          "completed": "Completed"
+        },
+        "stats": {
+          "label": "Cycle progress",
+          "scope": "Scope",
+          "started": "Started",
+          "completed": "Completed",
+          "percent": "Done",
+          "daysLeft": "Days left"
+        },
+        "form": {
+          "createTitle": "New cycle",
+          "editTitle": "Edit cycle",
+          "create": "Create cycle",
+          "save": "Save cycle",
+          "name": "Name",
+          "nameHint": "Optional. Without one the cycle is called by its number.",
+          "startsOn": "Starts on",
+          "endsOn": "Ends on",
+          "datesRequired": "A cycle needs a start and an end date.",
+          "saved": "Cycle saved.",
+          "created": "Cycle created."
+        },
+        "schedule": {
+          "open": "Cycle schedule",
+          "openFor": "Cycle schedule for {team}",
+          "title": "Cycle schedule for {team}",
+          "description": "The schedule keeps the next cycles ready. Unfinished work items move on the night after a cycle ends.",
+          "save": "Save schedule",
+          "saved": "Cycle schedule saved.",
+          "enabled": "Make cycles on a schedule",
+          "enabledHint": "Off: the team plans its cycles by hand. Existing cycles stay either way.",
+          "length": "Cycle length",
+          "weeks": "{count, plural, one {# week} other {# weeks}}",
+          "firstStartsOn": "First cycle starts on",
+          "firstStartsOnHint": "Every cycle starts a whole number of lengths after this day.",
+          "upcoming": "Upcoming cycles to keep ready",
+          "upcomingHint": "After the current one.",
+          "rollover": "When a cycle ends",
+          "rolloverHint": "Where its unfinished work items go. Done and cancelled items stay.",
+          "rolloverNext": "Move them to the next cycle",
+          "rolloverNone": "Take them out of cycles"
+        },
+        "burnUp": {
+          "title": "Burn-up",
+          "scope": "Scope",
+          "started": "Started",
+          "completed": "Completed",
+          "date": "Day",
+          "showTable": "Show as table",
+          "showChart": "Show as chart",
+          "truncated": "This cycle has more work items than the chart reads; it counts the first 5,000.",
+          "loading": "Loading the burn-up…",
+          "empty": "The burn-up starts on the cycle's first day.",
+          "aria": "Burn-up: scope {scope}, completed {completed} today",
+          "tooltip": "Scope {scope} · started {started} · completed {completed}",
+          "caption": "Scope, started and completed work items at the end of each day"
+        },
+        "noTeamsDescription": "Cycles belong to a team."
+      },
+      "milestones": {
+        "title": "Milestones",
+        "description": "{project}: each milestone's due date and how much of its work is done.",
+        "open": "Milestones",
+        "new": "Milestone",
+        "listHeading": "In order",
+        "archived": "This project is archived: its milestones are read-only.",
+        "empty": "No milestones yet",
+        "emptyHint": "Add one to group work towards a date.",
+        "due": "Due {date}",
+        "noDueDate": "No due date",
+        "late": "Late",
+        "complete": "Complete",
+        "progress": "{done} of {scope} done",
+        "progressAria": "{name}: {percent}% done",
+        "moveUp": "Move up",
+        "moveUpNamed": "Move {name} up",
+        "moveDown": "Move down",
+        "moveDownNamed": "Move {name} down",
+        "rowEdit": "Edit",
+        "editNamed": "Edit {name}",
+        "rowDelete": "Delete",
+        "deleteNamed": "Delete {name}",
+        "edit": "Edit milestone",
+        "delete": "Delete milestone",
+        "deleted": "Milestone deleted. Its work items left it.",
+        "undo": "Undo",
+        "failed": "This could not be saved. Try again.",
+        "subtitle": "Milestone of {project}",
+        "loadingAria": "Loading milestones",
+        "stats": {
+          "label": "Milestone progress",
+          "dueDate": "Due date",
+          "scope": "Scope",
+          "done": "Done",
+          "percent": "Done %"
+        },
+        "form": {
+          "createTitle": "New milestone",
+          "editTitle": "Edit milestone",
+          "create": "Create milestone",
+          "save": "Save milestone",
+          "name": "Name",
+          "nameRequired": "A milestone needs a name.",
+          "dueDate": "Due date",
+          "dueDateHint": "Optional. After it passes with work still open, the milestone shows as late.",
+          "saved": "Milestone saved.",
+          "created": "Milestone created."
         }
       }
     }

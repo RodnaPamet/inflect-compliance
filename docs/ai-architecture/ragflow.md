@@ -60,6 +60,12 @@ flowchart LR
   indexed. Production has it set since 2026-12-05, and the evidence files
   stored before that were enqueued by `scripts/knowledge-backfill.ts` on
   2026-12-10 (`docs/knowledge-store.md`).
+- **Four of production's five evidence PDFs are searchable** (the
+  `knowledge-index` check of 2026-12-22, run 50946605351), each with a page on
+  every passage. The fifth is not indexed. A run that fails is not retried on
+  another night by itself; `knowledge-backfill-preflight` names how the last one
+  ended and `knowledge-backfill` queues it again (both `VM apply` actions the
+  owner approves).
 - **The fidelity eval runs nightly** (Phase 3). The `Parse fidelity` workflow
   parses the ten-document set through the seam at 03:10 UTC on a GitHub
   runner, holds D-L4-12's floors (a miss fails it after

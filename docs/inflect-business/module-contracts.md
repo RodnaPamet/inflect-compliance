@@ -101,7 +101,8 @@ stays isolated, and what each module may assume about the others.
   tasks and holds its keys exactly where a request would. A job that reads the
   task engine through the owning client names the module in the read, or
   keeps a module's rows only where it is held (`keepRowsOfHeldModules`): the
-  due-date reminders and the deadline monitor do the second, and
+  due-date reminders and the deadline monitor read the legacy product's tasks
+  alone (`sourceModule: null`), since a module reminds its own, and
   `tests/guards/task-engine-owning-client-reads-name-the-module.test.ts` holds
   every such read.
 - **A module's events go through a transactional outbox (P02.3b).**

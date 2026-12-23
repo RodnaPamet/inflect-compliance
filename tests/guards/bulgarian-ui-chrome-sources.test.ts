@@ -523,6 +523,21 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         codes: ['FINDING_REVIEW_PREPARE', 'FINDING_REVIEW_APPROVE', 'FINDING_REVIEW_RETURN'],
         why: 'FINDING_REVIEW_<action>, the action a FindingReviewAction union (#6036)',
     },
+    'src/app-layer/usecases/mfa-challenge.ts': {
+        sites: 1,
+        codes: ['MFA_CHALLENGE_PASSED', 'MFA_CHALLENGE_FAILED'],
+        why: 'the audit helper’s parameter, shared by a code and a passkey',
+    },
+    'src/app-layer/usecases/pm/cycle.ts': {
+        sites: 1,
+        codes: ['CYCLE_CREATED', 'CYCLE_UPDATED', 'CYCLE_DELETED'],
+        why: 'auditCycle(<action>), the PM module\'s one cycle audit helper (A6a)',
+    },
+    'src/app-layer/usecases/pm/project-template.ts': {
+        sites: 1,
+        codes: ['CUSTOM_FIELD_CREATED', 'MILESTONE_CREATED', 'ITEM_TEMPLATE_CREATED'],
+        why: "audit(<action>), applyProjectTemplateInTx's one helper for what a project template makes (A7c2)",
+    },
     'src/app-layer/usecases/org-members.ts': { sites: 1, codes: ['ORG_ADMIN_PROVISIONED', 'ORG_ADMIN_DEPROVISIONED'], why: 'TenantFanoutAuditAction' },
     'src/app/t/[tenantSlug]/(app)/admin/audit-log/page.tsx': { sites: 2, codes: [], why: 'the page reads stored rows' },
     'src/lib/audit-log.ts': { sites: 2, codes: [], why: 'a pass-through writer' },

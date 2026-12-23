@@ -477,6 +477,15 @@ model WorkflowRun {
   /// it fails if any `workflowRun` write starts setting `summary`. If you are
   /// adding a writer, that is fine — update this comment in the same diff.
   summary                 String?
+  /// Did this run read data that is a person's own: a module's records (a CRM
+  /// account can be its owner's alone) or the member's mail and files through
+  /// Work IQ? Written FALSE in the CREATE and turned TRUE by the read funnel
+  /// before the result reaches the model, one-way by trigger. TRUE means the
+  /// run's text is shown only to the person it was started by, and the run
+  /// remembers nothing. NULL is "not recorded" (a run from before migration
+  /// 20261222150000), and readers ask the step ledger instead
+  /// (`runsWithPersonalData`).
+  readPersonalData        Boolean?
   stepCount               Int                          @default(0)
   costTokens              Int                          @default(0)
   errorMessage            String?
@@ -2601,9 +2610,10 @@ model ExternalWriteJournal {
   /// `outcome: 'PENDING'` AND `claimedAt: null`, which exactly one pass wins.
   /// A pass that loses leaves the row alone.
   ///
-  /// Stamped immediately before `callTool` and nowhere else — deliberately as
-  /// late as possible. The rung re-check, the paired prior-state read and the
-  /// drift and bound checks all run BEFORE it, so a crash during them leaves
+  /// Stamped immediately before the send (`callTool`, or an A2A task's receipt
+  /// and send) and nowhere else — deliberately as late as possible. The rung
+  /// re-check, the paired prior-state read and the drift and bound checks (for
+  /// an A2A task, admission) all run BEFORE it, so a crash during them leaves
   /// the row unclaimed and freely retryable, which is the safe case and the
   /// common one. A claim therefore means "a send was about to happen or did",
   /// which is the only window anybody has to be careful about.

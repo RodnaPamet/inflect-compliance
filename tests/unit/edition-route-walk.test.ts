@@ -399,6 +399,10 @@ const TENANT_ROUTES_WITHOUT_A_CONTEXT: Record<string, string> = {
         'Device-agent token, a public path at the edge: side door `device-report`, refused in authorizeDeviceReport.',
     'src/app/api/t/[tenantSlug]/security/mfa/challenge/verify/route.ts':
         'The MFA challenge, by session: `security` is in the edition, and the edge applies it to the session.',
+    'src/app/api/t/[tenantSlug]/security/mfa/challenge/passkey/start/route.ts':
+        'The MFA challenge with a passkey, by session, as the code above.',
+    'src/app/api/t/[tenantSlug]/security/mfa/challenge/passkey/verify/route.ts':
+        'The MFA challenge with a passkey, by session, as the code above.',
 };
 
 const FLAT_CONTEXT_DIRS = [
@@ -407,7 +411,6 @@ const FLAT_CONTEXT_DIRS = [
     'clauses',
     'dashboard',
     'evidence',
-    'files',
     'findings',
     'mapping',
     'notifications',
@@ -696,6 +699,15 @@ describe('6. the organization console of an audit firm', () => {
         const layout = functionBodyOf(read('src/app/org/[orgSlug]/layout.tsx'), 'OrgLayout');
         expect(layout).toContain('editionAdmitsOrgPath(orgCtx.edition, pathname)');
         expect(layout).toContain('.get(PATHNAME_HEADER)');
+    });
+
+    it('and an audit firm’s console wears Infleqt Audit’s initials, as its workspaces do (4UH)', () => {
+        for (const [file, name] of [
+            ['src/app/org/[orgSlug]/layout.tsx', 'OrgLayout'],
+            ['src/app/t/[tenantSlug]/(app)/layout.tsx', 'AppLayout'],
+        ]) {
+            expect(functionBodyOf(read(file), name)).toMatch(/=== 'AUDIT'\s+\? \{ initials: AUDIT_BRAND_INITIALS,/);
+        }
     });
 });
 

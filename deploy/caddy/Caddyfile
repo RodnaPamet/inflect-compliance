@@ -1,9 +1,13 @@
 #
 # Caddy reverse proxy for inflect-compliance.
 #
-# TWO hostnames reach the same app, and they are NOT interchangeable:
+# THREE hostnames reach the same app, and they are NOT interchangeable:
 #
 #   app.inflect.bg                        the real production domain
+#   audit.infleqt.io                      Infleqt Audit's domain (5a, owner
+#                                         decision 180): the same app, which
+#                                         brands the sign-in page and ends a
+#                                         sign-in on the host it began on
 #   inflect.<ip-with-dashes>.sslip.io     the IP-derived fallback, substituted
 #                                         by the deploy script once the VM's
 #                                         external IP is known
@@ -42,7 +46,7 @@
     }
 }
 
-# Everything both hostnames serve. Imported, never copied.
+# Everything the app's hostnames serve. Imported, never copied.
 (app_site) {
     # Not on the A2A gRPC paths: gRPC frames its own messages and negotiates
     # its own compression (`grpc-encoding`), and an HTTP body encoding under it
@@ -133,6 +137,19 @@
 
 # ── app.inflect.bg — the real production domain ─────────────────────────────
 app.inflect.bg {
+    import app_site
+}
+
+# ── audit.infleqt.io — Infleqt Audit (Infleqt Audit 5a, #6246) ────────────
+#
+# The audit edition is the same deployment: the app reads the host
+# (`AUDIT_EDITION_HOSTS`, `audit.infleqt.io` by default) for the sign-in page's
+# name, the sign-in's return address and account email links. What a
+# signed-in person reaches is still their organization's edition, never the
+# host. The DNS A record must point at this VM before this block is applied:
+# `caddy_apply` checks every hostname answers and restores the old file if one
+# does not.
+audit.infleqt.io {
     import app_site
 }
 

@@ -73,7 +73,7 @@ jest.mock('@/components/ui/tooltip', () => ({
 
 import { axe } from 'jest-axe';
 
-import { stateColumns } from '@/components/pm/work-items/board/board-model';
+import { stateColumns, type LaneBy } from '@/components/pm/work-items/board/board-model';
 import { WorkItemBoard } from '@/components/pm/work-items/board/WorkItemBoard';
 import { WorkConfigProvider } from '@/components/pm/work-items/data/use-work-config';
 import { WorkItemsView } from '@/components/pm/work-items/WorkItemsView';
@@ -89,9 +89,12 @@ const CONFIG: WorkItemViewConfig = {
     ],
     types: [{ id: 'ty-task', name: 'Task', icon: null, color: null }],
     labels: [],
+    customFields: [],
+    cycles: [],
+    milestones: [],
 };
-const ALL: WorkItemAffordances = { create: true, edit: true, assign: true, comment: true, delete: true };
-const READ: WorkItemAffordances = { create: false, edit: false, assign: false, comment: false, delete: false };
+const ALL: WorkItemAffordances = { create: true, edit: true, assign: true, comment: true, delete: true, manageCustomFields: true };
+const READ: WorkItemAffordances = { create: false, edit: false, assign: false, comment: false, delete: false, manageCustomFields: false };
 
 function item(over: Partial<WorkItemRow>): WorkItemRow {
     return {
@@ -108,6 +111,7 @@ function item(over: Partial<WorkItemRow>): WorkItemRow {
         assigneeId: null,
         createdByUserId: 'u-ana',
         parentId: null,
+        cycleId: null, milestoneId: null,
         sortKey: 'a0',
         startDate: null,
         dueDate: null,
@@ -129,13 +133,25 @@ function answerColumns(rows: WorkItemRow[]) {
     });
 }
 
-function renderBoard(opts: { affordances?: WorkItemAffordances; laneBy?: 'none' | 'priority' } = {}) {
+const STAGE: WorkItemViewConfig['customFields'][number] = {
+    id: 'cf-stage',
+    projectId: 'p-web',
+    name: 'Stage',
+    type: 'SELECT',
+    archived: false,
+    options: [
+        { id: 'o-draft', name: 'Draft', archived: false, color: null },
+        { id: 'o-live', name: 'Live', archived: false, color: null },
+    ],
+};
+
+function renderBoard(opts: { affordances?: WorkItemAffordances; laneBy?: LaneBy; fields?: WorkItemViewConfig['customFields']; cycles?: WorkItemViewConfig['cycles']; milestones?: WorkItemViewConfig['milestones']; scope?: { projectId?: string } } = {}) {
     const can = opts.affordances ?? ALL;
     return render(
         <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-            <WorkConfigProvider config={CONFIG} affordances={can}>
+            <WorkConfigProvider config={{ ...CONFIG, customFields: opts.fields ?? CONFIG.customFields, cycles: opts.cycles ?? CONFIG.cycles, milestones: opts.milestones ?? CONFIG.milestones }} affordances={can}>
                 <WorkItemBoard
-                    scope={{ projectId: 'p-web' }}
+                    scope={opts.scope ?? { projectId: 'p-web' }}
                     columns={stateColumns(CONFIG.states)}
                     laneBy={opts.laneBy ?? 'none'}
                     onOpen={jest.fn()}
@@ -214,6 +230,94 @@ describe('the PM board', () => {
         await screen.findByText('Fix the footer');
         expect(screen.getByRole('heading', { name: 'High' })).toBeInTheDocument();
         expect(screen.getByRole('heading', { name: 'No priority' })).toBeInTheDocument();
+    });
+
+    it("groups the cards by a field's options, and a move across lanes writes the field (A5c3)", async () => {
+        answerColumns([item({ customFields: { 'cf-stage': 'o-live' } }), item({ id: 'w-2', key: 'WEB-2', title: 'Write the brief', priority: 'NONE', sortKey: 'a1' })]);
+        renderBoard({ laneBy: 'cf:cf-stage', fields: [STAGE] });
+        await screen.findByText('Fix the footer');
+        expect(screen.getByRole('heading', { name: 'Live' })).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'No value' })).toBeInTheDocument();
+        expect(screen.queryByRole('heading', { name: 'Draft' })).toBeNull();
+        fetchMock.mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify(item({ version: 2 })) });
+        const c = card('WEB-1', 'Fix the footer');
+        c.focus();
+        fireEvent.keyDown(c, { key: ' ' });
+        fireEvent.keyDown(card('WEB-1', 'Fix the footer'), { key: 'ArrowDown' });
+        expect(announcements()).toHaveTextContent('Lane No value.');
+        await act(async () => {
+            fireEvent.keyDown(card('WEB-1', 'Fix the footer'), { key: ' ' });
+        });
+        await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith('/custom-fields/cf-stage'))).toBe(true));
+        const put = fetchMock.mock.calls.find(([u]) => String(u).endsWith('/custom-fields/cf-stage'))! as [string, RequestInit];
+        expect(put[0]).toBe('/api/t/acme/pm/work-items/w-1/custom-fields/cf-stage');
+        expect(put[1].method).toBe('PUT');
+        expect(JSON.parse(put[1].body as string)).toEqual({ value: null });
+    });
+
+    it("groups the cards by cycle, oldest first, and a move across lanes sets the item's cycle (A6c3)", async () => {
+        const cycles = [
+            { id: 'cy-2', teamId: 't-core', number: 2, name: 'Launch', startsOn: '2026-12-28', endsOn: '2027-01-10', status: 'upcoming' as const },
+            { id: 'cy-1', teamId: 't-core', number: 1, name: null, startsOn: '2026-12-14', endsOn: '2026-12-27', status: 'current' as const },
+        ];
+        answerColumns([item({ cycleId: 'cy-1' }), item({ id: 'w-2', key: 'WEB-2', title: 'Write the brief', priority: 'NONE', sortKey: 'a1', cycleId: 'cy-2' })]);
+        renderBoard({ laneBy: 'cycle', cycles });
+        await screen.findByText('Fix the footer');
+        const headings = screen.getAllByRole('heading').map((h) => h.textContent);
+        expect(headings.indexOf('Cycle 1')).toBeLessThan(headings.indexOf('Launch'));
+        fetchMock.mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify(item({ cycleId: 'cy-2', version: 2 })) });
+        const c = card('WEB-1', 'Fix the footer');
+        c.focus();
+        fireEvent.keyDown(c, { key: ' ' });
+        fireEvent.keyDown(card('WEB-1', 'Fix the footer'), { key: 'ArrowDown' });
+        expect(announcements()).toHaveTextContent('Lane Launch.');
+        await act(async () => {
+            fireEvent.keyDown(card('WEB-1', 'Fix the footer'), { key: ' ' });
+        });
+        await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith('/w-1/cycle'))).toBe(true));
+        const put = fetchMock.mock.calls.find(([u]) => String(u).endsWith('/w-1/cycle'))! as [string, RequestInit];
+        expect(put[1].method).toBe('PUT');
+        expect(JSON.parse(put[1].body as string)).toEqual({ cycleId: 'cy-2' });
+    });
+
+    it("groups the cards by milestone in the project's order, and a move across lanes sets the item's milestone (A7b)", async () => {
+        const milestones = [
+            { id: 'm-beta', projectId: 'p-web', name: 'Beta', dueDate: null },
+            { id: 'm-ga', projectId: 'p-web', name: 'GA', dueDate: null },
+        ];
+        answerColumns([item({ milestoneId: 'm-beta' }), item({ id: 'w-2', key: 'WEB-2', title: 'Write the brief', priority: 'NONE', sortKey: 'a1', milestoneId: 'm-ga' })]);
+        renderBoard({ laneBy: 'milestone', milestones });
+        await screen.findByText('Fix the footer');
+        const headings = screen.getAllByRole('heading').map((h) => h.textContent);
+        expect(headings.indexOf('Beta')).toBeLessThan(headings.indexOf('GA'));
+        fetchMock.mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify(item({ milestoneId: 'm-ga', version: 2 })) });
+        const c = card('WEB-1', 'Fix the footer');
+        c.focus();
+        fireEvent.keyDown(c, { key: ' ' });
+        fireEvent.keyDown(card('WEB-1', 'Fix the footer'), { key: 'ArrowDown' });
+        expect(announcements()).toHaveTextContent('Lane GA.');
+        await act(async () => {
+            fireEvent.keyDown(card('WEB-1', 'Fix the footer'), { key: ' ' });
+        });
+        await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith('/w-1/milestone'))).toBe(true));
+        const put = fetchMock.mock.calls.find(([u]) => String(u).endsWith('/w-1/milestone'))! as [string, RequestInit];
+        expect(put[1].method).toBe('PUT');
+        expect(JSON.parse(put[1].body as string)).toEqual({ milestoneId: 'm-ga' });
+    });
+
+    it('keeps a card in its milestone lane on a board across projects: no move between lanes is offered (A7b)', async () => {
+        const milestones = [
+            { id: 'm-beta', projectId: 'p-web', name: 'Beta', dueDate: null },
+            { id: 'm-ga', projectId: 'p-web', name: 'GA', dueDate: null },
+        ];
+        answerColumns([item({ milestoneId: 'm-beta' }), item({ id: 'w-2', key: 'WEB-2', title: 'Write the brief', priority: 'NONE', sortKey: 'a1', milestoneId: 'm-ga' })]);
+        renderBoard({ laneBy: 'milestone', milestones, scope: {} });
+        await screen.findByText('Fix the footer');
+        const c = card('WEB-1', 'Fix the footer');
+        c.focus();
+        fireEvent.keyDown(c, { key: ' ' });
+        fireEvent.keyDown(card('WEB-1', 'Fix the footer'), { key: 'ArrowDown' });
+        expect(announcements()).not.toHaveTextContent('Lane GA.');
     });
 
     it('has no axe violations', async () => {

@@ -486,6 +486,7 @@ executorRegistry.register('automation-runner', async (payload) => {
     const r = await runScheduledAutomations({
         tenantId: payload.tenantId,
         dryRun: payload.dryRun,
+        delivery: payload.delivery,
     });
     return makeResult(
         'automation-runner', startedAt, startMs,
@@ -526,6 +527,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         purgeSoftDeletedOlderThan,
         purgeExpiredEvidenceOlderThan,
         purgeIdentityArtefactsOlderThan,
+        purgeIntegrationWebhookEventsOlderThan,
         purgeLegacyAccessSnapshotsOlderThan,
         purgeRetiredAgentMemories,
         finishFileReleases,
@@ -545,6 +547,12 @@ executorRegistry.register('data-lifecycle', async (payload) => {
     // `retentionUntil` — see the function's docblock for why they are not in
     // RETENTION_MODELS.
     const identityPurge = await purgeIdentityArtefactsOlderThan({
+        tenantId: payload.tenantId,
+        dryRun: payload.dryRun,
+    });
+    // Inbound integration deliveries, by age: verified ones on the operational
+    // clock, unverified ones on a shorter one.
+    const webhookEventPurge = await purgeIntegrationWebhookEventsOlderThan({
         tenantId: payload.tenantId,
         dryRun: payload.dryRun,
     });
@@ -640,6 +648,15 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         ? null
         : await (await import('../usecases/agent-365-work-iq-tool-review')).deleteExpiredWorkIqToolLists();
 
+    // Workspace key rotations whose previous key may now be retired: the sweep
+    // is enqueued again, checks every value and drops the key. A dry run
+    // enqueues nothing.
+    const heldKeyRotations = payload.dryRun
+        ? null
+        : await (await import('./tenant-dek-rotation')).resumeHeldDekRotations({
+            tenantId: payload.tenantId,
+        });
+
     // #2747 — tenants deleted from the org plane. Runs LAST, after the
     // per-model purges above: those work on `deletedAt` per row and would
     // otherwise be scanning tables this is about to empty wholesale.
@@ -658,6 +675,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
     const totalScanned = purgeResults.reduce((s, r) => s + r.scanned, 0)
         + evidencePurge.scanned
         + identityPurge.reduce((s, r) => s + r.scanned, 0)
+        + webhookEventPurge.reduce((s, r) => s + r.scanned, 0)
         + legacySnapshotPurge.reduce((s, r) => s + r.scanned, 0)
         + agentMemoryPurge.reduce((s, r) => s + r.scanned, 0)
         + agentVisitPurge.scanned
@@ -666,21 +684,27 @@ executorRegistry.register('data-lifecycle', async (payload) => {
     const totalActioned = purgeResults.reduce((s, r) => s + r.purged, 0)
         + evidencePurge.purged
         + identityPurge.reduce((s, r) => s + r.purged, 0)
+        + webhookEventPurge.reduce((s, r) => s + r.purged, 0)
         + legacySnapshotPurge.reduce((s, r) => s + r.purged, 0)
         + agentMemoryPurge.reduce((s, r) => s + r.purged, 0)
         + agentVisitPurge.purged
         + retentionResults.reduce((s, r) => s + r.expired, 0)
         + tenantPurge.reduce((s, r) => s + r.totalRows, 0);
+    const rowsFailed = purgeResults.reduce((s, r) => s + r.failed, evidencePurge.failed);
 
     return makeResult(
         'data-lifecycle', startedAt, startMs,
         totalScanned, totalActioned, 0,
         {
+            webhookEventPurge,
             purgeResults, evidencePurge, identityPurge, legacySnapshotPurge, agentMemoryPurge,
             webhookRulesSealed,
             agentVisitPurge, retentionResults, tenantPurge, managedAgentsCleanup, codeSandboxes, workIqTokensExpired, workIqToolListsExpired,
             fileReleases,
+            heldKeyRotations,
         },
+        // Reported last: a row that failed held back no other row and no later step.
+        fanOutOutcome('data-lifecycle', rowsFailed, 'record(s) could not be purged'),
     );
 });
 
@@ -1060,6 +1084,40 @@ executorRegistry.register('pm-work-item-sortkey-rebalance', async (payload) => {
     const { runPmSortKeyRebalance } = await import('@/lib/modules/pm/jobs');
     const r = await runPmSortKeyRebalance({ tenantId });
     return makeResult('pm-work-item-sortkey-rebalance', startedAt, startMs, r.items, r.items, 0, { tenantId, projects: r.projects, items: r.items });
+});
+
+// Islestone module A6b: the PM cycle rollover for one workspace.
+executorRegistry.register('pm-cycle-rollover', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmCycleRollover } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmCycleRollover({ tenantId });
+    return makeResult('pm-cycle-rollover', startedAt, startMs, r.cyclesClosed, r.cyclesClosed, 0, {
+        tenantId,
+        teams: r.teams,
+        cyclesCreated: r.cyclesCreated,
+        cyclesClosed: r.cyclesClosed,
+        itemsMoved: r.itemsMoved,
+    });
+});
+
+// Islestone module A7d: the PM repeats for one workspace.
+executorRegistry.register('pm-work-item-recurrence', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmWorkItemRecurrence } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmWorkItemRecurrence({ tenantId });
+    return makeResult('pm-work-item-recurrence', startedAt, startMs, r.rules, r.created, r.held + r.raced + r.failed, {
+        tenantId,
+        rules: r.rules,
+        created: r.created,
+        held: r.held,
+        raced: r.raced,
+        failed: r.failed,
+        skippedOccurrences: r.skippedOccurrences,
+    });
 });
 
 executorRegistry.register('module-outbox-dispatch', async (payload) => {
@@ -1565,6 +1623,7 @@ executorRegistry.register('tenant-dek-rotation', async (payload, ctx) => {
         {
             tenantId: r.tenantId,
             previousEncryptedDekCleared: r.previousEncryptedDekCleared,
+            previousDekHeldUntil: r.previousDekHeldUntil,
             perField: r.perField,
             totalErrors: r.totalErrors,
             jobRunId: r.jobRunId,
@@ -2284,7 +2343,7 @@ executorRegistry.register('knowledge-index', async (payload) => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();
     const { runKnowledgeIndexJob } = await import('./knowledge-index');
-    const { isKnowledgeIndexSuccess } = await import('@/lib/knowledge/index-outcome');
+    const { isKnowledgeIndexSuccess, knowledgeIndexFailureMessage } = await import('@/lib/knowledge/index-outcome');
     const forwarded: NamesEveryField<JobPayload<'knowledge-index'>> = {
         tenantId: payload.tenantId,
         sourceModel: payload.sourceModel,
@@ -2307,7 +2366,7 @@ executorRegistry.register('knowledge-index', async (payload) => {
             ? undefined
             : {
                   status: 'ERROR',
-                  errorMessage: `knowledge-index: ${r.outcome}${r.embedFailure ? ` (${r.embedFailure})` : ''}${r.storeRefusal ? ` (${r.storeRefusal})` : ''}${r.parse?.reason ? ` (${r.parse.reason})` : ''}`,
+                  errorMessage: knowledgeIndexFailureMessage(r),
                   // A transient embedding failure, and a parse the parsing
                   // service could not answer (down, timed out), are retried.
                   noRetry: !((r.outcome === 'EMBED_FAILED' || r.outcome === 'PARSE_FAILED' || r.outcome === 'SOURCE_UNREADABLE') && r.transient),

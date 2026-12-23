@@ -4,7 +4,8 @@
  *
  *   1. `AGENT_PERSONAS_ACTIVE` is a PLAIN boolean literal in a module that
  *      imports nothing, and nothing in `src/` writes it: not an env var, not a
- *      tenant setting. `false` until Step 5 has red-teamed the catalogue.
+ *      tenant setting. Released (`true`) after Step 5 red-teamed the catalogue;
+ *      setting it back to `false` is the rollback, and updates this file too.
  *   2. Both functions of the adoption usecase ask it as their FIRST act.
  *   3. Only that usecase tells `createAgentProfile` where a version came from,
  *      so no other path can mark a version as a persona's, or save beside one,
@@ -43,11 +44,11 @@ function parse(rel: string) {
 }
 
 describe('the agent personas brake', () => {
-    it('is the literal false until Step 5 releases it, declared once, in a module that imports nothing', () => {
+    it('is the literal true, declared once, in a module that imports nothing', () => {
         const code = codeOf(read(BRAKE));
         expect([...code.matchAll(/\bAGENT_PERSONAS_ACTIVE\s*=/g)]).toHaveLength(1);
         const value = declarationOf(read(BRAKE), 'AGENT_PERSONAS_ACTIVE').replace(/^const AGENT_PERSONAS_ACTIVE\s*=\s*/, '');
-        expect(value.trim()).toBe('false;');
+        expect(value.trim()).toBe('true;');
         expect({
             imports: /\bimport\b|\brequire\(/.test(code),
             environment: /process\.env|\benv\./.test(code),

@@ -168,11 +168,14 @@ describe('the scripts it runs', () => {
         // posture-provider-names.
         // +audit-job-writes (#2851): the AuditLog JOB-rows-per-week read.
         // +knowledge-index: the evidence PDFs in the knowledge index.
-        expect(psql).toHaveLength(6);
+        // +backup-sizes and +continuous-backup: sizes, and the slot's state.
+        expect(psql).toHaveLength(8);
         expect(psql.filter((l) => !l.includes("PGOPTIONS='-c default_transaction_read_only=on'"))).toEqual([]);
         // bcrypt's probe, and posture-provider-names' digest step — the second
         // reads the query's rows on stdin and runs no query of its own.
-        expect(execs.filter((l) => l.includes('need app'))).toHaveLength(2);
+        // +audit-domain (Infleqt Audit 5a): `node -e` reducing nine named
+        // settings to shapes; it reads no other variable and runs no query.
+        expect(execs.filter((l) => l.includes('need app'))).toHaveLength(3);
         // tei-embed-timing: the timed request and the token count.
         const tei = execs.filter((l) => /docker exec -i "\$(1|id)" curl /.test(l));
         expect(tei).toHaveLength(2);
@@ -259,7 +262,8 @@ describe('the scripts it runs', () => {
         // moved this literal from 2 to 3, so merging them had to move it again —
         // which is exactly the kind of count two green branches get wrong.
         // +audit-job-writes (#2851). +knowledge-index (one heredoc, two statements).
-        expect(queries).toHaveLength(6);
+        // +backup-sizes, +continuous-backup.
+        expect(queries).toHaveLength(8);
         expect(queries.filter((q) => !/^\s*SELECT\b/.test(q))).toEqual([]);
         expect(queries.filter((q) => /\b(INSERT|UPDATE|DELETE|ALTER|DROP|CREATE|TRUNCATE|GRANT|COPY|SET)\b/i.test(q))).toEqual([]);
     });
@@ -1296,5 +1300,76 @@ echo "2026-12-08T11:47:02+00:00 vm systemd[1]: some other line"
 
     it('fails when the last run failed', () => {
         expect(run({ enabled: 'enabled', active: 'active', result: 'exit-code' }).status).toBe(1);
+    });
+});
+
+/**
+ * audit-domain (Infleqt Audit 5a, #6246), run against a fake docker, curl and
+ * getent. The app container's `node -e` is run by the real node with the
+ * environment the fake hands it, so the shapes printed are the script's own.
+ */
+describe('audit-domain, run against fakes', () => {
+    const FAKE = (name: string, body: string) => `#!/usr/bin/env bash
+printf '${name} %s\\n' "$*" >> "$FAKE_ROOT/calls"
+${body}
+`;
+    const DOCKER = FAKE('docker', `case "$1" in
+ps) case "$*" in *service=app*) echo app1 ;; *service=clamav*) [ -n "$NO_CLAMAV" ] || echo av1 ;; esac ;;
+inspect) echo healthy ;;
+exec) shift; shift; env -i PATH="$PATH" \\
+    AUDIT_EDITION_SMTP_FROM='Infleqt Audit <noreply@infleqt.io>' SMTP_FROM='noreply@inflect.bg' \\
+    APP_URL='https://app.inflect.bg' NEXTAUTH_URL='https://app.inflect.bg' AV_SCAN_MODE='strict' \\
+    CLAMAV_HOST='clamav:3310' FILE_MAX_SIZE_BYTES='26214400' REDIS_PASSWORD='not-printed' "$@" ;; # pragma: allowlist secret
+*) echo "fake docker: $*" >&2; exit 2 ;;
+esac`);
+    const CURL = FAKE('curl', `case "$*" in
+*metadata.google.internal*) echo 34.140.180.255 ;;
+*audit.infleqt.io*) [ -n "$AUDIT_DOWN" ] && echo 000 || echo 200 ;;
+*) echo 200 ;;
+esac`);
+    const GETENT = FAKE('getent', `[ -n "$NO_DNS" ] && exit 2; printf '%s STREAM audit.infleqt.io\\n%s DGRAM\\n' "$DNS_IP" "$DNS_IP"`);
+
+    function run(env: Record<string, string> = {}) {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-check-audit-domain-'));
+        const bin = path.join(root, 'bin');
+        fs.mkdirSync(bin);
+        fs.writeFileSync(path.join(bin, 'docker'), DOCKER, { mode: 0o755 });
+        fs.writeFileSync(path.join(bin, 'curl'), CURL, { mode: 0o755 });
+        fs.writeFileSync(path.join(bin, 'getent'), GETENT, { mode: 0o755 });
+        const nodeDir = path.dirname(process.execPath);
+        const p = spawnSync('bash', [path.join(REPO_ROOT, 'deploy/vm-check/remote.sh'), 'audit-domain'], {
+            env: { NODE_ENV: 'test', PATH: `${bin}:${nodeDir}:/usr/bin:/bin`, FAKE_ROOT: root, DNS_IP: '34.140.180.255', ...env },
+            encoding: 'utf8',
+        });
+        fs.rmSync(root, { recursive: true, force: true });
+        return { status: p.status, out: p.stdout.split('\n'), stderr: p.stderr };
+    }
+
+    it('says the domain points at this VM and answers, and prints every setting as a shape', () => {
+        const { status, out } = run();
+        expect(status).toBe(0);
+        expect(out).toContain('| A records for audit.infleqt.io | 34.140.180.255 |');
+        expect(out).toContain('| Points at this VM | yes |');
+        expect(out).toContain('| HTTPS https://audit.infleqt.io/api/readyz | 200 |');
+        expect(out).toContain('| AUDIT_EDITION_SMTP_FROM | set, domain infleqt.io |');
+        expect(out).toContain('| AUDIT_EDITION_HOSTS | unset (the default, audit.infleqt.io) |');
+        expect(out).toContain('| AV_SCAN_MODE | strict |');
+        expect(out).toContain('| CLAMAV_HOST | set |');
+        expect(out).toContain('| FILE_MAX_SIZE_BYTES | 26214400 bytes |');
+        expect(out).toContain('clamav health: healthy');
+    });
+
+    it('never prints a sender address, a scanner host or another variable', () => {
+        const text = run().out.join('\n');
+        expect(text).not.toContain('noreply@');
+        expect(text).not.toContain('clamav:3310');
+        expect(text).not.toContain('not-printed');
+    });
+
+    it('names a domain that does not resolve, one that points elsewhere, and a host that does not answer', () => {
+        expect(run({ NO_DNS: '1' }).out).toContain('| Points at this VM | no: the name does not resolve |');
+        expect(run({ DNS_IP: '203.0.113.9' }).out).toContain('| Points at this VM | no |');
+        expect(run({ AUDIT_DOWN: '1' }).out).toContain('| HTTPS https://audit.infleqt.io/api/readyz | 000 |');
+        expect(run({ NO_CLAMAV: '1' }).out).toContain('no running clamav container');
     });
 });

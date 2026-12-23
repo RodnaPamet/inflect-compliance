@@ -6,10 +6,10 @@
  * nothing else in its tenant (Infleqt Audit 2a, #6231).
  *
  * `CLIENT_PATH_PREFIXES` is the whole allowlist. This file pins it by exact set
- * equality, then asks the REAL middleware about every tenant API route and
- * every `(app)` page on disk — the population is the filesystem
- * (`repoFiles`), not a list here — so a route added later is refused for the
- * role by construction. The namespace reads by GET and HEAD; its writes (3b,
+ * equality, then asks the REAL middleware about every tenant API route, by GET
+ * and by each write its file exports, and every `(app)` page on disk — the
+ * population is the filesystem (`repoFiles`), not a list here — so a route
+ * added later is refused for the role by construction. The namespace reads by GET and HEAD; its writes (3b,
  * #6237) are `CLIENT_WRITE_TEMPLATES`, each an exact method and template, held
  * here against the route handlers on disk in both directions.
  *
@@ -98,6 +98,14 @@ function pageUrlOf(rel: string): string {
         .replace(/\[([^\]]+)\]/g, '$1-1');
 }
 
+const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const;
+
+/** The methods a route file exports a handler for. */
+function exportedMethods(rel: string): string[] {
+    const code = codeOf(readFileSync(rel, 'utf8'));
+    return HTTP_METHODS.filter((m) => new RegExp(`export\\s+(?:const|async\\s+function|function)\\s+${m}\\b`).test(code));
+}
+
 const apiRoutes = repoFiles({ under: 'src/app/api/t/[tenantSlug]', extensions: ['route.ts'] }).map(repoRelative);
 const appPages = repoFiles({ under: 'src/app/t/[tenantSlug]/(app)', extensions: ['page.tsx'] }).map(repoRelative);
 
@@ -148,6 +156,42 @@ describe('the real middleware, for a CLIENT in the URL tenant', () => {
         expect(admitted).toContain('/api/t/acme/client/requests');
     });
 
+    it('refuses every write a tenant API route on disk exports but the named templates and the MFA and public ones', async () => {
+        const admitted: string[] = [];
+        let asked = 0;
+        for (const rel of apiRoutes) {
+            const url = apiUrlOf(rel);
+            const methods = exportedMethods(rel);
+            // A file whose handlers this reads none of would be passed over in silence.
+            expect({ rel, exportsAHandler: methods.length > 0 }).toEqual({ rel, exportsAHandler: true });
+            for (const method of methods.filter((m) => m !== 'GET')) {
+                asked += 1;
+                const res = await run('CLIENT', url, method);
+                if (passedThrough(res)) admitted.push(`${method} ${url}`);
+                else if (!url.startsWith('/api/t/acme/admin')) {
+                    expect({ method, url, status: res.status, body: await res.clone().json() }).toEqual({
+                        method,
+                        url,
+                        status: 403,
+                        body: { error: 'client_scope' },
+                    });
+                }
+            }
+        }
+        expect(asked).toBeGreaterThan(400);
+        const templates = CLIENT_WRITE_TEMPLATES.map((w) => `${w.method} ${w.template}`);
+        // What is left once the MFA and self-authenticating public paths are set aside is the templates, each once.
+        const namespace = admitted.filter((a) => {
+            const url = a.split(' ')[1];
+            return !isMfaAllowedPath(url) && !isPublicPath(url);
+        });
+        expect(
+            namespace
+                .map((a) => a.replace('/api/t/acme/', '/api/t/[slug]/').replace(/\/[A-Za-z]+-1(?=\/|$)/g, '/*'))
+                .sort(),
+        ).toEqual(templates.sort());
+    });
+
     it('sends every `(app)` page on disk but the two MFA pages to the namespace home', async () => {
         const admitted: string[] = [];
         for (const rel of appPages) {
@@ -184,10 +228,16 @@ describe('the real middleware, for a CLIENT in the URL tenant', () => {
             ['POST', '/api/t/acme/client/requests/r-1/files'],
             ['POST', '/api/t/acme/client/requests/r-1/links'],
             ['DELETE', '/api/t/acme/client/requests/r-1/items/i-1'],
+            ['POST', '/api/t/acme/client/requests/r-1/items/i-1/description'],
             ['POST', '/api/t/acme/client/requests/r-1/submit'],
             ['POST', '/api/t/acme/client/requests/r-1/recall'],
             ['POST', '/api/t/acme/client/requests/r-1/comments'],
+            ['POST', '/api/t/acme/client/requests/r-1/colleagues'],
+            ['POST', '/api/t/acme/client/notifications/n-1/read'],
+            ['POST', '/api/t/acme/client/notification-settings'],
         ];
+        // Every template is walked, not a sample of them.
+        expect(writes).toHaveLength(CLIENT_WRITE_TEMPLATES.length);
         for (const [method, p] of writes) {
             expect({ method, p, through: passedThrough(await run('CLIENT', p, method)) }).toEqual({ method, p, through: true });
             const other = method === 'POST' ? 'DELETE' : 'POST';
@@ -329,6 +379,53 @@ describe('in an audit firm\'s workspace', () => {
     it('a CLIENT is still confined to its namespace there', async () => {
         const res = await run('CLIENT', '/api/t/acme/audits', 'GET', audit('CLIENT'));
         expect({ status: res.status, body: await res.json() }).toEqual({ status: 403, body: { error: 'client_scope' } });
+    });
+
+    // The firm's half of the evidence requests lives beside the client's, in the
+    // edition a Client exists in: notes, tags, templates, relations, bells,
+    // release dates, restrictions, both exports. An auditor of the same
+    // workspace asking the same thing passes the edge, so each refusal below is
+    // about the role and not about the path, the method or the edition.
+    it('a CLIENT reaches no firm evidence-request route on disk, by any method it exports; an AUDITOR reaches each', async () => {
+        const firm = apiRoutes.filter((r) => r.startsWith('src/app/api/t/[tenantSlug]/audits/evidence-requests/'));
+        const asked: string[] = [];
+        for (const rel of firm) {
+            const url = apiUrlOf(rel);
+            const methods = exportedMethods(rel);
+            expect({ rel, exportsAHandler: methods.length > 0 }).toEqual({ rel, exportsAHandler: true });
+            for (const method of methods) {
+                asked.push(`${method} ${rel.replace(/^.*\/evidence-requests\/?/, '').replace(/\/?route\.ts$/, '')}`);
+                const res = await run('CLIENT', url, method, audit('CLIENT'));
+                expect({ method, url, through: passedThrough(res), status: res.status, body: await res.clone().json() }).toEqual({
+                    method,
+                    url,
+                    through: false,
+                    status: 403,
+                    body: { error: 'client_scope' },
+                });
+                const auditor = await run('AUDITOR', url, method, audit('AUDITOR'));
+                expect({ method, url, auditor: passedThrough(auditor) }).toEqual({ method, url, auditor: true });
+            }
+        }
+        // The population is the real one: each feature's write is in it.
+        expect(asked).toEqual(
+            expect.arrayContaining([
+                'POST ',
+                'PATCH [requestId]',
+                'POST [requestId]/notes',
+                'DELETE [requestId]/notes/[noteId]',
+                'POST [requestId]/tags',
+                'POST [requestId]/templates',
+                'PUT [requestId]/bell',
+                'PUT [requestId]/restrictions',
+                'POST [requestId]/related',
+                'POST [requestId]/transition',
+                'POST release',
+                'POST copy-forward',
+                'POST find-replace',
+                'GET export/xlsx',
+            ]),
+        );
     });
 
     // The Client people section exists only in this edition (2c), so the same

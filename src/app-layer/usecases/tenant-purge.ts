@@ -62,8 +62,11 @@
 import { cleanUpManagedAgentsBeforePurge, type PurgeCleanupSummary } from '@/app-layer/usecases/managed-agents-cleanup';
 import { deleteTenantStoredFiles } from '@/app-layer/services/tenant-stored-files';
 import { runInGlobalContext } from '@/lib/db-context';
+import { TENANT_TX_MAX_WAIT_MS } from '@/lib/db/concurrency-limits';
+import { failureCode } from '@/lib/errors/failure-code';
 import { internal } from '@/lib/errors/types';
 import type { PrefixDeleteResult } from '@/lib/storage/types';
+import { recordTenantPurgeFailure } from '@/lib/observability/integration-metrics';
 import { logger } from '@/lib/observability/logger';
 
 /**
@@ -158,13 +161,35 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
 /** Days a soft-deleted tenant is recoverable before its data is purged. */
 export const DEFAULT_TENANT_PURGE_GRACE_DAYS = 90;
 
+/**
+ * How long one workspace's purge may take before it is rolled back.
+ *
+ * It empties hundreds of tables in one transaction, so its size is the
+ * workspace's, where every other job's is a page or a batch (two minutes at
+ * most). Measured on a small shared machine, a row costs about 80 microseconds
+ * with its foreign keys checked: a million rows is under two minutes. Fifteen
+ * leaves room for ten times that, or for a production database that much
+ * slower. Nothing waits for it: the workspace is deleted, the locks are on its
+ * own rows, and the job holds one connection, at night. It is finite so that a
+ * purge that is stuck gives both back. Prisma's limit alone would not do that:
+ * it is read between statements, so a statement waiting for a lock outlives it.
+ * The same limit is therefore set on each statement, in the database. Nothing
+ * else in the application, the pooler or the database ends a statement.
+ */
+export const TENANT_PURGE_TX_TIMEOUT_MS = 15 * 60_000;
+
 export interface TenantPurgeOptions {
     now?: Date;
     graceDays?: number;
     /** Report what WOULD be deleted and change nothing. */
     dryRun?: boolean;
-    /** Purge only this tenant, ignoring the grace period. For operator use. */
+    /**
+     * Purge only this tenant, ignoring the grace period. For operator use: a
+     * failure is thrown as it is, not counted.
+     */
     tenantId?: string;
+    /** Override `TENANT_PURGE_TX_TIMEOUT_MS` (for testing). */
+    txTimeoutMs?: number;
 }
 
 export interface TenantPurgeResult {
@@ -193,6 +218,8 @@ export interface TenantPurgeResult {
 interface TableNode {
     readonly table: string;
     readonly dependsOn: ReadonlySet<string>;
+    /** Those of `dependsOn` whose rows cannot go while this table's stand (RESTRICT, NO ACTION). */
+    readonly holds?: ReadonlySet<string>;
 }
 
 /**
@@ -241,30 +268,51 @@ async function tenantScopedTables(db: {
 
     const fksRaw = (await db.$queryRawUnsafe(`
         SELECT cn.nspname AS "childSchema", child.relname AS child,
-               pn.nspname AS "parentSchema", parent.relname AS parent
+               pn.nspname AS "parentSchema", parent.relname AS parent,
+               con.confdeltype IN ('r', 'a') AS holds
           FROM pg_constraint con
           JOIN pg_class child  ON child.oid  = con.conrelid
           JOIN pg_class parent ON parent.oid = con.confrelid
           JOIN pg_namespace cn ON cn.oid = child.relnamespace
           JOIN pg_namespace pn ON pn.oid = parent.relnamespace
          WHERE con.contype = 'f' AND cn.nspname IN (${schemas})
-    `)) as Array<{ childSchema: string; child: string; parentSchema: string; parent: string }>;
+    `)) as Array<{ childSchema: string; child: string; parentSchema: string; parent: string; holds: boolean }>;
     const fks = fksRaw.map((f) => ({
         child: purgeTableKey(f.childSchema, f.child),
         parent: purgeTableKey(f.parentSchema, f.parent),
+        holds: f.holds,
     }));
 
     const names = new Set(withTenant.map((r) => purgeTableKey(r.schema, r.table)));
     const deps = new Map<string, Set<string>>();
-    for (const t of names) deps.set(t, new Set());
-    for (const { child, parent } of fks) {
+    const held = new Map<string, Set<string>>();
+    for (const t of names) {
+        deps.set(t, new Set());
+        held.set(t, new Set());
+    }
+    for (const { child, parent, holds } of fks) {
         // Only edges BETWEEN tenant-scoped tables matter for ordering; a
         // reference to a global table is never a reason to wait.
         if (child !== parent && names.has(child) && names.has(parent)) {
             deps.get(child)!.add(parent);
+            if (holds) held.get(child)!.add(parent);
         }
     }
-    return [...names].map((table) => ({ table, dependsOn: deps.get(table)! }));
+    return [...names].map((table) => ({ table, dependsOn: deps.get(table)!, holds: held.get(table)! }));
+}
+
+/** Every table `from` references, directly or through others still queued. */
+function ancestorsOf(from: string, remaining: ReadonlyMap<string, ReadonlySet<string>>): Set<string> {
+    const seen = new Set<string>();
+    const queue = [from];
+    for (let table = queue.pop(); table !== undefined; table = queue.pop()) {
+        for (const parent of remaining.get(table) ?? []) {
+            if (seen.has(parent)) continue;
+            seen.add(parent);
+            queue.push(parent);
+        }
+    }
+    return seen;
 }
 
 /**
@@ -272,9 +320,18 @@ async function tenantScopedTables(db: {
  * throwing: a self-referencing hierarchy (`RiskHierarchyNode` has one) is a
  * legitimate shape, and the rows inside it still delete once the whole table
  * goes in one statement.
+ *
+ * The table taken out of turn is one ON a cycle, never one a cycle merely
+ * references: those wait behind it, and are still named by its rows. A PM work
+ * item and its repeat reference each other, and the item holds its assignee's
+ * membership, its cycle and its milestone; going by name over everything still
+ * waiting took `TenantMembership` first, and the database refused the purge.
+ * On the cycle, a table the others let go (their keys cascade or null) comes
+ * before one they hold.
  */
 export function deletionOrder(nodes: readonly TableNode[]): string[] {
     const remaining = new Map(nodes.map((n) => [n.table, new Set(n.dependsOn)]));
+    const holds = new Map(nodes.map((n) => [n.table, n.holds]));
     const order: string[] = [];
     while (remaining.size > 0) {
         // A table nothing remaining depends ON can go first — i.e. it is not a
@@ -283,8 +340,15 @@ export function deletionOrder(nodes: readonly TableNode[]): string[] {
         for (const deps of remaining.values()) for (const d of deps) parentsStillNeeded.add(d);
         const ready = [...remaining.keys()].filter((t) => !parentsStillNeeded.has(t)).sort();
         if (ready.length === 0) {
-            // Cycle: take the alphabetically first and move on.
-            const forced = [...remaining.keys()].sort()[0];
+            // Cycle: take one of its tables that nothing outside it references,
+            // the alphabetically first the others do not hold, and move on.
+            const tables = [...remaining.keys()].sort();
+            const ancestors = new Map(tables.map((t) => [t, ancestorsOf(t, remaining)]));
+            const onCycle = tables.filter((t) =>
+                tables.every((child) => !ancestors.get(child)!.has(t) || ancestors.get(t)!.has(child)),
+            );
+            const isHeld = (t: string) => tables.some((child) => child !== t && holds.get(child)?.has(t));
+            const forced = onCycle.find((t) => !isHeld(t)) ?? onCycle[0];
             order.push(forced);
             remaining.delete(forced);
             for (const deps of remaining.values()) deps.delete(forced);
@@ -305,6 +369,10 @@ export function deletionOrder(nodes: readonly TableNode[]): string[] {
  * Returns one result per tenant purged. A tenant with nothing left to delete
  * still returns a result with `totalRows: 0` — "already empty" and "not
  * considered" must not look the same to whoever reads the job output.
+ *
+ * One that cannot be purged keeps everything it has and does not hold the ones
+ * after it. The run then throws, so the job is seen to have failed, and the
+ * tombstone is read again on the next run.
  */
 export async function purgeSoftDeletedTenants(
     options: TenantPurgeOptions = {},
@@ -324,7 +392,8 @@ export async function purgeSoftDeletedTenants(
             options.tenantId
                 ? `SELECT id, slug, "deletedAt" FROM "Tenant" WHERE id = '${options.tenantId.replace(/'/g, "''")}'`
                 : `SELECT id, slug, "deletedAt" FROM "Tenant"
-                    WHERE "deletedAt" IS NOT NULL AND "deletedAt" < '${cutoff.toISOString()}'`,
+                    WHERE "deletedAt" IS NOT NULL AND "deletedAt" < '${cutoff.toISOString()}'
+                    ORDER BY "deletedAt", id`,
         )) as Array<{ id: string; slug: string; deletedAt: Date | null }>;
 
         if (tenants.length === 0) return [];
@@ -333,8 +402,11 @@ export async function purgeSoftDeletedTenants(
             (t) => !TENANT_PURGE_RETAINED.has(t),
         );
 
+        const txTimeoutMs = options.txTimeoutMs ?? TENANT_PURGE_TX_TIMEOUT_MS;
         const results: TenantPurgeResult[] = [];
-        for (const tenant of tenants) {
+        // The table being emptied, for the log of a purge that fails in it.
+        let table: string | undefined;
+        const purgeTenant = async (tenant: (typeof tenants)[number]): Promise<void> => {
             // STEP 5c (#4166): WHAT INFLECT CREATED AT ANTHROPIC, FIRST.
             //
             // Before the transaction below deletes the connection (and its key),
@@ -359,10 +431,14 @@ export async function purgeSoftDeletedTenants(
             // roll back the ones that already succeeded.
             const purged = await (
                 db as unknown as {
-                    $transaction: <T>(fn: (tx: unknown) => Promise<T>) => Promise<T>;
+                    $transaction: <T>(
+                        fn: (tx: unknown) => Promise<T>,
+                        limits: { maxWait: number; timeout: number },
+                    ) => Promise<T>;
                 }
             ).$transaction(async (txRaw) => {
                 const tx = txRaw as typeof raw;
+                await tx.$executeRawUnsafe(`SET LOCAL statement_timeout = ${txTimeoutMs}`);
                 // STILL DELETED? The list was read before the tenants ahead of
                 // this one were purged and Anthropic was asked, minutes ago. A
                 // workspace restored since keeps its rows and its files, and
@@ -375,14 +451,15 @@ export async function purgeSoftDeletedTenants(
                     )) as unknown[];
                     if (still.length === 0) return null;
                 }
-                return purgeOneTenant(tx, tenant.id, order, dryRun);
-            });
+                return purgeOneTenant(tx, tenant.id, order, dryRun, (name) => { table = name; });
+            }, { maxWait: TENANT_TX_MAX_WAIT_MS, timeout: txTimeoutMs });
+            table = undefined;
             if (!purged) {
                 logger.warn('tenant purge: no longer deleted, so nothing was purged', {
                     component: 'tenant-purge',
                     tenantId: tenant.id,
                 });
-                continue;
+                return;
             }
             const { deleted, totalRows } = purged;
             // THE STORED FILES, ONCE THE ROWS ARE COMMITTED GONE. Outside the
@@ -410,6 +487,30 @@ export async function purgeSoftDeletedTenants(
                 dryRun,
                 retained: [...TENANT_PURGE_RETAINED],
             });
+        };
+
+        let failed = 0;
+        for (const tenant of tenants) {
+            table = undefined;
+            try {
+                await purgeTenant(tenant);
+            } catch (err) {
+                failed += 1;
+                if (!dryRun) recordTenantPurgeFailure();
+                logger.error('tenant purge failed; the workspace keeps its data and is tried again on the next run', {
+                    component: 'tenant-purge',
+                    tenantId: tenant.id,
+                    code: failureCode(err),
+                    ...(table ? { table } : {}),
+                    dryRun,
+                });
+                if (options.tenantId) throw err;
+            }
+        }
+        if (failed > 0) {
+            throw internal(
+                `${failed} of ${tenants.length} deleted workspaces could not be purged. Each keeps its data and is tried again on the next run.`,
+            );
         }
         return results;
     });
@@ -443,10 +544,12 @@ async function purgeOneTenant(
     tenantId: string,
     order: readonly string[],
     dryRun: boolean,
+    onTable: (table: string) => void,
 ): Promise<{ deleted: Record<string, number>; totalRows: number }> {
     const deleted: Record<string, number> = {};
     let totalRows = 0;
     for (const table of order) {
+        onTable(table);
         // Table names come from the catalogue, never from a caller — and even
         // so, an audit table reaching here is a bug that must not proceed.
         if (NEVER_DML.has(table)) {

@@ -77,6 +77,8 @@ jest.mock('@prisma/adapter-pg', () => ({
 }));
 
 jest.mock('@prisma/client', () => ({
+    // The data model, which `encrypted-columns` reads at load.
+    Prisma: jest.requireActual('@prisma/client').Prisma,
     PrismaClient: class PrismaClient {
         $on(): void { /* the slow-query listener is another suite's */ }
         $extends(): this { return this; }

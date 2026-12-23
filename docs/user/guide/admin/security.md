@@ -4,7 +4,7 @@ route: /t/[tenantSlug]/admin/security
 
 # {{ui:admin.security.title}}
 
-The {{ui:admin.security.title}} page holds the workspace's sign-in rules: whether members must use multi-factor authentication (MFA), and how long a sign-in may last. It also names the authority incidents are reported to, holds two rules for agents that use API keys and the limits on how much one agent turn may do, and it revokes sessions.
+The {{ui:admin.security.title}} page holds the workspace's sign-in rules: whether it asks for a multi-factor authentication (MFA) code of its own, and how long a sign-in may last. It also names the authority incidents are reported to, holds two rules for agents that use API keys and the limits on how much one agent turn may do, and it revokes sessions.
 
 ## Where to find it
 
@@ -34,17 +34,17 @@ Use it to decide how members prove who they are at sign-in, and to end sessions 
 
 The page is a column of cards. From top to bottom:
 
-**{{ui:admin.security.mfaPolicyTitle}}.** Three options. The one in force is highlighted.
+**{{ui:admin.security.mfaPolicyTitle}}.** Every sign-in asks for one second step, a code from an authenticator app or a passkey, and a note on the card says so. The policy decides whether this workspace also asks people who gave theirs in another workspace. Three options. The one in force is highlighted.
 
 | Option | What it does |
 | --- | --- |
-| {{ui:admin.security.policy.DISABLED.label}} | Nobody is asked for a code at sign-in, even members who set up MFA. Members can still set it up, and existing setups are kept |
-| {{ui:admin.security.policy.OPTIONAL.label}} | Each member decides. Members who set up MFA are asked for a code at every sign-in |
-| {{ui:admin.security.policy.REQUIRED.label}}, marked {{ui:admin.security.strictBadge}} | Everyone is asked for a code at every sign-in. Members who have not set up MFA must do so before they can open any page |
+| {{ui:admin.security.policy.DISABLED.label}} | This workspace asks for nothing more than the second step given at sign-in. Members can still set up MFA here, and existing setups are kept |
+| {{ui:admin.security.policy.OPTIONAL.label}} | Members who set up MFA in this workspace are asked for it here too |
+| {{ui:admin.security.policy.REQUIRED.label}}, marked {{ui:admin.security.strictBadge}} | Everyone is asked for the second step they set up in this workspace. Members who have not set up MFA here must do so before they can open its pages |
 
 A workspace that has never chosen a policy is at {{ui:admin.security.policy.DISABLED.label}}.
 
-Picking {{ui:admin.security.policy.REQUIRED.label}} shows a notice, **{{ui:admin.security.beforeRequiredTitle}}**, with three points to check before you save. Single sign-on gives nobody a way round a required code: a sign-in through single sign-on is asked for one, just like a password sign-in.
+Picking {{ui:admin.security.policy.REQUIRED.label}} shows a notice, **{{ui:admin.security.beforeRequiredTitle}}**, with three points to check before you save. Single sign-on gives nobody a way round the code: a sign-in through single sign-on is asked for one, just like a password sign-in.
 
 **{{ui:admin.security.sessionSettingsTitle}}.** One field, **{{ui:admin.security.maxSessionAgeLabel}}**. It sets the longest a sign-in may last, counted from the moment the person signs in. It takes 5 minutes to 30 days, which is 43,200 minutes. Left empty, the product's default applies.
 
@@ -143,6 +143,6 @@ There is one exception. A member may have been added to this workspace without j
 
 ## Related
 
-- [Turn on multi-factor authentication](../../how-to/set-up/turn-on-multi-factor-authentication.md) covers setting up MFA for yourself and requiring it for everyone, and what to do when a code is refused.
+- [Turn on multi-factor authentication](../../how-to/set-up/turn-on-multi-factor-authentication.md) covers setting up MFA for yourself and making a workspace ask for its own code, and what to do when a code is refused.
 - [Create an API key](../../how-to/set-up/create-an-api-key.md) explains agent bindings and the daily key check.
-- [{{ui:admin.sso.title}}](sso.md) connects the workspace to your identity provider. Its sign-ins follow the MFA policy set here.
+- [{{ui:admin.sso.title}}](sso.md) connects the workspace to your identity provider. Its sign-ins are asked for a code like any other.

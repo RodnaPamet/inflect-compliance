@@ -166,6 +166,11 @@ export interface HealthCheckPayload {
 export interface AutomationRunnerPayload {
     tenantId?: string;
     dryRun?: boolean;
+    /**
+     * A verified provider delivery (webhook): run the workspace's checks with
+     * these automation keys now, due or not. Needs `tenantId`.
+     */
+    delivery?: { eventId: string; automationKeys: string[] };
 }
 
 /** Daily evidence expiry — sweeps and notifies */
@@ -541,7 +546,8 @@ export interface ComplianceDigestPayload {
  * Enqueued by the tenant admin API after an operator has staged
  * `DATA_ENCRYPTION_KEY_PREVIOUS` alongside the new
  * `DATA_ENCRYPTION_KEY`. The job:
- *   1. Re-wraps the tenant's `encryptedDek` under the primary KEK.
+ *   1. Re-wraps the tenant's `encryptedDek`, and its `previousEncryptedDek`
+ *      while a workspace rotation is open, under the primary KEK.
  *   2. Re-encrypts every v1 ciphertext belonging to this tenant
  *      under the primary KEK.
  *
@@ -568,13 +574,14 @@ export interface KeyRotationPayload {
 /**
  * Per-tenant DEK rotation re-encrypt sweep.
  *
- * Enqueued by `rotateTenantDek` after the atomic DEK swap. The job:
- *   1. Walks every (model, field) in the encrypted-fields manifest
- *      that has a `tenantId` column.
+ * Enqueued by `rotateTenantDek` after the atomic DEK swap, and again by the
+ * daily `data-lifecycle` job once the previous DEK may be retired. The job:
+ *   1. Walks every column that can hold a value under a tenant's DEK, not
+ *      only the ones the manifest lists.
  *   2. For each row carrying a v2 ciphertext, decrypts under the
  *      previous DEK and re-encrypts under the new primary DEK.
- *   3. On completion, clears `Tenant.previousEncryptedDek` to NULL
- *      and invalidates the previous-DEK cache for that tenant.
+ *   3. Clears `Tenant.previousEncryptedDek`, only when its hold is over, the
+ *      sweep had no error and every value then opens under the new DEK alone.
  *
  * Idempotent — the dual-DEK fallback in the encryption middleware
  * means rows already rewritten under the new primary stay readable
@@ -589,8 +596,8 @@ export interface KeyRotationPayload {
  */
 export interface TenantDekRotationPayload {
     tenantId: string;
-    /** User who initiated — attribution on audit-log entries. */
-    initiatedByUserId: string;
+    /** User who initiated — attribution on audit-log entries. Null for the daily job. */
+    initiatedByUserId: string | null;
     /** Upstream request id for log correlation. */
     requestId?: string;
     /** Override SELECT batch size per (model, field). Default 500. */
@@ -1042,6 +1049,9 @@ export interface JobPayloadMap {
     'pm-work-item-purge': { tenantId: string };
     /** Islestone module A2d: the PM rewrite of a workspace's long sort keys, keeping their order. */
     'pm-work-item-sortkey-rebalance': { tenantId: string };
+    /** Islestone module A6b: close a workspace's ended PM cycles and move their unfinished items on. */
+    'pm-cycle-rollover': { tenantId: string };
+    'pm-work-item-recurrence': { tenantId: string };
     /** Inflect Business P05.3: send due module task reminders. */
     'task-reminder-dispatch': TaskReminderDispatchPayload;
     /** Inflect Business P05.3: re-derive waiting task reminders. */
@@ -2198,6 +2208,24 @@ export const JOB_DEFAULTS: Record<JobName, {
         removeOnComplete: 100,
         removeOnFail: 500,
     },
+    'pm-cycle-rollover': {
+        // Retried: each team is one transaction, a cycle closes by a
+        // conditional update and the schedule's windows are refused twice by
+        // the overlap check, so a retry changes only what is left.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'pm-work-item-recurrence': {
+        // Retried: each occurrence is claimed on its stamped date by a
+        // conditional update in the copy's own transaction, backed by the
+        // occurrence unique, so a retry makes only what is left.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
     'module-outbox-dispatch': {
         // ONE attempt: the next pass is a minute away and claims with SKIP
         // LOCKED, so a pass that dies leaves its rows unpublished for that one.
@@ -2342,9 +2370,9 @@ export const JOB_DEFAULTS: Record<JobName, {
     'tenant-dek-rotation': {
         // Same posture as key-rotation: a partial sweep means
         // `Tenant.previousEncryptedDek` is still populated and reads
-        // continue working via the dual-DEK fallback. The operator
-        // re-enqueues manually after investigating any failure;
-        // silent auto-retry could compound a partial-progress bug.
+        // continue working via the dual-DEK fallback. The queue does not
+        // retry; the daily `data-lifecycle` job enqueues the sweep again
+        // while the previous DEK is still there and its hold is over.
         attempts: 1,
         backoff: { type: 'fixed', delay: 0 },
         removeOnComplete: 100,

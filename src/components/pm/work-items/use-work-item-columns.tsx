@@ -5,16 +5,19 @@
  * date, and behind the column gear created, updated and type), shared by the
  * list layout and My Work's sections so every list reads the same (Islestone
  * module A3; Islestone's `use-work-item-columns.tsx`, same licensor, cut to
- * A1's fields).
+ * A1's fields). A5c adds the page's project's custom fields, hidden until the
+ * column gear (or a saved view) shows them.
  */
 import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 
 import { createColumns } from '@/components/ui/table';
+import type { ColumnDef } from '@/components/ui/table';
 import type { WorkItemRow } from '@/lib/pm/work-items/types';
 
 import { PriorityBadge, StateBadge } from './badges';
 import { memberLabel, useMembers, useWorkConfig } from './data/use-work-config';
+import { customFieldText } from './fields/custom-field-format';
 
 export function useWorkItemColumns() {
     const tCols = useTranslations('modules.pm.workItems');
@@ -24,7 +27,21 @@ export function useWorkItemColumns() {
         const memberName = (id: string | null) => (id ? memberLabel(memberById.get(id)) : null);
         return createColumns<WorkItemRow>([
             { id: 'key', header: tCols('col.key'), cell: ({ row }) => <span className="font-mono text-xs text-content-muted">{row.original.key}</span> },
-            { id: 'title', header: tCols('col.title'), cell: ({ row }) => <span className="text-content-emphasis">{row.original.title}</span> },
+            {
+                id: 'title',
+                header: tCols('col.title'),
+                cell: ({ row }) => (
+                    <span className="text-content-emphasis">
+                        {row.original.title}
+                        {/* A7d: the series mark, on the item a repeat is set on and on each copy it made. */}
+                        {(row.original.repeats || row.original.recurrenceId) && (
+                            <span className="ml-2 rounded border border-border-subtle px-1 text-xs text-content-muted">
+                                {row.original.repeats ? tCols('repeat.badgeRepeats') : tCols('repeat.badgeOccurrence')}
+                            </span>
+                        )}
+                    </span>
+                ),
+            },
             { id: 'state', header: tCols('col.state'), cell: ({ row }) => <StateBadge name={config.stateById.get(row.original.stateId)?.name} category={row.original.stateCategory} /> },
             { id: 'priority', header: tCols('col.priority'), cell: ({ row }) => <PriorityBadge priority={row.original.priority} /> },
             {
@@ -36,6 +53,39 @@ export function useWorkItemColumns() {
             { id: 'created', header: tCols('col.created'), cell: ({ row }) => row.original.createdAt.slice(0, 10) },
             { id: 'updated', header: tCols('col.updated'), cell: ({ row }) => row.original.updatedAt.slice(0, 10) },
             { id: 'type', header: tCols('col.type'), cell: ({ row }) => config.typeById.get(row.original.typeId)?.name ?? '' },
+            {
+                // A6c: the item's cycle, by its name or number.
+                id: 'cycle',
+                header: tCols('col.cycle'),
+                cell: ({ row }) => {
+                    const cycle = row.original.cycleId ? config.cycleById.get(row.original.cycleId) : undefined;
+                    return cycle ? cycle.name?.trim() || tCols('cycle.numbered', { number: cycle.number }) : '';
+                },
+            },
+            {
+                // A7b: the item's milestone, by its name.
+                id: 'milestone',
+                header: tCols('col.milestone'),
+                cell: ({ row }) => (row.original.milestoneId ? config.milestoneById.get(row.original.milestoneId)?.name ?? '' : ''),
+            },
+            ...config.customFields
+                .filter((f) => !f.archived)
+                .map((field): ColumnDef<WorkItemRow> => ({
+                    id: `cf:${field.id}`,
+                    header: field.name,
+                    cell: ({ row }) => {
+                        const value = row.original.customFields?.[field.id];
+                        const text = customFieldText(field, value, (id) => memberLabel(memberById.get(id)), tCols('customFields.checked'));
+                        if (field.type === 'URL' && typeof value === 'string' && /^https?:\/\//.test(value)) {
+                            return (
+                                <a href={value} target="_blank" rel="noopener noreferrer nofollow" className="hover:underline" onClick={(e) => e.stopPropagation()}>
+                                    {text}
+                                </a>
+                            );
+                        }
+                        return text;
+                    },
+                })),
         ]);
     }, [tCols, config, memberById]);
 }
@@ -43,6 +93,7 @@ export function useWorkItemColumns() {
 /** The column gear's columns: the six by default, the rest hidden until chosen. */
 export function useWorkItemColumnChoices() {
     const tChoice = useTranslations('modules.pm.workItems');
+    const config = useWorkConfig();
     return useMemo(
         () => [
             { id: 'key', label: tChoice('col.key') },
@@ -54,7 +105,10 @@ export function useWorkItemColumnChoices() {
             { id: 'created', label: tChoice('col.created'), defaultVisible: false },
             { id: 'updated', label: tChoice('col.updated'), defaultVisible: false },
             { id: 'type', label: tChoice('col.type'), defaultVisible: false },
+            { id: 'cycle', label: tChoice('col.cycle'), defaultVisible: false },
+            { id: 'milestone', label: tChoice('col.milestone'), defaultVisible: false },
+            ...config.customFields.filter((f) => !f.archived).map((f) => ({ id: `cf:${f.id}`, label: f.name, defaultVisible: false })),
         ],
-        [tChoice],
+        [tChoice, config],
     );
 }

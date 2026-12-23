@@ -27,7 +27,9 @@ import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
 import {
     EVIDENCE_REQUESTS_ENDPOINT,
+    REQUEST_LIST_READ,
     STATUS_VARIANT,
+    WHOLE_CHOICE,
     refusalMessage,
     useRequestStatusLabel,
     type EvidenceRequestListPayload,
@@ -88,6 +90,7 @@ export function CopyForwardModal({
 
     const requestsQuery = useTenantSWR<EvidenceRequestListPayload>(
         open && sourceId ? `${EVIDENCE_REQUESTS_ENDPOINT}?auditId=${encodeURIComponent(sourceId)}` : null,
+        REQUEST_LIST_READ,
     );
     const rows = useMemo(() => requestsQuery.data?.requests ?? [], [requestsQuery.data]);
 
@@ -193,7 +196,7 @@ export function CopyForwardModal({
                                 <p className="font-medium">
                                     {t('evidenceRequests.copyForward.skippedHeading', { count: result.skipped.length })}
                                 </p>
-                                <ul className="list-disc pl-5 text-content-muted">
+                                <ul className="list-disc pl-5 text-content-muted wrap-anywhere">
                                     {result.skipped.map((s) => (
                                         <li key={s.label}>
                                             {s.label} · {s.title}
@@ -205,7 +208,7 @@ export function CopyForwardModal({
                         {result.adjusted.length > 0 && (
                             <div id="copy-forward-adjusted">
                                 <p className="font-medium">{t('evidenceRequests.copyForward.adjustedHeading')}</p>
-                                <ul className="list-disc pl-5 text-content-muted">
+                                <ul className="list-disc pl-5 text-content-muted wrap-anywhere">
                                     {result.adjusted.map((a) => (
                                         <li key={a.label}>
                                             {a.label} · {a.title}
@@ -239,7 +242,7 @@ export function CopyForwardModal({
                                 }}
                                 matchTriggerWidth
                                 forceDropdown
-                                buttonProps={{ className: 'w-full' }}
+                                {...WHOLE_CHOICE}
                                 caret
                             />
                         </FormField>
@@ -266,17 +269,20 @@ export function CopyForwardModal({
                                     <ul className="max-h-80 space-y-tight overflow-y-auto" id="copy-forward-list">
                                         {rows.map((r) => (
                                             <li key={r.id}>
-                                                <label className="flex flex-wrap items-center gap-compact text-sm">
+                                                <label className="flex flex-wrap items-start gap-compact text-sm">
                                                     <Checkbox
                                                         id={`copy-forward-pick-${r.id}`}
                                                         size="sm"
                                                         checked={!untickedSet.has(r.id)}
                                                         onCheckedChange={(v) => toggle(r.id, v === true)}
                                                     />
-                                                    <span className="min-w-0 flex-1 break-words">
+                                                    <span className="min-w-0 flex-1 basis-40 wrap-anywhere">
                                                         {r.label} · {r.title}
                                                     </span>
-                                                    <StatusBadge variant={STATUS_VARIANT[r.status]}>{statusLabel(r.status)}</StatusBadge>
+                                                    {/* Under the title on a phone, which leaves the title the row. */}
+                                                    <span className="max-md:basis-full max-md:pl-7">
+                                                        <StatusBadge variant={STATUS_VARIANT[r.status]}>{statusLabel(r.status)}</StatusBadge>
+                                                    </span>
                                                 </label>
                                             </li>
                                         ))}

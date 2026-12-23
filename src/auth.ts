@@ -60,6 +60,8 @@ import {
     workspacesPassedBySession,
     workspacesStillAskingForCode,
 } from '@/lib/auth/workspace-mfa';
+import { everySignInOwesACode } from '@/lib/auth/second-factor-floor';
+import { hasSecondFactor } from '@/lib/auth/second-factors';
 import { SessionRevokedError } from '@/lib/auth/session-revoked';
 import { isTenantSystemUserId } from '@/lib/tenant-system-user';
 import { claimAccountForVerifiedEmail, oauthVouchesForAddress } from '@/lib/auth/oauth-email-trust';
@@ -143,6 +145,8 @@ declare module 'next-auth' {
             mfaPendingTenantIds?: string[];
             /** R-1: all active memberships, for the tenant picker and middleware gate. */
             memberships?: MembershipEntry[];
+            /** True when `memberships` is a capped subset: the account belongs to workspaces it does not name. */
+            membershipsTruncated?: boolean;
             /** Org-layer memberships, for the org-route middleware gate. */
             orgMemberships?: OrgMembershipEntry[];
             /** Set when single sign-on opened the session: the only tenant it may reach. */
@@ -713,6 +717,19 @@ async function refreshPendingMfaWorkspaces(
     } catch {
         // Unchanged.
     }
+    // Every sign-in owes one code (src/lib/auth/second-factor-floor.ts). A
+    // session that signed in with no workspace had nowhere to give it, and one
+    // whose primary was still waiting must not shed it by losing that
+    // workspace: the new primary asks, unless this session passed a challenge
+    // already. A read that fails is not a pass.
+    if (token.tenantId && token.tenantId !== primary.tenantId && everySignInOwesACode()) {
+        try {
+            const passed = await workspacesPassedBySession(token.userId, token.userSessionId);
+            if (passed.size === 0) token.mfaPending = true;
+        } catch {
+            token.mfaPending = true;
+        }
+    }
 }
 
 export const authOptions: NextAuthOptions = {
@@ -1071,22 +1088,11 @@ export const authOptions: NextAuthOptions = {
                         });
                         const policy = secSettings?.mfaPolicy ?? 'DISABLED';
 
-                        if (policy === 'REQUIRED' || policy === 'OPTIONAL') {
-                            const enrollment = await prisma.userMfaEnrollment.findUnique({
-                                where: {
-                                    userId_tenantId_type: {
-                                        userId: token.userId!,
-                                        tenantId: activeTenantId,
-                                        type: 'TOTP',
-                                    },
-                                },
-                            });
-
-                            if (policy === 'REQUIRED') {
-                                token.mfaPending = true;
-                            } else if (policy === 'OPTIONAL' && enrollment?.isVerified) {
-                                token.mfaPending = true;
-                            }
+                        if (
+                            policy === 'REQUIRED' ||
+                            (policy === 'OPTIONAL' && (await hasSecondFactor(token.userId!, activeTenantId)))
+                        ) {
+                            token.mfaPending = true;
                         }
                     } catch {
                         if (token.mfaFailClosed) {
@@ -1099,7 +1105,13 @@ export const authOptions: NextAuthOptions = {
                     // the workspace's policy and whatever the sign-in method,
                     // SSO included. Read off the claim, so a failed policy read
                     // above cannot let a Client through.
-                    if (alwaysAskedTenantIds(token.memberships).includes(activeTenantId)) {
+                    //
+                    // And so does everybody else, by the same means
+                    // (src/lib/auth/second-factor-floor.ts).
+                    if (
+                        everySignInOwesACode() ||
+                        alwaysAskedTenantIds(token.memberships).includes(activeTenantId)
+                    ) {
                         token.mfaPending = true;
                     }
                 }
@@ -1387,6 +1399,7 @@ export const authOptions: NextAuthOptions = {
                 session.user.mfaPending = token.mfaPending ?? false;
                 session.user.mfaPendingTenantIds = token.mfaPendingTenantIds ?? [];
                 session.user.memberships = token.memberships ?? [];
+                session.user.membershipsTruncated = token.membershipsTruncated === true;
                 session.user.orgMemberships = token.orgMemberships ?? [];
                 session.user.ssoTenantId = token.ssoTenantId ?? null;
                 session.user.signInMethod = token.signInMethod ?? null;

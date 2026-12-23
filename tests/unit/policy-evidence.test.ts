@@ -2,7 +2,7 @@
  * Unit coverage for the policy evidence-to-retain link usecases
  * (src/app-layer/usecases/policy-evidence.ts). DB mocked.
  */
-import { buildRequestContext } from '../helpers/factories';
+import { makeRequestContext } from '../helpers/make-context';
 
 const mockDb = {
     policy: { findFirst: jest.fn() },
@@ -22,7 +22,7 @@ import {
     unlinkPolicyEvidenceItem,
 } from '@/app-layer/usecases/policy-evidence';
 
-const ctx = buildRequestContext({ role: 'ADMIN' }) as any;
+const ctx = makeRequestContext('ADMIN');
 
 beforeEach(() => jest.clearAllMocks());
 

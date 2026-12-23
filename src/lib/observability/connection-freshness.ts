@@ -46,6 +46,7 @@ import { prisma } from '@/lib/prisma';
 import { logger } from '@/lib/observability/logger';
 import type { Prisma } from '@prisma/client';
 import { isPostureProvider } from '@/app-layer/integrations/posture-providers';
+import { DELIVERY_ONLY_EXECUTION } from '@/app-layer/integrations/execution-rows';
 
 const METER_NAME = 'inflect-compliance-integrations';
 function getMeter() {
@@ -126,7 +127,8 @@ export async function getEnabledConnectionFreshness(
     }
     const grouped = await prisma.integrationExecution.groupBy({
         by: ['connectionId'],
-        where: { OR: collected },
+        // A delivery that arrived is not a check that ran.
+        where: { OR: collected, NOT: DELIVERY_ONLY_EXECUTION },
         _max: { completedAt: true, executedAt: true },
     });
 

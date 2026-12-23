@@ -3,6 +3,7 @@ import { listFrameworks, computeCoverage, summariseInheritedReach } from '@/app-
 import { countNewTenantFrameworkDeltas } from '@/app-layer/usecases/framework-delta';
 
 import { FrameworksClient } from './FrameworksClient';
+import { ForbiddenPage } from '@/components/ForbiddenPage';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,6 +14,9 @@ export default async function FrameworksPage({
 }) {
     const { tenantSlug } = await params;
     const ctx = await getTenantCtx({ tenantSlug });
+    if (!ctx.appPermissions.frameworks.view) {
+        return <ForbiddenPage />;
+    }
 
     const frameworks = await listFrameworks(ctx);
     // #4736 — the list links the update review while one waits. A failed

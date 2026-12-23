@@ -4,7 +4,8 @@
  *
  * One `FileRecord` can back many records: uploads are de-duplicated by hash,
  * and several models point at a file by foreign key, by plain id or by storage
- * key. Purging one of them deletes the bytes only when no other is left.
+ * key. Purging one of them deletes the bytes only when no other is left. The
+ * versions a file replaced go with it, under the same rule.
  */
 import { Prisma, Role, type PrismaClient } from '@prisma/client';
 
@@ -14,12 +15,14 @@ import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
 import { hashForLookup } from '@/lib/security/encryption';
 import { purgeEvidence } from '@/app-layer/usecases/evidence';
 import { removeRequestTemplate } from '@/app-layer/usecases/evidence-request-templates';
-import { finishFileReleases, purgeSoftDeletedOlderThan } from '@/app-layer/jobs/data-lifecycle';
+import { finishFileReleases, purgeExpiredEvidenceOlderThan, purgeSoftDeletedOlderThan } from '@/app-layer/jobs/data-lifecycle';
 import { FileRepository } from '@/app-layer/repositories/FileRepository';
 import { buildTenantObjectKey, getProviderByName } from '@/lib/storage';
 
 const prisma: PrismaClient = prismaTestClient();
 const T = 'stored-file-holders-it';
+/** An audit firm's client workspace: request templates are the audit edition's (decision 168). */
+const FIRM = `${T}-firm`;
 const EMAIL = `owner@${T}.test`;
 const storage = getProviderByName('local');
 const LONG_AGO = new Date(Date.now() - 100 * 86_400_000);
@@ -106,12 +109,14 @@ async function clear() {
     });
     await deleteAuditRowsForTenants(prisma, [T]);
     await prisma.$executeRawUnsafe('DELETE FROM "Tenant" WHERE "id" = $1', T);
+    await prisma.organization.deleteMany({ where: { id: FIRM } });
     await prisma.user.deleteMany({ where: { emailHash: hashForLookup(EMAIL) } });
 }
 
 beforeAll(async () => {
     await clear();
-    await prisma.tenant.create({ data: { id: T, name: T, slug: T } });
+    await prisma.organization.create({ data: { id: FIRM, name: 'Audit firm', slug: FIRM, productEdition: 'AUDIT' } });
+    await prisma.tenant.create({ data: { id: T, name: T, slug: T, organizationId: FIRM } });
     userId = (await prisma.user.create({ data: { email: EMAIL, emailHash: hashForLookup(EMAIL), name: 'Owner' } })).id;
     await prisma.tenantMembership.create({ data: { tenantId: T, userId, role: Role.OWNER } });
     const audit = await prisma.audit.create({ data: { tenantId: T, title: 'Audit', status: 'IN_PROGRESS' } });
@@ -163,6 +168,104 @@ describe('purging evidence', () => {
         await deletedEvidence(file);
         await purgeSoftDeletedOlderThan({ tenantId: T });
         expect(await exists(file.pathKey)).toBe(false);
+    });
+});
+
+describe('the older versions of a purged file', () => {
+    /** Stored files, oldest first, each naming the one it replaced. */
+    async function versions(count: number): Promise<Stored[]> {
+        const files: Stored[] = [];
+        for (let i = 0; i < count; i += 1) {
+            const file = await storedFile();
+            if (i > 0) await replaces(file, files[i - 1]);
+            files.push(file);
+        }
+        return files;
+    }
+    const replaces = (newer: Stored, older: Stored) =>
+        prisma.fileRecord.update({ where: { id: newer.id }, data: { previousFileRecordId: older.id } });
+    const kept = async (files: Stored[]) => Promise.all(files.map(async (f) => {
+        const bytes = await exists(f.pathKey);
+        expect(await recordOf(f.id)).toEqual(bytes ? { status: 'STORED', deletedAt: null } : { status: 'DELETED', deletedAt: expect.any(Date) });
+        expect(await attested(f.id)).toBe(bytes ? 0 : 1);
+        return bytes;
+    }));
+
+    const PURGES: ReadonlyArray<[string, (evidenceId: string) => Promise<unknown>]> = [
+        ['an administrator', (id) => purgeEvidence(ctx(), id)],
+        ['the daily purge of deleted evidence', () => purgeSoftDeletedOlderThan({ tenantId: T })],
+        ['the daily purge of evidence past its retention', async (id) => {
+            await prisma.$executeRaw`UPDATE "Evidence" SET "deletedAt" = NULL, "isArchived" = true, "expiredAt" = ${new Date(Date.now() - 400 * 86_400_000)} WHERE "id" = ${id}`;
+            return purgeExpiredEvidenceOlderThan({ tenantId: T });
+        }],
+    ];
+
+    it.each(PURGES)('go with it when %s purges the evidence', async (_who, purge) => {
+        const files = await versions(3);
+        await purge(await deletedEvidence(files[2]));
+        expect(await kept(files)).toEqual([false, false, false]);
+    });
+
+    it.each(PURGES)('stay from the one another record holds, when %s purges the evidence', async (_who, purge) => {
+        const files = await versions(4);
+        await HOLDERS[0][1](files[1]);
+        await purge(await deletedEvidence(files[3]));
+        expect(await kept(files)).toEqual([true, true, false, false]);
+    });
+
+    it('stay while other evidence shows the newest', async () => {
+        const files = await versions(2);
+        await deletedEvidence(files[1], new Date());
+        await purgeEvidence(ctx(), await deletedEvidence(files[1]));
+        expect(await kept(files)).toEqual([true, true]);
+    });
+
+    it('stay while another file that replaced them is live', async () => {
+        const files = await versions(2);
+        const branch = await storedFile();
+        await replaces(branch, files[0]);
+        const other = await deletedEvidence(branch);
+        await purgeEvidence(ctx(), await deletedEvidence(files[1]));
+        expect(await kept([...files, branch])).toEqual([true, false, true]);
+
+        await purgeEvidence(ctx(), other);
+        expect(await kept([...files, branch])).toEqual([false, false, false]);
+    });
+
+    it('go with the last record that held the file that replaced them', async () => {
+        const files = await versions(2);
+        const template = await prisma.auditEvidenceRequestTemplate.create({ data: { tenantId: T, requestId, fileRecordId: files[1].id, addedByUserId: userId } });
+        await purgeEvidence(ctx(), await deletedEvidence(files[1]));
+        expect(await kept(files)).toEqual([true, true]);
+
+        await removeRequestTemplate(ctx(), requestId, template.id);
+        expect(await kept(files)).toEqual([false, false]);
+    });
+
+    it('go when the versions name each other in a circle', async () => {
+        const files = await versions(2);
+        await replaces(files[0], files[1]);
+        await purgeEvidence(ctx(), await deletedEvidence(files[1]));
+        expect(await kept(files)).toEqual([false, false]);
+    });
+
+    it('go in two passes when there are more than one claim follows', async () => {
+        const files = await versions(103);
+        await purgeEvidence(ctx(), await deletedEvidence(files[102]));
+        expect((await kept(files)).filter(Boolean)).toHaveLength(2);
+
+        await prisma.$executeRaw`UPDATE "FileRecord" SET "deletedAt" = ${LONG_AGO} WHERE "id" = ANY(${files.map((f) => f.id)}) AND "status" = 'DELETED'`;
+        await purgeSoftDeletedOlderThan({ tenantId: T });
+        expect(await kept(files.slice(0, 2))).toEqual([false, false]);
+        expect(await recordOf(files[2].id)).toBeUndefined();
+    });
+
+    it('go with the record of a file whose bytes went before them', async () => {
+        const files = await versions(2);
+        await prisma.$executeRaw`UPDATE "FileRecord" SET "status" = 'DELETED', "deletedAt" = ${LONG_AGO} WHERE "id" = ${files[1].id}`;
+        await purgeSoftDeletedOlderThan({ tenantId: T });
+        expect(await recordOf(files[1].id)).toBeUndefined();
+        expect(await kept([files[0]])).toEqual([false]);
     });
 });
 

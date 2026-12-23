@@ -52,7 +52,7 @@ a `userId` but stores no contact PII).
 | `AccessReviewDecision` | Regulatory artefact | maybe | RETAINED by the tenant purge with its campaign (owner decision 2026-10-18); cascade only on a direct campaign delete, which no product path performs; `membershipId` is `SET NULL` when the purge removes the membership, and the frozen `subjectUserId` + `snapshot*` columns stay. `notes` is reviewer free text | One person's access decision in a MEMBER campaign — the SOC 2 CC6 / ISO A.5.18 evidence an auditor asks for. References people by global `User` id (`subjectUserId`, `decidedByUserId`, `executedByUserId`), as `AuditLog` does. **DSAR-relevant.** Indefinite — review w/ compliance |
 | `Account` | Security ephemeral | No | None today — cascade on parent/tenant delete only | DEFINED — expiry-driven |
 | `AgentActionReceipt` | Regulatory artefact | No | None today — immutable-ish evidence; cascade on tenant delete only. `scannedSummary` is scrubbed/bounded (no raw payloads/PII) | Mediator-signed AI-agent action evidence; verified rows link to the hash-chained `AuditLog`. Retention tracks the audit trail — **needs legal/auditor input** |
-| `AiDecisionLog` | Regulatory artefact | maybe | Append-only (immutability trigger); digest + sanitised summary only; cascade on tenant delete. Retained by the tenant purge, which deletes `AiSystem`: the FK's column-scoped `SET NULL` drops the `aiSystemId` link and the trigger admits that one write (#5848) | EU AI Act Art 12 record — retention **needs legal input**. For the feature `agentic-run:discovered-agent-review` (#3710) the sanitised `outputSummary` is the model's answer about one discovered agent, and an owner-attribution answer names the owner reference its source records (`DiscoveredAgent.ownerRef`). **DSAR-relevant for that feature: `outputSummary` can name a person.** The same applies to the feature `assistant` (#3809): one row per TURN of the in-product assistant, and its `outputSummary` is an answer composed from the tenant's own records. The read tools behind it return their usecase's rows verbatim (`list_tasks` hands back `listTasks(...)` with no tool-level redaction), and tasks and controls carry assignee and owner references, so an answer can quote one. **DSAR-relevant for `assistant` on the same basis.** The turn is the unit because the immutability trigger forbids any other: a conversation-level row could not accumulate turns, so it would have to be written once at the end and would leave NO record for an abandoned conversation. Conversation grouping is `sessionRef` across turn rows, not a coarser row. Token cost is recorded per turn (`tokensIn`/`tokensOut`) and is deliberately NOT gated by `agentMonthlyTokenBudget`, which is agent-scoped — see the note on `ProducedBy` in `usecases/assistant.ts`. |
+| `AiDecisionLog` | Regulatory artefact | maybe | Append-only (immutability trigger); digest + sanitised summary only; cascade on tenant delete. Retained by the tenant purge, which deletes `AiSystem`: the FK's column-scoped `SET NULL` drops the `aiSystemId` link and the trigger admits that one write (#5848) | EU AI Act Art 12 record — retention **needs legal input**. For the feature `agentic-run:discovered-agent-review` (#3710) the sanitised `outputSummary` is the model's answer about one discovered agent, and an owner-attribution answer names the owner reference its source records (`DiscoveredAgent.ownerRef`). **DSAR-relevant for that feature: `outputSummary` can name a person.** The same applies to the feature `assistant` (#3809): one row per TURN of the in-product assistant, and its `outputSummary` is an answer composed from the tenant's own records. The read tools behind it return their usecase's rows verbatim (`list_tasks` hands back `listTasks(...)` with no tool-level redaction), and tasks and controls carry assignee and owner references, so an answer can quote one. **DSAR-relevant for `assistant` on the same basis.** A summary written after reading data that is a person's own (a module's records, or a member's mail and files through Work IQ) is shown only to the person the run or turn acted for; everybody else sees the row with its summary withheld and said to be (`services/personal-run-text.ts`). `readPersonalData`, written at insert and frozen by the same trigger, says it for an assistant turn, and a run's rows follow their run. A row that does not say was written before the column: an assistant one from 2026-12-13 on (the first day a module held a record) is shown only to whoever asked. The turn is the unit because the immutability trigger forbids any other: a conversation-level row could not accumulate turns, so it would have to be written once at the end and would leave NO record for an abandoned conversation. Conversation grouping is `sessionRef` across turn rows, not a coarser row. Token cost is recorded per turn (`tokensIn`/`tokensOut`) and is deliberately NOT gated by `agentMonthlyTokenBudget`, which is agent-scoped — see the note on `ProducedBy` in `usecases/assistant.ts`. |
 | `AiSystem` | Business record | No | Soft-delete (`deletedAt`) — **NOT** auto-purged; purpose/useContext encrypted (Epic B) | Soft-deleted rows **not auto-purged** — gap |
 | `AiSystemRequirementLink` | Business record | No | None today — cascade on AI-system/tenant delete only | Indefinite while tenant active — review w/ compliance |
 | `Asset` | Business record | No | retentionUntil sweep (data-lifecycle `runRetentionSweep`) + soft-delete | DEFINED (retentionUntil) where set; else indefinite |
@@ -202,16 +202,28 @@ a `userId` but stores no contact PII).
 | `CrmRuleTemplate` | Configuration | No | Never deleted by the application (no DELETE for `app_user`); retired and restored in place, its organization and name frozen by trigger; cascade with the organization | An organization's CRM rule template: its name, status and latest version number. Organization-scoped, so the tenant purge never reaches it; indefinite while the organization exists |
 | `CrmRuleTemplateVersion` | Configuration | No | Written once (trigger: each version is the template's next number; no UPDATE, no DELETE for `app_user`); cascade with its template | One version of a template's settings (label, idle days, cooldown, daily limit, task title and due days, no secret), with the hash of its values. Indefinite while its template exists, so every workspace's apply and rollback can name the version it used |
 | `CrmRuleTemplateApplication` | Business record | No | Written once (trigger: each application is the workspace and template's next number; no UPDATE, no DELETE for `app_user`); its rule cannot be deleted under it (NO ACTION); cascade with the tenant | One apply or rollback of an organization's template in one workspace: the rule it created or changed, the version, the baseline it left, the local settings it kept and the application it undid. Indefinite while the tenant is active, as the record of how a rule came to be what it is |
+| `CustomField` | Configuration | No | Archived, never deleted by the application; cascade with its project (the module's purge) or the tenant | A typed field a PM project defines (the Islestone module, A5a): its name, type and order. Indefinite while the project exists |
+| `CustomFieldOption` | Configuration | No | Archived, or deleted while no value holds it; cascade with its field or the tenant | One choice of a PM select field. Indefinite while the field exists |
+| `CustomFieldValue` | Business record | No (TEXT and URL values are plaintext, filtered and sorted) | Replaced or cleared by a write; deleted when its item moves to another project; a person value is cleared when that member is removed; cascade with the item, the field or the tenant | One value of one field on one PM item, in the column of the field's type. Indefinite while the item exists |
+| `SavedView` | Configuration | No | Deleted by its creator or, when shared, by a module Admin; cascade with its project or the tenant | A person's saved PM view: a scope, filters, sort, grouping, layout and columns, personal or shared, and who saved it. Indefinite while the tenant is active |
+| `CycleSchedule` | Configuration | No | Replaced by its team's settings; cascade with its team or the tenant | A PM team's cycle schedule (the Islestone module, A6): length, first start, how many upcoming cycles, where unfinished items go. Indefinite while the team exists |
+| `Cycle` | Business record | No | An upcoming cycle may be deleted (its items leave it first); a completed one is kept; cascade with its team or the tenant | A PM team's time-boxed cycle: its number, optional name and dates, and when the rollover closed it. Indefinite while the team exists |
+| `Milestone` | Business record | No | Deleted by a member who edits the project (its items leave it first); cascade with its project or the tenant | A PM project's milestone: a name, an optional due date and its place in the project's order; progress is derived, never stored. Indefinite while the project exists |
+| `WorkItemRecurrence` | Business record | No | Deleted when a member stops the repeat; cascade with its source item or the tenant | A PM work item's repeat: how often, its end, its lead days, the next date and who the nightly job makes each copy as (a user id); the items it made stay when it goes. Indefinite while its item exists |
+| `ProjectTemplate` | Business record | No | Deleted by a module admin; cascade with the tenant | A workspace's PM project template: a name and one encrypted document (custom fields, milestones with offsets, item templates, starter items); names no person; projects made from it keep what it gave them. Indefinite while the tenant is active |
+| `WorkItemTemplate` | Business record | No | Deleted by a member who edits the project; cascade with its project or the tenant | A PM project's item template: a name and what a new item starts from (title, an encrypted description, type, priority, labels, assignee, due in N days, field values, sub-item titles); items made from it keep what it gave them. Indefinite while the project exists |
+| `WorkItemTemplateLabel` | Business record | No | Replaced with its template's labels; cascade with its template, its label or the tenant | A label an item template gives its items. Indefinite while the template exists |
+| `WorkItemTransition` | Business record | No | Never written or deleted by the application (one trigger inserts every row); outlives its item's purge; cascade with the tenant | One recorded change of a PM item's state, cycle, milestone, project or deletion, each the item's picture after the change: read by the burn-up and the module's analytics. Indefinite while the tenant is active |
 | `Cve` | Configuration | No | Global reference catalog — upserted daily by `nvd-cve-sync`; never tenant-deleted (no tenantId) | Indefinite global reference data (refreshed, not retained per-tenant) |
 | `DataSubjectRequest` | Regulatory artefact | ind. | None — retained indefinitely (DSAR compliance record); survives the subject's erasure unlinked: `userId` is `ON DELETE SET NULL ("userId")` and the erasure nulls `fulfilmentNotes` / `exportUrl` (#5940). `recordedInTenantId` is a plain id, so the workspace that recorded it stays named after a tenant purge | DEFINED — retained as Art. 17 compliance evidence (see docs/dsar.md) |
-| `Evidence` | Business record | No | retentionUntil sweep (`runEvidenceRetentionSweep`, the dedicated 04:00 `retention-sweep` cron — the cross-model sweep SKIPS Evidence rather than calling it) + archive → 365-day hard purge + soft-delete | DEFINED — template for the rest |
+| `Evidence` | Business record | No | retentionUntil sweep (`runEvidenceRetentionSweep`, the dedicated 04:00 `retention-sweep` cron — the cross-model sweep SKIPS Evidence rather than calling it) + archive → 365-day hard purge + soft-delete | DEFINED — template for the rest. Its stored file, and the versions that file replaced, go with it (see "Stored bytes go only with their last holder") |
 | `EvalNightlySwitch` | Configuration | No | None — never deleted; `app_user` holds no DELETE | Global (no tenantId) — the on/off state of the three LLM evaluation nightlies (owner decision 2026-11-27), at most three rows, one per nightly. Outside every tenant retention lever by construction: it carries no tenant data, only a boolean, a timestamp and two `SET NULL` references (who switched it, from which operator organization), so a person's erasure or an organization's deletion leaves the state standing with the reference cleared. Each change's history is the operator organization's `OrgAuditLog`. Indefinite |
 | `EvidenceControlLink` | Business record | No | None today — cascade on parent/tenant delete only (Evidence or Control delete) | Indefinite while tenant active — review w/ compliance |
 | `EvidenceRiskLink` | Business record | No | None today — cascade on parent/tenant delete only (Evidence or Risk delete) | Indefinite while tenant active — review w/ compliance |
 | `EvidenceAssetLink` | Business record | No | None today — cascade on parent/tenant delete only (Evidence or Asset delete) | Indefinite while tenant active — review w/ compliance |
 | `EvidenceTag` | Business record | No | None today — cascade on parent/tenant delete only (Evidence delete) | Indefinite while tenant active — review w/ compliance |
 | `EvidenceReview` | Business record | maybe | None today — cascade on parent/tenant delete only | Indefinite while tenant active — review w/ compliance |
-| `FileRecord` | Business record | No | Soft-delete purge only (90-day `data-lifecycle` sweep) | Indefinite while tenant active. The `retentionUntil` column exists but has NO writer anywhere in the product — no schema field, no DTO, no API field, no UI, no job — so it was removed from `RETENTION_MODELS` on 2026-08-12 rather than left as a sweep that could never match. |
+| `FileRecord` | Business record | No | The bytes go when the evidence, client request item or request template removed was the last record to hold the file (`services/stored-file-release.ts`); the row goes 90 days later (`data-lifecycle`) | Indefinite while a record holds it. The `retentionUntil` column exists but has NO writer anywhere in the product — no schema field, no DTO, no API field, no UI, no job — so it was removed from `RETENTION_MODELS` on 2026-08-12 rather than left as a sweep that could never match. |
 | `Finding` | Business record | No | Soft-delete (`deletedAt`); 90-day purge via `data-lifecycle` | Active: indefinite. Soft-deleted: 90-day purge |
 | `FindingAsset` | Business record | No | None today — cascade on parent/tenant delete only | Indefinite while tenant active — review w/ compliance |
 | `FindingEvidence` | Business record | No | None today — cascade on parent/tenant delete only | Indefinite while tenant active — review w/ compliance |
@@ -257,7 +269,7 @@ a `userId` but stores no contact PII).
 | `QuestionnaireAnswerLibrary` | Business record | No | Cascade on tenant delete | Reusable Q&A knowledge base; improves over time; retained while tenant active |
 | `InboundQuestionnaire` | Operational | No | Cascade on tenant delete | Uploaded inbound questionnaire; no TTL today |
 | `InboundQuestionnaireItem` | Operational | No | Cascade on questionnaire/tenant delete | AI-drafted / accepted answers; no TTL today |
-| `IntegrationWebhookEvent` | Operational | No | None today — cascade on parent/tenant delete only | No TTL today — candidate for time-boxed prune |
+| `IntegrationWebhookEvent` | Operational | Possibly (a verified payload may name a person; an unverified delivery keeps no body and no headers) | `purgeIntegrationWebhookEventsOlderThan`, on `receivedAt` | 90 days for a verified delivery, 7 days for an unverified one |
 | `KeyRiskIndicator` | Business record | No | None today — cascade on parent/tenant delete only | Indefinite while tenant active — review w/ compliance |
 | `KriReading` | Business record | No | None today — cascade on parent/tenant delete only | Indefinite while tenant active — review w/ compliance |
 | `KnowledgeChunk` | Business record | maybe — `text` is a chunk of a source row and carries whatever that row carries | Purged with its SOURCE, because the reference is polymorphic (`sourceModel` + `sourceId`) and no foreign key does it: the `knowledge-index` job removes a source's chunks when the row is gone, unapproved or soft-deleted, and positions the source no longer has; the `data-lifecycle` soft-delete purge and the admin's manual purge delete a row's chunks before they hard-delete it (`services/knowledge-purge.ts`; a policy's chunks are its versions'). With the TENANT by the tenant purge; `CASCADE` from the tenant. Written only by the `knowledge-index` job; the one source today is an approved `PolicyVersion` | A derivative of a business record, cut for retrieval: one chunk of one source row's text, its position, the hex SHA-256 of the text and the chunker revision. `text` encrypted (Epic B) and the only copy of chunk text anywhere (D-L4-2). Retained exactly as long as its source, never longer: a chunk whose source is gone is a stale copy of deleted content. **DSAR-relevant where its source is.** |
@@ -405,12 +417,12 @@ a `userId` but stores no contact PII).
 | `AgentProposal` | Operational | No | None today — cascade on tenant delete only | No TTL today — pending/rejected proposals are candidates for time-boxed prune |
 | `AgentProposal` | Business record | No | Hard-delete by `CASCADE` from the tenant only. The `agent-proposal-expiry` sweep TRANSITIONS a `PENDING` row past its `expiresAt` to the terminal `EXPIRED` status, and retiring the agent transitions every `PENDING` row of that agent the same way (#3698); neither deletes anything or erases a column | The propose-not-commit queue. Deliberately never pruned by age: an unapproved proposal is the record of something an agent asked for and no human agreed to, which is the evidence an ASI09 review reads. Expiry bounds what is APPROVABLE, not what is retained. Indefinite while tenant active — review w/ compliance |
 | `AgentProposalSampleAudit` | Business record | No | Hard-delete by `CASCADE` from the proposal or the tenant; purged on tenant deletion with its proposal (owner decision 2026-10-18) | The retrospective sample audit of an already-approved proposal (OWASP ASI09) — the only measurement of whether the human approval gate is doing anything. One row per sampled proposal, carrying a verdict and stable dissent CODES; no free text, so it holds none of the agent-authored content it is about. Kept for as long as the proposal it judges, because a disagreement rate whose history can be pruned is one nobody can trend. Indefinite while tenant active — review w/ compliance |
-| `WorkflowRun` | Operational | maybe | None today — cascade on tenant delete only | No TTL today — completed/failed runs are candidates for time-boxed prune |
-| `WorkflowStep` | Operational | maybe | None today — cascade on run/tenant delete only | No TTL today — the run's append-only step narrative |
+| `WorkflowRun` | Operational | maybe | None today — cascade on tenant delete only | No TTL today — completed/failed runs are candidates for time-boxed prune. `readPersonalData` turns true, one-way by trigger, when the run reads a module's records or a member's own mail and files; its input, summary and step text are then shown only to the person it was started by |
+| `WorkflowStep` | Operational | maybe | None today — cascade on run/tenant delete only | No TTL today — the run's append-only step narrative. Input, output and error text follow the run's own readers (`WorkflowRun.readPersonalData`) |
 | `WorkflowRunDeferral` | Operational | Yes — the transcript holds tool results, which can name a person; `decidedByUserId` names the person who decided | Hard-delete by `CASCADE` from its run and the tenant, and purged with the tenant. `app_user` holds no `DELETE`. `transcriptJson` (encrypted, Epic B) is CLEARED to NULL when the row moves to `RESUMED` or `SETTLED`, and `transcriptHash` is kept (owner decision 3 of 2026-11-13, Step 2f); a trigger holds the one-way status, the write-once stamps and the clear | One tool call a Tool Runner run deferred to a person (#5530): the proposal it waits on, the decision, and while it waits the conversation the run resumes from. Working state, not a record: the step ledger and the Art 12 rows keep every step, and the hash still proves what was resumed. **DSAR-relevant: the transcript, while held, can name a person; `decidedByUserId` references the decider.** |
 | `WorkflowRunCheckpoint` | Operational | Yes — the transcript and the results hold tool results, which can name a person | Hard-delete by `CASCADE` from its run and the tenant, and purged with the tenant. `app_user` holds no `DELETE`. `transcriptJson` and `resultsJson` (encrypted, Epic B) are CLEARED to NULL when the run parks on a deferral or is held for a person, and SETTLED (cleared, `settledAt` stamped, frozen by trigger) when the run ends; both hashes are kept (#5854 item 3, owner decision 2026-11-24) | One per run: the conversation a Tool Runner run continues from when its segment is retried or taken over, and the segment anchor that tells a retried Flue or Managed Agents segment it is a retry. Working state, not a record: the step ledger and the Art 12 rows keep every step. **DSAR-relevant while held: the transcript can name a person.** |
-| `AgentRunCodeArtefact` | Operational | Yes — a file a program wrote over this run's own tool results, which can name a person | Hard-delete by `CASCADE` from its run and the tenant, and purged with the tenant. Written once (trigger, every role; the key-rotation re-wrap admitted); `app_user` holds no `UPDATE` or `DELETE`. `codeFileName` and `codeFileContent` encrypted (Epic B) | A file a `run_code` call left in `/work/out` (agent code execution, Step 3): a chart, a CSV, a summary. An artefact of the run, never Evidence by itself; attaching one is the evidence proposal, a person's act. Lives as long as the run's ledger. **DSAR-relevant: the bytes can name a person.** |
-| `AgentMemory` | Operational | Yes — a fact drawn from a run's tool results can name a person, and `subjectUserId` names the person a fact is about, by id | Hard-delete by `CASCADE` from its agent and the tenant, and purged with the tenant. A person holding `agent_memory.manage` deletes one memory or all of an agent's outright. Append-only otherwise (trigger, every role): the one-time `supersededAt` stamp and the key-rotation re-wrap are the only admitted updates. Each row carries `expiresAt` (the retention in force when it was written, at most 365 days) and recall stops returning it then. The daily `data-lifecycle` job's `purgeRetiredAgentMemories` (agent memory, Step 8, D-MEM-10) hard-deletes a row past its `expiresAt` on the next run, and a replaced row (`supersededAt` set) once the tenant's `TenantSecuritySettings.agentMemoryReplacedKeepDays` has passed (0, 7, 30 or 90; default 0, the next run), attested per tenant and basis by a `DATA_PURGED` count. A DSAR erasure hard-deletes every row whose `subjectUserId` is the erased person, in every tenant, in its own transaction. `memoryText` and `memoryEmbedding` encrypted (Epic B) | What one registered agent remembers between runs (agent memory, Step 1, `docs/agent-memory-design.md`): a short fact, its vector, its category and the run and card version it was written under. Working state of the agent, never Evidence and never a record of what happened, which the run ledger and the audit trail keep. **DSAR-relevant: the text can name a person; `subjectUserId` references one.** |
+| `AgentRunCodeArtefact` | Operational | Yes — a file a program wrote over this run's own tool results, which can name a person | Hard-delete by `CASCADE` from its run and the tenant, and purged with the tenant. Written once (trigger, every role; the key-rotation re-wrap admitted); `app_user` holds no `UPDATE` or `DELETE`. `codeFileName` and `codeFileContent` encrypted (Epic B) | A file a `run_code` call left in `/work/out` (agent code execution, Step 3): a chart, a CSV, a summary. An artefact of the run, never Evidence by itself; attaching one is the evidence proposal, a person's act. Lives as long as the run's ledger. The files of a run that read data that is a person's own are served to that person only. **DSAR-relevant: the bytes can name a person.** |
+| `AgentMemory` | Operational | Yes — a fact drawn from a run's tool results can name a person, and `subjectUserId` names the person a fact is about, by id | Hard-delete by `CASCADE` from its agent and the tenant, and purged with the tenant. A person holding `agent_memory.manage` deletes one memory or all of an agent's outright. Append-only otherwise (trigger, every role): the one-time `supersededAt` stamp and the key-rotation re-wrap are the only admitted updates. Each row carries `expiresAt` (the retention in force when it was written, at most 365 days) and recall stops returning it then. The daily `data-lifecycle` job's `purgeRetiredAgentMemories` (agent memory, Step 8, D-MEM-10) hard-deletes a row past its `expiresAt` on the next run, and a replaced row (`supersededAt` set) once the tenant's `TenantSecuritySettings.agentMemoryReplacedKeepDays` has passed (0, 7, 30 or 90; default 0, the next run), attested per tenant and basis by a `DATA_PURGED` count. A DSAR erasure hard-deletes every row whose `subjectUserId` is the erased person, in every tenant, in its own transaction. `memoryText` and `memoryEmbedding` encrypted (Epic B) | What one registered agent remembers between runs (agent memory, Step 1, `docs/agent-memory-design.md`): a short fact, its vector, its category and the run and card version it was written under. Working state of the agent, never Evidence and never a record of what happened, which the run ledger and the audit trail keep. A run that read a module's records or a member's own mail and files writes none, because an agent's memories reach everybody it runs for. **DSAR-relevant: the text can name a person; `subjectUserId` references one.** |
 | `FrameworkVersionDiff` | Configuration | No | Global reference (no tenantId) — never per-tenant deleted | Lives with the framework library; a version-diff record |
 | `TenantFrameworkDelta` | Operational | No | Cascade on tenant/diff delete | No TTL today — reviewed/dismissed deltas are candidates for time-boxed prune |
 | `RiskTemplate` | Configuration | No | None — global reference data, upserted on every container start by `scripts/seed-risk-templates.ts` | Global catalogue, NOT tenant data. Unaffected by tenant deletion; no delete path exists. |
@@ -458,6 +470,7 @@ a `userId` but stores no contact PII).
 | `User` | PII subject | Yes | None today — cascade on parent/tenant delete only. A tenant's SYSTEM user (`sys_<tenantId>`, #4400) is not a data subject: it is a foreign-key target for job writes and holds no personal data | UNDEFINED — GDPR erasure question |
 | `UserIdentityLink` | Security ephemeral | No | None today — cascade on parent/tenant delete only | DEFINED — expiry-driven |
 | `UserMfaEnrollment` | Security ephemeral | No | None today — cascade on parent/tenant delete only | DEFINED — expiry-driven |
+| `UserPasskey` | Security ephemeral | No | Hard-delete when the person removes the passkey or an administrator resets their MFA; `CASCADE` from the `User`; removed with the workspace by the tenant purge. Never deleted by age | Lives until removed: it is a sign-in credential, and one that expired by itself would lock its owner out. The row holds the public half only (credential id, public key, use counter), the host it was made on and when it was last used |
 | `Agent365WorkIqToken` | Security ephemeral | No | Hard-delete when the run that claimed it settles (the `agent365_work_iq_token_erase()` trigger, whatever writes the status), when the member disconnects or reconnects (a staged row), by the `data-lifecycle` sweep once expired (at most two hours after issue), and by `CASCADE` from the tenant and from its `WorkflowRun` | A member's Microsoft access token for Work IQ (Agent 365 Step 5a), encrypted, held for ONE run: staged until the member's next run claims it. No refresh token is ever requested or kept. Nothing about it outlives the run but its audit rows, which carry no token. |
 | `Agent365Message` | Operational | No | Kept with its agent identity; hard-deleted by `CASCADE` from the tenant, from its `AgentEntraIdentity` and from the `WorkflowRun` it started. No `app_user` DELETE grant; a decided row is frozen by trigger | One message Teams or Outlook delivered to an agent's Entra identity (Agent 365 Step 6b): the conversation and service URL a reply needs, the sender's Entra object id, the member it matched, the outcome and the run it started. The message's text is never stored here: a started run holds it as its sealed input, and a refused message's text is dropped. |
 | `Agent365MessageReply` | Operational | No | Hard-delete by `CASCADE` from the tenant (and so by the tenant purge) and from its `Agent365Message`. Never deleted by age. `app_user` holds `SELECT` and `UPDATE` only (INSERT and DELETE revoked by name): the row is written by the reply triggers when a message is refused or its run settles, and settled by the reply sweep | The reply one Teams or Outlook message is owed (Agent 365 Step 6c, #6341): its kind, status, attempt count, next attempt time and an outcome code of Inflect's. It carries no text: the reply is composed from the run's stored rows when it is sent. Kept as the record of what a person who wrote to an agent was answered; purged with the message. |
@@ -598,19 +611,19 @@ regulation may force) · **Mechanism** · **Owner** · **Cleanup wiring** ·
 - **Default:** time-boxed. These are transient/regenerable. Recommended starting
   point: **90-day hard-delete** for notifications/executions/webhook events;
   snapshots retained as long as their trend window needs (e.g. 13 months).
-- **Mechanism:** **none today** — this is the largest gap. No job prunes
-  `Notification`, `IntegrationExecution`, `AutomationExecution`,
-  `NotificationOutbox`, etc.
+- **Mechanism:** `IntegrationWebhookEvent` is pruned by `data-lifecycle` (see
+  *Integration webhook deliveries* below). For the rest this is the largest gap:
+  no job prunes `Notification`, `AutomationExecution`, `NotificationOutbox`, etc.
 - **Owner:** Engineering (these are not regulated).
 - **Cleanup wiring:** to be added — see the candidate jobs in the cleanup
   inventory.
 - **Customer override:** not needed (operational data is not customer-meaningful).
 
-### Security ephemeral (12)
+### Security ephemeral (13)
 
 > PasswordResetToken · VerificationToken · TenantInvite · OrgInvite · UserSession ·
 > AuthSession · Account · TenantApiKey · TenantScimToken · AuditPackShare ·
-> UserMfaEnrollment · UserIdentityLink
+> UserMfaEnrollment · UserPasskey · UserIdentityLink
 
 - **Default:** governed by **security**, not data-retention. Lifetimes are short
   and intentional (e.g. `PasswordResetToken` 1h single-use; `UserSession` capped
@@ -683,7 +696,11 @@ children are evidence. The blocker map is re-derived from the schema under
 Prisma's own default-`Restrict` rule by
 `tests/guardrails/soft-delete-blockers-match-the-schema.test.ts`. A row that is
 still held down when `data-lifecycle` reaches it is skipped with a warning and
-counted, instead of aborting the purge for every tenant (#5509).
+counted, instead of aborting the purge for every tenant (#5509). A row that
+fails for any other reason does not hold back the others either: it is logged by
+id with the database's code, counted, kept, and tried again on the next run. The
+later steps still run, and the job then ends as failed, because that is a fault
+and not a rule doing its work.
 
 **Stored bytes go only with their last holder.** One `FileRecord` can back
 several records, because an upload of identical bytes reuses it. So purging a
@@ -695,6 +712,18 @@ marks the file `DELETED`, and deletes the bytes after the commit. Each file
 deleted that way has its own `DATA_PURGED` audit row. A file whose bytes could
 not be deleted stays marked, and the daily `data-lifecycle` run tries it again
 (`finishFileReleases`).
+
+The versions a file replaced (`previousFileRecordId`) are held by nothing but the
+newer file, so they go with it, under the same rule and in the same step. A
+version that another record holds stays, with the versions it replaced.
+
+An upload stores its bytes before the transaction that records them. When that
+transaction's work is refused, the same call deletes the bytes it wrote
+(`services/written-file.ts`): evidence, import staging, request templates, client
+items and every other upload. Two cases still leave an object no record names: a
+commit whose result never arrived, where a row may exist, and a file Inflect
+wrote itself (a report, an audit pack, an access review's evidence, an imported
+bundle's attachment) whose record failed. Only the tenant purge removes those.
 
 ### Legacy access snapshots — a tenant setting, 90 days by default
 
@@ -738,8 +767,12 @@ because the failure is silent and the two numbers live in different files.
 ### Tenant purge — what a deleted tenant keeps
 
 `data-lifecycle` runs `purgeSoftDeletedTenants` (`usecases/tenant-purge.ts`)
-last, over every tenant soft-deleted more than 90 days ago. In one transaction
-per tenant it issues `DELETE … WHERE "tenantId" = $1` against every
+last, over every tenant soft-deleted more than 90 days ago. One that cannot be
+purged keeps everything it has and does not hold back the ones after it: it is
+logged by id with the database's code, counted on `tenant_purge.failures`, and
+tried again the next day, and the job ends as failed so somebody looks. The
+transaction may take 15 minutes (`TENANT_PURGE_TX_TIMEOUT_MS`), then rolls back.
+In one transaction per tenant it issues `DELETE … WHERE "tenantId" = $1` against every
 tenant-scoped table, children first in an order derived from the live
 foreign-key graph, EXCEPT the tables in `TENANT_PURGE_RETAINED`: every
 tenant-scoped model this document classes as a **Regulatory artefact**, plus
@@ -835,7 +868,11 @@ What remains at Anthropic afterwards, and why:
   completed clean-up.
 
 Inflect never keeps the customer's key past the purge (owner decision 7). So
-the attempt is made once and is never retried. Whatever it could not finish (the
+the attempt is made once and is never retried after it. A purge whose own
+transaction failed has deleted nothing, the key included, so the next run is the
+same purge again: its attempt starts from what the earlier one left and continues
+the same record. One purge has one record per connection, and the alert is
+raised again only when that record's status changes. Whatever it could not finish (the
 provider was unreachable, the key was refused, the deadline passed) is written,
 ids only, to a retained `ManagedAgentsCleanup` row in the terminal status
 `PURGED_KEY_DESTROYED_UNFINISHED`, with an operator alert and the metric
@@ -890,6 +927,20 @@ that outlives the journal, retaining exactly the personal data the purge
 exists to remove. `AuditLog.tenantId` is required, which is why the purge is
 grouped by tenant rather than swept globally.
 
+### Integration webhook deliveries — 90 days, and 7 for an unverified one
+
+`data-lifecycle` also runs `purgeIntegrationWebhookEventsOlderThan`
+(`jobs/data-lifecycle.ts`), measured on `receivedAt`.
+
+- **Verified (the row names a tenant): 90 days**, the operational default. The
+  check result, the evidence and the task a delivery produced are rows of their
+  own and are not touched. The attestation is one `DATA_PURGED` audit row per
+  tenant, holding a count.
+- **Unverified (no tenant): 7 days.** The row holds a provider, a hash, a size
+  and an outcome, and exists so an operator can see that a webhook secret is
+  wrong. It has no tenant to attest to, so the count is in the job's result and
+  log line.
+
 There is ONE purge implementation. `src/lib/retention-purge.ts` used to hold a
 second, manual/CLI variant of the same sweep; it was deleted (2026-08-14)
 because nothing imported it but its own test, and the two had drifted in both
@@ -901,8 +952,7 @@ the rest went.
 ### Candidate cleanup jobs the policy implies (NOT built here — follow-up PRs)
 
 - **`operational-prune`** — hard-delete `Notification`, `NotificationOutbox`,
-  `ReminderHistory`, `AutomationExecution`, `IntegrationExecution`,
-  `IntegrationWebhookEvent` older than 90 days (per-table TTL).
+  `ReminderHistory` and `AutomationExecution` older than 90 days (per-table TTL).
 - **`soft-delete-purge-completeness`** — extend `SOFT_DELETE_MODELS` (or a parallel
   set) to cover the 7 `deletedAt` models currently never purged.
 - **`pii-erasure`** — the GDPR Article 17 flow (PII subject section).
@@ -935,7 +985,7 @@ Each blocks a customer/compliance sign-off. Format: **decision owner** ·
    *Implication:* "retain indefinitely while active, purge on tenant deletion" =
    status quo; "per-record TTL" = a new sweep + a per-category knob. **Default:
    indefinite while tenant active.**
-6. **Operational-data TTL (Notification/execution/webhook tables).** Owner:
+6. **Operational-data TTL (Notification/execution tables).** Owner:
    **Engineering.** *Implication:* unbounded growth until addressed; a 90-day
    `operational-prune` is low-risk. **Default: no TTL (grows unbounded).**
 7. **Per-category retention knobs.** Owner: **Product + Engineering.** *Implication:*

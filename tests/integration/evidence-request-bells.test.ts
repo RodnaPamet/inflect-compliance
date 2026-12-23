@@ -110,7 +110,7 @@ beforeAll(async () => {
     await clear();
     await prisma.organization.create({ data: { id: ORG, name: 'Audit firm', slug: ORG, productEdition: 'AUDIT' } });
     await prisma.tenant.create({ data: { id: A, name: A, slug: A, organizationId: ORG } });
-    await prisma.tenant.create({ data: { id: B, name: B, slug: B } });
+    await prisma.tenant.create({ data: { id: B, name: B, slug: B, organizationId: ORG } });
     await member('lead', A, Role.AUDITOR);
     await member('colleague', A, Role.AUDITOR);
     await member('reader', A, Role.READER);

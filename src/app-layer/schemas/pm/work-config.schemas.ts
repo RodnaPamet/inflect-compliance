@@ -36,7 +36,8 @@ export const DeleteWorkflowStateSchema = z.object({ moveToStateId: Id.optional()
 
 const KeyPrefix = z.string().trim().min(2).max(10);
 
-export const CreateProjectSchema = z.object({ teamId: Id, name: Name, keyPrefix: KeyPrefix }).strict();
+/** A project, optionally from a project template of the workspace (A7c2). */
+export const CreateProjectSchema = z.object({ teamId: Id, name: Name, keyPrefix: KeyPrefix, templateId: Id.optional() }).strict();
 export const UpdateProjectSchema = z.object({ name: Name.optional(), keyPrefix: KeyPrefix.optional(), teamId: Id.optional() }).strict();
 export const ArchiveProjectSchema = z.object({ archived: z.boolean() }).strict();
 export const ListProjectsQuery = z

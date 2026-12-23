@@ -27,18 +27,19 @@ different lifecycle, same refresh mechanism (`refreshMicrosoftToken`).
 ### Prerequisites (one-time, in the Entra portal)
 On IC's App Registration:
 1. **Redirect URI** — add `{APP_URL}/api/integrations/sharepoint/callback`
-   (a single, tenant-agnostic URI; the IC tenant rides in a signed cookie).
+   (a single, tenant-agnostic URI; the IC tenant rides in a sealed cookie).
 2. **API permissions** — add the **delegated** Microsoft Graph scopes
    `Sites.Read.All`, `Files.Read.All`, `Files.ReadWrite.All` (the last is for
    SP-4 policy write-back). Grant admin consent if your tenant requires it.
 
 ### Flow
 1. Admin → **Integrations** → **Microsoft SharePoint** → **Connect**.
-2. IC sets a 10-minute HttpOnly `sp_oauth_state` cookie (`<nonce>.<tenantSlug>`)
-   and redirects to the Entra consent screen (`prompt=consent`).
-3. Microsoft redirects back to the callback. IC verifies the `state` matches the
-   cookie nonce, re-authorises the session as a tenant **admin**
-   (`getTenantCtx` + `assertCanAdmin` — the URL is never trusted alone),
+2. IC sets a 10-minute HttpOnly `inflect_sp_flow` cookie, signed and naming the
+   workspace and the administrator, and redirects to the Entra consent screen
+   (`prompt=consent`).
+3. Microsoft redirects back to the callback. IC verifies the cookie's signature
+   and that the `state` is the one it names, then that the session is that
+   administrator and still holds `admin.manage` (the URL is never trusted alone),
    exchanges the code for the token pair, and stores it **encrypted** in
    `IntegrationConnection.secretEncrypted`.
 4. Admin picks which **sites** IC may access (**Sites**) and runs **Test**.
@@ -52,6 +53,11 @@ From an evidence form, a person browses an approved library and imports up to
 20 files at a time (`importSharePointItems`), with the controls, category and
 description the form carries. Each file becomes an Evidence row through the
 ordinary upload path, plus a sync mapping that records its drive item and cTag.
+
+A file is downloaded up to the product's upload limit (`FILE_MAX_SIZE_BYTES`)
+and no further: past it the transfer stops and the file is refused
+`FILE_TOO_LARGE`, as an upload of it would be. A policy pull reads under the
+same limit.
 
 The `sharepoint-delta-sync-dispatch` job runs every four hours, one delta sync
 per enabled connection (`runSharePointDeltaSync`):
@@ -96,7 +102,8 @@ unpacked, because policy content keeps none.
 ## SP-5 — Audit pack export
 
 A FROZEN audit pack can be exported to a library
-(`POST /api/t/:slug/audits/packs/:packId/sharepoint-export`, `admin.manage`;
+(`POST /api/t/:slug/audits/packs/:packId/sharepoint-export`, `admin.manage` and
+`audits.view`;
 `src/app-layer/usecases/audit-pack-sharepoint-export.ts`). The export is one
 ZIP holding a README, a `pack.json` manifest, `items.csv` and the evidence files
 under `evidence/`, including the generated exports the pack holds by storage

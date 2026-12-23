@@ -29,6 +29,7 @@ import { Redis } from '@upstash/redis';
 import { env } from '@/env';
 import { API_READ_LIMIT } from '@/lib/security/rate-limit';
 import { edgeLogger } from '@/lib/observability/edge-logger';
+import { createWindowCounters, edgeClientIp, type WindowVerdict } from './window-counters';
 
 // ─── Exclusions ─────────────────────────────────────────────────────
 //
@@ -92,7 +93,7 @@ export function extractTenantSlug(pathname: string): string | null {
 // correctness, in-memory Map for local dev / test. Same fail-open
 // posture — Upstash outage doesn't take down the API.
 
-const _memoryCache = new Map<string, { count: number; resetAt: number }>();
+const _memoryCache = createWindowCounters();
 
 let _limiter: Ratelimit | null = null;
 let _initialized = false;
@@ -119,15 +120,6 @@ function init() {
     }
 }
 
-function getClientIp(req: NextRequest): string {
-    const fwd = req.headers.get('x-forwarded-for');
-    if (fwd) {
-        const first = fwd.split(',')[0]?.trim();
-        if (first) return first;
-    }
-    return req.headers.get('x-real-ip')?.trim() || '127.0.0.1';
-}
-
 /**
  * Build the read-tier key.
  *
@@ -142,33 +134,11 @@ function buildKey(tenantSlug: string | null, ip: string, userId: string | null):
     return `rl:api-read:t:${tenantSlug ?? 'unknown'}:ip:${ip}:u:${userId ?? 'anon'}`;
 }
 
-interface ReadCheck {
-    ok: boolean;
-    limit: number;
-    remaining: number;
-    /** Unix-ms timestamp at which the window resets. */
-    reset: number;
-    /** Seconds until the window resets (1+ when blocked). */
-    retryAfter: number;
-}
-
-function checkMemory(key: string): ReadCheck {
-    const now = Date.now();
-    let record = _memoryCache.get(key);
-    if (!record || now > record.resetAt) {
-        record = { count: 0, resetAt: now + API_READ_LIMIT.windowMs };
-    }
-    record.count++;
-    _memoryCache.set(key, record);
-    const remaining = Math.max(0, API_READ_LIMIT.maxAttempts - record.count);
-    const ok = record.count <= API_READ_LIMIT.maxAttempts;
-    return {
-        ok,
+function checkMemory(key: string): WindowVerdict {
+    return _memoryCache.hit(key, {
         limit: API_READ_LIMIT.maxAttempts,
-        remaining,
-        reset: record.resetAt,
-        retryAfter: ok ? 0 : Math.max(1, Math.ceil((record.resetAt - now) / 1000)),
-    };
+        windowMs: API_READ_LIMIT.windowMs,
+    });
 }
 
 // Test-only — clears the memory store. Exported via a defined name
@@ -178,6 +148,11 @@ export function _clearApiReadRateLimitMemory(): void {
     _memoryCache.clear();
     _initialized = false;
     _limiter = null;
+}
+
+/** Test-only — how many keys the memory store holds. */
+export function _apiReadRateLimitKeyCount(): number {
+    return _memoryCache.size();
 }
 
 /**
@@ -200,7 +175,12 @@ export interface ApiReadRateLimitResult {
 
 /**
  * Enforce the read-tier rate limit. Called from middleware after
- * the JWT is verified and the tenant-access gate has passed.
+ * the JWT is verified and the tenant-access gate has passed, and by each
+ * anonymous edge surface under a scope of its own.
+ *
+ * `tenantSlug` is part of the key AND is logged on a refusal. Before anybody
+ * is authenticated, pass a fixed scope: text the caller chose (a slug, an id, a
+ * bearer value) would open a fresh budget for every value they send.
  *
  * Fail-open: if Upstash throws, we let the request through and log
  * it. Same posture as authRateLimit — a Redis outage shouldn't
@@ -214,10 +194,10 @@ export async function checkApiReadRateLimit(
     if (isBypassed()) return { ok: true };
 
     init();
-    const ip = getClientIp(req);
+    const ip = edgeClientIp(req.headers);
     const key = buildKey(tenantSlug, ip, userId);
 
-    let check: ReadCheck;
+    let check: WindowVerdict;
     try {
         if (env.RATE_LIMIT_MODE !== 'upstash' || !_limiter) {
             check = checkMemory(key);

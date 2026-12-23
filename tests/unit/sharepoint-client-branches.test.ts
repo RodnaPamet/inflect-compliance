@@ -142,7 +142,7 @@ describe('downloadItemContent', () => {
         // A silent empty ArrayBuffer would be AV-scanned, stored, and become a
         // zero-byte Evidence row that looks like a successful import.
         const f = jest.fn().mockResolvedValue(jsonRes({}, false, 404));
-        await expect(reader(f).downloadItemContent('drv1', 'item1')).rejects.toThrow('Graph download item1 → 404');
+        await expect(reader(f).downloadItemContent('drv1', 'item1', 1024)).rejects.toThrow('Graph download item1 → 404');
     });
 });
 

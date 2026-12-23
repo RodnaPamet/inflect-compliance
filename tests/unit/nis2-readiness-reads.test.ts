@@ -29,7 +29,7 @@ jest.mock('@/app-layer/usecases/finding', () => ({
     createFinding: (...a: unknown[]) => mockCreateFinding(...a),
     updateFinding: (...a: unknown[]) => mockUpdateFinding(...a),
 }));
-jest.mock('@/app-layer/usecases/task', () => ({ createTask: (...a: unknown[]) => mockCreateTask(...a) }));
+jest.mock('@/app-layer/usecases/task', () => ({ createSourceRemediationTask: (...a: unknown[]) => mockCreateTask(...a) }));
 
 import {
     NIS2_SNAPSHOT_FRAMEWORK_KEY,

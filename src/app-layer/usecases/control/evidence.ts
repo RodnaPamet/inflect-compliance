@@ -12,6 +12,7 @@ import { ControlRepository } from '../../repositories/ControlRepository';
 import {
     assertCanReadControls, assertCanUpdateControl, assertCanLinkEvidence,
 } from '../../policies/control.policies';
+import { assertCanReadEvidence } from '../../policies/evidence.policies';
 import { EvidenceRepository } from '../../repositories/EvidenceRepository';
 import { FileRepository } from '../../repositories/FileRepository';
 import { logEvent } from '../../events/audit';
@@ -25,6 +26,7 @@ import { isAllowedMime, isAllowedSize, FILE_MAX_SIZE_BYTES } from '@/lib/storage
 
 export async function listEvidenceLinks(ctx: RequestContext, controlId: string) {
     assertCanReadControls(ctx);
+    assertCanReadEvidence(ctx);
     return runInTenantContext(ctx, (db) =>
         ControlRepository.listEvidenceLinks(db, ctx, controlId)
     );
@@ -50,6 +52,7 @@ export async function listEvidenceLinks(ctx: RequestContext, controlId: string) 
  */
 export async function getControlEvidenceTab(ctx: RequestContext, controlId: string) {
     assertCanReadControls(ctx);
+    assertCanReadEvidence(ctx);
     return runInTenantContext(ctx, async (db) => {
         const control = await db.control.findFirst({
             where: { id: controlId, tenantId: ctx.tenantId },

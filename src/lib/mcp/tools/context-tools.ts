@@ -2,8 +2,9 @@
  * MCP read tool — tenant grounding. `get_tenant_context` gives an agent the
  * baseline it needs before reasoning: the tenant's entity counts and, for a
  * caller that may read the audit log, its ten latest entries (via
- * `getDashboardData`). The installed-framework catalogue is available as the
- * `inflect://frameworks` MCP resource and via `get_framework_status`.
+ * `getAgentTenantContext`, which reads `getDashboardData`). The
+ * installed-framework catalogue is available as the `inflect://frameworks` MCP
+ * resource and via `get_framework_status`.
  *
  * RLS + `assertCanRead` in the usecase; MCP adds the `controls:read` gate
  * (controls are the compliance core) + audit.
@@ -25,11 +26,13 @@
  *   • a run a key started: the key AND the person, as above.
  *
  * Rows that do come back are still filtered by their domain's view key
- * (`TENANT_CONTEXT_ROW_REDACTION`). The two rules narrow; neither widens.
+ * (`TENANT_CONTEXT_ROW_REDACTION`), and no row about a granted module's record
+ * (CRM, ERP, PM) is returned to anybody: the record can be one person's alone
+ * and the row does not say so. The rules narrow; none widens.
  */
 import { z } from 'zod';
 
-import { getDashboardData } from '@/app-layer/usecases/dashboard';
+import { getAgentTenantContext } from '@/app-layer/usecases/dashboard';
 import type { RequestContext } from '@/app-layer/types';
 
 import {
@@ -72,6 +75,6 @@ export const getTenantContextTool: McpReadTool<Record<string, never>> = {
     redact: TENANT_CONTEXT_REDACTION,
     redactRows: TENANT_CONTEXT_ROW_REDACTION,
     run: async (ctx: RequestContext) => {
-        return getDashboardData(ctx);
+        return getAgentTenantContext(ctx);
     },
 };

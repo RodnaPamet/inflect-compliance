@@ -26,24 +26,28 @@
  *     swap of `Tenant.encryptedDek` ⇒ `Tenant.previousEncryptedDek`,
  *     primes both caches, enqueues a `tenant-dek-rotation` BullMQ
  *     sweep job that re-encrypts every v2 ciphertext under the new
- *     DEK and clears `previousEncryptedDek` on completion. Mid-flight
- *     reads remain correct via `decryptWithKeyOrPrevious` in the
- *     middleware.
+ *     DEK. The previous DEK is held for a day after the swap and is
+ *     cleared by a later run of the same job. Mid-flight reads remain
+ *     correct via `decryptWithKeyOrPrevious` in the middleware.
  *
  *   - `getTenantPreviousDek(tenantId)` — runtime fallback for the
  *     middleware's v2-read path. Returns null in steady state (the
  *     column is null and the function caches that fact). Returns the
- *     unwrapped previous DEK during the brief window between a
- *     rotation and the sweep job's completion.
+ *     unwrapped previous DEK from a rotation until that key is retired.
  *
  * ## Cache semantics
  *
- * The cache is an in-process `Map` of `tenantId → Buffer`, bounded
+ * The cache is an in-process `Map` of `tenantId → DEK`, bounded
  * at `MAX_CACHE_SIZE`. It uses insertion-order LRU eviction (the
- * first key added gets evicted when the cap is hit). Lifetime is
- * process-lifetime with no TTL — the DEK bytes are the same for a
- * given tenant until a rotation, and holding the raw key in memory
- * avoids a DB read + unwrap on every request.
+ * first key added gets evicted when the cap is hit). An entry is
+ * used for `KEY_CACHE_TTL_MS` after it was read from the row and no
+ * longer, however often it is used: a rotation clears only the caches
+ * of the process that ran it, so every other process learns of it
+ * when its own entry runs out. Until then it still seals new values
+ * under the replaced key. That is why the previous DEK is held for
+ * far longer than an entry can live
+ * (`tenant_previous_key_hold()` in the database) and swept again
+ * before it is retired.
  *
  * This is a deliberate trade-off:
  *   + No per-request unwrap cost (otherwise every field access pays
@@ -86,20 +90,32 @@ import { logger } from '@/lib/observability/logger';
 // ─── Cache ──────────────────────────────────────────────────────────
 
 const MAX_CACHE_SIZE = 1000;
-const dekCache = new Map<string, TenantDek>();
+
+/**
+ * How long a key read from the `Tenant` row is used before it is read again.
+ * The longest a rotation can go unnoticed by another process.
+ */
+const KEY_CACHE_TTL_MS = 30_000;
+
+interface CachedDek {
+    dek: TenantDek;
+    /** Ms since epoch. Set when the row was read; use does not move it. */
+    expiresAt: number;
+}
+
+const dekCache = new Map<string, CachedDek>();
 
 /**
  * Parallel cache for `Tenant.previousEncryptedDek` — populated only
- * while a per-tenant rotation is mid-flight (job hasn't finished
- * re-encrypting every v2 row under the new DEK). Empty in steady
- * state.
+ * between a per-tenant rotation and the retirement of the key it
+ * replaced. Empty in steady state.
  *
  * Same shape + LRU eviction as `dekCache`. The two are independent —
  * a tenant can have a primary cache hit and a previous cache miss
  * (or vice versa) without inconsistency, because the primary and
  * previous DEKs unwrap from independent columns.
  */
-const previousDekCache = new Map<string, TenantDek>();
+const previousDekCache = new Map<string, CachedDek>();
 
 /**
  * Negative cache for `Tenant.previousEncryptedDek IS NULL`. Without
@@ -112,22 +128,19 @@ const previousDekCache = new Map<string, TenantDek>();
  * treated as expired and the next call re-queries.
  *
  * Staleness bound: a sibling-process rotation (worker rotates while
- * web tier serves reads) takes up to `NO_PREVIOUS_TTL_MS` to be
- * visible to this process. During that window, v2 reads of rows
- * still under the old DEK fail in this process. The middleware's
- * `decryptWithKeyOrPrevious` retry path WILL find the freshly
- * available previous DEK once this cache expires; the impact is a
- * brief read-failure window (≤ TTL) on rows the sweep job hasn't
- * rewritten yet, not data loss.
+ * web tier serves reads) takes up to `KEY_CACHE_TTL_MS` to be
+ * visible to this process. During that window this process still
+ * holds the old DEK as the current one, so a read of a row already
+ * under the new DEK fails here. The entry is dropped whenever the
+ * current DEK is read again, so the two are never out of step after
+ * that. The impact is a brief read-failure window (≤ TTL), not data
+ * loss.
  *
  * `rotateTenantDek` proactively `.delete()`s the entry for the
  * tenant it rotates so the in-process flow has zero lag. Cross-
  * process is bounded by the TTL.
  */
 const noPreviousDekCache = new Map<string, number>();
-
-/** 30 s — see `noPreviousDekCache` doc for the staleness rationale. */
-const NO_PREVIOUS_TTL_MS = 30_000;
 
 /**
  * Insert or refresh the cache entry, evicting the oldest key when
@@ -136,42 +149,30 @@ const NO_PREVIOUS_TTL_MS = 30_000;
  * equivalent to a simple LRU when combined with delete-before-set
  * on cache-hit refresh.
  */
-function setCached(tenantId: string, dek: TenantDek): void {
-    if (dekCache.size >= MAX_CACHE_SIZE && !dekCache.has(tenantId)) {
-        const oldest = dekCache.keys().next().value;
-        if (oldest !== undefined) dekCache.delete(oldest);
+function putKey(cache: Map<string, CachedDek>, tenantId: string, dek: TenantDek): void {
+    if (cache.size >= MAX_CACHE_SIZE && !cache.has(tenantId)) {
+        const oldest = cache.keys().next().value;
+        if (oldest !== undefined) cache.delete(oldest);
     }
-    dekCache.set(tenantId, dek);
+    cache.set(tenantId, { dek, expiresAt: Date.now() + KEY_CACHE_TTL_MS });
 }
 
-function getCached(tenantId: string): TenantDek | undefined {
-    const cached = dekCache.get(tenantId);
+function takeKey(cache: Map<string, CachedDek>, tenantId: string): TenantDek | undefined {
+    const cached = cache.get(tenantId);
     if (!cached) return undefined;
     // LRU refresh — delete + re-insert moves the key to the end of
-    // insertion order so it's the last to be evicted.
-    dekCache.delete(tenantId);
-    dekCache.set(tenantId, cached);
-    return cached;
+    // insertion order so it's the last to be evicted. The entry keeps its
+    // expiry, or a busy tenant's key would never be read again.
+    cache.delete(tenantId);
+    if (cached.expiresAt <= Date.now()) return undefined;
+    cache.set(tenantId, cached);
+    return cached.dek;
 }
 
-function setCachedPrevious(tenantId: string, dek: TenantDek): void {
-    if (
-        previousDekCache.size >= MAX_CACHE_SIZE &&
-        !previousDekCache.has(tenantId)
-    ) {
-        const oldest = previousDekCache.keys().next().value;
-        if (oldest !== undefined) previousDekCache.delete(oldest);
-    }
-    previousDekCache.set(tenantId, dek);
-}
-
-function getCachedPrevious(tenantId: string): TenantDek | undefined {
-    const cached = previousDekCache.get(tenantId);
-    if (!cached) return undefined;
-    previousDekCache.delete(tenantId);
-    previousDekCache.set(tenantId, cached);
-    return cached;
-}
+const setCached = (tenantId: string, dek: TenantDek) => putKey(dekCache, tenantId, dek);
+const getCached = (tenantId: string) => takeKey(dekCache, tenantId);
+const setCachedPrevious = (tenantId: string, dek: TenantDek) => putKey(previousDekCache, tenantId, dek);
+const getCachedPrevious = (tenantId: string) => takeKey(previousDekCache, tenantId);
 
 // ─── Public API ─────────────────────────────────────────────────────
 
@@ -261,7 +262,7 @@ export async function ensureTenantDek(tenantId: string): Promise<void> {
  * path — most calls hit the in-memory cache.
  *
  * Behaviour:
- *   1. Cache hit → return (touches LRU).
+ *   1. Cache hit no older than `KEY_CACHE_TTL_MS` → return (touches LRU).
  *   2. Cache miss + encryptedDek present → unwrap, cache, return.
  *   3. Cache miss + encryptedDek NULL → lazy init via
  *      `ensureTenantDek`, re-read, return.
@@ -302,6 +303,9 @@ export async function getTenantDek(tenantId: string): Promise<TenantDek> {
 
     const dek = unwrapDek(tenant.encryptedDek);
     setCached(tenantId, dek);
+    // Ask for the previous key again as well. If this read found a new key,
+    // "no previous key" is out of date, and rows not yet moved need it.
+    noPreviousDekCache.delete(tenantId);
     return dek;
 }
 
@@ -349,7 +353,7 @@ export async function getTenantPreviousDek(
     }
 
     if (tenant.previousEncryptedDek === null) {
-        noPreviousDekCache.set(tenantId, Date.now() + NO_PREVIOUS_TTL_MS);
+        noPreviousDekCache.set(tenantId, Date.now() + KEY_CACHE_TTL_MS);
         return null;
     }
 
@@ -426,10 +430,11 @@ export interface RotateTenantDekResult {
  *      under the master KEK, and written to `Tenant.encryptedDek`.
  *      The PRIOR wrapped DEK is moved into `Tenant.previousEncryptedDek`
  *      in the same `UPDATE` so the two columns transition together.
- *      Guarded by `WHERE id = $1 AND previousEncryptedDek IS NULL`
- *      — concurrent rotation attempts collapse to one winner; the
- *      losers see `count === 0` and throw `RotationInProgressError`
- *      so the operator can let the in-flight sweep finish first.
+ *      Guarded by the values that were read: `previousEncryptedDek IS
+ *      NULL` and `encryptedDek` unchanged. Of two rotations, or a
+ *      rotation and a master-key re-wrap, one wins; the other sees
+ *      `count === 0` and throws, having written nothing. A tenant whose
+ *      previous DEK is still held refuses the next rotation.
  *
  *   2. Cache invalidation. The primary cache entry is dropped (next
  *      read unwraps the new DEK); the previous cache is primed with
@@ -437,14 +442,16 @@ export interface RotateTenantDekResult {
  *      mid-rotation v2 reads without paying an unwrap.
  *
  *   3. Re-encrypt sweep enqueued. A `tenant-dek-rotation` BullMQ job
- *      walks every model+field in the encrypted-fields manifest,
- *      decrypts each row's v2 ciphertexts under the previous DEK and
- *      re-encrypts under the new primary, then clears
- *      `Tenant.previousEncryptedDek` + the previous cache when done.
+ *      walks every column that can hold an envelope and re-encrypts the
+ *      values under the previous DEK with the new primary. It keeps the
+ *      previous DEK. Once the hold is over, the daily `data-lifecycle`
+ *      job enqueues it again, and that run sweeps what was sealed late,
+ *      checks every value under the new DEK alone, and only then clears
+ *      `Tenant.previousEncryptedDek`.
  *
  * Mid-rotation reads remain correct because:
- *   - New writes use the new primary DEK (cache hit; no preference for
- *     the previous column).
+ *   - New writes use the new primary DEK in this process at once and in
+ *     every other one within `KEY_CACHE_TTL_MS`.
  *   - Reads of rows still under the previous DEK fail AES-GCM on the
  *     primary; the middleware's `decryptWithKeyOrPrevious` retries
  *     under the previous DEK transparently.
@@ -452,8 +459,8 @@ export interface RotateTenantDekResult {
  * Failure modes:
  *   - DB swap failure → throws; no state change visible to readers.
  *   - Enqueue failure AFTER swap → throws; the previous-DEK fallback
- *     keeps reads working but no automatic re-encrypt happens. The
- *     operator follows the runbook to re-enqueue manually (the
+ *     keeps reads working. The operator re-enqueues by the runbook, or
+ *     the daily job enqueues the sweep once the hold is over (the
  *     rotation is half-finished, not broken).
  *
  * @throws if the tenant doesn't exist, is already mid-rotation
@@ -503,27 +510,27 @@ export async function rotateTenantDek(
     const newWrapped = wrapDek(newDek);
     const oldWrapped = tenant.encryptedDek;
 
-    // Atomic swap — predicated on previousEncryptedDek being NULL so
-    // a concurrent caller that beat us to the read sees count=0 and
-    // can be told "already rotating" without inventing a generic
-    // failure mode. The CHECK constraint on the column also enforces
+    // Atomic swap — predicated on both columns still holding what was
+    // read. `previousEncryptedDek` NULL refuses a concurrent rotation;
+    // `encryptedDek` unchanged refuses one that a master-key rotation
+    // re-wrapped meanwhile, whose wrap we would otherwise move back.
+    // The CHECK constraint on the column also enforces
     // newWrapped !== oldWrapped (silent-key-mixing guard) — a fresh
     // crypto.randomBytes(32) collision is astronomically unlikely but
     // the constraint catches the operator-injected mistake too.
     const swap = await prisma.tenant.updateMany({
-        where: { id: tenantId, previousEncryptedDek: null },
+        where: { id: tenantId, encryptedDek: oldWrapped, previousEncryptedDek: null },
         data: {
             encryptedDek: newWrapped,
             previousEncryptedDek: oldWrapped,
         },
     });
     if (swap.count !== 1) {
-        // Another caller swapped between our read and our update.
-        // Refuse — the in-flight rotation needs to finish first.
+        // Another rotation wrote the row between our read and our update.
         throw new Error(
             `rotateTenantDek: tenant ${tenantId} concurrent rotation ` +
-                'detected; previousEncryptedDek became non-null between ' +
-                'read and swap. Retry once the in-flight sweep completes.',
+                'detected; a key column changed between read and swap. ' +
+                'Nothing was written. Retry once that rotation completes.',
         );
     }
 
@@ -562,7 +569,8 @@ export async function rotateTenantDek(
     //      transaction would cross-couple two failure domains.
     //   3. If enqueue fails, the previous-DEK fallback keeps reads
     //      correct — a stuck mid-rotation state, not a broken one.
-    //      The operator's runbook covers manual re-enqueue.
+    //      The operator's runbook covers manual re-enqueue, and the
+    //      daily job enqueues it once the hold is over.
     let jobId: string;
     try {
         const job = await enqueue('tenant-dek-rotation', {
@@ -597,8 +605,11 @@ export async function rotateTenantDek(
 
 /** @internal — visible to tests only. Peek without touching LRU order. */
 export function _peekCachedDek(tenantId: string): TenantDek | undefined {
-    return dekCache.get(tenantId);
+    return dekCache.get(tenantId)?.dek;
 }
+
+/** @internal — how long a cached key is used. */
+export const _KEY_CACHE_TTL_MS = KEY_CACHE_TTL_MS;
 
 /** @internal — reset all caches AND reclaim capacity. */
 export function _resetTenantDekCache(): void {

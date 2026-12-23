@@ -6,8 +6,8 @@
  * Branch coverage for src/app-layer/usecases/integrations.ts — the paths the
  * existing suites leave untaken: the security-flag audit projection, the
  * "update without touching config" seam, secret decryption failure, the
- * run-check failure classification, the evidence-creation gate, the webhook
- * error arm, provider-category defaulting, and the freshness arithmetic in
+ * run-check failure classification, the evidence-creation gate,
+ * provider-category defaulting, and the freshness arithmetic in
  * getConnectionsHealth.
  *
  * Every assertion here names an OBSERVABLE difference between the two arms of
@@ -27,7 +27,6 @@ jest.mock('@/app-layer/integrations/registry', () => ({
     registry: {
         getProvider: jest.fn(),
         resolveByAutomationKey: jest.fn(),
-        getWebhookProvider: jest.fn(),
         listProviders: jest.fn().mockReturnValue([]),
         listAllAutomationKeys: jest.fn().mockReturnValue([]),
     },
@@ -69,11 +68,7 @@ jest.mock('@/app-layer/integrations/config-schema', () => ({
     validateProviderConfig: jest.fn(),
 }));
 
-jest.mock('@/lib/prisma', () => ({
-    prisma: {
-        integrationWebhookEvent: { create: jest.fn(), update: jest.fn() },
-    },
-}));
+jest.mock('@/lib/prisma', () => ({ prisma: {} }));
 
 jest.mock('@/app-layer/events/audit', () => ({
     logEvent: jest.fn().mockResolvedValue(undefined),
@@ -86,7 +81,6 @@ jest.mock('@/lib/observability/logger', () => ({
 import {
     upsertIntegrationConnection,
     runAutomationForControl,
-    handleIncomingWebhook,
     listAvailableProviders,
     listExecutionsForConnection,
     getConnectionsHealth,
@@ -98,7 +92,6 @@ import { validateProviderConfig } from '@/app-layer/integrations/config-schema';
 import { decryptField } from '@/lib/security/encryption';
 import { logEvent } from '@/app-layer/events/audit';
 import { logger } from '@/lib/observability/logger';
-import { prisma } from '@/lib/prisma';
 import { makeRequestContext } from '../../helpers/make-context';
 import type { CheckResult, EvidencePayload } from '@/app-layer/integrations/types';
 import { ValidationError } from '@/lib/errors/types';
@@ -107,14 +100,11 @@ const mockRunInTx = runInTenantContext as jest.MockedFunction<typeof runInTenant
 const mockGetProvider = registry.getProvider as jest.MockedFunction<typeof registry.getProvider>;
 const mockResolveKey = registry.resolveByAutomationKey as jest.MockedFunction<typeof registry.resolveByAutomationKey>;
 const mockListProviders = registry.listProviders as jest.MockedFunction<typeof registry.listProviders>;
-const mockGetWebhookProvider = registry.getWebhookProvider as jest.MockedFunction<typeof registry.getWebhookProvider>;
 const mockIsScheduled = isScheduledCheckProvider as unknown as jest.MockedFunction<(p: unknown) => boolean>;
 const mockValidate = validateProviderConfig as jest.MockedFunction<typeof validateProviderConfig>;
 const mockDecrypt = decryptField as jest.MockedFunction<typeof decryptField>;
 const mockLogEvent = logEvent as jest.MockedFunction<typeof logEvent>;
 const mockLoggerError = logger.error as jest.MockedFunction<typeof logger.error>;
-const mockWebhookCreate = prisma.integrationWebhookEvent.create as jest.MockedFunction<typeof prisma.integrationWebhookEvent.create>;
-const mockWebhookUpdate = prisma.integrationWebhookEvent.update as jest.MockedFunction<typeof prisma.integrationWebhookEvent.update>;
 
 beforeEach(() => {
     jest.clearAllMocks();
@@ -161,7 +151,10 @@ describe('the secrets bag cannot get around the config validator — #2843 findi
         const findFirst = jest.fn().mockResolvedValue(null);
         providerIsAd();
         mockRunInTx.mockImplementationOnce(async (_ctx, fn) =>
-            fn({ integrationConnection: { create, findFirst } } as never),
+            fn({
+                integrationConnection: { create, findFirst },
+                tenantSecuritySettings: { findUnique: async () => null },
+            } as never),
         );
         return create;
     }
@@ -233,7 +226,13 @@ describe('upsertIntegrationConnection — security-weakening flags in the audit 
         // which is what an empty tenant looks like.
         const findFirst = jest.fn().mockResolvedValue(null);
         mockRunInTx.mockImplementationOnce(async (_ctx, fn) =>
-            fn({ integrationConnection: { create, findFirst } } as never),
+            fn({
+                integrationConnection: { create, findFirst },
+                // No settings row: the directory write policy is off.
+                tenantSecuritySettings: { findUnique: async () => null },
+                // The advisory lock an enabled HRIS connection is saved under.
+                $executeRawUnsafe: async () => 0,
+            } as never),
         );
         return create;
     }
@@ -279,6 +278,18 @@ describe('upsertIntegrationConnection — security-weakening flags in the audit 
         });
 
         expect(auditDetails().securityFlagsEnabled).toStrictEqual(['writesEnabled']);
+    });
+
+    it("records the joiner's grant the same way", async () => {
+        stubCreate();
+
+        await upsertIntegrationConnection(makeRequestContext('ADMIN'), {
+            provider: 'entra-id',
+            name: 'Entra',
+            configJson: { writesEnabled: false, joinerWritesEnabled: true },
+        });
+
+        expect(auditDetails().securityFlagsEnabled).toStrictEqual(['joinerWritesEnabled']);
     });
 
     it('records the HRIS write-back grant the same way', async () => {
@@ -352,7 +363,10 @@ describe('upsertIntegrationConnection — the value written is the VALIDATED con
     it('stores the validator output, not the submitted object', async () => {
         const create = jest.fn().mockResolvedValue({ id: 'conn-new' });
         mockRunInTx.mockImplementationOnce(async (_ctx, fn) =>
-            fn({ integrationConnection: { create } } as never),
+            fn({
+                integrationConnection: { create },
+                tenantSecuritySettings: { findUnique: async () => null },
+            } as never),
         );
         const submitted = { host: 'ldaps://dc.example.com', extra: 'dropped-by-validator' };
         const validated = { host: 'ldaps://dc.example.com' };
@@ -735,39 +749,6 @@ describe('runAutomationForControl — the evidence gate', () => {
     });
 });
 
-// ─── handleIncomingWebhook — the error arm ───────────────────────────
-
-describe('handleIncomingWebhook — processing failure', () => {
-    it('flips the row to "error" and reports the message when the update throws', async () => {
-        mockWebhookCreate.mockResolvedValueOnce({ id: 'evt-9' } as never);
-        mockGetWebhookProvider.mockReturnValue({} as never);
-        mockWebhookUpdate
-            .mockRejectedValueOnce(new Error('deadlock detected'))
-            .mockResolvedValueOnce({} as never);
-
-        const res = await handleIncomingWebhook('tenant-1', 'datadog', { headers: {}, body: {} });
-
-        expect(res).toStrictEqual({
-            eventId: 'evt-9', status: 'error', errorMessage: 'deadlock detected',
-        });
-        expect(mockWebhookUpdate.mock.calls[1][0]).toStrictEqual({
-            where: { id: 'evt-9' },
-            data: { status: 'error', errorMessage: 'deadlock detected' },
-        });
-    });
-
-    it('accepts a null tenantId — an unattributed webhook is still stored', async () => {
-        mockWebhookCreate.mockResolvedValueOnce({ id: 'evt-10' } as never);
-        mockGetWebhookProvider.mockReturnValue(null);
-
-        const res = await handleIncomingWebhook(null, 'mystery', { headers: {}, body: {} });
-
-        expect(mockWebhookCreate.mock.calls[0][0].data.tenantId).toBeNull();
-        expect(res.status).toBe('ignored');
-        expect(mockWebhookUpdate.mock.calls[0][0].data.errorMessage).toBe('No handler for provider: mystery');
-    });
-});
-
 // ─── listAvailableProviders — category + liveValidation defaulting ───
 
 describe('listAvailableProviders', () => {
@@ -799,7 +780,12 @@ describe('listExecutionsForConnection — bound', () => {
 
         await listExecutionsForConnection(makeRequestContext('READER'), 'conn-1');
         expect(findMany.mock.calls[0][0].take).toBe(50);
-        expect(findMany.mock.calls[0][0].where).toStrictEqual({ tenantId: 'tenant-1', connectionId: 'conn-1' });
+        expect(findMany.mock.calls[0][0].where).toStrictEqual({
+            tenantId: 'tenant-1',
+            connectionId: 'conn-1',
+            // A recorded delivery is not a check that ran.
+            NOT: { triggeredBy: 'webhook', jobRunId: null },
+        });
 
         await listExecutionsForConnection(makeRequestContext('READER'), 'conn-1', { limit: 3 });
         expect(findMany.mock.calls[1][0].take).toBe(3);

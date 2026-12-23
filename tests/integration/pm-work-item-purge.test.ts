@@ -26,9 +26,10 @@ import { DB_AVAILABLE } from './db-helper';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
 import { hashForLookup } from '@/lib/security/encryption';
 import { createTeam } from '@/app-layer/usecases/pm/team';
-import { createProject, deleteProject } from '@/app-layer/usecases/pm/project';
+import { createProject, deleteProject, restoreProject } from '@/app-layer/usecases/pm/project';
 import { listWorkItemTypes } from '@/app-layer/usecases/pm/work-item-type';
-import { createWorkItem, deleteWorkItem, listWorkItems } from '@/app-layer/usecases/pm/work-item';
+import { createWorkItem, deleteWorkItem, listWorkItems, restoreWorkItem } from '@/app-layer/usecases/pm/work-item';
+import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
 import { addComment } from '@/app-layer/usecases/pm/work-item-collab';
 import { addWorkItemRelation } from '@/app-layer/usecases/pm/work-item-relations';
 import { WORK_ITEM_PURGE_DAYS } from '@/app-layer/usecases/pm/work-item-purge';
@@ -149,6 +150,58 @@ describeFn('the PM nightly jobs', () => {
         expect(await prisma.project.count({ where: { tenantId: A, id: kept } })).toBe(1);
     });
 
+    it('an item restored after the purge read it and before it locked it is kept, and the rest still go', async () => {
+        const ctx = owner();
+        const projectId = (await createProject(ctx, { teamId, name: 'Raced', keyPrefix: 'RAC' })).id;
+        const restored = await createWorkItem(ctx, { projectId, typeId, title: 'Restored in time' });
+        const child = await createWorkItem(ctx, { projectId, typeId, title: 'With its sub-item', parentId: restored.id });
+        const gone = await createWorkItem(ctx, { projectId, typeId, title: 'Not restored' });
+        await addComment(ctx, restored.id, { body: 'Kept with the item' });
+        await deleteWorkItem(ctx, restored.id);
+        await deleteWorkItem(ctx, gone.id);
+        await ageDeletion({ id: { in: [restored.id, child.id, gone.id] } }, WORK_ITEM_PURGE_DAYS + 1);
+
+        const lock = WorkItemRepository.lockPurgeBatch.bind(WorkItemRepository);
+        const spy = jest.spyOn(WorkItemRepository, 'lockPurgeBatch').mockImplementationOnce(async (...args) => {
+            await restoreWorkItem(ctx, restored.id);
+            return lock(...args);
+        });
+        try {
+            expect(await runPmWorkItemPurge({ tenantId: A })).toEqual({ items: 1, projects: 0 });
+        } finally {
+            spy.mockRestore();
+        }
+
+        const left = await prisma.workItem.findMany({ where: { tenantId: A, projectId }, select: { id: true, deletedAt: true, parentId: true } });
+        expect(left.map((r) => r.id).sort()).toEqual([restored.id, child.id].sort());
+        expect(left.every((r) => r.deletedAt === null)).toBe(true);
+        expect(left.find((r) => r.id === child.id)?.parentId).toBe(restored.id);
+        expect(await prisma.pmComment.count({ where: { tenantId: A, workItemId: restored.id } })).toBe(1);
+    });
+
+    it('a project restored after the purge read it keeps its items', async () => {
+        const ctx = owner();
+        const projectId = (await createProject(ctx, { teamId, name: 'Raced project', keyPrefix: 'RAP' })).id;
+        for (let i = 0; i < 2; i++) await createWorkItem(ctx, { projectId, typeId, title: `Item ${i}` });
+        await deleteProject(ctx, projectId);
+        await prisma.project.updateMany({ where: { tenantId: A, id: projectId }, data: { deletedAt: new Date(Date.now() - (WORK_ITEM_PURGE_DAYS + 1) * DAY) } });
+
+        const read = WorkItemRepository.purgeableProjectIds.bind(WorkItemRepository);
+        const spy = jest.spyOn(WorkItemRepository, 'purgeableProjectIds').mockImplementationOnce(async (...args) => {
+            const ids = await read(...args);
+            await restoreProject(ctx, projectId);
+            return ids;
+        });
+        try {
+            expect(await runPmWorkItemPurge({ tenantId: A })).toEqual({ items: 0, projects: 0 });
+        } finally {
+            spy.mockRestore();
+        }
+
+        expect(await prisma.project.findFirst({ where: { tenantId: A, id: projectId }, select: { deletedAt: true } })).toEqual({ deletedAt: null });
+        expect(await prisma.workItem.count({ where: { tenantId: A, projectId } })).toBe(2);
+    });
+
     it('the rebalance rewrites long keys in their order, deleted rows included, and leaves short ones alone', async () => {
         const ctx = owner();
         const projectId = (await createProject(ctx, { teamId, name: 'Order', keyPrefix: 'ORD' })).id;
@@ -182,10 +235,12 @@ describeFn('the PM nightly jobs', () => {
         const now = new Date('2026-12-18T03:25:00Z');
         await runModuleMaintenanceDispatch(now);
         const mine = enqueued.filter((e) => [A, B].includes((e.payload as { tenantId: string }).tenantId));
-        expect(mine.map((e) => e.name).sort()).toEqual(['pm-work-item-purge', 'pm-work-item-sortkey-rebalance']);
+        expect(mine.map((e) => e.name).sort()).toEqual(['pm-cycle-rollover', 'pm-work-item-purge', 'pm-work-item-recurrence', 'pm-work-item-sortkey-rebalance']);
         expect(mine.every((e) => (e.payload as { tenantId: string }).tenantId === A)).toBe(true);
         expect(mine.map((e) => e.jobId).sort()).toEqual([
             dispatchJobId('pm-work-item-purge', A, DAILY_BUCKET_MS, now.getTime()),
+            dispatchJobId('pm-cycle-rollover', A, DAILY_BUCKET_MS, now.getTime()),
+            dispatchJobId('pm-work-item-recurrence', A, DAILY_BUCKET_MS, now.getTime()),
             dispatchJobId('pm-work-item-sortkey-rebalance', A, DAILY_BUCKET_MS, now.getTime()),
         ].sort());
         // Later the same day the ids repeat, so the queue keeps one of each.
