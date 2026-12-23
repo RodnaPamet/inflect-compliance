@@ -8,6 +8,7 @@
  */
 import { buildModuleEmail, isModuleEmailPayload, moduleOfEmailType } from '@/lib/modules/email-templates';
 import { buildPmEmail, oneLine } from '@/lib/modules/pm/emails';
+import { withRecordPdfNote } from '@/lib/modules/pm/record-email';
 
 describe('the PM intake requester emails', () => {
     it('asks the requester to confirm their address, with the link', async () => {
@@ -126,6 +127,23 @@ describe("the PM emails to members (A12e)", () => {
         expect(en.bodyText).toContain('Open the checklist record: https://app.example/t/a/pm/checklists/records/r1');
         expect((await buildPmEmail('PM_CHECKLIST_SIGN_OFF_REQUESTED', asked, 'bg')).bodyText).toContain('Раздел от протокола "Monday" (Opening, Depot) е готов за заверка от вас:');
         await expect(buildPmEmail('PM_CHECKLIST_SIGN_OFF_REQUESTED', { ...asked, record: null }, 'en')).rejects.toThrow('needs record');
+    });
+
+    it('say what a completed checklist record came to, and of its PDF only what is true as it leaves (A33e)', async () => {
+        const done = { name: 'Ana', label: '"Monday" (Opening, Depot)', passed: '12', failed: '1', notApplicable: '0', opened: '1', link: 'https://app.example/t/a/pm/checklists/records/r1' };
+        const en = await buildPmEmail('PM_CHECKLIST_RECORD_COMPLETED', done, 'en');
+        expect(en.subject).toBe('Checklist record completed: "Monday" (Opening, Depot)');
+        expect(en.bodyText).toContain('A checklist record was completed: 12 passed, 1 failed, 0 not applicable, work items opened: 1.\n\n  "Monday" (Opening, Depot)\n\nThe PDF is not available as an attachment. Open the checklist record to see it.\n\nOpen the checklist record: https://app.example/t/a/pm/checklists/records/r1');
+        const attached = await withRecordPdfNote(en, 'attached');
+        expect(attached.bodyText).toBe(en.bodyText.replace('The PDF is not available as an attachment. Open the checklist record to see it.', "The checklist record's PDF is attached."));
+        expect(attached.bodyHtml).toContain('The checklist record&#39;s PDF is attached.');
+        expect(attached.bodyHtml).not.toContain('not available');
+        // In the language the email was written in, and past a name that says the same words.
+        const named = await buildPmEmail('PM_CHECKLIST_RECORD_COMPLETED', { ...done, label: 'PDF файлът не може да бъде прикачен. Отворете протокола, за да го видите.' }, 'bg');
+        const bg = (await withRecordPdfNote(named, 'tooLarge')).bodyText;
+        expect(bg.split('PDF файлът не може да бъде прикачен.')).toHaveLength(2);
+        expect(bg).toContain('PDF файлът е твърде голям, за да бъде прикачен. Отворете протокола, за да го изтеглите.');
+        await expect(buildPmEmail('PM_CHECKLIST_RECORD_COMPLETED', { ...done, failed: null }, 'en')).rejects.toThrow('needs failed');
     });
 
     it('list the items of one action in one email', async () => {
