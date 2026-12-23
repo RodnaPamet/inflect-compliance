@@ -19,6 +19,7 @@ import { registerSalaryPayments } from '@/app-layer/usecases/erp/hr/payroll/inst
 import { hashForLookup } from '@/lib/security/encryption';
 import { at, MET, sickNote } from './erp-benefits-fixtures';
 import { egnOf } from './erp-hr-routes';
+import { payeeIban } from './erp-payment-fixture';
 import { cmd, JULY, openFilingShop, type FilingShop } from './erp-filing-review';
 import type { FilingIds } from './erp-filing-routes';
 
@@ -38,7 +39,8 @@ export interface FilingWorld {
 
 /** `signerUserId` is the person the live НОИ mandate names. */
 export async function openFilingWorld(prisma: PrismaClient, label: string, serial: number, signer: (s: FilingShop) => Promise<string>): Promise<FilingWorld> {
-    const s = await openFilingShop(prisma, label, PEOPLE);
+    const ibans = PEOPLE.map(() => payeeIban());
+    const s = await openFilingShop(prisma, label, PEOPLE, Object.fromEntries(PEOPLE.map((n, i) => [n, { iban: ibans[i] }])));
     const { clerk, approver, tenantId, bookId } = s.w;
     const [, bruno] = s.people;
     const mine = { where: { tenantId } };
@@ -56,6 +58,7 @@ export async function openFilingWorld(prisma: PrismaClient, label: string, seria
     const authority = await s.w.payee('TAX_AUTHORITY');
     await proposeDeclarationPayments(clerk, d.id, { payeeId: authority, commandId: cmd() });
     const runId = (await prisma.erpPayRun.findFirstOrThrow(mine)).id;
+    for (const iban of ibans) await s.w.payee('EMPLOYEE', iban);
     await registerSalaryPayments(clerk, runId, { commandId: cmd() });
     const { dispute: first } = await openDeclarationDispute(clerk, { ...month, openCode: 'FIGURES_DIFFER' });
     await closeDeclarationDispute(approver, first.id, { expectedVersion: first.version, closeCode: 'OPENED_IN_ERROR', note: 'Quarrelsome note about Okonjo' });
@@ -89,8 +92,8 @@ export async function openFilingWorld(prisma: PrismaClient, label: string, seria
             documentId: note.id, certificateId: made.id, mandateId: asked.id, runId, authorityId: s.authorityId,
         },
         planted: [
-            ...PEOPLE.flatMap((n) => [n, n.split(' ')[0], n.split(' ')[2]]), 'Okonjovski', egn, details.number, account.iban, 'Marzipan', 'Wexford', 'PERIWINKLE', 'TANGERINE', 'MARMALADE', 'OBSIDIAN',
-            'Quarrelsome', 'zanzibar', 'протокол за', 'GENERAL_SICKNESS', 'SICK_NOTE', '1435.56', '143556', '1435,56', '1 435,56',
+            ...PEOPLE.flatMap((n) => [n, n.split(' ')[0], n.split(' ')[2], n.split(' ')[2].toUpperCase()]), 'Okonjovski', 'OKONJOVSKI', egn, details.number, account.iban, 'Marzipan', 'Wexford', 'PERIWINKLE', 'TANGERINE', 'MARMALADE', 'OBSIDIAN',
+            ...ibans, 'Quarrelsome', 'zanzibar', 'протокол за', 'GENERAL_SICKNESS', 'SICK_NOTE', '1435.56', '143556', '1435,56', '1 435,56',
         ],
         async close() {
             await prisma.erpDeclarationProtocol.deleteMany(mine);
