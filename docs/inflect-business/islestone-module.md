@@ -6090,7 +6090,7 @@ reads the address and compares ranges (`webhook-safety.ts`, for every caller).
 **Open, for a person or a later part:**
 1. The screen-reader pass below. Nobody has run it, here or in Islestone.
 2. The scans are closed by HM and the browser flows by HN, below. Open of it: the steps HN
-   has not seen in a browser, and the card that leaves the board.
+   has not seen in a browser.
 3. The 50,000-row import at night: Islestone has a scheduled job for it, this repository
    none. By hand: `IMPORT_CSV_ROWS=50000 npx jest --selectProjects node --maxWorkers=1
    tests/integration/pm-import-csv.test.ts -t 'one large file'`.
@@ -6185,11 +6185,11 @@ As built (HN, the module in the browser suite):
   under axe. **Not yet seen in a browser**, as `main` has no such thing: the refusal (review
   steps), the comment through the text editor, and axe on the board surface, the timeline,
   a page and a dashboard.
-- **Found, open:** a card dropped after the last one loaded can leave the board. The board
-  asks for the column's next page as it drops; when the move answers before that page does,
-  SWR discards the page (`use-work-item-list.ts`: a change overlapped the read), and the
-  column stays one card short until it is read again. Two of seven runs of the virtualised
-  test failed so. Islestone has the same code. Until it is mended the test can need a retry.
+- **Found and mended:** a card dropped after the last one loaded could leave the board. The
+  board asks for the column's next page as it drops; when the move answered before that page
+  did, SWR dropped the page (a change overlapped its read) and the column stayed one card
+  short: two of seven runs of the virtualised test. A list now asks again for a page that was
+  dropped so (`use-work-item-list.ts`, `pm-work-item-list-paging`). Islestone has the same code.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
