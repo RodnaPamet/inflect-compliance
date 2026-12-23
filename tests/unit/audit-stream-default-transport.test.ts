@@ -7,7 +7,8 @@
  * the parts that decide whether a tenant's SIEM is safe to dial:
  *
  *   - the resolver streams only when BOTH a URL and a secret are stored; a
- *     URL with no secret would otherwise send an unsigned batch;
+ *     URL with no secret would otherwise send an unsigned batch, and is a
+ *     failure to report, not a tenant that streams nothing;
  *   - the transport goes through `safeFetch`, and maps an SSRF refusal and a
  *     refused redirect to a NON-retryable 403, so a blocked destination is
  *     tried once rather than three times. Any other transport error is
@@ -143,6 +144,9 @@ describe('the default tenant-config resolver', () => {
         await flushAllAuditStreams();
 
         expect(post).not.toHaveBeenCalled();
+        expect(mockRecordDelivery).toHaveBeenCalledWith(
+            expect.objectContaining({ outcome: 'failure', status: 0, attempts: 0 }),
+        );
     });
 
     it('streams nothing when a secret is stored without a URL', async () => {
@@ -178,8 +182,8 @@ describe('the default tenant-config resolver', () => {
         );
     });
 
-    it('a resolver that throws drops the batch without throwing to the caller', async () => {
-        const post = jest.fn();
+    it('a read that throws is counted, does not reach the caller, and the batch goes with the next flush', async () => {
+        const post = jest.fn().mockResolvedValue({ ok: true, status: 200 });
         __setStreamPost(post);
         mockFindUnique.mockRejectedValue(new Error('db down'));
 
@@ -187,7 +191,16 @@ describe('the default tenant-config resolver', () => {
         await expect(flushAllAuditStreams()).resolves.toBeUndefined();
 
         expect(post).not.toHaveBeenCalled();
-        expect(mockRecordDelivery).not.toHaveBeenCalled();
+        expect(mockRecordDelivery).toHaveBeenCalledWith(
+            expect.objectContaining({ outcome: 'failure', status: 0, attempts: 0 }),
+        );
+
+        mockFindUnique.mockResolvedValue({
+            auditStreamUrl: 'https://siem.example/ingest',
+            auditStreamSecretEncrypted: 'tenant-secret',
+        });
+        await flushAllAuditStreams();
+        expect(JSON.parse(post.mock.calls[0][1]).events.map((e: { id: string }) => e.id)).toEqual(['evt-1']);
     });
 });
 

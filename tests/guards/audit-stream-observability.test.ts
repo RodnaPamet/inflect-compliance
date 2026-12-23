@@ -28,7 +28,7 @@ import * as path from 'node:path';
 // String literals are KEPT — masking them would silently empty assertions that
 // harvest codes or ids from source. Every path this file reads is a
 // TypeScript-alike, re-derived per file rather than assumed from the directory.
-import { codeOf } from '../helpers/source-blocks';
+import { codeOf, functionBodyOf } from '../helpers/source-blocks';
 
 const ROOT = path.resolve(__dirname, '../..');
 const read = (rel: string) => codeOf(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
@@ -48,7 +48,10 @@ const AUDIT_STREAM_METRICS = [
 
 describe('audit-stream observability — delivery is OTel-instrumented', () => {
     it('audit-stream.ts records every batch outcome via recordAuditStreamDelivery', () => {
-        expect(AUDIT_STREAM).toMatch(/recordAuditStreamDelivery\(/);
+        // A batch that was POSTed, and one that could not be sent at all.
+        for (const fn of ['deliverBatch', 'recordUndelivered']) {
+            expect(functionBodyOf(AUDIT_STREAM, fn)).toMatch(/recordAuditStreamDelivery\(/);
+        }
     });
 
     it('the delivery record carries an outcome — success AND failure are metered', () => {
