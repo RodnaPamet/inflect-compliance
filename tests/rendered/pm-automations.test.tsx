@@ -296,7 +296,7 @@ describe("a rule's sheet", () => {
     });
 
     it('runs a rule now on an item named by its key, for a viewer who manages rules', async () => {
-        const { sent } = server({ 'GET /pm/work-items/by-key/ISL-1': { id: 'wi-1' }, 'POST /pm/automation-rules/rule-3/re-trigger': { executionId: 'e9' } });
+        const { sent } = server({ 'GET /pm/work-items/by-key/ISL-1': { item: { id: 'wi-1' }, canonicalKey: 'ISL-1', redirected: false }, 'POST /pm/automation-rules/rule-3/re-trigger': { executionId: 'e9' } });
         show(sheet('rule-3', MANAGE));
         fireEvent.click(await screen.findByRole('button', { name: 'Run now' }));
         expect(await screen.findByRole('alert')).toHaveTextContent('Name a work item to run the rule on.');
