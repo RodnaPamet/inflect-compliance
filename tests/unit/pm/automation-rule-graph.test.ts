@@ -136,6 +136,15 @@ describe('layoutRuleGraph', () => {
         expect(wrong).toEqual([]);
     });
 
+    it('lays an Otherwise rule out below the Next rule, whatever their ids: its arrow leaves the card at its foot', () => {
+        const wrong = (['b', 'c'] as const).filter((next) => {
+            const other = next === 'b' ? 'c' : 'b';
+            const pos = layoutRuleGraph(buildRuleGraph([rule('a', { nextRuleId: next, elseRuleId: other }), rule('b', { nextRuleId: 'd' }), rule('c', { nextRuleId: 'e', elseRuleId: 'f' }), rule('d'), rule('e'), rule('f')]));
+            return !(pos.get(other)!.y > pos.get(next)!.y && pos.get('f')!.y > pos.get('e')!.y);
+        });
+        expect(wrong).toEqual([]);
+    });
+
     it('lays the rules no arrow touches out in rows below the connected ones', () => {
         const g = buildRuleGraph([rule('a', { nextRuleId: 'b' }), rule('b'), rule('c'), rule('d'), rule('e'), rule('f')]);
         const pos = layoutRuleGraph(g);
