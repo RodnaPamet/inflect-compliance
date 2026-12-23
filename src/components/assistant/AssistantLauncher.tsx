@@ -213,7 +213,7 @@ export function AssistantLauncher() {
                 //
                 // `hidden md:block`: no floating button on a phone (#5813) —
                 // the top bar carries the entry point there.
-                className="fixed bottom-0 right-0 z-30 hidden p-4 md:block"
+                className="no-print fixed bottom-0 right-0 z-30 hidden p-4 md:block"
                 style={{
                     paddingBottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))',
                     paddingRight: 'calc(1rem + env(safe-area-inset-right, 0px))',
