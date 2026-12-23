@@ -496,6 +496,44 @@ export class ChecklistRecordRepository {
     }
 
     /**
+     * Take the lock a record's sending holds, and answer whether its people were
+     * told already (A33e): the audit entry is the memory of it, on
+     * `AuditLog(tenantId, entityId, createdAt)`.
+     */
+    static async lockSend(db: PrismaTx, ctx: Pick<Ctx, 'tenantId'>, recordId: string): Promise<boolean> {
+        await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`pm-checklist-record-send:${ctx.tenantId}:${recordId}`}))`;
+        const told = await db.auditLog.findFirst({ where: { tenantId: ctx.tenantId, entityId: recordId, entity: 'ChecklistRecord', action: 'CHECKLIST_RECORD_SENT' }, select: { id: true } });
+        return told !== null;
+    }
+
+    /**
+     * What the quarter hour's run tells of (A33e): the records completed between
+     * the two moments that nobody was told of, once their PDF is settled (its check
+     * ended, and not for a first PDF that is drawn once more), or will not come: none
+     * by the end of the window it is made in (`pdfsAwaitedSince`), or this
+     * deployment files none (null).
+     */
+    static async sendsDue(db: PrismaTx, ctx: Pick<Ctx, 'tenantId'>, { completedBefore, since, pdfsAwaitedSince }: { completedBefore: Date; since: Date; pdfsAwaitedSince: Date | null }): Promise<string[]> {
+        const pdf = (what: Prisma.Sql) => Prisma.sql`EXISTS (
+            SELECT 1 FROM "pm"."Attachment" a
+              JOIN "pm"."StoredFile" f ON f."id" = a."storedFileId" AND f."tenantId" = a."tenantId"
+             WHERE a."tenantId" = w."tenantId" AND a."checklistRecordId" = w."id" AND a."placement" = 'GENERATED' AND a."deletedAt" IS NULL AND ${what})`;
+        const drawnTwice = Prisma.sql`EXISTS (SELECT 1 FROM "pm"."Attachment" b WHERE b."tenantId" = a."tenantId" AND b."checklistRecordId" = a."checklistRecordId" AND b."id" <> a."id")`;
+        const settled = pdf(Prisma.sql`(f."check" IN ('CLEAN', 'QUARANTINED') OR f."allowedAt" IS NOT NULL OR (f."check" = 'UNCHECKED' AND ${drawnTwice}))`);
+        const due = pdfsAwaitedSince === null ? Prisma.sql`true` : Prisma.sql`(${settled} OR (w."completedAt" <= ${pdfsAwaitedSince} AND NOT ${pdf(Prisma.sql`f."check" = 'PENDING'`)}))`;
+        const rows = await db.$queryRaw<Array<{ id: string }>>`
+            SELECT w."id"
+              FROM "pm"."ChecklistRecord" w
+             WHERE w."tenantId" = ${ctx.tenantId} AND w."status" = 'COMPLETED' AND w."completedAt" <= ${completedBefore} AND w."completedAt" >= ${since}
+               AND NOT EXISTS (SELECT 1 FROM "public"."AuditLog" l
+                                WHERE l."tenantId" = w."tenantId" AND l."entityId" = w."id" AND l."entity" = 'ChecklistRecord' AND l."action" = 'CHECKLIST_RECORD_SENT')
+               AND ${due}
+             ORDER BY w."completedAt"
+             LIMIT ${PDF_SWEEP_PAGE}`;
+        return rows.map((r) => r.id);
+    }
+
+    /**
      * Whether evidence may be added to or taken from a result now: its record
      * Started in a live, unarchived project, the result live, its section open and
      * not signed. The record's row is locked first, so the answer holds until the

@@ -8,7 +8,8 @@
  *   2. The editor's sections and checks, moved with "Move up" and "Move down"
  *      and announced; a save naming the version it was based on, keys kept,
  *      and saying which version it wrote; read-only for a viewer the server
- *      does not let change it.
+ *      does not let change it. Who is sent its completed records (A33e): a list
+ *      chosen, cleared, and one archived since said to be so.
  *   3. The three results as large radio buttons, saved as they are chosen; a
  *      Fail that needs a work item opens the dialog instead of saving; what a
  *      result still owes is listed; another person's result met by this
@@ -44,6 +45,7 @@ import { CheckCard, type CheckCardProps } from '@/components/pm/checklists/recor
 import { TooltipProvider } from '@inflect/ui/components/ui/tooltip';
 import type { ChecklistRecordCheckData, ChecklistRecordResultData } from '@/lib/pm/checklists/record-types';
 import type { ChecklistData, ChecklistSummary } from '@/lib/pm/checklists/types';
+import type { RecipientListData } from '@/lib/pm/recipient-lists/types';
 
 const SUMMARY: ChecklistSummary = {
     id: 'cl-1',
@@ -80,6 +82,8 @@ const CHECKLIST: ChecklistData = {
         ],
     },
 };
+const list = (id: string, name: string, projectId: string | null = null): RecipientListData => ({ id, projectId, name, description: null, archived: false, memberUserIds: ['u-ada'], createdAt: '2026-12-01T10:00:00.000Z', updatedAt: '2026-12-01T10:00:00.000Z' });
+const LISTS = [list('rl-1', 'Site managers'), list('rl-2', 'Depot office', 'proj-1')];
 const API = '/api/t/acme/pm';
 
 type Answer = unknown | (() => unknown | Promise<unknown>);
@@ -105,6 +109,7 @@ function answers(table: Record<string, Answer>) {
 
 const reads = (): Record<string, Answer> => ({
     'GET /checklists': [SUMMARY, PROJECT_ONE],
+    'GET /recipient-lists': LISTS,
     'GET /checklists/cl-1': CHECKLIST,
     'GET /checklists/cl-1/versions': [{ number: 3, name: 'Opening', contentHash: 'a'.repeat(64), sectionCount: 1, checkCount: 2, createdByUserId: 'u-ada', createdAt: '2026-12-01T10:00:00.000Z' }],
 });
@@ -203,6 +208,31 @@ describe('the checklist editor', () => {
         page(<ChecklistEditor initial={CHECKLIST} project={null} canManage files types={[]} />);
         await screen.findByRole('textbox', { name: 'Check 1' });
         expect(screen.getAllByRole('switch', { name: 'Evidence needed' })).toHaveLength(2);
+    });
+
+    it('names the recipient list its completed records are sent to, and saves no version for it (A33e)', async () => {
+        const saved = { ...CHECKLIST, recipientListId: 'rl-2' };
+        answers({ ...reads(), 'PUT /checklists/cl-1': { checklist: saved, versionSaved: false } });
+        page(<ChecklistEditor initial={CHECKLIST} project={{ id: 'proj-1', name: 'Depot', keyPrefix: 'DEP', archived: false }} canManage types={[]} />);
+        const picker = await screen.findByRole('combobox', { name: 'No recipient list' });
+        expect(screen.getByText('Recipient list')).toHaveAttribute('for', picker.id);
+        expect(screen.queryByRole('button', { name: 'Clear the recipient list' })).toBeNull();
+        fireEvent.click(picker);
+        fireEvent.click(await screen.findByRole('option', { name: 'Depot office' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Save as a new version' }));
+        await waitFor(() => expect(mockToast.success).toHaveBeenCalledWith('Recipient list saved. Version 3 of the checklist stays current.'));
+        expect(calls.find((c) => c.method === 'PUT')!.body).toMatchObject({ recipientListId: 'rl-2' });
+    });
+
+    it('says that a list archived since is no longer used, and clears it', async () => {
+        const gone = { ...CHECKLIST, recipientListId: 'rl-9' };
+        answers({ ...reads(), 'GET /checklists/cl-1': gone, 'PUT /checklists/cl-1': { checklist: CHECKLIST, versionSaved: false } });
+        page(<ChecklistEditor initial={gone} project={null} canManage types={[]} />);
+        expect(await screen.findByRole('combobox', { name: 'A list that is no longer used' })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Clear the recipient list' }));
+        expect(screen.getByRole('combobox', { name: 'No recipient list' })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Save as a new version' }));
+        await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toMatchObject({ recipientListId: null }));
     });
 
     it('is read-only for a viewer the server does not let change it', async () => {

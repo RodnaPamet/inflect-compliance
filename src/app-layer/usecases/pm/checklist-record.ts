@@ -91,7 +91,7 @@ import { sanitizePlainText } from '@/lib/security/sanitize';
 import { attachmentDataOf } from './attachment';
 import { recordChecklistEvent } from './automation-events';
 import { ringSignOffs } from './bells';
-import { PDF_WINDOW_MS, queueRecordPdf, recordPdfsAreFiled } from './checklist-record-pdf-queue';
+import { afterRecordCompleted, PDF_WINDOW_MS, recordPdfsAreFiled } from './checklist-record-pdf-queue';
 import type { ItemTextInput } from './item-text';
 import { refusePm } from './policy';
 import { inProjectSequenceQueue } from './project-sequence-queue';
@@ -1150,7 +1150,7 @@ export async function completeChecklistRecord(ctx: RequestContext, recordId: str
         });
         recordChecklistEvent(db, ctx, 'CHECKLIST_RECORD_COMPLETED', header, `${header.id}:completed`, {});
     });
-    await queueRecordPdf(ctx.tenantId, recordId);
+    await afterRecordCompleted(ctx.tenantId, recordId);
     return getChecklistRecord(ctx, recordId);
 }
 

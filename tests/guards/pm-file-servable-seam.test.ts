@@ -6,8 +6,10 @@
  * unchecked is streamed or signed to nobody, whatever its route.
  *
  *   1. In the module, a stored object is read by the read usecase, by the
- *      thumbnail job, which reads a CLEAN image alone, and by the re-check of a
- *      held file (A32b), which hands the bytes to the scanner alone; a link is
+ *      thumbnail job, which reads a CLEAN image alone, by the re-check of a
+ *      held file (A32b), which hands the bytes to the scanner alone, and by a
+ *      completed checklist record's email (A33e), which carries the record's CLEAN
+ *      PDF to somebody who reads the record as it leaves; a link is
  *      signed by the read usecase alone.
  *   2. In the read usecase, every function that reads bytes or signs takes a
  *      file `assertServable` has passed: it asks it itself first, or is called
@@ -23,6 +25,7 @@ const RECHECK = 'src/app-layer/usecases/pm/file-allow.ts';
 const THUMBNAIL = 'src/app-layer/usecases/pm/file-thumbnail.ts';
 const PACK_PDF = 'src/app-layer/usecases/pm/electrical-pack-pdf-file.ts';
 const RECORD_PDF = 'src/app-layer/usecases/pm/checklist-record-pdf-file.ts';
+const RECORD_EMAIL = 'src/app-layer/usecases/pm/checklist-record-email.ts';
 
 const sources = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] })
     .map(repoRelative)
@@ -31,9 +34,9 @@ const sources = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] })
 const callers = (call: RegExp) => sources.filter((f) => call.test(f.code)).map((f) => f.rel);
 
 describe("a stored file's bytes", () => {
-    it('are read by the read usecase, the two PDF jobs, the re-check and the thumbnail job, and signed by the read usecase alone', () => {
+    it("are read by the read usecase, the two PDF jobs, a record's email, the re-check and the thumbnail job, and signed by the read usecase alone", () => {
         expect(sources.length).toBeGreaterThan(500);
-        expect(callers(/\.readStream\(/)).toEqual([READS, RECORD_PDF, PACK_PDF, RECHECK, THUMBNAIL]);
+        expect(callers(/\.readStream\(/)).toEqual([READS, RECORD_EMAIL, RECORD_PDF, PACK_PDF, RECHECK, THUMBNAIL]);
         expect(callers(/\.createSignedDownloadUrl\(/)).toEqual([READS]);
     });
 
@@ -84,6 +87,24 @@ describe("a stored file's bytes", () => {
         expect(chosen).toContain("f.check === 'CLEAN' && f.previewKey !== null");
         expect(naming(/= picturesOf\(record, read\.evidence\)/)).toEqual(['fileChecklistRecordPdf']);
         expect(naming(/encodePictures\(ctx, recordId, draw\)/)).toEqual(['fileChecklistRecordPdf']);
+    });
+
+    it("reach a completed checklist record's email only as its clean PDF, for somebody who reads the record as it leaves", () => {
+        const code = codeOf(fs.readFileSync(RECORD_EMAIL, 'utf8'));
+        const functions = code.split(/\n(?=(?:export )?(?:async )?function )/).slice(1);
+        const nameOf = (body: string) => /function (\w+)/.exec(body)![1]!;
+        const naming = (what: RegExp) => functions.filter((body) => what.test(body)).map(nameOf);
+        // One private function reads, one private function names the key, and one exported one calls it.
+        expect([naming(/\.readStream\(/), naming(/= await readPdf\(/), naming(/= await attachmentOf\(/)]).toEqual([['readPdf'], ['attachmentOf'], ['finishChecklistRecordEmail']]);
+        expect(code.match(/export async function \w+/g)).toEqual(['export async function finishChecklistRecordEmail']);
+        const chosen = functions.find((body) => nameOf(body) === 'attachmentOf')!;
+        const refusal = chosen.indexOf("file.check !== 'CLEAN' || file.storageKey === null || isHeldKey(file.storageKey)");
+        expect([refusal > 0, refusal < chosen.indexOf('readPdf('), chosen.includes('allowedAt')]).toEqual([true, true, false]);
+        // The reader is asked for first, and a person who is not one ends it.
+        const finish = functions.find((body) => nameOf(body) === 'finishChecklistRecordEmail')!;
+        const asked = finish.indexOf('checklistReadersAmong(');
+        const refused = finish.indexOf('if (!now) return { refused:');
+        expect([asked > 0, asked < refused, refused < finish.indexOf('attachmentOf(')]).toEqual([true, true, true]);
     });
 
     it("reach an electrical design's PDF only as the checked preview copy of an underlay its canvas may show", () => {

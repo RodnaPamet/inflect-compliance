@@ -57,6 +57,7 @@ describe('the PM notification preferences', () => {
             PM_FILE_QUARANTINED: 'OFF',
             PM_FILE_UNCHECKED: 'OFF',
             PM_CHECKLIST_SIGN_OFF_REQUESTED: 'IMMEDIATE',
+            PM_CHECKLIST_RECORD_COMPLETED: 'IMMEDIATE',
             PM_AUTOMATION_NOTICE: 'DAILY',
             PM_AUTOMATION_RULE_HELD: 'OFF',
             PM_AUTOMATION_LIMIT_REACHED: 'OFF',
@@ -74,6 +75,15 @@ describe('the PM notification preferences', () => {
         expect(PREFERENCE_TYPES.filter((t) => PREFERENCE_RULES[t].immediate).sort()).toEqual(allowed.sort());
         expect(emailChoicesFor('PM_WORK_ITEM_ASSIGNED')).toEqual(['OFF', 'IMMEDIATE', 'DAILY']);
         expect(emailChoicesFor('PM_WORK_ITEM_DUE')).toEqual(['OFF', 'DAILY']);
+    });
+
+    it('offer no daily digest for the types the CHECK keeps out of it, whose email carries a file, and no other (A33e)', () => {
+        const kept = /"emailDelivery" <> 'DAILY' OR "type" NOT IN \(([^)]*)\)/.exec(newestCheck('PmNotificationPreference_no_daily_types'))![1]!.split(',').map((s) => s.trim().replace(/'/g, ''));
+        expect(PREFERENCE_TYPES.filter((t) => emailChoicesFor(t).join() === 'OFF,IMMEDIATE').sort()).toEqual(kept.sort());
+        expect(choiceRefusal('PM_CHECKLIST_RECORD_COMPLETED', { inApp: true, email: 'DAILY' })).toBe('DAILY_NOT_OFFERED');
+        expect(choiceRefusal('PM_CHECKLIST_RECORD_COMPLETED', { inApp: false, email: 'IMMEDIATE' })).toBeNull();
+        // A stored one, which the CHECK refuses, would read as at once: never silently off.
+        expect(resolveDelivery('PM_CHECKLIST_RECORD_COMPLETED', { inApp: true, emailDelivery: 'DAILY' }, OPEN)).toMatchObject({ email: 'IMMEDIATE' });
     });
 
     it('offer no email for the types the CHECK keeps in the bell alone, and no other', () => {

@@ -113,6 +113,7 @@ describe('what the module stores reads back', () => {
         PM_FILE_UNCHECKED_OWNERS: { label: LABEL },
         PM_CHECKLIST_SIGN_OFF_REQUESTED: { section: 'Doors "A"', record: '"Monday" (Opening, Депо "Изток")' },
         PM_CHECKLIST_SIGN_OFF_NEEDS_SIGNER: { section: 'Doors', record: 'Opening (Depot)' },
+        PM_CHECKLIST_RECORD_COMPLETED: { record: '"Monday: 1 passed" (Opening, Депо "Изток")', passed: '12', failed: '1', notApplicable: '0', opened: '1' },
         PM_AUTOMATION_NOTICE: { rule: 'Tell: "Legal"', words: `${LABEL}: ready, "at last"` },
         PM_AUTOMATION_RULE_HELD_FAILURES: { rule: 'Tell: "Legal"' },
         PM_AUTOMATION_RULE_HELD_PROJECT: { rule: 'Tell Legal' },
