@@ -51,6 +51,7 @@ import {
     listSortSpec,
     WORK_ITEM_DELETED_LIST_CAP,
     WorkItemRepository,
+    reviewersOfFilter,
     type KeyHit,
     type WorkItemFilters,
     type WorkItemPatch,
@@ -348,9 +349,10 @@ async function resolveGoalFilter(db: PrismaTx, ctx: RequestContext, v: ProjectVi
 /**
  * The list's filters as the repository reads them: `q`'s key hit and its
  * full-text matches (A11a), the `cf.<fieldId>` conditions parsed against their fields, `cycleId=current`
- * resolved, and `goalId` and `initiativeId` resolved to the projects and
- * goals they reach (A16b). The list and the timeline (A15) both call it, so a
- * timeline and a list with the same filters hold the same items. The caller
+ * resolved, `reviewerId` to the items whose open step asks them (A41d), and
+ * `goalId` and `initiativeId` to the projects and goals they reach (A16b). The
+ * list and the timeline (A15) both call it, so a timeline and a list with the
+ * same filters hold the same items. The caller
  * asked `assertMayFilterByGoals` before its transaction.
  */
 export async function resolveListFiltersInTx(
@@ -370,6 +372,8 @@ export async function resolveListFiltersInTx(
     delete listFilters.initiativeProjectIds;
     if (filters.initiativeId) listFilters.initiativeProjectIds = await resolveInitiativeFilter(db, ctx, v, filters.initiativeId);
     if (filters.goalId) listFilters.goalScope = await resolveGoalFilter(db, ctx, v, filters.goalId);
+    // The items a reviewer is asked about, read first (A41d); past the bound, the list asks inside its own read.
+    listFilters.reviewItemIds = filters.reviewerId ? ((await ReviewRepository.itemIdsAsking(db, ctx, reviewersOfFilter(ctx, filters.reviewerId))) ?? undefined) : undefined;
     // `q` also matches stemmed titles, descriptions and comments (A11a): the ids are the usecase's, never the request's.
     const fullText = filters.q ? await fullTextMatchIdsFor(db, ctx, v, filters.q) : null;
     listFilters.fullTextMatchIds = fullText?.ids;

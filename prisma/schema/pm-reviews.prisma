@@ -92,8 +92,9 @@ model WorkItemReviewRound {
   /// Target of the step's composite FK: a step names its round's item.
   @@unique([id, workItemId, tenantId])
   @@unique([tenantId, workItemId, number])
-  /// Open rounds per workspace (the waiting-on guard, the reminders).
-  @@index([tenantId, status])
+  /// A41d: an item's rounds, for the lists' review mark: one page an item at any
+  /// size, where a b-tree is walked from its root for each (PostgreSQL 16).
+  @@index([workItemId], type: Hash)
   @@schema("pm")
 }
 
@@ -137,8 +138,7 @@ model WorkItemReviewStep {
   @@unique([id, roundId, workItemId, tenantId])
   @@unique([roundId, position])
   @@index([tenantId, roundId, workItemId])
-  /// The reminder job: open steps by due day.
-  @@index([tenantId, status, dueOn])
+  /// The open steps are a partial index, only in SQL (`WorkItemReviewStep_open`, A41d).
   /// A22b: time waiting's steps, those that ended in or after a window.
   @@index([tenantId, endedAt])
   @@schema("pm")
@@ -208,8 +208,9 @@ model WorkItemReviewer {
 
   @@unique([stepId, userId])
   @@index([tenantId, stepId, roundId, workItemId])
-  /// "To review" and the reviewer filter: a person's pending rows.
-  @@index([tenantId, userId, withdrawnAt])
+  /// "To review", the reviewer filter and a member's removal: a person's rows still
+  /// asked, from the index alone (A41d).
+  @@index([tenantId, userId, withdrawnAt, outcome, stepId, workItemId], map: "WorkItemReviewer_asked_idx")
   @@index([tenantId, workItemId])
   @@schema("pm")
 }

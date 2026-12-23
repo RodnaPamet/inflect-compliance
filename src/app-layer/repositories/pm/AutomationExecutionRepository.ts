@@ -9,7 +9,7 @@
  * Every move names the state it leaves, so the watchdog, a person's cancel and
  * the engine never overwrite each other.
  */
-import type { AutomationExecutionCause, PmAutomationExecutionStatus, Prisma } from '@prisma/client';
+import { Prisma, type AutomationExecutionCause, type PmAutomationExecutionStatus } from '@prisma/client';
 
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
@@ -51,6 +51,17 @@ const measuredSelect = { ruleId: true, status: true, failureReason: true, starte
 
 /** An execution as the figures count it. */
 export type MeasuredExecution = Prisma.PmAutomationExecutionGetPayload<{ select: typeof measuredSelect }>;
+
+/** A status written as a literal, which a partial index needs (`runningSince` says why). */
+const STATUS_IS: Record<PmAutomationExecutionStatus, Prisma.Sql> = {
+    PENDING: Prisma.sql`e."status" = 'PENDING'`,
+    RUNNING: Prisma.sql`e."status" = 'RUNNING'`,
+    SUCCEEDED: Prisma.sql`e."status" = 'SUCCEEDED'`,
+    FAILED: Prisma.sql`e."status" = 'FAILED'`,
+    SKIPPED: Prisma.sql`e."status" = 'SKIPPED'`,
+    TIMED_OUT: Prisma.sql`e."status" = 'TIMED_OUT'`,
+    CANCELLED: Prisma.sql`e."status" = 'CANCELLED'`,
+};
 
 /** The ledger's order, the newest first. */
 export const EXECUTION_ORDER: KeysetOrder<'createdAt'> = { column: 'createdAt', direction: 'desc', kind: 'date' };
@@ -136,12 +147,42 @@ export class AutomationExecutionRepository {
         after: CursorPayload | undefined,
         take: number,
     ): Promise<LoggedExecution[]> {
+        if (filters.status && !rootExecutionId) {
+            const ids = await AutomationExecutionRepository.idsWithStatus(db, ctx, { ...filters, status: filters.status }, after, take);
+            if (ids.length === 0) return [];
+            return db.pmAutomationExecution.findMany({ where: { tenantId: ctx.tenantId, id: { in: ids } }, orderBy: keysetOrderBy(EXECUTION_ORDER), take: ids.length, select: loggedSelect });
+        }
         return db.pmAutomationExecution.findMany({
             where: { tenantId: ctx.tenantId, ...filters, AND: [...(rootExecutionId ? [{ OR: [{ rootExecutionId }, { id: rootExecutionId }] }] : []), ...(after ? [buildKeysetWhere(EXECUTION_ORDER, after)] : [])] },
             orderBy: keysetOrderBy(EXECUTION_ORDER),
             take,
             select: loggedSelect,
         });
+    }
+
+    /**
+     * One page's ids of the executions in one status (A41d). Every status but
+     * SUCCEEDED is answered by `PmAutomationExecution_not_succeeded`, which holds
+     * only those: a status nothing has costs the few pages of what did not
+     * succeed, not a walk of every execution the workspace keeps.
+     */
+    private static async idsWithStatus(
+        db: PrismaTx,
+        ctx: Ctx,
+        filters: { ruleId?: string; status: PmAutomationExecutionStatus },
+        after: CursorPayload | undefined,
+        take: number,
+    ): Promise<string[]> {
+        const ofRule = filters.ruleId ? Prisma.sql`AND e."ruleId" = ${filters.ruleId}` : Prisma.empty;
+        const at = after ? new Date(after.k) : null;
+        const older = after && at ? Prisma.sql`AND e."createdAt" <= ${at} AND (e."createdAt" < ${at} OR e."id" < ${after.id})` : Prisma.empty;
+        const rows = await db.$queryRaw<Array<{ id: string }>>`
+            SELECT e."id"
+              FROM "pm"."PmAutomationExecution" e
+             WHERE e."tenantId" = ${ctx.tenantId} AND ${STATUS_IS[filters.status]} ${ofRule} ${older}
+             ORDER BY e."createdAt" DESC, e."id" DESC
+             LIMIT ${take}`;
+        return rows.map((r) => r.id);
     }
 
     /** The executions made since `since`, the newest first, for the figures. */

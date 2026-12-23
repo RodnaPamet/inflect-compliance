@@ -18,7 +18,7 @@
  * Only `recordResponse` writes a reviewer's `outcome`, and only the respond
  * usecase calls it (`tests/guards/pm-review-response-seam.test.ts`).
  */
-import { Prisma, type ReviewOutcome, type ReviewStepMode } from '@prisma/client';
+import { Prisma, type ReviewOutcome, type ReviewRoundStatus, type ReviewStepMode } from '@prisma/client';
 
 import type { ReviewSpan } from '@/app-layer/domain/pm/analytics/waiting';
 import { REVIEW_LIMITS } from '@/app-layer/domain/pm/review-steps';
@@ -126,6 +126,19 @@ export type ReviewRoundRow = Prisma.WorkItemReviewRoundGetPayload<{ select: type
 export type ReviewStepRow = ReviewRoundRow['steps'][number];
 export type ReviewerRow = ReviewStepRow['reviewers'][number];
 
+/** One of an item's two newest rounds, as the lists show it (`reviewSummaryOf`). */
+export interface ReviewGlanceRound {
+    number: number;
+    status: ReviewRoundStatus;
+    /** The steps of a PLANNED round; 0 for every other, where nothing asks it. */
+    stepCount: number;
+    /** The newest round's OPEN step, while that round is open. */
+    steps: ReadonlyArray<{ name: string; dueOn: Date | null; pendingCount: number }>;
+}
+
+/** A reviewer filter is resolved to at most this many items (A41d); past it, the list asks inside its own read. */
+export const REVIEW_FILTER_ITEMS_MAX = 2_000;
+
 export interface NewStep {
     position: number;
     name: string;
@@ -136,6 +149,69 @@ export interface NewStep {
 }
 
 export class ReviewRepository {
+    /**
+     * The two newest rounds of each of a page's items, the newest first (A41d).
+     * Each item's rounds are looked up in `WorkItemReviewRound_workItemId_idx`, a
+     * hash index: a page an item. The ids are joined one by one, not asked by
+     * `= ANY`, which the planner answers with a b-tree or the whole table. A step
+     * is read only for a round that is open, a count of steps only for one that is
+     * planned, and the reviewers only of that open step. The status is a literal,
+     * so the open step is found by its own partial index (A41a). An item without a
+     * round is absent.
+     */
+    static async glanceOf(db: PrismaTx, ctx: Pick<RequestContext, 'tenantId'>, workItemIds: readonly string[]): Promise<Map<string, ReviewGlanceRound[]>> {
+        const byItem = new Map<string, ReviewGlanceRound[]>();
+        if (workItemIds.length === 0) return byItem;
+        const t = ctx.tenantId;
+        const rows = await db.$queryRaw<Array<{ workItemId: string; number: number; status: ReviewRoundStatus; stepCount: number; stepName: string | null; dueOn: Date | null; pendingCount: number | null }>>`
+            SELECT g."workItemId", g."number", g."status"::text AS "status",
+                   CASE WHEN g."status" = 'PLANNED'
+                        THEN (SELECT count(*)::int FROM "pm"."WorkItemReviewStep" p WHERE p."tenantId" = ${t} AND p."roundId" = g."id")
+                        ELSE 0 END AS "stepCount",
+                   o."name" AS "stepName", o."dueOn", o."pendingCount"
+              FROM unnest(${[...new Set(workItemIds)]}::text[]) AS i("id")
+              JOIN LATERAL (
+                    SELECT r."id", r."workItemId", r."number", r."status", row_number() OVER (ORDER BY r."number" DESC) AS "nth"
+                      FROM "pm"."WorkItemReviewRound" r
+                     WHERE r."tenantId" = ${t} AND r."workItemId" = i."id"
+                     ORDER BY r."number" DESC
+                     LIMIT 2) g ON true
+              LEFT JOIN LATERAL (
+                    SELECT s."name", s."dueOn",
+                           (SELECT count(*)::int
+                              FROM (SELECT 1 FROM "pm"."WorkItemReviewer" v
+                                     WHERE v."tenantId" = ${t} AND v."stepId" = s."id" AND v."outcome" IS NULL AND v."withdrawnAt" IS NULL
+                                     LIMIT ${STEP_REVIEWERS_TAKE}) asked) AS "pendingCount"
+                      FROM "pm"."WorkItemReviewStep" s
+                     WHERE s."tenantId" = ${t} AND s."roundId" = g."id" AND s."status" = 'OPEN' AND g."status" = 'OPEN' AND g."nth" = 1
+                     LIMIT 1) o ON true
+             ORDER BY g."workItemId", g."number" DESC`;
+        for (const r of rows) {
+            const steps = r.stepName === null ? [] : [{ name: r.stepName, dueOn: r.dueOn, pendingCount: r.pendingCount ?? 0 }];
+            const rounds = byItem.get(r.workItemId) ?? [];
+            rounds.push({ number: r.number, status: r.status, stepCount: r.stepCount, steps });
+            byItem.set(r.workItemId, rounds);
+        }
+        return byItem;
+    }
+
+    /**
+     * The items whose open step still asks one of `userIds` (A41d), or `null`
+     * when there are more than `REVIEW_FILTER_ITEMS_MAX`. Whether the caller may
+     * see an item is the list's own question. Two indexes answer it alone
+     * (`WorkItemReviewer_asked_idx`, the partial `WorkItemReviewStep_open`).
+     */
+    static async itemIdsAsking(db: PrismaTx, ctx: Pick<RequestContext, 'tenantId'>, userIds: readonly string[]): Promise<string[] | null> {
+        if (userIds.length === 0) return [];
+        const rows = await db.$queryRaw<Array<{ workItemId: string }>>`
+            SELECT DISTINCT v."workItemId"
+              FROM "pm"."WorkItemReviewer" v
+              JOIN "pm"."WorkItemReviewStep" s ON s."tenantId" = ${ctx.tenantId} AND s."id" = v."stepId" AND s."status" = 'OPEN'
+             WHERE v."tenantId" = ${ctx.tenantId} AND v."userId" = ANY(${[...userIds]}::text[]) AND v."outcome" IS NULL AND v."withdrawnAt" IS NULL
+             LIMIT ${REVIEW_FILTER_ITEMS_MAX + 1}`;
+        return rows.length > REVIEW_FILTER_ITEMS_MAX ? null : rows.map((r) => r.workItemId);
+    }
+
     /** The item's PLANNED or OPEN round, with its steps, lists and reviewers. */
     static async liveRound(db: PrismaTx, ctx: Ctx, workItemId: string): Promise<ReviewRoundRow | null> {
         return db.workItemReviewRound.findFirst({
@@ -462,7 +538,7 @@ export class ReviewRepository {
      * being added, when later) to their latest response, their withdrawal or
      * the step's end (NULL while none of those), leaving out spans that ended
      * before `start`. The steps are found as open ones or ones that ended at
-     * or after `start` (`WorkItemReviewStep_tenantId_status_dueOn_idx`,
+     * or after `start` (`WorkItemReviewStep_open`,
      * `WorkItemReviewStep_tenantId_endedAt_idx`); their reviewers by step.
      * Of the items `itemIds` names when given (a filter on current values);
      * the record decides which of the rest are in scope at each instant. At

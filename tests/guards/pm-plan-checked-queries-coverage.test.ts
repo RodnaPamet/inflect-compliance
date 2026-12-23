@@ -103,8 +103,8 @@ describe("the PM module's plan-checked reads, in this repository", () => {
     it('a query held over its budget says why, and to a figure above it', () => {
         const over = PM_PLAN_CHECKED_QUERIES.filter((q) => q.overBudget);
         expect(over.filter((q) => q.overBudget!.upTo <= q.maxBuffers || q.overBudget!.because.length < 40).map((q) => q.name)).toEqual([]);
-        // The five of A41a. One that comes back within its budget leaves this list; none joins it without the owner's decision.
-        expect(over).toHaveLength(5);
+        // Two of A41a's five; A41d brought the others back. One that comes back within its budget leaves this list; none joins it without the owner's decision.
+        expect(over.map((q) => q.name)).toEqual(['my work: to review', 'refs: work items (100 ids)']);
     });
 
     it('every exemption carries a reason, and every query an index or why none', () => {
