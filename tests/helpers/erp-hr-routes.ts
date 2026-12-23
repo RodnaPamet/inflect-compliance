@@ -8,12 +8,20 @@ import { randomUUID } from 'crypto';
 import { NextRequest } from 'next/server';
 import type { PrismaClient } from '@prisma/client';
 import { isValidEgn } from '@/lib/erp/hr/identifiers';
-import { asDate, todayPlus, type HrWorkspace } from './erp-hr-fixtures';
+import { addCalendarDays, isWorkingDay } from '@/lib/working-days';
+import { todayPlus, type HrWorkspace } from './erp-hr-fixtures';
 import { repoRelativeFiles } from './repo-files';
 
 export const ROOT = 'src/app/api/t/[tenantSlug]/erp/hr/';
 export const command = () => `cmd-${randomUUID()}`;
 export const randomId = () => `c${randomUUID().replace(/-/g, '').slice(0, 24)}`;
+
+/** The first working day from `day`, forwards or back, public holidays passed over. */
+export function workingDayFrom(day: string, step: 1 | -1): string {
+    let at = day;
+    while (!isWorkingDay(at)) at = addCalendarDays(at, step);
+    return at;
+}
 
 export function egnOf(serial: number): string {
     const base = `850715${String(serial).padStart(3, '0')}`;
@@ -223,11 +231,9 @@ export async function world(prisma: PrismaClient, at: HrWorkspace, owner: string
     await made(`PUT ${E}/statutory`, {
         statutoryName: `Измислен ${serial}`, identifierKind: 'EGN', personalIdentifier: egnOf(serial), bankIban: 'BG80BNBG96611020345678',
     });
-    let day = todayPlus(-7);
-    while ([0, 6].includes(asDate(day).getUTCDay())) day = new Date(asDate(day).getTime() - 86_400_000).toISOString().slice(0, 10);
+    const day = workingDayFrom(todayPlus(-7), -1);
     await made('POST shifts', { employmentId: e.id, shiftKind: 'WORKED', workedOn: day, startMinute: 540, endMinute: 1080, breakMinutes: 60, commandId: command() });
-    let sick = todayPlus(1);
-    while ([0, 6].includes(asDate(sick).getUTCDay())) sick = new Date(asDate(sick).getTime() + 86_400_000).toISOString().slice(0, 10);
+    const sick = workingDayFrom(todayPlus(1), 1);
     await made('POST absences', {
         employmentId: e.id, absenceKind: 'SICKNESS', startsOn: sick, endsOn: sick, commandId: command(),
         medicalCertificateRef: `CERT-${serial}`, medicalNote: `MEDNOTE ${serial}`,

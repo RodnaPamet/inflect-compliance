@@ -19,7 +19,7 @@ import { PrismaClient, Role } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { asDate, openHrWorkspace, todayPlus, type HrWorkspace } from '../helpers/erp-hr-fixtures';
 import {
-    ROUTES, REACH, SWEPT_APART, CANCEL, E, call, command, egnOf, loadHandlers, bare, nameOf, randomId, route, session, terms, world, type Extra, type Ids, type Key, type Route,
+    ROUTES, REACH, SWEPT_APART, CANCEL, E, call, command, egnOf, loadHandlers, bare, nameOf, randomId, route, session, terms, workingDayFrom, world, type Extra, type Ids, type Key, type Route,
 } from '../helpers/erp-hr-routes';
 import { loadPayrollHandlers } from '../helpers/erp-payroll-routes';
 import { REPO_ROOT, repoRelativeFiles } from '../helpers/repo-files';
@@ -411,8 +411,7 @@ describe('what a list gives away', () => {
         const lead = await w.addMember('lead', Role.READER, ['erp.payroll_view']);
         await w.employ({ employeeId: managerEmployeeId, startOn: todayPlus(-60), accountUserId: lead });
         await prisma.employee.updateMany({ where: { id: { in: [hidden.employeeId, open.employeeId] } }, data: { managerEmployeeId } });
-        let day = todayPlus(3);
-        while ([0, 6].includes(asDate(day).getUTCDay())) day = new Date(asDate(day).getTime() + 86_400_000).toISOString().slice(0, 10);
+        const day = workingDayFrom(todayPlus(12), 1); // past the sickness `world` records
         const waiting = await prisma.erpAbsence.create({
             data: {
                 tenantId: w.tenantId, employmentId: hidden.employmentId, absenceKind: 'UNPAID_LEAVE', absenceStatus: 'REQUESTED',
