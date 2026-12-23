@@ -178,6 +178,24 @@ describe('Revoke All User Sessions', () => {
         expect(await screen.findByText(EN.allRevoked.replace('{count}', '3'))).toBeInTheDocument();
         expect(calls('POST /security/sessions/revoke-all')).toHaveLength(1);
     });
+
+    it('says how many lost only the sessions opened here, and what ends their access', async () => {
+        const user = userEvent.setup();
+        mount({
+            'POST /security/sessions/revoke-all': () =>
+                ok({ success: true, usersAffected: 3, usersLimitedToThisWorkspace: 1, currentSessionKept: true }),
+        });
+        await loaded();
+
+        await user.click(document.getElementById('revoke-all-sessions-btn') as HTMLElement);
+        await user.click(
+            within(await screen.findByRole('dialog')).getByRole('button', { name: EN.revokeAllConfirmLabel }),
+        );
+
+        expect(
+            await screen.findByText(/active members\. .*lost only the sessions opened for this workspace.*deactivate them/),
+        ).toBeInTheDocument();
+    });
 });
 
 describe("Revoking one member's sessions", () => {
@@ -209,6 +227,27 @@ describe("Revoking one member's sessions", () => {
         expect(await screen.findByText(EN.userSessionsRevoked.replace('{name}', 'Bob Builder'))).toBeInTheDocument();
         const [[, init]] = calls('POST /security/sessions/revoke-user');
         expect(JSON.parse(String(init?.body))).toEqual({ targetUserId: 'user-2' });
+    });
+
+    it('says when only the sessions opened for this workspace were ended', async () => {
+        const user = userEvent.setup();
+        mount({
+            'POST /security/sessions/revoke-user': () =>
+                ok({ success: true, userId: 'user-2', newSessionVersion: null, reach: 'THIS_WORKSPACE' }),
+        });
+        await loaded();
+
+        await user.click(screen.getByRole('combobox'));
+        await user.click(await screen.findByRole('option', { name: /Bob Builder/ }));
+        await user.click(document.getElementById('revoke-user-btn') as HTMLElement);
+        await user.click(
+            within(await screen.findByRole('dialog')).getByRole('button', { name: EN.revokeUserConfirmLabel }),
+        );
+
+        expect(
+            await screen.findByText(EN.userSessionsRevokedHereOnly.replace('{name}', 'Bob Builder')),
+        ).toBeInTheDocument();
+        expect(screen.queryByText(EN.userSessionsRevoked.replace('{name}', 'Bob Builder'))).not.toBeInTheDocument();
     });
 
     it("shows the server's sentence when it is refused", async () => {

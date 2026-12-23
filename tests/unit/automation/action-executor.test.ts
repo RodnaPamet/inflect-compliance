@@ -60,6 +60,7 @@ jest.mock('@/app-layer/usecases/risk', () => ({
 }));
 
 import { executeAction } from '@/app-layer/automation/action-executor';
+import { WEBHOOK_MASK } from '@/lib/automation/webhook-mask';
 import { MAX_AGENT_INVOKE_DEPTH } from '@/app-layer/jobs/agent-invoke-dispatch';
 
 const db = {
@@ -775,7 +776,7 @@ describe('WEBHOOK', () => {
         });
         expect(res).toEqual({
             ok: true,
-            summary: 'Webhook https://hooks.example.com/x → 200',
+            summary: `Webhook https://hooks.example.com/${WEBHOOK_MASK} → 200`,
             detail: { status: 200 },
         });
     });
@@ -835,14 +836,35 @@ describe('WEBHOOK', () => {
         const res = await fire({ url: 'https://hooks.example.com/x' });
         expect(res.ok).toBe(false);
         expect(res.summary).toMatch(/redirect refused/i);
+        // The target can repeat the request's own query, so it is not recorded.
+        expect(res.summary).not.toContain('169.254.169.254');
     });
 
-    it('lets a non-SSRF error bubble to the executeAction catch', async () => {
-        safeFetch.mockRejectedValue(new Error('socket hang up'));
+    it('names a failed request by its host and error code, never by its text', async () => {
+        const cause = Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+        safeFetch.mockRejectedValue(
+            Object.assign(new TypeError('fetch failed for https://hooks.example.com/x'), { cause }),
+        );
         const res = await fire({ url: 'https://hooks.example.com/x' });
-        // Rethrown by fireWebhook, caught by executeAction → clean failure.
-        expect(res.ok).toBe(false);
-        expect(res.summary).toBe('Action WEBHOOK failed: socket hang up');
+        expect(res).toEqual({
+            ok: false,
+            summary: `Webhook https://hooks.example.com/${WEBHOOK_MASK} failed: ECONNRESET`,
+        });
+    });
+
+    it('posts to the sealed address, and never to a masked one', async () => {
+        const masked = { url: `https://hooks.example.com/${WEBHOOK_MASK}`, headers: { 'X-Key': WEBHOOK_MASK } };
+        const sealed = JSON.stringify({ url: 'https://hooks.example.com/x', headers: { 'X-Key': 'v' } });
+        await run({ actionType: 'WEBHOOK', actionConfigJson: masked, webhookDestinationEncrypted: sealed });
+        expect(safeFetch.mock.calls[0][0]).toBe('https://hooks.example.com/x');
+        expect(safeFetch.mock.calls[0][1].headers['X-Key']).toBe('v');
+
+        safeFetch.mockClear();
+        for (const webhookDestinationEncrypted of [null, 'v2:not-opened']) {
+            const res = await run({ actionType: 'WEBHOOK', actionConfigJson: masked, webhookDestinationEncrypted });
+            expect(res.ok).toBe(false);
+        }
+        expect(safeFetch).not.toHaveBeenCalled();
     });
 });
 
@@ -939,6 +961,13 @@ describe('INVOKE_AGENT', () => {
     it("keeps '' (a rule caused it, execution unknown) rather than null when no execution is given", async () => {
         await invoke({ data: {} });
         expect(enqueue.mock.calls[0][1].parentExecutionId).toBe('');
+    });
+
+    it('starts the run under the person who last decided the rule, else its author', async () => {
+        const config = { agentId: 'ag-1', workflowKey: 'wf-1' };
+        await run({ actionType: 'INVOKE_AGENT', actionConfigJson: config, decidedByUserId: 'editor-1' });
+        await run({ actionType: 'INVOKE_AGENT', actionConfigJson: config, decidedByUserId: null });
+        expect(enqueue.mock.calls.map((c) => c[1].ownerUserId)).toEqual(['editor-1', 'author-1']);
     });
 
     // #5716. `__agentInvokeDepth` rides `event.data`, stamped by the bus from

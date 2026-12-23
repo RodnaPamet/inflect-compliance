@@ -13,6 +13,7 @@ import {
     HeadObjectCommand,
     DeleteObjectCommand,
     CopyObjectCommand,
+    ListObjectsV2Command,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { env } from '@/env';
@@ -22,12 +23,17 @@ import type {
     WriteResult,
     WriteOptions,
     HeadResult,
+    PrefixDeleteResult,
     DownloadUrlOptions,
     UploadUrlOptions,
     SignedUploadTarget,
 } from './types';
+import { assertTenantPrefix } from './tenant-prefix';
 
 const DEFAULT_MAX_SIZE = 50 * 1024 * 1024; // 50MB
+
+/** Deletes in flight at once during a prefix delete. */
+const PREFIX_DELETE_CONCURRENCY = 10;
 
 function getS3Client(): S3Client {
     const config: ConstructorParameters<typeof S3Client>[0] = {
@@ -190,6 +196,34 @@ export class S3StorageProvider implements StorageProvider {
             Bucket: this.bucket,
             Key: pathKey,
         }));
+    }
+
+    async deletePrefix(prefix: string): Promise<PrefixDeleteResult> {
+        assertTenantPrefix(prefix);
+        let deleted = 0;
+        let failed = 0;
+        let token: string | undefined;
+        do {
+            const page = await this.client.send(new ListObjectsV2Command({
+                Bucket: this.bucket,
+                Prefix: prefix,
+                ContinuationToken: token,
+            }));
+            // The store's filter, asked again here: this list is what gets deleted.
+            const keys = (page.Contents ?? []).flatMap((o) => (o.Key?.startsWith(prefix) ? [o.Key] : []));
+            // One request per key, not DeleteObjects: every S3-compatible store
+            // answers it alike, and one refused key leaves the others deleted.
+            for (let i = 0; i < keys.length; i += PREFIX_DELETE_CONCURRENCY) {
+                const settled = await Promise.allSettled(
+                    keys.slice(i, i + PREFIX_DELETE_CONCURRENCY).map((key) => this.delete(key)),
+                );
+                const refused = settled.filter((r) => r.status === 'rejected').length;
+                failed += refused;
+                deleted += settled.length - refused;
+            }
+            token = page.IsTruncated ? page.NextContinuationToken : undefined;
+        } while (token);
+        return { deleted, failed };
     }
 
     async copy(srcKey: string, destKey: string): Promise<void> {

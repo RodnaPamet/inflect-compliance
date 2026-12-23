@@ -3860,7 +3860,7 @@ enum CrmSubscriptionStatus {
 }
 
 /// How a person came onto a list (P09.1): a marketer added them, or they were
-/// added because their latest consent for the list's purpose was a grant.
+/// added because their consent for the list's purpose stood.
 enum CrmSubscriptionSource {
   MANUAL
   CONSENT

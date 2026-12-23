@@ -477,7 +477,8 @@ export interface RuleChainDispatchPayload {
 export interface AgentInvokeDispatchPayload {
     tenantId: string;
     /**
-     * The rule's author, whose permissions the run executes under.
+     * The person the rule acts as (`automation/acting-person.ts`), whose
+     * permissions the run executes under.
      *
      * Nullable because `AutomationRule.createdByUserId` is — a rule can outlive
      * the account that wrote it. There is then no authority to inherit, and the
@@ -1293,8 +1294,9 @@ export interface AgentKillSwitchDrillPayload {
 }
 
 /**
- * agentic-evidence-emission — turn agent receipts and AI decision records into
- * evidence attached to the agentic controls they discharge.
+ * agentic-evidence-emission — turn agent receipts, AI decision records, harness
+ * scans, probe runs and agents' spending authority into evidence attached to the
+ * controls they discharge.
  *
  * `tenantId` absent is the scheduled sweep, which DISCOVERS the tenants holding
  * a live control linked to a target requirement. Present emits for exactly that

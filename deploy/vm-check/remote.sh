@@ -11,7 +11,8 @@
 #   remote.sh <check>
 #
 #   containers           each container's name, image, state and start time,
-#                        and the image digest the app and worker run
+#                        the image digest the app and worker run, and the
+#                        digest and version of the connection pooler
 #   library-sync         the counts from the last library and crosswalk sync
 #   log-errors           error and fatal log lines in the last 24 hours, counted
 #                        per container and component (or job), with each
@@ -74,6 +75,15 @@
 #                        those name a page on every passage, and how many are
 #                        not indexed at all; plus passages against vectors.
 #                        Counts only (document parsing, ragflow.md)
+#   backup-sizes         what continuous backup would have to copy: the
+#                        database's size, the uploaded files' size and number,
+#                        and how much of its change log the database writes in
+#                        a day. Sizes and counts only
+#   continuous-backup    whether continuous backup is on. If it is: how old the
+#                        newest change in the bucket is, the last whole copy,
+#                        the last copy of the uploaded files, what waits to be
+#                        sent, and the watch's verdict; fails on a fault. If it
+#                        is off, whether anything of it is left behind
 #
 # THE WORKFLOW'S LOGS ARE PUBLIC, because the repository is. So this prints
 # names, states, versions and counts, and never a log line, a row, an
@@ -615,6 +625,17 @@ containers)
         id="$(need "$svc")"
         echo "| $svc | $(docker inspect -f '{{.State.StartedAt}}' "$id") | $(docker inspect -f '{{.Image}}' "$id") |"
     done
+    # The pooler's Compose line names a moving tag, so the table above does not
+    # say which release runs. RepoDigests is the registry's own name for it, the
+    # one a pin is written from; the version is the program's own first line.
+    pooler="$(need pgbouncer)"
+    img="$(docker inspect -f '{{.Image}}' "$pooler")"
+    dig="$(docker inspect -f '{{.RepoDigests}}' "$img" | tr ' []' '\n' | grep -F 'edoburu/pgbouncer@' | head -n 1 | sed 's/.*@//' || true)"
+    echo
+    echo "## Connection pooler"
+    echo
+    echo "Image digest: ${dig:-none recorded}"
+    echo "Version: $(docker exec "$pooler" pgbouncer --version | head -n 1)"
     ;;
 
 library-sync)
@@ -1154,6 +1175,79 @@ SELECT c."sourceModel" AS source,
     WHERE v."tenantId" = c."tenantId" AND v."chunkId" = c.id AND v."contentHash" = c."contentHash")) AS passages_with_a_vector
 FROM "KnowledgeChunk" c GROUP BY 1 ORDER BY 1;
 SQL
+    ;;
+
+backup-sizes)
+    # What a backup has to hold. `wal_bytes` counts every change the database
+    # wrote to its log since its counters last started, so a day's figure is the
+    # average over that time.
+    echo "## Database"
+    echo
+    docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' "$(need postgres)" \
+        sh -c 'psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -P footer=off' <<'SQL'
+SELECT pg_database_size(current_database()) / 1048576 AS app_database_mb,
+  (SELECT sum(pg_database_size(oid))::bigint / 1048576 FROM pg_database) AS all_databases_mb,
+  round(extract(epoch FROM now() - stats_reset) / 86400, 1) AS days_counted,
+  (wal_bytes / 1048576)::bigint AS change_log_mb,
+  (wal_bytes / 1048576 / greatest(extract(epoch FROM now() - stats_reset) / 86400, 0.01))::bigint AS change_log_mb_per_day
+FROM pg_stat_wal;
+SQL
+    echo "## Uploaded files"
+    echo
+    echo "| Files | Size (MB) |"
+    echo "| --- | --- |"
+    found=no
+    for dir in /var/lib/docker/volumes/*_app-uploads/_data; do
+        [ -d "$dir" ] || continue
+        found=yes
+        echo "| $(find "$dir" -type f | wc -l) | $(du -sm "$dir" | awk '{ print $1 }') |"
+    done
+    [ "$found" = yes ] || { echo "the uploaded files' volume was not found" >&2; exit 1; }
+    ;;
+
+continuous-backup)
+    # deploy/continuous-backup/. Its own watch leaves the state it found in a
+    # file of ages, counts and fixed sentences, every minute; this prints that
+    # file and how old it is, and asks the database about the slot itself.
+    unit=inflect-continuous-backup
+    state=/var/lib/inflect-continuous-backup
+    slot="$(docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' "$(need postgres)" \
+        sh -c 'psql -X -q -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+SELECT wal_status || ', ' || CASE WHEN active THEN 'the receiver is connected' ELSE 'no receiver is connected' END
+  || ', ' || coalesce((pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn) / 1048576)::bigint::text, 'an unknown number of') || ' MB not taken'
+FROM pg_replication_slots WHERE slot_name = 'continuous_backup';
+SQL
+)"
+    if [ "$(systemctl is-enabled "$unit-receive.service" 2>/dev/null || true)" != enabled ]; then
+        echo "Continuous backup is OFF. The nightly dump is the only backup of the database, and the uploaded files have none."
+        echo "The VM apply action continuous-backup-on turns it on."
+        if [ -n "$slot" ] || [ -d "$state" ]; then
+            echo
+            echo "Part of it is left behind (replication slot: ${slot:-none}). The VM apply action continuous-backup-off removes it."
+            exit 1
+        fi
+        exit 0
+    fi
+    echo "Continuous backup is ON."
+    echo
+    echo "| Unit | Active | Last result |"
+    echo "| --- | --- | --- |"
+    for name in receive.service send.timer files.timer base.timer watch.timer; do
+        echo "| $unit-$name | $(systemctl is-active "$unit-$name" 2>/dev/null || true) | $(systemctl show -p Result --value "$unit-${name%.*}.service" 2>/dev/null || true) |"
+    done
+    echo
+    echo "Replication slot now: ${slot:-MISSING}"
+    echo
+    [ -r "$state/status" ] || { echo "The watch has not run yet."; exit 1; }
+    age=$(($(date -u +%s) - $(date -u -r "$state/status" +%s)))
+    echo "The watch, $age seconds ago:"
+    echo
+    sed 's/^/- /' "$state/status"
+    if [ -z "$slot" ] || [ "$age" -gt 900 ] || ! grep -qx 'verdict: OK' "$state/status"; then
+        echo
+        echo "NOT WELL."
+        exit 1
+    fi
     ;;
 
 *)

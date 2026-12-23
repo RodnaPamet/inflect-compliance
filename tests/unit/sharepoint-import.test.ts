@@ -44,6 +44,7 @@ jest.mock('@/lib/observability/edge-logger', () => ({
     edgeLogger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() },
 }));
 
+import { FILE_MAX_SIZE_BYTES } from '@/lib/storage';
 import { importSharePointItems, runSharePointDeltaSync, SP_IMPORT_MAX_ITEMS } from '@/app-layer/integrations/providers/sharepoint/import';
 
 const ctx = { tenantId: 't1', userId: 'u1', permissions: { canWrite: true } } as any;
@@ -125,6 +126,13 @@ describe('importSharePointItems', () => {
         const upsertArg = mockDb.integrationSyncMapping.upsert.mock.calls[0][0];
         expect(upsertArg.create.sourceUrl).toBe('https://sp/a');
         expect(upsertArg.create.remoteEntityId).toBe('d1:a');
+    });
+
+    it('downloads a file under the upload limit it is about to meet', async () => {
+        const client = fakeClient();
+        mockGetClient.mockResolvedValue(client);
+        await importSharePointItems(ctx, { connectionId: 'c1', items: [{ driveId: 'd1', itemId: 'a' }] });
+        expect(client.downloadItemContent).toHaveBeenCalledWith('d1', 'a', FILE_MAX_SIZE_BYTES);
     });
 
     it('forwards the destination folder the user picked', async () => {

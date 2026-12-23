@@ -231,6 +231,24 @@ instead of being papered over.
 Enforced by `tests/guards/deterministic-install.test.ts`, which
 fails CI if any install path reverts to `npm install`.
 
+### Every package carries its hash
+
+`npm ci` checks a download against the `integrity` its lockfile entry
+records, and checks nothing when the entry has none: it then installs
+whatever is served for that name and version. Both `integrity` and
+`resolved` are optional to npm, so a lockfile can lose them without any
+command failing. A lockfile rebuilt beside an existing `node_modules`
+takes over the entries as that tree recorded them, and npm keeps an
+entry without a hash as it is until the package's version moves.
+
+So every package in every `package-lock.json` in this repository names
+the address of exactly that release on `registry.npmjs.org` and the
+SHA-512 of the file. One package comes from somewhere else, the scanner
+contract's GitHub release file, and it is listed with its address in
+`tests/guards/lockfile-packages-are-hashed.test.ts`, which holds the
+rule. When it fails, put back `package-lock.json` from `main`, delete
+`node_modules`, run `npm ci`, and make the change again.
+
 ### A worked example — the `@next/swc-*` corruption
 
 Adopting `npm ci` immediately surfaced a real defect that

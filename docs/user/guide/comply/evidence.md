@@ -102,7 +102,7 @@ When you save any form on this page, markup such as HTML tags is removed from th
 
 ### Import a ZIP file
 
-Choose **{{ui:evidence.list.createBulkImport}}**. In **{{ui:evidence.bulkImport.title}}**, drop one .zip file of up to 100 MB. If you want, choose a **{{ui:evidence.bulkImport.defaultControlLabel}}** and type a **{{ui:evidence.bulkImport.folderLabel}}** for every record it creates. Click **{{ui:evidence.bulkImport.startImport}}**. Inflect unpacks the file in the background, and each PDF, Office, image, CSV or JSON file in it becomes its own record; other files are skipped. The form shows the progress and, at the end, how many files were extracted, skipped or failed.
+Choose **{{ui:evidence.list.createBulkImport}}**. In **{{ui:evidence.bulkImport.title}}**, drop one .zip file of up to 100 MB. If you want, choose a **{{ui:evidence.bulkImport.defaultControlLabel}}** and type a **{{ui:evidence.bulkImport.folderLabel}}** for every record it creates. Click **{{ui:evidence.bulkImport.startImport}}**. Inflect unpacks the file in the background, and each PDF, Office, image, CSV or JSON file in it becomes its own record; other files are skipped, and so is a file larger than one evidence file may be. The form shows the progress and, at the end, how many files were extracted, skipped or failed, with the name of each skipped file (up to 50) and why it was skipped.
 
 ### Edit evidence or replace a file
 

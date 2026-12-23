@@ -55,7 +55,7 @@
 
 > [!CAUTION]
 > Losing `DATA_ENCRYPTION_KEY` means **permanent data loss** for all encrypted columns.
-> Rotate responsibly — the backfill script re-encrypts existing data under a new key.
+> Rotate only as [Key rotation caveats](#key-rotation-caveats) says: no backfill script re-encrypts existing data under a new key.
 
 > [!IMPORTANT]
 > **GAP-03 — production fail-fast.** Three independent checks refuse to
@@ -240,7 +240,7 @@ docker compose -f docker-compose.prod.yml exec app \
 
 | Key | Rotation procedure |
 |---|---|
-| `DATA_ENCRYPTION_KEY` | 0. If `LOOKUP_HASH_KEY` and `DERIVED_SUBKEY_KEY` are not set, set both to the CURRENT `DATA_ENCRYPTION_KEY` value and restart first. 1. Set `DATA_ENCRYPTION_KEY_PREVIOUS` to the outgoing key and `DATA_ENCRYPTION_KEY` to the new one, then deploy; `decryptField` falls back to the previous key, so every existing value still reads. 2. For each tenant, `POST /api/t/{slug}/admin/key-rotation`, which enqueues the `key-rotation` job: it re-wraps the tenant's DEK under the new key and re-encrypts any remaining `v1:` values, including the four tenant-scoped models' PII `*Encrypted` columns. `User` and `Account` carry no `tenantId`, so their PII columns are re-encrypted by `scripts/rotate-global-pii.ts` (dry run by default) (#5505). 3. Remove `DATA_ENCRYPTION_KEY_PREVIOUS` only once every tenant reports zero `v1:` values under the old key and the global PII script reports none. `scripts/backfill-encryption.ts` is not a rotation tool (#5244): it only fills empty `*Encrypted` columns and skips any value already encrypted, so it re-encrypts nothing. |
+| `DATA_ENCRYPTION_KEY` | 0. If `LOOKUP_HASH_KEY` and `DERIVED_SUBKEY_KEY` are not set, set both to the CURRENT `DATA_ENCRYPTION_KEY` value and restart first. 1. Set `DATA_ENCRYPTION_KEY_PREVIOUS` to the outgoing key and `DATA_ENCRYPTION_KEY` to the new one, then deploy; `decryptField` falls back to the previous key, so every existing value still reads. 2. For each tenant, `POST /api/t/{slug}/admin/key-rotation`, which enqueues the `key-rotation` job: it re-wraps the tenant's DEK under the new key and re-encrypts any remaining `v1:` values, including the four tenant-scoped models' PII `*Encrypted` columns. `User` and `Account` carry no `tenantId`, so their PII columns are re-encrypted by `scripts/rotate-global-pii.ts` (dry run by default) (#5505), which also covers the encrypted text of the tables every tenant shares. 3. Remove `DATA_ENCRYPTION_KEY_PREVIOUS` only once every tenant reports zero `v1:` values under the old key and the global script reports none. `scripts/backfill-encryption.ts` is not a rotation tool (#5244): it only fills empty `*Encrypted` columns and skips any value already encrypted, so it re-encrypts nothing. |
 | `AUTH_SECRET` | Set new value — existing sessions are invalidated |
 | `POSTGRES_PASSWORD` | Update in both Docker env and `.env.production` |
 
@@ -439,7 +439,7 @@ All 12 critical entity models are intercepted by `SOFT_DELETE_MODELS` in the sof
 
 ### Key rotation caveats
 
-1. **DATA_ENCRYPTION_KEY rotation** goes through the dual-key path in the table above: the outgoing key stays set as `DATA_ENCRYPTION_KEY_PREVIOUS` while the `key-rotation` job re-wraps each tenant's DEK and re-encrypts the remaining `v1:` values. `scripts/backfill-encryption.ts` cannot do this (#5244) and must not be used for it.
+1. **DATA_ENCRYPTION_KEY rotation** goes through the dual-key path in the table above: the outgoing key stays set as `DATA_ENCRYPTION_KEY_PREVIOUS` while the `key-rotation` job re-wraps each tenant's DEK and re-encrypts the remaining `v1:` values.
 2. During rotation, new writes use the new key and existing values still read: `decryptField` tries the primary key and falls back to `DATA_ENCRYPTION_KEY_PREVIOUS`. Removing that variable before every tenant has been swept is what makes values unreadable, not the rotation itself. `v2:` values are wrapped under the tenant DEK and are untouched by a master-key rotation.
 3. **AUTH_SECRET** rotation invalidates all existing sessions immediately — users must re-authenticate. (`JWT_SECRET` is still required by the env schema but signs nothing since the legacy `token` cookie was removed.)
 

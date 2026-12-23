@@ -3,8 +3,7 @@
  *
  * `pii-middleware` writes its own `*Encrypted` columns with v1 `encryptField`,
  * and they are NOT in `ENCRYPTED_FIELDS`. The master-KEK rotation sweep walked
- * only that manifest, and nothing else re-encrypted them
- * (`scripts/backfill-encryption.ts` skips values that are already encrypted).
+ * only that manifest, and nothing else re-encrypted them.
  * So the runbook's "every tenant reports zero v1 rows, now remove
  * DATA_ENCRYPTION_KEY_PREVIOUS" was true of the manifest and false of the
  * database, and the first read after that step returned null for every

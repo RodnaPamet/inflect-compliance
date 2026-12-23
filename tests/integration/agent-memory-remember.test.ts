@@ -9,10 +9,12 @@
  *   - An address naming one ACTIVE member is kept with `subjectUserId`; an
  *     address naming nobody here drops the fact (owner decision D-MEM-8).
  *   - With the workspace's switch off, nothing is written.
+ *   - A run that read a module's records or a member's own mail remembers
+ *     nothing at all, whichever tool it was and whatever its answer says.
  */
 jest.mock('@/lib/agentic/memory/remember-brake', () => ({ AGENT_MEMORY_REMEMBER_ACTIVE: true }));
 // The run's ledger and Art 12 rows are the engine's, asserted in the unit
-// suite; this run has no WorkflowRun row for them to name.
+// suite.
 jest.mock('@/lib/agentic/drivers/step-recorder', () => ({ recordStep: jest.fn(async () => undefined) }));
 jest.mock('@/lib/agentic/tool-runner/model-decision', () => ({ recordToolRunnerDecision: jest.fn(async () => undefined) }));
 
@@ -33,6 +35,7 @@ import type { RequestContext } from '@/app-layer/types';
 import { StubEmbeddingProvider } from '@/lib/ai/embeddings';
 import { rememberAfterRun, type RememberRuntime } from '@/lib/agentic/tool-runner/remember';
 import type { WorkflowDefinition } from '@/lib/agentic/workflow-types';
+import { readsPersonalData, recordPersonalRead } from '@/lib/mcp/personal-reads';
 
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: DB_URL }), transactionOptions: TENANT_TX_OPTIONS });
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
@@ -61,6 +64,21 @@ const ABOUT_OUTSIDER = 'nobody@elsewhere.test signs off quarterly reviews.';
 
 function reply(text: string) {
     return { model: 'claude-test', stop_reason: 'end_turn', content: [{ type: 'text', text }], usage: { input_tokens: 10, output_tokens: 10 } };
+}
+
+/** The run the pass follows, as admission writes it: it has read nothing personal yet. */
+async function seedRun(agentId: string, runId = `run-${agentId}`): Promise<void> {
+    await prisma.workflowRun.create({
+        data: {
+            id: runId,
+            tenantId: T,
+            workflowKey: DEF.key,
+            agentId,
+            startedByUserId: USER,
+            contextJson: '{}',
+            readPersonalData: false,
+        },
+    });
 }
 
 function runtime(agentId: string, replies: unknown[]): { rt: RememberRuntime; create: jest.Mock } {
@@ -131,6 +149,8 @@ describeFn('agent memory: remember after a run', () => {
         await prisma.tenantMembership.create({ data: { tenantId: T, userId: USER, role: 'OWNER', status: 'ACTIVE' } });
         agentA = await seedAgent('remembering');
         agentB = await seedAgent('bystander');
+        await seedRun(agentA);
+        await seedRun(agentB);
         await setAgentOversightSettings(owner(), { agentMemoryEnabled: true });
     });
 
@@ -208,5 +228,25 @@ describeFn('agent memory: remember after a run', () => {
         } finally {
             await setAgentOversightSettings(owner(), { agentMemoryEnabled: true });
         }
+    });
+
+    // The reads go through the real funnel entry the engines call, so the mark
+    // is the one a run gets and not one this suite writes.
+    it.each([
+        ['a module’s records', { name: 'crm_list_deals' }],
+        ['a member’s own mail and files', { name: 'ext_conn__fetch', personalSource: true as const }],
+    ])('a run that read %s remembers nothing', async (_label, tool) => {
+        const agent = await seedAgent(`reader-${randomUUID().slice(0, 6)}`);
+        await seedRun(agent);
+        expect(readsPersonalData(tool)).toBe(true);
+        await recordPersonalRead(run(agent), { runId: `run-${agent}`, seen: false });
+
+        const { rt, create } = runtime(agent, [
+            reply(JSON.stringify({ facts: [{ text: NEW, category: 'FACT', namesPerson: false }] })),
+        ]);
+        const said = { ...CONVERSATION, finalText: 'The Rila deal is worth 900,000.' };
+        expect(await rememberAfterRun(rt, said, EMBED)).toMatchObject({ outcome: 'skipped', reason: 'PERSONAL_SOURCE' });
+        expect(create).not.toHaveBeenCalled();
+        expect((await listAgentMemories(owner(), agent)).memories).toEqual([]);
     });
 });

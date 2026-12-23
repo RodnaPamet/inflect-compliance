@@ -1,0 +1,14 @@
+#
+# Every 30 seconds after the last run ended, so two never overlap.
+#
+[Unit]
+Description=Continuous backup: every 30 seconds
+
+[Timer]
+OnActiveSec=5s
+OnUnitInactiveSec=30s
+AccuracySec=1s
+Unit=inflect-continuous-backup-send.service
+
+[Install]
+WantedBy=timers.target

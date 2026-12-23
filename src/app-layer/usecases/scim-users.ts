@@ -8,7 +8,9 @@
  * ═══════════════════════════════════════════════════════════════════════
  *
  * SCIM create → create User + TenantMembership (ACTIVE, READER by default)
- * SCIM get/list → read User + membership for tenant
+ *   … for a person who already has an account and is not tied to the
+ *     workspace → invite them; they join by accepting (scim-invited-users.ts)
+ * SCIM get/list → read User + membership for tenant, and the invited
  * SCIM patch/put → update User fields + membership active/inactive
  * SCIM deactivate (active=false) → set membership status=DEACTIVATED
  * SCIM activate (active=true) → set membership status=ACTIVE
@@ -44,13 +46,19 @@
  * 3. All operations are tenant-scoped via ScimContext.tenantId
  * 4. Historical records (audit, evidence, tasks) remain intact after deprovisioning
  * 5. All mutations emit structured audit events (SCIM_USER_*)
+ * 6. SCIM never makes a member of somebody who belongs elsewhere: a person with
+ *    an account of their own joins by accepting an invitation.
+ * 7. `User.name` is every workspace's, so SCIM writes it only for a person
+ *    this workspace may act for (`@/lib/auth/membership-agreement`).
  */
-import { tenantEditionAdmitsRole } from '@/lib/edition/tenant-edition';
 import prisma from '@/lib/prisma';
+import { runInTenantContext } from '@/lib/db-context';
 import { Prisma } from '@prisma/client';
 import { logger } from '@/lib/observability/logger';
 import { hashForLookup } from '@/lib/security/encryption';
 import { hashEmailForLog } from '@/lib/auth/security-events';
+import { readPersonReach } from '@/lib/auth/membership-agreement';
+import { scimRoleForEdition } from '@/lib/scim/edition-role';
 import { parseScimEqFilter } from '@/lib/scim/filter';
 import { ScimForbiddenError, type ScimContext } from '@/lib/scim/auth';
 import {
@@ -61,9 +69,30 @@ import {
     type ScimAssignableRole,
 } from '@/lib/scim/roles';
 import { SCIM_SCHEMAS, type ScimUser } from '@/lib/scim/types';
-import { normaliseScimPatchOperations, readScimBoolean } from '@/lib/scim/patch';
+import {
+    normaliseScimPatchOperations,
+    readScimBoolean,
+    type NormalisedScimPatchOperation,
+} from '@/lib/scim/patch';
+import { buildSystemContext } from '../context-system';
+import { emitScimAudit } from '../events/scim-audit';
 import { notifyOwnersOfScimAiAdminDeprovision } from '../notifications/scim-deprovision';
-import { appendAuditEntry } from '@/lib/audit/audit-writer';
+import { lockAuditorIndependence } from './auditor-independence';
+import {
+    clearStandingInTx,
+    reportAuditorsOfEndedMembersInTx,
+    standingClearedDetails,
+    type HeldStanding,
+} from './membership-standing';
+import {
+    changeInvitedScimUser,
+    findScimInviteById,
+    inviteScimUser,
+    readScimInvitedPeople,
+    scimResourceIdOf,
+    toInvitedScimUser,
+    withdrawScimUser,
+} from './scim-invited-users';
 
 // ─── Constants ───────────────────────────────────────────────────────
 
@@ -79,51 +108,6 @@ import { appendAuditEntry } from '@/lib/audit/audit-writer';
 const SCIM_ROLE_MAP: Record<string, ScimAssignableRole> = Object.fromEntries(
     SCIM_ASSIGNABLE_ROLES.map((role) => [role.toLowerCase(), role]),
 );
-
-// ─── Audit Helper ────────────────────────────────────────────────────
-
-/**
- * Emit a structured SCIM audit event to the immutable audit log.
- * Uses actorType='SCIM' since SCIM operations have no user session.
- *
- * `entityId` is the person's user id, and it is the only thing that names
- * them: `details` carries no e-mail address, SCIM `userName` or name (#5950,
- * owner decision 2026-11-25), because the row is streamed to the tenant's
- * SIEM and outlives an erasure.
- */
-async function emitScimAudit(
-    tenantId: string,
-    action: string,
-    entityId: string,
-    details: Record<string, unknown>
-): Promise<void> {
-    try {
-        await appendAuditEntry({
-            tenantId,
-            userId: null,
-            actorType: 'SCIM',
-            entity: 'TenantMembership',
-            entityId,
-            action,
-            detailsJson: {
-                category: 'scim_provisioning',
-                schemaVersion: 1,
-                ...details,
-                // A deprovision names the person by id under the key every
-                // removal shares (#5940), as `MEMBER_REMOVED` does. `entityId`
-                // is already the user id here; the shared key is what a DSAR
-                // erasure's TARGET_RECORD read looks for.
-                ...(action === 'SCIM_USER_DEACTIVATED' ? { targetUserId: entityId } : {}),
-            },
-        });
-    } catch (err) {
-        // Audit failures must never block SCIM provisioning
-        logger.error('SCIM audit event failed', {
-            component: 'scim', action, entityId,
-            error: err instanceof Error ? err : new Error(String(err)),
-        });
-    }
-}
 
 // ─── Membership Protection ───────────────────────────────────────────
 
@@ -191,21 +175,6 @@ async function noticeAiAdminDeprovision(
 // ─── Role Resolution ─────────────────────────────────────────────────
 
 /**
- * The role SCIM writes in this workspace (Infleqt Audit 1c). An audit firm's
- * workspace holds Partner, Manager and Auditor only, and SCIM writes none of
- * the first two, so a Reader or Editor it resolved (its default is Reader) is
- * written as Auditor, the firm's staff role, and logged. Refusing instead
- * would fail every default push from a firm's identity provider.
- */
-async function scimRoleForEdition(tenantId: string, role: ScimAssignableRole): Promise<ScimAssignableRole> {
-    if (await tenantEditionAdmitsRole({ tenantId }, role)) return role;
-    logger.warn('SCIM role outside the edition, written as AUDITOR', {
-        component: 'scim', tenantId, requestedRole: role,
-    });
-    return 'AUDITOR';
-}
-
-/**
  * Safely resolve a SCIM role value to a local Role enum.
  *
  * If the value is not in the allow-list (or is "admin"), returns
@@ -232,17 +201,20 @@ export function resolveScimRole(
 // ─── Helpers ─────────────────────────────────────────────────────────
 
 /**
- * Map a User + TenantMembership to a SCIM User resource.
+ * Map a User + TenantMembership to a SCIM User resource. `resourceId` is the
+ * id the identity provider was given for this person, when it is not their
+ * user id (they joined by a SCIM invitation).
  */
 export function toScimUser(
     user: { id: string; email: string; name: string | null; createdAt: Date; updatedAt: Date },
     membership: { status: string; role?: string } | null,
-    baseUrl: string
+    baseUrl: string,
+    resourceId: string = user.id,
 ): ScimUser {
     const nameParts = (user.name || '').split(' ');
     return {
         schemas: [SCIM_SCHEMAS.User],
-        id: user.id,
+        id: resourceId,
         userName: user.email,
         name: {
             formatted: user.name || undefined,
@@ -258,9 +230,28 @@ export function toScimUser(
             resourceType: 'User',
             created: user.createdAt.toISOString(),
             lastModified: user.updatedAt.toISOString(),
-            location: `${baseUrl}/api/scim/v2/Users/${user.id}`,
+            location: `${baseUrl}/api/scim/v2/Users/${resourceId}`,
         },
     };
+}
+
+/** Who a SCIM resource id names here: a member, or a person invited and not joined. */
+async function findScimPerson(tenantId: string, resourceId: string) {
+    const byUserId = await prisma.tenantMembership.findFirst({
+        where: { tenantId, userId: resourceId },
+        include: { user: true },
+    });
+    if (byUserId) return { kind: 'member' as const, membership: byUserId };
+
+    const invite = await findScimInviteById(tenantId, resourceId);
+    if (!invite) return null;
+    // The invitation's id goes on naming them once they have joined.
+    const joined = await prisma.tenantMembership.findFirst({
+        where: { tenantId, user: { emailHash: hashForLookup(invite.email) } },
+        include: { user: true },
+    });
+    if (joined) return { kind: 'member' as const, membership: joined };
+    return { kind: 'invited' as const, invite };
 }
 
 // ─── List Users ──────────────────────────────────────────────────────
@@ -283,11 +274,14 @@ export async function scimListUsers(
     // to the whole population. `userName` is the email, matched by its lookup
     // hash because the address itself is encrypted; anything else is refused.
     const parsed = parseScimEqFilter(filter, ['userName'] as const);
-    if (parsed) {
-        memberWhere.user = { emailHash: hashForLookup(parsed.value.trim().toLowerCase()) };
+    const email = parsed?.value.trim().toLowerCase();
+    if (email !== undefined) {
+        memberWhere.user = { emailHash: hashForLookup(email) };
     }
 
-    const [memberships, total] = await Promise.all([
+    const skip = startIndex - 1;
+    const take = Math.min(count, 200);
+    const [memberships, memberTotal, invited] = await Promise.all([
         prisma.tenantMembership.findMany({
             where: memberWhere,
             include: {
@@ -295,32 +289,36 @@ export async function scimListUsers(
                     select: { id: true, email: true, name: true, createdAt: true, updatedAt: true },
                 },
             },
-            skip: startIndex - 1,
-            take: Math.min(count, 200),
+            skip,
+            take,
             orderBy: { createdAt: 'asc' },
         }),
         prisma.tenantMembership.count({ where: memberWhere }),
+        readScimInvitedPeople(ctx.tenantId, baseUrl, email),
     ]);
-    const resources = memberships.map(m => toScimUser(m.user, m, baseUrl));
+    const members = memberships.map((m) =>
+        toScimUser(m.user, m, baseUrl, invited.resourceIdByUserId.get(m.user.id)));
 
-    return { resources, total, startIndex };
+    // The people who have not joined follow the members, as one sequence: a
+    // page takes them where the members end.
+    const from = Math.max(0, skip - memberTotal);
+    const waiting = invited.notJoined.slice(from, from + Math.max(0, take - members.length));
+
+    return {
+        resources: [...members, ...waiting],
+        total: memberTotal + invited.notJoined.length,
+        startIndex,
+    };
 }
 
 // ─── Get User ────────────────────────────────────────────────────────
 
-export async function scimGetUser(ctx: ScimContext, userId: string, baseUrl: string) {
-    const membership = await prisma.tenantMembership.findFirst({
-        where: { tenantId: ctx.tenantId, userId },
-        include: {
-            user: {
-                select: { id: true, email: true, name: true, createdAt: true, updatedAt: true },
-            },
-        },
-    });
-
-    if (!membership) return null;
-
-    return toScimUser(membership.user, membership, baseUrl);
+export async function scimGetUser(ctx: ScimContext, resourceId: string, baseUrl: string): Promise<ScimUser | null> {
+    const person = await findScimPerson(ctx.tenantId, resourceId);
+    if (!person) return null;
+    if (person.kind === 'invited') return toInvitedScimUser(person.invite, baseUrl);
+    const { user } = person.membership;
+    return toScimUser(user, person.membership, baseUrl, await scimResourceIdOf(ctx.tenantId, user));
 }
 
 // ─── Create User ─────────────────────────────────────────────────────
@@ -334,16 +332,54 @@ export interface ScimCreateUserInput {
     roles?: Array<{ value: string }>;
 }
 
+/** The name the caller sent, however they spelled it. */
+function sentName(input: ScimCreateUserInput): string | undefined {
+    return input.displayName
+        || input.name?.formatted
+        || [input.name?.givenName, input.name?.familyName].filter(Boolean).join(' ')
+        || undefined;
+}
+
+/**
+ * The membership that already ties this account to the workspace's own
+ * organization: an ACTIVE one in another of its live workspaces. The two
+ * roles held by a person from outside it (a client, an External auditor)
+ * tie nobody. The one that records the person's own joining comes first, so
+ * the new membership can carry that record over.
+ */
+async function findOrganizationTie(tenantId: string, userId: string): Promise<{ acceptedAt: Date | null } | null> {
+    const tenant = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { organizationId: true } });
+    if (!tenant?.organizationId) return null;
+    return prisma.tenantMembership.findFirst({
+        where: {
+            userId,
+            tenantId: { not: tenantId },
+            status: 'ACTIVE',
+            role: { notIn: ['CLIENT', 'EXTERNAL_AUDITOR'] },
+            tenant: { organizationId: tenant.organizationId, deletedAt: null },
+        },
+        orderBy: { acceptedAt: { sort: 'asc', nulls: 'last' } },
+        select: { acceptedAt: true },
+    });
+}
+
+/**
+ * `POST /Users`. What it makes depends on who the address belongs to:
+ *
+ *   - nobody: an account and an ACTIVE membership, at once;
+ *   - a member here, or an earlier one: that membership, reactivated;
+ *   - a member of another workspace of the same organization: a membership,
+ *     at once;
+ *   - anybody else with an account: an invitation. They are a member when
+ *     they accept it, and `active: false` until then.
+ */
 export async function scimCreateUser(
     ctx: ScimContext,
     input: ScimCreateUserInput,
     baseUrl: string
 ): Promise<{ user: ScimUser; created: boolean }> {
     const email = input.userName.toLowerCase();
-    const displayName = input.displayName
-        || input.name?.formatted
-        || [input.name?.givenName, input.name?.familyName].filter(Boolean).join(' ')
-        || email.split('@')[0];
+    const displayName = sentName(input) ?? email.split('@')[0];
 
     // Resolve role from SCIM input (safe allow-list)
     const roleInput = input.roles?.[0]?.value;
@@ -394,14 +430,11 @@ export async function scimCreateUser(
             }
 
             if (mayReactivate) {
-                await prisma.tenantMembership.update({
-                    where: { id: existingMembership.id },
-                    data: { status: 'ACTIVE', deactivatedAt: null },
-                });
+                const cleared = await writeMembershipStatus(ctx, existingMembership, 'ACTIVE', null);
 
                 await emitScimAudit(ctx.tenantId, 'SCIM_USER_REACTIVATED', existingUser.id, {
                     previousStatus: existingMembership.status, role: existingMembership.role,
-                    tokenLabel: ctx.tokenLabel,
+                    tokenLabel: ctx.tokenLabel, ...standingClearedDetails(cleared),
                 });
 
                 logger.info('SCIM reactivated existing user', { component: 'scim', userId: existingUser.id });
@@ -412,18 +445,29 @@ export async function scimCreateUser(
                     existingUser,
                     { status: mayReactivate ? 'ACTIVE' : existingMembership.status },
                     baseUrl,
+                    await scimResourceIdOf(ctx.tenantId, existingUser),
                 ),
                 created: false,
             };
         }
 
-        // User exists but no membership — add to tenant
+        // An account with no membership here. Only one the organization
+        // already has as a member is added; everybody else is asked.
+        const tie = await findOrganizationTie(ctx.tenantId, existingUser.id);
+        if (!tie) {
+            return inviteScimUser(
+                ctx,
+                { email, role, active: input.active !== false, name: sentName(input) },
+                baseUrl,
+            );
+        }
         const membership = await prisma.tenantMembership.create({
             data: {
                 tenantId: ctx.tenantId,
                 userId: existingUser.id,
                 role,
                 status: input.active === false ? 'DEACTIVATED' : 'ACTIVE',
+                acceptedAt: tie.acceptedAt,
             },
         });
 
@@ -432,7 +476,12 @@ export async function scimCreateUser(
         });
 
         return {
-            user: toScimUser(existingUser, membership, baseUrl),
+            user: toScimUser(
+                existingUser,
+                membership,
+                baseUrl,
+                await scimResourceIdOf(ctx.tenantId, existingUser),
+            ),
             created: true,
         };
     }
@@ -443,6 +492,9 @@ export async function scimCreateUser(
             data: { email, emailHash: hashForLookup(email), name: displayName },
         });
 
+        // No `acceptedAt`: the workspace made this account, the person has
+        // not answered for it yet. It limits nothing while they belong to no
+        // other customer (`@/lib/auth/membership-agreement`).
         const membership = await tx.tenantMembership.create({
             data: {
                 tenantId: ctx.tenantId,
@@ -484,55 +536,51 @@ export interface ScimPatchOperation {
     value?: unknown;
 }
 
+/** What a PATCH asks for, read once for a member and for an invited person. */
+interface ScimUserPatch {
+    name?: string;
+    status?: 'ACTIVE' | 'DEACTIVATED';
+    role?: ScimAssignableRole;
+    changes: string[];
+}
+
 /**
- * PATCH — `op` is matched case-insensitively, `active` is read as a SCIM
- * boolean (`"True"`/`"False"` included, anything else a 400), and an
- * unrecognised `op` is a 400 — all before anything is written. See
- * `@/lib/scim/patch` for why each of those was a silent wrong answer (#5370).
+ * Read the operations. `currentName` is the name a lone given or family name
+ * is written into: a member's own, and nothing for an invited person, whose
+ * account this workspace does not read.
  */
-export async function scimPatchUser(
-    ctx: ScimContext,
-    userId: string,
-    rawOperations: readonly ScimPatchOperation[],
-    baseUrl: string
-): Promise<ScimUser | null> {
-    const operations = normaliseScimPatchOperations(rawOperations);
-    const membership = await prisma.tenantMembership.findFirst({
-        where: { tenantId: ctx.tenantId, userId },
-        include: { user: true },
-    });
-
-    if (!membership) return null;
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const userUpdates: Record<string, any> = {};
-    let statusUpdate: 'ACTIVE' | 'DEACTIVATED' | undefined;
-    let roleUpdate: ScimAssignableRole | undefined;
-    const changes: string[] = [];
+async function readScimUserPatch(
+    tenantId: string,
+    resourceId: string,
+    operations: readonly NormalisedScimPatchOperation[],
+    currentName: string | null,
+): Promise<ScimUserPatch> {
+    const patch: ScimUserPatch = { changes: [] };
+    const { changes } = patch;
 
     for (const op of operations) {
         if (op.op === 'replace' || op.op === 'add') {
             const path = op.path?.toLowerCase();
 
             if (path === 'active') {
-                statusUpdate = readScimBoolean(op.value, 'active') ? 'ACTIVE' : 'DEACTIVATED';
-                changes.push(`active=${statusUpdate}`);
+                patch.status = readScimBoolean(op.value, 'active') ? 'ACTIVE' : 'DEACTIVATED';
+                changes.push(`active=${patch.status}`);
             } else if (path === 'displayname' || path === 'name.formatted') {
-                userUpdates.name = String(op.value);
+                patch.name = String(op.value);
                 changes.push('displayName');
             } else if (path === 'name.givenname') {
-                const currentParts = (membership.user.name || '').split(' ');
+                const currentParts = (currentName || '').split(' ');
                 currentParts[0] = String(op.value);
-                userUpdates.name = currentParts.join(' ');
+                patch.name = currentParts.join(' ');
                 changes.push('givenName');
             } else if (path === 'name.familyname') {
-                const currentParts = (membership.user.name || '').split(' ');
+                const currentParts = (currentName || '').split(' ');
                 if (currentParts.length > 1) {
                     currentParts[currentParts.length - 1] = String(op.value);
                 } else {
                     currentParts.push(String(op.value));
                 }
-                userUpdates.name = currentParts.join(' ');
+                patch.name = currentParts.join(' ');
                 changes.push('familyName');
             } else if (path === 'roles') {
                 // Role mapping from SCIM — safe allow-list
@@ -541,12 +589,12 @@ export async function scimPatchUser(
                     const { role, blocked, requestedRole } = resolveScimRole(roles[0].value);
                     if (blocked) {
                         logger.warn('SCIM role mapping blocked in PATCH', {
-                            component: 'scim', requestedRole, userId,
+                            component: 'scim', requestedRole, userId: resourceId,
                         });
                         changes.push(`role_blocked=${requestedRole}`);
                     } else {
-                        roleUpdate = await scimRoleForEdition(ctx.tenantId, role);
-                        changes.push(`role=${roleUpdate}`);
+                        patch.role = await scimRoleForEdition(tenantId, role);
+                        changes.push(`role=${patch.role}`);
                     }
                 }
             } else if (!path) {
@@ -556,46 +604,69 @@ export async function scimPatchUser(
                     : undefined;
                 if (val) {
                     if ('active' in val) {
-                        statusUpdate = readScimBoolean(val.active, 'active') ? 'ACTIVE' : 'DEACTIVATED';
-                        changes.push(`active=${statusUpdate}`);
+                        patch.status = readScimBoolean(val.active, 'active') ? 'ACTIVE' : 'DEACTIVATED';
+                        changes.push(`active=${patch.status}`);
                     }
                     if ('displayName' in val) {
-                        userUpdates.name = String(val.displayName);
+                        patch.name = String(val.displayName);
                         changes.push('displayName');
                     }
                     if ('name' in val && typeof val.name === 'object') {
                         const n = val.name as Record<string, string>;
-                        userUpdates.name = [n.givenName, n.familyName].filter(Boolean).join(' ') || n.formatted;
+                        patch.name = [n.givenName, n.familyName].filter(Boolean).join(' ') || n.formatted;
                         changes.push('name');
                     }
                 }
             }
         }
     }
+    return patch;
+}
 
-    // Apply user profile updates. Guarded for the same reason as the PUT path:
-    // `User.name` is global, so an unguarded write here lets one tenant's SCIM
-    // token rename another tenant's ADMIN. Unlike the status guard below, this
-    // one is NOT narrowed to a real transition — there is no value the write
-    // could carry that makes it safe against a protected principal.
-    if (Object.keys(userUpdates).length > 0) {
-        if (await isUserProtectedInAnyTenant(userId)) {
-            logger.warn('SCIM profile write skipped on a protected membership', {
-                component: 'scim',
-                operation: 'patch:profile',
-                userId,
-                tenantId: ctx.tenantId,
-                role: membership.role,
-            });
-        } else {
-            await prisma.user.update({
-                where: { id: userId },
-                data: userUpdates,
-            });
-        }
+/**
+ * PATCH — `op` is matched case-insensitively, `active` is read as a SCIM
+ * boolean (`"True"`/`"False"` included, anything else a 400), and an
+ * unrecognised `op` is a 400 — all before anything is written. See
+ * `@/lib/scim/patch` for why each of those was a silent wrong answer (#5370).
+ */
+export async function scimPatchUser(
+    ctx: ScimContext,
+    resourceId: string,
+    rawOperations: readonly ScimPatchOperation[],
+    baseUrl: string
+): Promise<ScimUser | null> {
+    const operations = normaliseScimPatchOperations(rawOperations);
+    const person = await findScimPerson(ctx.tenantId, resourceId);
+    if (!person) return null;
+
+    if (person.kind === 'invited') {
+        const asked = await readScimUserPatch(ctx.tenantId, resourceId, operations, null);
+        return changeInvitedScimUser(
+            ctx,
+            person.invite,
+            {
+                active: asked.status === undefined ? undefined : asked.status === 'ACTIVE',
+                role: asked.role,
+                name: asked.name?.trim() || undefined,
+                operation: 'PATCH',
+            },
+            baseUrl,
+        );
+    }
+
+    const { membership } = person;
+    const { userId } = membership;
+    const patch = await readScimUserPatch(ctx.tenantId, userId, operations, membership.user.name);
+    const { status: statusUpdate, role: roleUpdate, changes } = patch;
+
+    // Unlike the status guard below, the rule on a name is NOT narrowed to a
+    // real transition: it is asked of the person, not of the value.
+    if (patch.name !== undefined) {
+        await writeAccountName(ctx, membership, patch.name, 'patch:profile');
     }
 
     // Apply membership status update
+    let cleared: HeldStanding | undefined;
     if (statusUpdate) {
         // Only a REAL transition is refused. A full IdP sync re-pushes
         // `active: true` for every user every cycle; 403-ing that on an ADMIN
@@ -605,13 +676,12 @@ export async function scimPatchUser(
             assertScimMayWrite(membership, 'patch:active', userId, ctx.tenantId);
         }
         const deactivatedAt = new Date();
-        await prisma.tenantMembership.update({
-            where: { id: membership.id },
-            data: {
-                status: statusUpdate,
-                ...(statusUpdate === 'DEACTIVATED' ? { deactivatedAt } : { deactivatedAt: null }),
-            },
-        });
+        cleared = await writeMembershipStatus(
+            ctx,
+            membership,
+            statusUpdate,
+            statusUpdate === 'DEACTIVATED' ? deactivatedAt : null,
+        );
         if (statusUpdate === 'DEACTIVATED') {
             await noticeAiAdminDeprovision(ctx.tenantId, membership, deactivatedAt);
         }
@@ -635,6 +705,7 @@ export async function scimPatchUser(
         previousStatus: membership.status,
         newStatus: statusUpdate || membership.status,
         tokenLabel: ctx.tokenLabel,
+        ...standingClearedDetails(cleared),
     });
 
     // Attribute NAMES only (#5318). The audit row holds names only too for the
@@ -644,137 +715,138 @@ export async function scimPatchUser(
         component: 'scim', userId, changedAttributes: changes.map((c) => c.split('=')[0]),
     });
 
-    return scimGetUser(ctx, userId, baseUrl);
+    return scimGetUser(ctx, resourceId, baseUrl);
 }
 
+/**
+ * Write a membership's status, and clear what was given to the membership when
+ * that ends it or brings it back (`usecases/membership-standing.ts`). Answers
+ * with what was cleared, for the audit row.
+ *
+ * A push that repeats ACTIVE for an active member ends and brings back
+ * nothing, so it stays the one write it always was: a full directory sync
+ * sends one for everybody, every cycle.
+ */
+async function writeMembershipStatus(
+    ctx: ScimContext,
+    membership: { id: string; userId: string; status: string },
+    status: 'ACTIVE' | 'DEACTIVATED',
+    deactivatedAt: Date | null,
+): Promise<HeldStanding | undefined> {
+    const write = { where: { id: membership.id }, data: { status, deactivatedAt } };
+    if (status === 'ACTIVE' && membership.status === 'ACTIVE') {
+        await prisma.tenantMembership.update(write);
+        return undefined;
+    }
+    const { tenantId } = ctx;
+    const systemCtx = buildSystemContext({ tenantId, job: 'scim' });
+    return runInTenantContext(systemCtx, async (db) => {
+        // First, before any row: the member may own an auditor agent.
+        await lockAuditorIndependence(db, systemCtx);
+        await db.tenantMembership.update(write);
+        const cleared = await clearStandingInTx(db, { tenantId, userId: membership.userId });
+        if (status === 'DEACTIVATED') await reportAuditorsOfEndedMembersInTx(db, systemCtx, cleared);
+        return cleared[0];
+    });
+}
 
 /**
- * Is this user protected ANYWHERE — not just in the caller's tenant?
- *
- * The distinction is the whole point, and getting it wrong is a mistake that
- * LOOKS correct. `scimPutUser`/`scimPatchUser` resolve `membership` with
- * `findFirst({ where: { tenantId: ctx.tenantId, userId } })`, so
- * `isScimProtectedRole(membership.role)` asks "is the victim protected in MY
- * tenant". That is the right question for the STATUS and ROLE writes, because
- * both fields live on `TenantMembership` and a tenant may legitimately manage
- * its own.
- *
- * It is the wrong question for the profile write, because `User.name` is on
- * the GLOBAL user row. A user who is READER in tenant A and OWNER in tenant B
- * is unprotected by the tenant-local check — in tenant A they are a READER —
- * so tenant A's SCIM token renames tenant B's owner. The predicate must match
- * the blast radius of the write it guards: global write, global predicate.
- *
- * And there is no pre-existing-membership precondition to rely on:
- * `scimCreateUser` resolves an existing global User by email hash and
- * provisions a READER membership when none exists, returning the real
- * `User.id`. So `POST /Users` followed by `PUT /Users/:id` is the entire chain
- * from a freshly minted token.
+ * Does this user hold a role SCIM does not manage ANYWHERE, not just in the
+ * caller's tenant? The STATUS and ROLE writes ask about the membership here,
+ * because both fields live on it. A name is on the account, so its question
+ * is about every workspace.
  *
  * Cost, stated so it is a decision and not an accident: a user who is an admin
  * in ANY tenant stops having their display name synced by every tenant's IdP.
- * That is the correct trade — the alternative is letting any tenant rename
- * them.
  */
 async function isUserProtectedInAnyTenant(userId: string): Promise<boolean> {
-    // `count`, not `findFirst`, and deliberately. Both usecases already call
-    // `tenantMembership.findFirst` for the caller-tenant membership; adding a
-    // second `findFirst` makes this probe consume the NEXT entry of any
-    // `mockResolvedValueOnce` queue a test has set up for the first, which
-    // silently changes what unrelated tests exercise. A distinct method cannot
-    // collide. It is also the more honest query — the question is "how many
-    // protected memberships does this user hold", and nothing here needs the
-    // row.
-    const protectedElsewhere = await prisma.tenantMembership.count({
+    const protectedMemberships = await prisma.tenantMembership.count({
         where: {
             userId,
             status: 'ACTIVE',
             role: { notIn: [...SCIM_ASSIGNABLE_ROLES] },
         },
     });
-    return protectedElsewhere > 0;
+    return protectedMemberships > 0;
+}
+
+/**
+ * Write the display name a PATCH or PUT sent, where this workspace's identity
+ * provider may name the person.
+ *
+ * `User.name` is what every workspace shows, so the write needs both: the
+ * person holds no role SCIM does not manage, anywhere, and an act of this
+ * workspace may reach their account (they joined it themselves, or belong to
+ * no other customer).
+ *
+ * SKIPPED, not refused. `docs/admin-rbac-scim.md` documents a PUT against a
+ * protected membership as SUCCEEDING with the role "silently skipped", and a
+ * 403 here would fail every routine IdP sync cycle for those people. The
+ * response carries the name the account really has.
+ */
+async function writeAccountName(
+    ctx: ScimContext,
+    membership: { userId: string; role: string },
+    name: string,
+    operation: string,
+): Promise<void> {
+    const { userId } = membership;
+    const [isProtected, reach] = await Promise.all([
+        isUserProtectedInAnyTenant(userId),
+        readPersonReach(ctx.tenantId, userId),
+    ]);
+    if (isProtected || reach !== 'EVERYWHERE') {
+        logger.warn('SCIM profile write skipped', {
+            component: 'scim', operation, userId, tenantId: ctx.tenantId,
+            role: membership.role, reason: isProtected ? 'protected_membership' : 'person_belongs_elsewhere',
+        });
+        return;
+    }
+    await prisma.user.update({ where: { id: userId }, data: { name } });
 }
 
 // ─── Put User (full replace) ─────────────────────────────────────────
 
 export async function scimPutUser(
     ctx: ScimContext,
-    userId: string,
+    resourceId: string,
     input: ScimCreateUserInput,
     baseUrl: string
 ): Promise<ScimUser | null> {
-    const membership = await prisma.tenantMembership.findFirst({
-        where: { tenantId: ctx.tenantId, userId },
-    });
+    const person = await findScimPerson(ctx.tenantId, resourceId);
+    if (!person) return null;
 
-    if (!membership) return null;
-
-    const displayName = input.displayName
-        || input.name?.formatted
-        || [input.name?.givenName, input.name?.familyName].filter(Boolean).join(' ')
-        || input.userName.split('@')[0];
-
-    // The profile write does not happen for a protected membership, and the
-    // decision must be made BEFORE the write, not after.
-    //
-    // It used to run unconditionally, above the status guard. With
-    // `active: false` that meant the ADMIN was renamed and THEN 403'd — and
-    // because the throw precedes `emitScimAudit`, no audit row was written
-    // either. With `active: true` the status guard is not reached at all, so
-    // the rename returned 200. A token holder could rename every admin in the
-    // tenant, silently and repeatably.
-    //
-    // The reason this outranks the routine-sync argument that (correctly)
-    // keeps the STATUS guard narrow: `User.name` is on the GLOBAL user row,
-    // not on the tenant membership. A SCIM token issued by tenant A can
-    // therefore rewrite the display name of somebody who is an ADMIN of
-    // tenant B. That is a cross-tenant write, and no IdP sync convenience
-    // justifies leaving it open.
-    //
-    // NOTE the predicate is `isUserProtectedInAnyTenant(userId)` and NOT
-    // `isScimProtectedRole(membership.role)`. The first revision of this fix
-    // used the latter, which is tenant-LOCAL and therefore does not close the
-    // cross-tenant case this very comment describes: the victim is a READER in
-    // the caller's tenant and an OWNER elsewhere.
-    //
-    // SKIP rather than 403, because a 403 is a wider change than the security
-    // fix needs. `docs/admin-rbac-scim.md` already documents a PUT against a
-    // protected membership as SUCCEEDING with the role "silently skipped", and
-    // `tests/unit/usecases/scim-users.test.ts` pins that. Refusing the whole
-    // operation would break that contract and fail every routine IdP sync
-    // cycle for every admin — the same objection the status guard's own
-    // comment raises against widening ITS scope. Skipping the one write closes
-    // the hole and leaves the documented behaviour intact.
-    // SKIPPED, not refused — see below for why that distinction is deliberate.
-    // The predicate is GLOBAL, not the tenant-local `membership.role`, because
-    // the write it guards is on the global User row. See
-    // `isUserProtectedInAnyTenant`.
-    if (await isUserProtectedInAnyTenant(userId)) {
-        logger.warn('SCIM profile write skipped on a protected membership', {
-            component: 'scim',
-            operation: 'put:profile',
-            userId,
-            tenantId: ctx.tenantId,
-            role: membership.role,
-        });
-    } else {
-        await prisma.user.update({
-            where: { id: userId },
-            data: { name: displayName },
-        });
+    if (person.kind === 'invited') {
+        const asked = input.roles?.[0]?.value ? resolveScimRole(input.roles[0].value) : null;
+        return changeInvitedScimUser(
+            ctx,
+            person.invite,
+            {
+                active: input.active !== false,
+                role: asked && !asked.blocked ? await scimRoleForEdition(ctx.tenantId, asked.role) : undefined,
+                name: sentName(input),
+                operation: 'PUT',
+            },
+            baseUrl,
+        );
     }
 
+    const { membership } = person;
+    const { userId } = membership;
+
+    await writeAccountName(ctx, membership, sentName(input) ?? input.userName.split('@')[0], 'put:profile');
+
     const newStatus = input.active === false ? 'DEACTIVATED' : 'ACTIVE';
+    let cleared: HeldStanding | undefined;
     if (membership.status !== newStatus) {
         assertScimMayWrite(membership, 'put:active', userId, ctx.tenantId);
         const deactivatedAt = new Date();
-        await prisma.tenantMembership.update({
-            where: { id: membership.id },
-            data: {
-                status: newStatus,
-                ...(newStatus === 'DEACTIVATED' ? { deactivatedAt } : { deactivatedAt: null }),
-            },
-        });
+        cleared = await writeMembershipStatus(
+            ctx,
+            membership,
+            newStatus,
+            newStatus === 'DEACTIVATED' ? deactivatedAt : null,
+        );
         if (newStatus === 'DEACTIVATED') {
             await noticeAiAdminDeprovision(ctx.tenantId, membership, deactivatedAt);
         }
@@ -794,35 +866,37 @@ export async function scimPutUser(
     const auditAction = newStatus === 'DEACTIVATED' ? 'SCIM_USER_DEACTIVATED' : 'SCIM_USER_UPDATED';
     await emitScimAudit(ctx.tenantId, auditAction, userId, {
         active: input.active, previousStatus: membership.status,
-        tokenLabel: ctx.tokenLabel,
+        tokenLabel: ctx.tokenLabel, ...standingClearedDetails(cleared),
     });
 
-    return scimGetUser(ctx, userId, baseUrl);
+    return scimGetUser(ctx, resourceId, baseUrl);
 }
 
 // ─── Delete User (soft-delete via deactivation) ──────────────────────
 
-export async function scimDeleteUser(ctx: ScimContext, userId: string): Promise<boolean> {
-    const membership = await prisma.tenantMembership.findFirst({
-        where: { tenantId: ctx.tenantId, userId },
-        include: { user: { select: { email: true } } },
-    });
+export async function scimDeleteUser(ctx: ScimContext, resourceId: string): Promise<boolean> {
+    const person = await findScimPerson(ctx.tenantId, resourceId);
+    if (!person) return false;
 
-    if (!membership) return false;
+    if (person.kind === 'invited') {
+        await withdrawScimUser(ctx, person.invite, 'DELETE');
+        return true;
+    }
+
+    const { membership } = person;
+    const { userId } = membership;
 
     assertScimMayWrite(membership, 'delete', userId, ctx.tenantId);
 
     const deactivatedAt = new Date();
-    await prisma.tenantMembership.update({
-        where: { id: membership.id },
-        data: { status: 'DEACTIVATED', deactivatedAt },
-    });
+    const cleared = await writeMembershipStatus(ctx, membership, 'DEACTIVATED', deactivatedAt);
     await noticeAiAdminDeprovision(ctx.tenantId, membership, deactivatedAt);
 
     await emitScimAudit(ctx.tenantId, 'SCIM_USER_DEACTIVATED', userId, {
         previousStatus: membership.status,
         method: 'DELETE',
         tokenLabel: ctx.tokenLabel,
+        ...standingClearedDetails(cleared),
     });
 
     logger.info('SCIM deactivated user', { component: 'scim', userId, tenantId: ctx.tenantId });

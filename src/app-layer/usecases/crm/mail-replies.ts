@@ -5,9 +5,8 @@
  * reply (`queueCrmMailReply`). It is stored QUEUED, with the module event
  * that asks for it to be sent, in one transaction; nothing leaves CRM then.
  * The recipient is the sender of the conversation's latest inbound message,
- * never an address the caller names, and an address whose latest consent
- * fact withdraws it from replies (`mail_reply`) or from every purpose is
- * refused, whatever else CRM holds about it.
+ * never an address the caller names, and an address withdrawn from replies
+ * (`mail_reply`) or from every purpose is refused, whatever else CRM holds about it.
  *
  * The `crm-mail-reply-send` job (`applyCrmMailReplySend`) asks everything
  * again when it sends, under the connection's and the reply's locks: the
@@ -238,7 +237,7 @@ export function replySubjectFor(threadSubject: string | null): string {
     return (base === '' ? 'Re:' : `Re: ${base}`).slice(0, CRM_MAIL_REPLY_SUBJECT_MAX);
 }
 
-/** Whether an address's latest consent fact withdraws it from replies. */
+/** Whether an address was withdrawn from replies, or from every purpose. */
 async function recipientSuppressed(db: PrismaTx, tenantId: string, recipientHash: string): Promise<boolean> {
     const facts = await readDecidingConsentFacts(db, tenantId, 'EMAIL', recipientHash, CRM_MAIL_REPLY_PURPOSE);
     const decided = consentEligibility(facts, CRM_MAIL_REPLY_PURPOSE);

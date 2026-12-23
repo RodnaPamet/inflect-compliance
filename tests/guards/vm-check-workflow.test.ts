@@ -149,7 +149,8 @@ describe('the scripts it runs', () => {
         expect(remote.filter((l) => /\bdocker\s+inspect\b/.test(l) && !/docker inspect -f '\{\{\.[A-Za-z.]+\}\}'/.test(l))).toEqual([]);
         const inspected = remote.flatMap((l) => [...l.matchAll(/docker inspect -f '\{\{(\.[A-Za-z.]+)\}\}'/g)].map((m) => m[1]));
         // `.LogPath` (#6124, the disk check): a path under Docker's root, sized, never read.
-        expect([...new Set(inspected)].sort()).toEqual(['.Image', '.LogPath', '.State.Health.Status', '.State.StartedAt']);
+        // `.RepoDigests` (the containers check): the registry's name of the pooler's image.
+        expect([...new Set(inspected)].sort()).toEqual(['.Image', '.LogPath', '.RepoDigests', '.State.Health.Status', '.State.StartedAt']);
         expect(remote.filter((l) => /\bdocker\s+ps\b/.test(l) && !/--format '|-qf /.test(l))).toEqual([]);
     });
 
@@ -160,14 +161,15 @@ describe('the scripts it runs', () => {
         expect(reads.filter((l) => !/^\s*[a-z]+="\$\(docker logs /.test(l))).toEqual([]);
     });
 
-    it('docker exec runs only the read-only queries, the bcrypt probe, the tei-embed timing curl and two printenv reads', () => {
+    it('docker exec runs only the read-only queries, the bcrypt probe, the tei-embed timing curl, two printenv reads and the pooler’s version', () => {
         const execs = remote.filter((l) => /\bdocker\s+exec\b/.test(l));
         const psql = execs.filter((l) => l.includes('need postgres'));
         // access-review-dates, automation-rules, migrate-role and
         // posture-provider-names.
         // +audit-job-writes (#2851): the AuditLog JOB-rows-per-week read.
         // +knowledge-index: the evidence PDFs in the knowledge index.
-        expect(psql).toHaveLength(6);
+        // +backup-sizes and +continuous-backup: sizes, and the slot's state.
+        expect(psql).toHaveLength(8);
         expect(psql.filter((l) => !l.includes("PGOPTIONS='-c default_transaction_read_only=on'"))).toEqual([]);
         // bcrypt's probe, and posture-provider-names' digest step — the second
         // reads the query's rows on stdin and runs no query of its own.
@@ -181,11 +183,14 @@ describe('the scripts it runs', () => {
             'url="$(docker exec "$app" printenv DIRECT_DATABASE_URL)" && rc=0 || rc=$?',
             'url="$(docker exec "$app" printenv DATABASE_URL)" && rc=0 || rc=$?',
         ]);
+        // containers: the pooler's own version line.
+        const version = execs.filter((l) => / pgbouncer --version \| head -n 1\b/.test(l));
+        expect(version).toHaveLength(1);
         // DERIVED rather than a literal, because two checks landed together and
         // each moved this total: the app execs are now two (bcrypt's probe and
         // posture-provider-names' digest step) where the literal said one.
         const app = execs.filter((l) => l.includes('need app'));
-        expect(execs).toHaveLength(psql.length + app.length + tei.length + printenv.length);
+        expect(execs).toHaveLength(psql.length + app.length + tei.length + printenv.length + version.length);
     });
 
     describe('tei-embed-timing', () => {
@@ -255,7 +260,8 @@ describe('the scripts it runs', () => {
         // moved this literal from 2 to 3, so merging them had to move it again —
         // which is exactly the kind of count two green branches get wrong.
         // +audit-job-writes (#2851). +knowledge-index (one heredoc, two statements).
-        expect(queries).toHaveLength(6);
+        // +backup-sizes, +continuous-backup.
+        expect(queries).toHaveLength(8);
         expect(queries.filter((q) => !/^\s*SELECT\b/.test(q))).toEqual([]);
         expect(queries.filter((q) => /\b(INSERT|UPDATE|DELETE|ALTER|DROP|CREATE|TRUNCATE|GRANT|COPY|SET)\b/i.test(q))).toEqual([]);
     });
@@ -331,6 +337,60 @@ describe('disk', () => {
         expect(branch.filter((l) => /\bfind\b/.test(l) && !/\| wc -l/.test(l))).toEqual([]);
         expect(branch.filter((l) => /\bdu\b/.test(l) && !/\| awk '\{ print \$1 \}'/.test(l))).toEqual([]);
         expect(branch.filter((l) => /\bdf\b/.test(l) && !/--output=/.test(l))).toEqual([]);
+    });
+});
+
+/**
+ * containers RUN, against a fake `docker`: beside the table, the digest and the
+ * version of the connection pooler the VM runs. Its Compose line names a moving
+ * tag, so these two are what a pin has to be written from. They come from the
+ * image and the program themselves, and nothing else either could say is printed.
+ */
+describe('containers, run against a fake docker', () => {
+    const DIGEST = `sha256:${'d'.repeat(64)}`;
+    const FAKE_DOCKER = `#!/usr/bin/env bash
+printf '%s\\n' "$*" >> "$FAKE_ROOT/calls"
+case "$*" in
+"ps --format"*) echo '| inflect-pgbouncer-1 | edoburu/pgbouncer:latest | Up 3 days |' ;;
+"ps -qf label=com.docker.compose.service="*) printf 'id-%s\\n' "\${3##*=}" ;;
+"inspect -f {{.State.StartedAt}} "*) echo 2026-12-20T06:00:00Z ;;
+"inspect -f {{.Image}} "*) printf 'image-of-%s\\n' "$4" ;;
+"inspect -f {{.RepoDigests}} image-of-id-pgbouncer") echo "$FAKE_DIGESTS" ;;
+"exec id-pgbouncer pgbouncer --version") printf 'PgBouncer 1.24.1\\nlibevent 2.1.12-stable\\n' ;;
+*) echo "fake docker: $*" >&2; exit 2 ;;
+esac
+`;
+
+    function run(digests: string) {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-check-containers-'));
+        const bin = path.join(root, 'bin');
+        fs.mkdirSync(bin);
+        fs.writeFileSync(path.join(bin, 'docker'), FAKE_DOCKER, { mode: 0o755 });
+        const p = spawnSync('bash', [path.join(REPO_ROOT, 'deploy/vm-check/remote.sh'), 'containers'], {
+            env: { NODE_ENV: 'test', PATH: `${bin}:/usr/bin:/bin`, FAKE_ROOT: root, FAKE_DIGESTS: digests },
+            encoding: 'utf8',
+        });
+        fs.rmSync(root, { recursive: true, force: true });
+        return { status: p.status, stderr: p.stderr, pooler: p.stdout.split('\n').slice(p.stdout.split('\n').indexOf('## Connection pooler')) };
+    }
+
+    it('prints the pooler’s digest and the first line of its version, and nothing else about it', () => {
+        const ok = run(`[registry.example/mirror@sha256:${'e'.repeat(64)} edoburu/pgbouncer@${DIGEST}]`);
+        expect(ok.stderr).toBe('');
+        expect(ok.status).toBe(0);
+        expect(ok.pooler).toEqual([
+            '## Connection pooler',
+            '',
+            `Image digest: ${DIGEST}`,
+            'Version: PgBouncer 1.24.1',
+            '',
+        ]);
+    });
+
+    it('says so when the image carries no registry digest, instead of failing or printing another name', () => {
+        const none = run('[]');
+        expect(none.status).toBe(0);
+        expect(none.pooler).toContain('Image digest: none recorded');
     });
 });
 

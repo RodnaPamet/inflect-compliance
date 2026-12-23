@@ -17,12 +17,14 @@ export {
     getStorageProvider,
     resetStorageProvider,
     getProviderByName,
+    storageProvidersInReach,
     // Path utils
     generatePathKey,
     buildTenantObjectKey,
     sanitizeFileName,
     // Key guards
     assertTenantKey,
+    tenantObjectPrefix,
     parseTenantKey,
     // Validation
     FILE_MAX_SIZE_BYTES,

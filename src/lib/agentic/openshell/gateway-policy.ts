@@ -31,9 +31,10 @@
  *
  *   - the prover reads the AUTHORED YAML vocabulary, where the filesystem block
  *     is `filesystem_policy`; the proto's field is `filesystem`;
- *   - the prover has no `binaries`, no `enforcement` and no port list, because
- *     it reasons about containment within a boundary and not about what the
- *     supervisor will permit at run time.
+ *   - the prover has no `enforcement`, because it reasons about containment
+ *     within a boundary and not about what the supervisor will permit at run
+ *     time. It does have `binaries` (#5331 item 1.3), and both translations
+ *     read them from the same constant.
  *
  * A policy that authorises NOTHING is trivially within any boundary, which is
  * why a clean `within_boundary` verdict never contradicted any of this.

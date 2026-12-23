@@ -42,6 +42,7 @@ import { recordScoreEvent } from './risk-score-events';
 import { loadResidualSuggestion } from './risk-residual-suggestion';
 import { describeCombination } from '@/lib/risk-residual';
 import { runInTenantContext } from '@/lib/db-context';
+import { assertActiveTenantMember } from '@/app-layer/domain/tenant-member-reference';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { badRequest, notFound } from '@/lib/errors/types';
 import {
@@ -165,6 +166,12 @@ export async function getTreatmentPlan(ctx: RequestContext, id: string) {
 
 // ─── createTreatmentPlan ────────────────────────────────────────────
 
+/** A plan's owner must be an active member of the tenant; see tenant-member-reference. */
+const PLAN_OWNER_REFUSAL = {
+    code: 'INVALID_OWNER',
+    message: 'Owner must be an active member of this tenant',
+};
+
 export interface CreateTreatmentPlanResult {
     treatmentPlanId: string;
 }
@@ -192,6 +199,7 @@ export async function createTreatmentPlan(
             select: { id: true, title: true },
         });
         if (!risk) throw notFound('Risk not found');
+        await assertActiveTenantMember(db, ctx.tenantId, parsed.ownerUserId, PLAN_OWNER_REFUSAL);
 
         const plan = await RiskTreatmentPlanRepository.create(db, ctx, {
             riskId: parsed.riskId,
@@ -711,6 +719,7 @@ export async function transferTreatmentPlanOwnership(
                 'newOwnerUserId is already the current owner — nothing to transfer.',
             );
         }
+        await assertActiveTenantMember(db, ctx.tenantId, parsed.newOwnerUserId, PLAN_OWNER_REFUSAL);
 
         await db.riskTreatmentPlan.update({
             where: { id: treatmentPlanId },

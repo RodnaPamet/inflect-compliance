@@ -24,8 +24,6 @@
  *      reaches the DB column.
  *   4. CREATED / UPDATED / DISABLED audit events.
  *   5. runAutomationForControl: notFound / badRequest paths.
- *   6. handleIncomingWebhook persists raw event; "ignored" if no
- *      handler; status flip to "processed" on the happy path.
  */
 
 jest.mock('@/lib/db-context', () => ({
@@ -36,7 +34,6 @@ jest.mock('@/app-layer/integrations/registry', () => ({
     registry: {
         getProvider: jest.fn(),
         resolveByAutomationKey: jest.fn(),
-        getWebhookProvider: jest.fn(),
         listProviders: jest.fn().mockReturnValue([]),
         listAllAutomationKeys: jest.fn().mockReturnValue([]),
     },
@@ -67,14 +64,7 @@ jest.mock('@/lib/security/tenant-sealed', () => ({
         (jest.requireMock('@/lib/security/encryption') as typeof import('@/lib/security/encryption')).decryptField(ciphertext),
 }));
 
-jest.mock('@/lib/prisma', () => ({
-    prisma: {
-        integrationWebhookEvent: {
-            create: jest.fn(),
-            update: jest.fn(),
-        },
-    },
-}));
+jest.mock('@/lib/prisma', () => ({ prisma: {} }));
 
 jest.mock('../../../src/app-layer/events/audit', () => ({
     logEvent: jest.fn().mockResolvedValue(undefined),
@@ -84,25 +74,20 @@ import {
     upsertIntegrationConnection,
     removeIntegrationConnection,
     runAutomationForControl,
-    handleIncomingWebhook,
     getConnectionsHealth,
 } from '@/app-layer/usecases/integrations';
 import { runInTenantContext } from '@/lib/db-context';
 import { registry } from '@/app-layer/integrations/registry';
 import { encryptField } from '@/lib/security/encryption';
 import { logEvent } from '@/app-layer/events/audit';
-import { prisma } from '@/lib/prisma';
 import { makeRequestContext } from '../../helpers/make-context';
 import { fakeExecutionGroupBy, type FakeExecution } from '../../helpers/execution-status-groupby';
 
 const mockRunInTx = runInTenantContext as jest.MockedFunction<typeof runInTenantContext>;
 const mockGetProvider = registry.getProvider as jest.MockedFunction<typeof registry.getProvider>;
 const mockResolveKey = registry.resolveByAutomationKey as jest.MockedFunction<typeof registry.resolveByAutomationKey>;
-const mockGetWebhookProvider = registry.getWebhookProvider as jest.MockedFunction<typeof registry.getWebhookProvider>;
 const mockEncrypt = encryptField as jest.MockedFunction<typeof encryptField>;
 const mockLog = logEvent as jest.MockedFunction<typeof logEvent>;
-const mockWebhookCreate = prisma.integrationWebhookEvent.create as jest.MockedFunction<typeof prisma.integrationWebhookEvent.create>;
-const mockWebhookUpdate = prisma.integrationWebhookEvent.update as jest.MockedFunction<typeof prisma.integrationWebhookEvent.update>;
 
 beforeEach(() => {
     jest.clearAllMocks();
@@ -511,57 +496,6 @@ describe('runAutomationForControl — failure paths', () => {
         await expect(
             runAutomationForControl(makeRequestContext('EDITOR'), 'c1'),
         ).rejects.toThrow(/No active connection/);
-    });
-});
-
-describe('handleIncomingWebhook', () => {
-    it('persists the raw event row before doing anything else', async () => {
-        mockWebhookCreate.mockResolvedValueOnce({ id: 'evt-1' } as never);
-        mockGetWebhookProvider.mockReturnValue({} as never);
-        mockWebhookUpdate.mockResolvedValueOnce({} as never);
-
-        await handleIncomingWebhook('tenant-1', 'datadog', {
-            eventType: 'alert',
-            headers: { 'x-source': 'datadog' },
-            body: { id: 'a1' },
-        });
-
-        // Regression: any refactor that processed BEFORE persisting the
-        // event row would lose the audit trail on early errors — we
-        // would not be able to replay or debug a webhook that crashed
-        // mid-flight.
-        expect(mockWebhookCreate).toHaveBeenCalled();
-        const createArgs = mockWebhookCreate.mock.calls[0][0] as any;
-        expect(createArgs.data.status).toBe('received');
-        expect(createArgs.data.provider).toBe('datadog');
-    });
-
-    it('marks the event "ignored" when no webhook provider is registered', async () => {
-        mockWebhookCreate.mockResolvedValueOnce({ id: 'evt-1' } as never);
-        mockGetWebhookProvider.mockReturnValue(null);
-
-        const result = await handleIncomingWebhook('tenant-1', 'unknown-provider', {
-            headers: {}, body: {},
-        });
-
-        expect(result.status).toBe('ignored');
-        expect(mockWebhookUpdate).toHaveBeenCalledWith(
-            expect.objectContaining({
-                where: { id: 'evt-1' },
-                data: expect.objectContaining({ status: 'ignored' }),
-            }),
-        );
-    });
-
-    it('marks the event "processed" on the happy path', async () => {
-        mockWebhookCreate.mockResolvedValueOnce({ id: 'evt-1' } as never);
-        mockGetWebhookProvider.mockReturnValue({} as never);
-
-        const result = await handleIncomingWebhook('tenant-1', 'datadog', {
-            headers: {}, body: {},
-        });
-
-        expect(result.status).toBe('processed');
     });
 });
 

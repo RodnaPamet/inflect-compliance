@@ -88,9 +88,12 @@ const BASELINE: Readonly<Record<string, string>> = {
     'clamav/clamav':
         'Cisco-maintained, the upstream for the scanner itself. Pinned to the 1.4 line.',
     'edoburu/pgbouncer':
-        'Community image for the connection pooler. Referenced twice, once as `:latest` in a '
-        + 'non-production file — flagged for review in the issue, not fixed here, because '
-        + 'this decision was explicitly scoped to new images.',
+        'Community image for the connection pooler between the app and worker and Postgres. '
+        + 'The canonical production compose references it as `:latest`; the root and '
+        + 'staging files name 1.23.1-p2. Not pinned yet, because the 2026-10-10 decision was scoped '
+        + 'to new images and a pin has to name the release production runs: the `VM check` '
+        + 'workflow\'s `containers` check prints that digest and version. This entry goes when '
+        + 'every reference carries a digest.',
     'containrrr/watchtower':
         'The deploy mechanism itself, on `:latest`. Pinning it would freeze the component '
         + 'that performs updates.',

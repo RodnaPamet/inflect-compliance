@@ -1250,14 +1250,15 @@ export default function TaskDetailPage() {
                 shared task update path (PATCH /tasks/:id, `tasks.edit`).
                 Who the reviewer is shows to everyone who can open the task;
                 only a role that can edit tasks gets the picker (owner
-                decision, 2026-10-26). */}
+                decision, 2026-10-26), and once a reviewer is named, only
+                that reviewer or an admin, as the server decides it. */}
             <div className={cardVariants({ density: 'compact' })} id="task-reviewer-card">
                 <div className={ASSIGNMENT_ROW} id="task-reviewer-row">
                     <span className="text-sm text-content-muted">{t('detail.reviewerLabel')}</span>
                     <span className="min-w-0 break-words text-sm text-content-emphasis font-medium" id="task-reviewer">
                         {task.reviewer?.name || task.reviewerUserId || t('detail.noReviewer')}
                     </span>
-                    {canEditTask && (
+                    {canEditTask && (!task.reviewerUserId || task.reviewerUserId === userId || permissions.canAdmin) && (
                         <>
                             <div className={ASSIGNMENT_PICKER}>
                                 <UserCombobox
@@ -1282,7 +1283,7 @@ export default function TaskDetailPage() {
                 {/* #4278 — a reviewer named before the rule, whose
                     role cannot edit tasks (or who has left), can never
                     sign the task off. Existing tasks were not
-                    migrated; this is where it is said, beside the
+                    migrated; this is where it is said. An admin has the
                     picker that fixes it. */}
                 {canEditTask && task.reviewerCanSignOff === false && (
                     <p className="mt-2 text-sm text-content-warning" id="task-reviewer-cannot-sign-off" role="status">

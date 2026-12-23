@@ -22,8 +22,9 @@
  * retirement CAN withdraw, as its own step; this is that step.
  *
  * So the cascade now withdraws the agent's PER-AGENT artefacts
- * (`AGENT_ACTION_RECEIPTS_PER_AGENT`, `AI_DECISION_RECORDS_PER_AGENT`) whose
- * period is still OPEN, with reason `AGENT_RETIRED`, and deletes none. Two
+ * (`AGENT_ACTION_RECEIPTS_PER_AGENT`, `AI_DECISION_RECORDS_PER_AGENT`, and
+ * since Agent Pay 3.1 `AGENT_SPENDING_AUTHORITY_PER_AGENT`) whose period is
+ * still OPEN, with reason `AGENT_RETIRED`, and deletes none. Two
  * things it still never does, and each is held by the data, not by care:
  *
  *   • withdraw a TENANT-WIDE artefact — they describe every agent, the

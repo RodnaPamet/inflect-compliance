@@ -70,7 +70,7 @@ export async function POST(req: NextRequest) {
         await prisma.tenantMembership.upsert({
             where: { tenantId_userId: { tenantId: tenant.id, userId: admin.id } },
             update: {},
-            create: { tenantId: tenant.id, userId: admin.id, role: 'ADMIN' },
+            create: { tenantId: tenant.id, userId: admin.id, role: 'ADMIN', acceptedAt: new Date() },
         });
 
         const counts = {

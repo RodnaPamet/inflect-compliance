@@ -41,6 +41,12 @@
  * name (`SUBAGENT_NOT_IN_FLOW`, `FLOW_SUBAGENT_UNKNOWN`) and the flow editor
  * draws. Their tools are picked from the flow's tools.
  *
+ * FROM A PERSONA (agent personas, Step 4): the first version may start from one
+ * of Inflect's personas. The sheet then posts to the adoption route, with the
+ * persona version the person was shown and the version as they edited it. A tool
+ * the agent is not granted is left out and named; the persona's text still names
+ * it, and the save refuses that until the person takes its name out.
+ *
  * MEMORY (agent memory, Step 2): whether the agent recalls and keeps memories,
  * for how long, and of which kinds. Sent only when not Off. The workspace's
  * switch can still keep a version that asks for memory from using it; the tab
@@ -85,7 +91,7 @@ import {
     type ProfileMemoryMode,
 } from '@/lib/agentic/memory/profile-memory';
 
-import { catalogueOverBudget, refusalReason, type ProfileVersionView, type ProfileView } from './behaviour-types';
+import { catalogueOverBudget, refusalReason, type ProfileDraftSource, type ProfileView } from './behaviour-types';
 import {
     BehaviourSubagentsSection,
     newSubagentKey,
@@ -147,6 +153,7 @@ export function BehaviourEditorSheet({
     agentId,
     view,
     from,
+    persona = null,
     supersedes,
     onClose,
     onSaved,
@@ -154,7 +161,9 @@ export function BehaviourEditorSheet({
     agentId: string;
     view: ProfileView;
     /** The version the edit starts from; absent for the first version. */
-    from: ProfileVersionView | null;
+    from: ProfileDraftSource | null;
+    /** The persona `from` is, when the first version starts from one, as the person was shown it. */
+    persona?: { key: string; version: number } | null;
     /**
      * The version open now (DRAFT or SUBMITTED), which saving retires: one
      * version is open at a time. Said before the save, because a submitted
@@ -172,8 +181,10 @@ export function BehaviourEditorSheet({
     // The starting version's flow, kept as drawn. Its tools are derived from it.
     const flow = from?.flow ?? null;
     const mountable = useMemo(() => new Set(view.options.skills.map(skillKey)), [view.options.skills]);
-    const lostTools = (from?.toolNames ?? []).filter((n) => !granted.includes(n));
-    const lostSkills = (from?.skillRefs ?? []).filter((s) => !mountable.has(skillKey(s))).map(skillKey);
+    // Fixed when the form opens, as its selections are: a tool granted meanwhile
+    // is still not selected here, so the notice must not go away.
+    const [lostTools] = useState(() => (from?.toolNames ?? []).filter((n) => !granted.includes(n)));
+    const [lostSkills] = useState(() => (from?.skillRefs ?? []).filter((s) => !mountable.has(skillKey(s))).map(skillKey));
 
     const [instructions, setInstructions] = useState(from?.instructions ?? '');
     const [toolNames, setToolNames] = useState<string[]>((from?.toolNames ?? []).filter((n) => granted.includes(n)));
@@ -319,11 +330,15 @@ export function BehaviourEditorSheet({
                 : {}),
         };
         try {
-            const path = view.profile ? `/admin/agents/${agentId}/profile/versions` : `/admin/agents/${agentId}/profile`;
+            const path = persona
+                ? `/admin/agents/${agentId}/profile/personas`
+                : view.profile
+                  ? `/admin/agents/${agentId}/profile/versions`
+                  : `/admin/agents/${agentId}/profile`;
             const res = await fetch(apiUrl(path), {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(body),
+                body: JSON.stringify(persona ? { personaKey: persona.key, personaVersion: persona.version, edited: body } : body),
             });
             if (!res.ok) {
                 const payload = await res.json().catch(() => null);
@@ -336,7 +351,8 @@ export function BehaviourEditorSheet({
                 toast.error(message);
                 return;
             }
-            toast.success(t('editor.saved'));
+            const saved = (await res.json().catch(() => null)) as { purposeFilled?: unknown } | null;
+            toast.success(saved?.purposeFilled === true ? t('persona.savedWithPurpose') : t('editor.saved'));
             onSaved();
         } catch {
             setError({ field: null, message: t('editor.failed') });
@@ -346,7 +362,11 @@ export function BehaviourEditorSheet({
         }
     };
 
-    const title = from ? t('editor.editTitle') : t('editor.createTitle');
+    const title = persona
+        ? t('persona.editorTitle', { name: t(`persona.name.${persona.key}`) })
+        : from
+          ? t('editor.editTitle')
+          : t('editor.createTitle');
 
     return (
         <Sheet open onOpenChange={(open) => { if (!open && !busy) onClose(); }} title={title}>
@@ -373,7 +393,7 @@ export function BehaviourEditorSheet({
                     ) : null}
                     {lostTools.length > 0 || lostSkills.length > 0 ? (
                         <InlineNotice variant="warning" data-testid="behaviour-editor-lost">
-                            {t('editor.lost', { items: [...lostTools, ...lostSkills].join(', ') })}
+                            {t(persona ? 'persona.lost' : 'editor.lost', { items: [...lostTools, ...lostSkills].join(', ') })}
                         </InlineNotice>
                     ) : null}
 

@@ -5,6 +5,7 @@
  * steps, and a granted tool on a step of the wrong kind is named.
  */
 import type { AgentFlow } from '@/lib/agentic/agent-flow';
+import { PROFILE_MEMORY_OFF } from '@/lib/agentic/memory/profile-memory';
 import {
     diagnoseFlowDraft,
     diffFlows,
@@ -115,6 +116,8 @@ describe('diagnoseFlowDraft', () => {
         grants: ['list_controls', 'propose_finding'],
         subagents: [],
         outputKind: 'ANSWER_AND_PROPOSALS',
+        deferredToolNames: [],
+        memory: PROFILE_MEMORY_OFF,
     };
 
     it('names a granted tool placed on a step of the other kind', () => {

@@ -50,6 +50,8 @@ A request moves through these statuses:
 | {{ui:admin.dsar.status.REJECTED}} | The request was refused, with a reason |
 | {{ui:admin.dsar.status.CANCELED}} | The requester withdrew it |
 
+The register also shows requests a member made in another workspace they belong to. For somebody who was added here without joining themselves, for example by your identity provider, it shows only the requests recorded in this workspace.
+
 The page shows at most 500 requests at a time. When the register holds more, a notice says so; use the search or the filters to reach the rest.
 
 ## What you can do

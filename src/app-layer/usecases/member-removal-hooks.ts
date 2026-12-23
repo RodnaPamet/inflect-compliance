@@ -23,7 +23,9 @@
  *
  * Only removal has hooks. A deactivation keeps the membership, and Islestone's
  * own deactivation clears nothing (it keeps every row naming the person, as
- * inflect's does), so it needs no hook point.
+ * inflect's does), so it needs no hook point. The person's module role is a
+ * Platform row, and ends with the membership either way
+ * (`membership-standing.ts`).
  *
  * Server-only: a hook takes the removal's transaction. The registry is
  * exhaustive over the granted modules, so a module added to the gate states

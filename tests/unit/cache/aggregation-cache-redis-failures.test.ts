@@ -21,9 +21,11 @@ jest.mock('@/lib/observability/metrics', () => ({
 }));
 
 import { cachedAggregationRead } from '@/lib/cache/aggregation-cache';
+import { SHARED_ROW_SCOPE } from '@/lib/cache/list-cache';
 
 const base = {
     scopeKey: 'tenant-1',
+    rowScope: SHARED_ROW_SCOPE,
     aggregation: 'risk-heatmap',
     dependsOn: ['risk'] as const,
     authorize: () => undefined,
@@ -91,7 +93,7 @@ describe('cachedAggregationRead keys and expiry', () => {
         expect(mockRedis.mget).not.toHaveBeenCalled();
         expect(mockRedis.set).toHaveBeenCalledTimes(1);
         const [key, value, mode, ttl] = mockRedis.set.mock.calls[0];
-        expect(key).toContain('inflect:cache:v1:agg:risk-heatmap:tenant-1:v[]:');
+        expect(key).toContain('inflect:cache:v2:agg:risk-heatmap:tenant-1:m-:v[]:');
         expect(value).toBe('{"total":3}');
         expect([mode, ttl]).toEqual(['EX', 60]);
     });
@@ -99,7 +101,7 @@ describe('cachedAggregationRead keys and expiry', () => {
     it('keys on the version each dependency read', async () => {
         await cachedAggregationRead({ ...base, ttlSeconds: 15, compute: async () => 0 });
         const [key, , , ttl] = mockRedis.set.mock.calls[0];
-        expect(key).toContain(':tenant-1:v[risk=4]:');
+        expect(key).toContain(':tenant-1:m-:v[risk=4]:');
         expect(ttl).toBe(15);
     });
 });

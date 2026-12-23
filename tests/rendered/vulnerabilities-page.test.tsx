@@ -530,3 +530,19 @@ describe('Vulnerabilities — CVE matching switched off', () => {
         }
     });
 });
+
+// ─── 9. The CVE link ────────────────────────────────────────────────
+
+describe('Vulnerabilities — the CVE link', () => {
+    const NVD = 'https://nvd.nist.gov/vuln/detail/CVE-2026-0001';
+
+    it.each([
+        ['the first reference the feed gives', ['https://vendor.example/advisory/1'], 'https://vendor.example/advisory/1'],
+        ['the NVD page when the feed gives none', [], NVD],
+        ['the NVD page when the reference is not a web page', ['data:text/html,hello'], NVD],
+    ])('opens %s', async (_name, references, expected) => {
+        const row = vuln();
+        await mount(makeRequestContext('READER'), [{ ...row, cve: { ...row.cve, references: references as never[] } }]);
+        expect(screen.getByTestId('vuln-cve-v-1')).toHaveAttribute('href', expected);
+    });
+});

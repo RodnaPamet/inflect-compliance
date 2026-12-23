@@ -622,20 +622,16 @@ export async function updateTask(ctx: RequestContext, taskId: string, patch: {
         const beforeReviewerUserId = existing.reviewerUserId;
 
         if (patch.reviewerUserId !== undefined) {
-            // (a) OPT-OUT HOLE — once a task actually REQUIRES review (it has a
-            // reviewer AND has reached or passed IN_REVIEW), an editor could
-            // PATCH `reviewerUserId: null` to escape sign-off entirely. Only the
-            // sitting reviewer (handing off / stepping down) or an admin may
-            // change it from that point on.
-            const reviewRequired =
-                !!existing.reviewerUserId &&
-                (existing.status === 'IN_REVIEW' || isTerminalStatus(existing.status));
+            // (a) Once a task names a reviewer, only that reviewer (handing
+            // off, stepping down) or an admin changes or clears it, whatever
+            // its status. Every edge of the graph that leaves review leads
+            // back to an active status, so a rule tied to the status would
+            // hold only until the next status change. Naming the first
+            // reviewer, and re-sending the current one, stay open to editors.
+            const reviewerChanges = (patch.reviewerUserId || null) !== existing.reviewerUserId;
             const isReviewer = ctx.userId === existing.reviewerUserId;
-            const isAdmin = ctx.permissions.canAdmin;
-            if (reviewRequired && !isReviewer && !isAdmin) {
-                throw forbidden(
-                    'This task is under review — only the assigned reviewer or an admin can change or clear its reviewer.',
-                );
+            if (existing.reviewerUserId && reviewerChanges && !isReviewer && !ctx.permissions.canAdmin) {
+                throw forbidden('Only the assigned reviewer or an admin can change or clear this task’s reviewer.');
             }
 
             // (b) SELF-REVIEW HOLE — segregation of duties: the doer cannot be

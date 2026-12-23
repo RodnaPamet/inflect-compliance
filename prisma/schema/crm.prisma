@@ -241,7 +241,7 @@ model CrmTimelineEvent {
 // the exact fields and words the prospect saw. Consent is a history per
 // contact point (an address or a number, by its keyed hash) and purpose, never
 // a flag on a person: a merge of two people cannot revive what either
-// withdrew, and the latest event decides.
+// withdrew, and a withdrawal outranks every grant, earlier or later.
 
 /// A form a workspace publishes to collect leads.
 model CrmIntakeForm {
@@ -329,7 +329,7 @@ model CrmIntakeSubmission {
 
 /// One fact in a contact point's consent history: granted (only by a form,
 /// with the words agreed to) or withdrawn. Never changed or deleted by the
-/// application; the latest event for a contact point and purpose decides.
+/// application; for a contact point and purpose, any withdrawal decides.
 model CrmConsentEvent {
   id               String            @id @default(cuid())
   tenantId         String

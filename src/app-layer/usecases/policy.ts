@@ -1008,6 +1008,11 @@ export interface PublishPolicyOptions {
  * users read as OUTSTANDING until they acknowledge the now-live version. That is
  * the point of the campaign.
  *
+ * Only people who are still ACTIVE members, in a role that can open a policy,
+ * are carried. The earlier campaign names whoever was asked at the time, and
+ * asking somebody who has since left leaves the new version outstanding for
+ * ever. What was asked about the earlier version stays recorded on it.
+ *
  * Shared by `publishPolicy` and `rollbackPolicy` so the two can't drift — a
  * rollback silently changing live content under an active campaign was the gap
  * this helper closes.
@@ -1040,7 +1045,8 @@ async function carryForwardAckCampaign(
     // roster were missed.
     //
     // Cursor-paginated on the composite unique `(policyVersionId, userId)`, so
-    // the walk is index-backed and stable under concurrent inserts.
+    // the walk is index-backed and stable under concurrent inserts. The cursor
+    // moves over everybody asked, whether or not they are carried.
     const priorAssignments: { userId: string; assignedById: string | null }[] = [];
     const CARRY_PAGE = 1000;
     let cursorUserId: string | null = null;
@@ -1066,7 +1072,20 @@ async function carryForwardAckCampaign(
                 orderBy: { userId: 'asc' },
                 take: CARRY_PAGE,
             });
-        priorAssignments.push(...page);
+        if (page.length > 0) {
+            const members = await db.tenantMembership.findMany({
+                where: {
+                    tenantId: ctx.tenantId,
+                    userId: { in: page.map((a) => a.userId) },
+                    status: 'ACTIVE',
+                    role: { notIn: ['EXTERNAL_AUDITOR', 'CLIENT'] },
+                },
+                select: { userId: true },
+                take: page.length,
+            });
+            const stillAsked = new Set(members.map((m) => m.userId));
+            priorAssignments.push(...page.filter((a) => stillAsked.has(a.userId)));
+        }
         if (page.length < CARRY_PAGE) break;
         cursorUserId = page[page.length - 1].userId;
     }

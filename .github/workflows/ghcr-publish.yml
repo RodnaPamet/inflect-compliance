@@ -168,14 +168,16 @@ jobs:
                   flavor: |
                       latest=false
 
-            # The GHA buildx cache backend (type=gha) intermittently 404s on
-            # IMPORT — Azure GC's a layer blob the manifest still references,
-            # so buildkit aborts with "BlobNotFound" even though the image is
-            # fine. Same two-layer hardening as the CI Docker Build job:
-            #   - `cache-to: …,ignore-error=true` — a failed EXPORT never fails.
-            #   - `continue-on-error` here + the cacheless retry below — if the
-            #     cache IMPORT 404s, rebuild without cache-from. A genuine
-            #     build error still fails (the retry fails too).
+            # NO CACHE, here or in the scan below. The image is built from this
+            # commit and from what this job downloads itself, never from a layer
+            # or a scanner another job saved. It costs little: over eight runs
+            # on 21-22 Dec 2026 `npm ci` took 37-51 s when no layer was cached,
+            # and exporting the cache took 33-254 s. Pinned by
+            # `tests/guards/publishing-jobs-restore-no-cache.test.ts`.
+            #
+            # `continue-on-error` here + the retry below: one failed download
+            # does not lose a publish. A genuine build error still fails (the
+            # retry fails too).
             #
             # `push: false` + `load: true` is the load-bearing half of this
             # workflow's ordering. The image goes into this runner's docker
@@ -206,15 +208,11 @@ jobs:
                       ${{ steps.meta.outputs.tags }}
                       ${{ env.SCAN_REF }}
                   labels: ${{ steps.meta.outputs.labels }}
-                  cache-from: type=gha
-                  cache-to: type=gha,mode=max,ignore-error=true
                   platforms: linux/amd64
 
-            # Cacheless retry — only when the cached build above failed (cache
-            # 404 or any other error). No cache-from, so a stale cache
-            # reference can't abort it; if THIS fails too it's a real build
-            # error and the job fails as it should. Still no push.
-            - name: Build image (cacheless retry on cache flake, NO push)
+            # Retry — only when the build above failed. If THIS fails too it's a
+            # real build error and the job fails as it should. Still no push.
+            - name: Build image (retry once, NO push)
               if: steps.build.outcome == 'failure'
               uses: docker/build-push-action@v7
               with:
@@ -236,15 +234,14 @@ jobs:
                       ${{ steps.meta.outputs.tags }}
                       ${{ env.SCAN_REF }}
                   labels: ${{ steps.meta.outputs.labels }}
-                  cache-to: type=gha,mode=max,ignore-error=true
                   platforms: linux/amd64
 
             # Trivy extracts the image's layers to /tmp, and unlike ci.yml's
             # `trivy` job this one does not get a fresh runner — the build
             # above has already spent disk. The local buildkit store is dead
-            # weight by now (the GHA cache export happened during the build),
-            # and `docker image prune` without `--all` removes only dangling
-            # images, so the tagged image Trivy is about to read survives.
+            # weight by now, and `docker image prune` without `--all` removes
+            # only dangling images, so the tagged image Trivy is about to read
+            # survives.
             - name: Reclaim disk before the scan
               run: |
                   df -h /
@@ -301,6 +298,8 @@ jobs:
                   # that the runner was faster. Raise the patience here too,
                   # never the threshold.
                   timeout: "15m"
+                  # The action's default restores the Trivy binary itself.
+                  cache: "false"
 
             # Reached ONLY when the gate above exited 0. A failing scan fails
             # the job at the previous step and this never runs, so a

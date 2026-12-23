@@ -37,7 +37,7 @@ The buttons on the page are exactly what you can do now. A button you do not see
 **The tabs.**
 
 - **{{ui:requestPage.tabs.documents}}**: first the **{{ui:requestTemplates.heading}}**, files your firm attached for the company to download and fill in, then what the company provided through its own pages (**{{ui:audits.evidenceRequests.detail.clientItemsHeading}}**), the **{{ui:audits.evidenceRequests.detail.evidenceHeading}}** linked to the request, and **{{ui:audits.evidenceRequests.detail.responseHeading}}** given with the answer. Linking evidence to a request lets the people who can see the request download it. An item the company provided may carry a description, up to 500 characters, under its name: what the person who added it says it is. Only that person can change it, until your firm accepts the request; accepting copies it into the new evidence record's description.
-- **{{ui:requestPage.tabs.discussion}}**: a thread for questions about the request. The company's users asked see it too.
+- **{{ui:requestPage.tabs.discussion}}**: a thread for questions about the request. The company's users asked see it too. On a draft, remember that they read every comment once you open the request, also those written before; keep what is only for your firm under **{{ui:audits.evidenceRequests.notes.heading}}**.
 - **{{ui:requestPage.tabs.history}}**: when the request was created, sent, submitted and decided, and by whom, with the **{{ui:requestPage.returnReason}}** when it was returned.
 - **{{ui:requestPage.tabs.related}}**: in an audit firm's client workspace, the other requests your firm has related to this one, from any audit of the workspace, each with its status and audit. See [Relate it to other requests](#relate-it-to-other-requests).
 
@@ -55,6 +55,8 @@ To take back a link, click **{{ui:audits.evidenceRequests.evidence.unlink}}**. Y
 - **{{ui:audits.evidenceRequests.transition.ACCEPT}}** closes the request as accepted.
 - **{{ui:audits.evidenceRequests.transition.RETURN}}** sends it back to the people asked. Give a **{{ui:audits.evidenceRequests.act.reasonLabel}}**; they see it.
 - **{{ui:audits.evidenceRequests.transition.REOPEN}}** sends an accepted request back, also with a reason.
+
+Your decision is about the answer you read. If the people asked take it back and submit again while the page is open, the page says so: click **{{ui:audits.evidenceRequests.resubmitted.show}}** and read it, and then you can accept or return it.
 
 ### Send a draft
 

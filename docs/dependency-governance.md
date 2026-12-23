@@ -17,7 +17,7 @@ production.
 
 | Pillar | What it guarantees | Enforced by |
 |--------|--------------------|-------------|
-| **Deterministic installs** | Every install path runs `npm ci` against a locked tree, on a pinned Node major. Two runs of one commit produce an identical `node_modules`. | `tests/guards/deterministic-install.test.ts` |
+| **Deterministic installs** | Every install path runs `npm ci` against a locked tree, on a pinned Node major. Two runs of one commit produce an identical `node_modules`, because every package in a lockfile carries the SHA-512 and the address of its own release. | `tests/guards/deterministic-install.test.ts`, `tests/guards/lockfile-packages-are-hashed.test.ts` |
 | **Strict peer resolution** | No `--legacy-peer-deps` anywhere. npm validates the peer graph on every install; an incompatible package fails fast. Accepted mismatches are named individually in the `overrides` block. | `tests/guards/no-legacy-peer-deps.test.ts` |
 | **Framework version coherence** | `next` owns its own `@next/swc-*` platform binaries — the consumer never pins them. Every `@next/swc-*` lockfile entry tracks the resolved `next` version, so all platforms build with matching SWC. | `tests/guards/swc-version-coherence.test.ts` |
 | **Reviewed runtime risk** | Dependencies with CVE-active history or a large blast radius are reviewed package-by-package; the review verdict (section + major floor) is locked. | `tests/guards/dependency-risk-review.test.ts` |

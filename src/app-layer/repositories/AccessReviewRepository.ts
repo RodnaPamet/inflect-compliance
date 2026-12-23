@@ -545,6 +545,9 @@ export class AccessReviewRepository {
                         role: true,
                         status: true,
                         customRoleId: true,
+                        /// What the member can do today, so the close judges
+                        /// only the permissions a MODIFY adds.
+                        customRole: { select: { permissionsJson: true, baseRole: true } },
                     },
                 },
                 subjectUser: {

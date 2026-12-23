@@ -122,7 +122,10 @@ stays isolated, and what each module may assume about the others.
   `leads_manage`, `accounts_manage`, `team_manage`, `import`, `forms_manage`,
   `deals_manage`) follows the module. The usecases (`src/app-layer/usecases/crm/`) ask CRM's
   gate first; a private record is its owner's alone, in lists, profiles and
-  match suggestions; a lead is its owner's or a sales manager's. Converting a
+  match suggestions; only a team record's owner or a sales manager changes
+  who sees it or who owns it, and an account stays the team's while a
+  colleague has an open deal there; a lead is its owner's or a sales
+  manager's. Converting a
   lead claims it once, so a repeated or concurrent conversion yields one
   customer and one conversion event; a verified company number is held once
   per workspace, and a lead naming one converts into its holder. Contact
@@ -140,9 +143,9 @@ stays isolated, and what each module may assume about the others.
   submission returns the first result and creates nothing more; enquiries
   from the same person reach one open lead; a lead nobody listed can work
   goes to the review queue. Consent is recorded per address or number and
-  purpose, only from a form and with the exact words agreed to; a later
-  withdrawal always wins, and nothing but a new consent from the prospect
-  can reverse it. A workspace that does not hold CRM answers not found.
+  purpose, only from a form and with the exact words agreed to; a
+  withdrawal outranks every grant, earlier or later, so a form sent in after
+  one is recorded and does not by itself reverse it. A workspace that does not hold CRM answers not found.
 - **Sellers work through CRM's API, and search sees what they may see
   (P03.2a).** Every CRM route asks the module first and one CRM key second;
   what a request may not set (the workspace, its author, a lead's source) is
@@ -282,8 +285,8 @@ stays isolated, and what each module may assume about the others.
   is out (P09.1a).** A marketer (`crm.campaigns_manage`, a person) keeps
   lists of people for one purpose, segments of them and draft campaigns. Who
   a campaign would reach is decided again each time it is read, from each
-  address's latest consent fact for that purpose and its latest
-  suppression: no recorded grant, a withdrawal, a suppression, a shared or
+  address's consent for that purpose and its latest suppression: no recorded
+  grant, a withdrawal at any time, a suppression, a shared or
   missing address and a private person are each excluded and counted, and
   only the eligible are named, with a masked address. A suppression is a
   fact written once, and only a sales manager lifts the latest one. Nothing
@@ -613,7 +616,11 @@ explicitly, with an audit row.
   not an External auditor or a Client, in a workspace that holds ERP; taking
   away is always allowed. Every change writes `MEMBER_RESTRICTED_ACCESS_CHANGED`
   naming the member by id. Two database CHECKs hold the list to the known keys
-  and keep it off the two confined roles.
+  and keep it off the two confined roles. The list ends with the membership:
+  whatever ends or brings back a membership empties it in the same transaction
+  and names what it held in the act's audit row
+  (`usecases/membership-standing.ts`), so a person who returns holds a key only
+  once an owner grants it again.
 - **New keys use the same list.** The phases that build the data (P20 bank,
   P22 to P24 payroll) add their keys (for example preparing or releasing a
   payroll run) to `RESTRICTED_PERMISSION_KEYS` and the CHECK in one migration,

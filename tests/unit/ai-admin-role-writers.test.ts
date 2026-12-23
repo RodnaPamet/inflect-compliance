@@ -128,6 +128,8 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/lib/auth/guard.ts': 'checkAdminAccess: admits it to the agent admin paths only',
     'src/lib/agentic/ownership-transfer.ts': 'TRANSFER_RECIPIENT_MEMBERSHIP_ROLES: it can receive an agent',
     'src/lib/scim/roles.ts': 'SCIM_GROUP_ASSIGNABLE_ROLES: a Groups push may write it; the Users ceiling may not',
+    'src/app-layer/usecases/custom-roles.ts':
+        'assertMayFallBackToBuiltInRole: clearing a custom role from one asks nothing more; reads the role, writes none',
     'src/app-layer/usecases/scim-users.ts':
         'noticeAiAdminDeprovision: a SCIM deprovision of one tells the Owners; reads the role, writes none',
     'src/app-layer/schemas/entra-group-mapping.schemas.ts': 'ENTRA_MAPPABLE_ROLES: a group may map to it',

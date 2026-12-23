@@ -53,6 +53,8 @@ on:
                     - watchtower-cleanup
                     - image-prune
                     - knowledge-index
+                    - backup-sizes
+                    - continuous-backup
 
 # One at a time: two runs staging the script on the VM at once would race.
 concurrency:

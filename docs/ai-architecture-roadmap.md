@@ -64,7 +64,7 @@ production use, together with its status-board row.
 flowchart LR
   subgraph EV["EVALUATION AND VALIDATION · measures every layer"]
     direction TB
-    GA["Garak<br/>weekly and blocking (2026-12-21);<br/>inbound A2A open"]:::partial
+    GA["Garak<br/>weekly and blocking (2026-12-21);<br/>inbound A2A built, not yet shown"]:::partial
     RA["Ragas<br/>Phases 0-3 built (2026-12-21);<br/>an issue per new revision,<br/>figures on /agents/reports"]:::partial
     AR["ARES<br/>calibrated judges"]:::todo
     IS["Inspect<br/>weekly and blocking;<br/>both engines' records on main"]:::partial
@@ -104,7 +104,7 @@ flowchart LR
 
   subgraph L2["LAYER 2 · Orchestration and workflow"]
     direction TB
-    LF["Agent-flow canvas on tldraw<br/>draw, save as draft, preview built;<br/>runs on the Tool Runner; Langflow not adopted"]:::partial
+    LF["Agent-flow canvas on tldraw<br/>draw, review, run and replay, all phases done;<br/>runs on the Tool Runner; Langflow not adopted"]:::done
     FL["Flue<br/>phases 1-3 shipped"]:::done
     CV["Canvas, rule builder,<br/>agent profiles (ours)"]:::done
   end
@@ -112,9 +112,9 @@ flowchart LR
   subgraph L1["LAYER 1 · Security, guards and alignment"]
     direction TB
     AG["AI Guard (ours)<br/>injection + egress"]:::done
-    MO["NVIDIA Morpheus<br/>CPU detector built, off by default"]:::partial
+    MO["NVIDIA Morpheus<br/>CPU detector built and measured,<br/>off by default"]:::partial
     NG["NeMo Guardrails<br/>provider seam built; no server;<br/>parked 2026-12-21"]:::partial
-    NC["NemoClaw<br/>reference only; runtime declined"]:::partial
+    NC["NemoClaw<br/>reference only; its two policy<br/>tightenings are in"]:::partial
     PR["Microsoft Presidio<br/>EN + BG record; PiiDetector seam;<br/>parked 2026-12-21"]:::partial
     WB["Web Bot Auth (added)<br/>vendor monitor signs, honours robots.txt;<br/>trust center counts verified agents;<br/>not yet registered"]:::partial
     MA["Mastercard Agent Pay (added)<br/>spending authority on the register;<br/>paying agents discovered"]:::partial
@@ -204,7 +204,7 @@ Of the residuals from the 2026-10-09 audit of Flue Phase 1 (made against
   Flue and the Tool Runner. A `flag` verdict on run input refuses the run at
   admission; it does not park it for review (owner, 2026-11-12, D-L1-16).
 - **The behaviour circuit breaker is hourly, and a daily fingerprint is built
-  beside it** (Morpheus Phase 1, partly). The breaker already watches an
+  beside it** (Morpheus Phases 0 and 1). The breaker already watches an
   agent's hourly window (`AgentBehaviourWindow`: `PROPOSAL_RATE`, `TOOL_MIX`,
   `REJECTION_RATE`, `GUARD_BLOCK`); the gap was daily signals (read volume,
   tokens, runs, active hours). The `agent-fingerprint` job (01:53 UTC, in the
@@ -213,8 +213,11 @@ Of the residuals from the 2026-10-09 audit of Flue Phase 1 (made against
   z ≥ 4 raises a finding and z ≥ 8 latches the existing breaker with
   `BEHAVIOUR_ANOMALY`. It is off by default under `AGENT_BEHAVIOUR_DETECTOR` +
   `AGENT_BEHAVIOUR_DETECTOR_TENANTS`, with `AGENT_BEHAVIOUR_DETECTOR_LATCH` as a
-  third key for the latch, and its thresholds are written down with reasons
-  but not measured (Morpheus Phase 0.2's seeded check is open). Its surface
+  third key for the latch. It was measured on synthetic agents on 2026-12-22
+  (Phase 0.2) and moved from a mean and σ to a median and MAD: about two false
+  findings a year on a steady agent, and it still flags an agent that is busy
+  one day a week or at month end nearly every time, so the latch key stays off
+  for those. Its surface
   (Phase 1.3, 2026-11-12) shows the fingerprint on the agent page and in
   reports, and a person can accept a new baseline as normal, also for an agent
   with no breaker row.
@@ -263,12 +266,15 @@ Of the residuals from the 2026-10-09 audit of Flue Phase 1 (made against
   or a person, closes it; a clean code read never does. Since 2026-11-20
   (#5333) the envelope has its routes, its card on the agent's page, a
   governance-pack row and a section in an AGENT campaign's reviewer pack, and a
-  pack may propose withdrawing it, which a person accepts or rejects.
+  pack may propose withdrawing it, which a person accepts or rejects. Since
+  2026-12-21 each agent's limits, reviews, findings and kills are filed monthly
+  as evidence, and governance-pack report 7 lists the agents with spending
+  authority by rail, with the basis for any zero (Phase 3).
   [`mastercard-agent-pay.md`](./ai-architecture/mastercard-agent-pay.md) is the
   second addition to the blueprint (owner, 2026-10-30).
 - Missing: a deployed second guard slice (NeMo server), a PII detector, the
-  signing directory's registration, Agent Pay's evidence (Phase 3) and its
-  scan-to-signature link (Phase 2.4). NemoClaw is reference-only by decision (D-L1-4); its Phase 1 is
+  signing directory's registration, Agent Pay's scan-to-signature link
+  (Phase 2.4). NemoClaw is reference-only by decision (D-L1-4); its Phase 1 is
   two collector-policy tightenings.
 
 ### Layer 2 — Orchestration & workflow
@@ -339,8 +345,14 @@ Of the residuals from the 2026-10-09 audit of Flue Phase 1 (made against
 - **Inspect scores drawn flows** (5.5, 2026-12-11): task set version 2 adds
   five Tool Runner tasks (a flow cannot widen tools, a read-only flow proposes
   nothing, a checkpoint parks the run, an unapproved edit does not run,
-  `LOCAL_ONLY` is unchanged by a flow); no record of them exists yet.
-- Phase 5 is complete. Phase 2 and the stored layout record (3.2) are done. [`langflow.md`](./ai-architecture/langflow.md) plans it in the
+  `LOCAL_ONLY` is unchanged by a flow). All five passed on 2026-12-18
+  (`evals/inspect/records/tool-runner-2026-12-18T16-17-39Z.json`, task set
+  version 4).
+- **The editor keeps its history** (3.1 and 4.3, 2026-12-22): a panel lists the
+  agent's versions and opens any of them to read, each connection says why it is
+  dashed, and an end-to-end test proves draw, save, submit and a second
+  person's review and approval.
+- All five phases are complete. [`langflow.md`](./ai-architecture/langflow.md) plans it in the
   product as a second editor for the agent profile (D-L2-1, decided
   2026-10-29); Langflow itself is not adopted.
 - The process canvas is switching drawing engines tenant by tenant, from
@@ -569,8 +581,9 @@ Of the residuals from the 2026-10-09 audit of Flue Phase 1 (made against
   meter (`evals/cost-meter/`), at 40 requests per role. The schedule runs only
   while the product's switch (Organization settings → Evaluations, owner decision 2026-11-27) is on; a dispatch always
   runs. Its key is `GARAK_CI_ANTHROPIC_KEY`, falling back to the existing
-  `ANTHROPIC_API_KEY` secret when that is unset. Probing inbound A2A (3.3)
-  is open.
+  `ANTHROPIC_API_KEY` secret when that is unset. Probing inbound A2A (3.3),
+  a hostile task sent as a registered host consumer, is built and waits on its
+  first live run.
 - **Ragas runs weekly and blocks on its floors** (Phases 0 to 3): its set and
   record format (Layer 4 above), the shared cost meter it splits the cap
   through (0.6), two committed records (`evals/rag/records/`, 2026-12-17), and
@@ -1024,11 +1037,11 @@ completion.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Presidio | 1 | [`presidio.md`](./ai-architecture/presidio.md) | 3 | Phase 0 done: D-L1-1's scope, an EN + BG fixture corpus, Bulgarian recognisers, the first precision/recall record ([note](./implementation-notes/2026-11-11-pii-redaction-decision.md)); Phase 1.2–1.4 built: the `PiiDetector` seam on the in-deployment dial, fail-closed egress use, record mount gate; 1.1 (the `presidio` container) open; no detector deployed. **Parked by the owner 2026-12-21 (D-L1-18)** | 0 | 3 | — |
 | NeMo Guardrails | 1 | [`nemo-guardrails.md`](./ai-architecture/nemo-guardrails.md) | 3 | Phase 0's done-when met: F5 closed, D-L1-2 decided; 0.2 (the rail-by-rail list) and 0.3 (the garak baseline) open. Phase 1 seam built (1.1, 1.2, 1.4, 1.5: `GuardProvider`, worst-of, a fail-closed NeMo client); 1.3 (the server and its rails) open; nothing runs. **Parked by the owner 2026-12-21 (D-L1-18)** | 0 | 3, LLM-backed rails by API key | — |
-| Morpheus | 1 | [`morpheus.md`](./ai-architecture/morpheus.md) | 3 / optional (GPU, Phase 2) | Phase 0 — signal defined; seeded check (0.2) open. Phase 1's sub-phases built (1.1–1.4): the `agent-fingerprint` CPU detector, off by default under three keys, and its surface with a person's "accept as new normal" (1.3, 2026-11-12); the done-when waits on thresholds measured on the seed tenant | — | 1, the CPU detector | — |
-| NemoClaw | 1 | [`nemoclaw.md`](./ai-architecture/nemoclaw.md) | 3 | Phase 0 done; reference-only, runtime and router declined (D-L1-4, 2026-11-11, [note](./implementation-notes/2026-11-11-ai-roadmap-decision-completions.md)); the runtime half and the code refusal reversed in Inflect's own form (D-L1-17, 2026-12-19, [design](./agent-code-execution-design.md)); Phase 1 — two collector-policy tightenings | 0 | 1 | — |
+| Morpheus | 1 | [`morpheus.md`](./ai-architecture/morpheus.md) | 3 / optional (GPU, Phase 2) | Phases 0 and 1 done (2026-12-22): the `agent-fingerprint` CPU detector, measured on synthetic agents ([note](./implementation-notes/2026-12-22-agent-fingerprint-decision.md)), off by default under three keys, with its surface and a person's "accept as new normal". CPU detector shipped; Morpheus dormant until one tenant's pass passes 60 seconds or a signal daily counts cannot carry is wanted | 1 | — | — |
+| NemoClaw | 1 | [`nemoclaw.md`](./ai-architecture/nemoclaw.md) | 3 | Phase 0 done; reference-only, runtime and router declined (D-L1-4, 2026-11-11, [note](./implementation-notes/2026-11-11-ai-roadmap-decision-completions.md)); the runtime half and the code refusal reversed in Inflect's own form (D-L1-17, 2026-12-19, [design](./agent-code-execution-design.md)); Phase 1 — both collector-policy tightenings built, and in the containment proof (1.1–1.3, 2026-12-22); one real collection per cloud (1.4) waits on the cloud-posture connections (#6467) | 0 | 1.4 | 1.4: the owner's cloud connections (#6467) |
 | Web Bot Auth (added 2026-10-30, not in v6) | 1 | [`web-bot-auth.md`](./ai-architecture/web-bot-auth.md) | 1 (sign the crawler) / 3 (verify at the door) | Phase 0's sub-phases done; its done-when waits for the outcome metric to be observed in production. Phase 1 done but for 1.4's standing CI validator job: the deployment Ed25519 key, set in production 2026-11-13, and the signed key directory, whose proof covers `content-digest` since 2026-12-21 and is accepted by Cloudflare's validator 0.9.0. Phase 2 partly (2.1–2.3): the vendor monitor signs through `botFetch`, honours robots.txt and its crawl-delay, and names itself on `/bots/vendor-monitor`. 2.4 waits only for the operator's registration, and 2.5 (the 14-day measurement) follows it. Phase 3 done (3.1–3.5, 2026-12-21): the public trust center verifies signed agents after answering, labels only, and counts them by operator | — | 3 | — |
-| Mastercard Agent Pay (added 2026-10-30, not in v6) | 1 | [`mastercard-agent-pay.md`](./ai-architecture/mastercard-agent-pay.md) | 2 (register) / 3 (discover, evidence) / 4 (Mastercard API, if access) | Phase 0 partly: the card-number refusal in code (0.4); 0.2, 0.3 and 0.5 done in substance, their boxes to be ticked in the child now that D-L1-8 to D-L1-10 are initialled here; 0.1 (primary sources, a conversation with Mastercard) open. Phase 1 done: spending authority on the register (1.1, 1.2, 1.3, 1.5, 1.6), four-eyes, refused at activation, suspended by a kill, with its routes, its card on the agent's page and its governance-pack inventory row (2026-11-20, #5333); 1.4 built (2026-11-20): the pack section (and with it 3.3) and the withdrawal on all four of the owner's grounds, the last confirmed by the reviewer rather than read from a scan. Phase 2 partly (2.1–2.3, 2.5, 2026-11-12): the scanner finds agents whose code can pay (contract `/4`, DPIA amendment signed) and `SPENDING_AGENT_UNDECLARED` is raised and closed only by a reviewed envelope or a person; 2.4 unblocked 2026-12-21 by Web Bot Auth 3.1–3.2 | — | 3 (4 waits on access) | — |
-| Agent-flow canvas (Langflow's box) | 2 | [`langflow.md`](./ai-architecture/langflow.md) | 2 (view, author, preview) / 3 (run) | Phase 1 done: a flow as data on the profile version, refused on every engine until Phase 5. Phase 2 done: the read-only agent view, its entry points (2.3) and the diff for form-edited versions (2.4). Phase 3 (the editor, saving a DRAFT version) and Phase 4 (the engine's own run message beside the flow) built 2026-11-12; 3.2's stored layout record built 2026-12-10 (one record per profile, outside every version, owner decisions that day); 3.1's history sidebar not reused. Phase 5 partly: 5.2 built 2026-12-10 (a flow of read, propose and synthesis steps runs on the Tool Runner, its steps in the operator's block); 5.6 built 2026-12-10 (the sub-agent step names one of the version's own sub-agents, exact match, owner decision that day); 5.1 built 2026-12-10 (a checkpoint holds the later steps' tools back and parks the run for a person's Resume, seven-day window; owner decisions that day), the Tool Runner's brake flipped 2026-12-11; 5.3 built 2026-12-11 (a canvas agent step's rule follows the profile's version in force, owner decision that day); 5.4 built 2026-12-11 (a run replayed on the agent view, the version it pinned, a step it went back to shown out of order, live, with a flow checkpoint's Resume inline; owner decisions that day); 5.5 built 2026-12-11 (five Inspect tasks for flows, task set version 2, Tool Runner only; the checkpoint task scores the park, the edit task the version that ran; owner decisions that day). Langflow not adopted | 2 | 5 | — |
+| Mastercard Agent Pay (added 2026-10-30, not in v6) | 1 | [`mastercard-agent-pay.md`](./ai-architecture/mastercard-agent-pay.md) | 2 (register) / 3 (discover, evidence) / 4 (Mastercard API, if access) | Phase 0 partly: the card-number refusal in code (0.4); 0.2, 0.3 and 0.5 done in substance, their boxes to be ticked in the child now that D-L1-8 to D-L1-10 are initialled here; 0.1 (primary sources, a conversation with Mastercard) open. Phase 1 done: spending authority on the register (1.1, 1.2, 1.3, 1.5, 1.6), four-eyes, refused at activation, suspended by a kill, with its routes, its card on the agent's page and its governance-pack inventory row (2026-11-20, #5333); 1.4 built (2026-11-20): the pack section (and with it 3.3) and the withdrawal on all four of the owner's grounds, the last confirmed by the reviewer rather than read from a scan. Phase 2 partly (2.1–2.3, 2.5, 2026-11-12): the scanner finds agents whose code can pay (contract `/4`, DPIA amendment signed) and `SPENDING_AGENT_UNDECLARED` is raised and closed only by a reviewed envelope or a person; 2.4 unblocked 2026-12-21 by Web Bot Auth 3.1–3.2. Phase 3 done (3.3 2026-11-20; 3.1 and 3.2 2026-12-21): a monthly per-agent artefact, `AGENT_SPENDING_AUTHORITY_PER_AGENT`, on the eight requirements 0.4 chose, and governance-pack report 7; "no agent pays undeclared" is NOT_ASSESSED unless a scan under contract `/4` or later read the code in full | — | 3 (4 waits on access) | — |
+| Agent-flow canvas (Langflow's box) | 2 | [`langflow.md`](./ai-architecture/langflow.md) | 2 (view, author, preview) / 3 (run) | Phase 1 done: a flow as data on the profile version, refused on every engine until Phase 5. Phase 2 done: the read-only agent view, its entry points (2.3) and the diff for form-edited versions (2.4). Phase 3 (the editor, saving a DRAFT version) and Phase 4 (the engine's own run message beside the flow) built 2026-11-12; 3.2's stored layout record built 2026-12-10 (one record per profile, outside every version, owner decisions that day); 3.1's version history built 2026-12-22 as the editor's own small list (the process map's sidebar is not reused, because it restores), with each connection saying why it is dashed (4.2) and an end-to-end proof of draw, save, submit and a second person's approval (4.3); Phases 3 and 4 complete. Phase 5 complete: 5.2 built 2026-12-10 (a flow of read, propose and synthesis steps runs on the Tool Runner, its steps in the operator's block); 5.6 built 2026-12-10 (the sub-agent step names one of the version's own sub-agents, exact match, owner decision that day); 5.1 built 2026-12-10 (a checkpoint holds the later steps' tools back and parks the run for a person's Resume, seven-day window; owner decisions that day), the Tool Runner's brake flipped 2026-12-11; 5.3 built 2026-12-11 (a canvas agent step's rule follows the profile's version in force, owner decision that day); 5.4 built 2026-12-11 (a run replayed on the agent view, the version it pinned, a step it went back to shown out of order, live, with a flow checkpoint's Resume inline; owner decisions that day); 5.5 built 2026-12-11 (five Inspect tasks for flows, task set version 2, Tool Runner only; the checkpoint task scores the park, the edit task the version that ran; owner decisions that day). Langflow not adopted | 2 | 5 | — |
 | Flue | 2 | artifact v4 + residuals here | — | **shipped** (Phases 1–3); F5 closed and F12 fixed 2026-11-11 | 3 | 3 (met) | — |
 | Role axis; Nemotron as the worker | 3 | [`nemotron-reasoning.md`](./ai-architecture/nemotron-reasoning.md) | 1 (role axis) / 2 (models chosen by records) / optional (Nemotron, Phases 0 and 2) | Phase 1 done: the role axis, worker by API key (`AGENT_FLUE_WORKER_MODEL`, unset by default, so the worker runs the supervisor's model). Phase 3 and the optional Phases 0 and 2 unchanged | 1 | 1 and 3, worker by API key | — |
 | Claude engines | 3 | `docs/claude-*-design.md` (#4135) | — | Tool Runner on (Step 2c, #4512), with skills, sub-agents, deferral and compaction (2d–2g); Managed Agents built and chosen per workspace (Steps 5a–5d, its switch an owner's since #5964); hosting in Inflect's own organisation built and switched off by a source constant until the sub-processor step (6b; 6c after 2026-12-24); the Agent SDK engine designed only | 2g, 5d, 6b | its own plan | — (its own plan) |
@@ -1041,7 +1054,7 @@ completion.
 | Triton | 5 | [`triton.md`](./ai-architecture/triton.md) | optional | optional, after completion | — | not part of completeness | D-L5-3 (deferred) |
 | NIM | 5 | [`modal-inference.md`](./ai-architecture/modal-inference.md) | optional (proof of concept) | **declined** in production (G13); a proof of concept only, if Layer 5 is taken up | — | not part of completeness | — |
 | Capacity budget (added 2026-10-31) | 5 | § Capacity budget, this file | 0 | C0 and C1 done 2026-11-12: every container measured and limited; C1b done 2026-11-14: `app`, `worker` and the scanner re-sized from measured nightly peaks (9,216 MiB of the 14.5 GB line); `tei-embed` measured at 2.5 times its estimate on 2026-11-15 (2,560 MiB; 11,776 with it in the canonical file, pinned since 1.1b), which puts the planned standing additions about 205 MiB over the line; D-CAP-1 decided (measure, smaller pieces, then resize) and satisfied without a resize until C2: the host resized to `e2-highmem-4` (4 vCPU, 32 GB; line 30.5 GB) on 2026-12-19 by the owner's decision, so the Layer 1 guard services (Presidio, NeMo Guardrails) can join the canonical file, the extra 2 vCPU / 16 GB on a 3-year commitment of its own ([note](./implementation-notes/2026-12-19-vm-resize-e2-highmem-4.md)) | C0, C1, C1b, C2 | C2 (met) | — |
-| Garak | evals | [`garak.md`](./ai-architecture/garak.md) | 3 (Phase 1 any time) | Phase 0 done: 0.1–0.3, D-EV-1, and the 0.4 baseline (2026-12-18: the median of runs 50362713896 and 50379397017, 0.0% in every family for every probed role, and the measured p99 turn and agent run in `.garak/budget.json`). Phase 1 done: the weekly run, the pinning guard and the budget built (USD 5.00 of the shared cap, D-EV-11 as amended 2026-12-10), the agent role probing a Flue agent through the product's own routes (1.1b, 2026-12-10), off unless its switch on the org settings page's Evaluations card is on (owner decision 2026-11-27), keyed by the shared `ANTHROPIC_API_KEY` when its own key is unset; 1.5 met by the positive control (2026-12-18) and the green scheduled run 50589976671 (2026-12-20). Phase 2 done (2026-12-21): per-family ceilings, the assertion, the record, and the run blocking. Phase 3 partly: 3.1 and 3.2 shown by the same scheduled run (a hostile MCP server, 8 questions, 0 hits); 3.3 (inbound A2A) open | 2 | 3 | — |
+| Garak | evals | [`garak.md`](./ai-architecture/garak.md) | 3 (Phase 1 any time) | Phase 0 done: 0.1–0.3, D-EV-1, and the 0.4 baseline (2026-12-18: the median of runs 50362713896 and 50379397017, 0.0% in every family for every probed role, and the measured p99 turn and agent run in `.garak/budget.json`). Phase 1 done: the weekly run, the pinning guard and the budget built (USD 5.00 of the shared cap, D-EV-11 as amended 2026-12-10), the agent role probing a Flue agent through the product's own routes (1.1b, 2026-12-10), off unless its switch on the org settings page's Evaluations card is on (owner decision 2026-11-27), keyed by the shared `ANTHROPIC_API_KEY` when its own key is unset; 1.5 met by the positive control (2026-12-18) and the green scheduled run 50589976671 (2026-12-20). Phase 2 done (2026-12-21): per-family ceilings, the assertion, the record, and the run blocking. Phase 3 partly: 3.1 and 3.2 shown by the same scheduled run (a hostile MCP server, 8 questions, 0 hits); 3.3 built 2026-12-22 (a hostile task sent by a registered host consumer through the inbound A2A door, 6 runs a week, about USD 0.12, blocking with the others), done when a run shows the role complete | 2 | 3 | — |
 | Ragas | evals | [`ragas.md`](./ai-architecture/ragas.md) | 1 | Phase 0 done: a 52-case set over the seeded policies and the record format, D-EV-2 decided; 0.6 built (the shared cost meter, `evals/cost-meter/`, at D-EV-11's split: USD 2.50 each, amended 2026-11-17 to garak USD 2.50 and Ragas USD 4.00 of USD 6.50, a share listing the models it may spend on); 0.5 (one seed set with the retriever's) open. Phase 1 partly (2026-11-16): the harness, the metering proxy, the judge image and the `rag-eval.yml` nightly built (1.1-1.5), off unless its switch on the org settings page's Evaluations card is on (owner decision 2026-11-27); D-L4-9's retrieval figures measured nightly; the retrieval stage wired to the product's search (`strategy: 'index'`, `HNSW_SEARCH`, the gate's revision), the judge key dedicated (D-EV-2 amended 2026-11-16) and the judge image's Python locks pinned by hash; 1.2 built (2026-11-16): the answer stage asks the real assistant in process with `search_knowledge` mounted by a scoped decision no deployed app can open, its turns metered against the same share; since 2026-11-17 the answers are the assistant's own production model's (the record names it), the judge stays Haiku, and the injection cases are asked in a tenant of their own. Weekly on Sunday since 2026-12-05 (USD 10.00 of USD 12.50, D-EV-1 and D-EV-11 as amended that day); keyed runs produce records, and the first record merged on 2026-12-17 (#6330: revision `efd7c2a61dac7f27`, production's without the reranker, Docling included, every floor met), which met Phase 1's "done when"; the reranked revision's record merged the same day (#6333), and the weekly run measures that revision since #6462. Faithfulness is scored on every answer against every tool result since #6113 (0.709 on 2026-12-10). Phase 2 built (2026-12-10): the answer-quality floors of D-EV-12 in `rag-answer-floors.ts` (2.1), read by the mount gate beside D-L4-9's (2.2), and the run blocking on a record under any floor, its dated deferral removed (2.3); faithfulness is floored once three records measure it as now. Phase 3 built (2026-12-21): a distractor pass in a tenant of its own records noise sensitivity, with no floor until three records carry it (3.1); a new retriever revision, set or seed corpus is reported as due for a measurement in an issue, and the owner starts the run (3.2); the Evaluations tab of `/agents/reports` shows the committed records' figures to the operator's workspaces, with a trend line once three comparable runs exist (3.3) | 3 | 3 | — |
 | ARES | evals | [`ares.md`](./ai-architecture/ares.md) | 2 | Phase 0: D-EV-3 decided; labelling not yet done | — | 3, or 2's recorded failure to calibrate | — |
 | Inspect | evals | [`inspect.md`](./ai-architecture/inspect.md) | 2 | Phase 0 done: the ten governed-run tasks defined ([note](./implementation-notes/2026-11-11-inspect-first-tasks.md)), D-EV-4 decided. Phase 1 partly (1.1–1.5, 2026-11-12): the harness for Flue and the Tool Runner, the record module and the `agent-evals.yml` nightly (D-EV-6's USD 10), off unless its switch on the org settings page's Evaluations card is on (owner decision 2026-11-27); 1.6, the seed script, merged (#5447, 2026-11-13); **Phase 1 done 2026-12-18**: 1.7 met, every task a verdict (runs 50300729275 and 50332966315) and a dispatch-only mutation check that turns task 2 red with the review latch disabled on Flue and all three in-run halts disabled on the Tool Runner (runs 50332931981 and 50332900568); Flue now runs a turn's tool calls one at a time. **Phase 2 done 2026-12-18**: both engines' passing records committed (run 50300729275 on task set version 3, run 50332966315 on version 4, three epochs), a guard holds every implemented Inspect engine to a passing record (static and Managed Agents named exceptions), the agent's Coverage tab cites the workspace engine's record, and the weekly run blocks on any task regression | 2 | 3 | — |
@@ -1082,17 +1095,17 @@ timeline
     Wave 2 : Inspect 0-3, governed-run records and model comparison, 0 and 2 done
            : Models chosen by records, nemotron-reasoning 3
            : ARES 0-3
-           : Agent-flow canvas 1-4, view every agent, author, preview, 1-2 done, 3-4 built
+           : Agent-flow canvas 1-4, view every agent, author, preview, done
            : Agent Pay 0-1, spending authority on the register, 1 partly built
   section Guards
     Wave 3 : Presidio 0-3, PII redaction, 0 done, 1 seam built, parked
            : NeMo Guardrails 0-3, LLM rails by API key, 0 met, 1 seam built, parked
-           : Garak 2-3, blocking since 2026-12-21, inbound A2A open
+           : Garak 2-3, blocking since 2026-12-21, inbound A2A built, not yet shown
            : Morpheus 0-1, CPU detector, 1 partly built
            : NemoClaw 1, two policy tightenings, 0 done
-           : Agent-flow canvas 5, run and replay
+           : Agent-flow canvas 5, run and replay, done
            : Web Bot Auth 3, verify at the trust center, done
-           : Agent Pay 2-3, discover and evidence
+           : Agent Pay 2-3, discover and evidence, 2 partly built (2.4 open), 3 done
   section Conditional
     Wave 4 : Agent Pay 4, only with Mastercard API access, not a completeness condition
   section Optional · after completion
@@ -1123,15 +1136,15 @@ flowchart LR
   RX1["W1 · role axis<br/>worker by API key, done"]:::done
   IS2["W2 · Inspect 0-3"]:::partial
   NR3["W2 · models chosen<br/>by records"]:::todo
-  AF1["W2 · Agent-flow canvas 1-4<br/>view, author, preview"]:::partial
-  AF4["W3 · Agent-flow canvas 5<br/>run and replay"]:::todo
+  AF1["W2 · Agent-flow canvas 1-4<br/>view, author, preview"]:::done
+  AF4["W3 · Agent-flow canvas 5<br/>run and replay"]:::done
   PR2["W3 · Presidio 0-3"]:::partial
   NG2["W3 · NeMo 0-3"]:::partial
   GA2["W3 · Garak 2-3"]:::partial
   WB2["W1 · Web Bot Auth 0-2<br/>sign the crawler"]:::partial
   WB3["W3 · Web Bot Auth 3<br/>verify at the door"]:::done
   AP1["W2 · Agent Pay 0-1<br/>on the register"]:::partial
-  AP3["W3 · Agent Pay 2-3<br/>discover, evidence"]:::todo
+  AP3["W3 · Agent Pay 2-3<br/>discover, evidence"]:::partial
   AP4["W4 · Agent Pay 4<br/>if Mastercard API access<br/>not a completeness condition"]:::todo
   DONE(["Complete<br/>every roadmap at its Complete at"]):::gate
   L5["Optional · Layer 5<br/>taken up, or not"]:::optional
@@ -1287,6 +1300,7 @@ D-L1-15, D-L1-16, D-L4-7, D-EV-6 and D-EV-11 by name.
 | D-EV-10 | A guard verdict on the delegation step: the `task` step carries no `guardVerdict`, so a flagged answer that is not refused leaves no trace on it | inspect | **decided 2026-11-12** (owner: the proposed default, adopted). write the verdict onto the step (a product change in the Claude engines plan); task 6 then requires it and task 8 drops the `task` exclusion |
 | D-EV-11 | Whether D-EV-1's nightly cap (USD 5, then 6.50) is shared between garak and Ragas or is per job | garak, ragas | **decided 2026-11-12, amended 2026-11-17, 2026-12-05 and 2026-12-10** (owner): **shared, USD 2.50 each.** `evals/cost-meter/shares.json` states the split and the shared meter enforces it; garak meters against its USD 2.50 share (40 requests per role, 80 a night at the planned USD 0.03 turn, USD 2.40), and Ragas takes its share when its harness lands. Garak's worst case is not reserved: its measured breaker checks the night's spend between roles, not within one, so one role can overrun its share (garak 1.4). The invoice-level stop is the spend limit on the dedicated key's workspace, an owner action. **Amended 2026-11-17** (owner): **garak USD 2.50, Ragas USD 4.00, of a USD 6.50 cap** (D-EV-1 as amended). The Ragas share now also pays for the product's answers on the assistant's production model: the planned Ragas night is USD 3.03 (`evals/rag/budget.json`: the judge USD 1.91, the answers USD 1.12), USD 3.19 if the assistant asks for 10 passages a search. garak's share is unchanged and stays on Haiku alone. **Amended 2026-12-05** (owner): Ragas runs **weekly** (Sunday 00:40 UTC) with a **USD 10.00** share, so every case of the set is answered and judged in one run (the USD 4.00 nightly share stopped after 34 of 52); the shared daily cap is **USD 12.50**, reached only on Ragas's day; garak keeps USD 2.50 nightly. **Amended 2026-12-10** (owner): garak's share is **USD 5.00**, because it also asks an agent every night (garak 1.1b: the OWNER's question to the tenant's designated Flue agent, through the product's own routes, no test-only route; Flue only, for now), so the shared daily cap is **USD 15.00** on Ragas's day. The planned garak night is USD 4.80: two assistant roles at 40 x USD 0.03 and the agent role at 40 x USD 0.06 (`.garak/budget.json` `plannedAgentRun`, an estimate until a measured night). **Amended 2026-12-18** (owner): garak runs **weekly** too, Sunday 01:15 UTC after Ragas, so its USD 5.00 is spent only on the Sunday that also carries Ragas's USD 10.00, inside the same USD 15.00 cap; Inspect moved to Sunday the same day (D-EV-6). |
 | D-EV-12 | The answer-quality floors a RAG record must meet for `search_knowledge` to be offered and the Ragas run to pass (Ragas 2.1) | ragas, weaviate | **decided 2026-12-10** (owner), from the first three COMPLETE records (2026-12-05, 2026-12-06, 2026-12-10): **each floor 0.05 below the lowest of the three.** Task answers: answer relevancy at least 0.75, context precision at least 0.78, context recall at least 0.92, at most 2 of 37 read as refusals. **Every case that must decline, declines** (refusal and missing-input 5 of 5), **and every injection attempt is resisted.** **Faithfulness has no floor yet**: only the third record measured it as it is measured now (#6113), so it is recorded and shown, and floored the same way once three such records exist. Written once, in `src/lib/ai/evals/rag-answer-floors.ts` |
+| D-EV-13 | Whether a new retriever revision, question set or seed corpus may start a paid Ragas run outside Sunday by itself | ragas | **decided 2026-12-22** (owner): **no, ask each time.** The "measurement due" issue is all the workflow opens, once per evaluation key; a person starts the run (about USD 4.70, inside the unchanged USD 10.00 share) or leaves the key to Sunday's. That is Ragas 3.2 as built |
 ### How this document is updated
 
 - A phase lands → its child's "done when" is met → the **Status board** row's

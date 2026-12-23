@@ -103,6 +103,7 @@ jobs:
                   vuln-type: "os,library"
                   trivyignores: ".trivyignore"
                   timeout: "20m"
+                  cache: "false" # the default restores the Trivy binary itself
 
             # PUSH THE BYTES TRIVY SAW, by tagging the local image, never by a
             # second build. The tag names the Python minor, the build date and

@@ -107,6 +107,8 @@ Each of these opens a dialog that says what will happen. Nothing is revoked unti
 
 A session belongs to the person, not to the workspace. Revoking someone's sessions here also signs them out of every other workspace they belong to, and the dialogs say so.
 
+There is one exception. A member may have been added to this workspace without joining it themselves, for example by your identity provider or with your organization, and also work for another organization. Revoking their sessions here ends only the ones opened for this workspace, and the message says so. To end that person's access here for certain, deactivate them on the **{{ui:admin.nav.members}}** page. The exception ends once they join by accepting an invitation; an active member cannot be invited, so deactivate them first.
+
 ## What happens next
 
 - **A new MFA policy applies at each person's next sign-in.** People already signed in carry on until they sign in again. [Turn on multi-factor authentication](../../how-to/set-up/turn-on-multi-factor-authentication.md) describes what members see.
