@@ -36,7 +36,7 @@ set -euo pipefail
 
 ACTION="${1:?action}"
 case "$ACTION" in
-    preflight | apply | caddy-preflight | caddy-apply | retire-lab-vhosts-preflight | retire-lab-vhosts | host-config-preflight | host-config-apply | rollback-preflight | rollback | retire-lab-containers | recreate-legacy-mcp-proving | retire-legacy-mcp-proving | retire-capacity-recorder | refresh-env-prod-example | retire-tei-embed | retire-tei-rerank | dsar-erase-preflight | dsar-erase | prune-images | postgres-refresh-preflight | postgres-refresh | audit-entity-index-preflight | audit-entity-index | continuous-backup-preflight | continuous-backup-on | continuous-backup-off) ;;
+    preflight | apply | caddy-preflight | caddy-apply | retire-lab-vhosts-preflight | retire-lab-vhosts | host-config-preflight | host-config-apply | rollback-preflight | rollback | retire-lab-containers | recreate-legacy-mcp-proving | retire-legacy-mcp-proving | retire-capacity-recorder | refresh-env-prod-example | retire-tei-embed | retire-tei-rerank | dsar-erase-preflight | dsar-erase | prune-images | postgres-refresh-preflight | postgres-refresh | audit-entity-index-preflight | audit-entity-index | continuous-backup-preflight | continuous-backup-on | continuous-backup-off | knowledge-backfill-preflight | knowledge-backfill) ;;
     *) echo "unknown action: $ACTION" >&2; exit 2 ;;
 esac
 
@@ -129,6 +129,8 @@ case "$ACTION" in
     continuous-backup-preflight) on_vm ;;
     continuous-backup-on)        on_vm ;;
     continuous-backup-off)       on_vm ;;
+    knowledge-backfill-preflight) on_vm ;;
+    knowledge-backfill)          on_vm ;;
 esac
 
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then

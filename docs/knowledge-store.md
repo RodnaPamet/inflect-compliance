@@ -74,10 +74,29 @@ files a live evidence record holds, where the row has no chunk
 (`backfillTenantKnowledge`). It enqueues the same `knowledge-index` job the
 write paths enqueue (versions at once, files in the nightly parser window) and
 the job decides, per row, whether it belongs in the index. Without `--confirm`
-it only plans. It prints tenant slugs and counts, and it stops at 500 rows of
-each source per tenant per run, saying so (`truncated`). The production image
-carries it bundled: `node dist/knowledge-backfill.mjs --all [--confirm]` in the
-`worker` container.
+it only plans. It prints tenant slugs, counts and codes, and it stops at 500 rows
+of each source per tenant per run, saying so (`truncated`). The production image
+carries it bundled: `node dist/knowledge-backfill.mjs --all [--totals]
+[--confirm]` in the `worker` container.
+
+For the files it finds missing it also says how each one's last run ended
+(`unindexedFiles`, grouped, PDFs apart from other files), read from the queue:
+
+| `lastRun` | Meaning |
+|---|---|
+| `QUEUED` | a run is waiting, for the parser window or for a retry, or is running |
+| an outcome and its codes, with the UTC `day` it ended | the last run failed: `PARSE_FAILED (TIMEOUT)`, or `PARSE_WITHHELD (<rule ids>)` when the AI guard refused the document's text, naming the guard's rules and never the text |
+| `STALLED`, `UNNAMED` | the worker died during the run; or the run threw, and its message is not repeated |
+| `NONE_ON_RECORD` | the queue holds no failed run of it. It keeps a limited number of failed jobs, so this is not "never tried" |
+
+A file whose run failed is not offered again by itself: the nightly window
+parses what was queued, and only this command (or storing the file again)
+queues it again. On production that is two named `VM apply` actions, each
+approved by the owner: `knowledge-backfill-preflight` prints the report above,
+and `knowledge-backfill` prints it and then queues what is missing
+([deployment.md](./deployment.md), "Named changes without a key"). Both run it
+with `--totals`, which prints one line for the whole deployment, names no
+workspace and withholds an error's message, because their log is public.
 
 ## Search: `search_knowledge`
 
