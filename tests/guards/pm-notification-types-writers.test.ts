@@ -58,7 +58,6 @@ const DELIVERIES = 'src/app-layer/notifications/pm/deliveries.ts';
  */
 const AWAITING: readonly string[] = [
     'PM_CHECKLIST_RECORD_COMPLETED',
-    'PM_CHECKLIST_SIGN_OFF_REQUESTED',
 ];
 
 const sources = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] })
