@@ -12,8 +12,13 @@
  * to ask an admin. Whether the viewer may create a project at all is the
  * caller's server-side answer: this dialog is opened only where it is offered.
  *
+ * A Template picker (A7c3b) lists the workspace's live project templates
+ * (`GET /pm/project-templates`, which takes the key the create takes), shown
+ * while there is one; what a template named and the workspace no longer
+ * holds is told after the create.
+ *
  * Islestone module A4b: Islestone's `ProjectCreateDialog.tsx`, same licensor,
- * cut to A2's project (no template, due date or initiative yet).
+ * cut to A2's project (no due date or initiative yet).
  */
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
@@ -24,7 +29,7 @@ import { FormField } from '@/components/ui/form-field';
 import { useToast } from '@/components/ui/hooks';
 import { Input } from '@/components/ui/input';
 
-import { refusalText, type SettingsProject, useSettingsApi, useTeams } from './settings-data';
+import { refusalText, type SettingsProject, useProjectTemplates, useSettingsApi, useTeams } from './settings-data';
 import { SettingsFormModal } from './SettingsFormModal';
 
 export function ProjectCreateDialog({
@@ -47,6 +52,8 @@ export function ProjectCreateDialog({
     const [name, setName] = useState('');
     const [teamId, setTeamId] = useState('');
     const [keyPrefix, setKeyPrefix] = useState('');
+    const [templateId, setTemplateId] = useState('');
+    const { data: templates } = useProjectTemplates(open);
 
     // Each opening starts empty: reset on the closed-to-open transition only,
     // never while the person types.
@@ -57,23 +64,28 @@ export function ProjectCreateDialog({
             setName('');
             setTeamId('');
             setKeyPrefix('');
+            setTemplateId('');
         }
     }
 
     const noTeams = teams !== undefined && teams.length === 0;
     const chosenTeamId = teamId || teams?.[0]?.id || '';
     const teamOptions: ComboboxOption[] = (teams ?? []).map((team) => ({ value: team.id, label: team.name }));
+    const templateOptions: ComboboxOption[] = [{ value: '', label: t('projects.noTemplate') }, ...(templates ?? []).map((x) => ({ value: x.id, label: x.name }))];
 
     const submit = async (): Promise<string | null> => {
         const value = name.trim();
         if (!value) return t('common.nameRequired');
         try {
-            const project = await send<SettingsProject>('POST', '/pm/projects', {
+            const project = await send<SettingsProject & { fromTemplate?: { skipped: string[] } }>('POST', '/pm/projects', {
                 teamId: chosenTeamId,
                 name: value,
                 keyPrefix: keyPrefix.trim().toUpperCase(),
+                ...(templateId ? { templateId } : {}),
             });
             toast.success(t('projects.created', { name: value }));
+            const skipped = project.fromTemplate?.skipped ?? [];
+            if (skipped.length > 0) toast.warning(t('projects.templateSkipped', { list: skipped.map((x) => x.replace(/^[a-zA-Z]+:/, '')).join(', ') }));
             await onCreated(project);
             return null;
         } catch (err) {
@@ -103,7 +115,7 @@ export function ProjectCreateDialog({
                 </p>
             )}
             <FormField label={t('common.name')} required>
-                <Input id="pm-project-name-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} autoFocus />
+                <Input id="pm-project-name-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} />
             </FormField>
             <FormField label={t('projects.team')} required>
                 <Combobox
@@ -114,6 +126,17 @@ export function ProjectCreateDialog({
                     caret
                 />
             </FormField>
+            {(templates ?? []).length > 0 && (
+                <FormField label={t('projects.template')} description={t('projects.templateHint')}>
+                    <Combobox
+                        id="pm-project-template-input"
+                        selected={templateOptions.find((o) => o.value === templateId) ?? null}
+                        setSelected={(o) => o && setTemplateId(o.value)}
+                        options={templateOptions}
+                        caret
+                    />
+                </FormField>
+            )}
             <FormField label={t('projects.keyPrefix')} description={t('projects.keyPrefixHint')} required>
                 <Input
                     id="pm-project-key-prefix-input"

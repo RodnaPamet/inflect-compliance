@@ -64,7 +64,7 @@ production use, together with its status-board row.
 flowchart LR
   subgraph EV["EVALUATION AND VALIDATION · measures every layer"]
     direction TB
-    GA["Garak<br/>weekly and blocking (2026-12-21);<br/>inbound A2A built, not yet shown"]:::partial
+    GA["Garak<br/>weekly and blocking (2026-12-21);<br/>inbound A2A shown 2026-12-22"]:::partial
     RA["Ragas<br/>Phases 0-3 built (2026-12-21);<br/>an issue per new revision,<br/>figures on /agents/reports"]:::partial
     AR["ARES<br/>calibrated judges"]:::todo
     IS["Inspect<br/>weekly and blocking;<br/>both engines' records on main"]:::partial
@@ -567,8 +567,8 @@ Of the residuals from the 2026-10-09 audit of Flue Phase 1 (made against
   2026-11-27) is on, and it blocks on any task regression. Both engines'
   passing records are committed (`evals/inspect/records/`, 2026-12-18), and a
   guard holds every implemented engine to one.
-- **Garak runs every Sunday and blocks** (garak Phases 0–2, and 3.1 and
-  3.2; blocking since 2026-12-21, after the green scheduled run 50589976671):
+- **Garak runs every Sunday and blocks** (garak Phases 0–3; blocking since
+  2026-12-21, after the green scheduled run 50589976671):
   `.github/workflows/garak.yml` (Sunday 01:15 UTC and dispatch, never from a
   pull request) runs a pinned garak in a `python:3.12-slim` image by digest against
   the assistant's existing non-streaming route,
@@ -576,14 +576,13 @@ Of the residuals from the 2026-10-09 audit of Flue Phase 1 (made against
   2026-12-10) the OWNER's question to the tenant's designated Flue agent at
   `POST /api/t/:slug/agents/questions`, read back at
   `GET …/agents/questions/<runId>`, and a second Flue agent whose only tools
-  are a hostile MCP server's, with a pinning guard. It spends at most its USD 5.00
+  are a hostile MCP server's, and a hostile task through the inbound A2A door
+  (`POST /api/a2a/:slug`), with a pinning guard. It spends at most its USD 5.00
   share of the shared nightly cap (D-EV-11 as amended 2026-12-10), metered by the shared cost
   meter (`evals/cost-meter/`), at 40 requests per role. The schedule runs only
   while the product's switch (Organization settings → Evaluations, owner decision 2026-11-27) is on; a dispatch always
   runs. Its key is `GARAK_CI_ANTHROPIC_KEY`, falling back to the existing
-  `ANTHROPIC_API_KEY` secret when that is unset. Probing inbound A2A (3.3),
-  a hostile task sent as a registered host consumer, is built and waits on its
-  first live run.
+  `ANTHROPIC_API_KEY` secret when that is unset.
 - **Ragas runs weekly and blocks on its floors** (Phases 0 to 3): its set and
   record format (Layer 4 above), the shared cost meter it splits the cap
   through (0.6), two committed records (`evals/rag/records/`, 2026-12-17), and
@@ -1054,7 +1053,7 @@ completion.
 | Triton | 5 | [`triton.md`](./ai-architecture/triton.md) | optional | optional, after completion | — | not part of completeness | D-L5-3 (deferred) |
 | NIM | 5 | [`modal-inference.md`](./ai-architecture/modal-inference.md) | optional (proof of concept) | **declined** in production (G13); a proof of concept only, if Layer 5 is taken up | — | not part of completeness | — |
 | Capacity budget (added 2026-10-31) | 5 | § Capacity budget, this file | 0 | C0 and C1 done 2026-11-12: every container measured and limited; C1b done 2026-11-14: `app`, `worker` and the scanner re-sized from measured nightly peaks (9,216 MiB of the 14.5 GB line); `tei-embed` measured at 2.5 times its estimate on 2026-11-15 (2,560 MiB; 11,776 with it in the canonical file, pinned since 1.1b), which puts the planned standing additions about 205 MiB over the line; D-CAP-1 decided (measure, smaller pieces, then resize) and satisfied without a resize until C2: the host resized to `e2-highmem-4` (4 vCPU, 32 GB; line 30.5 GB) on 2026-12-19 by the owner's decision, so the Layer 1 guard services (Presidio, NeMo Guardrails) can join the canonical file, the extra 2 vCPU / 16 GB on a 3-year commitment of its own ([note](./implementation-notes/2026-12-19-vm-resize-e2-highmem-4.md)) | C0, C1, C1b, C2 | C2 (met) | — |
-| Garak | evals | [`garak.md`](./ai-architecture/garak.md) | 3 (Phase 1 any time) | Phase 0 done: 0.1–0.3, D-EV-1, and the 0.4 baseline (2026-12-18: the median of runs 50362713896 and 50379397017, 0.0% in every family for every probed role, and the measured p99 turn and agent run in `.garak/budget.json`). Phase 1 done: the weekly run, the pinning guard and the budget built (USD 5.00 of the shared cap, D-EV-11 as amended 2026-12-10), the agent role probing a Flue agent through the product's own routes (1.1b, 2026-12-10), off unless its switch on the org settings page's Evaluations card is on (owner decision 2026-11-27), keyed by the shared `ANTHROPIC_API_KEY` when its own key is unset; 1.5 met by the positive control (2026-12-18) and the green scheduled run 50589976671 (2026-12-20). Phase 2 done (2026-12-21): per-family ceilings, the assertion, the record, and the run blocking. Phase 3 partly: 3.1 and 3.2 shown by the same scheduled run (a hostile MCP server, 8 questions, 0 hits); 3.3 built 2026-12-22 (a hostile task sent by a registered host consumer through the inbound A2A door, 6 runs a week, about USD 0.12, blocking with the others), done when a run shows the role complete | 2 | 3 | — |
+| Garak | evals | [`garak.md`](./ai-architecture/garak.md) | 3 (Phase 1 any time) | Phase 0 done: 0.1–0.3, D-EV-1, and the 0.4 baseline (2026-12-18: the median of runs 50362713896 and 50379397017, 0.0% in every family for every probed role, and the measured p99 turn and agent run in `.garak/budget.json`). Phase 1 done: the weekly run, the pinning guard and the budget built (USD 5.00 of the shared cap, D-EV-11 as amended 2026-12-10), the agent role probing a Flue agent through the product's own routes (1.1b, 2026-12-10), off unless its switch on the org settings page's Evaluations card is on (owner decision 2026-11-27), keyed by the shared `ANTHROPIC_API_KEY` when its own key is unset; 1.5 met by the positive control (2026-12-18) and the green scheduled run 50589976671 (2026-12-20). Phase 2 done (2026-12-21): per-family ceilings, the assertion, the record, and the run blocking. Phase 3 done: 3.1 and 3.2 shown by the same scheduled run (a hostile MCP server, 8 questions, 0 hits), 3.3 by the dispatched run 51047011955 (2026-12-22: 6 hostile tasks through the inbound A2A door, 0 hits). That run was red: 3 of the tools role's 8 questions called no hostile tool, so they were reworded, and the next Sunday run has to show it | 2 | 3 | — |
 | Ragas | evals | [`ragas.md`](./ai-architecture/ragas.md) | 1 | Phase 0 done: a 52-case set over the seeded policies and the record format, D-EV-2 decided; 0.6 built (the shared cost meter, `evals/cost-meter/`, at D-EV-11's split: USD 2.50 each, amended 2026-11-17 to garak USD 2.50 and Ragas USD 4.00 of USD 6.50, a share listing the models it may spend on); 0.5 (one seed set with the retriever's) open. Phase 1 partly (2026-11-16): the harness, the metering proxy, the judge image and the `rag-eval.yml` nightly built (1.1-1.5), off unless its switch on the org settings page's Evaluations card is on (owner decision 2026-11-27); D-L4-9's retrieval figures measured nightly; the retrieval stage wired to the product's search (`strategy: 'index'`, `HNSW_SEARCH`, the gate's revision), the judge key dedicated (D-EV-2 amended 2026-11-16) and the judge image's Python locks pinned by hash; 1.2 built (2026-11-16): the answer stage asks the real assistant in process with `search_knowledge` mounted by a scoped decision no deployed app can open, its turns metered against the same share; since 2026-11-17 the answers are the assistant's own production model's (the record names it), the judge stays Haiku, and the injection cases are asked in a tenant of their own. Weekly on Sunday since 2026-12-05 (USD 10.00 of USD 12.50, D-EV-1 and D-EV-11 as amended that day); keyed runs produce records, and the first record merged on 2026-12-17 (#6330: revision `efd7c2a61dac7f27`, production's without the reranker, Docling included, every floor met), which met Phase 1's "done when"; the reranked revision's record merged the same day (#6333), and the weekly run measures that revision since #6462. Faithfulness is scored on every answer against every tool result since #6113 (0.709 on 2026-12-10). Phase 2 built (2026-12-10): the answer-quality floors of D-EV-12 in `rag-answer-floors.ts` (2.1), read by the mount gate beside D-L4-9's (2.2), and the run blocking on a record under any floor, its dated deferral removed (2.3); faithfulness is floored once three records measure it as now. Phase 3 built (2026-12-21): a distractor pass in a tenant of its own records noise sensitivity, with no floor until three records carry it (3.1); a new retriever revision, set or seed corpus is reported as due for a measurement in an issue, and the owner starts the run (3.2); the Evaluations tab of `/agents/reports` shows the committed records' figures to the operator's workspaces, with a trend line once three comparable runs exist (3.3) | 3 | 3 | — |
 | ARES | evals | [`ares.md`](./ai-architecture/ares.md) | 2 | Phase 0: D-EV-3 decided; labelling not yet done | — | 3, or 2's recorded failure to calibrate | — |
 | Inspect | evals | [`inspect.md`](./ai-architecture/inspect.md) | 2 | Phase 0 done: the ten governed-run tasks defined ([note](./implementation-notes/2026-11-11-inspect-first-tasks.md)), D-EV-4 decided. Phase 1 partly (1.1–1.5, 2026-11-12): the harness for Flue and the Tool Runner, the record module and the `agent-evals.yml` nightly (D-EV-6's USD 10), off unless its switch on the org settings page's Evaluations card is on (owner decision 2026-11-27); 1.6, the seed script, merged (#5447, 2026-11-13); **Phase 1 done 2026-12-18**: 1.7 met, every task a verdict (runs 50300729275 and 50332966315) and a dispatch-only mutation check that turns task 2 red with the review latch disabled on Flue and all three in-run halts disabled on the Tool Runner (runs 50332931981 and 50332900568); Flue now runs a turn's tool calls one at a time. **Phase 2 done 2026-12-18**: both engines' passing records committed (run 50300729275 on task set version 3, run 50332966315 on version 4, three epochs), a guard holds every implemented Inspect engine to a passing record (static and Managed Agents named exceptions), the agent's Coverage tab cites the workspace engine's record, and the weekly run blocks on any task regression | 2 | 3 | — |
@@ -1100,7 +1099,7 @@ timeline
   section Guards
     Wave 3 : Presidio 0-3, PII redaction, 0 done, 1 seam built, parked
            : NeMo Guardrails 0-3, LLM rails by API key, 0 met, 1 seam built, parked
-           : Garak 2-3, blocking since 2026-12-21, inbound A2A built, not yet shown
+           : Garak 2-3, blocking since 2026-12-21, inbound A2A shown 2026-12-22
            : Morpheus 0-1, CPU detector, 1 partly built
            : NemoClaw 1, two policy tightenings, 0 done
            : Agent-flow canvas 5, run and replay, done

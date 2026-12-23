@@ -204,8 +204,10 @@ describe('owners', () => {
         // reserves its root and owns nothing yet; F1 adds its first page and
         // API route, A1 its first schema file (the work core), A2d its first
         // jobs (the purge and the sort-key rebalance), A4a its section of the
-        // admin console (decision 822). A later phase that adds one widens
-        // this list in the same diff.
+        // admin console (decision 822), A5a its second schema file (custom
+        // fields and saved views), A6a its third (cycles and the transition
+        // record), A6b its cycle rollover job, A7d its repeats job. A later phase that adds one widens this
+        // list in the same diff.
         expect([...touching, ...files].sort()).toEqual([
             'jobs.crm-automation-sweep',
             'jobs.crm-campaign-dispatch',
@@ -214,7 +216,9 @@ describe('owners', () => {
             'jobs.crm-mail-reply-send',
             'jobs.crm-marketing-optout-push',
             'jobs.crm-marketing-sink-events',
+            'jobs.pm-cycle-rollover',
             'jobs.pm-work-item-purge',
+            'jobs.pm-work-item-recurrence',
             'jobs.pm-work-item-sortkey-rebalance',
             'routes.api:admin/crm',
             'routes.api:crm',
@@ -238,6 +242,9 @@ describe('owners', () => {
             'schemaFiles.crm-marketing.prisma',
             'schemaFiles.crm-orders.prisma',
             'schemaFiles.crm.prisma',
+            'schemaFiles.pm-cycles.prisma',
+            'schemaFiles.pm-fields.prisma',
+            'schemaFiles.pm-planning.prisma',
             'schemaFiles.pm-work.prisma',
         ]);
         expect(map.reservedRoots).toEqual({ crm: 'CRM', erp: 'ERP', pm: 'PM' });

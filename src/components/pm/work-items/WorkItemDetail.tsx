@@ -4,9 +4,9 @@
  * A PM work item's detail, as a full page (`variant="page"`, inside
  * `EntityDetailLayout`) and as the sheet the list opens (`variant="sheet"`)
  * (Islestone module A3; Islestone's `WorkItemDetail.tsx`, same licensor, cut
- * to A2's fields: cycles, milestones, goals, estimates, custom fields, field
- * sets, reviews, time, attachments, repeats and presence arrive with their
- * areas). Both read the same SWR keys, so a change made in either is the
+ * to A2's fields and A5c's custom fields: cycles, milestones, goals,
+ * estimates, field sets, reviews, time, attachments, repeats and presence
+ * arrive with their areas). Both read the same SWR keys, so a change made in either is the
  * other's at once, and in every list.
  *
  * Every field write is optimistic, versioned (`If-Match`) and rolled back on
@@ -34,10 +34,13 @@ import { PriorityBadge, StateBadge } from './badges';
 import { useWorkConfig } from './data/use-work-config';
 import { useWorkItem, useWorkItemCollab } from './data/use-work-item-collab';
 import { toRow, useWorkItemMutations } from './data/use-work-item-mutations';
+import { useProjectCustomFields } from './data/use-custom-fields';
+import { CustomFieldInput } from './fields/CustomFieldInput';
 import { ActivityPanel, CommentsPanel, LinksPanel, RelationsPanel, WatchersPanel } from './detail/collab-panels';
 import { draftBasis, followDraft, type DraftBase } from './detail/draft-basis';
+import { RepeatControl } from './detail/RepeatControl';
 import { SubItemsPanel } from './detail/SubItemsPanel';
-import { AssigneePicker, LabelsPicker, PriorityPicker, StatePicker, TypePicker } from './pickers';
+import { AssigneePicker, CyclePicker, LabelsPicker, MilestonePicker, PriorityPicker, StatePicker, TypePicker } from './pickers';
 
 export type DetailTab = 'overview' | 'sub-items' | 'links' | 'comments' | 'activity';
 const TABS: readonly DetailTab[] = ['overview', 'sub-items', 'links', 'comments', 'activity'];
@@ -82,6 +85,8 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
     const mutations = useWorkItemMutations();
     const collab = useWorkItemCollab(workItemId);
     const { data: item, error, isLoading } = useWorkItem(workItemId);
+    // A5c: the item's project's live fields, read wherever the detail opens.
+    const projectFields = useProjectCustomFields(item?.projectId);
     const [tab, setTab] = useState<DetailTab>('overview');
 
     // The title follows the server only while the person has not changed it.
@@ -170,12 +175,38 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
             <PropertyRow label={t('fields.labels')} htmlFor={`pm-labels-${item.id}`}>
                 <LabelsPicker id={`pm-labels-${item.id}`} teamId={item.teamId} value={item.labelIds} disabled={!mayEdit} onChange={changeLabels} />
             </PropertyRow>
+            {(config.openCyclesOfTeam(item.teamId).length > 0 || item.cycleId) && (
+                <PropertyRow label={t('fields.cycle')} htmlFor={`pm-cycle-${item.id}`}>
+                    <CyclePicker id={`pm-cycle-${item.id}`} label={t('fields.cycle')} teamId={item.teamId} value={item.cycleId} disabled={!mayEdit} onChange={(cycleId) => void mutations.setCycle(row, cycleId)} />
+                </PropertyRow>
+            )}
+            {(config.milestonesOfProject(item.projectId).length > 0 || item.milestoneId) && (
+                <PropertyRow label={t('fields.milestone')} htmlFor={`pm-milestone-${item.id}`}>
+                    <MilestonePicker id={`pm-milestone-${item.id}`} label={t('fields.milestone')} projectId={item.projectId} value={item.milestoneId} disabled={!mayEdit} onChange={(milestoneId) => void mutations.setMilestone(row, milestoneId)} />
+                </PropertyRow>
+            )}
             <PropertyRow label={t('fields.dueDate')} htmlFor={`pm-due-${item.id}`}>
                 <DatePicker id={`pm-due-${item.id}`} value={parseYMD(item.dueDate)} disabled={!mayEdit} clearable onChange={(d) => void mutations.updateFields(row, { dueDate: toYMD(d) })} />
             </PropertyRow>
             <PropertyRow label={t('fields.startDate')} htmlFor={`pm-start-${item.id}`}>
                 <DatePicker id={`pm-start-${item.id}`} value={parseYMD(item.startDate)} disabled={!mayEdit} clearable onChange={(d) => void mutations.updateFields(row, { startDate: toYMD(d) })} />
             </PropertyRow>
+            <PropertyRow label={t('fields.repeat')}>
+                <RepeatControl itemId={item.id} hasDueDate={item.dueDate !== null} />
+            </PropertyRow>
+            {projectFields
+                .filter((f) => !f.archived && f.projectId === item.projectId)
+                .map((field) => (
+                    <PropertyRow key={field.id} label={field.name} htmlFor={`pm-cf-${field.id}-${item.id}`}>
+                        <CustomFieldInput
+                            id={`pm-cf-${field.id}-${item.id}`}
+                            field={field}
+                            value={item.customFields?.[field.id]}
+                            disabled={!mayEdit}
+                            onChange={(value) => void mutations.setCustomField(row, field.id, value)}
+                        />
+                    </PropertyRow>
+                ))}
         </div>
     );
 

@@ -184,9 +184,9 @@ describe('inside a module, the rail replaces the product sections', () => {
         const { container } = mount({ pm: true }, { appPermissions: { ...getPermissionsForRole('OWNER'), ...pmPermissionsForRole('MEMBER') } });
         expect(switcherLinks()).toEqual(['/t/acme/dashboard', '/t/acme/pm']);
         expect(container.querySelector('[data-testid="module-switcher"] a[href="/t/acme/pm"][aria-current="page"]')).not.toBeNull();
-        // The switcher's link, then the rail: the home and (A3) Work items and
-        // Projects, each behind its key, which a module MEMBER holds.
-        expect(allLinks(container).filter((h) => h.startsWith('/t/acme/pm'))).toEqual(['/t/acme/pm', '/t/acme/pm', '/t/acme/pm/work-items', '/t/acme/pm/projects']);
+        // The switcher's link, then the rail: the home, (A3) Work items and
+        // Projects and (A5) Views, each behind its key, which a module MEMBER holds.
+        expect(allLinks(container).filter((h) => h.startsWith('/t/acme/pm'))).toEqual(['/t/acme/pm', '/t/acme/pm', '/t/acme/pm/work-items', '/t/acme/pm/projects', '/t/acme/pm/cycles', '/t/acme/pm/views']);
     });
 
     it('leaves out a rail entry whose key the person does not hold', () => {

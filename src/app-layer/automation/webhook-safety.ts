@@ -26,25 +26,58 @@ import { promises as dnsPromises } from 'node:dns';
 // compatible while their dispatcher-handler interfaces happen to match.
 import { Agent, fetch as undiciFetch } from 'undici';
 
+import { inCidr, parseAddress, parseCidr, type Cidr } from '@/lib/security/cidr';
 import { egressAllowlistActive, privateEgressAllowed } from '@/lib/security/egress-allowlist';
 
-const PRIVATE_V4 = [
-    /^10\./,
-    /^127\./,
-    /^0\./,
-    /^169\.254\./, // link-local incl. cloud metadata 169.254.169.254
-    /^192\.168\./,
-    /^172\.(1[6-9]|2\d|3[0-1])\./, // 172.16/12
-    /^100\.(6[4-9]|[7-9]\d|1[0-1]\d|12[0-7])\./, // CGNAT 100.64/10
+/**
+ * Every range no public service answers on, as the address it is and never as
+ * the text it was written in: a name that starts with `fc` or `fd`
+ * (`fcm.googleapis.com`) is no address, and `::ffff:7f00:1` is loopback.
+ */
+const PRIVATE_RANGES: readonly Cidr[] = [
+    '0.0.0.0/8',
+    '10.0.0.0/8',
+    '100.64.0.0/10', // CGNAT
+    '127.0.0.0/8',
+    '169.254.0.0/16', // link-local incl. cloud metadata 169.254.169.254
+    '172.16.0.0/12',
+    '192.0.0.0/24', // IETF protocol assignments; a cloud's metadata lives here too
+    '192.168.0.0/16',
+    '198.18.0.0/15', // benchmarking
+    '224.0.0.0/4', // multicast
+    '240.0.0.0/4', // reserved, and broadcast
+    '::/128',
+    '::1/128',
+    '64:ff9b:1::/48', // a network's own NAT64
+    'fc00::/7', // ULA
+    'fe80::/10', // link-local
+    'fec0::/10', // the old site-local
+    'ff00::/8', // multicast
+].map(range);
+
+/** The IPv6 ranges whose addresses carry an IPv4 one, and the byte it starts at. The destination is that address. */
+const CARRIES_V4: ReadonlyArray<readonly [Cidr, number]> = [
+    [range('::/96'), 12], // IPv4-compatible
+    [range('::ffff:0:0/96'), 12], // IPv4-mapped
+    [range('64:ff9b::/96'), 12], // NAT64
+    [range('2002::/16'), 2], // 6to4
 ];
 
-/** True for a raw IP literal (v4/v6) that is private / loopback / link-local. */
+/** A range of the lists above. One that does not parse would silently admit what it names, so it throws at load. */
+function range(text: string): Cidr {
+    const parsed = parseCidr(text);
+    if (parsed === null) throw new Error(`webhook-safety: bad built-in range ${text}`);
+    return parsed;
+}
+
+/** True for a raw IP literal (v4/v6) that is private / loopback / link-local, however it is written. A name is none. */
 export function isPrivateAddress(host: string): boolean {
-    const h = host.toLowerCase().replace(/^\[|\]$/g, '');
-    if (h === '::1' || h === '::' || h === '0.0.0.0') return true;
-    if (h.startsWith('fe80:') || h.startsWith('fc') || h.startsWith('fd')) return true; // v6 link-local + ULA
-    if (h.startsWith('::ffff:')) return isPrivateAddress(h.slice(7)); // v4-mapped v6
-    return PRIVATE_V4.some((re) => re.test(h));
+    const literal = host.trim().replace(/^\[|\]$/g, '').replace(/%.*$/, '');
+    const bytes = parseAddress(literal);
+    // Only an IPv6 literal holds a colon: one that cannot be read is refused.
+    if (bytes === null) return literal.includes(':');
+    if (PRIVATE_RANGES.some((r) => inCidr(bytes, r))) return true;
+    return CARRIES_V4.some(([r, at]) => inCidr(bytes, r) && isPrivateAddress(bytes.slice(at, at + 4).join('.')));
 }
 
 const BLOCKED_HOSTNAMES = new Set([

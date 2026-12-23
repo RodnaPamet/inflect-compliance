@@ -365,7 +365,9 @@ const MODULE_ENTITY_PREFIXES = ['crm', 'erp'] as const;
 export const MODULE_ACTIVITY_ENTITIES: readonly string[] = [
     'Team', 'WorkflowState', 'Project', 'ProjectKeyPrefix', 'ProjectKeySequence', 'WorkItemType',
     'WorkItem', 'WorkItemKeyAlias', 'WorkItemRelation', 'Label', 'WorkItemLabel', 'PmComment',
-    'WorkItemWatcher', 'WorkItemLink',
+    'WorkItemWatcher', 'WorkItemLink', 'CycleSchedule', 'Cycle', 'WorkItemTransition', 'CustomField',
+    'CustomFieldOption', 'CustomFieldValue', 'SavedView', 'Milestone', 'WorkItemTemplate',
+    'WorkItemTemplateLabel', 'ProjectTemplate', 'WorkItemRecurrence',
     // Platform rows that carry a module's event, or what a rule matched, whole.
     'ModuleOutboxEvent', 'AutomationExecution',
 ];

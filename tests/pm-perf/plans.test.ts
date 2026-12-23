@@ -31,7 +31,10 @@ import { hashForLookup } from '@/lib/security/encryption';
 
 import { conditionMisses, judgePlans } from './plan-capture';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
-import { LIST_ORDERS, WorkItemRepository, type WorkItemFilters } from '@/app-layer/repositories/pm/WorkItemRepository';
+import { listSortSpec, WorkItemRepository, type WorkItemFilters } from '@/app-layer/repositories/pm/WorkItemRepository';
+import { WorkItemTransitionRepository } from '@/app-layer/repositories/pm/WorkItemTransitionRepository';
+import { sortValuesOf, type SortCursor } from '@/lib/pm/pagination';
+import type { ListSort } from '@/lib/pm/work-items/list-sorts';
 import { CommentRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
 import { SEEDED } from '../../scripts/pm-seed-scale/work';
 import { SORT_KEY_REBALANCE_LENGTH } from '@/app-layer/domain/pm/fractional-index';
@@ -55,10 +58,19 @@ interface PerfWorld {
     /** A sub-item of a sub-item of `itemId`. */
     leafId: string;
     deletionId: string;
+    /** `projectId`'s Stage field (a select, A5b) and its first option. */
+    selectFieldId: string;
+    optionId: string;
+    /** The big project's team's cycles (A6a): an open one with items, and all of them. */
+    cycleId: string;
+    cycleIds: string[];
+    /** The big project's milestones (A7a). */
+    milestoneId: string;
+    milestoneIds: string[];
 }
 
-const page = (order: keyof typeof LIST_ORDERS = 'manual') => ({ limit: 50, order: LIST_ORDERS[order], today: new Date() });
-const list = (filters: WorkItemFilters, order: keyof typeof LIST_ORDERS = 'manual'): Runner => async (db, c) =>
+const page = (order: ListSort = 'manual', cursor?: SortCursor) => ({ limit: 50, sort: listSortSpec(order), cursor, today: new Date() });
+const list = (filters: WorkItemFilters, order: ListSort = 'manual'): Runner => async (db, c) =>
     WorkItemRepository.list(db, c, await visibleProjects(c, db), filters, page(order));
 const open = 'BACKLOG,UNSTARTED,STARTED';
 
@@ -68,11 +80,21 @@ let w: PerfWorld;
 const RUNNERS: Record<string, Runner> = {
     'list: project, manual order': (db, c) => list({ projectId: w.projectId })(db, c),
     'list: project, by updated': (db, c) => list({ projectId: w.projectId }, 'updated')(db, c),
+    'list: project, by created': (db, c) => list({ projectId: w.projectId }, 'created')(db, c),
+    'list: project, by due date': (db, c) => list({ projectId: w.projectId }, 'due')(db, c),
+    'list: project, by priority': (db, c) => list({ projectId: w.projectId }, 'priority')(db, c),
+    'list: project, by key': (db, c) => list({ projectId: w.projectId }, 'key')(db, c),
+    'list: workspace, two filters, by due date': (db, c) => list({ stateCategory: open, priority: 'HIGH,URGENT' }, 'due')(db, c),
+    'list: project, custom-field filter': (db, c) =>
+        list({ projectId: w.projectId, customFields: [{ field: { id: w.selectFieldId, type: 'SELECT' }, condition: { op: 'any', ids: [w.optionId], orEmpty: false } }] })(db, c),
+    'list: project, sorted by a custom field': async (db, c) =>
+        WorkItemRepository.listByCustomField(db, c, await visibleProjects(c, db), { projectId: w.projectId }, { limit: 50, field: { id: w.selectFieldId, type: 'SELECT' }, direction: 'asc', today: new Date() }),
     'list: project, second page (keyset)': async (db, c) => {
         const v = await visibleProjects(c, db);
+        const spec = listSortSpec('manual');
         const first = await WorkItemRepository.list(db, c, v, { projectId: w.projectId }, page());
         const last = first[49]!;
-        return WorkItemRepository.list(db, c, v, { projectId: w.projectId }, { ...page(), cursor: { k: last.sortKey, id: last.id } });
+        return WorkItemRepository.list(db, c, v, { projectId: w.projectId }, page('manual', { v: sortValuesOf(spec, last), id: last.id }));
     },
     'list: workspace, manual order': (db, c) => list({})(db, c),
     'list: project, label filter': (db, c) => list({ projectId: w.projectId, labelId: w.labelId })(db, c),
@@ -98,6 +120,21 @@ const RUNNERS: Record<string, Runner> = {
         return WorkItemRepository.prevSortKeyBefore(db, c, w.projectId, { sortKey: last ?? row!.sortKey, id: row!.id });
     },
     'deletion: a deletion group': (db, c) => WorkItemRepository.idsOfDeletion(db, c, w.deletionId),
+    'counts: cycles': async (db, c) => {
+        await WorkItemRepository.cycleIdsInUse(db, c, w.cycleIds);
+        return WorkItemRepository.countsByCycle(db, c, await visibleProjects(c, db), w.cycleIds);
+    },
+    "cycle delete: its items": async (db, c) => {
+        await WorkItemRepository.rolloverCandidates(db, c, w.cycleId, 500);
+        return WorkItemRepository.idsInCycleIncludingDeleted(db, c, w.cycleId, 5_001);
+    },
+    'counts: milestones': async (db, c) => WorkItemRepository.countsByMilestone(db, c, await visibleProjects(c, db), w.milestoneIds),
+    'milestone delete: its items': (db, c) => WorkItemRepository.idsInMilestoneIncludingDeleted(db, c, w.milestoneId, 5_001),
+    'templates: open items of a project': async (db, c) => WorkItemRepository.openItemsForTemplate(db, c, await visibleProjects(c, db), w.projectId, null, 200),
+    "cycles: the burn-up's items and rows": async (db, c) => {
+        const ids = await WorkItemTransitionRepository.itemIdsEverInCycle(db, c, w.cycleId);
+        return WorkItemTransitionRepository.transitionsOf(db, c, ids.slice(0, 5_000), new Date());
+    },
     'job: the purge sweep': (db, c) => WorkItemRepository.purgeableIds(db, c, new Date(Date.now() - 30 * 86_400_000), 500),
     'job: a purged project': (db, c) => WorkItemRepository.projectItemIds(db, c, w.projectId, 500),
     'job: the sort-key rebalance': async (db, c) => {
@@ -116,6 +153,12 @@ async function loadWorld(tenantId: string, heavyUserId: string): Promise<PerfWor
     const label = await prisma.label.findFirstOrThrow({ where: { tenantId, teamId: small.teamId, name: SEEDED.LABELS[0] }, select: { id: true } });
     const state = await prisma.workflowState.findFirstOrThrow({ where: { tenantId, teamId: big.teamId, name: 'Todo' }, select: { id: true } });
     const deleted = await prisma.workItem.findFirstOrThrow({ where: { tenantId, deletionId: { not: null } }, select: { deletionId: true }, orderBy: { id: 'asc' } });
+    const stage = await prisma.customField.findFirstOrThrow({
+        where: { tenantId, projectId: small.id, name: 'Stage' },
+        select: { id: true, options: { select: { id: true }, orderBy: { sortKey: 'asc' }, take: 1 } },
+    });
+    const milestones = await prisma.milestone.findMany({ where: { tenantId, projectId: big.id }, orderBy: { sortKey: 'asc' }, select: { id: true }, take: 50 });
+    const cycles = await prisma.cycle.findMany({ where: { tenantId, teamId: big.teamId }, orderBy: { number: 'asc' }, select: { id: true, completedAt: true }, take: 50 });
     return {
         projectId: small.id,
         bigProjectId: big.id,
@@ -125,6 +168,12 @@ async function loadWorld(tenantId: string, heavyUserId: string): Promise<PerfWor
         itemId: (await item(1)).id,
         leafId: (await item(6)).id,
         deletionId: deleted.deletionId!,
+        selectFieldId: stage.id,
+        optionId: stage.options[0]!.id,
+        cycleId: cycles.find((x) => x.completedAt === null)!.id,
+        cycleIds: cycles.map((x) => x.id),
+        milestoneId: milestones[0]!.id,
+        milestoneIds: milestones.map((x) => x.id),
     };
 }
 

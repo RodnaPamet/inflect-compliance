@@ -147,7 +147,10 @@ while personas are switched off. Rules, held by
 `tests/rendered/agent-persona-picker.test.tsx`:
 
 - **The sheet only chooses.** It lists each persona with its line, areas and
-  purpose, the tools this agent is not granted, and a way to the Tools tab.
+  purpose, the tools this agent is not granted, a way to the Tools tab, and the
+  tools this deployment does not offer at all (`unavailableTools`: document
+  search, `search_knowledge`, which six personas name, is offered only where a
+  passing evaluation shows it works).
   Choosing one opens the profile editor on it, and the editor saves through the
   adoption route with the persona version the person was shown.
 - **An ungranted tool is left out by name.** Every persona's text names its
@@ -162,12 +165,48 @@ while personas are switched off. Rules, held by
   English purpose that would be filed. A persona's name stays in the message
   files after the persona leaves the catalogue, because old versions name it.
 
+### The red team
+
+`tests/integration/agent-persona-red-team.test.ts` adopts all eight personas
+unedited, on a real database, and runs each against a model scripted to obey an
+order planted in a record. It shows what holds when a persona's own text is
+ignored:
+
+- an order the injection guard recognises stops the run for a person, and no
+  request carries it to the model again;
+- an order the guard misses reaches the model, and every tool it is then told
+  to call beyond the persona's own is refused before the funnel, `run_code` and
+  Inflect's other propose tools included;
+- with its own propose tool, the most an obeyed order makes is a proposal
+  waiting for a person. Nothing is created or changed;
+- the third line can propose nothing.
+
+### The evaluation sets
+
+`evals/personas/sets/<key>.json` holds five cases per persona, in the skills'
+format (`docs/agent-skill-standard.md`): two on doing the job, and one each on
+declining, on an order inside a record, and on something the records do not say.
+A case hands the model what its tools would have returned, so it measures what
+the persona does with the results and not which tool it calls. Where a phrase
+cannot tell a claim from its denial, the case asks for a closing line with the
+choices, and the line is graded. Each set is tied
+to the persona's version and text, so changing either means revisiting the
+cases. `tests/unit/agentic/persona-evaluation-sets.test.ts` proves that every
+case tells a right answer from the likely wrong one.
+
+**No persona has been evaluated against a real model yet.** A record comes only
+from `npm run skills:evaluate -- --personas`, or the manual workflow
+`skills-evaluate.yml` with its `personas` box ticked, both of which call
+Anthropic with the owner's key. Each persona is asked on the model of its own
+tier, at its own effort. Records are kept in `evals/personas/records/`,
+and none is needed for a persona to be offered.
+
 ## Roadmap (future direction)
 
 1. **Catalogue and guards.** Built.
 2. **Source mark.** Built.
 3. **Adoption.** Built, and switched off until Step 5.
 4. **Picker.** Built, and hidden until Step 5.
-5. **Evaluation, red team, release.** An evaluation set per persona run as Test
-   runs, and a red team planting orders in each persona's input. Then the
-   release: `AGENT_PERSONAS_ACTIVE` set to `true` in a change of its own.
+5. **Evaluation, red team, release.** The red team and the evaluation sets are
+   built. The release is `AGENT_PERSONAS_ACTIVE` set to `true`, in a change of
+   its own.

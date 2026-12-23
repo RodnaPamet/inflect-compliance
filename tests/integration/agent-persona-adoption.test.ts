@@ -309,6 +309,10 @@ describeFn('adopting a persona (real DB)', () => {
         expect(options.blocked).toBeNull();
         expect((await getAgentProfile(authorA(), id)).personasOffered).toBe(true);
         expect(options.personas.map((p) => [p.key, p.version, p.ungrantedTools])).toEqual(AGENT_PERSONAS.map((p) => [p.key, p.version, [...p.toolNames]]));
+        // Document search is off in this deployment: said, because a grant would not change it.
+        expect(options.personas.map((p) => p.unavailableTools)).toEqual(
+            AGENT_PERSONAS.map((p) => ((p.toolNames as readonly string[]).includes('search_knowledge') ? ['search_knowledge'] : [])),
+        );
         // What the list offers, the route's body schema takes back.
         const taken = options.personas.map((p) => AdoptAgentPersonaSchema.safeParse({ personaKey: p.key, personaVersion: p.version, edited: p.input }).success);
         expect(taken).toEqual(AGENT_PERSONAS.map(() => true));

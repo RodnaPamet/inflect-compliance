@@ -103,6 +103,28 @@
                 "docs/user/how-to/access-reviews/run-an-access-review.md",
                 "docs/user/how-to/access-reviews/"
             ]
+        },
+        {
+            "group": "Infleqt Audit",
+            "label": "For audit firms",
+            "docs": [
+                "docs/user/how-to/audit-firm/start-here.md",
+                "docs/user/how-to/audit-firm/set-up-a-client.md",
+                "docs/user/how-to/audit-firm/invite-client-people.md",
+                "docs/user/how-to/audit-firm/send-evidence-requests.md",
+                "docs/user/how-to/audit-firm/review-client-answers.md",
+                "docs/user/how-to/audit-firm/"
+            ]
+        },
+        {
+            "group": "Infleqt Audit",
+            "label": "For clients",
+            "docs": [
+                "docs/user/how-to/audit-client/start-here.md",
+                "docs/user/how-to/audit-client/accept-your-invitation.md",
+                "docs/user/how-to/audit-client/answer-a-request.md",
+                "docs/user/how-to/audit-client/"
+            ]
         }
     ]
 }

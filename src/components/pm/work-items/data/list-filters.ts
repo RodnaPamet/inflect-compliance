@@ -24,13 +24,20 @@ export interface WorkItemListFilters {
     labelId?: string;
     assigneeId?: string;
     createdById?: string;
+    /** Cycle ids, `none`, or `current` (A6c; the server resolves `current`). */
+    cycleId?: string;
+    /** Milestone ids and `none` (A7b). */
+    milestoneId?: string;
     /** `me` only: the server reads the caller from the request context. */
     watching?: 'me';
     parentId?: string;
     due?: string;
     q?: string;
-    /** `manual` or `updated`. */
+    /** A named sort (`LIST_SORTS`) or `cf:<fieldId>` (A5b). */
     order?: string;
+    dir?: 'asc' | 'desc';
+    /** Custom-field conditions (A5c): field id → `<op>[:<operand>]`, sent as `cf.<id>`. */
+    customFields?: Record<string, string>;
 }
 
 export const LIST_FILTER_KEYS = [
@@ -43,11 +50,14 @@ export const LIST_FILTER_KEYS = [
     'labelId',
     'assigneeId',
     'createdById',
+    'cycleId',
+    'milestoneId',
     'watching',
     'parentId',
     'due',
     'q',
     'order',
+    'dir',
 ] as const satisfies ReadonlyArray<keyof WorkItemListFilters>;
 
 /** Drop empty values, so `{ q: '' }` and `{}` are one cache key. */
@@ -57,6 +67,8 @@ export function normaliseFilters(filters: WorkItemListFilters): WorkItemListFilt
         const value = filters[key];
         if (typeof value === 'string' && value.trim() !== '') (out as Record<string, string>)[key] = value.trim();
     }
+    const cf = Object.entries(filters.customFields ?? {}).filter(([, v]) => typeof v === 'string' && v !== '');
+    if (cf.length) out.customFields = Object.fromEntries(cf.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
     return out;
 }
 
@@ -68,6 +80,7 @@ export function listQueryString(filters: WorkItemListFilters, extra: Record<stri
         const value = f[key];
         if (value) params.set(key, value);
     }
+    for (const [fieldId, value] of Object.entries(f.customFields ?? {})) params.set(`cf.${fieldId}`, value);
     for (const [key, value] of Object.entries(extra)) if (value) params.set(key, value);
     return params.toString();
 }
@@ -92,11 +105,15 @@ export function rowBelongs(filters: WorkItemListFilters, row: WorkItemRow): 'yes
         inList(f.assigneeId, row.assigneeId),
         inList(f.createdById, row.createdByUserId),
         inList(f.parentId, row.parentId),
+        // `current` names cycles only the server resolves: undecided here.
+        f.cycleId && !f.cycleId.split(',').includes('current') ? inList(f.cycleId, row.cycleId ?? null) : undefined,
+        inList(f.milestoneId, row.milestoneId ?? null),
         f.labelId ? f.labelId.split(',').some((id) => row.labelIds.includes(id)) : undefined,
     ];
     if (checks.some((c) => c === false)) return 'no';
     // The watcher set is not on the row: a watch or unwatch revalidates the lists.
-    if (f.q || f.due || f.watching) return 'unknown';
+    // A field condition is the server's to decide (A5c).
+    if (f.q || f.due || f.watching || f.customFields || f.cycleId?.split(',').includes('current')) return 'unknown';
     return 'yes';
 }
 
@@ -105,8 +122,14 @@ export function compareSortKeys(a: string, b: string): number {
     return a < b ? -1 : a > b ? 1 : 0;
 }
 
-/** Where a row sits in a list of the given order. */
-export function compareRows(order: string | undefined, a: WorkItemRow, b: WorkItemRow): number {
+/** Whether the client can place a row in a list of `order`: the manual order, and recently changed first (A5b). */
+export function clientOrdered(order: string | undefined, dir?: 'asc' | 'desc'): boolean {
+    return !order || order === 'manual' || (order === 'updated' && dir !== 'asc');
+}
+
+/** Where a row sits in a list of the given order (only the orders `clientOrdered` admits; 0 for any other). */
+export function compareRows(order: string | undefined, a: WorkItemRow, b: WorkItemRow, dir?: 'asc' | 'desc'): number {
+    if (!clientOrdered(order, dir)) return 0;
     if (order === 'updated') return a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : compareSortKeys(b.id, a.id);
     return compareSortKeys(a.sortKey, b.sortKey) || compareSortKeys(a.id, b.id);
 }

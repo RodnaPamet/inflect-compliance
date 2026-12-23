@@ -1086,6 +1086,40 @@ executorRegistry.register('pm-work-item-sortkey-rebalance', async (payload) => {
     return makeResult('pm-work-item-sortkey-rebalance', startedAt, startMs, r.items, r.items, 0, { tenantId, projects: r.projects, items: r.items });
 });
 
+// Islestone module A6b: the PM cycle rollover for one workspace.
+executorRegistry.register('pm-cycle-rollover', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmCycleRollover } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmCycleRollover({ tenantId });
+    return makeResult('pm-cycle-rollover', startedAt, startMs, r.cyclesClosed, r.cyclesClosed, 0, {
+        tenantId,
+        teams: r.teams,
+        cyclesCreated: r.cyclesCreated,
+        cyclesClosed: r.cyclesClosed,
+        itemsMoved: r.itemsMoved,
+    });
+});
+
+// Islestone module A7d: the PM repeats for one workspace.
+executorRegistry.register('pm-work-item-recurrence', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmWorkItemRecurrence } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmWorkItemRecurrence({ tenantId });
+    return makeResult('pm-work-item-recurrence', startedAt, startMs, r.rules, r.created, r.held + r.raced + r.failed, {
+        tenantId,
+        rules: r.rules,
+        created: r.created,
+        held: r.held,
+        raced: r.raced,
+        failed: r.failed,
+        skippedOccurrences: r.skippedOccurrences,
+    });
+});
+
 executorRegistry.register('module-outbox-dispatch', async (payload) => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();
