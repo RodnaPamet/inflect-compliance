@@ -51,7 +51,7 @@ export function ActionFields({ itemTrigger, ...props }: Props & { itemTrigger: b
             <Heading level={3} as="h2" id="pm-automation-then">
                 {t('builder.then')}
             </Heading>
-            <FormField label={t('builder.action')} required description={itemTrigger ? undefined : t('builder.actionsWithoutItem')}>
+            <FormField label={t('builder.action')} required description={itemTrigger || !draft.triggerEvent ? undefined : t('builder.actionsWithoutItem')}>
                 <Choose id="pm-automation-action" value={draft.actionType} options={actions} placeholder={t('builder.pickAction')} onChange={(v) => v && setDraft({ ...draft, actionType: v as AutomationActionTypeName })} />
             </FormField>
             {draft.actionType === 'NOTIFY' && <NotifyForm {...props} />}
