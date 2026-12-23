@@ -685,14 +685,17 @@ const HIGH_MULTIPLICITY = 5;
 // read instead of two. Measured.
 // 1096 -> 1094 on 2026-12-22. `jwt-membership-bound` names the write that sets each
 // truncation flag instead of the flag's name anywhere in the file. Measured.
-// 1094 -> 1092 on 2026-12-22. The asset and risk usecases ask their domain's own
+// 1094 -> 1093 on 2026-12-23. `epic55-user-combobox` no longer names the
+// people picker's own prefix check, which matched at its declaration and its
+// call; a rendered test asserts what the picker shows instead. Measured.
+// 1093 -> 1091 on 2026-12-22. The asset and risk usecases ask their domain's own
 // assert, so `bulk-asset` and `risk-quantitative-analytics` read it in the named
 // function's body instead of anywhere in the file. Measured.
-// 1092 -> 1091 on 2026-12-22. `audit-s5-readiness-scoring` reads the scoring call
+// 1091 -> 1090 on 2026-12-22. `audit-s5-readiness-scoring` reads the scoring call
 // in the body of `computeReadiness` instead of anywhere in the file. Measured.
-// 1091 -> 1088 on 2026-12-22. The two integration sign-in suites name the calls the
+// 1090 -> 1087 on 2026-12-22. The two integration sign-in suites name the calls the
 // callbacks make instead of the old cookie, which stood in each file many times. Measured.
-const AMBIGUOUS_NEEDLE_BASELINE = 1088;
+const AMBIGUOUS_NEEDLE_BASELINE = 1087;
 
 // 1303 (2026-09-21, #2246 batch 7 merge): +1, and a RISE here is a finding, so
 // here is the finding. It is the measured COST of fixing a prose-satisfied
