@@ -160,11 +160,43 @@ const signOffSelect = {
 
 export type SignOffRow = Prisma.ChecklistSignOffGetPayload<{ select: typeof signOffSelect }>;
 
+/** A sign-off still to be given, with what a bell about it names and asks (A33d). */
+export interface SignOffFacts {
+    id: string;
+    recordId: string;
+    projectId: string;
+    signerUserId: string | null;
+    startedByUserId: string;
+    sectionTitle: string;
+    recordName: string | null;
+    checklistName: string;
+    projectName: string;
+}
+
 /** What a writer names so its notice is complete: the record's project and current version token. */
 export interface NoticedChecklistRecord {
     id: string;
     projectId: string;
     version: number;
+}
+
+/** Sign-offs one read names: a removal's, at most this many. */
+const OPEN_SIGN_OFFS_TAKE = 200;
+
+/** The live, unsigned sign-offs of Started records of live, unarchived projects that `which` picks: in any other, nobody can sign or name a signer. */
+async function signOffFacts(db: PrismaTx, ctx: Pick<Ctx, 'tenantId'>, which: Prisma.Sql): Promise<SignOffFacts[]> {
+    return db.$queryRaw<SignOffFacts[]>(Prisma.sql`
+        SELECT o."id", o."recordId", w."projectId", o."signerUserId", w."startedByUserId", s."title" AS "sectionTitle",
+               w."name" AS "recordName", c."name" AS "checklistName", p."name" AS "projectName"
+          FROM "pm"."ChecklistSignOff" o
+          JOIN "pm"."ChecklistRecord" w ON w."id" = o."recordId" AND w."tenantId" = o."tenantId"
+          JOIN "pm"."ChecklistSection" s ON s."id" = o."sectionId" AND s."tenantId" = o."tenantId"
+          JOIN "pm"."Checklist" c ON c."id" = w."checklistId" AND c."tenantId" = w."tenantId"
+          JOIN "pm"."Project" p ON p."id" = w."projectId" AND p."tenantId" = w."tenantId"
+         WHERE o."tenantId" = ${ctx.tenantId} AND o."signedAt" IS NULL AND o."supersededAt" IS NULL AND ${which}
+           AND w."status" = 'STARTED' AND p."deletedAt" IS NULL AND p."archivedAt" IS NULL
+         ORDER BY o."id"
+         LIMIT ${OPEN_SIGN_OFFS_TAKE}`);
 }
 
 function noticeOfRecord(w: NoticedChecklistRecord) {
@@ -635,6 +667,16 @@ export class ChecklistRecordRepository {
         });
         recordNotice(db, ctx.tenantId, noticeOfRecord(w));
         return r.count;
+    }
+
+    /** Of these sign-offs, those still to be given (A33d). */
+    static async openSignOffs(db: PrismaTx, ctx: Pick<Ctx, 'tenantId'>, ids: readonly string[]): Promise<SignOffFacts[]> {
+        return ids.length === 0 ? [] : signOffFacts(db, ctx, Prisma.sql`o."id" = ANY(${[...ids]}::text[])`);
+    }
+
+    /** The sign-offs still to be given that name nobody: only a member's removal leaves one so (`ChecklistSignOff_tenantId_signerUserId_idx`; A33d). */
+    static async signOffsWithoutSigner(db: PrismaTx, ctx: Pick<Ctx, 'tenantId'>): Promise<SignOffFacts[]> {
+        return signOffFacts(db, ctx, Prisma.sql`o."signerUserId" IS NULL`);
     }
 
     /**

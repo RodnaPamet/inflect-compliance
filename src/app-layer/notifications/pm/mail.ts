@@ -13,8 +13,8 @@
  * deployment opens comment by email (A38a; Islestone's decision 714).
  *
  * A returned timesheet (A20a) is the person's own, a page's mention (A26a) is
- * about no item, and an automation rule's notice (A35c) says the rule's words, so
- * each goes one by one.
+ * about no item, a sign-off asked (A33d) is about a checklist record, and an
+ * automation rule's notice (A35c) says the rule's words, so each goes one by one.
  *
  * Every row names the module (`sourceModules`), so the outbox sends it only
  * while the workspace still holds it.
@@ -144,6 +144,19 @@ export async function mailPageMentioned(db: PrismaTx, ctx: RequestContext, page:
         toEmail: to.email,
         entityId: `page:${page.id}:${source}`,
         payload: { module: 'PM', fields: { name: to.name || to.email, who, label: page.title, link: appLink(path) } },
+        sourceModules: ['PM'],
+        requestId: ctx.requestId,
+    });
+}
+
+/** A checklist section ready for one person's sign-off, to them at once (A33d; Islestone's decision 475): the section and the record, never a remark, a check or its guidance. */
+export async function mailSignOffRequested(db: PrismaTx, ctx: RequestContext, asked: { signOffId: string; section: string; record: string; path: string }, to: MailContact): Promise<void> {
+    await enqueueEmail(db, {
+        tenantId: ctx.tenantId,
+        type: 'PM_CHECKLIST_SIGN_OFF_REQUESTED',
+        toEmail: to.email,
+        entityId: `signOff:${asked.signOffId}`,
+        payload: { module: 'PM', fields: { name: to.name || to.email, label: asked.section, record: asked.record, link: appLink(asked.path) } },
         sourceModules: ['PM'],
         requestId: ctx.requestId,
     });

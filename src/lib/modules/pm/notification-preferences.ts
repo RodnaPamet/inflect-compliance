@@ -54,7 +54,8 @@ const rules = <T extends NotificationType>(m: Record<T, PreferenceRule>): Readon
  * due dates, watched items and comments on watched pages, none for intake. Of a review (its owner decision
  * 161): a request and a return at once, the reminders in the digest, a
  * completion in the bell only. A returned timesheet is mailed
- * at once, the other timesheet bells are not (its owner decision 276). Time off
+ * at once, the other timesheet bells are not (its owner decision 276), and so is a
+ * checklist section's sign-off asked of them (A33d; its owner decision 475). Time off
  * another person changed is told in the bell alone (its owner decision 300), and
  * so is a file the malware check holds (its owner decisions 462 and 463), and a
  * webhook put on hold (its owner decision 656). An automation
@@ -89,6 +90,7 @@ export const PREFERENCE_RULES = rules({
     PM_EMAIL_COMMENT_NOT_POSTED: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'ownReply' },
     PM_FILE_QUARANTINED: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'workItem' },
     PM_FILE_UNCHECKED: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'workItem' },
+    PM_CHECKLIST_SIGN_OFF_REQUESTED: { default: { inApp: true, email: 'IMMEDIATE' }, immediate: true, digest: 'bells', about: 'checklistRecord' },
     PM_AUTOMATION_NOTICE: { default: { inApp: true, email: 'DAILY' }, immediate: true, digest: 'bells', about: null },
     PM_AUTOMATION_RULE_HELD: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'automationRules' },
     PM_AUTOMATION_LIMIT_REACHED: { default: { inApp: true, email: 'OFF' }, immediate: false, inAppOnly: true, digest: 'bells', about: 'automationRules' },

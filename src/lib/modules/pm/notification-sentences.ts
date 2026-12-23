@@ -119,6 +119,9 @@ export const PM_BELLS = sentences({
     PM_FILE_QUARANTINED_OWNERS: { type: 'PM_FILE_QUARANTINED', title: 'A file was quarantined', body: 'A file a former member attached to {label} was quarantined by the malware check. It cannot be downloaded.' },
     PM_FILE_UNCHECKED: { type: 'PM_FILE_UNCHECKED', title: 'A file could not be checked', body: 'A file you attached to {label} could not be checked for malware. It is held and cannot be downloaded.' },
     PM_FILE_UNCHECKED_OWNERS: { type: 'PM_FILE_UNCHECKED', title: 'A file could not be checked', body: 'A file a former member attached to {label} could not be checked for malware. It is held and cannot be downloaded.' },
+    // A checklist record's sign-off (A33d): the section and the record, never a remark, a check or its guidance.
+    PM_CHECKLIST_SIGN_OFF_REQUESTED: { type: 'PM_CHECKLIST_SIGN_OFF_REQUESTED', title: 'Sign-off requested', body: 'The section "{section}" of the checklist record {record} is ready for your sign-off.' },
+    PM_CHECKLIST_SIGN_OFF_NEEDS_SIGNER: { type: 'PM_CHECKLIST_SIGN_OFF_REQUESTED', title: 'A sign-off needs a signer', body: 'The section "{section}" of the checklist record {record} has nobody to sign it off. Name a signer.' },
     // An automation rule (A35c): its notice carries the words its maker wrote for it (Islestone's decision 624); the rest are to those who manage rules.
     PM_AUTOMATION_NOTICE: { type: 'PM_AUTOMATION_NOTICE', title: 'Automation notice', body: '{words} (rule "{rule}")' },
     PM_AUTOMATION_RULE_HELD_FAILURES: { type: 'PM_AUTOMATION_RULE_HELD', title: 'Automation rule on hold', body: 'The rule "{rule}" is on hold: it failed ten times in a row.' },
@@ -149,6 +152,12 @@ export type PmBellKind = keyof typeof PM_BELLS;
 
 /** Who mentioned them, when that person gave no name (their address is encrypted at rest, a bell is not). */
 export const SOMEBODY = 'Someone';
+
+/** A checklist record as a bell or an email names it (A33d), in no language: its own name when it has one, its checklist and its project. */
+export function checklistRecordLabel(record: { name: string | null; checklistName: string; projectName: string }): string {
+    const name = record.name?.trim();
+    return name ? `"${name}" (${record.checklistName}, ${record.projectName})` : `${record.checklistName} (${record.projectName})`;
+}
 
 /** An item a bell may no longer name (A38a): it is gone, or the person no longer sees it. */
 export const A_WORK_ITEM = 'a work item';

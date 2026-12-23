@@ -4775,8 +4775,7 @@ Islestone's 4.5b):
 - **A held file's bell** names the record ("a file on a checklist record") and
   opens it.
 - Differences from Islestone: an API key or an agent attaches nothing; a check
-  without a result answers `RESULT_REQUIRED`; the file check that settles the last
-  gap asks nobody to sign, because the sign-off's bells are not written yet.
+  without a result answers `RESULT_REQUIRED`.
 
 As built (A32e, that evidence in the browser, in English and Bulgarian):
 - **On a check's card**, below the remark: open where the check asks for evidence
@@ -4908,9 +4907,9 @@ Islestone's sub-phase 4.5b without its pages):
 - **A removed member** leaves the sign-offs they had not signed.
 - **Evidence** joined with A32d, above: the files of a result, by state, with their
   content hashes for the record's own hash.
-- **Two notification types come first** (`PM_CHECKLIST_SIGN_OFF_REQUESTED`,
-  `PM_CHECKLIST_RECORD_COMPLETED`): this release only teaches the readers, and
-  the bells and emails are written a release later (decisions 812 and 842).
+- **Two notification types came first** (`PM_CHECKLIST_SIGN_OFF_REQUESTED`,
+  `PM_CHECKLIST_RECORD_COMPLETED`): that release only taught the readers
+  (decisions 812 and 842); what is written is below.
 - **The scale seed** holds Islestone's volumes of records
   (`scripts/pm-seed-scale/checklists.ts`), without files, and three reads are
   plan-checked at its 10k budgets.
@@ -4939,6 +4938,22 @@ As built (A33d, a record's PDF: Islestone's sub-phase 4.5c, drawn when asked):
 - **As its reader sees the record**: a work item they may not see is not named.
   Each export is recorded with the content hash.
 - **The filed PDF** came with A32f. Emailing it to the recipient list waits.
+
+As built (A33d, what people are told of a sign-off: Islestone's sub-phase 4.5b,
+its owner decisions 475, 540 and 541):
+- **A section ready to sign tells its signer**, in the bell and by email at once,
+  once a sign-off: when a result, an earlier signature, a file's check, a
+  re-check, a newly named signer or a move onto a newer version made it ready.
+  Nobody hears of what their own act made ready, and nobody who may no longer
+  read the record hears at all. The email names the section, the checklist and the
+  project, never a check or a remark.
+- **A sign-off whose signer was removed** tells the record's starter while they
+  still read it, or else the module's Owners, in the bell alone.
+- **The person's choice** is the Notifications page's: bell or not, and the email
+  at once, in the daily digest or not (migration
+  `20270216100000_pm_checklist_sign_off_bell` lets the type be chosen at once).
+- As in Islestone, an owner's "Allow this file" makes a section ready and tells
+  nobody.
 
 As built (A34a, the electrical design's core; A34 is Islestone's 4.6a to 4.6h,
 its owner decisions 399 to 417, 565 to 570 and 582 to 606):

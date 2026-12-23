@@ -83,12 +83,14 @@ import {
     type WorkItemChecklistRecordsData,
 } from '@/lib/pm/checklists/record-types';
 import { sectionGates } from '@/lib/pm/checklists/section-gates';
+import { logger } from '@/lib/observability/logger';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { isPmFilesOpen } from '@/lib/pm/files/config';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
 import { attachmentDataOf } from './attachment';
 import { recordChecklistEvent } from './automation-events';
+import { ringSignOffs } from './bells';
 import { PDF_WINDOW_MS, queueRecordPdf, recordPdfsAreFiled } from './checklist-record-pdf-queue';
 import type { ItemTextInput } from './item-text';
 import { refusePm } from './policy';
@@ -204,6 +206,17 @@ function judge(state: State): JudgedState {
 /** The sections whose sign-off `userId` may give now: named, unsigned, open and ready. */
 function signableBy(j: JudgedState, userId: string): string[] {
     return j.judged.filter((s) => s.signOff && !s.signOff.signedAt && s.signOff.signerUserId === userId && s.state === 'open' && s.ready).map((s) => s.id);
+}
+
+/** The sign-offs their signer could give now: named, unsigned, the section open and ready. */
+function readySignOffIds(j: JudgedState): string[] {
+    return j.judged.flatMap((s) => (s.signOff && !s.signOff.signedAt && s.signOff.signerUserId && s.state === 'open' && s.ready ? [s.signOff.id] : []));
+}
+
+/** The ones a write made ready, `before` it and `after` it. */
+function newlyReady(before: JudgedState, after: JudgedState): string[] {
+    const were = new Set(readySignOffIds(before));
+    return readySignOffIds(after).filter((id) => !were.has(id));
 }
 
 function canonicalResultOf(state: State, checkKey: string, r: CheckResultRow): CanonicalResult {
@@ -777,6 +790,7 @@ export async function recordCheckResult(ctx: RequestContext, recordId: string, c
                 },
             });
             recordChecklistEvent(db, ctx, 'CHECK_RESULT_RECORDED', header, `${row.id}:v${row.version}`, { checkKey: check.checkKey, result: input.value });
+            ringSignOffs(db, ctx, newlyReady(before, judge({ ...state, results: [...state.results.filter((r) => r.id !== row.id), row] })));
 
             const refs = await itemRefs(db, ctx, v, [row.workItemId]);
             return { recordId: header.id, checkId: check.id, result: resultDataOf(state, check, row, refs), createdWorkItemId };
@@ -828,10 +842,35 @@ export async function signChecklistRecordSection(ctx: RequestContext, recordId: 
             metadata: { recordId: header.id, sectionKey: section.row.sectionKey, resultsHash },
         });
         recordChecklistEvent(db, ctx, 'CHECKLIST_SECTION_SIGNED', header, `${section.signOff.id}:signed`, { sectionKey: section.row.sectionKey, signerUserId: ctx.userId });
+        // The sections after it may have waited for it alone.
+        const signed = { ...section.signOff, signedByUserId: ctx.userId, signedAt: now, resultsHash };
+        ringSignOffs(db, ctx, newlyReady(before, judge({ ...state, signOffs: state.signOffs.map((s) => (s.id === signed.id ? signed : s)) })));
         return false;
     });
     if (refused) await refusePm(ctx, 'ChecklistRecord', recordId, 'NOT_THE_SIGNER', 'Only the named signer can sign off this section.');
     return getChecklistRecord(ctx, recordId);
+}
+
+/**
+ * After a file's check came back clean (A33d; Islestone's `ringSignOffsAfterEvidence`):
+ * the section of the result it is evidence of may have waited for it alone, so its
+ * signer is asked. Never throws: the check stands whatever becomes of the bell.
+ */
+export async function ringSignOffsAfterEvidence(ctx: RequestContext, storedFileId: string): Promise<void> {
+    await runInPmContext(ctx, async (db) => {
+        const [evidence] = (await FileRepository.attachmentsOfFile(db, ctx, storedFileId)).filter((a) => a.checkResultId !== null && a.deletedAt === null);
+        const recordId = evidence?.checkResultId ? await ChecklistRecordRepository.recordOfResult(db, ctx, evidence.checkResultId) : null;
+        const header = recordId === null ? null : await ChecklistRecordRepository.header(db, ctx, { kind: 'ALL' }, recordId);
+        if (header?.status !== 'STARTED') return;
+        const state = await loadState(db, ctx, header);
+        const j = judge(state);
+        const result = state.results.find((r) => r.id === evidence!.checkResultId && r.removedInVersionNumber === null);
+        const check = state.checks.find((c) => c.id === result?.checkId);
+        const signOff = j.judged.find((s) => s.id === check?.sectionId)?.signOff;
+        if (signOff && readySignOffIds(j).includes(signOff.id)) ringSignOffs(db, ctx, [signOff.id], true);
+    }).catch((err: unknown) => {
+        logger.warn("the signer of a checked file's section was not asked", { component: 'pm-checklists', storedFileId, error: err instanceof Error ? err.name : 'unknown' });
+    });
 }
 
 /** `PUT /pm/checklist-records/:id/sign-offs/:sectionId` (`pm_checklists.record`): the starter or an admin names the signer. */
@@ -861,6 +900,7 @@ export async function nameChecklistRecordSigner(ctx: RequestContext, recordId: s
             detailsJson: { category: 'entity_lifecycle', entityName: 'ChecklistSignOff', operation: 'updated', changedFields: ['signerUserId'] },
             metadata: { recordId: header.id, sectionKey: section.row.sectionKey, signerUserId, previousSignerUserId: section.signOff.signerUserId },
         });
+        if (section.state === 'open' && section.ready) ringSignOffs(db, ctx, [section.signOff.id]);
         return false;
     });
     if (refused) await refusePm(ctx, 'ChecklistRecord', recordId, 'RECORD_MANAGE_NOT_PERMITTED', 'Only the person who started the checklist record or an administrator of the module can name a signer.');
@@ -871,7 +911,8 @@ export async function nameChecklistRecordSigner(ctx: RequestContext, recordId: s
  * Inside a member's removal (`member-removal.ts`): their name leaves every sign-off
  * still to be given on a Started record, one audit entry by count. A sign-off they
  * gave stays as they gave it. Run after the membership's lock, which naming a signer
- * waits for, so nobody is named between. Answers how many were cleared.
+ * waits for, so nobody is named between. Whoever may name another is told once the
+ * removal has committed (`tellSignOffsWithoutSigner`). Answers how many were cleared.
  */
 export async function clearSignOffsOfRemovedMemberInTx(db: PrismaTx, ctx: RequestContext, membershipId: string, userId: string): Promise<number> {
     const cleared = await ChecklistRecordRepository.clearSignerOf(db, ctx, userId);
@@ -1055,6 +1096,8 @@ export async function moveChecklistRecordToVersion(ctx: RequestContext, recordId
             },
         });
         recordChecklistEvent(db, ctx, 'CHECKLIST_RECORD_MOVED', header, `${header.id}:moved:${to.number}`, { fromVersionNumber: header.versionNumber, toVersionNumber: to.number });
+        // The move wrote every sign-off anew: one it put back in front of its signer rings again once its section is ready.
+        ringSignOffs(db, ctx, readySignOffIds(judge(await loadState(db, ctx, { id: header.id, versionId: to.id }))));
         return false;
     });
     if (refused) await refusePm(ctx, 'ChecklistRecord', recordId, 'RECORD_MANAGE_NOT_PERMITTED', 'Only the person who started the checklist record or an administrator of the module can move it onto a newer version.');

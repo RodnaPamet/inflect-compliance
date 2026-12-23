@@ -1,6 +1,6 @@
 /**
  * The idempotency keys of the PM module's bells (Islestone module A12b to
- * A12e, A31b, A35c, A32). A key does two things: two writes of the same event collapse on it,
+ * A12e, A31b, A35c, A32, A33d). A key does two things: two writes of the same event collapse on it,
  * and, since Platform's notification row has no column for a module's record
  * (owner decision 812), it is where a row says WHAT it is about. The daily
  * digest and the Inbox read that back to ask again whether the person may
@@ -82,6 +82,8 @@ export const bellKeys = {
     fileHeldOnRecord: (tenantId: string, type: 'PM_FILE_QUARANTINED' | 'PM_FILE_UNCHECKED', recordId: string, storedFileId: string, userId: string) => `${tenantId}:${type}:record:${recordId}:${storedFileId}:${userId}`,
     /** An import that ended (A39a): once per import and person when it completes; a failure rings each time it fails. */
     importEnded: (tenantId: string, type: 'PM_IMPORT_COMPLETED' | 'PM_IMPORT_FAILED', importId: string, userId: string, outcome: string) => `${tenantId}:${type}:${importId}:${userId}:${outcome}`,
+    /** A checklist section's sign-off (A33d): once per sign-off, person and what it says: a result changed back and forth rings once, and the sign-off a move wrote anew rings again. */
+    signOff: (tenantId: string, recordId: string, signOffId: string, says: 'ready' | 'needsSigner', userId: string) => `${tenantId}:PM_CHECKLIST_SIGN_OFF_REQUESTED:${recordId}:${says}:${signOffId}:${userId}`,
     intakeWoken: (tenantId: string, requestId: string, userId: string, day: string) => `${tenantId}:PM_INTAKE_REQUEST_WOKEN:${requestId}:${userId}:${day}`,
 };
 
