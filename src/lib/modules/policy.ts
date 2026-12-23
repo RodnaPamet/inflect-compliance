@@ -122,6 +122,7 @@ export const EXPLICIT_ADMIN_API_ROOTS: readonly string[] = [
     'key-rotation',
     'managed-agents',
     'members',
+    'module-agent-usage',
     'module-exports',
     'process-canvas-module',
     'roles',

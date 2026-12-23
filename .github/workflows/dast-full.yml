@@ -127,6 +127,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Setup Node + Prisma client
         uses: ./.github/actions/setup-node-prisma
@@ -226,7 +228,7 @@ jobs:
         # now fails this weekly run instead of flowing only to the Security
         # tab. This workflow has no pull_request trigger, so it gates the
         # scheduled scan and never a PR.
-        uses: zaproxy/action-full-scan@v0.13.0
+        uses: zaproxy/action-full-scan@3c58388149901b9a03b7718852c5ba889646c27c # v0.13.0
         with:
           # As in dast.yml: a path is requested first and seeds the spider.
           target: 'http://localhost:3006${{ matrix.user.home }}'

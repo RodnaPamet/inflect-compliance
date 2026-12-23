@@ -221,11 +221,12 @@ concurrency:
   # trade already accepted for PRs, now extended to push for upload safety.
   cancel-in-progress: false
 
+# Read-only, because almost every job below installs and runs npm packages and
+# the token is within their reach. A job that needs more names it in a block of
+# its own, and a job that can write installs nothing. Held by
+# `tests/guards/workflow-package-code-holds-no-write-token.test.ts`.
 permissions:
   contents: read
-  pull-requests: write   # dependency-review comments
-  security-events: write # CodeQL SARIF upload
-  actions: read          # CodeQL analysis
 
 # ── CI runner sizing ──
 # Heavy jobs read `runs-on: ${{ vars.LARGE_RUNNER || 'ubuntu-latest' }}`.
@@ -334,9 +335,12 @@ jobs:
       # The code sandbox's image (deploy/code-runner/). Its build context IS
       # that directory, so nothing else can change it; the same fallback.
       code_runner_image: ${{ steps.filter.outputs.code_runner_image || 'true' }}
+    permissions:
+      contents: read
+      pull-requests: read # the filter reads the PR's changed files
     steps:
       - uses: actions/checkout@v7
-      - uses: dorny/paths-filter@v4
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         # See the output fallback above — no base/head to diff in a queue run.
         if: github.event_name != 'merge_group'
         id: filter
@@ -431,6 +435,9 @@ jobs:
     # is the gate and this reports rather than vanishing.
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read # reads the PR's changed files
     steps:
       # Shallow: only the script is needed from the tree. The CHANGED FILES
       # come from the API below rather than a local diff, which is why there is
@@ -2611,7 +2618,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
 
       - name: Setup k6
-        uses: grafana/setup-k6-action@v1
+        uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece # v1.3.0
 
       # ── Create roles required by RLS migrations ──
       - name: Create PostgreSQL roles for RLS
@@ -2765,8 +2772,8 @@ jobs:
     # cancelled at its ceiling says nothing about why it stopped.
     timeout-minutes: 25
 
-    # A job-level block REPLACES the workflow's permissions, so the two
-    # this job already used are restated beside the one it adds.
+    # This job can write, so it installs no packages: `npm audit` reads the
+    # lockfile, and the two scripts it runs use only Node's own modules.
     permissions:
       contents: read
       pull-requests: write # dependency-review comments; also reads the queued PR
@@ -2774,6 +2781,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       # ── Dependency review (PR only) ──
       # Needs GitHub Advanced Security (Dependency graph + GHAS), the same
@@ -2788,10 +2797,12 @@ jobs:
           fail-on-severity: high
           comment-summary-in-pr: always
 
+      # No `cache: npm`: with no install there is nothing to restore, and a run
+      # that missed would save a near-empty cache under the key the installing
+      # jobs read.
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: npm
 
       # ── SAST: BLOCKING in the merge queue on alerts the PR introduces ──
       # Neither CodeQL context can be required (see the required-set notes
@@ -2801,8 +2812,7 @@ jobs:
       # and fails when the PR introduces alerts at or above the repository's
       # threshold. Only `success` passes; a missing or unfinished check is
       # waited for, up to 10 minutes, then fails closed. Queue-only,
-      # because on the PR itself that check is already visible. Needs no
-      # dependencies, so it runs before the install.
+      # because on the PR itself that check is already visible.
       #
       # Skipped when code scanning is off (`CODE_SCANNING_ENABLED`, the
       # variable the `codeql` job reads): there is then no check to read.
@@ -2813,16 +2823,6 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           MERGE_GROUP_HEAD_REF: ${{ github.event.merge_group.head_ref }}
         run: node scripts/sast-alert-gate.mjs
-
-      - name: Install dependencies
-        # CI hardening — retry npm ci on transient registry network errors.
-        run: |
-          for attempt in 1 2 3; do
-            if npm ci; then exit 0; fi
-            echo "::warning::npm ci failed (attempt ${attempt}/3) — retrying"
-            sleep $((attempt * 10))
-          done
-          exit 1
 
       # ── npm audit: BLOCKING on moderate+ severity (production deps) ──
       # `--omit=dev` scans only the runtime dependency tree, so a
@@ -2914,6 +2914,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v4.39.5
@@ -2989,7 +2991,7 @@ jobs:
           df -h /
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       # The GHA buildx cache backend (type=gha) intermittently 404s on
       # IMPORT — Azure GC's a layer blob the cache manifest still
@@ -3005,7 +3007,7 @@ jobs:
       #     genuine build error still fails (the cacheless retry fails too).
       - name: Build Docker image (no push)
         id: docker_build
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         continue-on-error: true
         with:
           context: .
@@ -3039,7 +3041,7 @@ jobs:
       # fails too, it's a real build error and the job fails as it should.
       - name: Build Docker image (cacheless retry on cache flake)
         if: steps.docker_build.outcome == 'failure'
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           # NAMED EXPLICITLY (#3418). `build-push-action` defaults to
@@ -3105,8 +3107,15 @@ jobs:
     # scanning a second time, so the DB is fetched once.
     timeout-minutes: 25
 
+    permissions:
+      contents: read
+      security-events: write # uploads the scan's SARIF
+      actions: read          # the SARIF upload reads this run
+
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       # Issue #1005 — reclaim runner disk space. ubuntu-latest ships
       # ~14 GB free; the multi-stage image build plus Trivy's
@@ -3240,7 +3249,7 @@ jobs:
       # not exploitable from app code; tracked for upgrade in the next
       # Node base-image bump.)
       - name: "Gate: Trivy vulnerability scan (critical+high)"
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           input: "/tmp/image-${{ github.sha }}.tar"
           format: "table"
@@ -3304,7 +3313,7 @@ jobs:
       # container-vuln enforcement keeps working regardless of scanning.
       - name: "Trivy SARIF report (gate severities)"
         if: ${{ always() && vars.CODE_SCANNING_ENABLED == 'true' }}
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           input: "/tmp/image-${{ github.sha }}.tar"
           format: "sarif"
@@ -3379,7 +3388,7 @@ jobs:
       # CRITICAL,HIGH, blocking, fixed vulnerabilities only, with the
       # repository's narrow exemptions.
       - name: "Gate: Trivy scan of the tei-embed image (critical+high)"
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: "tei-embed:ci-${{ github.sha }}"
           format: "table"
@@ -3428,7 +3437,7 @@ jobs:
       # CRITICAL,HIGH, blocking, fixed vulnerabilities only, with the
       # repository's narrow exemptions.
       - name: "Gate: Trivy scan of the postgres-pgvector image (critical+high)"
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: "postgres-pgvector:ci-${{ github.sha }}"
           format: "table"
@@ -3487,7 +3496,7 @@ jobs:
       # instructions exist because this scan failed without them: 8 HIGH in the
       # base packages, and 1 CRITICAL + 25 HIGH in a gosu it never calls.
       - name: "Gate: Trivy scan of the collector image (critical+high)"
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: "inflect-collector:ci-${{ github.sha }}"
           format: "table"
@@ -3533,7 +3542,7 @@ jobs:
         run: deploy/code-runner/smoke.sh "inflect-code-runner:ci-${{ github.sha }}"
 
       - name: "Gate: Trivy scan of the code runner image (critical+high)"
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: "inflect-code-runner:ci-${{ github.sha }}"
           format: "table"

@@ -57,6 +57,7 @@ import {
     CRM_QUOTE_DOCUMENT_READ_LIMIT,
     CRM_BOOKING_LINK_READ_LIMIT,
     CRM_BOOKING_LINK_ACT_LIMIT,
+    WEBHOOK_INBOUND_LIMIT,
     PM_INTAKE_PUBLIC_SUBMIT_LIMIT,
     PM_INTAKE_PUBLIC_SUBMIT_HOURLY_LIMIT,
     PM_INTAKE_CONFIRM_LIMIT,
@@ -567,6 +568,9 @@ describe('Preset policy sanity', () => {
         // once (P08.3b); the use budget bounds racing a reschedule.
         ['CRM_BOOKING_LINK_READ_LIMIT', CRM_BOOKING_LINK_READ_LIMIT, 30, 60 * 1000, undefined],
         ['CRM_BOOKING_LINK_ACT_LIMIT', CRM_BOOKING_LINK_ACT_LIMIT, 10, 60 * 1000, undefined],
+        // A ceiling for a provider that delivers for all its customers from a
+        // few addresses; the signature decides who sent a delivery.
+        ['WEBHOOK_INBOUND_LIMIT', WEBHOOK_INBOUND_LIMIT, 600, 60 * 1000, undefined],
         // Islestone module A9b — a PM public intake form, Islestone's decision
         // 88: 5 a minute and 30 an hour per address and form, and 10 a minute
         // for the emailed confirmation. The daily caps are the database's.

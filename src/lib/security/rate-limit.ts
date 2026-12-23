@@ -634,6 +634,17 @@ export const CRM_BOOKING_LINK_ACT_LIMIT: RateLimitConfig = {
     windowMs: 60 * 1000,
 };
 
+/**
+ * Inbound webhooks, per source address: 600 per minute, before the body is
+ * read. A provider delivers for all of its customers from a few addresses, so
+ * this is a ceiling that bounds a flood, not a per-sender budget; who sent a
+ * delivery is decided by its signature.
+ */
+export const WEBHOOK_INBOUND_LIMIT: RateLimitConfig = {
+    maxAttempts: 600,
+    windowMs: 60 * 1000,
+};
+
 // ═══════════════════════════════════════════════════════════════════
 // Progressive rate limit — Epic A.3 auth brute-force protection
 // ═══════════════════════════════════════════════════════════════════

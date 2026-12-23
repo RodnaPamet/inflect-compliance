@@ -226,10 +226,16 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // which opens the issue saying a measurement is due. A mid-file insert
         // before `rag-eval.yml:rag-eval` ('-' < '.'), +5/-0; that entry was
         // reworded and no other key moved.
+        // Updated 2026-12-22 for the jobs that write what a package-running job
+        // found, each inserted beside that job: `garak.yml:issue`,
+        // `parse-fidelity.yml:issue`, `rag-eval.yml:issue`,
+        // `rag-eval-on-revision.yml:issue` and `override-freshness.yml:propose`.
+        // Five mid-file inserts, no existing key moved.
         // Updated 2026-12-22 for the PM module's latency run (A41b):
         // `pm-perf.yml:latency` before `pm-perf.yml:plans` ('l' < 'p'). One
         // mid-file insert, +5/-0.
-        keyOrderSha: 'c329e2731ef2499607417763c2d0ab227fc2f8876efabf6ff64a08a0769fad0e',
+        // Both are in the digest, recomputed over the merged file.
+        keyOrderSha: 'cda4a0efff7e6767c7d9f9b4a1e8929abbce75e42c694c0018116e7779f25820',
     },
     'docs/_status/doc-classification.json': {
         indent: 4,

@@ -312,7 +312,7 @@ describe("a rule's sheet", () => {
     });
 
     it('runs a rule now on an item named by its key, for a viewer who manages rules', async () => {
-        const { sent } = server({ 'GET /pm/work-items/by-key/ISL-1': { id: 'wi-1' }, 'POST /pm/automation-rules/rule-3/re-trigger': { executionId: 'e9' } });
+        const { sent } = server({ 'GET /pm/work-items/by-key/ISL-1': { item: { id: 'wi-1' }, canonicalKey: 'ISL-1', redirected: false }, 'POST /pm/automation-rules/rule-3/re-trigger': { executionId: 'e9' } });
         show(sheet('rule-3', MANAGE));
         fireEvent.click(await screen.findByRole('button', { name: 'Run now' }));
         expect(await screen.findByRole('alert')).toHaveTextContent('Name a work item to run the rule on.');
@@ -335,6 +335,18 @@ describe('the Execution log', () => {
         fireEvent.click(within(log).getByRole('button', { name: /2026/ }));
         expect(mockReplace).toHaveBeenCalledWith('/t/acme/pm/automations?execution=exec-1', { scroll: false });
         expect(await axe(container)).toHaveNoViolations();
+    });
+
+    it('says in words why an execution was skipped, in the log and in its sheet', async () => {
+        const skipped = { ...EXECUTION, status: 'SKIPPED' as const, failureReason: 'CONDITIONS_NOT_MET' };
+        server({ 'GET /pm/automation-executions': page(skipped), 'GET /pm/automation-executions/exec-1': skipped });
+        const { unmount } = show(<ExecutionLogView affordances={READ} />);
+        const log = await screen.findByTestId('pm-automation-executions-table');
+        expect(await within(log).findByText('The conditions were not met')).toBeInTheDocument();
+        unmount();
+        show(<ExecutionSheet executionId="exec-1" manage={false} onClose={jest.fn()} onOpen={jest.fn()} />);
+        expect(await screen.findByText('The conditions were not met')).toBeInTheDocument();
+        expect(screen.queryByText('CONDITIONS_NOT_MET')).toBeNull();
     });
 
     it('asks the server for one rule and one status when the address names them', async () => {
@@ -422,6 +434,8 @@ describe('templates and the builder', () => {
         expect(within(needed).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['A name.', 'A trigger.', "The action's required fields."]);
         expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled();
         expect(screen.queryByRole('radio', { name: 'Off' })).toBeNull();
+        // Nothing is said about the trigger before one is chosen.
+        expect(screen.queryByText(/^This trigger names no work item/)).toBeNull();
         unmount();
         show(builder({ target: { mode: 'edit', rule: RULE } }));
         expect(await screen.findByRole('radio', { name: 'Off' })).toBeInTheDocument();
@@ -560,7 +574,10 @@ describe('the analytics', () => {
         executions: [{ date: '2026-12-03', succeeded: 3, failed: 1, skipped: 2, other: 0 }],
         topRules: [{ ruleId: 'rule-1', name: 'Tell the assignee', count: 5, failed: 1, successRate: 75 }],
         slowestRules: [{ ruleId: 'gone', name: null, averageMs: 1250, finished: 4 }],
-        reasons: [{ code: 'CONDITIONS_NOT_MET', count: 2 }],
+        reasons: [
+            { code: 'CONDITIONS_NOT_MET', count: 2 },
+            { code: 'NAME_TAKEN', count: 1 },
+        ],
         totalExecutions: 6,
         finishedExecutions: 4,
         successRate: 75,
@@ -576,7 +593,9 @@ describe('the analytics', () => {
         const slowest = screen.getByRole('table', { name: 'Slowest rules' });
         expect(within(slowest).getByText('An archived rule')).toBeInTheDocument();
         expect(within(slowest).getByText('1.3 s')).toBeInTheDocument();
-        expect(within(screen.getByRole('table', { name: 'Commonest reasons' })).getByText('CONDITIONS_NOT_MET')).toBeInTheDocument();
+        expect(within(screen.getByRole('table', { name: 'Commonest reasons' })).getByText('The conditions were not met')).toBeInTheDocument();
+        // A usecase's own reason has no words here: its code stands.
+        expect(within(screen.getByRole('table', { name: 'Commonest reasons' })).getByText('NAME_TAKEN')).toBeInTheDocument();
         expect(await axe(container)).toHaveNoViolations();
         fireEvent.click(screen.getByRole('radio', { name: '7 days' }));
         await waitFor(() => expect(calls.filter((c) => c.path === '/pm/automation-analytics').map((c) => c.query)).toEqual(['?days=30', '?days=7']));

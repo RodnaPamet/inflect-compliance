@@ -20,6 +20,7 @@ import dynamic from 'next/dynamic';
 import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button-variants';
 import { ProgressBar } from '@/components/ui/progress-bar';
 import { formatBytes } from '@/lib/format-bytes';
 import type { AttachmentData } from '@/lib/pm/files/attachments';
@@ -86,7 +87,7 @@ export function AttachmentList({
                                 <Button variant="ghost" size="sm" text={tFiles('attachments.preview')} aria-label={tFiles('attachments.previewNamed', { name: a.fileName })} onClick={() => setPreviewing(a)} />
                             )}
                             {a.state === 'available' && (
-                                <a href={urls.read(a.id, 'download')} className="text-sm text-content-emphasis hover:underline" aria-label={tFiles('attachments.downloadNamed', { name: a.fileName })}>
+                                <a href={urls.read(a.id, 'download')} className={buttonVariants({ variant: 'ghost', size: 'sm' })} aria-label={tFiles('attachments.downloadNamed', { name: a.fileName })}>
                                     {tFiles('attachments.download')}
                                 </a>
                             )}

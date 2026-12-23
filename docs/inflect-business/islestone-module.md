@@ -2067,8 +2067,9 @@ As built (A9b, public intake forms on the server):
   a replay fails inside the insert's transaction (409).
 - **The edge**: `PUBLIC_API_REGEXES` opens the two paths and nothing beside
   them, as CRM's intake (decision 823), where Islestone uses its machine-caller
-  prefixes; `pmPublicIntakeRateKey` meters them first, by address and form, or
-  by address alone for the confirmation, so a token is never in a key.
+  prefixes; `pmPublicIntakeRateKey` meters them first, by address alone, as the
+  Platform's edge keys every anonymous path (#6663), where Islestone keys a form
+  by its id too: an id the caller types would open a fresh budget each time.
 - **The columns** (migration `20261219280000_pm_intake_public`, on
   `IntakeRequest`): the requester's name and address, both encrypted; the
   address's keyed hash (`requesterAddressHash`, `hashForLookup` under

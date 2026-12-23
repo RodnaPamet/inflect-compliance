@@ -53,6 +53,11 @@ From an evidence form, a person browses an approved library and imports up to
 description the form carries. Each file becomes an Evidence row through the
 ordinary upload path, plus a sync mapping that records its drive item and cTag.
 
+A file is downloaded up to the product's upload limit (`FILE_MAX_SIZE_BYTES`)
+and no further: past it the transfer stops and the file is refused
+`FILE_TOO_LARGE`, as an upload of it would be. A policy pull reads under the
+same limit.
+
 The `sharepoint-delta-sync-dispatch` job runs every four hours, one delta sync
 per enabled connection (`runSharePointDeltaSync`):
 

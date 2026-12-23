@@ -683,12 +683,14 @@ const HIGH_MULTIPLICITY = 5;
 // reads `payload.targetRuleId` once, through `ruleIdRestriction`, so
 // `automation-epic6-executions`'s `/payload\.targetRuleId/` names its one
 // read instead of two. Measured.
-// 1096 -> 1094 (2026-12-22, Islestone module A9c): -2. A third startup check in
+// 1096 -> 1094 on 2026-12-22. `jwt-membership-bound` names the write that sets each
+// truncation flag instead of the flag's name anywhere in the file. Measured.
+// 1094 -> 1092 (2026-12-22, Islestone module A9c): -2. A third startup check in
 // `src/instrumentation.ts` (inbound email's credentials) gave a bare
 // `/process\.exit\(1\)/` its fifth match there. The two tests that say the
 // process exits when REDIS_URL is unset now read that check's own block; with
 // the exit removed from it, both failed, which neither did before.
-const AMBIGUOUS_NEEDLE_BASELINE = 1094;
+const AMBIGUOUS_NEEDLE_BASELINE = 1092;
 
 // 1303 (2026-09-21, #2246 batch 7 merge): +1, and a RISE here is a finding, so
 // here is the finding. It is the measured COST of fixing a prose-satisfied
@@ -829,7 +831,10 @@ const AMBIGUOUS_NEEDLE_BASELINE = 1094;
 // 152 -> 145 on 2026-11-28 (#5996): seven of the compliance-digest needles
 // that left with its source reads (see the ambiguous baseline) had five or
 // more satisfying positions. Measured.
-const HIGHLY_AMBIGUOUS_NEEDLE_BASELINE = 144;
+// 144 -> 143 (2026-12-22): the SharePoint guard's `/clientState/` over the
+// webhook route went from seven positions to three when the route began to
+// parse a notification with a schema. Measured.
+const HIGHLY_AMBIGUOUS_NEEDLE_BASELINE = 143;
 
 /**
  * RAISED 1444 -> 1449 on 2026-09-06, and the reason is recorded because a rise

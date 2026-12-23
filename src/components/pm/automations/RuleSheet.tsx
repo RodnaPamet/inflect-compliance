@@ -25,11 +25,12 @@ import { keyName } from '@/lib/pm/automation/rule-draft';
 import { triggerHasItem, triggerRunsOnItem } from '@/lib/pm/automation/trigger-item';
 import { AUTOMATION_PAGES, type AutomationDryRunData, type AutomationPageAffordances, type AutomationRuleData } from '@/lib/pm/automation/types';
 import { ApiClientError } from '@/lib/pm/data/api-client';
+import type { WorkItemByKey } from '@/lib/pm/work-items/types';
 import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
 
-import { ExecutionStatusBadge, RuleStatusBadge } from './automation-parts';
+import { ExecutionStatusBadge, RuleStatusBadge, useReasonWords } from './automation-parts';
 import { actionWords, conditionCount, filterWords, keyWords, scheduleWords, statusKey, triggerWords } from './rule-words';
 import { automationRefusal, useAutomationRule, useAutomationWrites, useRecentExecutions } from './use-automations';
 import { MANAGES_WEBHOOKS, useRuleNames } from './use-rule-names';
@@ -196,7 +197,7 @@ function ItemTools({ rule, manage }: { rule: AutomationRuleData; manage: boolean
     /** The typed item's id; `null` when there is none the viewer can see. */
     const findItem = async (): Promise<string | null> => {
         try {
-            return (await apiGet<{ id: string }>(apiUrl(`/pm/work-items/by-key/${encodeURIComponent(typed)}`))).id;
+            return (await apiGet<WorkItemByKey>(apiUrl(`/pm/work-items/by-key/${encodeURIComponent(typed)}`))).item.id;
         } catch (err) {
             if (err instanceof ApiClientError && err.status === 404) return null;
             throw err;
@@ -269,6 +270,7 @@ function DryRunResult({ result }: { result: AutomationDryRunData }) {
 function RecentExecutions({ ruleId }: { ruleId: string }) {
     const t = useTranslations('modules.pm.automations');
     const tenantHref = useTenantHref();
+    const reasonWords = useReasonWords();
     const { data, error } = useRecentExecutions(ruleId);
     return (
         <section aria-labelledby="pm-automation-recent" className="space-y-default">
@@ -290,7 +292,7 @@ function RecentExecutions({ ruleId }: { ruleId: string }) {
                                 {formatDateTime(e.createdAt)}
                             </Link>
                             <span className="flex items-center gap-tight">
-                                {e.failureReason && <code className="text-xs text-content-muted">{e.failureReason}</code>}
+                                {e.failureReason && <span className="text-xs text-content-muted">{reasonWords(e.failureReason)}</span>}
                                 <ExecutionStatusBadge status={e.status} />
                             </span>
                         </li>

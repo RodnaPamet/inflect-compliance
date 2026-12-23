@@ -25,8 +25,9 @@ import { deleteAuditRowsForTenants, deleteOrgAuditRowsForOrganizations } from '.
 import { POST } from '@/app/api/admin/organizations/[slug]/module-subscriptions/route';
 import { recordModuleBillingEvent, type ModuleBillingEventInput } from '@/app-layer/usecases/module-subscriptions';
 import { readModuleAccess } from '@/lib/server/module-grants.server';
-import { OFFER_MODULES, commercialTermsOf, type ModuleOfferId } from '@/lib/billing/module-plans';
+import { commercialTermsOf, type ModuleOfferId } from '@/lib/billing/module-plans';
 import {
+    billingContextOf,
     planModuleBillingEvent,
     type CurrentModuleSubscription,
     type ModuleBillingEventKindId,
@@ -150,13 +151,10 @@ async function expectLogAgreesWithAccess(tenant: string): Promise<void> {
                 exitWindowDays: e.exitWindowDays,
             },
             e.receivedAt,
-            {
-                heldOnSharedModule: others.some(
-                    ([offer, s]) =>
-                        s.paymentHeldSince !== null &&
-                        OFFER_MODULES[offer as ModuleOfferId].some((m) => OFFER_MODULES[e.offer as ModuleOfferId].includes(m)),
-                ),
-            },
+            billingContextOf(
+                e.offer as ModuleOfferId,
+                others.map(([offer, s]) => ({ offer, paymentHeldSince: s.paymentHeldSince, lastEventAt: s.lastEventAt })),
+            ),
         );
         expect({ outcome: plan.outcome, code: plan.outcome === 'APPLIED' ? null : plan.code }).toEqual({
             outcome: e.outcome,

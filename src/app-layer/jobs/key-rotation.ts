@@ -10,8 +10,9 @@
  *      it under the new KEK so the row stays readable once
  *      `DATA_ENCRYPTION_KEY_PREVIOUS` is retired.
  *
- *   2. **Re-encrypt v1 ciphertexts.** Any field in `ENCRYPTED_FIELDS`,
- *      the tenant-scoped PII columns or `TENANT_SEALED_COLUMNS` (#5942)
+ *   2. **Re-encrypt v1 ciphertexts.** Any column the field-encryption
+ *      layer writes (`encryptedColumns`, wider than the manifest), the
+ *      tenant-scoped PII columns or `TENANT_SEALED_COLUMNS` (#5942)
  *      that still holds a `v1:` envelope was written under the
  *      global KEK (either pre-B.2, or via a bypass source). Those
  *      values need to round-trip through the dual-KEK decrypt +
@@ -20,6 +21,11 @@
  *      `TENANT_SEALED_COLUMNS` value is re-sealed through
  *      `sealTenantSecret` instead (#5969), which moves it under the
  *      tenant's own key (`v2:`) once that brake is off.
+ *
+ *      Such a column can also hold text somebody typed that starts
+ *      `v1:` ("v1: first draft"), stored unencrypted while the write path
+ *      judged ciphertext by its prefix. It is encrypted here rather than
+ *      reported as a value no key opens.
  *
  *      v2 ciphertexts are out of scope — they're wrapped under the
  *      tenant DEK, not the master KEK, so master rotation leaves
@@ -61,6 +67,7 @@
 
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
+import { encryptedColumns, idAsText } from '@/lib/db/encrypted-columns';
 import { modelTable } from '@/lib/db/model-table';
 import { runJob } from '@/lib/observability/job-runner';
 import { resolveApiKeyForJob } from '@/lib/auth/api-key-auth';
@@ -68,6 +75,7 @@ import { logger } from '@/lib/observability/logger';
 import {
     encryptField,
     decryptField,
+    isSealedEnvelope,
 } from '@/lib/security/encryption';
 import {
     unwrapDek,
@@ -75,7 +83,7 @@ import {
     isWrappedDek,
 } from '@/lib/security/tenant-keys';
 import { clearTenantDekCache } from '@/lib/security/tenant-key-manager';
-import { ENCRYPTED_FIELDS, TENANT_SEALED_COLUMNS } from '@/lib/security/encrypted-fields';
+import { TENANT_SEALED_COLUMNS } from '@/lib/security/encrypted-fields';
 import { sealTenantSecret } from '@/lib/security/tenant-sealed';
 import {
     PII_ENCRYPTED_COLUMNS,
@@ -208,6 +216,13 @@ async function rewriteV1Field(
      * (#5969).
      */
     seal: (plaintext: string) => string | Promise<string> = encryptField,
+    /**
+     * Whether the column holds text people type, and so may hold a `v1:` value
+     * that never was ciphertext. True for an `encryptedColumns` one. A credential or a
+     * PII column is always written encrypted, so there a value that does not
+     * decrypt stays an error.
+     */
+    holdsTypedText = false,
 ): Promise<KeyRotationPerFieldResult> {
     assertIdentifier(model, 'model');
     assertIdentifier(field, 'field');
@@ -238,22 +253,22 @@ async function rewriteV1Field(
     const scoped = tenantId !== null;
     const selectSql = scoped
         ? `
-        SELECT id, "${field}" AS value
+        SELECT ${idAsText(model)} AS id, "${field}" AS value
         FROM ${modelTable(model)}
         WHERE "tenantId" = $1
           AND "${field}" IS NOT NULL
           AND "${field}" LIKE 'v1:%'
-          AND ($3::text IS NULL OR id > $3)
-        ORDER BY id
+          AND ($3::text IS NULL OR ${idAsText(model)} > $3)
+        ORDER BY ${idAsText(model)}
         LIMIT $2
     `
         : `
-        SELECT id, "${field}" AS value
+        SELECT ${idAsText(model)} AS id, "${field}" AS value
         FROM ${modelTable(model)}
         WHERE "${field}" IS NOT NULL
           AND "${field}" LIKE 'v1:%'
-          AND ($2::text IS NULL OR id > $2)
-        ORDER BY id
+          AND ($2::text IS NULL OR ${idAsText(model)} > $2)
+        ORDER BY ${idAsText(model)}
         LIMIT $1
     `;
     const bindsFor = (lastId: string | null): unknown[] =>
@@ -285,7 +300,8 @@ async function rewriteV1Field(
             let plaintext: string;
             try {
                 // Dual-KEK decrypt — handles both keys.
-                plaintext = decryptField(row.value);
+                const typedText = holdsTypedText && !isSealedEnvelope(row.value);
+                plaintext = typedText ? row.value : decryptField(row.value);
             } catch (err) {
                 out.errors++;
                 logger.error('key-rotation.decrypt_failed', {
@@ -324,7 +340,7 @@ async function rewriteV1Field(
                 // was written by the middleware under the current key, so
                 // it needs nothing from this sweep.
                 const updated = await prisma.$executeRawUnsafe(
-                    `UPDATE ${modelTable(model)} SET "${field}" = $1 WHERE id = $2 AND "${field}" = $3`,
+                    `UPDATE ${modelTable(model)} SET "${field}" = $1 WHERE ${idAsText(model)} = $2 AND "${field}" = $3`,
                     fresh,
                     row.id,
                     row.value,
@@ -356,7 +372,7 @@ async function rewriteV1Field(
  * Run the full rotation for one tenant. Structured as:
  *   1. Audit-log "started" event.
  *   2. Re-wrap Tenant.encryptedDek.
- *   3. For each (model, field) in the manifest that has a tenantId
+ *   3. For each encrypted (model, field) whose model has a tenantId
  *      column, re-encrypt v1 ciphertexts.
  *   4. Audit-log "completed" event with summary.
  */
@@ -417,16 +433,8 @@ export async function runKeyRotation(
             const dekOutcome = await rewrapTenantDek(options.tenantId);
 
             // 2. v1 re-encrypt per (model, field) that carries tenantId.
-            //    The manifest doesn't expose which models have a
-            //    tenantId column, so we probe each manifest model
-            //    once via `modelHasTenantIdColumn`. Models without
-            //    one are skipped — the encrypted content on those
-            //    rows can only be reached via a parent-walking
-            //    rotation, which is currently out of scope (no
-            //    ownership-chained model in the manifest after the
-            //    denorm-tenantId Phase 1–3 sequence landed
-            //    EvidenceReview + AuditChecklistItem with a direct
-            //    tenantId).
+            //    A model without one cannot be swept per tenant; its
+            //    values are `rotateGlobalColumns`'s.
             const perField: KeyRotationPerFieldResult[] = [];
             let totalScanned = 0;
             let totalRewritten = 0;
@@ -460,19 +468,28 @@ export async function runKeyRotation(
             // rotation also moves them under the tenant's own key.
             const tenantSeal = (plaintext: string): Promise<string> =>
                 sealTenantSecret(options.tenantId, plaintext);
-            const rotatable: Array<[string, readonly string[], (plaintext: string) => string | Promise<string>]> = [
-                ...Object.entries(ENCRYPTED_FIELDS).map(
-                    ([m, f]) => [m, f, encryptField] as [string, readonly string[], typeof encryptField],
+            interface Rotatable {
+                model: string;
+                fields: readonly string[];
+                seal: (plaintext: string) => string | Promise<string>;
+                holdsTypedText: boolean;
+            }
+            const rotatable: Rotatable[] = [
+                ...encryptedColumns().filter((c) => c.hasTenant).map(
+                    ({ model, field }): Rotatable => ({ model, fields: [field], seal: encryptField, holdsTypedText: true }),
                 ),
                 ...Object.entries(TENANT_SEALED_COLUMNS).map(
-                    ([m, f]) => [m, f, tenantSeal] as [string, readonly string[], typeof tenantSeal],
+                    ([model, fields]): Rotatable => ({ model, fields, seal: tenantSeal, holdsTypedText: false }),
                 ),
-                ...PII_TENANT_SCOPED_MODELS.map(
-                    (m) => [m, PII_ENCRYPTED_COLUMNS[m] ?? [], encryptField] as [string, readonly string[], typeof encryptField],
-                ),
+                ...PII_TENANT_SCOPED_MODELS.map((model): Rotatable => ({
+                    model,
+                    fields: PII_ENCRYPTED_COLUMNS[model] ?? [],
+                    seal: encryptField,
+                    holdsTypedText: false,
+                })),
             ];
 
-            for (const [model, fields, seal] of rotatable) {
+            for (const { model, fields, seal, holdsTypedText } of rotatable) {
                 // Probe — does this model have a tenantId column? We
                 // infer from the Prisma model by attempting a small
                 // COUNT(*). Cheaper than walking DMMF; the probe
@@ -487,6 +504,7 @@ export async function runKeyRotation(
                         field,
                         batchSize,
                         seal,
+                        holdsTypedText,
                     );
                     perField.push(result);
                     totalScanned += result.scanned;
@@ -586,23 +604,38 @@ function isUndefinedColumnError(err: unknown): boolean {
     return err instanceof Error && /column "?tenantId"? does not exist/i.test(err.message);
 }
 
-/** @internal — expose for tests that need to reset cross-run state. */
 /**
- * Re-encrypt the GLOBAL PII columns under the current primary KEK — #5070.
+ * The columns no per-tenant sweep can reach, because their table has no
+ * `tenantId`: the PII of `User` and `Account` (#5070), and what the
+ * field-encryption layer seals on shared tables (`Framework.description`,
+ * `PolicyTemplate.contentText`, …).
+ */
+export function globalRotationColumns(): Array<{ model: string; field: string; holdsTypedText: boolean }> {
+    return [
+        ...PII_GLOBAL_MODELS.flatMap((model) =>
+            (PII_ENCRYPTED_COLUMNS[model] ?? []).map((field) => ({ model, field, holdsTypedText: false })),
+        ),
+        ...encryptedColumns()
+            .filter((c) => !c.hasTenant)
+            .map(({ model, field }) => ({ model, field, holdsTypedText: true })),
+    ];
+}
+
+/**
+ * Re-encrypt those columns under the current primary KEK — #5070.
  *
- * `User` and `Account` carry no `tenantId`, so the per-tenant job cannot touch
- * them: its loop skips any model without that column, deliberately, because a
- * per-tenant sweep over a global table would either run N times or race with
- * itself. They are swept ONCE, by `scripts/rotate-global-pii.ts`, and the
- * rotation runbook pairs the two steps — the per-tenant job's "zero v1 rows"
- * report says nothing about these tables, which is exactly how #5070 stayed
- * invisible.
+ * The per-tenant job skips any model without a `tenantId`, deliberately,
+ * because a per-tenant sweep over a global table would either run N times or
+ * race with itself. They are swept ONCE, by `scripts/rotate-global-pii.ts`,
+ * and the rotation runbook pairs the two steps — the per-tenant job's "zero v1
+ * rows" report says nothing about these tables, which is exactly how #5070
+ * stayed invisible.
  *
  * Idempotent: it selects only `v1:%` rows and the UPDATE is conditional on the
  * value it read, so a second run rewrites nothing a concurrent writer has
  * already moved on. Safe to re-run after a partial failure.
  */
-export async function rotateGlobalPiiColumns(
+export async function rotateGlobalColumns(
     batchSize = DEFAULT_BATCH_SIZE,
 ): Promise<{ perField: KeyRotationPerFieldResult[]; scanned: number; rewritten: number; errors: number }> {
     const perField: KeyRotationPerFieldResult[] = [];
@@ -610,20 +643,19 @@ export async function rotateGlobalPiiColumns(
     let rewritten = 0;
     let errors = 0;
 
-    for (const model of PII_GLOBAL_MODELS) {
-        for (const field of PII_ENCRYPTED_COLUMNS[model] ?? []) {
-            // `null` tenant: the whole table.
-            const result = await rewriteV1Field(null, model, field, batchSize);
-            perField.push(result);
-            scanned += result.scanned;
-            rewritten += result.rewritten;
-            errors += result.errors;
-        }
+    const columns = globalRotationColumns();
+    for (const { model, field, holdsTypedText } of columns) {
+        // `null` tenant: the whole table.
+        const result = await rewriteV1Field(null, model, field, batchSize, encryptField, holdsTypedText);
+        perField.push(result);
+        scanned += result.scanned;
+        rewritten += result.rewritten;
+        errors += result.errors;
     }
 
-    logger.info('key-rotation.global_pii_swept', {
+    logger.info('key-rotation.global_columns_swept', {
         component: 'key-rotation',
-        models: PII_GLOBAL_MODELS.length,
+        columns: columns.length,
         scanned,
         rewritten,
         errors,
@@ -632,6 +664,7 @@ export async function rotateGlobalPiiColumns(
     return { perField, scanned, rewritten, errors };
 }
 
+/** @internal — expose for tests that need to reset cross-run state. */
 export function _resetKeyRotationForTests(): void {
     _modelHasTenantIdCache.clear();
 }

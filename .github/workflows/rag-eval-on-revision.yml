@@ -37,11 +37,13 @@ on:
       - src/lib/ai/parsing/**
       - src/lib/knowledge/**
 
+# Read only. The job that installs packages and runs them writes nothing; the
+# issue is written by the `issue` job, which runs no package
+# (tests/guards/workflow-package-code-holds-no-write-token.test.ts).
 permissions:
   contents: read
   # To list rag-eval.yml's past runs. Read only, so it can start none.
   actions: read
-  issues: write
 
 # One decision at a time, so two pushes cannot both see "never run".
 concurrency:
@@ -53,6 +55,9 @@ jobs:
     name: Decide whether the revision needs a run
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      decision: ${{ steps.decide.outputs.decision }}
+      key: ${{ steps.decide.outputs.key }}
     env:
       SKIP_ENV_VALIDATION: '1'
       # The configuration rag-eval.yml measures, because it is part of the
@@ -90,11 +95,22 @@ jobs:
           jq -s add "$RUNNER_TEMP/titled.json" "$RUNNER_TEMP/weekly.json" > "$RUNNER_TEMP/runs.json"
           npx tsx scripts/rag-eval/rerun.ts --runs "$RUNNER_TEMP/runs.json" | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - name: Say that a measurement is due
-        if: steps.decide.outputs.decision == 'STALE'
+  # A job of its own because it holds `issues: write`: it receives the decision
+  # and the key, checks nothing out and runs no package.
+  issue:
+    name: Say that a measurement is due
+    needs: decide
+    if: needs.decide.outputs.decision == 'STALE'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      issues: write
+    steps:
+      - name: Open the issue for this key
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          KEY: ${{ steps.decide.outputs.key }}
+          GH_REPO: ${{ github.repository }}
+          KEY: ${{ needs.decide.outputs.key }}
         run: |
           set -euo pipefail
           title="Ragas measurement due: ${KEY}"

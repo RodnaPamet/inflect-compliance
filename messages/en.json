@@ -5186,6 +5186,15 @@
         "back": "Back",
         "opened": "{count, plural, one {# request sent.} other {# requests sent.}}"
       },
+      "draftDiscussion": {
+        "title": "The client will see this discussion",
+        "body": "The client reads every comment here once the request is opened, also those written while it is a draft. Keep what is only for your firm under Notes, which the client never sees."
+      },
+      "resubmitted": {
+        "title": "This request was submitted again",
+        "body": "The response changed after you opened this page. Read what was submitted now before you accept or return it.",
+        "show": "Show what was submitted"
+      },
       "act": {
         "returnTitle": "Return to the people asked",
         "reopenTitle": "Reopen the accepted request",
@@ -6567,11 +6576,12 @@
       "mfaPolicyTooltipAria": "About the MFA policy",
       "mfaPolicyTooltip": "Applies tenant-wide on the next login. Switching to Required forces everyone who isn't enrolled into the enrolment flow before they can access any page.",
       "mfaPolicyDesc": "Configure whether MFA is required, optional, or disabled for your organization.",
+      "mfaEverySignInRequired": "Everyone gives an MFA code once at every sign-in, whatever this setting says. The options below decide whether this workspace also asks people who gave that code in another workspace.",
       "mfaClientsAlwaysRequired": "Client people always sign in with MFA, whatever this setting says.",
       "policy": {
         "DISABLED": {
           "label": "Disabled",
-          "description": "MFA is not checked at sign-in, even for users who have enrolled. Users can still set up an authenticator app, and existing enrollments are kept."
+          "description": "This workspace adds no MFA check of its own at sign-in, even for users who have enrolled. Users can still set up an authenticator app, and existing enrollments are kept."
         },
         "OPTIONAL": {
           "label": "Optional",
@@ -10313,7 +10323,71 @@
         "name": "Process canvas",
         "description": "Map business and IT processes as a diagram, with controls placed on the connections between steps. Turning this off hides the surface; your process data is kept and reappears unchanged if you turn it back on."
       },
-      "breadcrumb": "Modules"
+      "breadcrumb": "Modules",
+      "records": {
+        "title": "Module records",
+        "description": "Take a module's records away as files, one file for each kind of record. This works while the module is in use, read only or suspended, and for the exit window after its plan ends, even when the module's own pages are closed.",
+        "loadFailed": "Whether the module records can be exported could not be read",
+        "retry": "Try again",
+        "closed": "Export closed",
+        "windowClosed": "These records cannot be exported now. They can be exported while the module's plan is in use, read only or suspended, and until its exit window closes.",
+        "nothingYet": "This module has no records to export yet.",
+        "running": "Collecting {kind}: {count, plural, one {# record} other {# records}} so far.",
+        "done": "{kind} saved: {count, plural, one {# record} other {# records}}.",
+        "failedHeading": "The file was not made",
+        "failedBody": "The records could not be read in full, so nothing was saved. Try again.",
+        "tooLarge": "This kind holds more records than this page can collect into one file, so nothing was saved.",
+        "module": {
+          "CRM": "CRM",
+          "ERP": "ERP",
+          "PM": "Islestone"
+        },
+        "kind": {
+          "accounts": "Accounts",
+          "people": "People",
+          "accountPeople": "People at accounts",
+          "leads": "Leads",
+          "deals": "Deals",
+          "quoteRevisions": "Quote revisions"
+        },
+        "phase": {
+          "NOT_GOVERNED": "Not sold by plan",
+          "SELF_HOSTED_DEFAULT": "Self-hosted",
+          "NO_SUBSCRIPTION": "No plan",
+          "TRIAL": "Trial",
+          "TRIAL_GRACE": "Trial grace period",
+          "ACTIVE": "Active plan",
+          "PAST_DUE_GRACE": "Payment grace period",
+          "LAPSED": "Read only",
+          "SUSPENDED": "Suspended",
+          "ENDED_EXIT_WINDOW": "Exit window",
+          "ENDED": "Ended",
+          "UNKNOWN": "State not known"
+        }
+      }
+    },
+    "moduleAgentUsage": {
+      "title": "Agents by module",
+      "description": "Each module's agent tools run on the agent engine this workspace chose, beside every other tool. Counts are for the last {days} days.",
+      "loadFailed": "How agents use the modules could not be read",
+      "retry": "Try again",
+      "withoutToolsHint": "This module offers agents no tools yet.",
+      "toolsOffered": "Agent tools",
+      "agentsGranted": "Agents granted a tool",
+      "atLeast": "at least {count}",
+      "toolCalls": "Tool calls",
+      "proposals": "Proposals",
+      "proposalCounts": "{pending} waiting, {accepted} accepted, {rejected} rejected, {expired} expired",
+      "quarantined": "Held back by the output guard: {count, plural, one {# proposal} other {# proposals}}.",
+      "module": {
+        "CRM": "CRM",
+        "ERP": "ERP",
+        "PM": "Islestone"
+      },
+      "access": {
+        "FULL": "Full use",
+        "READ_ONLY": "Read only"
+      }
     },
     "reviewQuality": {
       "title": "Review quality",
@@ -14595,6 +14669,8 @@
           "detailLabel": "Technical detail"
         },
         "spanDerived": "Prompt not visible to Inflect: this call ran in your Anthropic workspace, and its decision record covers what Inflect sent.",
+        "textWithheld": "Text withheld. It may repeat records that are one person’s own, so what it was asked, what it read and what it answered are shown only to the person it ran for.",
+        "stepTextWithheld": "Input and output withheld.",
         "code": {
           "program": "Program ({language})",
           "programUnreadable": "The program could not be read from this step.",
@@ -14795,6 +14871,7 @@
       },
       "toolServer": "on {name}",
       "toolServerUnknown": "on an outside tool server",
+      "summaryWithheld": "Summary withheld. It may repeat records that are one person’s own, so only the person it was written for can read it.",
       "guard": {
         "CLEAN": "Guard: passed",
         "FLAGGED": "Guard: flagged",
@@ -16253,6 +16330,7 @@
         "RETIRED": "Retired"
       },
       "field": {
+        "persona": "Started from",
         "instructions": "Instructions",
         "flow": "Drawn flow: the steps, in the order the agent is told to follow them, then every connection",
         "tools": "Tools",
@@ -16438,6 +16516,58 @@
         "open": "Open on canvas",
         "compare": "See the changes on canvas",
         "compareIntro": "Version {to} drawn against version {from}, in force: each tool, skill and trigger it adds or removes, and the model settings it changes."
+      },
+      "persona": {
+        "action": "Start from a persona",
+        "title": "Start from a persona",
+        "description": "A persona is a starting point written by Inflect: instructions, tools and settings you can change before you save. It grants the agent nothing, and a second person still approves the version.",
+        "loadFailed": "Couldn't load the personas.",
+        "use": "Use",
+        "useNamed": "Use {name}",
+        "ungranted": "This agent is not granted {count} of this persona's {total} tools:",
+        "grantHint": "A persona works as written only when the agent is granted its tools. Grant each one on the Tools tab first, or start without them.",
+        "openTools": "Open Tools",
+        "fillsPurpose": "This agent's AI system states no purpose yet. If you save a persona without changing it, the persona's purpose is recorded there.",
+        "editorTitle": "Start from {name}",
+        "lost": "The agent is not granted, or cannot mount, these, so they were left out: {items}. Without recall_memory, memory is off; with no propose tool, the agent only answers. Before you save, edit the instructions so they no longer name a tool that was left out, or grant the tools and start again.",
+        "savedWithPurpose": "Draft saved. The AI system's purpose was recorded from the persona.",
+        "sourceUnchanged": "{name}, version {version}, unchanged",
+        "sourceEdited": "{name}, version {version}, edited",
+        "line": {
+          "FIRST": "First line",
+          "SECOND": "Second line",
+          "THIRD": "Third line"
+        },
+        "domain": {
+          "CONTROLS": "Controls",
+          "EVIDENCE": "Evidence",
+          "RISK": "Risk",
+          "COMPLIANCE": "Compliance",
+          "PRIVACY": "Privacy",
+          "AI_GOVERNANCE": "AI governance",
+          "THIRD_PARTY": "Third parties",
+          "AUDIT": "Audit"
+        },
+        "name": {
+          "control-drafting": "Control drafting",
+          "evidence-collection": "Evidence collection",
+          "risk-analysis": "Risk analysis",
+          "compliance-monitoring": "Compliance monitoring",
+          "privacy-assessment": "Privacy assessment",
+          "ai-governance": "AI governance",
+          "third-party-risk": "Third-party risk",
+          "audit-evidence": "Audit evidence"
+        },
+        "about": {
+          "control-drafting": "Drafts control descriptions and policies for review, from the workspace's frameworks, controls and coverage gaps.",
+          "evidence-collection": "Lists evidence that is expiring or missing for the workspace's controls, and the tasks that would collect it.",
+          "risk-analysis": "Reviews the risk register against the workspace's controls and posture, and proposes risks it finds missing.",
+          "compliance-monitoring": "Reports on the workspace's compliance posture, its gaps, expiring evidence and open findings, and proposes findings for review.",
+          "privacy-assessment": "Reviews how the workspace's documented processing of personal data is controlled, and proposes privacy risks for review.",
+          "ai-governance": "Reviews the workspace's use of AI systems against the EU AI Act, and proposes the risks and controls that follow.",
+          "third-party-risk": "Reviews the risks the workspace takes on through its suppliers, and proposes supplier risks for review.",
+          "audit-evidence": "Gathers the records an internal audit needs and says where the evidence falls short, without changing anything."
+        }
       }
     },
     "oversightAccess": {
@@ -17300,7 +17430,7 @@
     "invalidCode": "Invalid code. Please check your authenticator app and try again.",
     "verifyFailed": "Verification failed. Please try again.",
     "enrollRequiredTitle": "Set up multi-factor authentication",
-    "enrollRequiredBody": "This workspace requires multi-factor authentication. Set up an authenticator app to continue.",
+    "enrollRequiredBody": "Signing in needs a code from an authenticator app, such as Microsoft Authenticator or Google Authenticator. Set one up to continue.",
     "setUpMfa": "Set up MFA",
     "verifyTitle": "Verify it's you",
     "verifyBody": "Enter the 6-digit code from your authenticator app to continue.",
@@ -17325,7 +17455,7 @@
     "enrolled": "Enrolled",
     "notEnrolled": "Not Enrolled",
     "enrolledSince": "Enrolled since {date}",
-    "orgRequires": "Your organization requires MFA. You must enroll to continue using the application.",
+    "orgRequires": "Signing in needs MFA. Set up an authenticator app to continue.",
     "starting": "Starting...",
     "removeMfa": "Remove MFA",
     "setUpAuthTitle": "Set Up Authenticator App",
@@ -18823,7 +18953,38 @@
       "tenantCreationFailed": "The workspace was not created. Try again.",
       "unexpectedCreate": "The workspace was not created. Try again.",
       "creating": "Creating…",
-      "createTenant": "Create workspace"
+      "createTenant": "Create workspace",
+      "subtitleModules": "A workspace keeps one company's or team's records apart from every other. You become its owner, and every other owner and admin of this organization gets Admin access to it.",
+      "modulesLabel": "Modules",
+      "modulesHint": "The modules of this organization the workspace uses. Leave one out to switch it off for this workspace; you can switch it on later on the Modules and plans page.",
+      "modulesOnlyHint": "This organization uses modules on their own: the workspace reaches the modules chosen here and the shared pages, without the compliance product.",
+      "review": {
+        "title": "{workspace} is ready",
+        "description": "This is who can reach the new workspace, and what you hold of each module in it.",
+        "peopleHeading": "People",
+        "creator": "You are its owner.",
+        "admins": "Other organization owners and admins with Admin access: {count}",
+        "modulesHeading": "Modules",
+        "complianceIncluded": "The compliance product (frameworks, controls, risks and evidence) is part of this workspace.",
+        "complianceExcluded": "The workspace has no compliance product: this organization uses modules on their own.",
+        "access": {
+          "FULL": "In full",
+          "READ_ONLY": "Read only",
+          "NEEDS_SEAT": "Waiting for your seat",
+          "NOT_HELD": "Not yet",
+          "SWITCHED_OFF": "Switched off"
+        },
+        "accessHint": {
+          "FULL": "You can use every part of it.",
+          "READ_ONLY": "The organization's plan for it lapsed or is suspended: its records can be read, not changed.",
+          "NEEDS_SEAT": "It is bought by the seat, and you hold none yet.",
+          "NOT_HELD": "No plan of the organization covers it yet, or it is not released to this workspace.",
+          "SWITCHED_OFF": "You left it out of this workspace."
+        },
+        "seatsNote": "Seats are given on the organization's Modules and plans page.",
+        "seatsLink": "Give seats",
+        "open": "Open workspace"
+      }
     },
     "settings": {
       "heading": "Settings",
@@ -19034,6 +19195,39 @@
           "UNKNOWN": "State not known: closed"
         },
         "exportOpen": "Owners may export the data."
+      },
+      "seats": {
+        "title": "Seats",
+        "description": "Each person who uses a module holds a seat of it. A person without a seat keeps the rest of the product, but not the module.",
+        "assign": "Seat",
+        "count": "Seats taken: {claimed} of {seats}. Held for invitations: {reserved}.",
+        "countUnlimited": "Seats taken: {claimed}, with no limit. Held for invitations: {reserved}.",
+        "notHeldInFull": "Seats can be given while {module} is in full use.",
+        "allTaken": "Every seat is taken. Release one, or add seats to the plan, first.",
+        "empty": "No seats taken yet",
+        "reserved": "Held for an invitation",
+        "reservedUntil": "Held for an invitation until {date}",
+        "release": "Release",
+        "releaseFailed": "The seat was not released. Try again.",
+        "truncated": "More seats are taken than this page lists.",
+        "anInvitation": "An invitation",
+        "releaseConfirm": {
+          "title": "Release a seat of {module}?",
+          "body": "{holder} loses {module} at once and keeps the rest of the product. The seat can be given again.",
+          "bodyReserved": "The invitation no longer holds a seat of {module}. Whoever accepts it gets no seat until one is given.",
+          "confirm": "Release seat"
+        },
+        "assignTitle": "Give a seat of {module}",
+        "assignBody": "The person can use {module} in each workspace of the organization where it is switched on.",
+        "person": "Person",
+        "personPlaceholder": "Choose a person",
+        "personSearch": "Search people…",
+        "candidatesEmpty": "Every member who can hold a seat of this module already has one.",
+        "candidatesTruncated": "More people can hold a seat than this list shows.",
+        "candidatesFailed": "The people could not be read. Try again.",
+        "assignFailed": "The seat was not given. Try again.",
+        "assignConfirm": "Give seat",
+        "cancel": "Cancel"
       },
       "trial": {
         "title": "Start a {offer} trial",
@@ -24675,7 +24869,12 @@
         "openFinance": "Open the finance queue",
         "openMarketing": "Open marketing",
         "openFulfilment": "Open fulfilment",
-        "openReports": "Open reports"
+        "openReports": "Open reports",
+        "firstTitle": "Start with your first lead",
+        "firstBody": "Nothing is in CRM yet. Add a lead by hand, or import your customers from a CSV file.",
+        "firstBodyView": "Nothing is in CRM yet. Leads appear here when a seller adds one or a form receives one.",
+        "firstLead": "Add a lead",
+        "firstImport": "Import customers"
       },
       "leads": {
         "title": "Leads",
@@ -33709,6 +33908,28 @@
           "MANUAL": "A person (Run now or Run again)",
           "SCHEDULE": "A date",
           "RECURRING": "A schedule"
+        },
+        "reason": {
+          "CONDITIONS_NOT_MET": "The conditions were not met",
+          "OUT_OF_SCOPE": "Outside the rule's project",
+          "RULE_NOT_ON": "The rule was not on",
+          "LIMIT_REACHED": "A limit on executions was reached",
+          "DEPTH_LIMIT": "Too many rules in one cascade",
+          "PROJECT_ARCHIVED": "The project is archived or deleted",
+          "CONFIG_INVALID": "The action's settings are not valid",
+          "NO_ITEM": "The event names no work item",
+          "ITEM_GONE": "The work item no longer exists",
+          "ITEM_CLOSED": "The work item is done or cancelled",
+          "OPEN_ITEM_EXISTS": "The item it created earlier is still open",
+          "STEP_ALREADY_ADDED": "The review step was already added",
+          "NOTHING_TO_SAY": "The text came out empty",
+          "SETTING_GONE": "Something the rule uses no longer exists",
+          "NOT_ALLOWED_FOR_AUTOMATION": "Automation is not allowed to do this",
+          "REFUSED": "The action was refused",
+          "CONFLICT": "Another change came first",
+          "ACTION_FAILED": "The action failed",
+          "TIMED_OUT": "It ran past its time limit",
+          "NEVER_STARTED": "It never started"
         },
         "log": {
           "title": "Execution log",

@@ -115,7 +115,8 @@ function BoardCard(props: CardProps) {
     return (
         <div
             ref={ref}
-            className={`rounded-md border bg-bg-default p-2 ${grabbed ? 'border-border-emphasis ring-2 ring-[var(--ring)]' : 'border-border-subtle'} ${dragging ? 'opacity-40' : ''}`}
+            // `relative` holds the card's words for screen readers, which are placed absolutely: outside a positioned card they leave the board's scroller and widen the page.
+            className={`relative rounded-md border bg-bg-default p-2 ${grabbed ? 'border-border-emphasis ring-2 ring-[var(--ring)]' : 'border-border-subtle'} ${dragging ? 'opacity-40' : ''}`}
             data-work-item-card={row.id}
         >
             <div className="flex items-start gap-tight">

@@ -28,10 +28,11 @@ export function ImportPeople({ imp }: { imp: WorkImportDto }) {
     const toast = useToast();
     const { data } = useImportPeople(imp.id);
     const { savePeople } = useImportWrites(imp.id);
-    const { members } = useMembers(imp.viewer.setPeople);
     const [choices, setChoices] = useState<Record<string, string>>({});
     const [busy, setBusy] = useState(false);
     const list = data?.people ?? [];
+    // Also once the choice is over: a finished import still names whom each person became.
+    const { members } = useMembers(imp.viewer.setPeople || list.some((p) => p.matchedUserId !== null));
     if (list.length === 0) return null;
 
     const options: ComboboxOption[] = [{ value: NOBODY, label: t('nobody') }, ...members.map((m) => ({ value: m.id, label: memberLabel(m) ?? m.id }))];

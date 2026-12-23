@@ -6,7 +6,7 @@ inflect · agentic · agent personas · design v1 · 2026-12-21
 > 2026-12-21: eight starting points for an agent profile, written by Inflect,
 > on the IIA Three Lines model and the area of work. The **Current state**
 > section is true today; the **Roadmap** section is the plan, one pull request
-> per step, and Steps 1 to 3 are built. This document is the source of truth for
+> per step, and Steps 1 to 4 are built. This document is the source of truth for
 > intent. If the code contradicts a fact here, the code wins and the pull
 > request that finds it corrects this document. If a step would have to deviate
 > from a decision below, stop and ask the owner.
@@ -138,12 +138,36 @@ held by `tests/integration/agent-persona-adoption.test.ts`:
   the person rewrote. Audited by id as
   `AI_SYSTEM_PURPOSE_FILLED`, never with the text.
 
+### The picker
+
+"Start from a persona" is a button on the agent's Behaviour tab, beside the one
+that writes a profile from nothing (D1). It is shown only when the server says
+the viewer may adopt (`personasOffered` on the profile view), so it is hidden
+while personas are switched off. Rules, held by
+`tests/rendered/agent-persona-picker.test.tsx`:
+
+- **The sheet only chooses.** It lists each persona with its line, areas and
+  purpose, the tools this agent is not granted, and a way to the Tools tab.
+  Choosing one opens the profile editor on it, and the editor saves through the
+  adoption route with the persona version the person was shown.
+- **An ungranted tool is left out by name.** Every persona's text names its
+  tools, and the save refuses text naming a tool the version does not list, so
+  the editor says to take those names out of the text or grant the tools first. Recall
+  without its tool is turned off, and a persona left with no propose tool only
+  answers.
+- **A version says where it came from**: the persona, its version, and whether
+  it was edited.
+- **The names and descriptions are translated**; a persona's text and the
+  purpose it files are English, and a reader in another language is shown the
+  English purpose that would be filed. A persona's name stays in the message
+  files after the persona leaves the catalogue, because old versions name it.
+
 ## Roadmap (future direction)
 
 1. **Catalogue and guards.** Built.
 2. **Source mark.** Built.
 3. **Adoption.** Built, and switched off until Step 5.
-4. **Picker.** On the Behaviour tab, in English and Bulgarian, at 360 px.
+4. **Picker.** Built, and hidden until Step 5.
 5. **Evaluation, red team, release.** An evaluation set per persona run as Test
    runs, and a red team planting orders in each persona's input. Then the
    release: `AGENT_PERSONAS_ACTIVE` set to `true` in a change of its own.

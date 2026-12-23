@@ -86,8 +86,8 @@ export async function extractVendorDocument(
     await enforceFeatureGate(ctx, 'risk');
     await checkRateLimit(ctx.tenantId, ctx.userId);
 
-    // ── Resolve text (OUTSIDE the tenant tx), sanitize, extract. ──
-    const { document, rawText, residency } = await runInTenantContext(ctx, async (db) => {
+    // ── Resolve the document. ──
+    const { document, residency } = await runInTenantContext(ctx, async (db) => {
         const doc = await db.vendorDocument.findFirst({
             where: { id: input.documentId, tenantId: ctx.tenantId },
             select: { id: true, vendorId: true, fileId: true },
@@ -114,10 +114,6 @@ export async function extractVendorDocument(
                 );
             }
         }
-        let text = input.text ?? null;
-        if (!text && doc.fileId) {
-            text = await getFileRecordText(db, ctx.tenantId, doc.fileId);
-        }
         // Read on the `db` this block already holds, as
         // `risk-suggestions.ts` does; only the mapping is shared (#3384).
         const secSettings = await db.tenantSecuritySettings.findUnique({
@@ -126,12 +122,17 @@ export async function extractVendorDocument(
         });
         return {
             document: doc,
-            rawText: text ?? '',
             residency: residencyTermsFrom(secSettings),
         };
     });
 
-    const sanitized = sanitizeDocText(rawText);
+    // ── Read its text (OUTSIDE the tenant tx), sanitize, extract. ──
+    let rawText = input.text ?? null;
+    if (!rawText && document.fileId) {
+        rawText = await getFileRecordText(ctx, document.fileId);
+    }
+
+    const sanitized = sanitizeDocText(rawText ?? '');
 
     // AI Guard. The vendor document body is untrusted tenant content and has
     // the weakest prompt fence of the AI paths (raw text is concatenated into

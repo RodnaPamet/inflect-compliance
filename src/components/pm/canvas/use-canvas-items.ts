@@ -15,7 +15,7 @@ import type { CanvasExport } from '@/lib/pm/canvas/export-record';
 import type { CanvasCreatedItem, PastedItem } from '@/lib/pm/canvas/work-items';
 import { pmSend } from '@/lib/pm/data/api-client';
 import type { WorkItemRef } from '@/lib/pm/work-items/refs';
-import type { WorkItemRow } from '@/lib/pm/work-items/types';
+import type { WorkItemByKey } from '@/lib/pm/work-items/types';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
 export function useCanvasItems(pageId: string) {
@@ -26,7 +26,7 @@ export function useCanvasItems(pageId: string) {
             /** The id of the item a pasted text names, or `null` when the person sees no such item. */
             async resolve(named: PastedItem): Promise<string | null> {
                 try {
-                    if (named.kind === 'key') return (await apiGet<WorkItemRow>(apiUrl(`/pm/work-items/by-key/${encodeURIComponent(named.key)}`))).id;
+                    if (named.kind === 'key') return (await apiGet<WorkItemByKey>(apiUrl(`/pm/work-items/by-key/${encodeURIComponent(named.key)}`))).item.id;
                     const { refs } = await apiGet<{ refs: WorkItemRef[] }>(apiUrl(`/pm/work-items/refs?ids=${encodeURIComponent(named.id)}`));
                     return refs.some((r) => r.id === named.id && r.access === 'read') ? named.id : null;
                 } catch {

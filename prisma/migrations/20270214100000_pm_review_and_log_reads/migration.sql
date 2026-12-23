@@ -1,6 +1,7 @@
 -- Islestone module A41d: the indexes the lists' review mark, "To review" and
 -- the execution log read, in the `pm` schema. Indexes only, five dropped and
--- four made, on the module's own tables, which no release has opened yet.
+-- four made, on the module's own tables. A write to one of them waits while its
+-- index is built; the release before this one reads as before, only more.
 --
 -- Equality on an enum is not LEAKPROOF, so under row-level security it is never
 -- an index condition: PostgreSQL searches `("tenantId", "status", …)` on the

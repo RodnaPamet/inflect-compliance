@@ -160,24 +160,17 @@ export const PUBLIC_API_REGEXES: readonly RegExp[] = [
     /^\/api\/pm-chat\/slack\/(?:events|interactions|commands|options)$/,
 ];
 
-/** A PM intake form's public id: 16 random bytes, base64url. */
-const PM_INTAKE_PUBLIC_ID = /^[A-Za-z0-9_-]{22}$/;
-
 /**
- * The edge's read-tier key for a PM public intake path (Islestone module A9b;
- * Islestone's `publicIntakeRateKey`, same licensor), or `null` for any other
- * path: `pmintakeform:<publicId>` for a form's page and its submit (IP and
- * form), `pmintakeconfirm` for the confirmation page and its POST (IP alone,
- * so the emailed token is never written to the limiter's store). An id that is not a public id's
- * shape shares one `pmintakeform:invalid` bucket, so guessing ids cannot mint
- * fresh budgets.
+ * The edge's read-tier key for a PM public intake path (Islestone module A9b), or
+ * `null` for any other path: `pmintakeform` for a form's page and its submit,
+ * `pmintakeconfirm` for the confirmation page and its POST. Both are fixed words, so the
+ * budget is the address's: a form's id and the emailed token are text the caller
+ * typed, and a key that carried one would open a fresh budget for each value sent
+ * (Islestone keys a form by its id too).
  */
 export function pmPublicIntakeRateKey(pathname: string): string | null {
     if (pathname === '/api/pm-intake/confirm' || pathname.startsWith('/pm-forms/confirm/')) return 'pmintakeconfirm';
-    const m = /^\/pm-forms\/([^/]+)\/?$/.exec(pathname) ?? /^\/api\/pm-intake\/forms\/([^/]+)\/?$/.exec(pathname);
-    if (m) return `pmintakeform:${PM_INTAKE_PUBLIC_ID.test(m[1]!) ? m[1] : 'invalid'}`;
-    if (pathname.startsWith('/pm-forms/') || pathname === '/api/pm-intake' || pathname.startsWith('/api/pm-intake/')) return 'pmintakeform:invalid';
-    return null;
+    return pathname.startsWith('/pm-forms/') || pathname === '/api/pm-intake' || pathname.startsWith('/api/pm-intake/') ? 'pmintakeform' : null;
 }
 
 /**
@@ -331,8 +324,7 @@ export const EDGE_API_KEY_PREFIX = 'iflk_';
  * FNV-1a (32-bit) over the presented API key, hex-encoded.
  *
  * Used ONLY to derive a per-key rate-limit bucket. Deliberately NOT a
- * truncation of the key the way the device-agent block truncates its device
- * token: `checkApiReadRateLimit` logs its `tenantSlug` argument at WARN level
+ * truncation of the key: `checkApiReadRateLimit` logs its `tenantSlug` argument at WARN level
  * on every 429 (`apiReadRateLimit.ts` — "API read rate limit exceeded"), so a
  * truncated key would write live key material into structured logs exactly
  * when a caller is being abusive. A 32-bit digest of a 192-bit-entropy secret

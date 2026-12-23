@@ -601,7 +601,8 @@ model AgentActionReceipt {
   tenantId        String
   /// The TenantApiKey / MCP key the agent authenticated with (if known).
   mcpKeyId        String?
-  /// pipelock's agent/run identifier from the receipt (if present).
+  /// The agent identifier the receipt's SIGNED record names (if any). Never the
+  /// envelope's run nonce, which the signature does not cover.
   agentId         String?
   /// The MCP tool / action the receipt attests to.
   toolName        String
@@ -618,6 +619,11 @@ model AgentActionReceipt {
   /// The mediator's Ed25519 signature over the canonical receipt (verbatim,
   /// e.g. `ed25519:<hex>`), retained so an external auditor can re-verify.
   signature       String
+  /// SHA-256 (hex) of the signature's bytes, on a VERIFIED row only (CHECK
+  /// `AgentActionReceipt_signature_digest_verified`): what makes one receipt one
+  /// row in a workspace. NULL on an unverified row, and on a verified row stored
+  /// before the column that repeats an earlier one.
+  signatureDigest String?
   /// The signer key identifier / public key material from the receipt.
   signingKeyId    String
   /// When the mediated action occurred (from the receipt).
@@ -669,6 +675,7 @@ model AgentActionReceipt {
   tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   auditLog AuditLog? @relation(fields: [auditLogId, tenantId], references: [id, tenantId])
 
+  @@unique([tenantId, signatureDigest])
   @@index([tenantId, occurredAt])
   @@index([tenantId, mcpKeyId])
   @@index([auditLogId])
@@ -736,6 +743,13 @@ model AiDecisionLog {
   /// onto a different proposal. NO foreign key, for the reason `agentId` has
   /// none: this table survives a tenant purge and is never DML'd by it.
   agentProposalId String?
+  /// Did this assistant turn read data that is a person's own (a module's
+  /// record, or an earlier turn that may have)? Written at insert and frozen by
+  /// the immutability trigger. While it is not FALSE the summary is shown only
+  /// to whoever asked. NULL on a run's rows, which are judged by their run
+  /// (`WorkflowRun.readPersonalData`), and on every row written before
+  /// migration 20261222150000: "not recorded", never "no".
+  readPersonalData Boolean?
   createdAt       DateTime       @default(now())
 
   tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)

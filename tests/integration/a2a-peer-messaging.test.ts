@@ -76,6 +76,7 @@ import { encryptField, hashForLookup } from '@/lib/security/encryption';
 import { NO_POLICY_CARD } from '@/lib/agentic/policy-card';
 import { registerWorkflow } from '@/lib/agentic/workflow-registry';
 import { externalToolName } from '@/lib/mcp/external-tool-name';
+import type { WireFetch } from '@/lib/mcp/wire-transport';
 import { hashToolManifest } from '@/lib/mcp/tool-manifest';
 import { resolveExternalReadTools } from '@/lib/mcp/tools/external-tools';
 import { a2aSendToolName } from '@/lib/agentic/a2a/send-tool';
@@ -1298,6 +1299,97 @@ describe('outbound refusals: the next message, in this direction too', () => {
             // Our own signed task is kept; the peer's unverifiable answer is not.
             expect(kept.map((k) => `${k.direction}:${k.kind}`)).toEqual(['OUTBOUND:TASK']);
         }
+    });
+
+    /** Dispatch with every request to the peer counted and held for a moment. */
+    const heldDispatch = (hold: () => Promise<void>) => {
+        const wire = jest.fn(async (...args: Parameters<WireFetch>) => {
+            await hold();
+            return world[T1].peer.fetch(...args);
+        });
+        const pass = () => runExternalWriteDispatch({ tenantId: T1, a2a: { fetchImpl: wire, card: seam(T1) } });
+        return { wire, pass };
+    };
+
+    it('two passes over one task send it once and keep one receipt of it', async () => {
+        const id = await queueAutomatic('Reconcile INV-7');
+        // Held long enough that the other pass is past its checks while this one is on the wire.
+        const { wire, pass } = heldDispatch(() => new Promise((resolve) => setTimeout(resolve, 1500)));
+        const [a, b] = await Promise.all([pass(), pass()]);
+
+        expect(wire).toHaveBeenCalledTimes(1);
+        expect(world[T1].peer.received.map((r) => r.text)).toEqual(['Reconcile INV-7']);
+        expect({ applied: a.applied + b.applied, inFlight: a.inFlight + b.inFlight }).toEqual({ applied: 1, inFlight: 1 });
+        const kept = await prisma.peerAgentMessage.findMany({ where: { tenantId: T1, journalId: id, direction: 'OUTBOUND' } });
+        expect(kept).toHaveLength(1);
+        expect(await prisma.externalWriteJournal.findUniqueOrThrow({ where: { id } })).toMatchObject({ outcome: 'APPLIED' });
+    });
+
+    it('a task whose pass never settled it is INDETERMINATE, and is not sent again', async () => {
+        const id = await queueAutomatic('Reconcile INV-8');
+        let release = () => {};
+        const answered = new Promise<void>((resolve) => { release = resolve; });
+        let onTheWire = () => {};
+        const reached = new Promise<void>((resolve) => { onTheWire = resolve; });
+        const { wire, pass } = heldDispatch(() => { onTheWire(); return answered; });
+
+        const lost = pass();
+        await reached;
+        try {
+            // The task is on the wire: the row says so, and another pass leaves it alone.
+            const claimed = await prisma.externalWriteJournal.findUniqueOrThrow({ where: { id } });
+            expect({ outcome: claimed.outcome, claimed: claimed.claimedAt !== null }).toEqual({ outcome: 'PENDING', claimed: true });
+            expect((await pass()).inFlight).toBe(1);
+
+            // Two hours on, nobody has settled it.
+            await prisma.externalWriteJournal.update({
+                where: { id },
+                data: { claimedAt: new Date(Date.now() - 2 * 60 * 60 * 1000) },
+            });
+            expect((await pass()).indeterminate).toBe(1);
+            expect(wire).toHaveBeenCalledTimes(1);
+        } finally {
+            release();
+            await lost;
+        }
+        expect(await prisma.externalWriteJournal.findUniqueOrThrow({ where: { id } })).toMatchObject({ outcome: 'INDETERMINATE' });
+    });
+
+    it('a workspace stopped while the peer\'s card is being read sends no task', async () => {
+        const id = await queueAutomatic('Reconcile INV-10');
+        clearAgentCardCacheForTests();
+        const card = {
+            fetchImpl: async (...args: Parameters<WireFetch>) => {
+                await prisma.agentKillSwitch.create({
+                    data: { tenantId: T1, reason: 'a test stop', engagedByUserId: world[T1].ownerUserId },
+                });
+                return world[T1].peer.fetch(...args);
+            },
+        };
+        try {
+            await runExternalWriteDispatch({ tenantId: T1, a2a: { fetchImpl: world[T1].peer.fetch, card } });
+        } finally {
+            await prisma.agentKillSwitch.deleteMany({ where: { tenantId: T1 } });
+        }
+        expect(world[T1].peer.received).toHaveLength(0);
+        expect(await prisma.externalWriteJournal.findUniqueOrThrow({ where: { id } })).toMatchObject({
+            outcome: 'FAILED',
+            claimedAt: null,
+        });
+    });
+
+    it('a task that is refused before the send is not claimed', async () => {
+        const id = await queueAutomatic('Reconcile INV-9');
+        await engagePeerKill(ownerCtx(T1), world[T1].peerId, { reason: 'Stop the partner' });
+        try {
+            await dispatch();
+        } finally {
+            await liftPeerKill(ownerCtx(T1), world[T1].peerId, { liftReason: 'Resolved' });
+        }
+        expect(await prisma.externalWriteJournal.findUniqueOrThrow({ where: { id } })).toMatchObject({
+            outcome: 'FAILED',
+            claimedAt: null,
+        });
     });
 
     it('R14: a run a peer started is offered no send and is refused one', async () => {

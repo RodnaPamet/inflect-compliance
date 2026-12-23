@@ -11,12 +11,21 @@
  * DATA_ENCRYPTION_KEY.
  */
 
+import { randomBytes } from 'node:crypto';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+
 import {
     checkProductionEncryptionKey,
     runEncryptionSentinel,
 } from '@/lib/security/startup-encryption-check';
-import { DEV_FALLBACK_DATA_ENCRYPTION_KEY } from '@/lib/security/encryption-constants';
+import {
+    DEV_FALLBACK_DATA_ENCRYPTION_KEY,
+    isPlaceholderEncryptionKey,
+} from '@/lib/security/encryption-constants';
 import { _resetKeyCache } from '@/lib/security/encryption';
+
+import { REPO_ROOT, repoRelativeFiles } from '../../helpers/repo-files';
 
 /**
  * A ROTATION THAT WOULD BREAK EVERY SIGN-IN REFUSES TO BOOT (#5071).
@@ -174,6 +183,77 @@ describe('checkProductionEncryptionKey — config validation', () => {
         // misconfigured prod deploy that ends up with this exact
         // string would silently encrypt customer data with a public
         // key. Refusing to boot is the only safe outcome.
+    });
+
+    describe('a key copied from an environment template', () => {
+        /** The key every `.env*.example` in the repository carries, commented out or not. */
+        const templates = repoRelativeFiles()
+            .filter((rel) => /^(?:.*\/)?\.env[^/]*\.example$/.test(rel))
+            .flatMap((rel) =>
+                fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8')
+                    .split('\n')
+                    .map((line) => /^#?\s*DATA_ENCRYPTION_KEY=(\S+)$/.exec(line)?.[1])
+                    .filter((value) => value !== undefined)
+                    .map((value): [string, string] => [rel, value]));
+
+        it('covers the production and staging templates', () => {
+            expect(templates.map(([rel]) => rel)).toEqual(
+                expect.arrayContaining(['.env.production.example', '.env.staging.example']));
+        });
+
+        it.each(templates)('refuses the value in %s, without repeating it', (_rel, value) => {
+            const result = checkProductionEncryptionKey({
+                NODE_ENV: 'production',
+                DATA_ENCRYPTION_KEY: value,
+            });
+            expect(result).toEqual({ ok: false, reason: expect.stringContaining('placeholder') });
+            expect(JSON.stringify(result)).not.toContain(value.replace(/"/g, ''));
+        });
+
+        it('says nothing about it outside production', () => {
+            for (const [, value] of templates) {
+                expect(
+                    checkProductionEncryptionKey({ NODE_ENV: 'development', DATA_ENCRYPTION_KEY: value }),
+                ).toEqual({ ok: true });
+            }
+        });
+
+        it('still accepts it as the OUTGOING key, so a deployment can rotate off it', () => {
+            const outgoing = 'CHANGE_ME_GENERATE_WITH_OPENSSL_RAND_BASE64_48';
+            expect(
+                checkProductionEncryptionKey({
+                    NODE_ENV: 'production',
+                    DATA_ENCRYPTION_KEY: 'a-real-production-key-at-least-32-chars-long-deterministic',
+                    DATA_ENCRYPTION_KEY_PREVIOUS: outgoing,
+                    LOOKUP_HASH_KEY: outgoing,
+                    DERIVED_SUBKEY_KEY: outgoing,
+                }),
+            ).toEqual({ ok: true });
+        });
+
+        it('never matches what the documented generators print', () => {
+            // Each placeholder form holds a `_` or a `-`. `openssl rand
+            // -base64` and `-hex` print neither, so no key they make can match,
+            // even one that spells the words.
+            for (const key of [
+                'CHANGEMEgenerateWithOpensslRandBase64x48aaaaaaaaaaaaaaaaaaaaaaaa',
+                'replaceMe+/yourEncryptionKeyHereaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+            ]) {
+                expect(isPlaceholderEncryptionKey(key)).toBe(false);
+            }
+            for (let i = 0; i < 20_000; i++) {
+                const bytes = randomBytes(48);
+                expect(
+                    ['base64', 'base64url', 'hex'].filter((as) =>
+                        isPlaceholderEncryptionKey(bytes.toString(as as BufferEncoding))),
+                ).toEqual([]);
+            }
+        });
+
+        it('reads the words only at the start of the value', () => {
+            expect(isPlaceholderEncryptionKey('ci-test-data-encryption-key-32-chars-or-more')).toBe(false);
+            expect(isPlaceholderEncryptionKey('a-key-somebody-chose-that-says-change_me-inside')).toBe(false);
+        });
     });
 
     it('does NOT leak any portion of the key into the reason string', () => {

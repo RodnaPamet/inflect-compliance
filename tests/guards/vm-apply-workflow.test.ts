@@ -161,7 +161,7 @@ describe('the action list is the same in the workflow and the script', () => {
 });
 
 describe('every write is preceded by its preflight, in the same run', () => {
-    const REMOTE_ACTIONS = ['retire-lab-containers', 'recreate-legacy-mcp-proving', 'retire-legacy-mcp-proving', 'retire-capacity-recorder', 'refresh-env-prod-example', 'retire-tei-embed', 'retire-tei-rerank', 'dsar-erase-preflight', 'dsar-erase', 'prune-images', 'postgres-refresh-preflight', 'postgres-refresh', 'audit-entity-index-preflight', 'audit-entity-index'];
+    const REMOTE_ACTIONS = ['retire-lab-containers', 'recreate-legacy-mcp-proving', 'retire-legacy-mcp-proving', 'retire-capacity-recorder', 'refresh-env-prod-example', 'retire-tei-embed', 'retire-tei-rerank', 'dsar-erase-preflight', 'dsar-erase', 'prune-images', 'postgres-refresh-preflight', 'postgres-refresh', 'audit-entity-index-preflight', 'audit-entity-index', 'continuous-backup-preflight', 'continuous-backup-on', 'continuous-backup-off'];
     const isPreflight = (a: string) => a === 'preflight' || a.endsWith('-preflight');
 
     it('a preflight action never writes', () => {
@@ -1222,6 +1222,8 @@ describe('refresh-env-prod-example replaces the VM copy of the public template, 
         expect(staged).toEqual([
             'files+=("$HERE/../docker-compose.legacy-mcp-proving.yml")',
             'files+=("$HERE/../.env.prod.example")',
+            // Only for its own three actions: tests/guards/continuous-backup.test.ts.
+            'files+=("$HERE/../continuous-backup/continuous-backup.sh" "$HERE/../continuous-backup/"*.service "$HERE/../continuous-backup/"*.timer)',
         ]);
         const installs = branch().filter((l) => /^\s*install\s/.test(l)).map((l) => l.trim());
         expect(installs).toEqual(['install -m 0644 -o root -g root "$STAGE/$FILE" "$NEW"']);

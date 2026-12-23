@@ -337,6 +337,16 @@ describe('one import', () => {
         expect(writes(calls)[0]).toMatchObject({ method: 'PUT', path: '/pm/imports/imp1/people', ifMatch: '"4"', body: { people: [{ sourceUserId: 's-ada', userId: 'u-ada' }, { sourceUserId: 's-bo', userId: null }] } });
     });
 
+    it('still names whom each person became once the import is done', async () => {
+        const matched = { people: [{ ...PEOPLE.people[0], matchedUserId: 'u-ada', basis: 'EMAIL', decided: true }] };
+        installFetch({ 'GET /pm/imports/imp1': { body: COMPLETED }, 'GET /pm/imports/imp1/people': { body: matched } });
+        renderPage(view);
+        const person = await screen.findByRole('combobox', { name: 'Member for ada@acme.example' });
+        await waitFor(() => expect(person).toHaveTextContent('Ada'));
+        expect(person).toBeDisabled();
+        expect(screen.queryByRole('button', { name: 'Save people' })).toBeNull();
+    });
+
     it('reads an import a job works on again every five seconds, and stops when it is done', async () => {
         jest.useFakeTimers();
         try {

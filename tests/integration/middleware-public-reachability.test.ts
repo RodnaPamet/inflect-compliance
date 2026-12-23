@@ -60,8 +60,8 @@ describe('middleware reachability — token/slug-authed public API routes (H1)',
         await middleware(req('POST', '/api/t/acme/devices/report', { authorization: 'Bearer icdt_x' }), {} as any);
         // Both public surfaces consulted the edge limiter.
         const keys = (checkApiReadRateLimit as jest.Mock).mock.calls.map((c) => c[2]);
-        expect(keys.some((k: string) => k.startsWith('apitrust:'))).toBe(true);
-        expect(keys.some((k: string) => k.startsWith('devreport:'))).toBe(true);
+        // Fixed scopes: neither the slug nor the presented bearer is in them.
+        expect(keys).toEqual(['apitrust', 'devreport']);
     });
 
     // P08.3d: a customer's booking link page has no session, is limited by
@@ -76,15 +76,15 @@ describe('middleware reachability — token/slug-authed public API routes (H1)',
         expect(keys.some((k) => k.includes(token))).toBe(false);
     });
 
-    // Islestone module A9b: a PM public intake form's submit is metered by
-    // address and form, the confirmation by address alone, and a path under
-    // the root that is neither stays closed.
+    // Islestone module A9b: a PM public intake form's submit and the
+    // confirmation are metered by address alone, and a path under the root that
+    // is neither stays closed.
     it('the PM public intake posts are metered before they reach their handlers, and refused over the limit', async () => {
         const id = 'AbCdEfGhIjKlMnOpQrStUv';
         await middleware(req('POST', `/api/pm-intake/forms/${id}`), {} as any);
         await middleware(req('POST', '/api/pm-intake/forms/guess'), {} as any);
         await middleware(req('POST', '/api/pm-intake/confirm'), {} as any);
-        expect((checkApiReadRateLimit as jest.Mock).mock.calls.map((c) => c[2])).toEqual([`pmintakeform:${id}`, 'pmintakeform:invalid', 'pmintakeconfirm']);
+        expect((checkApiReadRateLimit as jest.Mock).mock.calls.map((c) => c[2])).toEqual(['pmintakeform', 'pmintakeform', 'pmintakeconfirm']);
 
         (checkApiReadRateLimit as jest.Mock).mockResolvedValueOnce({ ok: false, response: new Response(null, { status: 429 }) });
         expect((await middleware(req('POST', `/api/pm-intake/forms/${id}`), {} as any)).status).toBe(429);
@@ -112,7 +112,7 @@ describe('middleware reachability — token/slug-authed public API routes (H1)',
             expect(res.headers.get('location')).toBeNull();
         }
         const keys = (checkApiReadRateLimit as jest.Mock).mock.calls.map((c) => c[2] as string);
-        expect(keys).toEqual([`pmintakeform:${id}`, 'pmintakeconfirm']);
+        expect(keys).toEqual(['pmintakeform', 'pmintakeconfirm']);
 
         (checkApiReadRateLimit as jest.Mock).mockResolvedValueOnce({ ok: false, response: new Response(null, { status: 429 }) });
         expect((await middleware(req('GET', `/pm-forms/${id}`), {} as any)).status).toBe(429);

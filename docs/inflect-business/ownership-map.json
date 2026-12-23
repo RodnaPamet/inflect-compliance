@@ -147,6 +147,10 @@
     "api:admin/members": {
       "owner": "PLATFORM"
     },
+    "api:admin/module-agent-usage": {
+      "owner": "PLATFORM",
+      "note": "Agents' use of each module the workspace holds (P12.3c; U25): counts of module tools, granted agents, tool calls and proposals, read by the Platform for the AI features page, so every module plugs into the one agentic engine and its usage is seen in one place."
+    },
     "api:admin/module-exports": {
       "owner": "PLATFORM",
       "note": "The owner export of a module's records (P12.2a). Platform, so it stays reachable after the organization's right to the module lapses or ends and the module's own routes stop; it reads the records only through the module's declared exporter (src/lib/modules/<m>/exports.ts)."

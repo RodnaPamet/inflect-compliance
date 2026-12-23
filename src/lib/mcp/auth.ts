@@ -607,6 +607,7 @@ export async function buildMcpInvocation(
         // not be re-read once a run is moving.
         offeredTools: [...MCP_TOOL_NAMES, ...externalTools.map((t) => t.name)],
         externalTools,
+        personalReads: { runId: options.runId ?? null, seen: false },
         audience: options.audience ?? null,
         autonomyCeiling,
         policyCard: inForce
@@ -676,6 +677,23 @@ export async function resolveMcpInvocation(
             runId: options.runId,
         },
     );
+}
+
+/**
+ * The same invocation with the agent's standing read again, for a caller that
+ * outlives the request it was built for: a `subscriptions/listen` stream polls
+ * for minutes on one invocation, and a suspension in that time stops it at the
+ * next poll as a kill or a revocation does. An enforcing workspace refuses an
+ * agent that is no longer ACTIVE here, as it does at the door.
+ */
+export async function withCurrentAgentStanding(inv: McpInvocation): Promise<McpInvocation> {
+    const verdict = await assertRegisteredAgent(inv.ctx, { method: 'POST', path: '/api/mcp' });
+    return {
+        ...inv,
+        agentId: verdict.agentId,
+        governedAgentId: governedAgentIdOf(verdict),
+        agentStanding: verdict.standing,
+    };
 }
 
 // ─── RFC 8693 token exchange ─────────────────────────────────────────

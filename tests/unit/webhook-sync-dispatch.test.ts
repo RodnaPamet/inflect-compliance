@@ -33,6 +33,7 @@ import type { GitHubLocalStore } from '@/app-layer/integrations/providers/github
 const mockPrisma = {
     integrationWebhookEvent: {
         findFirst: jest.fn(),
+        count: jest.fn(async () => 0),
         create: jest.fn(),
         update: jest.fn(),
     },

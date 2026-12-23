@@ -80,13 +80,12 @@ export type ActivityRowKey = PermissionKey | readonly PermissionKey[];
  *
  * The recent-activity feed is one array carrying every domain, so a section-level
  * rule cannot express it: it has to be filtered per row. An entity NOT listed
- * here keeps its row — see `McpRowRedactionRule.keyOf`. That direction is a
- * decision: the feed also carries memberships, settings and audit-trail
- * housekeeping, none of which has a domain key, and dropping the unrecognised
- * would empty the feed rather than filter it.
+ * here requires `UNLISTED_ACTIVITY_KEY` (`admin.view`): memberships, settings
+ * and housekeeping are the admin console's, and a model nobody has classified
+ * is not shown to everybody by default.
  *
- * And because unlisted means VISIBLE, this list has to be the whole of each
- * governed domain, not its root model. The Prisma audit extension
+ * This list is the whole of each governed domain, not its root model, so that
+ * each row asks its own domain's key. The Prisma audit extension
  * (`src/lib/prisma.ts`) writes the MODEL name as `entity` for every write in a
  * tenant context, so a `RiskTreatmentPlan`, `TaskComment` or `ControlTestRun`
  * row — with its `after` state in `detailsJson` — is as much the risk, task or
@@ -141,7 +140,7 @@ export const ACTIVITY_DOMAIN_ENTITIES = {
         'AuditWorkpaperNarrative', 'AuditWorkpaperSampleReview', 'ReadinessSnapshot',
         // The retired auditor list (#6045; tables dropped in #6046). No model
         // and no writer remain, but its rows stay in the immutable trail, and
-        // an unlisted entity is shown to every principal. See
+        // an unlisted entity asks `admin.view` instead of this key. See
         // `ACTIVITY_RETIRED_ENTITIES`.
         'AuditorAccount', 'AuditorPackAccess',
         // `logEvent` spelling of a readiness report.
@@ -292,8 +291,8 @@ export const ACTIVITY_DOMAIN_ENTITIES = {
  * Entities listed above whose model no longer exists and that no code writes
  * any more, each with the reason it is still listed. The audit trail is
  * immutable, so their rows stay in the activity feed, and an entity missing
- * from the lists above is shown to every principal; keeping the name keeps
- * those rows behind their domain's key. The "no stale entries" check in
+ * from the lists above asks `admin.view`; keeping the name keeps those rows
+ * behind their own domain's key. The "no stale entries" check in
  * `tests/unit/mcp-activity-entity-domain.test.ts` accepts these names, and
  * only while they are NOT a current model.
  */
@@ -308,8 +307,8 @@ export const ACTIVITY_RETIRED_ENTITIES: Readonly<Record<string, string>> = {
 
 /**
  * Models of a governed domain's schema file, or named like one, that are
- * deliberately NOT mapped above — so their rows stay in the feed — each with
- * the reason. An entry here is a decision; a model that is in neither list
+ * deliberately NOT mapped above, and whose rows stay in the feed for everybody
+ * who gets the feed, each with the reason. An entry here is a decision; a model that is in neither list
  * fails `tests/unit/mcp-activity-entity-domain.test.ts`.
  */
 export const ACTIVITY_ENTITY_UNGOVERNED: Readonly<Record<string, string>> = {
@@ -343,12 +342,92 @@ const ACTIVITY_ENTITY_DOMAIN: ReadonlyMap<string, ActivityRowKey> = new Map(
         }),
 );
 
+/** What a row about an entity nobody has classified requires. */
+export const UNLISTED_ACTIVITY_KEY = 'admin.view' satisfies PermissionKey;
+
 /**
- * What a recent-activity row of this `entity` requires — one key, or an array
- * meaning any one of them — or `null` (kept).
+ * Entities of the granted modules (CRM, ERP, PM), whose rows this feed shows to
+ * NOBODY.
+ *
+ * A module record can be one person's alone (a private CRM account, a private
+ * PM project), and its audit row carries the record's state in `detailsJson`
+ * without saying whose it is. Whether the reader may see that record is the
+ * module's own rule, and this file may not read a module's tables to ask. So a
+ * module key would admit too much, and the row is left out. The module's own
+ * tools and pages are where its records are read, under its own rule.
+ *
+ * CRM and ERP models are named for their module; PM's are listed.
+ * `tests/unit/mcp-activity-entity-domain.test.ts` holds every model of a
+ * module's schema files to this rule.
+ */
+const MODULE_ENTITY_PREFIXES = ['crm', 'erp'] as const;
+export const MODULE_ACTIVITY_ENTITIES: readonly string[] = [
+    'Team', 'WorkflowState', 'Project', 'ProjectKeyPrefix', 'ProjectKeySequence', 'WorkItemType',
+    'WorkItem', 'WorkItemKeyAlias', 'WorkItemRelation', 'Label', 'WorkItemLabel', 'PmComment',
+    'WorkItemWatcher', 'WorkItemLink', 'CycleSchedule', 'Cycle', 'WorkItemTransition', 'CustomField',
+    'CustomFieldOption', 'CustomFieldValue', 'SavedView', 'Milestone', 'WorkItemTemplate',
+    'WorkItemTemplateLabel', 'ProjectTemplate', 'WorkItemRecurrence', 'WorkItemTypeField', 'ProjectIntake',
+    'IntakeNotifyMember', 'IntakeForm', 'IntakeRequest', 'WorkingCalendar', 'WorkingCalendarHoliday',
+    'Dashboard', 'DashboardWidget', 'ApiKeyProjectLimit', 'ApiIdempotentRequest', 'PmAutomationRule',
+    'AutomationEvent', 'PmAutomationExecution', 'AutomationCreatedWorkItem', 'AutomationReviewStepAddition',
+    'TenantAutomationSettings', 'TenantAutomationUsage', 'TenantCalendarSettings', 'CalendarConnection',
+    'CalendarSyncedEvent', 'ChatConnection', 'ChatIdentity', 'ChatChannel', 'Checklist', 'ChecklistVersion',
+    'ChecklistSection', 'ChecklistCheck', 'ChecklistRecord', 'CheckResult', 'ChecklistSignOff',
+    'EmailCommentAddress', 'InboundCommentEmail', 'TenantElectricalDesignSettings', 'ElectricalEquipment',
+    'StoredFile', 'Attachment', 'AttachmentSearchVector', 'FileUpload', 'TenantFileUsage',
+    'TenantFileSettings', 'StoredFileRemoval', 'Goal', 'Initiative', 'ImportSource', 'WorkImport',
+    'ImportStagedEntity', 'ImportedEntity', 'ImportPersonMatch', 'ImportedChange', 'IntakeFollowUp',
+    'IntakeBlockedSender', 'IntakeInboundEmail', 'PmNotificationPreference', 'RecipientList',
+    'RecipientListMember', 'Page', 'PageContent', 'PageVersion', 'PageWatcher', 'PageItemMention',
+    'PageSearchVector', 'WorkItemReviewRound', 'WorkItemReviewStep', 'WorkItemReviewStepList',
+    'WorkItemReviewer', 'WorkItemTypeReviewStep', 'WorkItemTypeReviewStepReviewer', 'TimeEntry',
+    'Timesheet', 'TenantTimeSettings', 'BillableRate', 'Webhook', 'WebhookDelivery',
+    'WebhookDeliveryAttempt', 'Mention', 'SearchVector', 'TenantWorkloadSettings', 'MemberCapacity',
+    'TimeOff',
+    // Platform rows that carry a module's event, or what a rule matched, whole.
+    'ModuleOutboxEvent', 'AutomationExecution',
+];
+const MODULE_ENTITY_NAMES: ReadonlySet<string> = new Set(MODULE_ACTIVITY_ENTITIES.map(normaliseActivityEntity));
+
+const isModuleEntity = (normalised: string): boolean =>
+    MODULE_ENTITY_NAMES.has(normalised) || MODULE_ENTITY_PREFIXES.some((p) => normalised.startsWith(p));
+
+/** Held by nobody: `applyRowRedaction` drops the row (`McpRowRedactionRule.keyOf`). */
+const NOBODY: readonly PermissionKey[] = [];
+
+const UNGOVERNED_NAMES: ReadonlySet<string> = new Set(
+    Object.keys(ACTIVITY_ENTITY_UNGOVERNED).map(normaliseActivityEntity),
+);
+
+/**
+ * What a recent-activity row of this `entity` requires: one key; an array
+ * meaning any one of them, the empty one meaning nobody (a module's record);
+ * or `null` (kept) for the entities `ACTIVITY_ENTITY_UNGOVERNED` gives a reason
+ * for, and only those.
  */
 export function activityEntityKey(entity: string): ActivityRowKey | null {
-    return ACTIVITY_ENTITY_DOMAIN.get(normaliseActivityEntity(entity)) ?? null;
+    const name = normaliseActivityEntity(entity);
+    const key = ACTIVITY_ENTITY_DOMAIN.get(name);
+    if (key !== undefined) return key;
+    if (isModuleEntity(name)) return NOBODY;
+    return UNGOVERNED_NAMES.has(name) ? null : UNLISTED_ACTIVITY_KEY;
+}
+
+/**
+ * Does this row say it is about a module's record? Platform rows that can
+ * belong to a module (a task, a proposal, a rule, a notification) name it in
+ * `sourceModule` (`sourceModules` on an email), which the audit extension
+ * carries in `after` / `diffJson` and `logEvent` callers write at the top level.
+ */
+function namesAModule(row: Record<string, unknown>): boolean {
+    const says = (value: unknown): boolean => {
+        if (value === null || typeof value !== 'object') return false;
+        const { sourceModule, sourceModules } = value as { sourceModule?: unknown; sourceModules?: unknown };
+        return Boolean(sourceModule) || (Array.isArray(sourceModules) && sourceModules.length > 0);
+    };
+    const details = row.detailsJson as Record<string, unknown> | null | undefined;
+    const diff = row.diffJson as Record<string, unknown> | null | undefined;
+    return [details, details?.after, details?.before, diff?.after, diff?.before].some(says);
 }
 
 export const TENANT_CONTEXT_ROW_REDACTION: readonly McpRowRedactionRule[] = [
@@ -356,7 +435,8 @@ export const TENANT_CONTEXT_ROW_REDACTION: readonly McpRowRedactionRule[] = [
         path: 'recentActivity',
         keyOf: (row) => {
             const entity = (row as { entity?: unknown } | null)?.entity;
-            if (typeof entity !== 'string') return null;
+            if (typeof entity !== 'string') return UNLISTED_ACTIVITY_KEY;
+            if (namesAModule(row as Record<string, unknown>)) return NOBODY;
             return activityEntityKey(entity);
         },
     },

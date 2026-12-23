@@ -17,8 +17,7 @@
 
 import * as Sentry from '@sentry/nextjs';
 import { getRequestContext } from './context';
-import { redactUrl } from './redact-url';
-import { maskCapabilitySegments } from './vital-route';
+import { redactSpanData, redactUrl, redactUrlsInText } from './redact-url';
 
 // ── State ──
 
@@ -180,21 +179,27 @@ export function initSentry(): void {
 
             // The SDK names an event after its route, or after the raw path
             // when it knows no route.
-            if (event.transaction) {
-                // `GET /path`: the path alone is masked, from its first slash.
-                event.transaction = event.transaction.replace(/\/\S*/, maskCapabilitySegments);
-            }
+            if (event.transaction) event.transaction = redactUrlsInText(event.transaction);
+            if (event.contexts?.trace?.data) redactSpanData(event.contexts.trace.data);
 
-            // Redact breadcrumb URLs
+            // Redact breadcrumb URLs: a request's, and a navigation's two ends
             if (event.breadcrumbs) {
                 for (const crumb of event.breadcrumbs) {
-                    if (crumb.data?.url && typeof crumb.data.url === 'string') {
-                        crumb.data.url = redactUrl(crumb.data.url);
+                    for (const key of ['url', 'from', 'to']) {
+                        const value: unknown = crumb.data?.[key];
+                        if (crumb.data && typeof value === 'string') crumb.data[key] = redactUrl(value);
                     }
                 }
             }
 
             return event;
+        },
+
+        // Spans leave by their own hook; `beforeSend` never sees them.
+        beforeSendSpan(span) {
+            span.name = redactUrlsInText(span.name);
+            redactSpanData(span.attributes);
+            return span;
         },
 
         // Ignore common noisy errors

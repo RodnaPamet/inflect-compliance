@@ -611,6 +611,7 @@ api	admin/members/[membershipId]/deactivate	POST	ADMIT	ADMIT	ADMIT
 api	admin/members/[membershipId]/line-of-defence	PUT	ADMIT	ADMIT	ADMIT
 api	admin/members/[membershipId]/module-roles	PUT	ADMIT	ADMIT	ADMIT
 api	admin/members/[membershipId]/restricted-access	PUT	ADMIT	ADMIT	ADMIT
+api	admin/module-agent-usage	GET	ADMIT	ADMIT	REFUSE
 api	admin/module-exports/[moduleId]	GET	ADMIT	ADMIT	REFUSE
 api	admin/probe-approver-keys	GET	ADMIT	ADMIT	REFUSE
 api	admin/probe-approver-keys	POST	ADMIT	ADMIT	REFUSE
@@ -2141,6 +2142,7 @@ org-api	module-plans/trials	POST	N/A	ADMIT	REFUSE
 org-api	module-seats	GET	N/A	ADMIT	REFUSE
 org-api	module-seats	POST	N/A	ADMIT	REFUSE
 org-api	module-seats/[seatId]/release	POST	N/A	ADMIT	REFUSE
+org-api	module-seats/candidates	GET	N/A	ADMIT	REFUSE
 org-api	modules	GET	N/A	ADMIT	REFUSE
 org-api	modules	PUT	N/A	ADMIT	REFUSE
 org-api	portfolio	GET	N/A	ADMIT	REFUSE

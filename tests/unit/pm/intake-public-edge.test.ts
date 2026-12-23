@@ -10,16 +10,16 @@ import { isPmPublicIntakeOpen } from '@/lib/pm/intake/public-switch';
 const ID = 'AbCdEfGhIjKlMnOpQrStUv';
 
 describe('the edge key of a public intake path', () => {
-    it('keys a form and its submit by the form, the confirmation by nothing but the address', () => {
-        expect(pmPublicIntakeRateKey(`/pm-forms/${ID}`)).toBe(`pmintakeform:${ID}`);
+    it('names the surface and nothing the caller typed', () => {
+        expect(pmPublicIntakeRateKey(`/pm-forms/${ID}`)).toBe('pmintakeform');
         expect(pmPublicIntakeRateKey('/pm-forms/confirm/sometoken')).toBe('pmintakeconfirm');
-        expect(pmPublicIntakeRateKey(`/api/pm-intake/forms/${ID}`)).toBe(`pmintakeform:${ID}`);
+        expect(pmPublicIntakeRateKey(`/api/pm-intake/forms/${ID}`)).toBe('pmintakeform');
         expect(pmPublicIntakeRateKey('/api/pm-intake/confirm')).toBe('pmintakeconfirm');
     });
 
-    it('pools every id that is not a public id, so guessing mints no fresh budget', () => {
+    it('gives a path that is no form the same key, so guessing mints no fresh budget', () => {
         for (const p of ['/pm-forms/', '/pm-forms/short', '/pm-forms/confirm', `/pm-forms/${ID}/x`, '/api/pm-intake/forms/short', '/api/pm-intake/forms/<script>', `/api/pm-intake/forms/${ID}/x`, '/api/pm-intake/forms', '/api/pm-intake/forms/', '/api/pm-intake']) {
-            expect({ p, key: pmPublicIntakeRateKey(p) }).toEqual({ p, key: 'pmintakeform:invalid' });
+            expect({ p, key: pmPublicIntakeRateKey(p) }).toEqual({ p, key: 'pmintakeform' });
         }
     });
 

@@ -62,9 +62,9 @@ describe('JWT membership payload is bounded', () => {
         expect(sliceCount).toBeGreaterThanOrEqual(2);
     });
 
-    test('the truncation flags the middleware gate relies on are present', () => {
-        expect(code).toContain('membershipsTruncated');
-        expect(code).toContain('orgMembershipsTruncated');
+    test('each over-cap claim is flagged from the real membership count', () => {
+        expect(code).toMatch(/token\.membershipsTruncated =\s+tenantRows\.length > MAX_JWT_MEMBERSHIPS/);
+        expect(code).toMatch(/token\.orgMembershipsTruncated =\s+orgRows\.length > MAX_JWT_MEMBERSHIPS/);
     });
 
     // ─── Regression proof — the detector catches an un-capped payload ───
