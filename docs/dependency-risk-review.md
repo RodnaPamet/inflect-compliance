@@ -678,6 +678,12 @@ reading first. `tests/guards/pm-svar-core-only.test.ts` holds each `@svar-ui`
 package at a version whose MIT declaration was read, refuses a PRO, trial or
 `wx-` name, and gives the widget only the props on a closed list.
 
+**It is patched.** `patches/@svar-ui+react-grid+2.7.7.patch` changes five lines
+of the browser file of its grid (`dist/index.es.js`): rows are counted from 1
+over the whole list, and a list whose rows open and close is a `treegrid` with
+levels, as ARIA asks. An update stops at `npm ci` when the patch no longer fits:
+read the new file first, then delete or renew the patch.
+
 **Exposure.** Work-item titles reach it and are drawn as React text. The parts
 of its tree that could load something are never rendered: its themes load an
 icon font from the vendor's CDN unless told not to (`fonts={false}`, asserted),
