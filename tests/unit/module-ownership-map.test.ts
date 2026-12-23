@@ -238,6 +238,7 @@ describe('owners', () => {
             'jobs.pm-chat-preview',
             'jobs.pm-chat-teardown',
             'jobs.pm-checklist-record-pdf',
+            'jobs.pm-checklist-record-send',
             'jobs.pm-comment-email-fetch',
             'jobs.pm-comment-email-purge',
             'jobs.pm-comment-email-sweep',
