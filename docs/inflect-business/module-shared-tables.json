@@ -50,9 +50,10 @@
   "PM": {
     "AuditLog": {
       "kinds": [
-        "read"
+        "read",
+        "raw"
       ],
-      "reason": "An item's Activity merges its WORK_ITEM_* audit entries with its comments (WorkItemActivityRepository, Islestone's 2.2); entries name changed fields, never text. As a service, PM would read its own activity from the audit service's query API by entity."
+      "reason": "An item's Activity merges its WORK_ITEM_* audit entries with its comments (WorkItemActivityRepository, Islestone's 2.2); entries name changed fields, never text. A completed checklist record's people are told once, and the entry that says so is the memory of it (ChecklistRecordRepository.lockSend and sendsDue, A33e): the raw read finds the records without one in the same statement. As a service, PM would read its own activity from the audit service's query API by entity, and keep a mark of its own on the record."
     },
     "Notification": {
       "kinds": [
