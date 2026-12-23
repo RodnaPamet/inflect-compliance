@@ -2,7 +2,8 @@
  * The ZIP evidence import's walk over a real archive, with storage, the
  * initiator context and `uploadEvidenceFile` mocked: which entries are
  * dropped silently, skipped with a reason, uploaded (and with which MIME
- * type), which archives are refused whole, and how staging is cleaned up.
+ * type), which archives are refused whole, and how staging is cleaned up
+ * (claimed if nothing else holds it, then released).
  */
 import JSZip from 'jszip';
 import { Readable } from 'node:stream';
@@ -16,21 +17,30 @@ jest.mock('@/lib/observability/logger', () => ({
 }));
 
 const mockEvidenceUpdateMany = jest.fn();
-const mockFileRecordDelete = jest.fn();
 jest.mock('@/lib/prisma', () => {
     const client = {
         evidence: { updateMany: (...a: unknown[]) => mockEvidenceUpdateMany(...a) },
-        fileRecord: { delete: (...a: unknown[]) => mockFileRecordDelete(...a) },
     };
     return { __esModule: true, default: client, prisma: client };
 });
 
+const TENANT_DB = { tenantDb: true };
+jest.mock('@/lib/db-context', () => ({
+    withTenantDb: (_tenantId: string, fn: (db: unknown) => unknown) => fn(TENANT_DB),
+}));
+
+const STAGING_CLAIM = { claimed: ['staging-file-1'] };
+const mockClaimUnheld = jest.fn();
+const mockReleaseClaimed = jest.fn();
+jest.mock('@/app-layer/services/stored-file-release', () => ({
+    claimUnheldFiles: (...a: unknown[]) => mockClaimUnheld(...a),
+    releaseClaimedFiles: (...a: unknown[]) => mockReleaseClaimed(...a),
+}));
+
 const mockReadStream = jest.fn();
-const mockStorageDelete = jest.fn();
 jest.mock('@/lib/storage', () => ({
     getStorageProvider: () => ({
         readStream: (...a: unknown[]) => mockReadStream(...a),
-        delete: (...a: unknown[]) => mockStorageDelete(...a),
     }),
 }));
 
@@ -78,8 +88,8 @@ beforeEach(() => {
     nextId = 0;
     mockResolveInitiator.mockResolvedValue(makeRequestContext('EDITOR', { tenantId: 'tenant-1' }));
     mockUpload.mockImplementation(async () => ({ id: `ev-${++nextId}` }));
-    mockStorageDelete.mockResolvedValue(undefined);
-    mockFileRecordDelete.mockResolvedValue({});
+    mockClaimUnheld.mockResolvedValue(STAGING_CLAIM);
+    mockReleaseClaimed.mockResolvedValue(undefined);
     mockEvidenceUpdateMany.mockResolvedValue({ count: 0 });
 });
 
@@ -185,16 +195,25 @@ describe('per-entry failures, progress and retention', () => {
 
     it('completes even when deleting the staged ZIP fails, with an Error or not', async () => {
         stage(await zipOf({ 'a.pdf': 'a' }));
-        mockStorageDelete.mockRejectedValueOnce(new Error('bucket gone'));
-        mockFileRecordDelete.mockRejectedValueOnce(new Error('already deleted'));
+        mockClaimUnheld.mockRejectedValueOnce(new Error('already deleted'));
         await expect(runEvidenceImport(PAYLOAD)).resolves.toMatchObject({ extracted: 1 });
+        expect(mockReleaseClaimed).not.toHaveBeenCalled();
 
         stage(await zipOf({ 'a.pdf': 'a' }));
-        mockStorageDelete.mockRejectedValueOnce('offline');
+        mockReleaseClaimed.mockRejectedValueOnce('offline');
         await expect(runEvidenceImport(PAYLOAD)).resolves.toMatchObject({ extracted: 1 });
-        expect(mockFileRecordDelete).toHaveBeenCalledTimes(2);
+        expect(mockClaimUnheld).toHaveBeenCalledTimes(2);
+        expect(mockReleaseClaimed).toHaveBeenCalledTimes(1);
     });
 });
+
+function expectStagingReleased(): void {
+    expect(mockClaimUnheld).toHaveBeenCalledWith(TENANT_DB, {
+        tenantId: 'tenant-1',
+        fileRecordIds: ['staging-file-1'],
+    });
+    expect(mockReleaseClaimed).toHaveBeenCalledWith(STAGING_CLAIM);
+}
 
 describe('archives refused whole (staging cleaned up)', () => {
     it('refuses an archive with more than the entry cap', async () => {
@@ -202,7 +221,7 @@ describe('archives refused whole (staging cleaned up)', () => {
         for (let i = 0; i <= MAX_ENTRIES; i++) files[`f${i}.txt`] = '';
         stage(await zipOf(files));
         await expect(runEvidenceImport(PAYLOAD)).rejects.toThrow(`max is ${MAX_ENTRIES}`);
-        expect(mockStorageDelete).toHaveBeenCalledWith(PAYLOAD.stagingPathKey);
+        expectStagingReleased();
         expect(mockUpload).not.toHaveBeenCalled();
     });
 
@@ -210,13 +229,13 @@ describe('archives refused whole (staging cleaned up)', () => {
         const honest = await zipOf({ 'big.pdf': 'tiny' });
         stage(understateUncompressedSize(honest, 'big.pdf', 600 * 1024 * 1024));
         await expect(runEvidenceImport(PAYLOAD)).rejects.toThrow('Possible ZIP-bomb');
-        expect(mockFileRecordDelete).toHaveBeenCalledWith({ where: { id: 'staging-file-1' } });
+        expectStagingReleased();
     });
 
     it('refuses an unreadable archive delivered as string chunks', async () => {
         mockReadStream.mockReturnValue(Readable.from(['not', ' a zip']));
         await expect(runEvidenceImport(PAYLOAD)).rejects.toThrow();
-        expect(mockStorageDelete).toHaveBeenCalledWith(PAYLOAD.stagingPathKey);
+        expectStagingReleased();
     });
 });
 
