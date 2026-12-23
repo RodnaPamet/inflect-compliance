@@ -1,0 +1,19 @@
+/**
+ * The PM module's emails that are finished as they leave (Islestone module A33e),
+ * reached only through Platform's `finishModuleEmail` seam
+ * (`src/lib/modules/email-templates.ts`): a completed checklist record's, whose PDF
+ * and whose reader are asked for at that moment and not when it was queued. Every
+ * other type of the module leaves as it was written.
+ */
+import type { EmailNotificationType } from '@prisma/client';
+
+import type { ModuleEmailAtSend, OutgoingModuleEmail } from '@/lib/modules/email-templates';
+
+/** The types finished as they leave. */
+export const PM_FINISHED_WHEN_SENT = ['PM_CHECKLIST_RECORD_COMPLETED'] as const satisfies readonly EmailNotificationType[];
+
+export async function finishPmEmail(row: OutgoingModuleEmail): Promise<ModuleEmailAtSend | null> {
+    if (!(PM_FINISHED_WHEN_SENT as readonly string[]).includes(row.type)) return null;
+    const { finishChecklistRecordEmail } = await import('@/app-layer/usecases/pm/checklist-record-email');
+    return finishChecklistRecordEmail(row);
+}
