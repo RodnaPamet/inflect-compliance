@@ -84,6 +84,8 @@ export const bellKeys = {
     importEnded: (tenantId: string, type: 'PM_IMPORT_COMPLETED' | 'PM_IMPORT_FAILED', importId: string, userId: string, outcome: string) => `${tenantId}:${type}:${importId}:${userId}:${outcome}`,
     /** A checklist section's sign-off (A33d): once per sign-off, person and what it says: a result changed back and forth rings once, and the sign-off a move wrote anew rings again. */
     signOff: (tenantId: string, recordId: string, signOffId: string, says: 'ready' | 'needsSigner', userId: string) => `${tenantId}:PM_CHECKLIST_SIGN_OFF_REQUESTED:${recordId}:${says}:${signOffId}:${userId}`,
+    /** A completed checklist record (A33e): once per record and person, ever. */
+    recordCompleted: (tenantId: string, recordId: string, userId: string) => `${tenantId}:PM_CHECKLIST_RECORD_COMPLETED:${recordId}:${userId}`,
     intakeWoken: (tenantId: string, requestId: string, userId: string, day: string) => `${tenantId}:PM_INTAKE_REQUEST_WOKEN:${requestId}:${userId}:${day}`,
 };
 

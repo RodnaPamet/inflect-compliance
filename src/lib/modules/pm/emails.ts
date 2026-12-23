@@ -24,6 +24,8 @@ import { button, field, htmlEmail, oneLine, paragraph, text } from './email-html
 import { buildNoticeEmail } from './notice-emails';
 
 export { oneLine } from './email-html';
+/** The module's last word on an email as it leaves (A33e). */
+export { finishPmEmail } from './outgoing-email';
 
 /** The types whose body may carry a comment's words (A38a; Islestone's decision 756): Platform's outbox keeps none of it once the email has left. */
 export const PM_BODY_CLEARED_ONCE_SENT = ['PM_WORK_ITEM_MENTIONED', 'PM_WORK_ITEM_COMMENTED'] as const satisfies readonly EmailNotificationType[];
