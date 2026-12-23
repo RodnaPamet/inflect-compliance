@@ -30821,7 +30821,7 @@
             "title": "Prepare the filing",
             "desc": "It names who files and who follows the answer. Nothing is sent yet.",
             "submit": "Prepare filing",
-            "noAuthority": "No active authorisation covers insurance declarations. Record one on the VAT page, under Setup.",
+            "authorityMissing": "No active authorisation covers insurance declarations. Record one on the VAT page, under Setup.",
             "authorityOption": "{name}, until {day}"
           },
           "handOff": {
@@ -30895,7 +30895,7 @@
             "submit": "Propose payment",
             "payeeMissing": "Choose a payee for every amount.",
             "twinMissing": "Say for each one that it is a different payment.",
-            "noPayee": "This book has no tax authority among its payees.",
+            "payeeMissing": "This book has no tax authority among its payees.",
             "seePayees": "Open the payees",
             "payee": "{liability}, {amount}: payee",
             "twins": "These look like the same payment. Tick each one that is a different payment.",
@@ -30974,7 +30974,7 @@
           "peopleSingular": "person",
           "noPeople": "Nobody in this month",
           "noPeopleDesc": "People appear here from the approved pay runs.",
-          "noDeclarations": "Nothing is declared for this month yet.",
+          "nothingDeclared": "Nothing is declared for this month yet.",
           "declaration": "Declaration {no}"
         }
       },

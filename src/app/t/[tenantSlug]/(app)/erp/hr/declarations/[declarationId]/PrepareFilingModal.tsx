@@ -40,7 +40,7 @@ export function PrepareFilingModal({ d, ...dialog }: { d: DeclarationDetail; onD
             {error && !data && <InlineNotice variant="error">{t('erp.hr.common.loadFailed')}</InlineNotice>}
             {none && (
                 <InlineNotice variant="warning" id="erp-filing-prepare-no-authority">
-                    {t('erp.declarations.filing.prepare.noAuthority')}
+                    {t('erp.declarations.filing.prepare.authorityMissing')}
                 </InlineNotice>
             )}
             <ChoiceField

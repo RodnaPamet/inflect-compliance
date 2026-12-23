@@ -131,10 +131,9 @@ export function ServiceFields({ draft, set }: { draft: ServiceDraft; set: (part:
     const states = SERVICE_STATES.map((s) => ({ value: s, label: t(`erp.benefits.serviceState.${s}`) }));
     const reached = (state: ServiceState | '') => state === 'MET' || state === 'NOT_MET';
     return (
-        <fieldset className="space-y-default border-t border-border-subtle pt-default">
-            <legend className="sr-only">{t('erp.benefits.service.title')}</legend>
+        <div role="group" aria-labelledby="benefit-service-title" className="space-y-default border-t border-border-subtle pt-default">
             <div>
-                <p className="text-sm font-medium text-content-emphasis">{t('erp.benefits.service.title')}</p>
+                <p id="benefit-service-title" className="text-sm font-medium text-content-emphasis">{t('erp.benefits.service.title')}</p>
                 <p className="text-sm text-content-muted">{t('erp.benefits.service.hint')}</p>
             </div>
             <div className={PAIR}>
@@ -152,6 +151,6 @@ export function ServiceFields({ draft, set }: { draft: ServiceDraft; set: (part:
                 )}
             </div>
             <TextField id="benefit-service-evidence" label={t('erp.benefits.service.evidence')} value={draft.evidenceReference} onChange={(evidenceReference) => set({ evidenceReference })} description={t('erp.benefits.service.evidenceHint')} maxLength={500} />
-        </fieldset>
+        </div>
     );
 }

@@ -800,7 +800,13 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // count's review. Every step a sheet offers is secondary and opens its dialog;
 // a batch page's next step is the shared ActionCluster's, not counted here.
 // 2026-12-22 — P20 and P21 merged with P18, P19, P22 and P23: 278 + 271 - 242 = 307.
-const MAX_PRIMARY_COUNT = 307;
+// 2026-12-23 — Inflect Business P24 payroll and benefit filings: 307 -> 313.
+// Six are earned, never two on one view: the one create of each list
+// ("Declaration", "Document" and "Authority"), putting an authority in force
+// (the affirmative end of its sheet), the one next step in a
+// declaration's header, and preparing the certificate a document asks for.
+// Every dialog commits through the shared employment dialog counted above.
+const MAX_PRIMARY_COUNT = 313;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

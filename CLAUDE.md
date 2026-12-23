@@ -7497,6 +7497,32 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   provider is synthetic, and `ERP_LIVE_PAYMENTS_ACTIVE` is false: a real bank or
   provider is a new sub-processor with its notice window (U12).
   `ERP_PAYMENT_RELEASE_ACTIVE` stops new releases and nothing else.
+- **ERP's payroll declarations and benefits** (P24, `prisma/schema/erp-declarations.prisma`,
+  `usecases/erp/hr/{declarations,benefits}/`, `src/lib/erp/{declarations,benefits}/`).
+  НАП's declarations 1 and 6 and НОИ's annexes 9 and 10. Every act takes
+  payroll's keys and `erp.payroll_view` (НОИ: `erp.medical_view`), a PERSON,
+  and two people always: P17's to P19's one-person settings do not reach here.
+  Nothing is sent. `ERP_DECLARATION_DISPATCH_ACTIVE` is false, no adapter names
+  an address (U17), and no official file is written: the layouts are not
+  pinned, so only a control sheet exists. Never write an exporter from memory.
+  A receipt is a number, never an acceptance; acceptance comes from the kept
+  protocol. An UNKNOWN attempt is never repeated; a person records what the
+  portal shows. The planner (`plan.ts`) files only what the authority has not
+  ACCEPTED: an accepted record or column keeps its first reference for good, a
+  refused person is filed again alone, a decrease replaces the newest column in
+  full. One cent between the records, declaration 6 and payroll's liabilities
+  is a blocker. Stored content is re-hashed (keyed) before each approval,
+  hand-off and answer. НОИ is its own channel: only the live mandate's signer
+  reads a certificate, and nobody files or decides their own. A filing outcome
+  never creates, approves or releases a payment, and a payment never settles a
+  filing. A declared liability, and each payable salary instruction, becomes
+  ONE `ErpPaymentObligation` by its source key (`ERP_DECLARATION_PAYMENTS_ACTIVE`
+  stops new ones); `withdrawErpSalaryInstruction` refuses once one exists. An
+  amount covering fewer than three people whose pay moved is payroll's, hidden
+  without the key. An open `ErpDeclarationDispute` holds the month's filings
+  and its releases. Locks: `lockTimeMonthsInTx`, `lockPayrollInTx`, then
+  `lockErpBook`. The purge keeps every table (50 years, U21). The rules are not
+  read by an accountant (U10).
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

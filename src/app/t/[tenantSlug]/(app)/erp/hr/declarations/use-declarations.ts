@@ -22,7 +22,7 @@ export function useDeclarationWords(): DeclarationWords {
     return useMemo(() => ({ t, amount: (text) => declaredAmountText(text, locale), person: (p) => p.name ?? p.employmentNumber }), [t, locale]);
 }
 
-/** One sender. A declaration that moved is told as any other record somebody changed: read again, and confirmed again. */
+/** One sender. A declaration that moved is handled like every other record somebody changed: read again, and confirmed again. */
 export function useDeclarationSend(): HrSender {
     const send = useHrSend();
     return useCallback(

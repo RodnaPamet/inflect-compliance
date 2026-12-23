@@ -148,7 +148,7 @@ function MonthCompared({ of }: { of: MonthKey }) {
             <section className="space-y-default" aria-label={t('erp.declarations.title')}>
                 <Heading level={2}>{t('erp.declarations.title')}</Heading>
                 {m.declarations.length === 0 ? (
-                    <p className="text-sm text-content-muted">{t('erp.declarations.monthView.noDeclarations')}</p>
+                    <p className="text-sm text-content-muted">{t('erp.declarations.monthView.nothingDeclared')}</p>
                 ) : (
                     <ul className="space-y-compact" id="erp-month-declarations">
                         {m.declarations.map((d) => (
@@ -159,15 +159,11 @@ function MonthCompared({ of }: { of: MonthKey }) {
                                 <StatusBadge variant={DECLARATION_STATUS_VARIANT[d.status]} size="sm">
                                     {t(`erp.declarations.status.${d.status}`)}
                                 </StatusBadge>
-                                {d.outcome ? (
-                                    <StatusBadge variant={DECLARATION_OUTCOME_VARIANT[d.outcome]} size="sm">
-                                        {t(`erp.declarations.outcome.${d.outcome}`)}
+                                {(d.outcome || d.numbered) && (
+                                    <StatusBadge variant={d.outcome ? DECLARATION_OUTCOME_VARIANT[d.outcome] : 'info'} size="sm">
+                                        {t(d.outcome ? `erp.declarations.outcome.${d.outcome}` : 'erp.declarations.numbered')}
                                     </StatusBadge>
-                                ) : d.numbered ? (
-                                    <StatusBadge variant="info" size="sm">
-                                        {t('erp.declarations.numbered')}
-                                    </StatusBadge>
-                                ) : null}
+                                )}
                             </li>
                         ))}
                     </ul>
