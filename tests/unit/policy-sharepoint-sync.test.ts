@@ -41,7 +41,9 @@ jest.mock('@/lib/observability/edge-logger', () => ({
 }));
 
 import { getSharePointClient, listSharePointConnections } from '@/app-layer/integrations/providers/sharepoint';
+import { badRequest } from '@/lib/errors/types';
 import { edgeLogger } from '@/lib/observability/edge-logger';
+import { FILE_MAX_SIZE_BYTES } from '@/lib/storage';
 import {
     getPolicySharePointStatus,
     getSharePointClientForTenant,
@@ -138,6 +140,16 @@ describe('pullPolicyFromSharePoint', () => {
             expect.objectContaining({ contentType: 'MARKDOWN', changeSummary: 'Synced from SharePoint' }),
             { proposeOnly: true },
         );
+        // Read under the product's own upload limit.
+        expect(mockClient.downloadItemContent).toHaveBeenCalledWith('d1', 'i1', FILE_MAX_SIZE_BYTES);
+    });
+
+    it('keeps the version it had when the file is over the limit', async () => {
+        mockDb.policy.findFirst.mockResolvedValueOnce({ id: 'p1' });
+        mockClient.downloadItemContent.mockRejectedValueOnce(badRequest('FILE_TOO_LARGE'));
+        await expect(pullPolicyFromSharePoint(ctx, { driveId: 'd1', itemId: 'i1' })).rejects.toThrow('FILE_TOO_LARGE');
+        expect(mockCreateVersion).not.toHaveBeenCalled();
+        expect(mockDb.policy.update).not.toHaveBeenCalled();
     });
 
     it('skips an item whose eTag is the one already synced — the echo of our own push (#5148)', async () => {

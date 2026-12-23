@@ -3,6 +3,7 @@ import { Ratelimit } from '@upstash/ratelimit';
 import { Redis } from '@upstash/redis';
 import { env } from '@/env';
 import { edgeLogger } from '@/lib/observability/edge-logger';
+import { createWindowCounters, edgeClientIp } from './window-counters';
 
 // Define logical tiers for endpoints
 type EndpointTier = 'high' | 'medium' | 'low';
@@ -15,13 +16,51 @@ export interface RateLimitResult {
     retryAfter: number;
 }
 
-// Memory fallback store for local development/testing
-const _memoryCache = new Map<string, { count: number; resetAt: number }>();
+const WINDOW_MS = 60_000;
+
+/** Requests per minute for one client: an address and the browser it presents. */
+const TIER_LIMITS: Readonly<Record<EndpointTier, number>> = { high: 10, medium: 30, low: 60 };
+
+/**
+ * The address ceiling, in clients' worth of a tier's budget.
+ *
+ * The user agent keeps colleagues behind one address from sharing a budget, and
+ * it is also text the caller types, so on its own it would open a fresh budget
+ * for every value sent. The ceiling is asked first and is keyed by the address
+ * alone. Ten is what the MCP address ceiling allows for the same reason
+ * (`MCP_IP_CEILING_LIMIT`).
+ */
+const ADDRESS_CEILING_CLIENTS = 10;
+
+// In-process store: `RATE_LIMIT_MODE=memory`, and the fallback when Upstash is
+// not configured.
+const _memoryCache = createWindowCounters();
+
+type TierLimiters = Readonly<Record<EndpointTier, Ratelimit>>;
 
 // Lazy initialized Upstash
 let _redis: Redis | null = null;
-let _limiters: { high: Ratelimit; medium: Ratelimit; low: Ratelimit } | null = null;
+let _limiters: { perClient: TierLimiters; perAddress: TierLimiters } | null = null;
 let _initialized = false;
+
+/** For testing: drop every counter and the lazily built Upstash limiters. */
+export function _clearAuthRateLimitMemory(): void {
+    _memoryCache.clear();
+    _redis = null;
+    _limiters = null;
+    _initialized = false;
+}
+
+/** For testing: how many keys the memory store holds. */
+export function _authRateLimitKeyCount(): number {
+    return _memoryCache.size();
+}
+
+function tierLimiters(redis: Redis, clients: number): TierLimiters {
+    const build = (tier: EndpointTier) =>
+        new Ratelimit({ redis, limiter: Ratelimit.slidingWindow(TIER_LIMITS[tier] * clients, '60 s') });
+    return { high: build('high'), medium: build('medium'), low: build('low') };
+}
 
 function initUpstash() {
     if (_initialized) return;
@@ -33,9 +72,8 @@ function initUpstash() {
     try {
         _redis = Redis.fromEnv();
         _limiters = {
-            high: new Ratelimit({ redis: _redis, limiter: Ratelimit.slidingWindow(10, '60 s') }),
-            medium: new Ratelimit({ redis: _redis, limiter: Ratelimit.slidingWindow(30, '60 s') }),
-            low: new Ratelimit({ redis: _redis, limiter: Ratelimit.slidingWindow(60, '60 s') })
+            perClient: tierLimiters(_redis, 1),
+            perAddress: tierLimiters(_redis, ADDRESS_CEILING_CLIENTS),
         };
     } catch (error) {
         edgeLogger.error('Failed to initialize Upstash Redis', { component: 'rate-limit', err: String(error) });
@@ -70,69 +108,38 @@ function classifyEndpoint(pathname: string): EndpointTier {
     return 'low';
 }
 
-/**
- * Extracts the stable client identifier from the request using IP.
- * Also appends a hash of the User-Agent to mitigate NAT/shared-IP blocking (if Web Crypto is enabled).
- */
-async function getClientKey(req: NextRequest): Promise<string> {
-    // GAP-05 — Next 15 removed `req.ip`. Read x-forwarded-for as the
-    // canonical edge-runtime client-IP source. Local-dev fallback is
-    // 127.0.0.1 — the request comes through the dev server which
-    // doesn't set the header.
-    let ip = req.headers.get('x-forwarded-for') || '127.0.0.1';
-
-    if (ip.includes(',')) {
-        ip = ip.split(',')[0].trim();
-    }
-
+/** A short digest of the user agent, so its text is never part of a key. */
+async function userAgentDigest(req: NextRequest): Promise<string> {
     const ua = req.headers.get('user-agent') || 'unknown';
-
-    let uaHash = 'unknown';
     try {
-        const encoder = new TextEncoder();
-        const data = encoder.encode(ua);
-        const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-        const hashArray = Array.from(new Uint8Array(hashBuffer));
-        uaHash = hashArray.map(b => b.toString(16).padStart(2, '0')).join('').substring(0, 8);
+        const hashBuffer = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(ua));
+        return Array.from(new Uint8Array(hashBuffer))
+            .map((b) => b.toString(16).padStart(2, '0'))
+            .join('')
+            .substring(0, 8);
     } catch {
-        // Fallback if crypto.subtle is unsupported
+        // Web Crypto is unavailable: every client of the address shares a bucket.
+        return 'unknown';
     }
-
-    return `rl:auth:${ip}:${uaHash}`;
 }
 
-/**
- * Processes rate limits against an in-memory Map. 
- * ONLY FOR LOCAL DEV / DETERMINISTIC TESTING.
- */
-function checkMemoryLimit(key: string, tier: EndpointTier): RateLimitResult {
-    let limitObject = { limit: 60, windowMs: 60000 };
-    switch (tier) {
-        case 'high': limitObject = { limit: 10, windowMs: 60000 }; break;
-        case 'medium': limitObject = { limit: 30, windowMs: 60000 }; break;
-        case 'low': limitObject = { limit: 60, windowMs: 60000 }; break;
+/** Count one request against `key`, in Upstash when it is configured and in memory otherwise. */
+async function charge(
+    key: string,
+    tier: EndpointTier,
+    kind: 'perClient' | 'perAddress',
+): Promise<RateLimitResult> {
+    if (env.RATE_LIMIT_MODE === 'memory' || !_limiters) {
+        const clients = kind === 'perAddress' ? ADDRESS_CEILING_CLIENTS : 1;
+        return _memoryCache.hit(key, { limit: TIER_LIMITS[tier] * clients, windowMs: WINDOW_MS });
     }
-
-    const now = Date.now();
-    let record = _memoryCache.get(key);
-
-    if (!record || now > record.resetAt) {
-        // Initialize or reset standard window
-        record = { count: 0, resetAt: now + limitObject.windowMs };
-    }
-
-    record.count++;
-    _memoryCache.set(key, record);
-
-    const remaining = Math.max(0, limitObject.limit - record.count);
-    const ok = record.count <= limitObject.limit;
-
+    const result = await _limiters[kind][tier].limit(key);
     return {
-        ok,
-        limit: limitObject.limit,
-        remaining,
-        reset: record.resetAt,
-        retryAfter: ok ? 0 : Math.ceil((record.resetAt - now) / 1000),
+        ok: result.success,
+        limit: result.limit,
+        remaining: result.remaining,
+        reset: result.reset, // Unix timestamp in ms
+        retryAfter: result.success ? 0 : Math.max(1, Math.ceil((result.reset - Date.now()) / 1000)),
     };
 }
 
@@ -157,30 +164,13 @@ export async function checkAuthRateLimit(req: NextRequest): Promise<{
     try {
         const { pathname } = req.nextUrl;
         const tier = classifyEndpoint(pathname);
-        const key = await getClientKey(req);
+        const ip = edgeClientIp(req.headers);
 
-        // Append tier to key to isolate limits
-        const fullKey = `${key}:${tier}`;
-
-        let rlResult: RateLimitResult;
-
-        const mode = env.RATE_LIMIT_MODE;
-
-        if (mode === 'memory' || !_limiters) {
-            // Memory fallback mode
-            rlResult = checkMemoryLimit(fullKey, tier);
-        } else {
-            // Upstash Mode
-            const limiter = _limiters[tier];
-            const result = await limiter.limit(fullKey);
-
-            rlResult = {
-                ok: result.success,
-                limit: result.limit,
-                remaining: result.remaining,
-                reset: result.reset, // Unix timestamp in ms
-                retryAfter: result.success ? 0 : Math.ceil((result.reset - Date.now()) / 1000)
-            };
+        // The address first: a request over its ceiling opens no client bucket.
+        let rlResult = await charge(`rl:auth:${ip}:all:${tier}`, tier, 'perAddress');
+        if (rlResult.ok) {
+            const client = await userAgentDigest(req);
+            rlResult = await charge(`rl:auth:${ip}:${client}:${tier}`, tier, 'perClient');
         }
 
         const rlHeaders = new Headers({

@@ -34,6 +34,8 @@ const queries: Array<{ model: string; where: Record<string, unknown> }> = [];
 let runRow: Record<string, unknown> | null = null;
 let stepRows: Array<Record<string, unknown>> = [];
 let decisionRow: { model: string | null } | null = null;
+/** Did the run read a person's own data? It decides who gets the answer. */
+let readPersonalData = false;
 
 jest.mock('@/lib/db-context', () => ({
     runInTenantContext: (_ctx: unknown, cb: (db: unknown) => unknown) =>
@@ -42,6 +44,19 @@ jest.mock('@/lib/db-context', () => ({
                 findFirst: async (args: { where: Record<string, unknown> }) => {
                     queries.push({ model: 'workflowRun', where: args.where });
                     return runRow;
+                },
+                // The columns that decide who may read the run's text.
+                findMany: async (args: { where: Record<string, unknown> }) => {
+                    queries.push({ model: 'workflowRun', where: args.where });
+                    return [
+                        {
+                            id: RUN,
+                            readPersonalData,
+                            startedAt: new Date('2026-12-20T00:00:00Z'),
+                            startedByUserId: ASKER,
+                            triggeredViaKeyId: null,
+                        },
+                    ];
                 },
             },
             workflowStep: {
@@ -84,6 +99,7 @@ beforeEach(() => {
     runRow = settledRun();
     stepRows = [];
     decisionRow = { model: 'claude-sonnet-5-5' };
+    readPersonalData = false;
 });
 
 const runWhere = () => queries.find((q) => q.model === 'workflowRun')?.where ?? {};
@@ -258,5 +274,21 @@ describe('the rest of the result', () => {
             answer: 'Three controls have no evidence.',
             costTokens: 1234,
         });
+    });
+});
+
+describe('the answer of a run that read a person’s own data', () => {
+    beforeEach(() => {
+        readPersonalData = true;
+    });
+
+    it('is given to whoever asked', async () => {
+        const out = await readAdHocQuestionResult(asker(), RUN);
+        expect(out).toMatchObject({ answer: 'Three controls have no evidence.', answerWithheld: false });
+    });
+
+    it('is kept back from an inventory reader, who still reads how the run went', async () => {
+        const out = await readAdHocQuestionResult(makeRequestContext('OWNER', { tenantId: TENANT, userId: 'user-admin' }), RUN);
+        expect(out).toMatchObject({ status: 'COMPLETED', costTokens: 1234, answer: null, answerWithheld: true });
     });
 });

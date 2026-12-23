@@ -41,6 +41,7 @@ import { computeInputDigest } from '@/app-layer/ai/decision-log';
 import { guardEgress, guardUntrustedInput, resolveGuardMode } from '@/app-layer/ai/guard';
 import type { RequestContext } from '@/app-layer/types';
 import { membersByEmail } from '@/app-layer/services/agent-memory-people';
+import { runsWithPersonalData } from '@/app-layer/services/personal-run-text';
 import type { MemoryEmbedder } from '@/app-layer/services/agent-memory-embedding';
 import { readRememberNeighbours, writeExtractedMemories } from '@/app-layer/usecases/agent-memory';
 import { readAgentOversightSettings } from '@/app-layer/usecases/agent-oversight-settings';
@@ -263,6 +264,9 @@ export async function rememberAfterRun(
             effectiveMode: effectiveProfileMemory(memory, workspaceEnabled).mode,
             testRun: parseProfileRunKey(rt.def.key)?.testRun === true,
             a2aStarted: Boolean(rt.ctx.a2aInbound),
+            personalSource: await runInTenantContext(rt.ctx, async (db) =>
+                (await runsWithPersonalData(db, rt.ctx.tenantId, [rt.runId])).has(rt.runId),
+            ),
             guardMode,
             stepsLeft: rt.budget.remaining('STEPS'),
             tokensLeft: rt.budget.remaining('TOKENS'),

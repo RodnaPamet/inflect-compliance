@@ -208,3 +208,35 @@ export async function workspaceStillAsksThisSession(args: {
     const passed = await workspacesPassedBySession(args.userId, await args.sessionId());
     return !passed.has(args.tenantId);
 }
+
+/**
+ * Does any workspace the session's claim was cut short of still want its code?
+ *
+ * For an act on the whole account, which opens every workspace, where
+ * `workspaceStillAsksThisSession` is about one. Every ACTIVE membership outside
+ * a cut-short claim is read and asked under its own policy, one the claim left
+ * out for another reason (it enforces SSO, or its Entra gate refused this
+ * sign-in) included. A complete claim costs no query.
+ */
+export async function workspacesPastTheClaimStillAsk(args: {
+    userId: string;
+    /** The claim's own mark (`membershipsTruncated`). */
+    claimTruncated: boolean | undefined;
+    claimedTenantIds: readonly string[];
+    sessionId: () => Promise<string | null>;
+}): Promise<boolean> {
+    if (!args.claimTruncated) return false;
+    const rows = await prisma.tenantMembership.findMany({
+        where: {
+            userId: args.userId,
+            status: 'ACTIVE',
+            tenant: { deletedAt: null },
+            tenantId: { notIn: [...args.claimedTenantIds] },
+        },
+        select: { tenantId: true },
+    });
+    const asking = await workspacesAskingForCode(args.userId, rows.map((m) => m.tenantId));
+    if (asking.length === 0) return false;
+    const still = await workspacesStillAskingForCode(args.userId, asking, await args.sessionId());
+    return still.length > 0;
+}

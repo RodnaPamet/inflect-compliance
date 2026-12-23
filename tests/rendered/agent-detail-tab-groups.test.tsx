@@ -64,7 +64,14 @@ jest.mock('@/app/t/[tenantSlug]/(app)/agents/[agentId]/tabs/PolicyCardTab', () =
 jest.mock('@/app/t/[tenantSlug]/(app)/agents/[agentId]/tabs/ToolsTab', () => ({ ToolsTab: mockSection('tools') }));
 jest.mock('@/app/t/[tenantSlug]/(app)/agents/[agentId]/tabs/CoverageTab', () => ({ CoverageTab: mockSection('coverage') }));
 jest.mock('@/app/t/[tenantSlug]/(app)/agents/[agentId]/tabs/SkillsTab', () => ({ SkillsTab: mockSection('skills') }));
-jest.mock('@/app/t/[tenantSlug]/(app)/agents/[agentId]/tabs/BehaviourTab', () => ({ BehaviourTab: mockSection('behaviour') }));
+jest.mock('@/app/t/[tenantSlug]/(app)/agents/[agentId]/tabs/BehaviourTab', () => ({
+    // Its section, and the way it leads to the tools a persona needs (agent personas, Step 4).
+    BehaviourTab: ({ onOpenTools }: { onOpenTools?: () => void }) => (
+        <div data-testid="section-behaviour">
+            <button type="button" onClick={onOpenTools}>open tools</button>
+        </div>
+    ),
+}));
 jest.mock('@/app/t/[tenantSlug]/(app)/agents/[agentId]/tabs/RunsTab', () => ({ RunsTab: mockSection('runs') }));
 jest.mock('@/app/t/[tenantSlug]/(app)/agents/[agentId]/tabs/CircuitBreakerTab', () => ({ CircuitBreakerTab: mockSection('breaker') }));
 jest.mock('@/app/t/[tenantSlug]/(app)/agents/[agentId]/AgentKillSwitchAction', () => ({
@@ -195,6 +202,15 @@ describe('every section is reachable, and its old address opens it', () => {
         unmount();
         renderPage('nonsense');
         expect(screen.getByTestId('section-overview')).toBeInTheDocument();
+    });
+});
+
+describe('Behaviour leads to Tools', () => {
+    it('opens the Tools section when the tab asks for it', () => {
+        renderPage('behaviour');
+        fireEvent.click(screen.getByRole('button', { name: 'open tools' }));
+        expect(screen.getByTestId('section-tools')).toBeInTheDocument();
+        expect(selected(document.getElementById('tab-tools')!)).toBe(true);
     });
 });
 

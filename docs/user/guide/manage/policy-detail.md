@@ -96,7 +96,7 @@ Where the workspace has SharePoint connected, click **{{ui:policies.sharepoint.l
 
 ## What happens next
 
-- Publishing a new version, or rolling back, carries the acknowledgement request over: everyone who had to acknowledge the previous version is asked again, by email, to acknowledge the one now in force, and counts as outstanding until they do.
+- Publishing a new version, or rolling back, carries the acknowledgement request over: everyone who had to acknowledge the previous version and is still a member of the workspace is asked again, by a notification in Inflect, to acknowledge the one now in force, and counts as outstanding until they do.
 - The next review date shows on the policies list and the calendar, and turns overdue once it passes.
 - **{{ui:policies.detail.exportPdf}}** downloads the current version with a cover page and contents.
 

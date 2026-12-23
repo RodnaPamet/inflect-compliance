@@ -563,6 +563,11 @@ describe('publishPolicy', () => {
         mockDb.policyAcknowledgementAssignment.findMany
             .mockResolvedValueOnce(firstPage)
             .mockResolvedValueOnce([{ userId: 'u1000', assignedById: 'assigner-2' }]);
+        // Everybody is still a member but the last person of the first page, so
+        // the walk must go on from them all the same.
+        mockDb.tenantMembership.findMany.mockImplementation(async ({ where }: any) =>
+            where.userId.in.filter((id: string) => id !== 'u0999').map((userId: string) => ({ userId })),
+        );
         mockDb.notification.create.mockRejectedValueOnce(new Error('duplicate'));
         mockPushToSharePoint.mockRejectedValue('sharepoint offline');
 
@@ -574,13 +579,14 @@ describe('publishPolicy', () => {
         expect(pages[1][0].where).toEqual({ policyVersionId: 'v1', userId: { gt: 'u0999' } });
 
         const carried = mockDb.policyAcknowledgementAssignment.createMany.mock.calls[0][0].data;
-        expect(carried).toHaveLength(1001);
+        expect(carried).toHaveLength(1000);
+        expect(carried.map((a: { userId: string }) => a.userId)).not.toContain('u0999');
         expect(carried[0]).toEqual({ policyVersionId: 'v2', userId: 'u0000', assignedById: ctx.userId });
         expect(carried[1].assignedById).toBe('assigner-1');
-        expect(carried[1000]).toEqual({ policyVersionId: 'v2', userId: 'u1000', assignedById: 'assigner-2' });
+        expect(carried[999]).toEqual({ policyVersionId: 'v2', userId: 'u1000', assignedById: 'assigner-2' });
 
         // One refused notification does not stop the others.
-        expect(mockDb.notification.create).toHaveBeenCalledTimes(1001);
+        expect(mockDb.notification.create).toHaveBeenCalledTimes(1000);
         expect(mockEdgeError).toHaveBeenCalledWith('Policy publish: SharePoint push failed', {
             component: 'sharepoint',
             policyId: 'p1',
@@ -672,6 +678,7 @@ describe('rollbackPolicy', () => {
             { userId: 'u1', assignedById: 'a1' },
             { userId: 'u2', assignedById: 'a1' },
         ]);
+        mockDb.tenantMembership.findMany.mockResolvedValueOnce([{ userId: 'u1' }, { userId: 'u2' }]);
         mockDb.notification.create.mockRejectedValueOnce(new Error('duplicate'));
         mockPushToSharePoint.mockRejectedValue('sharepoint offline');
 

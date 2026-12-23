@@ -22,6 +22,7 @@ import { env } from '@/env';
 import { notFound, badRequest } from '@/lib/errors/types';
 import { logEvent } from '../events/audit';
 import { edgeLogger } from '@/lib/observability/edge-logger';
+import { FILE_MAX_SIZE_BYTES } from '@/lib/storage';
 import { assertCanWrite } from '../policies/common';
 import { createPolicyVersion } from './policy';
 import {
@@ -212,7 +213,7 @@ export async function pullPolicyFromSharePoint(
     // eTag; pulling it again proposed a duplicate version each time. Only an
     // eTag both sides hold and agree on counts as unchanged.
     if (item.eTag && policy.spItemETag && item.eTag === policy.spItemETag) return { pulled: false };
-    const ab = await client.downloadItemContent(input.driveId, input.itemId);
+    const ab = await client.downloadItemContent(input.driveId, input.itemId, FILE_MAX_SIZE_BYTES);
 
     // SP-F3 — Word docs convert to HTML (mammoth); everything else is treated
     // as markdown text. Prompt-3.2 — an external pull lands as a *proposed*

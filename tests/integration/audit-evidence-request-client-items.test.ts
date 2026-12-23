@@ -12,6 +12,8 @@
  *   - submit, recall (back to Open, stamps cleared), submit again, and an
  *     auditor's acceptance puts each item into the register: an Evidence row,
  *     linked to the request, the item stamped; a promoted item stays;
+ *   - an acceptance names the submission it reviewed: one the client replaced
+ *     since is refused, and nothing reaches the register;
  *   - the request's discussion is shared with the auditors;
  *   - a write that meets a submission, an acceptance or a restriction nobody
  *     has seen yet waits for it and is then refused (4UH);
@@ -35,6 +37,9 @@ import {
     openEvidenceRequests,
     transitionEvidenceRequest,
     downloadRequestClientFile,
+    linkEvidenceToRequest,
+    unlinkEvidenceFromRequest,
+    updateEvidenceRequest,
 } from '@/app-layer/usecases/audit-evidence-requests';
 import {
     addClientRequestColleagues,
@@ -59,7 +64,7 @@ const EMAIL = '@client-items-it.test';
 const SECRET_MARKER = 'leavers-q4-a7f3c9';
 const SECRET_URL = `https://share.example.com/s/${SECRET_MARKER}?token=abc123`;
 
-const PEOPLE = ['auditor', 'auditor2', 'contributor', 'colleague', 'bystander', 'manager', 'outsider'];
+const PEOPLE = ['auditor', 'auditor2', 'editor', 'contributor', 'colleague', 'bystander', 'manager', 'outsider'];
 const people: Record<string, string> = {};
 const ctx: Record<string, RequestContext> = {};
 let auditId = '';
@@ -109,6 +114,7 @@ beforeAll(async () => {
     for (const t of [A, B]) await prisma.tenant.create({ data: { id: t, name: t, slug: t } });
     await member('auditor', A, Role.AUDITOR);
     await member('auditor2', A, Role.AUDITOR);
+    await member('editor', A, Role.EDITOR);
     await member('contributor', A, Role.CLIENT, 'CONTRIBUTOR');
     await member('colleague', A, Role.CLIENT, 'CONTRIBUTOR');
     await member('bystander', A, Role.CLIENT, 'CONTRIBUTOR');
@@ -228,7 +234,11 @@ describe('what the company provides is held on the request', () => {
     });
 
     it('accepting puts every item into the register, linked to the request; a promoted item stays', async () => {
-        const accepted = await transitionEvidenceRequest(ctx.auditor, requestId, { transition: 'ACCEPT' });
+        const read = await getEvidenceRequest(ctx.auditor, requestId);
+        const accepted = await transitionEvidenceRequest(ctx.auditor, requestId, {
+            transition: 'ACCEPT',
+            expectedSubmittedAt: read.submittedAt!,
+        });
         expect(accepted.status).toBe('ACCEPTED');
         const items = await prisma.auditEvidenceRequestClientItem.findMany({ where: { tenantId: A, requestId } });
         expect(items).toHaveLength(2);
@@ -256,7 +266,74 @@ describe('what the company provides is held on the request', () => {
     });
 });
 
-describe('a client’s write that meets somebody else’s change to the request (4UH)', () => {
+describe('an acceptance names the submission it reviewed', () => {
+    let id = '';
+
+    beforeEach(async () => {
+        id = (
+            await createEvidenceRequest(ctx.auditor, {
+                auditId,
+                title: 'Access review',
+                requesteeIds: [people.contributor, people.colleague],
+                open: true,
+            })
+        ).id;
+    });
+
+    const evidenceNamed = (title: string) => prisma.evidence.count({ where: { tenantId: A, title } });
+    const reasonOf = (work: Promise<unknown>) =>
+        work.then(
+            () => 'DONE',
+            (err: { status?: number; details?: { reason?: string } }) => `${err.status} ${err.details?.reason}`,
+        );
+
+    it('refuses one the client replaced since, and takes nothing into the register', async () => {
+        const first = await addClientRequestLink(ctx.contributor, id, { url: 'https://x.example/first', title: 'First list' });
+        await submitClientEvidenceRequest(ctx.contributor, id, {});
+        const read = await getEvidenceRequest(ctx.auditor, id);
+        expect(read.clientItems.map((i) => i.title)).toEqual(['First list']);
+
+        await recallClientEvidenceRequest(ctx.manager, id);
+        await removeClientRequestItem(ctx.contributor, id, first.id);
+        await addClientRequestLink(ctx.contributor, id, { url: 'https://x.example/second', title: 'Second list' });
+        await submitClientEvidenceRequest(ctx.contributor, id, {});
+
+        expect(
+            await reasonOf(transitionEvidenceRequest(ctx.auditor, id, { transition: 'ACCEPT', expectedSubmittedAt: read.submittedAt! })),
+        ).toBe('409 EVIDENCE_REQUEST_CHANGED');
+        expect(
+            await reasonOf(
+                transitionEvidenceRequest(ctx.auditor, id, {
+                    transition: 'RETURN',
+                    reason: 'The first list is the wrong quarter',
+                    expectedSubmittedAt: read.submittedAt!,
+                }),
+            ),
+        ).toBe('409 EVIDENCE_REQUEST_CHANGED');
+        expect((await prisma.auditEvidenceRequest.findUniqueOrThrow({ where: { id } })).status).toBe('SUBMITTED');
+        expect([await evidenceNamed('First list'), await evidenceNamed('Second list')]).toEqual([0, 0]);
+
+        // Read again, the submission now on the request is accepted.
+        const again = await getEvidenceRequest(ctx.auditor, id);
+        const accepted = await transitionEvidenceRequest(ctx.auditor, id, { transition: 'ACCEPT', expectedSubmittedAt: again.submittedAt! });
+        expect(accepted.status).toBe('ACCEPTED');
+        expect([await evidenceNamed('First list'), await evidenceNamed('Second list')]).toEqual([0, 1]);
+    });
+
+    it('is refused by name when it says nothing of the submission and the client gave something', async () => {
+        await addClientRequestLink(ctx.contributor, id, { url: 'https://x.example/only', title: 'Only list' });
+        await submitClientEvidenceRequest(ctx.contributor, id, {});
+        expect(await reasonOf(transitionEvidenceRequest(ctx.auditor, id, { transition: 'ACCEPT' }))).toBe('400 SUBMISSION_NOT_NAMED');
+        expect(await evidenceNamed('Only list')).toBe(0);
+    });
+
+    it('needs no submission named where the client gave only an answer in words', async () => {
+        await submitClientEvidenceRequest(ctx.contributor, id, { responseNote: 'There were no leavers.' });
+        expect((await transitionEvidenceRequest(ctx.auditor, id, { transition: 'ACCEPT' })).status).toBe('ACCEPTED');
+    });
+});
+
+describe('a write that meets somebody else’s change to the request (4UH)', () => {
     let id = '';
     let mineId = '';
 
@@ -354,6 +431,19 @@ describe('a client’s write that meets somebody else’s change to the request 
         };
         expect(await meeting(removal, () => submitClientEvidenceRequest(ctx.colleague, id, {}))).toBe('NOTHING_SUBMITTED');
         expect((await prisma.auditEvidenceRequest.findUniqueOrThrow({ where: { id } })).status).toBe('OPEN');
+    });
+
+    it('evidence is neither linked nor taken off once the request was submitted', async () => {
+        const evidence = async (title: string) =>
+            (await prisma.evidence.create({ data: { tenantId: A, title, type: 'TEXT', content: 'x' } })).id;
+        const [linked, late] = [await evidence('Linked in time'), await evidence('Linked too late')];
+        await updateEvidenceRequest(ctx.auditor, id, { requesteeIds: [people.editor, people.contributor, people.colleague] });
+        await linkEvidenceToRequest(ctx.editor, id, linked);
+        expect(await meeting(submission, () => linkEvidenceToRequest(ctx.editor, id, late))).toBe('WRONG_STATUS');
+        await recallClientEvidenceRequest(ctx.manager, id);
+        expect(await meeting(submission, () => unlinkEvidenceFromRequest(ctx.editor, id, linked))).toBe('WRONG_STATUS');
+        const links = await prisma.auditEvidenceRequestEvidence.findMany({ where: { tenantId: A, requestId: id } });
+        expect(links.map((l) => l.evidenceId)).toEqual([linked]);
     });
 
     it('a recall is refused once the auditors decided', async () => {

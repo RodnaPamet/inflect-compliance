@@ -49,7 +49,7 @@ You change a published policy by writing a new version and taking it through app
 4. An Owner or Admin approves or rejects it in the **{{ui:approval.pendingReview}}** banner, as above, and the same rule applies: they must not have asked for the approval or written the version. The status stays {{ui:policies.filterEnums.status.published}} either way. After a rejection the published version stays as it was; change the new version and ask again.
 5. Once it is approved, an Owner or Admin clicks **{{ui:policies.detail.publish}}** at the top of the page.
 
-The new version becomes the published one, and the {{ui:policies.detail.tabCurrent}} tab shows it. The version it replaced is kept, so an Owner or Admin can return to it with **{{ui:policies.detail.rollback}}** on the {{ui:policies.detail.tabVersions}} tab. Everyone who was asked to acknowledge the policy is asked again for the new version. See [Collect policy acknowledgements](collect-policy-acknowledgements.md).
+The new version becomes the published one, and the {{ui:policies.detail.tabCurrent}} tab shows it. The version it replaced is kept, so an Owner or Admin can return to it with **{{ui:policies.detail.rollback}}** on the {{ui:policies.detail.tabVersions}} tab. Everyone who was asked to acknowledge the policy, and is still a member of the workspace, is asked again for the new version. See [Collect policy acknowledgements](collect-policy-acknowledgements.md).
 
 While a policy is published, only a version newer than the published one can be sent for approval.
 

@@ -25,15 +25,18 @@
  *      only sender in the build. It re-asks the agent kill, the peer kill, R14,
  *      admission, and whether the basis the write was authorised on still holds
  *      (the pin it recorded as prior state, R9), and at `AUTOMATIC` the
- *      approved bounds. Only then does it sign the task, keep the receipt, and
- *      send through the one wire. The peer's answer is verified against the
- *      peer's registered key before it is believed or kept.
+ *      approved bounds. Only then does it CLAIM the row, as the MCP send does
+ *      (#5256), sign the task, keep the receipt, and send through the one wire.
+ *      The peer's answer is verified against the peer's registered key before
+ *      it is believed or kept.
  *
  * ## FAILED is a claim, INDETERMINATE is the absence of one
  *
  * As in the MCP dispatch: every refusal above the socket is `FAILED`, because
  * nothing was sent. A send that may have arrived and did not come back with a
- * verifiable answer is `INDETERMINATE`, never `FAILED`.
+ * verifiable answer is `INDETERMINATE`, never `FAILED`. So is a row that was
+ * claimed and never settled: the dispatch pass finds the claim stale, settles
+ * it, and never sends the task a second time.
  */
 import { randomUUID } from 'node:crypto';
 
@@ -48,7 +51,6 @@ import {
     coerceStoredMode,
     type ExternalWriteMode,
 } from '@/lib/integrations/external-write-ladder';
-import { resolveKillState } from '@/lib/agentic/kill-switch';
 import {
     A2A_SEND_TOOL,
     A2A_SEND_TOOL_DEFINITION,
@@ -85,6 +87,7 @@ import {
     settleWrite,
     type SettledOutcome,
 } from './external-write-journal';
+import { agentStopRefusalAtSend } from './external-write-agent-stop';
 import { automaticBoundRefusalAtSend, openAutomaticExternalWrite } from './external-write-automatic';
 import { createAgentProposal } from './agent-proposals';
 
@@ -380,14 +383,15 @@ function outcomeForTaskState(state: string): SettledOutcome {
 
 /**
  * THE SEND, from the dispatch pass. Settles the row and returns the outcome.
- * Never throws for a refusal; a refusal is a settled `FAILED` row.
+ * Never throws for a refusal; a refusal is a settled `FAILED` row. `IN_FLIGHT`
+ * is a row another pass claimed first: nothing was sent and nothing settled.
  */
 export async function sendA2aJournalRow(
     ctx: RequestContext,
     row: A2aJournalRow,
     connection: { id: string; configJson: unknown; secretEncrypted: string | null },
     net: A2aNetworkOptions = {},
-): Promise<SettledOutcome> {
+): Promise<SettledOutcome | 'IN_FLIGHT'> {
     const settle = async (outcome: SettledOutcome, detail: string | null, metric: string) => {
         await settleWrite(ctx, row.id, outcome, detail);
         recordA2aMetric({ direction: 'OUTBOUND', outcome: metric });
@@ -396,8 +400,15 @@ export async function sendA2aJournalRow(
 
     // The agent's own stops, at every scope. An agent killed after it queued a
     // task must not have the task leave on its behalf.
-    const agentKill = await resolveKillState(ctx.tenantId, row.agentId);
-    if (agentKill) return settle('FAILED', `A ${agentKill.scope} kill switch is in force, so the task was not sent.`, 'AGENT_KILLED');
+    // Nor may an unattended task leave for an agent that is not ACTIVE any more.
+    const agentStop = () =>
+        agentStopRefusalAtSend(
+            ctx,
+            { agentId: row.agentId, mode: row.mode, advertisedToolName: row.toolName },
+            { agentKillHoldsApproved: true },
+        );
+    const stopped = await agentStop();
+    if (stopped) return settle('FAILED', stopped.detail, stopped.code);
 
     // R14 at the send: a row whose run an inbound principal started — a peer OR
     // a host consumer — never leaves. Unreachable through the tool, which
@@ -489,6 +500,31 @@ export async function sendA2aJournalRow(
             : undefined;
     } catch {
         return settle('FAILED', 'The connection\'s credential is unusable, so the task was not sent.', 'CREDENTIAL_UNUSABLE');
+    }
+
+    // Asked again: admission may have fetched the peer's card since, and a stop
+    // made while another organisation's server was answering must still count.
+    const stoppedSince = await agentStop();
+    if (stoppedSince) return settle('FAILED', stoppedSince.detail, stoppedSince.code);
+
+    // CLAIM, THEN SEND, as the MCP send does (#5256): after every refusal, so a
+    // refused row is never claimed, and before the receipt, so a pass that lost
+    // the race keeps no record of a task it did not send. The peer could not
+    // tell two sends apart, because each carries its own message id. From here
+    // on, a row nobody settles is INDETERMINATE and is not sent again.
+    const claim = await runInTenantContext(ctx, (db) =>
+        db.externalWriteJournal.updateMany({
+            where: { id: row.id, tenantId: ctx.tenantId, outcome: 'PENDING', claimedAt: null },
+            data: { claimedAt: new Date() },
+        }),
+    );
+    if (claim.count === 0) {
+        logger.info('a2a.send_already_claimed', {
+            component: 'a2a-outbound',
+            tenantId: ctx.tenantId,
+            journalId: row.id,
+        });
+        return 'IN_FLIGHT';
     }
 
     const messageId = randomUUID();

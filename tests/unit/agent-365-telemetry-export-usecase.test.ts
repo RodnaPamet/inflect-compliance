@@ -21,7 +21,7 @@
 const mockDb = {
     agent365TelemetryExport: { findMany: jest.fn(), updateMany: jest.fn(), findFirst: jest.fn() },
     tenantSecuritySettings: { findUnique: jest.fn() },
-    workflowRun: { findFirst: jest.fn() },
+    workflowRun: { findFirst: jest.fn(), findMany: jest.fn() },
     aiDecisionLog: { findMany: jest.fn() },
     workflowStep: { findMany: jest.fn() },
 };
@@ -166,6 +166,8 @@ beforeEach(() => {
     );
     mockDb.tenantSecuritySettings.findUnique.mockResolvedValue({ agent365TelemetryEnabled: true });
     mockDb.workflowRun.findFirst.mockResolvedValue({ ...RUN });
+    // It read the workspace's own records only, so its text may go.
+    mockDb.workflowRun.findMany.mockResolvedValue([{ id: RUN.id, readPersonalData: false, startedAt: RUN.startedAt, startedByUserId: null, triggeredViaKeyId: null }]);
     mockDb.aiDecisionLog.findMany.mockResolvedValue([]);
     mockDb.workflowStep.findMany.mockResolvedValue([]);
 

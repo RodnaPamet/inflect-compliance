@@ -63,20 +63,40 @@ Control.frequency = "DAILY"
 
 ```
 1. POST /api/integrations/webhooks/{provider}
-2. Read raw body (for signature verification)
-3. Compute SHA-256 payload hash → check dedup window (5 min)
-4. Persist IntegrationWebhookEvent (status: received)
-5. Find IntegrationConnection by provider (resolve tenant from DB)
-6. Verify HMAC-SHA256 / provider-specific signature
-7. Dispatch to provider.handleWebhook()
-8. Create IntegrationExecution + Evidence for triggered keys
-9. Update event status (processed / ignored / error)
+2. Charge the per-address budget (429), read the raw body under a 1 MiB cap (413)
+3. Refuse a delivery that presents no signature (401)
+4. Find IntegrationConnection by provider
+5. Verify HMAC-SHA256 / provider-specific signature against each connection's
+   secret; the one that verifies is the tenant (401 when none or several do)
+6. Check the payload's SHA-256 hash against that tenant's last 5 minutes
+7. Persist IntegrationWebhookEvent under the tenant (status: received)
+8. Dispatch to provider.handleWebhook()
+9. Create IntegrationExecution + Evidence for triggered keys
+10. Update event status (processed / ignored / error)
 ```
+
+### What a delivery leaves behind
+
+- **Verified:** the payload, and an allow-list of request headers naming the
+  event and the delivery (`STORED_HEADERS` in `webhook-processor.ts`). The
+  header that carried the signature or token is never stored. Kept 90 days.
+- **Not verified:** the provider, the body's hash and size, and the outcome.
+  No body, no headers, no tenant, and at most 30 rows per provider in a rolling
+  hour. Kept 7 days. A refusal past the bound is still answered and logged.
+
+### Body size
+
+The cap is `WEBHOOK_MAX_BODY_BYTES` (`src/lib/security/webhook-admission.ts`),
+1 MiB, and covers every event this application acts on. A provider may send
+larger ones: GitHub allows up to 25 MB, which a very large `push` can approach.
+Subscribe the webhook to the events in use rather than to all of them.
 
 ### Replay Protection
 
-Duplicate payloads within a 5-minute window are detected via SHA-256 hash
-and silently ignored (returns `{ status: 'ignored', reason: 'duplicate_payload' }`).
+A payload the tenant already processed within a 5-minute window is detected by
+its SHA-256 hash and ignored (returns
+`{ status: 'ignored', reason: 'duplicate_payload' }`). Only a verified delivery
+can suppress another one.
 
 ### Signature Verification
 

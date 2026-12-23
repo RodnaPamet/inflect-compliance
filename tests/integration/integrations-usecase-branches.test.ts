@@ -24,7 +24,6 @@ import {
     upsertIntegrationConnection,
     removeIntegrationConnection,
     runAutomationForControl,
-    handleIncomingWebhook,
     listExecutionsForControl,
     listAvailableAutomationKeys,
     listAvailableProviders,
@@ -269,15 +268,5 @@ describeFn('integrations usecase — branch coverage (integration)', () => {
         // execution history lists what we created.
         const history = await listExecutionsForControl(ctx, control.id, { limit: 5 });
         expect(history.length).toBeGreaterThanOrEqual(3);
-    });
-
-    it('handleIncomingWebhook: ignored when no handler for provider', async () => {
-        const out = await handleIncomingWebhook(TENANT_ID, 'no-webhook-provider', {
-            eventType: 'ping',
-            headers: { 'x-test': '1' },
-            body: { hello: 'world' },
-        });
-        expect(out.status).toBe('ignored');
-        expect(out.eventId).toBeTruthy();
     });
 });

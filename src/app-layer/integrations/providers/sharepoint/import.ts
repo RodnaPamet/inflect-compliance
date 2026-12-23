@@ -17,6 +17,7 @@ import { Prisma } from '@prisma/client';
 import { uploadEvidenceFile } from '../../../usecases/evidence';
 import { assertMayChangeEvidenceControlLinks } from '../../../usecases/evidence-control-links';
 import { edgeLogger } from '@/lib/observability/edge-logger';
+import { FILE_MAX_SIZE_BYTES } from '@/lib/storage';
 import { getSharePointClient } from './service';
 import { encodeRemoteId } from './client';
 import type { SharePointClient } from './client';
@@ -212,7 +213,7 @@ async function downloadAndStore(
     const item = await client.getItem(sel.driveId, sel.itemId);
     const name = sel.name ?? item.name ?? 'sharepoint-file';
     const mimeType = item.file?.mimeType ?? 'application/octet-stream';
-    const ab = await client.downloadItemContent(sel.driveId, sel.itemId);
+    const ab = await client.downloadItemContent(sel.driveId, sel.itemId, FILE_MAX_SIZE_BYTES);
     const file = new File([ab], name, { type: mimeType });
 
     const evidence = await uploadEvidenceFile(ctx, file, {

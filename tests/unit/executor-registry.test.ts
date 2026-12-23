@@ -143,6 +143,10 @@ jest.mock('@/app-layer/jobs/data-lifecycle', () => ({
         { model: 'IdentityWriteJournal', scanned: 0, purged: 0, dryRun: false },
         { model: 'IntegrationExecution', scanned: 0, purged: 0, dryRun: false },
     ]),
+    purgeIntegrationWebhookEventsOlderThan: jest.fn(async () => [
+        { model: 'IntegrationWebhookEvent', scanned: 0, purged: 0, blocked: 0, dryRun: false },
+        { model: 'IntegrationWebhookEvent:UNVERIFIED', scanned: 0, purged: 0, blocked: 0, dryRun: false },
+    ]),
     // #3317's step, and the SAME class of omission as the one above: without
     // it this factory is a subset again and the executor throws
     // `purgeLegacyAccessSnapshotsOlderThan is not a function`, reported as a

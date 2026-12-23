@@ -284,8 +284,7 @@ export const EDGE_API_KEY_PREFIX = 'iflk_';
  * FNV-1a (32-bit) over the presented API key, hex-encoded.
  *
  * Used ONLY to derive a per-key rate-limit bucket. Deliberately NOT a
- * truncation of the key the way the device-agent block truncates its device
- * token: `checkApiReadRateLimit` logs its `tenantSlug` argument at WARN level
+ * truncation of the key: `checkApiReadRateLimit` logs its `tenantSlug` argument at WARN level
  * on every 429 (`apiReadRateLimit.ts` — "API read rate limit exceeded"), so a
  * truncated key would write live key material into structured logs exactly
  * when a caller is being abusive. A 32-bit digest of a 192-bit-entropy secret

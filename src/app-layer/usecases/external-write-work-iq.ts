@@ -19,6 +19,8 @@
  *
  *   - the claim is the conditional `updateMany` the pass uses, so the pass and
  *     this send can never both send one row;
+ *   - the agent's stops are asked again before the claim
+ *     (`agentStopRefusalAtSend`), and a stopped row is settled FAILED unsent;
  *   - a send that threw, or an MCP error result, is INDETERMINATE, never
  *     FAILED, because the request may have been applied;
  *   - a row this run could not claim was not sent by it, and says so.
@@ -31,6 +33,7 @@ import { runInTenantContext } from '@/lib/db-context';
 import { logger } from '@/lib/observability/logger';
 
 import type { RequestContext } from '../types';
+import { agentStopRefusalAtSend } from './external-write-agent-stop';
 import { settleWrite } from './external-write-journal';
 
 /**
@@ -89,12 +92,31 @@ export async function sendWorkIqWrite(
         return { outcome: 'NOT_SENT' };
     }
 
-    const claim = await runInTenantContext(ctx, (db) =>
-        db.externalWriteJournal.updateMany({
+    const row = await runInTenantContext(ctx, (db) =>
+        db.externalWriteJournal.findFirst({
             where: { id: input.journalId, tenantId: ctx.tenantId, outcome: 'PENDING', claimedAt: null },
-            data: { claimedAt: new Date() },
+            select: { agentId: true, mode: true, advertisedToolName: true },
         }),
     );
+    const stopped = row ? await agentStopRefusalAtSend(ctx, row) : null;
+    if (stopped) {
+        await settleWrite(ctx, input.journalId, 'FAILED', stopped.detail);
+        logger.warn('external write: Work IQ write held by an agent stop; not sent', {
+            component: 'external-write-work-iq',
+            journalId: input.journalId,
+            reason: stopped.code,
+        });
+        return { outcome: 'NOT_SENT' };
+    }
+
+    const claim = row
+        ? await runInTenantContext(ctx, (db) =>
+            db.externalWriteJournal.updateMany({
+                where: { id: input.journalId, tenantId: ctx.tenantId, outcome: 'PENDING', claimedAt: null },
+                data: { claimedAt: new Date() },
+            }),
+        )
+        : { count: 0 };
     if (claim.count === 0) {
         logger.warn('external write: Work IQ row could not be claimed; not sent', {
             component: 'external-write-work-iq',

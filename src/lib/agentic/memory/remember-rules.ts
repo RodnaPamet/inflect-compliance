@@ -79,6 +79,13 @@ export const REMEMBER_REFUSALS = [
     'TEST_RUN',
     /** A run an A2A peer started: another organisation's content (owner decision D-MEM-8). */
     'A2A_STARTED',
+    /**
+     * The run read a module's records or a member's own mail and files
+     * (`@/lib/mcp/personal-reads`). An agent's memories reach everybody it runs
+     * for, and the final answer can repeat what the tools returned, so leaving
+     * those results out of the material would not be enough.
+     */
+    'PERSONAL_SOURCE',
     /** The workspace's guard is in audit mode: a flagged fact would not be stopped. */
     'GUARD_AUDIT_MODE',
     /** The run's steps or tokens left do not cover the pass. */
@@ -95,6 +102,8 @@ export interface RememberEligibilityInput {
     readonly effectiveMode: ProfileMemoryMode;
     readonly testRun: boolean;
     readonly a2aStarted: boolean;
+    /** The run read a person's own data (`runsWithPersonalData`). */
+    readonly personalSource: boolean;
     readonly guardMode: 'strict' | 'balanced' | 'audit';
     readonly stepsLeft: number;
     readonly tokensLeft: number;
@@ -112,6 +121,7 @@ export function rememberRefusal(input: RememberEligibilityInput): RememberRefusa
     if (input.effectiveMode !== 'RECALL_AND_REMEMBER') return 'NOT_REMEMBERING';
     if (input.testRun) return 'TEST_RUN';
     if (input.a2aStarted) return 'A2A_STARTED';
+    if (input.personalSource) return 'PERSONAL_SOURCE';
     if (input.guardMode === 'audit') return 'GUARD_AUDIT_MODE';
     if (input.stepsLeft < REMEMBER_STEPS_NEEDED || input.tokensLeft < input.tokenReserve) return 'BUDGET_SPENT';
     if (input.materialEmpty) return 'NOTHING_TO_READ';

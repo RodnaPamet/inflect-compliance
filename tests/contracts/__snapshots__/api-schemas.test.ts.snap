@@ -3526,13 +3526,17 @@ exports[`API contract — per-schema snapshots schema: EvidenceRequestTransition
         "null"
       ],
       "maxLength": 5000
+    },
+    "expectedSubmittedAt": {
+      "type": "string",
+      "format": "date-time"
     }
   },
   "required": [
     "transition"
   ],
   "additionalProperties": false,
-  "description": "SUBMIT (a requestee), ACCEPT, RETURN, REOPEN or CANCEL (a requester). RETURN and REOPEN need a reason. Nobody accepts a response they submitted."
+  "description": "SUBMIT (a requestee), ACCEPT, RETURN, REOPEN or CANCEL (a requester). RETURN and REOPEN need a reason. Nobody accepts a response they submitted. \`expectedSubmittedAt\` is the \`submittedAt\` of the response the decision was made on: another response submitted since is refused with a 409 (\`EVIDENCE_REQUEST_CHANGED\`). ACCEPT needs it when the client provided any item (400 \`SUBMISSION_NOT_NAMED\` without it)."
 }"
 `;
 
