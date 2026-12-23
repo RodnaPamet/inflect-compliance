@@ -17,7 +17,7 @@ import type { GrantedModuleId } from '@/lib/modules/gate';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { rebaseAppLinks } from '@/lib/edition/workspace-email-links';
 import type { ProductEdition } from '@/lib/edition/edition';
-import { clearsBodyOnceSent } from '@/lib/modules/email-templates';
+import { clearsBodyOnceSent, finishModuleEmail } from '@/lib/modules/email-templates';
 
 export interface ProcessOutboxOptions {
     /** Max emails to process in one run. Default: 50 */
@@ -62,6 +62,9 @@ export interface ProcessOutboxResult {
 
 /** The `lastError` prefix of an email held back because its module is no longer held (P02.H). */
 export const OUTBOX_MODULE_NOT_HELD = 'MODULE_NOT_HELD' as const;
+
+/** The `lastError` prefix of an email its module refused as it left: its reader may no longer read what it is about (Islestone module A33e). */
+export const OUTBOX_REFUSED_BY_MODULE = 'REFUSED_BY_MODULE' as const;
 
 /** The first module an email names that its workspace does not hold, or null when it holds them all. */
 /**
@@ -245,15 +248,34 @@ export async function processOutbox(
             }
             const edition = editionCache.get(row.tenantId)!;
 
+            // A module may have a last word on its own email: whether its
+            // reader may still read what it is about, and a file it carries,
+            // which no row holds (Islestone module A33e). Asked after the
+            // claim, so that a store that does not answer counts as an attempt,
+            // and before the send, so that nothing has left if it throws.
+            const finished = await finishModuleEmail(row);
+            if (finished && finished.refused !== null) {
+                await prisma.notificationOutbox.updateMany({
+                    where: { id: row.id, status: 'PENDING' },
+                    data: { status: 'FAILED', lastError: `${OUTBOX_REFUSED_BY_MODULE}: ${finished.refused}` },
+                });
+                skipped++;
+                continue;
+            }
+            const leaves = finished ?? { bodyText: row.bodyText, bodyHtml: row.bodyHtml, attachments: [], complianceCopy: true };
+            // The workspace's sender and compliance BCC — the same
+            // definition the digest and scheduled reports use.
+            const { bcc, ...sender } = tenantEmailEnvelope(settings);
+
             await sendEmail({
                 to: row.toEmail,
                 subject: row.subject,
-                text: rebaseAppLinks(row.bodyText, edition),
-                html: row.bodyHtml ? rebaseAppLinks(row.bodyHtml, edition) : undefined,
+                text: rebaseAppLinks(leaves.bodyText, edition),
+                html: leaves.bodyHtml ? rebaseAppLinks(leaves.bodyHtml, edition) : undefined,
                 ...(row.replyTo ? { replyTo: row.replyTo } : {}),
-                // The workspace's sender and compliance BCC — the same
-                // definition the digest and scheduled reports use.
-                ...tenantEmailEnvelope(settings),
+                ...(leaves.attachments.length > 0 ? { attachments: leaves.attachments } : {}),
+                ...sender,
+                ...(leaves.complianceCopy ? { bcc } : {}),
             });
 
             // Predicated on PENDING so this cannot resurrect a row that some
