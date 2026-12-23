@@ -138,6 +138,13 @@ export function useWorkItemList(filters: WorkItemListFilters, options: UseWorkIt
     const hasMore = !!last?.pageInfo.hasNextPage;
     const isLoadingMore = isValidating && !!data && size > data.length;
 
+    // A page asked for and not here, with nothing being read: a change overlapped its
+    // read, and SWR dropped the answer. Ask again (a failed page waits for its retry).
+    const pageDropped = !!data && hasMore && size > data.length && !isValidating && !error;
+    useEffect(() => {
+        if (pageDropped) void mutateRef.current();
+    }, [pageDropped]);
+
     return {
         items,
         isLoading: enabled && isLoading,
