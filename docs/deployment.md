@@ -1424,9 +1424,12 @@ and `infra/helm/` and `infra/terraform/` do not exist.
    only on a passing scan pushes it to GHCR as `:latest` and `:sha-<short>`.
    A running publish is never cancelled by the next push (#4280). A push that
    lands while one is building waits, and only the newest waiting push is built.
-3. Watchtower on the VM polls `:latest` every 60 seconds and rolls the `app` and
-   `worker` containers onto a new image. It updates only those two. A change to
-   the stack's structure goes through `deploy/apply.sh`.
+3. Watchtower on the VM polls `:latest` every 60 seconds and rolls the containers
+   that carry its label in `deploy/docker-compose.prod.yml` onto a new image: the
+   four that run this repository's image, `app`, `worker`, `a2a-grpc` and `collab`.
+   It updates no other. It replaces them one after another, so for a short while
+   some run the new image and some the old one. A change to the stack's structure
+   goes through `deploy/apply.sh`.
 4. The `app` container runs `prisma migrate deploy` when it starts
    (`scripts/entrypoint.sh`), so a merged migration applies when the new image
    first starts.
@@ -1437,11 +1440,14 @@ No approval sits between steps 1 and 3. See
 ### Rolling back
 
 - **The image.** Every published image keeps its `:sha-<short>` tag in GHCR. To
-  run a previous image, pin `app` and `worker` to that tag in
-  `deploy/docker-compose.prod.yml` and apply it with `deploy/apply.sh`, as for
-  any structural change. A pinned tag never moves, so Watchtower finds nothing
-  newer for those two services until the pin is removed. Merging a revert also
-  works, but builds a new image.
+  run a previous image, pin `app`, `worker`, `a2a-grpc` and `collab` to that tag
+  in `deploy/docker-compose.prod.yml`, all four to the same one, and apply it with
+  `deploy/apply.sh`, as for any structural change. One left on `:latest` keeps
+  running the release you are leaving. A pinned tag never moves, so Watchtower
+  finds nothing newer for those four services until the pins are removed. An image
+  from before a service existed does not carry its program: when going back that
+  far, take the service and its Caddy route out instead of pinning it. Merging a
+  revert also works, but builds a new image.
 - **The schema does not roll back.** Running an image older than a migration
   runs old code against the new schema, so write migrations
   **expand-and-contract**:
@@ -1459,8 +1465,8 @@ No approval sits between steps 1 and 3. See
   database and the uploads is built and off. The recovery point, retention,
   restore steps and what the dump does not protect against are
   in [`docs/disaster-recovery.md`](disaster-recovery.md).
-- **Scaling** is vertical: one VM, one `app` container and one `worker`
-  container, with no autoscaling. More capacity means a larger machine type.
+- **Scaling** is vertical: one VM and one container of each service (`collab` must
+  never be two), with no autoscaling. More capacity means a larger machine type.
 
 ### Read-only checks without a key
 
