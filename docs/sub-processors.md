@@ -147,7 +147,7 @@ enabling any of them adds a sub-processor and requires an entry above.
 - **Codebase:** `src/lib/stripe.ts:18` (`new Stripe(key)`); env `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID_PRO`, `STRIPE_PRICE_ID_ENTERPRISE` (`src/env.ts:206`). Self-hosted mode (no `STRIPE_SECRET_KEY`) disables Stripe entirely — see [`docs/billing.md`](./billing.md).
 
 ### SMTP relay — email delivery
-- **PII shared:** recipient email address; message body (may include the recipient's name, the tenant slug, verification/reset tokens, and notification text).
+- **PII shared:** recipient email address; message body (may include the recipient's name, the tenant slug, verification/reset tokens, and notification text). A completed checklist record's email in the PM module (A33e) also carries the record's PDF: the names of whoever recorded and signed it, their remarks and the pictures of its evidence.
 - **Legal basis:** performance of contract + legitimate interest (transactional email).
 - **Processing instructions:** deliver the message; no independent use.
 - **Transfer:** depends on the operator-chosen provider (SES / SendGrid / Postmark / …). The operator MUST register their chosen provider here (see [`docs/deployment.md`](./deployment.md)).
