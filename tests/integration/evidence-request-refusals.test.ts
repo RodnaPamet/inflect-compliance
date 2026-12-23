@@ -163,7 +163,7 @@ const FIRM: FirmRow[] = [
     firm(requests.setEvidenceRequestRelease)((s) => [{ requestIds: [s.draft], release: null }], { as: 'take off' }),
     // Moving
     firm(requests.transitionEvidenceRequest)((s) => [s.request, { transition: 'SUBMIT' }], { as: 'SUBMIT', by: 'answerer' }),
-    firm(requests.transitionEvidenceRequest)((s) => [s.request, { transition: 'ACCEPT' }], { as: 'ACCEPT', on: 'SUBMITTED' }),
+    firm(requests.transitionEvidenceRequest)((s) => [s.request, { transition: 'ACCEPT', expectedSubmittedAt: s.submittedAt }], { as: 'ACCEPT', on: 'SUBMITTED' }),
     firm(requests.transitionEvidenceRequest)((s) => [s.request, answered('RETURN')], { as: 'RETURN', on: 'SUBMITTED' }),
     firm(requests.transitionEvidenceRequest)((s) => [s.request, answered('REOPEN')], { as: 'REOPEN', on: 'ACCEPTED' }),
     firm(requests.transitionEvidenceRequest)((s) => [s.request, { transition: 'CANCEL' }], { as: 'CANCEL' }),

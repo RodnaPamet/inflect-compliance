@@ -96,6 +96,8 @@ export interface Scene {
     bystanderEmail: string;
     /** Names `request`'s text for a find and replace. */
     fingerprint: string;
+    /** When the response now on `request` was submitted, which a decision on it names. */
+    submittedAt: string | undefined;
 }
 
 export const inDays = (n: number): string => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
@@ -103,8 +105,8 @@ export const textFile = (name: string): File => new File([`${name} contents`], `
 
 /** Another scene's ids, none of which exist. What names no record stays. */
 export function ghostOf(scene: Scene): Scene {
-    const madeUp = Object.keys(scene).map((k) => [k, k === 'fingerprint' ? scene.fingerprint : `c${randomUUID()}`]);
-    return Object.fromEntries(madeUp) as unknown as Scene;
+    const madeUp = Object.keys(scene).map((k) => [k, `c${randomUUID()}`]);
+    return { ...(Object.fromEntries(madeUp) as unknown as Scene), fingerprint: scene.fingerprint, submittedAt: scene.submittedAt };
 }
 
 /** Everything a caller was shown, as text: an answer, an Excel file's cells, or a file's name. */
@@ -212,8 +214,15 @@ export function evidenceRequestWorld(prisma: PrismaClient) {
     async function moveTo(side: Side, request: string, status: SceneStatus): Promise<void> {
         if (status === 'OPEN') return;
         await submitClientEvidenceRequest(ctx(side, 'manager'), request, { responseNote: 'Attached.' });
-        if (status === 'ACCEPTED') await transitionEvidenceRequest(ctx(side, 'auditor'), request, { transition: 'ACCEPT' });
-        if (status === 'RETURNED') await transitionEvidenceRequest(ctx(side, 'auditor'), request, { transition: 'RETURN', reason: 'Wrong month' });
+        const read = { expectedSubmittedAt: await submissionOn(request) };
+        if (status === 'ACCEPTED') await transitionEvidenceRequest(ctx(side, 'auditor'), request, { transition: 'ACCEPT', ...read });
+        if (status === 'RETURNED') await transitionEvidenceRequest(ctx(side, 'auditor'), request, { transition: 'RETURN', reason: 'Wrong month', ...read });
+    }
+
+    /** The submission now on a request, which a decision names; none before the client submits. */
+    async function submissionOn(request: string): Promise<string | undefined> {
+        const { submittedAt } = await prisma.auditEvidenceRequest.findUniqueOrThrow({ where: { id: request }, select: { submittedAt: true } });
+        return submittedAt?.toISOString();
     }
 
     async function make(side: Side, status: SceneStatus): Promise<Scene> {
@@ -264,6 +273,7 @@ export function evidenceRequestWorld(prisma: PrismaClient) {
             item: item.id, template: template.id, note: note.id, tag: tag.id, comment: comment.id, notification: bell.id,
             auditor: idOf(side, 'auditor'), manager: idOf(side, 'manager'), bystander: idOf(side, 'bystander'),
             bystanderEmail: emailOf(side, 'bystander'), fingerprint: preview.matches[0].fingerprint,
+            submittedAt: await submissionOn(request),
         };
     }
 

@@ -150,7 +150,11 @@ for (const config of MOBILE_E2E_CONFIGS) {
                     await ok(await client.post(`${own}/${answered}/submit`, { data: { responseNote: `Приложени са в ${FILE_NAME}.` }, ...send }), 'the client’s submission');
                 }
                 // An acceptance is what makes evidence of the client's items: nobody else links any here.
-                await ok(await api(`${REQUESTS}/${accepted}/transition`, { transition: 'ACCEPT' }), 'accepting it');
+                // It names the submission it was made on, as the page does.
+                const read = await partner.request.get(`/api/t/${slug}${REQUESTS}/${accepted}`, { failOnStatusCode: false });
+                await ok(read, 'reading the submission');
+                const { submittedAt } = (await read.json()) as { submittedAt: string };
+                await ok(await api(`${REQUESTS}/${accepted}/transition`, { transition: 'ACCEPT', expectedSubmittedAt: submittedAt }), 'accepting it');
                 return { requestId: open, freeId: free, submittedId: submitted, acceptedId: accepted, draftId: draft, auditId: audit.id };
             });
 

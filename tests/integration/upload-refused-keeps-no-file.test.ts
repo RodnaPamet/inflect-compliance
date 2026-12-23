@@ -27,6 +27,8 @@ const prisma: PrismaClient = prismaTestClient();
 jest.setTimeout(60_000);
 
 const T = 'upload-refused-it';
+/** An audit firm's client workspace: request templates are the audit edition's (decision 168). */
+const FIRM = `${T}-firm`;
 const EMAIL = `owner@${T}.test`;
 const storage = getStorageProvider();
 let userId = '';
@@ -75,13 +77,15 @@ async function clear() {
     });
     await deleteAuditRowsForTenants(prisma, [T]);
     await prisma.$executeRawUnsafe('DELETE FROM "Tenant" WHERE "id" = $1', T);
+    await prisma.organization.deleteMany({ where: { id: FIRM } });
     await prisma.user.deleteMany({ where: { emailHash: hashForLookup(EMAIL) } });
     await storage.deletePrefix(`tenants/${T}/`);
 }
 
 beforeAll(async () => {
     await clear();
-    await prisma.tenant.create({ data: { id: T, name: T, slug: T } });
+    await prisma.organization.create({ data: { id: FIRM, name: 'Audit firm', slug: FIRM, productEdition: 'AUDIT' } });
+    await prisma.tenant.create({ data: { id: T, name: T, slug: T, organizationId: FIRM } });
     userId = (await prisma.user.create({ data: { email: EMAIL, emailHash: hashForLookup(EMAIL), name: 'Owner' } })).id;
     await prisma.tenantMembership.create({ data: { tenantId: T, userId, role: Role.OWNER } });
     const audit = await prisma.audit.create({ data: { tenantId: T, title: 'Audit', status: 'IN_PROGRESS' } });

@@ -473,7 +473,9 @@ beforeAll(async () => {
 
     // ── And once it is accepted. ──
     await submitClientEvidenceRequest(ctx.cora, ids.full, { responseNote: 'April added.' });
-    await transitionEvidenceRequest(ctx.lead, ids.full, { transition: 'ACCEPT' });
+    // The auditor decides on what they read: an acceptance names the submission.
+    const { submittedAt } = await getEvidenceRequest(ctx.lead, ids.full);
+    await transitionEvidenceRequest(ctx.lead, ids.full, { transition: 'ACCEPT', expectedSubmittedAt: submittedAt! });
     for (const who of ['mona', 'cora'] as const) {
         received[who].acceptedPage = await getClientEvidenceRequest(ctx[who], ids.full);
         received[who].acceptedList = await listClientEvidenceRequests(ctx[who], {});

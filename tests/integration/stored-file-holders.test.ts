@@ -21,6 +21,8 @@ import { buildTenantObjectKey, getProviderByName } from '@/lib/storage';
 
 const prisma: PrismaClient = prismaTestClient();
 const T = 'stored-file-holders-it';
+/** An audit firm's client workspace: request templates are the audit edition's (decision 168). */
+const FIRM = `${T}-firm`;
 const EMAIL = `owner@${T}.test`;
 const storage = getProviderByName('local');
 const LONG_AGO = new Date(Date.now() - 100 * 86_400_000);
@@ -107,12 +109,14 @@ async function clear() {
     });
     await deleteAuditRowsForTenants(prisma, [T]);
     await prisma.$executeRawUnsafe('DELETE FROM "Tenant" WHERE "id" = $1', T);
+    await prisma.organization.deleteMany({ where: { id: FIRM } });
     await prisma.user.deleteMany({ where: { emailHash: hashForLookup(EMAIL) } });
 }
 
 beforeAll(async () => {
     await clear();
-    await prisma.tenant.create({ data: { id: T, name: T, slug: T } });
+    await prisma.organization.create({ data: { id: FIRM, name: 'Audit firm', slug: FIRM, productEdition: 'AUDIT' } });
+    await prisma.tenant.create({ data: { id: T, name: T, slug: T, organizationId: FIRM } });
     userId = (await prisma.user.create({ data: { email: EMAIL, emailHash: hashForLookup(EMAIL), name: 'Owner' } })).id;
     await prisma.tenantMembership.create({ data: { tenantId: T, userId, role: Role.OWNER } });
     const audit = await prisma.audit.create({ data: { tenantId: T, title: 'Audit', status: 'IN_PROGRESS' } });
@@ -361,18 +365,6 @@ describe('the daily purge of a soft-deleted file record', () => {
 });
 
 describe('removing a request template', () => {
-    // Template files are an audit firm's (decision 168), so this workspace is one for this case only.
-    const FIRM = `${T}-firm`;
-    beforeAll(async () => {
-        await prisma.organization.deleteMany({ where: { id: FIRM } });
-        await prisma.organization.create({ data: { id: FIRM, name: 'Audit firm', slug: FIRM, productEdition: 'AUDIT' } });
-        await prisma.tenant.update({ where: { id: T }, data: { organizationId: FIRM } });
-    });
-    afterAll(async () => {
-        await prisma.tenant.update({ where: { id: T }, data: { organizationId: null } });
-        await prisma.organization.delete({ where: { id: FIRM } });
-    });
-
     it('keeps the file while a vendor document holds it', async () => {
         const file = await storedFile();
         const template = await prisma.auditEvidenceRequestTemplate.create({ data: { tenantId: T, requestId, fileRecordId: file.id, addedByUserId: userId } });
