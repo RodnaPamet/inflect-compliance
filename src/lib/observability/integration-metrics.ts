@@ -2629,6 +2629,20 @@ export function recordAgentMemoryPurge(attrs: { basis: 'expired' | 'replaced' | 
     _agentMemoryPurge.add(attrs.count, { basis: attrs.basis });
 }
 
+let _tenantPurgeFailure: Counter | null = null;
+
+/**
+ * A deleted workspace the daily job could not purge: it keeps its data and is
+ * tried again the next day. No label; the job's log names the workspace.
+ */
+export function recordTenantPurgeFailure(): void {
+    _tenantPurgeFailure ??= getMeter().createCounter('tenant_purge.failures', {
+        description: 'Deleted workspaces whose purge failed and was rolled back',
+        unit: '1',
+    });
+    _tenantPurgeFailure.add(1);
+}
+
 let _inboundSignature: Counter | null = null;
 
 /** A public surface that reads Web Bot Auth signatures. */

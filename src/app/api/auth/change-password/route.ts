@@ -14,6 +14,8 @@
  * the password opens every one of them, and the path is one the edge leaves
  * reachable during the challenge (`isMfaAllowedPath`). Somebody who cannot
  * give the code resets the password by e-mail (`/api/auth/forgot-password`).
+ * The session's claim names a capped number of workspaces; when it was cut
+ * short, the ones past it are read and asked here.
  * A session opened by one workspace's single sign-on changes it only while the
  * account belongs to nothing else, as every account-wide write does.
  *
@@ -38,6 +40,8 @@ import {
 import { checkPasswordAgainstHIBP } from '@/lib/security/password-check';
 import { changePassword } from '@/lib/auth/password-management';
 import { sessionOwesAnyCode } from '@/lib/auth/session-mfa';
+import { workspacesPastTheClaimStillAsk } from '@/lib/auth/workspace-mfa';
+import { currentSessionIdOf } from '@/lib/security/session-tracker';
 import { assertAccountWideWriteInScope } from '@/lib/account/sso-scope';
 import type { ChangePasswordRefusal } from '@/lib/auth/change-password-refusals';
 
@@ -65,7 +69,15 @@ export const POST = withApiErrorHandling(
             return jsonResponse({ error: 'Unauthorized' }, { status: 401 });
         }
 
-        if (sessionOwesAnyCode(session.user)) {
+        const owesCode =
+            sessionOwesAnyCode(session.user) ||
+            (await workspacesPastTheClaimStillAsk({
+                userId: session.user.id,
+                claimTruncated: session.user.membershipsTruncated,
+                claimedTenantIds: (session.user.memberships ?? []).map((m) => m.tenantId),
+                sessionId: () => currentSessionIdOf(req),
+            }));
+        if (owesCode) {
             return refuse(
                 'MFA_REQUIRED',
                 'A workspace of yours still wants your MFA code. Enter it there before you change your password.',

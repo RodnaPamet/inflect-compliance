@@ -61,6 +61,13 @@ describe('htmlToSections', () => {
         expect(out).toEqual([{ title: 'S', body: 'Body.' }]);
     });
 
+    it.each(['b', 'div'])('exports text nested thousands of <%s> elements deep', (tag) => {
+        const deep = `${`<${tag}>`.repeat(5_000)}Deep clause.${`</${tag}>`.repeat(5_000)}`;
+        expect(htmlToSections(`<h2>S</h2><p>First.</p>${deep}`)).toEqual([
+            { title: 'S', body: 'First.\n\nDeep clause.' },
+        ]);
+    });
+
     it('returns a single empty Policy section for empty input', () => {
         expect(htmlToSections('')).toEqual([{ title: 'Policy', body: '' }]);
     });

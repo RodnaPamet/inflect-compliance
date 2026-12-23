@@ -126,7 +126,7 @@ describe('extractVendorDocument — the text it reads', () => {
 
         await extractVendorDocument(ctx, { documentId: 'doc-1' });
 
-        expect(mockGetFileRecordText).toHaveBeenCalledWith(db, 'tenant-1', 'file-9');
+        expect(mockGetFileRecordText).toHaveBeenCalledWith(ctx, 'file-9');
         expect(mockExtractDocument).toHaveBeenCalledWith('SOC 2 report body', { residency: 'EXTERNAL' });
     });
 

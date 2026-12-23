@@ -63,7 +63,10 @@ const WORKFLOW = yaml.load(WORKFLOW_SRC) as {
     on: Record<string, unknown>;
     concurrency?: unknown;
     permissions: Record<string, string>;
-    jobs: { 'rag-eval': { env: Record<string, string>; services: Record<string, { image: string }>; steps: Step[] } };
+    jobs: {
+        'rag-eval': { env: Record<string, string>; services: Record<string, { image: string }>; outputs: Record<string, string>; steps: Step[] };
+        issue: { steps: Step[] };
+    };
 };
 const JOB = WORKFLOW.jobs['rag-eval'];
 const step = (id: string) => JOB.steps.find((s) => s.id === id || s.name === id);
@@ -232,7 +235,11 @@ describe('the distractor pass costs the run its green, never the record (Ragas 3
         expect(require_?.if).toBe("steps.key.outputs.present == 'true' && steps.judge.outputs.distractor_pass == 'failed'");
         expect(require_?.run).toMatch(/^exit 1$/m);
         expect(names.indexOf(require_?.name)).toBeGreaterThan(names.indexOf('Hold the floors (D-L4-9, D-EV-12)'));
-        expect(step('Open or update the RAG eval issue')?.run).toContain('[ "$DISTRACTOR_PASS" != "failed" ]');
+        // The issue job says so too, from the output the judge step gave.
+        expect(JOB.outputs.distractor_pass).toBe('${{ steps.judge.outputs.distractor_pass }}');
+        const issue = WORKFLOW.jobs.issue.steps.find((s) => s.name === 'Open or update the RAG eval issue');
+        expect(issue?.env?.DISTRACTOR_PASS).toBe('${{ needs.rag-eval.outputs.distractor_pass }}');
+        expect(issue?.run).toContain('[ "$DISTRACTOR_PASS" != "failed" ]');
     });
 });
 

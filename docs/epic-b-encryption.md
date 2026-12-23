@@ -62,7 +62,7 @@ open one:
 
 | Variable | Required | Default | When to set |
 |---|---|---|---|
-| `DATA_ENCRYPTION_KEY` | **REQUIRED** in production (≥32 chars). Dev: dev-fallback + WARN log. Test: dev-fallback (silent). | — | Production boot exits 1 if missing, too short, or equal to the dev-fallback string. Three independent checks — zod schema (`src/env.ts`), startup hook (`src/instrumentation.ts` + `scripts/worker.ts` + `scripts/scheduler.ts`), and Compose `:?error` syntax — each refuses to start the process. Set once in every prod environment, identical across replicas, distinct between staging and prod. |
+| `DATA_ENCRYPTION_KEY` | **REQUIRED** in production (≥32 chars). Dev: dev-fallback + WARN log. Test: dev-fallback (silent). | — | Production boot exits 1 if missing, too short, equal to the dev-fallback string, or still the placeholder an environment template carries. A deployment that ran on such a placeholder rotates off it: the placeholder is refused as this key and accepted as `DATA_ENCRYPTION_KEY_PREVIOUS`. Three independent checks — zod schema (`src/env.ts`), startup hook (`src/instrumentation.ts` + `scripts/worker.ts` + `scripts/scheduler.ts`), and Compose `:?error` syntax — each refuses to start the process. Set once in every prod environment, identical across replicas, distinct between staging and prod. |
 | `DATA_ENCRYPTION_KEY_PREVIOUS` | Optional (≥32 chars) | unset | Set ONLY during a master-key rotation. When set, `decryptField` tries primary, then falls back to previous on auth-tag failure. **Remove after the rotation job reports zero remaining v1 rows.** |
 | `LOOKUP_HASH_KEY` | Optional (≥32 chars) | unset — falls back to `DATA_ENCRYPTION_KEY`'s material | The key the DETERMINISTIC LOOKUP HASHES derive from (`hashForLookup`: `User.emailHash`, `UserIdentityLink.emailAtLinkTimeHash`, and `keyedChangeDigest`). **Set this to the CURRENT `DATA_ENCRYPTION_KEY` value BEFORE your first master-KEK rotation.** A lookup hash is an INDEX, not a ciphertext — the stored hash IS the lookup key and has no previous-key fallback — so while it derived from the KEK, rotating broke every email-based sign-in, SSO/OAuth account match and invite redemption (#5071). Unset reproduces the old derivation exactly, so upgrading moves no stored hash. A production boot with `DATA_ENCRYPTION_KEY_PREVIOUS` set and this unset REFUSES to start. |
 | `DERIVED_SUBKEY_KEY` | Optional (≥32 chars) | unset — falls back to `DATA_ENCRYPTION_KEY`'s material | The material every HKDF SUBKEY derives from (`deriveSubkey`): the four audit sampling seeds, the assistant answer seal, and the MCP exchanged-token signing key. **Set this to the CURRENT `DATA_ENCRYPTION_KEY` value BEFORE your first master-KEK rotation.** None of those has a previous-key fallback, so while they derived from the KEK a rotation re-decided every sampled population (the workpaper draw is specified as re-derived identically by every sweep), stopped every stored seal verifying, and failed every outstanding `ifxt_` token — whose `kid` names the API key, not a signing-key version (#5500). Unset reproduces the old derivation exactly, so upgrading moves nothing. A production boot with `DATA_ENCRYPTION_KEY_PREVIOUS` set and this unset REFUSES to start. A SIBLING of `LOOKUP_HASH_KEY`, not the same setting: an index can never rotate, a signing key should be able to. |
@@ -217,9 +217,10 @@ The system tolerates mixed state at every stage. A given environment can sit at 
            re-sealed through `sealTenantSecret` (#5969), which moves each
            `v1:` value onto the tenant's own key (`v2:`), so a rotation
            also finishes moving a tenant's credentials off the master key.
-        c2. ONCE, for the GLOBAL PII columns the per-tenant job cannot
-           reach (User and Account carry no tenantId, so its sweep
-           skips them by design):
+        c2. ONCE, for the GLOBAL columns the per-tenant job cannot
+           reach, because their table has no tenantId and its sweep
+           skips them by design: the PII of User and Account, and the
+           encrypted text of tables every tenant shares:
               npx tsx scripts/rotate-global-pii.ts            # dry run
               npx tsx scripts/rotate-global-pii.ts --execute
            It exits non-zero if any row failed. Before #5070 nothing
@@ -283,14 +284,17 @@ those.
 
 A build from before the rule "a write is always sealed" stored a text that
 begins with `v1:` or `v2:` as it was. Such a row stays in clear until its next
-save, both key rotations count it as an error, and a rotation with an error does
-not finish: `previousEncryptedDek` stays set, and `DATA_ENCRYPTION_KEY_PREVIOUS`
-has to stay too. `scripts/seal-prefixed-text.ts` finds and encrypts them.
+save or the next key rotation that reads its prefix. `scripts/seal-prefixed-text.ts`
+finds and encrypts them all.
+
+A value with the full shape of an envelope that no key opens is different: both
+key rotations count it as an error, and a rotation with an error does not
+finish. `previousEncryptedDek` stays set, and `DATA_ENCRYPTION_KEY_PREVIOUS` has
+to stay too.
 
 Run it:
 
 - once, after every container runs the build that contains the script;
-- before the next master-key or tenant-DEK rotation;
 - when a rotation reports `decrypt_failed` rows, to list them.
 
 ```bash
@@ -376,8 +380,8 @@ Success looks like:
 ```
 
 Post-flight, once every tenant is rotated:
-- [ ] Every tenant's rotation ran on a build that includes #5942, and its `KEY_ROTATION_COMPLETED` audit row shows `totalErrors: 0`. A run on an earlier build did not rotate integration credentials (`IntegrationConnection.secretEncrypted`): run that tenant again on a current build before going on.
-- [ ] Global PII columns swept once: `npx tsx scripts/rotate-global-pii.ts --execute` reports `errors=0` and a re-run reports zero rows. **`User` and `Account` are not covered by any per-tenant run** (#5070) — the per-tenant job's sweep skips a model with no `tenantId`, so its "zero v1 rows" says nothing about them.
+- [ ] Every tenant's rotation ran on a build that includes #5942, and its `KEY_ROTATION_COMPLETED` audit row shows `totalErrors: 0`. A run on an earlier build did not rotate integration credentials (`IntegrationConnection.secretEncrypted`): run that tenant again on a current build before going on. The same goes for a run whose per-field result does not name `Policy.description`: builds before that swept the manifest's columns alone.
+- [ ] Global columns swept once (the PII of `User` and `Account`, and encrypted text on tables every tenant shares, such as `Cve.summary`): `npx tsx scripts/rotate-global-pii.ts --execute` reports `errors=0` and a re-run reports zero rows. **`User` and `Account` are not covered by any per-tenant run** (#5070) — the per-tenant job's sweep skips a model with no `tenantId`, so its "zero v1 rows" says nothing about them.
 - [ ] Remove `DATA_ENCRYPTION_KEY_PREVIOUS` from env.
 - [ ] Rolling restart.
 - [ ] Verify smoke-test reads still work.
@@ -405,7 +409,7 @@ Grep the structured log stream for these keys when troubleshooting:
 | `tenant-key-manager.dek_backfilled` | key manager | `ensureTenantDek` wrote a DEK for a previously-NULL tenant (usually from the backfill script or lazy init). |
 | `tenant-key-manager.dek_backfill_raced` | key manager | Two writers concurrently tried to backfill; the loser's UPDATE was a no-op. Not an error — expected under concurrency. |
 | `key-rotation.complete` | rotation job | Rotation finished for a tenant. Includes totalScanned / totalRewritten / totalErrors / durationMs / jobRunId. |
-| `key-rotation.decrypt_failed` | rotation job | A specific v1 row couldn't decrypt. If both KEKs are configured and this fires, the row may be corrupt, encrypted with a completely unrelated key, or a text that begins with a prefix ("Values that begin with a prefix"). |
+| `key-rotation.decrypt_failed` | rotation job | A specific v1 row couldn't decrypt. If both KEKs are configured and this fires, the row may be corrupt, encrypted with a completely unrelated key, or a text with the full shape of an envelope ("Values that begin with a prefix"). |
 | `key-rotation.update_failed` | rotation job | A specific v1 row's UPDATE blew up (DB transient, likely). Counted as an error; batch continues. |
 | `AUTH`-prefixed `AuditLog` rows | audit writer | `KEY_ROTATION_INITIATED` / `KEY_ROTATION_STARTED` / `KEY_ROTATION_COMPLETED` — the hash-chained audit trail for who fired rotation when. |
 
@@ -423,7 +427,7 @@ Grep the structured log stream for these keys when troubleshooting:
 
 1. **`AuditLog` is not encrypted.** It carries the hash-chained integrity contract; encrypting the fields would break `entryHash` and our immutability trigger. Investigation needs plaintext audit entries anyway.
 
-2. **Per-tenant DEK rotation is implemented.** Both master-KEK rotation and per-tenant DEK rotation are shipped. `rotateTenantDek` in `src/lib/security/tenant-key-manager.ts` generates a fresh DEK, moves the old wrapped DEK into `Tenant.previousEncryptedDek`, and the `tenant-dek-rotation` BullMQ sweep re-encrypts every v2 ciphertext for that tenant: the manifest's columns and `TENANT_SEALED_COLUMNS`, the integration credentials sealed under the tenant's key by `sealTenantSecret` (#5969). Every credential written since #5969 is under the tenant's key. One written before it, still `v1:`, is not the tenant DEK's to rewrite; a master-key rotation of the tenant (`POST /api/t/{slug}/admin/key-rotation`, safe to run at any time) moves it onto the tenant's key, and so does the connection's next save. The admin surface is `POST /api/t/:slug/admin/tenant-dek-rotation` (OWNER-only). See the "Field Encryption" section of `CLAUDE.md` for the full flow.
+2. **Per-tenant DEK rotation is implemented.** Both master-KEK rotation and per-tenant DEK rotation are shipped. `rotateTenantDek` in `src/lib/security/tenant-key-manager.ts` generates a fresh DEK, moves the old wrapped DEK into `Tenant.previousEncryptedDek`, and the `tenant-dek-rotation` BullMQ sweep re-encrypts every v2 ciphertext for that tenant: every column the field-encryption layer writes (`encryptedColumns()`, wider than the manifest, shared tables included) and `TENANT_SEALED_COLUMNS`, the integration credentials sealed under the tenant's key by `sealTenantSecret` (#5969). Every credential written since #5969 is under the tenant's key. One written before it, still `v1:`, is not the tenant DEK's to rewrite; a master-key rotation of the tenant (`POST /api/t/{slug}/admin/key-rotation`, safe to run at any time) moves it onto the tenant's key, and so does the connection's next save. The admin surface is `POST /api/t/:slug/admin/tenant-dek-rotation` (OWNER-only). See the "Field Encryption" section of `CLAUDE.md` for the full flow.
 
 3. **Raw-SQL paths bypass the middleware.** Seeds, backfill scripts, and `$queryRawUnsafe` calls see on-disk ciphertext. This is intentional (the backfill scripts rely on it) but means debugging against a Prisma Studio session will show ciphertext for encrypted columns on production-like databases.
 
@@ -446,6 +450,7 @@ Grep the structured log stream for these keys when troubleshooting:
 | `tests/integration/field-encryption-caller-text.test.ts` | The same against real Postgres, with the field and PII layers composed |
 | `tests/unit/dek-wrap-own-key.test.ts` | Both wrap forms are read, a field read opens no `dk1:` wrap, and the writer follows the constant |
 | `tests/integration/seal-prefixed-text.test.ts` | The repair command: dry run, what it encrypts and leaves, the tenant's key, write-once tables, a rotation that finishes after it |
+| `tests/integration/key-rotation-reaches-every-encrypted-column.test.ts` | Both rotations and the global sweep over columns outside the manifest: they read with the old key gone, another tenant's stay as they were |
 | `tests/unit/encryption-dual-key.test.ts` (9) | Dual-KEK fallback during master-key rotation, three-generation round-trip |
 | `tests/unit/tenant-keys.test.ts` (20) | DEK primitives: generate/wrap/unwrap, round-trip, length + privacy invariants |
 | `tests/unit/tenant-key-manager.test.ts` (13) | Runtime layer: createTenantWithDek, ensureTenantDek, getTenantDek, LRU cache |

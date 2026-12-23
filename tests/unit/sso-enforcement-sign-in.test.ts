@@ -140,6 +140,9 @@ async function gateFor(session: string, path: string): Promise<string | null> {
 
 beforeAll(() => {
     process.env.NEXTAUTH_URL = ORIGIN;
+    // Each workspace's own policy decides here; the floor under it has its own
+    // suite (`mfa-per-workspace.test.ts`).
+    process.env.MFA_REQUIRED_FOR_EVERYONE = '0';
 });
 
 beforeEach(() => {

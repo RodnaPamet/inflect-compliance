@@ -26,3 +26,21 @@
  */
 export const DEV_FALLBACK_DATA_ENCRYPTION_KEY =
     'inflect-dev-encryption-key-not-for-production-use!!';
+
+/**
+ * How the environment templates spell "put a key here". Each form holds a `_`
+ * or a `-`, which `openssl rand -base64` and `-hex` never print, so a key made
+ * the documented way cannot match.
+ */
+const PLACEHOLDER_KEY = /^["'\s]*(?:change[_-]me|replace[_-]me|your[_-]encryption[_-]key)/i;
+
+/**
+ * True for a key left as an environment template wrote it. It is long enough
+ * to pass the length check, and it is as public as the dev fallback, so
+ * production refuses it the same way. Asked of the primary key only: a
+ * deployment that ran on one rotates off it by naming it as
+ * `DATA_ENCRYPTION_KEY_PREVIOUS`.
+ */
+export function isPlaceholderEncryptionKey(key: string): boolean {
+    return PLACEHOLDER_KEY.test(key);
+}

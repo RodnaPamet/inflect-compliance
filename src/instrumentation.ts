@@ -103,10 +103,21 @@ export async function register() {
             const { checkProductionEncryptionKey, runEncryptionSentinel } =
                 await import('@/lib/security/startup-encryption-check');
 
-            const config = checkProductionEncryptionKey(process.env);
-            if (!config.ok) {
+            // AUTH_SECRET signs every session, and must not be an environment
+            // template's value. Asked here for the reason above. The web tier
+            // is the only process that reads it, so the worker and the
+            // scheduler have no check of their own beyond the env schema.
+            const { templateSecretRefusal } = await import('@/lib/security/template-secrets');
+            const authSecretRefusal = templateSecretRefusal(
+                'AUTH_SECRET',
+                process.env.AUTH_SECRET,
+                process.env,
+            );
 
-                console.error('[startup] FATAL: ' + config.reason);
+            const config = checkProductionEncryptionKey(process.env);
+            if (authSecretRefusal || !config.ok) {
+                if (authSecretRefusal) console.error('[startup] FATAL: ' + authSecretRefusal);
+                if (!config.ok) console.error('[startup] FATAL: ' + config.reason);
                 process.exit(1);
             }
 

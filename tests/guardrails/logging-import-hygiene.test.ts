@@ -163,6 +163,9 @@ describe('Dynamic require() usage is minimized', () => {
         // import graph clean of direct prisma (so no-direct-prisma
         // ratchet stays green for the rest of the file).
         'app-layer/usecases/vendor-assessment-review.ts': ['@/lib/prisma', '@/env'],
+        // Not a require() of this module: the source text of the worker thread
+        // that parses a PDF, which has no import of its own to use.
+        'app-layer/services/pdf-text.ts': ['node:worker_threads', 'pdf-parse/lib/pdf-parse.js'],
     };
 
     it('no unexpected require() in src/ files', async () => {

@@ -31,7 +31,9 @@ import type {
     SpDeltaPage,
     SpSubscription,
 } from './types';
+import { badRequest } from '@/lib/errors/types';
 import { graphHeaders } from '@/lib/http/graph-headers';
+import { readBytesBounded } from '@/lib/http/read-bytes-bounded';
 
 const GRAPH_ORIGIN = 'https://graph.microsoft.com';
 const GRAPH = `${GRAPH_ORIGIN}/v1.0`;
@@ -293,13 +295,21 @@ export class SharePointClient extends BaseIntegrationClient<SharePointConnection
         );
     }
 
-    /** Download a file's bytes. (ArrayBuffer — SP-3 wraps it as a File.) */
-    async downloadItemContent(driveId: string, itemId: string): Promise<ArrayBuffer> {
+    /**
+     * Download a file's bytes. (ArrayBuffer — SP-3 wraps it as a File.)
+     *
+     * `maxBytes` is required: how much of a remote file to take into memory is
+     * the caller's decision. A larger file is refused with the code an upload
+     * over the limit gets, and the transfer stops there.
+     */
+    async downloadItemContent(driveId: string, itemId: string, maxBytes: number): Promise<ArrayBuffer> {
         await this.assertDriveAllowed(driveId);
         const url = `${GRAPH}/drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(itemId)}/content`;
         const res = await this.request(url, { headers: this.headers });
         if (!res.ok) throw new Error(`Graph download ${itemId} → ${res.status}`);
-        return res.arrayBuffer();
+        const bytes = await readBytesBounded(res, maxBytes);
+        if (!bytes) throw badRequest('FILE_TOO_LARGE', `File exceeds maximum size of ${maxBytes} bytes`);
+        return bytes;
     }
 
     /**

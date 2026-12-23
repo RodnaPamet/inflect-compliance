@@ -77,6 +77,9 @@ const ADMIN_ONLY_ROUTES = [
     // `admin.tenant_lifecycle`: it hands every record of the module to one
     // person, and the usecase refuses a key, an agent and a job.
     'admin/module-exports/[moduleId]/route.ts',
+    // Agents' use of each module (Inflect Business P12.3c). `admin.view`:
+    // counts only, read beside the engine gate on the AI features page.
+    'admin/module-agent-usage/route.ts',
     // The Managed Agents switch, the workspace's half (#5964). GET admin.view
     // (every admin sees whether the engine is on); PUT admin.tenant_lifecycle,
     // and the usecase refuses a key, an agent and a job.

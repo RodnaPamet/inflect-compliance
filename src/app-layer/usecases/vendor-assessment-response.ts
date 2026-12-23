@@ -99,6 +99,10 @@ async function makeExternalAuditCtx(
 
 // ─── Types ─────────────────────────────────────────────────────────
 
+/**
+ * A question as its respondent sees it. How the workspace scores the answer
+ * (weight, points, risk points) is the reviewer's and is never part of it.
+ */
 export interface ResponseQuestion {
     id: string;
     sortOrder: number;
@@ -112,9 +116,8 @@ export interface ResponseQuestion {
         | 'SCALE'
         | 'FILE_UPLOAD';
     required: boolean;
-    weight: number;
-    optionsJson: unknown;
-    scaleConfigJson: unknown;
+    optionsJson: Array<{ label: string; value: string }> | null;
+    scaleConfigJson: { min?: number; max?: number; labels?: string[] } | null;
 }
 
 export interface ResponseSection {
@@ -228,7 +231,6 @@ export async function loadResponseByToken(
                                     prompt: true,
                                     answerType: true,
                                     required: true,
-                                    weight: true,
                                     optionsJson: true,
                                     scaleConfigJson: true,
                                 },
@@ -277,9 +279,8 @@ export async function loadResponseByToken(
                     prompt: q.prompt,
                     answerType: q.answerType,
                     required: q.required,
-                    weight: q.weight,
-                    optionsJson: q.optionsJson,
-                    scaleConfigJson: q.scaleConfigJson,
+                    optionsJson: respondentOptions(q.optionsJson),
+                    scaleConfigJson: respondentScale(q.scaleConfigJson),
                 })),
             })),
         },
@@ -287,6 +288,38 @@ export async function loadResponseByToken(
             questionId: a.questionId,
             answerJson: a.answerJson,
         })),
+    };
+}
+
+/**
+ * The stored choices as the respondent may see them. Built member by member:
+ * a stored choice also carries its points, and a member added to it later
+ * stays out of the public payload until somebody puts it here.
+ */
+function respondentOptions(optionsJson: unknown): ResponseQuestion['optionsJson'] {
+    if (!Array.isArray(optionsJson)) return null;
+    return optionsJson.flatMap((item: unknown) => {
+        if (!item || typeof item !== 'object') return [];
+        const { label, value } = item as { label?: unknown; value?: unknown };
+        if (typeof value !== 'string') return [];
+        return [{ label: typeof label === 'string' ? label : value, value }];
+    });
+}
+
+/** The scale's ends and their names, and nothing else stored beside them. */
+function respondentScale(scaleConfigJson: unknown): ResponseQuestion['scaleConfigJson'] {
+    if (!scaleConfigJson || typeof scaleConfigJson !== 'object') return null;
+    const { min, max, labels } = scaleConfigJson as {
+        min?: unknown;
+        max?: unknown;
+        labels?: unknown;
+    };
+    return {
+        ...(typeof min === 'number' ? { min } : {}),
+        ...(typeof max === 'number' ? { max } : {}),
+        ...(Array.isArray(labels)
+            ? { labels: labels.filter((l): l is string => typeof l === 'string') }
+            : {}),
     };
 }
 

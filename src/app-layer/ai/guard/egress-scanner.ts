@@ -9,9 +9,10 @@
  *
  * Unlike the injection scanner it does NOT lower-case (secret shapes such as
  * `AKIA…` are case-sensitive); it applies only the confidentiality-preserving
- * folds — zero-width strip, whitespace collapse, and encoded-blob decode — so
- * a base64-wrapped key is still caught. It returns a verdict + rule ids only,
- * never the raw secret material.
+ * folds — full-width and other compatibility letters read as ASCII, zero-width
+ * strip, whitespace collapse, and encoded-blob decode — so a base64-wrapped key
+ * is still caught. It returns a verdict + rule ids only, never the raw secret
+ * material.
  *
  * Verdict mapping:
  *   - malicious  — any `high`-severity egress rule fired (a real secret shape).
@@ -58,6 +59,21 @@ function foldForEgress(input: string): string {
     if (extra.length) out = `${out} ${extra.join(' ')}`;
     out = out.replace(/[ \t]+/g, ' ');
     return out;
+}
+
+/**
+ * Read a full-width letter, or any other compatibility form of ONE ASCII
+ * character, as that character (NFKC). Every rule is written over ASCII.
+ *
+ * One character at a time, because NFKC over a whole text costs the square of
+ * its longest run of combining marks. A sign that stands for several characters
+ * is left alone: "№" read as "No" would join the reference written after it.
+ */
+function foldToAscii(input: string): string {
+    return input.replace(/[^\x00-\x7F]/gu, (c) => {
+        const folded = c.normalize('NFKC');
+        return folded.length === 1 ? folded : c;
+    });
 }
 
 /**
@@ -127,7 +143,7 @@ export function scanEgress(payload: unknown): ScanResult {
 
     if (leaves.length === 0) return { verdict: 'clean', ruleIds: [] };
 
-    const combined = foldForEgress(leaves.join('\n'));
+    const combined = foldForEgress(foldToAscii(leaves.join('\n')));
     if (!combined) return { verdict: 'clean', ruleIds: [] };
 
     const ruleIds: string[] = [];

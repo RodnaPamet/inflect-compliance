@@ -62,8 +62,11 @@
 import { cleanUpManagedAgentsBeforePurge, type PurgeCleanupSummary } from '@/app-layer/usecases/managed-agents-cleanup';
 import { deleteTenantStoredFiles } from '@/app-layer/services/tenant-stored-files';
 import { runInGlobalContext } from '@/lib/db-context';
+import { TENANT_TX_MAX_WAIT_MS } from '@/lib/db/concurrency-limits';
+import { failureCode } from '@/lib/errors/failure-code';
 import { internal } from '@/lib/errors/types';
 import type { PrefixDeleteResult } from '@/lib/storage/types';
+import { recordTenantPurgeFailure } from '@/lib/observability/integration-metrics';
 import { logger } from '@/lib/observability/logger';
 
 /**
@@ -158,13 +161,35 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
 /** Days a soft-deleted tenant is recoverable before its data is purged. */
 export const DEFAULT_TENANT_PURGE_GRACE_DAYS = 90;
 
+/**
+ * How long one workspace's purge may take before it is rolled back.
+ *
+ * It empties hundreds of tables in one transaction, so its size is the
+ * workspace's, where every other job's is a page or a batch (two minutes at
+ * most). Measured on a small shared machine, a row costs about 80 microseconds
+ * with its foreign keys checked: a million rows is under two minutes. Fifteen
+ * leaves room for ten times that, or for a production database that much
+ * slower. Nothing waits for it: the workspace is deleted, the locks are on its
+ * own rows, and the job holds one connection, at night. It is finite so that a
+ * purge that is stuck gives both back. Prisma's limit alone would not do that:
+ * it is read between statements, so a statement waiting for a lock outlives it.
+ * The same limit is therefore set on each statement, in the database. Nothing
+ * else in the application, the pooler or the database ends a statement.
+ */
+export const TENANT_PURGE_TX_TIMEOUT_MS = 15 * 60_000;
+
 export interface TenantPurgeOptions {
     now?: Date;
     graceDays?: number;
     /** Report what WOULD be deleted and change nothing. */
     dryRun?: boolean;
-    /** Purge only this tenant, ignoring the grace period. For operator use. */
+    /**
+     * Purge only this tenant, ignoring the grace period. For operator use: a
+     * failure is thrown as it is, not counted.
+     */
     tenantId?: string;
+    /** Override `TENANT_PURGE_TX_TIMEOUT_MS` (for testing). */
+    txTimeoutMs?: number;
 }
 
 export interface TenantPurgeResult {
@@ -344,6 +369,10 @@ export function deletionOrder(nodes: readonly TableNode[]): string[] {
  * Returns one result per tenant purged. A tenant with nothing left to delete
  * still returns a result with `totalRows: 0` — "already empty" and "not
  * considered" must not look the same to whoever reads the job output.
+ *
+ * One that cannot be purged keeps everything it has and does not hold the ones
+ * after it. The run then throws, so the job is seen to have failed, and the
+ * tombstone is read again on the next run.
  */
 export async function purgeSoftDeletedTenants(
     options: TenantPurgeOptions = {},
@@ -363,7 +392,8 @@ export async function purgeSoftDeletedTenants(
             options.tenantId
                 ? `SELECT id, slug, "deletedAt" FROM "Tenant" WHERE id = '${options.tenantId.replace(/'/g, "''")}'`
                 : `SELECT id, slug, "deletedAt" FROM "Tenant"
-                    WHERE "deletedAt" IS NOT NULL AND "deletedAt" < '${cutoff.toISOString()}'`,
+                    WHERE "deletedAt" IS NOT NULL AND "deletedAt" < '${cutoff.toISOString()}'
+                    ORDER BY "deletedAt", id`,
         )) as Array<{ id: string; slug: string; deletedAt: Date | null }>;
 
         if (tenants.length === 0) return [];
@@ -372,8 +402,11 @@ export async function purgeSoftDeletedTenants(
             (t) => !TENANT_PURGE_RETAINED.has(t),
         );
 
+        const txTimeoutMs = options.txTimeoutMs ?? TENANT_PURGE_TX_TIMEOUT_MS;
         const results: TenantPurgeResult[] = [];
-        for (const tenant of tenants) {
+        // The table being emptied, for the log of a purge that fails in it.
+        let table: string | undefined;
+        const purgeTenant = async (tenant: (typeof tenants)[number]): Promise<void> => {
             // STEP 5c (#4166): WHAT INFLECT CREATED AT ANTHROPIC, FIRST.
             //
             // Before the transaction below deletes the connection (and its key),
@@ -398,10 +431,14 @@ export async function purgeSoftDeletedTenants(
             // roll back the ones that already succeeded.
             const purged = await (
                 db as unknown as {
-                    $transaction: <T>(fn: (tx: unknown) => Promise<T>) => Promise<T>;
+                    $transaction: <T>(
+                        fn: (tx: unknown) => Promise<T>,
+                        limits: { maxWait: number; timeout: number },
+                    ) => Promise<T>;
                 }
             ).$transaction(async (txRaw) => {
                 const tx = txRaw as typeof raw;
+                await tx.$executeRawUnsafe(`SET LOCAL statement_timeout = ${txTimeoutMs}`);
                 // STILL DELETED? The list was read before the tenants ahead of
                 // this one were purged and Anthropic was asked, minutes ago. A
                 // workspace restored since keeps its rows and its files, and
@@ -414,14 +451,15 @@ export async function purgeSoftDeletedTenants(
                     )) as unknown[];
                     if (still.length === 0) return null;
                 }
-                return purgeOneTenant(tx, tenant.id, order, dryRun);
-            });
+                return purgeOneTenant(tx, tenant.id, order, dryRun, (name) => { table = name; });
+            }, { maxWait: TENANT_TX_MAX_WAIT_MS, timeout: txTimeoutMs });
+            table = undefined;
             if (!purged) {
                 logger.warn('tenant purge: no longer deleted, so nothing was purged', {
                     component: 'tenant-purge',
                     tenantId: tenant.id,
                 });
-                continue;
+                return;
             }
             const { deleted, totalRows } = purged;
             // THE STORED FILES, ONCE THE ROWS ARE COMMITTED GONE. Outside the
@@ -449,6 +487,30 @@ export async function purgeSoftDeletedTenants(
                 dryRun,
                 retained: [...TENANT_PURGE_RETAINED],
             });
+        };
+
+        let failed = 0;
+        for (const tenant of tenants) {
+            table = undefined;
+            try {
+                await purgeTenant(tenant);
+            } catch (err) {
+                failed += 1;
+                if (!dryRun) recordTenantPurgeFailure();
+                logger.error('tenant purge failed; the workspace keeps its data and is tried again on the next run', {
+                    component: 'tenant-purge',
+                    tenantId: tenant.id,
+                    code: failureCode(err),
+                    ...(table ? { table } : {}),
+                    dryRun,
+                });
+                if (options.tenantId) throw err;
+            }
+        }
+        if (failed > 0) {
+            throw internal(
+                `${failed} of ${tenants.length} deleted workspaces could not be purged. Each keeps its data and is tried again on the next run.`,
+            );
         }
         return results;
     });
@@ -482,10 +544,12 @@ async function purgeOneTenant(
     tenantId: string,
     order: readonly string[],
     dryRun: boolean,
+    onTable: (table: string) => void,
 ): Promise<{ deleted: Record<string, number>; totalRows: number }> {
     const deleted: Record<string, number> = {};
     let totalRows = 0;
     for (const table of order) {
+        onTable(table);
         // Table names come from the catalogue, never from a caller — and even
         // so, an audit table reaching here is a bug that must not proceed.
         if (NEVER_DML.has(table)) {
