@@ -99,7 +99,7 @@ curl -X POST http://localhost:3000/api/staging/seed \
 
 The API endpoint is **triple-gated**:
 1. `NODE_ENV` must not be `production`
-2. `STAGING_SEED_TOKEN` env var must be set
+2. `STAGING_SEED_TOKEN` env var must be set, and not to the value the template publishes
 3. `x-seed-token` header must match
 
 ### Demo credentials

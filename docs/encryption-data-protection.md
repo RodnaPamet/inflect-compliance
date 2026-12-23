@@ -441,7 +441,7 @@ All 12 critical entity models are intercepted by `SOFT_DELETE_MODELS` in the sof
 
 1. **DATA_ENCRYPTION_KEY rotation** goes through the dual-key path in the table above: the outgoing key stays set as `DATA_ENCRYPTION_KEY_PREVIOUS` while the `key-rotation` job re-wraps each tenant's DEK and re-encrypts the remaining `v1:` values.
 2. During rotation, new writes use the new key and existing values still read: `decryptField` tries the primary key and falls back to `DATA_ENCRYPTION_KEY_PREVIOUS`. Removing that variable before every tenant has been swept is what makes values unreadable, not the rotation itself. `v2:` values are wrapped under the tenant DEK and are untouched by a master-key rotation.
-3. **AUTH_SECRET** rotation invalidates all existing sessions immediately — users must re-authenticate. (`JWT_SECRET` is still required by the env schema but signs nothing since the legacy `token` cookie was removed.)
+3. **AUTH_SECRET** rotation invalidates all existing sessions immediately — users must re-authenticate. It also ends every authenticator-app enrolment: the stored TOTP secrets are encrypted under a key derived from it, with no previous-key fallback (`src/lib/security/totp-crypto.ts`), so each enrolment has to be removed and set up again before its owner can pass the code step. An admin who is not waiting on a code themselves can remove one; otherwise the operator deletes the `UserMfaEnrollment` rows. (`JWT_SECRET` is still required by the env schema but signs nothing since the legacy `token` cookie was removed.)
 
 ### Rows written before a column was encrypted
 
