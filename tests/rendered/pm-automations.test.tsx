@@ -418,6 +418,8 @@ describe('templates and the builder', () => {
         expect(within(needed).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['A name.', 'A trigger.', "The action's required fields."]);
         expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled();
         expect(screen.queryByRole('radio', { name: 'Off' })).toBeNull();
+        // Nothing is said about the trigger before one is chosen.
+        expect(screen.queryByText(/^This trigger names no work item/)).toBeNull();
         unmount();
         show(builder({ target: { mode: 'edit', rule: RULE } }));
         expect(await screen.findByRole('radio', { name: 'Off' })).toBeInTheDocument();
