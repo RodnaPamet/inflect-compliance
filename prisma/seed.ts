@@ -17,6 +17,9 @@ import {
 import { loadCatalogFile } from './catalog-loader';
 import { fixtureArray, fixtureObject } from './fixture-io';
 import { seedRiskTemplates } from './risk-template-fixtures';
+import { closeQueue } from '@/app-layer/jobs/queue';
+import { disconnectRedis } from '@/lib/redis';
+import { PM_SEED_OWNER_EMAIL, PM_SEED_WORKSPACE_SLUG, seedPmWorkspace } from './pm-workspace-seed';
 import { parseIsoClause } from '@/lib/controls/control-taxonomy';
 import path from 'node:path';
 import { syncLibrariesAtStartup } from '@/app-layer/usecases/library-sync';
@@ -319,6 +322,14 @@ async function main() {
         create: { tenantId: clientWorkspace.id, userId: clientUser.id, role: 'CLIENT', clientLevel: 'MANAGER', acceptedAt: new Date() },
     });
     console.log('✅ Audit firm:', firm.name, '— client workspace', clientWorkspace.slug, '(Client:', clientUser.email + ')');
+
+    // ─── A workspace that holds the PM module (Islestone module HM) ───
+    //
+    // An organization of its own, granted PM and nothing else, so the nightly
+    // scan and the browser suite can open the module's pages. Why it is not
+    // `acme-org`, and what the release flag must name: `pm-workspace-seed.ts`.
+    const pmWorkspace = await seedPmWorkspace(prisma, pwd);
+    console.log(`✅ PM workspace: ${PM_SEED_WORKSPACE_SLUG} (OWNER: ${PM_SEED_OWNER_EMAIL}), its records: ${pmWorkspace.records}`);
 
     // ─── Seed clauses ───
     const clauseData = [
@@ -1814,4 +1825,12 @@ main()
         console.error('❌ Seed failed:', err);
         process.exitCode = 1;
     })
-    .finally(() => prisma.$disconnect());
+    .finally(async () => {
+        // The PM workspace's records go through usecases that publish change
+        // notices and queue follow-ups (search text). With REDIS_URL set, as the
+        // scans and the E2E job have it, an open connection would keep this
+        // process alive for ever after its last line.
+        await closeQueue();
+        await disconnectRedis();
+        await prisma.$disconnect();
+    });
