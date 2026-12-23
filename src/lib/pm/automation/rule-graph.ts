@@ -152,7 +152,11 @@ export function layoutRuleGraph(graph: RuleGraph): Map<string, { x: number; y: n
             g.setNode(card.id, { width: size.width, height: size.height });
         }
         for (const a of graph.arrows) g.setEdge(a.source, a.target, {}, a.id);
-        dagre.layout(g);
+        // While no two arrows meet at a card, dagre's first order (the arrows' own, Next before
+        // Otherwise) crosses nothing. Its search for a better one would turn a pair of equals
+        // round, and the Otherwise arrow, which leaves a card at its foot, would pass behind it.
+        const alone = new Set(graph.arrows.map((a) => a.target)).size === graph.arrows.length;
+        dagre.layout(g, { disableOptimalOrderHeuristic: alone });
         let minX = Infinity;
         let minY = Infinity;
         const centres = connected.map((card) => {
