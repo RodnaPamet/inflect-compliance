@@ -5963,6 +5963,57 @@ after a collection:
   connections passed five seconds. In waves of twenty all opened. It matters when
   the collaboration server restarts under many tabs.
 
+As built (A41d, the reads A41a reported; plan checks, buffers a read):
+
+| Read | Budget at 10k | Before | After | At 100k, of its budget |
+|---|---|---|---|---|
+| A project's list, by updated | 500 | 514 | 436 | 484 of 500 |
+| A project's list, by created | 500 | 549 | 436 | 484 of 500 |
+| The paperclip counts of a page | 600 | 642 | 508 | 621 of 900 |
+| Refs, 100 ids | 420 | 659 | 562 | 558 of 450 |
+| My work, "To review" (79 waiting; 958 at 100k) | 200 | 3,437 | 1,084 | 8,242 of 16,000 |
+| The execution log, a status nothing has | none of its own | 5,403 | 97 | |
+
+- **A list reads the review mark, not the reviews.** `ReviewRepository.glanceOf` takes
+  the two newest rounds of a page's items, and looks at a step and its reviewers only
+  where the newest round is open, at a step count only where it is planned. The rows
+  of a list no longer carry rounds, steps and reviewers as Prisma relations.
+- **An item's rounds are found by a hash index**, the module's first. PostgreSQL 16
+  walks a b-tree from its root for every id of an array, so a list of 51 items paid
+  154 pages at 100k to learn that seven have a review. The hash index is a page an
+  item, at both sizes. The planner answers `= ANY` with a b-tree or the whole table
+  instead, so the ids are joined one by one.
+- **"To review" and the reviewer filter ask for the items first**
+  (`ReviewRepository.itemIdsAsking`), then list them by id. Above 2,000 items the
+  list keeps the filter it had, which gives the same answer.
+- **No index names a status where row-level security keeps it from being searched
+  on.** Migration `20270214100000` drops four such indexes. Two gave way to partial
+  ones (`WorkItemReviewStep_open`, `PmAutomationExecution_not_succeeded`), the rounds'
+  to the hash index, and `WebhookDelivery`'s to nothing. That nothing read the
+  executions' and the webhooks' was measured: with both recreated, no plan of all the
+  checks names either. A fifth, a reviewer's, now holds `outcome` too.
+- **The execution log filtered by a status** reads the ids from the partial index,
+  then the rows. "Succeeded" still walks the log, newest first, where most rows are.
+- **Two reads stay over, and a query cannot mend them.** 100 items probed by key are
+  400 of the refs' 420. "To review" had its budget measured on empty review tables:
+  its 79 items are 317 buffers, the page's labels 125, and the open rounds it shows
+  408. Only a mark kept on the item itself would take those away, or other budgets.
+  That is the owner's to decide; `overBudget` holds both to what was measured.
+- **"Try again" (A41c) needs nobody.** A page refused so asks again every five seconds
+  with a new token and the same document, so nothing typed is lost; it is shown as
+  last stored after four. An item's presence does the same. A dropped connection comes
+  back after 1 second, doubling to 30, without a limit (Hocuspocus's provider). Only a
+  refusal for want of access ends it. The five seconds have no jitter, but each wave
+  is served in part, so the rest shrinks. Nothing was changed.
+- **The Inbox and the notices' purge read `Notification`, which is Platform's, so no
+  index was added.** Measured at 10k:
+  `(tenantId, userId, createdAt DESC, id DESC)` in place of `(tenantId, userId)` takes
+  the Inbox's page and count from 1,269 to 265 and the digest's unread from 923 to
+  230; a new notice then writes 1,353 bytes of WAL where it wrote 1,192 (13 % more).
+  Two partial indexes, on `archivedAt` and on the `readAt` of those not archived,
+  take what the purge reads to find a page from 3,521 to 348. A new notice touches
+  neither; marking one read writes about 10 % more.
+
 As built (H, the hardening gate: Islestone's Hardening H1 to H5, read for this module;
 performance is A41's):
 
