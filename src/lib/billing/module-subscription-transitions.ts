@@ -19,7 +19,8 @@
  * ═══ THE TRANSITIONS ═══
  *
  *   TRIAL_STARTED      no subscription  → TRIALING (trial, then grace)
- *                      any subscription → REFUSED TRIAL_ALREADY_USED
+ *                      any subscription → REFUSED TRIAL_ALREADY_USED (on
+ *                                         any offer sharing a module, P12.H)
  *   ACTIVATED          anything         → ACTIVE (a reactivation clears
  *                                         every date; seats as given, else kept)
  *   PAYMENT_FAILED     ACTIVE           → PAST_DUE, grace from the event
@@ -65,10 +66,33 @@
  * payment is in doubt. That is REFUSED PAYMENT_HELD_FOR_MODULE, except for
  * the operator's payment result, which is the reconciler's to send. An offer
  * that shares no module (CRM beside a held ERP) is not touched.
+ *
+ * ═══ A MODULE IS STARTED ONCE (P12.H) ═══
+ *
+ * Order and trials are about modules, not only offers. Before P12.H an event
+ * that created a subscription was judged against its own offer alone, so a
+ * Business subscription ended in a downgrade to CRM did not stop an ERP
+ * subscription from being created: a late ERP activation that happened
+ * before the downgrade, or a second trial, silently gave ERP back. Now, when
+ * another of the organization's subscriptions shares a module with the offer
+ * (`sharedOfferLastEventAt`, the latest event any of them has seen), an
+ * event that would create this one is:
+ *
+ *   - REFUSED TRIAL_ALREADY_USED when it is a trial: a module is tried once,
+ *     the rule the owner's own trial already asks (`moduleTrialRefusal`);
+ *   - STALE OLDER_THAN_SHARED_OFFER_EVENT when it happened no later than that
+ *     event: it predates what the organization's subscriptions have since
+ *     said about the module, so it cannot bring the module back.
+ *
+ * An activation that happens after it still creates the subscription: buying
+ * ERP again after a downgrade is a new purchase. The held-payment refusal
+ * above is asked first, so a doubt about a payment is named as one.
  */
 import {
     MODULE_PLAN_BOUNDS,
     MODULE_PLAN_DEFAULTS,
+    OFFER_MODULES,
+    type ModuleOfferId,
     type ModuleSubscriptionStatusId,
 } from './module-plans';
 
@@ -154,8 +178,11 @@ export type ModuleBillingPlan =
     | { readonly outcome: 'APPLIED'; readonly create: boolean; readonly next: ModuleSubscriptionState }
     /** Observed: the state stays, `lastEventAt` moves. */
     | { readonly outcome: 'IGNORED'; readonly code: ModuleBillingIgnoreReason; readonly next: ModuleSubscriptionState }
-    /** No later than the last event seen: nothing is written to the subscription. */
-    | { readonly outcome: 'STALE'; readonly code: 'OLDER_THAN_LAST_EVENT' }
+    /**
+     * No later than the last event seen, by this subscription or (for an
+     * event that would create it) by one sharing a module: nothing is written.
+     */
+    | { readonly outcome: 'STALE'; readonly code: 'OLDER_THAN_LAST_EVENT' | 'OLDER_THAN_SHARED_OFFER_EVENT' }
     /** Not a valid event for this subscription: nothing is written to it. */
     | { readonly outcome: 'REFUSED'; readonly code: ModuleBillingRefusal };
 
@@ -228,6 +255,34 @@ function underHold(current: CurrentModuleSubscription, e: ModuleBillingEventFact
 export interface ModuleBillingContext {
     /** Another subscription whose offer shares a module with this one holds a payment. */
     readonly heldOnSharedModule?: boolean;
+    /**
+     * The latest event seen by any other subscription whose offer shares a
+     * module with this one, in any status; `null` or absent when there is none.
+     */
+    readonly sharedOfferLastEventAt?: Date | null;
+}
+
+/** One of the organization's other subscriptions, as the context reads it. */
+export interface OtherModuleSubscription {
+    readonly offer: string;
+    readonly paymentHeldSince: Date | null;
+    readonly lastEventAt: Date;
+}
+
+/**
+ * The context of an event on `offer`, from the organization's other
+ * subscriptions: the writer's one rule, which a fold of the event log asks too.
+ */
+export function billingContextOf(offer: ModuleOfferId, others: readonly OtherModuleSubscription[]): ModuleBillingContext {
+    const modules = OFFER_MODULES[offer];
+    const sharing = others.filter(
+        (o) => o.offer !== offer && (OFFER_MODULES[o.offer as ModuleOfferId] ?? []).some((m) => modules.includes(m)),
+    );
+    const latest = sharing.reduce<Date | null>(
+        (at, o) => (at === null || o.lastEventAt.getTime() > at.getTime() ? o.lastEventAt : at),
+        null,
+    );
+    return { heldOnSharedModule: sharing.some((o) => o.paymentHeldSince !== null), sharedOfferLastEventAt: latest };
 }
 
 export function planModuleBillingEvent(
@@ -237,8 +292,15 @@ export function planModuleBillingEvent(
     context: ModuleBillingContext = {},
 ): ModuleBillingPlan {
     const plan = planOwn(current, e, now);
-    if (context.heldOnSharedModule !== true || plan.outcome !== 'APPLIED' || reconciles(e)) return plan;
-    if (current === null || raises(current, plan.next)) return { outcome: 'REFUSED', code: 'PAYMENT_HELD_FOR_MODULE' };
+    if (plan.outcome !== 'APPLIED') return plan;
+    if (context.heldOnSharedModule === true && !reconciles(e) && (current === null || raises(current, plan.next))) {
+        return { outcome: 'REFUSED', code: 'PAYMENT_HELD_FOR_MODULE' };
+    }
+    const shared = context.sharedOfferLastEventAt ?? null;
+    if (current === null && shared !== null) {
+        if (e.kind === 'TRIAL_STARTED') return { outcome: 'REFUSED', code: 'TRIAL_ALREADY_USED' };
+        if (e.occurredAt.getTime() <= shared.getTime()) return { outcome: 'STALE', code: 'OLDER_THAN_SHARED_OFFER_EVENT' };
+    }
     return plan;
 }
 

@@ -7564,8 +7564,56 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   back when it is on again), switching on saves at once, both through
   `PUT /api/org/:slug/modules`, and a refusal is shown in that workspace's
   row. Paid checkout reads as off (`paidCheckout: 'OFF'`) and self-hosted
-  billing as every held module open in full; no price is shown. The org edition rule is an
-  allowlist, so an Audit firm never reaches the page.
+  billing as every held module open in full; no price is shown. Between the
+  plans and the switches sit the seats (P12.3a2): per granted module, the
+  count its plans buy and each live seat with its holder or invitation.
+  "Seat" is offered only while the module is held in full and a seat is
+  free; its dialog lists `GET /api/org/:slug/module-seats/candidates`
+  (`listModuleSeatCandidates`: each ACTIVE, non-confined member of a live
+  workspace of the organization without a CLAIMED seat of the module, which
+  is exactly whom `assignModuleSeat` takes, read by id because names are
+  encrypted, and sorted in memory). Releasing asks first. After either act
+  the page is read again, so every count is the server's. The org edition
+  rule is an allowlist, so an Audit firm never reaches the page.
+- **A new workspace keeps the modules its creator chose, decided in the
+  creating transaction** (P12.3b, `createTenantUnderOrg`, body `modules`).
+  The choice is the U26 opt-out written at birth, by the grant writer
+  (`org-module-grants.ts`, whose three new verbs have `org-tenants.ts` as their
+  one caller): `planNewWorkspaceModulesInTx` takes the organization's grant
+  lock and reads its live grants and mode BEFORE the workspace row,
+  `applyNewWorkspaceModulesInTx` writes an opt-out per unchosen module after
+  it, and a module the organization does not hold refuses the whole creation
+  (409 `MODULE_NOT_GRANTED_TO_ORGANIZATION`, nothing created). Absent keeps
+  every granted module, as before; the choice only narrows, and a module
+  granted later still reaches the workspace. Each opt-out is audited
+  `ORG_MODULE_WORKSPACE_OPTED_OUT` with `atCreation: true`, after the commit.
+  The response then carries `access`, the server's review of the result
+  (`readModuleAccess` for the creator: FULL, READ_ONLY, NEEDS_SEAT, NOT_HELD
+  or SWITCHED_OFF per granted module, the mode, the admins provisioned),
+  null when it cannot be read; the form shows it, and "Open workspace" goes
+  to the first module held in full in explicit mode (else the workspace's
+  tasks, never the dashboard that mode refuses), otherwise to the framework
+  or dashboard as before. In explicit mode the form offers no framework.
+- **The owner's export, agents by module and CRM's first lead are screens
+  over the server's own reads** (P12.3c). `admin/modules` shows a section
+  per module whose export is open or whose window closed
+  (`ModuleRecordsSection`, three explicit reads of
+  `admin/module-exports/<M>`), and a download reads EVERY page of one kind
+  before it saves a file (`collectModuleExport`): a refusal, a failed or
+  misshapen page, a changed contract, a repeated cursor or
+  `MODULE_EXPORT_MAX_PAGES` saves nothing, never part of a kind. The AI
+  features page shows "Agents by module" (`readModuleAgentUsage`, route
+  `admin/module-agent-usage`, `admin.view`, a Platform root): per module the
+  workspace holds in full or read only, its agent tools in this build, the
+  agents not retired granted one, the module tool calls of the last 30 days
+  from the funnel's `MCP_TOOL_INVOKED` rows, and its MODULE proposals by
+  status. Counts only, the grant read capped and `truncated` past it. It is
+  the Platform's read of the agentic tables; module code still reads none.
+  An empty CRM (no account, no open lead) offers its first lead or an import
+  on the CRM home, as the person's keys allow; `crm/leads?new=1` opens the
+  new-lead form for a `crm.leads_manage` holder and the parameter is cleared
+  when it closes. ERP has no opening balances to offer until its ledger
+  phase.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

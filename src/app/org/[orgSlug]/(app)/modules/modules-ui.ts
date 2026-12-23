@@ -1,7 +1,7 @@
 /**
  * The organization's modules page (Inflect Business P12.3a): the badge each
- * plan status, module access and commercial phase reads as, and the command
- * id a trial is started with.
+ * plan status, module access and commercial phase reads as, the command id a
+ * trial is started with, and the seats still free of a module (P12.3a2).
  *
  * Every map is keyed by the server's own union, so a status, an access level
  * or a phase the server gains fails `tsc` here until it is given a badge.
@@ -12,6 +12,7 @@ import type {
     CommercialPhase,
     ModuleSubscriptionStatusId,
 } from '@/lib/billing/module-plans';
+import type { OrgModuleSeatSummary } from '@/app-layer/usecases/module-seats';
 
 export const SUBSCRIPTION_STATUS_BADGE: Readonly<Record<ModuleSubscriptionStatusId, StatusBadgeVariant>> = {
     TRIALING: 'info',
@@ -55,4 +56,13 @@ export function newTrialCommandId(): string {
     const bytes = new Uint8Array(16);
     c.getRandomValues(bytes);
     return `module-trial-${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`;
+}
+
+/**
+ * The seats still free of one module, as the last write left them: `null`
+ * when its plans do not count seats (unlimited), else never below zero.
+ */
+export function seatsLeft(summary: Pick<OrgModuleSeatSummary, 'seats' | 'claimed' | 'reserved'>): number | null {
+    if (summary.seats === null) return null;
+    return Math.max(0, summary.seats - summary.claimed - summary.reserved);
 }
