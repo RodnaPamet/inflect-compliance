@@ -182,6 +182,8 @@ describeFn("a completed checklist record's filed PDF", () => {
         const first = await file(recordId);
         if (first.outcome !== 'FILED') throw new Error(first.outcome);
         mockQueued.length = 0;
+        // The signer heard that their section was ready (A33d); from here on nobody hears anything.
+        expect(await prisma.notification.deleteMany({ where: { tenantId: world.a } })).toEqual({ count: 1 });
         expect(await check(first.uploadId, UNCHECKABLE)).toBe('UNCHECKED');
         expect(asked(recordId)).toEqual([{ tenantId: world.a, recordId, rerender: true }]);
         expect(await prisma.notification.count({ where: { tenantId: world.a } })).toBe(0);
