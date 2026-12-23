@@ -261,7 +261,7 @@ export function ChecklistRecordView({ initial, hasWorkConfig, back }: { initial:
                 )}
 
                 <p className="text-xs text-content-muted">
-                    <Link className="underline" href={tenantHref(`/pm/checklists/${encodeURIComponent(w.checklistId)}`)}>
+                    <Link className="inline-flex min-h-11 items-center underline" href={tenantHref(`/pm/checklists/${encodeURIComponent(w.checklistId)}`)}>
                         {t('openChecklist')}
                     </Link>
                 </p>
