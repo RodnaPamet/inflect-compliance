@@ -54,7 +54,7 @@ import { configuredFileStore, providerOf } from '@/lib/pm/files/storage';
 
 import { ringAttached, ringFileHeld } from './bells';
 import { ringSignOffsAfterEvidence } from './checklist-record';
-import { queueRecordPdf } from './checklist-record-pdf-queue';
+import { afterRecordPdfCheck } from './checklist-record-pdf-queue';
 import { queueFileThumbnail } from './file-thumbnail';
 import { auditAttached, makeFileInTx, removeStagedUpload } from './file-upload';
 
@@ -170,7 +170,7 @@ async function storeAndPromote(ctx: RequestContext, { file }: Claimed, bytes: Bu
     const written = await store.write(key, bytes, { mimeType: 'application/octet-stream', maxSizeBytes: bytes.length });
     if (written.sha256 !== sha256 || written.sizeBytes !== bytes.length) throw internal('The file store wrote other bytes than it was given');
     const engine = answer.engine.slice(0, 200);
-    let heldPdfOf: string | null = null as string | null;
+    let pdfOf: string | null = null as string | null;
     let evidence = false as boolean;
     const promoted = await runInPmContext(ctx, async (db) => {
         const usage = await FileRepository.lockUsage(db, ctx);
@@ -178,6 +178,7 @@ async function storeAndPromote(ctx: RequestContext, { file }: Claimed, bytes: Bu
         if (count !== 1) return false;
         await FileRepository.setUsage(db, ctx, promote(usage, file.byteCount));
         const attachments = await FileRepository.attachmentsOfFile(db, ctx, file.id);
+        pdfOf = attachments.find((a) => a.checklistRecordId !== null && a.deletedAt === null)?.checklistRecordId ?? null;
         if (answer.check === 'CLEAN') {
             for (const attachment of attachments) await auditAttached(db, ctx, attachment, file);
             evidence = attachments.some((a) => a.checkResultId !== null);
@@ -203,12 +204,11 @@ async function storeAndPromote(ctx: RequestContext, { file }: Claimed, bytes: Bu
         });
         // A checklist record's PDF rings nobody: nobody attached it, and its record's page says it is held.
         if (!attachments.some((a) => a.checklistRecordId !== null)) ringFileHeld(db, ctx, answer.check, file);
-        heldPdfOf = attachments.find((a) => a.checklistRecordId !== null && a.deletedAt === null)?.checklistRecordId ?? null;
         return true;
     });
     if (promoted) {
-        // Drawn once more when its check could not finish (A32f); the job decides whether it was already.
-        if (answer.check === 'UNCHECKED' && heldPdfOf !== null) await queueRecordPdf(ctx.tenantId, heldPdfOf, true);
+        // Drawn once more when its check could not finish (A32f), and otherwise sent to the record's people (A33e).
+        if (pdfOf !== null) await afterRecordPdfCheck(ctx, pdfOf, answer.check);
         if (evidence) await ringSignOffsAfterEvidence(ctx, file.id);
         if (answer.check === 'CLEAN' && previewKindOf(contentType) === 'image') await queueFileThumbnail(ctx.tenantId, file.id);
         return answer.check;
