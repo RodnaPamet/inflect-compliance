@@ -77,7 +77,7 @@ describe('tenant-CRUD authz enforcement', () => {
                 it(`${method} is gated by requirePermission(${literal})`, () => {
                     // export const <METHOD> = withApiErrorHandling(requirePermission<...>('<key>', …
                     const re = new RegExp(
-                        `export const ${method}\\b[\\s\\S]{0,160}?requirePermission(?:<[^>]*>)?\\(\\s*${literal.replace(/[.[\]]/g, '\\$&')}`,
+                        `export const ${method}\\b[\\s\\S]{0,160}?requirePermission(?:<[^>]*>)?\\(\\s*${literal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`,
                     );
                     expect(re.test(src)).toBe(true);
                 });
