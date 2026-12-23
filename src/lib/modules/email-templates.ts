@@ -15,6 +15,7 @@
 import type { EmailNotificationType } from '@prisma/client';
 
 import type { Locale } from '@/lib/locale-constants';
+import type { EmailAttachment } from '@/lib/mailer';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 
 /** The fields a module's template reads: plain values, or a list of lines of plain values (a digest's items). */
@@ -49,6 +50,34 @@ export async function clearsBodyOnceSent(type: EmailNotificationType | string): 
     if (moduleOfEmailType(type) !== 'PM') return false;
     const { PM_BODY_CLEARED_ONCE_SENT } = await import('@/lib/modules/pm/emails');
     return (PM_BODY_CLEARED_ONCE_SENT as readonly string[]).includes(type);
+}
+
+/** A queued module email as it leaves: whom it is to, what it is about (its key) and its body. */
+export interface OutgoingModuleEmail {
+    readonly tenantId: string;
+    readonly type: EmailNotificationType | string;
+    readonly toEmail: string;
+    readonly dedupeKey: string;
+    readonly bodyText: string;
+    readonly bodyHtml: string | null;
+}
+
+/** What a module makes of such an email: why it is not sent, or its body, the files it carries, and whether the workspace's compliance mailbox gets its copy. */
+export type ModuleEmailAtSend =
+    | { readonly refused: string }
+    | { readonly refused: null; readonly bodyText: string; readonly bodyHtml: string | null; readonly attachments: EmailAttachment[]; readonly complianceCopy: boolean };
+
+/**
+ * A module's last word on one of its emails, once the outbox has claimed it and
+ * before it is sent (Islestone module A33e): whether its reader may still read what
+ * it is about, and a file the email carries and no row holds. `null` for an email
+ * that leaves as it was written: every one of Platform's and GRC's, and most of a
+ * module's. It throws when it cannot say, and the outbox tries again.
+ */
+export async function finishModuleEmail(row: OutgoingModuleEmail): Promise<ModuleEmailAtSend | null> {
+    if (moduleOfEmailType(row.type) !== 'PM') return null;
+    const { finishPmEmail } = await import('@/lib/modules/pm/emails');
+    return finishPmEmail(row);
 }
 
 export function isModuleEmailPayload(payload: unknown): payload is ModuleEmailPayload {

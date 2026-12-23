@@ -1165,7 +1165,7 @@ sub-phases it brings and its rough size.
 | A30 (built) | Work items on the canvas, tidy up, versions, export | 4.2c–d | L |
 | A31 (built, in three parts; file names in search came with A32) | Files: storage, the file check, uploads, attachments on items and comments | 4.4a–b | L |
 | A32 (built, in eight parts) | Attachments on pages and canvases, allow and re-check, a check's evidence | 4.4c | M |
-| A33 (built; files on a result and the filed PDF came with A32, the emails are left) | Checklists, records, sign-offs, PDFs | 4.5 | L |
+| A33 (built, in five parts; files on a result and the filed PDF came with A32) | Checklists, records, sign-offs, PDFs | 4.5 | L |
 | A34 (built, in ten parts) | Electrical design | 4.6 | L |
 | A35 (built, in five parts) | Automation engine | 5.1a–b | L |
 | A36 (built, in four parts) | Automation triggers, actions and builder, and the rules as a flow | 5.1c–d | L |
@@ -4801,9 +4801,7 @@ sub-phase 4.5c, its owner decision 474):
 - Differences from Islestone: in the workspace's language, not English alone; a
   step of `pm-file-sweep`, not a job of its own; drawn in memory within a check's
   slot; not a tagged PDF. It names every work item the record names to whoever
-  reads the record.
-- **Left**: sending it to the record's recipient list and the completion's bell
-  and email, which wait for the release after their readers (decisions 812, 842).
+  reads the record. It is sent to the record's people since A33e, below.
 
 As built (A32g, the search of file names: Islestone's part of its 4.4b and 4.4c,
 its owner decisions 452 and 477):
@@ -4914,8 +4912,8 @@ the browser):
   browser's storage; one that met a newer result is shown beside it.
 - **On a work item**: the records run against it, and the check it was opened
   from. The settings' project templates count their checklists.
-- **One control waits**: the recipient list is kept as it is and not offered until
-  the completed record's email. ("Evidence needed" came with A32e, above.)
+- **Two controls came later**: "Evidence needed" with A32e, above, and the
+  recipient list with A33e, below.
 
 As built (A33d, a record's PDF: Islestone's sub-phase 4.5c, drawn when asked):
 - **"Download the PDF" on a completed record** draws it with the Platform's PDF
@@ -4926,7 +4924,7 @@ As built (A33d, a record's PDF: Islestone's sub-phase 4.5c, drawn when asked):
   none.
 - **As its reader sees the record**: a work item they may not see is not named.
   Each export is recorded with the content hash.
-- **The filed PDF** came with A32f. Emailing it to the recipient list waits.
+- **The filed PDF** came with A32f, and its email with A33e.
 
 As built (A33d, what people are told of a sign-off: Islestone's sub-phase 4.5b,
 its owner decisions 475, 540 and 541):
@@ -4943,6 +4941,33 @@ its owner decisions 475, 540 and 541):
   `20270216100000_pm_checklist_sign_off_bell` lets the type be chosen at once).
 - As in Islestone, an owner's "Allow this file" makes a section ready and tells
   nobody.
+
+As built (A33e, a completed record sent to its people: Islestone's sub-phase
+4.5c, its owner decisions 475 and 554):
+- **Once a record**, by `pm-checklist-record-send` as the workspace's system user:
+  when the malware check of the filed PDF has ended for good (a first one that could
+  not be checked is drawn again first), or at once where the deployment files no
+  PDF. The job's own quarter-hour run, whatever `PM_FILES` says, finds what was
+  lost, and a record whose PDF did not come within its 25 hours, for a week more.
+  The audit entry `CHECKLIST_RECORD_SENT`, of counts, is the memory of it.
+- **Whom**: the record's recipient list, and whoever started, completed and signed
+  it, each once, while they are active members who read the record. The checklist's
+  editor offers the list; changing it alone saves no version.
+- **What**: a bell, and an email at once or not at all: the digest carries no file,
+  so it is not offered (the CHECK `PmNotificationPreference_no_daily_types`,
+  migration `20270216110000_pm_checklist_record_completed`). Both name the record
+  and its counts, never a check, a remark or a person.
+- **Decided as the email leaves** (`finishModuleEmail`, which `processOutbox` asks
+  between its claim and the send): whether the person still reads the record, at
+  that address, or the email is settled `REFUSED_BY_MODULE` and nothing is sent;
+  and the PDF, attached only when its own check found it clean, its bytes are the
+  ones checked and there are at most 10 MB of them. Otherwise the email says that
+  it is not there. Neither the file nor its name is in the outbox or a log line,
+  and the compliance mailbox gets no copy.
+- Differences from Islestone: the outbox has no attachment column, because the
+  row's own key names the record and its reader; the reader is asked again as the
+  email leaves, where Islestone asks only when it is queued; the PDF's hash is
+  compared, not its size alone.
 
 As built (A34a, the electrical design's core; A34 is Islestone's 4.6a to 4.6h,
 its owner decisions 399 to 417, 565 to 570 and 582 to 606):
