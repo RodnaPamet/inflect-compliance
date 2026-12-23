@@ -14,8 +14,9 @@ name: DAST (ZAP Full Scan)
 # discarded when the job ends. NEVER point `target` at a shared/real env.
 #
 # Scope (see docs/dast.md):
-#   - OWNER session only (single job). A 4-role matrix of a ~30-60 min
-#     active scan would be excessive; OWNER reaches the most surface.
+#   - OWNER sessions only: the seed workspace's, and the PM module's in a
+#     workspace of its own (Islestone module HM). A role matrix of a ~30-60
+#     min active scan would be excessive; an OWNER reaches the most surface.
 #     Multi-role active scanning is a future follow-up if warranted.
 #   - BLOCKING (fail_action: true, no continue-on-error) since
 #     2026-10-12 — see the next paragraph. A finding above the
@@ -60,11 +61,23 @@ permissions:
 
 jobs:
   zap-full:
-    name: "ZAP Full Scan (owner)"
+    name: "ZAP Full Scan (${{ matrix.user.role }})"
     runs-on: ubuntu-latest
     # Active scanning is slow (spider + attack every input). 60 min gives
     # real headroom vs the ~10 min baseline.
     timeout-minutes: 60
+
+    # Two workspaces, two scans, each with its own hour: one job attacking both
+    # would not fit in it. `suffix` keeps the two apart in artifact, issue and
+    # SARIF names, and is empty for the first so its history goes on unbroken.
+    strategy:
+      fail-fast: false
+      matrix:
+        user:
+          - { role: owner, email: 'admin@acme.com', suffix: '' }
+          # The seed's PM workspace (prisma/pm-workspace-seed.ts). As in the
+          # nightly baseline, the scan starts at `home`, which must answer 200.
+          - { role: pm-owner, email: 'pm-owner@acme.com', suffix: '-pm-owner', home: '/t/acme-projects/pm' }
 
     services:
       postgres:
@@ -109,6 +122,8 @@ jobs:
       DATA_ENCRYPTION_KEY: ci-dast-data-encryption-key-32bytes
       PORT: '3006'
       SKIP_ENV_VALIDATION: '1'
+      # As in dast.yml: names the seed's PM workspace and no other.
+      MODULE_PREVIEW_PM_TENANTS: acme-projects
 
     steps:
       - uses: actions/checkout@v7
@@ -169,7 +184,10 @@ jobs:
       # Authenticate as OWNER (same NextAuth-cookie mechanism as the
       # baseline workflow — action-full-scan only supports header-injection
       # auth via ZAP_AUTH_HEADER*).
-      - name: Log in as OWNER (capture NextAuth session cookie)
+      - name: Log in as ${{ matrix.user.role }} (capture NextAuth session cookie)
+        env:
+          LOGIN_EMAIL: ${{ matrix.user.email }}
+          SCAN_HOME: ${{ matrix.user.home }}
         run: |
           set -euo pipefail
           JAR="$(mktemp)"
@@ -178,15 +196,21 @@ jobs:
           curl -fsS -c "$JAR" -b "$JAR" -X POST http://localhost:3006/api/auth/callback/credentials \
             -H 'Content-Type: application/x-www-form-urlencoded' \
             --data-urlencode "csrfToken=$CSRF" \
-            --data-urlencode "email=admin@acme.com" \
+            --data-urlencode "email=$LOGIN_EMAIL" \
             --data-urlencode "password=password123" \
             --data-urlencode "callbackUrl=http://localhost:3006/" \
             --data-urlencode "json=true" -o /dev/null
           SESSION="$(awk '$6=="next-auth.session-token"{print $7}' "$JAR")"
           if [ -z "$SESSION" ]; then
-            echo "::error::No next-auth.session-token captured — OWNER login failed (cookie jar below)"; cat "$JAR"; exit 1
+            echo "::error::No next-auth.session-token captured — login failed for $LOGIN_EMAIL (cookie jar below)"; cat "$JAR"; exit 1
           fi
           echo "::add-mask::$SESSION"
+          # As in dast.yml: a workspace that lost the module answers a redirect.
+          if [ -n "${SCAN_HOME:-}" ]; then
+            start="$(curl -s -o /dev/null -w '%{http_code}' -H "Cookie: next-auth.session-token=$SESSION" "http://localhost:3006$SCAN_HOME")"
+            echo "$SCAN_HOME as $LOGIN_EMAIL → HTTP $start"
+            if [ "$start" != "200" ]; then echo "::error::The scan's start page $SCAN_HOME answered HTTP $start, not 200: the workspace does not hold the module"; exit 1; fi
+          fi
           code="$(curl -s -o /dev/null -w '%{http_code}' -H "Cookie: next-auth.session-token=$SESSION" http://localhost:3006/api/auth/me)"
           echo "/api/auth/me with the captured session → HTTP $code"
           if [ "$code" != "200" ]; then echo "::error::Session cookie did not authenticate /api/auth/me (HTTP $code)"; exit 1; fi
@@ -206,13 +230,14 @@ jobs:
         # scheduled scan and never a PR.
         uses: zaproxy/action-full-scan@3c58388149901b9a03b7718852c5ba889646c27c # v0.13.0
         with:
-          target: 'http://localhost:3006'
+          # As in dast.yml: a path is requested first and seeds the spider.
+          target: 'http://localhost:3006${{ matrix.user.home }}'
           rules_file_name: '.zap/rules.tsv'
           cmd_options: '-z "-config api.disablekey=true"'
           token: ${{ secrets.GITHUB_TOKEN }}
-          issue_title: 'ZAP Full Scan Findings (weekly)'
+          issue_title: 'ZAP Full Scan Findings (weekly)${{ matrix.user.suffix }}'
           allow_issue_writing: true
-          artifact_name: 'zap_full_scan'
+          artifact_name: 'zap_full_scan${{ matrix.user.suffix }}'
           fail_action: true
 
       # ── HIGH+ gate ──
@@ -237,13 +262,13 @@ jobs:
         uses: github/codeql-action/upload-sarif@v4.39.5
         with:
           sarif_file: zap-results.sarif
-          category: zap-full
+          category: zap-full${{ matrix.user.suffix }}
 
       - name: Upload ZAP Full HTML report (triage artifact)
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: zap-full-report
+          name: zap-full-report${{ matrix.user.suffix }}
           path: |
             report_html.html
             report_md.md
