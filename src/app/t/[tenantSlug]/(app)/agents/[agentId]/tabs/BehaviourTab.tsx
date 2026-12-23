@@ -294,6 +294,11 @@ export function BehaviourTab({ agentId, refreshToken, retired, onOpenRuns, onOpe
                             })}
                         </p>
                         <VersionBody v={inForce} workspaceMemoryEnabled={data?.workspaceMemoryEnabled !== false} />
+                        {hasNewerPersona(inForce) ? (
+                            <p className="text-xs text-content-muted" data-testid="behaviour-in-force-persona-newer">
+                                {t('persona.newerVersion')}
+                            </p>
+                        ) : null}
                         {canvasLink('behaviour-in-force-canvas', t('canvas.open'), { version: inForce.id })}
                         {testRun(inForce)}
                         {/*
@@ -602,6 +607,15 @@ export function BehaviourTab({ agentId, refreshToken, retired, onOpenRuns, onOpe
             ) : null}
         </div>
     );
+}
+
+/**
+ * Whether the catalogue holds a newer version of the persona this version still
+ * is. An edited version is left out: every later version keeps the first mark,
+ * so the note would stay after somebody had taken the newer text.
+ */
+function hasNewerPersona({ persona }: ProfileVersionView): boolean {
+    return !!persona && !persona.edited && persona.catalogueVersion !== null && persona.catalogueVersion > persona.version;
 }
 
 /** A version's flow as the reviewer reads it, or empty for a version with none. */

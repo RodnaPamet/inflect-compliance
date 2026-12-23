@@ -5,13 +5,15 @@
  * text it was written for, and that every case tells a right answer from the
  * likely wrong one: both are written down
  * (`tests/fixtures/persona-evaluation-answers.json`) and graded by the grader the
- * recorder uses. A record under `evals/personas/records/` is recomputed; none is
- * required, so a missing one is never read as a pass.
+ * recorder uses. A record under `evals/personas/records/` is recomputed and must
+ * be for the committed set; none is required, so a missing one is never read as a
+ * pass.
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 import { answerPasses, checkEvaluationRecord, checkEvaluationSet, type SkillEvaluationSet } from '@/lib/agentic/flue/skills/evaluation-record';
+import { canonicalJson } from '@/lib/canonical-json';
 import { operatorInstructionsLines } from '@/lib/agentic/operator-instructions';
 import { AGENT_PERSONAS } from '@/lib/agentic/personas';
 import { TOOL_RUNNER_PREAMBLE } from '@/lib/agentic/tool-runner/params';
@@ -34,6 +36,15 @@ const recordOf = (p: (typeof AGENT_PERSONAS)[number], side: 'right' | 'wrong') =
     answers: setOf(p).cases.map((c) => ({ caseId: c.id, answer: ANSWERS[p.key][c.id][side] })),
 });
 
+/** Why this record does not vouch for the persona's committed set, or null. The recorded set may be an older one. */
+function recordRefusal(record: { set: unknown }, p: (typeof AGENT_PERSONAS)[number]): string | null {
+    const check = checkEvaluationRecord(record, personaSubject(p));
+    if (!check.ok) return check.reason;
+    return canonicalJson(record.set) === canonicalJson(readPersonaSet(p.key)) ? null : 'SET_MISMATCH';
+}
+
+const words = (text: string) => new Set(text.toLowerCase().match(/[a-z0-9-]{4,}/g) ?? []);
+
 describe('the personas’ evaluation sets', () => {
     it('there is one set per persona and none for a persona that no longer exists', () => {
         const onDisk = fs.readdirSync(path.dirname(personaSetPath('x'))).sort();
@@ -49,6 +60,16 @@ describe('the personas’ evaluation sets', () => {
         expect(checkEvaluationRecord(recordOf(p, 'wrong'), personaSubject(p))).toMatchObject({ ok: false, reason: 'BELOW_THRESHOLD' });
     });
 
+    // A wrong answer in words of its own fails any case, and proves nothing about it.
+    it.each(EACH)('%s: every wrong answer reuses the words of its case', (_key, p) => {
+        const shared = setOf(p).cases.map((c) => {
+            const input = words(c.input);
+            const [, body] = ANSWERS[p.key][c.id].wrong.split('decides what to do with it. ');
+            return [c.id, [...words(body.split('\n')[0])].filter((w) => input.has(w)).length] as const;
+        });
+        expect(shared.filter(([, n]) => n < 3)).toEqual([]);
+    });
+
     it.each(EACH)('%s: a changed text or version no longer matches its set', (_key, p) => {
         const subject = personaSubject(p);
         expect(checkEvaluationSet(readPersonaSet(p.key), { ...subject, instructions: `${p.instructions} ` })).toMatchObject({ reason: 'HASH_MISMATCH' });
@@ -60,11 +81,21 @@ describe('the personas’ evaluation sets', () => {
         expect(personaSystemPrompt(p)).toContain(operatorInstructionsLines({ instructions: p.instructions } as never).join('\n'));
     });
 
-    it('a committed record still passes when recomputed, and names a persona', () => {
+    it.each(EACH)('%s: a record for other cases does not vouch for the committed set', (_key, p) => {
+        const record = recordOf(p, 'right');
+        expect(recordRefusal(record, p)).toBeNull();
+        const [first, ...rest] = record.set.cases;
+        const older = { ...record, set: { ...record.set, cases: [{ ...first, input: `${first.input} ` }, ...rest] } };
+        expect(checkEvaluationRecord(older, personaSubject(p)).ok).toBe(true);
+        expect(recordRefusal(older, p)).toBe('SET_MISMATCH');
+    });
+
+    it('a committed record passes when recomputed, is for the committed set, and names a persona', () => {
         const files = fs.readdirSync(path.dirname(personaRecordPath('x'))).filter((f) => f.endsWith('.json'));
-        for (const f of files) {
+        const refused = files.map((f) => {
             const p = AGENT_PERSONAS.find((x) => `${x.key}.json` === f);
-            expect([f, p ? checkEvaluationRecord(JSON.parse(fs.readFileSync(personaRecordPath(p.key), 'utf8')), personaSubject(p)).ok : 'NO_SUCH_PERSONA']).toEqual([f, true]);
-        }
+            return [f, p ? recordRefusal(JSON.parse(fs.readFileSync(personaRecordPath(p.key), 'utf8')) as { set: unknown }, p) : 'NO_SUCH_PERSONA'];
+        });
+        expect(refused.filter(([, why]) => why !== null)).toEqual([]);
     });
 });
