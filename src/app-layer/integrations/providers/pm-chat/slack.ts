@@ -5,8 +5,8 @@
  * each a small typed function over `slackRequest`, and the two authorize URLs a
  * browser is sent to. Slack's words (team, bot) stay in this module and the
  * receiver's parser. Nothing of an answer is returned but what the caller uses.
- * Creating from a message, previews and posts add their methods with their
- * parts (A38c, A38e). Server-only.
+ * Creating from a message and previews are A38c's; posts add their method with
+ * theirs (A38e). Server-only.
  */
 import { env } from '@/env';
 import { IntegrationAuthError } from '@/app-layer/integrations/http-resilience';
@@ -89,6 +89,9 @@ export async function exchangeSlackInstallCode(input: { code: string; redirectUr
 /** Slack's codes for a token whose app is no longer in the workspace. */
 const GONE: ReadonlySet<string> = new Set(['invalid_auth', 'token_revoked', 'account_inactive', 'token_expired']);
 
+/** Whether a call failed because Slack no longer honours the bot token. The deployment's own pair refused, or a bare 401, is not that. */
+export const slackTokenGone = (err: unknown): boolean => err instanceof IntegrationAuthError && GONE.has(err.reason ?? '');
+
 /** `apps.uninstall`: the app out of the Slack workspace, its tokens revoked. */
 export async function uninstallSlackApp(token: string): Promise<'uninstalled' | 'already_gone'> {
     const { clientId, clientSecret } = clientPair();
@@ -96,8 +99,7 @@ export async function uninstallSlackApp(token: string): Promise<'uninstalled' | 
         okOrThrow('apps.uninstall', await slackRequest('apps.uninstall', { auth: { token }, form: { client_id: clientId, client_secret: clientSecret } }));
         return 'uninstalled';
     } catch (err) {
-        // A token Slack no longer honours: the app is gone from there. The deployment's own pair refused, or a bare 401, is not that.
-        if (err instanceof IntegrationAuthError && GONE.has(err.reason ?? '')) return 'already_gone';
+        if (slackTokenGone(err)) return 'already_gone';
         throw err;
     }
 }
@@ -133,4 +135,82 @@ export async function signInWithSlack(input: { code: string; redirectUri: string
     const teamId = str(payload['https://slack.com/team_id'], 40);
     if (!userId || !USER_ID.test(userId) || !teamId || !SLACK_TEAM_ID.test(teamId)) throw new SlackRefusedError('openid.connect.token', 'claims');
     return { userId, teamId };
+}
+
+// ─── Creating from a message, and previews (A38c) ────────────────────
+
+/** `views.open`: a form on a `trigger_id`, which Slack honours once, for three seconds. */
+export async function openSlackView(token: string, triggerId: string, view: Record<string, unknown>): Promise<void> {
+    okOrThrow('views.open', await slackRequest('views.open', { auth: { token }, json: { trigger_id: triggerId, view } }));
+}
+
+/** `chat.getPermalink`: a message's own address, only on Slack's hosts over https; null without one. */
+export async function slackPermalink(token: string, channel: string, messageTs: string): Promise<string | null> {
+    const answer = await slackRequest('chat.getPermalink', { auth: { token }, form: { channel, message_ts: messageTs } });
+    const link = answer.ok ? str(answer.json.permalink, 1024) : null;
+    if (!link) return null;
+    try {
+        const url = new URL(link);
+        return url.protocol === 'https:' && url.hostname.endsWith('.slack.com') && !url.port && !url.username && !url.password ? url.toString() : null;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * What `conversations.info` says of a channel (A38e). `own`: this organisation's
+ * alone. `shared`: with another organisation, or about to be, or Slack does not
+ * say that it is not. `gone`: Slack does not find it, or it is a direct message.
+ * `refused`: another of Slack's codes, which says nothing about the channel.
+ */
+export interface SlackChannelInfo {
+    state: 'own' | 'shared' | 'archived' | 'gone' | 'refused';
+    /** Whether the app is in the channel, so a post reaches it. */
+    isMember: boolean;
+    /** The channel's name as Slack has it. */
+    name: string | null;
+    /** Slack's code when `refused`. */
+    code?: string;
+}
+
+export async function slackChannelInfo(token: string, channel: string): Promise<SlackChannelInfo> {
+    const answer = await slackRequest('conversations.info', { auth: { token }, form: { channel } });
+    if (!answer.ok) return { state: answer.error === 'channel_not_found' ? 'gone' : 'refused', isMember: false, name: null, code: answer.error };
+    const c = answer.json.channel as Record<string, unknown> | null | undefined;
+    if (!c || c.is_im === true || c.is_mpim === true) return { state: 'gone', isMember: false, name: null };
+    const found = { isMember: c.is_member === true, name: str(c.name, 200) };
+    if (c.is_archived === true) return { state: 'archived', ...found };
+    return { state: c.is_ext_shared === false && c.is_pending_ext_shared !== true && c.is_org_shared !== true ? 'own' : 'shared', ...found };
+}
+
+/** Whether a channel is this organisation's own, where a preview may be shown. */
+export const isOwnSlackChannel = async (token: string, channel: string): Promise<boolean> => (await slackChannelInfo(token, channel)).state === 'own';
+
+/** `chat.postMessage` (A38e): one post to a channel the app is in, its links not unfurled. Null once it is there, else Slack's code; a throttle, an outage and a refused token throw. */
+export async function postToSlackChannel(token: string, channel: string, post: { text: string; blocks: unknown[] }): Promise<string | null> {
+    const answer = await slackRequest('chat.postMessage', { auth: { token }, json: { channel, ...post, unfurl_links: false, unfurl_media: false } });
+    return answer.ok ? null : answer.error;
+}
+
+/** `users.info` of at most ten people, all within `deadlineMs`: their display names. Somebody not read in time is left out. */
+export async function slackDisplayNames(token: string, userIds: readonly string[], deadlineMs: number): Promise<Map<string, string>> {
+    const names = new Map<string, string>();
+    const reads = userIds.slice(0, 10).map(async (user) => {
+        const answer = await slackRequest('users.info', { auth: { token }, form: { user } });
+        const person = answer.ok ? (answer.json.user as { name?: unknown; real_name?: unknown; profile?: { display_name?: unknown; real_name?: unknown } } | null | undefined) : null;
+        const name = str(person?.profile?.display_name, 80) ?? str(person?.profile?.real_name, 80) ?? str(person?.real_name, 80) ?? str(person?.name, 80);
+        if (name) names.set(user, name);
+    });
+    if (reads.length > 0) await Promise.race([Promise.allSettled(reads), new Promise<void>((resolve) => setTimeout(resolve, deadlineMs).unref())]);
+    return new Map(names);
+}
+
+/** Where a preview goes: the unfurl Slack named, or the message. */
+export type SlackUnfurlTarget = { unfurlId: string } | { channel: string; shareTs: string };
+
+/** `chat.unfurl`: one message's previews by their link, or Slack's prompt, to the person who posted it alone, to link their account. */
+export async function sendSlackUnfurl(token: string, target: SlackUnfurlTarget, body: { unfurls: Record<string, Record<string, unknown>> } | { linkAt: string; words: string }): Promise<void> {
+    const where = 'unfurlId' in target ? { unfurl_id: target.unfurlId, source: 'conversations_history' } : { channel: target.channel, ts: target.shareTs };
+    const what = 'unfurls' in body ? { unfurls: body.unfurls } : { unfurls: {}, user_auth_required: true, user_auth_url: body.linkAt, user_auth_message: body.words };
+    okOrThrow('chat.unfurl', await slackRequest('chat.unfurl', { auth: { token }, json: { ...where, ...what } }));
 }

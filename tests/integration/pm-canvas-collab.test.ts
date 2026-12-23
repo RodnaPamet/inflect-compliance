@@ -32,6 +32,7 @@ import { randomUUID } from 'crypto';
 import * as Y from 'yjs';
 
 import { storeCanvasContent } from '@/app-layer/usecases/pm/canvas-content-store';
+import { setElectricalDesignSettings } from '@/app-layer/usecases/pm/electrical-design-settings';
 import { createPage, getPage } from '@/app-layer/usecases/pm/page';
 import { authorizeServerWrite, getStoredPageContent, loadPageContentState, mintCollaborationToken } from '@/app-layer/usecases/pm/page-collaboration';
 import { addPageComment } from '@/app-layer/usecases/pm/page-comment';
@@ -44,16 +45,19 @@ import { createWorkItem } from '@/app-layer/usecases/pm/work-item';
 import { listPagesMentioningItem } from '@/app-layer/usecases/pm/work-item-refs';
 import { createWorkItemType } from '@/app-layer/usecases/pm/work-item-type';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
+import type { CanvasKind } from '@/lib/pm/canvas/kind';
 import { CANVAS_LIMITS, CANVAS_META_MAP, CANVAS_META_REVISION, CANVAS_META_TLDRAW_SCHEMA, CANVAS_RECORDS_MAP, CANVAS_SCHEMA_REVISION } from '@/lib/pm/canvas/schema';
 import { bindCanvas, type CanvasBinding, type CanvasBindingStatus, type CanvasRecordLike, type CanvasStoreLike } from '@/lib/pm/canvas/yjs-binding';
 import { signInternalRequest } from '@/lib/pm/collab/internal';
 import { createInternalServer } from '@/lib/pm/collab/internal-server';
 import { createCollabServer, type CollabServer } from '@/lib/pm/collab/server';
 import { pageDocumentName } from '@/lib/pm/collab/token';
-import { runInPmReadContext } from '@/lib/pm/db-context';
+import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
+import { electricalTablesOf } from '@/lib/pm/electrical/tables';
 import { hashForLookup } from '@/lib/security/encryption';
 
-import { ARROW, BINDING_END, BINDING_START, DOCUMENT, FRAME, GEO, LISTS_NOTE, LISTS_PLAIN_TEXT, NOTE, PAGE, richText, TEXT, WORK_ITEM } from '../fixtures/pm-canvas/records';
+import { ARROW, BINDING_END, BINDING_START, CONDUCTOR, DOCUMENT, FRAME, GEO, INVERTER, LISTS_NOTE, LISTS_PLAIN_TEXT, NOTE, PAGE, PV_STRING, richText, TERMINAL_END, TERMINAL_START, TEXT, WORK_ITEM } from '../fixtures/pm-canvas/records';
+import { HOSTILE_PAGE_DOCUMENT } from '../fixtures/pm-hostile-document';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
@@ -153,11 +157,11 @@ describeFn('a PM canvas', () => {
     }
 
     /** A provider with the binding over a headless tldraw store, once synced (the editor mounts after the first sync). */
-    async function canvasClient(name: string, pageId: string, store: HeadlessCanvasStore = headlessCanvasStore()): Promise<CanvasClient> {
+    async function canvasClient(name: string, pageId: string, store: HeadlessCanvasStore = headlessCanvasStore(), kind?: CanvasKind): Promise<CanvasClient> {
         const client = raw(name, pageId);
         await waitFor(() => client.provider.isSynced, `${name} synced`);
         let status: CanvasBindingStatus | null = null;
-        const binding = bindCanvas({ doc: client.doc, store: store as CanvasStoreLike, editable: true, onStatus: (s) => (status = s) });
+        const binding = bindCanvas({ doc: client.doc, store: store as CanvasStoreLike, editable: true, kind, onStatus: (s) => (status = s) });
         bindings.push(binding);
         return { ...client, store, binding, status: () => status };
     }
@@ -565,5 +569,123 @@ describeFn('a PM canvas', () => {
         expect(Object.keys(state).sort()).toEqual(['canvas', 'idle', 'user']);
         expect((state.user as { id: string }).id).toBe(people.max!.userId);
         expect(state.canvas).toEqual({ cursor: { x: 10, y: 20 }, selected: ['shape:note1', 'shape:geo1'] });
+    });
+
+    // ── The hardening gate (Islestone's Hardening H4; module HJ) ──
+
+    describe('two people who change the same thing in the same moment', () => {
+        type Stored = CanvasRecordLike & { typeName: string; fromId?: string; toId?: string; x?: number; props?: Record<string, unknown> };
+        /**
+         * What an editor shows: its shapes, and the bindings whose two shapes it holds. tldraw's editor removes a
+         * binding whose shape is gone; the headless store has no editor, so one drawn against a shape removed at the
+         * same moment stays in it, naming nothing. The store path drops it.
+         */
+        const shown = (c: CanvasClient): Stored[] => {
+            const records = c.store.drawing() as unknown as Stored[];
+            const shapes = new Set(records.filter((r) => r.typeName === 'shape').map((r) => r.id as string));
+            return records.filter((r) => r.typeName === 'shape' || (shapes.has(r.fromId!) && shapes.has(r.toId!)));
+        };
+        const storedDrawing = async (pageId: string): Promise<Stored[]> => {
+            const json = (await content(pageId)).contentJson;
+            const { records } = json ? (JSON.parse(json) as { records: Stored[] }) : { records: [] };
+            return records.filter((r) => r.typeName === 'shape' || r.typeName === 'binding');
+        };
+        /** Both editors show one drawing, and the store holds it, record for record. */
+        async function agree(a: CanvasClient, b: CanvasClient, pageId: string): Promise<Stored[]> {
+            await waitFor(() => JSON.stringify(shown(a)) === JSON.stringify(shown(b)), 'the editors agree');
+            const ids = JSON.stringify(shown(a).map((r) => r.id));
+            await waitFor(async () => JSON.stringify((await storedDrawing(pageId)).map((r) => r.id)) === ids, 'the store agrees');
+            return storedDrawing(pageId);
+        }
+
+        it('both write one shape: one of the two writes stands, whole, for both and in the store', async () => {
+            const page = await canvas('Same shape');
+            const [a, b] = [await canvasClient('max', page.id), await canvasClient('mia', page.id)];
+            put(a, NOTE);
+            await waitFor(() => b.store.has(NOTE.id), 'the shape reached both');
+            // In one tick: neither has heard the other.
+            put(a, { ...NOTE, x: 111, props: { ...NOTE.props, color: 'blue' } });
+            put(b, { ...NOTE, x: 222, props: { ...NOTE.props, color: 'red' } });
+            await agree(a, b, page.id);
+            const written = (r: unknown) => [(r as Stored).x, (r as Stored).props?.color];
+            const winner = written(a.store.get(NOTE.id));
+            expect([[111, 'blue'], [222, 'red']]).toContainEqual(winner);
+            await waitFor(async () => JSON.stringify(written((await storedDrawing(page.id))[0])) === JSON.stringify(winner), 'the store holds the one that stands');
+        });
+
+        it('one removes a shape while the other moves it: they agree', async () => {
+            const page = await canvas('Remove and move');
+            const [a, b] = [await canvasClient('max', page.id), await canvasClient('mia', page.id)];
+            put(a, NOTE, GEO);
+            await waitFor(() => b.store.has(GEO.id), 'the shapes reached both');
+            a.store.remove([GEO.id as never]);
+            put(b, { ...GEO, x: 500, y: 500 });
+            expect((await agree(a, b, page.id)).map((r) => r.id)).toContain(NOTE.id);
+        });
+
+        it('one removes a shape while the other draws a connector to it: they agree, and nothing stored names a shape that is gone', async () => {
+            const page = await canvas('Remove and bind');
+            const [a, b] = [await canvasClient('max', page.id), await canvasClient('mia', page.id)];
+            put(a, NOTE, GEO, TEXT);
+            await waitFor(() => b.store.has(TEXT.id), 'the shapes reached both');
+            a.store.remove([NOTE.id as never]);
+            put(b, ARROW, BINDING_START, BINDING_END);
+            const stored = await agree(a, b, page.id);
+            const shapes = new Set(stored.filter((r) => r.typeName === 'shape').map((r) => r.id as string));
+            expect(shapes.has(ARROW.id)).toBe(true);
+            expect(stored.filter((r) => r.typeName === 'binding' && !(shapes.has(r.fromId!) && shapes.has(r.toId!)))).toEqual([]);
+        });
+
+        it("on an electrical design, both change one inverter and one removes the string the other wires: they agree, and the print's tables are the drawing's", async () => {
+            await setElectricalDesignSettings(as('olive'), { enabled: true });
+            const page = await createPage(as('olive'), { projectId: null, title: 'Electrical conflict', kind: 'CANVAS', canvasKind: 'ELECTRICAL_DESIGN' });
+            const [a, b] = [await canvasClient('max', page.id, headlessCanvasStore(), 'electricalDesign'), await canvasClient('mia', page.id, headlessCanvasStore(), 'electricalDesign')];
+            put(a, PV_STRING, INVERTER);
+            await waitFor(() => b.store.has(INVERTER.id) && b.store.has(PV_STRING.id), 'the symbols reached both');
+            put(a, { ...INVERTER, props: { ...INVERTER.props, ratedAcPowerKw: 6 } });
+            put(b, { ...INVERTER, props: { ...INVERTER.props, ratedAcPowerKw: 8 } });
+            a.store.remove([PV_STRING.id as never]);
+            put(b, CONDUCTOR, TERMINAL_START, TERMINAL_END);
+            const stored = await agree(a, b, page.id);
+            const shapes = new Set(stored.filter((r) => r.typeName === 'shape').map((r) => r.id as string));
+            expect(stored.filter((r) => r.typeName === 'binding' && !(shapes.has(r.fromId!) && shapes.has(r.toId!)))).toEqual([]);
+            const tables = electricalTablesOf([DOCUMENT, PAGE, ...shown(a)] as unknown as Parameters<typeof electricalTablesOf>[0]);
+            await waitFor(async () => {
+                const { electrical } = await printPage(as('mia'), page.id);
+                return JSON.stringify(electricalTablesOf(electrical!.records)) === JSON.stringify(tables);
+            }, "the print's tables");
+            expect([6, 8]).toContain((a.store.get(INVERTER.id) as unknown as { props: { ratedAcPowerKw: number } }).props.ratedAcPowerKw);
+        });
+    });
+
+    describe('stored content no store path wrote (an older release, a backup, a planted row)', () => {
+        const plant = (pageId: string, contentJson: string, plainText: string) =>
+            runInPmContext(as('olive'), (db) => db.pageContent.updateMany({ where: { pageId }, data: { contentJson, plainText, stateBytes: 1 } }));
+        /** Live syntax in exported Markdown: a link to a script or data address, or a raw tag, that nothing escapes. */
+        const live = (markdown: string) => markdown.match(/(?<!\\)(\]\(|<)\s*(javascript|data|vbscript):|(?<!\\)<\s*\/?\s*(script|img|iframe)/gi) ?? [];
+
+        // The print and a version on screen are drawn from the stored document: tests/rendered/pm-page-print.test.tsx.
+        it("a text page's download and a version's Markdown carry its words and nothing that runs", async () => {
+            const page = await createPage(as('olive'), { projectId: null, title: '<script>alert(0)</script> Notes' });
+            await plant(page.id, JSON.stringify(HOSTILE_PAGE_DOCUMENT), 'js link');
+            const version = await runInPmContext(as('olive'), (db) =>
+                db.pageVersion.create({ data: { tenantId: A, pageId: page.id, number: 1, origin: 'AUTOMATIC', contentJson: JSON.stringify(HOSTILE_PAGE_DOCUMENT), schemaRevision: 1, contributorIds: [] } }),
+            );
+            const download = await exportPageMarkdown(as('vic'), page.id, 'en');
+            const read = await getPageVersionContent(as('vic'), page.id, version.id, 'en');
+            expect([live(download.body), live(read.markdown)]).toEqual([[], []]);
+            expect(download.filename).not.toMatch(/[<>]/);
+            expect([download.body, read.markdown].filter((out) => !out.includes('js link'))).toEqual([]);
+        });
+
+        it("an electrical design's print and pack take no record the canvas schema refuses", async () => {
+            await setElectricalDesignSettings(as('olive'), { enabled: true });
+            const page = await createPage(as('olive'), { projectId: null, title: 'Forged design', kind: 'CANVAS', canvasKind: 'ELECTRICAL_DESIGN' });
+            const forged = { ...INVERTER, props: { ...INVERTER.props, onclick: 'steal()' } };
+            await plant(page.id, JSON.stringify({ revision: CANVAS_SCHEMA_REVISION, schema: null, records: [PV_STRING, forged] }), 'PV1');
+            const [printed, pack] = [await printPage(as('vic'), page.id), await printPage(as('vic'), page.id, { pack: true })];
+            expect([printed, pack].map((p) => JSON.stringify(p.electrical).includes('steal()'))).toEqual([false, false]);
+            expect([printed, pack].flatMap((p) => p.electrical!.records.map((r) => r.id)).filter((id) => id === INVERTER.id)).toEqual([]);
+        });
     });
 });

@@ -286,12 +286,19 @@ describe('an executor that computes a refusal must report one', () => {
             // stopped changes nothing and says so, a teardown while Slack is
             // closed waits, and a Slack that fails or refuses the deployment's
             // own app throws.
+            // 119 since `pm-chat-preview` (A38c), which is tried once: a preview Slack
+            // refused, or one its poster may not see, counts as skipped here with
+            // the outcome, and a token Slack no longer honours stops the connection.
+            // 120 since `pm-chat-channel-post` (A38e): a post Slack refused, or one with
+            // nothing left to say, counts as skipped here with the outcome; one put
+            // off is a job of its own, and a channel that takes no more posts rings
+            // whoever manages integrations.
             // 118 since `pm-electrical-pack-pdf` (Islestone module A34j). Somebody who
             // may no longer ask, and a missing store, are errors that are not
             // retried; a canvas with no pack to draw any more is PASSED in words.
-            callSites: 125,
+            callSites: 127,
             carryingASignal: 25,
-            withoutASignal: 100,
+            withoutASignal: 102,
         });
     });
 

@@ -7,7 +7,7 @@
  */
 import { conditionCount, actionWords, fieldKind, filterWords, keyWords, scheduleWords, statusKey, triggerWords, type RuleNames } from '@/components/pm/automations/rule-words';
 import { AUTOMATION_ACTION_TYPES } from '@/lib/pm/automation/action-config';
-import { AUTOMATION_ACTION_KEYS, AUTOMATION_READ_KEYS, conditionKeysFor, WEBHOOK_SAVE_KEY } from '@/lib/pm/automation/action-keys';
+import { AUTOMATION_ACTION_KEYS, AUTOMATION_READ_KEYS, conditionKeysFor, INTEGRATIONS_SAVE_KEY } from '@/lib/pm/automation/action-keys';
 import { AUTOMATION_EVENT_FIELDS } from '@/lib/pm/automation/event-fields';
 import { AUTOMATION_EVENT_NAMES } from '@/lib/pm/automation/events';
 import { FILTER_OPERATORS } from '@/lib/pm/automation/filters';
@@ -22,7 +22,7 @@ const t = words('en');
 
 const KNOWN: Record<string, string> = { p1: 'Bridge', s1: 'Done', u1: 'Ana', l1: 'Site team', la: 'urgent', lb: 'later', g1: 'Launch', m1: 'Handover', c1: 'Week 3', tm: 'Civil', ty: 'Task', r2: 'Next one', w1: 'Site log' };
 const nameOf = (id: string): string | undefined => KNOWN[id];
-const NAMES: RuleNames = { project: nameOf, team: nameOf, type: nameOf, state: nameOf, label: nameOf, cycle: nameOf, milestone: nameOf, goal: nameOf, person: nameOf, list: nameOf, rule: nameOf, webhook: nameOf };
+const NAMES: RuleNames = { project: nameOf, team: nameOf, type: nameOf, state: nameOf, label: nameOf, cycle: nameOf, milestone: nameOf, goal: nameOf, person: nameOf, list: nameOf, rule: nameOf, webhook: nameOf, chatChannel: (id) => (id === 'c1' ? '#site' : undefined) };
 
 describe('the trigger and its filter', () => {
     it('names the event, and an unknown one as it is', () => {
@@ -70,6 +70,8 @@ describe('a rule on its own date or schedule', () => {
 describe('the action', () => {
     it.each<[Parameters<typeof actionWords>[1], string]>([
         [{ actionType: 'NOTIFY', actionConfig: { words: 'x', roles: ['ASSIGNEE'], userIds: ['u1'], recipientListIds: ['l1'] } }, 'Notify the assignee, Ana, Site team'],
+        [{ actionType: 'NOTIFY', actionConfig: { words: 'x', userIds: ['u1'], chatChannelIds: ['c1', 'gone'] } }, 'Notify Ana and post to #site, a Slack channel'],
+        [{ actionType: 'NOTIFY', actionConfig: { words: 'x', chatChannelIds: ['c1'] } }, 'Post to #site'],
         [{ actionType: 'CREATE_WORK_ITEM', actionConfig: { projectId: 'p1', typeId: 'ty', title: 'Follow up' } }, 'Create "Follow up" in Bridge'],
         [{ actionType: 'CREATE_WORK_ITEM', actionConfig: { projectId: 'p1', templateId: 'tpl' } }, 'Create a work item from a template in Bridge'],
         [{ actionType: 'SET_FIELD', actionConfig: { field: 'state', stateId: 's1' } }, 'Set the state to Done'],
@@ -115,7 +117,7 @@ describe('the copy is whole', () => {
         const kind = fieldKind(f);
         return Array.isArray(kind) ? (kind as readonly string[]) : [];
     });
-    const keys = [...AUTOMATION_READ_KEYS, ...Object.values(AUTOMATION_ACTION_KEYS).flat(), WEBHOOK_SAVE_KEY, ...conditionKeysFor({ goalId: ['any'] })].map((k) => keyName(k).replace('.', '_'));
+    const keys = [...AUTOMATION_READ_KEYS, ...Object.values(AUTOMATION_ACTION_KEYS).flat(), INTEGRATIONS_SAVE_KEY, ...conditionKeysFor({ goalId: ['any'] })].map((k) => keyName(k).replace('.', '_'));
 
     it.each([['en', en.modules.pm.automations] as const, ['bg', bg.modules.pm.automations] as const])('%s has words for every event, field, value, operator, action, field to set and key', (_locale, tree) => {
         expect(missing(tree.events, AUTOMATION_EVENT_NAMES)).toEqual([]);

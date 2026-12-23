@@ -73,7 +73,7 @@ describe('the PM notification types', () => {
 
     it('are in the enums (the denominator)', () => {
         expect(bells).toContain('PM_WORK_ITEM_ASSIGNED');
-        expect(bells.length).toBe(33);
+        expect(bells.length).toBe(34);
         expect(emails).toContain('PM_NOTIFICATION_DIGEST');
         expect(emails.length).toBe(17);
         expect(sources.length).toBeGreaterThan(3000);

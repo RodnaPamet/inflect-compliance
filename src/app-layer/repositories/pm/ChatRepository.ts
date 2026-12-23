@@ -1,13 +1,14 @@
 /**
- * Slack's rows in the PM module (Islestone module A38b; Islestone's
- * `ChatRepository.ts`, sub-phase 5.4a, same licensor): a workspace's
- * connections and its members' links. Every query is filtered by `tenantId` and
- * runs in the caller's module transaction, but two, which run under a named
+ * Slack's rows in the PM module (Islestone modules A38b and A38e; Islestone's
+ * `ChatRepository.ts`, sub-phases 5.4a and 5.4b, same licensor): a workspace's
+ * connections, its members' links and the channels its rules post to. Every query is filtered by `tenantId` and
+ * runs in the caller's module transaction, but three, which run under a named
  * bypass before any workspace is known: a connection by its Slack team (the
- * receiver) and the workspaces a person linked in (a sign-out). The bot token is
- * read by `teardownTokenOf` alone.
+ * receiver), the same with whose Slack user acts (A38c), and the workspaces a
+ * person linked in (a sign-out). The bot token is read by `connectedTokenOf` and
+ * `teardownTokenOf` alone.
  */
-import type { ChatConnectionState, ChatConnectionStopReason, Prisma } from '@prisma/client';
+import type { ChatChannelRemovalReason, ChatConnectionState, ChatConnectionStopReason, Prisma } from '@prisma/client';
 
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
@@ -16,6 +17,8 @@ type Ctx = Pick<RequestContext, 'tenantId'>;
 
 /** At most this many Slack connections a workspace (Islestone's decision 785). */
 export const CHAT_CONNECTION_LIMIT = 5;
+/** At most this many Slack channels a workspace (Islestone's decision 790). */
+export const CHAT_CHANNEL_LIMIT = 50;
 /** A page of a connection's linked accounts. */
 export const CHAT_IDENTITY_PAGE = 50;
 /** The workspaces one sign-out ends a person's links in, at most. */
@@ -25,7 +28,7 @@ const connectionSelect = {
     id: true,
     provider: true,
     providerWorkspaceId: true,
-    nameEncrypted: true,
+    workspaceNameEncrypted: true,
     state: true,
     stopReason: true,
     lastReceivedAt: true,
@@ -35,9 +38,24 @@ const connectionSelect = {
 
 export type ChatConnectionRow = Prisma.ChatConnectionGetPayload<{ select: typeof connectionSelect }>;
 
+const channelSelect = {
+    id: true,
+    connectionId: true,
+    providerChannelId: true,
+    channelNameEncrypted: true,
+    sharedOutside: true,
+    status: true,
+    removalReason: true,
+    addedByUserId: true,
+    createdAt: true,
+    connection: { select: { state: true } },
+} satisfies Prisma.ChatChannelSelect;
+
+export type ChatChannelRow = Prisma.ChatChannelGetPayload<{ select: typeof channelSelect }>;
+
 /** What an install stores: the encrypted columns' plaintext, which the client encrypts. */
 export interface ChatInstallData {
-    nameEncrypted: string;
+    workspaceNameEncrypted: string;
     tokenEncrypted: string;
     grantedScopes: string[];
     connectedByUserId: string;
@@ -78,6 +96,20 @@ export class ChatRepository {
         });
     }
 
+    /** The same, with the member who linked `slackUserId` there: an act's one read before the workspace is known (A38c). No token. */
+    static async slackActorOf(db: PrismaTx, teamId: string, slackUserId: string) {
+        return db.chatConnection.findUnique({
+            where: { provider_providerWorkspaceId: { provider: 'SLACK', providerWorkspaceId: teamId } },
+            select: {
+                id: true,
+                tenantId: true,
+                state: true,
+                tenant: { select: { id: true, slug: true, organizationId: true, deletedAt: true, defaultLocale: true } },
+                identities: { where: { providerUserId: slackUserId }, take: 1, select: { id: true, userId: true } },
+            },
+        });
+    }
+
     static async createConnected(db: PrismaTx, ctx: Ctx, teamId: string, data: ChatInstallData): Promise<string> {
         return (await db.chatConnection.create({ data: { tenantId: ctx.tenantId, provider: 'SLACK', providerWorkspaceId: teamId, state: 'CONNECTED', ...data }, select: { id: true } })).id;
     }
@@ -96,6 +128,11 @@ export class ChatRepository {
     /** A person disconnected it: the token is kept for the teardown's `apps.uninstall`. */
     static async markDisconnecting(db: PrismaTx, ctx: Ctx, id: string, from: ChatConnectionState): Promise<void> {
         await db.chatConnection.updateMany({ where: { id, tenantId: ctx.tenantId, state: from }, data: { state: 'DISCONNECTING', stopReason: null, version: { increment: 1 } } });
+    }
+
+    /** The token a connection works with, or null when it is not connected (A38c). */
+    static async connectedTokenOf(db: PrismaTx, ctx: Ctx, id: string): Promise<string | null> {
+        return (await db.chatConnection.findFirst({ where: { id, tenantId: ctx.tenantId, state: 'CONNECTED' }, select: { tokenEncrypted: true } }))?.tokenEncrypted ?? null;
     }
 
     /** The token of a connection being disconnected: undefined when it is not one, null when it holds none. */
@@ -124,6 +161,14 @@ export class ChatRepository {
     /** Whose link a Slack user is, in one connection. */
     static async identityOfSlackUser(db: PrismaTx, ctx: Ctx, connectionId: string, providerUserId: string) {
         return db.chatIdentity.findFirst({ where: { tenantId: ctx.tenantId, connectionId, providerUserId }, select: { id: true, userId: true } });
+    }
+
+    /** Its member did something from Slack, written at most once a minute. Raw, so it leaves no audit entry. */
+    static async touchActed(db: PrismaTx, ctx: Ctx, identityId: string, at: Date): Promise<void> {
+        await db.$executeRaw`
+            UPDATE pm."ChatIdentity" SET "lastActedAt" = ${at}
+             WHERE "id" = ${identityId} AND "tenantId" = ${ctx.tenantId}
+               AND ("lastActedAt" IS NULL OR "lastActedAt" < ${new Date(at.getTime() - 60_000)})`;
     }
 
     /** The member's own links, at most one a connection. */
@@ -169,5 +214,51 @@ export class ChatRepository {
     static async workspacesLinkedBy(db: PrismaTx, userIds: readonly string[]): Promise<string[]> {
         const rows = await db.chatIdentity.findMany({ where: { userId: { in: [...userIds] } }, distinct: ['tenantId'], orderBy: { tenantId: 'asc' }, take: LINKED_WORKSPACES_MAX, select: { tenantId: true } });
         return rows.map((r) => r.tenantId);
+    }
+
+    // ─── Channels (A38e) ─────────────────────────────────────────────
+
+    /** One workspace's channels are added in turn: the limit is counted before the insert. */
+    static async lockWorkspaceChannels(db: PrismaTx, ctx: Ctx): Promise<void> {
+        await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`pm-chat-channels:${ctx.tenantId}`}))`;
+    }
+
+    /** The workspace's channels, oldest first. */
+    static async channels(db: PrismaTx, ctx: Ctx): Promise<ChatChannelRow[]> {
+        return db.chatChannel.findMany({ where: { tenantId: ctx.tenantId }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: CHAT_CHANNEL_LIMIT, select: channelSelect });
+    }
+
+    /** The channels a rule names. */
+    static async channelsByIds(db: PrismaTx, ctx: Ctx, ids: readonly string[]): Promise<ChatChannelRow[]> {
+        if (ids.length === 0) return [];
+        return db.chatChannel.findMany({ where: { tenantId: ctx.tenantId, id: { in: [...ids] } }, orderBy: { id: 'asc' }, take: ids.length, select: channelSelect });
+    }
+
+    /** A connection's row for one Slack channel, whatever its state. */
+    static async channelInSlack(db: PrismaTx, ctx: Ctx, connectionId: string, providerChannelId: string): Promise<ChatChannelRow | null> {
+        return db.chatChannel.findFirst({ where: { tenantId: ctx.tenantId, connectionId, providerChannelId }, select: channelSelect });
+    }
+
+    static async countChannels(db: PrismaTx, ctx: Ctx, connectionId?: string): Promise<number> {
+        return db.chatChannel.count({ where: { tenantId: ctx.tenantId, ...(connectionId ? { connectionId } : {}) } });
+    }
+
+    static async createChannel(db: PrismaTx, ctx: Ctx, data: { connectionId: string; providerChannelId: string; channelNameEncrypted: string; addedByUserId: string }): Promise<string> {
+        return (await db.chatChannel.create({ data: { ...data, tenantId: ctx.tenantId }, select: { id: true } })).id;
+    }
+
+    /** A channel added again: posts reach it, with its name and who added it as now. */
+    static async enableChannel(db: PrismaTx, ctx: Ctx, id: string, data: { channelNameEncrypted: string; addedByUserId: string }): Promise<void> {
+        await db.chatChannel.updateMany({ where: { id, tenantId: ctx.tenantId }, data: { ...data, status: 'ENABLED', removalReason: null, sharedOutside: false, version: { increment: 1 } } });
+    }
+
+    /** Posts stop reaching a channel that took them: removed for Slack's reason, or shared outside. The count is 0 when they had stopped already. */
+    static async stopChannel(db: PrismaTx, ctx: Ctx, id: string, why: ChatChannelRemovalReason | 'SHARED_OUTSIDE'): Promise<number> {
+        const change = why === 'SHARED_OUTSIDE' ? { sharedOutside: true } : { status: 'REMOVED' as const, removalReason: why };
+        return (await db.chatChannel.updateMany({ where: { id, tenantId: ctx.tenantId, status: 'ENABLED', sharedOutside: false }, data: { ...change, version: { increment: 1 } } })).count;
+    }
+
+    static async deleteChannel(db: PrismaTx, ctx: Ctx, id: string): Promise<number> {
+        return (await db.chatChannel.deleteMany({ where: { id, tenantId: ctx.tenantId } })).count;
     }
 }

@@ -37,9 +37,11 @@ import type { CustomFieldCondition } from '@/app-layer/domain/pm/custom-field';
 import { badRequest } from '@/lib/errors/types';
 import type { RequestContext } from '@/app-layer/types';
 import { parseEnumListFilter, parseIdListFilter } from '@/app-layer/domain/pm/list-filter';
+import { REVIEW_LIMITS } from '@/app-layer/domain/pm/review-limits';
 import { DUE_FILTERS, DUE_SOON_DAYS, type DueFilter } from '@/app-layer/domain/pm/work-item-due';
 import { OPEN_CATEGORY_FILTER, WORKFLOW_STATE_CATEGORIES } from '@/app-layer/domain/pm/workflow-state';
 import { JOB_PROJECT_VISIBILITY_WHERE, projectVisibilityArgs, projectVisibilityWhere, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { STEP_REVIEWERS_TAKE } from './ReviewRepository';
 import { SEARCH_MATCH_CAP } from './SearchVectorRepository';
 import { isLocked, mintLockedWorkItemIds, type LockedWorkItemIds } from './work-item-locks';
 import { itemNotices, itemPartNotices, movedNotices } from './work-item-notices';
@@ -366,18 +368,23 @@ export const workItemListSelect = {
     labels: { select: { labelId: true }, take: 20, orderBy: { labelId: 'asc' } },
     /**
      * The review at a glance (A13d, `reviewSummaryOf`): the two newest rounds,
-     * each with its step count and its OPEN step (at most one a round) and
-     * that step's reviewers still asked, counted.
+     * each with its steps and the reviewers of each still asked. Rows, never
+     * Prisma's `_count`: on a list that is an aggregate over the workspace's
+     * whole step and reviewer tables, whatever the page's size (measured, A41a).
      */
     reviewRounds: {
         select: {
             number: true,
             status: true,
-            _count: { select: { steps: true } },
             steps: {
-                where: { status: 'OPEN' },
-                take: 1,
-                select: { name: true, dueOn: true, _count: { select: { reviewers: { where: { outcome: null, withdrawnAt: null } } } } },
+                select: {
+                    status: true,
+                    name: true,
+                    dueOn: true,
+                    reviewers: { where: { outcome: null, withdrawnAt: null }, select: { id: true }, take: STEP_REVIEWERS_TAKE },
+                },
+                orderBy: { position: 'asc' },
+                take: REVIEW_LIMITS.maxSteps * 2,
             },
         },
         orderBy: { number: 'desc' },

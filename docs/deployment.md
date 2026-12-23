@@ -541,6 +541,41 @@ site and import one of its projects. The module only reads there.
 Closed again, a connected site can still be removed, which destroys its token here.
 Revoke the token in Atlassian as well.
 
+### Slack for the PM module (`PM_SLACK`)
+
+Open, an administrator can connect the company's Slack, and a member who links their
+own Slack account can create work items from messages; a link to a work item posted
+there shows a preview; and automation rules can post to channels. It needs one Slack app of your own, for every workspace of
+this deployment.
+
+1. **The app.** At <https://api.slack.com/apps>: Create New App, From a manifest, and
+   paste [`deploy/slack/app-manifest.yml`](../deploy/slack/app-manifest.yml) with
+   `app.example.com` replaced by the app's host. `APP_URL` must name the same host:
+   only its links are previewed. Slack checks the event address when it is saved, so
+   it says that it could not be verified until step 4 is done; save it again then.
+2. **Distribution.** In the app, Manage Distribution, activate public distribution:
+   without it only your own Slack workspace can install it. It need not be listed.
+3. **The agreement.** Accept Slack's data processing addendum and update the module's
+   row in [`docs/sub-processors.md`](./sub-processors.md), which says that it is not
+   in use.
+4. Set `PM_SLACK_APP_ID`, `PM_SLACK_CLIENT_ID`, `PM_SLACK_CLIENT_SECRET` and
+   `PM_SLACK_SIGNING_SECRET` (Basic Information, App Credentials) and `PM_SLACK=1`,
+   and recreate `app` and `worker`. A production process refuses to start with the
+   switch when one of the four is missing. Then, in the app, Event Subscriptions,
+   save the address again.
+5. In the workspace: Admin, Islestone settings, Chat, "Connect Slack". Each member
+   then links their own account under Linked accounts, which their notification
+   preferences lead to.
+6. For automation rules to post to a channel: in Slack, invite the app to it
+   (`/invite @Islestone`), then run `/islestone channel add` there, as a member who
+   linked their account and manages integrations. A channel shared with another
+   organisation is refused. The rule names it under "Notify", Slack channels.
+
+**Before closing it**, disconnect Slack in each workspace: that is what takes the app
+out of the customer's Slack and destroys its token here. Closed again, every Slack
+address is "not found", Slack is never called, and a rule that posts only to a channel
+fails.
+
 ---
 
 ## The production VM's Compose file is repo-canonical

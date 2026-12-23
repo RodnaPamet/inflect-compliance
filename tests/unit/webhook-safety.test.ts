@@ -8,8 +8,35 @@ describe('isPrivateAddress', () => {
         'flags %s as private',
         (ip) => expect(isPrivateAddress(ip)).toBe(true),
     );
-    it.each(['8.8.8.8', '93.184.216.34', '1.1.1.1'])('allows public %s', (ip) =>
-        expect(isPrivateAddress(ip)).toBe(false),
+    it.each(['8.8.8.8', '93.184.216.34', '1.1.1.1', '172.32.0.1', '100.128.0.1', '2606:4700::1111', '[2606:4700::1111]', '::ffff:8.8.8.8', '64:ff9b::808:808'])(
+        'allows public %s',
+        (ip) => expect(isPrivateAddress(ip)).toBe(false),
+    );
+
+    // One address, written each way a URL, a resolver or a person writes it.
+    it.each([
+        '::ffff:127.0.0.1',
+        '::ffff:7f00:1',
+        '[::ffff:a9fe:a9fe]',
+        '0:0:0:0:0:ffff:a9fe:a9fe',
+        '::7f00:1',
+        '64:ff9b::a9fe:a9fe',
+        '2002:7f00:1::',
+        '2002:a00:1::1',
+    ])('flags %s: the IPv4 address inside it is private', (ip) => expect(isPrivateAddress(ip)).toBe(true));
+
+    it.each(['fc00::1', 'fdff::1', 'fe80::1', 'fe80::1%eth0', 'febf::1', 'fec0::1', 'ff02::1', '224.0.0.1', '255.255.255.255', '192.0.0.192', '198.18.0.1', '100.64.0.1'])(
+        'flags %s: no public service answers there',
+        (ip) => expect(isPrivateAddress(ip)).toBe(true),
+    );
+
+    it('refuses an IPv6 literal it cannot read', () => {
+        expect(isPrivateAddress('1::2::3')).toBe(true);
+    });
+
+    // A name is judged by what it resolves to, never by how it is spelt.
+    it.each(['fcm.googleapis.com', 'fda.gov', 'fd-hooks.example.com', '10.example.com', '127.example.com'])('a name is no address: %s', (name) =>
+        expect(isPrivateAddress(name)).toBe(false),
     );
 });
 
@@ -22,11 +49,15 @@ describe('checkWebhookUrl', () => {
         expect(checkWebhookUrl('https://169.254.169.254/').ok).toBe(false);
         expect(checkWebhookUrl('https://10.0.0.1/h').ok).toBe(false);
         expect(checkWebhookUrl('https://foo.internal/h').ok).toBe(false);
+        expect(checkWebhookUrl('https://[::ffff:169.254.169.254]/').ok).toBe(false);
+        expect(checkWebhookUrl('https://[64:ff9b::10.0.0.1]/').ok).toBe(false);
+        expect(checkWebhookUrl('https://2130706433/').ok).toBe(false);
     });
     it('accepts a well-formed public https URL', () => {
         const v = checkWebhookUrl('https://hooks.example.com/path');
         expect(v.ok).toBe(true);
         expect(v.host).toBe('hooks.example.com');
+        expect(checkWebhookUrl('https://fcm.googleapis.com/v1/send').ok).toBe(true);
     });
     it('rejects a malformed URL', () => {
         expect(checkWebhookUrl('not a url').ok).toBe(false);

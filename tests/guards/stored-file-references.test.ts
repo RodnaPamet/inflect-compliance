@@ -19,6 +19,12 @@ const HOLDS_NO_FILE_RECORD: Readonly<Record<string, string>> = {
     'FileRecord.pathKey': "the file's own key",
     'Nis2ExternalAssessmentChunk.fileId': 'names the assessment file row, which holds the FileRecord by foreign key',
     'ReportRun.outputPath': 'names a generated report that has no FileRecord',
+    // The PM module keeps its own file records (pm."StoredFile"), whose bytes only the module's removal deletes.
+    'StoredFile.storageKey': "the PM module's own record's key, unique to it",
+    'Attachment.storedFileId': "names the PM module's StoredFile, by foreign key",
+    'FileUpload.storedFileId': "names the PM module's StoredFile, by foreign key",
+    'StoredFileRemoval.storageKey': "the key of a PM StoredFile whose bytes are still to be deleted",
+    'WorkImport.csvFileId': 'names a file on the staging volume, deleted once the check has read it',
 };
 
 const models = parseSchemaModels();

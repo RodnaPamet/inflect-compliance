@@ -49,7 +49,7 @@ export async function getMyChatAccounts(ctx: RequestContext): Promise<MyChatAcco
                     return {
                         connectionId: c.id,
                         provider: c.provider,
-                        name: c.nameEncrypted,
+                        name: c.workspaceNameEncrypted,
                         state: c.state,
                         identity: link ? { id: link.id, linkedAt: link.linkedAt.toISOString(), lastActedAt: link.lastActedAt?.toISOString() ?? null } : null,
                     };

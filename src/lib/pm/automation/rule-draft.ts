@@ -1,7 +1,7 @@
 /**
- * The rule builder's draft (Islestone modules A35e, A36b and A36c; Islestone's
- * `lib/automation/rule-draft.ts`, sub-phases 5.1b and 5.1d, same licensor,
- * without its chat channels, which are a later area):
+ * The rule builder's draft (Islestone modules A35e, A36b, A36c and A38e;
+ * Islestone's `lib/automation/rule-draft.ts`, sub-phases 5.1b, 5.1d and 5.4b, same
+ * licensor):
  * what the form holds, read from a saved rule and turned back into the body the
  * routes take. Pure and client-safe; the server parses the body against its own
  * schemas, so nothing here is trusted.
@@ -71,7 +71,9 @@ export interface RuleDraft {
     schedule: ScheduleDraft;
     conditions: Record<string, string[]>;
     actionType: AutomationActionTypeName;
-    notify: { words: string; userIds: string[]; recipientListIds: string[]; roles: NotifyRole[] };
+    notify: { words: string; userIds: string[]; recipientListIds: string[]; roles: NotifyRole[]; chatChannelIds: string[] };
+    /** The draft came from a template that posts to a Slack channel, so it asks for one (A38e). */
+    channelWanted?: boolean;
     createItem: {
         projectId: string;
         templateId: string;
@@ -120,7 +122,7 @@ export function emptyDraft(): RuleDraft {
         schedule: { when: 'before', days: '1', frequency: 'WEEKLY', time: '09:00', weekdays: [1], dayOfMonth: '1' },
         conditions: {},
         actionType: 'NOTIFY',
-        notify: { words: '', userIds: [], recipientListIds: [], roles: [] },
+        notify: { words: '', userIds: [], recipientListIds: [], roles: [], chatChannelIds: [] },
         createItem: { projectId: '', templateId: '', typeId: '', title: '', stateId: '', priority: '', assigneeId: '', labelIds: [], dueInDays: '', asSubItem: false },
         setField: { field: 'state', stateId: '', priority: 'MEDIUM', date: { mode: 'offset', date: '', offsetDays: '0' }, add: [], remove: [], targetId: '', fieldId: '', fieldValue: null },
         assign: { kind: 'member', userId: '' },
@@ -190,8 +192,8 @@ export function draftFromRule(rule: AutomationRuleData): RuleDraft {
 function applyAction(d: RuleDraft, action: AutomationActionConfig): void {
     switch (action.actionType) {
         case 'NOTIFY': {
-            const { words, userIds, recipientListIds, roles } = action.config;
-            d.notify = { words, userIds: [...userIds], recipientListIds: [...recipientListIds], roles: [...roles] };
+            const { words, userIds, recipientListIds, roles, chatChannelIds } = action.config;
+            d.notify = { words, userIds: [...userIds], recipientListIds: [...recipientListIds], roles: [...roles], chatChannelIds: [...chatChannelIds] };
             return;
         }
         case 'CREATE_WORK_ITEM': {
@@ -369,7 +371,7 @@ export const keyName = ([domain, action]: AutomationKey): string => `${domain}.$
  * The keys the rule's action acts with, and those the saver lacks (its owner
  * decision 617): the save asks the action's keys, the reads every execution
  * makes and those its conditions name, so all three are asked here, and of
- * whoever points a rule at a webhook the right to manage webhooks.
+ * whoever points a rule at a webhook or a chat channel the right to manage those.
  */
 export function draftKeys(d: RuleDraft, held: readonly string[]): { needs: string[]; missing: string[] } {
     const action = draftAction(d);
@@ -423,7 +425,7 @@ export function draftToBody(d: RuleDraft, opts: { includeProject: boolean }): Ru
 /** A cycle is a team's, so only the workspace's rules hear one start or end. */
 export const triggerIsWorkspaceOnly = (event: string): boolean => event === 'CYCLE_STARTED' || event === 'CYCLE_COMPLETED';
 
-export type DraftProblem = 'name' | 'trigger' | 'triggerNeedsWorkspace' | 'schedule' | 'action' | 'conditionsNeedItem' | 'actionNeedsItem' | 'rolesNeedItem' | 'createElsewhere';
+export type DraftProblem = 'name' | 'trigger' | 'triggerNeedsWorkspace' | 'schedule' | 'action' | 'conditionsNeedItem' | 'actionNeedsItem' | 'rolesNeedItem' | 'createElsewhere' | 'chatChannel';
 
 /** What stops the form from saving, by its message key under `builder.problems`. */
 export function draftProblems(d: RuleDraft): DraftProblem[] {
@@ -432,7 +434,9 @@ export function draftProblems(d: RuleDraft): DraftProblem[] {
     if (!d.triggerEvent) out.push('trigger');
     if (triggerIsWorkspaceOnly(d.triggerEvent) && d.projectId) out.push('triggerNeedsWorkspace');
     if (!scheduleHolds(d)) out.push('schedule');
-    if (!draftAction(d)) out.push('action');
+    const channelMissing = d.channelWanted === true && d.actionType === 'NOTIFY' && d.notify.chatChannelIds.length === 0;
+    if (channelMissing) out.push('chatChannel');
+    else if (!draftAction(d)) out.push('action');
     if (d.actionType === 'CREATE_WORK_ITEM' && d.projectId && d.createItem.projectId && d.createItem.projectId !== d.projectId) out.push('createElsewhere');
     if (d.triggerEvent && !triggerHasItem(d.triggerEvent)) {
         if (Object.keys(usedConditions(d)).length > 0) out.push('conditionsNeedItem');

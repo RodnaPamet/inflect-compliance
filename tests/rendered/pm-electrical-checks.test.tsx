@@ -66,7 +66,7 @@ describe('the electrical checks', () => {
 
     it('shows a result on the canvas by its shapes', () => {
         const props = checks();
-        fireEvent.click(screen.getByRole('button', { name: "Show String voltage against the inverter's maximum on the canvas" }));
+        fireEvent.click(screen.getByRole('button', { name: "Show on the canvas: String voltage against the inverter's maximum" }));
         expect(props.onShow).toHaveBeenCalledWith(['shape:pv', 'shape:inv']);
     });
 

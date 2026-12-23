@@ -40,6 +40,8 @@ export interface RuleBuilderModalProps {
     rules: readonly AutomationRuleData[];
     /** The keys the viewer holds, of those a rule may need. */
     heldKeys: readonly string[];
+    /** The viewer may point a rule at a Slack channel (A38e). */
+    chatChannels: boolean;
     onClose: () => void;
     onSaved: (rule: AutomationRuleData) => void;
 }
@@ -49,7 +51,7 @@ export function chainOptions(rules: readonly AutomationRuleData[], self: string 
     return rules.filter((r) => r.id !== self && (r.projectId === null || r.projectId === projectId)).map((r) => ({ value: r.id, label: r.name }));
 }
 
-export function RuleBuilderModal({ target, rules, heldKeys, onClose, onSaved }: RuleBuilderModalProps) {
+export function RuleBuilderModal({ target, rules, heldKeys, chatChannels, onClose, onSaved }: RuleBuilderModalProps) {
     const t = useTranslations('modules.pm.automations.builder');
     const tTop = useTranslations('modules.pm.automations');
     const toast = useToast();
@@ -114,7 +116,7 @@ export function RuleBuilderModal({ target, rules, heldKeys, onClose, onSaved }: 
                         </section>
                         <TriggerFields draft={draft} setDraft={setDraft} opts={opts} />
                         {itemTrigger && <ConditionsFields key={draft.triggerEvent} initial={draft.conditions} onChange={setConditions} />}
-                        <ActionFields draft={draft} setDraft={setDraft} opts={opts} itemTrigger={itemTrigger} webhooks={heldKeys.includes(MANAGES_WEBHOOKS)} />
+                        <ActionFields draft={draft} setDraft={setDraft} opts={opts} itemTrigger={itemTrigger} webhooks={heldKeys.includes(MANAGES_WEBHOOKS)} chatChannels={chatChannels} />
                         <section aria-labelledby="pm-automation-after" className="space-y-default">
                             <Heading level={3} as="h2" id="pm-automation-after">
                                 {t('after')}

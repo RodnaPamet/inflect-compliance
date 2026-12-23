@@ -223,7 +223,7 @@ describeFn('Slack in the PM module', () => {
             expect(done.setCookie).toMatch(/isl_chat_connect=;.*Max-Age=0/i);
             expect(asked).toEqual([{ method: 'oauth.v2.access', form: new URLSearchParams({ code: 'the-code', redirect_uri: `${APP}/api/pm-chat/slack/callback` }), auth: `Basic ${Buffer.from('111.222:client-secret-for-tests').toString('base64')}` }]); // pragma: allowlist secret
 
-            const [raw] = await prisma.$queryRaw<{ token: string; name: string; id: string }[]>`SELECT "id", "tokenEncrypted" AS "token", "nameEncrypted" AS "name" FROM pm."ChatConnection" WHERE "tenantId" = ${tenantA}`;
+            const [raw] = await prisma.$queryRaw<{ token: string; name: string; id: string }[]>`SELECT "id", "tokenEncrypted" AS "token", "workspaceNameEncrypted" AS "name" FROM pm."ChatConnection" WHERE "tenantId" = ${tenantA}`;
             expect([raw!.token.slice(0, 3), raw!.name.slice(0, 3)]).toEqual(['v2:', 'v2:']);
             signIn('olive');
             const settings = await call(connectionsRoute, '/c');
@@ -530,7 +530,7 @@ describeFn('Slack in the PM module', () => {
             const { id } = await connected('1');
             const set = (column: string, value: string) => prisma.$executeRawUnsafe(`UPDATE pm."ChatConnection" SET ${column} = ${value} WHERE "id" = '${id}'`);
             await expect(set('"tokenEncrypted"', "'xoxb-plain'")).rejects.toThrow(/ciphertext_shape/);
-            await expect(set('"nameEncrypted"', "'Acme'")).rejects.toThrow(/ciphertext_shape/);
+            await expect(set('"workspaceNameEncrypted"', "'Acme'")).rejects.toThrow(/ciphertext_shape/);
             await expect(set('"tokenEncrypted"', 'NULL')).rejects.toThrow(/token_while_connected/);
             await expect(set('"stopReason"', "'TOKEN_REFUSED'")).rejects.toThrow(/stop_reason_with_state/);
             await expect(set('"providerWorkspaceId"', "'not a team'")).rejects.toThrow(/provider_workspace_shape/);

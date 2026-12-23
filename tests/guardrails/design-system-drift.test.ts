@@ -109,6 +109,11 @@ const MIGRATED_PAGES = [
     'admin/pm/electrical-equipment/page.tsx',
     // A18c: calendar sync's switch.
     'admin/pm/calendar-sync/page.tsx',
+    // A38d: the connected Slack workspaces, and a person's linked accounts
+    // (components in src/components/pm/chat/).
+    'admin/pm/chat/page.tsx',
+    'pm/inbox/linked-accounts/page.tsx',
+    'pm/inbox/linked-accounts/loading.tsx',
     // A12e, A12f: the Inbox and the person's own notification preferences
     // (components in src/components/pm/inbox/).
     'pm/inbox/page.tsx',

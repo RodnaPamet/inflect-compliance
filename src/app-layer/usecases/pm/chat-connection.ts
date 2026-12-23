@@ -14,7 +14,7 @@
  *     the same app's in the same Slack workspace, so taking it back would
  *     disconnect them.
  *   - A disconnect moves the connection to DISCONNECTING, and its job calls
- *     `apps.uninstall`, then deletes the token, the links and the row.
+ *     `apps.uninstall`, then deletes the token, the links, the channels and the row.
  *   - Slack's own `app_uninstalled` and `tokens_revoked`, or a call it refuses
  *     for the token, stop the connection: its token is destroyed in the same
  *     write and whoever manages integrations is rung once.
@@ -60,7 +60,7 @@ export async function getChatSettings(ctx: RequestContext): Promise<ChatSettings
         return rows.map((r) => ({
             id: r.id,
             provider: r.provider,
-            name: r.nameEncrypted,
+            name: r.workspaceNameEncrypted,
             state: r.state,
             stopReason: r.stopReason,
             connectedAt: r.connectedAt.toISOString(),
@@ -155,7 +155,7 @@ export async function completeSlackConnect(ctx: RequestContext, input: { code: s
 async function storeInstall(ctx: RequestContext, install: { teamId: string; teamName: string; botToken: string; scopes: string[] }): Promise<'connected' | 'disconnecting' | 'in_use' | 'limit'> {
     // The name is another product's text: made plain before it is stored.
     const data = {
-        nameEncrypted: sanitizePlainText(install.teamName).trim().slice(0, 200) || install.teamId,
+        workspaceNameEncrypted: sanitizePlainText(install.teamName).trim().slice(0, 200) || install.teamId,
         tokenEncrypted: install.botToken,
         grantedScopes: install.scopes,
         connectedByUserId: ctx.userId,
@@ -243,14 +243,15 @@ export async function runChatTeardown(input: { tenantId: string; connectionId: s
     const uninstall = token ? await uninstallSlackApp(token) : 'no_token';
     const removed = await runInPmContext(ctx, async (db) => {
         const linked = (await ChatRepository.identityCounts(db, ctx, [input.connectionId])).get(input.connectionId) ?? 0;
+        const channels = await ChatRepository.countChannels(db, ctx, input.connectionId);
         if ((await ChatRepository.deleteDisconnecting(db, ctx, input.connectionId)) === 0) return false;
         await logEvent(db, ctx, {
             action: 'CHAT_TORN_DOWN',
             entityType: 'ChatConnection',
             entityId: input.connectionId,
-            details: 'Removed a Slack connection and its linked accounts',
+            details: 'Removed a Slack connection, its linked accounts and its channels',
             detailsJson: { category: 'entity_lifecycle', entityName: 'ChatConnection', operation: 'deleted' },
-            metadata: { provider: 'SLACK', linkedAccountsRemoved: linked, uninstall },
+            metadata: { provider: 'SLACK', linkedAccountsRemoved: linked, channelsRemoved: channels, uninstall },
         });
         return true;
     });
@@ -279,7 +280,7 @@ export async function stopChatConnection(input: { tenantId: string; connectionId
             detailsJson: { category: 'status_change', entityName: 'ChatConnection', fromStatus: 'CONNECTED', toStatus: 'REMOVED_AT_PROVIDER' },
             metadata: { provider: 'SLACK', reason },
         });
-        ringChatConnectionStopped(db, ctx, { id: connectionId, name: row.nameEncrypted }, new Date());
+        ringChatConnectionStopped(db, ctx, { id: connectionId, name: row.workspaceNameEncrypted }, new Date());
         logger.info('slack stopped a connection', { component: 'pm-chat', tenantId: input.tenantId, connectionId, reason });
         return 'stopped';
     });

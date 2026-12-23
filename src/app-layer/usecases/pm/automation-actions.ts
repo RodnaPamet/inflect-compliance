@@ -1,5 +1,5 @@
 /**
- * What a rule does (Islestone modules A35b, A35c and A36b; Islestone's
+ * What a rule does (Islestone modules A35b, A35c, A36b and A38e; Islestone's
  * `automation/action-executor.ts`, sub-phases 5.1a and 5.1d, same licensor; its
  * owner decisions 617, 626, 627 and 659 and its map's rules 3, 4 and 7).
  *
@@ -16,7 +16,8 @@
  *     nobody (`writesAsPerson`).
  *   - Notify: the people and lists the rule names and the item's own people, as
  *     they are now, each asked again whether they may read what the event is
- *     about (`sendAutomationNotice`).
+ *     about (`sendAutomationNotice`). Then one post to each Slack channel it names
+ *     (A38e): where none takes it, the execution fails though people were told.
  *   - Create work item: `createWorkItem`, with the check for this rule's open
  *     item for the same source inside its transaction.
  *   - Add review step: one step after those the item's review has, once a rule and
@@ -54,6 +55,7 @@ import { webhookActorOf } from '@/lib/pm/webhooks/payload';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
 import { sendAutomationNotice, type AutomationNotice } from './bells';
+import { queueChannelPosts, type ChannelPostResult } from './chat-channel';
 import { setWorkItemCustomFieldValue } from './custom-field';
 import { setWorkItemCycle } from './cycle';
 import { setWorkItemMilestone } from './milestone';
@@ -207,7 +209,25 @@ async function notify(ctx: RequestContext, run: ActionRun, config: NotifyActionC
             recipientListIds: config.recipientListIds,
         });
     });
-    return { status: 'SUCCEEDED', outcome: { notified, mailed } };
+    if (config.chatChannelIds.length === 0) return { status: 'SUCCEEDED', outcome: { notified, mailed } };
+    return postNotice(ctx, run, config.chatChannelIds, item, { notified, mailed });
+}
+
+const POST_REFUSED: Readonly<Record<Exclude<ChannelPostResult, 'queued'>, string>> = {
+    CHAT_CHANNEL_GONE: 'The Slack channel this rule posts to was removed.',
+    CHAT_CHANNEL_SHARED: 'The Slack channel this rule posts to is shared with another organisation.',
+    CHAT_UNAVAILABLE: 'Slack is not connected, so the rule could not post to its channel.',
+    CHAT_POST_NOT_QUEUED: 'The post to the Slack channel could not be queued.',
+};
+
+/** The notice's posts to Slack (A38e), after its bells: done once one is queued, failed when no channel takes one (its decision 790). */
+async function postNotice(ctx: RequestContext, run: ActionRun, channelIds: readonly string[], item: ItemSnapshot | null, told: { notified: number; mailed: number }): Promise<ActionResult> {
+    const pageId = !item && run.event.entityType === 'Page' ? run.event.entityId : null;
+    const results = await queueChannelPosts(ctx, channelIds, { ruleId: run.ruleId, executionId: run.executionId, workItemId: item?.id ?? null, pageId });
+    const posted = channelIds.filter((_id, i) => results[i] === 'queued');
+    const refusal = results.find((r) => r !== 'queued');
+    if (posted.length > 0 || !refusal) return { status: 'SUCCEEDED', outcome: { ...told, channels: posted } };
+    return { status: 'FAILED', code: refusal, detail: POST_REFUSED[refusal] };
 }
 
 type ItemWrite = (item: ItemSnapshot) => Promise<ActionResult>;

@@ -88,7 +88,7 @@ function RulesList({ affordances, configured, filterDefs }: Omit<RulesViewProps,
     const { state, search } = useFilters();
     const { data, error, isLoading } = useAutomationRules();
     const rules = useMemo(() => data?.rules ?? [], [data]);
-    const names = useRuleNames(rules, affordances.heldKeys.includes(MANAGES_WEBHOOKS));
+    const names = useRuleNames(rules, { webhooks: affordances.heldKeys.includes(MANAGES_WEBHOOKS), channels: affordances.chatChannels });
     const [openRuleId, setOpenRule] = useOpenInAddress('rule');
     const [view, setView] = useOpenInAddress('view');
     // Anything else in the address is the list.
@@ -194,6 +194,7 @@ function RulesList({ affordances, configured, filterDefs }: Omit<RulesViewProps,
                     target={builder}
                     rules={rules}
                     heldKeys={affordances.heldKeys}
+                    chatChannels={affordances.chatChannels}
                     onClose={() => setBuilder(null)}
                     onSaved={(rule) => {
                         setBuilder(null);
@@ -203,6 +204,7 @@ function RulesList({ affordances, configured, filterDefs }: Omit<RulesViewProps,
             )}
             {library && (
                 <TemplateLibrary
+                    channels={affordances.chatChannels}
                     onClose={() => setLibrary(false)}
                     onChoose={(draft) => {
                         setLibrary(false);

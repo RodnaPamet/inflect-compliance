@@ -73,6 +73,8 @@ export interface RuleListFilters {
 
 /** The chains' edges one save reads. */
 const CHAIN_EDGES_READ = 2_000;
+/** The notices one read of the Slack channels goes through. */
+const NOTICES_READ = 2_000;
 
 /** The content-free notice that a rule changed: the Automations page reads again. */
 const noticeOf = (rule: { id: string; projectId: string | null }) => ({ kind: 'automationRule' as const, id: rule.id, ...(rule.projectId ? { projectId: rule.projectId } : {}) });
@@ -184,6 +186,11 @@ export class AutomationRuleRepository {
             take,
             select: ruleRowSelect,
         });
+    }
+
+    /** The live rules that send a notice, as Settings reads which channels they name (A38e). */
+    static async liveNotices(db: PrismaTx, ctx: Ctx): Promise<Array<Pick<RuleRow, 'id' | 'projectId' | 'actionType' | 'actionConfigJson'>>> {
+        return db.pmAutomationRule.findMany({ where: { tenantId: ctx.tenantId, deletedAt: null, actionType: 'NOTIFY' }, orderBy: { id: 'asc' }, take: NOTICES_READ, select: { id: true, projectId: true, actionType: true, actionConfigJson: true } });
     }
 
     static async create(db: PrismaTx, ctx: Ctx & Pick<RequestContext, 'userId'>, data: RuleWrite & { projectId: string | null }): Promise<RuleRow> {

@@ -155,7 +155,7 @@ export function buildLinearWorkspace(count = 45, emails: readonly string[] = ['a
         issue(1, {}, other),
     ];
     return {
-        apiKey: 'lin_api_fixture0000000000000000wxyz',
+        apiKey: 'lin_api_fixture0000000000000000wxyz', // pragma: allowlist secret — a made-up key
         organization: { id: 'org1', name: 'Alpine Works', urlKey: 'alpine-works' },
         teams: [
             { ...alp, timezone: 'Europe/Sofia', states },

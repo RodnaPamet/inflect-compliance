@@ -1,10 +1,9 @@
 'use client';
 
 /**
- * The builder's "Then" (Islestone modules A35e and A36b; Islestone's
- * `builder/ActionFields.tsx`, sub-phases 5.1b and 5.1d, same licensor, without
- * its chat channels, which are a later area): one action and its
- * form. An action that needs a key the saver lacks is still shown, so they see
+ * The builder's "Then" (Islestone modules A35e, A36b and A38e; Islestone's
+ * `builder/ActionFields.tsx`, sub-phases 5.1b, 5.1d and 5.4b, same licensor): one
+ * action and its form. An action that needs a key the saver lacks is still shown, so they see
  * what it would need; the builder names the key and does not save, and the
  * server refuses it again.
  */
@@ -12,6 +11,7 @@ import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 
 import { REVIEW_LIMITS } from '@/app-layer/domain/pm/review-limits';
+import { useChatChannels } from '@/components/pm/chat/use-chat';
 import { useAllUsableRecipientLists } from '@/components/pm/recipient-lists/use-recipient-lists';
 import { useWebhooks } from '@/components/pm/webhooks/use-webhooks';
 import { useProjectCustomFields } from '@/components/pm/work-items/data/use-custom-fields';
@@ -28,6 +28,7 @@ import {
     COMMENT_BODY_MAX,
     CREATED_TITLE_MAX,
     NOTICE_WORDS_MAX,
+    NOTIFY_CHAT_CHANNELS_MAX,
     NOTIFY_ROLES,
     REVIEW_STEP_MODES,
     type AutomationActionTypeName,
@@ -45,7 +46,7 @@ interface Props {
     opts: BuilderOptions;
 }
 
-export function ActionFields({ itemTrigger, webhooks, ...props }: Props & { itemTrigger: boolean; /** The viewer manages webhooks, so may read them and point a rule at one. */ webhooks: boolean }) {
+export function ActionFields({ itemTrigger, webhooks, chatChannels, ...props }: Props & { itemTrigger: boolean; /** The viewer manages webhooks, so may read them and point a rule at one. */ webhooks: boolean; /** The same for Slack channels, where the deployment opened Slack. */ chatChannels: boolean }) {
     const t = useTranslations('modules.pm.automations');
     const { draft, setDraft } = props;
     const actions = useMemo<Option[]>(() => AUTOMATION_ACTION_TYPES.map((a) => ({ value: a, label: t(`actions.${a}`) })), [t]);
@@ -57,7 +58,7 @@ export function ActionFields({ itemTrigger, webhooks, ...props }: Props & { item
             <FormField label={t('builder.action')} required description={itemTrigger ? undefined : t('builder.actionsWithoutItem')}>
                 <Choose id="pm-automation-action" value={draft.actionType} options={actions} placeholder={t('builder.pickAction')} onChange={(v) => v && setDraft({ ...draft, actionType: v as AutomationActionTypeName })} />
             </FormField>
-            {draft.actionType === 'NOTIFY' && <NotifyForm {...props} />}
+            {draft.actionType === 'NOTIFY' && <NotifyForm {...props} chatChannels={chatChannels} />}
             {draft.actionType === 'CREATE_WORK_ITEM' && <CreateItemForm {...props} />}
             {draft.actionType === 'SET_FIELD' && <SetFieldForm {...props} />}
             {draft.actionType === 'ASSIGN' && <AssignForm {...props} />}
@@ -74,7 +75,22 @@ function useListOptions(): Option[] {
     return useMemo<Option[]>(() => (lists ?? []).map((l) => ({ value: l.id, label: l.name })), [lists]);
 }
 
-function NotifyForm({ draft, setDraft, opts }: Props) {
+/** The Slack channels the words are also posted to (A38e): those that take posts, and any the rule names already. */
+function ChannelsField({ chosen, onChange }: { chosen: string[]; onChange: (ids: string[]) => void }) {
+    const t = useTranslations('modules.pm.automations');
+    const { data } = useChatChannels(true);
+    const options = useMemo<Option[]>(
+        () => (data?.channels ?? []).filter((c) => c.postable || chosen.includes(c.id)).map((c) => ({ value: c.id, label: c.postable ? `#${c.name}` : t('builder.channelStopped', { name: c.name }) })),
+        [data, chosen, t],
+    );
+    return (
+        <FormField label={t('builder.channels')} description={t('builder.channelsHint', { max: NOTIFY_CHAT_CHANNELS_MAX })}>
+            <ChooseMany id="pm-automation-channels" values={chosen} options={options} placeholder={t('builder.pickChannels')} onChange={(ids) => onChange(ids.slice(0, NOTIFY_CHAT_CHANNELS_MAX))} />
+        </FormField>
+    );
+}
+
+function NotifyForm({ draft, setDraft, opts, chatChannels }: Props & { chatChannels: boolean }) {
     const t = useTranslations('modules.pm.automations');
     const listOptions = useListOptions();
     const roleOptions = useMemo<Option[]>(() => NOTIFY_ROLES.map((r) => ({ value: r, label: t(`roles.${r}`) })), [t]);
@@ -94,6 +110,8 @@ function NotifyForm({ draft, setDraft, opts }: Props) {
             <FormField label={t('builder.lists')}>
                 <ChooseMany id="pm-automation-lists" values={n.recipientListIds} options={listOptions} placeholder={t('builder.pickLists')} onChange={(v) => set({ recipientListIds: v })} />
             </FormField>
+            {chatChannels && <ChannelsField chosen={n.chatChannelIds} onChange={(v) => set({ chatChannelIds: v })} />}
+            {!chatChannels && n.chatChannelIds.length > 0 && <p className="text-sm text-content-muted">{t('builder.channelsNeedKey')}</p>}
         </div>
     );
 }

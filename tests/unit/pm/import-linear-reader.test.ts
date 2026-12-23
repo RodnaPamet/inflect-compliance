@@ -16,7 +16,7 @@ import { FakeLinear } from '../../helpers/pm-fake-linear';
 import { complexityOf, parseQuery } from '../../helpers/pm-graphql-lite';
 
 let fake: FakeLinear;
-const conn = { apiKey: 'lin_api_fixture0000000000000000wxyz' };
+const conn = { apiKey: 'lin_api_fixture0000000000000000wxyz' }; // pragma: allowlist secret — a made-up key
 beforeEach(() => {
     fake = new FakeLinear(buildLinearWorkspace(45));
     mockLinear.current = fake;

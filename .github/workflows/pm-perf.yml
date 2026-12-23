@@ -15,6 +15,9 @@
 #  No continue-on-error: a red night is a finding to fix (Islestone's
 #  `docs/performance.md`, "Findings"), never a budget to raise by hand.
 #
+#  The second job (A41b) builds the app, serves it over the same seed and times
+#  what people wait for against `scripts/pm-perf/budgets.json`.
+#
 #  `workflow_dispatch` runs it off schedule, at another shape if asked.
 # ─────────────────────────────────────────────────────────────────────
 name: PM perf
@@ -99,3 +102,116 @@ jobs:
       # No continue-on-error. This is the gate.
       - name: Run the PM plan checks
         run: npm run test:pm-perf
+
+  # A41b: the pages and reads people wait for, on the built app and the same
+  # seed (`scripts/pm-perf/`). Budgets with 25 % tolerance and one re-run; a
+  # scenario that measured nothing fails the run whatever its time.
+  latency:
+    name: PM latency
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+
+    services:
+      postgres:
+        image: ghcr.io/rodnapamet/postgres-pgvector:16-alpine
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci_password
+          POSTGRES_DB: ci_testdb
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U ci -d ci_testdb"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      DATABASE_URL: postgresql://ci:ci_password@localhost:5432/ci_testdb?schema=public
+      DIRECT_DATABASE_URL: postgresql://ci:ci_password@localhost:5432/ci_testdb?schema=public
+      REDIS_URL: redis://localhost:6379
+      DATA_ENCRYPTION_KEY: pm-perf-encryption-key-32-chars-minimum
+      # As load-test.yml: a production build signed in to with a password, and
+      # one address that sends every request.
+      AUTH_TEST_MODE: '1'
+      SYNTHETIC_TEST_HARNESS: '1'
+      RATE_LIMIT_ENABLED: '0'
+      AUTH_SECRET: ci-pm-perf-secret-do-not-use-in-prod
+      NEXTAUTH_SECRET: ci-pm-perf-secret-do-not-use-in-prod
+      NEXTAUTH_URL: http://localhost:3006
+      PORT: '3006'
+      SKIP_ENV_VALIDATION: '1'
+      PM_PERF_SHAPE: ${{ github.event.inputs.shape || '10k' }}
+      MODULE_PREVIEW_PM_TENANTS: pm-perf-${{ github.event.inputs.shape || '10k' }},pm-perf-${{ github.event.inputs.shape || '10k' }}-sib
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Node + Prisma client
+        uses: ./.github/actions/setup-node-prisma
+        with:
+          node-version: '24'
+
+      - name: Create PostgreSQL roles for RLS
+        run: |
+          PGPASSWORD=ci_password psql -h localhost -U ci -d ci_testdb <<'SQL'
+          DO $$ BEGIN
+            IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'app_user') THEN CREATE ROLE app_user NOLOGIN; END IF;
+            IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'postgres') THEN CREATE ROLE postgres NOLOGIN; END IF;
+          END $$;
+          GRANT app_user TO ci;
+          GRANT app_user TO postgres;
+          SQL
+
+      - name: Apply schema
+        run: ./node_modules/.bin/prisma migrate deploy
+
+      - name: Seed the shape
+        run: npm run seed:pm-scale -- --shape "$PM_PERF_SHAPE"
+
+      - name: Build app
+        env:
+          NODE_ENV: production
+          # The heap every app build gets (tests/guards/app-build-heap-bound.test.ts).
+          NODE_OPTIONS: "--max-old-space-size=8192"
+        run: npm run build
+
+      - name: Start app (background)
+        env:
+          NODE_ENV: production
+        run: npm start > /tmp/app.log 2>&1 &
+
+      - name: Wait for /api/health
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:3006/api/health > /dev/null 2>&1; then
+              echo "App is up after ${i}s"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "App failed to start within 60s. Last 100 lines of log:"
+          tail -n 100 /tmp/app.log || true
+          exit 1
+
+      # No continue-on-error. This is the gate.
+      - name: Measure against the budgets
+        run: npm run perf:pm-latency -- --base-url http://localhost:3006 --shape "$PM_PERF_SHAPE" --enforce
+
+      - name: Keep the figures
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pm-latency
+          path: pm-perf-report/
+          if-no-files-found: ignore
+          retention-days: 30

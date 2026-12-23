@@ -152,7 +152,7 @@ function openComments() {
     fireEvent.click(screen.getByRole('radio', { name: 'Comments' }));
     return within(screen.getByRole('list', { name: 'Comments' }));
 }
-const markBob = 'Mark the comment by Bob Stone as the answer';
+const markBob = 'Mark as answer: the comment by Bob Stone';
 const sent = (n = 0) => {
     const [url, init] = fetchMock.mock.calls[n]! as [string, RequestInit];
     return { url, method: init.method, ifMatch: (init.headers as Record<string, string>)['If-Match'], body: init.body ? (JSON.parse(init.body as string) as unknown) : undefined };
@@ -162,7 +162,7 @@ describe('"Mark as answer"', () => {
     it('is offered on the comments the server says, and on no other', () => {
         renderDetail({ comments: [comment('c-bob', 'u-bob', 'The port is 5434.', { markAnswer: true }), comment('c-ana', 'u-ana', 'Which port?', { edit: true })] });
         const list = openComments();
-        expect(list.getAllByRole('button', { name: /^Mark the comment/ })).toHaveLength(1);
+        expect(list.getAllByRole('button', { name: /^Mark as answer/ })).toHaveLength(1);
         expect(list.getByRole('button', { name: markBob })).toHaveTextContent('Mark as answer');
     });
 

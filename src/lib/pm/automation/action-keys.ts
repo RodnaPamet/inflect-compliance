@@ -3,7 +3,8 @@
  * `lib/automation/action-keys.ts`, sub-phases 5.1a and 5.1d, same licensor; its
  * owner decision 617). They are the only keys it holds, and the ones the person
  * who saves the rule must hold too, so a rule never does what its maker could not
- * do by hand. "Call webhook" asks its saver for one more. Client-safe.
+ * do by hand. "Call webhook", and a notice posted to Slack channels (A38e), ask
+ * their saver for one more. Client-safe.
  */
 import type { PmPermissionDomain, PmPermissionSet } from '@/lib/modules/pm/contract/roles';
 
@@ -24,8 +25,8 @@ export const AUTOMATION_ACTION_KEYS: Readonly<Record<AutomationActionTypeName, r
     WEBHOOK: [],
 };
 
-/** Only somebody who manages webhooks points a rule at one. The execution never holds this key. */
-export const WEBHOOK_SAVE_KEY: AutomationKey = ['pm_integrations', 'manage'];
+/** Only somebody who manages webhooks and chat channels points a rule at one. The execution never holds this key: the engine queues what is sent. */
+export const INTEGRATIONS_SAVE_KEY: AutomationKey = ['pm_integrations', 'manage'];
 
 /** The reads every execution needs to find and test the item it acts on. */
 export const AUTOMATION_READ_KEYS: readonly AutomationKey[] = [['pm_work_items', 'view'], ['pm_projects', 'view']];
@@ -40,8 +41,11 @@ export function actionKeysFor(action: AutomationActionConfig): AutomationKey[] {
     return keys;
 }
 
-/** The keys the person who saves a rule holds for its action: those it acts with, and the one a webhook asks. */
-export const saveKeysFor = (action: AutomationActionConfig): AutomationKey[] => (action.actionType === 'WEBHOOK' ? [...actionKeysFor(action), WEBHOOK_SAVE_KEY] : actionKeysFor(action));
+/** Whether the action sends something out of the workspace. */
+const sendsOutside = (action: AutomationActionConfig): boolean => action.actionType === 'WEBHOOK' || (action.actionType === 'NOTIFY' && action.config.chatChannelIds.length > 0);
+
+/** The keys the person who saves a rule holds for its action: those it acts with, and the one a webhook or a chat channel asks. */
+export const saveKeysFor = (action: AutomationActionConfig): AutomationKey[] => (sendsOutside(action) ? [...actionKeysFor(action), INTEGRATIONS_SAVE_KEY] : actionKeysFor(action));
 
 /** The keys a rule's conditions need beyond the reads: filtering by a goal or an initiative names one. */
 export function conditionKeysFor(conditions: Readonly<Record<string, readonly string[]>> | null): AutomationKey[] {

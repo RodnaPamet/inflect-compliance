@@ -344,19 +344,19 @@ async function addPageLink(ctx: RequestContext, workItemId: string, pageId: stri
         const { page } = await loadReadablePage(db, ctx, v, pageId);
         const existing = await WorkItemLinkRepository.pageLink(db, ctx, workItemId, page.id);
         const link = existing ?? (await WorkItemLinkRepository.link(db, ctx, workItemId, { type: 'PAGE', location: page.id, title: null }));
-        if (!existing) await logLinked(db, ctx, item, link, { pageId: page.id });
+        if (!existing) await logLinked(db, ctx, { id: item.id, key: keyOf(item) }, link, { pageId: page.id });
         return { ...link, title: page.title, access: 'read' as const };
     });
 }
 
 const LINK_NOUNS: Readonly<Record<WorkItemLinkType, string>> = { URL: 'a URL', PULL_REQUEST: 'a PULL_REQUEST', COMMIT: 'a COMMIT', PAGE: 'a page' };
 
-async function logLinked(db: PrismaTx, ctx: RequestContext, item: WorkItemGateRow, link: { id: string; type: string }, metadata?: Record<string, unknown>): Promise<void> {
+async function logLinked(db: PrismaTx, ctx: RequestContext, item: { id: string; key: string }, link: { id: string; type: string }, metadata?: Record<string, unknown>): Promise<void> {
     await logEvent(db, ctx, {
         action: 'WORK_ITEM_LINKED',
         entityType: 'WorkItem',
         entityId: item.id,
-        details: `Linked ${keyOf(item)} to ${LINK_NOUNS[link.type as WorkItemLinkType]}`,
+        details: `Linked ${item.key} to ${LINK_NOUNS[link.type as WorkItemLinkType]}`,
         detailsJson: {
             category: 'relationship',
             operation: 'linked',
@@ -368,6 +368,11 @@ async function logLinked(db: PrismaTx, ctx: RequestContext, item: WorkItemGateRo
         },
         ...(metadata ? { metadata } : {}),
     });
+}
+
+/** A URL link on an item its caller made in this transaction (A38c: the Slack message an item came from), as `addWorkItemLink` records one. The caller asked `pm_work_items.edit`. */
+export async function linkNewItemInTx(db: PrismaTx, ctx: RequestContext, item: { id: string; key: string }, url: string): Promise<void> {
+    await logLinked(db, ctx, item, await WorkItemLinkRepository.link(db, ctx, item.id, { type: 'URL', location: sanitizeUrlText(url), title: null }));
 }
 
 export async function addWorkItemLink(ctx: RequestContext, workItemId: string, input: { type: WorkItemLinkType; location: string; title?: string | null }) {
@@ -382,7 +387,7 @@ export async function addWorkItemLink(ctx: RequestContext, workItemId: string, i
     return runInPmContext(ctx, async (db) => {
         const item = await loadWritableItem(db, ctx, await visibleProjects(ctx, db), workItemId);
         const link = await WorkItemLinkRepository.link(db, ctx, workItemId, { type: input.type, location, title });
-        await logLinked(db, ctx, item, link);
+        await logLinked(db, ctx, { id: item.id, key: keyOf(item) }, link);
         return link;
     });
 }

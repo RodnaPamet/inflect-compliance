@@ -344,6 +344,7 @@ const SIGNED_OFF: ReadonlyArray<{
             'PM_WORK_ITEM_COMMENTED',
             'PM_EMAIL_COMMENT_NOT_POSTED',
             'PM_CHAT_CONNECTION_STOPPED',
+            'PM_CHAT_CHANNEL_REMOVED',
         ],
         migrationOrder: [
             'EVIDENCE_DUE_SOON',
@@ -407,6 +408,7 @@ const SIGNED_OFF: ReadonlyArray<{
             'PM_WORK_ITEM_COMMENTED',
             'PM_EMAIL_COMMENT_NOT_POSTED',
             'PM_CHAT_CONNECTION_STOPPED',
+            'PM_CHAT_CHANNEL_REMOVED',
         ],
     },
 ];
