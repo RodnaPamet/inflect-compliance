@@ -138,7 +138,6 @@
     "flat:docs": {"owner": "PLATFORM"},
     "flat:evals": {"owner": "PLATFORM"},
     "flat:evidence": {"owner": "GRC", "shared": ["AUDIT"]},
-    "flat:files": {"owner": "PLATFORM"},
     "flat:findings": {"owner": "GRC", "shared": ["AUDIT"]},
     "flat:health": {"owner": "PLATFORM"},
     "flat:integrations/agent-365": {"owner": "GRC", "note": "The Work IQ sign-in callback (Agent 365 Step 5a)."},

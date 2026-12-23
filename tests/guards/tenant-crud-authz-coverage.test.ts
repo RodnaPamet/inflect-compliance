@@ -30,9 +30,9 @@
  * and a usecase throw writes no `AUTHZ_DENIED` row: the one denial class
  * this gate exists to record was the one it could not see.
  *
- * The rule the table now encodes: the declared key must match the tier
- * the usecase asserts. A key weaker than the assert is not a lenient
- * gate, it is an unlogged one.
+ * The rule the table now encodes: the declared keys must match what the
+ * usecase asserts — for a delete, the admin tier AND the domain's edit key.
+ * A gate weaker than the assert is not a lenient gate, it is an unlogged one.
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -41,19 +41,19 @@ const API_ROOT = path.resolve(__dirname, '../../src/app/api/t/[tenantSlug]');
 
 interface RouteSpec {
     file: string;
-    /** method → required permission key */
-    gates: Record<string, string>;
+    /** method → required permission key, or every key of an all-of gate */
+    gates: Record<string, string | readonly string[]>;
 }
 
 const SPECS: RouteSpec[] = [
     { file: 'risks/route.ts', gates: { GET: 'risks.view', POST: 'risks.create' } },
-    { file: 'risks/[id]/route.ts', gates: { GET: 'risks.view', PUT: 'risks.edit', DELETE: 'admin.manage' } },
+    { file: 'risks/[id]/route.ts', gates: { GET: 'risks.view', PUT: 'risks.edit', DELETE: ['admin.manage', 'risks.edit'] } },
     { file: 'controls/route.ts', gates: { GET: 'controls.view', POST: 'controls.create' } },
     { file: 'controls/[controlId]/route.ts', gates: { GET: 'controls.view', PATCH: 'controls.edit' } },
     { file: 'tasks/route.ts', gates: { GET: 'tasks.view', POST: 'tasks.create' } },
-    { file: 'tasks/[taskId]/route.ts', gates: { GET: 'tasks.view', PATCH: 'tasks.edit', DELETE: 'admin.manage' } },
+    { file: 'tasks/[taskId]/route.ts', gates: { GET: 'tasks.view', PATCH: 'tasks.edit', DELETE: ['admin.manage', 'tasks.edit'] } },
     { file: 'assets/route.ts', gates: { GET: 'assets.view', POST: 'assets.create' } },
-    { file: 'assets/[id]/route.ts', gates: { GET: 'assets.view', PUT: 'assets.edit', DELETE: 'admin.manage' } },
+    { file: 'assets/[id]/route.ts', gates: { GET: 'assets.view', PUT: 'assets.edit', DELETE: ['admin.manage', 'assets.edit'] } },
     { file: 'policies/route.ts', gates: { GET: 'policies.view', POST: 'policies.create' } },
     { file: 'policies/[id]/route.ts', gates: { GET: 'policies.view', PATCH: 'policies.edit' } },
     { file: 'vendors/route.ts', gates: { GET: 'vendors.view', POST: 'vendors.create' } },
@@ -72,10 +72,12 @@ describe('tenant-CRUD authz enforcement', () => {
             });
 
             for (const [method, key] of Object.entries(spec.gates)) {
-                it(`${method} is gated by requirePermission('${key}')`, () => {
+                const literal =
+                    typeof key === 'string' ? `'${key}'` : `[${key.map((k) => `'${k}'`).join(', ')}]`;
+                it(`${method} is gated by requirePermission(${literal})`, () => {
                     // export const <METHOD> = withApiErrorHandling(requirePermission<...>('<key>', …
                     const re = new RegExp(
-                        `export const ${method}\\b[\\s\\S]{0,160}?requirePermission(?:<[^>]*>)?\\(\\s*'${key.replace('.', '\\.')}'`,
+                        `export const ${method}\\b[\\s\\S]{0,160}?requirePermission(?:<[^>]*>)?\\(\\s*${literal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`,
                     );
                     expect(re.test(src)).toBe(true);
                 });

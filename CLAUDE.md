@@ -1355,6 +1355,14 @@ new tenant-membership creation path).
   `ctx.client` matches nothing. An ACTIVE Client is an eligible requestee in
   `readEligibility` without `evidence.upload` (and, since 3d, the only one in
   an audit-edition workspace).
+- **A read that turns members into recipients names the role.** A person
+  re-invited as an External auditor or a Client can still be named on older
+  records, and opens none of them, so the read carries
+  `role: { notIn: [...CONFINED_ROLES] }` (`src/lib/roles.ts`), or one stored
+  person goes through `resolveWorkspaceRecipient`. The exception is an evidence
+  request: a Client hears of one it is asked for (`mayHearOfEvidenceRequest`).
+  `tests/guards/workspace-notice-recipients-name-a-role.test.ts` holds it, with
+  no exemption list.
 - Custom roles: `TenantCustomRole` model with `permissionsJson` overrides, referenced via `TenantMembership.customRoleId`
 - **A role-layered module's keys come from the person's role WITHIN the module**
   (owner decision 802; the Islestone module map, section 5; today only PM). The
@@ -1476,6 +1484,44 @@ new tenant-membership creation path).
   the requested scopes. Every scope, `*` included, is within a built-in ADMIN's
   own set, so there is no exception list; a new scope that is not would refuse
   ADMINs, and `tests/unit/role-grant-policies.test.ts` fails first.
+- **A domain's own key is asked on every path to it.** `ctx.permissions`
+  (`canRead`, `canWrite`, …) comes from the role a custom role is BASED on; the
+  custom role's own choice is `ctx.appPermissions.<domain>.<action>`. So a
+  usecase of a domain that has keys asks the domain's assert in
+  `src/app-layer/policies/` (view for a read, create or edit for a write),
+  lists, detail, sub-reads, exports, bulk verbs and the flat routes alike,
+  never `assertCanRead` / `assertCanWrite` alone; the page renders
+  `<ForbiddenPage />`, and a delete, restore or purge route takes
+  `admin.manage` AND the domain's edit key, so the refusal is an
+  `AUTHZ_DENIED` row. Another domain's rows inside a record or a list (a risk's
+  controls, an audit's findings) are left out for a reader without that domain's
+  view key (`canViewDomain`), and a withheld count is `null`, never 0; the
+  composed dashboards' counts stay for every reader,
+  following the owner's decision for the coverage page (#5442). Audits writes ask
+  `audits.view` and framework progress `frameworks.view` beside the coarse
+  write tier, because the built-in Editor does that work without
+  `audits.manage` / `frameworks.install`. Business continuity, processes and AI
+  systems have no view key, by owner decision.
+  `tests/guards/keyed-domain-usecases-ask-their-domain-key.test.ts` holds it for
+  every keyed domain, evidence and its files included.
+- **Evidence answers to its own keys on every path.** Every evidence read asks
+  `evidence.view` (`assertCanReadEvidence`), and every path that hands out a
+  file's bytes or a signed URL to a member also asks `evidence.download`
+  (`assertCanDownloadEvidence`, before `serveEvidenceFileInTx`), never the coarse
+  `canRead`. A surface that is ABOUT evidence refuses; one that shows it beside a
+  control, a risk or another record leaves it out (`canReadEvidence`). A task's
+  link list and an audit's evidence request still name a linked record by its
+  title, under their own keys. Publishing a file through the trust center asks
+  for what downloading it asks for. Deleting, restoring and purging evidence, and
+  its retention sweep, take `evidence.edit` beside the ADMIN tier; approving it
+  takes `evidence.view` beside that tier. No route
+  serves a file by its storage key, and the local storage provider has no signed
+  URL: a file is reached through the record that holds it. An access review's
+  own page serves its closing report under `access_reviews.view`.
+  An edit or a file replacement of APPROVED or SUBMITTED evidence writes a
+  `SUBMITTED` review row for whoever made it, in the same transaction, and
+  everybody who submitted since the last decision is refused its approval,
+  single and bulk.
 - **An OWNER or AI_ADMIN membership never carries a custom role** (#3720, #3699).
   A custom role REPLACES the membership's permissions, so on an OWNER it was a
   demotion an ADMIN could perform while the enum role — and so every last-OWNER
@@ -1924,6 +1970,27 @@ sequence.
 | `IdentityAccountLink` | `identity-account-link.ts::reconcileIdentityAccountLinks`, whose ONLY caller is `reconcileLinksAfterSync` inside `runIdentitySyncJob` |
 | `Employee` | `personnel.ts::createEmployee` (MANUAL; a `TERMINATED` row takes `admin.tenant_lifecycle`, 403 `TERMINATED_EMPLOYEE_IS_OWNER_TIER`, and one `emailKey` is one row), `personnel.ts::setEmployeeManager` (the `managerEmployeeId` COLUMN only, #2492) and `hris-sync.ts` (HRIS). There is still **no update path** for an employee's status outside HRIS sync — the manager path cannot reach that column, and `tests/guards/employee-status-single-write-seam.test.ts` fails if it ever does, or if a third file starts writing an `Employee` row at all |
 
+**Choosing the systems the passes act on is Owner-tier while either direction is
+above DISABLED** (`usecases/identity-connection-trust.ts`, reason
+`IDENTITY_CONNECTION_IS_OWNER_TIER`, a 403 and an `AUTHZ_DENIED` row): the HRIS
+connection both passes believe, and the directory connection they write through
+(`WRITABLE_IDENTITY_PROVIDERS`). Creating or switching one on, changing any of
+its configuration or its credential, or granting a directory
+`writesEnabled` / `joinerWritesEnabled` then needs `admin.tenant_lifecycle`.
+Naming one, the settings only its own checks read (`NOT_A_TRUST_FIELD`; a field
+not listed there is held), an HRIS write-back opt-in, preparing one switched off,
+sync and Test stay on `admin.manage`, and so do the two brakes, withdrawing a
+write grant and switching one OFF. Every writer asks it: the connection upsert,
+inside its own transaction, and the Workday and OrangeHRM consents, at the start
+and again before the code is spent. While both directions are DISABLED an ADMIN
+sets all of it up, so the write-policy page names each enabled feed and
+directory, and what the directory permits, before an owner widens.
+
+**One enabled HRIS connection per tenant is held under a lock.** A save that
+leaves one enabled takes `lockHrisConnections` (`usecases/hris-connection-lock.ts`,
+an advisory transaction lock) before it reads anything, because the check counts
+other rows and then writes its own. Switching one off never waits for it.
+
 **The link reconcile lives in the JOB, not the usecase.** `runIdentitySync` (which
 the manual "Sync now" route calls) enumerates the directory; `runIdentitySyncJob`
 enumerates *and then* reconciles links. So a manual sync fills the roster and
@@ -2353,7 +2420,9 @@ that nearly went wrong:
 - **Any new origin rule kind MUST go in `ORIGIN_KINDS`.** That `Set` is the whole
   population of `originFieldsFor`, which is the whole population of
   `redirectsStoredCredential`. A host-bearing field outside it can be repointed at
-  an attacker's host while keeping the stored credential. `originFieldsFor` used to
+  an attacker's host while keeping the stored credential. A field that names WHOSE
+  account at the vendor's one host the credential is presented to is an origin
+  too: `vendorSubdomain`, or `vendorTenant` for an id in the request path. `originFieldsFor` used to
   filter on two kinds spelled out inline beneath a docstring promising a third
   would be covered automatically — it would not have been, and adding
   `publicOrigin` is what proved it.
@@ -3079,6 +3148,12 @@ wrote nothing. Rules that are easy to undo:
   under `admin.agent_registry`, while every role holds `access_reviews.view`.
   Every read of them — detail, subject list, packs, the evidence read tool, the
   evidence file route — narrows to the campaign's reviewer or a register reader.
+  The rule follows the FILE, not the route: the closed campaign's Evidence row is
+  listed for every evidence reader, and whatever hands out its bytes (the
+  register's download, the External auditor's, the SharePoint pack bundle) asks
+  the same predicate (`services/agent-campaign-evidence-access.ts`); the
+  knowledge index never takes such a file. A new path that reads a stored
+  evidence file asks it too.
 
 **A2A peers** (`usecases/peer-agents.ts`, since #3673) are agents in another
 organisation, registered for identity and attribution and never for authority

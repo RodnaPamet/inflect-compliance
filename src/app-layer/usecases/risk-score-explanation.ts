@@ -19,7 +19,7 @@
  * partially-configured tenant still gets a useful popover.
  */
 import { RequestContext } from '../types';
-import { assertCanRead } from '../policies/common';
+import { assertCanReadRisk } from '../policies/risk.policies';
 import { runInTenantContext } from '@/lib/db-context';
 import { notFound } from '@/lib/errors/types';
 import { resolveALE } from './fair-calculator';
@@ -91,7 +91,7 @@ export async function getScoreExplanation(
     ctx: RequestContext,
     riskId: string,
 ): Promise<ScoreExplanation> {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
 
     // Tenant matrix config — outside the main transaction (it has its
     // own read path + defaults for unconfigured tenants).

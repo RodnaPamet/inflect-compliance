@@ -43,6 +43,7 @@ import type { RequestContext } from '@/app-layer/types';
 import { createCrmAccount } from '@/app-layer/usecases/crm/accounts';
 import { completeCrmTask, createCrmTask } from '@/app-layer/usecases/crm/tasks';
 import TasksPage from '@/app/t/[tenantSlug]/(app)/tasks/page';
+import { ForbiddenPage } from '@/components/ForbiddenPage';
 import ControlsPage from '@/app/t/[tenantSlug]/(app)/controls/page';
 import DashboardPage from '@/app/t/[tenantSlug]/(app)/dashboard/page';
 import { GET as readinessOverview } from '@/app/api/t/[tenantSlug]/audits/readiness/overview/route';
@@ -81,15 +82,17 @@ type Page = (props: {
     searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) => Promise<unknown>;
 
-/** The props a server page hands its client island, for the person reading it. */
-async function propsFor<T>(page: Page, ctx: RequestContext): Promise<T> {
+/** What a server page renders for the person reading it. */
+async function render<T>(page: Page, ctx: RequestContext): Promise<ReactElement<T>> {
     mockGetTenantCtx.mockResolvedValue(ctx);
-    const element = (await page({
+    return (await page({
         params: Promise.resolve({ tenantSlug: TENANT }),
         searchParams: Promise.resolve({}),
     })) as ReactElement<T>;
-    return element.props;
 }
+
+/** The props a server page hands its client island, for the person reading it. */
+const propsFor = async <T>(page: Page, ctx: RequestContext): Promise<T> => (await render<T>(page, ctx)).props;
 
 const taskIdsFor = async (ctx: RequestContext) =>
     (await propsFor<{ initialTasks: Array<{ id: string }> }>(TasksPage, ctx)).initialTasks.map((t) => t.id);
@@ -199,11 +202,16 @@ describe('a server-rendered page', () => {
             ...(await ctxOf('auditor')),
             appPermissions: { ...reader.appPermissions, controls: { ...reader.appPermissions.controls, view: false } },
         };
-        await expect(propsFor(ControlsPage, withheld)).rejects.toMatchObject({ status: 403 });
+        const pageFor = async (ctx: RequestContext) => {
+            const { type, props } = await render(ControlsPage, ctx);
+            return { type, props };
+        };
+        const refused = { type: ForbiddenPage, props: {} };
+        expect(await pageFor(withheld)).toEqual(refused);
 
         const { initialControls } = await propsFor<{ initialControls: unknown[] }>(ControlsPage, reader);
         expect(initialControls).toHaveLength(1);
-        await expect(propsFor(ControlsPage, withheld)).rejects.toMatchObject({ status: 403 });
+        expect(await pageFor(withheld)).toEqual(refused);
     });
 });
 

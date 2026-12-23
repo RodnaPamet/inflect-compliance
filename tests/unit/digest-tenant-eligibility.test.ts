@@ -370,12 +370,12 @@ describe('Structural: digest-dispatcher uses notification settings', () => {
 describe('Digest dispatch: unowned items are a separate digest', () => {
     /**
      * Both membership reads go through the same mock, so answer by shape:
-     * `resolveTenantAdmins` is the one that filters on `role`.
+     * `resolveTenantAdmins` is the one that asks for a set of roles.
      */
     function wireAdminWhoAlsoOwns() {
         mockMembershipFindMany.mockImplementation(
-            (args: { where: { role?: unknown } }) =>
-                args.where.role !== undefined
+            (args: { where: { role?: { in?: unknown } } }) =>
+                args.where.role?.in !== undefined
                     ? Promise.resolve([
                           { user: { id: 'admin-1', email: 'admin@acme.com', name: 'Admin' } },
                       ])

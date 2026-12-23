@@ -11,8 +11,10 @@ import {
     assertCanApprovePolicies,
     assertCanAdminPolicies,
 } from '../policies/policy.policies';
+import { canReadEvidence } from '../policies/evidence.policies';
 import { logEvent } from '../events/audit';
 import { enqueueEmail } from '../notifications/enqueue';
+import { resolveWorkspaceRecipient } from '../notifications/workspace-recipient';
 import { resolveTenantSlugForLinks, tenantPageLink } from '../notifications/tenant-link';
 import { notFound, badRequest, forbidden, conflict } from '@/lib/errors/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
@@ -149,12 +151,29 @@ export async function listPoliciesPaginated(ctx: RequestContext, params: PolicyL
     });
 }
 
+type PolicyDetail = NonNullable<Awaited<ReturnType<typeof PolicyRepository.getById>>>;
+
+/**
+ * The policy as this person may read it, whether it answers a read or a change:
+ * without the evidence grant a checklist item stays and its evidence is not named.
+ */
+function forReader(ctx: RequestContext, policy: PolicyDetail) {
+    if (canReadEvidence(ctx)) return policy;
+    return { ...policy, evidenceItems: policy.evidenceItems.map((i) => ({ ...i, evidence: null })) };
+}
+
+/** What a change to a policy answers with: the policy as it now stands, as its reader sees it. */
+async function readBack(db: PrismaTx, ctx: RequestContext, policyId: string) {
+    const policy = await PolicyRepository.getById(db, ctx, policyId);
+    return policy && forReader(ctx, policy);
+}
+
 export async function getPolicy(ctx: RequestContext, policyId: string) {
     assertCanReadPolicies(ctx);
     return runInTenantContext(ctx, async (db) => {
         const policy = await PolicyRepository.getById(db, ctx, policyId);
         if (!policy) throw notFound('Policy not found');
-        return policy;
+        return forReader(ctx, policy);
     });
 }
 
@@ -472,7 +491,7 @@ export async function markPolicyReviewed(ctx: RequestContext, policyId: string) 
 
         await applyPolicyReviewed(db, ctx, policy, { trigger: 'manual' });
 
-        return PolicyRepository.getById(db, ctx, policyId);
+        return readBack(db, ctx, policyId);
     });
     await bumpTenantCacheVersion(ctx.tenantId);
     return committed;
@@ -625,7 +644,7 @@ export async function updatePolicyMetadata(ctx: RequestContext, policyId: string
             metadata: data,
         });
 
-        return PolicyRepository.getById(db, ctx, policyId);
+        return readBack(db, ctx, policyId);
     });
     await bumpTenantCacheVersion(ctx.tenantId);
     return committed;
@@ -900,17 +919,15 @@ export async function decidePolicyApproval(ctx: RequestContext, policyId: string
             metadata: { approvalId, decision: decision.decision, comment: comment || null, ...(isRevisionReview ? { revisionReview: true } : {}) },
         });
 
-        // Notify the requester about the decision
+        // Notify the requester about the decision, while they are still
+        // somebody the workspace writes to about its policies.
         try {
-            const requester = await db.user.findUnique({
-                where: { id: approval.requestedByUserId },
-                select: { email: true, name: true },
-            });
+            const requester = await resolveWorkspaceRecipient(db, ctx.tenantId, approval.requestedByUserId);
             const decider = await db.user.findUnique({
                 where: { id: ctx.userId },
                 select: { name: true },
             });
-            if (requester?.email) {
+            if (requester) {
                 const emailType = decision.decision === 'APPROVED' ? 'POLICY_APPROVED' as const : 'POLICY_REJECTED' as const;
                 await enqueueEmail(db, {
                     tenantId: ctx.tenantId,
@@ -1347,7 +1364,7 @@ export async function publishPolicy(
             metadata: { versionId, versionNumber: version.versionNumber },
         });
 
-        const result = await PolicyRepository.getById(db, ctx, policyId);
+        const result = await readBack(db, ctx, policyId);
         return {
             result,
             carriedAckUserIds,
@@ -1541,7 +1558,7 @@ export async function rollbackPolicy(ctx: RequestContext, policyId: string) {
             metadata: { versionId: target.versionId, versionNumber: target.versionNumber },
         });
 
-        const rolledBack = await PolicyRepository.getById(db, ctx, policyId);
+        const rolledBack = await readBack(db, ctx, policyId);
         return { rolledBack, carriedAckUserIds, policyTitle: policy.title, restoredVersionId: target.versionId };
     });
 
@@ -1733,13 +1750,14 @@ export async function unarchivePolicy(ctx: RequestContext, policyId: string) {
             },
         });
 
-        return PolicyRepository.getById(db, ctx, policyId);
+        return readBack(db, ctx, policyId);
     });
     await bumpTenantCacheVersion(ctx.tenantId);
     return committed;
 }
 
 export async function restorePolicy(ctx: RequestContext, id: string) {
+    assertCanAdminPolicies(ctx);
     const committed = await restoreEntity(ctx, 'Policy', id);
     await bumpTenantCacheVersion(ctx.tenantId);
     // Puts back the chunks the soft delete took out of the index.
@@ -1748,6 +1766,7 @@ export async function restorePolicy(ctx: RequestContext, id: string) {
 }
 
 export async function purgePolicy(ctx: RequestContext, id: string) {
+    assertCanAdminPolicies(ctx);
     const committed = await purgeEntity(ctx, 'Policy', id);
     await bumpTenantCacheVersion(ctx.tenantId);
     return committed;

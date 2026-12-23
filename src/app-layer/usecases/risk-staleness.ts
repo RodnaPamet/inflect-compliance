@@ -13,7 +13,7 @@
  * recomputed per call.
  */
 import { RequestContext } from '../types';
-import { assertCanRead } from '../policies/common';
+import { assertCanReadRisk } from '../policies/risk.policies';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import {
     assessStaleness,
@@ -99,7 +99,7 @@ async function loadLatestKriBreaches(
 export async function getRiskStaleness(
     ctx: RequestContext,
 ): Promise<StalenessReport> {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
 
     return runInTenantContext(ctx, async (db) => {
         const risks = await db.risk.findMany({

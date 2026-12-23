@@ -2,6 +2,7 @@ import { RequestContext } from '../types';
 import { TaskRepository, TaskLinkRepository, TaskCommentRepository, TaskWatcherRepository, TaskFilters, TaskListParams } from '../repositories/TaskRepository';
 import { assertCanReadTasks, assertCanWriteTasks, assertCanCreateTask, assertCanAssignTasks, assertCanCommentOnTasks } from '../policies/task.policies';
 import { assertCanAdmin } from '../policies/common';
+import { assertCanReadEvidence } from '../policies/evidence.policies';
 import { assertCanDoAuditFieldwork } from '../policies/audit-fieldwork.policies';
 import { logEvent } from '../events/audit';
 import { emitAutomationEvent } from '../automation';
@@ -41,6 +42,7 @@ import {
     REVIEWER_ELIGIBILITY_SELECT,
 } from './task-reviewer-eligibility';
 import type { GrantedModuleId } from '@/lib/modules/gate';
+import { CONFINED_ROLES } from '@/lib/roles';
 import { refuseModuleTaskWrite } from './task-module';
 
 // Every tasks route reaches the domain through this module (see
@@ -343,6 +345,7 @@ export async function listTasksWithDeleted(
     filters: TaskFilters = {},
 ) {
     assertCanAdmin(ctx);
+    assertCanReadTasks(ctx);
     return runInTenantContext(ctx, (db) =>
         TaskRepository.listDeleted(db, ctx, filters),
     );
@@ -750,6 +753,7 @@ export async function updateTask(ctx: RequestContext, taskId: string, patch: {
  */
 export async function bulkDeleteTask(ctx: RequestContext, taskIds: string[]) {
     assertCanAdmin(ctx);
+    assertCanWriteTasks(ctx);
     const outcome = await runInTenantContext(ctx, async (db) => {
         const rows = await TaskRepository.listByIds(db, ctx, taskIds);
         // A payload where NOTHING resolves is a client error, not a
@@ -808,6 +812,7 @@ export async function deleteTask(ctx: RequestContext, taskId: string) {
     // removed (listTasksWithDeleted assertCanAdmin), so recovery means telling
     // an ADMIN which task keys went missing.
     assertCanAdmin(ctx);
+    assertCanWriteTasks(ctx);
     const result = await runInTenantContext(ctx, async (db) => {
         const existing = await TaskRepository.getById(db, ctx, taskId);
         if (!existing) throw notFound('Task not found');
@@ -837,6 +842,7 @@ export async function deleteTask(ctx: RequestContext, taskId: string) {
  * restored row reappears.
  */
 export async function restoreTask(ctx: RequestContext, taskId: string) {
+    assertCanWriteTasks(ctx);
     const result = await restoreEntity(ctx, 'Task', taskId);
     await bumpEntityCacheVersion(ctx, 'task');
     return result;
@@ -1317,7 +1323,8 @@ export async function assignTask(ctx: RequestContext, taskId: string, assigneeUs
  * title, key and tenant slug. That is both a cross-tenant disclosure and a
  * user-id existence oracle (mail sent vs not). Joining through
  * TenantMembership makes the notification reachable only for someone who
- * is genuinely in this tenant.
+ * is genuinely in this tenant, and the role term only for someone who may open
+ * the task.
  */
 async function resolveTaskAssignmentEmailParties(
     db: PrismaTx,
@@ -1329,6 +1336,7 @@ async function resolveTaskAssignmentEmailParties(
             userId: assigneeUserId,
             tenantId: ctx.tenantId,
             status: 'ACTIVE',
+            role: { notIn: [...CONFINED_ROLES] },
         },
         select: { user: { select: { email: true, name: true } } },
     });
@@ -1648,6 +1656,7 @@ async function emitTaskWatcherActivityBatch(
                         where: {
                             tenantId: ctx.tenantId,
                             status: 'ACTIVE',
+                            role: { notIn: [...CONFINED_ROLES] },
                             userId: { in: [...new Set(watchers.map((w) => w.userId))] },
                         },
                         select: { userId: true },
@@ -1771,6 +1780,7 @@ export async function removeTaskLink(
  */
 export async function getTaskEvidenceTab(ctx: RequestContext, taskId: string) {
     assertCanReadTasks(ctx);
+    assertCanReadEvidence(ctx);
     return runInTenantContext(ctx, async (db) => {
         await requireVisibleTask(db, ctx, taskId);
         const evidence = await db.evidence.findMany({

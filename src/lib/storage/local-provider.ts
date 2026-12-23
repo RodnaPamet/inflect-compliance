@@ -11,6 +11,7 @@ import crypto from 'crypto';
 import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
 import { env } from '@/env';
+import { InternalError } from '@/lib/errors/types';
 import type {
     StorageProvider,
     WriteResult,
@@ -113,19 +114,15 @@ export class LocalStorageProvider implements StorageProvider {
         return createReadStream(absPath);
     }
 
-    async createSignedDownloadUrl(pathKey: string, _opts?: DownloadUrlOptions): Promise<string> {
-        // Local provider: return a file-serve API path
-        // The actual serving is handled by an API route (e.g., /api/files/[pathKey])
-        return `/api/files/${encodeURIComponent(pathKey)}`;
+    // A file on local disk has no address of its own: it is streamed by the
+    // download of the record that holds it, which is where access is decided.
+    // Callers ask for a URL only when the provider is S3.
+    async createSignedDownloadUrl(_pathKey: string, _opts?: DownloadUrlOptions): Promise<string> {
+        throw new InternalError('The local storage provider has no signed URL; stream the file from its own download route.');
     }
 
-    async createSignedUploadUrl(pathKey: string, _opts?: UploadUrlOptions): Promise<SignedUploadTarget> {
-        // Local provider: direct uploads go through the API, not presigned URLs
-        return {
-            url: `/api/files/upload?key=${encodeURIComponent(pathKey)}`,
-            method: 'PUT',
-            expiresIn: 3600,
-        };
+    async createSignedUploadUrl(_pathKey: string, _opts?: UploadUrlOptions): Promise<SignedUploadTarget> {
+        throw new InternalError('The local storage provider has no signed URL; upload the file through the API.');
     }
 
     async head(pathKey: string): Promise<HeadResult> {

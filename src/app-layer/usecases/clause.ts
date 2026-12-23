@@ -1,21 +1,21 @@
 import { z } from 'zod';
 import { RequestContext } from '../types';
 import { ClauseRepository } from '../repositories/ClauseRepository';
-import { assertCanRead, assertCanWrite } from '../policies/common';
+import { assertCanViewFrameworks, assertCanWriteFrameworkProgress } from '../policies/framework.policies';
 import { logEvent } from '../events/audit';
 import { runInTenantContext } from '@/lib/db-context';
 import { UpdateClauseProgressSchema } from '@/lib/schemas';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
 export async function listClauses(ctx: RequestContext) {
-    assertCanRead(ctx);
+    assertCanViewFrameworks(ctx);
     return runInTenantContext(ctx, (db) =>
         ClauseRepository.list(db, ctx)
     );
 }
 
 export async function updateClauseProgress(ctx: RequestContext, id: string, data: z.infer<typeof UpdateClauseProgressSchema>) {
-    assertCanWrite(ctx);
+    assertCanWriteFrameworkProgress(ctx);
 
     return runInTenantContext(ctx, async (db) => {
         // Notes are free text a person typed: sanitise before storing, and

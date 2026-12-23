@@ -5,9 +5,10 @@ import type { RiskFilters } from '@/app-layer/repositories/RiskRepository';
 import { getRiskMatrixConfig } from '@/app-layer/usecases/risk-matrix-config';
 import { cachedSsrPayload } from '@/lib/cache/ssr-cache';
 import { taskRowScopeKey } from '@/lib/cache/list-cache';
-import { assertCanRead } from '@/app-layer/policies/common';
+import { assertCanReadRisk } from '@/app-layer/policies/risk.policies';
 import { RisksClient } from './RisksClient';
 import { riskBulkPermissions, riskCanCreate } from './_shared/bulk-permissions';
+import { ForbiddenPage } from '@/components/ForbiddenPage';
 
 export const dynamic = 'force-dynamic';
 
@@ -40,6 +41,9 @@ export default async function RisksPage({
         getTranslations('riskManager'),
         getTenantCtx({ tenantSlug }),
     ]);
+    if (!ctx.appPermissions.risks.view) {
+        return <ForbiddenPage />;
+    }
 
     // Build filters from searchParams. We maintain two views:
     //   - `clientFilters` mirrors the UI shape (`score=min|max` token) and
@@ -105,7 +109,7 @@ export default async function RisksPage({
                 tenantId: ctx.tenantId,
                 route: 'risks',
                 scope: taskRowScopeKey(ctx),
-                authorize: () => assertCanRead(ctx),
+                authorize: () => assertCanReadRisk(ctx),
                 ttlSeconds: 30,
                 compute: fetchRiskPayload,
             });

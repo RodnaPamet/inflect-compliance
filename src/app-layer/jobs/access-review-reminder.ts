@@ -40,6 +40,7 @@
  */
 import type { PrismaClient } from '@prisma/client';
 import { logger } from '@/lib/observability/logger';
+import { CONFINED_ROLES } from '@/lib/roles';
 import { enqueueEmail } from '../notifications/enqueue';
 
 export const REMINDER_LEAD_DAYS = 7;
@@ -166,7 +167,10 @@ export async function processAccessReviewReminders(
                 select: {
                     email: true,
                     name: true,
-                    tenantMemberships: { where: { status: 'ACTIVE' }, select: { tenantId: true } },
+                    tenantMemberships: {
+                        where: { status: 'ACTIVE', role: { notIn: [...CONFINED_ROLES] } },
+                        select: { tenantId: true },
+                    },
                 },
             },
             tenant: { select: { slug: true } },

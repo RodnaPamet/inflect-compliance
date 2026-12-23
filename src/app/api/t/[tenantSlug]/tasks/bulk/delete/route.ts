@@ -9,7 +9,8 @@ import { jsonResponse } from '@/lib/api-response';
 /**
  * POST /api/t/[tenantSlug]/tasks/bulk/delete
  *
- * Gated on `admin.manage`. This route previously declared `tasks.edit`
+ * Gated on `admin.manage` and `tasks.edit`, the two `bulkDeleteTask` asserts.
+ * This route previously declared `tasks.edit`
  * while `bulkDeleteTask` asserted `assertCanAdmin` — a gate declared
  * WEAKER than the assert behind it, which is worse than no gate at all
  * for the audit trail: an EDITOR passed the middleware, the usecase threw
@@ -26,7 +27,7 @@ import { jsonResponse } from '@/lib/api-response';
  */
 export const POST = withApiErrorHandling(
     requirePermission<{ tenantSlug: string }>(
-        'admin.manage',
+        ['admin.manage', 'tasks.edit'],
         async (req: NextRequest, _routeArgs, ctx) => {
             const body = await parseJsonBody(req, BulkTaskDeleteSchema);
             const result = await bulkDeleteTask(ctx, body.taskIds);

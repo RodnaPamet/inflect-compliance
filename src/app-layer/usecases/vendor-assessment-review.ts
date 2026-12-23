@@ -37,13 +37,14 @@ import { runInTenantContext } from '@/lib/db-context';
 import { notFound, badRequest, forbidden, conflict } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { logEvent } from '../events/audit';
-import { assertCanApproveAssessment } from '../policies/vendor.policies';
+import { assertCanApproveAssessment, assertCanReadVendors } from '../policies/vendor.policies';
 import {
     scoreAssessment,
     parseScoringConfig,
     type ScoringResult,
 } from '../services/vendor-assessment-scoring-engine';
 import { enqueueEmail } from '../notifications/enqueue';
+import { resolveWorkspaceRecipient } from '../notifications/workspace-recipient';
 import { createRisk } from '@/app-layer/usecases/risk';
 import { addVendorLink, listVendorLinks } from '@/app-layer/usecases/vendor';
 import { logger } from '@/lib/observability/logger';
@@ -504,11 +505,8 @@ async function notifyAssessmentReviewed(
         // Recipient: vendor owner if set, else the assessment requester.
         const recipientId =
             a.vendor.ownerUserId ?? a.requestedByUserId;
-        const recipient = await prisma.user.findUnique({
-            where: { id: recipientId },
-            select: { email: true, name: true },
-        });
-        if (!recipient?.email) return;
+        const recipient = await resolveWorkspaceRecipient(prisma, a.tenantId, recipientId);
+        if (!recipient) return;
         // env.APP_URL is the validated source of truth (src/env.ts).
         const origin = (env.APP_URL ?? '').replace(/\/$/, '');
         const reviewUrl = `${origin}/t/${a.tenant.slug}/admin/vendor-assessment-reviews/${assessmentId}`;
@@ -517,7 +515,7 @@ async function notifyAssessmentReviewed(
             await enqueueEmail(tx, {
                 tenantId: a.tenantId,
                 type: 'VENDOR_ASSESSMENT_REVIEWED',
-                toEmail: recipient.email!,
+                toEmail: recipient.email,
                 entityId: assessmentId,
                 payload: {
                     recipientName: recipient.name ?? 'there',
@@ -700,20 +698,14 @@ export interface ReviewView {
  * answer state (post-override) so the UI sees a live "what would
  * the score be" preview before any save.
  *
- * Permission gate: canRead — every authenticated tenant member can
- * inspect the review surface; only admins can submit it.
+ * Permission gate: `vendors.view` — every reader of vendors can inspect
+ * the review surface; only admins can submit it.
  */
 export async function getReviewView(
     ctx: RequestContext,
     assessmentId: string,
 ): Promise<ReviewView> {
-    if (!ctx.permissions.canRead) {
-        // 403, not 400. An authorization denial is not a malformed request —
-        // a 400 tells the caller to fix their input, and tells monitoring
-        // this was a client-side validation error rather than an access
-        // refusal, so real denials never surface as such.
-        throw forbidden('Read access required.');
-    }
+    assertCanReadVendors(ctx);
 
     return runInTenantContext(ctx, async (db) => {
         const assessment = await db.vendorAssessment.findFirst({
@@ -865,13 +857,7 @@ export interface ReviewableAssessmentRow {
 export async function listReviewableAssessments(
     ctx: RequestContext,
 ): Promise<ReviewableAssessmentRow[]> {
-    if (!ctx.permissions.canRead) {
-        // 403, not 400. An authorization denial is not a malformed request —
-        // a 400 tells the caller to fix their input, and tells monitoring
-        // this was a client-side validation error rather than an access
-        // refusal, so real denials never surface as such.
-        throw forbidden('Read access required.');
-    }
+    assertCanReadVendors(ctx);
 
     return runInTenantContext(ctx, async (db) => {
         const rows = await db.vendorAssessment.findMany({
@@ -945,19 +931,13 @@ export interface VendorAssessmentRow {
  * vendor `getById` payload never carried (a regression that left the tab empty).
  * Returns ALL of a vendor's assessments across every status, with the template
  * NAME resolved through `templateVersion` for G-3 rows (whose `templateId` is
- * null). canRead gate — the tab is a read surface.
+ * null). `vendors.view` gate — the tab is a read surface.
  */
 export async function listVendorAssessments(
     ctx: RequestContext,
     vendorId: string,
 ): Promise<VendorAssessmentRow[]> {
-    if (!ctx.permissions.canRead) {
-        // 403, not 400. An authorization denial is not a malformed request —
-        // a 400 tells the caller to fix their input, and tells monitoring
-        // this was a client-side validation error rather than an access
-        // refusal, so real denials never surface as such.
-        throw forbidden('Read access required.');
-    }
+    assertCanReadVendors(ctx);
 
     return runInTenantContext(ctx, async (db) => {
         const rows = await db.vendorAssessment.findMany({
