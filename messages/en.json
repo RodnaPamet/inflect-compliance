@@ -21273,6 +21273,7 @@
       "PM_CHAT_CHANNEL_REMOVED_SHARED": "Automation posts to a Slack channel stopped",
       "PM_CHECKLIST_SIGN_OFF_REQUESTED": "Sign-off requested",
       "PM_CHECKLIST_SIGN_OFF_NEEDS_SIGNER": "A sign-off needs a signer",
+      "PM_CHECKLIST_RECORD_COMPLETED": "Checklist record completed",
       "PM_AUTOMATION_NOTICE": "Automation notice",
       "PM_AUTOMATION_RULE_HELD_FAILURES": "Automation rule on hold",
       "PM_AUTOMATION_RULE_HELD_PROJECT": "Automation rule on hold",
@@ -22210,6 +22211,7 @@
       "CHECKLIST_RECORD_CANCELLED": "Checklist record cancelled",
       "CHECKLIST_RECORD_PDF_EXPORTED": "Checklist record exported as a PDF",
       "CHECKLIST_RECORD_PDF_FILED": "Checklist record's PDF filed",
+      "CHECKLIST_RECORD_SENT": "Checklist record sent to its people",
       "DASHBOARD_CREATED": "Dashboard saved",
       "DASHBOARD_UPDATED": "Dashboard changed",
       "DASHBOARD_WIDGETS_SET": "Dashboard's widgets changed",
@@ -23798,6 +23800,7 @@
       "PM_CHAT_CHANNEL_REMOVED_SHARED": "A Slack channel that automation rules post to is shared with another organisation, so nothing is posted there. Change the rules that name it.",
       "PM_CHECKLIST_SIGN_OFF_REQUESTED": "The section \"{section}\" of the checklist record {record} is ready for your sign-off.",
       "PM_CHECKLIST_SIGN_OFF_NEEDS_SIGNER": "The section \"{section}\" of the checklist record {record} has nobody to sign it off. Name a signer.",
+      "PM_CHECKLIST_RECORD_COMPLETED": "The checklist record {record} was completed: {passed} passed, {failed} failed, {notApplicable} not applicable, work items opened: {opened}.",
       "PM_AUTOMATION_NOTICE": "{words} (rule \"{rule}\")",
       "PM_AUTOMATION_RULE_HELD_FAILURES": "The rule \"{rule}\" is on hold: it failed ten times in a row.",
       "PM_AUTOMATION_RULE_HELD_PROJECT": "The rule \"{rule}\" is on hold: its project is archived or deleted.",
@@ -31462,6 +31465,11 @@
           "defaultSigner": "Suggested signer",
           "defaultSignerHint": "Suggested when a checklist record starts; whoever starts it may name someone else.",
           "noSigner": "No suggested signer",
+          "recipientList": "Recipient list",
+          "recipientListHint": "Who is sent a record of this checklist when it is completed, with its PDF. It belongs to the checklist, not to a version.",
+          "noRecipientList": "No recipient list",
+          "formerRecipientList": "A list that is no longer used",
+          "clearRecipientList": "Clear the recipient list",
           "formerSigner": "Not a member who can sign off now",
           "rule": {
             "evidenceRequired": "Evidence needed",
@@ -31490,6 +31498,7 @@
           "created": "Checklist created as version 1.",
           "savedAsVersion": "Saved as version {number}. Checklist records already started stay on version {previous} until someone moves them.",
           "savedNoVersion": "Nothing in the checklist changed: version {number} stays current.",
+          "savedRecipientList": "Recipient list saved. Version {number} of the checklist stays current.",
           "saveFailed": "The checklist could not be saved.",
           "archive": "Archive",
           "restore": "Restore",
@@ -32511,6 +32520,16 @@
             "line": "A section of the checklist record {record} is ready for your sign-off:",
             "open": "Open the checklist record"
           },
+          "recordCompleted": {
+            "subject": "Checklist record completed: {label}",
+            "heading": "A checklist record was completed",
+            "line": "A checklist record was completed: {passed} passed, {failed} failed, {notApplicable} not applicable, work items opened: {opened}.",
+            "pdf": {
+              "attached": "The checklist record's PDF is attached.",
+              "tooLarge": "The PDF was too large to attach. Open the checklist record to download it.",
+              "unavailable": "The PDF is not available as an attachment. Open the checklist record to see it."
+            }
+          },
           "timesheet": {
             "week": "Week of {date}",
             "open": "Open your week",
@@ -32587,6 +32606,7 @@
           "PM_CHAT_CONNECTION_STOPPED": "Slack disconnected",
           "PM_CHAT_CHANNEL_REMOVED": "Slack channels rules can no longer post to",
           "PM_CHECKLIST_SIGN_OFF_REQUESTED": "Sign-offs asked of you",
+          "PM_CHECKLIST_RECORD_COMPLETED": "Completed checklist records",
           "PM_AUTOMATION_NOTICE": "Notices from automation rules",
           "PM_AUTOMATION_RULE_HELD": "Automation rules put on hold",
           "PM_AUTOMATION_LIMIT_REACHED": "Automation limits reached",
@@ -32618,7 +32638,7 @@
             "BELL_OFF": "The daily digest lists this kind from your notifications, so it needs the bell on."
           },
           "digestHelp": "The daily digest arrives at 08:10 with your work items due soon and the unread notifications of the last day that you chose to receive daily. It never quotes descriptions, comments or review responses.",
-          "immediateHelp": "Email at once is offered for work assigned to you, work waiting on you, mentions, reviews asked of you, work items returned to you, sign-offs asked of you and a timesheet returned to you.",
+          "immediateHelp": "Email at once is offered for work assigned to you, work waiting on you, mentions, reviews asked of you, work items returned to you, sign-offs asked of you, completed checklist records and a timesheet returned to you. A completed checklist record comes at once or not at all, because its email carries the PDF.",
           "saved": "Preferences saved",
           "failed": "Your preferences could not be saved. Try again.",
           "loadFailed": "Your preferences could not be loaded. Try again."

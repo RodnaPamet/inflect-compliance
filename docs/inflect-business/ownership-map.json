@@ -1293,6 +1293,10 @@
       "owner": "PM",
       "note": "Islestone module A32f: draws a completed checklist record's PDF and files it on the record. Nothing while PM_FILES is closed."
     },
+    "pm-checklist-record-send": {
+      "owner": "PM",
+      "note": "Islestone module A33e: tells a completed checklist record's people, once, and every quarter of an hour those nobody was told of. Whatever PM_FILES says."
+    },
     "pm-electrical-pack-pdf": {
       "owner": "PM",
       "note": "Islestone module A34j: draws an electrical design's documentation pack and files it on its canvas, as the person who asked. Nothing while PM_FILES is closed."
