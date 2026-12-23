@@ -340,7 +340,7 @@ test.describe('a11y — PM module', () => {
         const { pages } = await pmApi(page, PM_SEED_WORKSPACE)<{ pages: Array<{ id: string; title: string }> }>('GET', '/pages?scope=workspace');
         const handbook = pages.find((p) => p.title === 'Team handbook')!;
         await safeGoto(page, `${base}/pages/${handbook.id}`);
-        await expect(page.getByRole('main').getByText('Team handbook').first()).toBeVisible({ timeout: 30_000 });
+        await expect(page.getByRole('heading', { name: 'Team handbook' })).toBeVisible({ timeout: 30_000 });
         await runA11yScan(page, 'PM page', ACCOUNT_BUTTON);
     });
 

@@ -40,6 +40,10 @@
  *     element, which `tests/guards/csp-style-guardrails.test.ts` refuses here.
  *   - **Today and non-working days** are cell classes from `highlightTime`
  *     (the widget's markers are PRO).
+ *   - **What a screen reader is told of the rows** is mended in the widget's
+ *     grid by `patches/@svar-ui+react-grid+2.7.7.patch`: it numbered rows from
+ *     0 and only among those drawn, and called a list with expandable rows a
+ *     plain `grid`. Only a row with rows under it is `open`.
  *
  * **Two row models, one widget** (A16e, Islestone's decision 216): the item
  * timeline's (`timeline-model.ts`) and the roadmap's (`roadmap-model.ts`:
@@ -186,8 +190,9 @@ export default function SvarTimelineAdapter(props: TimelineAdapterProps) {
     const [redraw, setRedraw] = useState(0);
     const widgetTasks = useMemo(() => {
         void redraw; // only asks for a fresh array
+        const parents = new Set(tasks.map((t) => t.parent));
         return tasks.map((t) => ({
-            ...toWidgetTask(t, floatLabel(t), labels.contextGroup),
+            ...toWidgetTask(t, floatLabel(t), labels.contextGroup, parents.has(t.id)),
             pmDraggable: editable && Boolean(props.draggableIds?.has(t.id)),
             pmLinkable: editable && Boolean(props.linkableIds?.has(t.id)),
             pmCells: Object.fromEntries((props.gridColumns ?? []).map((c) => [c.id, c.cell(t)])),
