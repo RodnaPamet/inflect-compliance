@@ -5,7 +5,7 @@
  *
  * A usecase says what happened, inside its transaction and next to its audit
  * entry (`ringAssigned`, `ringWaitingOn`, `ringDue`, `ringMentioned`, `ringCommentNotPosted`, `ringReview…`,
- * `ringWatchers`, `ringPageMentioned`, `ringPageCommented`, `ringIntakeReceived`, `ringIntakeWoken`, `ringTimesheet…`, `ringTimeOffChanged`, `ringCalendarChangeNotApplied`, `ringFileHeld`, `ringSignOffs`, `ringRuleHeld`, `ringLimitReached`, `ringWebhookHeld`, `ringChatConnectionStopped`, `ringChatChannelStopped`). Nothing is written there: the
+ * `ringWatchers`, `ringPageMentioned`, `ringPageCommented`, `ringIntakeReceived`, `ringIntakeWoken`, `ringTimesheet…`, `ringTimeOffChanged`, `ringCalendarChangeNotApplied`, `ringFileHeld`, `ringSignOffs`, `tellRecordCompleted`, `ringRuleHeld`, `ringLimitReached`, `ringWebhookHeld`, `ringChatConnectionStopped`, `ringChatChannelStopped`). Nothing is written there: the
  * bells of one transaction are gathered and written together after it
  * commits, in a transaction of their own, so a rolled-back change rings
  * nobody and a bell that fails never undoes the change (`deferAfterCommit`
@@ -39,7 +39,7 @@ import { formatKey } from '@/app-layer/domain/pm/work-item-key';
 import { isClosedCategory } from '@/app-layer/domain/pm/workflow-state';
 import { writePmBells, type PmBell } from '@/app-layer/notifications/pm/bells';
 import { readDeliveries, type DeliveryOf } from '@/app-layer/notifications/pm/deliveries';
-import { mailAutomationNotice, mailPageMentioned, mailPmNotices, mailSignOffRequested, mailTimesheetReturned, pmHomeLink, type PmMailNotice } from '@/app-layer/notifications/pm/mail';
+import { mailAutomationNotice, mailPageMentioned, mailPmNotices, mailRecordCompleted, mailSignOffRequested, mailTimesheetReturned, pmHomeLink, type PmMailNotice } from '@/app-layer/notifications/pm/mail';
 import { appLink } from '@/app-layer/notifications/app-link';
 import { resolveListRecipients } from '@/app-layer/notifications/pm/recipient-list';
 import { resolveTenantSlugForLinks, tenantPageLink } from '@/app-layer/notifications/tenant-link';
@@ -841,6 +841,40 @@ export async function tellSignOffsWithoutSigner(db: PrismaTx, ctx: RequestContex
     const slug = await resolveTenantSlugForLinks(db, ctx);
     const bells = facts.flatMap((f) => (starters.get(f.projectId)!.has(f.startedByUserId) ? [f.startedByUserId] : owners).map((userId) => signOffBell(ctx, slug, f, 'needsSigner', userId)));
     return (await writePmBells(db, ctx.tenantId, bells)).count;
+}
+
+/** A completed record as its people are told of it: what it is, and what its checks came to. */
+export interface CompletedRecordNotice {
+    recordId: string;
+    name: string | null;
+    checklistName: string;
+    projectName: string;
+    counts: { passed: number; failed: number; notApplicable: number; opened: number };
+}
+
+/**
+ * A checklist record was completed (A33e; Islestone's decision 475): each of
+ * `people`, whom the caller resolved in this transaction, hears it once ever, in
+ * the bell and by email at once unless they chose otherwise. Answers how many
+ * emails were queued.
+ */
+export async function tellRecordCompleted(db: PrismaTx, ctx: RequestContext, done: CompletedRecordNotice, people: readonly string[]): Promise<number> {
+    if (people.length === 0) return 0;
+    const slug = await resolveTenantSlugForLinks(db, ctx);
+    const [path, record] = [recordLink(slug, done.recordId), checklistRecordLabel(done)];
+    const { passed, failed, notApplicable, opened } = done.counts;
+    const params = { record, passed: String(passed), failed: String(failed), notApplicable: String(notApplicable), opened: String(opened) };
+    const { deliveryOf } = await writePmBells(db, ctx.tenantId, people.map((userId) => ({ kind: 'PM_CHECKLIST_RECORD_COMPLETED', userId, params, linkUrl: path, dedupeKey: bellKeys.recordCompleted(ctx.tenantId, done.recordId, userId) })));
+    const mailed = people.filter((id) => deliveryOf(id, 'PM_CHECKLIST_RECORD_COMPLETED').email === 'IMMEDIATE');
+    if (path === null || mailed.length === 0) return 0;
+    const contacts = await PmMemberRepository.contactsOf(db, ctx, mailed);
+    let emails = 0;
+    for (const userId of mailed) {
+        const to = contacts.get(userId);
+        // guardrail-allow: n+1 — one outbox row a person: a list holds a bounded number, and a record its signers.
+        if (to && (await mailRecordCompleted(db, ctx, { recordId: done.recordId, userId, record, counts: done.counts, path }, to))) emails += 1;
+    }
+    return emails;
 }
 
 // ─── Automation rules ─────────────────────────────────────────────────────
