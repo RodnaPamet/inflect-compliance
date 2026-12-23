@@ -53,6 +53,7 @@ import { resolveScanner, scanTimeoutMs, type FileScanner } from '@/lib/pm/files/
 import { configuredFileStore, providerOf } from '@/lib/pm/files/storage';
 
 import { ringAttached, ringFileHeld } from './bells';
+import { ringSignOffsAfterEvidence } from './checklist-record';
 import { queueRecordPdf } from './checklist-record-pdf-queue';
 import { queueFileThumbnail } from './file-thumbnail';
 import { auditAttached, makeFileInTx, removeStagedUpload } from './file-upload';
@@ -176,6 +177,7 @@ async function storeAndPromote(ctx: RequestContext, { file }: Claimed, bytes: Bu
     if (written.sha256 !== sha256 || written.sizeBytes !== bytes.length) throw internal('The file store wrote other bytes than it was given');
     const engine = answer.engine.slice(0, 200);
     let heldPdfOf: string | null = null as string | null;
+    let evidence = false as boolean;
     const promoted = await runInPmContext(ctx, async (db) => {
         const usage = await FileRepository.lockUsage(db, ctx);
         const count = await FileRepository.finishCheck(db, ctx, file.id, { check: answer.check, storageKey: key, sha256, contentType, checkEngine: engine, checkedAt: now });
@@ -184,6 +186,7 @@ async function storeAndPromote(ctx: RequestContext, { file }: Claimed, bytes: Bu
         const attachments = await FileRepository.attachmentsOfFile(db, ctx, file.id);
         if (answer.check === 'CLEAN') {
             for (const attachment of attachments) await auditAttached(db, ctx, attachment, file);
+            evidence = attachments.some((a) => a.checkResultId !== null);
             const own = attachments.find((a) => a.parent === 'WORK_ITEM' && a.deletedAt === null);
             if (own?.workItemId && !(await ImportedEntityRepository.isImported(db, ctx, 'ATTACHMENT', own.id))) ringAttached(db, ctx, own.workItemId, file.uploadedByUserId, now);
             return true;
@@ -212,6 +215,7 @@ async function storeAndPromote(ctx: RequestContext, { file }: Claimed, bytes: Bu
     if (promoted) {
         // Drawn once more when its check could not finish (A32f); the job decides whether it was already.
         if (answer.check === 'UNCHECKED' && heldPdfOf !== null) await queueRecordPdf(ctx.tenantId, heldPdfOf, true);
+        if (evidence) await ringSignOffsAfterEvidence(ctx, file.id);
         if (answer.check === 'CLEAN' && previewKindOf(contentType) === 'image') await queueFileThumbnail(ctx.tenantId, file.id);
         return answer.check;
     }
