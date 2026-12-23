@@ -36,7 +36,7 @@ export interface PlanCheckedQuery {
     methods: readonly string[];
     indexes: readonly string[];
     maxBuffers: number;
-    /** The same at 100k, judged by the nightly run, never below `maxBuffers`. */
+    /** The same at 100k, judged when the checks are run at that shape (the nightly run is at 10k), never below `maxBuffers`. */
     maxBuffers100k: number;
     /** The read locks its rows (`FOR UPDATE`), so it runs in a writable transaction. */
     locks?: true;
@@ -430,7 +430,7 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     // ── The checklist records (A33b): Islestone's entries of the same names (its owner decision 528), its 10k budgets
     // unchanged. The records list reads `ChecklistRecord`, which is not guarded (a workspace holds hundreds), then its
     // counts. A record's read has its evidence with it (A32d). A record's own rows do not grow with the workspace, so the 100k budgets stay near the 10k
-    // ones; the nightly 100k run measures them.
+    // ones. The list measured 843 at 100k (2026-12-23), over its 700, and is reported (A41e).
     {
         name: 'checklist records: the list and its counts',
         methods: ['ChecklistRecordRepository.countsFor'],
@@ -440,13 +440,13 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     },
     // Islestone's budgets were 700 and 1,000, on Postgres 17, which reads the ids of one array in one walk of the index.
     // Postgres 16 walks `Attachment_tenantId_checkResultId_idx` from the root for each of the 300 results: two pages each,
-    // so 730 measured at 10k (2026-12-22). The 100k figure is an estimate: one index level more.
+    // so 730 measured at 10k (2026-12-22), and 778 at 100k (2026-12-23, A41e).
     {
         name: 'checklist record: its results and evidence (300 checks)',
         methods: ['ChecklistRecordRepository.results', 'ChecklistRecordRepository.evidenceOf', 'FileRepository.listCheckResultAttachments'],
         indexes: ['CheckResult_tenantId_recordId_idx|CheckResult_recordId_checkId_key', 'Attachment_tenantId_checkResultId_idx'],
         maxBuffers: 850,
-        maxBuffers100k: 1200,
+        maxBuffers100k: 1170,
     },
     {
         name: 'checklist records: against an item, and "Opened from"',
@@ -489,7 +489,7 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     // only the undo's walk names a method; each runner reads what its name says ──
     // The chunk's records: Islestone's budgets are 160 and 200, on Postgres 17, which reads the ids of one array in one walk
     // of the index (78 there). Postgres 16 walks it from the root for every id: three index pages and the record's own, 326
-    // measured at 10k (2026-12-22). The 100k figure is an estimate: the index is still three levels deep at that size.
+    // measured at 10k (2026-12-22), and 321 at 100k (2026-12-23, A41e): the index is still three levels deep at that size.
     {
         name: "imports: a chunk's records by source id",
         methods: [],
@@ -542,10 +542,11 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     { name: 'email comments: expired addresses', methods: [], indexes: ['EmailCommentAddress_tenantId_expiresAt_idx'], maxBuffers: 2100, maxBuffers100k: 2500 },
     // ── What grows by use (A41a): the rows of `scripts/pm-seed-scale/{reviews,goals,automations,intake,records}.ts`. The entries
     // Islestone has (watching, a state's items, a member's items, its three on rules and executions) keep its budgets. The others
-    // were measured at 10k, about one and a half times what the read touched; at 100k they are estimates, by how far the seed's
-    // caps let each table grow, until the first run there ──
+    // were measured, at 10k and at 100k, about one and a half times what the read touched and never less than at 10k (A41e). A
+    // 100k figure estimated before that run stays where the rule would give more: the goals' own items (138 measured, over
+    // its 120, and reported), the weeks and the figures of 90 days ──
     { name: 'my work: watching', methods: ['WorkItemRepository.list'], indexes: ['WorkItemWatcher_tenantId_userId_idx'], maxBuffers: 1600, maxBuffers100k: 3500 },
-    { name: 'job: review reminders', methods: [], indexes: ['WorkItemReviewer_tenantId_workItemId_idx|WorkItemReviewer_asked_idx|WorkItemReviewStep_roundId_position_key'], maxBuffers: 13000, maxBuffers100k: 130000 },
+    { name: 'job: review reminders', methods: [], indexes: ['WorkItemReviewer_tenantId_workItemId_idx|WorkItemReviewer_asked_idx|WorkItemReviewStep_roundId_position_key'], maxBuffers: 13000, maxBuffers100k: 26000 },
     { name: 'counts: items in a state', methods: ['TeamRepository.countItemsInState', 'ReviewRepository.itemsInStateRequiringReview', 'WorkItemRepository.lockInState'], indexes: ['WorkItem_tenantId_stateId_idx'], maxBuffers: 6500, maxBuffers100k: 21000, locks: true },
     {
         name: "removal: a member's items",
@@ -559,28 +560,28 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
         locks: true,
     },
     { name: "counts: a goal's own items", methods: ['WorkItemRepository.countsByGoals'], indexes: ['WorkItem_tenantId_goalId_stateCategory_idx'], maxBuffers: 20, maxBuffers100k: 120 },
-    { name: "roadmap: the aggregate over the workspace's goals", methods: ['WorkItemRepository.roadmapAggregate'], indexes: ['WorkItem_progress_project_path', 'WorkItem_tenantId_goalId_stateCategory_idx'], maxBuffers: 3000, maxBuffers100k: 30000 },
-    { name: "list: a goal's items (its project's or their own)", methods: ['WorkItemRepository.list'], indexes: ['WorkItem_tenantId_sortKey_id_idx|WorkItem_tenantId_projectId_sortKey_id_idx'], maxBuffers: 1700, maxBuffers100k: 3000 },
+    { name: "roadmap: the aggregate over the workspace's goals", methods: ['WorkItemRepository.roadmapAggregate'], indexes: ['WorkItem_progress_project_path', 'WorkItem_tenantId_goalId_stateCategory_idx'], maxBuffers: 3000, maxBuffers100k: 29000 },
+    { name: "list: a goal's items (its project's or their own)", methods: ['WorkItemRepository.list'], indexes: ['WorkItem_tenantId_sortKey_id_idx|WorkItem_tenantId_projectId_sortKey_id_idx'], maxBuffers: 1700, maxBuffers100k: 1700 },
     { name: "automations: the dispatcher's rules for an event", methods: [], indexes: ['PmAutomationRule_tenantId_triggerEvent_status_idx'], maxBuffers: 30, maxBuffers100k: 30 },
     { name: 'automations: the execution log, newest first', methods: ['AutomationExecutionRepository.page'], indexes: ['PmAutomationExecution_tenantId_createdAt_idx'], maxBuffers: 110, maxBuffers100k: 110 },
-    { name: 'automations: the execution log, by a status', methods: ['AutomationExecutionRepository.page', 'AutomationExecutionRepository.idsWithStatus'], indexes: ['PmAutomationExecution_not_succeeded'], maxBuffers: 450, maxBuffers100k: 1300 },
+    { name: 'automations: the execution log, by a status', methods: ['AutomationExecutionRepository.page', 'AutomationExecutionRepository.idsWithStatus'], indexes: ['PmAutomationExecution_not_succeeded'], maxBuffers: 450, maxBuffers100k: 750 },
     { name: "automations: a rule's executions", methods: ['AutomationExecutionRepository.page'], indexes: ['PmAutomationExecution_tenantId_ruleId_createdAt_idx'], maxBuffers: 85, maxBuffers100k: 85 },
     { name: 'automations: the figures of 90 days', methods: ['AutomationExecutionRepository.measuredSince'], indexes: ['PmAutomationExecution_tenantId_createdAt_idx'], maxBuffers: 420, maxBuffers100k: 420 },
-    { name: 'automations: the watchdog and the waiting events', methods: ['AutomationExecutionRepository.runningSince', 'AutomationExecutionRepository.pendingSince'], indexes: ['PmAutomationExecution_running', 'PmAutomationExecution_pending'], maxBuffers: 60, maxBuffers100k: 100 },
-    { name: 'automations: the purge page', methods: ['AutomationExecutionRepository.purgePage'], indexes: ['PmAutomationExecution_tenantId_createdAt_idx'], maxBuffers: 3200, maxBuffers100k: 3800, deletes: true },
-    { name: "webhooks: a webhook's log, all and failed", methods: ['WebhookRepository.listPage'], indexes: ['WebhookDelivery_tenantId_webhookId_createdAt_id_idx'], maxBuffers: 1300, maxBuffers100k: 4500 },
-    { name: "webhooks: a week's failed ones, to send again", methods: ['WebhookRepository.failedInWindow'], indexes: ['WebhookDelivery_tenantId_webhookId_createdAt_id_idx'], maxBuffers: 320, maxBuffers100k: 1100 },
+    { name: 'automations: the watchdog and the waiting events', methods: ['AutomationExecutionRepository.runningSince', 'AutomationExecutionRepository.pendingSince'], indexes: ['PmAutomationExecution_running', 'PmAutomationExecution_pending'], maxBuffers: 60, maxBuffers100k: 60 },
+    { name: 'automations: the purge page', methods: ['AutomationExecutionRepository.purgePage'], indexes: ['PmAutomationExecution_tenantId_createdAt_idx'], maxBuffers: 3200, maxBuffers100k: 3200, deletes: true },
+    { name: "webhooks: a webhook's log, all and failed", methods: ['WebhookRepository.listPage'], indexes: ['WebhookDelivery_tenantId_webhookId_createdAt_id_idx'], maxBuffers: 1300, maxBuffers100k: 1400 },
+    { name: "webhooks: a week's failed ones, to send again", methods: ['WebhookRepository.failedInWindow'], indexes: ['WebhookDelivery_tenantId_webhookId_createdAt_id_idx'], maxBuffers: 320, maxBuffers100k: 1000 },
     { name: 'webhooks: the sweep, and how many are being sent', methods: ['WebhookRepository.dueBefore', 'WebhookRepository.lapsedSending', 'WebhookRepository.countSending'], indexes: ['WebhookDelivery_due', 'WebhookDelivery_sending'], maxBuffers: 20, maxBuffers100k: 20 },
-    { name: 'webhooks: the purge page', methods: ['WebhookRepository.purgePage'], indexes: ['WebhookDelivery_tenantId_createdAt_idx'], maxBuffers: 8000, maxBuffers100k: 9000, deletes: true },
-    { name: "intake: a project's queue and the counts", methods: [], indexes: ['IntakeRequest_tenantId_projectId_status_createdAt_idx'], maxBuffers: 80, maxBuffers100k: 400 },
-    { name: 'intake: the snoozed to wake', methods: [], indexes: ['IntakeRequest_tenantId_status_snoozedUntil_idx'], maxBuffers: 10, maxBuffers100k: 40 },
-    { name: 'intake: the purge page', methods: [], indexes: ['IntakeRequest_tenantId_status_decidedAt_idx|IntakeRequest_tenantId_sourceDedupeHash_key'], maxBuffers: 300, maxBuffers100k: 3000, deletes: true },
+    { name: 'webhooks: the purge page', methods: ['WebhookRepository.purgePage'], indexes: ['WebhookDelivery_tenantId_createdAt_idx'], maxBuffers: 8000, maxBuffers100k: 8000, deletes: true },
+    { name: "intake: a project's queue and the counts", methods: [], indexes: ['IntakeRequest_tenantId_projectId_status_createdAt_idx'], maxBuffers: 80, maxBuffers100k: 360 },
+    { name: 'intake: the snoozed to wake', methods: [], indexes: ['IntakeRequest_tenantId_status_snoozedUntil_idx'], maxBuffers: 10, maxBuffers100k: 12 },
+    { name: 'intake: the purge page', methods: [], indexes: ['IntakeRequest_tenantId_status_decidedAt_idx|IntakeRequest_tenantId_sourceDedupeHash_key'], maxBuffers: 300, maxBuffers100k: 2500, deletes: true },
     { name: 'weeks: to approve, and those decided', methods: [], indexes: ['Timesheet_tenantId_status_weekStart_idx'], maxBuffers: 120, maxBuffers100k: 300 },
     { name: "pages: a page's versions", methods: ['PageVersionRepository.list'], indexes: ['PageVersion_tenantId_pageId_number_key'], maxBuffers: 30, maxBuffers100k: 30 },
-    { name: 'job: the page versions to thin', methods: ['PageVersionRepository.compactionCandidates'], indexes: ['PageVersion_tenantId_pageId_number_key'], maxBuffers: 1300, maxBuffers100k: 13000 },
-    { name: 'inbox: a page, and the unread count', methods: ['PmInboxRepository.page', 'PmInboxRepository.unreadKeys'], indexes: ['Notification_tenantId_userId_archivedAt_idx|Notification_tenantId_userId_idx'], maxBuffers: 1900, maxBuffers100k: 12000 },
-    { name: "job: the digest's unread notices", methods: ['PmInboxRepository.unreadSince'], indexes: ['Notification_tenantId_userId_archivedAt_idx|Notification_tenantId_userId_idx'], maxBuffers: 1400, maxBuffers100k: 9000 },
-    { name: 'job: the notice purge page', methods: ['PmInboxRepository.purgeExpired'], indexes: ['Notification_tenantId_userId_archivedAt_idx|Notification_tenantId_userId_idx'], maxBuffers: 9600, maxBuffers100k: 12000, deletes: true },
+    { name: 'job: the page versions to thin', methods: ['PageVersionRepository.compactionCandidates'], indexes: ['PageVersion_tenantId_pageId_number_key'], maxBuffers: 1300, maxBuffers100k: 1300 },
+    { name: 'inbox: a page, and the unread count', methods: ['PmInboxRepository.page', 'PmInboxRepository.unreadKeys'], indexes: ['Notification_tenantId_userId_archivedAt_idx|Notification_tenantId_userId_idx'], maxBuffers: 1900, maxBuffers100k: 8400 },
+    { name: "job: the digest's unread notices", methods: ['PmInboxRepository.unreadSince'], indexes: ['Notification_tenantId_userId_archivedAt_idx|Notification_tenantId_userId_idx'], maxBuffers: 1400, maxBuffers100k: 6000 },
+    { name: 'job: the notice purge page', methods: ['PmInboxRepository.purgeExpired'], indexes: ['Notification_tenantId_userId_archivedAt_idx|Notification_tenantId_userId_idx|Notification_pkey'], maxBuffers: 9600, maxBuffers100k: 10000, deletes: true },
 ];
 
 /** A repository method that reads a guarded table and is not a list query, with why. */
