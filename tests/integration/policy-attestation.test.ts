@@ -37,6 +37,8 @@ let admin: ReturnType<typeof makeRequestContext>;
 let reader: ReturnType<typeof makeRequestContext>;
 let publishedPolicyId: string;
 let draftPolicyId: string;
+/** People a single test adds, removed with the suite's own. */
+const extraUserIds: string[] = [];
 
 async function makeUser(label: string, role: Role): Promise<string> {
     const email = `${SUITE_TAG}-${label}@example.test`;
@@ -82,7 +84,7 @@ describeFn('policy attestation loop (integration)', () => {
             await tx.$executeRawUnsafe(`SET LOCAL session_replication_role = 'replica'`);
             await tx.$executeRawUnsafe(`DELETE FROM "TenantMembership" WHERE "tenantId" = $1`, TENANT_ID);
         });
-        await globalPrisma.user.deleteMany({ where: { id: { in: [adminUserId, readerUserId] } } });
+        await globalPrisma.user.deleteMany({ where: { id: { in: [adminUserId, readerUserId, ...extraUserIds] } } });
         await globalPrisma.tenant.deleteMany({ where: { id: TENANT_ID } });
         await globalPrisma.$disconnect();
     });
@@ -277,6 +279,61 @@ describeFn('policy attestation loop (integration)', () => {
         // second time: the publish that carried them onto it already did.
         await requirePolicyAcknowledgement(admin, p.id, { audience: { type: 'users', userIds: [readerUserId] } });
         expect(await readerNotifs()).toBe(4);
+    });
+
+    it('a new live version asks only the people who are still members and can open a policy', async () => {
+        const addMember = async (label: string) => {
+            const id = await makeUser(label, Role.READER);
+            extraUserIds.push(id);
+            return id;
+        };
+        const leaver = await addMember('leaver');
+        const movedToAuditorPane = await addMember('external');
+        const laterLeaver = await addMember('later-leaver');
+        const setMembership = (userId: string, data: { status?: MembershipStatus; role?: Role }) =>
+            globalPrisma.tenantMembership.updateMany({ where: { tenantId: TENANT_ID, userId }, data });
+        const askedAbout = async (policyVersionId: string) =>
+            (await globalPrisma.policyAcknowledgementAssignment.findMany({
+                where: { policyVersionId },
+                select: { userId: true },
+            })).map((a) => a.userId).sort();
+        const told = async (policyId: string, userId: string) =>
+            globalPrisma.notification.count({
+                where: { tenantId: TENANT_ID, userId, linkUrl: `/t/${SUITE_TAG}/policies/${policyId}` },
+            });
+
+        const p = await createPolicy(admin, { title: `StillMembers ${SUITE_TAG}`, content: '# v1' });
+        const full = await getPolicy(admin, p.id);
+        const v1 = full.currentVersion?.id ?? full.versions[0].id;
+        await publishPolicy(admin, p.id, v1, { bypassApprovalReason: 'test' });
+        await requirePolicyAcknowledgement(admin, p.id, {
+            audience: { type: 'users', userIds: [readerUserId, leaver, movedToAuditorPane] },
+        });
+        expect(await askedAbout(v1)).toEqual([readerUserId, leaver, movedToAuditorPane].sort());
+
+        // One leaves, and one comes back in a role that cannot open a policy.
+        await setMembership(leaver, { status: MembershipStatus.DEACTIVATED });
+        await setMembership(movedToAuditorPane, { role: Role.EXTERNAL_AUDITOR });
+
+        const v2 = await createPolicyVersion(admin, p.id, { contentType: 'MARKDOWN', contentText: '# v2', changeSummary: 'revised' });
+        await publishPolicy(admin, p.id, v2.id, { bypassApprovalReason: 'test' });
+
+        expect(await askedAbout(v2.id)).toEqual([readerUserId]);
+        expect((await getPolicyAcknowledgementRoster(admin, p.id)).assignedCount).toBe(1);
+        // The request about v1, and nothing since.
+        expect(await told(p.id, leaver)).toBe(1);
+        expect(await told(p.id, movedToAuditorPane)).toBe(1);
+        expect(await told(p.id, readerUserId)).toBe(2);
+        // What was asked about v1 stays as it was recorded.
+        expect(await askedAbout(v1)).toEqual([readerUserId, leaver, movedToAuditorPane].sort());
+
+        // A rollback carries the campaign the same way.
+        await requirePolicyAcknowledgement(admin, p.id, { audience: { type: 'users', userIds: [laterLeaver] } });
+        await setMembership(laterLeaver, { status: MembershipStatus.REMOVED });
+        await rollbackPolicy(admin, p.id);
+        expect(await askedAbout(v1)).not.toContain(laterLeaver);
+        expect(await told(p.id, laterLeaver)).toBe(1);
+        expect(await told(p.id, readerUserId)).toBe(3);
     });
 
     it('an AUDITOR reads the roster and attestation log, but may not request acknowledgements (#4128)', async () => {

@@ -14,6 +14,10 @@
  *      INVALID/absent → persist with `verified:false` and NO auditLogId — the
  *               receipt is visible-but-flagged, never silently accepted and
  *               never linked to the audit chain.
+ *   4. ONE RECEIPT IS ONE ROW. A verified receipt a workspace already holds
+ *      answers with the stored row (`replayed`): no second row, no second audit
+ *      entry, and the attribution stays the first submission's. A mediator that
+ *      never got its answer may therefore send again safely.
  *
  * Signed external receipts COMPLEMENT the internal hash-chain: the chain proves
  * WE recorded the event tamper-evidently; the receipt proves an INDEPENDENT
@@ -23,6 +27,8 @@
  * All Prisma access is tenant-scoped through `runInTenantContext` — there is no
  * direct Prisma in the verify path outside this usecase.
  */
+import { createHash } from 'node:crypto';
+
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 
@@ -57,6 +63,19 @@ export interface IngestReceiptResult {
     auditLogId: string | null;
     /** Machine-readable reason when unverified (never surfaces secrets). */
     reason?: string;
+    /** True when the workspace already held this receipt and nothing was written. */
+    replayed?: boolean;
+}
+
+/**
+ * The digest that identifies a VERIFIED receipt: SHA-256 of its 64 signature
+ * bytes, so hex in either case and base64 all name the same receipt. Decoded as
+ * the verifier decodes it; called only once the verifier has accepted it.
+ */
+function receiptSignatureDigest(signature: string): string {
+    const text = signature.replace(/^ed25519:/, '').trim();
+    const bytes = Buffer.from(text, /^[0-9a-fA-F]+$/.test(text) ? 'hex' : 'base64');
+    return createHash('sha256').update(bytes).digest('hex');
 }
 
 /** The tool-provenance columns stamped on one receipt. */
@@ -150,7 +169,8 @@ async function resolveToolProvenance(
  * Ingest a pipelock CORE receipt: bound/scrub, verify the Ed25519 signature,
  * link a verified receipt to a hash-chained AuditLog entry, and persist. A
  * receipt whose signature is invalid/absent is persisted `verified:false` with
- * no audit link (flagged, never trusted).
+ * no audit link (flagged, never trusted). A verified receipt already held is
+ * answered from the stored row.
  */
 export async function ingestReceipt(ctx: RequestContext, rawReceipt: unknown): Promise<IngestReceiptResult> {
     assertCanWrite(ctx);
@@ -162,38 +182,17 @@ export async function ingestReceipt(ctx: RequestContext, rawReceipt: unknown): P
     }
     const receipt: PipelockReceipt = parsed.data;
 
-    // 2. Extract storage fields + bound/scrub the scanned summary (no raw payloads).
-    const fields = extractReceiptFields(receipt);
+    // 2. Extract storage fields + bound/scrub the scanned summary (no raw
+    //    payloads). The envelope's `run_nonce` is withheld from the extraction:
+    //    the signature covers `action_record` alone, so a nonce is not something
+    //    the mediator vouched for and must not be stored as the agent it named.
+    const fields = extractReceiptFields({ ...receipt, run_nonce: undefined });
     const scannedSummary = boundAndScrubSummary(receipt.action_record);
 
     // 3. Verify the mediator's Ed25519 signature against the configured public key.
     const verification = verifyReceiptSignature(receipt, env.PIPELOCK_PUBLIC_KEY);
 
-    // 4. Verified → append the hash-chained audit entry FIRST so we have its id
-    //    to link. appendAuditEntry manages its own advisory-locked transaction
-    //    (it is the canonical audit writer; usable outside a tenant tx).
-    let auditLogId: string | null = null;
-    if (verification.valid) {
-        const audit = await appendAuditEntry({
-            tenantId: ctx.tenantId,
-            userId: ctx.userId,
-            actorType: 'API_KEY',
-            entity: 'AgentActionReceipt',
-            entityId: fields.agentId ?? 'agent',
-            action: 'AGENT_ACTION_RECEIPT_VERIFIED',
-            detailsJson: {
-                category: 'custom',
-                event: 'agent_action_receipt_verified',
-                toolName: fields.toolName,
-                decisionVerdict: fields.decisionVerdict,
-                activePolicy: fields.activePolicy,
-                signingKeyId: verification.signingKeyId,
-                occurredAt: fields.occurredAt.toISOString(),
-            },
-            metadataJson: { mcpKeyId: ctx.apiKeyId ?? null, agentId: fields.agentId },
-        });
-        auditLogId = audit.id;
-    } else {
+    if (!verification.valid) {
         log('warn', 'Ingested unverified agent-action receipt', {
             reason: verification.reason,
             toolName: fields.toolName,
@@ -201,16 +200,57 @@ export async function ingestReceipt(ctx: RequestContext, rawReceipt: unknown): P
         });
     }
 
-    // 5. Persist the receipt (tenant-scoped write via runInTenantContext),
-    //    stamped with the TOOL PROVENANCE in force — see `resolveToolProvenance`.
-    const row = await runInTenantContext(ctx, async (db) => {
+    // 4. Persist (tenant-scoped, via runInTenantContext). For a verified receipt
+    //    the lookup, the audit entry and the row all happen under one lock on
+    //    the receipt, so two deliveries at once leave one of each.
+    const signatureDigest = verification.valid ? receiptSignatureDigest(receipt.signature) : null;
+
+    return runInTenantContext(ctx, async (db): Promise<IngestReceiptResult> => {
+        let auditLogId: string | null = null;
+        if (signatureDigest) {
+            const lockKey = `agent-receipt:${ctx.tenantId}:${signatureDigest}`;
+            await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+            const held = await db.agentActionReceipt.findFirst({
+                where: { tenantId: ctx.tenantId, signatureDigest },
+                select: { id: true, auditLogId: true },
+            });
+            if (held) {
+                return { id: held.id, verified: true, auditLogId: held.auditLogId, replayed: true };
+            }
+
+            // The hash-chained audit entry FIRST, so its id is there to link.
+            // appendAuditEntry manages its own advisory-locked transaction (it is
+            // the canonical audit writer).
+            const audit = await appendAuditEntry({
+                tenantId: ctx.tenantId,
+                userId: ctx.userId,
+                // Who submitted it: a key for the mediator, a person for a session.
+                actorType: ctx.actorType ?? (ctx.apiKeyId ? 'API_KEY' : 'USER'),
+                entity: 'AgentActionReceipt',
+                entityId: fields.agentId ?? 'agent',
+                action: 'AGENT_ACTION_RECEIPT_VERIFIED',
+                detailsJson: {
+                    category: 'custom',
+                    event: 'agent_action_receipt_verified',
+                    toolName: fields.toolName,
+                    decisionVerdict: fields.decisionVerdict,
+                    activePolicy: fields.activePolicy,
+                    signingKeyId: verification.signingKeyId,
+                    occurredAt: fields.occurredAt.toISOString(),
+                },
+                metadataJson: { mcpKeyId: ctx.apiKeyId ?? null, agentId: fields.agentId },
+            });
+            auditLogId = audit.id;
+        }
+
+        // Stamped with the TOOL PROVENANCE in force — see `resolveToolProvenance`.
         const provenance = await resolveToolProvenance(
             db,
             ctx.tenantId,
             fields.toolName,
             fields.occurredAt,
         );
-        return db.agentActionReceipt.create({
+        const row = await db.agentActionReceipt.create({
             data: {
                 tenantId: ctx.tenantId,
                 mcpKeyId: ctx.apiKeyId ?? null,
@@ -220,6 +260,7 @@ export async function ingestReceipt(ctx: RequestContext, rawReceipt: unknown): P
                 activePolicy: fields.activePolicy,
                 scannedSummary: scannedSummary as unknown as Prisma.InputJsonValue,
                 signature: fields.signature,
+                signatureDigest,
                 signingKeyId: verification.signingKeyId,
                 occurredAt: fields.occurredAt,
                 auditLogId,
@@ -231,14 +272,14 @@ export async function ingestReceipt(ctx: RequestContext, rawReceipt: unknown): P
             },
             select: { id: true },
         });
-    });
 
-    return {
-        id: row.id,
-        verified: verification.valid,
-        auditLogId,
-        reason: verification.valid ? undefined : verification.reason,
-    };
+        return {
+            id: row.id,
+            verified: verification.valid,
+            auditLogId,
+            reason: verification.valid ? undefined : verification.reason,
+        };
+    });
 }
 
 // ── List ────────────────────────────────────────────────────────────────────

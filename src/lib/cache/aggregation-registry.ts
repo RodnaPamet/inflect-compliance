@@ -91,8 +91,9 @@ export const AGGREGATIONS = {
         scope: 'tenant',
     },
     'audits-readiness-overview': {
-        // getReadinessOverview aggregates control coverage + evidence + audit cycles/packs.
-        dependsOn: ['control', 'evidence', 'audit'],
+        // getReadinessOverview aggregates control coverage + evidence + audit cycles/packs,
+        // and scores the overdue tasks and open issues, which are Task rows.
+        dependsOn: ['control', 'evidence', 'audit', 'task'],
         ttlSeconds: 60,
         scope: 'tenant',
     },

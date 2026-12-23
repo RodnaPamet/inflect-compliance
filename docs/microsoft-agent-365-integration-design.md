@@ -117,7 +117,9 @@ nothing the register has not granted.
   the pure `src/lib/agentic/agent365-otlp.ts` from stored rows only: the
   run's input and summary, each model reply, each tool's arguments; a prompt
   and a tool result go as placeholders naming their digest, and every text
-  passes `guardEgress` first. The row settles from the service's per-sink
+  passes `guardEgress` first. A run that read data that is a person's own (a
+  module's records, or the member's mail and files) sends no text at all: each
+  one goes as a placeholder saying so. The row settles from the service's per-sink
   answer, never from the 200 alone: SENT (a sink sent, none rejected),
   REJECTED, REFUSED (the token or the service; `MISSING_OTELWRITE_ROLE` by
   name), NOT_ELIGIBLE (not eligible, or no sink routed it), or FAILED after

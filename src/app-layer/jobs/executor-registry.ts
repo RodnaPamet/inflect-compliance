@@ -526,8 +526,10 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         purgeSoftDeletedOlderThan,
         purgeExpiredEvidenceOlderThan,
         purgeIdentityArtefactsOlderThan,
+        purgeIntegrationWebhookEventsOlderThan,
         purgeLegacyAccessSnapshotsOlderThan,
         purgeRetiredAgentMemories,
+        finishFileReleases,
         purgeTrustCenterAgentVisitsOlderThan,
         runRetentionSweep,
     } = await import('./data-lifecycle');
@@ -544,6 +546,12 @@ executorRegistry.register('data-lifecycle', async (payload) => {
     // `retentionUntil` — see the function's docblock for why they are not in
     // RETENTION_MODELS.
     const identityPurge = await purgeIdentityArtefactsOlderThan({
+        tenantId: payload.tenantId,
+        dryRun: payload.dryRun,
+    });
+    // Inbound integration deliveries, by age: verified ones on the operational
+    // clock, unverified ones on a shorter one.
+    const webhookEventPurge = await purgeIntegrationWebhookEventsOlderThan({
         tenantId: payload.tenantId,
         dryRun: payload.dryRun,
     });
@@ -579,6 +587,10 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         dryRun: payload.dryRun,
     });
 
+    // Stored files claimed for deletion whose bytes are still there. Before
+    // the tenant purge, which takes the rows that name them.
+    const fileReleases = payload.dryRun ? null : await finishFileReleases({ tenantId: payload.tenantId });
+
     // Step 5c (#4166) — what Inflect created in customers' Anthropic
     // workspaces. The OPEN clean-ups (a removed connection, a DSAR erasure)
     // are retried with the disabled connection's key until done, or ABANDONED
@@ -598,6 +610,14 @@ executorRegistry.register('data-lifecycle', async (payload) => {
                 reconciled: await reconcileLostSessionDeletes(),
             };
         })();
+
+    // Webhook rules stored before their address and headers were encrypted.
+    // Idempotent: once every rule is sealed it finds none.
+    const { sealWebhookRules } = await import('../automation/webhook-backfill');
+    const webhookRulesSealed = await sealWebhookRules({
+        tenantId: payload.tenantId,
+        dryRun: payload.dryRun,
+    });
 
     // Agent code execution, Step 2 — a run's code sandbox whose run is no
     // longer running, found by its lease and deleted as the run's session
@@ -645,6 +665,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
     const totalScanned = purgeResults.reduce((s, r) => s + r.scanned, 0)
         + evidencePurge.scanned
         + identityPurge.reduce((s, r) => s + r.scanned, 0)
+        + webhookEventPurge.reduce((s, r) => s + r.scanned, 0)
         + legacySnapshotPurge.reduce((s, r) => s + r.scanned, 0)
         + agentMemoryPurge.reduce((s, r) => s + r.scanned, 0)
         + agentVisitPurge.scanned
@@ -653,6 +674,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
     const totalActioned = purgeResults.reduce((s, r) => s + r.purged, 0)
         + evidencePurge.purged
         + identityPurge.reduce((s, r) => s + r.purged, 0)
+        + webhookEventPurge.reduce((s, r) => s + r.purged, 0)
         + legacySnapshotPurge.reduce((s, r) => s + r.purged, 0)
         + agentMemoryPurge.reduce((s, r) => s + r.purged, 0)
         + agentVisitPurge.purged
@@ -663,8 +685,11 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         'data-lifecycle', startedAt, startMs,
         totalScanned, totalActioned, 0,
         {
+            webhookEventPurge,
             purgeResults, evidencePurge, identityPurge, legacySnapshotPurge, agentMemoryPurge,
+            webhookRulesSealed,
             agentVisitPurge, retentionResults, tenantPurge, managedAgentsCleanup, codeSandboxes, workIqTokensExpired, workIqToolListsExpired,
+            fileReleases,
         },
     );
 });

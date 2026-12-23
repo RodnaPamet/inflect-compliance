@@ -1,6 +1,8 @@
 import { getTenantCtx } from '@/app-layer/context';
 import { listTasks, getTaskMetrics } from '@/app-layer/usecases/task';
 import { cachedSsrPayload } from '@/lib/cache/ssr-cache';
+import { taskRowScopeKey } from '@/lib/cache/list-cache';
+import { assertCanReadTasks } from '@/app-layer/policies/task.policies';
 import { TasksClient } from './TasksClient';
 
 export const dynamic = 'force-dynamic';
@@ -50,7 +52,14 @@ export default async function TasksPage({
     const [tasks, metrics] = await Promise.all([
         Object.keys(filters).length > 0
             ? fetchTasks()
-            : cachedSsrPayload({ tenantId: ctx.tenantId, route: 'tasks', ttlSeconds: 30, compute: fetchTasks }),
+            : cachedSsrPayload({
+                tenantId: ctx.tenantId,
+                route: 'tasks',
+                scope: taskRowScopeKey(ctx),
+                authorize: () => assertCanReadTasks(ctx),
+                ttlSeconds: 30,
+                compute: fetchTasks,
+            }),
         // TP-7 — the list KPI strip is SERVER-computed (getTaskMetrics)
         // rather than counted from the SSR row slice, so the KPI values
         // stay correct past the 100-row SSR cap. The client feeds this

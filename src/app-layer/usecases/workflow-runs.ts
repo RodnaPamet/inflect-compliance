@@ -76,12 +76,15 @@ import {
 import { isLiveRunStatus, LIVE_RUN_STATUSES } from '@/lib/agentic/run-concurrency';
 import { parseEnumListFilter } from '@/app-layer/domain/list-filter';
 import { assertCanRead, assertCanWrite } from '@/app-layer/policies/common';
+import { runsWithheldFrom } from '@/app-layer/services/personal-run-text';
+import { withholdStepText } from '@/lib/agentic/run-step-projection';
 import { badRequest, notFound, forbidden, staleData } from '@/lib/errors/types';
 import { appendAuditEntry, appendAuditEntryOrQueue } from '@/lib/audit';
 import { assertRunStartNotByExchangeOnlyKey, enforceMcpCapability } from '@/lib/mcp/auth';
 import { runReadTool } from '@/lib/mcp/tools/registry';
 import { runProposeTool } from '@/lib/mcp/tools/propose-tools';
 import { getWorkflowDefinition } from '@/lib/agentic/workflow-registry';
+import { auditNarrativeWorkflow } from '@/lib/agentic/workflows/audit-narrative';
 import { assertEngineRunsProfiles, resolvePinnedRunDefinition, resolveRunDefinition } from './agent-profile-runs';
 import { isProfileRunKey, type ProfileTrigger } from '@/lib/agentic/agent-profile';
 import { isApprovalExpired } from '@/lib/agentic/approval-window';
@@ -181,6 +184,7 @@ import {
     isAgenticFatal,
 } from '@/lib/agentic/failure-isolation';
 import type { A2aInboundOrigin, RequestContext } from '@/app-layer/types';
+import { readHeldModules } from '@/lib/server/module-grants.server';
 import { isPersonContext } from '@/app-layer/request-context-kind';
 import { claimWorkIqAtAdmission, runMayClaimWorkIq } from '@/app-layer/usecases/agent-365-work-iq';
 import { guardUntrustedInput, assertNoReviewRequired } from '@/app-layer/ai/guard';
@@ -1229,6 +1233,18 @@ export async function abortWorkflowRun(ctx: RequestContext, runId: string): Prom
     }
 }
 
+/**
+ * A run's own text columns as this reader may see them: whole, or kept back
+ * and said to be (`services/personal-run-text.ts`). The status, the error, the
+ * spend and who started it stay, because standing over a run is not standing
+ * over the records it read.
+ */
+function withRunTextFor<T extends { contextJson: string | null; summary: string | null }>(row: T, withheld: boolean) {
+    return withheld
+        ? { ...row, contextJson: null, summary: null, textWithheld: true }
+        : { ...row, textWithheld: false };
+}
+
 export async function getWorkflowRun(ctx: RequestContext, runId: string) {
     assertCanRead(ctx);
     const run = await runInTenantContext(ctx, async (db) => {
@@ -1270,7 +1286,12 @@ export async function getWorkflowRun(ctx: RequestContext, runId: string) {
             },
         });
         if (!row) return null;
-        return { ...row, driver: await readRecordedRunDriver(db, ctx.tenantId, row.id) };
+        const withheld = (await runsWithheldFrom(db, ctx, [row.id])).has(row.id);
+        return {
+            ...withRunTextFor(row, withheld),
+            steps: withheld ? row.steps.map(withholdStepText) : row.steps,
+            driver: await readRecordedRunDriver(db, ctx.tenantId, row.id),
+        };
     });
     if (!run) throw notFound('Workflow run not found');
     return run;
@@ -1343,7 +1364,12 @@ export async function listWorkflowRuns(
             ctx,
             runs.filter((r) => r.status === 'AWAITING_APPROVAL').map((r) => r.id),
         );
-        return runs.map((r) => ({ ...r, driver: driverOf(r.id), waitingOnProposalId: waitingOn.get(r.id) ?? null }));
+        const withheld = await runsWithheldFrom(db, ctx, runs.map((r) => r.id));
+        return runs.map((r) => ({
+            ...withRunTextFor(r, withheld.has(r.id)),
+            driver: driverOf(r.id),
+            waitingOnProposalId: waitingOn.get(r.id) ?? null,
+        }));
     });
 }
 
@@ -1829,6 +1855,10 @@ async function createSealedRun(
                     // because it is write-once at the database: the counter a
                     // cycle is bounded by must not be resettable.
                     agentInvokeDepth: ctx.agentInvokeDepth ?? null,
+                    // It has read nothing yet. The read funnel turns this true
+                    // (`lib/mcp/personal-reads.ts`); NULL is an older row's
+                    // "not recorded".
+                    readPersonalData: false,
                     // …and under WHICH VERSION of that agent's declared policy.
                     // `NO_POLICY_CARD` (0) for a human-started run — the question
                     // was asked and the answer was "none", which is a different
@@ -2093,7 +2123,7 @@ export async function executeQueuedWorkflowRun(
             select: {
                 id: true, tenantId: true, workflowKey: true, status: true,
                 startedByUserId: true, triggeredViaKeyId: true, agentId: true,
-                agentInvokeDepth: true,
+                agentInvokeDepth: true, inboundPeerId: true, inboundHostConsumerId: true,
                 stepCount: true, startedAt: true,
                 profileVersionId: true, profileInstructionsHash: true,
             },
@@ -2392,6 +2422,8 @@ export async function executeQueuedWorkflowRun(
 export async function rebuildRunContext(row: {
     /** The run's id: the rebuilt context's requestId names it. */
     id: string;
+    /** Required: it names the one workflow a scheduled job starts as a member. */
+    workflowKey: string;
     tenantId: string;
     startedByUserId: string | null;
     triggeredViaKeyId: string | null;
@@ -2403,6 +2435,13 @@ export async function rebuildRunContext(row: {
      * no depth and the next lap of a cycle restarts at 1.
      */
     agentInvokeDepth: number | null;
+    /**
+     * Who set the run off, when it was an agent of another organisation or an
+     * agent host over A2A. Required, like the depth, so a caller cannot leave
+     * out what decides whether the run holds the workspace's modules.
+     */
+    inboundPeerId: string | null;
+    inboundHostConsumerId: string | null;
 }): Promise<RequestContext | null> {
     if (!row.startedByUserId) return null;
 
@@ -2415,11 +2454,36 @@ export async function rebuildRunContext(row: {
                 role: true,
                 customRole: { select: { baseRole: true, permissionsJson: true } },
                 restrictedAccess: true,
+                tenant: { select: { slug: true, organizationId: true } },
             },
         }),
     );
     // FAIL CLOSED. No active membership, no context, no execution.
     if (!membership) return null;
+
+    // The modules the workspace holds NOW, for a run whose starting request
+    // held them: one a person or a key started. Without them every module key
+    // is off here, so a run on an engine that executes in the worker lost the
+    // module tools the same agent has when it runs inline. Read as the starter,
+    // so a module bought by the seat is held only while they hold one.
+    //
+    // A run an automation rule or an A2A caller set off holds none, as its
+    // starting context held none. Its `startedByUserId` is the rule's author or
+    // the receiving agent's owner, who is not there, and with a module comes
+    // that person's own restricted grant (ERP's bank key, owner decision U20).
+    // The audit narrative is the same: a scheduled job starts it in the name of
+    // the auditor's owner, and the row does not say so.
+    const startedByPersonOrKey =
+        row.agentInvokeDepth == null
+        && !row.inboundPeerId
+        && !row.inboundHostConsumerId
+        && row.workflowKey !== auditNarrativeWorkflow.key;
+    const heldModules = startedByPersonOrKey && membership.tenant
+        ? await readHeldModules(
+              { id: row.tenantId, slug: membership.tenant.slug, organizationId: membership.tenant.organizationId },
+              { userId: row.startedByUserId },
+          )
+        : [];
 
     let apiKeyScopes: string[] | undefined;
     let keyAuthority: ReturnType<typeof keyAuthorityFromScopes> | undefined;
@@ -2467,7 +2531,7 @@ export async function rebuildRunContext(row: {
         keyAuthority = keyAuthorityFromScopes(apiKeyScopes);
     }
 
-    const member = initiatorAuthority(membership);
+    const member = initiatorAuthority(membership, heldModules);
     // key now ∧ the principal's membership now — the conjunction
     // `resolveKeyInitiatorContext` applies to a job a key queued, applied here
     // to a run a key started. Never more than either term.
@@ -2491,6 +2555,7 @@ export async function rebuildRunContext(row: {
         // role and coarse flags included (`initiatorAuthority`, #4362) —
         // intersected with the key's when a key started the run (#4386).
         ...authority,
+        ...(heldModules.length > 0 ? { heldModules } : {}),
         // NOT `actorType: 'JOB'`. The worker is only where this runs; the run
         // was asked for by a person or a key, and the audit trail must keep
         // saying so or a review cannot tell an agent's work from a sweep's.

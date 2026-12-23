@@ -282,9 +282,9 @@ describe('who sets them, and when (decision 151)', () => {
     it('at any status before acceptance, a submitted request included; never once accepted', async () => {
         const id = await openRequest('Through the statuses');
         await uploadClientRequestFile(ctx.asked, id, file('x.txt', 'x'), {});
-        await submitClientEvidenceRequest(ctx.asked, id, {});
+        const { submittedAt } = await submitClientEvidenceRequest(ctx.asked, id, {});
         await expect(setEvidenceRequestRestrictions(ctx.auditor2, id, { visibility: true })).resolves.toBeTruthy();
-        await transitionEvidenceRequest(ctx.auditor2, id, { transition: 'ACCEPT' });
+        await transitionEvidenceRequest(ctx.auditor2, id, { transition: 'ACCEPT', expectedSubmittedAt: submittedAt! });
         await expect(setEvidenceRequestRestrictions(ctx.auditor2, id, { visibility: false })).rejects.toMatchObject({
             status: 409,
             details: { reason: 'WRONG_STATUS' },

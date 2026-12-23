@@ -13,6 +13,8 @@ import {
 } from '@/app-layer/usecases/compliance-trends';
 
 import { cachedSsrPayload } from '@/lib/cache/ssr-cache';
+import { taskRowScopeKey } from '@/lib/cache/list-cache';
+import { assertCanRead } from '@/app-layer/policies/common';
 import DashboardClient from './DashboardClient';
 import RecentActivityCard from './RecentActivityCard';
 import AgenticGovernanceCard from './AgenticGovernanceCard';
@@ -42,7 +44,7 @@ export const dynamic = 'force-dynamic';
  *      nobody else fetches its rows or sees the card.
  *
  * Per-viewer gates (quick adds, the activity card) are computed here from
- * the request context, OUTSIDE the tenant-scoped payload cache below.
+ * the request context, OUTSIDE the payload cache below.
  */
 export default async function DashboardPage({
     params,
@@ -68,12 +70,14 @@ export default async function DashboardPage({
 
     // One parallel batch. Trends and the posture summary are best-effort:
     // a fresh tenant has neither yet, and the client renders their empty
-    // states rather than failing the page. The SSR payload cache is
-    // per-tenant and tenant-version-keyed, so it may hold only tenant-pure
-    // data (see docs/response-caching.md).
+    // states rather than failing the page. The payload counts tasks, so it is
+    // cached per reader once the workspace holds a module, and the read check
+    // runs on a hit too (see docs/response-caching.md).
     const { exec, trends, postureSummary } = await cachedSsrPayload({
         tenantId: ctx.tenantId,
         route: 'dashboard',
+        scope: taskRowScopeKey(ctx),
+        authorize: () => assertCanRead(ctx),
         ttlSeconds: 60,
         compute: async () => {
             const [exec, trends, postureRow] = await Promise.all([

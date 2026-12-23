@@ -31,11 +31,11 @@ jest.mock('@/lib/org-context-provider', () => ({
         orgName: 'Globex Org',
         orgSlug: 'globex',
         role: 'ORG_ADMIN',
-        permissions: { canDrillDown: true, canManageMembers: true },
+        permissions: { canDrillDown: true, canManageMembers: true, canManageModules: true },
     }),
     useOrgHref: () => (p: string) => `/org/globex${p}`,
     // Every entry visible, so every glyph is exercised rather than filtered out.
-    useOrgPermissions: () => ({ canDrillDown: true, canManageMembers: true }),
+    useOrgPermissions: () => ({ canDrillDown: true, canManageMembers: true, canManageModules: true }),
 }));
 jest.mock('@/components/layout/sidebar-collapse-context', () => ({
     useSidebarCollapsed: () => mockCollapsed,
@@ -65,21 +65,23 @@ function mount(collapsed: boolean) {
 afterEach(() => { mockCollapsed = false; });
 
 describe('OrgSidebarNav renders every glyph it imports', () => {
-    it('mounts EXPANDED with all eight nav entries, so eight glyphs really render', () => {
+    it('mounts EXPANDED with every nav entry, so every glyph really renders', () => {
         const { container } = mount(false);
 
-        // Nine nav rows (Settings since #4557, Initiatives since #4851) + the collapse toggle + sign-out. If any icon import
-        // were undefined, render() above would already have thrown.
+        // Ten nav rows (Settings since #4557, Initiatives since #4851, Modules
+        // and plans since Inflect Business P12.3a) + the collapse toggle +
+        // sign-out. If any icon import were undefined, render() above would
+        // already have thrown.
         const links = container.querySelectorAll('a[href^="/org/globex"]');
-        expect(links.length).toBe(9);
+        expect(links.length).toBe(10);
 
         // An <svg> per nav row is what proves the glyph COMPONENT ran, not just
         // that a row exists — a row whose icon failed would render without one.
         links.forEach((a) => expect(a.querySelector('svg')).not.toBeNull());
 
-        // The denominator, stated: 8 nav + 1 toggle + 1 sign-out = 10 render
-        // sites across 10 distinct imported symbols.
-        expect(container.querySelectorAll('svg').length).toBeGreaterThanOrEqual(10);
+        // The denominator, stated: 10 nav + 1 toggle + 1 sign-out = 12 render
+        // sites.
+        expect(container.querySelectorAll('svg').length).toBeGreaterThanOrEqual(12);
     });
 
     it('mounts COLLAPSED — the branch a phone-default suite would otherwise never execute', () => {

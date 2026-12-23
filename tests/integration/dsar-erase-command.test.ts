@@ -204,8 +204,19 @@ describeFn('scripts/dsar-erase — the erasure\'s operator entry point (#5802, #
         const a = await seedWorkspace('acted');
         const b = await seedWorkspace('scim');
         const c = await seedWorkspace('signup');
-        const subject = await seedSubject('subject');
         const admin = `${a.tenantId}-owner`;
+
+        // B: the real SCIM writer, which makes the account and its membership.
+        // They never act in B.
+        const email = `u-${SUITE}-subject@example.test`;
+        const name = `Subject Person ${SUITE} subject`;
+        const inB = await scimCreateUser(
+            { tenantId: b.tenantId, tokenId: `tok-${SUITE}`, tokenLabel: 'idp' },
+            { userName: email, displayName: name },
+            'https://inflect.example/api/scim/v2',
+        );
+        const subject = { id: inB.user.id, email, name };
+        users.push(subject.id);
 
         // A: the person accepted an invite (an audit row with them as actor).
         await appendAuditEntry({
@@ -217,12 +228,6 @@ describeFn('scripts/dsar-erase — the erasure\'s operator entry point (#5802, #
             action: 'MEMBER_INVITE_ACCEPTED',
             detailsJson: { category: 'entity_lifecycle', entityName: 'TenantMembership', operation: 'created' },
         });
-        // B: the real SCIM writer. They never act in B.
-        await scimCreateUser(
-            { tenantId: b.tenantId, tokenId: `tok-${SUITE}`, tokenLabel: 'idp' },
-            { userName: subject.email, displayName: subject.name },
-            'https://inflect.example/api/scim/v2',
-        );
         // C: a membership written with NO audit row, as credentials signup,
         // SSO JIT and createTenantUnderOrg write theirs. They never act in C.
         const inC = await prisma.tenantMembership.create({

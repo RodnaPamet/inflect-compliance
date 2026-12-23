@@ -87,6 +87,14 @@
  * belongs to the agent `AiDecisionLog.agentId` names, stamped from the writing
  * request's `ctx.agentId` and immutable by trigger. A record with neither is
  * counted only in the tenant-wide artefact, and the per-agent body says so.
+ *
+ * ── SPENDING AUTHORITY, PER AGENT (Agent Pay 3.1) ──────────────────────────
+ *
+ * The third per-agent kind has no tenant-wide twin: an envelope belongs to one
+ * agent, and a month of it is that agent's declaration, reviews, findings and
+ * kills. Its facts, completeness and body are in `spending-authority-evidence.ts`;
+ * the kind, its targets and its digest are here with the others'. Like a harness
+ * month it carries a COMPLETENESS that decides its Evidence status.
  */
 import { createHash } from 'crypto';
 
@@ -97,6 +105,7 @@ import {
 } from '@/app-layer/domain/framework-representation';
 import { HARNESS_LEVELS, type HarnessLevel } from './harness-ladder';
 import type { HarnessScanCompleteness, HarnessStoredReach } from './harness-read-model';
+import type { SpendingAuthorityFact } from './spending-authority-evidence';
 
 // ── Kinds ───────────────────────────────────────────────────────────────────
 
@@ -124,10 +133,17 @@ export const ARTEFACT_KIND_DECISIONS_PER_AGENT = 'AI_DECISION_RECORDS_PER_AGENT'
  * for a tenant that has ever registered a prober key.
  */
 export const ARTEFACT_KIND_PROBE_RUNS = 'PROBE_RUNS';
+/**
+ * One agent's spending authority for the month (Agent Pay 3.1): the envelope as
+ * declared, its reviews, and the findings and kill events about it. Only for an
+ * agent that held an envelope in the month.
+ */
+export const ARTEFACT_KIND_SPENDING_AUTHORITY_PER_AGENT = 'AGENT_SPENDING_AUTHORITY_PER_AGENT';
 
 export type PerAgentArtefactKind =
     | typeof ARTEFACT_KIND_RECEIPTS_PER_AGENT
-    | typeof ARTEFACT_KIND_DECISIONS_PER_AGENT;
+    | typeof ARTEFACT_KIND_DECISIONS_PER_AGENT
+    | typeof ARTEFACT_KIND_SPENDING_AUTHORITY_PER_AGENT;
 
 export type AgenticArtefactKind =
     | typeof ARTEFACT_KIND_RECEIPTS
@@ -140,8 +156,9 @@ export type AgenticArtefactKind =
 /**
  * Every kind, in emission order. Mirrors the DB CHECK on `kind`
  * (`AgenticEvidenceArtefact_kind_known`), which migration 20261018001000 widened
- * to the fourth, 20261018140000 (#3700) to the two per-agent kinds and
- * 20261125130000 (active flavour step 8c) to `PROBE_RUNS`: a kind
+ * to the fourth, 20261018140000 (#3700) to the two per-agent kinds,
+ * 20261125130000 (active flavour step 8c) to `PROBE_RUNS` and 20261221200000
+ * (Agent Pay 3.1) to `AGENT_SPENDING_AUTHORITY_PER_AGENT`: a kind
  * added here and not there is refused at insert, and the integration suite pins
  * that every kind listed here is one the CHECK accepts; a kind removed here
  * while rows of it exist is one the withdrawal sweep stops judging.
@@ -154,6 +171,7 @@ export const AGENTIC_ARTEFACT_KINDS: readonly AgenticArtefactKind[] = [
     ARTEFACT_KIND_RECEIPTS_PER_AGENT,
     ARTEFACT_KIND_DECISIONS_PER_AGENT,
     ARTEFACT_KIND_PROBE_RUNS,
+    ARTEFACT_KIND_SPENDING_AUTHORITY_PER_AGENT,
 ];
 
 /**
@@ -164,6 +182,7 @@ export const AGENTIC_ARTEFACT_KINDS: readonly AgenticArtefactKind[] = [
 export const PER_AGENT_ARTEFACT_KINDS: readonly PerAgentArtefactKind[] = [
     ARTEFACT_KIND_RECEIPTS_PER_AGENT,
     ARTEFACT_KIND_DECISIONS_PER_AGENT,
+    ARTEFACT_KIND_SPENDING_AUTHORITY_PER_AGENT,
 ];
 
 /** Whether a stored `kind` is one of the per-agent kinds. `kind` is TEXT, so the argument is a string. */
@@ -216,6 +235,10 @@ export const ARTEFACT_WITHDRAWAL_REASONS: readonly ArtefactWithdrawalReason[] = 
 export const ASI_LIBRARY_URN = 'urn:inflect:library:owasp-agentic-top10';
 /** The library urn both representations of the EU AI Act carry. */
 export const EU_AI_ACT_LIBRARY_URN = 'urn:inflect:library:eu-ai-act';
+/** The library urn both representations of DORA (Regulation (EU) 2022/2554) carry. */
+export const DORA_LIBRARY_URN = 'urn:inflect:library:dora-2022';
+/** The library urn both representations of AIUC-1 carry. */
+export const AIUC1_LIBRARY_URN = 'urn:inflect:library:aiuc-1';
 
 /**
  * A framework requirement an artefact kind evidences, named by CODE within a
@@ -480,6 +503,87 @@ export const EVIDENCE_TARGETS: readonly EvidenceTarget[] = [
             'artefact shows every evaluation run, and is APPROVED only when every run ' +
             'concluded, none was stopped and every prober reported.',
     },
+    // ── Spending authority, per agent (Agent Pay 3.1) ──────────────────────
+    //
+    // Eight obligations across five families, the mapping step 0.4 of
+    // docs/ai-architecture/mastercard-agent-pay.md recorded. What an agent may
+    // pay is a privilege, so the access-control obligations are the primary ones.
+    {
+        kind: ARTEFACT_KIND_SPENDING_AUTHORITY_PER_AGENT,
+        familyUrn: ASI_LIBRARY_URN,
+        legacyKeys: ['OWASP-ASI', 'OWASP-ASI-TOP10'],
+        requirementCode: 'ASI03',
+        reason:
+            'Identity and Privilege Abuse, for one agent. The authority to pay is a privilege; ' +
+            'the artefact states what was declared, that a second person reviewed it, and when it ' +
+            'was narrowed, suspended or withdrawn.',
+    },
+    {
+        kind: ARTEFACT_KIND_SPENDING_AUTHORITY_PER_AGENT,
+        familyUrn: ASI_LIBRARY_URN,
+        legacyKeys: ['OWASP-ASI', 'OWASP-ASI-TOP10'],
+        requirementCode: 'ASI02',
+        reason:
+            'Tool Misuse and Exploitation, for one agent. A payment client is a tool whose misuse ' +
+            'moves money; the artefact states the limits and merchant scope it was declared for, ' +
+            'and any finding of a payment client nobody declared.',
+    },
+    {
+        kind: ARTEFACT_KIND_SPENDING_AUTHORITY_PER_AGENT,
+        familyUrn: EU_AI_ACT_LIBRARY_URN,
+        legacyKeys: ['EU-AI-ACT'],
+        requirementCode: 'Art.14',
+        reason:
+            'EU AI Act Article 14 — human oversight, for one agent. Two people decided what it may ' +
+            'pay, and the artefact lists every time a person or the owner-departed pass stopped it.',
+    },
+    {
+        kind: ARTEFACT_KIND_SPENDING_AUTHORITY_PER_AGENT,
+        familyUrn: SOC2_FAMILY_URN,
+        legacyKeys: ['SOC2'],
+        requirementCode: 'CC6.1',
+        reason:
+            'Logical access security, for one agent. The spending authority is the access restriction ' +
+            'on a payment credential held elsewhere, recorded with its limits, scope and expiry.',
+    },
+    {
+        kind: ARTEFACT_KIND_SPENDING_AUTHORITY_PER_AGENT,
+        familyUrn: SOC2_FAMILY_URN,
+        legacyKeys: ['SOC2'],
+        requirementCode: 'CC6.2',
+        reason:
+            'Registration and authorisation before access, for one agent. The declaration and its ' +
+            'second-person review are the authorisation, and the withdrawal is its removal.',
+    },
+    {
+        kind: ARTEFACT_KIND_SPENDING_AUTHORITY_PER_AGENT,
+        familyUrn: SOC2_FAMILY_URN,
+        legacyKeys: ['SOC2'],
+        requirementCode: 'CC6.3',
+        reason:
+            'Least privilege and segregation of duties, for one agent. A widening needs a different ' +
+            'person from the one who declared it and from the agent\'s owner; the artefact lists ' +
+            'each change of the month.',
+    },
+    {
+        kind: ARTEFACT_KIND_SPENDING_AUTHORITY_PER_AGENT,
+        familyUrn: DORA_LIBRARY_URN,
+        legacyKeys: ['DORA', 'DORA-2022'],
+        requirementCode: 'DORA.Art.9',
+        reason:
+            'DORA Article 9 — protection and prevention, for one agent. A financial entity limits ' +
+            'access to what an approved function needs; the artefact is the monthly record of that ' +
+            'limit for an agent that can pay.',
+    },
+    {
+        kind: ARTEFACT_KIND_SPENDING_AUTHORITY_PER_AGENT,
+        familyUrn: AIUC1_LIBRARY_URN,
+        legacyKeys: ['AIUC-1'],
+        requirementCode: 'B006',
+        reason:
+            'AIUC-1 B006 — acting only within the intended scope, for one agent. The declared ' +
+            'spending authority is the scope of its payments, reviewed by a second person.',
+    },
 ];
 
 /** The obligations one kind attaches to. */
@@ -641,7 +745,7 @@ export function perAgentPopulationDigest(
     kind: PerAgentArtefactKind,
     periodStart: Date,
     agentId: string,
-    facts: readonly (ReceiptFact | DecisionFact)[],
+    facts: readonly (ReceiptFact | DecisionFact | SpendingAuthorityFact)[],
     bounded: boolean,
 ): string {
     const payload = canonicalJson({
@@ -843,6 +947,14 @@ const REDACTION_CONTRACT =
     'the authorised read paths, and the receipt export endpoint returns each ' +
     'receipt\'s signature for independent verification.';
 
+/**
+ * What "verified" means in the counts above it. One mediator key serves the
+ * whole deployment, and no workspace is read out of the signed record.
+ */
+const RECEIPT_SIGNATURE_MEANING =
+    'A verified signature shows that the mediator signed the record. It does not by itself show ' +
+    'that the action was taken in this workspace.';
+
 /** The artefact for one period of agent-action receipts. */
 export function buildReceiptArtefact(
     period: ArtefactPeriod,
@@ -859,6 +971,8 @@ export function buildReceiptArtefact(
         `  verified and linked to the hash-chained audit trail: ${linked.length}`,
         `  verified but not linked: ${verifiedButUnlinked.length}`,
         `  signature did not verify (recorded, flagged, never trusted): ${unverified.length}`,
+        '',
+        RECEIPT_SIGNATURE_MEANING,
         '',
         `Decision verdicts — ${tally(facts.map((f) => f.decisionVerdict))}`,
         `Tools exercised — ${tally(facts.map((f) => f.toolName))}`,
@@ -1489,7 +1603,15 @@ export function buildWithdrawalNotice(
     supersededDigest: string,
     /** A per-agent artefact's agent, named in the notice; omitted (and the notice unchanged) for a tenant-wide one. */
     agentId: string | null = null,
+    /** The stored kind. Only a spending-authority artefact's changes the notice: it has no tenant-wide twin to point to. */
+    kind: string | null = null,
 ): string {
+    const stillCounted =
+        kind === ARTEFACT_KIND_SPENDING_AUTHORITY_PER_AGENT
+            ? 'because a true record of what the agent was allowed stays true; its declarations, ' +
+              'and every change to them, remain on the agent\'s record and the audit log.'
+            : 'because a true record of what the agent did stays true; its records remain ' +
+              'counted in the tenant-wide artefact for this period.';
     const because =
         reason === 'CONTROL_REMOVED'
             ? 'The control this artefact discharged has been removed from the tenant, so ' +
@@ -1505,8 +1627,7 @@ export function buildWithdrawalNotice(
               'Retirement ends its per-agent evidence for the open period: nothing re-computes ' +
               'this artefact, and counts that stopped moving would otherwise stand as if the ' +
               'agent were still a live principal. Its artefacts for closed periods are kept, ' +
-              'because a true record of what the agent did stays true; its records remain ' +
-              'counted in the tenant-wide artefact for this period.'
+              stillCounted
             : 'One or more of the records this artefact counted can no longer be verified, ' +
               'so the counts below it are no longer supportable. The artefact is retained ' +
               'because deleting evidence on the discovery of a problem is the shape of the ' +

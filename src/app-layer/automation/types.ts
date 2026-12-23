@@ -46,6 +46,11 @@ export interface UpdateStatusActionConfig {
     toStatus: string;
 }
 
+/**
+ * As a caller sends it and as `openWebhookConfig` returns it. What
+ * `actionConfigJson` stores, and every read returns, is the masked form
+ * (`src/lib/automation/webhook-mask.ts`).
+ */
 export interface WebhookActionConfig {
     url: string;
     method?: 'POST' | 'PUT' | 'PATCH';
@@ -55,7 +60,7 @@ export interface WebhookActionConfig {
      * `actionConfigJson`. Superseded by `AutomationRule.webhookSecretEncrypted`,
      * which IS in the Epic B encrypted-field manifest.
      *
-     * Read only as a fallback while `scripts/migrate-webhook-secrets.ts` sweeps
+     * Read only as a fallback until the daily sweep (`webhook-backfill.ts`) moves
      * existing rules across, so already-configured webhooks keep signing. Do
      * not write it; new configuration goes to the encrypted column. Treat any
      * value still here as an exposed secret that needs rotating after the
@@ -193,6 +198,12 @@ export interface CreateAutomationRuleInput extends AutomationRuleSlaInput {
      * `webhook-secret.ts` for why it is not part of `actionConfig`.
      */
     webhookSecret?: string | null;
+    /**
+     * A WEBHOOK rule's address and header values, stored in the ENCRYPTED
+     * `webhookDestinationEncrypted` column beside a masked `actionConfig`. Built
+     * by the usecase (`webhook-destination.ts`), never taken from a request.
+     */
+    webhookDestination?: string | null;
 }
 
 export interface UpdateAutomationRuleInput extends AutomationRuleSlaInput {
@@ -210,6 +221,8 @@ export interface UpdateAutomationRuleInput extends AutomationRuleSlaInput {
     priority?: number;
     /** A string sets the signing key, `null` removes it, absent leaves it. */
     webhookSecret?: string | null;
+    /** As on create; absent leaves it. */
+    webhookDestination?: string | null;
 }
 
 export interface AutomationRuleListFilters {

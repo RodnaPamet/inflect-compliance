@@ -17,8 +17,8 @@
  *   - a notification can never tell the client more than a read would, because
  *     it IS a read whose content is withheld;
  *   - the gate runs on every poll, so a kill switch, a tripped breaker, a
- *     revoked key or a lost scope ends the stream at the next poll, with the
- *     gate's own error as the listen request's response;
+ *     revoked key, a suspended agent or a lost scope ends the stream at the
+ *     next poll, with the gate's own error as the listen request's response;
  *   - a poll spends the agent's policy-card budget like any read, so a stream
  *     cannot read for free.
  *

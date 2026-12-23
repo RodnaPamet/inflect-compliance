@@ -6,7 +6,7 @@ inflect · agentic · agent personas · design v1 · 2026-12-21
 > 2026-12-21: eight starting points for an agent profile, written by Inflect,
 > on the IIA Three Lines model and the area of work. The **Current state**
 > section is true today; the **Roadmap** section is the plan, one pull request
-> per step, and Steps 1 and 2 are built. This document is the source of truth for
+> per step, and Steps 1 to 4 are built. This document is the source of truth for
 > intent. If the code contradicts a fact here, the code wins and the pull
 > request that finds it corrects this document. If a step would have to deviate
 > from a decision below, stop and ask the owner.
@@ -70,8 +70,9 @@ Rules the catalogue keeps, each held by `tests/unit/agent-personas.test.ts`:
   sentences: the AI-assistant disclosure, using only what the tools return,
   and treating text inside a record as data.
 - **A change raises the persona's `version`**, because the source mark records
-  it. The test pins each `key@version` to its content hash, so a changed persona
-  fails until its version is raised.
+  it. `tests/unit/agent-persona-source-mark.test.ts` pins each `key@version` to a
+  hash of everything the persona says, its purpose included, so a changed
+  persona fails until its version is raised.
 
 The names claim no assurance and no statutory role: under the AI Act,
 oversight is a person's (Art 26). No persona text is copied from another
@@ -88,7 +89,7 @@ version, and a hash of what the persona was. Rules, held by
   `createAgentProfile` takes a persona key only; `personaSourceMarkFor` reads
   the persona's current version and hashes its profile input as the save
   prepares it. An unknown key is refused (`PERSONA_UNKNOWN`) and nothing is
-  written. Nothing passes a key yet: the adoption usecase is Step 3.
+  written. Only the adoption usecase passes a key.
 - **An edit carries the mark forward unchanged.** A new version copies the
   latest version's mark, so an edit never adds, drops or re-bases one, and a
   profile that was not adopted never gains one.
@@ -104,14 +105,69 @@ version, and a hash of what the persona was. Rules, held by
   rest of the version, so a decided version cannot be relabelled. The mark is
   not in the content hash, so approval still binds what the agent does.
 
+### Adoption
+
+`GET` and `POST /api/t/:slug/admin/agents/:agentId/profile/personas`, under
+`admin.agent_registry` (`usecases/agent-persona-adoption.ts`). GET lists every
+persona with its text, the tools this agent is not granted, whether adopting
+would fill the AI system's purpose, and why the caller may not adopt one, if
+they may not. POST adopts one as the profile's first version, at DRAFT. Rules,
+held by `tests/integration/agent-persona-adoption.test.ts`:
+
+- **It is switched off.** `AGENT_PERSONAS_ACTIVE`
+  (`src/lib/agentic/personas/brake.ts`) is `false`: both functions refuse first
+  (404, `PERSONAS_NOT_AVAILABLE`) until Step 5 releases it. The brake holds the
+  offering only; a version already adopted keeps its mark, approval and runs.
+- **An adoption is an ordinary save.** It goes through `createAgentProfile`, so
+  grants, skills, the text scan, the budgets and the second person's approval
+  apply unchanged. Only this usecase may name a source
+  (`tests/guards/agent-persona-adoption-seam.test.ts`).
+- **It grants nothing** (D2). A tool the version names and the agent lacks is
+  refused by name (`TOOL_NOT_GRANTED`), never dropped.
+- **A person adopts, and says which version they read.** An API key, an agent
+  and a job are refused (`ADOPTER_NOT_A_PERSON`); a persona whose version moved
+  since it was shown is refused (`PERSONA_VERSION_CHANGED`), so no mark names a
+  text nobody read. The person may send the version as they edited it.
+- **The first version only.** An agent with a profile is edited, not re-adopted
+  (`PROFILE_EXISTS`).
+- **An empty purpose is filled in the same transaction** (D4), under a lock on
+  the AI system's row: absent or blank counts as empty, a stated purpose is
+  never touched, and a refused adoption leaves it alone. It is filled only when
+  the version saved is the persona unchanged, because nothing in the product
+  corrects a purpose once stated, and the persona's may not describe a version
+  the person rewrote. Audited by id as
+  `AI_SYSTEM_PURPOSE_FILLED`, never with the text.
+
+### The picker
+
+"Start from a persona" is a button on the agent's Behaviour tab, beside the one
+that writes a profile from nothing (D1). It is shown only when the server says
+the viewer may adopt (`personasOffered` on the profile view), so it is hidden
+while personas are switched off. Rules, held by
+`tests/rendered/agent-persona-picker.test.tsx`:
+
+- **The sheet only chooses.** It lists each persona with its line, areas and
+  purpose, the tools this agent is not granted, and a way to the Tools tab.
+  Choosing one opens the profile editor on it, and the editor saves through the
+  adoption route with the persona version the person was shown.
+- **An ungranted tool is left out by name.** Every persona's text names its
+  tools, and the save refuses text naming a tool the version does not list, so
+  the editor says to take those names out of the text or grant the tools first. Recall
+  without its tool is turned off, and a persona left with no propose tool only
+  answers.
+- **A version says where it came from**: the persona, its version, and whether
+  it was edited.
+- **The names and descriptions are translated**; a persona's text and the
+  purpose it files are English, and a reader in another language is shown the
+  English purpose that would be filed. A persona's name stays in the message
+  files after the persona leaves the catalogue, because old versions name it.
+
 ## Roadmap (future direction)
 
 1. **Catalogue and guards.** Built.
 2. **Source mark.** Built.
-3. **Adoption.** "Start from a persona" under `admin.agent_registry`: creates a
-   profile and its first version through the register's own usecases, lists the
-   tools the agent is not granted, and fills an empty AI system purpose.
-4. **Picker.** On the Behaviour tab, in English and Bulgarian, at 360 px.
-5. **Evaluation, red team, brake.** An evaluation set per persona run as Test
-   runs, a red team planting orders in each persona's input, and
-   `AGENT_PERSONAS_ACTIVE`, which withdraws the picker and the route.
+3. **Adoption.** Built, and switched off until Step 5.
+4. **Picker.** Built, and hidden until Step 5.
+5. **Evaluation, red team, release.** An evaluation set per persona run as Test
+   runs, and a red team planting orders in each persona's input. Then the
+   release: `AGENT_PERSONAS_ACTIVE` set to `true` in a change of its own.

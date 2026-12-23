@@ -683,10 +683,12 @@ const HIGH_MULTIPLICITY = 5;
 // reads `payload.targetRuleId` once, through `ruleIdRestriction`, so
 // `automation-epic6-executions`'s `/payload\.targetRuleId/` names its one
 // read instead of two. Measured.
-// 1096 -> 1095 on 2026-12-22. `epic55-user-combobox` no longer names the
+// 1096 -> 1094 on 2026-12-22. `jwt-membership-bound` names the write that sets each
+// truncation flag instead of the flag's name anywhere in the file. Measured.
+// 1094 -> 1093 on 2026-12-23. `epic55-user-combobox` no longer names the
 // people picker's own prefix check, which matched at its declaration and its
 // call; a rendered test asserts what the picker shows instead. Measured.
-const AMBIGUOUS_NEEDLE_BASELINE = 1095;
+const AMBIGUOUS_NEEDLE_BASELINE = 1093;
 
 // 1303 (2026-09-21, #2246 batch 7 merge): +1, and a RISE here is a finding, so
 // here is the finding. It is the measured COST of fixing a prose-satisfied
@@ -827,7 +829,10 @@ const AMBIGUOUS_NEEDLE_BASELINE = 1095;
 // 152 -> 145 on 2026-11-28 (#5996): seven of the compliance-digest needles
 // that left with its source reads (see the ambiguous baseline) had five or
 // more satisfying positions. Measured.
-const HIGHLY_AMBIGUOUS_NEEDLE_BASELINE = 144;
+// 144 -> 143 (2026-12-22): the SharePoint guard's `/clientState/` over the
+// webhook route went from seven positions to three when the route began to
+// parse a notification with a schema. Measured.
+const HIGHLY_AMBIGUOUS_NEEDLE_BASELINE = 143;
 
 /**
  * RAISED 1444 -> 1449 on 2026-09-06, and the reason is recorded because a rise

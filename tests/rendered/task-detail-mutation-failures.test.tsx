@@ -767,6 +767,28 @@ describe('task detail — delete, comments and the reviewer (owner decisions, 20
         expect(document.getElementById('task-reviewer-input')).toBeNull();
         expect(document.getElementById('assign-reviewer-btn')).toBeNull();
     });
+
+    it('an Editor who is not the reviewer sees the reviewer without the picker', async () => {
+        viewAs('EDITOR');
+        renderPage();
+        await waitForTaskLoaded();
+        expect(document.getElementById('task-reviewer')).toHaveTextContent('Rada Ivanova');
+        expect(document.getElementById('assign-reviewer-btn')).toBeNull();
+    });
+
+    it.each([
+        ['the reviewer', 'EDITOR' as const, 'user_1'],
+        ['an Admin', 'ADMIN' as const, 'user_9'],
+        ['an Editor, while the task names no reviewer', 'EDITOR' as const, null],
+    ])('%s gets the reviewer picker', async (_who, role, reviewerUserId) => {
+        fetchMock.mockImplementation(async (url: string) =>
+            url.split('?')[0] === '/api/t/acme/tasks/task_1' ? json({ ...TASK, reviewerUserId }) : baseGet(url),
+        );
+        viewAs(role);
+        renderPage();
+        await waitForTaskLoaded();
+        expect(document.getElementById('assign-reviewer-btn')).not.toBeNull();
+    });
 });
 
 /**

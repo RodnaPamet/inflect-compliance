@@ -366,7 +366,7 @@ a file that had never run.
 | | |
 | --- | --- |
 | `deploy/apply.sh` | Pushes the canonical set to the VM. Preflights first and stops; `CONFIRM=1` applies. `DRY_RUN=1` validates the repo file locally and contacts no VM at all (usable in CI). `HOST_CONFIG_ONLY=1 CONFIRM=1` pushes only the host config set and reloads its service — it recreates no container, so it needs no service window. `ROLLBACK=1` names the newest compose backup whose content differs from the live file (an apply that changes nothing still backs it up) and validates it; with `CONFIRM=1` it restores it, runs `up -d` and health-verifies. `APPLY_PUBLIC_LOG=1` is for a run whose output is a public log (the `VM apply` workflow): what a tool on the VM prints is reduced to shape. |
-| `deploy/check-drift.sh` | Compares repo against VM by sha256. Exit 0 in sync, 1 drift in a file `apply.sh` can push, 2 the VM was unreachable (UNKNOWN — never read as "no drift"), 3 only an `UNRECONCILED` file differs — today just the Caddyfile. |
+| `deploy/check-drift.sh` | Compares repo against VM by sha256. Exit 0 in sync, 1 drift in a file `apply.sh` can push, 2 the VM was unreachable (UNKNOWN — never read as "no drift"), 3 only an `UNRECONCILED` file differs: a list that is empty today, so a Caddyfile that differs is ordinary drift, exit 1. |
 
 Run `check-drift.sh` on a weekly cadence so a hand-edit on the VM surfaces in
 days rather than during an incident. It runs from an operator's machine or a
@@ -586,9 +586,9 @@ scripts. The preflight checks for the presence of a KEY and prints only
 
 ### Outstanding operator actions
 
-Two things need an operator, and `apply.sh` refuses to proceed past the first.
+One thing needs an operator, and `apply.sh` refuses to proceed past it.
 
-1. **`REDIS_PASSWORD` is absent from the host env files.** Redis auth reaches
+-  **`REDIS_PASSWORD` is absent from the host env files.** Redis auth reaches
    the app embedded inside `REDIS_URL`; the compose file needs the credential
    as a standalone variable for `--requirepass` and `REDISCLI_AUTH`. Add
    `REDIS_PASSWORD=` to `/opt/inflect/.env.prod`, set to the credential already
@@ -597,28 +597,19 @@ Two things need an operator, and `apply.sh` refuses to proceed past the first.
    by design; do it by hand. Until then `apply.sh` stops in preflight having
    changed nothing, which is the fail-fast working.
 
-2. **`deploy/caddy/Caddyfile` — CONTENT reconciled 2026-09-26, push still
-   blocked.** It used to diverge in both directions: the live copy served a
-   second vhost, `app.inflect.bg`, the repo copy did not define, and the repo
-   copy carried work the live copy never received. The repo copy is now the
-   **superset** — it defines both hostnames through one shared `(app_site)`
-   snippet, so a change reaches both names or neither, which is how they drifted
-   in the first place. Validated with `caddy validate`, and both configs adapt
-   to the same two hostnames.
+### How the Caddyfile reaches the VM
 
-   One correction to the old note while it was being acted on: it said the live
-   copy never received the retry settings. It had them — `lb_try_duration 120s`
-   and `lb_try_interval 250ms`. What it genuinely lacked was HTTP/3 and the
-   Cache-Control matchers.
+`deploy/caddy/Caddyfile` is the source of truth for
+`/opt/inflect/caddy/Caddyfile`, and `apply.sh` pushes it: with everything else
+in a full apply, or alone with `CADDY_ONLY=1 CONFIRM=1 deploy/apply.sh` (the
+`VM apply` workflow's `caddy-apply` action). Do not hand-edit the VM's copy.
 
-   It stays in `UNRECONCILED` and `apply.sh` still does not push it, for a
-   MECHANICAL reason rather than a decision: the push loop stages through
-   `/tmp/${remote_base}.new.${TS}`, which for a nested path becomes
-   `/tmp/caddy/Caddyfile.new.…` — a directory that does not exist on the VM.
-   Pushing needs a flattened staging name first, and `apply.sh` is the push
-   path for every other canonical file, so that change wants its own diff and
-   its own review. Until then the VM keeps its hand-edited copy, which serves
-   both hostnames correctly and lacks only HTTP/3 and the cache headers.
+The preflight validates the file with the running container's own `caddy`, and
+compares the hostnames it serves with those served now. The push keeps a backup,
+places the file and runs `caddy reload`, which recreates no container and keeps
+the listeners and the certificates, so the Caddyfile alone needs no service
+window. It then fetches every hostname over public HTTPS. A reload that fails,
+or a hostname that stops answering, puts the backup back and reloads again.
 
 ### The pipelock overlay
 
@@ -686,6 +677,17 @@ including how to bring it back, is in
 A Caddyfile push that stops serving a hostname is refused unless the hostname
 is named in `CADDY_RETIRE_HOSTS` (space-separated, exact names). A lost
 hostname the list does not name is still refused.
+
+### Request body limits at the edge
+
+`(app_site)` in `deploy/caddy/Caddyfile` sets two: 110 MB for every request,
+sized for the largest upload, and 2 MB for the API paths `@publicApi` lists,
+the ones that answer without a sign-in. Caddy answers 413 past either. The
+list names paths rather than excluding uploads, so a new upload route is never
+held to the small limit by accident;
+`tests/guards/edge-body-cap-public-routes.test.ts` fails when a public route
+that reads a body is missing from it, and when a listed path takes a file. Like
+every Caddyfile change, it is in force only once `apply.sh` has pushed the file.
 
 ### Every service declares a memory limit and a CPU cap
 
@@ -1291,7 +1293,7 @@ runs in the `production` GitHub environment, whose reviewer approves every run.
 | `Scanner VM` (`scanner-vm.yml`) | Configures, checks and starts the harness scanner (`deploy/harness-scanner/README.md`). |
 | `Restore drill` (`restore-drill.yml`) | `mode: preflight` checks that a recent database backup exists and that there is room to restore it; `mode: drill` restores it into a throwaway container on the VM, checks the copy and removes it (`deploy/restore-drill/`). It also starts itself on the 1st of each month, and waits for the same approval. |
 | `VM capacity` (`vm-capacity.yml`) | `mode: snapshot` prints memory, CPU and disk per container now; `mode: history` prints what the capacity recorder wrote over the last `hours` (`deploy/capacity/`). |
-| `VM check` (`vm-check.yml`) | Runs one check from a fixed read-only list (`deploy/vm-check/remote.sh`): `containers`, `library-sync`, `log-errors`, `access-review-dates`, `bcrypt`, `automation-rules`, `posture-provider-names`, `tei-embed-timing`, `migrate-role`, `calendar-observations` (counts of the calendar push's vendor answers, #5957; see `docs/runbooks/calendar-vendor-verification.md`), `managed-agents-workspace-header` (the Managed Agents engine's workspace-header tally lines summed per endpoint, #5962; see `docs/claude-managed-agents-design.md`), `audit-job-writes` (whether a scheduled job's audit row is landing, #2851), `parser-window`, `disk` (space and inodes per filesystem, what `/tmp` is mounted as, and the sizes of the directories that grow; added when a `VM apply` failed writing to `/tmp`, #6124), `images` (every Docker image's repository, tag, short digest, size and age, the containers that use it, running or stopped, and Docker's own disk-use summary; what a prune would take, #6178. It reads `docker images --all`, marks each row the default listing hides, and prints the default count, the `--all` count and Docker's total, so an image neither listing names shows as a gap), `watchtower-cleanup` (what Watchtower's `--cleanup` did since its container started: updates found, image removals tried, and its error lines per day sorted into fixed kinds; counts only, #6178), `image-prune` (the unnamed-image prune's timer and its last 8 days of `image-prune:` lines, #6178; see "The unnamed-image prune"), `knowledge-index` (the evidence PDFs the knowledge index should hold, per size band: indexed, indexed with a page on every passage, and not indexed; plus passages against vectors; counts only, see `docs/ai-architecture/ragflow.md`). |
+| `VM check` (`vm-check.yml`) | Runs one check from a fixed read-only list (`deploy/vm-check/remote.sh`): `containers` (names, images and states, plus the image digest and version of the connection pooler, whose Compose line names a moving tag), `library-sync`, `log-errors`, `access-review-dates`, `bcrypt`, `automation-rules`, `posture-provider-names`, `tei-embed-timing`, `migrate-role`, `calendar-observations` (counts of the calendar push's vendor answers, #5957; see `docs/runbooks/calendar-vendor-verification.md`), `managed-agents-workspace-header` (the Managed Agents engine's workspace-header tally lines summed per endpoint, #5962; see `docs/claude-managed-agents-design.md`), `audit-job-writes` (whether a scheduled job's audit row is landing, #2851), `parser-window`, `disk` (space and inodes per filesystem, what `/tmp` is mounted as, and the sizes of the directories that grow; added when a `VM apply` failed writing to `/tmp`, #6124), `images` (every Docker image's repository, tag, short digest, size and age, the containers that use it, running or stopped, and Docker's own disk-use summary; what a prune would take, #6178. It reads `docker images --all`, marks each row the default listing hides, and prints the default count, the `--all` count and Docker's total, so an image neither listing names shows as a gap), `watchtower-cleanup` (what Watchtower's `--cleanup` did since its container started: updates found, image removals tried, and its error lines per day sorted into fixed kinds; counts only, #6178), `image-prune` (the unnamed-image prune's timer and its last 8 days of `image-prune:` lines, #6178; see "The unnamed-image prune"), `knowledge-index` (the evidence PDFs the knowledge index should hold, per size band: indexed, indexed with a page on every passage, and not indexed; plus passages against vectors; counts only, see `docs/ai-architecture/ragflow.md`). |
 
 `VM check` is how a Claude Code session looks at production without holding a
 credential: the session dispatches it, the reviewer approves, and the session

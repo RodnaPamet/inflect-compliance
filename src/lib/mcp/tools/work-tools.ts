@@ -12,6 +12,7 @@ import { z } from 'zod';
 
 import { listFindings } from '@/app-layer/usecases/finding';
 import { listTasks } from '@/app-layer/usecases/task';
+import { anyModuleTaskAmong } from '@/app-layer/usecases/task-module-membership';
 import type { RequestContext } from '@/app-layer/types';
 
 import type { McpReadTool } from './types';
@@ -115,4 +116,7 @@ export const listTasksTool: McpReadTool<z.infer<typeof tasksArgs>> = {
         const { limit, ...filters } = args;
         return listTasks(ctx, filters as Parameters<typeof listTasks>[1], { take: limit ?? 50 });
     },
+    // A module's task can be about a record that is its owner's alone.
+    personalResult: (ctx, result) =>
+        anyModuleTaskAmong(ctx, (Array.isArray(result) ? result : []).map((t: { id: string }) => t.id)),
 };

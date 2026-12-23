@@ -20,6 +20,8 @@ export const GET = withApiErrorHandling(
             await listEvidenceRequests(ctx, {
                 auditId: query.auditId,
                 status: query.status,
+                auditIds: query.auditIds,
+                statuses: query.statuses,
                 mine: query.mine,
                 overdue: query.overdue === 'true',
                 firmField1: query.firmField1,

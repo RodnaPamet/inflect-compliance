@@ -7,7 +7,7 @@
  * records the contact basis on record when it was made (the deciding grant,
  * its form version and the words agreed to), and who may be sent to is
  * decided whenever an audience is read (`marketing-audience.ts`), from the
- * latest facts.
+ * facts as they stand then.
  *
  * A private person is never put on a list (EXCLUDED `RESTRICTED`, never
  * named): a private record is its owner's alone. Adding is serialised per
@@ -493,8 +493,8 @@ export async function addCrmListSubscriptions(
 export type CrmConsentedAddSkip = 'EXISTING' | 'NO_PERSON' | 'SHARED_ADDRESS' | 'RESTRICTED';
 
 /**
- * A marketer puts on a list everybody whose latest consent fact for the
- * list's purpose is a grant, each with that grant as their basis. An address
+ * A marketer puts on a list everybody who consented to the list's purpose and
+ * has not withdrawn, each with their latest grant as their basis. An address
  * that names no person, more than one person, or a private one is skipped and
  * counted, never named. More than `CRM_AUDIENCE_MAX` addresses is refused.
  */
@@ -524,7 +524,7 @@ export async function addConsentedCrmListSubscriptions(
                          WHERE "tenantId" = $1 AND "channel" = $2::"CrmContactChannel" AND "purposeKey" = $3 AND "kind" = 'GRANTED'
                     )
                     AND ("purposeKey" = $3 OR ("kind" = 'WITHDRAWN' AND "purposeKey" = $4))
-                  ORDER BY "contactHash", "occurredAt" DESC, CASE WHEN "CrmConsentEvent"."kind" = 'WITHDRAWN' THEN 0 ELSE 1 END, "id" DESC
+                  ORDER BY "contactHash", CASE WHEN "CrmConsentEvent"."kind" = 'WITHDRAWN' THEN 0 ELSE 1 END, "occurredAt" DESC, "id" DESC
              ) d
              WHERE "kind" = 'GRANTED'
              ORDER BY "contactHash"

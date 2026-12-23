@@ -107,7 +107,7 @@ A change applies at once to every member who carries the role. Their pages show 
 
 Click **{{ui:admin.roles.deleteRole}}**, the bin at the end of the role's row. A dialog asks you to confirm and, if members carry the role, says how many. In the dialog, click **{{ui:admin.roles.deleteConfirmLabel}}** to delete it, or **{{ui:common.cancel}}** to keep it.
 
-The role leaves the table, and every member who carried it goes back to their own built-in role: the one in the role column on the {{ui:admin.nav.members}} page, not the custom role's base role. That role may allow more than the custom role did, or less. The message says how many members changed. Deleting cannot be undone, but the role's name is free again: a new role can take it.
+The role leaves the table, and every member who carried it goes back to their own built-in role: the one in the role column on the {{ui:admin.nav.members}} page, not the custom role's base role. That role may allow more than the custom role did, or less. If it would give a member permissions you do not hold yourself, you cannot delete the role: ask someone who holds them. The message says how many members changed. Deleting cannot be undone, but the role's name is free again: a new role can take it.
 
 ### Give a member a custom role
 
@@ -128,6 +128,7 @@ On the {{ui:admin.nav.members}} page, open the member's role editor and choose t
 | A message that a custom role with that name already exists | Another custom role in the workspace has the name. A deleted role's name does not count | Choose another name |
 | A note in the form that the role grants permissions you do not hold yourself, and **{{ui:admin.roles.editSubmit}}** greyed out | The role was built by someone who holds more than you, such as an Owner | Switch those permissions off in the grid, or ask an Owner to make the change |
 | A message that you cannot give a role permissions you do not hold yourself, naming them | Your own permissions, or the role, changed since the page loaded | Reload the page and try again, or ask an Owner to make the change |
+| A message that deleting the role would give its members permissions you do not hold yourself, naming them | A member who carries it would go back to a built-in role that allows more than you hold | Ask someone who holds those permissions to delete the role |
 | A message that the role can only be carried by an Admin membership, saying how many members carrying it hold another role | You built the role on Admin, or switched on one of the permissions only an Admin member can use, while Editors, Auditors or Readers carry it | Switch the permission off or choose another base role. Or, on the {{ui:admin.nav.members}} page, make those members Admins or give them another custom role first |
 | A message that only an Owner can remove a custom role from an Owner membership | You tried to delete a role that an Owner's membership still carries, from before Owners were kept to their built-in permissions. Deleting it would give that Owner back their full permissions, which only an Owner may do | Ask an Owner to delete the role |
 | **Custom role not found.** | Someone deleted the role since the page loaded | Reload the page |

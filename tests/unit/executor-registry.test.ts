@@ -98,6 +98,11 @@ jest.mock('@/app-layer/usecases/managed-agents-cleanup', () => ({
     retryOpenManagedAgentsCleanups: jest.fn(async () => ({ attempted: 0, done: 0, abandoned: 0, open: 0 })),
     reconcileLostSessionDeletes: jest.fn(async () => ({ checked: 0, lost: 0, deleted: 0, failed: 0, retried: 0, retriedDeleted: 0, retriedLeft: 0 })),
 }));
+// data-lifecycle seals webhook rules stored before their address was encrypted;
+// the sweep has its own integration test.
+jest.mock('@/app-layer/automation/webhook-backfill', () => ({
+    sealWebhookRules: jest.fn().mockResolvedValue({ scanned: 0, sealed: 0, skipped: 0, failedTenants: 0 }),
+}));
 // Agent 365 Step 5a: data-lifecycle sweeps expired Work IQ tokens; the sweep is
 // proved against a real schema in tests/integration/agent-365-work-iq-token.test.ts.
 jest.mock('@/app-layer/usecases/agent-365-work-iq', () => ({
@@ -138,6 +143,10 @@ jest.mock('@/app-layer/jobs/data-lifecycle', () => ({
         { model: 'IdentityWriteJournal', scanned: 0, purged: 0, dryRun: false },
         { model: 'IntegrationExecution', scanned: 0, purged: 0, dryRun: false },
     ]),
+    purgeIntegrationWebhookEventsOlderThan: jest.fn(async () => [
+        { model: 'IntegrationWebhookEvent', scanned: 0, purged: 0, blocked: 0, dryRun: false },
+        { model: 'IntegrationWebhookEvent:UNVERIFIED', scanned: 0, purged: 0, blocked: 0, dryRun: false },
+    ]),
     // #3317's step, and the SAME class of omission as the one above: without
     // it this factory is a subset again and the executor throws
     // `purgeLegacyAccessSnapshotsOlderThan is not a function`, reported as a
@@ -153,6 +162,8 @@ jest.mock('@/app-layer/jobs/data-lifecycle', () => ({
         { model: 'AgentMemory:EXPIRED', scanned: 0, purged: 0, blocked: 0, dryRun: false },
         { model: 'AgentMemory:REPLACED', scanned: 0, purged: 0, blocked: 0, dryRun: false },
     ]),
+    // Stored files whose bytes a request could not delete.
+    finishFileReleases: jest.fn(async () => ({ deleted: 0, held: 0, failed: 0 })),
     purgeTrustCenterAgentVisitsOlderThan: jest.fn(async () => (
         { model: 'TrustCenterAgentVisitDay', scanned: 0, purged: 0, blocked: 0, dryRun: false }
     )),
@@ -546,6 +557,16 @@ describe('executorRegistry.execute — result-passthrough executors (mocked deps
         });
         expect(result.success).toBe(true);
         expect(result.jobName).toBe(name);
+    });
+
+    it('data-lifecycle finishes the stored-file deletions left owed, and not on a dry run', async () => {
+        const { finishFileReleases } = jest.requireMock('@/app-layer/jobs/data-lifecycle') as { finishFileReleases: jest.Mock };
+        finishFileReleases.mockClear();
+        await reg.execute('data-lifecycle', { tenantId: 't1', dryRun: true });
+        expect(finishFileReleases).not.toHaveBeenCalled();
+        const result = await reg.execute('data-lifecycle', { tenantId: 't1' });
+        expect(finishFileReleases).toHaveBeenCalledWith({ tenantId: 't1' });
+        expect(result.details).toMatchObject({ fileReleases: { deleted: 0, held: 0, failed: 0 } });
     });
 
     // #5299 — a sweep that hit errors used to report success, so the job

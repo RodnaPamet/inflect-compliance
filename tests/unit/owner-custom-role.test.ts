@@ -39,6 +39,12 @@ jest.mock('@/lib/edition/tenant-edition', () => ({
     readTenantEditions: async (ids: readonly string[]) => new Map(ids.map((id) => [id, 'COMPLIANCE'])),
 }));
 
+// Whether a pending invitation's person already belongs to another customer is
+// read from several tables, and proven against the database in
+// tests/integration/admin-reach-follows-membership-agreement.test.ts.
+jest.mock('@/lib/auth/membership-agreement', () => ({
+    belongingToAnotherCustomer: async () => new Set<string>(),
+}));
 jest.mock('@/lib/db-context', () => ({ runInTenantContext: jest.fn() }));
 jest.mock('@/app-layer/events/audit', () => ({ logEvent: jest.fn().mockResolvedValue(undefined) }));
 const appendAuditEntryMock = jest.fn().mockResolvedValue({ id: 'a', entryHash: 'h', previousHash: null });
@@ -383,6 +389,7 @@ describe('invites redeemed as OWNER onto a membership carrying a custom role', (
             tenantMembership: { findUnique: jest.fn().mockResolvedValue(existing) },
             // The carriage check reads the custom role (2026-10-30); a READER-based one breaks nothing.
             tenantCustomRole: {
+                findFirst: jest.fn().mockResolvedValue({ baseRole: 'READER', permissionsJson: {} }),
                 findMany: jest.fn().mockResolvedValue([{ id: 'cr-1', baseRole: 'READER', permissionsJson: {} }]),
             },
             tenantInvite: {
@@ -424,6 +431,8 @@ describe('invites redeemed as OWNER onto a membership carrying a custom role', (
             tenantMembership: {
                 findUnique: jest.fn().mockResolvedValue({ role: 'EDITOR', customRoleId: existingCustomRoleId }),
                 upsert: jest.fn().mockResolvedValue({ id: 'm-1' }),
+                // Nothing was given to this membership, so the redemption clears nothing.
+                findMany: jest.fn().mockResolvedValue([]),
             },
             // The carriage check reads the custom role (2026-10-30); a READER-based one breaks nothing.
             tenantCustomRole: {

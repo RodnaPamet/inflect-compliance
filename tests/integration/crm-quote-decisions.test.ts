@@ -303,6 +303,26 @@ describe('submission and approval', () => {
         }
     });
 
+    it('takes a person to change what needs an approval; a key keeps the other settings', async () => {
+        const manager = await ctxOf(T1, user.manager);
+        const key = { ...manager, apiKeyId: 'key-1' };
+        const before = await getCrmQuoteSettings(manager);
+        const denied = () =>
+            prisma.auditLog.count({ where: { tenantId: T1, action: 'AUTHZ_DENIED', entity: 'CrmQuoteSettings' } });
+        const deniedBefore = await denied();
+        for (const change of [{ approvalDiscountPercent: '100' }, { approvalForCustomLines: false }, { approvalForCustomLines: false, defaultValidityDays: 20 }]) {
+            await expect(updateCrmQuoteSettings(key, { expectedVersion: before.version, ...change })).rejects.toMatchObject({
+                status: 403,
+                details: { reason: 'CRM_QUOTE_LIMITS_NEED_A_PERSON' },
+            });
+        }
+        expect(await denied()).toBe(deniedBefore + 3);
+        expect(await getCrmQuoteSettings(manager)).toEqual(before);
+
+        const after = await updateCrmQuoteSettings(key, { expectedVersion: before.version, defaultValidityDays: before.defaultValidityDays });
+        expect(after.version).toBe(before.version + 1);
+    });
+
     it('lets a manager approve, and never the seller, a key, the author or the deal\'s owner', async () => {
         const seller = await ctxOf(T1, user.seller);
         const q = await newQuote(seller, packages('20'));

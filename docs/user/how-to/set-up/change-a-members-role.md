@@ -16,6 +16,7 @@ A member's role decides what they can see and do in this workspace. Change it wh
 - Nobody can make a member an Owner on this page. Owner is never in the list of roles.
 - A workspace always keeps at least one active Owner. You cannot move the last one to another role.
 - You cannot change your own role. The one exception: an Owner can move to Admin while another active Owner remains.
+- If you have a custom role yourself, you cannot give anyone permissions it does not include. That covers taking a custom role away, your own too, when the built-in role under it allows more than you hold.
 - If a member is the workspace's only Admin, you cannot move them to another role. Make another member an Admin first.
 - Owners and AI admins never have a custom role. Remove a member's custom role before you make them an AI admin.
 - A custom role built on Admin, or one that grants one of the admin permissions kept for Admins, can be given only to an Admin. Change or remove such a custom role before you move its member off Admin.
@@ -43,7 +44,7 @@ Deactivating ends a member's access but keeps their record on the page.
 1. Click the three-dot menu at the end of the member's row.
 2. Click **{{ui:admin.members.deactivate}}**, then click **{{ui:admin.members.deactivate}}** again in the dialog that names the member.
 
-Their status changes to **DEACTIVATED**. They lose access the next time they open a page or take an action. To let them back in, invite them again. They return with the role you choose in the invite, and with any custom role they had before. That custom role, not the invite's role, then decides what they can do. Check it after they return, and remove it if they should have the invite's role alone.
+Their status changes to **DEACTIVATED**. They lose access the next time they open a page or take an action. To let them back in, invite them again. They return with the role you choose in the invite, and with any custom role they had before. That custom role, not the invite's role, then decides what they can do. Check it after they return, and remove it if they should have the invite's role alone. Their line of defence, their payroll and bank access and any role in a module are cleared when you deactivate them. They do not come back with the invite, so give them again if the member still needs them.
 
 ## Remove a member
 
@@ -70,7 +71,7 @@ You cannot deactivate or remove yourself, or the last active Owner, and your own
 | An Owner's or AI admin's role shows no arrow. Or a message says **Only OWNERs can modify an OWNER membership.** or **Only an OWNER can assign or remove the AI_ADMIN role.** | Only an Owner can change an Owner's or an AI admin's role | Ask an Owner |
 | A note under the role says it cannot carry a custom role, and **{{ui:admin.members.save}}** is greyed out | The member has a custom role, and AI admin cannot have one | Choose their current role again and click the selected custom role to clear it. Click **{{ui:admin.members.save}}**, then change the role |
 | On an Owner or AI admin, a note says the role cannot carry a custom role, with a **{{ui:admin.members.removeCustomRole}}** button | The member was given a custom role before that rule applied | Click **{{ui:admin.members.removeCustomRole}}** to restore the full built-in role |
-| A message that starts **Cannot grant permissions you do not hold** | The custom role includes permissions you do not have yourself | Ask someone who holds those permissions to assign it |
+| A message that starts **Cannot grant permissions you do not hold** | The change would give the member permissions you do not have yourself: through the role, the custom role, or the built-in role that comes back when a custom role is taken away | Ask someone who holds those permissions to make the change |
 | A message that the custom role can only be carried by an Admin membership | The custom role is built on Admin, or grants a permission only an Admin member can use, and the member is not, or would no longer be, an Admin | Choose another custom role, or keep the member an Admin. To move them off Admin, change or remove the custom role first |
 | A member you raised to Admin or AI admin finds their admin pages empty or failing | Their current sign-in still carries their old role | Ask them to sign out and sign in again |
 | Their role changes back after they sign in with Microsoft | A group mapping on the {{ui:admin.nav.entra}} page set it again | Change the mapping, or the member's groups in Microsoft Entra ID |

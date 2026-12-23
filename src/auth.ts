@@ -143,6 +143,8 @@ declare module 'next-auth' {
             mfaPendingTenantIds?: string[];
             /** R-1: all active memberships, for the tenant picker and middleware gate. */
             memberships?: MembershipEntry[];
+            /** True when `memberships` is a capped subset: the account belongs to workspaces it does not name. */
+            membershipsTruncated?: boolean;
             /** Org-layer memberships, for the org-route middleware gate. */
             orgMemberships?: OrgMembershipEntry[];
             /** Set when single sign-on opened the session: the only tenant it may reach. */
@@ -886,6 +888,19 @@ export const authOptions: NextAuthOptions = {
 
             // 2. Invite redemption (no auto-join).
             if (user.id && user.email) {
+                // A returning sign-in whose provider vouches for the email
+                // claims the account if its address was never verified and
+                // somebody else could hold a credential on it. Before the invites, as above: a claim withdraws
+                // the record of what was joined until now, and the invitation
+                // accepted by this sign-in is joined after it.
+                if (emailVouched) {
+                    await claimAccountForVerifiedEmail({
+                        userId: user.id,
+                        email: user.email,
+                        keep: { provider: account.provider, providerAccountId: account.providerAccountId },
+                        method: claimMethod,
+                    });
+                }
                 await ensureTenantMembershipFromInvite(
                     user.id,
                     user.email,
@@ -896,17 +911,6 @@ export const authOptions: NextAuthOptions = {
                     user.email,
                     inviteTokens.orgToken,
                 );
-                // A returning sign-in whose provider vouches for the email
-                // claims the account if its address was never verified and
-                // somebody else could hold a credential on it.
-                if (emailVouched) {
-                    await claimAccountForVerifiedEmail({
-                        userId: user.id,
-                        email: user.email,
-                        keep: { provider: account.provider, providerAccountId: account.providerAccountId },
-                        method: claimMethod,
-                    });
-                }
                 // Email-verified provisioning: only an email the provider
                 // vouches for (never the credentials provider's) redeems a
                 // pending invite by address; no invite ⇒ no-op.
@@ -1385,6 +1389,7 @@ export const authOptions: NextAuthOptions = {
                 session.user.mfaPending = token.mfaPending ?? false;
                 session.user.mfaPendingTenantIds = token.mfaPendingTenantIds ?? [];
                 session.user.memberships = token.memberships ?? [];
+                session.user.membershipsTruncated = token.membershipsTruncated === true;
                 session.user.orgMemberships = token.orgMemberships ?? [];
                 session.user.ssoTenantId = token.ssoTenantId ?? null;
                 session.user.signInMethod = token.signInMethod ?? null;

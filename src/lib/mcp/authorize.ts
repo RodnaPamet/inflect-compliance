@@ -151,6 +151,7 @@ import type { RequestContext } from '@/app-layer/types';
 import type { McpReadTool } from './tools/types';
 import type { CodeExecutionBinding } from '@/lib/agentic/code-execution/binding-types';
 import type { MemoryRecallBinding } from '@/lib/agentic/memory/recall-binding-types';
+import type { PersonalReads } from './personal-reads';
 import type { AgentPrincipal } from '@/lib/agentic/agent-authority';
 
 import { enforceMcpCapability } from './auth';
@@ -267,6 +268,12 @@ export interface McpInvocation {
      * `withheld`, so the run records why the tool its profile names is absent.
      */
     memoryRecall?: MemoryRecallBinding;
+    /**
+     * Whether anything this invocation read is a person's own data (a module's
+     * record, or a member's mail and files through Work IQ), written by the read
+     * funnel. `buildMcpInvocation` always supplies it; see `personal-reads.ts`.
+     */
+    personalReads?: PersonalReads;
     /**
      * The RFC 8693 audience the presented token was minted for, or `null` when
      * the caller presented the long-lived API key itself.
@@ -688,6 +695,29 @@ async function assertCredentialLive(inv: McpInvocation, target: string): Promise
 }
 
 /**
+ * Is the bound agent stopped in the register? For the doors that have no
+ * exposure list to answer it with: resources, their templates and completions,
+ * and prompts. The tool door asks the same question at its step 4, where a
+ * stopped agent holds no tools, and writes the same reason.
+ *
+ * A binding the register governs but does not vouch for is a suspended agent, or
+ * one whose status this build does not know. It is only ever seen here where the
+ * registration gate let the request through, in a workspace that does not
+ * require registration, because an enforcing one refuses it at the door.
+ */
+async function assertAgentNotStopped(inv: McpInvocation, target: string): Promise<void> {
+    if (inv.governedAgentId === null || inv.agentId !== null) return;
+    await denyToolCall(inv.ctx, 'agent_suspended', {
+        tool: target,
+        agentId: inv.governedAgentId,
+        message:
+            'This agent is suspended in the register, so it may not use the agent ' +
+            'surface. An administrator must activate it.',
+        extra: { standing: inv.agentStanding },
+    });
+}
+
+/**
  * Step 4 — AUTONOMY. Is the rung this call represents within the ceiling?
  *
  * The ceiling is `min(key.maxAutonomyLevel, agent.autonomyLevel, tierCap)`,
@@ -888,7 +918,9 @@ async function assertWithinPolicyCard(
  * name tools from the grantable catalogue, resources have no entries in it, and
  * inventing a parallel grant vocabulary is a register change rather than a gate
  * change. Recorded rather than papered over — a resource read is scope-gated,
- * audience-gated, ceiling-gated and audited, but not allowlisted.
+ * audience-gated, ceiling-gated and audited, but not allowlisted. A suspended
+ * agent, which the allowlist stops at the tool door by granting it nothing, is
+ * therefore stopped here by its standing (`assertAgentNotStopped`).
  */
 export async function authorizeResourceRead(inv: McpInvocation): Promise<void> {
     // Step 0, here too. A killed agent must not read tenant data through the
@@ -911,6 +943,9 @@ export async function authorizeResourceRead(inv: McpInvocation): Promise<void> {
     await assertCircuitBreakerClosed(inv, MCP_RESOURCES_AUDIENCE);
     await assertAudience(inv, MCP_RESOURCES_AUDIENCE);
     await assertCredentialLive(inv, MCP_RESOURCES_AUDIENCE);
+    // Suspending an agent stops every door, not the tools alone. Before the
+    // ceiling and the card, so a stopped agent spends none of its day here.
+    await assertAgentNotStopped(inv, MCP_RESOURCES_AUDIENCE);
     await assertAutonomy(inv, MCP_RESOURCES_AUDIENCE, 'read', undefined);
     // The policy card applies here too, minus the one rule that has nothing to
     // name: `tool: null` skips the permitted-TOOL list, for exactly the reason
@@ -932,7 +967,8 @@ export async function authorizeResourceRead(inv: McpInvocation): Promise<void> {
  * The gate for `prompts/get` (#6121). A prompt reads no tenant data and grants
  * nothing: it is a message template naming tools, and every tool it names is
  * still called through `authorizeToolCall`. But it is a door into `/api/mcp`, so
- * a stopped agent is stopped here too (kill switch, breaker, liveness), and a
+ * a stopped agent is stopped here too (kill switch, breaker, liveness, its
+ * standing in the register), and a
  * token is held to its audience: an exchanged token may fetch a prompt only
  * when it was issued for every tool the prompt names. `target` is
  * `prompt:<name>`, the name its audit rows carry.
@@ -945,6 +981,7 @@ export async function authorizePromptGet(
     await assertNotKilled(inv, target);
     await assertCircuitBreakerClosed(inv, target);
     await assertCredentialLive(inv, target);
+    await assertAgentNotStopped(inv, target);
     for (const tool of toolNames) await assertAudience(inv, tool);
 }
 

@@ -137,9 +137,6 @@ export function withSoftDeleteExtension<T extends object>(
                     // job on the global client, a seed — and there this
                     // extension's own client IS the caller's client, so
                     // dispatching to it is correct rather than a fallback.
-                    // Measured: 14 of the 16 soft-delete call sites are
-                    // transactional; `jobs/evidence-import.ts` and
-                    // `services/evidence-blob-purge.ts` are not.
                     if (ctx?.softDeleteWrite) {
                         return ctx.softDeleteWrite(model, { where: args.where, data }, false);
                     }

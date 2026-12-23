@@ -27,7 +27,7 @@ The roster is what Inflect compares other records against. The identity features
 People reach the roster in two ways:
 
 - **From your HR system.** Connect BambooHR, Workday or OrangeHRM on the [{{ui:admin.integrations.title}}](integrations.md) page. Inflect then reads the roster every night at 04:00 UTC, and whenever someone clicks **{{ui:admin.integrations.syncNow}}** on that connection.
-- **By hand.** A person can be added through the Inflect API. This page cannot add one.
+- **By hand.** A person can be added through the Inflect API. This page cannot add one. Only an Owner, signed in as themselves, can add someone whose status is already {{ui:personnel.filterEnums.status.TERMINATED}}, because that status starts the leaver checks. An address already on the roster is refused, whatever its capital letters.
 
 ## What you see
 

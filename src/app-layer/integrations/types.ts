@@ -35,7 +35,8 @@
  *   5. Optionally, Provider.mapResultToEvidence() creates Evidence
  *
  * Webhook:
- *   1. Webhook receiver persists raw event as IntegrationWebhookEvent
+ *   1. Webhook receiver verifies the signature, then persists the event as
+ *      IntegrationWebhookEvent
  *   2. Registry resolves provider → WebhookEventProvider
  *   3. Provider.handleWebhook() processes the event
  *   4. Provider may trigger runCheck() or directly create evidence

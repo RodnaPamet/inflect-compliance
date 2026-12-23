@@ -197,8 +197,8 @@ describe('only its adder changes it, while it could still be removed', () => {
 
 describe('accepting copies it into the register and freezes it', () => {
     it('the Evidence row carries the description, then where it came from', async () => {
-        await submitClientEvidenceRequest(ctx.contributor, requestId, {});
-        await transitionEvidenceRequest(ctx.auditor, requestId, { transition: 'ACCEPT' });
+        const { submittedAt } = await submitClientEvidenceRequest(ctx.contributor, requestId, {});
+        await transitionEvidenceRequest(ctx.auditor, requestId, { transition: 'ACCEPT', expectedSubmittedAt: submittedAt! });
         const item = await prisma.auditEvidenceRequestClientItem.findUniqueOrThrow({ where: { id: fileItemId } });
         // Evidence.description is ciphertext at rest: read it through the app's client.
         const descriptionOf = (id: string) =>

@@ -2,9 +2,9 @@
  * Every governed domain's audit rows are filtered out of `get_tenant_context`'s
  * recent-activity feed for a principal forbidden that domain (#5371).
  *
- * `TENANT_CONTEXT_ROW_REDACTION` keeps a row whose `entity` it does not
- * recognise, on purpose — so the mapping is safe only if it names every entity
- * a governed domain writes. The Prisma audit extension writes the MODEL name,
+ * `TENANT_CONTEXT_ROW_REDACTION` asks `admin.view` of a row whose `entity` it
+ * does not recognise, so the mapping has to name every entity a governed domain
+ * writes for the row to ask its OWN domain's key. The Prisma audit extension writes the MODEL name,
  * so that population is a set of models, and it is derived here from the
  * schema rather than listed: a model added to a governed domain fails this
  * suite until it is mapped, or declared ungoverned with a reason. Before #5371
@@ -31,6 +31,7 @@ import {
     EXECUTIVE_DASHBOARD_REDACTION,
     TENANT_CONTEXT_REDACTION,
     TENANT_CONTEXT_ROW_REDACTION,
+    UNLISTED_ACTIVITY_KEY,
     activityEntityKey,
     normaliseActivityEntity,
 } from '@/lib/mcp/tools/dashboard-redaction';
@@ -96,6 +97,14 @@ const population = new Set<string>([
     ...agentModels,
 ]);
 
+/** Every entity the map names. A name outside it asks `UNLISTED_ACTIVITY_KEY`. */
+const mappedNames = new Set(Object.values(ACTIVITY_DOMAIN_ENTITIES).flat().map(normaliseActivityEntity));
+
+/** Every model of a granted module's own schema files (`crm*`, `erp*`, `pm*`). */
+const moduleModels = repoFiles({ under: 'prisma/schema', extensions: ['.prisma'] })
+    .filter((f) => /\/(crm|erp|pm)(-[a-z-]+)?\.prisma$/.test(f))
+    .flatMap((f) => [...fs.readFileSync(f, 'utf8').matchAll(/^model\s+(\w+)\s*\{/gm)].map((m) => m[1]));
+
 /** Literal `entityType: '<X>'` values in src — what `logEvent` callers write. */
 function entityTypeLiterals(): Map<string, string> {
     const out = new Map<string, string>();
@@ -119,7 +128,7 @@ describe('recent-activity entity → domain view key', () => {
 
     it('every model of a governed domain is mapped, or declared ungoverned with a reason', () => {
         const unclassified = [...population]
-            .filter((m) => activityEntityKey(m) === null && !(m in ACTIVITY_ENTITY_UNGOVERNED))
+            .filter((m) => !mappedNames.has(normaliseActivityEntity(m)) && !(m in ACTIVITY_ENTITY_UNGOVERNED))
             .sort();
         expect(unclassified).toEqual([]);
     });
@@ -135,6 +144,7 @@ describe('recent-activity entity → domain view key', () => {
 
     it('nothing is both mapped and declared ungoverned, and nothing is mapped twice', () => {
         expect(Object.keys(ACTIVITY_ENTITY_UNGOVERNED).filter((e) => activityEntityKey(e) !== null)).toEqual([]);
+        expect(moduleModels.filter((m) => mappedNames.has(normaliseActivityEntity(m)))).toEqual([]);
         const seen = new Map<string, string>();
         const twice: string[] = [];
         for (const [key, entities] of Object.entries(ACTIVITY_DOMAIN_ENTITIES)) {
@@ -168,7 +178,7 @@ describe('recent-activity entity → domain view key', () => {
         expect(retired).toEqual(expect.arrayContaining(['AuditorAccount', 'AuditorPackAccess']));
         for (const e of retired) {
             // Its rows stay in the trail, so they stay behind a key.
-            expect(activityEntityKey(e)).not.toBeNull();
+            expect(mappedNames.has(normaliseActivityEntity(e))).toBe(true);
             // The carve-out never hides a live model or a live writer.
             expect(modelNames.has(e)).toBe(false);
             expect(literals.has(normaliseActivityEntity(e))).toBe(false);
@@ -181,7 +191,7 @@ describe('recent-activity entity → domain view key', () => {
         const roots = Object.keys(GOVERNED_ROOTS).map((r) => r.toLowerCase());
         const unmapped = [...entityTypeLiterals()]
             .filter(([literal]) => roots.some((r) => normaliseActivityEntity(literal).startsWith(r)))
-            .filter(([literal]) => activityEntityKey(literal) === null && !(literal in ACTIVITY_ENTITY_UNGOVERNED))
+            .filter(([literal]) => !mappedNames.has(normaliseActivityEntity(literal)) && !(literal in ACTIVITY_ENTITY_UNGOVERNED))
             .map(([literal, file]) => `${literal} (${file})`);
         expect(unmapped).toEqual([]);
     });
@@ -192,7 +202,63 @@ describe('recent-activity entity → domain view key', () => {
         expect(activityEntityKey('TREATMENT_MILESTONE')).toBe('risks.view');
         expect(activityEntityKey('TEST_RUN')).toBe('controls.view');
         expect(activityEntityKey('File')).toBe('evidence.view');
-        expect(activityEntityKey('TenantMembership')).toBeNull();
+    });
+});
+
+describe('rows about a granted module\'s records', () => {
+    it('the population is real: the CRM and PM schema files, private kinds included', () => {
+        for (const m of ['CrmAccount', 'CrmPrivateNote', 'CrmDeal', 'CrmMailThread', 'CrmSalesOrder', 'Project', 'WorkItem']) {
+            expect(moduleModels).toContain(m);
+        }
+        expect(moduleModels.length).toBeGreaterThan(80);
+    });
+
+    it('no module model\'s row is shown to anybody, an owner holding every module key included', () => {
+        const shown = moduleModels.filter((m) => {
+            const key = activityEntityKey(m);
+            return !(Array.isArray(key) && key.length === 0);
+        });
+        expect(shown).toEqual([]);
+
+        const owner = getPermissionsForRole('OWNER');
+        const holdsAll = {
+            ...owner,
+            crm: Object.fromEntries(Object.keys(owner.crm).map((k) => [k, true])),
+        } as unknown as PermissionSet;
+        expect(entitiesSeenBy(actingAs(holdsAll), [...moduleModels, 'ModuleOutboxEvent', 'Control'])).toEqual(['Control']);
+    });
+
+    it('a Platform row that names a module is left out, wherever the row says it', () => {
+        const rows = [
+            { entity: 'Task', detailsJson: { sourceModule: 'CRM' } },
+            { entity: 'AgentProposal', detailsJson: { after: { sourceModule: 'CRM' } } },
+            { entity: 'Notification', diffJson: { after: { sourceModule: 'PM' } } },
+            { entity: 'NotificationOutbox', detailsJson: { after: { sourceModules: ['CRM'] } } },
+            { entity: 'Task', detailsJson: { after: { sourceModule: null } } },
+            { entity: 'NotificationOutbox', detailsJson: { after: { sourceModules: [] } } },
+        ];
+        const out = applyRowRedaction(roleInv('OWNER'), TENANT_CONTEXT_ROW_REDACTION, { recentActivity: rows }) as {
+            recentActivity: unknown[];
+        };
+        expect(out.recentActivity).toEqual(rows.slice(4));
+    });
+});
+
+describe('a row about an entity nobody classified', () => {
+    it('asks admin.view, never nothing', () => {
+        expect(UNLISTED_ACTIVITY_KEY).toBe('admin.view');
+        for (const e of ['TenantMembership', 'SomeModelAddedLater', '']) {
+            expect(activityEntityKey(e)).toBe('admin.view');
+        }
+        const out = applyRowRedaction(roleInv('READER'), TENANT_CONTEXT_ROW_REDACTION, {
+            recentActivity: [{ action: 'no entity at all' }, { entity: 'Control' }],
+        }) as { recentActivity: unknown[] };
+        expect(out.recentActivity).toEqual([{ entity: 'Control' }]);
+    });
+
+    it('only an entity with a written reason keeps its row for everybody', () => {
+        const seen = entitiesSeenBy(roleInv('READER'), ['BusinessImpactAnalysis', 'TenantMembership']);
+        expect(seen).toEqual(['BusinessImpactAnalysis']);
     });
 });
 
@@ -298,9 +364,9 @@ describe('agent-register rows (#5384)', () => {
     ];
 
     it.each(['READER', 'EDITOR'])('a %s principal sees no agent-register row', (role) => {
-        const seen = entitiesSeenBy(roleInv(role), [...registerFeed, 'Control', 'TenantMembership']);
+        const seen = entitiesSeenBy(roleInv(role), [...registerFeed, 'Control', 'Risk']);
         // Anti-vacuity: the rows that carry no agent data survive.
-        expect(seen).toEqual(['Control', 'TenantMembership']);
+        expect(seen).toEqual(['Control', 'Risk']);
     });
 
     it('an AUDITOR — who holds the inventory view key — sees them', () => {

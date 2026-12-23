@@ -29,6 +29,7 @@ import {
     createEvidenceRequest,
     getEvidenceRequest,
     openEvidenceRequests,
+    transitionEvidenceRequest,
 } from '@/app-layer/usecases/audit-evidence-requests';
 import {
     REQUEST_TEMPLATE_CAP,
@@ -155,6 +156,15 @@ describe('who adds a template', () => {
         expect(client.templates).toEqual([
             { id: view.templates[0].id, fileName: 'stock-count.csv', sizeBytes: 9, safety: 'AVAILABLE' },
         ]);
+    });
+
+    it('a draft’s templates stay the auditors’ own once the draft is cancelled', async () => {
+        const draft = await newRequest('Dropped before sending', false);
+        const t = await cleared(await addRequestTemplate(ctx.lead, draft, file('dropped.csv', 'a,b\n')));
+        await transitionEvidenceRequest(ctx.lead, draft, { transition: 'CANCEL' });
+        await expect(listRequestTemplates(ctx.reader, draft)).rejects.toMatchObject({ status: 404 });
+        await expect(downloadRequestTemplate(ctx.reader, draft, t.id)).rejects.toMatchObject({ status: 404 });
+        expect((await listRequestTemplates(ctx.colleague, draft)).map((x) => x.fileName)).toEqual(['dropped.csv']);
     });
 
     it('refuses anybody who may not edit the request', async () => {

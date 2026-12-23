@@ -780,7 +780,12 @@ export default function CustomRolesPage() {
             const res = await fetch(apiUrl(`/admin/roles/${role.id}`), { method: 'DELETE' });
             if (!res.ok) {
                 const body = await res.json().catch(() => null);
-                setError(apiErrorMessage(body, t('roles.deleteFailed')));
+                const exceeded = grantExceedingKeys(body);
+                setError(
+                    exceeded && exceeded.length > 0
+                        ? t('roles.deleteGrantRefused', { permissions: exceeded.map(labels.permission).join(', ') })
+                        : apiErrorMessage(body, t('roles.deleteFailed')),
+                );
                 return;
             }
             const result = await res.json();

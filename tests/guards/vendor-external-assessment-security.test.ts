@@ -150,8 +150,8 @@ describe('5 — the public routes are edge-rate-limited', () => {
         expect(limitIdx).toBeLessThan(allowIdx);
     });
 
-    it('keys the bucket per assessment, not just per IP', () => {
-        expect(src).toMatch(/vendorassess:\$\{assessmentId\}/);
+    it('keys the bucket by address alone, never by the id the caller typed', () => {
+        expect(src).toMatch(/checkApiReadRateLimit\(req, null, 'vendorassess'\)/);
     });
 });
 

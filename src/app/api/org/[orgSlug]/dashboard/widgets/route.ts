@@ -24,6 +24,7 @@ import {
 } from '@/app-layer/usecases/org-dashboard-widgets';
 import { cachedAggregationRead } from '@/lib/cache/aggregation-cache';
 import { AGGREGATIONS } from '@/lib/cache/aggregation-registry';
+import { SHARED_ROW_SCOPE } from '@/lib/cache/list-cache';
 
 interface RouteContext {
     params: Promise<{ orgSlug: string }>;
@@ -35,6 +36,7 @@ export const GET = withApiErrorHandling(
         // Org-scoped aggregation: key on organizationId, not tenantId.
         const widgets = await cachedAggregationRead({
             scopeKey: ctx.organizationId,
+            rowScope: SHARED_ROW_SCOPE,
             aggregation: 'org-dashboard-widgets',
             dependsOn: AGGREGATIONS['org-dashboard-widgets'].dependsOn,
             ttlSeconds: AGGREGATIONS['org-dashboard-widgets'].ttlSeconds,

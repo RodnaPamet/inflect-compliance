@@ -452,6 +452,10 @@ export async function redeemOrgInvite(input: {
     // the owner rule, the last-administrator guard and the audited role
     // change. An existing member keeps their role; changing it is
     // `changeOrgMemberRole`'s job, which asks all three.
+    //
+    // It does record that they joined. Somebody an administrator added
+    // directly has not said so until now, neither for the organization nor
+    // for the workspaces that came with it.
     const txResult = await prisma.$transaction(async (tx) => {
         const key = {
             organizationId_userId: {
@@ -461,8 +465,9 @@ export async function redeemOrgInvite(input: {
         };
         const existing = await tx.orgMembership.findUnique({
             where: key,
-            select: { id: true, role: true },
+            select: { id: true, role: true, acceptedAt: true },
         });
+        const acceptedAt = new Date();
         const membership =
             existing ??
             (await tx.orgMembership.create({
@@ -470,9 +475,21 @@ export async function redeemOrgInvite(input: {
                     organizationId: invite.organizationId,
                     userId: input.userId,
                     role: invite.role,
+                    acceptedAt,
                 },
                 select: { id: true, role: true },
             }));
+        if (existing && !existing.acceptedAt) {
+            await tx.orgMembership.update({ where: { id: existing.id }, data: { acceptedAt } });
+            await tx.tenantMembership.updateMany({
+                where: {
+                    userId: input.userId,
+                    provisionedByOrgId: invite.organizationId,
+                    acceptedAt: null,
+                },
+                data: { acceptedAt },
+            });
+        }
 
         const org = await tx.organization.findUnique({
             where: { id: invite.organizationId },

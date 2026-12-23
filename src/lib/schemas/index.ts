@@ -16,6 +16,7 @@ import { EVIDENCE_DESCRIPTION_MAX } from '@/lib/evidence-description';
 import { RECORDABLE_CHECKLIST_RESULTS } from '@/lib/audit-checklist-results';
 import { RISK_IMPORT_MAX_ROWS } from '@/lib/risk-import-limits';
 import { z } from '@/lib/openapi/zod';
+import { httpUrl } from '@/lib/schemas/http-url';
 import { RECORDABLE_VENDOR_DOCUMENT_TYPES } from '@/lib/vendor-document-types';
 // `AssetType` is a Prisma enum on a NOT NULL column. Declaring it as
 // `z.string()` let any value through Zod and fail at the driver, which
@@ -340,7 +341,7 @@ export const AddContributorSchema = z.object({
 export const LinkEvidenceSchema = z.object({
     kind: z.enum(['FILE', 'LINK', 'INTEGRATION_RESULT']),
     fileId: z.string().optional().nullable(),
-    url: z.string().url().optional().nullable(),
+    url: httpUrl().optional().nullable(),
     note: z.string().optional().nullable(),
 }).strip().openapi('EvidenceLinkRequest', {
     description: 'Attach evidence to a control. LINK kinds carry a URL and create a DRAFT evidence-library record of type LINK, joined to the control and titled by the note, or by the URL when there is none; the response is that record. FILE kinds reference an uploaded FileRecord by `fileId` (required) and are joined to the control as an evidence-library record: the live record that already holds that file when there is one, otherwise a new DRAFT record of type FILE titled by the note, or by the file name when there is none; the response is that record. A file the evidence upload would refuse (type, size, malware scan) or that is not stored is refused. INTEGRATION_RESULT kinds are emitted by automation runs.',
@@ -397,7 +398,7 @@ export const UpdatePolicyMetadataSchema = z.object({
 export const CreatePolicyVersionSchema = z.object({
     contentType: z.enum(['MARKDOWN', 'HTML', 'EXTERNAL_LINK']),
     contentText: z.string().optional().nullable(),
-    externalUrl: z.string().url('Must be a valid URL').optional().nullable(),
+    externalUrl: httpUrl().optional().nullable(),
     changeSummary: z.string().optional().nullable(),
     /**
      * Save as a PROPOSAL rather than demoting the live policy.
@@ -823,21 +824,21 @@ export const AssignTaskSchema = z.object({
 });
 
 export const LinkTaskEvidenceSchema = z.object({
-    url: z.string().url().max(2000),
+    url: httpUrl().max(2000),
     note: z.string().max(2000).nullable().optional(),
 }).strip().openapi('TaskEvidenceLinkRequest', {
     description: 'Attach a URL as evidence on a task. File uploads use the multipart /evidence/uploads endpoint with a taskId.',
 });
 
 export const LinkRiskEvidenceSchema = z.object({
-    url: z.string().url().max(2000),
+    url: httpUrl().max(2000),
     note: z.string().max(2000).nullable().optional(),
 }).strip().openapi('RiskEvidenceLinkRequest', {
     description: 'Attach a URL as evidence on a risk. File uploads use the multipart /evidence/uploads endpoint with a riskId.',
 });
 
 export const LinkAssetEvidenceSchema = z.object({
-    url: z.string().url().max(2000),
+    url: httpUrl().max(2000),
     note: z.string().max(2000).nullable().optional(),
 }).strip().openapi('AssetEvidenceLinkRequest', {
     description: 'Attach a URL as evidence on an asset. File uploads use the multipart /evidence/uploads endpoint with an assetId.',
@@ -902,10 +903,26 @@ const EvidenceRequestFirmFieldsSchema = z
     })
     .strict();
 
+/** A list route's comma-separated values, each checked by `item`; at most 200. */
+const commaList = <T extends z.ZodType<unknown, string>>(item: T) =>
+    z
+        .string()
+        .min(1)
+        .max(13_000)
+        .transform((v) => v.split(','))
+        .pipe(z.array(item).max(200));
+
+/** Several audits and statuses at once, as a list past its cap asks for them (4UH); shared with the client's list. */
+export const EvidenceRequestListNarrowingShape = {
+    auditIds: commaList(z.string().min(1).max(64)).optional(),
+    statuses: commaList(EvidenceRequestStatusSchema).optional(),
+};
+
 export const EvidenceRequestListQuerySchema = z
     .object({
         auditId: z.string().min(1).max(64).optional(),
         status: EvidenceRequestStatusSchema.optional(),
+        ...EvidenceRequestListNarrowingShape,
         mine: z.enum(['REQUESTER', 'REQUESTEE']).optional(),
         overdue: z.enum(['true', 'false']).optional(),
         firmField1: z.string().min(1).max(64).optional(),
@@ -974,11 +991,12 @@ export const UpdateEvidenceRequestSchema = z
         firmFields: EvidenceRequestFirmFieldsSchema.optional(),
         release: EvidenceRequestReleaseSchema.nullable().optional(),
         restrictions: EvidenceRequestRestrictionsSchema.optional(),
+        expectedUpdatedAt: z.string().datetime().optional(),
     })
     .strict()
     .openapi('EvidenceRequestUpdateRequest', {
         description:
-            'A requester changes a draft, open or returned request. Lists of people replace the stored ones; `primaryRequesterId` / `primaryRequesteeId` move a side\'s primary to one of its people, and a side whose primary is removed takes the next person in order. `firmFields` sets the audit firm\'s request fields, a live value of each named field. On a draft, `release` sets the day it opens by itself (null takes the date off). In an audit firm\'s client workspace, `restrictions` sets the switches it names on the client and keeps the others.',
+            'A requester changes a draft, open or returned request. Lists of people replace the stored ones; `primaryRequesterId` / `primaryRequesteeId` move a side\'s primary to one of its people, and a side whose primary is removed takes the next person in order. `firmFields` sets the audit firm\'s request fields, a live value of each named field. On a draft, `release` sets the day it opens by itself (null takes the date off). In an audit firm\'s client workspace, `restrictions` sets the switches it names on the client and keeps the others. `expectedUpdatedAt` is the `updatedAt` of the request the edit was made from: one changed since is refused with a 409 (`EVIDENCE_REQUEST_CHANGED`), and nothing is saved.',
     });
 
 export const OpenEvidenceRequestsSchema = z
@@ -1008,11 +1026,12 @@ export const EvidenceRequestTransitionSchema = z
         transition: z.enum(['SUBMIT', 'ACCEPT', 'RETURN', 'REOPEN', 'CANCEL']),
         reason: z.string().max(5000).nullish(),
         responseNote: z.string().max(5000).nullish(),
+        expectedSubmittedAt: z.string().datetime().optional(),
     })
     .strict()
     .openapi('EvidenceRequestTransitionRequest', {
         description:
-            'SUBMIT (a requestee), ACCEPT, RETURN, REOPEN or CANCEL (a requester). RETURN and REOPEN need a reason. Nobody accepts a response they submitted.',
+            'SUBMIT (a requestee), ACCEPT, RETURN, REOPEN or CANCEL (a requester). RETURN and REOPEN need a reason. Nobody accepts a response they submitted. `expectedSubmittedAt` is the `submittedAt` of the response the decision was made on: another response submitted since is refused with a 409 (`EVIDENCE_REQUEST_CHANGED`). ACCEPT needs it when the client provided any item (400 `SUBMISSION_NOT_NAMED` without it).',
     });
 
 export const ImportEvidenceRequestsSchema = z
@@ -1354,7 +1373,7 @@ export const AddBundleItemSchema = z.object({
 export const CreateVendorSchema = z.object({
     name: z.string().min(1).max(200),
     legalName: z.string().max(300).optional().nullable(),
-    websiteUrl: z.string().url().max(500).optional().nullable(),
+    websiteUrl: httpUrl().max(500).optional().nullable(),
     domain: z.string().max(200).optional().nullable(),
     country: z.string().max(100).optional().nullable(),
     description: z.string().max(5000).optional().nullable(),
@@ -1374,7 +1393,7 @@ export const CreateVendorSchema = z.object({
 export const UpdateVendorSchema = z.object({
     name: z.string().min(1).max(200).optional(),
     legalName: z.string().max(300).optional().nullable(),
-    websiteUrl: z.string().url().max(500).optional().nullable(),
+    websiteUrl: httpUrl().max(500).optional().nullable(),
     domain: z.string().max(200).optional().nullable(),
     country: z.string().max(100).optional().nullable(),
     description: z.string().max(5000).optional().nullable(),
@@ -1398,7 +1417,7 @@ export const CreateVendorDocumentSchema = z.object({
     // take the service-organisation report types out again.
     type: z.enum(RECORDABLE_VENDOR_DOCUMENT_TYPES),
     fileId: z.string().optional().nullable(),
-    externalUrl: z.string().url().max(1000).optional().nullable(),
+    externalUrl: httpUrl().max(1000).optional().nullable(),
     title: z.string().max(300).optional().nullable(),
     validFrom: z.string().optional().nullable(),
     validTo: z.string().optional().nullable(),
@@ -1515,7 +1534,7 @@ export const LinkTestEvidenceSchema = z.object({
     kind: z.enum(['FILE', 'EVIDENCE', 'LINK', 'INTEGRATION_RESULT']),
     fileId: z.string().nullable().optional(),
     evidenceId: z.string().nullable().optional(),
-    url: z.string().url().nullable().optional(),
+    url: httpUrl().nullable().optional(),
     integrationResultId: z.string().nullable().optional(),
     note: z.string().max(2000).nullable().optional(),
 }).strip();

@@ -65,6 +65,12 @@ export interface RunStepFeedRow {
     inputJson: string | null;
     outputJson: string | null;
     /**
+     * The run read a person's own data and this reader is not that person, so
+     * this step's arguments and result are kept back (`withholdStepText`). The
+     * two fields above then hold only what the timeline is drawn from.
+     */
+    textWithheld: boolean;
+    /**
      * The `(tenantId, inputDigest)` key of this step's EU AI Act Art 12 row,
      * or null when the step produced none.
      */
@@ -161,6 +167,61 @@ export interface ProjectableStep {
     actorUserId: string | null;
     /** Optional, so a caller selecting columns that predate Step 2e still fits. */
     subagentName?: string | null;
+    /** Set by `withholdStepText`; absent means nothing was kept back. */
+    textWithheld?: boolean;
+}
+
+/**
+ * The argument members a withheld step keeps, by tool: what the timeline and
+ * the replay are drawn from. A name, a key or a position, never a record's text.
+ */
+const STRUCTURAL_INPUT: ReadonlyMap<string, readonly string[]> = new Map([
+    ['delegate', ['agent', 'taskId', 'fromSeq']],
+    ['task', ['agent', 'taskId', 'fromSeq']],
+    ['checkpoint', ['checkpoint', 'position', 'of']],
+    ['activate_skill', ['name', 'version']],
+    // The data rung this tool reached is decided by the argument being present.
+    ['get_framework_status', ['frameworkKey']],
+]);
+
+/** A name, key, id or version: short, and without the spaces prose needs. */
+const STRUCTURAL_VALUE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/;
+
+function structuralMembers(json: string | null, keys: readonly string[]): string | null {
+    if (!json || keys.length === 0) return null;
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(json);
+    } catch {
+        return null;
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    const record = parsed as Record<string, unknown>;
+    const kept = keys.flatMap((k): [string, unknown][] => {
+        if (!Object.prototype.hasOwnProperty.call(record, k)) return [];
+        const v = record[k];
+        const structural = typeof v === 'number' || (typeof v === 'string' && STRUCTURAL_VALUE.test(v));
+        return structural ? [[k, v]] : [];
+    });
+    return kept.length > 0 ? JSON.stringify(Object.fromEntries(kept)) : null;
+}
+
+/**
+ * A step as a reader who may not see the run's text gets it: what ran, when,
+ * its verdict and its cost, without what was asked or what came back. A
+ * MODEL_CALL step records digests and counts and no text, so it stays whole.
+ */
+export function withholdStepText<T extends Pick<ProjectableStep, 'kind' | 'toolCalled' | 'inputJson' | 'outputJson'>>(
+    step: T,
+): T & { textWithheld: boolean } {
+    if (step.kind === 'MODEL_CALL') return { ...step, textWithheld: false };
+    const { modelTurn } = modelTurnOf(step.kind, step.outputJson);
+    return {
+        ...step,
+        inputJson: structuralMembers(step.inputJson, STRUCTURAL_INPUT.get(step.toolCalled ?? '') ?? []),
+        outputJson: modelTurn ? JSON.stringify({ [MODEL_TURN_KEY]: modelTurn }) : null,
+        textWithheld: step.inputJson !== null || step.outputJson !== null,
+    };
 }
 
 /** The proposal columns the projection groups by step. */
@@ -418,6 +479,7 @@ export function projectRunSteps(
             // from a collapsed panel to the whole page.
             inputJson: s.inputJson,
             outputJson,
+            textWithheld: s.textWithheld === true,
             // A GUARDED parse, and only for this one field — so a malformed
             // blob costs the LINK and not the page.
             decisionDigest: decisionDigestOf(s.inputJson),
