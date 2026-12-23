@@ -17,10 +17,13 @@
  */
 import { DB_AVAILABLE } from './db-helper';
 import { prismaTestClient } from '../helpers/db';
+import { makeRequestContext } from '../helpers/make-context';
+import { runInTenantContext } from '@/lib/db/rls-middleware';
 import { createTenantWithDek, _resetTenantDekCache } from '@/lib/security/tenant-key-manager';
 import { decryptField, encryptField, hashForLookup, _resetKeyCache } from '@/lib/security/encryption';
 import { openTenantSecret } from '@/lib/security/tenant-sealed';
 import { runKeyRotation } from '@/app-layer/jobs/key-rotation';
+import { purgeSoftDeletedTenants } from '@/app-layer/usecases/tenant-purge';
 
 const d = DB_AVAILABLE ? describe : describe.skip;
 
@@ -28,6 +31,7 @@ const d = DB_AVAILABLE ? describe : describe.skip;
 const KEY_A = 'integration-secret-rotation-test-key-a-000000000000'; // pragma: allowlist secret
 const KEY_B = 'integration-secret-rotation-test-key-b-111111111111'; // pragma: allowlist secret
 const SECRET = { apiKey: 'fixture-api-key', clientSecret: 'fixture-client-secret' }; // pragma: allowlist secret
+const KEPT_TEXT = 'fixture incident text';
 
 d('IntegrationConnection.secretEncrypted — master-key rotation', () => {
     const prisma = prismaTestClient();
@@ -123,4 +127,53 @@ d('IntegrationConnection.secretEncrypted — master-key rotation', () => {
         const stranded = await storedSecret(untouched.connection.id);
         expect(() => decryptField(stranded)).toThrow();
     }, 60_000);
+
+    // The purge of a deleted workspace keeps its regulatory records, and they
+    // stay sealed under its own key. So the previous master key is needed after
+    // the purge too, until the rotation has moved that key's wrap.
+    it("a purged workspace's kept records need its rotation before the old key is retired", async () => {
+        async function purgedWorkspace(label: string) {
+            const { tenant, user } = await workspaceWithSecret(label);
+            const { id } = await runInTenantContext(
+                makeRequestContext('ADMIN', { tenantId: tenant.id, userId: user.id }),
+                (db) => db.incident.create({
+                    data: {
+                        tenantId: tenant.id,
+                        reference: 'INC-2026-001',
+                        title: label,
+                        description: KEPT_TEXT,
+                        severity: 'LOW',
+                        incidentType: 'OTHER',
+                        detectedAt: new Date(),
+                        createdByUserId: user.id,
+                    },
+                    select: { id: true },
+                }),
+            );
+            await prisma.tenant.update({ where: { id: tenant.id }, data: { deletedAt: new Date(0) } });
+            await purgeSoftDeletedTenants({ tenantId: tenant.id });
+            expect(await prisma.integrationConnection.count({ where: { tenantId: tenant.id } })).toBe(0);
+            return { tenantId: tenant.id, userId: user.id, incidentId: id };
+        }
+        async function keptText(tenantId: string, incidentId: string): Promise<string> {
+            const [row]: Array<{ description: string }> = await prisma.$queryRawUnsafe(
+                'SELECT "description" FROM "Incident" WHERE "id" = $1',
+                incidentId,
+            );
+            expect(row.description.startsWith('v2:')).toBe(true);
+            return openTenantSecret(tenantId, row.description);
+        }
+
+        useKeys(KEY_A);
+        const rotated = await purgedWorkspace('purged-rotated');
+        const untouched = await purgedWorkspace('purged-untouched');
+
+        useKeys(KEY_B, KEY_A);
+        const result = await runKeyRotation({ tenantId: rotated.tenantId, initiatedByUserId: rotated.userId });
+        expect(result).toEqual(expect.objectContaining({ dekRewrapped: true, totalErrors: 0 }));
+
+        useKeys(KEY_B);
+        expect(await keptText(rotated.tenantId, rotated.incidentId)).toBe(KEPT_TEXT);
+        await expect(keptText(untouched.tenantId, untouched.incidentId)).rejects.toThrow();
+    }, 120_000);
 });

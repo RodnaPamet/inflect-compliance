@@ -214,8 +214,10 @@ jest.mock('@/app-layer/jobs/key-rotation', () => ({
 jest.mock('@/app-layer/jobs/tenant-dek-rotation', () => ({
     runTenantDekRotation: jest.fn(async () => ({
         totalScanned: 0, totalRewritten: 0, totalSkipped: 0, tenantId: 't',
-        previousEncryptedDekCleared: true, perField: {}, totalErrors: 0, jobRunId: 'j',
+        previousEncryptedDekCleared: true, previousDekHeldUntil: null,
+        perField: {}, totalErrors: 0, jobRunId: 'j',
     })),
+    resumeHeldDekRotations: jest.fn(async () => ({ due: 0, enqueued: 0 })),
 }));
 jest.mock('@/app-layer/jobs/automation-event-dispatch', () => ({
     runAutomationEventDispatch: jest.fn(async () => ({
@@ -611,6 +613,20 @@ describe('executorRegistry.execute — result-passthrough executors (mocked deps
         const result = await reg.execute(name, { tenantId: 't1', initiatedByUserId: 'u1' });
         expect(result.success).toBe(false);
         expect(result.errorMessage).toMatch(/3/);
+    });
+
+    it('data-lifecycle finishes the key rotations whose hold is over, and a dry run does not', async () => {
+        const resume = jest.requireMock('@/app-layer/jobs/tenant-dek-rotation')
+            .resumeHeldDekRotations as jest.Mock;
+        resume.mockClear();
+        resume.mockResolvedValueOnce({ due: 2, enqueued: 2 });
+        const result = await reg.execute('data-lifecycle', { dryRun: false });
+        expect(resume).toHaveBeenCalledWith({ tenantId: undefined });
+        expect(result.details).toMatchObject({ heldKeyRotations: { due: 2, enqueued: 2 } });
+
+        resume.mockClear();
+        await reg.execute('data-lifecycle', { dryRun: true });
+        expect(resume).not.toHaveBeenCalled();
     });
 
     // #5307 — a fan-out sweep that isolated failures used to report success,

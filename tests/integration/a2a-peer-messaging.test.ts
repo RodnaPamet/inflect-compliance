@@ -69,6 +69,7 @@ jest.mock('@/app-layer/integrations/mcp/token', () => ({
 import { MembershipStatus, PrismaClient, Role } from '@prisma/client';
 
 import { prismaTestClient } from '../helpers/db';
+import { elapseDekHold } from '../helpers/dek-rotation';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
 import { FakeA2aPeer, newSigningKey } from '../helpers/a2a-fake-peer';
@@ -1737,6 +1738,7 @@ describe('the tenant\'s own signing key', () => {
         expect(tenantRow.encryptedDek).toBeTruthy();
 
         await rotateTenantDek({ tenantId: T1, initiatedByUserId: world[T1].ownerUserId });
+        await elapseDekHold(prisma, T1);
         const swept = await runTenantDekRotation({ tenantId: T1, initiatedByUserId: world[T1].ownerUserId, batchSize: 50 });
         expect({ errors: swept.totalErrors, cleared: swept.previousEncryptedDekCleared }).toEqual({ errors: 0, cleared: true });
         const a2aFields = swept.perField.filter((f) => /^(PeerAgentMessage|PeerAgentKillSwitch|TenantA2aSigningKey)$/.test(f.model));
