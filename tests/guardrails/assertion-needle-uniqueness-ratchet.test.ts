@@ -685,7 +685,10 @@ const HIGH_MULTIPLICITY = 5;
 // read instead of two. Measured.
 // 1096 -> 1094 on 2026-12-22. `jwt-membership-bound` names the write that sets each
 // truncation flag instead of the flag's name anywhere in the file. Measured.
-const AMBIGUOUS_NEEDLE_BASELINE = 1094;
+// 1094 -> 1093 on 2026-12-23. `epic55-user-combobox` no longer names the
+// people picker's own prefix check, which matched at its declaration and its
+// call; a rendered test asserts what the picker shows instead. Measured.
+const AMBIGUOUS_NEEDLE_BASELINE = 1093;
 
 // 1303 (2026-09-21, #2246 batch 7 merge): +1, and a RISE here is a finding, so
 // here is the finding. It is the measured COST of fixing a prose-satisfied

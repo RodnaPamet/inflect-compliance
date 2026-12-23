@@ -36,6 +36,7 @@ import { ORANGEHRM_PROVIDER_ID } from '@/app-layer/integrations/providers/orange
 import { logEvent } from '../events/audit';
 import { assertCanAdmin } from '../policies/common';
 import type { RequestContext } from '../types';
+import { assertMayAuthorizeHrisFeed } from './identity-connection-trust';
 
 interface ConnectionCredentials {
     client: OrangeHrmOAuthClient;
@@ -97,6 +98,7 @@ export async function orangeHrmConsentTarget(
 ): Promise<{ host: string; clientId: string }> {
     assertCanAdmin(ctx);
     const { client } = await orangeHrmCredentialsFor(ctx, connectionId);
+    await runInTenantContext(ctx, (db) => assertMayAuthorizeHrisFeed(db, ctx, connectionId));
     return { host: client.host, clientId: client.clientId };
 }
 
@@ -116,6 +118,8 @@ export async function completeOrangeHrmConsent(
     if (!ctx.userId) throw badRequest('An authorizing user is required');
 
     const creds = await orangeHrmCredentialsFor(ctx, input.connectionId);
+    // Before the code is spent.
+    await runInTenantContext(ctx, (db) => assertMayAuthorizeHrisFeed(db, ctx, input.connectionId));
 
     const secret = await exchangeCodeForOrangeHrmToken({
         client: creds.client,

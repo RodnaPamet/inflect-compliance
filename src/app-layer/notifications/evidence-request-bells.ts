@@ -24,6 +24,7 @@ import type { PrismaClient } from '@prisma/client';
 import { computePermissions } from '@/lib/tenant-context';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { getPermissionsForRole, parsePermissionsJson } from '@/lib/permissions';
+import { isConfinedRole } from '@/lib/roles';
 import type { PrismaTx } from '@/lib/db-context';
 
 /** The choices standing on one request. */
@@ -33,9 +34,6 @@ export interface RequestBellChoices {
 }
 
 const NONE: RequestBellChoices = { on: new Set(), off: new Set() };
-
-/** The roles that never hold a bell choice: they hear a request only through their own namespace. */
-const CONFINED_ROLES = new Set(['CLIENT', 'EXTERNAL_AUDITOR']);
 
 type BellReader = Pick<PrismaClient, 'auditEvidenceRequestBell' | 'tenantMembership'> | PrismaTx;
 
@@ -69,7 +67,8 @@ export async function readRequestBellChoices(
     const readers = new Set(
         memberships
             .filter((m) => {
-                if (CONFINED_ROLES.has(m.role)) return false;
+                // They hear a request only through their own namespace.
+                if (isConfinedRole(m.role)) return false;
                 const role = m.customRole?.baseRole ?? m.role;
                 const app = m.customRole
                     ? parsePermissionsJson(m.customRole.permissionsJson, m.customRole.baseRole)

@@ -59,8 +59,9 @@ interface Roster {
     attestations: Attestation[];
 }
 
-// Every role the server's audience schema accepts (`z.nativeEnum(Role)`).
-const ROLE_VALUES = ['OWNER', 'ADMIN', 'EDITOR', 'READER', 'AUDITOR', 'AI_ADMIN', 'EXTERNAL_AUDITOR'] as const;
+// The roles that can open a policy, so the ones that can be asked to acknowledge
+// it: the server assigns nobody in a confined role (`CONFINED_ROLES`).
+const ROLE_VALUES = ['OWNER', 'ADMIN', 'EDITOR', 'READER', 'AUDITOR', 'AI_ADMIN'] as const;
 
 export function PolicyAcknowledgementsPanel({
     policyId,

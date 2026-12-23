@@ -1374,6 +1374,14 @@ new tenant-membership creation path).
   `ctx.client` matches nothing. An ACTIVE Client is an eligible requestee in
   `readEligibility` without `evidence.upload` (and, since 3d, the only one in
   an audit-edition workspace).
+- **A read that turns members into recipients names the role.** A person
+  re-invited as an External auditor or a Client can still be named on older
+  records, and opens none of them, so the read carries
+  `role: { notIn: [...CONFINED_ROLES] }` (`src/lib/roles.ts`), or one stored
+  person goes through `resolveWorkspaceRecipient`. The exception is an evidence
+  request: a Client hears of one it is asked for (`mayHearOfEvidenceRequest`).
+  `tests/guards/workspace-notice-recipients-name-a-role.test.ts` holds it, with
+  no exemption list.
 - Custom roles: `TenantCustomRole` model with `permissionsJson` overrides, referenced via `TenantMembership.customRoleId`
 - **A role-layered module's keys come from the person's role WITHIN the module**
   (owner decision 802; the Islestone module map, section 5; today only PM). The
@@ -1943,6 +1951,27 @@ sequence.
 | `IdentityAccountLink` | `identity-account-link.ts::reconcileIdentityAccountLinks`, whose ONLY caller is `reconcileLinksAfterSync` inside `runIdentitySyncJob` |
 | `Employee` | `personnel.ts::createEmployee` (MANUAL; a `TERMINATED` row takes `admin.tenant_lifecycle`, 403 `TERMINATED_EMPLOYEE_IS_OWNER_TIER`, and one `emailKey` is one row), `personnel.ts::setEmployeeManager` (the `managerEmployeeId` COLUMN only, #2492) and `hris-sync.ts` (HRIS). There is still **no update path** for an employee's status outside HRIS sync — the manager path cannot reach that column, and `tests/guards/employee-status-single-write-seam.test.ts` fails if it ever does, or if a third file starts writing an `Employee` row at all |
 
+**Choosing the systems the passes act on is Owner-tier while either direction is
+above DISABLED** (`usecases/identity-connection-trust.ts`, reason
+`IDENTITY_CONNECTION_IS_OWNER_TIER`, a 403 and an `AUTHZ_DENIED` row): the HRIS
+connection both passes believe, and the directory connection they write through
+(`WRITABLE_IDENTITY_PROVIDERS`). Creating or switching one on, changing any of
+its configuration or its credential, or granting a directory
+`writesEnabled` / `joinerWritesEnabled` then needs `admin.tenant_lifecycle`.
+Naming one, the settings only its own checks read (`NOT_A_TRUST_FIELD`; a field
+not listed there is held), an HRIS write-back opt-in, preparing one switched off,
+sync and Test stay on `admin.manage`, and so do the two brakes, withdrawing a
+write grant and switching one OFF. Every writer asks it: the connection upsert,
+inside its own transaction, and the Workday and OrangeHRM consents, at the start
+and again before the code is spent. While both directions are DISABLED an ADMIN
+sets all of it up, so the write-policy page names each enabled feed and
+directory, and what the directory permits, before an owner widens.
+
+**One enabled HRIS connection per tenant is held under a lock.** A save that
+leaves one enabled takes `lockHrisConnections` (`usecases/hris-connection-lock.ts`,
+an advisory transaction lock) before it reads anything, because the check counts
+other rows and then writes its own. Switching one off never waits for it.
+
 **The link reconcile lives in the JOB, not the usecase.** `runIdentitySync` (which
 the manual "Sync now" route calls) enumerates the directory; `runIdentitySyncJob`
 enumerates *and then* reconciles links. So a manual sync fills the roster and
@@ -2372,7 +2401,9 @@ that nearly went wrong:
 - **Any new origin rule kind MUST go in `ORIGIN_KINDS`.** That `Set` is the whole
   population of `originFieldsFor`, which is the whole population of
   `redirectsStoredCredential`. A host-bearing field outside it can be repointed at
-  an attacker's host while keeping the stored credential. `originFieldsFor` used to
+  an attacker's host while keeping the stored credential. A field that names WHOSE
+  account at the vendor's one host the credential is presented to is an origin
+  too: `vendorSubdomain`, or `vendorTenant` for an id in the request path. `originFieldsFor` used to
   filter on two kinds spelled out inline beneath a docstring promising a third
   would be covered automatically — it would not have been, and adding
   `publicOrigin` is what proved it.

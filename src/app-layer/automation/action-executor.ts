@@ -27,6 +27,7 @@ import { AppError } from '@/lib/errors/types';
 import { permissionsForMembership, resolveModuleRoles, withHeldModules } from '@/lib/permissions';
 import { readHeldModules, readModuleJobAdmission } from '@/lib/server/module-grants.server';
 import type { GrantedModuleId } from '@/lib/modules/gate';
+import { CONFINED_ROLES } from '@/lib/roles';
 import { runModuleRuleAction } from './module-actions';
 import { computePermissions } from '@/lib/tenant-context';
 import type { RequestContext } from '../types';
@@ -339,10 +340,16 @@ async function notifyUser(
     // Only notify ACTIVE members of the firing tenant — drops stale/foreign ids
     // (tenant-isolation safety + avoids a dangling-FK insert), and a member an
     // admin has since deactivated or who has not yet joined (#5305): the bell
-    // row carries the rule's name and message, which is business content.
+    // row carries the rule's name and message, which is business content, so a
+    // role confined to its own namespace is left out too.
     // The SLA sweep's breach recipients are filtered the same way.
     const members = await db.tenantMembership.findMany({
-        where: { tenantId: event.tenantId, userId: { in: requested }, status: 'ACTIVE' },
+        where: {
+            tenantId: event.tenantId,
+            userId: { in: requested },
+            status: 'ACTIVE',
+            role: { notIn: [...CONFINED_ROLES] },
+        },
         select: { userId: true },
     });
     const userIds = members.map((m: { userId: string }) => m.userId);
