@@ -298,8 +298,11 @@ describe('an executor that computes a refusal must report one', () => {
             // 118 since `pm-electrical-pack-pdf` (Islestone module A34j). Somebody who
             // may no longer ask, and a missing store, are errors that are not
             // retried; a canvas with no pack to draw any more is PASSED in words.
-            callSites: 128,
-            carryingASignal: 26,
+            // 128 since `pm-checklist-record-send` (Islestone module A33e), which carries
+            // one: a record the quarter hour's run could not send is an error, tried
+            // again; one whose people were told already is PASSED in words.
+            callSites: 129,
+            carryingASignal: 27,
             withoutASignal: 102,
         });
     });
