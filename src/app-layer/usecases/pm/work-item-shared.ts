@@ -70,8 +70,8 @@ export function reviewSummaryOfRows(rounds: WorkItemListRow['reviewRounds']): Re
         rounds.map((r) => ({
             number: r.number,
             status: r.status,
-            stepCount: r.steps.length,
-            steps: r.steps.filter((s) => s.status === 'OPEN').map((s) => ({ name: s.name, dueOn: dateOnly(s.dueOn), pendingCount: s.reviewers.length })),
+            stepCount: r.stepCount,
+            steps: r.steps.map((s) => ({ name: s.name, dueOn: dateOnly(s.dueOn), pendingCount: s.pendingCount })),
         })),
     );
 }
