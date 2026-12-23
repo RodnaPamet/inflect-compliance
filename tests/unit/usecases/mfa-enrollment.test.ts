@@ -24,7 +24,7 @@ jest.mock('@/lib/prisma', () => {
         tenant: { findUnique: jest.fn() },
         tenantMembership: { findUnique: jest.fn(), findMany: jest.fn() },
         tenantSecuritySettings: { findMany: jest.fn() },
-        userSession: { findUnique: jest.fn() },
+        userSession: { findUnique: jest.fn(), updateMany: jest.fn() },
         userMfaEnrollment: {
             findUnique: jest.fn(),
             findMany: jest.fn(),
@@ -73,6 +73,7 @@ import {
     removeMfaEnrollment,
 } from '@/app-layer/usecases/mfa-enrollment';
 import { prisma } from '@/lib/prisma';
+import { currentSessionIdFromCookies } from '@/lib/security/session-tracker';
 import {
     generateTotpSecret,
     generateTotpUri,
@@ -255,6 +256,31 @@ describe('verifyMfaEnrollment', () => {
                 }),
             }),
         );
+    });
+
+    it("counts the accepted code as this session's pass, bound to a live session of the caller", async () => {
+        // Held at sign-in until they enrol, a person was asked for a second
+        // code straight after the first.
+        const pass = prisma.userSession.updateMany as jest.Mock;
+        mockEnrollFind.mockResolvedValue(enrolled as never);
+        mockDecrypt.mockReturnValue('JBSWY3DPEHPK3PXP');
+
+        mockVerify.mockReturnValue(null);
+        await verifyMfaEnrollment(userCtx, { code: '000000' });
+        expect(pass).not.toHaveBeenCalled();
+
+        mockVerify.mockReturnValue(1000);
+        await verifyMfaEnrollment(userCtx, { code: '654321' });
+        expect(pass).toHaveBeenCalledWith({
+            where: { sessionId: 'sess-1', userId: 'u1', revokedAt: null, expiresAt: { gt: expect.any(Date) } },
+            data: { mfaPassedTenantIds: { push: 't1' } },
+        });
+
+        // A request naming no session has nothing to bind the pass to.
+        pass.mockClear();
+        (currentSessionIdFromCookies as jest.Mock).mockResolvedValueOnce(null);
+        await expect(verifyMfaEnrollment(userCtx, { code: '654321' })).resolves.toMatchObject({ success: true });
+        expect(pass).not.toHaveBeenCalled();
     });
 });
 

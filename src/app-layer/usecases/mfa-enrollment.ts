@@ -177,6 +177,20 @@ export async function verifyMfaEnrollment(
         },
     });
 
+    // The code just accepted is the proof a challenge asks for, so it counts
+    // as this session's pass here. Without it, somebody held at sign-in until
+    // they enrol was asked for a second code straight after the first, and had
+    // to wait for the authenticator to show one. It adds nothing an attacker
+    // lacks: whoever enrolled the authenticator could answer the challenge.
+    // No live session named: nothing is recorded, and the challenge asks.
+    const sessionId = await currentSessionIdFromCookies();
+    if (sessionId) {
+        await prisma.userSession.updateMany({
+            where: { sessionId, userId: ctx.userId, revokedAt: null, expiresAt: { gt: new Date() } },
+            data: { mfaPassedTenantIds: { push: ctx.tenantId } },
+        });
+    }
+
     recordMfaEnrolled({ method: 'totp' });
     // The second factor now applies at sign-in: the event an auditor of an
     // authentication control most needs, and it was not recorded (#4646).

@@ -43,7 +43,7 @@ import { useParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { Popover } from '@/components/ui/popover';
-import { CircleUser, ShieldCheck, ShieldKeyhole, UserArrowRight } from '@inflect/ui/components/ui/icons/glyphs';
+import { CircleQuestion, CircleUser, ShieldCheck, ShieldKeyhole, UserArrowRight } from '@inflect/ui/components/ui/icons/glyphs';
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
 import { useCurrentBreadcrumbs } from './breadcrumbs-store';
 // PR-2 — OrgIdentityPill retired in favour of OrgWorkspaceSwitcher
@@ -66,6 +66,12 @@ interface TopChromeProps {
      * so this shared file names no second product.
      */
     brand?: { initials: string; ariaLabel: string };
+    /**
+     * Where the account menu's Help row goes, supplied by the host. Absent,
+     * the menu has no Help row. Infleqt Audit passes its guides (5b); the
+     * address is the host's, so this shared file names no help site.
+     */
+    helpHref?: string;
     /**
      * Sign-out, handed down rather than imported. T08 (#3003) took `signOut`
      * out of `<UserMenu>` so a vendoring product does not inherit a
@@ -136,7 +142,7 @@ interface TopChromeProps {
  * variant + URL params: tenant → `/t/<slug>/dashboard`,
  * org → `/org/<slug>` (org root).
  */
-export function TopChrome({ variant, user, onMobileMenuClick, onLogout, actions, brand }: TopChromeProps) {
+export function TopChrome({ variant, user, onMobileMenuClick, onLogout, actions, brand, helpHref }: TopChromeProps) {
     const t = useTranslations('nav');
     const tSecurity = useTranslations('account.security');
     const tProfile = useTranslations('account.profile');
@@ -283,6 +289,23 @@ export function TopChrome({ variant, user, onMobileMenuClick, onLogout, actions,
                                         />
                                         <span>{t('multiFactorAuth')}</span>
                                     </Link>
+                                ) : null}
+                                {helpHref ? (
+                                    <a
+                                        href={helpHref}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        role="menuitem"
+                                        id="user-menu-help"
+                                        onClick={close}
+                                        className={USER_MENU_ROW_CLASS}
+                                    >
+                                        <CircleQuestion
+                                            className="h-4 w-4 flex-shrink-0"
+                                            aria-hidden="true"
+                                        />
+                                        <span>{t('help')}</span>
+                                    </a>
                                 ) : null}
                                 <Popover.Separator />
                                 <button

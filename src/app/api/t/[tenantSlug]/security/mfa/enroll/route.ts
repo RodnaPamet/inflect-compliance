@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { auth } from '@/auth';
 import { getTenantCtx } from '@/app-layer/context';
 import { getUserMfaStatus } from '@/app-layer/usecases/mfa';
 import { removeMfaEnrollment } from '@/app-layer/usecases/mfa-enrollment';
@@ -16,7 +17,8 @@ export const GET = withApiErrorHandling(async (
 ) => {
     const params = await paramsPromise;
     const ctx = await getTenantCtx(params, req);
-    const status = await getUserMfaStatus(ctx);
+    const session = await auth();
+    const status = await getUserMfaStatus(ctx, session?.user?.tenantId);
 
     return jsonResponse(status);
 });

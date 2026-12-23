@@ -22,7 +22,12 @@
  *     `MODULE_BILLING_EVENT_ID_REUSED`, and writes nothing.
  *   - An event no later than the subscription's last event is STALE and
  *     changes nothing (`planModuleBillingEvent`), so an upgrade replayed after
- *     a downgrade never brings the downgraded right back.
+ *     a downgrade never brings the downgraded right back. An event that would
+ *     create a subscription is also judged against the organization's other
+ *     subscriptions sharing a module with it (`billingContextOf`, P12.H): a
+ *     second trial of a module is refused, and an event no later than what
+ *     they have seen is STALE, so a late ERP activation cannot reopen ERP
+ *     after Business was downgraded to CRM.
  *   - Events for one organization are written one at a time, under its
  *     advisory lock (`org-module-subscription:<organizationId>`), taken first
  *     in the transaction, so two events at once are judged in turn against
@@ -100,6 +105,7 @@ import {
     type ModuleSubscriptionStatusId,
 } from '@/lib/billing/module-plans';
 import {
+    billingContextOf,
     planModuleBillingEvent,
     type ModuleBillingEventKindId,
     type ModuleBillingPlan,
@@ -317,12 +323,14 @@ export async function recordModuleBillingEvent(input: ModuleBillingEventInput): 
             const sharing = MODULE_OFFERS.filter(
                 (o) => o !== input.offer && OFFER_MODULES[o].some((m) => OFFER_MODULES[input.offer].includes(m)),
             );
-            const heldOnSharedModule =
-                (await tx.organizationModuleSubscription.count({
-                    where: { organizationId: org.id, offer: { in: sharing as ModuleOffer[] }, paymentHeldSince: { not: null } },
-                })) > 0;
+            // The organization's other subscriptions on a shared module, one per offer at most.
+            const others = await tx.organizationModuleSubscription.findMany({
+                where: { organizationId: org.id, offer: { in: sharing as ModuleOffer[] } },
+                select: { offer: true, paymentHeldSince: true, lastEventAt: true },
+                take: MODULE_OFFERS.length,
+            });
             const now = new Date();
-            const plan = planModuleBillingEvent(before, input, now, { heldOnSharedModule });
+            const plan = planModuleBillingEvent(before, input, now, billingContextOf(input.offer, others));
 
             let after: SubscriptionRow | null = before;
             if (plan.outcome === 'APPLIED' || plan.outcome === 'IGNORED') {

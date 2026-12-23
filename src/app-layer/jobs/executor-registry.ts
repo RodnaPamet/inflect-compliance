@@ -680,6 +680,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         + agentVisitPurge.purged
         + retentionResults.reduce((s, r) => s + r.expired, 0)
         + tenantPurge.reduce((s, r) => s + r.totalRows, 0);
+    const rowsFailed = purgeResults.reduce((s, r) => s + r.failed, evidencePurge.failed);
 
     return makeResult(
         'data-lifecycle', startedAt, startMs,
@@ -691,6 +692,8 @@ executorRegistry.register('data-lifecycle', async (payload) => {
             agentVisitPurge, retentionResults, tenantPurge, managedAgentsCleanup, codeSandboxes, workIqTokensExpired, workIqToolListsExpired,
             fileReleases,
         },
+        // Reported last: a row that failed held back no other row and no later step.
+        fanOutOutcome('data-lifecycle', rowsFailed, 'record(s) could not be purged'),
     );
 });
 

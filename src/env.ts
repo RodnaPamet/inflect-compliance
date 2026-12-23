@@ -9,9 +9,10 @@ import '@/lib/zod-jitless';
 import { parseCidr } from "@/lib/security/cidr";
 import { createEnv } from '@t3-oss/env-nextjs';
 import { z } from 'zod';
-import { DEV_FALLBACK_DATA_ENCRYPTION_KEY } from '@/lib/security/encryption-constants';
+import { DEV_FALLBACK_DATA_ENCRYPTION_KEY, isPlaceholderEncryptionKey } from '@/lib/security/encryption-constants';
 import { AGENT_FLUE_MODEL_DEFAULT } from '@/lib/ai/model-defaults';
 import { checkWebBotAuthSeed, seedRefusalMessage } from '@/lib/web-bot-auth/seed';
+import { templatePasswordRefusal, templateSecretRefusal } from '@/lib/security/template-secrets';
 
 /**
  * Treat an EMPTY value as absent — #4564, and it is load-bearing rather than
@@ -31,6 +32,17 @@ import { checkWebBotAuthSeed, seedRefusalMessage } from '@/lib/web-bot-auth/seed
 const emptyToUndefined = <T extends z.ZodTypeAny>(schema: T) =>
     z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), schema);
 
+/** In production, refuse a secret still holding an environment template's published value. */
+const notTemplateSecret = (name: string) => (val: string, ctx: z.RefinementCtx) => {
+    const message = templateSecretRefusal(name, val, process.env);
+    if (message) ctx.addIssue({ code: z.ZodIssueCode.custom, message });
+};
+/** The same for the password inside a connection URL. */
+const notTemplatePassword = (name: string) => (val: string, ctx: z.RefinementCtx) => {
+    const message = templatePasswordRefusal(name, val, process.env);
+    if (message) ctx.addIssue({ code: z.ZodIssueCode.custom, message });
+};
+
 export const env = createEnv({
     /**
      * Specify your server-side environment variables schema here. This way you can ensure the app
@@ -38,18 +50,20 @@ export const env = createEnv({
      */
     server: {
         NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-        DATABASE_URL: z.string().url(),
+        DATABASE_URL: z.string().url().superRefine(notTemplatePassword('DATABASE_URL')),
         // Direct connection to Postgres (bypasses PgBouncer).
         // Used by Prisma for migrations, schema push, and introspection.
         // Falls back to DATABASE_URL if not set (non-pooled environments).
-        DIRECT_DATABASE_URL: z.string().url().optional(),
+        DIRECT_DATABASE_URL: z.string().url()
+            .superRefine(notTemplatePassword('DIRECT_DATABASE_URL')).optional(),
         // Read-replica connection string (via the replica's PgBouncer).
         // When set, reads explicitly marked as replica-tolerant
         // (dashboards, aggregations, reporting) route to the replica via
         // `prismaRead` + `runInTenantReadContext`; writes + read-after-write
         // + auth/billing stay on DATABASE_URL. Unset = single-DB mode
         // (all traffic on DATABASE_URL). See docs/database-routing.md.
-        DATABASE_READ_URL: z.string().url().optional(),
+        DATABASE_READ_URL: z.string().url()
+            .superRefine(notTemplatePassword('DATABASE_READ_URL')).optional(),
 
         // Redis (rate limits, BullMQ jobs, session/cache coordination)
         //
@@ -116,7 +130,9 @@ export const env = createEnv({
                             'and the job queue all live there. Set a password: ' +
                             'redis://:PASSWORD@HOST:6379 (or rediss:// for TLS).',
                     });
+                    return;
                 }
+                notTemplatePassword('REDIS_URL')(val, ctx);
             }),
 
         // NextAuth
@@ -130,8 +146,10 @@ export const env = createEnv({
             (str) => process.env.VERCEL_URL ? process.env.VERCEL_URL : str,
             process.env.VERCEL ? z.string().optional() : z.string().url()
         ),
-        AUTH_SECRET: z.string().min(16, "AUTH_SECRET must be at least 16 characters long"),
-        JWT_SECRET: z.string().min(16, "JWT_SECRET must be at least 16 characters long"),
+        AUTH_SECRET: z.string().min(16, "AUTH_SECRET must be at least 16 characters long")
+            .superRefine(notTemplateSecret('AUTH_SECRET')),
+        JWT_SECRET: z.string().min(16, "JWT_SECRET must be at least 16 characters long")
+            .superRefine(notTemplateSecret('JWT_SECRET')),
 
         // Providers
         GOOGLE_CLIENT_ID: z.string().min(1, "Google Client ID is required"),
@@ -143,6 +161,10 @@ export const env = createEnv({
         // Rate Limiting
         RATE_LIMIT_ENABLED: z.enum(["0", "1"]).optional(),
         RATE_LIMIT_MODE: z.enum(["upstash", "memory"]).default("upstash"),
+        // Every sign-in owes a second factor unless this is "0". Unset is ON,
+        // except under AUTH_TEST_MODE=1. Read only by
+        // src/lib/auth/second-factor-floor.ts.
+        MFA_REQUIRED_FOR_EVERYONE: z.enum(["0", "1"]).optional(),
         // AUTH_TEST_MODE must NEVER be "1" in production. It is not a
         // single switch — setting it strips four production controls at
         // once, each in a different file, none of which announces itself:
@@ -287,6 +309,15 @@ export const env = createEnv({
                             'DATA_ENCRYPTION_KEY equals the documented dev ' +
                             'fallback. Refusing to boot — generate a real ' +
                             'key with: openssl rand -base64 48',
+                    });
+                }
+                if (isPlaceholderEncryptionKey(val)) {
+                    ctx.addIssue({
+                        code: z.ZodIssueCode.custom,
+                        message:
+                            'DATA_ENCRYPTION_KEY is still the placeholder from ' +
+                            'an environment template. Refusing to boot — ' +
+                            'generate a real key with: openssl rand -base64 48',
                     });
                 }
             }),
@@ -1024,6 +1055,7 @@ export const env = createEnv({
         RATE_LIMIT_ENABLED: process.env.RATE_LIMIT_ENABLED,
         RATE_LIMIT_MODE: process.env.RATE_LIMIT_MODE,
         AUTH_TEST_MODE: process.env.AUTH_TEST_MODE,
+        MFA_REQUIRED_FOR_EVERYONE: process.env.MFA_REQUIRED_FOR_EVERYONE,
         PM_E2E_TODAY: process.env.PM_E2E_TODAY,
         AUTH_REQUIRE_EMAIL_VERIFICATION: process.env.AUTH_REQUIRE_EMAIL_VERIFICATION,
         UPSTASH_REDIS_REST_URL: process.env.UPSTASH_REDIS_REST_URL,

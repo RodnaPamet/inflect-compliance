@@ -488,9 +488,8 @@ describe('decidePolicyApproval', () => {
         approvals.getById.mockResolvedValue(revisionApproval as any);
         mockDb.policyVersion.findFirst.mockResolvedValue({ createdById: 'author-2' });
         approvals.decide.mockResolvedValue({ id: 'ap-1', policyVersionId: 'v2' } as any);
-        mockDb.user.findUnique
-            .mockResolvedValueOnce({ email: 'req@example.com', name: null })
-            .mockResolvedValueOnce({ name: null });
+        mockDb.tenantMembership.findFirst.mockResolvedValue({ user: { email: 'req@example.com', name: null } });
+        mockDb.user.findUnique.mockResolvedValue({ name: null });
 
         const noSlug = makeRequestContext('ADMIN', { tenantSlug: undefined });
         await decidePolicyApproval(noSlug, 'p1', 'ap-1', { decision: 'APPROVED' });
@@ -518,7 +517,7 @@ describe('decidePolicyApproval', () => {
             policy: { ...revisionApproval.policy, status: 'IN_REVIEW' },
         } as any);
         approvals.decide.mockResolvedValue({ id: 'ap-1', policyVersionId: 'v2' } as any);
-        mockDb.user.findUnique.mockResolvedValue({ email: null, name: 'Nameless' });
+        mockDb.tenantMembership.findFirst.mockResolvedValue({ user: { email: null, name: 'Nameless' } });
 
         await decidePolicyApproval(ctx, 'p1', 'ap-1', { decision: 'REJECTED', comment: '  ' });
 

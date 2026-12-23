@@ -26,6 +26,8 @@ export default async function CrmOverviewPage({ params }: { params: Promise<{ te
             reviewsFinance={isCrmFinanceReviewer(ctx)}
             readsMarketing={isCrmSuppressionReader(ctx)}
             fulfils={fulfils}
+            mayCreateLeads={holdsCrmKey(ctx, 'leads_manage')}
+            mayImport={holdsCrmKey(ctx, 'import')}
         />
     );
 }

@@ -118,8 +118,13 @@ describe('the workflow judges and records every night, and commits nothing', () 
     });
 
     it('holds no write permission to the repository and opens no pull request', () => {
-        const perms = (yaml.load(text) as { permissions: Record<string, string> }).permissions;
-        expect(perms).toEqual({ contents: 'read', issues: 'write' });
+        const wf = yaml.load(text) as {
+            permissions: Record<string, string>;
+            jobs: Record<string, { permissions?: Record<string, string> }>;
+        };
+        expect(wf.permissions).toEqual({ contents: 'read' });
+        const own = Object.entries(wf.jobs).filter(([, job]) => job.permissions).map(([id, job]) => [id, job.permissions]);
+        expect(own).toEqual([['issue', { issues: 'write' }]]);
         expect(text).not.toMatch(/git push|gh pr create|pulls -X POST|-X POST[^\n]*\/pulls/);
     });
 });

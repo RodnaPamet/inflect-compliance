@@ -548,6 +548,7 @@
     "brandHome": "Inflect Compliance — go to dashboard",
     "brandHomeNamed": "{initials}: Inflect Compliance — go to dashboard",
     "brandHomeAuditNamed": "{initials}: Infleqt Audit — go to dashboard",
+    "help": "Help",
     "accountMenu": "Account menu",
     "noBreadcrumbs": "No breadcrumbs",
     "openOrgNavigationMenu": "Open organization navigation menu",
@@ -6556,11 +6557,12 @@
       "mfaPolicyTooltipAria": "About the MFA policy",
       "mfaPolicyTooltip": "Applies tenant-wide on the next login. Switching to Required forces everyone who isn't enrolled into the enrolment flow before they can access any page.",
       "mfaPolicyDesc": "Configure whether MFA is required, optional, or disabled for your organization.",
+      "mfaEverySignInRequired": "Everyone gives an MFA code once at every sign-in, whatever this setting says. The options below decide whether this workspace also asks people who gave that code in another workspace.",
       "mfaClientsAlwaysRequired": "Client people always sign in with MFA, whatever this setting says.",
       "policy": {
         "DISABLED": {
           "label": "Disabled",
-          "description": "MFA is not checked at sign-in, even for users who have enrolled. Users can still set up an authenticator app, and existing enrollments are kept."
+          "description": "This workspace adds no MFA check of its own at sign-in, even for users who have enrolled. Users can still set up an authenticator app, and existing enrollments are kept."
         },
         "OPTIONAL": {
           "label": "Optional",
@@ -8470,7 +8472,9 @@
       "connectionName": "Connection Name",
       "namePlaceholder": "e.g. Acme GitHub Org",
       "nameInvalidCharacters": "A connection name can't contain control characters or broken characters. Remove them and save again.",
-      "credentialHostChanged": "This address points the connection at a different host, so its stored credential was not used. Edit the connection, type the credential again with the new address, and save.",
+      "credentialHostChanged": "This change points the connection at a different host or account, so its stored credential was not used. Edit the connection, type the credential again with this change, and save.",
+      "identityConnectionOwnerOnly": "The directory write policy is on, so only an owner can connect an HR system or a directory Inflect writes to, switch one on, or change its address, settings, credentials or write permissions. Nothing was changed. Ask an owner to do it.",
+      "identityConnectionsHeldNotice": "The directory write policy is on, so only an owner can connect an HR system or a directory Inflect writes to, switch one on, or change its address, settings, credentials or write permissions. You can still rename the connection, sync it, test it, take a write permission away and switch it off.",
       "configuration": "Configuration",
       "secrets": "Secrets",
       "hide": "Hide",
@@ -9882,6 +9886,16 @@
       "breadcrumb": "Directory write policy",
       "title": "Directory write policy",
       "intro": "Whether this product may act on accounts in your identity directory, and how far. Each direction widens one rung at a time; narrowing is always available and takes effect on the next pass.",
+      "hrisFeed": "Leavers and joiners are read from this HR system: {feeds}. While either direction is above Off, only an owner can change which HR system that is.",
+      "hrisFeedNone": "No HR system is switched on, so nothing reports new leavers or joiners.",
+      "directory": "Leavers and joiners are acted on in this directory: {directories}. While either direction is above Off, only an owner can change which directory that is, or allow Inflect to write to it.",
+      "directoryNone": "No directory Inflect can write to is switched on, so no account can be disabled or created.",
+      "directoryWrites": {
+        "none": "{name}, writes not allowed",
+        "leaver": "{name}, disabling accounts allowed",
+        "joiner": "{name}, creating accounts allowed",
+        "both": "{name}, disabling and creating accounts allowed"
+      },
       "forbidden": "Only an owner can view or change the directory write policy.",
       "loading": "Loading the current policy…",
       "loadError": "Couldn't load the directory write policy.",
@@ -10294,7 +10308,71 @@
         "name": "Process canvas",
         "description": "Map business and IT processes as a diagram, with controls placed on the connections between steps. Turning this off hides the surface; your process data is kept and reappears unchanged if you turn it back on."
       },
-      "breadcrumb": "Modules"
+      "breadcrumb": "Modules",
+      "records": {
+        "title": "Module records",
+        "description": "Take a module's records away as files, one file for each kind of record. This works while the module is in use, read only or suspended, and for the exit window after its plan ends, even when the module's own pages are closed.",
+        "loadFailed": "Whether the module records can be exported could not be read",
+        "retry": "Try again",
+        "closed": "Export closed",
+        "windowClosed": "These records cannot be exported now. They can be exported while the module's plan is in use, read only or suspended, and until its exit window closes.",
+        "nothingYet": "This module has no records to export yet.",
+        "running": "Collecting {kind}: {count, plural, one {# record} other {# records}} so far.",
+        "done": "{kind} saved: {count, plural, one {# record} other {# records}}.",
+        "failedHeading": "The file was not made",
+        "failedBody": "The records could not be read in full, so nothing was saved. Try again.",
+        "tooLarge": "This kind holds more records than this page can collect into one file, so nothing was saved.",
+        "module": {
+          "CRM": "CRM",
+          "ERP": "ERP",
+          "PM": "Islestone"
+        },
+        "kind": {
+          "accounts": "Accounts",
+          "people": "People",
+          "accountPeople": "People at accounts",
+          "leads": "Leads",
+          "deals": "Deals",
+          "quoteRevisions": "Quote revisions"
+        },
+        "phase": {
+          "NOT_GOVERNED": "Not sold by plan",
+          "SELF_HOSTED_DEFAULT": "Self-hosted",
+          "NO_SUBSCRIPTION": "No plan",
+          "TRIAL": "Trial",
+          "TRIAL_GRACE": "Trial grace period",
+          "ACTIVE": "Active plan",
+          "PAST_DUE_GRACE": "Payment grace period",
+          "LAPSED": "Read only",
+          "SUSPENDED": "Suspended",
+          "ENDED_EXIT_WINDOW": "Exit window",
+          "ENDED": "Ended",
+          "UNKNOWN": "State not known"
+        }
+      }
+    },
+    "moduleAgentUsage": {
+      "title": "Agents by module",
+      "description": "Each module's agent tools run on the agent engine this workspace chose, beside every other tool. Counts are for the last {days} days.",
+      "loadFailed": "How agents use the modules could not be read",
+      "retry": "Try again",
+      "withoutToolsHint": "This module offers agents no tools yet.",
+      "toolsOffered": "Agent tools",
+      "agentsGranted": "Agents granted a tool",
+      "atLeast": "at least {count}",
+      "toolCalls": "Tool calls",
+      "proposals": "Proposals",
+      "proposalCounts": "{pending} waiting, {accepted} accepted, {rejected} rejected, {expired} expired",
+      "quarantined": "Held back by the output guard: {count, plural, one {# proposal} other {# proposals}}.",
+      "module": {
+        "CRM": "CRM",
+        "ERP": "ERP",
+        "PM": "Islestone"
+      },
+      "access": {
+        "FULL": "Full use",
+        "READ_ONLY": "Read only"
+      }
     },
     "reviewQuality": {
       "title": "Review quality",
@@ -17334,7 +17412,7 @@
     "invalidCode": "Invalid code. Please check your authenticator app and try again.",
     "verifyFailed": "Verification failed. Please try again.",
     "enrollRequiredTitle": "Set up multi-factor authentication",
-    "enrollRequiredBody": "This workspace requires multi-factor authentication. Set up an authenticator app to continue.",
+    "enrollRequiredBody": "Signing in needs a code from an authenticator app, such as Microsoft Authenticator or Google Authenticator. Set one up to continue.",
     "setUpMfa": "Set up MFA",
     "verifyTitle": "Verify it's you",
     "verifyBody": "Enter the 6-digit code from your authenticator app to continue.",
@@ -17359,7 +17437,7 @@
     "enrolled": "Enrolled",
     "notEnrolled": "Not Enrolled",
     "enrolledSince": "Enrolled since {date}",
-    "orgRequires": "Your organization requires MFA. You must enroll to continue using the application.",
+    "orgRequires": "Signing in needs MFA. Set up an authenticator app to continue.",
     "starting": "Starting...",
     "removeMfa": "Remove MFA",
     "setUpAuthTitle": "Set Up Authenticator App",
@@ -18857,7 +18935,38 @@
       "tenantCreationFailed": "The workspace was not created. Try again.",
       "unexpectedCreate": "The workspace was not created. Try again.",
       "creating": "Creating…",
-      "createTenant": "Create workspace"
+      "createTenant": "Create workspace",
+      "subtitleModules": "A workspace keeps one company's or team's records apart from every other. You become its owner, and every other owner and admin of this organization gets Admin access to it.",
+      "modulesLabel": "Modules",
+      "modulesHint": "The modules of this organization the workspace uses. Leave one out to switch it off for this workspace; you can switch it on later on the Modules and plans page.",
+      "modulesOnlyHint": "This organization uses modules on their own: the workspace reaches the modules chosen here and the shared pages, without the compliance product.",
+      "review": {
+        "title": "{workspace} is ready",
+        "description": "This is who can reach the new workspace, and what you hold of each module in it.",
+        "peopleHeading": "People",
+        "creator": "You are its owner.",
+        "admins": "Other organization owners and admins with Admin access: {count}",
+        "modulesHeading": "Modules",
+        "complianceIncluded": "The compliance product (frameworks, controls, risks and evidence) is part of this workspace.",
+        "complianceExcluded": "The workspace has no compliance product: this organization uses modules on their own.",
+        "access": {
+          "FULL": "In full",
+          "READ_ONLY": "Read only",
+          "NEEDS_SEAT": "Waiting for your seat",
+          "NOT_HELD": "Not yet",
+          "SWITCHED_OFF": "Switched off"
+        },
+        "accessHint": {
+          "FULL": "You can use every part of it.",
+          "READ_ONLY": "The organization's plan for it lapsed or is suspended: its records can be read, not changed.",
+          "NEEDS_SEAT": "It is bought by the seat, and you hold none yet.",
+          "NOT_HELD": "No plan of the organization covers it yet, or it is not released to this workspace.",
+          "SWITCHED_OFF": "You left it out of this workspace."
+        },
+        "seatsNote": "Seats are given on the organization's Modules and plans page.",
+        "seatsLink": "Give seats",
+        "open": "Open workspace"
+      }
     },
     "settings": {
       "heading": "Settings",
@@ -19068,6 +19177,39 @@
           "UNKNOWN": "State not known: closed"
         },
         "exportOpen": "Owners may export the data."
+      },
+      "seats": {
+        "title": "Seats",
+        "description": "Each person who uses a module holds a seat of it. A person without a seat keeps the rest of the product, but not the module.",
+        "assign": "Seat",
+        "count": "Seats taken: {claimed} of {seats}. Held for invitations: {reserved}.",
+        "countUnlimited": "Seats taken: {claimed}, with no limit. Held for invitations: {reserved}.",
+        "notHeldInFull": "Seats can be given while {module} is in full use.",
+        "allTaken": "Every seat is taken. Release one, or add seats to the plan, first.",
+        "empty": "No seats taken yet",
+        "reserved": "Held for an invitation",
+        "reservedUntil": "Held for an invitation until {date}",
+        "release": "Release",
+        "releaseFailed": "The seat was not released. Try again.",
+        "truncated": "More seats are taken than this page lists.",
+        "anInvitation": "An invitation",
+        "releaseConfirm": {
+          "title": "Release a seat of {module}?",
+          "body": "{holder} loses {module} at once and keeps the rest of the product. The seat can be given again.",
+          "bodyReserved": "The invitation no longer holds a seat of {module}. Whoever accepts it gets no seat until one is given.",
+          "confirm": "Release seat"
+        },
+        "assignTitle": "Give a seat of {module}",
+        "assignBody": "The person can use {module} in each workspace of the organization where it is switched on.",
+        "person": "Person",
+        "personPlaceholder": "Choose a person",
+        "personSearch": "Search people…",
+        "candidatesEmpty": "Every member who can hold a seat of this module already has one.",
+        "candidatesTruncated": "More people can hold a seat than this list shows.",
+        "candidatesFailed": "The people could not be read. Try again.",
+        "assignFailed": "The seat was not given. Try again.",
+        "assignConfirm": "Give seat",
+        "cancel": "Cancel"
       },
       "trial": {
         "title": "Start a {offer} trial",
@@ -23891,6 +24033,7 @@
     }
   },
   "clientArea": {
+    "help": "Help",
     "signOut": "Sign out",
     "auditedBy": "Audited by {firm}",
     "account": "Account",
@@ -24170,7 +24313,12 @@
         "openFinance": "Open the finance queue",
         "openMarketing": "Open marketing",
         "openFulfilment": "Open fulfilment",
-        "openReports": "Open reports"
+        "openReports": "Open reports",
+        "firstTitle": "Start with your first lead",
+        "firstBody": "Nothing is in CRM yet. Add a lead by hand, or import your customers from a CSV file.",
+        "firstBodyView": "Nothing is in CRM yet. Leads appear here when a seller adds one or a form receives one.",
+        "firstLead": "Add a lead",
+        "firstImport": "Import customers"
       },
       "leads": {
         "title": "Leads",

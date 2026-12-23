@@ -25,6 +25,7 @@ import { SOFT_DELETE_MODELS, withDeleted } from '@/lib/soft-delete';
 import { runJob } from '@/lib/observability/job-runner';
 import { logger } from '@/lib/observability/logger';
 import { runWithAuditContext } from '@/lib/audit-context';
+import { failureCode } from '@/lib/errors/failure-code';
 import {
     claimUnheldFiles,
     deleteFileBytes,
@@ -175,6 +176,16 @@ export interface PurgeResult {
     dryRun: boolean;
 }
 
+/** A purge that works row by row, so one row's failure is its own. */
+export interface RowPurgeResult extends PurgeResult {
+    /**
+     * Rows that failed for any reason but a foreign key, or that went without
+     * their audit row. The rest of the run goes on; `data-lifecycle` then ends
+     * as failed.
+     */
+    failed: number;
+}
+
 export interface RetentionSweepResult {
     model: string;
     scanned: number;
@@ -193,9 +204,10 @@ async function inTenantTx<T>(db: LifecycleDb, tenantId: string, fn: (tx: Prisma.
 }
 
 /**
- * Delete one evidence row and, when nothing else holds it, its stored file:
- * the row and the file's claim in one transaction, the bytes after it. A row a
- * RESTRICT child holds down takes its claim back with it, and keeps its file.
+ * Delete one evidence row and, when nothing else holds them, its stored file
+ * and the versions that file replaced: the row and the claim in one
+ * transaction, the bytes after it. A row a RESTRICT child holds down takes its
+ * claim back with it, and keeps its files.
  */
 async function purgeEvidenceRow(
     db: LifecycleDb,
@@ -212,15 +224,19 @@ async function purgeEvidenceRow(
 /**
  * Delete one soft-deleted file record, and its bytes first. False when the row
  * must stay: something still holds the file, or its bytes could not be deleted
- * and the row is the only pointer to them.
+ * and the row is the only pointer to them. The version it replaced is named by
+ * this row alone, so what can go of it is claimed before the row does.
  */
 async function purgeFileRecordRow(db: LifecycleDb, row: { id: string; tenantId: string }): Promise<boolean> {
-    const file = await inTenantTx(db, row.tenantId, async (tx) => {
-        const [locked] = await lockFiles(tx, row.tenantId, [row.id]);
-        if (!locked || locked.status === 'DELETED') return locked ?? null;
+    const { file, older } = await inTenantTx(db, row.tenantId, async (tx) => {
         const { claimed } = await claimUnheldFiles(tx, { tenantId: row.tenantId, fileRecordIds: [row.id], reader: tx });
-        return claimed[0] ?? null;
+        const [locked] = await lockFiles(tx, row.tenantId, [row.id]);
+        return {
+            file: locked?.status === 'DELETED' ? locked : null,
+            older: claimed.filter((f) => f.id !== row.id),
+        };
     });
+    await releaseClaimedFiles({ claimed: older, held: 0 });
     if (!file || !(await deleteFileBytes(file))) return false;
     await db.$executeRawUnsafe('DELETE FROM "FileRecord" WHERE "id" = $1', row.id);
     return true;
@@ -259,6 +275,42 @@ export async function finishFileReleases(options: PurgeOptions = {}): Promise<Fi
 }
 
 /**
+ * A foreign key still holds this row. Read from the code alone, and nothing
+ * else is: a wider test would report every failure the purge hits as a row that
+ * is merely held.
+ */
+function isForeignKeyViolation(err: unknown): boolean {
+    const code = failureCode(err);
+    return code === 'P2003' || code === '23503';
+}
+
+/**
+ * One row that did not go through. It holds back none of the rows after it. A
+ * row still in place is tried again on the next run; one already `removed` is
+ * gone and only its audit row is missing. No text from the error, which can
+ * quote the row's values.
+ */
+function rowNotPurged(
+    model: string,
+    row: { id: string; tenantId: string },
+    err: unknown,
+    removed: boolean,
+): 'blocked' | 'failed' {
+    const fields = { component: 'data-lifecycle', model, recordId: row.id, tenantId: row.tenantId };
+    if (!removed && isForeignKeyViolation(err)) {
+        logger.warn('data-lifecycle: row held by a RESTRICT child', fields);
+        return 'blocked';
+    }
+    logger.error(
+        removed
+            ? 'data-lifecycle: row purged, but its audit row could not be written'
+            : 'data-lifecycle: row could not be purged and is tried again on the next run',
+        { ...fields, code: failureCode(err) },
+    );
+    return 'failed';
+}
+
+/**
  * Permanently removes soft-deleted records older than graceDays.
  *
  * Safety:
@@ -266,26 +318,11 @@ export async function finishFileReleases(options: PurgeOptions = {}): Promise<Fi
  *   - Hard-deletes via raw SQL to bypass soft-delete middleware
  *   - Emits DATA_PURGED audit event per record
  *   - Tenant-scoped
+ *   - A row that cannot be purged is counted (`blocked`, `failed`) and the rest go on
  */
-/**
- * A foreign-key violation, through either shape Prisma can report it in.
- *
- * `$executeRawUnsafe` does not always surface a typed `P2003`: a raw statement
- * can arrive as the driver's own error carrying Postgres SQLSTATE `23503`. So
- * both are recognised, and nothing else is — a predicate that matched broadly
- * would turn this from "tolerate a known, expected refusal" into "ignore every
- * failure the purge hits", which is a worse bug than the one being fixed.
- */
-function isForeignKeyViolation(err: unknown): boolean {
-    if (typeof err !== 'object' || err === null) return false;
-    const e = err as { code?: unknown; meta?: { code?: unknown } };
-    if (e.code === 'P2003' || e.code === '23503') return true;
-    return e.meta?.code === '23503';
-}
-
 export async function purgeSoftDeletedOlderThan(
     options: PurgeSoftDeletedOptions = {},
-): Promise<PurgeResult[]> {
+): Promise<RowPurgeResult[]> {
     return runJob('purge-soft-deleted', async () => {
         const now = options.now ?? new Date();
         const graceDays = options.graceDays ?? DEFAULT_SOFT_DELETE_GRACE_DAYS;
@@ -293,7 +330,7 @@ export async function purgeSoftDeletedOlderThan(
         const db = options.db ?? defaultPrisma;
         const cutoff = new Date(now.getTime() - graceDays * 86_400_000);
 
-        const results: PurgeResult[] = [];
+        const results: RowPurgeResult[] = [];
 
         for (const model of SOFT_DELETE_MODELS) {
             const key = model.charAt(0).toLowerCase() + model.slice(1);
@@ -331,6 +368,7 @@ export async function purgeSoftDeletedOlderThan(
             const scanned = candidates.length;
             let purged = 0;
             let blocked = 0;
+            let failed = 0;
 
             if (!dryRun) {
                 for (const record of candidates) {
@@ -357,7 +395,10 @@ export async function purgeSoftDeletedOlderThan(
                     // The row is left soft-deleted and retried next pass: that
                     // is the honest outcome, because what SHOULD happen to the
                     // child is a per-edge product decision, not something to
-                    // guess at inside a sweep.
+                    // guess at inside a sweep. Any other failure is counted
+                    // apart, and ends the job as failed once every later step
+                    // has run.
+                    let removed = false;
                     try {
                         if (model === 'Evidence') {
                             await purgeEvidenceRow(db, record);
@@ -385,46 +426,36 @@ export async function purgeSoftDeletedOlderThan(
                                 record.id,
                             );
                         }
-                    } catch (err) {
-                        if (!isForeignKeyViolation(err)) throw err;
-                        blocked++;
-                        logger.warn('data-lifecycle: row held by a RESTRICT child', {
-                            component: 'data-lifecycle',
-                            model,
-                            // No free text from the error: it can name columns
-                            // and values. The constraint is identified by the
-                            // row and model, which is what an operator needs.
-                            recordId: record.id,
-                            tenantId: record.tenantId,
+                        removed = true;
+                        purged++;
+
+                        // Emit audit event
+                        await db.auditLog.create({
+                            data: {
+                                tenantId: record.tenantId,
+                                action: 'DATA_PURGED',
+                                entity: model,
+                                entityId: record.id,
+                                details: JSON.stringify({
+                                    reason: 'soft_delete_grace_expired',
+                                    graceDays,
+                                    purgedAt: now.toISOString(),
+                                }),
+                            },
                         });
-                        continue;
+                    } catch (err) {
+                        if (rowNotPurged(model, record, err, removed) === 'blocked') blocked++;
+                        else failed++;
                     }
-
-                    // Emit audit event
-                    await db.auditLog.create({
-                        data: {
-                            tenantId: record.tenantId,
-                            action: 'DATA_PURGED',
-                            entity: model,
-                            entityId: record.id,
-                            details: JSON.stringify({
-                                reason: 'soft_delete_grace_expired',
-                                graceDays,
-                                purgedAt: now.toISOString(),
-                            }),
-                        },
-                    });
-
-                    purged++;
                 }
             }
 
-            results.push({ model, scanned, purged, blocked, dryRun });
+            results.push({ model, scanned, purged, blocked, failed, dryRun });
 
             if (scanned > 0) {
                 logger.info('purge-soft-deleted', {
                     component: 'job',
-                    model, scanned, purged, blocked, dryRun, graceDays,
+                    model, scanned, purged, blocked, failed, dryRun, graceDays,
                 });
             }
         }
@@ -450,7 +481,7 @@ export async function purgeSoftDeletedOlderThan(
  */
 export async function purgeExpiredEvidenceOlderThan(
     options: PurgeExpiredEvidenceOptions = {},
-): Promise<PurgeResult> {
+): Promise<RowPurgeResult> {
     return runJob('purge-expired-evidence', async () => {
         const now = options.now ?? new Date();
         const graceDays = options.graceDays ?? DEFAULT_EVIDENCE_PURGE_DAYS;
@@ -473,40 +504,44 @@ export async function purgeExpiredEvidenceOlderThan(
 
         const scanned = candidates.length;
         let purged = 0;
+        let blocked = 0;
+        let failed = 0;
 
         if (!dryRun) {
             for (const ev of candidates) {
-                const files = await purgeEvidenceRow(db, ev);
+                let removed = false;
+                try {
+                    const files = await purgeEvidenceRow(db, ev);
+                    removed = true;
+                    purged++;
 
-                await db.auditLog.create({
-                    data: {
-                        tenantId: ev.tenantId,
-                        action: 'DATA_PURGED',
-                        entity: 'Evidence',
-                        entityId: ev.id,
-                        details: JSON.stringify({
-                            title: ev.title,
-                            reason: 'expired_evidence_grace_exceeded',
-                            graceDays,
-                            purgedAt: now.toISOString(),
-                            files,
-                        }),
-                    },
-                });
-
-                purged++;
+                    await db.auditLog.create({
+                        data: {
+                            tenantId: ev.tenantId,
+                            action: 'DATA_PURGED',
+                            entity: 'Evidence',
+                            entityId: ev.id,
+                            details: JSON.stringify({
+                                title: ev.title,
+                                reason: 'expired_evidence_grace_exceeded',
+                                graceDays,
+                                purgedAt: now.toISOString(),
+                                files,
+                            }),
+                        },
+                    });
+                } catch (err) {
+                    if (rowNotPurged('Evidence', ev, err, removed) === 'blocked') blocked++;
+                    else failed++;
+                }
             }
         }
 
         logger.info('purge-expired-evidence', {
-            component: 'job', scanned, purged, dryRun, graceDays,
+            component: 'job', scanned, purged, blocked, failed, dryRun, graceDays,
         });
 
-        // `blocked: 0` and not omitted: the field is required so that every
-        // producer states it. This purge deletes Evidence whose retention has
-        // expired and has no RESTRICT child onto it, so the count is a real
-        // zero rather than "not measured".
-        return { model: 'Evidence', scanned, purged, blocked: 0, dryRun };
+        return { model: 'Evidence', scanned, purged, blocked, failed, dryRun };
     }, { tenantId: options.tenantId });
 }
 

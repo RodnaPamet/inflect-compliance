@@ -4,15 +4,15 @@ route: /t/[tenantSlug]/auth/mfa
 
 # {{ui:mfa.verifyTitle}}
 
-After you sign in with your password, a workspace that requires multi-factor authentication asks for the six-digit code from your authenticator app on this page. You reach the workspace only after entering it.
+Every time you sign in, with a password, Google, Microsoft or single sign-on, this page asks for the six-digit code from your authenticator app. You reach your workspace only after entering it.
 
 ## Where to find it
 
-You do not open this page yourself. You are sent here after signing in, before the workspace opens, when the workspace requires MFA. Each workspace that requires it asks for its own code.
+You do not open this page yourself. You are sent here after signing in, before the workspace opens. You are asked once per sign-in, and a sign-in lasts up to 30 days. If you belong to more than one workspace, another one may ask for its own code the first time you open it.
 
 ## Who can use it
 
-Everyone signing in to a workspace that requires MFA, whatever their role.
+Everyone signing in, whatever their role.
 
 ## What you see
 
@@ -30,7 +30,7 @@ If you have not set up MFA for this workspace yet, the page shows **{{ui:mfa.enr
 
 ### Set up MFA first
 
-When the page shows **{{ui:mfa.enrollRequiredTitle}}**, click **{{ui:mfa.setUpMfa}}**. The [{{ui:mfa.pageTitle}}](mfa.md) page walks you through it.
+When the page shows **{{ui:mfa.enrollRequiredTitle}}**, click **{{ui:mfa.setUpMfa}}**. The [{{ui:mfa.pageTitle}}](mfa.md) page walks you through it, and then opens the page you were going to.
 
 ## Empty and error states
 

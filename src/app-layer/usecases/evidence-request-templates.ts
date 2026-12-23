@@ -32,8 +32,9 @@ import {
     assertCanEditEvidenceRequest,
     assertCanReadEvidenceRequests,
 } from '../policies/audit-evidence-request.policies';
-import { discardScannedWrite, storeScannedUploadAlone } from '../services/scanned-upload';
+import { storeScannedUploadAlone } from '../services/scanned-upload';
 import { claimUnheldFiles, releaseClaimedFiles } from '../services/stored-file-release';
+import { runWithWrittenFile } from '../services/written-file';
 import { fileSafetyOf, type FileSafety } from '../services/file-safety';
 import { SERVABLE_FILE_SELECT, serveTemplateFile } from '../services/client-request-files';
 import { logEvent } from '../events/audit';
@@ -228,27 +229,22 @@ export async function addRequestTemplate(
         await assertRoom(db, ctx, requestId);
     });
     const stored = await storeScannedUploadAlone(ctx, file);
-    try {
-        return await runInTenantContext(ctx, async (db) => {
-            const row = await readEditableRequest(db, ctx, requestId);
-            await assertRoom(db, ctx, requestId);
-            const record = await stored.create(db);
-            const template = await db.auditEvidenceRequestTemplate.create({
-                data: {
-                    tenantId: ctx.tenantId,
-                    requestId,
-                    fileRecordId: record.fileRecordId,
-                    addedByUserId: ctx.userId,
-                },
-                select: TEMPLATE_SELECT,
-            });
-            await logTemplate(db, ctx, row, 'EVIDENCE_REQUEST_TEMPLATE_ADDED', template.id);
-            return templateViewOf(template, await namesOf(db, [ctx.userId]));
+    return runWithWrittenFile(ctx, stored.write, async (db) => {
+        const row = await readEditableRequest(db, ctx, requestId);
+        await assertRoom(db, ctx, requestId);
+        const record = await stored.create(db);
+        const template = await db.auditEvidenceRequestTemplate.create({
+            data: {
+                tenantId: ctx.tenantId,
+                requestId,
+                fileRecordId: record.fileRecordId,
+                addedByUserId: ctx.userId,
+            },
+            select: TEMPLATE_SELECT,
         });
-    } catch (err) {
-        await discardScannedWrite(stored.write);
-        throw err;
-    }
+        await logTemplate(db, ctx, row, 'EVIDENCE_REQUEST_TEMPLATE_ADDED', template.id);
+        return templateViewOf(template, await namesOf(db, [ctx.userId]));
+    });
 }
 
 // ─── Removing ───────────────────────────────────────────────────────

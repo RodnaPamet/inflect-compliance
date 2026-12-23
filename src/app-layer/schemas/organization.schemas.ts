@@ -7,7 +7,10 @@
  * just enforces the format.
  */
 import { UpdateFinancialYearEndInput } from './financial-year-end.schemas';
+import { GRANTED_MODULES, type GrantedModuleId } from '@/lib/modules/gate';
 import { z } from 'zod';
+
+const MODULE_VALUES = GRANTED_MODULES as readonly [GrantedModuleId, ...GrantedModuleId[]];
 
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -52,6 +55,16 @@ export const CreateOrgTenantInput = z
          * both or neither, and a day that exists every year.
          */
         financialYearEnd: UpdateFinancialYearEndInput.nullable().optional(),
+        /**
+         * The organization's granted modules the workspace keeps (Inflect
+         * Business P12.3b). Absent keeps every granted module; an empty list
+         * keeps none. A module the organization does not hold is a 409.
+         */
+        modules: z
+            .array(z.enum(MODULE_VALUES))
+            .max(GRANTED_MODULES.length)
+            .refine((list) => new Set(list).size === list.length, 'A module is named twice')
+            .optional(),
     })
     .strict();
 
