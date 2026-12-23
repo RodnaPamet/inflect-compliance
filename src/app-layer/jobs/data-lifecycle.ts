@@ -628,6 +628,97 @@ export async function purgeIdentityArtefactsOlderThan(
     });
 }
 
+/** How long a verified integration delivery is kept: the operational default. */
+export const DEFAULT_WEBHOOK_EVENT_RETENTION_DAYS = 90;
+
+/**
+ * How long an unverified one is kept: long enough to see that a webhook secret
+ * is wrong, and nothing cites the row after that.
+ */
+export const DEFAULT_UNVERIFIED_WEBHOOK_EVENT_RETENTION_DAYS = 7;
+
+/**
+ * Delete `IntegrationWebhookEvent` rows past their age, on two clocks read off
+ * `receivedAt`. A row that names a tenant was verified against that tenant's
+ * connection. A row that names none was not, and holds only a provider, a hash,
+ * a size and an outcome.
+ *
+ * The attestation is per tenant and counts only, as for the artefacts above. A
+ * row with no tenant has nobody to attest to (`AuditLog.tenantId` is required),
+ * so those are counted in the result and the log line. A run scoped to one
+ * tenant leaves them alone.
+ */
+export async function purgeIntegrationWebhookEventsOlderThan(
+    options: PurgeOptions & { retentionDays?: number; unverifiedRetentionDays?: number } = {},
+): Promise<PurgeResult[]> {
+    return runJob('purge-integration-webhook-events', async () => {
+        const now = options.now ?? new Date();
+        const retentionDays = options.retentionDays ?? DEFAULT_WEBHOOK_EVENT_RETENTION_DAYS;
+        const unverifiedRetentionDays =
+            options.unverifiedRetentionDays ?? DEFAULT_UNVERIFIED_WEBHOOK_EVENT_RETENTION_DAYS;
+        const dryRun = options.dryRun ?? false;
+        const db = options.db ?? defaultPrisma;
+        const cutoff = new Date(now.getTime() - retentionDays * 86_400_000);
+        const unverified = {
+            tenantId: null,
+            receivedAt: { lt: new Date(now.getTime() - unverifiedRetentionDays * 86_400_000) },
+        };
+
+        const byTenant = await db.integrationWebhookEvent.groupBy({
+            by: ['tenantId'],
+            where: { tenantId: options.tenantId ?? { not: null }, receivedAt: { lt: cutoff } },
+            _count: { _all: true },
+        });
+        const verifiedTotal = byTenant.reduce((n, g) => n + g._count._all, 0);
+        const unverifiedTotal = options.tenantId
+            ? 0
+            : await db.integrationWebhookEvent.count({ where: unverified });
+
+        if (!dryRun) {
+            for (const g of byTenant) {
+                if (g.tenantId === null) continue;
+                await db.integrationWebhookEvent.deleteMany({
+                    where: { tenantId: g.tenantId, receivedAt: { lt: cutoff } },
+                });
+                await writePurgeAttestation(
+                    db, g.tenantId, 'IntegrationWebhookEvent', g._count._all, retentionDays, cutoff,
+                );
+            }
+            if (unverifiedTotal > 0) {
+                await db.integrationWebhookEvent.deleteMany({ where: unverified });
+            }
+        }
+
+        logger.info('integration webhook event retention purge', {
+            component: 'job',
+            dryRun,
+            retentionDays,
+            unverifiedRetentionDays,
+            tenants: byTenant.length,
+            verified: verifiedTotal,
+            unverified: unverifiedTotal,
+        });
+
+        // `blocked: 0`: nothing references a webhook event, so no row is held.
+        return [
+            {
+                model: 'IntegrationWebhookEvent',
+                scanned: verifiedTotal,
+                purged: dryRun ? 0 : verifiedTotal,
+                blocked: 0,
+                dryRun,
+            },
+            {
+                model: 'IntegrationWebhookEvent:UNVERIFIED',
+                scanned: unverifiedTotal,
+                purged: dryRun ? 0 : unverifiedTotal,
+                blocked: 0,
+                dryRun,
+            },
+        ];
+    });
+}
+
 /**
  * One `DATA_PURGED` row per tenant per model — COUNTS, never ids.
  *

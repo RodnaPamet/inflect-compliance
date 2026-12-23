@@ -3,9 +3,17 @@
  *
  * Wraps the expensive server-side data fetch a server component does
  * before handing data to its client component, caching the PAYLOAD (not
- * the rendered HTML) per (tenant, route) for a short TTL. A cache hit
- * skips the usecase + DB work entirely; the React render still runs
- * fresh (cheap) so auth context / breadcrumbs stay correct.
+ * the rendered HTML) per (tenant, route, row scope) for a short TTL. A
+ * cache hit skips the usecase + DB work entirely; the React render still
+ * runs fresh (cheap) so auth context / breadcrumbs stay correct.
+ *
+ * Skipping the usecase also skips its read check and row-level security, so
+ * every call states both itself: `authorize` runs on every call before the
+ * cache is read, and `scope` puts in the key every way in which two people
+ * of one workspace could see different rows. A page's payload carries task
+ * rows or task counts, and those are the reader's own once the workspace
+ * holds a module (`taskRowScopeKey`). Both are required, so a new page
+ * cannot leave either out.
  *
  * Invalidation is COARSE on purpose: the key embeds the tenant-WIDE
  * version counter (`tenantVersionKey`). `bumpEntityCacheVersion` bumps it
@@ -21,8 +29,8 @@
  * mutation's response returns, so the staleness window is < 1s.
  *
  * Contrast with `cachedAggregationRead` (per-aggregation, fine-grained
- * dependsOn versions, used in route handlers): this is coarser and
- * tenant-scoped, for server-component page payloads.
+ * dependsOn versions, used in route handlers): this is coarser, for
+ * server-component page payloads.
  *
  * Fail-open + no-Redis bypass, mirroring the list/aggregation caches:
  * a Redis hiccup or unset `REDIS_URL` falls through to `compute()` so the
@@ -39,7 +47,8 @@ import { logger } from '@/lib/observability/logger';
 import { recordSsrCacheHit, recordSsrCacheMiss } from '@/lib/observability/metrics';
 import { tenantVersionKey } from '@/lib/cache/list-cache';
 
-const SSR_PREFIX = 'inflect:cache:v1:ssr';
+/** Raise the version when the key's meaning changes: an entry of an older build is then never read. */
+const SSR_PREFIX = 'inflect:cache:v2:ssr';
 const DEFAULT_TTL_SECONDS = 60;
 /** Upper bound — even the most static-feeling tenant payload is bounded. */
 export const MAX_SSR_TTL_SECONDS = 300;
@@ -49,6 +58,18 @@ export interface CachedSsrOptions<T> {
     tenantId: string;
     /** Canonical route name, e.g. 'dashboard', 'risks'. Becomes the metric label + key. */
     route: string;
+    /**
+     * The row scope of the payload, part of the key: two requests with the
+     * same scope must be able to see the same rows. Use `taskRowScopeKey(ctx)`,
+     * the scope the list cache and the task aggregates key on.
+     */
+    scope: string;
+    /**
+     * The reader's own check, run on EVERY call before the cache is read, a
+     * hit included: the same assertion the usecases behind `compute` make,
+     * since `compute` runs only on a miss. Throw to refuse.
+     */
+    authorize: () => void | Promise<void>;
     /** TTL in seconds (clamped to MAX_SSR_TTL_SECONDS). Default 60. */
     ttlSeconds?: number;
     /** The expensive server-side fetch. Called only on a cache miss. */
@@ -56,6 +77,7 @@ export interface CachedSsrOptions<T> {
 }
 
 export async function cachedSsrPayload<T>(opts: CachedSsrOptions<T>): Promise<T> {
+    await opts.authorize();
     const redis = getRedis();
     const start = Date.now();
     if (!redis) {
@@ -78,7 +100,7 @@ export async function cachedSsrPayload<T>(opts: CachedSsrOptions<T>): Promise<T>
         return opts.compute();
     }
 
-    const cacheKey = `${SSR_PREFIX}:${opts.route}:${opts.tenantId}:tv${version}`;
+    const cacheKey = `${SSR_PREFIX}:${opts.route}:${opts.tenantId}:m${opts.scope}:tv${version}`;
 
     // ── HIT ──
     let raw: string | null = null;

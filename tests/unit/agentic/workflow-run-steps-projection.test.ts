@@ -15,6 +15,7 @@ import {
     decisionDigestOf,
     isLiveRunStatus,
     modelTurnOf,
+    withholdStepText,
     type ProjectableStep,
     type ProjectableProposal,
 } from '@/lib/agentic/run-step-projection';
@@ -103,6 +104,59 @@ describe('projectRunSteps', () => {
         const [row] = projectRunSteps(undefined, [step({ inputJson: raw })], []);
         expect(row.inputJson).toBe(raw);
         expect(row.decisionDigest).toBeNull();
+    });
+});
+
+describe('withholdStepText — a step for a reader who may not see the run’s text', () => {
+    const withheld = (over: Partial<ProjectableStep>) => projectRunSteps(undefined, [withholdStepText(step(over))], [])[0];
+
+    it('keeps what ran and how it ended, and neither what was asked nor what came back', () => {
+        const row = withheld({
+            kind: 'TOOL_CALL', toolCalled: 'crm_list_deals', guardVerdict: 'CLEAN', costTokens: 12,
+            inputJson: '{"search":"Osprey"}', outputJson: '{"result":"Osprey"}',
+        });
+        expect(row).toMatchObject({
+            tool: 'crm_list_deals', status: 'DONE', guardVerdict: 'CLEAN', costTokens: 12,
+            inputJson: null, outputJson: null, textWithheld: true,
+        });
+    });
+
+    it('a step that recorded no text has none to withhold', () => {
+        expect(withheld({ kind: 'TOOL_CALL' }).textWithheld).toBe(false);
+        expect(projectRunSteps(undefined, [step({ inputJson: '{}' })], [])[0].textWithheld).toBe(false);
+    });
+
+    it('a delegation keeps the sub-agent’s name and its span, never the task', () => {
+        const row = withheld({
+            kind: 'TOOL_CALL', toolCalled: 'delegate',
+            inputJson: JSON.stringify({ agent: 'reader', fromSeq: 4, taskId: 'tu_1', prompt: 'Read Osprey' }),
+        });
+        expect(row.inputJson).not.toContain('Osprey');
+        expect(row.delegation).toMatchObject({ agent: 'reader' });
+    });
+
+    it('a kept member that holds prose is dropped with the rest', () => {
+        const row = withheld({
+            kind: 'TOOL_CALL', toolCalled: 'delegate',
+            inputJson: JSON.stringify({ agent: 'the Osprey buyout deal', taskId: 'tu_1' }),
+        });
+        expect(row.inputJson).toBe('{"taskId":"tu_1"}');
+    });
+
+    it('a failed step keeps the model turn it belongs to, not its error', () => {
+        const turn = { segment: 4, call: 2 };
+        const row = withheld({
+            kind: 'TOOL_CALL', status: 'FAILED',
+            outputJson: JSON.stringify({ modelTurn: turn, error: 'Osprey not found' }),
+        });
+        expect(row).toMatchObject({ modelTurn: turn, outputJson: null, textWithheld: true });
+    });
+
+    it('a model call records counts and digests, so it stays whole', () => {
+        const inputJson = JSON.stringify({ decisionDigest: `sha256:${'a'.repeat(64)}` });
+        const row = withheld({ kind: 'MODEL_CALL', toolCalled: null, inputJson });
+        expect(row).toMatchObject({ inputJson, textWithheld: false });
+        expect(row.decisionDigest).toBe(`sha256:${'a'.repeat(64)}`);
     });
 });
 

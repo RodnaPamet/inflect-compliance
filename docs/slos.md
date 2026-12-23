@@ -325,9 +325,12 @@ covers the database.** Uploaded evidence files and `DATA_ENCRYPTION_KEY` have no
 copy off the VM's disk that this repository knows of, so for them it is not
 met.
 
-Tightening it does **not** require cross-region replication. The cheapest rung
-is Postgres WAL archiving (`archive_mode=on`), which would bring the database's
-recovery point to minutes. That work is not done.
+Tightening it does **not** require cross-region replication. A continuous backup
+of the database and the evidence files is built and **off**: when on, the
+database is about 2 minutes behind and the files 5. It needs no restart. See
+[`docs/disaster-recovery.md`](disaster-recovery.md#continuous-backup-off-by-default).
+This objective stays at 24 hours until it is on and its restore drill has
+passed.
 
 Earlier revisions of this document claimed **1 hour**, on the strength of "RDS
 continuous transaction log shipping". There is no RDS. See
@@ -341,9 +344,9 @@ replaced by the dump on 2026-10-25
 
 | Layer | Mechanism | Recoverable to |
 |---|---|---|
-| Postgres (`postgres-pgvector:16-alpine` container) | Nightly `pg_dump -Fc` plus the roles, to `gs://inflect-db-backups-hazel` (`eu` multi-region, 30-day retention). `archive_mode=off`: no WAL archive, no replica, no replication slot. | The 02:15 UTC dump, ≤ 24h old |
+| Postgres (`postgres-pgvector:16-alpine` container) | Nightly `pg_dump -Fc` plus the roles, to `gs://inflect-db-backups-hazel` (`eu` multi-region, 30-day retention). No replica. Continuous backup of the change log is built and off. | The 02:15 UTC dump, ≤ 24h old |
 | Encrypted column data | In the same dump, as ciphertext. Readable only with `DATA_ENCRYPTION_KEY`, which the dump does not hold. | Same, if the key survives |
-| Evidence / uploaded files | **None.** `STORAGE_PROVIDER=local`; the files live on a Docker volume on the VM's disk, not in object storage. | Not recoverable if the disk is lost |
+| Evidence / uploaded files | **None** while continuous backup is off. `STORAGE_PROVIDER=local`; the files live on a Docker volume on the VM's disk, not in object storage. | Not recoverable if the disk is lost |
 | Secrets | **None.** `/opt/inflect/.env.prod` on the same disk. There is no managed secret store. | Not recoverable if the disk is lost |
 
 ### Verification
@@ -653,3 +656,4 @@ App (metrics.ts)
 | 2026-04-28 | Added Load-Test Validation section: k6 scenario → SLO mapping, CI smoke vs full-baseline thresholds, operating procedure (GAP-11 closure). |
 | 2026-09-02 | Rewrote SLO 6 and SLO 7 against measured production (#2226). RPO corrected **1h → 24h**: the 1-hour figure rested on RDS PITR and there is no RDS — production is one GCP VM with a daily crash-consistent disk snapshot, `archive_mode=off`, `pg_stat_archiver.archived_count` 0. RTO scenarios rewritten from Kubernetes/RDS/Secrets-Manager to the actual Compose-on-a-VM topology, including that loss of `DATA_ENCRYPTION_KEY` is unrecoverable. Verification now names the drill that actually runs — `RodnaPamet/agri-saas`, leg `Restore Test (inflect-compliance)` — with the three observed restores, and records that no *scheduled* run of it has ever succeeded. |
 | 2026-12-21 | SLO 6 and SLO 7 corrected again (#6096): the recovery source is the nightly database dump, not a daily disk snapshot, so evidence files and `DATA_ENCRYPTION_KEY` have no recovery point. Verification moved to this repository's own `Restore drill` workflow; the targets are unchanged. |
+| 2026-12-22 | SLO 6 records that a continuous backup of the database and the evidence files is built and off. The target is unchanged. |
