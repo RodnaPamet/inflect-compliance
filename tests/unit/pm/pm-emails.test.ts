@@ -118,6 +118,16 @@ describe("the PM emails to members (A12e)", () => {
         await expect(buildPmEmail('PM_WORK_ITEM_REVIEW_RETURNED', act, 'en')).rejects.toThrow('needs step');
     });
 
+    it('ask for a sign-off, naming the section and the record, in both languages (A33d)', async () => {
+        const asked = { name: 'Ana', label: 'Inside', record: '"Monday" (Opening, Depot)', link: 'https://app.example/t/a/pm/checklists/records/r1' };
+        const en = await buildPmEmail('PM_CHECKLIST_SIGN_OFF_REQUESTED', asked, 'en');
+        expect(en.subject).toBe('Your sign-off is requested: Inside');
+        expect(en.bodyText).toContain('A section of the checklist record "Monday" (Opening, Depot) is ready for your sign-off:\n\n  Inside');
+        expect(en.bodyText).toContain('Open the checklist record: https://app.example/t/a/pm/checklists/records/r1');
+        expect((await buildPmEmail('PM_CHECKLIST_SIGN_OFF_REQUESTED', asked, 'bg')).bodyText).toContain('Раздел от протокола "Monday" (Opening, Depot) е готов за заверка от вас:');
+        await expect(buildPmEmail('PM_CHECKLIST_SIGN_OFF_REQUESTED', { ...asked, record: null }, 'en')).rejects.toThrow('needs record');
+    });
+
     it('list the items of one action in one email', async () => {
         const fields = { name: 'Ana', who: 'Boris', items: [{ label: '[WEB-1] One' }, { label: '[WEB-2] Two' }], link: 'https://app.example/t/a/pm' };
         const en = await buildPmEmail('PM_WORK_ITEM_ASSIGNED', fields, 'en');
