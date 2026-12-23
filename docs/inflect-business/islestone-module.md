@@ -6095,14 +6095,13 @@ reads the address and compares ranges (`webhook-safety.ts`, for every caller).
 - **Platform's, not touched:** a table's row on a phone is a button that holds links and
   a checkbox (`DataTable`'s cards: Goals, Initiatives, a cycle); links in those cards under
   24 px; the account menu's name without its initials; no "skip to content" link.
-- **Packages':** the opacity slider without a name (tldraw); rows of the timeline and
-  roadmap chart with `aria-expanded` outside a tree grid (SVAR). The schedule table beside
-  each chart is the way for a screen reader.
+- **Packages':** the opacity slider without a name (tldraw). The chart's rows (SVAR) are
+  mended by a patch: `aria-expanded` stood outside a tree grid and the numbers began at 0.
+  The schedule table beside each chart is still the better way for a screen reader.
 
 **Open, for a person or a later part:**
 1. The screen-reader pass below. Nobody has run it, here or in Islestone.
-2. The scans are closed by HM and the browser flows by HN, below. Open of it: the steps HN
-   has not seen in a browser, and the card that leaves the board.
+2. The scans are closed by HM and the browser flows by HN, below.
 3. The 50,000-row import at night: Islestone has a scheduled job for it, this repository
    none. By hand: `IMPORT_CSV_ROWS=50000 npx jest --selectProjects node --maxWorkers=1
    tests/integration/pm-import-csv.test.ts -t 'one large file'`.
@@ -6191,17 +6190,16 @@ As built (HN, the module in the browser suite):
   text-size symbol. It is the Platform's to settle (above, "Platform's, not touched").
 - **The suite's time**: about three minutes more of one worker (a board test 20 to 35 s, the
   core flow 19 s, a surface 5 to 6 s, here), so about one and a half with CI's two.
-- **What ran**: no build of this branch was at hand, so a build of `main`, whose PM is older,
-  behind the same HTTPS proxy. Passed there: visible focus; the keyboard moves, to the
-  refusal; the core flow, with `main`'s plain comment box; My Work and the project list
-  under axe. **Not yet seen in a browser**, as `main` has no such thing: the refusal (review
-  steps), the comment through the text editor, and axe on the board surface, the timeline,
-  a page and a dashboard.
-- **Found, open:** a card dropped after the last one loaded can leave the board. The board
-  asks for the column's next page as it drops; when the move answers before that page does,
-  SWR discards the page (`use-work-item-list.ts`: a change overlapped the read), and the
-  column stays one card short until it is read again. Two of seven runs of the virtualised
-  test failed so. Islestone has the same code. Until it is mended the test can need a retry.
+- **What ran**: all of it, on 23 December 2026, on a production build of this branch behind
+  the same HTTPS proxy. The first run on such a build found three things. The chart's rows
+  told a screen reader wrong numbers and states (a patch of SVAR's grid). The Platform's
+  messages were under 4.5:1 in the light theme (`AppToaster` gives them the status colours).
+  And the page's test looked at the phone's hidden breadcrumb, not at the heading.
+- **Found and mended:** a card dropped after the last one loaded could leave the board. The
+  board asks for the column's next page as it drops; when the move answered before that page
+  did, SWR dropped the page (a change overlapped its read) and the column stayed one card
+  short: two of seven runs of the virtualised test. A list now asks again for a page that was
+  dropped so (`use-work-item-list.ts`, `pm-work-item-list-paging`). Islestone has the same code.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
