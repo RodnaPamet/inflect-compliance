@@ -161,6 +161,10 @@ export const env = createEnv({
         // Rate Limiting
         RATE_LIMIT_ENABLED: z.enum(["0", "1"]).optional(),
         RATE_LIMIT_MODE: z.enum(["upstash", "memory"]).default("upstash"),
+        // Every sign-in owes a second factor unless this is "0". Unset is ON,
+        // except under AUTH_TEST_MODE=1. Read only by
+        // src/lib/auth/second-factor-floor.ts.
+        MFA_REQUIRED_FOR_EVERYONE: z.enum(["0", "1"]).optional(),
         // AUTH_TEST_MODE must NEVER be "1" in production. It is not a
         // single switch — setting it strips four production controls at
         // once, each in a different file, none of which announces itself:
@@ -1051,6 +1055,7 @@ export const env = createEnv({
         RATE_LIMIT_ENABLED: process.env.RATE_LIMIT_ENABLED,
         RATE_LIMIT_MODE: process.env.RATE_LIMIT_MODE,
         AUTH_TEST_MODE: process.env.AUTH_TEST_MODE,
+        MFA_REQUIRED_FOR_EVERYONE: process.env.MFA_REQUIRED_FOR_EVERYONE,
         PM_E2E_TODAY: process.env.PM_E2E_TODAY,
         AUTH_REQUIRE_EMAIL_VERIFICATION: process.env.AUTH_REQUIRE_EMAIL_VERIFICATION,
         UPSTASH_REDIS_REST_URL: process.env.UPSTASH_REDIS_REST_URL,

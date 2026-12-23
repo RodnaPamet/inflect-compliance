@@ -11,6 +11,7 @@ import { prisma } from '@/lib/prisma';
 import type { RequestContext } from '../types';
 import type { UpdateMfaPolicyInputType } from '../schemas/mfa.schemas';
 import type { MfaPolicy } from '@prisma/client';
+import { everySignInOwesACode } from '@/lib/auth/second-factor-floor';
 import { effectiveMfaPolicy } from '@/lib/auth/workspace-mfa';
 import { forbidden, badRequest } from '@/lib/errors/types';
 import { logEvent } from '../events/audit';
@@ -20,6 +21,8 @@ import { logEvent } from '../events/audit';
 export interface TenantSecuritySettingsResult {
     mfaPolicy: MfaPolicy;
     sessionMaxAgeMinutes: number | null;
+    /** Every sign-in owes a code whatever the policy says (`second-factor-floor.ts`). */
+    everySignInOwesACode: boolean;
 }
 
 export interface UserMfaStatusResult {
@@ -47,6 +50,7 @@ export async function getTenantSecuritySettings(
     return {
         mfaPolicy: settings?.mfaPolicy ?? 'DISABLED',
         sessionMaxAgeMinutes: settings?.sessionMaxAgeMinutes ?? null,
+        everySignInOwesACode: everySignInOwesACode(),
     };
 }
 
@@ -188,6 +192,7 @@ export async function updateTenantMfaPolicy(
     return {
         mfaPolicy: settings.mfaPolicy,
         sessionMaxAgeMinutes: settings.sessionMaxAgeMinutes,
+        everySignInOwesACode: everySignInOwesACode(),
     };
 }
 
@@ -196,10 +201,13 @@ export async function updateTenantMfaPolicy(
 
 /**
  * Returns the MFA enrollment status for the current user in the current tenant.
- * Includes whether MFA is required based on tenant policy.
+ * Includes whether MFA is required: by the tenant's policy, or because this is
+ * the caller's primary workspace, where every sign-in owes its code.
+ * `sessionPrimaryTenantId` is the session's own `tenantId`.
  */
 export async function getUserMfaStatus(
     ctx: RequestContext,
+    sessionPrimaryTenantId?: string | null,
 ): Promise<UserMfaStatusResult> {
     const [enrollment, settings] = await Promise.all([
         prisma.userMfaEnrollment.findUnique({
@@ -225,6 +233,8 @@ export async function getUserMfaStatus(
         verifiedAt: enrollment?.verifiedAt ?? null,
         tenantMfaPolicy: policy,
         // A Client is always held to REQUIRED (Infleqt Audit 2d).
-        mfaRequired: effectiveMfaPolicy(policy, ctx.role) === 'REQUIRED',
+        mfaRequired:
+            effectiveMfaPolicy(policy, ctx.role) === 'REQUIRED' ||
+            (sessionPrimaryTenantId === ctx.tenantId && everySignInOwesACode()),
     };
 }

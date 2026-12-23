@@ -156,7 +156,7 @@ export default function MfaChallengePage() {
                         {t('enrollRequiredBody')}
                     </p>
                     <a
-                        href={tenantHref('/security/mfa')}
+                        href={`${tenantHref('/security/mfa')}?next=${encodeURIComponent(next)}`}
                         className={buttonVariants({ variant: 'primary', className: 'w-full justify-center' })}
                         id="mfa-go-enroll-btn"
                     >
