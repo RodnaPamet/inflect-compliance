@@ -21064,6 +21064,8 @@
       "PM_CHAT_CHANNEL_REMOVED_GONE": "Automation posts to a Slack channel stopped",
       "PM_CHAT_CHANNEL_REMOVED_ARCHIVED": "Automation posts to a Slack channel stopped",
       "PM_CHAT_CHANNEL_REMOVED_SHARED": "Automation posts to a Slack channel stopped",
+      "PM_CHECKLIST_SIGN_OFF_REQUESTED": "Sign-off requested",
+      "PM_CHECKLIST_SIGN_OFF_NEEDS_SIGNER": "A sign-off needs a signer",
       "PM_AUTOMATION_NOTICE": "Automation notice",
       "PM_AUTOMATION_RULE_HELD_FAILURES": "Automation rule on hold",
       "PM_AUTOMATION_RULE_HELD_PROJECT": "Automation rule on hold",
@@ -23587,6 +23589,8 @@
       "PM_CHAT_CHANNEL_REMOVED_GONE": "Slack no longer finds a channel that automation rules post to, so nothing is posted there. Change the rules that name it.",
       "PM_CHAT_CHANNEL_REMOVED_ARCHIVED": "A Slack channel that automation rules post to was archived, so nothing is posted there. Change the rules that name it.",
       "PM_CHAT_CHANNEL_REMOVED_SHARED": "A Slack channel that automation rules post to is shared with another organisation, so nothing is posted there. Change the rules that name it.",
+      "PM_CHECKLIST_SIGN_OFF_REQUESTED": "The section \"{section}\" of the checklist record {record} is ready for your sign-off.",
+      "PM_CHECKLIST_SIGN_OFF_NEEDS_SIGNER": "The section \"{section}\" of the checklist record {record} has nobody to sign it off. Name a signer.",
       "PM_AUTOMATION_NOTICE": "{words} (rule \"{rule}\")",
       "PM_AUTOMATION_RULE_HELD_FAILURES": "The rule \"{rule}\" is on hold: it failed ten times in a row.",
       "PM_AUTOMATION_RULE_HELD_PROJECT": "The rule \"{rule}\" is on hold: its project is archived or deleted.",
@@ -32288,6 +32292,12 @@
             "heading": "Automation notice",
             "line": "The automation rule \"{rule}\" sent you this notice:"
           },
+          "signOff": {
+            "subject": "Your sign-off is requested: {label}",
+            "heading": "A section is ready for your sign-off",
+            "line": "A section of the checklist record {record} is ready for your sign-off:",
+            "open": "Open the checklist record"
+          },
           "timesheet": {
             "week": "Week of {date}",
             "open": "Open your week",
@@ -32363,6 +32373,7 @@
           "PM_WEBHOOK_HELD": "Webhooks put on hold",
           "PM_CHAT_CONNECTION_STOPPED": "Slack disconnected",
           "PM_CHAT_CHANNEL_REMOVED": "Slack channels rules can no longer post to",
+          "PM_CHECKLIST_SIGN_OFF_REQUESTED": "Sign-offs asked of you",
           "PM_AUTOMATION_NOTICE": "Notices from automation rules",
           "PM_AUTOMATION_RULE_HELD": "Automation rules put on hold",
           "PM_AUTOMATION_LIMIT_REACHED": "Automation limits reached",
@@ -32394,7 +32405,7 @@
             "BELL_OFF": "The daily digest lists this kind from your notifications, so it needs the bell on."
           },
           "digestHelp": "The daily digest arrives at 08:10 with your work items due soon and the unread notifications of the last day that you chose to receive daily. It never quotes descriptions, comments or review responses.",
-          "immediateHelp": "Email at once is offered for work assigned to you, work waiting on you, mentions, reviews asked of you, work items returned to you and a timesheet returned to you.",
+          "immediateHelp": "Email at once is offered for work assigned to you, work waiting on you, mentions, reviews asked of you, work items returned to you, sign-offs asked of you and a timesheet returned to you.",
           "saved": "Preferences saved",
           "failed": "Your preferences could not be saved. Try again.",
           "loadFailed": "Your preferences could not be loaded. Try again."
