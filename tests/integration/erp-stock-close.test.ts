@@ -238,7 +238,7 @@ describe('after the month is closed', () => {
     it('lists what came in and was not billed, with its age', async () => {
         const open = await listErpGoodsNotBilled(company.reader, c.bookId, { asOf: '2026-06-08' });
         expect(open).toMatchObject({ openMinor: '15000', withoutOrderMinor: '0', nextCursor: null });
-        expect(open.lines).toEqual([expect.objectContaining({ sku: item.sku, receivedQuantity: '3', billedQuantity: '0', openMinor: '15000', openSince: '2026-05-29', ageDays: 10 })]);
+        expect(open.lines).toEqual([expect.objectContaining({ supplierLabel: 'Synthetic Supplies EOOD', sku: item.sku, receivedQuantity: '3', billedQuantity: '0', openMinor: '15000', openSince: '2026-05-29', ageDays: 10 })]);
         // By the end of May nothing of it was in the books.
         expect((await listErpGoodsNotBilled(company.reader, c.bookId, { asOf: '2026-05-31' })).lines).toEqual([]);
         await expect(listErpGoodsNotBilled(company.reader, c.bookId, { asOf: '31.05.2026' })).rejects.toMatchObject({ status: 400 });

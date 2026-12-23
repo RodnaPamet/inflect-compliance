@@ -793,7 +793,12 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // bill is not for goods on an order, and confirm somebody else's statement.
 // The waiting list's own acts are secondary; each opens its dialog.
 // 2026-12-22: P19 (266) and P25 (241 -> 265) on one tree: 266 + 24 = 290.
-const MAX_PRIMARY_COUNT = 290;
+//
+// 2026-12-23 — Inflect Business P26 stock check and audit export: 290 -> 292.
+// Two primaries are earned: "Export", the one create of the exports view, and
+// the commit of the one dialog shell the page's acts use. Every act in a sheet
+// is secondary; each opens its dialog.
+const MAX_PRIMARY_COUNT = 292;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 
