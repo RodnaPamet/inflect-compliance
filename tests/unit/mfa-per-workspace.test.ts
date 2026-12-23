@@ -169,6 +169,21 @@ describe('sign-in asks every workspace, not only the oldest', () => {
     });
 });
 
+describe('the session says when its membership claim was cut short', () => {
+    // A server act on the whole account asks the database for the workspaces past the claim.
+    it.each([
+        [true, true],
+        [false, false],
+        [undefined, false],
+    ])('a claim marked %s reads %s', async (membershipsTruncated, expected) => {
+        const session = (await authOptions.callbacks!.session!({
+            session: { user: {}, expires: '' },
+            token: { userId: 'user-1', memberships: MEMBERSHIPS, membershipsTruncated },
+        } as any)) as { user: { membershipsTruncated?: boolean } };
+        expect(session.user.membershipsTruncated).toBe(expected);
+    });
+});
+
 describe('a Client always owes a code (Infleqt Audit 2d)', () => {
     const asClient = (tenantId: string) =>
         BOTH_WORKSPACES.map((m) => (m.tenantId === tenantId ? { ...m, role: 'CLIENT' } : m));

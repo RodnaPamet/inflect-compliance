@@ -257,7 +257,7 @@ describe('Trust Center — middleware: public allowlist + edge rate-limit', () =
     it('the /trust/ path is edge-rate-limited before the public allow', () => {
         const mw = read('src/middleware.ts');
         expect(mw).toMatch(/pathname\.startsWith\('\/trust\/'\)/);
-        expect(mw).toMatch(/checkApiReadRateLimit\(req[\s\S]{0,40}?trust:/);
+        expect(mw).toMatch(/checkApiReadRateLimit\(req, null, 'trust'\)/);
     });
 });
 

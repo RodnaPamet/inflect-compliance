@@ -65,7 +65,12 @@ business-data transfer check the agent engines ask (`externalResidencyRefusal`,
 naming the connections.
 
 Every answer passes the egress guard before it is returned, and the generation
-is recorded for AI cost visibility. What the assistant sends to Anthropic is
+is recorded for AI cost visibility and on the decision log, with a bounded
+summary of the answer. When the turn read a module's records (a CRM account can
+be its owner's alone), or followed earlier turns in a workspace that holds a
+module, the row says so (`AiDecisionLog.readPersonalData`), and the log shows
+that summary only to whoever asked; everybody else sees the row with its summary
+withheld. What the assistant sends to Anthropic is
 recorded in `docs/sub-processors.md`.
 
 ## Input: the question and its history

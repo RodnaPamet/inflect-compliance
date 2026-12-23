@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { constructWebhookEvent, handleWebhookEvent, SubscriptionRefetchError } from '@/lib/stripe';
 import { logger } from '@/lib/observability/logger';
 import { jsonResponse } from '@/lib/api-response';
+import { readCappedBody } from '@/lib/http/read-capped-body';
+import { WEBHOOK_MAX_BODY_BYTES, webhookBodyTooLarge } from '@/lib/security/webhook-admission';
 
 /**
  * POST /api/stripe/webhook
@@ -18,8 +20,10 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
     let event;
     try {
-        const body = await req.text();
-        event = constructWebhookEvent(body, signature);
+        // Capped: this runs before the signature is checked.
+        const read = await readCappedBody(req, WEBHOOK_MAX_BODY_BYTES);
+        if (!read.ok) return webhookBodyTooLarge();
+        event = constructWebhookEvent(read.body, signature);
     } catch (err) {
         const message = err instanceof Error ? err.message : 'Invalid signature';
         logger.error('Stripe webhook signature verification failed', { component: 'stripe', error: message });

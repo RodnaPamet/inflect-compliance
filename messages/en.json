@@ -5166,6 +5166,15 @@
         "back": "Back",
         "opened": "{count, plural, one {# request sent.} other {# requests sent.}}"
       },
+      "draftDiscussion": {
+        "title": "The client will see this discussion",
+        "body": "The client reads every comment here once the request is opened, also those written while it is a draft. Keep what is only for your firm under Notes, which the client never sees."
+      },
+      "resubmitted": {
+        "title": "This request was submitted again",
+        "body": "The response changed after you opened this page. Read what was submitted now before you accept or return it.",
+        "show": "Show what was submitted"
+      },
       "act": {
         "returnTitle": "Return to the people asked",
         "reopenTitle": "Reopen the accepted request",
@@ -14576,6 +14585,8 @@
           "detailLabel": "Technical detail"
         },
         "spanDerived": "Prompt not visible to Inflect: this call ran in your Anthropic workspace, and its decision record covers what Inflect sent.",
+        "textWithheld": "Text withheld. It may repeat records that are one person’s own, so what it was asked, what it read and what it answered are shown only to the person it ran for.",
+        "stepTextWithheld": "Input and output withheld.",
         "code": {
           "program": "Program ({language})",
           "programUnreadable": "The program could not be read from this step.",
@@ -14776,6 +14787,7 @@
       },
       "toolServer": "on {name}",
       "toolServerUnknown": "on an outside tool server",
+      "summaryWithheld": "Summary withheld. It may repeat records that are one person’s own, so only the person it was written for can read it.",
       "guard": {
         "CLEAN": "Guard: passed",
         "FLAGGED": "Guard: flagged",

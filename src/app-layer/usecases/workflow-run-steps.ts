@@ -12,10 +12,12 @@ import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext } from '@/lib/db/rls-middleware';
 import { assertCanRead } from '@/app-layer/policies/common';
 import { notFound } from '@/lib/errors/types';
+import { runsWithheldFrom } from '@/app-layer/services/personal-run-text';
 import { getWorkflowDefinition } from '@/lib/agentic/workflow-registry';
 import {
     projectRunSteps,
     isLiveRunStatus,
+    withholdStepText,
     type RunStepFeedRow,
 } from '@/lib/agentic/run-step-projection';
 
@@ -120,7 +122,8 @@ export async function getRunStepFeed(
                   },
               })
             : [];
-        return { run, page, hasMore: steps.length > take, proposals };
+        const withheld = (await runsWithheldFrom(db, ctx, [run.id])).has(run.id);
+        return { run, page: withheld ? page.map(withholdStepText) : page, hasMore: steps.length > take, proposals };
     });
 
     if (!result) throw notFound('Workflow run not found');

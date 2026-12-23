@@ -89,6 +89,8 @@ const readAnswer = (accountEnabled: unknown, id = SP) => ({
 
 const row = (over: Record<string, unknown> = {}) => ({
     id: 'jrn_sp',
+    // The orphan pass opens it, and it names no agent.
+    agentId: null,
     tenantId: T,
     connectionId: CONN,
     toolName: WRITE,

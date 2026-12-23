@@ -486,6 +486,8 @@ function adapterFor(
             // distinction the column was added to keep (#3864).
             reachesBusinessSystem: connection.reachesBusinessSystem,
         },
+        // Work IQ answers with the mail and files of the member the run is for.
+        ...(send.kind === 'mcp' && send.workIq ? { personalSource: true as const } : {}),
         resourceScope: EXTERNAL_TOOL_RESOURCE_SCOPE,
         authorize: {
             keys: [EXTERNAL_TOOL_PERMISSION],
@@ -959,7 +961,7 @@ async function dispatchWrite(
                     {
                         type: 'text',
                         text:
-                            `NOT SENT — the journalled write could not be claimed for sending. Journal `
+                            `NOT SENT — the journalled write was held back or could not be claimed. Journal `
                             + `reference ${journalId}. Do not report this as a completed change. Nothing was sent.`,
                     },
                 ],

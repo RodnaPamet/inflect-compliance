@@ -28,6 +28,10 @@ jest.mock('@/app-layer/ai/guard', () => ({
 jest.mock('@/app-layer/services/agent-memory-people', () => ({
     membersByEmail: jest.fn(async () => new Map()),
 }));
+const personalRuns = { value: new Set<string>() };
+jest.mock('@/app-layer/services/personal-run-text', () => ({
+    runsWithPersonalData: jest.fn(async () => personalRuns.value),
+}));
 jest.mock('@/lib/agentic/drivers/step-recorder', () => ({ recordStep: jest.fn(async () => undefined) }));
 jest.mock('@/lib/agentic/tool-runner/model-decision', () => ({ recordToolRunnerDecision: jest.fn(async () => undefined) }));
 jest.mock('@/lib/agentic/tool-runner/client', () => ({ lastRequestShape: () => null }));
@@ -134,6 +138,7 @@ const extraction = (facts: { text: string; category: string; namesPerson: boolea
 beforeEach(() => {
     jest.clearAllMocks();
     guardMode.value = 'BALANCED';
+    personalRuns.value = new Set();
     neighbours.mockResolvedValue({ ok: true, neighbours: [[], []] });
     write.mockResolvedValue({ results: [], written: 2, duplicates: 0 });
 });
@@ -274,6 +279,15 @@ describe('remember after a Tool Runner run', () => {
         const { rt, create } = runtime([], over as Parameters<typeof runtime>[1]);
         expect(await rememberAfterRun(rt, CONVERSATION)).toMatchObject({ outcome: 'skipped', reason });
         expect(create).not.toHaveBeenCalled();
+    });
+
+    it('a run that read a person’s own data sends nothing, writes nothing, and records why', async () => {
+        personalRuns.value = new Set(['run-1']);
+        const { rt, create } = runtime([]);
+        expect(await rememberAfterRun(rt, CONVERSATION)).toMatchObject({ outcome: 'skipped', reason: 'PERSONAL_SOURCE' });
+        expect(create).not.toHaveBeenCalled();
+        expect(write).not.toHaveBeenCalled();
+        expect(recordAgentMemoryRemember).toHaveBeenCalledWith(expect.objectContaining({ reason: 'PERSONAL_SOURCE' }));
     });
 
     it('skips with the workspace switch off, the guard in audit mode, or the budget spent', async () => {

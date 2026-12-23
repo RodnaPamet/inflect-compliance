@@ -82,6 +82,8 @@ const EN = jest.requireActual('../../messages/en.json') as {
                 inputLabel: string;
                 outputLabel: string;
                 decisionLink: string;
+                textWithheld: string;
+                stepTextWithheld: string;
                 spanDerived: string;
                 emptyTitle: string;
                 skillVersion: string;
@@ -138,6 +140,7 @@ function step(over: Partial<RunStepRow> = {}): RunStepRow {
         subagent: null,
         compaction: null,
         modelTurn: null,
+        textWithheld: false,
         proposals: [],
         ...over,
     };
@@ -217,6 +220,27 @@ describe('the run detail renders the step ledger', () => {
         renderDetail([step({ seq: 0, id: 's-0' })], { ...RUN, status: 'AWAITING_APPROVAL' });
         expect(screen.getAllByText(EN.agents.runs.status.AWAITING_APPROVAL).length).toBeGreaterThan(0);
         expect(screen.queryByText('AWAITING_APPROVAL')).toBeNull();
+    });
+
+    it('a run whose text is kept from this reader says so, on the run and on the step', () => {
+        renderDetail(
+            [
+                step({ seq: 0, id: 's-0', kind: 'TOOL_CALL', tool: 'crm_list_deals', textWithheld: true }),
+                step({ seq: 1, id: 's-1', kind: 'MODEL_CALL', tool: null }),
+            ],
+            { ...RUN, textWithheld: true },
+        );
+        expect(screen.getByTestId('run-text-withheld')).toHaveTextContent(D.textWithheld);
+        expect(screen.getByTestId('step-0-withheld')).toHaveTextContent(D.stepTextWithheld);
+        // The step itself is still on the record.
+        expect(within(document.getElementById('step-0') as HTMLElement).getByText(D.kind.TOOL_CALL)).toBeInTheDocument();
+        expect(screen.queryByTestId('step-1-withheld')).toBeNull();
+    });
+
+    it('a run shown in full says nothing about withholding', () => {
+        renderDetail([step({ seq: 0, id: 's-0' })], { ...RUN, textWithheld: false });
+        expect(screen.queryByTestId('run-text-withheld')).toBeNull();
+        expect(screen.queryByTestId('step-0-withheld')).toBeNull();
     });
 
     it('renders a payload as INERT TEXT behind a disclosure', () => {

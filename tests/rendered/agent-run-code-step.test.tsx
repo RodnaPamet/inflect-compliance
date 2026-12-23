@@ -110,6 +110,7 @@ function step(over: Partial<RunStepRow> = {}): RunStepRow {
         subagent: null,
         compaction: null,
         modelTurn: null,
+        textWithheld: false,
         proposals: [],
         ...over,
     };

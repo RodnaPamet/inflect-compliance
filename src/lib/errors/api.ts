@@ -14,20 +14,10 @@ import {
     type RateLimitScope,
 } from '@/lib/security/rate-limit-middleware';
 import type { RateLimitConfig } from '@/lib/security/rate-limit';
+import { requestIdOrNew } from '@/lib/observability/request-id';
 import { API_VERSION, API_VERSION_HEADER } from '@/lib/api-version';
 import { translateErrorMessage } from '@/lib/error-i18n/translate';
 import { LOCALE_COOKIE, resolveLocale } from '@/lib/locale-constants';
-
-// Depending on the Node.js / Edge runtime version, crypto.randomUUID() is natively available globally.
-// If it fails (e.g. extremely old runtimes), fallback to a simple Math.random() based ID.
-function generateRequestId(): string {
-    if (typeof crypto !== 'undefined' && crypto.randomUUID) {
-        return crypto.randomUUID();
-    }
-    return Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
-}
-
-
 
 // ─── Rate-limit options for the shared wrapper ───────────────────────
 //
@@ -149,7 +139,7 @@ export function withApiErrorHandling<Context = unknown>(
         // plain sync `params` object still work: a migrated handler's
         // `await params` resolves a non-thenable to itself.)
         const ctx = ctxIn as Context;
-        const requestId = req.headers.get('x-request-id') || generateRequestId();
+        const requestId = requestIdOrNew(req.headers.get('x-request-id'));
         // Masked HERE because this one value feeds the request context (so every
         // log line inside the request), the failure message, the span, the
         // metrics and Sentry. Some public paths carry a credential as a segment.

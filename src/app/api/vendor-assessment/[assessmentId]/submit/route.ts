@@ -57,10 +57,11 @@ export async function POST(
             params.assessmentId,
             body.answers,
         );
+        // The provisional score is the workspace's: the respondent learns only
+        // that the answers arrived.
         return NextResponse.json({
             status: result.status,
             submittedAt: result.submittedAt.toISOString(),
-            provisionalScore: result.provisionalScore,
         });
     } catch (err) {
         if (err instanceof ExternalAccessDenied) {

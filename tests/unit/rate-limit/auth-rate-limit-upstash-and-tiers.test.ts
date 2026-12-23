@@ -1,9 +1,10 @@
 /**
- * The edge auth rate limit in Upstash mode: each tier's limiter decides, a
- * refusal carries the seconds until its reset, a limiter that cannot be built
- * falls back to the in-memory window, and a limiter that throws fails open.
- * Also: the session probe is the medium tier, and the client key is the first
- * forwarded address (or 127.0.0.1 when none is forwarded).
+ * The edge auth rate limit in Upstash mode: the address ceiling is asked first
+ * and then the client's own tier limiter, a refusal carries the seconds until
+ * its reset, a limiter that cannot be built falls back to the in-memory window,
+ * and a limiter that throws fails open. Also: the session probe is the medium
+ * tier, and the client key is the first forwarded address (or 127.0.0.1 when
+ * none is forwarded).
  */
 const mockEnv: Record<string, string | undefined> = {};
 jest.mock('@/env', () => ({ env: mockEnv }));
@@ -80,10 +81,15 @@ describe('checkAuthRateLimit in Upstash mode', () => {
         expect(result.headers?.get('X-RateLimit-Limit')).toBe('10');
         expect(result.headers?.get('X-RateLimit-Remaining')).toBe('9');
         expect(result.headers?.get('X-RateLimit-Reset')).toBe('1700000060000');
-        expect(mockWindows).toEqual([[10, '60 s'], [30, '60 s'], [60, '60 s']]);
-        // The high-tier limiter answered, keyed by address and tier.
-        expect(mockLimit).toHaveBeenCalledTimes(1);
-        const [key, windowLimit] = mockLimit.mock.calls[0];
+        // One limiter per tier for a client, and one per tier for a whole address.
+        expect(mockWindows).toEqual([
+            [10, '60 s'], [30, '60 s'], [60, '60 s'],
+            [100, '60 s'], [300, '60 s'], [600, '60 s'],
+        ]);
+        // The high tier answered twice: the address ceiling, then the client.
+        expect(mockLimit).toHaveBeenCalledTimes(2);
+        expect(mockLimit.mock.calls[0]).toEqual(['rl:auth:10.0.0.5:all:high', 100]);
+        const [key, windowLimit] = mockLimit.mock.calls[1];
         expect(windowLimit).toBe(10);
         expect(key).toMatch(/^rl:auth:10\.0\.0\.5:/);
         expect(key).toMatch(/:high$/);
@@ -92,19 +98,31 @@ describe('checkAuthRateLimit in Upstash mode', () => {
     it('refuses with 429 and the seconds until the window resets', async () => {
         mockEnv.RATE_LIMIT_MODE = 'upstash';
         jest.useFakeTimers({ now: 1_700_000_000_000 });
-        mockLimit.mockResolvedValue({ success: false, limit: 30, remaining: 0, reset: 1_700_000_012_500 });
+        mockLimit
+            .mockResolvedValueOnce({ success: true, limit: 300, remaining: 299, reset: 1_700_000_060_000 })
+            .mockResolvedValueOnce({ success: false, limit: 30, remaining: 0, reset: 1_700_000_012_500 });
         const check = await freshCheck();
         const result = await check(request('/api/auth/session'));
         expect(result.ok).toBe(false);
         expect(result.response?.status).toBe(429);
         expect(result.response?.headers.get('Retry-After')).toBe('13');
         await expect(result.response?.json()).resolves.toEqual({ error: 'RATE_LIMITED', retryAfterSeconds: 13 });
-        expect(mockLimit.mock.calls[0][1]).toBe(30);
+        expect(mockLimit.mock.calls.map((call) => call[1])).toEqual([300, 30]);
         expect(mockLog.warn).toHaveBeenCalledWith('Rate limit exceeded', {
             component: 'rate-limit',
             tier: 'medium',
             pathname: '/api/auth/session',
         });
+    });
+
+    it('opens no client bucket once the address is over its ceiling', async () => {
+        mockEnv.RATE_LIMIT_MODE = 'upstash';
+        mockLimit.mockResolvedValue({ success: false, limit: 300, remaining: 0, reset: Date.now() + 5_000 });
+        const check = await freshCheck();
+        const result = await check(request('/api/auth/session'));
+        expect(result.response?.status).toBe(429);
+        expect(mockLimit).toHaveBeenCalledTimes(1);
+        expect(mockLimit.mock.calls[0][1]).toBe(300);
     });
 
     it('falls back to the in-memory window when the Redis client cannot be built', async () => {
