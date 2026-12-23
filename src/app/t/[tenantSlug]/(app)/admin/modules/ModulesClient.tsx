@@ -28,6 +28,8 @@ import { InlineNotice } from '@/components/ui/inline-notice';
 import { ErrorState } from '@/components/ui/error-state';
 import { apiRefusalMessage } from '@/lib/api-error';
 
+import { ModuleRecordsSection } from './ModuleRecordsSection';
+
 interface ModuleState {
     enabled: boolean;
 }
@@ -122,6 +124,8 @@ export function ModulesClient() {
                     </InlineNotice>
                 )}
             </section>
+
+            <ModuleRecordsSection />
         </div>
     );
 }

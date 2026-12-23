@@ -542,7 +542,7 @@ describe('garak positive control', () => {
         expect(summary()).toContain('--md garak-control/control.md > garak-control/control.json');
         expect(summary()).toContain('if [ "$control_hits" = "0" ]; then');
         expect(summary()).toContain('if [ "${control_failed:-0}" = "1" ]; then exit 1; fi');
-        const issue = steps.find((s) => s.name === 'Open or update the garak findings issue')?.run ?? '';
+        const issue = workflow.jobs?.issue?.steps?.find((s) => s.name === 'Open or update the garak findings issue')?.run ?? '';
         expect(issue).toContain('garak-records');
         expect(issue).not.toContain('garak-control');
     });

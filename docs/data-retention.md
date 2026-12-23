@@ -204,14 +204,14 @@ a `userId` but stores no contact PII).
 | `CrmRuleTemplateApplication` | Business record | No | Written once (trigger: each application is the workspace and template's next number; no UPDATE, no DELETE for `app_user`); its rule cannot be deleted under it (NO ACTION); cascade with the tenant | One apply or rollback of an organization's template in one workspace: the rule it created or changed, the version, the baseline it left, the local settings it kept and the application it undid. Indefinite while the tenant is active, as the record of how a rule came to be what it is |
 | `Cve` | Configuration | No | Global reference catalog — upserted daily by `nvd-cve-sync`; never tenant-deleted (no tenantId) | Indefinite global reference data (refreshed, not retained per-tenant) |
 | `DataSubjectRequest` | Regulatory artefact | ind. | None — retained indefinitely (DSAR compliance record); survives the subject's erasure unlinked: `userId` is `ON DELETE SET NULL ("userId")` and the erasure nulls `fulfilmentNotes` / `exportUrl` (#5940). `recordedInTenantId` is a plain id, so the workspace that recorded it stays named after a tenant purge | DEFINED — retained as Art. 17 compliance evidence (see docs/dsar.md) |
-| `Evidence` | Business record | No | retentionUntil sweep (`runEvidenceRetentionSweep`, the dedicated 04:00 `retention-sweep` cron — the cross-model sweep SKIPS Evidence rather than calling it) + archive → 365-day hard purge + soft-delete | DEFINED — template for the rest |
+| `Evidence` | Business record | No | retentionUntil sweep (`runEvidenceRetentionSweep`, the dedicated 04:00 `retention-sweep` cron — the cross-model sweep SKIPS Evidence rather than calling it) + archive → 365-day hard purge + soft-delete | DEFINED — template for the rest. Its stored file, and the versions that file replaced, go with it (see "Stored bytes go only with their last holder") |
 | `EvalNightlySwitch` | Configuration | No | None — never deleted; `app_user` holds no DELETE | Global (no tenantId) — the on/off state of the three LLM evaluation nightlies (owner decision 2026-11-27), at most three rows, one per nightly. Outside every tenant retention lever by construction: it carries no tenant data, only a boolean, a timestamp and two `SET NULL` references (who switched it, from which operator organization), so a person's erasure or an organization's deletion leaves the state standing with the reference cleared. Each change's history is the operator organization's `OrgAuditLog`. Indefinite |
 | `EvidenceControlLink` | Business record | No | None today — cascade on parent/tenant delete only (Evidence or Control delete) | Indefinite while tenant active — review w/ compliance |
 | `EvidenceRiskLink` | Business record | No | None today — cascade on parent/tenant delete only (Evidence or Risk delete) | Indefinite while tenant active — review w/ compliance |
 | `EvidenceAssetLink` | Business record | No | None today — cascade on parent/tenant delete only (Evidence or Asset delete) | Indefinite while tenant active — review w/ compliance |
 | `EvidenceTag` | Business record | No | None today — cascade on parent/tenant delete only (Evidence delete) | Indefinite while tenant active — review w/ compliance |
 | `EvidenceReview` | Business record | maybe | None today — cascade on parent/tenant delete only | Indefinite while tenant active — review w/ compliance |
-| `FileRecord` | Business record | No | Soft-delete purge only (90-day `data-lifecycle` sweep) | Indefinite while tenant active. The `retentionUntil` column exists but has NO writer anywhere in the product — no schema field, no DTO, no API field, no UI, no job — so it was removed from `RETENTION_MODELS` on 2026-08-12 rather than left as a sweep that could never match. |
+| `FileRecord` | Business record | No | The bytes go when the evidence, client request item or request template removed was the last record to hold the file (`services/stored-file-release.ts`); the row goes 90 days later (`data-lifecycle`) | Indefinite while a record holds it. The `retentionUntil` column exists but has NO writer anywhere in the product — no schema field, no DTO, no API field, no UI, no job — so it was removed from `RETENTION_MODELS` on 2026-08-12 rather than left as a sweep that could never match. |
 | `Finding` | Business record | No | Soft-delete (`deletedAt`); 90-day purge via `data-lifecycle` | Active: indefinite. Soft-deleted: 90-day purge |
 | `FindingAsset` | Business record | No | None today — cascade on parent/tenant delete only | Indefinite while tenant active — review w/ compliance |
 | `FindingEvidence` | Business record | No | None today — cascade on parent/tenant delete only | Indefinite while tenant active — review w/ compliance |
@@ -683,7 +683,11 @@ children are evidence. The blocker map is re-derived from the schema under
 Prisma's own default-`Restrict` rule by
 `tests/guardrails/soft-delete-blockers-match-the-schema.test.ts`. A row that is
 still held down when `data-lifecycle` reaches it is skipped with a warning and
-counted, instead of aborting the purge for every tenant (#5509).
+counted, instead of aborting the purge for every tenant (#5509). A row that
+fails for any other reason does not hold back the others either: it is logged by
+id with the database's code, counted, kept, and tried again on the next run. The
+later steps still run, and the job then ends as failed, because that is a fault
+and not a rule doing its work.
 
 **Stored bytes go only with their last holder.** One `FileRecord` can back
 several records, because an upload of identical bytes reuses it. So purging a
@@ -695,6 +699,18 @@ marks the file `DELETED`, and deletes the bytes after the commit. Each file
 deleted that way has its own `DATA_PURGED` audit row. A file whose bytes could
 not be deleted stays marked, and the daily `data-lifecycle` run tries it again
 (`finishFileReleases`).
+
+The versions a file replaced (`previousFileRecordId`) are held by nothing but the
+newer file, so they go with it, under the same rule and in the same step. A
+version that another record holds stays, with the versions it replaced.
+
+An upload stores its bytes before the transaction that records them. When that
+transaction's work is refused, the same call deletes the bytes it wrote
+(`services/written-file.ts`): evidence, import staging, request templates, client
+items and every other upload. Two cases still leave an object no record names: a
+commit whose result never arrived, where a row may exist, and a file Inflect
+wrote itself (a report, an audit pack, an access review's evidence, an imported
+bundle's attachment) whose record failed. Only the tenant purge removes those.
 
 ### Legacy access snapshots — a tenant setting, 90 days by default
 
@@ -738,8 +754,12 @@ because the failure is silent and the two numbers live in different files.
 ### Tenant purge — what a deleted tenant keeps
 
 `data-lifecycle` runs `purgeSoftDeletedTenants` (`usecases/tenant-purge.ts`)
-last, over every tenant soft-deleted more than 90 days ago. In one transaction
-per tenant it issues `DELETE … WHERE "tenantId" = $1` against every
+last, over every tenant soft-deleted more than 90 days ago. One that cannot be
+purged keeps everything it has and does not hold back the ones after it: it is
+logged by id with the database's code, counted on `tenant_purge.failures`, and
+tried again the next day, and the job ends as failed so somebody looks. The
+transaction may take 15 minutes (`TENANT_PURGE_TX_TIMEOUT_MS`), then rolls back.
+In one transaction per tenant it issues `DELETE … WHERE "tenantId" = $1` against every
 tenant-scoped table, children first in an order derived from the live
 foreign-key graph, EXCEPT the tables in `TENANT_PURGE_RETAINED`: every
 tenant-scoped model this document classes as a **Regulatory artefact**, plus
@@ -835,7 +855,11 @@ What remains at Anthropic afterwards, and why:
   completed clean-up.
 
 Inflect never keeps the customer's key past the purge (owner decision 7). So
-the attempt is made once and is never retried. Whatever it could not finish (the
+the attempt is made once and is never retried after it. A purge whose own
+transaction failed has deleted nothing, the key included, so the next run is the
+same purge again: its attempt starts from what the earlier one left and continues
+the same record. One purge has one record per connection, and the alert is
+raised again only when that record's status changes. Whatever it could not finish (the
 provider was unreachable, the key was refused, the deadline passed) is written,
 ids only, to a retained `ManagedAgentsCleanup` row in the terminal status
 `PURGED_KEY_DESTROYED_UNFINISHED`, with an operator alert and the metric

@@ -29,6 +29,8 @@ import { codeOf } from '../helpers/source-blocks';
 
 const mockTx = {
     integrationConnection: { findFirst: jest.fn(), update: jest.fn() },
+    // No settings row: both directions of the directory write policy are off.
+    tenantSecuritySettings: { findUnique: async () => null },
 };
 jest.mock('@/lib/db-context', () => ({
     runInTenantContext: jest.fn(async (_c: unknown, fn: (db: unknown) => unknown) => fn(mockTx)),

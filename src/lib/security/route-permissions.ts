@@ -1245,6 +1245,18 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'a job: it hands every record of the module to one person.',
     },
 
+    // ── Agents' use of each module, for the AI features page (P12.3c) ──
+    {
+        path: new RegExp(`^${T}\\/admin\\/module-agent-usage$`),
+        methods: ['GET'],
+        permission: 'admin.view',
+        note:
+            'Read, per module the workspace holds, its agent tools, how many ' +
+            'agents are granted one, and the tool calls and proposals of the ' +
+            'last 30 days (Inflect Business P12.3c; U25). Counts only, no agent ' +
+            'or person: every administrator sees it beside the engine gate.',
+    },
+
     // ── The Managed Agents switch, the workspace's half (#5964) ────
     // Method-scoped, as agent-driver is: every admin READS whether the engine
     // is on and who decided; only an OWNER changes it. First match wins, so

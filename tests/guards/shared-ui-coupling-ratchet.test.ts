@@ -139,7 +139,12 @@ const CEILINGS: Record<CouplingKind, { max: number; allowance: number }> = {
     // so this records an edge on a file nobody would vendor, not a shared
     // primitive gaining one. The lookup cannot be a slot the host supplies
     // without every one of its callers threading a translator through.
-    'domain-import': { max: 34, allowance: 1 },
+    //
+    // 34 -> 35: `ui/user-combobox.tsx` imports `startsWithCiphertext`. It
+    // already held its own copy of that check, which this detector cannot see,
+    // and the copy was wrong: it hid a person named "v2: …". The file is
+    // product-bound anyway, since it calls a tenant API route by name.
+    'domain-import': { max: 35, allowance: 1 },
     // Re-seated 16 -> 10 by #3096, which replaced the brand fill token with
     // `text-content-brand` in the six files where it painted real rendered
     // TEXT and so owed WCAG 1.4.3's 4.5:1 (badge, checklist-gear-button,

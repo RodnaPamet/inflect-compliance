@@ -76,15 +76,17 @@ jobs:
         steps:
             - name: Checkout
               uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
 
             - name: Authenticate to GCP (Workload Identity Federation)
-              uses: google-github-actions/auth@v3
+              uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
               with:
                   workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
                   service_account: ${{ vars.GCP_VM_OPERATOR_SA }}
 
             - name: Set up gcloud
-              uses: google-github-actions/setup-gcloud@v3
+              uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
 
             - name: Run the check on the VM
               env:

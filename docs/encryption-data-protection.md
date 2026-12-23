@@ -48,7 +48,7 @@
 
 | Variable | Purpose | Generation | Required? |
 |---|---|---|---|
-| `DATA_ENCRYPTION_KEY` | Master key for AES-256-GCM + HMAC | `openssl rand -base64 48` | **Yes** in production. Boot exits 1 if missing, too short (<32 chars), or equal to the dev fallback. |
+| `DATA_ENCRYPTION_KEY` | Master key for AES-256-GCM + HMAC | `openssl rand -base64 48` | **Yes** in production. Boot exits 1 if missing, too short (<32 chars), equal to the dev fallback, or still a template's placeholder. |
 | `DATA_ENCRYPTION_KEY_PREVIOUS` | Decrypt fallback during master-KEK rotation | `openssl rand -base64 48` | Optional. Set ONLY during a rotation; remove once the rotation job reports zero remaining v1 rows under the previous key. |
 | `LOOKUP_HASH_KEY` | Material for the HMAC lookup hashes (`hashForLookup`: `emailHash`, `emailAtLinkTimeHash`) | Set to the CURRENT `DATA_ENCRYPTION_KEY` value | Optional; unset falls back to the master key's material, so upgrading moves no hash. Required before a master-KEK rotation: a lookup hash is an index with no previous-key fallback, so rotating it broke every email sign-in (#5071). A production boot with `DATA_ENCRYPTION_KEY_PREVIOUS` set and this unset refuses to start. |
 | `DERIVED_SUBKEY_KEY` | Material for the HKDF subkeys that are not encryption keys (`deriveSubkey`: the audit sampling seeds, the assistant's answer seal, the MCP exchanged-token signing key) | Set to the CURRENT `DATA_ENCRYPTION_KEY` value | Optional, with the same fallback and the same boot refusal mid-rotation (#5500). A sibling of `LOOKUP_HASH_KEY`, not the same setting. See [Epic B](./epic-b-encryption.md) |
@@ -62,7 +62,7 @@
 > start a production process without a valid key:
 >
 > 1. **Zod schema** (`src/env.ts`) — module-load validation rejects
->    missing, too-short, and dev-fallback values when `NODE_ENV=production`.
+>    missing, too-short, dev-fallback and template-placeholder values when `NODE_ENV=production`.
 > 2. **Startup hook** — Next.js (`src/instrumentation.ts`), BullMQ worker
 >    (`scripts/worker.ts`), and the deploy-time scheduler
 >    (`scripts/scheduler.ts`) all run the same check + the web tier
@@ -441,7 +441,7 @@ All 12 critical entity models are intercepted by `SOFT_DELETE_MODELS` in the sof
 
 1. **DATA_ENCRYPTION_KEY rotation** goes through the dual-key path in the table above: the outgoing key stays set as `DATA_ENCRYPTION_KEY_PREVIOUS` while the `key-rotation` job re-wraps each tenant's DEK and re-encrypts the remaining `v1:` values.
 2. During rotation, new writes use the new key and existing values still read: `decryptField` tries the primary key and falls back to `DATA_ENCRYPTION_KEY_PREVIOUS`. Removing that variable before every tenant has been swept is what makes values unreadable, not the rotation itself. `v2:` values are wrapped under the tenant DEK and are untouched by a master-key rotation.
-3. **AUTH_SECRET** rotation invalidates all existing sessions immediately — users must re-authenticate. (`JWT_SECRET` is still required by the env schema but signs nothing since the legacy `token` cookie was removed.)
+3. **AUTH_SECRET** rotation invalidates all existing sessions immediately — users must re-authenticate. It also ends every authenticator-app enrolment: the stored TOTP secrets are encrypted under a key derived from it, with no previous-key fallback (`src/lib/security/totp-crypto.ts`), so each enrolment has to be removed and set up again before its owner can pass the code step. An admin who is not waiting on a code themselves can remove one; otherwise the operator deletes the `UserMfaEnrollment` rows. (`JWT_SECRET` is still required by the env schema but signs nothing since the legacy `token` cookie was removed.)
 
 ### Rows written before a column was encrypted
 

@@ -527,6 +527,32 @@ function offendersOf(sites: Site[]): string[] {
     return offenders;
 }
 
+/** A step that leaves registry credentials on the runner for every step after it. */
+function signsInToRegistry(step: Step): boolean {
+    if ((step.uses ?? '').split('@')[0] === 'docker/login-action') return true;
+    return commandLines(step.run ?? '').some((line) => {
+        const [tool, ...rest] = commandTokens(line).map(unquote);
+        return tool !== undefined && REGISTRY_TOOLS.has(path.basename(tool)) && subcommandWords(rest).includes('login');
+    });
+}
+
+/**
+ * Registry sign-ins that run before the job's blocking scan. The build runs
+ * the image's own package installs and the scan opens what they produced, so
+ * until the scan has passed nothing on the runner may hold the credential that
+ * publishes. A job with no blocking scan reports every sign-in.
+ */
+function earlySignIns({ file, wf }: WorkflowDoc): string[] {
+    return Object.entries(wf?.jobs ?? {}).flatMap(([jobId, job]) => {
+        const steps = job.steps ?? [];
+        const gate = steps.findIndex((step) => isTrivyStep(step) && gateDefects(step).length === 0);
+        return steps
+            .map((step, index) => ({ step, index }))
+            .filter(({ step, index }) => signsInToRegistry(step) && (gate === -1 || index < gate))
+            .map(({ step, index }) => `${path.basename(file)}:${jobId} signs in at step ${index} ("${stepName(step, index)}")`);
+    });
+}
+
 /**
  * The vacuity guard, as a throwing function so the empty-selection control
  * can assert it goes RED rather than quietly reporting zero violations.
@@ -558,7 +584,6 @@ const INERT_PRE_GATE_ACTIONS = new Set([
     'actions/cache',
     'actions/download-artifact',
     'docker/setup-buildx-action',
-    'docker/login-action',
     'docker/metadata-action',
     'docker/build-push-action',
 ]);
@@ -725,6 +750,18 @@ describe('an image push is gated by a scan that ran before it', () => {
         expect(offendersOf(sites)).toEqual([]);
     });
 
+    it('every publishing job signs in to the registry only after its scan passed', () => {
+        // Each publishing job signs in somewhere, or the rule holds by having
+        // recognised no sign-in at all.
+        const signingIn = docs.flatMap(({ file, wf }) =>
+            Object.entries(wf.jobs ?? {})
+                .filter(([, job]) => (job.steps ?? []).some(signsInToRegistry))
+                .map(([jobId]) => `${path.basename(file)}:${jobId}`),
+        );
+        expect(signingIn.sort()).toEqual(sites.map((s) => `${s.workflow}:${s.jobId}`).sort());
+        expect(docs.flatMap(earlySignIns)).toEqual([]);
+    });
+
     it('the publish job scans at a lower step index than it pushes', () => {
         // The same property as the test above, stated as the two numbers, so
         // a failure reports WHERE rather than only THAT.
@@ -829,6 +866,19 @@ describe('the detector itself — driven by synthetic workflows', () => {
         const sites = auditPushSites([synthetic('d.yml', [BUILD_NO_PUSH, BLOCKING_SCAN, RUN_PUSH])]);
         expect(sites).toHaveLength(1);
         expect(offendersOf(sites)).toEqual([]);
+    });
+
+    it('sees a sign-in above the scan in either spelling, and accepts one below it', () => {
+        const action: Step = { name: 'Log in', uses: 'docker/login-action@v4' };
+        const shell: Step = { name: 'Log in', run: 'echo "$T" | docker login ghcr.io -u x --password-stdin' };
+        for (const signIn of [action, shell]) {
+            expect(earlySignIns(synthetic('k.yml', [signIn, BUILD_NO_PUSH, BLOCKING_SCAN, RUN_PUSH]))).toEqual([
+                'k.yml:publish signs in at step 0 ("Log in")',
+            ]);
+            expect(earlySignIns(synthetic('l.yml', [BUILD_NO_PUSH, BLOCKING_SCAN, signIn, RUN_PUSH]))).toEqual([]);
+        }
+        // A scan that only reports is no gate, so nothing may sign in behind it.
+        expect(earlySignIns(synthetic('m.yml', [REPORTING_SCAN, action, RUN_PUSH]))).toHaveLength(1);
     });
 
     it('FAILS CLOSED on an expression-valued push: it cannot evaluate', () => {

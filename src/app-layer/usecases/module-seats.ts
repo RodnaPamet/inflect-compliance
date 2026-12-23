@@ -340,6 +340,50 @@ export async function listOrganizationModuleSeats(ctx: OrgContext): Promise<OrgM
     };
 }
 
+export interface ModuleSeatCandidate {
+    readonly userId: string;
+    readonly name: string | null;
+    readonly email: string | null;
+}
+
+export interface ModuleSeatCandidates {
+    readonly module: GrantedModuleId;
+    /** The people a seat of the module may go to now, by name. */
+    readonly candidates: ModuleSeatCandidate[];
+    /** More people than one read lists. */
+    readonly truncated: boolean;
+}
+
+/**
+ * The people `assignModuleSeat` would give a seat of `module` to: each ACTIVE
+ * member of a live workspace of the organization in a role that reaches
+ * modules (`seatHolderMembership`, the assignment's own rule), who holds no
+ * claimed seat of it yet. Names and addresses are stored encrypted, so the
+ * list is read by id and sorted here.
+ */
+export async function listModuleSeatCandidates(
+    ctx: OrgContext,
+    input: { readonly module: GrantedModuleId },
+): Promise<ModuleSeatCandidates> {
+    assertMayManageSeats(ctx);
+    assertSeatModule(input.module);
+    const users = await prisma.user.findMany({
+        where: {
+            tenantMemberships: { some: seatHolderMembership(ctx.organizationId) },
+            moduleSeatsHeld: { none: { organizationId: ctx.organizationId, module: input.module, state: 'CLAIMED' } },
+        },
+        select: { id: true, name: true, email: true },
+        orderBy: { id: 'asc' },
+        take: SEAT_LIST_CAP + 1,
+    });
+    const truncated = users.length > SEAT_LIST_CAP;
+    const candidates = users
+        .slice(0, SEAT_LIST_CAP)
+        .map((u) => ({ userId: u.id, name: u.name, email: u.email ?? null }))
+        .sort((a, b) => (a.name ?? a.email ?? a.userId).localeCompare(b.name ?? b.email ?? b.userId));
+    return { module: input.module, candidates, truncated };
+}
+
 export interface ModuleSeatChange {
     readonly seatId: string;
     readonly module: GrantedModuleId;

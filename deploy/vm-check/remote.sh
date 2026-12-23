@@ -685,9 +685,9 @@ containers)
         id="$(need "$svc")"
         echo "| $svc | $(docker inspect -f '{{.State.StartedAt}}' "$id") | $(docker inspect -f '{{.Image}}' "$id") |"
     done
-    # The pooler's Compose line names a moving tag, so the table above does not
-    # say which release runs. RepoDigests is the registry's own name for it, the
-    # one a pin is written from; the version is the program's own first line.
+    # The table above names an image; this says which release runs. RepoDigests is
+    # the registry's own name for it, the one the Compose line's pin is written
+    # from; the version is the program's own first line.
     pooler="$(need pgbouncer)"
     img="$(docker inspect -f '{{.Image}}' "$pooler")"
     dig="$(docker inspect -f '{{.RepoDigests}}' "$img" | tr ' []' '\n' | grep -F 'edoburu/pgbouncer@' | head -n 1 | sed 's/.*@//' || true)"

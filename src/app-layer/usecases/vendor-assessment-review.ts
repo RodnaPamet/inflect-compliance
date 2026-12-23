@@ -44,6 +44,7 @@ import {
     type ScoringResult,
 } from '../services/vendor-assessment-scoring-engine';
 import { enqueueEmail } from '../notifications/enqueue';
+import { resolveWorkspaceRecipient } from '../notifications/workspace-recipient';
 import { createRisk } from '@/app-layer/usecases/risk';
 import { addVendorLink, listVendorLinks } from '@/app-layer/usecases/vendor';
 import { logger } from '@/lib/observability/logger';
@@ -504,11 +505,8 @@ async function notifyAssessmentReviewed(
         // Recipient: vendor owner if set, else the assessment requester.
         const recipientId =
             a.vendor.ownerUserId ?? a.requestedByUserId;
-        const recipient = await prisma.user.findUnique({
-            where: { id: recipientId },
-            select: { email: true, name: true },
-        });
-        if (!recipient?.email) return;
+        const recipient = await resolveWorkspaceRecipient(prisma, a.tenantId, recipientId);
+        if (!recipient) return;
         // env.APP_URL is the validated source of truth (src/env.ts).
         const origin = (env.APP_URL ?? '').replace(/\/$/, '');
         const reviewUrl = `${origin}/t/${a.tenant.slug}/admin/vendor-assessment-reviews/${assessmentId}`;
@@ -517,7 +515,7 @@ async function notifyAssessmentReviewed(
             await enqueueEmail(tx, {
                 tenantId: a.tenantId,
                 type: 'VENDOR_ASSESSMENT_REVIEWED',
-                toEmail: recipient.email!,
+                toEmail: recipient.email,
                 entityId: assessmentId,
                 payload: {
                     recipientName: recipient.name ?? 'there',

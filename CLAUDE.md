@@ -443,7 +443,9 @@ next master-key rotation then re-wraps every existing DEK.
 **GAP-03 — production fail-fast.** The master KEK is REQUIRED in
 production. Three independent checks each refuse to start a prod
 process whose `DATA_ENCRYPTION_KEY` is missing, shorter than 32
-chars, or equal to the documented dev fallback:
+chars, equal to the documented dev fallback, or still a template's
+placeholder (`isPlaceholderEncryptionKey`; the primary key only, so a
+deployment can rotate off one):
 
   1. zod schema in `src/env.ts` — fires at module load, `superRefine`
      on the field reads `process.env.NODE_ENV` directly.
@@ -1353,6 +1355,14 @@ new tenant-membership creation path).
   `ctx.client` matches nothing. An ACTIVE Client is an eligible requestee in
   `readEligibility` without `evidence.upload` (and, since 3d, the only one in
   an audit-edition workspace).
+- **A read that turns members into recipients names the role.** A person
+  re-invited as an External auditor or a Client can still be named on older
+  records, and opens none of them, so the read carries
+  `role: { notIn: [...CONFINED_ROLES] }` (`src/lib/roles.ts`), or one stored
+  person goes through `resolveWorkspaceRecipient`. The exception is an evidence
+  request: a Client hears of one it is asked for (`mayHearOfEvidenceRequest`).
+  `tests/guards/workspace-notice-recipients-name-a-role.test.ts` holds it, with
+  no exemption list.
 - Custom roles: `TenantCustomRole` model with `permissionsJson` overrides, referenced via `TenantMembership.customRoleId`
 - **A role-layered module's keys come from the person's role WITHIN the module**
   (owner decision 802; the Islestone module map, section 5; today only PM). The
@@ -1576,6 +1586,16 @@ All structured logging, tracing, and metrics flow through `src/lib/observability
 
 NextAuth v4.24.15 (stable, exact-pinned in `package.json`) is configured in `src/auth.ts`. Providers: Google OAuth, Microsoft Entra ID (via the v4 `azure-ad` provider — same OAuth endpoints, Microsoft renamed the product), enterprise SSO — SAML and OIDC (via `src/app/api/auth/sso/saml/` and `src/app/api/auth/sso/oidc/`), and Credentials. The JWT carries `tenantId`, `role`, `mfaPending`, `memberships[]`, and the Epic C.3 `userSessionId`. Token refresh logic lives in `src/lib/auth/refresh.ts`.
 
+**Every sign-in owes one code** (owner decision, 2026-12-22;
+`src/lib/auth/second-factor-floor.ts`), whatever the method and whatever a workspace's policy
+says: `everySignInOwesACode()` holds `mfaPending` at the PRIMARY workspace from the sign-in, and
+a workspace's `mfaPolicy` only adds its own ask to it. It is not read from the database, so a
+failed policy read lets nobody through. One code per sign-in: the other workspaces go on asking
+by their own policy, a verified first enrolment records this session's pass
+(`verifyMfaEnrollment`), and a primary that changes mid-session asks only when the session has
+passed nowhere. `MFA_REQUIRED_FOR_EVERYONE=0` is the rollback; unset is ON except under
+`AUTH_TEST_MODE=1`, and that file is its only reader.
+
 **MFA is asked of every workspace a session can reach** (`src/lib/auth/workspace-mfa.ts`).
 `mfaPending` is the PRIMARY workspace's flag (the oldest membership): it holds the whole
 session at that workspace's challenge. Every OTHER workspace whose policy wants a code
@@ -1702,6 +1722,8 @@ signed its subject in from any browser.
 
 `src/env.ts` uses `@t3-oss/env-nextjs` for type-safe env vars. Tests set `SKIP_ENV_VALIDATION=1` to bypass this. Never add raw `process.env` access — add the var to an env module first.
 
+**Production refuses a secret published in an `.env*.example` template** (`src/lib/security/template-secrets.ts`): `AUTH_SECRET`, `JWT_SECRET` and the password in the Redis and database URLs. Its one pattern is held to the template files by `tests/unit/security/template-secrets.test.ts`, so a new placeholder starts with one of its forms or widens it; a message names the variable and never prints the value.
+
 **There are TWO env modules, and which one you add to is a bundle-size decision** (#4764). `src/env.ts` holds the ~90 server variables; `src/env-client.ts` holds the `NEXT_PUBLIC_` ones. A server variable's VALUE never reaches a browser, but its SCHEMA is ordinary module code, so anything `next build` bundles for the client carries every key name and `z.string()` call in the module it imports. Measured: one `'use client'` component importing `@/env` for a single feature flag put the whole server schema into 124 of 183 routes' First Load JS, and four optional strings added in #4759 then failed the per-route budget on a page unrelated to them.
 
 So: a client-reachable module imports `@/env-client` and nothing else — which costs it nothing, because `NEXT_PUBLIC_` is the only kind of variable readable in a browser anyway. `tests/guards/client-reachable-modules-import-no-server-env.test.ts` walks the import graph from every `'use client'` file and fails, naming the path, if `@/env` is reachable; it has no allowlist. Both modules' `runtimeEnv` blocks are parsed by `tests/guardrails/sub-processor-coverage.test.ts`, so a client variable cannot escape sub-processor triage by living in the smaller file. Both specifiers map to `tests/mocks/env.ts` in all three Jest projects — `@t3-oss/env-nextjs` is ESM-only, so a suite reaching either real module fails to load at all.
@@ -1751,14 +1773,24 @@ stored files by the prefix `tenants/<tenantId>/` on every provider in reach
 provider refused. Every tombstone is selected every day, so the first run also
 deletes what workspaces purged before this left behind (owner decision,
 2026-12-22).
+One workspace that cannot be purged keeps everything and never holds back the
+later ones: each is caught on its own, counted, logged by id and code (never the
+error's text, which can quote a row), and the run throws at the end so the job
+fails. Each purge is one transaction of at most `TENANT_PURGE_TX_TIMEOUT_MS`;
+Prisma's default of five seconds would roll back any sizeable workspace.
 **A stored file's bytes go only through `services/stored-file-release.ts`**, when
 nothing holds the `FileRecord` any more: one record can back many, because
 identical uploads share it. Holders are every foreign key onto it, read from the
 live catalogue, plus `PLAIN_FILE_REFERENCES`; a new reference without a foreign
 key is listed there or `tests/guards/stored-file-references.test.ts` fails. The
 claim is made in the transaction that removes the holder and the bytes go after
-the commit. Code that points a record at an existing file calls
-`FileRepository.holdForAttach` first, in its own transaction.
+the commit. The versions a file replaced (`previousFileRecordId`) are claimed
+with it: only the newer file names them, so one left behind is never found
+again. Code that points a record at an existing file calls
+`FileRepository.holdForAttach` first, in its own transaction. An upload records
+its stored bytes through `runWithWrittenFile` (`services/written-file.ts`), which
+deletes them when that transaction's work is refused, and keeps them when only
+the commit failed, because a row may name them.
 An agent's memories (`AgentMemory`) are deleted by no person in two places only,
 both through `AgentMemoryRepository` (agent memory, Step 8, owner decision
 D-MEM-10): the `data-lifecycle` job's `purgeRetiredAgentMemories` (a row past
@@ -1899,6 +1931,27 @@ sequence.
 | `ConnectedIdentityAccount` | `identity-sync.ts` (upsert + the deprovision `updateMany`) and `identity-account-protection.ts` (the never-offboard flag) — nothing else |
 | `IdentityAccountLink` | `identity-account-link.ts::reconcileIdentityAccountLinks`, whose ONLY caller is `reconcileLinksAfterSync` inside `runIdentitySyncJob` |
 | `Employee` | `personnel.ts::createEmployee` (MANUAL; a `TERMINATED` row takes `admin.tenant_lifecycle`, 403 `TERMINATED_EMPLOYEE_IS_OWNER_TIER`, and one `emailKey` is one row), `personnel.ts::setEmployeeManager` (the `managerEmployeeId` COLUMN only, #2492) and `hris-sync.ts` (HRIS). There is still **no update path** for an employee's status outside HRIS sync — the manager path cannot reach that column, and `tests/guards/employee-status-single-write-seam.test.ts` fails if it ever does, or if a third file starts writing an `Employee` row at all |
+
+**Choosing the systems the passes act on is Owner-tier while either direction is
+above DISABLED** (`usecases/identity-connection-trust.ts`, reason
+`IDENTITY_CONNECTION_IS_OWNER_TIER`, a 403 and an `AUTHZ_DENIED` row): the HRIS
+connection both passes believe, and the directory connection they write through
+(`WRITABLE_IDENTITY_PROVIDERS`). Creating or switching one on, changing any of
+its configuration or its credential, or granting a directory
+`writesEnabled` / `joinerWritesEnabled` then needs `admin.tenant_lifecycle`.
+Naming one, the settings only its own checks read (`NOT_A_TRUST_FIELD`; a field
+not listed there is held), an HRIS write-back opt-in, preparing one switched off,
+sync and Test stay on `admin.manage`, and so do the two brakes, withdrawing a
+write grant and switching one OFF. Every writer asks it: the connection upsert,
+inside its own transaction, and the Workday and OrangeHRM consents, at the start
+and again before the code is spent. While both directions are DISABLED an ADMIN
+sets all of it up, so the write-policy page names each enabled feed and
+directory, and what the directory permits, before an owner widens.
+
+**One enabled HRIS connection per tenant is held under a lock.** A save that
+leaves one enabled takes `lockHrisConnections` (`usecases/hris-connection-lock.ts`,
+an advisory transaction lock) before it reads anything, because the check counts
+other rows and then writes its own. Switching one off never waits for it.
 
 **The link reconcile lives in the JOB, not the usecase.** `runIdentitySync` (which
 the manual "Sync now" route calls) enumerates the directory; `runIdentitySyncJob`
@@ -2329,7 +2382,9 @@ that nearly went wrong:
 - **Any new origin rule kind MUST go in `ORIGIN_KINDS`.** That `Set` is the whole
   population of `originFieldsFor`, which is the whole population of
   `redirectsStoredCredential`. A host-bearing field outside it can be repointed at
-  an attacker's host while keeping the stored credential. `originFieldsFor` used to
+  an attacker's host while keeping the stored credential. A field that names WHOSE
+  account at the vendor's one host the credential is presented to is an origin
+  too: `vendorSubdomain`, or `vendorTenant` for an id in the request path. `originFieldsFor` used to
   filter on two kinds spelled out inline beneath a docstring promising a third
   would be covered automatically — it would not have been, and adding
   `publicOrigin` is what proved it.
@@ -5337,7 +5392,10 @@ undone:
   `ManagedAgentsCleanup` row in `PURGED_KEY_DESTROYED_UNFINISHED`, ids only,
   with the `AgenticManagedAgentsCleanupUnfinished` alert; nothing retries it (a
   CHECK keeps a purge record from being OPEN). Do not add a retry that needs a
-  key: there is none after the purge, by decision.
+  key: there is none after the purge, by decision. A purge whose transaction
+  failed still has its rows and the key, so the next run attempts again and
+  CONTINUES that purge's one record per connection: never a second one, and the
+  metric and the alert only when its status changes.
 - **Done is removed or 404, and nothing else.** A 401/403 is `AUTH_REFUSED`, a
   running session `SESSION_STILL_RUNNING`, a cut-off pass `DEADLINE`; each keeps
   the record open. A removal or DSAR record is retried by `data-lifecycle`,
@@ -6038,9 +6096,10 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
 - **A module task is written only by its module** (P05.1b, U23). The
   generic task usecases refuse a module task by name (409
   `MODULE_TASK_OWN_ROUTES`: edit, status, assign, delete, every bulk verb,
-  links, comments, watchers, evidence and the checklist), through
-  `refuseModuleTaskWrite` in `usecases/task-module.ts`, the Platform writer a
-  module calls. `bindModuleTaskWriter` names the module for the transaction
+  links, comments, watchers, evidence (an upload naming the task included)
+  and the checklist), through `refuseModuleTaskWrite` in
+  `usecases/task-module.ts`, the Platform writer a module calls.
+  `bindModuleTaskWriter` names the module for the transaction
   (`app.task_writer_module`, only for a held module and a person), and the
   RESTRICTIVE `module_task_writer_*` policies on `Task` and its three
   children admit an `app_user` write of a module row only under that name.
@@ -6070,8 +6129,8 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `crm_private_note_author` against `app.user_id`, the OWNER included),
   never on the timeline, and no audit row carries the body; the import
   reversal learns only WHICH accounts carry one, through the SECURITY
-  DEFINER `crm_accounts_with_private_notes`. The legacy due email skips
-  module tasks (`sourceModule: null`), so a CRM task is reminded only by
+  DEFINER `crm_accounts_with_private_notes`. The legacy due email and
+  deadline digest skip module tasks (`sourceModule: null`), so a CRM task is reminded only by
   P05.3's per-due-version notices. The routes (P05.1c) are `crm/tasks`
   (GET list, POST create), `crm/tasks/[taskId]` (GET, PATCH title and
   description) and one POST per command (`start`, `complete`, `reopen`,
@@ -7522,8 +7581,56 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   back when it is on again), switching on saves at once, both through
   `PUT /api/org/:slug/modules`, and a refusal is shown in that workspace's
   row. Paid checkout reads as off (`paidCheckout: 'OFF'`) and self-hosted
-  billing as every held module open in full; no price is shown. The org edition rule is an
-  allowlist, so an Audit firm never reaches the page.
+  billing as every held module open in full; no price is shown. Between the
+  plans and the switches sit the seats (P12.3a2): per granted module, the
+  count its plans buy and each live seat with its holder or invitation.
+  "Seat" is offered only while the module is held in full and a seat is
+  free; its dialog lists `GET /api/org/:slug/module-seats/candidates`
+  (`listModuleSeatCandidates`: each ACTIVE, non-confined member of a live
+  workspace of the organization without a CLAIMED seat of the module, which
+  is exactly whom `assignModuleSeat` takes, read by id because names are
+  encrypted, and sorted in memory). Releasing asks first. After either act
+  the page is read again, so every count is the server's. The org edition
+  rule is an allowlist, so an Audit firm never reaches the page.
+- **A new workspace keeps the modules its creator chose, decided in the
+  creating transaction** (P12.3b, `createTenantUnderOrg`, body `modules`).
+  The choice is the U26 opt-out written at birth, by the grant writer
+  (`org-module-grants.ts`, whose three new verbs have `org-tenants.ts` as their
+  one caller): `planNewWorkspaceModulesInTx` takes the organization's grant
+  lock and reads its live grants and mode BEFORE the workspace row,
+  `applyNewWorkspaceModulesInTx` writes an opt-out per unchosen module after
+  it, and a module the organization does not hold refuses the whole creation
+  (409 `MODULE_NOT_GRANTED_TO_ORGANIZATION`, nothing created). Absent keeps
+  every granted module, as before; the choice only narrows, and a module
+  granted later still reaches the workspace. Each opt-out is audited
+  `ORG_MODULE_WORKSPACE_OPTED_OUT` with `atCreation: true`, after the commit.
+  The response then carries `access`, the server's review of the result
+  (`readModuleAccess` for the creator: FULL, READ_ONLY, NEEDS_SEAT, NOT_HELD
+  or SWITCHED_OFF per granted module, the mode, the admins provisioned),
+  null when it cannot be read; the form shows it, and "Open workspace" goes
+  to the first module held in full in explicit mode (else the workspace's
+  tasks, never the dashboard that mode refuses), otherwise to the framework
+  or dashboard as before. In explicit mode the form offers no framework.
+- **The owner's export, agents by module and CRM's first lead are screens
+  over the server's own reads** (P12.3c). `admin/modules` shows a section
+  per module whose export is open or whose window closed
+  (`ModuleRecordsSection`, three explicit reads of
+  `admin/module-exports/<M>`), and a download reads EVERY page of one kind
+  before it saves a file (`collectModuleExport`): a refusal, a failed or
+  misshapen page, a changed contract, a repeated cursor or
+  `MODULE_EXPORT_MAX_PAGES` saves nothing, never part of a kind. The AI
+  features page shows "Agents by module" (`readModuleAgentUsage`, route
+  `admin/module-agent-usage`, `admin.view`, a Platform root): per module the
+  workspace holds in full or read only, its agent tools in this build, the
+  agents not retired granted one, the module tool calls of the last 30 days
+  from the funnel's `MCP_TOOL_INVOKED` rows, and its MODULE proposals by
+  status. Counts only, the grant read capped and `truncated` past it. It is
+  the Platform's read of the agentic tables; module code still reads none.
+  An empty CRM (no account, no open lead) offers its first lead or an import
+  on the CRM home, as the person's keys allow; `crm/leads?new=1` opens the
+  new-lead form for a `crm.leads_manage` holder and the parameter is cleared
+  when it closes. ERP has no opening balances to offer until its ledger
+  phase.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,
