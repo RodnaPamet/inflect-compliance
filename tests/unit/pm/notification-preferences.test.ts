@@ -56,6 +56,7 @@ describe('the PM notification preferences', () => {
             PM_EMAIL_COMMENT_NOT_POSTED: 'OFF',
             PM_FILE_QUARANTINED: 'OFF',
             PM_FILE_UNCHECKED: 'OFF',
+            PM_CHECKLIST_SIGN_OFF_REQUESTED: 'IMMEDIATE',
             PM_AUTOMATION_NOTICE: 'DAILY',
             PM_AUTOMATION_RULE_HELD: 'OFF',
             PM_AUTOMATION_LIMIT_REACHED: 'OFF',
@@ -142,6 +143,8 @@ describe("a bell's key", () => {
         expect(about('PM_AUTOMATION_AUTHOR_LEFT', bellKeys.ruleAuthorLeft('t', 'left-1', 'u'))).toEqual({ about: 'automationRules', id: 'left-1' });
         expect(about('PM_WEBHOOK_HELD', bellKeys.webhookHeld('t', 'hook-1', new Date(0), 'u'))).toEqual({ about: 'webhook', id: 'hook-1' });
         expect(about('PM_CHAT_CONNECTION_STOPPED', bellKeys.chatConnectionStopped('t', 'chat-1', new Date(0), 'u'))).toEqual({ about: 'chatConnection', id: 'chat-1' });
+        expect(about('PM_CHECKLIST_SIGN_OFF_REQUESTED', bellKeys.signOff('t', 'record-1', 'sign-off-1', 'ready', 'u'))).toEqual({ about: 'checklistRecord', id: 'record-1' });
+        expect(about('PM_CHECKLIST_SIGN_OFF_REQUESTED', bellKeys.signOff('t', 'record-1', 'sign-off-1', 'needsSigner', 'u'))).toEqual({ about: 'checklistRecord', id: 'record-1' });
         expect(about('PM_CHAT_CHANNEL_REMOVED', bellKeys.chatChannelStopped('t', 'channel-1', new Date(0), 'u'))).toEqual({ about: 'chatConnection', id: 'channel-1' });
         expect(about('PM_WORK_ITEM_COMMENTED', bellKeys.commented('t', 'item-1', 'comment-1', 'u'))).toEqual({ about: 'workItem', id: 'item-1' });
         expect(about('PM_EMAIL_COMMENT_NOT_POSTED', bellKeys.commentNotPosted('t', 'reply-1', 'u'))).toEqual({ about: 'ownReply', id: 'reply-1' });
