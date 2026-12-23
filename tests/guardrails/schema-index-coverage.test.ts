@@ -910,6 +910,31 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ErpStockCorrection:
         'usecases/erp/stock-corrections.ts pages corrections (equality on tenantId, optional warehouseId/status, correctionNumber ' +
         'below a cursor, DESC, take + 1), served by the unique [tenantId, correctionNumber] and [tenantId, warehouseId, status, correctionNumber].',
+    // ── What the stock is worth, and the evidence of it (Inflect Business P26) ──
+    ErpCostClass:
+        'usecases/erp/costing/setup.ts reads a workspace\'s classes (equality on tenantId, ORDER BY code, take-bounded), served by the unique [tenantId, code].',
+    ErpItemCostClass:
+        'usecases/erp/costing reads the classes of the items it values (equality on tenantId, itemId in at most a page), served by the unique [tenantId, itemId].',
+    ErpWarehouseBook:
+        'usecases/erp/costing reads one book\'s warehouses or a few by id (equality on tenantId and bookId, or warehouseId in), served by [tenantId, bookId] and the unique [tenantId, warehouseId].',
+    ErpCostPolicy:
+        'usecases/erp/costing reads one book\'s policies (equality on tenantId and bookId, optional policyStatus, ORDER BY revision or effectiveFrom, take-bounded), served by the unique [tenantId, bookId, revision] and [tenantId, bookId, policyStatus, effectiveFrom].',
+    ErpValuePool:
+        'usecases/erp/costing reads pools by primary key, or one book\'s pools of the items it values (equality on tenantId and bookId, itemId in), served by [tenantId, itemId] and the unique [tenantId, bookId, warehouseId, itemId].',
+    ErpValueEntry:
+        'usecases/erp/costing/reads.ts pages one pool\'s entries (equality on tenantId and poolId, entryNo below a cursor, DESC, take + 1), served by [tenantId, poolId, entryNo]; a run reads by primary key, movementLineId, transferLineId or salesOrderLineId, each with an index of its own, and a batch by [tenantId, bookId, entryDay].',
+    ErpCostLayer:
+        'usecases/erp/costing reads the layers of a set of pools (equality on tenantId, poolId in, ORDER BY layerNo), served by the unique [tenantId, poolId, layerNo].',
+    ErpCostHold:
+        'usecases/erp/costing reads one book\'s waiting stock (equality on tenantId and bookId, clearedByEntryId null, ORDER BY movementNumber, take-bounded) or a few by primary key, served by [tenantId, bookId, clearedByEntryId, movementNumber].',
+    ErpCostAdjustment:
+        'usecases/erp/costing/reads.ts pages one book\'s adjustments (equality on tenantId and bookId, optional status and kind, adjustmentNo below a cursor, DESC, take + 1), served by the unique [tenantId, bookId, adjustmentNo] and [tenantId, bookId, adjustmentStatus, createdAt].',
+    ErpCostAdjustmentLine:
+        'usecases/erp/costing reads one adjustment\'s lines (equality on tenantId and adjustmentId, ORDER BY lineNo, take-bounded) or a few by primary key, served by the unique [tenantId, adjustmentId, lineNo].',
+    ErpValueBatch:
+        'usecases/erp/costing pages one book\'s postings (equality on tenantId and bookId, optional batchStatus, batchNo below a cursor, DESC, take-bounded), served by the unique [tenantId, bookId, batchNo] and [tenantId, bookId, batchStatus].',
+    ErpStockExport:
+        'usecases/erp/costing/exports.ts pages one book\'s exports (equality on tenantId and bookId, exportNumber below a cursor, DESC, take + 1), served by the unique [tenantId, bookId, exportNumber].',
     ErpBillMatch:
         'usecases/erp/bill-matches.ts::listErpBillMatches pages a workspace\'s matches (equality on tenantId, live, optional state, ' +
         'billId or purchaseOrderId, ORDER BY createdAt, id, take 101), served by [tenantId, live, state, createdAt] and ' +

@@ -223,6 +223,25 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     'ErpStockCorrection',
     'ErpStockMovement',
     'ErpStockMovementLine',
+    // P26: what the stock was worth, who said so, and what an auditor was given
+    // of it. Their only keys are to each other and to the tombstone. The working
+    // parts of an export's files are purged.
+    'ErpCostClass',
+    'ErpItemCostClass',
+    'ErpWarehouseBook',
+    'ErpCostPolicy',
+    'ErpCostingState',
+    'ErpValuePool',
+    'ErpValueEntry',
+    'ErpValueEntryLine',
+    'ErpCostLayer',
+    'ErpCostLayerMove',
+    'ErpCostHold',
+    'ErpCostAdjustment',
+    'ErpCostAdjustmentLine',
+    'ErpValueBatch',
+    'ErpStockExport',
+    'ErpStockExportFile',
     // P25.3b: why a bill was let into the books, or held; ids are plain.
     'ErpBillMatch',
     'ErpBillMatchLine',

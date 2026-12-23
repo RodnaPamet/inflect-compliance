@@ -151,6 +151,18 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     'ErpFilingPacket.contentHash':
         'The hex SHA-256 of a filing packet\'s canonical content and files (Inflect Business P19), never the content: ' +
         'recomputed by every read of a file and compared by equality with the hash a person approved, so it must be plaintext.',
+    'ErpCostPolicy.contentHash':
+        'The hex SHA-256 of a costing policy\'s canonical content (Inflect Business P26), never the content: ' +
+        'frozen by the decision trigger, and compared by equality when a second person approves it.',
+    'ErpCostAdjustment.contentHash':
+        'The hex SHA-256 of a stock value adjustment\'s canonical lines (Inflect Business P26), never the content: ' +
+        'frozen by the decision trigger, and compared by equality when a second person approves it.',
+    'ErpValueBatch.contentHash':
+        'The hex SHA-256 of a day\'s value entries (Inflect Business P26), never the content: ' +
+        'kept beside the entry numbers it covers so that a posting is checked against them by equality.',
+    'ErpStockExportFile.contentSha256':
+        'The hex SHA-256 of one exported file\'s bytes (Inflect Business P26), never the content: ' +
+        'stated in the manifest an auditor checks, and recomputed by every download and compared by equality.',
     'ErpStockActivation.contentHash':
         'The hex SHA-256 of an opening count\'s canonical lines (Inflect Business P25.2a), never the content: ' +
         'frozen by the decision trigger, and compared by equality when a second person approves it.',

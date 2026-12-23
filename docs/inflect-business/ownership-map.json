@@ -441,6 +441,7 @@
     "enums.prisma": "PLATFORM",
     "erp-assets.prisma": "ERP",
     "erp-close.prisma": "ERP",
+    "erp-costing.prisma": "ERP",
     "erp-documents.prisma": "ERP",
     "erp-filing.prisma": "ERP",
     "erp-inventory.prisma": "ERP",
