@@ -64,6 +64,8 @@ import {
 } from '@/app-layer/integrations/cloud-posture/provider-staleness';
 import { reportPostureProviderStaleness } from './posture-provider-staleness';
 import { resetExternalWriteForNewAddress } from './external-write-policy';
+import { lockHrisConnections } from './hris-connection-lock';
+import { assertMayChangeIdentityConnection, identityTrustChanges } from './identity-connection-trust';
 import { STORED_CREDENTIAL_HOST_CHANGED } from '@/lib/integrations/config-form-values';
 
 /** Providers whose connection-level sync runs a directory/account sync. */
@@ -110,11 +112,11 @@ const SECURITY_WEAKENING_FLAGS = ['allowSelfSignedTls', 'insecureSkipVerify', 'd
  * bounded to a set of updates; what could not be recovered was WHICH update
  * granted it. That is the same question the TLS list exists to answer.
  *
- * `writesEnabled` is the key on both directory providers
- * (`active-directory/index.ts:397`, `entra-id/index.ts:202`);
+ * `writesEnabled` is the leaver's key on both directory providers and
+ * `joinerWritesEnabled` the joiner's (each provider's `write-direction.ts`);
  * `writeBackEnabled` is the HRIS equivalent (`hris/write-back.ts`).
  */
-const WRITE_AUTHORITY_FLAGS = ['writesEnabled', 'writeBackEnabled'] as const;
+const WRITE_AUTHORITY_FLAGS = ['writesEnabled', 'joinerWritesEnabled', 'writeBackEnabled'] as const;
 
 /**
  * Both lists, because the audit field carries both.
@@ -307,14 +309,15 @@ async function assertSoleEnabledHrisConnection(
 }
 
 /**
- * A stored credential stays with the host it was saved for: a save or a Test
- * that names another host needs the credential typed again. `reason` is what
- * the form words in the reader's language (`isStoredCredentialHostRefusal`).
+ * A stored credential stays with the host, and the customer account there, it
+ * was saved for: a save or a Test that names another needs the credential typed
+ * again. `reason` is what the form words in the reader's language
+ * (`isStoredCredentialHostRefusal`).
  */
 function storedCredentialHostChanged(field: string) {
     return badRequest(
-        `Changing "${field}" points this connection at a different host, so the stored ` +
-            'credential cannot be used with it. Re-enter the credential with this change.',
+        `Changing "${field}" points this connection at a different host or customer account, so ` +
+            'the stored credential cannot be used with it. Re-enter the credential with this change.',
         { reason: STORED_CREDENTIAL_HOST_CHANGED, field },
     );
 }
@@ -439,6 +442,10 @@ export async function upsertIntegrationConnection(
     const willBeEnabled = input.isEnabled ?? true;
 
     const saved = await runInTenantContext(ctx, async (db) => {
+        // Before anything is read: the count of enabled HRIS connections below
+        // holds only against saves that have finished.
+        if (willBeEnabled && isHrisProviderId(input.provider)) await lockHrisConnections(db, ctx.tenantId);
+
         if (input.id) {
             // Update existing
             const existing = await db.integrationConnection.findFirst({
@@ -458,6 +465,21 @@ export async function upsertIntegrationConnection(
                         'A connection keeps the provider it was created with.',
                 );
             }
+
+            const nextConfig =
+                input.configJson != null
+                    ? carryUsecaseWrittenKeys(existing.configJson, validatedConfig)
+                    : undefined;
+            await assertMayChangeIdentityConnection(db, ctx, {
+                connectionId: existing.id,
+                fields: identityTrustChanges({
+                    provider: existing.provider,
+                    stored: existing,
+                    willBeEnabled,
+                    nextConfig,
+                    suppliesCredential: secretEncrypted !== undefined,
+                }),
+            });
 
             // `existing.provider`, NOT `input.provider`. The update below writes
             // name / configJson / secrets / isEnabled and never `provider`, so
@@ -504,10 +526,7 @@ export async function upsertIntegrationConnection(
                 data: {
                     // Absent means "keep the stored name" (#5317).
                     ...(input.name !== undefined ? { name: input.name } : {}),
-                    configJson:
-                        input.configJson != null
-                            ? (carryUsecaseWrittenKeys(existing.configJson, validatedConfig) as Prisma.InputJsonValue)
-                            : undefined,
+                    configJson: nextConfig as Prisma.InputJsonValue | undefined,
                     ...(secretEncrypted ? { secretEncrypted } : {}),
                     isEnabled: willBeEnabled,
                 },
@@ -580,6 +599,16 @@ export async function upsertIntegrationConnection(
         }
 
         // Create new
+        await assertMayChangeIdentityConnection(db, ctx, {
+            connectionId: null,
+            fields: identityTrustChanges({
+                provider: input.provider,
+                stored: null,
+                willBeEnabled,
+                nextConfig: validatedConfig,
+                suppliesCredential: secretEncrypted !== undefined,
+            }),
+        });
         await assertSoleEnabledHrisConnection(db, ctx.tenantId, {
             provider: input.provider,
             willBeEnabled,

@@ -16,6 +16,7 @@ import type { EvidenceType, ReviewCadence } from '@prisma/client';
 import { z } from 'zod';
 import { CreateEvidenceSchema, UpdateEvidenceSchema } from '@/lib/schemas';
 import { evidenceContentRole, isEvidenceContentEditable } from '@/lib/evidence-content';
+import { CONFINED_ROLES } from '@/lib/roles';
 import { sanitizePlainText, sanitizeUrlText } from '@/lib/security/sanitize';
 import { resolveTenantSlugForLinks, tenantPageLink } from '../notifications/tenant-link';
 import { refuseModuleTaskWrite } from './task-module';
@@ -602,7 +603,12 @@ async function notifyEvidenceOwner(
         // user whose id was stamped onto the row). Owners are validated at write
         // time now; this is the read-side backstop.
         const member = await db.tenantMembership.findFirst({
-            where: { tenantId: ctx.tenantId, userId: evidence.ownerUserId, status: 'ACTIVE' },
+            where: {
+                tenantId: ctx.tenantId,
+                userId: evidence.ownerUserId,
+                status: 'ACTIVE',
+                role: { notIn: [...CONFINED_ROLES] },
+            },
             select: { id: true },
         });
         if (!member) return;
@@ -1903,7 +1909,12 @@ export async function bulkApproveEvidence(ctx: RequestContext, evidenceIds: stri
             ];
             const owners = ownerIds.length > 0
                 ? await db.tenantMembership.findMany({
-                    where: { tenantId: ctx.tenantId, userId: { in: ownerIds }, status: 'ACTIVE' },
+                    where: {
+                        tenantId: ctx.tenantId,
+                        userId: { in: ownerIds },
+                        status: 'ACTIVE',
+                        role: { notIn: [...CONFINED_ROLES] },
+                    },
                     select: { userId: true },
                     take: ownerIds.length,
                 })

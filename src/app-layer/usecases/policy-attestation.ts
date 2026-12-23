@@ -28,6 +28,7 @@ import { assertCanAdmin, assertCanAudit } from '../policies/common';
 import { assertCanAdminPolicies, assertCanReadPolicies } from '../policies/policy.policies';
 import { logEvent } from '../events/audit';
 import { notFound, badRequest } from '@/lib/errors/types';
+import { CONFINED_ROLES } from '@/lib/roles';
 import { PolicyRepository } from '../repositories/PolicyRepository';
 import { resolveTenantSlugForLinks, tenantPageLink } from '../notifications/tenant-link';
 import { assertActingAsPerson } from '../policies/person-only.policies';
@@ -240,11 +241,15 @@ export async function requirePolicyAcknowledgement(
 
         // Resolve the audience to a set of ACTIVE member userIds (a named list
         // is intersected with membership so a stale/foreign id is dropped).
+        // A role that cannot open a policy is never asked to acknowledge one.
         const members = await db.tenantMembership.findMany({
             where: {
                 tenantId: ctx.tenantId,
                 status: 'ACTIVE',
-                ...(audience.type === 'role' ? { role: audience.role } : {}),
+                role: {
+                    ...(audience.type === 'role' ? { equals: audience.role } : {}),
+                    notIn: [...CONFINED_ROLES],
+                },
                 ...(audience.type === 'users' ? { userId: { in: audience.userIds } } : {}),
             },
             select: { userId: true },

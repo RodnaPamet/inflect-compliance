@@ -59,7 +59,7 @@ const mockPrisma = {
         updateMany: jest.fn<Promise<unknown>, unknown[]>(),
     },
     vendorAssessment: { findUnique: jest.fn<Promise<unknown>, unknown[]>() },
-    user: { findUnique: jest.fn<Promise<unknown>, unknown[]>() },
+    tenantMembership: { findFirst: jest.fn<Promise<unknown>, unknown[]>() },
     $transaction: jest.fn(
         async (fn: (tx: unknown) => Promise<unknown>) => fn({ emailTx: true }),
     ),
@@ -205,7 +205,7 @@ beforeEach(() => {
     mockPrisma.vendor.findFirst.mockReset();
     mockPrisma.vendor.updateMany.mockReset();
     mockPrisma.vendorAssessment.findUnique.mockReset();
-    mockPrisma.user.findUnique.mockReset();
+    mockPrisma.tenantMembership.findFirst.mockReset();
     mockLogEvent.mockResolvedValue(undefined);
     mockEnqueueEmail.mockResolvedValue({ id: 'mail-1', dedupeKey: 'k' });
     // Notification off by default — the assessment row it re-reads post-commit
@@ -525,11 +525,10 @@ function seedNotify(over: {
         requestedByUserId: 'requester-3',
         vendorId: 'vendor-1',
     });
-    mockPrisma.user.findUnique.mockResolvedValue(
-        over.recipient === undefined
-            ? { email: 'owner@example.com', name: 'Olive Owner' }
-            : over.recipient,
-    );
+    const recipient = over.recipient === undefined
+        ? { email: 'owner@example.com', name: 'Olive Owner' }
+        : over.recipient;
+    mockPrisma.tenantMembership.findFirst.mockResolvedValue(recipient && { user: recipient });
 }
 
 describe('notifyAssessmentReviewed (via reviewAssessment)', () => {
@@ -579,8 +578,8 @@ describe('notifyAssessmentReviewed (via reviewAssessment)', () => {
         seedReview();
         seedNotify({ ownerUserId: 'owner-9' });
         await reviewAssessment(makeCtx(), 'a-1', {});
-        expect(mockPrisma.user.findUnique.mock.calls[0][0]).toMatchObject({
-            where: { id: 'owner-9' },
+        expect(mockPrisma.tenantMembership.findFirst.mock.calls[0][0]).toMatchObject({
+            where: { tenantId: 'tenant-1', userId: 'owner-9', status: 'ACTIVE' },
         });
     });
 
@@ -588,8 +587,8 @@ describe('notifyAssessmentReviewed (via reviewAssessment)', () => {
         seedReview();
         seedNotify({ ownerUserId: null });
         await reviewAssessment(makeCtx(), 'a-1', {});
-        expect(mockPrisma.user.findUnique.mock.calls[0][0]).toMatchObject({
-            where: { id: 'requester-3' },
+        expect(mockPrisma.tenantMembership.findFirst.mock.calls[0][0]).toMatchObject({
+            where: { tenantId: 'tenant-1', userId: 'requester-3', status: 'ACTIVE' },
         });
     });
 
@@ -616,7 +615,7 @@ describe('notifyAssessmentReviewed (via reviewAssessment)', () => {
         await reviewAssessment(makeCtx(), 'a-1', {});
         expect(mockEnqueueEmail).not.toHaveBeenCalled();
         // It bailed before even resolving a recipient.
-        expect(mockPrisma.user.findUnique).not.toHaveBeenCalled();
+        expect(mockPrisma.tenantMembership.findFirst).not.toHaveBeenCalled();
     });
 
     it('sends nothing when the tenant relation did not load', async () => {
@@ -626,7 +625,7 @@ describe('notifyAssessmentReviewed (via reviewAssessment)', () => {
         expect(mockEnqueueEmail).not.toHaveBeenCalled();
     });
 
-    it('returns CLEANLY when the recipient user row is gone entirely', async () => {
+    it('returns CLEANLY when the recipient is no longer a member', async () => {
         seedReview();
         seedNotify({ recipient: null });
         await reviewAssessment(makeCtx(), 'a-1', {});

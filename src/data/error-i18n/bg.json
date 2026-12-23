@@ -978,6 +978,7 @@
   "Only an organization owner or admin can switch a module for a workspace.": "Само собственик или администратор на организацията може да включва и изключва модул за работно пространство.",
   "Only an organization owner starts a module trial.": "Само собственик на организацията започва пробен период на модул.",
   "Only an owner can add a person as already terminated.": "Само собственик може да добави човек като вече прекратен.",
+  "Only an owner can change which HR system or directory this workspace acts on while its directory write policy is on.": "Само собственик може да променя въз основа на коя HR система и в коя директория действа това работно пространство, докато политиката му за запис в директорията е включена.",
   "Only an owner can grant access to payroll, bank or treasury data.": "Само собственик може да дава достъп до данни за заплати, банкови сметки или парични средства.",
   "Only an owner can make somebody the {0} module's owner, or change one.": "Само собственик може да направи някого собственик на модула {0} или да промени такъв.",
   "Only an owner can turn agent code execution on or off for this workspace.": "Само собственик може да включва или изключва изпълнението на код от агенти за това работно пространство.",

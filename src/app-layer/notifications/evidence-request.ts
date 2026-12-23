@@ -31,7 +31,7 @@
  *   - a due key names the window and the run-day, the `task-due.ts` shape, so
  *     the daily scan rings each person at most once per window.
  */
-import type { PrismaClient } from '@prisma/client';
+import type { PrismaClient, Role } from '@prisma/client';
 
 import { publishNotificationEvent } from '@/lib/notifications/notification-bus';
 import { STOCK_NOTIFICATIONS, recordLabel, stockNotificationText } from '@/lib/notifications/stock-notifications';
@@ -99,6 +99,18 @@ export function evidenceRequestRecipients(
         ...(audience === 'REQUESTEES' || audience === 'BOTH' ? requesteeIds : []),
     ];
     return [...new Set(people)].filter((id) => id !== actorUserId).sort();
+}
+
+/**
+ * Whether somebody named on a request hears of it, from the role of their
+ * ACTIVE membership (`undefined`: they have none). A Client hears of what it
+ * was asked for, never as the person asking: a requester who has since come
+ * back as a Client opens no request but its own. An External auditor hears
+ * nothing.
+ */
+export function mayHearOfEvidenceRequest(role: Role | undefined, asked: boolean): boolean {
+    if (role === undefined || role === 'EXTERNAL_AUDITOR') return false;
+    return role !== 'CLIENT' || asked;
 }
 
 export interface EvidenceRequestBellTarget {

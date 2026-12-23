@@ -8,7 +8,7 @@ Ask staff to confirm they have read a published policy, then track who has. Each
 - To see who has acknowledged, you need the Owner, Admin or Auditor role. With a custom role, you need one whose base role is Admin or Auditor. Auditors see the roster and the attestation log but cannot ask people.
 - Anyone in the workspace can acknowledge a published policy, whatever their role, whether or not they were asked.
 - The policy must be published. See [Publish a policy](publish-a-policy.md).
-- Decide who must acknowledge it: everyone, everyone with a particular role, or named people.
+- Decide who must acknowledge it: everyone, everyone with a particular role, or named people. An External auditor or a Client cannot open a policy, so is never asked.
 
 ## Steps
 
