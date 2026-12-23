@@ -202,9 +202,10 @@ host consumer dials the same host as the web tier.
 - `A2A_GRPC_INTERFACE: "1"` on `app` puts the gRPC interface on the A2A card.
   It is set only beside the service: a card naming an interface nothing serves
   sends host consumers to a 502. Remove both together.
-- Limits: 384m and half a core (the heap at 288), sized without a measurement;
-  re-measure from the capacity recorder after a week and tighten as the
-  worker's limit was.
+- Limits: 512m and half a core (the heap at 288), from a measurement off the VM
+  on 2026-12-23: a peak of 396 to 466 MiB, page cache included, at the first
+  database call. It was 384m, which that call could exceed. Re-measure from the
+  capacity recorder after a week.
 - Watchtower updates it with `app` and `worker`. Adding or removing it is a
   structure change: `CONFIRM=1 deploy/apply.sh` (or the `VM apply` workflow's
   `apply` action) for the Compose file, and `CADDY_ONLY=1` for the route.

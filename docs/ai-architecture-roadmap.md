@@ -941,7 +941,8 @@ standing limit, which was stricter than the rule and passed while it could;
 the `a2a-grpc` listener's 384 MiB (standing limits 11,904 MiB) put that sum
 128 MiB over, so it now counts each always-on service at its measured window
 peak (the C1b figures above, `worker` at the 452 MiB of the 2026-12-03 history
-run) and at its limit where nothing has been measured (`tei-embed`, `a2a-grpc`).
+run) and at its limit where nothing has been measured (`tei-embed`, `a2a-grpc`,
+whose limit is 512 MiB since 2026-12-23).
 
 D-CAP-1's options, as decided:
 
