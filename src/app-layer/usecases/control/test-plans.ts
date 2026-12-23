@@ -13,6 +13,7 @@ import {
     assertCanLinkTestEvidence,
     assertCanBulkManageTestPlans,
 } from '../../policies/test.policies';
+import { canReadEvidence } from '../../policies/evidence.policies';
 import {
     emitTestPlanCreated,
     emitTestPlanUpdated,
@@ -125,15 +126,21 @@ export async function getTestRun(ctx: RequestContext, runId: string) {
     return runInTenantContext(ctx, async (db) => {
         const run = await TestRunRepository.getById(db, ctx, runId);
         if (!run) throw notFound('Test run not found');
-        return run;
+        return canReadEvidence(ctx) ? run : { ...run, evidence: withoutEvidenceRecords(run.evidence) };
     });
 }
 
 export async function listRunEvidence(ctx: RequestContext, runId: string) {
     assertCanReadTests(ctx);
-    return runInTenantContext(ctx, (db) =>
+    const links = await runInTenantContext(ctx, (db) =>
         TestEvidenceRepository.listByRun(db, ctx, runId)
     );
+    return canReadEvidence(ctx) ? links : withoutEvidenceRecords(links);
+}
+
+/** A run's own attachments stay (a URL, a file, a note); the register's record is not named. */
+function withoutEvidenceRecords<T extends { evidence: unknown }>(links: T[]) {
+    return links.map((l) => ({ ...l, evidence: null }));
 }
 
 // ─── Control effectiveness ─────────────────────────────────────────

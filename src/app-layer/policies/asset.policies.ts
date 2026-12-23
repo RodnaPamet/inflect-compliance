@@ -56,6 +56,13 @@ export function canReadAssets(ctx: RequestContext): boolean {
     }
 }
 
+/** Creating an asset, one at a time or by import. */
+export function assertCanCreateAsset(ctx: RequestContext) {
+    if (!ctx.permissions.canWrite || granularAssetsDenied(ctx, 'create')) {
+        throw forbidden('You do not have permission to create assets.');
+    }
+}
+
 /** Editing an asset — including the traceability lines drawn from it. */
 export function assertCanEditAsset(ctx: RequestContext) {
     if (!ctx.permissions.canWrite || granularAssetsDenied(ctx, 'edit')) {

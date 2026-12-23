@@ -7,13 +7,15 @@
  *   2. Approve/Reject is offered only to ADMIN (matching the server), and a
  *      failed review is surfaced, not swallowed.
  *   3. Read-only roles get no selection/bulk bar.
- *   4. Replacing/editing APPROVED content resets it to SUBMITTED (re-review).
+ *   4. Replacing/editing reviewed content returns it to SUBMITTED and records
+ *      whoever changed it as a submitter, so somebody else approves it.
  *   5. A rejection must carry a reason (server-side).
  *   6. Evidence write gates consult appPermissions (custom-role aware).
  *   7. A body-supplied ownerUserId is validated as an ACTIVE member.
  */
 import { readFileSync } from 'fs';
 import { join } from 'path';
+import { functionBodyOf } from '../helpers/source-blocks';
 
 const ROOT = join(__dirname, '..', '..');
 const read = (rel: string) => readFileSync(join(ROOT, rel), 'utf8');
@@ -69,12 +71,20 @@ describe('R5-P2 (3) read-only roles get no bulk bar', () => {
     });
 });
 
-describe('R5-P2 (4) content change on APPROVED forces re-review', () => {
-    const src = read(EVIDENCE);
-    it('replaceEvidenceFile + updateEvidence reset APPROVED to SUBMITTED', () => {
-        expect(src).toMatch(/requiresReReview = target\.status === 'APPROVED'/);
-        expect(src).toMatch(/contentReReview[\s\S]{0,120}status === 'APPROVED'/);
-        expect(src).toMatch(/status: 'SUBMITTED'/);
+describe('R5-P2 (4) a content change is a submission by whoever made it', () => {
+    // The behaviour is proved against the database in
+    // tests/integration/evidence-review-gate.test.ts.
+    it('updateEvidence returns reviewed content to SUBMITTED and records the submitter', () => {
+        const body = functionBodyOf(read(EVIDENCE), 'updateEvidence');
+        expect(body).toMatch(/CHANGED_CONTENT_AWAITS_REVIEW\.has\(/);
+        expect(body).toMatch(/contentSubmitted \? \{ status: 'SUBMITTED' \}/);
+        expect(body).toMatch(/if \(contentSubmitted\) await EvidenceRepository\.addReview\(db, ctx, id, 'SUBMITTED'\)/);
+    });
+    it('replaceEvidenceFile returns a reviewed file to SUBMITTED and records the submitter', () => {
+        const body = functionBodyOf(read(EVIDENCE), 'replaceEvidenceFile');
+        expect(body).toMatch(/CHANGED_CONTENT_AWAITS_REVIEW\.has\(/);
+        expect(body).toMatch(/fileSubmitted \? \{ status: 'SUBMITTED' \}/);
+        expect(body).toMatch(/if \(fileSubmitted\) await EvidenceRepository\.addReview\(db, ctx, evidenceId, 'SUBMITTED'\)/);
     });
 });
 

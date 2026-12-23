@@ -3,7 +3,7 @@ import { forbidden } from '@/lib/errors/types';
 import { holdsAuditFieldworkKey } from '@/lib/audit-fieldwork';
 
 /**
- * Finding-register write floors (#5369).
+ * Finding-register floors (#5369 for the writes).
  *
  * The routes take `findings.create` / `findings.edit` (#4574), but
  * `createFinding` / `updateFinding` asserted only the role-tier write, so any
@@ -13,11 +13,32 @@ import { holdsAuditFieldworkKey } from '@/lib/audit-fieldwork';
  * `assertCanCreateControl`: the coarse write AND, when a granular layer is
  * present, the flag explicitly granted.
  */
-function granularFindingsDenied(ctx: RequestContext, flag: 'create' | 'edit'): boolean {
+function granularFindingsDenied(ctx: RequestContext, flag: 'view' | 'create' | 'edit'): boolean {
     // No granular layer at all → honour the coarse check only.
     if (!ctx.appPermissions) return false;
     // Granular layer present → the flag must be explicitly granted.
     return ctx.appPermissions.findings?.[flag] !== true;
+}
+
+/**
+ * Viewing findings: the coarse read tier AND `findings.view`. Every built-in
+ * role that can read holds the key, so the granular half only narrows a custom
+ * role or an API key's scopes.
+ */
+export function assertCanReadFindings(ctx: RequestContext): void {
+    if (!ctx.permissions.canRead || granularFindingsDenied(ctx, 'view')) {
+        throw forbidden('You do not have permission to view findings.');
+    }
+}
+
+/** Whether `assertCanReadFindings` admits this context, for a read that omits findings rather than refusing. */
+export function canReadFindings(ctx: RequestContext): boolean {
+    try {
+        assertCanReadFindings(ctx);
+        return true;
+    } catch {
+        return false;
+    }
 }
 
 /**

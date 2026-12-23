@@ -3069,6 +3069,8 @@
     }
   },
   "evidence": {
+    "accessTitle": "No access to evidence",
+    "accessMessage": "Your role can't view the evidence register. Ask an Owner or Admin for access.",
     "title": "Evidence Library",
     "listDescription": "Proof for every control — collected, reviewed, and audit-ready.",
     "evidenceItems": "{count} evidence items",
@@ -3216,6 +3218,8 @@
       "errorTitle": "Evidence",
       "loadFailed": "Failed to load evidence.",
       "downloadArchived": "Archived evidence can't be downloaded.",
+      "downloadNotGranted": "Your role can't download evidence files.",
+      "downloadAgentCampaign": "This file lists registered agents. Only the reviewer of its access review and people who manage the agent register can download it.",
       "downloadNeedsControl": "This file can be downloaded once the evidence is linked to a control.",
       "versionsLabel": "File versions",
       "versionBadge": "v{version}",
@@ -4499,7 +4503,8 @@
       "exported": "Exported.",
       "viewInSharePoint": "View in SharePoint ↗",
       "probingHint": "Checking for a connected SharePoint account…",
-      "skipReasonForeignKey": "{n} with a tenant-key mismatch"
+      "skipReasonForeignKey": "{n} with a tenant-key mismatch",
+      "skipReasonRestricted": "{n} from an agent access review you can't open"
     },
     "bia": {
       "addBia": "BIA",

@@ -20,6 +20,7 @@ import {
     assertCanViewIncidents,
     assertCanManageIncidents,
 } from '../policies/incident.policies';
+import { canReadEvidence } from '../policies/evidence.policies';
 import { logEvent } from '../events/audit';
 import { notFound, badRequest } from '@/lib/errors/types';
 import type { IncidentRefusal } from '@/lib/incident-refusals';
@@ -89,7 +90,12 @@ export async function getIncident(ctx: RequestContext, id: string) {
             where: { tenantId: ctx.tenantId },
             select: { incidentAuthority: true },
         });
-        return { ...incident, notifyAuthority: settings?.incidentAuthority ?? null };
+        // Without the evidence grant the link stays (what was preserved, and
+        // when) and the record behind it is not named.
+        const evidenceLinks = canReadEvidence(ctx)
+            ? incident.evidenceLinks
+            : incident.evidenceLinks.map((l) => ({ ...l, evidence: null }));
+        return { ...incident, evidenceLinks, notifyAuthority: settings?.incidentAuthority ?? null };
     });
 }
 

@@ -12,7 +12,8 @@ import type { RequestContext } from '../types';
 import { runInTenantContext } from '@/lib/db-context';
 import { Prisma } from '@prisma/client';
 import { notFound, badRequest } from '@/lib/errors/types';
-import { assertCanRead, assertCanWrite } from '../policies/common';
+import { assertCanReadRisk, assertCanUpdateRisk } from '../policies/risk.policies';
+import { assertCanWrite } from '../policies/common';
 import { resolveALE } from './fair-calculator';
 import { getLatestSimulation } from './monte-carlo';
 import { getAppetiteStatus } from './risk-appetite';
@@ -106,7 +107,7 @@ const SYSTEM_TEMPLATES = SYSTEM_REPORT_TEMPLATES;
 
 /** List templates, lazily seeding the 3 system templates for the tenant. */
 export async function listTemplates(ctx: RequestContext) {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     return runInTenantContext(ctx, async (db) => {
         const existing = await db.reportTemplate.findMany({ where: { tenantId: ctx.tenantId }, orderBy: { createdAt: 'asc' }, take: 200 });
         const haveSystem = new Set(existing.filter((t) => t.isSystem).map((t) => t.type));
@@ -120,7 +121,7 @@ export async function listTemplates(ctx: RequestContext) {
 }
 
 export async function createTemplate(ctx: RequestContext, input: { name: string; type: string; description?: string; configJson?: Record<string, unknown> }) {
-    assertCanWrite(ctx);
+    assertCanUpdateRisk(ctx);
     return runInTenantContext(ctx, (db) =>
         db.reportTemplate.create({ data: { tenantId: ctx.tenantId, name: input.name, type: input.type, description: input.description ?? null, configJson: (input.configJson ?? {}) as Prisma.InputJsonValue, isSystem: false } }),
     );
@@ -145,6 +146,7 @@ export async function generateReport(
     opts: { requestedBy?: string | null } = {},
 ) {
     assertCanWrite(ctx);
+    assertCanReadRisk(ctx);
     const template = await runInTenantContext(ctx, (db) => db.reportTemplate.findFirst({ where: { id: templateId, tenantId: ctx.tenantId } }));
     if (!template) throw notFound('Report template not found');
 
@@ -175,7 +177,7 @@ export async function generateReport(
 }
 
 export async function getReport(ctx: RequestContext, reportRunId: string) {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     const r = await runInTenantContext(ctx, (db) => db.reportRun.findFirst({ where: { id: reportRunId, tenantId: ctx.tenantId } }));
     if (!r) throw notFound('Report run not found');
     return r;
@@ -200,6 +202,7 @@ export async function getReport(ctx: RequestContext, reportRunId: string) {
  * the whole artefact into memory before writing a byte to the client.
  */
 export function openReportArtefact(ctx: RequestContext, outputPath: string) {
+    assertCanReadRisk(ctx);
     assertTenantKey(outputPath, ctx.tenantId);
     return getStorageProvider().readStream(outputPath);
 }
@@ -312,7 +315,7 @@ export async function deliverReportToSharePoint(
 }
 
 export async function listReports(ctx: RequestContext, opts: { limit?: number } = {}) {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     return runInTenantContext(ctx, (db) => db.reportRun.findMany({ where: { tenantId: ctx.tenantId }, orderBy: { createdAt: 'desc' }, take: Math.min(opts.limit ?? 50, 200) }));
 }
 
@@ -353,7 +356,7 @@ export function computeNextRun(cadence: string, from: Date): Date {
 export interface CreateScheduleInput { templateId: string; cadence: 'WEEKLY' | 'MONTHLY' | 'QUARTERLY'; format?: ReportFormat; recipients: string[]; parameters?: ReportParameters; deliveryDay?: number; sharePointDriveId?: string | null; sharePointFolderId?: string | null }
 
 export async function createSchedule(ctx: RequestContext, input: CreateScheduleInput) {
-    assertCanWrite(ctx);
+    assertCanUpdateRisk(ctx);
     if (!input.recipients?.length && !input.sharePointDriveId) throw badRequest('A schedule needs at least one recipient or a SharePoint destination');
 
     // A schedule is a STANDING outbound feed, so its destination is validated
@@ -397,7 +400,7 @@ export async function updateSchedule(
         parameters?: ReportParameters;
     },
 ) {
-    assertCanWrite(ctx);
+    assertCanUpdateRisk(ctx);
     // The edit path is the same exfiltration channel as create — gating only
     // create would let a writer save an innocuous schedule and then re-point it.
     const resolved = patch.recipients
@@ -447,11 +450,11 @@ export async function updateSchedule(
 }
 
 export async function deleteSchedule(ctx: RequestContext, scheduleId: string) {
-    assertCanWrite(ctx);
+    assertCanUpdateRisk(ctx);
     await runInTenantContext(ctx, (db) => db.reportSchedule.deleteMany({ where: { id: scheduleId, tenantId: ctx.tenantId } }));
 }
 
 export async function listSchedules(ctx: RequestContext) {
-    assertCanRead(ctx);
+    assertCanReadRisk(ctx);
     return runInTenantContext(ctx, (db) => db.reportSchedule.findMany({ where: { tenantId: ctx.tenantId }, orderBy: { createdAt: 'desc' }, take: 200 }));
 }

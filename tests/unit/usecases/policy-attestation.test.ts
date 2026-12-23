@@ -333,7 +333,7 @@ describe('getPolicyAcknowledgementRoster', () => {
 
         const roster = await getPolicyAcknowledgementRoster(makeRequestContext(role), 'p1');
 
-        expect(policyCalls).toEqual(['audit']);
+        expect(policyCalls).toEqual(['audit', 'read']);
         expect(roster.acknowledgedCount).toBe(1);
         expect(roster.attestations.map((a) => a.userId)).toEqual(['u1']);
     });

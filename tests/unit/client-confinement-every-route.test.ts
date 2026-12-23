@@ -195,7 +195,6 @@ describe('a Client, over every route on disk outside its tenant’s populations'
             'src/app/api/findings/route.ts',
             'src/app/api/audits/route.ts',
             'src/app/api/tasks/route.ts',
-            'src/app/api/files/[fileName]/route.ts',
         ]) {
             expect({ rel, refused: everyHandlerRefusesAClient(rel) }).toEqual({ rel, refused: true });
         }

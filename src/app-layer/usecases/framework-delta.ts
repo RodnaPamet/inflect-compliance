@@ -23,7 +23,7 @@ import prisma from '@/lib/prisma';
 import { parseEnumListFilter } from '@/app-layer/domain/list-filter';
 import { withTenantDb } from '@/lib/db-context';
 import { runInTenantContext } from '@/lib/db/rls-middleware';
-import { assertCanRead, assertCanWrite } from '@/app-layer/policies/common';
+import { assertCanViewFrameworks, assertCanWriteFrameworkProgress } from '@/app-layer/policies/framework.policies';
 import { badRequest, notFound } from '@/lib/errors/types';
 import { createFinding } from '@/app-layer/usecases/finding';
 import { parseHistoryFromMetadata } from '@/app-layer/libraries/version-history';
@@ -252,7 +252,7 @@ export async function propagateFrameworkDelta(diffId: string): Promise<Propagate
 // ─── Tenant read + review surface ───────────────────────────────────
 
 export async function listTenantFrameworkDeltas(ctx: RequestContext, opts: { status?: string; take?: number } = {}) {
-    assertCanRead(ctx);
+    assertCanViewFrameworks(ctx);
     // `opts.status` is a raw `?status=` query-string value — the `as never`
     // this replaces silenced the compiler but not Prisma, which 500'd on a
     // comma-joined multi-select or a status from another entity's enum.
@@ -272,7 +272,7 @@ export async function listTenantFrameworkDeltas(ctx: RequestContext, opts: { sta
 }
 
 export async function getTenantFrameworkDelta(ctx: RequestContext, id: string) {
-    assertCanRead(ctx);
+    assertCanViewFrameworks(ctx);
     const delta = await runInTenantContext(ctx, (db) =>
         db.tenantFrameworkDelta.findFirst({ where: { id, tenantId: ctx.tenantId }, include: { diff: true } }),
     );
@@ -286,7 +286,7 @@ export async function reviewTenantFrameworkDelta(
     id: string,
     status: 'REVIEWED' | 'DISMISSED',
 ): Promise<void> {
-    assertCanWrite(ctx);
+    assertCanWriteFrameworkProgress(ctx);
     if (status !== 'REVIEWED' && status !== 'DISMISSED') throw badRequest('Invalid status');
     const res = await runInTenantContext(ctx, (db) =>
         db.tenantFrameworkDelta.updateMany({
@@ -303,7 +303,7 @@ export async function reviewTenantFrameworkDelta(
  * source-tagged `FRAMEWORK_UPDATE`. A human opts into this from the UI.
  */
 export async function materializeDeltaFindings(ctx: RequestContext, deltaId: string): Promise<{ created: number }> {
-    assertCanWrite(ctx);
+    assertCanWriteFrameworkProgress(ctx);
     const delta = await getTenantFrameworkDelta(ctx, deltaId);
     const newGapCodes = JSON.parse(delta.newGapCodesJson) as string[];
     let created = 0;
@@ -457,7 +457,7 @@ export async function listTenantFrameworkUpdateViews(ctx: RequestContext): Promi
  * list's banner: the review page was reachable only from its notification.
  */
 export async function countNewTenantFrameworkDeltas(ctx: RequestContext): Promise<number> {
-    assertCanRead(ctx);
+    assertCanViewFrameworks(ctx);
     return runInTenantContext(ctx, (db) =>
         db.tenantFrameworkDelta.count({ where: { tenantId: ctx.tenantId, status: FrameworkDeltaStatus.NEW } }),
     );

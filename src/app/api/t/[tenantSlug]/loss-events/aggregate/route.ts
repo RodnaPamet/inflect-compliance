@@ -14,7 +14,7 @@ import { getLossEventAggregate } from '@/app-layer/usecases/loss-event';
 import { cachedAggregationRead } from '@/lib/cache/aggregation-cache';
 import { AGGREGATIONS } from '@/lib/cache/aggregation-registry';
 import { SHARED_ROW_SCOPE } from '@/lib/cache/list-cache';
-import { assertCanRead } from '@/app-layer/policies/common';
+import { assertCanReadRisk } from '@/app-layer/policies/risk.policies';
 
 export const GET = withApiErrorHandling(
     async (req: NextRequest, { params: paramsPromise }: { params: Promise<{ tenantSlug: string }> }) => {
@@ -29,7 +29,7 @@ export const GET = withApiErrorHandling(
             dependsOn: AGGREGATIONS['loss-events-aggregate'].dependsOn,
             ttlSeconds: AGGREGATIONS['loss-events-aggregate'].ttlSeconds,
             variant: { riskId: riskId ?? null },
-            authorize: () => assertCanRead(ctx),
+            authorize: () => assertCanReadRisk(ctx),
             compute: () => getLossEventAggregate(ctx, { riskId }),
         });
         return jsonResponse(aggregate);

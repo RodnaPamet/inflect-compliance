@@ -74,6 +74,7 @@ import {
     assertCanTagEvidenceRequests,
     assertCanTransitionEvidenceRequest,
 } from '../policies/audit-evidence-request.policies';
+import { assertCanDownloadEvidence } from '../policies/evidence.policies';
 import { enqueueEmail } from '../notifications/enqueue';
 import {
     buildEvidenceRequestStepDedupeKey,
@@ -1819,10 +1820,12 @@ async function promoteClientItemsInTx(db: PrismaTx, ctx: RequestContext, row: Re
  * The bytes of a file the company uploaded, for anybody who reads the request
  * on the auditor side. The item is read beside that read
  * (`assertCanReadEvidenceRequests` and `loadRequest`, which keeps a draft from
- * anybody not doing fieldwork); the serving gates are the Client's own.
+ * anybody not doing fieldwork); the serving gates are the Client's own. The file
+ * is evidence, so the member's own evidence grants decide its download too.
  */
 export async function downloadRequestClientFile(ctx: RequestContext, requestId: string, itemId: string) {
     assertCanReadEvidenceRequests(ctx);
+    assertCanDownloadEvidence(ctx);
     return runInTenantContext(ctx, async (db) => {
         const row = await loadRequest(db, ctx, requestId);
         const item = await db.auditEvidenceRequestClientItem.findFirst({

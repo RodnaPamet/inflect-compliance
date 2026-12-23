@@ -1500,6 +1500,44 @@ new tenant-membership creation path).
   the requested scopes. Every scope, `*` included, is within a built-in ADMIN's
   own set, so there is no exception list; a new scope that is not would refuse
   ADMINs, and `tests/unit/role-grant-policies.test.ts` fails first.
+- **A domain's own key is asked on every path to it.** `ctx.permissions`
+  (`canRead`, `canWrite`, …) comes from the role a custom role is BASED on; the
+  custom role's own choice is `ctx.appPermissions.<domain>.<action>`. So a
+  usecase of a domain that has keys asks the domain's assert in
+  `src/app-layer/policies/` (view for a read, create or edit for a write),
+  lists, detail, sub-reads, exports, bulk verbs and the flat routes alike,
+  never `assertCanRead` / `assertCanWrite` alone; the page renders
+  `<ForbiddenPage />`, and a delete, restore or purge route takes
+  `admin.manage` AND the domain's edit key, so the refusal is an
+  `AUTHZ_DENIED` row. Another domain's rows inside a record or a list (a risk's
+  controls, an audit's findings) are left out for a reader without that domain's
+  view key (`canViewDomain`), and a withheld count is `null`, never 0; the
+  composed dashboards' counts stay for every reader,
+  following the owner's decision for the coverage page (#5442). Audits writes ask
+  `audits.view` and framework progress `frameworks.view` beside the coarse
+  write tier, because the built-in Editor does that work without
+  `audits.manage` / `frameworks.install`. Business continuity, processes and AI
+  systems have no view key, by owner decision.
+  `tests/guards/keyed-domain-usecases-ask-their-domain-key.test.ts` holds it for
+  every keyed domain, evidence and its files included.
+- **Evidence answers to its own keys on every path.** Every evidence read asks
+  `evidence.view` (`assertCanReadEvidence`), and every path that hands out a
+  file's bytes or a signed URL to a member also asks `evidence.download`
+  (`assertCanDownloadEvidence`, before `serveEvidenceFileInTx`), never the coarse
+  `canRead`. A surface that is ABOUT evidence refuses; one that shows it beside a
+  control, a risk or another record leaves it out (`canReadEvidence`). A task's
+  link list and an audit's evidence request still name a linked record by its
+  title, under their own keys. Publishing a file through the trust center asks
+  for what downloading it asks for. Deleting, restoring and purging evidence, and
+  its retention sweep, take `evidence.edit` beside the ADMIN tier; approving it
+  takes `evidence.view` beside that tier. No route
+  serves a file by its storage key, and the local storage provider has no signed
+  URL: a file is reached through the record that holds it. An access review's
+  own page serves its closing report under `access_reviews.view`.
+  An edit or a file replacement of APPROVED or SUBMITTED evidence writes a
+  `SUBMITTED` review row for whoever made it, in the same transaction, and
+  everybody who submitted since the last decision is refused its approval,
+  single and bulk.
 - **An OWNER or AI_ADMIN membership never carries a custom role** (#3720, #3699).
   A custom role REPLACES the membership's permissions, so on an OWNER it was a
   demotion an ADMIN could perform while the enum role — and so every last-OWNER
@@ -3126,6 +3164,12 @@ wrote nothing. Rules that are easy to undo:
   under `admin.agent_registry`, while every role holds `access_reviews.view`.
   Every read of them — detail, subject list, packs, the evidence read tool, the
   evidence file route — narrows to the campaign's reviewer or a register reader.
+  The rule follows the FILE, not the route: the closed campaign's Evidence row is
+  listed for every evidence reader, and whatever hands out its bytes (the
+  register's download, the External auditor's, the SharePoint pack bundle) asks
+  the same predicate (`services/agent-campaign-evidence-access.ts`); the
+  knowledge index never takes such a file. A new path that reads a stored
+  evidence file asks it too.
 
 **A2A peers** (`usecases/peer-agents.ts`, since #3673) are agents in another
 organisation, registered for identity and attribution and never for authority

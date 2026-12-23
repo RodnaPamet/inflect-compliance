@@ -688,7 +688,12 @@ const HIGH_MULTIPLICITY = 5;
 // 1094 -> 1093 on 2026-12-23. `epic55-user-combobox` no longer names the
 // people picker's own prefix check, which matched at its declaration and its
 // call; a rendered test asserts what the picker shows instead. Measured.
-const AMBIGUOUS_NEEDLE_BASELINE = 1093;
+// 1093 -> 1091 on 2026-12-22. The asset and risk usecases ask their domain's own
+// assert, so `bulk-asset` and `risk-quantitative-analytics` read it in the named
+// function's body instead of anywhere in the file. Measured.
+// 1091 -> 1090 on 2026-12-22. `audit-s5-readiness-scoring` reads the scoring call
+// in the body of `computeReadiness` instead of anywhere in the file. Measured.
+const AMBIGUOUS_NEEDLE_BASELINE = 1090;
 
 // 1303 (2026-09-21, #2246 batch 7 merge): +1, and a RISE here is a finding, so
 // here is the finding. It is the measured COST of fixing a prose-satisfied
@@ -832,7 +837,9 @@ const AMBIGUOUS_NEEDLE_BASELINE = 1093;
 // 144 -> 143 (2026-12-22): the SharePoint guard's `/clientState/` over the
 // webhook route went from seven positions to three when the route began to
 // parse a notification with a schema. Measured.
-const HIGHLY_AMBIGUOUS_NEEDLE_BASELINE = 143;
+// 143 -> 142 on 2026-12-22: the `bulk-asset` needle above had seven satisfying
+// positions. Measured.
+const HIGHLY_AMBIGUOUS_NEEDLE_BASELINE = 142;
 
 /**
  * RAISED 1444 -> 1449 on 2026-09-06, and the reason is recorded because a rise
@@ -1345,7 +1352,10 @@ const HIGHLY_AMBIGUOUS_NEEDLE_BASELINE = 143;
 // sidebar's workspace switcher was replaced by the module switcher, and the
 // structural test's switcher block went with it, taking one un-analysable
 // whole-file read. Measured.
-const UNANALYSABLE_READ_BASELINE = 1364;
+// 1364 -> 1357 on 2026-12-22. Four un-analysable whole-file reads went with the
+// route that served a file by its storage key, and three in
+// `evidence-review-authz` became `functionBodyOf` reads. Measured.
+const UNANALYSABLE_READ_BASELINE = 1357;
 
 /**
  * Floor on the share of whole-file reads whose needle is recovered.

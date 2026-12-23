@@ -1620,7 +1620,6 @@ flat	evidence	POST	ADMIT	ADMIT	ADMIT
 flat	evidence/[id]	GET	ADMIT	ADMIT	ADMIT
 flat	evidence/[id]	PUT	ADMIT	ADMIT	ADMIT
 flat	evidence/[id]/review	POST	ADMIT	ADMIT	ADMIT
-flat	files/[fileName]	GET	ADMIT	ADMIT	ADMIT
 flat	findings	GET	ADMIT	ADMIT	ADMIT
 flat	findings	POST	ADMIT	ADMIT	ADMIT
 flat	findings/[id]	GET	ADMIT	ADMIT	ADMIT

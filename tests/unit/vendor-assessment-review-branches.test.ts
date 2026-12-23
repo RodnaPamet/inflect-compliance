@@ -100,6 +100,7 @@ jest.mock('@/lib/observability/logger', () => ({
     },
 }));
 
+import { getPermissionsForRole } from '@/lib/permissions';
 import {
     reviewAssessment,
     closeAssessment,
@@ -124,7 +125,7 @@ function makeCtx(over: { canAdmin?: boolean; canRead?: boolean } = {}): RequestC
             canAudit: false,
             canExport: false,
         },
-        appPermissions: {} as never,
+        appPermissions: getPermissionsForRole(over.canRead === false ? 'CLIENT' : 'ADMIN'),
     } as unknown as RequestContext;
 }
 

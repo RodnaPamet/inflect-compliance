@@ -17,6 +17,7 @@
 
 const mockDb: any = {
     fileRecord: { findFirst: jest.fn(async () => null) },
+    accessReview: { findMany: jest.fn(async () => []) },
     evidence: {
         findMany: jest.fn(),
         // What the old single-row read returned: the first matching row,

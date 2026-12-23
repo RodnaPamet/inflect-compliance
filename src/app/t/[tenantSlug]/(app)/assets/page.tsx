@@ -3,8 +3,9 @@ import { getTenantCtx } from '@/app-layer/context';
 import { listAssets } from '@/app-layer/usecases/asset';
 import { cachedSsrPayload } from '@/lib/cache/ssr-cache';
 import { taskRowScopeKey } from '@/lib/cache/list-cache';
-import { assertCanRead } from '@/app-layer/policies/common';
+import { assertCanReadAssets } from '@/app-layer/policies/asset.policies';
 import { AssetsClient } from './AssetsClient';
+import { ForbiddenPage } from '@/components/ForbiddenPage';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,6 +30,9 @@ export default async function AssetsPage({
         getTranslations('common'),
         getTenantCtx({ tenantSlug }),
     ]);
+    if (!ctx.appPermissions.assets.view) {
+        return <ForbiddenPage />;
+    }
 
     // Build filters from searchParams for server-side data fetch
     const filters: Record<string, string> = {};
@@ -46,7 +50,7 @@ export default async function AssetsPage({
                 tenantId: ctx.tenantId,
                 route: 'assets',
                 scope: taskRowScopeKey(ctx),
-                authorize: () => assertCanRead(ctx),
+                authorize: () => assertCanReadAssets(ctx),
                 ttlSeconds: 30,
                 compute: fetchAssets,
             });
