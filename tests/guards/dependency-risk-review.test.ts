@@ -177,6 +177,15 @@ const REVIEWED: Record<string, { major: number }> = {
     // `algorithms` allowlist to `jwtVerify`, and an older major's defaults are
     // not what this review read.
     jose: { major: 6 },
+    // Reviewed 2026-12-22 on adoption, for passkeys as a second factor
+    // (src/app-layer/usecases/passkeys.ts and src/lib/auth/passkey-client.ts).
+    // The server half PARSES UNTRUSTED INPUT and its verdict lets somebody
+    // through the sign-in challenge, so a major of it is read before it is
+    // taken: a changed default for user verification, origin or counter checks
+    // would weaken sign-in with no call site changing. The browser half stays
+    // on the same major, because the two exchange one JSON shape.
+    '@simplewebauthn/server': { major: 14 },
+    '@simplewebauthn/browser': { major: 14 },
 };
 
 /** Major of a caret/tilde/plain semver range (`^8.0.7` → 8). */

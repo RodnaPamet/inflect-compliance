@@ -645,6 +645,29 @@ mapped to a CommonJS shim there.
 tiptap/tldraw exemption (28 moderate) and nothing else. `@earendil-works/pi-schema`
 enters the image and `typebox` leaves it.
 
+## Review — 2026-12-22 — WebAuthn for passkeys
+
+### `@simplewebauthn/server` — `^14.2.1`, `@simplewebauthn/browser` — `^14.2.0`
+
+Reviewed on adoption under ground **(a)**. A passkey is a second factor at
+sign-in, beside the authenticator app, and checking one means parsing CBOR,
+COSE keys and authenticator data that a browser sends, then verifying a
+signature over them. As with `jose`, that is not something to write by hand:
+each skipped check (origin, RP ID, challenge, user verification, counter) is a
+known way to accept an answer that should be refused.
+
+| | |
+|---|---|
+| **Direct?** | Yes, both new. The server half brings `@peculiar/x509` and the `@peculiar/asn1-*` family, `@hexagon/base64`, `@levischuck/tiny-cbor`, `asn1js`, `pvutils`, `pvtsutils`, `tsyringe` and `reflect-metadata`: 22 packages. The browser half has no dependencies. |
+| **Runtime use** | `src/app-layer/usecases/passkeys.ts`: the two option generators and the two verifiers. `src/lib/auth/passkey-client.ts`: `startRegistration` and `startAuthentication`, on the MFA page and the sign-in challenge, loaded when the button is pressed. |
+| **Input** | The browser's registration and authentication responses, already held to a strict schema with length caps (`mfa.schemas.ts`), from a session that is signed in and still owes its second factor. |
+| **Exposure** | It makes no network call here: attestation is `none`, so no certificate is asked for, and the one thing the library fetches, a certificate's revocation list, it fetches only for a chain that already ends at a root it ships (Apple's, Google's). Origin, RP ID and a single-use challenge are passed explicitly, `requireUserVerification` is true on both verifiers, and the counter is stored. A throw from the library is a refusal, never a pass. |
+| **Blast radius** | A defect that accepted a bad answer would pass the second factor for somebody who already has the password or provider sign-in. One that refused good answers leaves the authenticator app working. |
+| **Classification** | `dependencies`: the routes and the client bundle need them at runtime. |
+| **Version** | `14.2.1` and `14.2.0`, each `latest` (published 2026-12-15 and 2026-12-08). MIT. `engines.node >=22`; production runs Node 24. |
+| **Audit** | `npm audit --omit=dev` reports 0 vulnerabilities after the addition. |
+| **Decision** | **Adopt.** Both in `dependencies`; the `REVIEWED` floor is major 14 for each. |
+
 ## Re-running this review
 
 When auditing the next batch of dependencies, copy the per-package

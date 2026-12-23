@@ -1669,6 +1669,20 @@ by their own policy, a verified first enrolment records this session's pass
 passed nowhere. `MFA_REQUIRED_FOR_EVERYONE=0` is the rollback; unset is ON except under
 `AUTH_TEST_MODE=1`, and that file is its only reader.
 
+**A passkey is the other second factor** (owner decision, 2026-12-22;
+`usecases/passkeys.ts`, `UserPasskey`), beside the authenticator app and never a sign-in on its
+own. Whether a person holds a factor is asked only through `src/lib/auth/second-factors.ts`, which
+counts both kinds: a reader of `UserMfaEnrollment` alone would treat a passkey holder as not
+enrolled and open the first set-up to a stolen password. It is per person AND workspace, as the
+app is, because a workspace's own SSO signs people in there. Its RP ID is the request's host, and
+only one the deployment names (`passkey-host.ts`): never build it from a header alone. Each
+challenge is single-use, five minutes, hashed in `VerificationToken` and bound to purpose, person,
+workspace, session and host; user verification is required on every check; attempts spend the
+codes' two budgets. Adding a factor while already holding one needs a session that gave it
+(`assertMayAddSecondFactor`), and so does removing one's own; under REQUIRED the last factor
+stays. An admin's reset removes the app and every passkey in that workspace. See
+`docs/mfa-session-security.md`, "Passkeys".
+
 **MFA is asked of every workspace a session can reach** (`src/lib/auth/workspace-mfa.ts`).
 `mfaPending` is the PRIMARY workspace's flag (the oldest membership): it holds the whole
 session at that workspace's challenge. Every OTHER workspace whose policy wants a code

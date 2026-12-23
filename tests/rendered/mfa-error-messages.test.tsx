@@ -24,6 +24,8 @@ import { TenantProvider } from '@/lib/tenant-context-provider';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { getPermissionsForRole } from '@/lib/permissions';
 
+const en = jest.requireActual('../../messages/en.json');
+
 type Reply = { status: number; body: unknown };
 
 function mount({ verified, start, remove, status }: { verified: boolean; start?: Reply; remove?: Reply; status?: Reply }) {
@@ -44,6 +46,8 @@ function mount({ verified, start, remove, status }: { verified: boolean; start?:
                     verifiedAt: null,
                     tenantMfaPolicy: 'OPTIONAL',
                     mfaRequired: false,
+                    passkeys: [],
+                    passkeysAvailable: false,
                 },
             });
         }
@@ -87,7 +91,7 @@ describe('personal MFA page — refusals', () => {
         });
         fireEvent.click(await byId('mfa-remove-btn'));
         const dialog = await screen.findByRole('dialog');
-        fireEvent.click(within(dialog).getByRole('button', { name: /remove mfa/i }));
+        fireEvent.click(within(dialog).getByRole('button', { name: en.mfa.removeApp }));
 
         const link = await screen.findByRole('link', { name: /enter your code/i });
         expect(link).toHaveAttribute('href', '/t/acme/auth/mfa?next=%2Ft%2Facme%2Fsecurity%2Fmfa');
@@ -123,7 +127,7 @@ describe('personal MFA page — refusals', () => {
         });
         fireEvent.click(await byId('mfa-remove-btn'));
         const dialog = await screen.findByRole('dialog');
-        fireEvent.click(within(dialog).getByRole('button', { name: 'Remove MFA' }));
+        fireEvent.click(within(dialog).getByRole('button', { name: en.mfa.removeApp }));
 
         expect(await screen.findByText('Your workspace requires multi-factor authentication.')).toBeInTheDocument();
         expect(screen.queryByText('MFA removed.')).toBeNull();
@@ -132,7 +136,6 @@ describe('personal MFA page — refusals', () => {
 
 describe('personal MFA page — the workspace policy reads as a word (#4646)', () => {
     it('labels the policy and says "workspace", not "tenant"', async () => {
-        const en = jest.requireActual('../../messages/en.json');
         mount({ verified: false });
         const line = await waitFor(() => {
             const el = screen.getByText(en.mfa.tenantPolicy, { exact: false });

@@ -1693,6 +1693,8 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'fetched per treatment plan via a leading-indexed FK; Layers A/B cover its query shapes; no curated composite index needed today.',
     UserIdentityLink:
         'fetched per tenant / user via a leading-indexed FK; Layers A/B cover its query shapes; no curated composite index needed today.',
+    UserPasskey:
+        'usecases/passkeys.ts lists one person\'s passkeys in one workspace (equality on userId and tenantId, optionally rpId; take 10), served by @@index([userId, tenantId]); a person holds at most ten there.',
     Vendor:
         'filtered only by tenantId plus leading-indexed FK / status columns — Layers A/B cover its query shapes; no curated composite index needed today.',
     VendorAssessment:

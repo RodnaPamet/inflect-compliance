@@ -175,7 +175,7 @@ describe('admin Security & MFA page', () => {
         const disabled = screen.getByRole('radio', { name: /Disabled/ }).closest('label') as HTMLElement;
         expect(disabled).toHaveTextContent(
             'This workspace adds no MFA check of its own at sign-in, even for users who have enrolled. ' +
-                'Users can still set up an authenticator app, and existing enrollments are kept.',
+                'Users can still set up an authenticator app or a passkey, and existing enrollments are kept.',
         );
         expect(disabled).not.toHaveTextContent(/cannot enroll/i);
     });

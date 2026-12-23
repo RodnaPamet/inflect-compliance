@@ -446,6 +446,26 @@ const EXCLUDED_ROUTES: ReadonlyArray<{ relPath: string; reason: string }> = [
         relPath: 'api/t/[tenantSlug]/security/mfa/challenge/verify/route.ts',
         reason: 'Self-service: complete MY MFA challenge during sign-in.',
     },
+    {
+        relPath: 'api/t/[tenantSlug]/security/mfa/enroll/passkey/start/route.ts',
+        reason: 'Self-service: start adding a passkey of MY OWN.',
+    },
+    {
+        relPath: 'api/t/[tenantSlug]/security/mfa/enroll/passkey/verify/route.ts',
+        reason: 'Self-service: add a passkey of MY OWN.',
+    },
+    {
+        relPath: 'api/t/[tenantSlug]/security/mfa/enroll/passkeys/[passkeyId]/route.ts',
+        reason: 'Self-service: remove one of MY OWN passkeys (scoped to ctx.userId).',
+    },
+    {
+        relPath: 'api/t/[tenantSlug]/security/mfa/challenge/passkey/start/route.ts',
+        reason: 'Self-service: ask for MY passkey during sign-in.',
+    },
+    {
+        relPath: 'api/t/[tenantSlug]/security/mfa/challenge/passkey/verify/route.ts',
+        reason: 'Self-service: complete MY MFA challenge with a passkey during sign-in.',
+    },
     // Epic 1, PR 2 — Platform-admin routes authenticated by PLATFORM_ADMIN_API_KEY
     // (X-Platform-Admin-Key header, constant-time verified). These routes operate
     // outside the tenant-session model — there is no tenantId or userId in scope

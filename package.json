@@ -142,6 +142,8 @@
     "@radix-ui/react-visually-hidden": "^1.2.13",
     "@rodnapamet/scanent-contract": "https://github.com/RodnaPamet/scanent/releases/download/v0.29.0/rodnapamet-scanent-contract-0.29.0.tgz",
     "@sentry/nextjs": "^11.23.0",
+    "@simplewebauthn/browser": "^14.2.0",
+    "@simplewebauthn/server": "^14.2.1",
     "@t3-oss/env-nextjs": "^0.13.10",
     "@tanstack/react-table": "^9.3.1",
     "@tiptap/extension-link": "^3.35.1",

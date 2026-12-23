@@ -55,6 +55,7 @@ jest.mock('@/lib/prisma', () => {
             findUnique: jest.fn(async () => null),
             findMany: jest.fn(async () => []),
         },
+        userPasskey: { findMany: jest.fn(async () => []) },
         tenantMembership: {
             // The membership's role: a Client always owes a code (2d).
             findMany: jest.fn(async ({ where }: any) =>

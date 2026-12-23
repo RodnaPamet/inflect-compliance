@@ -4,7 +4,11 @@
  * TOTP enrollment lifecycle:
  * - startMfaEnrollment: generates secret, encrypts, stores unverified
  * - verifyMfaEnrollment: validates TOTP code, marks as verified
- * - removeMfaEnrollment: removes enrollment (admin or self)
+ * - removeMfaEnrollment: removes one's own authenticator, or, as an admin,
+ *   every second factor another member holds in the workspace
+ *
+ * The passkey, the other second factor, is `passkeys.ts`; who may add or
+ * remove a factor is decided here for both.
  *
  * SECURITY: Secrets are encrypted with AES-256-GCM. Never logged in plaintext.
  */
@@ -32,6 +36,7 @@ import {
 import { env } from '@/env';
 import { recordMfaEnrolled } from '@/lib/observability/business-metrics';
 import { assertActingAsPerson } from '../policies/person-only.policies';
+import { hasSecondFactor } from '@/lib/auth/second-factors';
 import { workspaceStillAsksThisSession } from '@/lib/auth/workspace-mfa';
 import { MFA_CHALLENGE_REQUIRED } from '@/lib/auth/mfa-refusals';
 import { currentSessionIdFromCookies } from '@/lib/security/session-tracker';
@@ -63,7 +68,7 @@ export interface MfaEnrollmentVerifyResult {
 export async function startMfaEnrollment(
     ctx: RequestContext,
 ): Promise<MfaEnrollmentStartResult> {
-    assertActingAsPerson(ctx, 'Enrolling a second factor');
+    await assertMayAddSecondFactor(ctx);
     const authSecret = getAuthSecret();
 
     const enrollmentKey = {
@@ -137,7 +142,7 @@ export async function verifyMfaEnrollment(
     ctx: RequestContext,
     input: VerifyMfaInputType,
 ): Promise<MfaEnrollmentVerifyResult> {
-    assertActingAsPerson(ctx, 'Enrolling a second factor');
+    await assertMayAddSecondFactor(ctx);
     const authSecret = getAuthSecret();
 
     const enrollment = await prisma.userMfaEnrollment.findUnique({
@@ -177,19 +182,7 @@ export async function verifyMfaEnrollment(
         },
     });
 
-    // The code just accepted is the proof a challenge asks for, so it counts
-    // as this session's pass here. Without it, somebody held at sign-in until
-    // they enrol was asked for a second code straight after the first, and had
-    // to wait for the authenticator to show one. It adds nothing an attacker
-    // lacks: whoever enrolled the authenticator could answer the challenge.
-    // No live session named: nothing is recorded, and the challenge asks.
-    const sessionId = await currentSessionIdFromCookies();
-    if (sessionId) {
-        await prisma.userSession.updateMany({
-            where: { sessionId, userId: ctx.userId, revokedAt: null, expiresAt: { gt: new Date() } },
-            data: { mfaPassedTenantIds: { push: ctx.tenantId } },
-        });
-    }
+    await countAsThisSessionsPass(ctx);
 
     recordMfaEnrolled({ method: 'totp' });
     // The second factor now applies at sign-in: the event an auditor of an
@@ -202,6 +195,64 @@ export async function verifyMfaEnrollment(
         detailsJson: mfaAccessDetails(ctx.userId, 'mfa_enrolled'),
     });
     return { success: true, enrollmentId: enrollment.id };
+}
+
+/**
+ * A factor just proved is the proof a challenge asks for, so it counts as this
+ * session's pass here. Without it, somebody held at sign-in until they enrol
+ * was asked for a second code straight after the first, and had to wait for
+ * the authenticator to show one. It adds nothing an attacker lacks: whoever
+ * enrolled the factor could answer the challenge. No live session named:
+ * nothing is recorded, and the challenge asks.
+ */
+export async function countAsThisSessionsPass(ctx: RequestContext): Promise<void> {
+    const sessionId = await currentSessionIdFromCookies();
+    if (!sessionId) return;
+    await prisma.userSession.updateMany({
+        where: { sessionId, userId: ctx.userId, revokedAt: null, expiresAt: { gt: new Date() } },
+        data: { mfaPassedTenantIds: { push: ctx.tenantId } },
+    });
+}
+
+// ─── Who may add one ────────────────────────────────────────────────
+
+/**
+ * Refuse adding a second factor to a session that has not given the one the
+ * account already holds here.
+ *
+ * The set-up pages and APIs stay reachable while a code is owed
+ * (`isMfaAllowedPath`), or nobody could set up their first factor. With one
+ * already there, that opening would let somebody holding only the password add
+ * a factor of their own and answer the challenge with it, so only the FIRST
+ * one is open. And while the primary workspace holds the whole session, the
+ * only set-up open is the primary's own.
+ */
+export async function assertMayAddSecondFactor(ctx: RequestContext): Promise<void> {
+    assertActingAsPerson(ctx, 'Enrolling a second factor');
+    const session = await auth();
+    if (!session?.user || session.user.id !== ctx.userId) {
+        throw forbidden('Enrolling a second factor needs your own signed-in session.');
+    }
+    const heldByAnother = session.user.mfaPending === true && session.user.tenantId !== ctx.tenantId;
+    const owesExisting =
+        heldByAnother
+        || ((await hasSecondFactor(ctx.userId, ctx.tenantId))
+            && (await workspaceStillAsksThisSession({
+                userId: ctx.userId,
+                tenantId: ctx.tenantId,
+                primaryPending: session.user.mfaPending === true,
+                // As for a removal: the claim's answer can predate the factor.
+                claimedTenantIds: [],
+                pendingTenantIds: session.user.mfaPendingTenantIds ?? [],
+                sessionId: currentSessionIdFromCookies,
+            })));
+    if (owesExisting) {
+        throw forbidden(
+            'Complete the MFA challenge before adding a second factor. You already have one, '
+            + 'and adding another requires having proven it.',
+            { reason: MFA_CHALLENGE_REQUIRED },
+        );
+    }
 }
 
 // ─── Remove Enrollment ──────────────────────────────────────────────
@@ -237,7 +288,64 @@ export async function removeMfaEnrollment(
     targetUserId?: string,
 ): Promise<{ removed: boolean }> {
     const effectiveUserId = targetUserId || ctx.userId;
+    await assertMayRemoveSecondFactor(ctx, effectiveUserId);
 
+    const byAdmin = effectiveUserId !== ctx.userId;
+    const deletions = [
+        prisma.userMfaEnrollment.deleteMany({
+            where: {
+                userId: effectiveUserId,
+                tenantId: ctx.tenantId,
+                type: 'TOTP',
+            },
+        }),
+    ];
+    // An admin's reset is for somebody who can no longer give their second
+    // factor, or whose account is not theirs any more, so it leaves none. One's
+    // own passkeys are removed one at a time (`removePasskey`).
+    if (byAdmin) {
+        deletions.push(
+            prisma.userPasskey.deleteMany({
+                where: { userId: effectiveUserId, tenantId: ctx.tenantId },
+            }),
+        );
+    }
+    const deleted = await prisma.$transaction(deletions);
+    const removed = deleted.reduce((sum, { count }) => sum + count, 0);
+
+    // A second factor taken away — by its owner, or by an admin for somebody
+    // else — is recorded, naming whose it was (#4646). Nothing removed,
+    // nothing recorded.
+    if (removed > 0) {
+        await logEvent(prisma, ctx, {
+            action: 'MFA_REMOVED',
+            // The enrolment row is gone; the member whose factor it was is not.
+            entityType: 'User',
+            entityId: effectiveUserId,
+            details: byAdmin
+                ? 'Removed another member\'s MFA'
+                : 'Removed their own MFA authenticator',
+            detailsJson: mfaAccessDetails(
+                effectiveUserId,
+                byAdmin ? 'mfa_removed_by_admin' : 'mfa_removed',
+            ),
+        });
+        // The person is told when somebody else took their second factor
+        // away (#4926): a reset they did not ask for is worth knowing about.
+        if (byAdmin) await notifyMfaReset(ctx, effectiveUserId);
+    }
+
+    return { removed: removed > 0 };
+}
+
+/**
+ * Refuse removing a second factor of `effectiveUserId` (one's own, or as an
+ * admin another member's), and audit the refusal.
+ */
+export async function assertMayRemoveSecondFactor(
+    ctx: RequestContext,
+    effectiveUserId: string,
+): Promise<void> {
     // A session that has not given this workspace's code may not remove an
     // enrolment, its own least of all.
     //
@@ -303,39 +411,6 @@ export async function removeMfaEnrollment(
             });
         }
     }
-
-    const result = await prisma.userMfaEnrollment.deleteMany({
-        where: {
-            userId: effectiveUserId,
-            tenantId: ctx.tenantId,
-            type: 'TOTP',
-        },
-    });
-
-    // A second factor taken away — by its owner, or by an admin for somebody
-    // else — is recorded, naming whose it was (#4646). Nothing removed,
-    // nothing recorded.
-    if (result.count > 0) {
-        const byAdmin = effectiveUserId !== ctx.userId;
-        await logEvent(prisma, ctx, {
-            action: 'MFA_REMOVED',
-            // The enrolment row is gone; the member whose factor it was is not.
-            entityType: 'User',
-            entityId: effectiveUserId,
-            details: byAdmin
-                ? 'Removed another member\'s MFA authenticator'
-                : 'Removed their own MFA authenticator',
-            detailsJson: mfaAccessDetails(
-                effectiveUserId,
-                byAdmin ? 'mfa_removed_by_admin' : 'mfa_removed',
-            ),
-        });
-        // The person is told when somebody else took their second factor
-        // away (#4926): a reset they did not ask for is worth knowing about.
-        if (byAdmin) await notifyMfaReset(ctx, effectiveUserId);
-    }
-
-    return { removed: result.count > 0 };
 }
 
 // ─── Helpers ────────────────────────────────────────────────────────
@@ -359,7 +434,8 @@ async function notifyMfaReset(ctx: RequestContext, targetUserId: string): Promis
             subject: `Your MFA was reset in ${workspace}`,
             text:
                 `${by} reset your multi-factor authentication in ${workspace}.\n\n` +
-                'The next time you sign in to this workspace, you will set up an authenticator app again.\n\n' +
+                'Your authenticator app and passkeys no longer work there. The next time you sign in to this '
+                + 'workspace, you will set up an authenticator app or a passkey again.\n\n' +
                 'If you did not ask for this, tell an Owner of the workspace straight away.',
         });
     } catch (err) {
@@ -377,9 +453,15 @@ async function notifyMfaReset(ctx: RequestContext, targetUserId: string): Promis
  * operations a closed set, so the change is an access `permission_changed`
  * and `detail` names which one.
  */
-function mfaAccessDetails(
+export function mfaAccessDetails(
     targetUserId: string,
-    detail: 'mfa_enrollment_started' | 'mfa_enrolled' | 'mfa_removed' | 'mfa_removed_by_admin',
+    detail:
+        | 'mfa_enrollment_started'
+        | 'mfa_enrolled'
+        | 'mfa_removed'
+        | 'mfa_removed_by_admin'
+        | 'passkey_added'
+        | 'passkey_removed',
 ) {
     return { category: 'access', operation: 'permission_changed', targetUserId, detail } as const;
 }

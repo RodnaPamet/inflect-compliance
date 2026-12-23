@@ -88,6 +88,12 @@ describeFn('a person’s own authenticator', () => {
     const enrolment = () => prisma.userMfaEnrollment.findFirst({ where: { userId, tenantId } });
 
     it('is not started over while it is verified, and is while it is not', async () => {
+        // Nor by a session that has not given the code it already has.
+        await expect(startMfaEnrollment(ctx())).rejects.toMatchObject({ status: 403 });
+        await prisma.userSession.update({
+            where: { sessionId: sessionId! },
+            data: { mfaPassedTenantIds: [tenantId] },
+        });
         await expect(startMfaEnrollment(ctx())).rejects.toMatchObject({ status: 409 });
         expect(await enrolment()).toMatchObject({ secretEncrypted: 'kept', isVerified: true });
 

@@ -537,6 +537,7 @@ const ISOLATION_BASELINE: readonly string[] = [
     "UserCalendarConnection",
     "UserCalendarEventMapping",
     "UserNotificationPreference",
+    "UserPasskey",
     "UserSession",
     "Vendor",
     "VendorAnswerProposal",
