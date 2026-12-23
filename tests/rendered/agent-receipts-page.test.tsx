@@ -10,6 +10,7 @@
  *   4. THE LIST NARROWS and says when it is cut; empty is an EmptyState.
  */
 import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 const en = require('../../messages/en.json') as Record<string, Record<string, unknown>>;
 function translator(ns: string) {
@@ -47,6 +48,7 @@ jest.mock('@/app-layer/usecases/agent-oversight-settings', () => ({
 const mockRead = jest.fn();
 jest.mock('@/app-layer/usecases/agent-action-receipt', () => ({ readReceiptPage: (...a: unknown[]) => mockRead(...a) }));
 
+import { TooltipProvider } from '@/components/ui/tooltip';
 import AgentReceiptsPage from '@/app/t/[tenantSlug]/(app)/agents/receipts/page';
 
 interface ReceiptMessages {
@@ -58,6 +60,7 @@ interface ReceiptMessages {
     receiptsEmptyTitle: string;
     receiptsEmpty: string;
     receiptsCapped: string;
+    signatureVerified: string;
 }
 const M = (en.admin as unknown as { mcp: ReceiptMessages }).mcp;
 
@@ -82,7 +85,8 @@ async function renderPage(query: Record<string, string> = {}) {
         params: Promise.resolve({ tenantSlug: 'acme' }),
         searchParams: Promise.resolve(query),
     });
-    return render(el);
+    // No open delay, so a tooltip does not race the query's timeout.
+    return render(<TooltipProvider delayDuration={0}>{el}</TooltipProvider>);
 }
 
 beforeEach(() => mockRead.mockReset());
@@ -127,6 +131,15 @@ it('exports as a download, and shows the evidence on the row', async () => {
     const evidence = screen.getByTestId('receipt-evidence-r1');
     expect(evidence).toHaveTextContent('audit_1');
     expect(evidence).toHaveTextContent(M.receiptProvenanceValue.BUILTIN);
+});
+
+it('says what a verified signature shows, and that it does not place the action in this workspace', async () => {
+    mockRead.mockResolvedValueOnce({ rows: [row({ id: 'v' })], capped: null });
+    await renderPage();
+    await userEvent.hover(within(screen.getByTestId('receipt-v')).getByText(M.signatureVerified));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+        'The signature alone does not show that the action was taken in this workspace.',
+    );
 });
 
 it('narrows to unverified receipts, says so, and offers the way back', async () => {

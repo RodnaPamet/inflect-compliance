@@ -77,6 +77,8 @@ import { prisma } from '@/lib/prisma';
 import { FILE_MAX_SIZE_BYTES, getStorageProvider } from '@/lib/storage';
 import { logger } from '@/lib/observability/logger';
 import { runJob } from '@/lib/observability/job-runner';
+import { withTenantDb } from '@/lib/db-context';
+import { claimUnheldFiles, releaseClaimedFiles } from '@/app-layer/services/stored-file-release';
 import { uploadEvidenceFile } from '@/app-layer/usecases/evidence';
 import { resolveInitiatorContext, resolveKeyInitiatorContext } from '@/app-layer/context-system';
 import type { RequestContext } from '@/app-layer/types';
@@ -315,29 +317,24 @@ async function buildJobContext(payload: EvidenceImportPayload): Promise<RequestC
 }
 
 /**
- * Delete the staged ZIP and its FileRecord. Best-effort: a failure is logged
+ * Delete the staged ZIP, unless something else came to hold it: an identical
+ * upload elsewhere reuses the stored record. Best-effort: a failure is logged
  * and never masks the outcome the caller is reporting.
  */
-async function cleanupStaging(
-    storage: ReturnType<typeof getStorageProvider>,
-    payload: EvidenceImportPayload,
-): Promise<void> {
+async function cleanupStaging(payload: EvidenceImportPayload): Promise<void> {
     try {
-        await storage.delete(payload.stagingPathKey);
+        const claim = await withTenantDb(payload.tenantId, (db) => claimUnheldFiles(db, {
+            tenantId: payload.tenantId,
+            fileRecordIds: [payload.stagingFileRecordId],
+        }));
+        await releaseClaimedFiles(claim);
     } catch (err) {
         logger.warn('evidence-import.staging_cleanup_failed', {
             component: 'evidence-import',
             tenantId: payload.tenantId,
-            stagingPathKey: payload.stagingPathKey,
+            fileRecordId: payload.stagingFileRecordId,
             error: err instanceof Error ? err.message : String(err),
         });
-    }
-    try {
-        await prisma.fileRecord.delete({
-            where: { id: payload.stagingFileRecordId },
-        });
-    } catch {
-        // Already cleaned up — no-op.
     }
 }
 
@@ -380,7 +377,7 @@ export async function runEvidenceImport(
          * these deterministic refusals clean up.
          */
         const refuseArchive = async (err: unknown): Promise<never> => {
-            await cleanupStaging(storage, payload);
+            await cleanupStaging(payload);
             throw err;
         };
 
@@ -553,7 +550,7 @@ export async function runEvidenceImport(
         // ── Cleanup the staged ZIP. Best-effort — the worker has
         // already created the evidence rows and the staging slot is
         // tenant-scoped, so a leak here is bounded + recoverable.
-        await cleanupStaging(storage, payload);
+        await cleanupStaging(payload);
 
         const result: EvidenceImportResult = {
             tenantId: payload.tenantId,

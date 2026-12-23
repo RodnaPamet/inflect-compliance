@@ -128,6 +128,10 @@ describe('resolveAgentAuthority — a principal that does not resolve', () => {
         expect((await refusalFor({ status: 'REMOVED' })).reason).toBe('principal_removed');
     });
 
+    it('names an invited person, who has not joined, as not a member', async () => {
+        expect((await refusalFor({ status: 'INVITED' })).reason).toBe('principal_not_a_member');
+    });
+
     it('blames the tenant when the membership is still live', async () => {
         // The resolver refused a person whose membership reads ACTIVE: the
         // person is fine, the tenant (soft-deleted) is not.

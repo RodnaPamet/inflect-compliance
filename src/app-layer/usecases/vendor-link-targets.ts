@@ -20,6 +20,7 @@
  */
 import type { PrismaTx } from '@/lib/db-context';
 import type { RequestContext } from '../types';
+import { FileRepository } from '../repositories/FileRepository';
 import { badRequest } from '@/lib/errors/types';
 
 /** The entity kinds a VendorLink / bundle item may point at. */
@@ -151,7 +152,7 @@ export async function assertFileInTenant(
         where: { id: fileId, tenantId: ctx.tenantId },
         select: { id: true },
     });
-    if (!file) {
+    if (!file || !(await FileRepository.holdForAttach(db, ctx.tenantId, [fileId]))) {
         throw badRequest('File not found');
     }
 }

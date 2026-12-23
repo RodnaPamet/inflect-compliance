@@ -5,7 +5,7 @@
  *   1. AN EMPTY CARD SAYS WHETHER ANYBODY LOOKED: detector off, on but
  *      unscored, and scored-with-nothing are three different sentences.
  *   2. THE "WHY" names each driving feature with its count, the agent's own
- *      mean and σ, and the z.
+ *      usual day and its spread, and the z.
  *   3. ACCEPTING A NEW NORMAL IS OFFERED ONLY WHERE THE SERVER SAID YES, and
  *      only the confirmation POSTs the confirmation literal.
  *   4. AN OPEN BREAKER points to its close rather than offering a way round it.
@@ -60,7 +60,7 @@ const anomaly = {
     day: '2026-09-21',
     score: 23.4,
     tier: 'LATCH',
-    drivers: [{ feature: 'readCalls', observed: 360, mean: 119.5, sd: 10.25, z: 23.4 }],
+    drivers: [{ feature: 'readCalls', observed: 360, median: 119.5, spread: 10.25, z: 23.4 }],
     findingId: 'f_1',
     latchedAt: null,
     createdAt: '2026-09-22T01:53:00.000Z',
@@ -120,10 +120,10 @@ describe('an empty card says whether anybody looked', () => {
 });
 
 describe('the why', () => {
-    it('names the driving feature with its count, the mean, σ and z', () => {
+    it('names the driving feature with its count, the usual day, the spread and z', () => {
         renderCard();
         expect(screen.getByTestId('behaviour-why-readCalls')).toHaveTextContent(
-            'Read calls 360 against a baseline mean of 119.50 (σ 10.25, z 23.40)',
+            'Read calls 360 against a usual 119.50 a day (spread 10.25, z 23.40)',
         );
     });
 });

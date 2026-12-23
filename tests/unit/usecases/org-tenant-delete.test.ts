@@ -19,6 +19,10 @@ const update = jest.fn();
 const membershipUpdateMany = jest.fn();
 const membershipDeleteMany = jest.fn();
 const userUpdateMany = jest.fn().mockResolvedValue({ count: 3 });
+const membershipFindMany = jest.fn();
+const sessionUpdateMany = jest.fn();
+/** The members whose sessions elsewhere this removal does not reach. */
+const mockLimitedHere: string[] = [];
 const connectionUpdateMany = jest.fn();
 const scimRevokeMany = jest.fn();
 /** Call order across the statements — the trigger exemption depends on it. */
@@ -61,6 +65,16 @@ const appendOrgAuditEntry = jest.fn(async (..._a: unknown[]) => {
     return { id: 'org-audit-1', entryHash: 'h', previousHash: null };
 });
 
+// How far the removal reaches each person is read from several tables, and
+// proven against the database in
+// tests/integration/admin-reach-follows-membership-agreement.test.ts.
+jest.mock('@/lib/auth/membership-agreement', () => ({
+    splitByReach: async (_tenantId: string, userIds: readonly string[]) => ({
+        everywhere: userIds.filter((id) => !mockLimitedHere.includes(id)),
+        thisWorkspace: userIds.filter((id) => mockLimitedHere.includes(id)),
+    }),
+}));
+
 jest.mock('@/lib/prisma', () => ({
     __esModule: true,
     default: {
@@ -69,6 +83,7 @@ jest.mock('@/lib/prisma', () => ({
             update: (...a: unknown[]) => update(...a),
         },
         tenantMembership: {
+            findMany: (...a: unknown[]) => membershipFindMany(...a),
             updateMany: (...a: unknown[]) => membershipUpdateMany(...a),
             // Present so "did it erase instead of revoke?" is an assertion
             // rather than an absence the mock could not have expressed.
@@ -104,10 +119,13 @@ jest.mock('@/lib/prisma', () => ({
                 const tx = {
                     tenant: { update: (...a: unknown[]) => update(...a) },
                     tenantMembership: {
+                        // Nobody here was given restricted access, a line of defence or a module role.
+                        findMany: jest.fn().mockResolvedValue([]),
                         updateMany: (...a: unknown[]) => membershipUpdateMany(...a),
                         deleteMany: (...a: unknown[]) => membershipDeleteMany(...a),
                     },
                     user: { updateMany: (...a: unknown[]) => userUpdateMany(...a) },
+                    userSession: { updateMany: (...a: unknown[]) => sessionUpdateMany(...a) },
                     integrationConnection: {
                         updateMany: (...a: unknown[]) => connectionUpdateMany(...a),
                     },
@@ -223,6 +241,15 @@ function installMocks() {
     userUpdateMany.mockImplementation(() => {
         record('user.updateMany');
         return Promise.resolve({ count: 3 });
+    });
+    // The members whose sessions the removal ends, and the statement that ends
+    // the ones it may not reach everywhere.
+    mockLimitedHere.length = 0;
+    membershipFindMany.mockReset().mockResolvedValue([{ userId: 'm-1' }, { userId: 'm-2' }]);
+    sessionUpdateMany.mockReset();
+    sessionUpdateMany.mockImplementation(() => {
+        record('userSession.updateMany');
+        return Promise.resolve({ count: 0 });
     });
     // #5017 — same treatment, so its position and count are assertable.
     connectionUpdateMany.mockReset();
@@ -352,10 +379,19 @@ describe('deleteTenantUnderOrg', () => {
         findFirst.mockResolvedValue({ id: 't-1', slug: 'acme-nis2', name: 'acme-nis2' });
         await deleteTenantUnderOrg(ctx, 't-1');
 
-        const where = (userUpdateMany.mock.calls[0][0] as {
-            where: { tenantMemberships?: { some?: { tenantId?: string } } };
-        }).where;
-        expect(where.tenantMemberships?.some?.tenantId).toBe('t-1');
+        expect(membershipFindMany.mock.calls[0][0]).toMatchObject({ where: { tenantId: 't-1' } });
+        expect(userUpdateMany.mock.calls[0][0]).toMatchObject({ where: { id: { in: ['m-1', 'm-2'] } } });
+    });
+
+    it('ends only this workspace\'s sessions of a member it may not reach everywhere', async () => {
+        findFirst.mockResolvedValue({ id: 't-1', slug: 'acme-nis2', name: 'acme-nis2' });
+        mockLimitedHere.push('m-2');
+        await deleteTenantUnderOrg(ctx, 't-1');
+
+        expect(userUpdateMany.mock.calls[0][0]).toMatchObject({ where: { id: { in: ['m-1'] } } });
+        expect(sessionUpdateMany.mock.calls[0][0]).toMatchObject({
+            where: { tenantId: 't-1', userId: { in: ['m-2'] }, revokedAt: null },
+        });
     });
 
     it('switches off the workspace\'s enabled integrations (#5017)', async () => {
@@ -395,6 +431,7 @@ describe('deleteTenantUnderOrg', () => {
             'tenant.update',
             'tenantMembership.updateMany',
             'user.updateMany',
+            'userSession.updateMany',
             'integrationConnection.updateMany',
             'tenantScimToken.updateMany',
             'appendAuditEntryWithin',
@@ -429,6 +466,7 @@ describe('deleteTenantUnderOrg', () => {
             'tenant.update',
             'tenantMembership.updateMany',
             'user.updateMany',
+            'userSession.updateMany',
             'integrationConnection.updateMany',
             'tenantScimToken.updateMany',
             'appendAuditEntryWithin',
@@ -639,6 +677,7 @@ describe('the removal is also recorded where it can still be read', () => {
             'tenant.update',
             'tenantMembership.updateMany',
             'user.updateMany',
+            'userSession.updateMany',
             'integrationConnection.updateMany',
             'tenantScimToken.updateMany',
             'appendAuditEntryWithin',

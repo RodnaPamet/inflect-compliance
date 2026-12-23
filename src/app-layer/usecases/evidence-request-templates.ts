@@ -33,6 +33,7 @@ import {
     assertCanReadEvidenceRequests,
 } from '../policies/audit-evidence-request.policies';
 import { discardScannedWrite, storeScannedUploadAlone } from '../services/scanned-upload';
+import { claimUnheldFiles, releaseClaimedFiles } from '../services/stored-file-release';
 import { fileSafetyOf, type FileSafety } from '../services/file-safety';
 import { SERVABLE_FILE_SELECT, serveTemplateFile } from '../services/client-request-files';
 import { logEvent } from '../events/audit';
@@ -252,36 +253,16 @@ export async function addRequestTemplate(
 
 // ─── Removing ───────────────────────────────────────────────────────
 
-/**
- * How many rows still hold a file record. Read after the record is locked
- * `FOR UPDATE`, so a copy-forward taking it `FOR SHARE` either committed its
- * holders first or finds the record DELETED.
- */
-async function holdersOf(db: PrismaTx, ctx: RequestContext, fileRecordId: string): Promise<number> {
-    const where = { tenantId: ctx.tenantId, fileRecordId };
-    const [templates, items, evidence, nis2Files, nis2Archives, reviews] = await Promise.all([
-        db.auditEvidenceRequestTemplate.count({ where }),
-        db.auditEvidenceRequestClientItem.count({ where }),
-        db.evidence.count({ where }),
-        db.nis2ExternalAssessmentFile.count({ where }),
-        db.nis2ExternalAssessmentArchive.count({ where }),
-        db.accessReview.count({ where: { tenantId: ctx.tenantId, evidenceFileRecordId: fileRecordId } }),
-    ]);
-    return templates + items + evidence + nis2Files + nis2Archives + reviews;
-}
-
 /** Remove a template; its file goes too when nothing else holds it. */
 export async function removeRequestTemplate(ctx: RequestContext, requestId: string, templateId: string): Promise<void> {
     assertCanReadEvidenceRequests(ctx);
-    const dropped = await runInTenantContext(ctx, async (db) => {
+    const files = await runInTenantContext(ctx, async (db) => {
         const row = await readEditableRequest(db, ctx, requestId);
         const template = await db.auditEvidenceRequestTemplate.findFirst({
             where: { id: templateId, tenantId: ctx.tenantId, requestId },
             select: { id: true, fileRecordId: true },
         });
         if (!template) throw notFound('Template not found');
-        // Lock the record before the delete, so the count below cannot race a copy-forward.
-        await db.$queryRaw`SELECT "id" FROM "FileRecord" WHERE "id" = ${template.fileRecordId} AND "tenantId" = ${ctx.tenantId} FOR UPDATE`;
         const removed = await db.auditEvidenceRequestTemplate.deleteMany({
             where: { id: template.id, tenantId: ctx.tenantId, requestId },
         });
@@ -291,23 +272,15 @@ export async function removeRequestTemplate(ctx: RequestContext, requestId: stri
             });
         }
         await logTemplate(db, ctx, row, 'EVIDENCE_REQUEST_TEMPLATE_REMOVED', template.id);
-        if ((await holdersOf(db, ctx, template.fileRecordId)) > 0) return null;
-        const record = await db.fileRecord.findFirst({
-            where: { id: template.fileRecordId, tenantId: ctx.tenantId, status: 'STORED' },
-            select: { id: true, pathKey: true, storageProvider: true },
+        return claimUnheldFiles(db, {
+            tenantId: ctx.tenantId,
+            fileRecordIds: [template.fileRecordId],
+            removing: { AuditEvidenceRequestTemplate: [template.id] },
+            storedOnly: true,
+            deletedByUserId: ctx.userId,
         });
-        if (!record) return null;
-        await db.fileRecord.updateMany({
-            where: { id: record.id, tenantId: ctx.tenantId },
-            data: { status: 'DELETED', deletedAt: new Date(), deletedByUserId: ctx.userId },
-        });
-        return record;
     });
-    if (dropped) {
-        const { getProviderByName } = await import('@/lib/storage/index');
-        const provider = getProviderByName((dropped.storageProvider || 'local') as import('@/lib/storage/types').StorageProviderType);
-        await discardScannedWrite({ pathKey: dropped.pathKey, storage: provider });
-    }
+    await releaseClaimedFiles(files);
 }
 
 // ─── Copying forward ────────────────────────────────────────────────
