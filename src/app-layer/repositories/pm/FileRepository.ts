@@ -604,8 +604,8 @@ export class FileRepository {
         db: PrismaTx,
         ctx: Ctx,
         storedFileId: string,
-    ): Promise<Array<{ id: string; parent: AttachmentParent; workItemId: string | null; checklistRecordId: string | null; deletedAt: Date | null }>> {
-        return db.attachment.findMany({ where: { tenantId: ctx.tenantId, storedFileId }, select: { id: true, parent: true, workItemId: true, checklistRecordId: true, deletedAt: true }, orderBy: { id: 'asc' }, take: FILE_SWEEP_PAGE });
+    ): Promise<Array<{ id: string; parent: AttachmentParent; workItemId: string | null; checkResultId: string | null; checklistRecordId: string | null; deletedAt: Date | null }>> {
+        return db.attachment.findMany({ where: { tenantId: ctx.tenantId, storedFileId }, select: { id: true, parent: true, workItemId: true, checkResultId: true, checklistRecordId: true, deletedAt: true }, orderBy: { id: 'asc' }, take: FILE_SWEEP_PAGE });
     }
 
     /** Hard-delete every attachment of these files (a refused type, lost bytes, a held file past its days); their places hear of it. */
