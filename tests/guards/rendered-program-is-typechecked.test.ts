@@ -130,8 +130,9 @@ describe('the rendered suites are inside a program tsc compiles (#3214)', () => 
         const script = pkg.scripts[SCRIPT_NAME];
         expect(script).toBeDefined();
         expect(script).toContain('tests/rendered/tsconfig.typecheck.json');
-        expect(script).toMatch(/\btsc\b/);
-        expect(script).toContain('--noEmit');
+        // What `tsc --noEmit -p` reports, in less memory: its own suite is
+        // tests/unit/typecheck-drops-its-checkers.test.ts.
+        expect(script).toMatch(/\bnode scripts\/typecheck\.mjs\b/);
     });
 
     it('8. the CI Typecheck job runs that script', () => {
