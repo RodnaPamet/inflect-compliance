@@ -676,6 +676,12 @@ As built (P9, decisions 812 and 842):
   `tests/guards/pm-notification-types-writers.test.ts` holds who may. The two signed-off pins in
   `tests/guardrails/enum-member-order-matches-migrations.test.ts` grow by the
   appended values; no existing member moved.
+- **The later parts' types, readers-first as well.** The 13 bell types and 4 email
+  types of checklists, automation rules, webhooks, imports, comments by email and
+  Slack landed together at the end of A31 (`20270119110000_pm_later_notification_types`,
+  `20270119110100_pm_later_email_notification_types`), a release before the first of
+  their writers. `AWAITING` in `tests/guards/pm-notification-types-writers.test.ts`
+  lists those nothing writes yet.
 - **Read and done.** `Notification.readAt` and `archivedAt`
   (`20261218200200_notification_read_archived`). The trigger
   `notification_read_at_follows_read` sets `readAt` when a row becomes read and
