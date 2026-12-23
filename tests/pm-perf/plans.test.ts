@@ -546,6 +546,8 @@ const RUNNERS: Record<string, Runner> = {
     },
     'checklist record PDF: its evidence files (300 checks)': (db, c) => ChecklistRecordRepository.evidenceFilesOf(db, c, w.recordId),
     'checklist record PDFs: those to file, or to draw once more': (db, c) => ChecklistRecordRepository.pdfsDue(db, c, new Date(), new Date(Date.now() - PDF_WINDOW_MS)),
+    'checklist records: the completed ones nobody was told of': (db, c) =>
+        ChecklistRecordRepository.sendsDue(db, c, { completedBefore: new Date(), since: new Date(0), pdfsAwaitedSince: new Date(Date.now() - PDF_WINDOW_MS) }),
     // The chunk's hundred items; the walks' first page from the import's start.
     "imports: a chunk's records by source id": (db, c) => ImportedEntityRepository.findMany(db, c, { sourceKind: 'CSV', sourceWorkspaceId: w.imported.sourceWorkspaceId }, 'WORK_ITEM', w.imported.sourceEntityIds),
     'imports: the staged walk': (db, c) => ImportStagedRepository.page(db, c, w.imported.importId, 0, 500),
