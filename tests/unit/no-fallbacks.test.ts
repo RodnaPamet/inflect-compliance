@@ -96,9 +96,9 @@ describe('Static Analysis: No process.env fallbacks', () => {
             // suites and the Epic B end-to-end). Reading through the
             // cached env.ts snapshot would freeze the value at import
             // time and break those flows.
-            if (file.endsWith('rate-limit-middleware.ts')) continue;
+            if (file.endsWith('rate-limit-key.ts')) continue;
             // GAP-17 read-tier rate limiter follows the same convention
-            // as rate-limit-middleware.ts above — NEXT_TEST_MODE must be
+            // as rate-limit-key.ts above — NEXT_TEST_MODE must be
             // read at request time so the Playwright suite can flip the
             // bypass per-test without re-importing the module.
             if (file.endsWith('apiReadRateLimit.ts')) continue;

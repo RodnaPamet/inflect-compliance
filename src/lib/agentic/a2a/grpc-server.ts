@@ -30,12 +30,10 @@ import * as grpc from '@grpc/grpc-js';
 import { handleInboundA2a } from '@/app-layer/usecases/a2a-inbound';
 import { logger } from '@/lib/observability/logger';
 import { requestIdOrNew } from '@/lib/observability/request-id';
-import {
-    API_MUTATION_LIMIT,
-    buildRateLimitKey,
-    checkRateLimit,
-    isRateLimitBypassed,
-} from '@/lib/security/rate-limit-middleware';
+// Not from `rate-limit-middleware`, which re-exports all four: it imports
+// `next/server`, and Node, which runs this listener directly, cannot load that.
+import { API_MUTATION_LIMIT, checkRateLimit } from '@/lib/security/rate-limit';
+import { buildRateLimitKey, isRateLimitBypassed } from '@/lib/security/rate-limit-key';
 
 import { grpcRefusal, grpcToJsonRpc, type A2aGrpcRefusal } from './grpc-binding';
 
