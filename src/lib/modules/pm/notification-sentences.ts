@@ -122,6 +122,8 @@ export const PM_BELLS = sentences({
     // A checklist record's sign-off (A33d): the section and the record, never a remark, a check or its guidance.
     PM_CHECKLIST_SIGN_OFF_REQUESTED: { type: 'PM_CHECKLIST_SIGN_OFF_REQUESTED', title: 'Sign-off requested', body: 'The section "{section}" of the checklist record {record} is ready for your sign-off.' },
     PM_CHECKLIST_SIGN_OFF_NEEDS_SIGNER: { type: 'PM_CHECKLIST_SIGN_OFF_REQUESTED', title: 'A sign-off needs a signer', body: 'The section "{section}" of the checklist record {record} has nobody to sign it off. Name a signer.' },
+    // A completed checklist record (A33e): what it is and what its checks came to, never a check, a remark or a person.
+    PM_CHECKLIST_RECORD_COMPLETED: { type: 'PM_CHECKLIST_RECORD_COMPLETED', title: 'Checklist record completed', body: 'The checklist record {record} was completed: {passed} passed, {failed} failed, {notApplicable} not applicable, work items opened: {opened}.' },
     // An automation rule (A35c): its notice carries the words its maker wrote for it (Islestone's decision 624); the rest are to those who manage rules.
     PM_AUTOMATION_NOTICE: { type: 'PM_AUTOMATION_NOTICE', title: 'Automation notice', body: '{words} (rule "{rule}")' },
     PM_AUTOMATION_RULE_HELD_FAILURES: { type: 'PM_AUTOMATION_RULE_HELD', title: 'Automation rule on hold', body: 'The rule "{rule}" is on hold: it failed ten times in a row.' },
