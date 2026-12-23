@@ -566,7 +566,7 @@ chain and reports any break.
 |---|---|
 | A user's account or sessions | Revoke the user's sessions on `/admin/members`, or use Revoke All. Deactivate the member if needed. |
 | A tenant API key | Revoke it on `/admin/api-keys`. |
-| `AUTH_SECRET` | Generate a new one (`openssl rand -base64 32`) and set it in `/opt/inflect/.env.prod`. Every session ends. |
+| `AUTH_SECRET` | Generate a new one (`openssl rand -base64 32`) and set it in `/opt/inflect/.env.prod`. Every session ends, and so does every authenticator-app enrolment: see "Key rotation caveats" in [encryption docs](encryption-data-protection.md#key-rotation-caveats). |
 | An OAuth client secret | Rotate it with the provider, then set it in `/opt/inflect/.env.prod`. |
 | A Google account or service-account key with access to the project | Disable it in IAM. The project holds the VM and its snapshots. |
 | `DATA_ENCRYPTION_KEY` | Do **not** replace it in place. See Phase 4. |

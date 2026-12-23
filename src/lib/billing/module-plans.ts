@@ -66,13 +66,14 @@ export function offersCovering(moduleId: GrantedModuleId): ModuleOfferId[] {
 }
 
 /**
- * The sandbox plan lengths, in days (U07's safe default), and the bounds an
+ * The plan lengths, in days (a trial is 30 days then 7 more, owner decision
+ * 2026-12-22: long enough to see one month-end close), and the bounds an
  * event's own lengths must keep. The bounds are also CHECKs on the event log
  * (`ModuleBillingEvent_days_bounded`).
  */
 export const MODULE_PLAN_DEFAULTS = {
     /** A trial's length. */
-    trialDays: 14,
+    trialDays: 30,
     /** Full use kept after a trial ends, or after a payment fails. */
     graceDays: 7,
     /** After a subscription ends, how long the owner may still export. */

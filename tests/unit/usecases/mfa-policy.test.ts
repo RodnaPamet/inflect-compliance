@@ -350,6 +350,7 @@ describe('getTenantSecuritySettings', () => {
         await expect(getTenantSecuritySettings(makeRequestContext('ADMIN'))).resolves.toEqual({
             mfaPolicy: 'DISABLED',
             sessionMaxAgeMinutes: null,
+            everySignInOwesACode: true,
         });
     });
 
@@ -362,6 +363,7 @@ describe('getTenantSecuritySettings', () => {
         await expect(getTenantSecuritySettings(makeRequestContext('READER'))).resolves.toEqual({
             mfaPolicy: 'REQUIRED',
             sessionMaxAgeMinutes: 30,
+            everySignInOwesACode: true,
         });
     });
 
@@ -457,6 +459,13 @@ describe('getUserMfaStatus', () => {
         });
     });
 
+    it("is required in the session's primary workspace, whatever the policy: every sign-in owes its code there", async () => {
+        const ctx = makeRequestContext('EDITOR', { tenantId: 't-1' });
+        await expect(getUserMfaStatus(ctx, 't-1')).resolves.toMatchObject({ mfaRequired: true });
+        await expect(getUserMfaStatus(ctx, 't-other')).resolves.toMatchObject({ mfaRequired: false });
+        await expect(getUserMfaStatus(ctx, null)).resolves.toMatchObject({ mfaRequired: false });
+    });
+
     // Both reads are keyed on the caller's OWN ids. A status endpoint that
     // read another user's enrolment would be a cross-user leak, and the
     // composite key is the only thing preventing it.
@@ -519,7 +528,11 @@ describe('updateTenantMfaPolicy — what the caller is told, and what is read', 
         // toStrictEqual, not toEqual: an `undefined` field would satisfy
         // toEqual against an absent one, and "the policy is undefined" is
         // exactly the shape a broken read returns.
-        expect(result).toStrictEqual({ mfaPolicy: 'OPTIONAL', sessionMaxAgeMinutes: 45 });
+        expect(result).toStrictEqual({
+            mfaPolicy: 'OPTIONAL',
+            sessionMaxAgeMinutes: 45,
+            everySignInOwesACode: true,
+        });
 
         // And the write itself still carried the REQUEST — the two values are
         // separate for a reason, so pin both directions.

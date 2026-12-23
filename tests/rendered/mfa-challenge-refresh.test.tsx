@@ -141,4 +141,17 @@ describe('MFA challenge page — the server decides the lockout (#4926)', () => 
         expect(await screen.findByLabelText('Authentication code')).toBeInTheDocument();
         expect(document.getElementById('mfa-switch-account')).not.toBeNull();
     });
+
+    it('sends somebody not yet enrolled to set it up, and says where to come back to', async () => {
+        global.fetch = jest.fn(
+            async () => ({ ok: true, status: 200, json: async () => ({ isVerified: false }) }) as unknown as Response,
+        ) as unknown as typeof fetch;
+        render(<MfaChallengePage />);
+        const link = await waitFor(() => {
+            const el = document.getElementById('mfa-go-enroll-btn');
+            if (!el) throw new Error('not drawn yet');
+            return el;
+        });
+        expect(link.getAttribute('href')).toBe('/t/acme/security/mfa?next=%2Ft%2Facme%2Fauth%2Fmfa%23after-mfa');
+    });
 });
