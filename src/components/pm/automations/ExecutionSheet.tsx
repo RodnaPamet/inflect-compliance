@@ -21,7 +21,7 @@ import { useTenantHref } from '@/lib/tenant-context-provider';
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
 
-import { ExecutionStatusBadge } from './automation-parts';
+import { ExecutionStatusBadge, useReasonWords } from './automation-parts';
 import { triggerWords } from './rule-words';
 import { automationRefusal, useAutomationWrites, useCascade, useExecution } from './use-automations';
 
@@ -66,6 +66,7 @@ export function ExecutionSheet({ executionId, onClose, ...rest }: ExecutionSheet
 
 function ExecutionDetails({ execution, manage, onOpen }: Omit<ExecutionSheetProps, 'executionId' | 'onClose'> & { execution: AutomationExecutionData }) {
     const t = useTranslations('modules.pm.automations');
+    const reasonWords = useReasonWords();
     const tenantHref = useTenantHref();
     const toast = useToast();
     const writes = useAutomationWrites();
@@ -108,7 +109,7 @@ function ExecutionDetails({ execution, manage, onOpen }: Omit<ExecutionSheetProp
             <section aria-label={t('execution.summary')} className="space-y-default">
                 <div className="flex flex-wrap items-center gap-tight">
                     <ExecutionStatusBadge status={execution.status} />
-                    {execution.failureReason && <code className="text-xs text-content-muted">{execution.failureReason}</code>}
+                    {execution.failureReason && <span className="text-sm text-content-muted">{reasonWords(execution.failureReason)}</span>}
                 </div>
                 {execution.failureDetail && <p className="text-sm">{execution.failureDetail}</p>}
                 <dl className="grid grid-cols-1 gap-tight text-sm sm:grid-cols-[max-content_1fr] sm:gap-x-default">
