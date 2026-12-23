@@ -74,6 +74,7 @@ const NEVER = '2025-03';
 export const FILING_ROUTES: readonly FilingRoute[] = [
     { method: 'GET', path: 'declarations', keys: PAY, query: book },
     { method: 'POST', path: 'declarations', keys: PREPARE, body: (i) => ({ bookId: i.bookId, declarationKind: 'CONTRIBUTIONS', periodLabel: NEVER, commandId: command() }) },
+    { method: 'GET', path: 'declarations/choices', keys: PREPARE, query: book },
     { method: 'GET', path: 'declarations/month', keys: PAY, query: (i) => `${book(i)}&declarationKind=CONTRIBUTIONS&periodLabel=${i.periodLabel}` },
     { method: 'GET', path: 'declarations/employer', keys: PAY, query: book },
     { method: 'PUT', path: 'declarations/employer', keys: PREPARE, body: (i) => ({ bookId: i.bookId, activityRow: '65', ...STALE }) },

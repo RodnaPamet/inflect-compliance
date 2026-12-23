@@ -2645,6 +2645,7 @@
   "This decision takes no reason code.": "Това решение не приема код на причина.",
   "This declaration holds nothing for that form.": "В тази декларация няма данни за този образец.",
   "This declaration is not at that step.": "Декларацията не е на тази стъпка.",
+  "This declaration no longer matches what was prepared. Nothing may be filed from it.": "Тази декларация вече не съвпада с подготвеното. Нищо не може да се подаде от нея.",
   "This delivery has its delivery note already.": "За тази доставка вече има стокова разписка.",
   "This deployment has no Microsoft app registration configured": "В тази инсталация няма настроена регистрация на приложение в Microsoft",
   "This detail is not valid.": "Тези данни не са валидни.",

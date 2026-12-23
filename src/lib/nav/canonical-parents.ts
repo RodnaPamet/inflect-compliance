@@ -78,6 +78,8 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.erpEmployment',
     // P23: payroll, the parent of one pay run.
     'parentLabels.erpPayroll',
+    'parentLabels.erpDeclarations',
+    'parentLabels.erpBenefits',
     'parentLabels.externalTools',
     'parentLabels.framework',
     'parentLabels.integrations',
@@ -346,6 +348,12 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/erp/hr/[employmentId]': { href: '/erp/hr', labelKey: 'parentLabels.erpEmployment' },
     // P23: one pay run is opened from payroll.
     '/erp/hr/payroll/[runId]': { href: '/erp/hr/payroll', labelKey: 'parentLabels.erpPayroll' },
+    // P24: declarations are reached from payroll; what belongs to sick notes from their list.
+    '/erp/hr/declarations': { href: '/erp/hr/payroll', labelKey: 'parentLabels.erpPayroll' },
+    '/erp/hr/declarations/[declarationId]': { href: '/erp/hr/declarations', labelKey: 'parentLabels.erpDeclarations' },
+    '/erp/hr/declarations/month': { href: '/erp/hr/declarations', labelKey: 'parentLabels.erpDeclarations' },
+    '/erp/hr/benefits/[documentId]': { href: '/erp/hr/benefits', labelKey: 'parentLabels.erpBenefits' },
+    '/erp/hr/benefits/mandates': { href: '/erp/hr/benefits', labelKey: 'parentLabels.erpBenefits' },
     // P09.1b: marketing is reached from the CRM home, a list from marketing.
     '/crm/marketing': { href: '/crm', labelKey: 'parentLabels.crmHome' },
     '/crm/marketing/lists/[listId]': { href: '/crm/marketing', labelKey: 'parentLabels.crmMarketing' },

@@ -81,13 +81,15 @@ describe('railGroups', () => {
 
     it('draws the employment entries of the ERP rail only for a person who may open them', () => {
         const hrefs = (keys: string[]) => railGroups(ERP_MANIFEST.navigation, (key) => keys.includes(key)).flatMap((g) => g.items.map((i) => i.href));
-        const accounting = ['erp', 'erp/accounting', 'erp/ledger', 'erp/journals', 'erp/assets', 'erp/tax', 'erp/close', 'erp/financial-statements'];
+        const accounting = ['erp', 'erp/accounting', 'erp/ledger', 'erp/journals', 'erp/assets', 'erp/tax', 'erp/close', 'erp/filings', 'erp/financial-statements'];
         expect(hrefs([])).toEqual(accounting);
         const leaveAndPayslips = ['erp/hr/team', 'erp/hr/payroll/own'];
         expect(hrefs(['erp_hr.team_view'])).toEqual([...accounting, ...leaveAndPayslips]);
         expect(hrefs(['erp_hr.view', 'erp_hr.team_view'])).toEqual([...accounting, 'erp/hr', 'erp/hr/attendance', ...leaveAndPayslips]);
         // Payroll is a key held by a person (U20): no employment key opens it.
         expect(hrefs(['erp.payroll_view'])).toEqual([...accounting, 'erp/hr/payroll']);
+        // So is an illness: the sick notes open with the medical key alone.
+        expect(hrefs(['erp.medical_view'])).toEqual([...accounting, 'erp/hr/benefits']);
     });
 });
 

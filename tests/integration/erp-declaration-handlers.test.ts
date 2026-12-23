@@ -38,6 +38,7 @@ const asks = (id: Record<string, string>): Record<string, { query?: string; body
     return {
         'GET declarations': { query: `?bookId=${id.bookId}` },
         'POST declarations': { body: { ...month, commandId } },
+        'GET declarations/choices': { query: `?bookId=${id.bookId}` },
         'GET declarations/month': { query: inMonth },
         'GET declarations/employer': { query: `?bookId=${id.bookId}` },
         'PUT declarations/employer': { body: { bookId: id.bookId, activityRow: '62', expectedVersion: null } },

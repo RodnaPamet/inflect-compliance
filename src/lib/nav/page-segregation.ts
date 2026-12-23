@@ -167,6 +167,8 @@ export const MAIN_PAGES: readonly string[] = [
     // each person's own payslips.
     '/erp/hr',
     '/erp/hr/attendance',
+    // P24: sick notes and benefit applications.
+    '/erp/hr/benefits',
     '/erp/hr/payroll',
     '/erp/hr/payroll/own',
     '/erp/hr/team',
@@ -405,6 +407,13 @@ export const SUBPAGES: readonly string[] = [
     '/erp/hr/[employmentId]',
     // P23: one pay run, opened from payroll.
     '/erp/hr/payroll/[runId]',
+    // P24: declarations 1 and 6 open from payroll; one benefit document and
+    // the mandates of its signers open from the documents.
+    '/erp/hr/declarations',
+    '/erp/hr/declarations/[declarationId]',
+    '/erp/hr/declarations/month',
+    '/erp/hr/benefits/[documentId]',
+    '/erp/hr/benefits/mandates',
     // P06.3d: the finance queue opens from the CRM home, for finance reviewers.
     '/crm/finance',
     // P07.2b: finance's accounting links open from the finance queue.

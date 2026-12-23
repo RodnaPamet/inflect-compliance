@@ -90,6 +90,9 @@ const ADOPTED_PAGES: ReadonlyArray<Adopter> = [
   { page: "src/app/t/[tenantSlug]/(app)/erp/hr/[employmentId]/EmploymentClient.tsx", entity: "ERP employment" },
   // Inflect Business P23 — one pay run.
   { page: "src/app/t/[tenantSlug]/(app)/erp/hr/payroll/[runId]/PayRunClient.tsx", entity: "ERP pay run" },
+  // Inflect Business P24 — one payroll declaration; one sick note or benefit application.
+  { page: "src/app/t/[tenantSlug]/(app)/erp/hr/declarations/[declarationId]/DeclarationClient.tsx", entity: "ERP payroll declaration" },
+  { page: "src/app/t/[tenantSlug]/(app)/erp/hr/benefits/[documentId]/DocumentClient.tsx", entity: "ERP benefit document" },
   { page: "src/app/t/[tenantSlug]/(app)/erp/tax/packages/[packageId]/PackageClient.tsx", entity: "ERP tax package" },
   { page: "src/app/t/[tenantSlug]/(app)/erp/assets/[assetId]/AssetClient.tsx", entity: "ERP fixed asset" },
   { page: "src/app/t/[tenantSlug]/(app)/erp/close/[runId]/RunClient.tsx", entity: "ERP month close" },
