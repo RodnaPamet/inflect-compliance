@@ -8,6 +8,7 @@ import { randomUUID } from 'crypto';
 import { NextRequest } from 'next/server';
 import type { PrismaClient } from '@prisma/client';
 import { isValidEgn } from '@/lib/erp/hr/identifiers';
+import { addCalendarDays, isWorkingDay } from '@/lib/working-days';
 import { asDate, todayPlus, type HrWorkspace } from './erp-hr-fixtures';
 import { repoRelativeFiles } from './repo-files';
 
@@ -227,8 +228,9 @@ export async function world(prisma: PrismaClient, at: HrWorkspace, owner: string
     let day = todayPlus(-7);
     while ([0, 6].includes(asDate(day).getUTCDay())) day = new Date(asDate(day).getTime() - 86_400_000).toISOString().slice(0, 10);
     await made('POST shifts', { employmentId: e.id, shiftKind: 'WORKED', workedOn: day, startMinute: 540, endMinute: 1080, breakMinutes: 60, commandId: command() });
+    // The next working day: a sickness over a public holiday alone is refused.
     let sick = todayPlus(1);
-    while ([0, 6].includes(asDate(sick).getUTCDay())) sick = new Date(asDate(sick).getTime() + 86_400_000).toISOString().slice(0, 10);
+    while (!isWorkingDay(sick)) sick = addCalendarDays(sick, 1);
     await made('POST absences', {
         employmentId: e.id, absenceKind: 'SICKNESS', startsOn: sick, endsOn: sick, commandId: command(),
         medicalCertificateRef: `CERT-${serial}`, medicalNote: `MEDNOTE ${serial}`,

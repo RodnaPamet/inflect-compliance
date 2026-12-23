@@ -599,7 +599,9 @@ describe('the ten tables, on a connection that is only app_user', () => {
         );
         // Payroll's own records about an employment (P23), kept as long as it is.
         const payroll = ['ErpPayComponent', 'ErpPayTerms', 'ErpPayslip', 'ErpSalaryInstruction'];
-        expect(keysIn.map((k) => k.source).filter((t) => ![...TABLES, ...payroll].map((x) => `"${x}"`).includes(t))).toEqual([]);
+        // What was filed about an employment (P24), kept as long as it is.
+        const filings = ['ErpDeclarationRecord', 'ErpInsuredPersonDetail', 'ErpNoiCertificate', 'ErpSickDocument'];
+        expect(keysIn.map((k) => k.source).filter((t) => ![...TABLES, ...payroll, ...filings].map((x) => `"${x}"`).includes(t))).toEqual([]);
     });
 });
 
