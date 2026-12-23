@@ -2,7 +2,8 @@
  * Per-tenant DEK rotation sweep, run against a mocked Prisma client and the
  * columns each case names: how the tenantId probe classifies its failures, how
  * each per-row failure (unreadable, encrypt, concurrent write, UPDATE throw)
- * is counted, and that any error keeps `previousEncryptedDek` in place.
+ * is counted, in the sweep and in the check after it, and that any error keeps
+ * `previousEncryptedDek` in place. The previous key's hold is over in every case.
  */
 jest.mock('@/lib/observability/job-runner', () => ({
     runJob: jest.fn(async (_name: string, fn: () => Promise<unknown>) => fn()),
@@ -24,6 +25,8 @@ jest.mock('@/lib/security/tenant-key-manager', () => ({
     clearTenantPreviousDekCache: (id: string) => mockClearPrevious(id),
 }));
 
+jest.mock('@/app-layer/jobs/queue', () => ({ enqueue: jest.fn() }));
+
 /** What the sweep walks: encrypted fields, and credentials whose table is probed. */
 const mockColumns: {
     encrypted: Array<{ model: string; field: string; hasTenant: boolean }>;
@@ -32,6 +35,7 @@ const mockColumns: {
 jest.mock('@/lib/db/encrypted-columns', () => ({
     ...jest.requireActual('@/lib/db/encrypted-columns'),
     encryptedColumns: () => mockColumns.encrypted,
+    FORMERLY_SEALED_COLUMNS: [],
 }));
 jest.mock('@/lib/security/encrypted-fields', () => {
     const actual = jest.requireActual('@/lib/security/encrypted-fields');
@@ -52,14 +56,16 @@ jest.mock('@/lib/security/encryption', () => {
 
 const mockTenantFindUnique = jest.fn();
 const mockTenantUpdate = jest.fn();
+const mockHold = jest.fn();
 const mockQueryRaw = jest.fn();
 const mockExecuteRaw = jest.fn();
 jest.mock('@/lib/prisma', () => {
     const client = {
         tenant: {
             findUnique: (...a: unknown[]) => mockTenantFindUnique(...a),
-            update: (...a: unknown[]) => mockTenantUpdate(...a),
+            updateMany: (...a: unknown[]) => mockTenantUpdate(...a),
         },
+        $queryRaw: (...a: unknown[]) => mockHold(...a),
         $queryRawUnsafe: (...a: unknown[]) => mockQueryRaw(...a),
         $executeRawUnsafe: (...a: unknown[]) => mockExecuteRaw(...a),
     };
@@ -72,6 +78,7 @@ import {
     _resetTenantDekRotationForTests,
     type TenantDekRotationProgress,
 } from '@/app-layer/jobs/tenant-dek-rotation';
+import { logger } from '@/lib/observability/logger';
 import { generateDek, wrapDek } from '@/lib/security/tenant-keys';
 
 const actualEncrypt = jest.requireActual<typeof import('@/lib/security/encryption')>(
@@ -90,10 +97,14 @@ function undefinedColumn(): Prisma.PrismaClientKnownRequestError {
     });
 }
 
-/** Routes the job's raw SQL: probes, page reads and the re-read after a lost UPDATE. */
+/**
+ * Routes the job's raw SQL: probes, page reads and the re-read after a lost
+ * UPDATE. A column's first page is the sweep's, its second the check's; an
+ * Error in place of a page is thrown.
+ */
 function routeQueries(opts: {
     probe?: (model: string) => unknown;
-    pages?: Record<string, Array<Array<{ id: string; value: string }>>>;
+    pages?: Record<string, Array<Array<{ id: string; value: string }> | Error>>;
     reread?: Array<{ value: string | null }>;
 }) {
     const pages = Object.fromEntries(
@@ -109,8 +120,9 @@ function routeQueries(opts: {
             return [];
         }
         if (sql.includes('WHERE "id" = $1')) return opts.reread ?? [];
-        const queue = pages[table];
-        return queue && queue.length > 0 ? queue.shift() : [];
+        const page = pages[table]?.shift() ?? [];
+        if (page instanceof Error) throw page;
+        return page;
     });
 }
 
@@ -125,7 +137,8 @@ beforeEach(() => {
         encryptedDek: wrapDek(newDek),
         previousEncryptedDek: wrapDek(previousDek),
     });
-    mockTenantUpdate.mockResolvedValue({});
+    mockTenantUpdate.mockResolvedValue({ count: 1 });
+    mockHold.mockResolvedValue([{ over: true, until: new Date() }]);
     mockExecuteRaw.mockResolvedValue(1);
     mockEncrypt.mockImplementation((key: Buffer, plain: string) => actualEncrypt(key, plain));
     routeQueries({});
@@ -226,6 +239,47 @@ describe('tenantId column probe', () => {
     it('refuses a field name that is not a SQL identifier', async () => {
         mockColumns.sealed = { Risk: ['threat-x'] };
         await expect(run()).rejects.toThrow('invalid field identifier');
+    });
+});
+
+describe('the check before the previous key is retired', () => {
+    const RISK = { model: 'Risk', field: 'threat', hasTenant: true };
+    const SHARED = { model: 'Cve', field: 'summary', hasTenant: false };
+    beforeEach(() => {
+        mockColumns.encrypted = [RISK];
+        mockColumns.sealed = {};
+    });
+
+    it.each([
+        ['a workspace row that does not open under the new key', RISK],
+        ['a shared row that the previous key still opens', SHARED],
+    ])('keeps the previous key for %s', async (_label, column) => {
+        mockColumns.encrypted = [column];
+        routeQueries({
+            pages: { [column.model]: [[], [{ id: 'late', value: actualEncrypt(previousDek, 'late write') }]] },
+        });
+        const res = await run();
+        expect(res).toMatchObject({ totalErrors: 1, previousEncryptedDekCleared: false });
+        expect(mockTenantUpdate).not.toHaveBeenCalled();
+    });
+
+    it('counts a column it cannot read as an error', async () => {
+        routeQueries({ pages: { Risk: [[], new Error('read timeout')] } });
+        const res = await run();
+        expect(res).toMatchObject({ totalErrors: 1, previousEncryptedDekCleared: false });
+        expect(mockTenantUpdate).not.toHaveBeenCalled();
+    });
+
+    it("retires the key past another workspace's value on a shared table", async () => {
+        mockColumns.encrypted = [SHARED];
+        const theirs = [{ id: 'c1', value: actualEncrypt(generateDek(), 'theirs') }];
+        routeQueries({ pages: { Cve: [theirs, theirs] } });
+        expect(await run()).toMatchObject({ totalErrors: 0, previousEncryptedDekCleared: true });
+    });
+
+    it('keeps the previous key when the row no longer holds the two keys it checked', async () => {
+        mockTenantUpdate.mockResolvedValue({ count: 0 });
+        expect(await run()).toMatchObject({ totalErrors: 0, previousEncryptedDekCleared: false });
     });
 });
 
@@ -344,6 +398,10 @@ describe('per-row sweep outcomes', () => {
         const res = await run();
         expect(res.totalRewritten).toBe(1);
         expect(mockEncrypt).toHaveBeenCalledWith(newDek, 'v2: rollout plan');
+        expect(logger.warn).toHaveBeenCalledWith('tenant-dek-rotation.sealed_as_text', {
+            component: 'tenant-dek-rotation', tenantId: TENANT, model: 'Risk', field: 'threat', id: 'r1',
+            mayBeDamagedCiphertext: false,
+        });
     });
 
     it('counts the same text in a credential column as an error', async () => {

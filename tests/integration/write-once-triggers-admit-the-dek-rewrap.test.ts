@@ -73,6 +73,7 @@ async function cleanup() {
         await tx.$executeRawUnsafe(`DELETE FROM "AgentHarnessAcceptance" WHERE "tenantId" = $1`, T);
         await tx.$executeRawUnsafe(`DELETE FROM "AuditWorkpaper" WHERE "tenantId" = $1`, T);
         await tx.$executeRawUnsafe(`DELETE FROM "DiscoveredAgent" WHERE "tenantId" = $1`, T);
+        await tx.$executeRawUnsafe(`DELETE FROM "CrmImportRow" WHERE "tenantId" = $1`, T);
     });
     await prisma.tenant.deleteMany({ where: { id: T } });
     await prisma.user.deleteMany({ where: { email: USER_EMAIL } });
@@ -181,6 +182,51 @@ describe('and nothing else is', () => {
             `UPDATE "AgentHarnessAcceptance" SET "revokedAt" = NULL, "revokedByUserId" = NULL WHERE id = $1`,
             acceptanceId,
         )).rejects.toThrow(/stays revoked/);
+    });
+});
+
+/**
+ * An import row becomes history when it is committed, not when it is written.
+ * Its sealed cells are admitted in a re-seal and frozen otherwise. Unlike the
+ * two above it admits a new `v1:` value too, but only over a `v1:` one.
+ */
+describe('a committed import row is still re-sealed', () => {
+    const CELLS_V2 = `v2:${'b'.repeat(48)}`;
+    const CELLS_V1 = `v1:${'b'.repeat(48)}`;
+    let n = 0;
+    const committed = async (cells: string) => {
+        const id = `imp-probe-${++n}`;
+        await prisma.$transaction(async (tx) => {
+            await tx.$executeRawUnsafe(`SET LOCAL session_replication_role = 'replica'`);
+            await tx.$executeRawUnsafe(
+                `INSERT INTO "CrmImportRow"
+                   ("id","tenantId","batchId","lineNumber","stagedCells","status","plan","rowKey","committedAt","updatedAt")
+                 VALUES ($1,$2,$4,2,$3,'COMMITTED','CREATE',$5,NOW(),NOW())`,
+                id, T, cells, `batch-${n}`, `sha:${n}`,
+            );
+        });
+        return id;
+    };
+    const cells = (value: string, id: string) => sweepUpdate('CrmImportRow', 'stagedCells', value, id);
+
+    it.each([[V2_OLD, CELLS_V2], [V1_OLD, CELLS_V2], [V1_OLD, CELLS_V1]])('%s may become %s', async (from, to) => {
+        await expect(cells(to, await committed(from))).resolves.toBe(1);
+    });
+
+    it.each([['plain text', 'rewritten by hand'], ['a value put back under the master key', CELLS_V1]])(
+        'refuses %s',
+        async (_what, value) => {
+            await expect(cells(value, await committed(V2_OLD))).rejects.toThrow(/CRM_IMPORT_ROW_COMMITTED/);
+        },
+    );
+
+    it('refuses a re-seal that also changes another column', async () => {
+        const id = await committed(V2_OLD);
+        await expect(
+            prisma.$executeRawUnsafe(
+                `UPDATE "CrmImportRow" SET "stagedCells" = $1, "rowKey" = 'sha:other' WHERE id = $2`, CELLS_V2, id,
+            ),
+        ).rejects.toThrow(/CRM_IMPORT_ROW_COMMITTED/);
     });
 });
 

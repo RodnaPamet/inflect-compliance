@@ -36,6 +36,26 @@ export function encryptedColumns(): EncryptedColumn[] {
     });
 }
 
+const NAMES_BY_MODEL = new Map<string, Set<string>>();
+for (const { model, field } of encryptedColumns()) {
+    NAMES_BY_MODEL.set(model, (NAMES_BY_MODEL.get(model) ?? new Set<string>()).add(field));
+}
+const NONE: ReadonlySet<string> = new Set();
+
+/** The columns of one model the layer writes. */
+export function encryptedColumnsOf(model: string | undefined): ReadonlySet<string> {
+    return (model && NAMES_BY_MODEL.get(model)) || NONE;
+}
+
+/**
+ * Columns the layer wrote once and no longer does. A value nobody could turn
+ * back into text (`dsr-legacy-decrypt.ts`) is still under a workspace's key and
+ * is kept for repair, so a rotation of that key carries it over.
+ */
+export const FORMERLY_SEALED_COLUMNS: readonly EncryptedColumn[] = [
+    { model: 'DataSubjectRequest', field: 'fulfilmentNotes', hasTenant: false },
+];
+
 /**
  * A model's `id` as SQL text, for a sweep that pages by it. One encrypted
  * table numbers its rows (`AgentAssessmentDomain`); the others are cast

@@ -13,6 +13,7 @@ import { randomUUID } from 'crypto';
 import type { PrismaClient } from '@prisma/client';
 import { DB_AVAILABLE } from './db-helper';
 import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
+import { elapseDekHold } from '../helpers/dek-rotation';
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
 import prisma from '@/lib/prisma';
@@ -158,6 +159,7 @@ describeFn('a key rotation reaches every encrypted column', () => {
         const othersShared = await sharedRow(othersSealed);
 
         await rotateTenantDek({ tenantId, initiatedByUserId: userId });
+        await elapseDekHold(raw, tenantId);
         const result = await runTenantDekRotation({ tenantId, initiatedByUserId: userId });
 
         expect(result).toMatchObject({ totalErrors: 0, previousEncryptedDekCleared: true });
@@ -180,6 +182,7 @@ describeFn('a key rotation reaches every encrypted column', () => {
         await raw.$executeRaw`UPDATE "Policy" SET "description" = ${lost} WHERE "id" = ${id}`;
 
         await rotateTenantDek({ tenantId, initiatedByUserId: userId });
+        await elapseDekHold(raw, tenantId);
         const result = await runTenantDekRotation({ tenantId, initiatedByUserId: userId });
 
         expect(result).toMatchObject({ totalErrors: 1, previousEncryptedDekCleared: false });

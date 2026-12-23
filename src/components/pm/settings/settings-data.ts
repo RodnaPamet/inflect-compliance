@@ -13,6 +13,7 @@ import { useSWRConfig } from 'swr';
 
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { ApiClientError, pmSend } from '@/lib/pm/data/api-client';
+import type { ProjectTemplateSummary } from '@/lib/pm/work-items/templates';
 import type { WorkflowStateCategory } from '@/lib/pm/work-items/types';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
@@ -62,6 +63,8 @@ export interface PmSettingsAffordances {
     createProject: boolean;
     editProject: boolean;
     archiveProject: boolean;
+    /** Define a project's custom fields (A5a). */
+    manageCustomFields: boolean;
 }
 
 /** The tenant-relative paths each list is read from (and revalidated by). */
@@ -75,6 +78,11 @@ export const SETTINGS_PATHS = {
     projects: '/pm/projects?includeArchived=true',
     project: (projectId: string) => `/pm/projects/${encodeURIComponent(projectId)}`,
     state: (teamId: string, stateId: string) => `/pm/teams/${encodeURIComponent(teamId)}/workflow-states/${encodeURIComponent(stateId)}`,
+    /** The workspace's live project templates (the project create's picker, A7c3b). */
+    projectTemplates: '/pm/project-templates',
+    /** Every project template, archived included, with counts (Settings → Project templates). */
+    projectTemplatesAll: '/pm/project-templates?includeArchived=true',
+    projectTemplate: (id: string) => `/pm/project-templates/${encodeURIComponent(id)}`,
 } as const;
 
 /** The settings pages, under the admin console's PM section (decision 822). */
@@ -85,6 +93,7 @@ export const PM_SETTINGS_PAGES = {
     types: '/admin/pm/work-item-types',
     labels: '/admin/pm/labels',
     projects: '/admin/pm/projects',
+    projectTemplates: '/admin/pm/project-templates',
 } as const;
 
 export const useTeams = () => useTenantSWR<SettingsTeam[]>(SETTINGS_PATHS.teams);
@@ -92,6 +101,9 @@ export const useTeam = (teamId: string) => useTenantSWR<SettingsTeamDetail>(SETT
 export const useWorkItemTypes = () => useTenantSWR<SettingsType[]>(SETTINGS_PATHS.types);
 export const useProjects = () => useTenantSWR<SettingsProject[]>(SETTINGS_PATHS.projects);
 export const useLabels = () => useTenantSWR<SettingsLabel[]>(SETTINGS_PATHS.labels);
+/** The live project templates, read only while `enabled` (a dialog that is open). */
+export const useProjectTemplates = (enabled = true) => useTenantSWR<ProjectTemplateSummary[]>(enabled ? SETTINGS_PATHS.projectTemplates : null);
+export const useAllProjectTemplates = () => useTenantSWR<ProjectTemplateSummary[]>(SETTINGS_PATHS.projectTemplatesAll);
 
 /** The refusal a person reads: the server's sentence (`reason`), or `fallback`. */
 export function refusalText(err: unknown, fallback: string): string {

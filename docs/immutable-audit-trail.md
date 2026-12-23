@@ -34,7 +34,7 @@ The `AuditLog` table stores all audit events with the following key columns:
 | `entryHash` | `String?` | SHA-256 hash of this entry's canonical representation |
 | `version` | `Int` | Hash schema version (currently `1`) |
 | `requestId` | `String?` | Correlation ID for request tracing |
-| `diffJson` | `Json?` | Prisma middleware field-level diffs. A field in the Epic B encryption manifest never appears in `before` or `after` and is never compared: it is listed in `undiffableFields` instead, because the column is not encrypted and the prior read is decrypted (#5420) |
+| `diffJson` | `Json?` | Prisma middleware field-level diffs. A column the encryption layer seals (`encryptedColumnsOf`: the Epic B manifest, and on any other model each column with a manifest field's name) never appears in `before` or `after` and is never compared: it is listed in `undiffableFields` instead, because this column is not encrypted and the prior read is decrypted (#5420) |
 | `metadataJson` | `Json?` | Middleware metadata |
 | `createdAt` | `DateTime` | Insertion timestamp |
 

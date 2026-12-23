@@ -34,10 +34,19 @@ jest.mock('@/lib/prisma', () => ({
     default: mockPrisma,
 }));
 
+// The held modules' own reads are `module-grants`' tests; here, what the context carries of the answer.
+const mockHeldFlags = jest.fn(async (): Promise<Record<string, boolean>> => ({ crm: false, erp: false, pm: false }));
+jest.mock('@/lib/server/module-grants.server', () => ({
+    ...jest.requireActual('@/lib/server/module-grants.server'),
+    readHeldModuleFlags: () => mockHeldFlags(),
+}));
+
 import {
     resolveTenantBySlug,
     getTenantServerContext,
 } from '@/lib/server/tenant-context.server';
+
+import { GRANTED_MODULE_ROOTS, heldGrantedModules } from '@/lib/modules/gate';
 
 // ─── Test fixtures ───
 
@@ -152,6 +161,20 @@ describe('getTenantServerContext', () => {
         expect(ctx.permissions.canRead).toBe(true);
         expect(ctx.permissions.canWrite).toBe(true);
         expect(ctx.permissions.canAdmin).toBe(true);
+    });
+
+    it('carries every held module of the registry to the shell, PM like CRM and ERP', async () => {
+        mockPrisma.tenant.findUnique.mockResolvedValue(TENANT);
+        mockPrisma.tenantMembership.findUnique.mockResolvedValue(MEMBERSHIP_ADMIN);
+        const roots = Object.keys(GRANTED_MODULE_ROOTS);
+        mockHeldFlags.mockResolvedValueOnce(Object.fromEntries(roots.map((r) => [r, true])));
+        const ctx = await getTenantServerContext({
+            tenantSlug: 'acme-corp',
+            userId: 'user-1',
+            ssoTenantId: null, signInMethod: null, entraGateDeniedTenantIds: null, mfa: {}, pathname: null,
+        });
+        expect(heldGrantedModules(ctx.modules)).toEqual(Object.values(GRANTED_MODULE_ROOTS));
+        expect(ctx.modules.processCanvas).toBe(false);
     });
 
     it('returns correct editor permissions', async () => {

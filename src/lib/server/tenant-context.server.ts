@@ -16,6 +16,7 @@
 import prisma from '@/lib/prisma';
 import type { ProductEdition } from '@/lib/edition/edition';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
+import type { HeldModuleFlags } from '@/lib/modules/gate';
 import { readHeldModuleFlags } from '@/lib/server/module-grants.server';
 import { resolveTenantContext } from '@/lib/tenant-context';
 import { forbidden, notFound } from '@/lib/errors/types';
@@ -79,19 +80,18 @@ export interface TenantServerContext {
     edition: ProductEdition;
 }
 
-/** @see TenantServerContext.modules */
-export interface TenantModules {
+/**
+ * The granted modules (Inflect Business P01.2, P02.1), one flag per root of the
+ * registry, as `readHeldModuleFlags` answers them (release flag, organization
+ * grant, no workspace opt-out): the shell's switcher and rail read these.
+ * Navigation only; the module gate refuses the paths on the server either way.
+ *
+ * @see TenantServerContext.modules
+ */
+export type TenantModules = {
     /** The process canvas surface. Defaults OFF — see `process-canvas-module`. */
     processCanvas: boolean;
-    /**
-     * The granted modules (Inflect Business P01.2, P02.1), as
-     * `readHeldModuleFlags` answers them (release flag, organization grant, no
-     * workspace opt-out): the shell's switcher and rail read these. Navigation
-     * only; the module gate refuses the paths on the server either way.
-     */
-    crm: boolean;
-    erp: boolean;
-}
+} & HeldModuleFlags;
 
 // ─── Resolvers ───
 
@@ -250,11 +250,9 @@ export async function getTenantServerContext(params: {
         membershipRole: ctx.membership.role,
         permissions: ctx.permissions,
         appPermissions: ctx.appPermissions,
-        modules: {
-            processCanvas: settings?.processCanvasEnabled === true,
-            crm: held.crm === true,
-            erp: held.erp === true,
-        },
+        // Every root of the registry, none named here: while this named CRM and
+        // ERP, a workspace holding PM got no switcher and no rail.
+        modules: { ...held, processCanvas: settings?.processCanvasEnabled === true },
         edition: await readTenantEdition({ organizationId: ctx.tenant.organizationId }),
     };
 }

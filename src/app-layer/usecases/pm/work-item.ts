@@ -21,6 +21,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
 import { collidingRestoredRows, keyBetween, planRestoredSortKeys, type LiveSortKeyNeighbours, type RestoredSortKeyRow } from '@/app-layer/domain/pm/fractional-index';
 import { fitsDepthCap, MAX_SUB_ITEM_DEPTH } from '@/app-layer/domain/pm/work-item-graph';
+import { templateToCreateInput, type TemplateItemText, type TemplateOverrides, type TemplateProjection } from '@/app-layer/domain/pm/work-item-template';
 import { formatKey, parseKey } from '@/app-layer/domain/pm/work-item-key';
 import { checkWorkflowStateTransition, formatStateTransitionError, stateTransitionEffects } from '@/app-layer/domain/pm/workflow-state';
 import { visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
@@ -38,10 +39,10 @@ import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
 import { WorkItemTypeRepository } from '@/app-layer/repositories/pm/WorkItemTypeRepository';
 import {
     LIST_ORDERS,
+    listSortSpec,
     WORK_ITEM_DELETED_LIST_CAP,
     WorkItemRepository,
     type KeyHit,
-    type ListOrderName,
     type WorkItemFilters,
     type WorkItemPatch,
 } from '@/app-layer/repositories/pm/WorkItemRepository';
@@ -49,16 +50,36 @@ import { lockedSubset, type LockedWorkItemIds } from '@/app-layer/repositories/p
 import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
-import { clampLimit, computeKeysetPage, decodeCursor, InvalidCursorError, type CursorPayload, type KeysetOrder } from '@/lib/pm/pagination';
+import {
+    clampLimit,
+    computeKeysetPage,
+    computeSortPage,
+    decodeCursor,
+    decodeSortCursor,
+    encodeSortCursor,
+    InvalidCursorError,
+    type CursorPayload,
+    type KeysetOrder,
+    type SortCursor,
+    type SortSpec,
+} from '@/lib/pm/pagination';
+import { CUSTOM_FIELD_TYPE_SPECS, fieldIdOfOrder } from '@/lib/pm/work-items/custom-fields';
+import { DEFAULT_SORT_DIRECTION, isListSort, LIST_SORTS, type SortDirection } from '@/lib/pm/work-items/list-sorts';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
 import { itemTextFromInput, itemTextFromStored, NO_MENTIONS, type ItemTextInput } from './item-text';
+import { resolveListCustomFields } from './list-custom-fields';
+import { assertCycleTakesItems, currentCycleIdsInTx } from './cycle';
+import { assertMilestoneOfProject } from './milestone';
+import { writeInitialCustomFieldValues } from './custom-field';
+import { loadUsableTemplate, peopleNamedBy, templateSource, templateUseContextInTx } from './work-item-template';
 import { inProjectSequenceQueue } from './project-sequence-queue';
 import { lockWorkItemGraph } from './work-item-graph-lock';
 import { inWorkItemGraphQueue } from './work-item-graph-queue';
 import {
     assertProjectWritable,
     assertStartNotAfterDue,
+    customFieldsOf,
     keyOf,
     loadWritableItem,
     parseDateOnly,
@@ -74,6 +95,16 @@ function cursorOf(raw: string | undefined, order: KeysetOrder): CursorPayload | 
     if (!raw) return undefined;
     try {
         return decodeCursor(raw, order);
+    } catch (err) {
+        if (err instanceof InvalidCursorError) throw badRequest('Invalid cursor.');
+        throw err;
+    }
+}
+
+function sortCursorOf(raw: string | undefined, spec: SortSpec): SortCursor | undefined {
+    if (!raw) return undefined;
+    try {
+        return decodeSortCursor(raw, spec);
     } catch (err) {
         if (err instanceof InvalidCursorError) throw badRequest('Invalid cursor.');
         throw err;
@@ -156,10 +187,14 @@ export async function assertLabelsUsable(db: PrismaTx, ctx: RequestContext, labe
 
 // ─── List / get / key lookup ──────────────────────────────────────────────
 
-export interface ListWorkItemsQuery extends WorkItemFilters {
+export interface ListWorkItemsQuery extends Omit<WorkItemFilters, 'customFields'> {
     limit?: number;
     cursor?: string;
-    order?: ListOrderName;
+    /** A named sort (`LIST_SORTS`) or `cf:<fieldId>` (A5b). */
+    order?: string;
+    dir?: SortDirection;
+    /** `cf.<fieldId>` conditions, keyed by field id (A5b). */
+    customFields?: Readonly<Record<string, string>>;
 }
 
 /** `q` as an exact key: the item it names, if its prefix is one the workspace held. */
@@ -170,19 +205,58 @@ async function keyHitFor(db: PrismaTx, ctx: RequestContext, q: string | undefine
     return prefix ? { projectId: prefix.projectId, number: parsed.number } : null;
 }
 
-/** The live list, one cursor page, in manual order or most recently changed first. */
+/**
+ * The cycle filter (A6c; Islestone's 2.5a): ids and `none` as given; `current`
+ * becomes the ids of the cycles current today (each team's), beside any ids
+ * given. An empty result matches nothing.
+ */
+async function resolveCycleFilter(db: PrismaTx, ctx: RequestContext, raw: string): Promise<string> {
+    const members = raw.split(',').map((m) => m.trim()).filter(Boolean);
+    if (!members.includes('current')) return members.join(',');
+    const current = await currentCycleIdsInTx(db, ctx);
+    return [...members.filter((m) => m !== 'current'), ...current].join(',');
+}
+
+/**
+ * The live list, one cursor page (A5b; Islestone's 2.4 sorts): a named sort
+ * over the item's own columns, or `cf:<fieldId>`, a custom field's value
+ * (empty values last). `cf.<fieldId>` conditions filter by a field.
+ */
 export async function listWorkItems(ctx: RequestContext, query: ListWorkItemsQuery = {}) {
     await assertCanReadWorkItems(ctx);
-    const { limit: rawLimit, cursor: rawCursor, order: orderName = 'manual', ...filters } = query;
-    const order = LIST_ORDERS[orderName];
-    if (!order) throw badRequest('Invalid order. Must be one of: manual, updated.');
+    const { limit: rawLimit, cursor: rawCursor, order = 'manual', dir, customFields: rawConditions, ...filters } = query;
+    const sortFieldId = fieldIdOfOrder(order);
+    if (!sortFieldId && !isListSort(order)) {
+        throw badRequest(`Invalid order. Must be one of: ${LIST_SORTS.join(', ')}, or cf:<fieldId>.`);
+    }
     const limit = clampLimit(rawLimit);
-    const cursor = cursorOf(rawCursor, order);
     return runInPmReadContext(ctx, async (db) => {
         const v = await visibleProjects(ctx, db);
         const keyHit = await keyHitFor(db, ctx, filters.q);
-        const rows = await WorkItemRepository.list(db, ctx, v, filters, { limit, order, cursor, keyHit });
-        const page = computeKeysetPage(rows, limit, order);
+        const { conditions, sortField } = await resolveListCustomFields(db, ctx, rawConditions ?? {}, sortFieldId);
+        const listFilters: WorkItemFilters = { ...filters, customFields: conditions };
+        if (filters.cycleId) listFilters.cycleId = await resolveCycleFilter(db, ctx, filters.cycleId);
+        if (sortField) {
+            const direction = dir ?? 'asc';
+            const valueKind = CUSTOM_FIELD_TYPE_SPECS[sortField.type].column === 'dateValue' ? 'date' : 'string';
+            const cursor = sortCursorOf(rawCursor, {
+                columns: [
+                    { path: ['phase'], direction: 'asc', kind: 'number' },
+                    { path: ['value'], direction, kind: valueKind, nullable: true },
+                ],
+            });
+            if (cursor && cursor.v[0] !== 0 && cursor.v[0] !== 1) throw badRequest('Invalid cursor.');
+            const page = await WorkItemRepository.listByCustomField(db, ctx, v, listFilters, { limit, field: sortField, direction, cursor, keyHit });
+            return {
+                items: page.rows.slice(0, limit).map(toWorkItemDto),
+                pageInfo: page.next ? { hasNextPage: true, nextCursor: encodeSortCursor(page.next) } : { hasNextPage: false },
+            };
+        }
+        const named = order as (typeof LIST_SORTS)[number];
+        const sort = listSortSpec(named, named === 'manual' ? undefined : (dir ?? DEFAULT_SORT_DIRECTION[named]));
+        const cursor = sortCursorOf(rawCursor, sort);
+        const rows = await WorkItemRepository.list(db, ctx, v, listFilters, { limit, sort, cursor, keyHit });
+        const page = computeSortPage(rows, limit, sort);
         return { items: page.items.map(toWorkItemDto), pageInfo: page.pageInfo };
     });
 }
@@ -220,6 +294,7 @@ async function readWorkItem(db: PrismaTx, ctx: RequestContext, v: ProjectVisibil
             : null,
         labels: item.labels.map((l) => l.label),
         counts: { subItems: item._count.subItems, comments: item._count.comments, watchers: item._count.watchers },
+        customFields: customFieldsOf(item.customFieldValues),
     };
 }
 
@@ -263,8 +338,10 @@ export async function getWorkItemByKey(ctx: RequestContext, rawKey: string) {
 
 export interface CreateWorkItemInput {
     projectId: string;
-    typeId: string;
-    title: string;
+    /** Required unless `templateId` names a template that gives one (A7c1). */
+    typeId?: string;
+    /** Required unless `templateId` names a template (A7c1). */
+    title?: string;
     /** An item-text document, or a plain string converted by its lines; `null` for none. */
     description?: ItemTextInput;
     stateId?: string;
@@ -272,32 +349,96 @@ export interface CreateWorkItemInput {
     assigneeId?: string | null;
     parentId?: string | null;
     labelIds?: string[];
+    /** A cycle of the project's team that is not completed (A6c). */
+    cycleId?: string | null;
+    /** A milestone of the item's own project (A7a). */
+    milestoneId?: string | null;
     startDate?: string | null;
     dueDate?: string | null;
+    /** Values of the project's live fields, keyed by field id (A7c1). */
+    customFields?: Readonly<Record<string, unknown>>;
+    /** An item template of the project (A7c1): the request wins for every field it names. */
+    templateId?: string;
     position?: { afterId?: string; beforeId?: string };
 }
 
-/** A create with a parent writes a parent link: it takes the graph lock. */
-function takesGraphLock(input: Pick<CreateWorkItemInput, 'parentId'>): boolean {
-    return !!input.parentId;
+/** A create's result: the item, and what a template held that the project no longer takes (A7c1). */
+export type CreatedWorkItemDto = WorkItemDto & { templateSkipped?: string[] };
+
+/** A create with a parent, or from a template (whose sub-items are parent links), takes the graph lock. */
+function takesGraphLock(input: Pick<CreateWorkItemInput, 'parentId' | 'templateId'>): boolean {
+    return !!(input.parentId || input.templateId);
+}
+
+/** What the request itself names, each overriding the template's (A7c1). */
+function overridesOf(input: CreateWorkItemInput): TemplateOverrides {
+    const out: TemplateOverrides = {};
+    if (input.title !== undefined) out.title = input.title;
+    if (input.description !== undefined) out.description = input.description as TemplateItemText;
+    if (input.typeId !== undefined) out.typeId = input.typeId;
+    if (input.priority !== undefined) out.priority = input.priority;
+    if (input.labelIds !== undefined) out.labelIds = input.labelIds;
+    if (input.assigneeId !== undefined) out.assigneeId = input.assigneeId;
+    if (input.dueDate !== undefined) out.dueDate = input.dueDate;
+    if (input.milestoneId !== undefined) out.milestoneId = input.milestoneId;
+    if (input.customFields !== undefined) out.customFields = input.customFields;
+    return out;
+}
+
+/** What only an in-process caller passes to a create: the repeat job (A7d). */
+export interface CreateInTxOptions {
+    /** The repeat this item is an occurrence of, and its date. */
+    recurrence?: { recurrenceId: string; occurrenceOn: string };
+    /** Sub-items the caller projected itself (a repeat's copy of its source's). */
+    subItems?: ReadonlyArray<{ title: string }>;
+    /** Added to the `WORK_ITEM_CREATED` entry's metadata. */
+    metadata?: Readonly<Record<string, unknown>>;
 }
 
 /**
  * The create inside a caller's transaction (the caller holds the project's
- * sequence queue and, with a parent, the graph queue).
+ * sequence queue and, with a parent or sub-items, the graph queue).
  */
-export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, input: CreateWorkItemInput): Promise<WorkItemDto> {
-    // The graph lock comes FIRST, before any row read or lock.
-    if (takesGraphLock(input)) await lockWorkItemGraph(db, ctx.tenantId);
+export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, input: CreateWorkItemInput, opts: CreateInTxOptions = {}): Promise<CreatedWorkItemDto> {
+    // The graph lock comes FIRST, before any row read or lock (a template may
+    // bring sub-items, which are parent links).
+    if (takesGraphLock(input) || (opts.subItems?.length ?? 0) > 0) await lockWorkItemGraph(db, ctx.tenantId);
     const v = await visibleProjects(ctx, db);
     const project = await ProjectRepository.getVisible(db, ctx, v, input.projectId);
     if (!project) throw notFound('Project not found');
     assertProjectWritable(project);
-    const title = sanitizePlainText(input.title).trim();
-    if (!title) throw badRequest('A work item needs a title.');
 
-    const type = await WorkItemTypeRepository.getById(db, ctx, input.typeId);
+    // A template is projected into the create (the ONE projection,
+    // `templateToCreateInput`), then the create runs as any other.
+    let fromTemplate: TemplateProjection | null = null;
+    let plan: CreateWorkItemInput = input;
+    if (input.templateId) {
+        const template = await loadUsableTemplate(db, ctx, project.id, input.templateId);
+        const source = templateSource(template);
+        const use = await templateUseContextInTx(db, ctx, project, peopleNamedBy(source));
+        fromTemplate = templateToCreateInput(source, overridesOf(input), use);
+        plan = {
+            ...input,
+            title: fromTemplate.title,
+            description: fromTemplate.description,
+            typeId: fromTemplate.typeId ?? undefined,
+            priority: fromTemplate.priority,
+            labelIds: fromTemplate.labelIds,
+            assigneeId: fromTemplate.assigneeId,
+            dueDate: fromTemplate.dueDate,
+            milestoneId: fromTemplate.milestoneId,
+            customFields: fromTemplate.customFields,
+        };
+    }
+    const title = sanitizePlainText(plan.title ?? '').trim();
+    if (!title) throw badRequest('A work item needs a title.');
+    if (!plan.typeId) throw badRequest('A work item needs a type.', { reason: 'TYPE_REQUIRED' });
+
+    const type = await WorkItemTypeRepository.getById(db, ctx, plan.typeId);
     if (!type) throw notFound('Work item type not found');
+    if (type.archivedAt && fromTemplate && input.typeId === undefined) {
+        throw new ConflictError(`The template's type ${type.name} is archived. Choose another type.`, { reason: 'TEMPLATE_TYPE_ARCHIVED' });
+    }
     if (type.archivedAt) throw badRequest(`The type ${type.name} is archived and takes no new work items.`);
 
     const state = input.stateId ? await TeamRepository.getState(db, ctx, input.stateId) : await TeamRepository.defaultState(db, ctx, project.teamId);
@@ -306,19 +447,22 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     if (state.archivedAt) throw badRequest(`${state.name} is archived and takes no work items.`);
 
     // Mentions arrive with A12: until then a token stays its text.
-    const descriptionText = itemTextFromInput(input.description, { field: 'description', mentions: NO_MENTIONS });
-    assertStartNotAfterDue(input.startDate, input.dueDate);
-    const labelIds = uniqueIds(input.labelIds ?? []);
+    const descriptionText = itemTextFromInput(plan.description, { field: 'description', mentions: NO_MENTIONS });
+    assertStartNotAfterDue(plan.startDate, plan.dueDate);
+    const labelIds = uniqueIds(plan.labelIds ?? []);
     if (labelIds.length > 0) await assertLabelsUsable(db, ctx, labelIds, project.teamId);
-    if (input.parentId) await assertParentAllowed(db, ctx, v, input.parentId, { projectId: project.id, subtreeHeight: 0 });
+    const subItems = fromTemplate?.subItems ?? opts.subItems ?? [];
+    if (input.parentId) await assertParentAllowed(db, ctx, v, input.parentId, { projectId: project.id, subtreeHeight: subItems.length > 0 ? 1 : 0 });
+    if (plan.cycleId) await assertCycleTakesItems(db, ctx, plan.cycleId, project.teamId);
+    if (plan.milestoneId) await assertMilestoneOfProject(db, ctx, plan.milestoneId, project.id);
 
     // The number first: its row lock serialises creates in the project, so
     // the append below reads a settled last key.
     const number = await ProjectRepository.claimNumber(db, ctx, project.id);
     // The people it names, after the rows the insert's keys will hold: the
     // parent first, after the sequence row, then the person's membership.
-    if (input.parentId && input.assigneeId) await WorkItemRepository.lockParentForKeyShare(db, ctx, input.parentId);
-    if (input.assigneeId) await assertActiveMember(db, ctx, input.assigneeId);
+    if (input.parentId && plan.assigneeId) await WorkItemRepository.lockParentForKeyShare(db, ctx, input.parentId);
+    if (plan.assigneeId) await assertActiveMember(db, ctx, plan.assigneeId);
     const sortKey = await sortKeyForPosition(db, ctx, project.id, input.position);
     const now = new Date();
     // A new item is created INTO its state: the timestamps a move from the backlog into it writes.
@@ -334,17 +478,23 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
         descriptionJson: descriptionText?.json ?? null,
         stateId: state.id,
         stateCategory: state.category,
-        priority: input.priority ?? 'NONE',
-        assigneeId: input.assigneeId ?? null,
+        priority: plan.priority ?? 'NONE',
+        assigneeId: plan.assigneeId ?? null,
         parentId: input.parentId ?? null,
         sortKey,
-        startDate: parseDateOnly(input.startDate),
-        dueDate: parseDateOnly(input.dueDate),
+        startDate: parseDateOnly(plan.startDate),
+        dueDate: parseDateOnly(plan.dueDate),
         startedAt: effects.startedAt ?? null,
         completedAt: effects.completedAt ?? null,
         cancelledAt: effects.cancelledAt ?? null,
+        cycleId: plan.cycleId ?? null,
+        milestoneId: plan.milestoneId ?? null,
+        recurrenceId: opts.recurrence?.recurrenceId ?? null,
+        occurrenceOn: parseDateOnly(opts.recurrence?.occurrenceOn ?? null),
     });
     if (labelIds.length > 0) await LabelRepository.attach(db, ctx, row.id, labelIds);
+    // The values after the row: a person value's membership is locked after the item (a removal's order).
+    const customFieldIds = await writeInitialCustomFieldValues(db, ctx, { id: row.id, projectId: project.id }, plan.customFields ?? {});
     const key = formatKey(project.keyPrefix, number);
     await logEvent(db, ctx, {
         action: 'WORK_ITEM_CREATED',
@@ -352,17 +502,114 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
         entityId: row.id,
         details: `Created work item ${key}: ${title}`,
         detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'created' },
-        metadata: { typeId: type.id, priority: row.priority, projectId: project.id, parentId: row.parentId },
+        metadata: {
+            typeId: type.id,
+            priority: row.priority,
+            projectId: project.id,
+            parentId: row.parentId,
+            cycleId: row.cycleId,
+            milestoneId: row.milestoneId,
+            ...(customFieldIds.length ? { customFieldIds } : {}),
+            ...(fromTemplate ? { templateId: input.templateId, ...(fromTemplate.skipped.length ? { templateSkipped: fromTemplate.skipped } : {}) } : {}),
+            ...opts.metadata,
+        },
     });
-    return toWorkItemDto(labelIds.length > 0 ? { ...row, labels: labelIds.map((labelId) => ({ labelId })) } : row);
+    // The template's sub-items, in its order, in this transaction.
+    for (const sub of subItems) {
+        // guardrail-allow: n+1 — a template's sub-items, at most TEMPLATE_LIMITS.subItems (50), each claiming its number in order.
+        await insertTemplateItemInTx(db, ctx, project, { parentId: row.id, typeId: type.id, title: sub.title, milestoneId: row.milestoneId, templateId: input.templateId ?? null });
+    }
+    const withLabels = labelIds.length > 0 ? { ...row, labels: labelIds.map((labelId) => ({ labelId })) } : row;
+    const skipped = fromTemplate && fromTemplate.skipped.length > 0 ? { templateSkipped: fromTemplate.skipped } : {};
+    if (customFieldIds.length === 0) return { ...toWorkItemDto(withLabels), ...skipped };
+    return { ...toWorkItemDto(withLabels), customFields: (await readWorkItem(db, ctx, v, row.id)).customFields, ...skipped };
 }
 
-export async function createWorkItem(ctx: RequestContext, input: CreateWorkItemInput): Promise<WorkItemDto> {
+/**
+ * An item a template makes alongside a create (A7c1): an item template's
+ * sub-items, and from A7c2 a project template's starter items. Made in the
+ * caller's transaction in the team's default state, numbered and placed after
+ * the project's last item, audited with the template it came from. Its fields
+ * were projected by `templateToCreateInput`; no person is assigned.
+ */
+export async function insertTemplateItemInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    project: { id: string; teamId: string; keyPrefix: string },
+    sub: {
+        parentId: string | null;
+        typeId: string;
+        title: string;
+        /** A template's item text, never mentioning. */
+        description?: ItemTextInput;
+        priority?: WorkItemPriority;
+        labelIds?: readonly string[];
+        dueDate?: string | null;
+        milestoneId: string | null;
+        templateId: string | null;
+        projectTemplateId?: string;
+    },
+) {
+    const state = await TeamRepository.defaultState(db, ctx, project.teamId);
+    if (!state) throw new ConflictError('The team has no default state.', { reason: 'NO_DEFAULT_STATE' });
+    const descriptionText = itemTextFromInput(sub.description, { field: 'description', mentions: NO_MENTIONS });
+    const number = await ProjectRepository.claimNumber(db, ctx, project.id);
+    const sortKey = await sortKeyForPosition(db, ctx, project.id, undefined);
+    const effects = stateTransitionEffects('BACKLOG', state.category, {}, new Date());
+    const title = sanitizePlainText(sub.title).trim();
+    if (!title) throw badRequest('A template item needs a title.');
+    const row = await WorkItemRepository.create(db, ctx, {
+        projectId: project.id,
+        teamId: project.teamId,
+        number,
+        typeId: sub.typeId,
+        title,
+        description: descriptionText?.plainText ?? null,
+        descriptionJson: descriptionText?.json ?? null,
+        stateId: state.id,
+        stateCategory: state.category,
+        priority: sub.priority ?? 'NONE',
+        assigneeId: null,
+        parentId: sub.parentId,
+        sortKey,
+        startDate: null,
+        dueDate: parseDateOnly(sub.dueDate ?? null),
+        startedAt: effects.startedAt ?? null,
+        completedAt: effects.completedAt ?? null,
+        cancelledAt: effects.cancelledAt ?? null,
+        cycleId: null,
+        milestoneId: sub.milestoneId,
+    });
+    if (sub.labelIds && sub.labelIds.length > 0) await LabelRepository.attach(db, ctx, row.id, [...sub.labelIds]);
+    const key = formatKey(project.keyPrefix, number);
+    await logEvent(db, ctx, {
+        action: 'WORK_ITEM_CREATED',
+        entityType: 'WorkItem',
+        entityId: row.id,
+        details: `Created work item ${key}: ${title}`,
+        detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'created' },
+        metadata: {
+            typeId: sub.typeId,
+            priority: row.priority,
+            projectId: project.id,
+            parentId: sub.parentId,
+            ...(sub.templateId ? { templateId: sub.templateId } : {}),
+            ...(sub.projectTemplateId ? { projectTemplateId: sub.projectTemplateId } : {}),
+        },
+    });
+    return { row, key };
+}
+
+export async function createWorkItem(ctx: RequestContext, input: CreateWorkItemInput): Promise<CreatedWorkItemDto> {
     await assertCanCreateWorkItem(ctx);
     // Creates in one project take turns before opening a transaction, so a
     // waiting create holds no pooled connection. A create with a parent first
     // takes its workspace's graph turn, in the locks' order.
-    const create = () => inProjectSequenceQueue(ctx.tenantId, input.projectId, () => runInPmContext(ctx, (db) => createWorkItemInTx(db, ctx, input)));
+    // A template's sub-items (up to 50) are made in the same transaction.
+    const create = () =>
+        inProjectSequenceQueue(ctx.tenantId, input.projectId, () =>
+            runInPmContext(ctx, (db) => createWorkItemInTx(db, ctx, input), input.templateId ? { timeout: 20_000 } : undefined),
+        );
     return takesGraphLock(input) ? inWorkItemGraphQueue(ctx.tenantId, create) : create();
 }
 

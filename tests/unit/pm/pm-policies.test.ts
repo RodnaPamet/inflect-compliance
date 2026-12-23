@@ -75,6 +75,9 @@ const TESTED_CASE_BY_CASE: ReadonlySet<string> = new Set<string>([
     'comment.ts mayEditComment',
     'comment.ts commentDeleteBasis',
     'comment.ts commentAffordances',
+    'saved-view.ts maySaveSavedView',
+    'saved-view.ts mayChangeSavedView',
+    'saved-view.ts savedViewDeleteBasis',
 ]);
 /** Exports the generic rules do not read (no `may`, `assertCan` or `Affordances` name), with why. */
 const NOT_A_RULE: Readonly<Record<string, string>> = {
@@ -148,6 +151,36 @@ describe("the PM module's comment rules", () => {
         expect(commentAffordances(OWNER, other)).toEqual({ edit: false, delete: true });
         expect(commentAffordances(ctxOf('MEMBER'), own)).toEqual({ edit: true, delete: true });
         expect(commentAffordances(ctxOf('MEMBER'), other)).toEqual({ edit: false, delete: false });
+    });
+});
+
+describe("the PM module's saved-view rules", () => {
+    const { mayChangeSavedView, maySaveSavedView, savedViewDeleteBasis } = jest.requireActual('@/app-layer/policies/pm/saved-view') as typeof import('@/app-layer/policies/pm/saved-view');
+    const mine = (visibility: 'PERSONAL' | 'SHARED') => ({ createdByUserId: 'u-1', visibility });
+    const theirs = (visibility: 'PERSONAL' | 'SHARED') => ({ createdByUserId: 'u-2', visibility });
+    const VIEWER = ctxOf('VIEWER');
+
+    it("saves a personal view with the create key, a shared one with the share key too; a Viewer saves personal views only", () => {
+        expect(maySaveSavedView(OWNER, 'SHARED')).toBe(true);
+        expect(maySaveSavedView(VIEWER, 'PERSONAL')).toBe(true);
+        expect(maySaveSavedView(VIEWER, 'SHARED')).toBe(false);
+        expect(maySaveSavedView(NOBODY, 'PERSONAL')).toBe(false);
+    });
+
+    it('only the creator changes a view, and a shared one (or making one shared) needs the share key', () => {
+        expect(mayChangeSavedView(OWNER, mine('SHARED'))).toBe(true);
+        expect(mayChangeSavedView(OWNER, theirs('SHARED'))).toBe(false);
+        expect(mayChangeSavedView(VIEWER, mine('PERSONAL'))).toBe(true);
+        expect(mayChangeSavedView(VIEWER, mine('PERSONAL'), 'SHARED')).toBe(false);
+        expect(mayChangeSavedView(VIEWER, mine('SHARED'))).toBe(false);
+        expect(mayChangeSavedView(NOBODY, mine('PERSONAL'))).toBe(false);
+    });
+
+    it("the creator deletes; the module's admins moderate another's shared view, never a personal one", () => {
+        expect(savedViewDeleteBasis(VIEWER, mine('PERSONAL'))).toBe('creator');
+        expect(savedViewDeleteBasis(OWNER, theirs('SHARED'))).toBe('moderation');
+        expect(savedViewDeleteBasis(OWNER, theirs('PERSONAL'))).toBeNull();
+        expect(savedViewDeleteBasis(ctxOf('MEMBER'), theirs('SHARED'))).toBeNull();
     });
 });
 

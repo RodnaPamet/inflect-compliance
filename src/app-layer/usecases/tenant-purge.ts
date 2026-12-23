@@ -218,6 +218,8 @@ export interface TenantPurgeResult {
 interface TableNode {
     readonly table: string;
     readonly dependsOn: ReadonlySet<string>;
+    /** Those of `dependsOn` whose rows cannot go while this table's stand (RESTRICT, NO ACTION). */
+    readonly holds?: ReadonlySet<string>;
 }
 
 /**
@@ -266,30 +268,51 @@ async function tenantScopedTables(db: {
 
     const fksRaw = (await db.$queryRawUnsafe(`
         SELECT cn.nspname AS "childSchema", child.relname AS child,
-               pn.nspname AS "parentSchema", parent.relname AS parent
+               pn.nspname AS "parentSchema", parent.relname AS parent,
+               con.confdeltype IN ('r', 'a') AS holds
           FROM pg_constraint con
           JOIN pg_class child  ON child.oid  = con.conrelid
           JOIN pg_class parent ON parent.oid = con.confrelid
           JOIN pg_namespace cn ON cn.oid = child.relnamespace
           JOIN pg_namespace pn ON pn.oid = parent.relnamespace
          WHERE con.contype = 'f' AND cn.nspname IN (${schemas})
-    `)) as Array<{ childSchema: string; child: string; parentSchema: string; parent: string }>;
+    `)) as Array<{ childSchema: string; child: string; parentSchema: string; parent: string; holds: boolean }>;
     const fks = fksRaw.map((f) => ({
         child: purgeTableKey(f.childSchema, f.child),
         parent: purgeTableKey(f.parentSchema, f.parent),
+        holds: f.holds,
     }));
 
     const names = new Set(withTenant.map((r) => purgeTableKey(r.schema, r.table)));
     const deps = new Map<string, Set<string>>();
-    for (const t of names) deps.set(t, new Set());
-    for (const { child, parent } of fks) {
+    const held = new Map<string, Set<string>>();
+    for (const t of names) {
+        deps.set(t, new Set());
+        held.set(t, new Set());
+    }
+    for (const { child, parent, holds } of fks) {
         // Only edges BETWEEN tenant-scoped tables matter for ordering; a
         // reference to a global table is never a reason to wait.
         if (child !== parent && names.has(child) && names.has(parent)) {
             deps.get(child)!.add(parent);
+            if (holds) held.get(child)!.add(parent);
         }
     }
-    return [...names].map((table) => ({ table, dependsOn: deps.get(table)! }));
+    return [...names].map((table) => ({ table, dependsOn: deps.get(table)!, holds: held.get(table)! }));
+}
+
+/** Every table `from` references, directly or through others still queued. */
+function ancestorsOf(from: string, remaining: ReadonlyMap<string, ReadonlySet<string>>): Set<string> {
+    const seen = new Set<string>();
+    const queue = [from];
+    for (let table = queue.pop(); table !== undefined; table = queue.pop()) {
+        for (const parent of remaining.get(table) ?? []) {
+            if (seen.has(parent)) continue;
+            seen.add(parent);
+            queue.push(parent);
+        }
+    }
+    return seen;
 }
 
 /**
@@ -297,9 +320,18 @@ async function tenantScopedTables(db: {
  * throwing: a self-referencing hierarchy (`RiskHierarchyNode` has one) is a
  * legitimate shape, and the rows inside it still delete once the whole table
  * goes in one statement.
+ *
+ * The table taken out of turn is one ON a cycle, never one a cycle merely
+ * references: those wait behind it, and are still named by its rows. A PM work
+ * item and its repeat reference each other, and the item holds its assignee's
+ * membership, its cycle and its milestone; going by name over everything still
+ * waiting took `TenantMembership` first, and the database refused the purge.
+ * On the cycle, a table the others let go (their keys cascade or null) comes
+ * before one they hold.
  */
 export function deletionOrder(nodes: readonly TableNode[]): string[] {
     const remaining = new Map(nodes.map((n) => [n.table, new Set(n.dependsOn)]));
+    const holds = new Map(nodes.map((n) => [n.table, n.holds]));
     const order: string[] = [];
     while (remaining.size > 0) {
         // A table nothing remaining depends ON can go first — i.e. it is not a
@@ -308,8 +340,15 @@ export function deletionOrder(nodes: readonly TableNode[]): string[] {
         for (const deps of remaining.values()) for (const d of deps) parentsStillNeeded.add(d);
         const ready = [...remaining.keys()].filter((t) => !parentsStillNeeded.has(t)).sort();
         if (ready.length === 0) {
-            // Cycle: take the alphabetically first and move on.
-            const forced = [...remaining.keys()].sort()[0];
+            // Cycle: take one of its tables that nothing outside it references,
+            // the alphabetically first the others do not hold, and move on.
+            const tables = [...remaining.keys()].sort();
+            const ancestors = new Map(tables.map((t) => [t, ancestorsOf(t, remaining)]));
+            const onCycle = tables.filter((t) =>
+                tables.every((child) => !ancestors.get(child)!.has(t) || ancestors.get(t)!.has(child)),
+            );
+            const isHeld = (t: string) => tables.some((child) => child !== t && holds.get(child)?.has(t));
+            const forced = onCycle.find((t) => !isHeld(t)) ?? onCycle[0];
             order.push(forced);
             remaining.delete(forced);
             for (const deps of remaining.values()) deps.delete(forced);

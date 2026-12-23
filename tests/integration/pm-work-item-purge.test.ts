@@ -182,10 +182,12 @@ describeFn('the PM nightly jobs', () => {
         const now = new Date('2026-12-18T03:25:00Z');
         await runModuleMaintenanceDispatch(now);
         const mine = enqueued.filter((e) => [A, B].includes((e.payload as { tenantId: string }).tenantId));
-        expect(mine.map((e) => e.name).sort()).toEqual(['pm-work-item-purge', 'pm-work-item-sortkey-rebalance']);
+        expect(mine.map((e) => e.name).sort()).toEqual(['pm-cycle-rollover', 'pm-work-item-purge', 'pm-work-item-recurrence', 'pm-work-item-sortkey-rebalance']);
         expect(mine.every((e) => (e.payload as { tenantId: string }).tenantId === A)).toBe(true);
         expect(mine.map((e) => e.jobId).sort()).toEqual([
             dispatchJobId('pm-work-item-purge', A, DAILY_BUCKET_MS, now.getTime()),
+            dispatchJobId('pm-cycle-rollover', A, DAILY_BUCKET_MS, now.getTime()),
+            dispatchJobId('pm-work-item-recurrence', A, DAILY_BUCKET_MS, now.getTime()),
             dispatchJobId('pm-work-item-sortkey-rebalance', A, DAILY_BUCKET_MS, now.getTime()),
         ].sort());
         // Later the same day the ids repeat, so the queue keeps one of each.

@@ -11,7 +11,7 @@
  * context resolves it (`resolvePmRole`: the stored row, else the default from
  * the inflect role, a confined role none).
  */
-import type { Role } from '@prisma/client';
+import { Prisma, type Role } from '@prisma/client';
 
 import type { PrismaTx } from '@/lib/db-context';
 import { resolvePmRole } from '@/lib/modules/pm/contract/roles';
@@ -26,31 +26,16 @@ const NAMEABLE_TAKE = 5000;
 export class PmMemberRepository {
     /** Of `userIds`, the ACTIVE members holding a nameable module role, each membership locked `FOR KEY SHARE`. */
     static async lockActiveUserIds(db: PrismaTx, ctx: RequestContext, userIds: readonly string[]): Promise<Set<string>> {
-        const unique = [...new Set(userIds)];
-        if (unique.length === 0) return new Set();
-        // The memberships first, locked; then their module roles through the
-        // delegate (the role table is never named in raw SQL: it has one writer).
-        const rows = await db.$queryRaw<Array<{ userId: string; role: Role; baseRole: Role | null }>>`
-            SELECT m."userId", m."role", c."baseRole"
-              FROM "TenantMembership" m
-              LEFT JOIN "TenantCustomRole" c ON c."id" = m."customRoleId" AND c."tenantId" = m."tenantId"
-             WHERE m."tenantId" = ${ctx.tenantId}
-               AND m."userId" = ANY(${unique}::text[])
-               AND m."status" = 'ACTIVE'
-             ORDER BY m."userId"
-               FOR KEY SHARE OF m`;
-        if (rows.length === 0) return new Set();
-        const stored = await db.tenantModuleRole.findMany({
-            where: { tenantId: ctx.tenantId, module: 'PM', userId: { in: rows.map((r) => r.userId) } },
-            select: { userId: true, role: true },
-        });
-        const pmRoleOf = new Map(stored.map((r) => [r.userId, r.role]));
-        const out = new Set<string>();
-        for (const row of rows) {
-            const role = resolvePmRole(pmRoleOf.get(row.userId) ?? null, row.baseRole ?? row.role);
-            if (role !== null && NAMEABLE_ROLES.has(role)) out.add(row.userId);
-        }
-        return out;
+        return nameableAmong(db, ctx, userIds, true);
+    }
+
+    /**
+     * The same answer, read without a lock (A7c1: a template's use context,
+     * read before the rows a create locks; the create locks each person it
+     * then names in its own order).
+     */
+    static async activeUserIds(db: PrismaTx, ctx: RequestContext, userIds: readonly string[]): Promise<Set<string>> {
+        return nameableAmong(db, ctx, userIds, false);
     }
 
     /**
@@ -83,4 +68,32 @@ export class PmMemberRepository {
             })
             .map((m) => m.user);
     }
+}
+
+async function nameableAmong(db: PrismaTx, ctx: RequestContext, userIds: readonly string[], lock: boolean): Promise<Set<string>> {
+    const unique = [...new Set(userIds)];
+    if (unique.length === 0) return new Set();
+    // The memberships first (locked when asked); then their module roles through the
+    // delegate (the role table is never named in raw SQL: it has one writer).
+    const rows = await db.$queryRaw<Array<{ userId: string; role: Role; baseRole: Role | null }>>`
+        SELECT m."userId", m."role", c."baseRole"
+          FROM "TenantMembership" m
+          LEFT JOIN "TenantCustomRole" c ON c."id" = m."customRoleId" AND c."tenantId" = m."tenantId"
+         WHERE m."tenantId" = ${ctx.tenantId}
+           AND m."userId" = ANY(${unique}::text[])
+           AND m."status" = 'ACTIVE'
+         ORDER BY m."userId"
+           ${lock ? Prisma.sql`FOR KEY SHARE OF m` : Prisma.empty}`;
+    if (rows.length === 0) return new Set();
+    const stored = await db.tenantModuleRole.findMany({
+        where: { tenantId: ctx.tenantId, module: 'PM', userId: { in: rows.map((r) => r.userId) } },
+        select: { userId: true, role: true },
+    });
+    const pmRoleOf = new Map(stored.map((r) => [r.userId, r.role]));
+    const out = new Set<string>();
+    for (const row of rows) {
+        const role = resolvePmRole(pmRoleOf.get(row.userId) ?? null, row.baseRole ?? row.role);
+        if (role !== null && NAMEABLE_ROLES.has(role)) out.add(row.userId);
+    }
+    return out;
 }
