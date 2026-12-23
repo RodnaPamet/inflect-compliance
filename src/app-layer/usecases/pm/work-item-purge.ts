@@ -8,7 +8,8 @@
  * The purge hard-deletes items and projects deleted more than
  * `WORK_ITEM_PURGE_DAYS` ago, in batches of 500, each in a transaction of its
  * own; relations, labels, comments, watchers and links cascade from an item,
- * and a purged project's items go before it. Key prefixes, sequences and
+ * and a purged project's items go before it. The deletion is read again under
+ * each batch's locks, so a record restored meanwhile is kept. Key prefixes, sequences and
  * aliases survive, so numbers and prefixes are never reused. One
  * `WORK_ITEM_PURGED` entry a run, counts only. Time entries (A20) will leave a
  * project as a tombstone, as Islestone's do; there are none yet.
@@ -42,14 +43,14 @@ export async function purgeWorkspaceWorkItems(ctx: RequestContext, now: Date = n
     let projects = 0;
     for (;;) {
         // guardrail-allow: n+1 — a batched drain: each pass one bounded read and one delete, in its own transaction.
-        const deleted = await runInPmContext(ctx, async (db) => {
+        const batch = await runInPmContext(ctx, async (db) => {
             const ids = await WorkItemRepository.purgeableIds(db, ctx, before, PURGE_BATCH);
             // The batch and the rows pointing at it, locked in id order.
-            const locked = await WorkItemRepository.lockPurgeBatch(db, ctx, ids);
-            return WorkItemRepository.hardDelete(db, ctx, locked, ids);
+            const { locked, due } = await WorkItemRepository.lockPurgeBatch(db, ctx, ids, { deletedBefore: before });
+            return { read: ids.length, deleted: await WorkItemRepository.hardDelete(db, ctx, locked, due) };
         });
-        items += deleted;
-        if (deleted < PURGE_BATCH) break;
+        items += batch.deleted;
+        if (batch.read < PURGE_BATCH) break;
     }
     for (;;) {
         // guardrail-allow: n+1 — one deleted project per pass, drained in bounded batches.
@@ -57,16 +58,17 @@ export async function purgeWorkspaceWorkItems(ctx: RequestContext, now: Date = n
         if (!projectId) break;
         for (;;) {
             // guardrail-allow: n+1 — the project's items, a bounded batch per transaction.
-            const deleted = await runInPmContext(ctx, async (db) => {
+            const batch = await runInPmContext(ctx, async (db) => {
+                if (!(await WorkItemRepository.lockPurgeableProject(db, ctx, projectId, before))) return { read: 0, deleted: 0 };
                 const ids = await WorkItemRepository.projectItemIds(db, ctx, projectId, PURGE_BATCH);
-                const locked = await WorkItemRepository.lockPurgeBatch(db, ctx, ids);
-                return WorkItemRepository.hardDelete(db, ctx, locked, ids);
+                const { locked, due } = await WorkItemRepository.lockPurgeBatch(db, ctx, ids, { projectId });
+                return { read: ids.length, deleted: await WorkItemRepository.hardDelete(db, ctx, locked, due) };
             });
-            items += deleted;
-            if (deleted < PURGE_BATCH) break;
+            items += batch.deleted;
+            if (batch.read < PURGE_BATCH) break;
         }
         // guardrail-allow: n+1 — the project row itself, after its items.
-        projects += await runInPmContext(ctx, (db) => WorkItemRepository.hardDeleteProject(db, ctx, projectId));
+        projects += await runInPmContext(ctx, (db) => WorkItemRepository.hardDeleteProject(db, ctx, projectId, before));
     }
     if (items > 0 || projects > 0) {
         await runInPmContext(ctx, (db) =>

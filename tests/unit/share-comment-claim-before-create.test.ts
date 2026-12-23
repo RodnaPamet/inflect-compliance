@@ -37,7 +37,7 @@ jest.mock('@/lib/db-context', () => ({
 jest.mock('@/app-layer/usecases/finding', () => ({
     createFinding: (...a: unknown[]) => createFinding(...(a as [unknown, Record<string, unknown>])),
 }));
-jest.mock('@/app-layer/usecases/task', () => ({ createTask: (...a: unknown[]) => createTask(...(a as [])) }));
+jest.mock('@/app-layer/usecases/task', () => ({ createSourceRemediationTask: (...a: unknown[]) => createTask(...(a as [])) }));
 jest.mock('@/app-layer/events/audit', () => ({ logEvent: (...a: unknown[]) => logEvent(...(a as [])) }));
 
 import { materializeShareCommentFinding } from '@/app-layer/usecases/audit-readiness/sharing';

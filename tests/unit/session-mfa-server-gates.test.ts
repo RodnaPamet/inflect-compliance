@@ -38,7 +38,12 @@ jest.mock('@/lib/tenant-context', () => {
     };
 });
 
-const db = { policies: {} as Record<string, string>, passes: [] as string[] };
+const db = {
+    policies: {} as Record<string, string>,
+    passes: [] as string[],
+    /** The person's memberships the capped claim does not name. */
+    pastTheClaim: [] as Array<{ tenantId: string; role: string; tenant: { slug: string } }>,
+};
 jest.mock('@/lib/prisma', () => {
     const prisma = {
         tenantSecuritySettings: {
@@ -51,7 +56,7 @@ jest.mock('@/lib/prisma', () => {
         },
         userMfaEnrollment: { findMany: jest.fn(async () => []) },
         userPasskey: { findMany: jest.fn(async () => []) },
-        tenantMembership: { findMany: jest.fn(async () => []) },
+        tenantMembership: { findMany: jest.fn(async () => db.pastTheClaim) },
         userSession: {
             findUnique: jest.fn(async () => ({ userId: 'user-1', mfaPassedTenantIds: db.passes })),
         },
@@ -106,6 +111,7 @@ import OrgLayout from '@/app/org/[orgSlug]/layout';
 interface Owes {
     primary?: boolean;
     others?: string[];
+    truncated?: boolean;
 }
 
 const MEMBERSHIPS = [
@@ -114,7 +120,7 @@ const MEMBERSHIPS = [
 ];
 
 /** The same session, as the API builders and as the layouts read it. Alpha is the primary. */
-function signedIn({ primary = false, others = [] }: Owes) {
+function signedIn({ primary = false, others = [], truncated = false }: Owes) {
     sessionMock.mockResolvedValue({
         userId: 'user-1',
         tenantId: 'tenant-a',
@@ -124,6 +130,7 @@ function signedIn({ primary = false, others = [] }: Owes) {
         signInMethod: 'credentials',
         entraGateDeniedTenantIds: [],
         membershipTenantIds: MEMBERSHIPS.map((m) => m.tenantId),
+        membershipsTruncated: truncated,
         mfaPending: primary,
         mfaPendingTenantIds: others,
         mfaChallengeSlug: primary ? 'alpha' : others.length > 0 ? 'beta' : null,
@@ -138,6 +145,7 @@ function signedIn({ primary = false, others = [] }: Owes) {
             signInMethod: 'credentials',
             entraGateDeniedTenantIds: [],
             memberships: MEMBERSHIPS,
+            membershipsTruncated: truncated,
             mfaPending: primary,
             mfaPendingTenantIds: others,
         },
@@ -159,6 +167,7 @@ beforeEach(() => {
     stampedPath = null;
     db.policies = {};
     db.passes = [];
+    db.pastTheClaim = [];
 });
 
 describe('the primary workspace still wants its code', () => {
@@ -234,6 +243,15 @@ describe('a workspace past the capped membership claim', () => {
         await expect(tenantPage('far', '/t/far/auth/mfa')).resolves.toBeTruthy();
         db.passes = ['tenant-far'];
         await expect(tenantPage('far', '/t/far/dashboard')).resolves.toBeTruthy();
+    });
+
+    it('holds an organization page at its challenge while the claim is cut short', async () => {
+        signedIn({ truncated: true });
+        db.pastTheClaim = [{ tenantId: 'tenant-far', role: 'EDITOR', tenant: { slug: 'far' } }];
+        await expect(orgPage()).rejects.toThrow('NEXT_REDIRECT /t/far/auth/mfa');
+        await expect(getOrgCtx({ orgSlug: 'omega' }, api('/api/org/omega/tenants'))).rejects.toMatchObject(REFUSED);
+        db.passes = ['tenant-far'];
+        await expect(orgPage()).resolves.toBeTruthy();
     });
 });
 

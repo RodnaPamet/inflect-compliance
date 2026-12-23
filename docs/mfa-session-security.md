@@ -32,8 +32,11 @@ whose primary workspace still waits for its code, and the workspace and
 organization layouts send its pages to the challenge that is owed
 (`src/lib/auth/session-mfa.ts`). The routes that build no context ask for
 themselves: the password change and `/api/org` refuse while ANY workspace's code
-is owed, a name or photo change while the primary's is. The challenge and
-enrolment pages and APIs stay reachable throughout.
+is owed, a name or photo change while the primary's is. The session's claim
+names at most 50 workspaces; when it was cut short, the password change,
+`/api/org` and the two organization gates read the workspaces past it from the
+database and ask those too. The challenge and enrolment pages and APIs stay
+reachable throughout.
 
 ## Architecture
 

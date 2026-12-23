@@ -32,7 +32,7 @@ import { withDeleted } from '@/lib/soft-delete';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { computeNextDueAt } from '../../utils/cadence';
 import { computeNextRunFromCron } from '../../jobs/control-test-scheduler';
-import { createTask } from '../task';
+import { createSourceRemediationTask } from '../task';
 import { TERMINAL_TASK_STATUSES } from '../../domain/task-status';
 import { bumpEntityCacheVersion } from '@/lib/cache/list-cache';
 import { assertAuditorOwnerMayChangeProcedurePlans } from '../audit-procedure-plans';
@@ -734,7 +734,7 @@ async function spawnControlGapTask(ctx: RequestContext, runId: string, spec: Gap
             hasOpenGapTask(db, ctx, spec.controlId, spec.testPlanId),
         );
         if (alreadyOpen) return;
-        await createTask(ctx, {
+        await createSourceRemediationTask(ctx, {
             title: `${spec.automated ? 'Automated test failed' : 'Test failed'}: ${spec.planName || 'Unknown plan'}`,
             type: 'CONTROL_GAP',
             description: spec.description,

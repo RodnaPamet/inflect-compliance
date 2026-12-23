@@ -173,6 +173,8 @@ interface EvidenceRow {
     title: string;
     type: string;
     status: string;
+    /** Names the content this row shows; a review sends it back. */
+    reviewMarker?: string;
     fileName: string | null;
     owner: string | null;
     ownerUserId: string | null;
@@ -449,10 +451,22 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
                 action === 'delete' ? apiUrl('/evidence/bulk/delete')
                 : action === 'approve' ? apiUrl('/evidence/bulk/approve')
                 : apiUrl('/evidence/bulk/assign');
+            const rows = evidenceQuery.data?.rows ?? [];
             const body =
                 action === 'assign'
                     ? { evidenceIds: ids, ownerUserId: value || null }
-                    : { evidenceIds: ids };
+                    : action === 'approve'
+                        ? {
+                              evidenceIds: ids,
+                              // What the list shows for each row, so a row that
+                              // changed since is skipped, not approved unread.
+                              reviewMarkers: Object.fromEntries(
+                                  rows.flatMap((r) =>
+                                      selected.has(r.id) && r.reviewMarker ? [[r.id, r.reviewMarker]] : [],
+                                  ),
+                              ),
+                          }
+                        : { evidenceIds: ids };
             const res = await fetch(url, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -468,17 +482,19 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
             // and wasn't touched so the reviewer isn't left guessing.
             if (action === 'approve') {
                 const result = await res.json().catch(() => null) as
-                    | { approved?: number; skippedNotSubmitted?: number; skippedSelfReview?: number }
+                    | { approved?: number; skippedNotSubmitted?: number; skippedSelfReview?: number; skippedChanged?: number }
                     | null;
                 const approved = result?.approved ?? 0;
                 const skippedNotSubmitted = result?.skippedNotSubmitted ?? 0;
                 const skippedSelfReview = result?.skippedSelfReview ?? 0;
+                const skippedChanged = result?.skippedChanged ?? 0;
                 const message = tx('list.bulkApproveResult', {
                     approved,
                     skippedNotSubmitted,
                     skippedSelfReview,
+                    skippedChanged,
                 });
-                if (skippedNotSubmitted > 0 || skippedSelfReview > 0) {
+                if (skippedNotSubmitted > 0 || skippedSelfReview > 0 || skippedChanged > 0) {
                     toast.info(message);
                 } else {
                     toast.success(message);
@@ -581,7 +597,7 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
     // ep1 review gate — the evidence id whose row-level Reject prompt is
     // open (null = closed). The reason entered in the modal is threaded
     // through to `submitReview(..., 'REJECTED', reason)`.
-    const [rejectRowId, setRejectRowId] = useState<string | null>(null);
+    const [rejectRow, setRejectRow] = useState<{ id: string; reviewMarker?: string } | null>(null);
 
     // R2-P2 — deep-link support: `?ev=<id>` opens that evidence record in the
     // detail sheet. Lets other surfaces (e.g. the control detail Evidence tab)
@@ -703,9 +719,9 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
     // fans out to sibling filter variants.
     // PR-5 — cache value is `CappedList<EvidenceRow>` (the API returns
     // `{ rows, truncated }`); preserve `truncated` and only rewrite `rows`.
-    const reviewMutation = useTenantMutation<CappedList<EvidenceRow>, { id: string; action: string; comment: string }, unknown>({
+    const reviewMutation = useTenantMutation<CappedList<EvidenceRow>, { id: string; action: string; comment: string; reviewMarker?: string }, unknown>({
         key: evidenceKey,
-        mutationFn: async ({ id, action, comment }) => {
+        mutationFn: async ({ id, action, comment, reviewMarker }) => {
             // Every failure throws the sentence the toast shows: the SERVER's
             // reason when it refused (segregation of duties, an illegal
             // transition, a missing rejection reason), the generic one when
@@ -715,7 +731,7 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
                 res = await fetch(apiUrl(`/evidence/${id}/review`), {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ action, comment }),
+                    body: JSON.stringify({ action, comment, reviewMarker }),
                 });
             } catch {
                 throw new Error(tx('list.reviewFailed'));
@@ -740,8 +756,10 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
         },
     });
 
-    const submitReview = (id: string, action: string, comment = '') => {
-        reviewMutation.trigger({ id, action, comment }).catch((err: unknown) => {
+    // `reviewMarker` names the content the reviewer was shown; the server
+    // refuses a decision on anything else, and the refresh below shows it.
+    const submitReview = (id: string, action: string, comment = '', reviewMarker?: string) => {
+        reviewMutation.trigger({ id, action, comment, reviewMarker }).catch((err: unknown) => {
             // R5-P2 #2 — surface the failure. The optimistic row already rolled
             // back; swallowing it silently read as a UI glitch (e.g. an EDITOR
             // shown Approve gets a 403, the row flips APPROVED then reverts).
@@ -1528,7 +1546,7 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
                                         type="button"
                                         aria-label={t.approveEvidence}
                                         className={ICON_ACTION_CLASS}
-                                        onClick={() => submitReview(ev.id, 'APPROVED')}
+                                        onClick={() => submitReview(ev.id, 'APPROVED', '', ev.reviewMarker)}
                                     >
                                         <Check className="size-3.5" />
                                     </button>
@@ -1538,7 +1556,7 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
                                         type="button"
                                         aria-label={t.rejectEvidence}
                                         className={`${ICON_ACTION_CLASS} hover:text-content-error`}
-                                        onClick={() => setRejectRowId(ev.id)}
+                                        onClick={() => setRejectRow({ id: ev.id, reviewMarker: ev.reviewMarker })}
                                     >
                                         <Xmark className="size-3.5" />
                                     </button>
@@ -1751,13 +1769,13 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
                     setEditInitial(ev);
                     setEditModalOpen(true);
                 }}
-                onReview={(id, action, comment) => submitReview(id, action, comment)}
+                onReview={(id, action, comment, reviewMarker) => submitReview(id, action, comment, reviewMarker)}
             />
             <RejectReasonModal
-                open={rejectRowId !== null}
-                onClose={() => setRejectRowId(null)}
+                open={rejectRow !== null}
+                onClose={() => setRejectRow(null)}
                 onConfirm={(reason) => {
-                    if (rejectRowId) submitReview(rejectRowId, 'REJECTED', reason);
+                    if (rejectRow) submitReview(rejectRow.id, 'REJECTED', reason, rejectRow.reviewMarker);
                 }}
             />
             <EditEvidenceModal

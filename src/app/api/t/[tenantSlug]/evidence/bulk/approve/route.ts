@@ -16,7 +16,7 @@ export const POST = withApiErrorHandling(
         ) => {
             const params = await paramsPromise;
             const ctx = await getTenantCtx(params, req);
-            const result = await bulkApproveEvidence(ctx, body.evidenceIds);
+            const result = await bulkApproveEvidence(ctx, body.evidenceIds, body.reviewMarkers);
             return jsonResponse(result);
         },
     ),

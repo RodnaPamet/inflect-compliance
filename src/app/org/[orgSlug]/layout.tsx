@@ -7,7 +7,7 @@ import { frameHelpHref } from '@/lib/edition/help-links';
 import { unstable_noStore as noStore } from 'next/cache';
 import { getTranslations } from 'next-intl/server';
 import { auth } from '@/auth';
-import { isWorkspaceMfaRefusal } from '@/lib/auth/workspace-mfa';
+import { challengeSlugOf, isWorkspaceMfaRefusal } from '@/lib/auth/workspace-mfa';
 import { mfaChallengeSlug } from '@/lib/auth/session-mfa';
 import { getOrgServerContext } from '@/lib/server/org-context.server';
 import { moduleFlagsAdmittedByEdition, orgModuleFlags } from '@/lib/server/org-modules.server';
@@ -70,7 +70,9 @@ export default async function OrgLayout({
     } catch (err) {
         // A code still owed: the challenge, not a 404. The refusal is asked
         // before the slug is looked up, so it says nothing about the org.
-        const challenge = isWorkspaceMfaRefusal(err) ? mfaChallengeSlug(session.user) : null;
+        const challenge = isWorkspaceMfaRefusal(err)
+            ? (mfaChallengeSlug(session.user) ?? challengeSlugOf(err))
+            : null;
         if (challenge) redirect(`/t/${challenge}/auth/mfa`);
         // NotFoundError | ForbiddenError both → standard 404 surface.
         // Anti-enumeration: a non-member sees the same 404 as a

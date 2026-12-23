@@ -693,7 +693,9 @@ const HIGH_MULTIPLICITY = 5;
 // function's body instead of anywhere in the file. Measured.
 // 1091 -> 1090 on 2026-12-22. `audit-s5-readiness-scoring` reads the scoring call
 // in the body of `computeReadiness` instead of anywhere in the file. Measured.
-const AMBIGUOUS_NEEDLE_BASELINE = 1090;
+// 1090 -> 1087 on 2026-12-22. The two integration sign-in suites name the calls the
+// callbacks make instead of the old cookie, which stood in each file many times. Measured.
+const AMBIGUOUS_NEEDLE_BASELINE = 1087;
 
 // 1303 (2026-09-21, #2246 batch 7 merge): +1, and a RISE here is a finding, so
 // here is the finding. It is the measured COST of fixing a prose-satisfied

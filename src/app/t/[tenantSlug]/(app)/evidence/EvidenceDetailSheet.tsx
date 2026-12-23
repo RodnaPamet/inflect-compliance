@@ -104,8 +104,14 @@ export interface EvidenceDetailSheetProps {
      * Existing parent review pipeline — re-uses the optimistic mutation.
      * `comment` carries a rejection reason (required for REJECTED, threaded
      * from the reject-reason modal); omitted for SUBMITTED / APPROVED.
+     * `reviewMarker` names the content the sheet showed (APPROVED / REJECTED).
      */
-    onReview: (id: string, action: 'SUBMITTED' | 'APPROVED' | 'REJECTED', comment?: string) => void;
+    onReview: (
+        id: string,
+        action: 'SUBMITTED' | 'APPROVED' | 'REJECTED',
+        comment?: string,
+        reviewMarker?: string,
+    ) => void;
 }
 
 /** Linked FileRecord metadata (EP-2 — powers preview + metadata block). */
@@ -143,6 +149,8 @@ interface EvidenceDetailPayload {
     content: string | null;
     type: string;
     status: string;
+    /** Names the content shown here; a review sends it back. */
+    reviewMarker?: string;
     fileName: string | null;
     fileSize: number | null;
     fileRecordId: string | null;
@@ -907,7 +915,7 @@ export function EvidenceDetailSheet({
                                     <Button
                                         variant="primary"
                                         size="sm"
-                                        onClick={() => onReview(evidence.id, 'APPROVED')}
+                                        onClick={() => onReview(evidence.id, 'APPROVED', undefined, evidence.reviewMarker)}
                                         id="evidence-sheet-approve-btn"
                                     >
                                         {t('detail.approve')}
@@ -919,7 +927,7 @@ export function EvidenceDetailSheet({
                     <RejectReasonModal
                         open={rejectOpen}
                         onClose={() => setRejectOpen(false)}
-                        onConfirm={(reason) => onReview(evidence.id, 'REJECTED', reason)}
+                        onConfirm={(reason) => onReview(evidence.id, 'REJECTED', reason, evidence.reviewMarker)}
                     />
                 </>
             )}

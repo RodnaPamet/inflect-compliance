@@ -3129,7 +3129,7 @@
       "bulkApprove": "Approve",
       "bulkApproveConfirm": "Approve",
       "bulkApproveDesc": "Only submitted evidence you did not author will be approved. Draft, rejected, and your own submissions are skipped.",
-      "bulkApproveResult": "Approved {approved} · skipped {skippedNotSubmitted} (not submitted) · skipped {skippedSelfReview} (your own)",
+      "bulkApproveResult": "Approved {approved} · skipped {skippedNotSubmitted} (not submitted) · skipped {skippedSelfReview} (your own) · skipped {skippedChanged} (changed after you opened the list)",
       "bulkAssign": "Assign owner",
       "bulkAssignPlaceholder": "Owner (blank = unassign)",
       "bulkDelete": "Delete",

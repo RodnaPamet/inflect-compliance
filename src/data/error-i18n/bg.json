@@ -1675,6 +1675,7 @@
   "This entry is issued through an accounting connection: reconcile its attempt instead.": "Този запис се издава през счетоводна връзка: вместо това изяснете опита му.",
   "This entry is issued through another accounting connection.": "Този запис се издава през друга счетоводна връзка.",
   "This entry’s invoice history is full.": "Историята на фактурата за този запис е пълна.",
+  "This evidence changed after you opened it. Read it again before you decide.": "Това доказателство е променено, след като го отворихте. Прочетете го отново, преди да решите.",
   "This evidence request changed while you were working on it. Reload it and try again.": "Тази заявка за доказателства беше променена, докато работехте по нея. Заредете я отново и опитайте пак.",
   "This evidence request is not in a state that allows that.": "Статусът на тази заявка за доказателства не позволява това.",
   "This evidence was reviewed by someone else in the meantime. Reload it and try again.": "Това доказателство междувременно беше прегледано от някой друг. Заредете го отново и опитайте пак.",

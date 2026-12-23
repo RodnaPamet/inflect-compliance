@@ -9,7 +9,7 @@
  *   - lets an unsigned/tampered webhook through (auth bypass)
  *   - cross-tenants by trusting a caller-supplied tenant ID
  *     (resolution must always come from IntegrationConnection)
- *   - duplicates evidence/execution rows on replay attacks
+ *   - runs a check again for a redelivery
  *
  * Branch matrix covered:
  *
@@ -31,8 +31,8 @@
  *     - isWebhookEventProvider: yes / no branch
  *     - providerImpl.verifyWebhookSignature fail → auth_failed
  *     - providerImpl.handleWebhook throws → error path
- *     - triggeredKeys empty (no controls) → 0 executions
- *     - triggeredKeys + matching control → N executions + N evidence
+ *     - triggeredKeys empty → no check started
+ *     - triggeredKeys → one check run started, no result of its own
  *     - integrationRegistry.has(provider) → orchestrator dispatch
  *     - orchestrator throw → swallowed (best-effort)
  *     - happy-path complete → status='processed' + counts
@@ -105,6 +105,11 @@ jest.mock('@/app-layer/integrations/webhook-crypto', () => ({
 const mockDecryptField = jest.fn((enc: string) => enc); // pass-through
 jest.mock('@/lib/security/encryption', () => ({
     decryptField: (enc: string) => mockDecryptField(enc),
+}));
+
+const mockEnqueue = jest.fn();
+jest.mock('@/app-layer/jobs/queue', () => ({
+    enqueue: (...args: any[]) => mockEnqueue(...args),
 }));
 
 jest.mock('@/lib/observability/logger', () => ({
@@ -447,107 +452,42 @@ describe('processIncomingWebhook — provider dispatch', () => {
         });
     });
 
-    it('returns processed with 0 counts when handleWebhook returns no triggeredKeys', async () => {
+    it('starts no check when handleWebhook returns no triggeredKeys', async () => {
         setupHappyPath({ triggeredKeys: [] });
 
         const result = await processIncomingWebhook(makeInput());
 
-        expect(result).toMatchObject({
-            status: 'processed', eventId: 'evt-1',
-            executionsCreated: 0, evidenceCreated: 0,
+        expect(result).toEqual({ status: 'processed', eventId: 'evt-1', checksStarted: [] });
+        expect(mockEnqueue).not.toHaveBeenCalled();
+    });
+
+    it('starts one check run for the triggered keys and writes no result itself', async () => {
+        setupHappyPath({ triggeredKeys: ['build-passed', 'tests-ran'] });
+
+        const result = await processIncomingWebhook(makeInput());
+
+        expect(result).toEqual({
+            status: 'processed', eventId: 'evt-1', checksStarted: ['build-passed', 'tests-ran'],
         });
+        // Named by the event, so the queue drops a second enqueue for it.
+        expect(mockEnqueue.mock.calls).toEqual([[
+            'automation-runner',
+            { tenantId: 't-1', delivery: { eventId: 'evt-1', automationKeys: ['build-passed', 'tests-ran'] } },
+            { jobId: 'automation-delivery-evt-1' },
+        ]]);
         expect(mockPrisma.integrationExecution.create).not.toHaveBeenCalled();
         expect(mockPrisma.evidence.create).not.toHaveBeenCalled();
     });
 
-    it('creates execution + evidence per (triggeredKey × matching control)', async () => {
-        // Fan-out logic: for each triggered automationKey we find
-        // every control in the tenant with matching automationKey
-        // and create both an execution row + an evidence row.
-        setupHappyPath({ triggeredKeys: ['build-passed', 'tests-ran'] });
-        mockPrisma.control.findMany
-            .mockResolvedValueOnce([{ id: 'ctrl-1', name: 'Build OK' }])
-            .mockResolvedValueOnce([
-                { id: 'ctrl-2', name: 'Tests' },
-                { id: 'ctrl-3', name: 'Tests Lint' },
-            ]);
-        mockPrisma.integrationExecution.create
-            .mockResolvedValue({ id: 'exec-1' });
-        // Evidence↔Control join: the code reads evidence.id to build the link.
-        mockPrisma.evidence.create.mockResolvedValue({ id: 'ev-1' });
-
-        const result = await processIncomingWebhook(makeInput());
-
-        // 1 + 2 = 3 controls match across the 2 keys.
-        expect(result).toMatchObject({
-            status: 'processed',
-            executionsCreated: 3,
-            evidenceCreated: 3,
-        });
-        expect(mockPrisma.integrationExecution.create).toHaveBeenCalledTimes(3);
-        expect(mockPrisma.evidence.create).toHaveBeenCalledTimes(3);
-    });
-
-    it('creates that evidence SUBMITTED — it does not pre-approve it', async () => {
-        // Webhook-authored evidence was written `status: 'APPROVED'`, which put
-        // rows into the compliance record as reviewed without any human seeing
-        // them AND bypassed the evidence state machine outright:
-        // EVIDENCE_TRANSITIONS permits APPROVED only from SUBMITTED, and only
-        // through reviewEvidence, which also enforces segregation of duties.
+    it('records an error when the check could not be started', async () => {
+        // An `error` event is not deduplicated, so the provider's redelivery
+        // starts the check this one did not.
         setupHappyPath({ triggeredKeys: ['build-passed'] });
-        mockPrisma.control.findMany.mockResolvedValueOnce([
-            { id: 'ctrl-1', name: 'Build OK' },
-        ]);
-        mockPrisma.integrationExecution.create.mockResolvedValue({ id: 'exec-1' });
-        mockPrisma.evidence.create.mockResolvedValue({ id: 'ev-1' });
+        mockEnqueue.mockRejectedValueOnce(new Error('queue unavailable'));
 
-        await processIncomingWebhook(makeInput());
-
-        const data = mockPrisma.evidence.create.mock.calls[0][0].data;
-        expect(data.status).toBe('SUBMITTED');
-        expect(data.status).not.toBe('APPROVED');
-        // Still tenant-scoped and still linked to the control it evidences.
-        expect(data.tenantId).toBe('t-1');
-        expect(mockPrisma.evidenceControlLink.create).toHaveBeenCalledWith(
-            expect.objectContaining({
-                data: expect.objectContaining({ evidenceId: 'ev-1', controlId: 'ctrl-1' }),
-            }),
-        );
-    });
-
-    it("stores the sender's event type, and the triggered key, without their markup", async () => {
-        // The event type is the webhook body's own `action` / `event_type`,
-        // persisted unchanged; a hostile sender must not get markup into the
-        // Evidence row built from it. The automation key is the provider's
-        // return value and a tenant's control key, so it is sanitised too.
-        setupHappyPath({
-            triggeredKeys: ['github.<b>branch_protection</b>'],
-            eventType: 'opened<img src=x onerror=alert(1)>',
+        await expect(processIncomingWebhook(makeInput())).resolves.toEqual({
+            status: 'error', eventId: 'evt-1', errorMessage: 'queue unavailable',
         });
-        mockPrisma.control.findMany.mockResolvedValueOnce([{ id: 'ctrl-1', name: 'Branch protection' }]);
-        mockPrisma.integrationExecution.create.mockResolvedValue({ id: 'exec-1' });
-        mockPrisma.evidence.create.mockResolvedValue({ id: 'ev-1' });
-
-        await processIncomingWebhook(makeInput());
-
-        const data = mockPrisma.evidence.create.mock.calls[0][0].data;
-        expect(data.title).toBe('[github] Webhook: github.branch_protection');
-        expect(data.content).toBe(
-            'Automated evidence from github webhook event.\nEvent type: opened\nExecution ID: exec-1',
-        );
-    });
-
-    it("says 'unknown' for an event type that is blank once sanitised", async () => {
-        setupHappyPath({ triggeredKeys: ['build-passed'], eventType: '<b></b>' });
-        mockPrisma.control.findMany.mockResolvedValueOnce([{ id: 'ctrl-1', name: 'Build OK' }]);
-        mockPrisma.integrationExecution.create.mockResolvedValue({ id: 'exec-1' });
-        mockPrisma.evidence.create.mockResolvedValue({ id: 'ev-1' });
-
-        await processIncomingWebhook(makeInput());
-
-        expect(mockPrisma.evidence.create.mock.calls[0][0].data.content).toBe(
-            'Automated evidence from github webhook event.\nEvent type: unknown\nExecution ID: exec-1',
-        );
     });
 
     it('returns processed (no fan-out) when isWebhookEventProvider is false', async () => {

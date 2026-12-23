@@ -3129,7 +3129,7 @@
       "bulkApprove": "Одобри",
       "bulkApproveConfirm": "Одобри",
       "bulkApproveDesc": "Ще бъдат одобрени само подадените доказателства, които не сте създали вие. Черновите, отхвърлените и вашите собствени подавания се пропускат.",
-      "bulkApproveResult": "Одобрени {approved} · пропуснати {skippedNotSubmitted} (не са подадени) · пропуснати {skippedSelfReview} (ваши собствени)",
+      "bulkApproveResult": "Одобрени {approved} · пропуснати {skippedNotSubmitted} (не са подадени) · пропуснати {skippedSelfReview} (ваши собствени) · пропуснати {skippedChanged} (променени, след като отворихте списъка)",
       "bulkAssign": "Задай отговорник",
       "bulkAssignPlaceholder": "Отговорник (празно = премахни)",
       "bulkDelete": "Изтрий",

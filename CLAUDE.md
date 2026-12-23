@@ -326,7 +326,11 @@ and on every webhook a body read through a stream that ends at
 integration delivery is stored only after a connection's secret verifies it, with
 an allow-list of headers; an unverified one leaves a hash, a size and an outcome,
 bounded per provider and hour (`webhook-processor.ts`). `data-lifecycle` deletes
-both by age (90 and 7 days).
+both by age (90 and 7 days). A delivery STARTS a check and is never its result:
+the processor queues the automation runner for the keys it concerns and writes no
+execution or evidence itself, and every reader of recent results leaves out a
+recorded delivery (`DELIVERY_ONLY_EXECUTION`,
+`src/app-layer/integrations/execution-rows.ts`).
 
 **Read tier** (GAP-17). Tenant-scoped GETs on `/api/t/<slug>/...` go
 through `API_READ_LIMIT` (120/min) at the Edge middleware via
@@ -1699,9 +1703,11 @@ The edge is not the only holder of a pending primary: `getTenantCtx`, `getLegacy
 `getTenantServerContext`, `getOrgCtx` and `getOrgServerContext` refuse it too
 (`src/lib/auth/session-mfa.ts`), except on the challenge and enrolment paths. A route that
 builds no context asks for itself: the password change and `/api/org` refuse while any
-workspace's code is owed (`sessionOwesAnyCode`; the password change also reads the workspaces
-past a cut-short claim, `workspacesPastTheClaimStillAsk`), an account-wide name or photo write while the
-primary's is (`assertAccountWideWriteInScope`). And a static file is public by WHERE it lives
+workspace's code is owed (`sessionOwesAnyCode`), an account-wide name or photo write while the
+primary's is (`assertAccountWideWriteInScope`). An act on every workspace at once also reads the ones past a
+cut-short claim: the password change (`workspacesPastTheClaimStillAsk`) and every organization
+gate, `/api/org` included (`assertOrganizationMfaSatisfied`, which leaves out a workspace whose
+enforced SSO or Entra gate does not admit the session, as the claim does). And a static file is public by WHERE it lives
 (the root, `/_next`, `PUBLIC_ASSET_DIRS`), never by its extension: a page or API path may end
 in `.json`.
 
@@ -8220,6 +8226,15 @@ stands for that PR only — not as a precedent.
   so a compatibility shim cannot quietly restore the two-names state.
   The `Issue*` re-exports in `IssueRepository.ts` are the one remaining
   alias set, listed there as a downward ratchet.
+- **A task that will change a record on completion is pointed at it with that
+  record's permission.** Completing a task closes its finding, stamps a
+  `CONTROL_GAP`'s control, or moves a reminder's policy or evidence review date,
+  under the task keys alone (`completionTargetsOf`,
+  `src/app-layer/domain/task-completion-targets.ts`). So `createTask`,
+  `updateTask` and `addTaskLink` ask for the record's own write permission when
+  the pointer is SET, never at completion. A producer that raises the task from
+  the record calls `createSourceRemediationTask` instead, and
+  `tests/guards/task-completion-target-producers.test.ts` lists them.
 - **Audit trail**: Call `logEvent()` from `src/app-layer/events/audit.ts` after mutating state. Entries are hash-chained — never write directly to the `AuditLog` table.
 - **Error classes**: Use typed errors from `src/lib/errors/` rather than throwing raw `Error`.
 - **i18n**: UI strings go through `next-intl`. Message files are in `messages/`. Server components use `getTranslations()`, client components use `useTranslations()`.

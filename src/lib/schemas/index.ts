@@ -512,8 +512,10 @@ export const UpdateEvidenceSchema = z.object({
 export const EvidenceReviewSchema = z.object({
     action: z.enum(['SUBMITTED', 'APPROVED', 'REJECTED']),
     comment: z.string().optional().nullable(),
+    // `reviewMarker` as the evidence list or record returned it.
+    reviewMarker: z.string().max(128).optional(),
 }).strip().openapi('EvidenceReviewRequest', {
-    description: 'Lifecycle transition for an evidence record. SUBMITTED is the request-for-review state; APPROVED/REJECTED are reviewer decisions.',
+    description: 'Lifecycle transition for an evidence record. SUBMITTED is the request-for-review state; APPROVED/REJECTED are reviewer decisions. Send the `reviewMarker` the record carried when it was read: a decision on content that has changed since is refused with 409.',
 });
 
 // EP-3 — link/unlink an existing Evidence record to/from a control from the
@@ -760,22 +762,11 @@ export const CreateTaskSchema = z.object({
     description: z.string().max(10000).nullable().optional(),
     severity: z.enum(['INFO', 'LOW', 'MEDIUM', 'HIGH', 'CRITICAL']).optional(),
     priority: z.enum(['P0', 'P1', 'P2', 'P3']).optional(),
-    // All SEVEN TaskSource members. EVIDENCE_EXPIRY and RISK_MONITOR
-    // were missing, so the schema rejected two sources the usecase and the
-    // repository both accept — the evidence-expiry sweep and the
-    // risk-monitor sensors could not name their own provenance through the
-    // API and their tasks landed as MANUAL.
-    source: z
-        .enum([
-            'MANUAL',
-            'TEMPLATE',
-            'POLICY_REVIEW',
-            'AUDIT',
-            'INTEGRATION',
-            'EVIDENCE_EXPIRY',
-            'RISK_MONITOR',
-        ])
-        .optional(),
+    // Where the task came from. A request says a person or a connected system
+    // raised it; every other `TaskSource` names one of the product's own
+    // producers, which call `createTask` directly, and two of those decide
+    // what completing the task writes (`domain/task-completion-targets.ts`).
+    source: z.enum(['MANUAL', 'INTEGRATION']).optional(),
     dueAt: isoDateOrDateTime.nullable().optional(),
     assigneeUserId: z.string().nullable().optional(),
     reviewerUserId: z.string().nullable().optional(),
@@ -787,7 +778,7 @@ export const CreateTaskSchema = z.object({
     findingId: z.string().nullable().optional(),
     metadataJson: TaskMetadataSchema.optional(),
 }).strip().openapi('TaskCreateRequest', {
-    description: 'Create a task (unified work-item type covering audit findings, control gaps, incidents, improvements, and ad-hoc tasks). The type discriminator gates which UI surfaces this work item appears in.',
+    description: 'Create a task (unified work-item type covering audit findings, control gaps, incidents, improvements, and ad-hoc tasks). The type discriminator gates which UI surfaces this work item appears in. Completing a task closes the finding it points at (findingId) and, for a CONTROL_GAP, stamps its control (controlId) as tested, so setting either also needs the permission to edit that record.',
 });
 
 export const UpdateTaskSchema = z.object({
@@ -801,7 +792,7 @@ export const UpdateTaskSchema = z.object({
     reviewerUserId: z.string().nullable().optional(),
     metadataJson: TaskMetadataSchema.optional(),
 }).strip().openapi('TaskUpdateRequest', {
-    description: 'Partial update for a task. Status changes and assignment go through their own focused endpoints.',
+    description: 'Partial update for a task. Status changes and assignment go through their own focused endpoints. An edit that points the task at a control or finding its completion will change also needs the permission to edit that record.',
 });
 
 export const SetTaskStatusSchema = z.object({
@@ -1296,7 +1287,12 @@ export const BulkTaskDeleteSchema = z.object({ taskIds: z.array(z.string().min(1
 export const BulkTestPlanDeleteSchema = z.object({ planIds: z.array(z.string().min(1)).min(1).max(100) }).strip();
 export const BulkTestPlanRestoreSchema = z.object({ planIds: z.array(z.string().min(1)).min(1).max(100) }).strip();
 export const BulkEvidenceDeleteSchema = z.object({ evidenceIds: z.array(z.string().min(1)).min(1).max(100) }).strip();
-export const BulkEvidenceApproveSchema = z.object({ evidenceIds: z.array(z.string().min(1)).min(1).max(100) }).strip();
+export const BulkEvidenceApproveSchema = z.object({
+    evidenceIds: z.array(z.string().min(1)).min(1).max(100),
+    // Evidence id → the `reviewMarker` the list showed for it. A row that has
+    // changed since is skipped, as is one with no marker here.
+    reviewMarkers: z.record(z.string(), z.string().max(128)).optional(),
+}).strip();
 export const BulkPolicyDeleteSchema = z.object({ policyIds: z.array(z.string().min(1)).min(1).max(100) }).strip();
 export const BulkVendorDeleteSchema = z.object({ vendorIds: z.array(z.string().min(1)).min(1).max(100) }).strip();
 

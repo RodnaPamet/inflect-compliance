@@ -145,6 +145,7 @@ describeFn('evidence review gate — integrity (integration)', () => {
             skipped: 2,
             skippedNotSubmitted: 2,
             skippedSelfReview: 0,
+            skippedChanged: 0,
         });
 
         const [rowS, rowD, rowR] = await Promise.all([
@@ -172,6 +173,7 @@ describeFn('evidence review gate — integrity (integration)', () => {
             skipped: 1,
             skippedNotSubmitted: 0,
             skippedSelfReview: 1,
+            skippedChanged: 0,
         });
 
         const after = await globalPrisma.evidence.findUniqueOrThrow({ where: { id } });
@@ -220,7 +222,7 @@ describeFn('evidence review gate — integrity (integration)', () => {
     const textFile = () => new File([`export ${randomUUID()}`], 'export.txt', { type: 'text/plain' });
     const statusOf = async (id: string) =>
         (await globalPrisma.evidence.findUniqueOrThrow({ where: { id } })).status;
-    const SKIPPED_AS_OWN = { approved: 0, skipped: 1, skippedNotSubmitted: 0, skippedSelfReview: 1 };
+    const SKIPPED_AS_OWN = { approved: 0, skipped: 1, skippedNotSubmitted: 0, skippedSelfReview: 1, skippedChanged: 0 };
 
     describe.each(Object.keys(CHANGES) as (keyof typeof CHANGES)[])('changing the %s', (kind) => {
         const { make, change } = CHANGES[kind];

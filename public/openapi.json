@@ -2577,6 +2577,9 @@
               "$ref": "#/components/schemas/EvidenceControlLink"
             }
           },
+          "reviewMarker": {
+            "type": "string"
+          },
           "reviews": {
             "type": "array",
             "items": {
@@ -2803,6 +2806,9 @@
             "items": {
               "$ref": "#/components/schemas/EvidenceControlLink"
             }
+          },
+          "reviewMarker": {
+            "type": "string"
           }
         },
         "required": [
@@ -3610,12 +3616,16 @@
               "string",
               "null"
             ]
+          },
+          "reviewMarker": {
+            "type": "string",
+            "maxLength": 128
           }
         },
         "required": [
           "action"
         ],
-        "description": "Lifecycle transition for an evidence record. SUBMITTED is the request-for-review state; APPROVED/REJECTED are reviewer decisions."
+        "description": "Lifecycle transition for an evidence record. SUBMITTED is the request-for-review state; APPROVED/REJECTED are reviewer decisions. Send the `reviewMarker` the record carried when it was read: a decision on content that has changed since is refused with 409."
       },
       "EvidenceUpdateRequest": {
         "type": "object",
@@ -5623,12 +5633,7 @@
             "type": "string",
             "enum": [
               "MANUAL",
-              "TEMPLATE",
-              "POLICY_REVIEW",
-              "AUDIT",
-              "INTEGRATION",
-              "EVIDENCE_EXPIRY",
-              "RISK_MONITOR"
+              "INTEGRATION"
             ]
           },
           "dueAt": {
@@ -5685,7 +5690,7 @@
         "required": [
           "title"
         ],
-        "description": "Create a task (unified work-item type covering audit findings, control gaps, incidents, improvements, and ad-hoc tasks). The type discriminator gates which UI surfaces this work item appears in."
+        "description": "Create a task (unified work-item type covering audit findings, control gaps, incidents, improvements, and ad-hoc tasks). The type discriminator gates which UI surfaces this work item appears in. Completing a task closes the finding it points at (findingId) and, for a CONTROL_GAP, stamps its control (controlId) as tested, so setting either also needs the permission to edit that record."
       },
       "TaskEvidenceLinkRequest": {
         "type": "object",
@@ -5878,7 +5883,7 @@
             }
           }
         },
-        "description": "Partial update for a task. Status changes and assignment go through their own focused endpoints."
+        "description": "Partial update for a task. Status changes and assignment go through their own focused endpoints. An edit that points the task at a control or finding its completion will change also needs the permission to edit that record."
       },
       "TenantCreateRequest": {
         "type": "object",
