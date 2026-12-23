@@ -275,6 +275,13 @@
   each dashboard on the seed's audit firm, first before any audit (each says
   so, none shows zeros) and then with an overdue request, one due soon and a
   draft.
+- **Help guides** (5b, #6247). The product's help site has an Infleqt Audit
+  section with step-by-step guides in English, one set for the audit firm's
+  people and one for the client's. An audit firm's account menu, in a client
+  workspace and in the organization console, carries a Help row that opens the
+  firm's guides in a new tab, and the client frame's header a Help link to the
+  client's (`src/lib/edition/help-links.ts`). An Inflect Compliance frame has
+  no Help row. The Bulgarian guides are a follow-up.
 - **Unchanged for everyone else.** A workspace under a `COMPLIANCE`
   organization, or with no organization, is Inflect Compliance as before.
 
@@ -467,6 +474,10 @@ only the requests asked of their company and a dashboard of them.
 | 169 | (4UH) The hardening ships as three pull requests: the defects; the edition gates, the phone and the Bulgarian wording; the refusal proofs and the browser test. |
 | 170 | (4UH) In Bulgarian a request is "заявка". Asked by is "Поискана от", Asked of "Отправена към", sent to the client "Изпратена", submitted by the client "Подадена". |
 | 171 | (4UH) A defect in code both products share is fixed in both. |
+| 184 | (5b) The Infleqt Audit guides are a section of the existing help site, not a site of their own. |
+| 185 | (5b) The guides are written in English first; the Bulgarian guides follow as their own pull request. |
+| 186 | (5b) The guides are step-by-step how-tos: for the firm, setting up a client, inviting its people, sending and reviewing requests and following them; for the client, accepting the invitation, answering a request, adding colleagues and choosing emails. No page-by-page reference. |
+| 187 | (5b) The product links to them: a Help row in the audit firm's account menu and a Help link in the client frame's header. |
 
 ## Rules every step obeys
 
