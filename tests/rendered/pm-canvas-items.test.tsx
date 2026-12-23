@@ -147,7 +147,7 @@ describe('a work item on the canvas', () => {
     });
 
     it('is placed from a pasted key or address, when this person may see the item', async () => {
-        const { editor, items } = await mount([], {}, { 'GET /work-items/by-key/WEB-2': { body: row(2) } });
+        const { editor, items } = await mount([], {}, { 'GET /work-items/by-key/WEB-2': { body: { item: row(2), canonicalKey: 'WEB-2', redirected: false } } });
         const paste = (content: Record<string, unknown>) => act(async () => void (await editor.putExternalContent({ point: { x: 0, y: 0 }, ...content } as never)));
         await paste({ type: 'text', text: 'WEB-2' });
         await waitFor(() => expect(items()).toHaveLength(1));
