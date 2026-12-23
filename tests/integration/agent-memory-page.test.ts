@@ -127,7 +127,10 @@ describeFn('agent memory: the Memory page reads', () => {
             { text: 'Fern owned the vendor reviews.', subjectUserId: FORMER },
         ]);
         await write(TA, agentA2, [{ text: 'Access reviews run quarterly.' }]);
-        await write(TB, agentB, [{ text: 'Workspace B keeps its own facts.' }]);
+        await write(TB, agentB, [
+            { text: 'Workspace B keeps its own facts.' },
+            { text: 'The owner signs off exports.', subjectUserId: USER },
+        ]);
     });
 
     afterAll(async () => {
@@ -179,6 +182,17 @@ describeFn('agent memory: the Memory page reads', () => {
         expect(about.has(FORMER)).toBe(true);
         expect(about.get(FORMER)).toBeNull();
         expect(about.get(null)).toBeNull();
+        const isMember = new Map(listed.memories.map((m) => [m.subjectUserId, m.subjectIsMember]));
+        expect(isMember.get(MEMBER)).toBe(true);
+        expect(isMember.get(FORMER)).toBe(false);
+        expect(isMember.get(null)).toBe(false);
+    });
+
+    it('a member with no name on their profile is still a member', async () => {
+        const listed = await listAgentMemories(owner(TB), agentB);
+        const aboutUser = listed.memories.filter((m) => m.subjectUserId === USER);
+        expect(aboutUser).toHaveLength(1);
+        expect(aboutUser[0]).toMatchObject({ subjectName: null, subjectIsMember: true });
     });
 
     it('both reads take agent_memory.view: an EDITOR is refused', async () => {

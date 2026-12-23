@@ -10689,7 +10689,7 @@
         },
         "agentMemoryReplacedKeepDays": {
           "name": "Keep replaced memories for",
-          "description": "When a newer memory replaces an older one, agents stop recalling the older one at once. A daily sweep then deletes it after this many days. Next sweep keeps nothing. Expired memories are deleted on the next sweep whatever this says, and erasing a person deletes every memory naming them at once."
+          "description": "When a newer memory replaces an older one, agents stop recalling the older one at once. A daily sweep then deletes it after this many days. Next sweep keeps nothing. Expired memories are deleted on the next sweep whatever this says, and erasing a person deletes the memories linked to them at once. A memory that mentions them without being linked stays until it is deleted, replaced or expired."
         }
       }
     },
@@ -16466,7 +16466,7 @@
         "memoryRetentionLabel": "Keep each memory for",
         "memoryRetentionHint": "A memory is deleted when this time has passed.",
         "memoryCategoriesLabel": "Kinds of memory",
-        "memoryCategoriesHint": "What the agent recalls and keeps. Nothing about a person’s private life or health is ever kept.",
+        "memoryCategoriesHint": "What the agent recalls and keeps. The agent is told not to keep anything about a person’s private life or health.",
         "outputKindHint": "Proposals are never applied by the agent. A person decides each one.",
         "triggersHint": "What may start a run of this profile.",
         "cancel": "Cancel",
@@ -16635,6 +16635,7 @@
         "expires": "Expires",
         "about": "About",
         "formerMember": "a person no longer in this workspace",
+        "unnamedMember": "a member with no name on their profile",
         "source": "From",
         "sourceRun": "the run",
         "delete": "Delete",

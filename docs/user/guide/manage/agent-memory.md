@@ -82,7 +82,7 @@ Click its row. A panel opens beside the list, newest memory first. Each memory s
 
 - its state: **{{ui:agents.memory.state.LIVE}}**, **{{ui:agents.memory.state.SUPERSEDED}}** by a newer memory, or **{{ui:agents.memory.state.EXPIRED}}**;
 - when it was remembered and when it expires;
-- **{{ui:agents.memory.sheet.about}}**, the person it is about, if it is linked to one. Someone removed from the workspace shows as "{{ui:agents.memory.sheet.formerMember}}";
+- **{{ui:agents.memory.sheet.about}}**, the person it is about, if it is linked to one. Someone removed from the workspace shows as "{{ui:agents.memory.sheet.formerMember}}", and a member whose profile has no name as "{{ui:agents.memory.sheet.unnamedMember}}";
 - **{{ui:agents.memory.sheet.source}}**, a link to the run it came from.
 
 The panel starts with the memories in use. Turn on **{{ui:agents.memory.sheet.showHistory}}** to see the others that have not been deleted yet. **{{ui:agents.memory.sheet.openAgent}}** goes to the agent's own page.
