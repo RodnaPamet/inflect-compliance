@@ -24,6 +24,7 @@ import { keyName } from '@/lib/pm/automation/rule-draft';
 import { triggerHasItem, triggerRunsOnItem } from '@/lib/pm/automation/trigger-item';
 import { AUTOMATION_PAGES, type AutomationDryRunData, type AutomationPageAffordances, type AutomationRuleData } from '@/lib/pm/automation/types';
 import { ApiClientError } from '@/lib/pm/data/api-client';
+import type { WorkItemByKey } from '@/lib/pm/work-items/types';
 import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
@@ -191,7 +192,7 @@ function ItemTools({ rule, manage }: { rule: AutomationRuleData; manage: boolean
     /** The typed item's id; `null` when there is none the viewer can see. */
     const findItem = async (): Promise<string | null> => {
         try {
-            return (await apiGet<{ id: string }>(apiUrl(`/pm/work-items/by-key/${encodeURIComponent(typed)}`))).id;
+            return (await apiGet<WorkItemByKey>(apiUrl(`/pm/work-items/by-key/${encodeURIComponent(typed)}`))).item.id;
         } catch (err) {
             if (err instanceof ApiClientError && err.status === 404) return null;
             throw err;
