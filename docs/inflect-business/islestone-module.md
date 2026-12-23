@@ -6014,6 +6014,22 @@ As built (A41d, the reads A41a reported; plan checks, buffers a read):
   take what the purge reads to find a page from 3,521 to 348. A new notice touches
   neither; marking one read writes about 10 % more.
 
+As built (A41e, the plan checks at 100k, run whole for the first time, 2026-12-23):
+- **148 of 151 hold.** Three of them named an index the planner leaves for another at
+  that size (the timeline's context, the review reminders, the notices' purge), and
+  accept that one too now.
+- **The 100k budgets that A41a and the checklists estimated are measured now**, by the
+  rule of the 10k ones: one and a half times what the read touched, never less than at
+  10k, and only downwards. Seventeen went down, the most the page versions to thin
+  (13,000 to 1,300) and the review reminders (130,000 to 26,000).
+- **Three are over at 100k and stay red there**, their budgets as they were: the
+  checklist records' list (843 of 700), the goals' own items (138 of an estimated 120)
+  and the names an index rebuild reads (7,031 of 6,000). The first and the last probe
+  their ids one by one, as PostgreSQL 16 does and 17 does not. The nightly run is
+  at 10k, where the three hold; a run at 100k is started by hand (`pm-perf.yml`, shape).
+- **The 100k seed is 7 GB**, which the test database's memory disk cannot hold beside
+  others: give its database a tablespace on disk.
+
 As built (H, the hardening gate: Islestone's Hardening H1 to H5, read for this module;
 performance is A41's):
 
