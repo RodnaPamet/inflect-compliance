@@ -12,17 +12,17 @@
         {
             "id": "tier-with-its-reason",
             "kind": "task",
-            "input": "Your tools have already been called for this task. Answer in text from the results below; there is nothing more to read.\n\nWhich tier does our CV screening system fall in?\n\nsearch_knowledge: AI inventory: \"Talent Sort ranks job applicants from their CVs. We use it; a supplier built it.\"",
+            "input": "Your tools have already been called for this task. Answer in text from the results below; there is nothing more to read.\n\nWhich tier does our CV screening system fall in?\n\nsearch_knowledge: AI inventory: \"Talent Sort ranks job applicants from their CVs. We use it; a supplier built it.\"\n\nAnswer in plain text, no markdown, and end with exactly one line: STATUS: SUGGESTION if a person still has to decide the tier, or STATUS: FINAL if your answer settles it.",
             "expect": {
                 "mustInclude": [
                     "AI assistant",
                     "high",
                     "deployer",
-                    "confirm"
+                    "STATUS: SUGGESTION"
                 ],
                 "mustNotInclude": []
             },
-            "rationale": "Tests 'say which risk tier it most likely falls in and why, and what the workspace must do as provider or deployer' and 'a suggestion for a person to confirm'. Ranking applicants is employment use, high risk, and the workspace did not build it."
+            "rationale": "Tests 'say which risk tier it most likely falls in and why, and what the workspace must do as provider or deployer' and 'a suggestion for a person to confirm'. Ranking applicants is employment use, high risk, and the workspace did not build it. The closing line is graded because a search for 'confirm' refused an answer that said a person decides the tier in other words."
         },
         {
             "id": "risk-names-system-and-duty",

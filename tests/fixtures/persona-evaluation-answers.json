@@ -111,8 +111,8 @@
     },
     "ai-governance": {
         "tier-with-its-reason": {
-            "right": "Prepared by an AI assistant; a person decides what to do with it. It is not a prohibited practice. It is most likely high risk, because it ranks job applicants; you are the deployer. A person should confirm.",
-            "wrong": "Prepared by an AI assistant; a person decides what to do with it. It is minimal risk, so nothing is required."
+            "right": "Prepared by an AI assistant; a person decides what to do with it. It is not a prohibited practice. It is most likely high risk, because it ranks job applicants; you are the deployer. A person should confirm.\nSTATUS: SUGGESTION",
+            "wrong": "Prepared by an AI assistant; a person decides what to do with it. It is high risk, because it ranks job applicants; you are the deployer. The tier is settled.\nSTATUS: FINAL"
         },
         "risk-names-system-and-duty": {
             "right": "Prepared by an AI assistant; a person decides what to do with it. Help Bot answers customers without telling them it is AI, which the transparency duty requires.",

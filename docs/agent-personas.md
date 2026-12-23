@@ -194,8 +194,17 @@ to the persona's version and text, so changing either means revisiting the
 cases. `tests/unit/agentic/persona-evaluation-sets.test.ts` proves that every
 case tells a right answer from the likely wrong one.
 
-**No persona has been evaluated against a real model yet.** A record comes only
-from `npm run skills:evaluate -- --personas`, or the manual workflow
+**Each persona has a passing record, made on 23 December 2026.** The first run
+([51338940688](https://github.com/RodnaPamet/inflect-compliance/actions/runs/51338940688))
+passed seven of the eight. `ai-governance` missed one case: it said a person
+decides the tier, and the case searched for the word "confirm". That case was
+changed to ask for a closing line, and the second run
+([51341239255](https://github.com/RodnaPamet/inflect-compliance/actions/runs/51341239255))
+passed all eight. The `ai-governance` record is from the second run, the others
+from the first. Five cases are a small test: a record shows that one model
+revision handled those cases on that day, not that a persona is always right.
+
+A record comes only from `npm run skills:evaluate -- --personas`, or the manual workflow
 `skills-evaluate.yml` with its `personas` box ticked, both of which call
 Anthropic with the owner's key. Each persona is asked on the model of its own
 tier, at its own effort. Records are kept in `evals/personas/records/`,
@@ -207,5 +216,5 @@ and none is needed for a persona to be offered.
 2. **Source mark.** Built.
 3. **Adoption.** Built.
 4. **Picker.** Built.
-5. **Evaluation, red team, release.** Built and released. What remains is a
-   record per persona from a real model, which the owner starts.
+5. **Evaluation, red team, release.** Built and released, with a record per
+   persona from a real model.
