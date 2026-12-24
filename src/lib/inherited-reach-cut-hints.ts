@@ -50,4 +50,5 @@ export const MAPPING_DEPTH_CUT_HINT = 'detail.mappingDepth.depthLimited';
 export const MAPPING_REPORT_CUT_HINT: Readonly<Record<MappingReportCut, string>> = {
     FINDINGS: 'detail.mappingDepth.truncatedBy.FINDINGS',
     REQUIREMENTS: 'detail.mappingDepth.truncatedBy.REQUIREMENTS',
+    MAPPING_EDGES: 'detail.mappingDepth.truncatedBy.MAPPING_EDGES',
 };

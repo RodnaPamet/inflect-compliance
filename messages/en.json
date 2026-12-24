@@ -11944,6 +11944,7 @@
       "coverageAria": "{name} coverage",
       "inheritedReach": "{count, plural, one {# requirement} other {# requirements}} partly covered from your other frameworks",
       "inheritedTruncated": "The “partly covered from your other frameworks” counts were worked out from part of the mappings between frameworks, so they may be lower than the truth.",
+      "inheritedFailed": "Some “partly covered from your other frameworks” counts could not be worked out, so a framework your controls reach may show none. Reload the page to try again.",
       "inheritedTruncatedBy": {
         "MAPPING_EDGES": "The mappings between frameworks were read up to this many for a framework, so its “partly covered from your other frameworks” count may be lower than the truth.",
         "REQUIREMENTS": "A framework's requirements were read up to this many, so its “partly covered from your other frameworks” count may be lower than the truth.",
@@ -12011,9 +12012,9 @@
         "emptyTitle": "No other framework reaches this one yet",
         "emptyDescription": "When you hold controls on a framework that is mapped to this one, the requirements they bear on appear here.",
         "allDirect": "Every requirement your other frameworks reach already has a control of its own.",
-        "truncated": "Built from part of the mapping data, so these counts are lower bounds.",
+        "truncated": "Built from part of the mapping data, so requirements your other frameworks reach may be missing and “Not reached” may be too high.",
         "truncatedBy": {
-          "MAPPING_EDGES": "The mappings between frameworks were read up to this many, so requirements other frameworks reach may be missing from this list and its counts are lower bounds.",
+          "MAPPING_EDGES": "The mappings between frameworks were read up to this many, so requirements other frameworks reach may be missing from this list and “Not reached” may be too high.",
           "REQUIREMENTS": "This framework's requirements were read up to this many, so requirements other frameworks reach may be missing from this list and its counts are lower bounds."
         },
         "errorTitle": "Couldn't load inherited coverage",
@@ -12080,7 +12081,8 @@
         "depthLimited": "The mapping walk stopped at depth {depth}, so more mappings may exist beyond it.",
         "truncatedBy": {
           "FINDINGS": "Only the strongest mappings are listed, so more requirements in other frameworks may map to this one.",
-          "REQUIREMENTS": "Only the compared framework's first requirements are included, so the counts cover part of it."
+          "REQUIREMENTS": "Only the compared framework's first requirements are included, so the counts cover part of it.",
+          "MAPPING_EDGES": "The mappings between frameworks were read up to this many, so some may be missing here, and a requirement that reads as not reached may in fact be reached."
         },
         "strength": {
           "EQUAL": "Equivalent",
@@ -12103,6 +12105,13 @@
         "colFramework": "Framework",
         "colRequirement": "Requirement",
         "colStrength": "Mapping",
+        "strength": {
+          "EQUAL": "Equivalent",
+          "SUPERSET": "Fully covers it",
+          "SUBSET": "Partly covers it",
+          "INTERSECT": "Overlapping",
+          "RELATED": "Related"
+        },
         "colRoute": "Route",
         "colControls": "Your controls",
         "emptyTitle": "Nothing to trace",
@@ -12131,7 +12140,8 @@
         "colControls": "Your controls",
         "emptyTitle": "Nothing to compare",
         "emptyDescription": "One of the two frameworks has no requirements to compare.",
-        "sameFramework": "Choose a different framework to compare with."
+        "sameFramework": "Choose a different framework to compare with.",
+        "errorList": "Couldn't load the frameworks. Try again in a moment."
       }
     },
     "diff": {
@@ -22635,7 +22645,24 @@
       "ERP_SOURCE_REVIEWED": "Held source reviewed",
       "IMPORT_SOURCE_CONNECTED": "Import source connected",
       "IMPORT_SOURCE_REMOVED": "Import source removed",
-      "IMPORT_SOURCES_REMOVED_ON_MEMBER_REMOVAL": "Import sources of a removed member removed"
+      "IMPORT_SOURCES_REMOVED_ON_MEMBER_REMOVAL": "Import sources of a removed member removed",
+      "ERP_SOURCE_FIRST_APPROVED": "Correction given its first approval",
+      "ERP_CORRECTION_APPROVAL_TURNED_ON": "Second approver for corrections turned on",
+      "ERP_SALES_DOCUMENT_ISSUED": "Sales document issued",
+      "ERP_SALES_DOCUMENT_HELD": "Sales document held",
+      "ERP_SALES_DOCUMENT_VOIDED": "Sales document voided",
+      "ERP_SALES_DOCUMENT_POSTED": "Sales document posted to the ledger",
+      "ERP_SUPPLIER_BILL_CAPTURED": "Supplier bill captured",
+      "ERP_SUPPLIER_BILL_SEEN_AGAIN": "Supplier bill uploaded again",
+      "ERP_SUPPLIER_BILL_APPROVED": "Supplier bill approved",
+      "ERP_SUPPLIER_BILL_REJECTED": "Supplier bill rejected",
+      "ERP_SUPPLIER_BILL_POSTED": "Supplier bill posted to the ledger",
+      "ERP_ALLOCATION_RECORDED": "Open items matched",
+      "ERP_ALLOCATION_REVERSED": "Open item match reversed",
+      "ERP_DISPUTE_RAISED": "Open item disputed",
+      "ERP_DISPUTE_RESOLVED": "Open item dispute resolved",
+      "ERP_DUE_REMINDERS_QUEUED": "Due reminders queued",
+      "ERP_DUE_REMINDERS_WITHDRAWN": "Due reminders withdrawn"
     },
     "entity": {
       "access_review": "Access review",
@@ -23179,6 +23206,12 @@
       "erp_nap_authority": "NRA authority",
       "erp_issuer_route": "Issuer authority",
       "erp_routed_source": "Routed source",
+      "erp_correction_approval_rule": "Second approver setting",
+      "erp_sales_document": "Sales document",
+      "erp_supplier_bill": "Supplier bill",
+      "erp_allocation": "Open item match",
+      "erp_open_item_dispute": "Open item dispute",
+      "erp_due_reminder": "Due reminder",
       "time_entry": "Time entry",
       "billable_rate": "Billable rate",
       "timesheet": "Timesheet",
@@ -29603,6 +29636,28 @@
         "cancel": "Cancel",
         "failed": "The journal could not be saved.",
         "accountsTruncated": "Only the first accounts of the chart are listed."
+      },
+      "settings": {
+        "navLabel": "Correction approval",
+        "breadcrumb": "ERP correction approval",
+        "heading": "Second approver for corrections",
+        "intro": "When ERP corrects a document your external accounting system already issued, one person prepares the correction and another approves it. You can ask for a second approver as well.",
+        "offHeading": "Off",
+        "onHeading": "On",
+        "offBody": "One person approves a correction, never whoever prepared it.",
+        "onBody": "Two people approve a correction, never whoever prepared it. On since {when}.",
+        "scope": "Applies only to corrections of documents issued outside ERP. Every other review takes one person.",
+        "approvers": "People whose role can approve here: {count}. Where ERP is bought by named seat, each of them also needs a seat.",
+        "fewOff": "With fewer than {wanted} people who can approve, a correction prepared by one of them would have nobody left to give the second approval.",
+        "fewOn": "With fewer than {wanted} people who can approve, a correction prepared by one of them has nobody left to give the second approval. Give another member a role that can approve.",
+        "turnOn": "Turn on",
+        "permanent": "Once on, it cannot be turned off.",
+        "confirmTitle": "Turn on the second approver for good?",
+        "confirmBody": "From now on two people approve each of these corrections, besides whoever prepared it. Nobody can turn this off again.",
+        "confirmBodyFew": "From now on two people approve each of these corrections, besides whoever prepared it. Nobody can turn this off again. People whose role can approve here: {count}; at least {wanted} are needed for it to work whoever prepares the correction.",
+        "confirm": "Turn on for good",
+        "turnedOn": "The second approver is on.",
+        "failed": "The second approver could not be turned on. Try again."
       }
     },
     "org": {

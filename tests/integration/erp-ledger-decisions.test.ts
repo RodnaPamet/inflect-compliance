@@ -15,6 +15,7 @@ import { randomUUID } from 'crypto';
 import { prismaTestClient } from '../helpers/db';
 import { ledgerWorld } from '../helpers/erp-ledger-fixture';
 import { runInTenantContext } from '@/lib/db-context';
+import { ConflictError } from '@/lib/errors/types';
 import type { RequestContext } from '@/app-layer/types';
 import {
     closeErpFiscalPeriod,
@@ -610,7 +611,8 @@ describe('ERP source documents at their edges', () => {
     const sale = (customerId: string, extra: Partial<ErpSourcePostingInput> = {}): ErpSourcePostingInput => ({
         eventId: evt(), sourceSystem: 'SALES', documentType: 'INVOICE', sourceId: `INV-${randomUUID().slice(0, 8)}`, revision: 1, effectType: 'REVENUE',
         subledger: 'RECEIVABLE', entryDate: '2026-01-15',
-        lines: [line('411', 'DEBIT', '120.00', { customerId, documentRef: 'INV-1' }), line('702', 'CREDIT', '120.00')],
+        lines: [line('411', 'DEBIT', '120.00', { customerId, documentRef: 'INV-1' }), line('702', 'CREDIT', '100.00'), line('4532', 'CREDIT', '20.00')],
+        alsoKeeps: ['VAT'],
         ...extra,
     });
 
@@ -632,6 +634,10 @@ describe('ERP source documents at their edges', () => {
             ['revision', { revision: 0 }],
             ['revision', { revision: 1.5 }],
             ['subledger', { subledger: 'CASH' }],
+            ['alsoKeeps', { alsoKeeps: ['BANK'] }],
+            // Only a document a subledger keeps also keeps VAT.
+            ['alsoKeeps', { subledger: undefined }],
+            ['alsoKeeps', { subledger: 'VAT' }],
         ];
         for (const [field, extra] of heads) expect(await post(extra)).toEqual(fieldInvalid(field));
 
@@ -648,19 +654,18 @@ describe('ERP source documents at their edges', () => {
         expect(await prisma.erpSourceEvent.count({ where: { bookId } })).toBe(0);
     });
 
-    it('keeps VAT out of a sale\'s hands, replays a posted one, and lets a bill write what is owed', async () => {
+    it('lets a sale keep its VAT only when it says so, and a bill write what is owed', async () => {
         const { bookId } = await chart();
         const customer = await createErpCustomer(clerk, { legalName: 'Vat Sale OOD', countryCode: 'BG' });
         const supplier = await createErpSupplier(clerk, { legalName: 'Bill Supply OOD', countryCode: 'BG' });
-        const refused = await refusal(postErpSourceEvent(clerk, bookId, sale(customer.id, {
-            lines: [line('411', 'DEBIT', '120.00', { customerId: customer.id }), line('702', 'CREDIT', '100.00'), line('4532', 'CREDIT', '20.00')],
-        })));
+        const refused = await refusal(postErpSourceEvent(clerk, bookId, sale(customer.id, { alsoKeeps: [] })));
         expect(refused).toEqual(refusedAs(409, 'ERP_CONTROL_ACCOUNT_PROTECTED'));
         expect(refused.details?.accountCode).toBe('4532');
-        const invoice = sale(customer.id, { documentDate: '2026-01-14', memo: 'Invoice one' });
+        const invoice = sale(customer.id, { alsoKeeps: ['VAT', 'VAT'], documentDate: '2026-01-14', memo: 'Invoice one' });
         const posted = await postErpSourceEvent(clerk, bookId, invoice);
         expect(posted).toEqual(expect.objectContaining({ status: 'POSTED', documentDate: '2026-01-14', memo: 'Invoice one', total: '120.00' }));
-        expect(await postErpSourceEvent(clerk, bookId, invoice)).toEqual(expect.objectContaining({ id: posted.id, replayed: true }));
+        // Naming VAT once or twice is the same document.
+        expect(await postErpSourceEvent(clerk, bookId, { ...invoice, alsoKeeps: ['VAT'] })).toEqual(expect.objectContaining({ id: posted.id, replayed: true }));
 
         const bill = await postErpSourceEvent(clerk, bookId, {
             eventId: evt(), sourceSystem: 'PURCHASE', documentType: 'BILL', sourceId: 'BILL-1', revision: 1, effectType: 'EXPENSE', subledger: 'PAYABLE',
@@ -705,6 +710,19 @@ describe('ERP source documents at their edges', () => {
         expect(await auditOf(drafted.id, 'ERP_JOURNAL_DRAFTED')).toHaveLength(1);
         expect(await auditOf(drafted.id, 'ERP_JOURNAL_POSTED')).toHaveLength(0);
         expect(await postErpJournal(controller, drafted.id, { expectedVersion: 1 })).toEqual(expect.objectContaining({ status: 'POSTED', approvedByUserId: w.user.controller }));
+    });
+
+    it('asks the caller\'s precondition before a new journal and never on a replay', async () => {
+        const { bookId } = await chart();
+        const customer = await createErpCustomer(clerk, { legalName: 'Precondition OOD', countryCode: 'BG' });
+        const voided = async () => {
+            throw new ConflictError('The document was voided.', { reason: 'TEST_DOCUMENT_VOIDED' });
+        };
+        const invoice = sale(customer.id);
+        expect(await refusal(postErpSourceEvent(clerk, bookId, { ...invoice, precondition: voided }))).toEqual(refusedAs(409, 'TEST_DOCUMENT_VOIDED'));
+        expect(await prisma.erpSourceEvent.count({ where: { bookId } })).toBe(0);
+        const posted = await postErpSourceEvent(clerk, bookId, invoice);
+        expect(await postErpSourceEvent(clerk, bookId, { ...invoice, precondition: voided })).toEqual(expect.objectContaining({ id: posted.id, replayed: true }));
     });
 
     it('stops new postings while the brake is on, and nothing else', async () => {

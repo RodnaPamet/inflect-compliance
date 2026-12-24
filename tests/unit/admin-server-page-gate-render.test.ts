@@ -128,6 +128,7 @@ const reads = {
         updatedAt: new Date('2026-12-01T00:00:00Z'),
     })),
     getCrmOrderSettings: jest.fn(async () => ({ orderPolicy: 'DIRECT', version: 1, updatedAt: new Date('2026-12-01T00:00:00Z'), openOrders: 2 })),
+    getErpCorrectionApproval: jest.fn(async () => ({ required: false, turnedOnByUserId: null, turnedOnAt: null, approvers: 2, approversWanted: 3 })),
     listCrmAccountingConnections: jest.fn(async (_ctx: unknown, _opts?: { includeDisabled?: boolean }) => ({ connections: [] })),
     listCrmChannelConnections: jest.fn(async (_ctx: unknown, _opts?: { includeRevoked?: boolean }) => ({ connections: [], truncated: false })),
     listCrmBookingSchedules: jest.fn(async (_ctx: unknown, _opts?: { includeInactive?: boolean }) => ({ items: [] })),
@@ -140,6 +141,7 @@ const reads = {
     getWorkloadToday: jest.fn(async (_ctx: unknown) => '2026-12-22'),
 };
 
+jest.mock('@/app-layer/usecases/erp/correction-approval', () => ({ __esModule: true, getErpCorrectionApproval: () => reads.getErpCorrectionApproval() }));
 jest.mock('@/app-layer/usecases/personnel', () => ({ __esModule: true, listEmployees: () => reads.listEmployees() }));
 jest.mock('@/app-layer/usecases/device', () => ({ __esModule: true, listDevices: () => reads.listDevices() }));
 jest.mock('@/app-layer/usecases/training', () => ({
@@ -335,6 +337,12 @@ jest.mock('@/app/t/[tenantSlug]/(app)/admin/crm/quote-settings/QuoteSettingsClie
         return null;
     },
 }));
+jest.mock('@/app/t/[tenantSlug]/(app)/admin/erp/CorrectionApprovalClient', () => ({
+    __esModule: true,
+    CorrectionApprovalClient: function CorrectionApprovalClient() {
+        return null;
+    },
+}));
 jest.mock('@/app/t/[tenantSlug]/(app)/admin/crm/order-settings/OrderSettingsClient', () => ({
     __esModule: true,
     OrderSettingsClient: function OrderSettingsClient() {
@@ -366,6 +374,8 @@ import CrmChannelSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/channel
 import CrmBookingScheduleSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/booking-schedules/page';
 import CrmAutomationRulesPage from '@/app/t/[tenantSlug]/(app)/admin/crm/automation-rules/page';
 import { AutomationRulesClient } from '@/app/t/[tenantSlug]/(app)/admin/crm/automation-rules/AutomationRulesClient';
+import ErpCorrectionApprovalPage from '@/app/t/[tenantSlug]/(app)/admin/erp/page';
+import { CorrectionApprovalClient } from '@/app/t/[tenantSlug]/(app)/admin/erp/CorrectionApprovalClient';
 import CrmRuleTemplatesPage from '@/app/t/[tenantSlug]/(app)/admin/crm/rule-templates/page';
 import { RuleTemplatesClient } from '@/app/t/[tenantSlug]/(app)/admin/crm/rule-templates/RuleTemplatesClient';
 import AgentBuilderPage from '@/app/t/[tenantSlug]/(app)/admin/agent-builder/page';
@@ -442,6 +452,7 @@ const PAGES: Record<string, unknown> = {
     '/admin/crm/automation-rules': CrmAutomationRulesPage,
     '/admin/agent-builder': AgentBuilderPage,
     '/admin/crm/rule-templates': CrmRuleTemplatesPage,
+    '/admin/erp': ErpCorrectionApprovalPage,
     '/admin/devices': DevicesPage,
     '/admin/integrations/[connectionId]/reconciliation': ReconciliationPage,
     '/admin/dsar-requests': DsarPage,
@@ -847,6 +858,35 @@ describe('CRM products and quote settings — the sales manager key (P06.3d)', (
         const el = await render('/admin/crm/stock', role);
         expect(el.type).not.toBe(ForbiddenPage);
         expect(reads.listCrmStockConnections).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('ERP correction approval — the approver key (P16.H)', () => {
+    test.each(['EDITOR', 'AUDITOR', 'AI_ADMIN'])('a %s gets the forbidden page and nothing is read', async (role) => {
+        expectAdminForbidden(await render('/admin/erp', role));
+        expect(readsStarted()).toEqual([]);
+    });
+
+    test('an ADMIN whose custom role withholds erp_accounting.accounting_approve gets the forbidden page', async () => {
+        const base = getPermissionsForRole('ADMIN');
+        currentCtx = makeRequestContext('ADMIN', {
+            tenantSlug: 'acme',
+            membershipRole: 'ADMIN',
+            appPermissions: { ...base, erp_accounting: { ...base.erp_accounting, accounting_approve: false } },
+        });
+        const el = await (ErpCorrectionApprovalPage as unknown as PageFn)({
+            params: Promise.resolve({ tenantSlug: 'acme' }),
+            searchParams: Promise.resolve({}),
+        });
+        expectAdminForbidden(el);
+        expect(reads.getErpCorrectionApproval).not.toHaveBeenCalled();
+    });
+
+    test.each(['ADMIN', 'OWNER'])('an %s reads the setting once and gets the page', async (role) => {
+        const el = await render('/admin/erp', role);
+        expect(el.type).not.toBe(ForbiddenPage);
+        expect(reads.getErpCorrectionApproval).toHaveBeenCalledTimes(1);
+        expect(find(el, CorrectionApprovalClient)?.props.initial).toEqual({ required: false, turnedOnAt: null, approvers: 2, approversWanted: 3 });
     });
 });
 

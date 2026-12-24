@@ -20,18 +20,18 @@
  * ═══ AN AUDIT FIRM IS NOT OFFERED A MODULE ═══
  *
  * An audit-edition organization is refused a grant (409,
- * `MODULE_NOT_OFFERED_TO_EDITION`). This follows the proposed answer to U16
- * (modules mix freely, audit firms apart), which is still open; the edition
- * gate refuses a module path in the audit edition anyway, so a grant there
- * would be dead weight the operator could mistake for access.
+ * `MODULE_NOT_OFFERED_TO_EDITION`). That is owner decision U16 (2026-12-22):
+ * modules mix freely, audit firms apart. The edition gate refuses a module
+ * path in the audit edition anyway, so a grant there would be dead weight the
+ * operator could mistake for access.
  *
  * ═══ PM IS NOT COMBINED WITH CRM OR ERP YET ═══
  *
  * Owner decision 836 (U16's rows for Islestone's module): PM alone in an
  * EXPLICIT organization, PM with GRC in a legacy Compliance organization, and
- * PM with CRM or ERP only after U16 is decided for them. So a grant of PM to
- * an organization holding CRM or ERP is refused, and so is a grant of CRM or
- * ERP to one holding PM (409 `MODULE_COMBINATION_NOT_OFFERED`). The check and
+ * PM never beside CRM or ERP: U16 was decided for GRC, CRM and ERP and says
+ * nothing about PM. So a grant of PM to an organization holding CRM or ERP is
+ * refused, and so is a grant of CRM or ERP to one holding PM (409 `MODULE_COMBINATION_NOT_OFFERED`). The check and
  * the write share one transaction under the organization's grant lock, so two
  * grants at once cannot both pass it. A withdrawal is never refused.
  *

@@ -40,6 +40,19 @@
     }
   },
   "ERP": {
+    "FileRecord": {
+      "kinds": [
+        "read",
+        "write"
+      ],
+      "reason": "A captured supplier bill's original is registered in the platform's file register beside ERP's own bill row (P16.2), and read back to serve and verify the original by its SHA-256. As a service, ERP would call the storage service's register-a-file and read-a-file APIs."
+    },
+    "TenantMembership": {
+      "kinds": [
+        "read"
+      ],
+      "reason": "The page that asks for a second approver (P16.H) shows how many ACTIVE members hold a role that can approve accounting, because the choice cannot be undone. As a service, ERP would call the identity service's member lookup."
+    },
     "Vendor": {
       "kinds": [
         "read"

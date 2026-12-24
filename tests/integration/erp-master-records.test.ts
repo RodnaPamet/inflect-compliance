@@ -322,12 +322,13 @@ describe('ERP master records (P14.1)', () => {
             .rejects.toThrow(/ERP_CRM_MAPPING_FIXED/);
     });
 
-    it('refuses by key and by module: reader reads, auditor and a workspace without ERP do not', async () => {
+    it('refuses by key and by module: reader and auditor read and change nothing, a workspace without ERP reads nothing', async () => {
         const reader = await ctxOf(T1, user.reader);
         expect((await listErpCustomers(reader)).items.length).toBeGreaterThan(0);
         expect(await reasonOf(createErpCustomer(reader, { legalName: 'Nope', countryCode: 'BG' }))).toBe('ERP_RECORDS_MANAGE_REQUIRED');
         const auditor = await ctxOf(T1, user.auditor);
-        expect(await reasonOf(listErpCustomers(auditor))).toBe('ERP_VIEW_REQUIRED');
+        expect((await listErpCustomers(auditor)).items.length).toBeGreaterThan(0);
+        expect(await reasonOf(createErpCustomer(auditor, { legalName: 'Nope', countryCode: 'BG' }))).toBe('ERP_RECORDS_MANAGE_REQUIRED');
         const owner3 = await ctxOf(T3, user.owner3);
         expect(await statusOf(listErpCustomers(owner3))).toBe(404);
         const denials = await prisma.auditLog.count({ where: { tenantId: T1, action: 'AUTHZ_DENIED', entity: 'ErpCustomer' } });
