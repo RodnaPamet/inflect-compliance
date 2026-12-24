@@ -164,7 +164,7 @@ function queueRow(id: string, projectIds: readonly string[], force: boolean, ver
     if (version !== undefined) entry.version = Math.max(entry.version ?? 0, version);
     for (const p of projectIds) entry.projectIds.add(p);
     pendingRows.set(id, entry);
-    if (!rowTimer) rowTimer = setTimeout(() => void flushRows(), ROW_BATCH_MS);
+    scheduleRows(ROW_BATCH_MS);
 }
 
 function queuePart(id: string, part: WorkItemPart): void {
@@ -345,12 +345,17 @@ async function placeBatch(batch: Map<string, PendingRow>): Promise<void> {
     }
 }
 
+/** Ask for the waiting rows in `ms`, unless none wait or a batch is already due. */
+function scheduleRows(ms: number): void {
+    if (pendingRows.size > 0 && !rowTimer) rowTimer = setTimeout(() => void flushRows(), ms);
+}
+
 async function flushRows(): Promise<void> {
     rowTimer = null;
     // One batch at a time: a batch's reads finish before the next is taken.
     if (flushing) {
         await flushing;
-        if (pendingRows.size && !rowTimer) rowTimer = setTimeout(() => void flushRows(), ROW_BATCH_MS);
+        scheduleRows(ROW_BATCH_MS);
         return;
     }
     const batch = new Map<string, PendingRow>();
@@ -367,7 +372,7 @@ async function flushRows(): Promise<void> {
             flushing = null;
         });
     await flushing;
-    if (pendingRows.size && !rowTimer) rowTimer = setTimeout(() => void flushRows(), 0);
+    scheduleRows(0);
 }
 
 function flushParts(): void {
