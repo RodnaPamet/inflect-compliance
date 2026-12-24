@@ -155,6 +155,7 @@ const CAPABILITY_PARENTS: ReadonlyMap<string, readonly string[]> = new Map([
     // confirmation token under its literal sibling.
     ['/pm-forms', ['confirm'] as readonly string[]],
     ['/pm-forms/confirm', [] as readonly string[]],
+    ['/api/pm-intake/forms', [] as readonly string[]],
 ]);
 
 /**
