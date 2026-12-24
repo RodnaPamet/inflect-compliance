@@ -58,6 +58,10 @@ jest.mock('@/app-layer/usecases/financial-year-end', () => ({
     __esModule: true,
     getFinancialYearEnd: async () => ({ financialYearEnd: null }),
 }));
+jest.mock('@/app-layer/usecases/notes-vault', () => ({
+    __esModule: true,
+    readNotesVault: async () => ({ search: { searchable: false, why: 'NOTES_NOT_MEASURED' }, vault: null }),
+}));
 jest.mock('@/app-layer/usecases/workspace-language', () => ({
     __esModule: true,
     getWorkspaceLanguage: () => getWorkspaceLanguage(),
