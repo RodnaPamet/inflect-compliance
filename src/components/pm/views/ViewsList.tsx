@@ -12,6 +12,7 @@ import { useMemo } from 'react';
 
 import { EntityListPage } from '@/components/layout/EntityListPage';
 import { createColumns } from '@/components/ui/table';
+import { TableTitleCell } from '@/components/ui/table-title-cell';
 import { useSavedViews } from '@/components/pm/work-items/data/use-saved-views';
 import type { SavedViewData } from '@/lib/pm/work-items/types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
@@ -33,9 +34,9 @@ export function ViewsList({ title }: { title: string }) {
                     id: 'name',
                     header: tList('col.name'),
                     cell: ({ row }) => (
-                        <a href={tenantHref(savedViewHref(row.original))} className="text-content-emphasis hover:underline">
+                        <TableTitleCell href={tenantHref(savedViewHref(row.original))}>
                             {row.original.name}
-                        </a>
+                        </TableTitleCell>
                     ),
                 },
                 { id: 'scope', header: tList('col.scope'), cell: ({ row }) => row.original.project?.name ?? tList('scopeWorkspace') },
