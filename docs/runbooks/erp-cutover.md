@@ -220,7 +220,57 @@ A book made after the restore point is not in the database. Its lines are
 settled outside ERP. If the book is made again, it starts above the highest
 number the lost one gave.
 
-### 4.6 Record it
+### 4.6 After the release
+
+1. **Check that the held back events were published again.** The release is
+   saved first and the events are queued after it, so a process that dies in
+   between leaves ERP released and some events waiting for nobody. The page
+   warns when some could not be queued. An hour later look in the worker's log
+   for `module outbox: published events not consumed`, or read the database:
+
+   ```sql
+   SELECT "id", "eventName", "publishedAt" FROM "ModuleOutboxEvent"
+   WHERE "tenantId" = '<workspace id>' AND "module" = 'ERP'
+     AND "publishedAt" IS NOT NULL AND "consumedAt" IS NULL;
+   ```
+
+   No rows: done. If rows stay, nothing is lost and nothing was sent twice: an
+   event of ERP only asks for a look and opens a task. A release cannot be
+   repeated, so do that look by hand. For `erp.effect.unconfirmed` read the
+   Unconfirmed list of each book; for a book a cutover switched on, the daily
+   watch also opens the missing tasks. For `erp.authority.changed` read
+   `GET /api/t/:slug/erp/books/:bookId/authority-check`. Never place a new hold
+   to have events published again, and never edit an event's row.
+
+2. **Enter the invoices ERP does not have.** Restored from before the cutover,
+   the database does not know ERP as the issuer, so an invoice ERP gave after it
+   cannot be recorded again and is settled outside ERP. Its number is never
+   given again and its sale is never invoiced again, but it is in neither the
+   ledger nor the VAT return. For each one, before its month's VAT return is
+   approved and before the month is locked:
+   - record it by hand in the month's VAT documents (**Record** on the VAT
+     page), with the invoice's own number, days, customer and amounts and the
+     reference of the customer's copy;
+   - post a journal by hand for it, and a second person checks it. The
+     customers' account takes no journal by hand
+     (`ERP_CONTROL_ACCOUNT_PROTECTED`), so the accountant names the account the
+     money owed is kept on until it is paid;
+   - compare both with the list of lines settled outside ERP.
+
+3. **Finish the cutover again.** Where the restore point is before the
+   activation, the areas are planned or frozen as they were then, and ERP issues
+   nothing in them. Unfreeze, freeze again and have the new figures signed
+   (section 2). The next number stays above the highest one stated.
+
+4. **Keep CRM's finance entries on hold.** An entry whose invoice ERP or finance
+   already gave is queued again in the restored CRM. Once CRM is released, only
+   its hold with the reason `DUPLICATE` stops finance from handing it off or
+   issuing it again. Finance places it on every such entry before CRM's release
+   and does not take it off. CRM's check asks only about the entries its own
+   manifest names in `handedOff`, so name them all there
+   (`docs/runbooks/crm-pilot.md`, section 3).
+
+### 4.7 Record it
 
 Keep with the evidence: the manifest, the restore point, when ERP was held and
 released, the last checks with the OBJECTS digest, and how each line was
