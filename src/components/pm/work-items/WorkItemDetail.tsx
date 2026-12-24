@@ -4,8 +4,8 @@
  * A PM work item's detail, as a full page (`variant="page"`, inside
  * `EntityDetailLayout`) and as the sheet the list opens (`variant="sheet"`)
  * (Islestone module A3; Islestone's `WorkItemDetail.tsx`, same licensor, cut
- * to the fields of the areas built so far: goals, estimates, reviews, time,
- * attachments and presence arrive with theirs). Both read the same SWR keys,
+ * to the fields of the areas built so far: goals, reviews, attachments
+ * and presence arrive with theirs). Both read the same SWR keys,
  * so a change made in either is the other's at once, and in every list.
  *
  * The type's field set (A10b): a hidden field with no value is not offered, a
@@ -22,6 +22,7 @@ import { useTranslations } from 'next-intl';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { EntityDetailLayout, type EntityDetailLayoutProps } from '@/components/layout/EntityDetailLayout';
+import { TimePanel } from '@/components/pm/time/TimePanel';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker/date-picker';
 import { parseYMD, toYMD } from '@/components/ui/date-picker/date-utils';
@@ -32,6 +33,7 @@ import { ToggleGroup } from '@/components/ui/toggle-group';
 import { useGuardedPush } from '@/lib/nav/use-guarded-push';
 import { itemTextPlainText } from '@/lib/pm/item-text';
 import { useTenantHref } from '@/lib/tenant-context-provider';
+import { countedEstimate } from '@/lib/pm/work-items/estimate';
 import { fieldSetGaps, isClosedCategory, isFieldEmpty, requirementOf, type BuiltInField, type FieldKey, type FieldValues } from '@/lib/pm/work-items/field-sets';
 import type { WorkItemRow } from '@/lib/pm/work-items/types';
 
@@ -42,6 +44,7 @@ import { toRow, useWorkItemMutations } from './data/use-work-item-mutations';
 import { useProjectCustomFields } from './data/use-custom-fields';
 import { useFieldSet } from './data/use-field-sets';
 import { CustomFieldInput } from './fields/CustomFieldInput';
+import { EstimateInput } from './fields/EstimateInput';
 import { PinnedAnswer, useMarkAnswer } from './detail/AnswerControls';
 import { ActivityPanel, CommentsPanel, LinksPanel, RelationsPanel, WatchersPanel } from './detail/collab-panels';
 import { draftBasis, followDraft, type DraftBase } from './detail/draft-basis';
@@ -107,6 +110,8 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
     const liveFields = useMemo(() => projectFields.filter((f) => !f.archived && f.projectId === item?.projectId), [projectFields, item?.projectId]);
     // The type's field set (A10b), from the server's rules.
     const fieldSet = useFieldSet(item?.typeId, item?.projectId, liveFields.map((f) => f.id));
+    // The estimate (A19b): shown and written in the item's team's current unit only.
+    const estimateUnit = config.estimateUnitOfTeam(item?.teamId) ?? null;
     const [tab, setTab] = useState<DetailTab>('overview');
 
     // The title follows the server only while the person has not changed it.
@@ -157,6 +162,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
               cycleId: item.cycleId,
               milestoneId: item.milestoneId,
               answerCommentId: item.answerCommentId ?? null,
+              estimate: countedEstimate(estimateUnit, item),
               customFields: item.customFields ?? {},
           }
         : {};
@@ -242,6 +248,11 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                     <MilestonePicker id={`pm-milestone-${item.id}`} label={t('fields.milestone')} projectId={item.projectId} value={item.milestoneId} disabled={!mayEdit} onChange={(milestoneId) => void mutations.setMilestone(row, milestoneId)} />
                 </PropertyRow>
             )}
+            {estimateUnit && offers('estimate') && (
+                <PropertyRow label={t('fields.estimate')} htmlFor={`pm-estimate-${item.id}`} required={requiredMark('estimate')}>
+                    <EstimateInput id={`pm-estimate-${item.id}`} unit={estimateUnit} value={countedEstimate(estimateUnit, item)} disabled={!mayEdit} onChange={(value) => void mutations.setEstimate(row, estimateUnit, value)} />
+                </PropertyRow>
+            )}
             {offers('dueDate') && (
                 <PropertyRow label={t('fields.dueDate')} htmlFor={`pm-due-${item.id}`} required={requiredMark('dueDate')}>
                     <DatePicker id={`pm-due-${item.id}`} value={parseYMD(item.dueDate)} disabled={!mayEdit} clearable onChange={(d) => void mutations.updateFields(row, { dueDate: toYMD(d) })} />
@@ -324,6 +335,7 @@ export function WorkItemDetail({ workItemId, variant, onOpenItem, onDeleted, bac
                             </section>
                         )}
                         <PinnedAnswer item={item} row={row} canEdit={mayEdit} />
+                        {(can.time?.view || can.time?.track) && <TimePanel itemId={item.id} itemKey={item.key} tracks={can.time.track} estimateMinutes={estimateUnit === 'HOURS' ? (item.estimateMinutes ?? null) : null} />}
                         <WatchersPanel workItemId={item.id} canEdit={mayEdit} />
                     </div>
                 );

@@ -3,11 +3,12 @@
 /**
  * The PM module's settings → Teams: every team, each linking to its workflow;
  * create (the server seeds the workflow and, for a first team, the work item
- * types), rename, and delete with the undo toast (the server refuses a team
- * that still has projects, and the row comes back with its reason).
+ * types), edit (the name and, with A19b, how the team estimates: Points,
+ * Hours or Off; changing it moves no value), and delete with the undo toast
+ * (the server refuses a team that still has projects, and the row comes back
+ * with its reason).
  *
- * Islestone module A4a: Islestone's `TeamsSettings.tsx`, same licensor, cut
- * to A2's teams (no estimate unit: estimates are a later part).
+ * Islestone module A4a: Islestone's `TeamsSettings.tsx`, same licensor.
  */
 import { Plus } from 'lucide-react';
 import Link from 'next/link';
@@ -20,6 +21,8 @@ import { Button } from '@/components/ui/button';
 import { FormField } from '@/components/ui/form-field';
 import { useToast } from '@/components/ui/hooks';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { createColumns } from '@/components/ui/table';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 
@@ -27,7 +30,9 @@ import { PM_SETTINGS_PAGES, refusalText, SETTINGS_PATHS, type PmSettingsAffordan
 import { SettingsFormModal } from './SettingsFormModal';
 import { useUndoDelete, withoutRow } from './use-undo-delete';
 
-type Editing = { mode: 'create' } | { mode: 'rename'; team: SettingsTeam } | null;
+type Editing = { mode: 'create' } | { mode: 'edit'; team: SettingsTeam } | null;
+const UNIT_CHOICES = ['OFF', 'POINTS', 'HOURS'] as const;
+type UnitChoice = (typeof UNIT_CHOICES)[number];
 
 export function TeamsSettings({ affordances, back }: { affordances: PmSettingsAffordances; back?: PageHeaderBack }) {
     const t = useTranslations('modules.pm.settings');
@@ -38,7 +43,14 @@ export function TeamsSettings({ affordances, back }: { affordances: PmSettingsAf
     const undoDelete = useUndoDelete();
     const [editing, setEditing] = useState<Editing>(null);
     const [name, setName] = useState('');
+    const [unit, setUnit] = useState<UnitChoice>('OFF');
     const canManage = affordances.manageWorkConfig;
+
+    const open = (next: Exclude<Editing, null>) => {
+        setName(next.mode === 'edit' ? next.team.name : '');
+        setUnit(next.mode === 'edit' ? (next.team.estimateUnit ?? 'OFF') : 'OFF');
+        setEditing(next);
+    };
 
     const columns = useMemo(
         () =>
@@ -53,10 +65,15 @@ export function TeamsSettings({ affordances, back }: { affordances: PmSettingsAf
                     ),
                 },
                 {
+                    id: 'estimates',
+                    header: t('teams.col.estimates'),
+                    cell: ({ row }) => <span className="text-sm text-content-muted">{t(`teams.estimateUnit.${row.original.estimateUnit ?? 'OFF'}`)}</span>,
+                },
+                {
                     id: 'actions',
                     header: t('common.actions'),
                     cell: ({ row }) => (
-                        <div className="flex flex-wrap gap-tight">
+                        <div className="flex flex-wrap items-center gap-tight">
                             <Link
                                 href={tenantHref(PM_SETTINGS_PAGES.team(row.original.id))}
                                 aria-label={t('teams.editWorkflowNamed', { name: row.original.name })}
@@ -69,12 +86,9 @@ export function TeamsSettings({ affordances, back }: { affordances: PmSettingsAf
                                     <Button
                                         variant="ghost"
                                         size="sm"
-                                        text={t('common.rename')}
-                                        aria-label={t('common.renameNamed', { name: row.original.name })}
-                                        onClick={() => {
-                                            setName(row.original.name);
-                                            setEditing({ mode: 'rename', team: row.original });
-                                        }}
+                                        text={t('common.edit')}
+                                        aria-label={t('common.editNamed', { name: row.original.name })}
+                                        onClick={() => open({ mode: 'edit', team: row.original })}
                                     />
                                     <Button
                                         variant="ghost"
@@ -105,10 +119,15 @@ export function TeamsSettings({ affordances, back }: { affordances: PmSettingsAf
         if (!value) return t('common.nameRequired');
         try {
             if (editing.mode === 'create') {
-                await send('POST', SETTINGS_PATHS.teams, { name: value });
+                const created = await send<SettingsTeam>('POST', SETTINGS_PATHS.teams, { name: value });
+                if (unit !== 'OFF') await send('PATCH', SETTINGS_PATHS.team(created.id), { estimateUnit: unit });
                 toast.success(t('teams.created', { name: value }));
             } else {
-                await send('PATCH', SETTINGS_PATHS.team(editing.team.id), { name: value });
+                const nextUnit = unit === 'OFF' ? null : unit;
+                await send('PATCH', SETTINGS_PATHS.team(editing.team.id), {
+                    name: value,
+                    ...(nextUnit !== (editing.team.estimateUnit ?? null) ? { estimateUnit: nextUnit } : {}),
+                });
             }
             // A first team also seeds the work item types.
             await revalidate(SETTINGS_PATHS.teams, SETTINGS_PATHS.types);
@@ -130,10 +149,7 @@ export function TeamsSettings({ affordances, back }: { affordances: PmSettingsAf
                         variant="primary"
                         icon={<Plus className="size-4" aria-hidden />}
                         text={t('teams.create')}
-                        onClick={() => {
-                            setName('');
-                            setEditing({ mode: 'create' });
-                        }}
+                        onClick={() => open({ mode: 'create' })}
                     />
                 ) : undefined,
             }}
@@ -152,13 +168,27 @@ export function TeamsSettings({ affordances, back }: { affordances: PmSettingsAf
             <SettingsFormModal
                 open={editing !== null}
                 onOpenChange={(v) => !v && setEditing(null)}
-                title={editing?.mode === 'rename' ? t('teams.renameTitle') : t('teams.createTitle')}
-                submitLabel={editing?.mode === 'rename' ? t('common.save') : t('teams.createSubmit')}
+                title={editing?.mode === 'edit' ? t('teams.editTitle') : t('teams.createTitle')}
+                submitLabel={editing?.mode === 'edit' ? t('common.save') : t('teams.createSubmit')}
                 onSubmit={submit}
             >
                 <FormField label={t('common.name')} required>
                     <Input id="pm-team-name-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} />
                 </FormField>
+                <div className="space-y-tight">
+                    <Label id="pm-team-estimate-unit-label">{t('teams.estimateUnit.legend')}</Label>
+                    <RadioGroup value={unit} onValueChange={(v) => setUnit(v as UnitChoice)} aria-labelledby="pm-team-estimate-unit-label" aria-describedby="pm-team-estimate-unit-hint">
+                        {UNIT_CHOICES.map((choice) => (
+                            <div key={choice} className="flex items-center gap-tight">
+                                <RadioGroupItem id={`pm-team-estimate-unit-${choice}`} value={choice} />
+                                <Label htmlFor={`pm-team-estimate-unit-${choice}`}>{t(`teams.estimateUnit.${choice}`)}</Label>
+                            </div>
+                        ))}
+                    </RadioGroup>
+                    <p id="pm-team-estimate-unit-hint" className="text-xs text-content-muted">
+                        {t('teams.estimateUnit.hint')}
+                    </p>
+                </div>
             </SettingsFormModal>
         </EntityListPage>
     );

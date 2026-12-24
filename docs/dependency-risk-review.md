@@ -668,6 +668,59 @@ known way to accept an answer that should be refused.
 | **Audit** | `npm audit --omit=dev` reports 0 vulnerabilities after the addition. |
 | **Decision** | **Adopt.** Both in `dependencies`; the `REVIEWED` floor is major 14 for each. |
 
+## Review — 2026-12-22 — the PM timeline's chart
+
+### `@svar-ui/react-gantt` — `2.8.3` (exact)
+
+SVAR's chart widget, MIT core, for the PM module's timeline (Islestone module
+A15; Islestone's decision 182, where the same version ships). Reviewed on
+ground (d): **the licence was read for this version and binds the range.**
+
+**Where it is used.** One file imports it,
+`src/components/pm/work-items/timeline/svar-adapter.tsx`, loaded through
+`import()` when a person opens a timeline's chart. It is browser code: nothing
+on the server reads it.
+
+**Classification.** `dependencies`, as every package the client bundle holds.
+It brings 30 installed `@svar-ui` packages and three nested copies of
+`date-fns` 3.6.0, all MIT, and no peer mismatch. They are 117 MB on disk
+(source maps and a second full build), which the worker image's pruned tree
+carries and the app image's standalone trace does not.
+
+**Why the pin is exact.** Both upstream repositories were GPL-3.0 before 2.4.3,
+the old package name `wx-react-gantt` still is, and the vendor sells a PRO
+edition whose options the core's types still declare. So a bump is a licence
+reading first. `tests/guards/pm-svar-core-only.test.ts` holds each `@svar-ui`
+package at a version whose MIT declaration was read, refuses a PRO, trial or
+`wx-` name, and gives the widget only the props on a closed list.
+
+**It is patched.** `patches/@svar-ui+react-grid+2.7.7.patch` changes five lines
+of the browser file of its grid (`dist/index.es.js`): rows are counted from 1
+over the whole list, and a list whose rows open and close is a `treegrid` with
+levels, as ARIA asks. An update stops at `npm ci` when the patch no longer fits:
+read the new file first, then delete or renew the patch.
+
+**Exposure.** Work-item titles reach it and are drawn as React text. The parts
+of its tree that could load something are never rendered: its themes load an
+icon font from the vendor's CDN unless told not to (`fonts={false}`, asserted),
+and its rich-text editor would load scripts from two CDNs. No editor is
+rendered and `show-editor` is refused, which is what holds: `strict-dynamic` in
+our CSP would let a script that trusted code adds run. It writes nothing: the
+adapter refuses every action that changes a task or a link.
+
+**Its notice.** The MIT notice is in the installed packages' `license.txt`; the
+minified browser bundle carries none. Islestone's owner chose that (its
+decision 199) and recorded it as a known risk; the question is open here.
+
+### Summary — 2026-12-22
+
+| Package | Classification | Version | Decision |
+|---------|----------------|---------|----------|
+| `@svar-ui/react-gantt` | `dependencies` ✓ | `2.8.3` exact | Adopt; the exact version is a licence pin, not a floor |
+
+`npm audit --omit=dev --audit-level=moderate` reports 0 findings after the
+install, and `npm run license:check` passes.
+
 ## Re-running this review
 
 When auditing the next batch of dependencies, copy the per-package

@@ -172,6 +172,16 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
         ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM work item' }),
     [`${T}/pm/forms/[formId]`]: async () =>
         ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM intake form' }),
+    // A public intake form (A9b2) opens only in a workspace that holds PM, and
+    // its confirmation token is stored hashed.
+    ['/pm-forms/[publicId]']: async () =>
+        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM intake form' }),
+    ['/pm-forms/confirm/[token]']: async () =>
+        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM intake request' }),
+    [`${T}/pm/pages/[pageId]`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM page' }),
+    [`${T}/pm/projects/[projectKey]/pages`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM project' }),
     [`${T}/admin/pm/teams/[teamId]`]: async () =>
         ({ uncaptured: 'the seed workspace holds no PM grant', fixture: 'PM team' }),
     [`${T}/admin/pm/work-item-types/[typeId]`]: async () =>

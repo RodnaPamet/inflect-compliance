@@ -2,14 +2,19 @@
 
 /**
  * Settings → Intake's form builder (Islestone module A8; Islestone's
- * `IntakeFormBuilder.tsx`, same licensor, without the public form's access
- * and requester questions, which come with A9): a form's name, whether it is
+ * `IntakeFormBuilder.tsx`, same licensor): a form's name, whether it is
  * published, its intro and confirmation text, and its fields (kind, label,
  * help, required, a select's options, the project custom field it fills on
  * accept), each moved up or down by a button. The preview renders the same
  * component as the form's page. The server validates and sanitises the
  * definition; its refusal is shown here with the person's work kept. An edit
  * sends the form's version in `If-Match`.
+ *
+ * A9b2: who may send through it, members or anyone with the link (offered
+ * only while public forms are open on the deployment, or to turn a public
+ * form back into a members' one), and, for a public form, whether it asks for
+ * the requester's name and address. The preview of a public form is the
+ * public page's own form.
  */
 import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
@@ -27,9 +32,11 @@ import {
     FIELD_KIND_FILLS,
     INTAKE_FIELD_KINDS,
     INTAKE_LIMITS,
+    INTAKE_REQUESTER_ASKS,
     IntakeFormDefinitionSchema,
     nextFieldId,
     type IntakeFieldKind,
+    type IntakeRequesterAsk,
     type IntakeFormDefinition,
 } from '@/lib/pm/intake/form-definition';
 import type { IntakeFormData } from '@/lib/pm/intake/types';
@@ -51,6 +58,9 @@ interface BuilderField {
 interface BuilderValues {
     name: string;
     published: boolean;
+    access: 'MEMBERS' | 'PUBLIC';
+    requesterName: IntakeRequesterAsk;
+    requesterEmail: IntakeRequesterAsk;
     intro: string;
     confirmation: string;
     fields: BuilderField[];
@@ -63,6 +73,9 @@ function toValues(form: IntakeFormData | null): BuilderValues {
     return {
         name: form?.name ?? '',
         published: form ? form.published : true,
+        access: form?.access ?? 'MEMBERS',
+        requesterName: d?.requester.name ?? 'OFF',
+        requesterEmail: d?.requester.email ?? 'OFF',
         intro: d?.intro ?? '',
         confirmation: d?.confirmation ?? '',
         fields: (d?.fields ?? []).map((f) => ({
@@ -77,10 +90,10 @@ function toValues(form: IntakeFormData | null): BuilderValues {
     };
 }
 
-/** The builder's values as a definition (unvalidated: the server is the judge). A form's requester rules are kept. */
-export function definitionOf(v: Pick<BuilderValues, 'intro' | 'confirmation' | 'fields'>, requester: IntakeFormDefinition['requester'] = { name: 'OFF', email: 'OFF' }): IntakeFormDefinition {
+/** The builder's values as a definition (unvalidated: the server is the judge). */
+function definitionOf(v: Pick<BuilderValues, 'intro' | 'confirmation' | 'fields' | 'requesterName' | 'requesterEmail'>): IntakeFormDefinition {
     return {
-        requester,
+        requester: { name: v.requesterName, email: v.requesterEmail },
         intro: v.intro,
         confirmation: v.confirmation,
         fields: v.fields.map((f) => ({
@@ -107,12 +120,15 @@ export function IntakeFormBuilder({
     onOpenChange,
     projectId,
     form,
+    publicForms = false,
 }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     projectId: string;
     /** The form to edit; `null` creates one. */
     form: IntakeFormData | null;
+    /** Whether public forms are open on this deployment (asked on the server). */
+    publicForms?: boolean;
 }) {
     const t = useTranslations('modules.pm.settings.intake.builder');
     const tKind = useTranslations('modules.pm.settings.intake.kind');
@@ -123,7 +139,14 @@ export function IntakeFormBuilder({
     const [preview, setPreview] = useState<IntakeFormDefinition | null>(null);
     const kindOptions = INTAKE_FIELD_KINDS.map((k) => ({ value: k, label: tKind(k) }));
     const watched = useWatch({ control, name: 'fields' });
-    const requester = form?.definition.requester;
+    const access = useWatch({ control, name: 'access' });
+    const accessOptions = [
+        { value: 'MEMBERS' as const, label: t('accessMembers') },
+        { value: 'PUBLIC' as const, label: t('accessPublic') },
+    ];
+    const askOptions = INTAKE_REQUESTER_ASKS.map((a) => ({ value: a, label: t(`ask.${a}`) }));
+    // A members' form may be made public only while public forms are open; a public one may always go back.
+    const offerAccess = publicForms || form?.access === 'PUBLIC';
 
     const fieldOptionsFor = useMemo(
         () => (kind: IntakeFieldKind) => [
@@ -136,12 +159,13 @@ export function IntakeFormBuilder({
     const submit = async (): Promise<string | null> => {
         let refusal: string | null = null;
         await handleSubmit(async (v) => {
-            const definition = definitionOf(v, requester);
+            const definition = definitionOf(v);
+            const access = offerAccess ? { access: v.access } : {};
             try {
                 if (form) {
-                    await send('PATCH', INTAKE_PATHS.form(form.id), { name: v.name, definition, published: v.published }, form.version);
+                    await send('PATCH', INTAKE_PATHS.form(form.id), { name: v.name, definition, published: v.published, ...access }, form.version);
                 } else {
-                    await send('POST', '/pm/intake/forms', { projectId, name: v.name, definition, published: v.published });
+                    await send('POST', '/pm/intake/forms', { projectId, name: v.name, definition, published: v.published, ...access });
                 }
             } catch (err) {
                 refusal = intakeRefusal(err, t('failed'));
@@ -171,6 +195,46 @@ export function IntakeFormBuilder({
                     {t('published')}
                 </label>
             </div>
+            {offerAccess && (
+                <FormField label={t('access')} description={access === 'PUBLIC' ? t('accessPublicHint') : t('accessMembersHint')}>
+                    <Controller
+                        control={control}
+                        name="access"
+                        render={({ field }) => (
+                            <Combobox
+                                id="pm-intake-form-access"
+                                selected={accessOptions.find((o) => o.value === field.value) ?? accessOptions[0]!}
+                                setSelected={(o) => o && field.onChange(o.value)}
+                                options={accessOptions.filter((o) => o.value === 'MEMBERS' || publicForms || field.value === 'PUBLIC')}
+                                caret
+                                buttonProps={{ 'aria-label': t('access') }}
+                            />
+                        )}
+                    />
+                </FormField>
+            )}
+            {access === 'PUBLIC' && (
+                <div className="grid grid-cols-1 gap-tight sm:grid-cols-2">
+                    {(['requesterName', 'requesterEmail'] as const).map((key) => (
+                        <FormField key={key} label={t(key === 'requesterName' ? 'askName' : 'askEmail')}>
+                            <Controller
+                                control={control}
+                                name={key}
+                                render={({ field }) => (
+                                    <Combobox
+                                        id={`pm-intake-form-${key}`}
+                                        selected={askOptions.find((o) => o.value === field.value) ?? askOptions[0]!}
+                                        setSelected={(o) => o && field.onChange(o.value)}
+                                        options={askOptions}
+                                        caret
+                                        buttonProps={{ 'aria-label': t(key === 'requesterName' ? 'askName' : 'askEmail') }}
+                                    />
+                                )}
+                            />
+                        </FormField>
+                    ))}
+                </div>
+            )}
             <FormField label={t('intro')}>
                 <Textarea id="pm-intake-form-intro" rows={2} maxLength={INTAKE_LIMITS.intro} {...register('intro')} />
             </FormField>
@@ -280,13 +344,18 @@ export function IntakeFormBuilder({
                     text={preview ? t('hidePreview') : t('preview')}
                     onClick={() => {
                         if (preview) return setPreview(null);
-                        const parsed = IntakeFormDefinitionSchema.safeParse(definitionOf(getValues(), requester));
-                        setPreview(parsed.success ? parsed.data : definitionOf(getValues(), requester));
+                        const parsed = IntakeFormDefinitionSchema.safeParse(definitionOf(getValues()));
+                        setPreview(parsed.success ? parsed.data : definitionOf(getValues()));
                     }}
                 />
                 {preview && (
                     <div className="rounded-md border border-border-subtle p-default" aria-label={t('previewLabel')} role="region">
-                        <IntakeFormRenderer definition={preview} formKey="preview" preview />
+                        <IntakeFormRenderer
+                            definition={preview}
+                            formKey="preview"
+                            preview
+                            requester={getValues('access') === 'PUBLIC' ? preview.requester : undefined}
+                        />
                     </div>
                 )}
             </div>

@@ -4,7 +4,7 @@
  * create, update, state, assign, delete, restore and sub-items. Moves,
  * reorders, relations, labels on an item and the bulk verbs are A2b2;
  * comments, watchers, links, the Activity and the jobs A2c. Every later
- * area's branch (goals, estimates, reviews, search, mentions, bells,
+ * area's branch (goals, reviews, search, mentions, bells,
  * automation and calendar sync) arrives with its area. The field-set checks
  * (A10b) are `field-set.ts`'s, asked here by every create, update, assign and
  * waiting-on write.
@@ -16,7 +16,7 @@
  */
 import { randomUUID } from 'node:crypto';
 
-import type { WorkflowStateCategory, WorkItemPriority } from '@prisma/client';
+import type { EstimateUnit, WorkflowStateCategory, WorkItemPriority } from '@prisma/client';
 
 import { logEvent } from '@/app-layer/events/audit';
 import type { RequestContext } from '@/app-layer/types';
@@ -65,18 +65,22 @@ import {
     type SortCursor,
     type SortSpec,
 } from '@/lib/pm/pagination';
+import { dateChangePhrase, watchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { CUSTOM_FIELD_TYPE_SPECS, fieldIdOfOrder } from '@/lib/pm/work-items/custom-fields';
+import { countedEstimate, estimateColumnOf } from '@/lib/pm/work-items/estimate';
 import { requirementOf, type FieldKey, type FieldValues } from '@/lib/pm/work-items/field-sets';
 import { DEFAULT_SORT_DIRECTION, isListSort, LIST_SORTS, type SortDirection } from '@/lib/pm/work-items/list-sorts';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { isTenantSystemUserId } from '@/lib/tenant-system-user';
 
+import { ringAssigned, ringWaitingOn, ringWatchers } from './bells';
 import { itemTextFromInput, itemTextFromStored, NO_MENTIONS, type ItemText, type ItemTextInput } from './item-text';
 import { resolveListCustomFields } from './list-custom-fields';
 import { assertCycleTakesItems, currentCycleIdsInTx } from './cycle';
 import { assertMilestoneOfProject } from './milestone';
 import { writeInitialCustomFieldValues } from './custom-field';
-import { assertFieldWrite, checkCreate, checkTypeChange, checkWrite, loadFieldSet, type LoadedFieldSet } from './field-set';
+import { assertFieldWrite, checkCreate, checkTypeChange, checkWrite, ESTIMATE_UNIT_IF_RULED, loadFieldSet, type LoadedFieldSet } from './field-set';
+import { estimateWriteFor } from './work-item-estimate';
 import { loadUsableTemplate, peopleNamedBy, templateSource, templateUseContextInTx } from './work-item-template';
 import { inProjectSequenceQueue } from './project-sequence-queue';
 import { lockWorkItemGraph } from './work-item-graph-lock';
@@ -85,6 +89,7 @@ import {
     assertProjectWritable,
     assertStartNotAfterDue,
     customFieldsOf,
+    dateOnly,
     keyOf,
     loadWritableItem,
     parseDateOnly,
@@ -233,13 +238,33 @@ async function resolveCycleFilter(db: PrismaTx, ctx: RequestContext, raw: string
 }
 
 /**
+ * The list's filters as the repository reads them: `q`'s key hit, the
+ * `cf.<fieldId>` conditions parsed against their fields and `cycleId=current`
+ * resolved. The list and the timeline (A15) both call it, so a timeline and a
+ * list with the same filters hold the same items.
+ */
+export async function resolveListFiltersInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    query: Omit<ListWorkItemsQuery, 'limit' | 'cursor' | 'order' | 'dir'>,
+    sortFieldId: string | null = null,
+) {
+    const { customFields: rawConditions, ...filters } = query;
+    const keyHit = await keyHitFor(db, ctx, filters.q);
+    const { conditions, sortField } = await resolveListCustomFields(db, ctx, rawConditions ?? {}, sortFieldId);
+    const listFilters: WorkItemFilters = { ...filters, customFields: conditions };
+    if (filters.cycleId) listFilters.cycleId = await resolveCycleFilter(db, ctx, filters.cycleId);
+    return { listFilters, keyHit, sortField };
+}
+
+/**
  * The live list, one cursor page (A5b; Islestone's 2.4 sorts): a named sort
  * over the item's own columns, or `cf:<fieldId>`, a custom field's value
  * (empty values last). `cf.<fieldId>` conditions filter by a field.
  */
 export async function listWorkItems(ctx: RequestContext, query: ListWorkItemsQuery = {}) {
     await assertCanReadWorkItems(ctx);
-    const { limit: rawLimit, cursor: rawCursor, order = 'manual', dir, customFields: rawConditions, ...filters } = query;
+    const { limit: rawLimit, cursor: rawCursor, order = 'manual', dir, ...filters } = query;
     const sortFieldId = fieldIdOfOrder(order);
     if (!sortFieldId && !isListSort(order)) {
         throw badRequest(`Invalid order. Must be one of: ${LIST_SORTS.join(', ')}, or cf:<fieldId>.`);
@@ -247,10 +272,7 @@ export async function listWorkItems(ctx: RequestContext, query: ListWorkItemsQue
     const limit = clampLimit(rawLimit);
     return runInPmReadContext(ctx, async (db) => {
         const v = await visibleProjects(ctx, db);
-        const keyHit = await keyHitFor(db, ctx, filters.q);
-        const { conditions, sortField } = await resolveListCustomFields(db, ctx, rawConditions ?? {}, sortFieldId);
-        const listFilters: WorkItemFilters = { ...filters, customFields: conditions };
-        if (filters.cycleId) listFilters.cycleId = await resolveCycleFilter(db, ctx, filters.cycleId);
+        const { listFilters, keyHit, sortField } = await resolveListFiltersInTx(db, ctx, filters, sortFieldId);
         if (sortField) {
             const direction = dir ?? 'asc';
             const valueKind = CUSTOM_FIELD_TYPE_SPECS[sortField.type].column === 'dateValue' ? 'date' : 'string';
@@ -375,6 +397,13 @@ export interface CreateWorkItemInput {
     milestoneId?: string | null;
     /** The active member the item waits on (A10a); refused into a closed state. */
     waitingOnUserId?: string | null;
+    /**
+     * The estimate (A19a) in the column of the project's team's unit: the
+     * other column is 400 `ESTIMATE_UNIT`, any value on a team that does not
+     * estimate 409 `ESTIMATES_OFF`.
+     */
+    estimatePoints?: number | null;
+    estimateMinutes?: number | null;
     startDate?: string | null;
     dueDate?: string | null;
     /** Values of the project's live fields, keyed by field id (A7c1). */
@@ -403,8 +432,25 @@ function overridesOf(input: CreateWorkItemInput): TemplateOverrides {
     if (input.assigneeId !== undefined) out.assigneeId = input.assigneeId;
     if (input.dueDate !== undefined) out.dueDate = input.dueDate;
     if (input.milestoneId !== undefined) out.milestoneId = input.milestoneId;
+    if (input.estimatePoints !== undefined) out.estimatePoints = input.estimatePoints;
+    if (input.estimateMinutes !== undefined) out.estimateMinutes = input.estimateMinutes;
     if (input.customFields !== undefined) out.customFields = input.customFields;
     return out;
+}
+
+/**
+ * The estimate a create names, checked against the team's unit (A19a): the
+ * value in the unit's column, `null` when it names none, `undefined` when it
+ * does not name the estimate.
+ */
+function requestedEstimate(input: Pick<CreateWorkItemInput, 'estimatePoints' | 'estimateMinutes'>, unit: EstimateUnit | null): number | null | undefined {
+    if (input.estimatePoints === undefined && input.estimateMinutes === undefined) return undefined;
+    const points = input.estimatePoints ?? null;
+    const minutes = input.estimateMinutes ?? null;
+    if (points !== null && minutes !== null) throw badRequest('Give the estimate in one unit.', { reason: 'ESTIMATE_UNIT' });
+    if (points === null && minutes === null) return null;
+    const patch = estimateWriteFor(unit, points ?? minutes, points !== null ? 'POINTS' : 'HOURS');
+    return countedEstimate(unit, patch);
 }
 
 /** Does the create request name `key` itself (rather than take it from a template)? */
@@ -429,13 +475,15 @@ function requestNames(input: CreateWorkItemInput, key: FieldKey): boolean {
             return input.cycleId !== undefined;
         case 'milestone':
             return input.milestoneId !== undefined;
+        case 'estimate':
+            return input.estimatePoints !== undefined || input.estimateMinutes !== undefined;
         default:
             return true;
     }
 }
 
-/** An existing item's values as the field set reads them (a type change checks them all). */
-function itemFieldValues(row: NonNullable<Awaited<ReturnType<typeof WorkItemRepository.getById>>>): FieldValues {
+/** An existing item's values as the field set reads them (a type change checks them all), the estimate under its team's unit. */
+function itemFieldValues(row: NonNullable<Awaited<ReturnType<typeof WorkItemRepository.getById>>>, estimateUnit: EstimateUnit | null): FieldValues {
     const dto = toWorkItemDto(row);
     return {
         description: row.description,
@@ -448,6 +496,7 @@ function itemFieldValues(row: NonNullable<Awaited<ReturnType<typeof WorkItemRepo
         cycleId: dto.cycleId,
         milestoneId: dto.milestoneId,
         answerCommentId: dto.answerCommentId,
+        estimate: countedEstimate(estimateUnit, row),
         customFields: customFieldsOf(row.customFieldValues),
     };
 }
@@ -455,8 +504,9 @@ function itemFieldValues(row: NonNullable<Awaited<ReturnType<typeof WorkItemRepo
 /**
  * A create's values as the field set reads them. The description is its item
  * text's projection: a document holding text is present, an empty one is not.
+ * `estimate` is already the unit's value (A19a).
  */
-function createValues(plan: CreateWorkItemInput, description: ItemText | null): FieldValues {
+function createValues(plan: CreateWorkItemInput, description: ItemText | null, estimate: number | null): FieldValues {
     return {
         description: description?.plainText ?? null,
         assigneeId: plan.assigneeId ?? null,
@@ -467,6 +517,7 @@ function createValues(plan: CreateWorkItemInput, description: ItemText | null): 
         dueDate: plan.dueDate ?? null,
         cycleId: plan.cycleId ?? null,
         milestoneId: plan.milestoneId ?? null,
+        estimate,
         customFields: plan.customFields ?? {},
     };
 }
@@ -474,7 +525,7 @@ function createValues(plan: CreateWorkItemInput, description: ItemText | null): 
 /**
  * The creator of an item whose type shows the answer watches it (A10c;
  * Islestone's decision 117), so the asker hears when it is answered (the
- * notice itself arrives with A12). Never the workspace's system user, who
+ * watchers' bell, A12b). Never the workspace's system user, who
  * holds no membership. The creator's membership is read `FOR KEY SHARE` after
  * the item's own row: a removal of the creator in flight is waited for and the
  * watch skipped.
@@ -516,6 +567,12 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     const project = await ProjectRepository.getVisible(db, ctx, v, input.projectId);
     if (!project) throw notFound('Project not found');
     assertProjectWritable(project);
+    // The team's estimate unit (A19a): it decides the column and refuses a
+    // value in the other one. Read only when the create names an estimate (a
+    // template's context brings its own read).
+    const namesEstimate = input.estimatePoints !== undefined || input.estimateMinutes !== undefined;
+    let estimateUnit: EstimateUnit | null | undefined = namesEstimate ? ((await TeamRepository.estimateUnitOf(db, ctx, project.teamId)) ?? null) : undefined;
+    const asked = requestedEstimate(input, estimateUnit ?? null);
 
     // A template is projected into the create (the ONE projection,
     // `templateToCreateInput`), then the create runs as any other.
@@ -525,6 +582,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
         const template = await loadUsableTemplate(db, ctx, project.id, input.templateId);
         const source = templateSource(template);
         const use = await templateUseContextInTx(db, ctx, project, peopleNamedBy(source));
+        if (estimateUnit === undefined) estimateUnit = use.estimateUnit;
         fromTemplate = templateToCreateInput(source, overridesOf(input), use);
         plan = {
             ...input,
@@ -536,9 +594,13 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
             assigneeId: fromTemplate.assigneeId,
             dueDate: fromTemplate.dueDate,
             milestoneId: fromTemplate.milestoneId,
+            estimatePoints: fromTemplate.estimatePoints,
+            estimateMinutes: fromTemplate.estimateMinutes,
             customFields: fromTemplate.customFields,
         };
     }
+    // The projection keeps only the unit's column; a request's value was checked above.
+    let estimate = asked !== undefined ? asked : countedEstimate(estimateUnit, plan);
     const title = sanitizePlainText(plan.title ?? '').trim();
     if (!title) throw badRequest('A work item needs a title.');
     if (!plan.typeId) throw badRequest('A work item needs a type.', { reason: 'TYPE_REQUIRED' });
@@ -560,8 +622,8 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
     // The type's field set (A10b; Islestone's decisions 109 to 111): a hidden
     // value a template or a source brought is skipped and named; one the
     // request named is refused; an open item fills every required field.
-    const fieldSet = await loadFieldSet(db, ctx, type.id, project.id);
-    const checked = checkCreate(fieldSet, createValues(plan, descriptionText), {
+    const fieldSet = await loadFieldSet(db, ctx, type.id, project.id, estimateUnit !== undefined ? estimateUnit : ESTIMATE_UNIT_IF_RULED);
+    const checked = checkCreate(fieldSet, createValues(plan, descriptionText, estimate), {
         open: !isClosedCategory(state.category),
         projected: (key) =>
             opts.projected === 'all' || (opts.projected === 'customFields' && key.startsWith('cf:')) || (fromTemplate !== null && !requestNames(input, key)),
@@ -581,6 +643,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
             milestoneId: kept.milestoneId ?? null,
             customFields: kept.customFields ?? {},
         };
+        estimate = kept.estimate ?? null;
     }
     if (plan.waitingOnUserId && isClosedCategory(state.category)) throw refuseWaitingOnClosed();
     assertStartNotAfterDue(plan.startDate, plan.dueDate);
@@ -626,6 +689,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
         cycleId: plan.cycleId ?? null,
         milestoneId: plan.milestoneId ?? null,
         waitingOnUserId: plan.waitingOnUserId ?? null,
+        ...(estimate !== null && estimateUnit ? { [estimateColumnOf(estimateUnit)]: estimate } : {}),
         recurrenceId: opts.recurrence?.recurrenceId ?? null,
         occurrenceOn: parseDateOnly(opts.recurrence?.occurrenceOn ?? null),
     });
@@ -648,6 +712,7 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
             cycleId: row.cycleId,
             milestoneId: row.milestoneId,
             ...(row.waitingOnUserId ? { waitingOnUserId: row.waitingOnUserId } : {}),
+            ...(estimate !== null && estimateUnit ? { estimateUnit, estimate } : {}),
             ...(customFieldIds.length ? { customFieldIds } : {}),
             ...(fromTemplate ? { templateId: input.templateId, ...(fromTemplate.skipped.length ? { templateSkipped: fromTemplate.skipped } : {}) } : {}),
             ...(checked.skipped.length ? { fieldSetSkipped: checked.skipped } : {}),
@@ -655,6 +720,8 @@ export async function createWorkItemInTx(db: PrismaTx, ctx: RequestContext, inpu
             ...opts.metadata,
         },
     });
+    ringAssigned(db, ctx, row.id, row.assigneeId, opts.recurrence !== undefined);
+    ringWaitingOn(db, ctx, row.id, row.waitingOnUserId);
     // The template's sub-items, in its order, in this transaction, each
     // checked by the same type's field set.
     const subSkipped = new Set<string>();
@@ -694,6 +761,9 @@ export async function insertTemplateItemInTx(
         labelIds?: readonly string[];
         dueDate?: string | null;
         milestoneId: string | null;
+        /** A starter item's estimate (A19a), already projected to its team's unit's column. */
+        estimatePoints?: number | null;
+        estimateMinutes?: number | null;
         templateId: string | null;
         projectTemplateId?: string;
     },
@@ -705,7 +775,7 @@ export async function insertTemplateItemInTx(
     const title = sanitizePlainText(sub.title).trim();
     if (!title) throw badRequest('A template item needs a title.');
     let descriptionText = itemTextFromInput(sub.description, { field: 'description', mentions: NO_MENTIONS });
-    const loaded = fieldSet ?? (await loadFieldSet(db, ctx, sub.typeId, project.id));
+    const loaded = fieldSet ?? (await loadFieldSet(db, ctx, sub.typeId, project.id, ESTIMATE_UNIT_IF_RULED));
     const checked = checkCreate(
         loaded,
         {
@@ -718,6 +788,7 @@ export async function insertTemplateItemInTx(
             dueDate: sub.dueDate ?? null,
             cycleId: null,
             milestoneId: sub.milestoneId,
+            estimate: sub.estimatePoints ?? sub.estimateMinutes ?? null,
             customFields: {},
         },
         { open: !isClosedCategory(state.category), projected: () => true, subject: { kind: 'templateItem', title } },
@@ -729,6 +800,8 @@ export async function insertTemplateItemInTx(
         labelIds: checked.values.labelIds ?? [],
         dueDate: (checked.values.dueDate as string | null | undefined) ?? null,
         milestoneId: checked.values.milestoneId ?? null,
+        // A hidden estimate is skipped (`hidden:estimate`).
+        ...(checked.values.estimate == null ? { estimatePoints: null, estimateMinutes: null } : {}),
     };
     const number = await ProjectRepository.claimNumber(db, ctx, project.id);
     const sortKey = await sortKeyForPosition(db, ctx, project.id, undefined);
@@ -754,6 +827,8 @@ export async function insertTemplateItemInTx(
         cancelledAt: effects.cancelledAt ?? null,
         cycleId: null,
         milestoneId: sub.milestoneId,
+        estimatePoints: sub.estimatePoints ?? null,
+        estimateMinutes: sub.estimateMinutes ?? null,
     });
     if (sub.labelIds && sub.labelIds.length > 0) await LabelRepository.attach(db, ctx, row.id, [...sub.labelIds]);
     const key = formatKey(project.keyPrefix, number);
@@ -845,14 +920,16 @@ export async function updateWorkItem(ctx: RequestContext, id: string, input: Upd
         if (patch.priority !== undefined) named.priority = patch.priority;
         if (patch.startDate !== undefined) named.startDate = patch.startDate;
         if (patch.dueDate !== undefined) named.dueDate = patch.dueDate;
-        const fieldSet = await loadFieldSet(db, ctx, patch.typeId ?? before.typeId, before.projectId);
+        // Only a change of type asks the estimate's rule (A19a): the write names no estimate.
+        const estimateUnit = patch.typeId ? ((await TeamRepository.estimateUnitOf(db, ctx, before.teamId)) ?? null) : null;
+        const fieldSet = await loadFieldSet(db, ctx, patch.typeId ?? before.typeId, before.projectId, estimateUnit);
         checkWrite(fieldSet, named, { open });
         if (patch.startDate !== undefined || patch.dueDate !== undefined) {
             assertStartNotAfterDue(patch.startDate !== undefined ? patch.startDate : before.startDate, patch.dueDate !== undefined ? patch.dueDate : before.dueDate);
         }
         if (patch.typeId) {
             const current = await WorkItemRepository.getById(db, ctx, v, id);
-            if (current) checkTypeChange(fieldSet, { ...itemFieldValues(current), ...named }, { open });
+            if (current) checkTypeChange(fieldSet, { ...itemFieldValues(current, estimateUnit), ...named }, { open });
         }
         const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, patch);
         if (count === 0) await throwWriteConflict(db, ctx, v, id);
@@ -864,13 +941,17 @@ export async function updateWorkItem(ctx: RequestContext, id: string, input: Upd
             detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields },
             metadata: { changedFields },
         });
+        // The watchers hear of new dates only: a title or description edit rings nobody.
+        const moved = (from: Date | null, to: Date | null | undefined) => (to === undefined || dateOnly(from) === dateOnly(to) ? undefined : dateOnly(to));
+        const dates = dateChangePhrase({ dueDate: moved(before.dueDate, patch.dueDate), startDate: moved(before.startDate, patch.startDate) });
+        if (dates) ringWatchers(db, ctx, id, 'updated', dates);
         return readWorkItem(db, ctx, v, id);
     });
 }
 
 // ─── State ────────────────────────────────────────────────────────────────
 
-/** The state change's audit entry (inside the transaction). */
+/** The state change's audit entry and its watchers' bell (inside the transaction; the bell is written after it). */
 export async function applyStateAudit(
     db: PrismaTx,
     ctx: RequestContext,
@@ -886,6 +967,7 @@ export async function applyStateAudit(
         detailsJson: { category: 'custom', event: 'state_changed', fromStateId: from.id, toStateId: to.id, fromCategory: from.category, toCategory: to.category },
         metadata: { fromStateId: from.id, toStateId: to.id },
     });
+    ringWatchers(db, ctx, item.id, 'state_changed', watchPhrase('state', { from: from.name, to: to.name }));
 }
 
 /** Move an item to another state of its team, with the lifecycle timestamps the move writes. */
@@ -930,6 +1012,8 @@ export async function assignWorkItem(ctx: RequestContext, id: string, input: { a
             detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['assigneeId'] },
             metadata: { fromAssigneeId: item.assigneeId, toAssigneeId: input.assigneeId },
         });
+        ringAssigned(db, ctx, id, input.assigneeId);
+        ringWatchers(db, ctx, id, 'assigned', watchPhrase(input.assigneeId ? 'assigneeChanged' : 'assigneeCleared'));
         return readWorkItem(db, ctx, v, id);
     });
 }
@@ -941,8 +1025,8 @@ export async function assignWorkItem(ctx: RequestContext, id: string, input: { a
  * 2.4b, its ADR 0002 §14 and owner decisions 103 to 105). A single-field
  * change: `If-Match` is optional and the version increases. It never makes
  * the person accountable (ADR 0003 §1) and never makes them a watcher.
- * Naming a person on a closed item is refused. The bell to the person named,
- * the due reminder and the watchers' activity arrive with notifications (A12).
+ * Naming a person on a closed item is refused. The person named and the
+ * item's watchers are rung (A12b); the due reminder is a later part of A12.
  */
 export async function setWorkItemWaitingOn(ctx: RequestContext, id: string, input: { userId: string | null }, expectedVersion?: number) {
     await assertCanEditWorkItems(ctx, id);
@@ -968,6 +1052,8 @@ export async function setWorkItemWaitingOn(ctx: RequestContext, id: string, inpu
             detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['waitingOnUserId'] },
             metadata: { fromUserId: item.waitingOnUserId, toUserId: input.userId },
         });
+        ringWaitingOn(db, ctx, id, input.userId);
+        ringWatchers(db, ctx, id, 'updated', watchPhrase(input.userId ? 'waitingOnChanged' : 'waitingOnCleared'));
         return readWorkItem(db, ctx, v, id);
     });
 }

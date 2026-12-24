@@ -2,9 +2,9 @@
 
 /**
  * One PM cycle's page (Islestone module A6c; Islestone's
- * `components/cycles/CycleView.tsx`, same licensor, cut to items and without
- * the forecast): its scope, started and completed items, the burn-up, and its
- * work items in the shared list and board (`WorkItemsView` scoped to the
+ * `components/cycles/CycleView.tsx`, same licensor, without the forecast): its
+ * scope, started and completed items, the burn-up (in items, or in the team's
+ * estimate unit, A19b), and its work items in the shared list and board (`WorkItemsView` scoped to the
  * cycle, so writes flow through the one cache and an item whose cycle changes
  * leaves or joins this list). A viewer the server offers `manageCycles` may
  * rename the cycle or move its dates, and delete it while it is upcoming.
@@ -15,8 +15,9 @@ import { useState } from 'react';
 
 import { WorkItemsView } from '@/components/pm/work-items/WorkItemsView';
 import { Button } from '@/components/ui/button';
+import { formatDate } from '@inflect/ui/lib/format-date';
 import { useTenantHref } from '@/lib/tenant-context-provider';
-import type { CycleAffordances, CycleData, SavedViewAffordances } from '@/lib/pm/work-items/types';
+import type { BurnUpMeasureName, CycleAffordances, CycleData, SavedViewAffordances } from '@/lib/pm/work-items/types';
 
 import { BurnUpChart } from './BurnUpChart';
 import { CycleFormDialog } from './CycleDialogs';
@@ -36,7 +37,9 @@ function CycleSummary({ cycle, affordances }: { cycle: CycleData; affordances: C
     const tSummary = useTranslations('modules.pm.cycles');
     const router = useRouter();
     const tenantHref = useTenantHref();
-    const burnUp = useBurnUp(cycle.id);
+    // What the burn-up counts (A19b): items, or the team's estimate unit; the server says which it offers.
+    const [measure, setMeasure] = useState<BurnUpMeasureName>('items');
+    const burnUp = useBurnUp(cycle.id, measure);
     const writes = useCycleWrites();
     const [editing, setEditing] = useState(false);
     const done = cycle.counts.scope === 0 ? 0 : Math.round((cycle.counts.completed / cycle.counts.scope) * 100);
@@ -45,7 +48,7 @@ function CycleSummary({ cycle, affordances }: { cycle: CycleData; affordances: C
     return (
         <div className="space-y-default" data-testid="pm-cycle-summary">
             <div className="flex flex-wrap items-start justify-between gap-default">
-                <dl className="grid grid-cols-2 gap-default sm:grid-cols-5" aria-label={tSummary('stats.label')}>
+                <dl className="grid grid-cols-2 gap-default sm:flex" aria-label={tSummary('stats.label')}>
                     <Stat label={tSummary('stats.scope')} value={cycle.counts.scope} />
                     <Stat label={tSummary('stats.started')} value={cycle.counts.started} />
                     <Stat label={tSummary('stats.completed')} value={cycle.counts.completed} />
@@ -68,7 +71,16 @@ function CycleSummary({ cycle, affordances }: { cycle: CycleData; affordances: C
                     </div>
                 )}
             </div>
-            <BurnUpChart points={burnUp.data?.points ?? []} truncated={burnUp.data?.truncated} loading={burnUp.isLoading} />
+            <BurnUpChart
+                points={burnUp.data?.points ?? []}
+                truncated={burnUp.data?.truncated}
+                loading={burnUp.isLoading}
+                measure={burnUp.data?.measure ?? measure}
+                selected={measure}
+                measures={burnUp.data?.measures}
+                onMeasure={setMeasure}
+                unavailable={burnUp.error !== undefined && measure !== 'items'}
+            />
             {canEdit && <CycleFormDialog open={editing} onOpenChange={setEditing} teamId={cycle.teamId} cycle={cycle} />}
         </div>
     );
@@ -95,7 +107,7 @@ export function CycleView({
         <WorkItemsView
             scope={{ teamId: cycle.teamId, cycleId: cycle.id }}
             title={cycleTitle(tCycle, cycle)}
-            description={tCycle('subtitle', { team: teamName, start: cycle.startsOn, end: cycle.endsOn, status: tCycle(`status.${cycle.status}`) })}
+            description={tCycle('subtitle', { team: teamName, start: formatDate(cycle.startsOn), end: formatDate(cycle.endsOn), status: tCycle(`status.${cycle.status}`) })}
             viewKey={`cycle:${cycle.id}`}
             back={back}
             savedViews={savedViews}

@@ -39,7 +39,16 @@
  * notifications page read it, and the emitters write through it. The bell
  * loads it on demand: it is on every page, and these templates do not belong
  * in every route's First Load JS.
+ *
+ * A module's sentences are its own (`src/lib/modules/<m>/notification-sentences`),
+ * asked through the one registry when a row's type is a module's, so this file
+ * names no module's type.
  */
+import { moduleNotificationSentences } from '@/lib/modules/notification-sentences';
+
+import { fillSentence, parseSentence, type StockTranslator } from './sentence-template';
+
+export { parseSentence as parseStockTemplate, type StockTranslator } from './sentence-template';
 
 interface StockSentence {
     /** The row's `NotificationType`. */
@@ -214,16 +223,13 @@ export type StockNotificationKind = keyof typeof STOCK_NOTIFICATIONS;
 
 const KINDS = Object.keys(STOCK_NOTIFICATIONS) as StockNotificationKind[];
 
-const fill = (template: string, params: Readonly<Record<string, string | number>>): string =>
-    template.replace(/\{(\w+)\}/g, (_, name: string) => String(params[name]));
-
 /** A kind's English title: what the emitter stores. */
 export const stockNotificationTitle = (kind: StockNotificationKind, params: Readonly<Record<string, string | number>> = {}) =>
-    fill(STOCK_NOTIFICATIONS[kind].title, params);
+    fillSentence(STOCK_NOTIFICATIONS[kind].title, params);
 
 /** A kind's English body: what the emitter stores. */
 export const stockNotificationText = (kind: StockNotificationKind, params: Readonly<Record<string, string | number>> = {}) =>
-    fill(STOCK_NOTIFICATIONS[kind].body, params);
+    fillSentence(STOCK_NOTIFICATIONS[kind].body, params);
 
 /** A record as a body names it: `T-12 "Rotate keys"`, or `"Rotate keys"` with no key. */
 export function recordLabel(title: string, key?: string | null): string {
@@ -284,22 +290,8 @@ export const ATTESTATION = 'Attestation';
 
 // ─── Reading a stored row back ──────────────────────────────────────
 
-/** A translator rooted at `notificationTitles` or `notificationBodies`. */
-export type StockTranslator = (key: string, values?: Record<string, string>) => string;
-
 const keyOf = (map: Readonly<Record<string, string>>, value: string): string | undefined =>
     Object.keys(map).find((k) => map[k] === value);
-
-/** The placeholders of a stored text, or null when it is not the template. */
-export function parseStockTemplate(template: string, text: string): Record<string, string> | null {
-    const names: string[] = [];
-    const source = template
-        .split(/\{(\w+)\}/)
-        .map((part, i) => (i % 2 ? (names.push(part), '(.+)') : part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
-        .join('');
-    const m = new RegExp(`^${source}$`, 's').exec(text);
-    return m ? Object.fromEntries(names.map((name, i) => [name, m[i + 1]])) : null;
-}
 
 /** A placeholder in the reader's language, or null when this module wrote it and cannot read it back. */
 function slotText(name: string, value: string, t: StockTranslator): string | null {
@@ -356,7 +348,7 @@ function render(
     t: StockTranslator,
     slots: StockTranslator,
 ): string | undefined {
-    const params = parseStockTemplate(template, text);
+    const params = parseSentence(template, text);
     if (!params) return undefined;
     const values: Record<string, string> = {};
     for (const [name, value] of Object.entries(params)) {
@@ -378,6 +370,8 @@ export function localizedStockNotification(
     tTitles: StockTranslator,
     tBodies: StockTranslator,
 ): { title: string; message: string } | undefined {
+    const ofModule = moduleNotificationSentences(row.type);
+    if (ofModule) return ofModule.localize(row, tTitles, tBodies);
     for (const kind of KINDS) {
         const s = STOCK_NOTIFICATIONS[kind];
         if (s.type !== row.type) continue;

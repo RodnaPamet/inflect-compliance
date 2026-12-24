@@ -159,6 +159,9 @@ const detail = (r: IntakeRequestRow, extra: Partial<IntakeRequestDetail> = {}): 
     workItemKey: null,
     mergedIntoWorkItemKey: null,
     mergedRequestCount: 0,
+    requesterName: null,
+    requesterEmail: null,
+    requesterUpdates: 'NONE',
     ...extra,
 });
 const CRASH = row('r-1', 'Crash on save');
@@ -202,6 +205,25 @@ describe('Intake', () => {
         expect(within(shown).getByText('Islands (ISL)')).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Forms' })).toHaveAttribute('href', '/t/acme/pm/forms');
         expect(await axe(container)).toHaveNoViolations();
+    });
+
+    it('names a public request\'s requester as they gave themselves, with their address and whether they get updates', async () => {
+        const PUBLIC: Partial<IntakeRequestRow> = { channel: 'PUBLIC_FORM', requesterUserId: null };
+        reads(detail(row('r-1', 'Crash on save', PUBLIC), { requesterName: 'Ada Lovelace', requesterEmail: 'ada@example.com', requesterUpdates: 'ASKED' }));
+        const { unmount } = renderPage(<IntakeView title="Intake" affordances={TRIAGE} />);
+        let shown = await screen.findByRole('article', { name: 'Crash on save' });
+        expect(within(shown).getByText('Ada Lovelace')).toBeInTheDocument();
+        expect(within(shown).getByText('ada@example.com')).toBeInTheDocument();
+        expect(within(shown).getByText('Asked for; the address is not confirmed yet')).toBeInTheDocument();
+        unmount();
+
+        // Somebody who gave neither is said to be from outside, not unknown.
+        reads(detail(row('r-1', 'Crash on save', PUBLIC)));
+        renderPage(<IntakeView title="Intake" affordances={TRIAGE} />);
+        shown = await screen.findByRole('article', { name: 'Crash on save' });
+        expect(within(shown).getByText('Someone outside the workspace')).toBeInTheDocument();
+        expect(within(shown).getByText('Not asked for')).toBeInTheDocument();
+        expect(within(shown).queryByText('Email address')).toBeNull();
     });
 
     it('accepts a request on its version, into the default open status', async () => {

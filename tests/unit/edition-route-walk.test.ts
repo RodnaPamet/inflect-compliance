@@ -441,6 +441,8 @@ const API_DIRS: Record<string, string> = {
         'Public CRM quote customer link by its token: a module surface, refused (404) unless the link’s workspace holds CRM, which no audit-edition workspace can (P06.3a).',
     'crm-booking':
         'Public CRM booking link by its token: a module surface, refused (404) unless the link’s workspace holds CRM, which no audit-edition workspace can (P08.3b).',
+    'pm-intake':
+        'Public PM intake form by its publicId, and its requester’s emailed token: a module surface, refused (404) unless the form’s workspace holds PM, which no audit-edition workspace can (Islestone module A9b).',
     webhooks: 'Side door: `integration-inbound`.',
     integrations: 'Side door: `integration-inbound`, except the calendar callbacks, which the edition keeps.',
     audit: 'Public audit-pack share link: Audits are in the edition.',
@@ -473,6 +475,8 @@ const PAGE_DIRS: Record<string, string> = {
     invite: 'Invitation pages: joining a workspace is in every edition.',
     'crm-booking':
         'Public CRM booking link page by its token: a shell over `/api/crm-booking/:token`, which refuses (404) a link whose workspace does not hold CRM, which no audit-edition workspace can (P08.3d).',
+    'pm-forms':
+        'Public PM intake form and its confirmation page: a form whose workspace does not hold PM is a 404 (`usecases/pm/intake-public.ts`), which no audit-edition workspace can hold (Islestone module A9b2).',
 };
 
 /**

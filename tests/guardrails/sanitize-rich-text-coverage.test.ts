@@ -258,9 +258,13 @@ const RICH_TEXT_COVERAGE: Readonly<
     PmComment: { usecases: ['src/lib/pm/item-text-sanitize.ts'], sanitizer: 'sanitizePlainText' },
     // A7c1 — an item template's description passes the same door through itemTextFromInput.
     WorkItemTemplate: { usecases: ['src/lib/pm/item-text-sanitize.ts'], sanitizer: 'sanitizePlainText' },
-    IntakeRequest: { usecases: ['src/app-layer/usecases/pm/intake-request.ts'], sanitizer: 'sanitizePlainText' },
+    // A9b — a public form's request passes the same cleanTitle, cleanText and
+    // storedAnswersOf, and its requester's name cleanRequesterName (requester-name.ts).
+    IntakeRequest: { usecases: ['src/app-layer/usecases/pm/intake-request.ts', 'src/lib/pm/intake/requester-name.ts'], sanitizer: 'sanitizePlainText' },
     // A7c2 — a project template's texts: names through sanitizePlainText, descriptions through the same door.
     ProjectTemplate: { usecases: ['src/app-layer/usecases/pm/project-template.ts'], sanitizer: 'sanitizePlainText' },
+    // A19c — a time entry's description.
+    TimeEntry: { usecases: ['src/app-layer/usecases/pm/time-entry.ts'], sanitizer: 'sanitizePlainText' },
     // P04 — a stage change's note (why a closed deal was reopened, or a move
     // corrected) goes through the same `crmText` helper in records.ts.
     CrmStageChange: { usecases: ['src/app-layer/usecases/crm/records.ts'], sanitizer: 'sanitizePlainText' },
@@ -327,6 +331,10 @@ const RICH_TEXT_COVERAGE: Readonly<
  * text — sanitisation does not apply. Each carries a written reason.
  */
 const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
+    PageContent:
+        'A create writes a page\'s content row empty and no usecase writes text into it (Islestone module A24): yjsState is the ' +
+        'encoded state of the collaborative editor, contentJson and plainText the projections its server builds from it. The ' +
+        'store path that fills them (A25) validates the document against the page schema and names its writer above.',
     CrmImportRow:
         'stagedCells is a CSV row exactly as received (Inflect Business P03.3), a JSON array of strings ' +
         'kept so the row can be planned again and sent back in the reject list. Sanitising it would change ' +

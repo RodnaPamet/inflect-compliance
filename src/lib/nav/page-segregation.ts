@@ -169,6 +169,7 @@ export const MAIN_PAGES: readonly string[] = [
     '/pm/forms',
     '/pm/intake',
     '/pm/projects',
+    '/pm/time',
     '/pm/views',
     '/pm/work-items',
     '/policies',
@@ -383,6 +384,11 @@ export const SUBPAGES: readonly string[] = [
     // milestone's page from them.
     '/pm/projects/[projectKey]/milestones',
     '/pm/projects/[projectKey]/milestones/[milestoneId]',
+    // Islestone module A24: a PM project's pages open from its page, a page from
+    // either tree; the workspace's pages join the rail with the editor (A25).
+    '/pm/projects/[projectKey]/pages',
+    '/pm/pages',
+    '/pm/pages/[pageId]',
     // A PM work item's page, from a list's sheet or another item.
     '/pm/work-items/[workItemKey]',
     // P06.3d: the finance queue opens from the CRM home, for finance reviewers.

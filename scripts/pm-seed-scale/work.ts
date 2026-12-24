@@ -30,6 +30,8 @@
  *
  * A14: the workspace's working calendar and the first team's, each with
  * twelve holidays around today, as Islestone's seed writes them.
+ *
+ * A15: blocks relations within each project (`./relations.ts`).
  */
 import { randomUUID } from 'node:crypto';
 
@@ -47,7 +49,9 @@ import { hashForLookup } from '@/lib/security/encryption';
 
 import { seedHistory, verifyHistory } from './history';
 import { stream, zipf } from './random';
+import { seedRelations, verifyRelations } from './relations';
 import { memberEmail } from './shapes';
+import { seedTimeEntries, verifyTimeEntries } from './time';
 
 const DAY = 86_400_000;
 const CHUNK = 2_000;
@@ -427,12 +431,13 @@ async function insertRows(tenantId: string, rows: readonly Row[]): Promise<void>
 
 /**
  * The work items of a workspace: written once, when it holds none. `count`
- * items over `projects` projects (the sibling's one).
+ * items over `projects` projects (the sibling's one). Returns the writers, the
+ * owner first, for the seeds that follow.
  */
-export async function ensureWorkItems(tenantId: string, slug: string, count: number, projects: number): Promise<void> {
+export async function ensureWorkItems(tenantId: string, slug: string, count: number, projects: number): Promise<readonly string[]> {
     const w = await ensureConfiguration(tenantId, slug, projects);
     const existing = await prisma.workItem.count({ where: { tenantId } });
-    if (existing > 0) return;
+    if (existing > 0) return w.writerIds;
     const rows = planRows(w, slug, count, new Date());
     await runWithAuditContext({ tenantId, source: 'seed' }, async () => {
         for (let at = 0; at < rows.length; at += CHUNK) {
@@ -457,6 +462,9 @@ export async function ensureWorkItems(tenantId: string, slug: string, count: num
     // (2,942 buffers for a list whose settled plan reads 1,369). The nightly
     // checks plans straight after the seed.
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."WorkItem"');
+    // A15: a handful of rows autovacuum never analyzes; with the figures of rows long gone, every read that joins
+    // the project is planned as a merge join over the wrong index.
+    await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."Project"');
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."WorkItemLabel"');
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."PmComment"');
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."CustomFieldValue"');
@@ -464,6 +472,11 @@ export async function ensureWorkItems(tenantId: string, slug: string, count: num
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."WorkItemTransition"');
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."Cycle"');
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."Milestone"');
+    // A19c: half a year of time.
+    await seedTimeEntries(tenantId, slug, w.writerIds, w.writerIds[0]!);
+    // A15: what blocks what.
+    await seedRelations(tenantId, slug, w.writerIds[0]!);
+    return w.writerIds;
 }
 
 /** Up to four comments on each live item, by writers, after the item was made. */
@@ -550,6 +563,10 @@ export async function verifyWork(tenantId: string, slug: string, count: number, 
         if (planned < count * IN_CYCLE * 0.8 || planned > count * IN_CYCLE * 1.2) problems.push(`${slug} has ${planned} items in a cycle, about ${Math.round(count * IN_CYCLE)} expected`);
         // A6b: the back-dated record, ending on every item's picture.
         problems.push(...(await verifyHistory(tenantId, slug, count)));
+        // A19c: about three entries a live item, none past a day's 24 hours.
+        problems.push(...(await verifyTimeEntries(tenantId, slug)));
+        // A15: about three blocks relations in ten items, none of them a cycle.
+        problems.push(...(await verifyRelations(tenantId, slug)));
     }
     return problems;
 }

@@ -94,6 +94,14 @@ const ESM_TRANSFORM_ALLOW_LIST =
     '|@tanstack/(?:react-table|table-core)' +
     '|fontkit|brotli|dfa|unicode-properties|unicode-trie|linebreak|@noble/(?:ciphers|hashes)';
 
+/**
+ * Where the `@svar-ui/*` packages are installed, for the jsdom project's
+ * mapping. Resolved by Node from a file the package does export (never spelled
+ * `<rootDir>/node_modules/…`: a worktree checkout has none of its own; see the
+ * react-grid-layout note), up from `react-gantt/dist/index.css` to the scope.
+ */
+const SVAR_SCOPE_DIR = require('node:path').resolve(require.resolve('@svar-ui/react-gantt/style.css'), '../../..');
+
 // ─── Coverage thresholds ─────────────────────────────────────────────
 //
 // Single source of truth for the coverage floors. Loaded here so the
@@ -471,6 +479,10 @@ const jsdomProject = {
         // stub keeps them decoupled. Re-evaluate when Vaul ships a
         // React 19 fix.
         '^vaul$': '<rootDir>/tests/rendered/vaul-mock.tsx',
+        // The PM timeline's chart widget (Islestone module A15): the package's
+        // `require` condition names `dist/index.cjs.js`, a file it does not
+        // ship, so its React packages map to the ES build (see SVAR_SCOPE_DIR).
+        '^@svar-ui/(react-[a-z]+)$': `${SVAR_SCOPE_DIR}/$1/dist/index.es.js`,
         // CSS and static asset stubs for jsdom.
         '\\.(css|less|scss|sass)$': '<rootDir>/tests/rendered/style-mock.ts',
         // Epic 61 — `@number-flow/react` ships a custom-element + Web
@@ -561,6 +573,8 @@ const jsdomProject = {
             // on ESM_TRANSFORM_ALLOW_LIST above for the symptom and for why
             // @tanstack/react-store and @tanstack/store are NOT listed.
             '@tanstack/(?:react-table|table-core)|' +
+            // The PM timeline's chart widget: ES builds only that load (above).
+            '@svar-ui/[^/]+|' +
             // NextAuth v5 ships as ESM. The edge/node auth split
             // makes middleware.ts directly `import NextAuth from
             // "next-auth"`, so any unit/integration test that

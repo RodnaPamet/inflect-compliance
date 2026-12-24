@@ -91,6 +91,8 @@ describeFn('the PM nightly jobs', () => {
         await deleteAuditRowsForTenants(prisma, [A, B]);
         await prisma.tenant.updateMany({ where: { id: { in: [A, B] } }, data: { deletedAt: new Date() } });
         await prisma.workItem.updateMany({ where: { tenantId: { in: [A, B] } }, data: { assigneeId: null } });
+        // The bells the writes above rang (A12b).
+        await prisma.notification.deleteMany({ where: { tenantId: { in: [A, B] } } });
         await prisma.tenantMembership.deleteMany({ where: { tenantId: { in: [A, B] } } });
         await prisma.tenant.deleteMany({ where: { id: { in: [A, B] } } });
         await deleteAuditRowsForUsers(prisma, [`sys_${A}`, `sys_${B}`]);
@@ -235,7 +237,7 @@ describeFn('the PM nightly jobs', () => {
         const now = new Date('2026-12-18T03:25:00Z');
         await runModuleMaintenanceDispatch(now);
         const mine = enqueued.filter((e) => [A, B].includes((e.payload as { tenantId: string }).tenantId));
-        expect(mine.map((e) => e.name).sort()).toEqual(['pm-cycle-rollover', 'pm-intake-purge', 'pm-intake-snooze-wake', 'pm-work-item-purge', 'pm-work-item-recurrence', 'pm-work-item-sortkey-rebalance']);
+        expect(mine.map((e) => e.name).sort()).toEqual(['pm-cycle-rollover', 'pm-intake-purge', 'pm-intake-snooze-wake', 'pm-page-purge', 'pm-page-sortkey-rebalance', 'pm-work-item-purge', 'pm-work-item-recurrence', 'pm-work-item-sortkey-rebalance']);
         expect(mine.every((e) => (e.payload as { tenantId: string }).tenantId === A)).toBe(true);
         expect(mine.map((e) => e.jobId).sort()).toEqual([
             dispatchJobId('pm-work-item-purge', A, DAILY_BUCKET_MS, now.getTime()),
@@ -244,6 +246,8 @@ describeFn('the PM nightly jobs', () => {
             dispatchJobId('pm-intake-snooze-wake', A, DAILY_BUCKET_MS, now.getTime()),
             dispatchJobId('pm-intake-purge', A, DAILY_BUCKET_MS, now.getTime()),
             dispatchJobId('pm-work-item-sortkey-rebalance', A, DAILY_BUCKET_MS, now.getTime()),
+            dispatchJobId('pm-page-purge', A, DAILY_BUCKET_MS, now.getTime()),
+            dispatchJobId('pm-page-sortkey-rebalance', A, DAILY_BUCKET_MS, now.getTime()),
         ].sort());
         // Later the same day the ids repeat, so the queue keeps one of each.
         enqueued.length = 0;

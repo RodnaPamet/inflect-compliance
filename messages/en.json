@@ -346,8 +346,10 @@
       "pmWorkingCalendars": "Working calendars",
       "pmWorkItemTypes": "Work item types",
       "pmCycles": "Cycles",
+      "pmHome": "Islestone",
       "pmProject": "Project",
       "pmMilestones": "Milestones",
+      "pmPages": "Pages",
       "pmForms": "Forms",
       "aiFeatures": "AI features"
     },
@@ -21248,6 +21250,11 @@
     "AGENT_RISK_ASSESSMENT_STALE": "An agent's risk assessment is out of date",
     "AGENT_OWNER_DEPARTED": "An agent's owner has left the workspace",
     "stock": {
+      "PM_WORK_ITEM_ASSIGNED": "You were assigned a work item",
+      "PM_WORK_ITEM_WAITING_ON": "A work item is waiting on you",
+      "PM_WORK_ITEM_WATCH_UPDATE": "Watched work item updated",
+      "PM_INTAKE_REQUEST_RECEIVED": "New intake request",
+      "PM_INTAKE_REQUEST_WOKEN": "Snoozed request is back",
       "TASK_ASSIGNED": "You were assigned a task",
       "CONTROL_ASSIGNED": "You were assigned a control",
       "RISK_ASSIGNED": "You were assigned a risk",
@@ -22149,6 +22156,11 @@
       "SAVED_VIEW_MODERATED": "Shared view removed by an admin",
       "CYCLE_SCHEDULE_SET": "Cycle schedule saved",
       "WORK_ITEM_CYCLE_CHANGED": "Work item's cycle changed",
+      "WORK_ITEMS_RESCHEDULED": "Work items' dates changed together",
+      "WORK_ITEM_ESTIMATE_CHANGED": "Work item's estimate changed",
+      "TIME_ENTRY_CREATED": "Time entry added",
+      "TIME_ENTRY_UPDATED": "Time entry changed",
+      "TIME_ENTRY_DELETED": "Time entry deleted",
       "CYCLE_COMPLETED": "Cycle completed",
       "CYCLE_CREATED": "Cycle created",
       "CYCLE_UPDATED": "Cycle changed",
@@ -22189,11 +22201,18 @@
       "INTAKE_REQUEST_MOVED": "Intake request moved",
       "INTAKE_REQUEST_UPDATED": "Intake request changed",
       "INTAKE_REQUEST_REOPENED": "Intake request reopened",
+      "INTAKE_REQUEST_REQUESTER_CONFIRMED": "Intake requester's address confirmed",
       "INTAKE_REQUESTS_WOKEN": "Snoozed intake requests woken",
       "INTAKE_REQUESTS_PURGED": "Decided intake requests purged",
       "WORKING_CALENDAR_SET": "Working calendar saved",
       "WORKING_CALENDAR_HOLIDAYS_CHANGED": "Working calendar's holidays changed",
       "WORKING_CALENDAR_REMOVED": "Team's working calendar removed",
+      "PAGE_CREATED": "Page created",
+      "PAGE_RENAMED": "Page renamed",
+      "PAGE_MOVED": "Page moved",
+      "PAGE_DELETED": "Page deleted",
+      "PAGE_RESTORED": "Page restored",
+      "PAGES_PURGED": "Deleted pages purged",
       "EVIDENCE_REQUESTS_EXPORTED": "Evidence requests exported as a spreadsheet",
       "WORK_ITEM_ANSWER_CLEARED": "Work item answer cleared",
       "WORK_ITEM_ANSWER_MARKED": "Work item answer marked",
@@ -22666,13 +22685,16 @@
       "work_item_template_label": "Item template label",
       "project_template": "Project template",
       "work_item_recurrence": "Repeat",
+      "page": "Page",
+      "page_content": "Page content",
       "project_intake": "Project intake",
       "intake_notify_member": "Intake notify list member",
       "intake_form": "Intake form",
       "intake_request": "Intake request",
       "working_calendar": "Working calendar",
       "working_calendar_holiday": "Working calendar holiday",
-      "audit_evidence_request_relation": "Related evidence requests"
+      "audit_evidence_request_relation": "Related evidence requests",
+      "time_entry": "Time entry"
     }
   },
   "workspaceText": {
@@ -23455,6 +23477,38 @@
       "CONTAINED": "the owner-orphan pass suspended it and engaged its kill switch (owner departed). The kill lifts only after a completed ownership transfer, by the new owner."
     },
     "stock": {
+      "PM_WORK_ITEM_ASSIGNED": "{label} is now yours.",
+      "PM_WORK_ITEM_WAITING_ON": "{label} is waiting on you.",
+      "PM_WORK_ITEM_WATCH_UPDATE": "{label}: {detail}",
+      "PM_INTAKE_REQUEST_RECEIVED": "{project}: \"{title}\" arrived in intake.",
+      "PM_INTAKE_REQUEST_WOKEN": "{project}: \"{title}\" is back in intake.",
+      "pmDetail": {
+        "commented": "new comment",
+        "answered": "answered",
+        "answerCleared": "answer cleared",
+        "state": "state {from} → {to}",
+        "assigneeChanged": "assignee changed",
+        "assigneeCleared": "assignee cleared",
+        "waitingOnChanged": "waiting on changed",
+        "waitingOnCleared": "waiting on cleared",
+        "dueDateCleared": "due date cleared",
+        "dueDate": "due date {date}",
+        "startDateCleared": "start date cleared",
+        "startDate": "start date {date}",
+        "nested": "moved under another work item",
+        "unnested": "moved to the top level",
+        "moved": "moved from {from} to {to}",
+        "cycleCleared": "cycle cleared",
+        "cycle": "cycle {name}",
+        "milestoneCleared": "milestone cleared",
+        "milestone": "milestone {name}",
+        "estimateCleared": "estimate cleared",
+        "estimatePoint": "estimate 1 point",
+        "estimatePoints": "estimate {points} points",
+        "estimateHoursMinutes": "estimate {hours}h {minutes}m",
+        "estimateHours": "estimate {hours}h",
+        "estimateMinutes": "estimate {minutes}m"
+      },
       "TASK_ASSIGNED": "{label} is now yours.",
       "CONTROL_ASSIGNED": "{label} is now yours.",
       "RISK_ASSIGNED": "{label} is now yours.",
@@ -28755,6 +28809,7 @@
     "pm": {
       "nav": {
         "home": "Home",
+        "time": "My time",
         "workItems": "Work items",
         "projects": "Projects",
         "views": "Views",
@@ -28894,7 +28949,8 @@
           "type": "Type",
           "cycle": "Cycle",
           "milestone": "Milestone",
-          "waitingOn": "Waiting on"
+          "waitingOn": "Waiting on",
+          "estimate": "Estimate"
         },
         "bulk": {
           "setState": "Set state",
@@ -28953,7 +29009,8 @@
           "milestone": "Milestone",
           "template": "Template",
           "repeat": "Repeat",
-          "waitingOn": "Waiting on"
+          "waitingOn": "Waiting on",
+          "estimate": "Estimate"
         },
         "projects": {
           "title": "Projects",
@@ -28972,7 +29029,7 @@
             "none": "No due date",
             "change": "Change due date",
             "title": "Due date of {name}",
-            "hint": "A date every work item in the project should be finished by. It moves no date.",
+            "hint": "A date every work item in the project should be finished by: the schedule shows what misses it. It moves no date.",
             "field": "Due date",
             "saved": "Due date saved",
             "save": "Save",
@@ -29033,7 +29090,8 @@
         "layout": {
           "label": "Layout",
           "list": "List",
-          "board": "Board"
+          "board": "Board",
+          "timeline": "Timeline"
         },
         "lanes": {
           "choose": "Swimlanes",
@@ -29049,7 +29107,7 @@
           "waitingOn": "By waiting on"
         },
         "myWork": {
-          "description": "Your work items: assigned to you, created by you, watched by you, and due soon.",
+          "description": "Your work items: assigned to you, waiting on you, created by you, watched by you, and due soon.",
           "count": "{count}",
           "countMore": "{count}+",
           "countHint": "Items loaded",
@@ -29059,6 +29117,10 @@
             "assigned": {
               "title": "Assigned to me",
               "empty": "Nothing assigned to you matches these filters."
+            },
+            "waitingOn": {
+              "title": "Waiting on me",
+              "empty": "Nothing open waits on you and matches these filters."
             },
             "created": {
               "title": "Created by me",
@@ -29176,6 +29238,7 @@
           "dueInDays": "Due in days",
           "dueInDaysHint": "Optional. The due date is this many days after the day the work item is made.",
           "dueInDaysInvalid": "Due in days is a whole number from 0 to {max}.",
+          "estimate": "Estimate",
           "subItems": "Sub-items",
           "subItemsHint": "One title per line, at most {max}; each becomes a sub-item.",
           "required": "A template needs a name and a work item title.",
@@ -29279,7 +29342,8 @@
             "dueDate": "Due date",
             "cycle": "Cycle",
             "milestone": "Milestone",
-            "answer": "Answer"
+            "answer": "Answer",
+            "estimate": "Estimate"
           },
           "requirement": {
             "REQUIRED": "Required",
@@ -29312,6 +29376,172 @@
           "markCommentBy": "Mark the comment by {name} as the answer",
           "dialogDescription": "Marking the answer moves this work item to a Done state. Choose which one.",
           "doneState": "Done state"
+        },
+        "estimate": {
+          "pointsPlaceholder": "0 to 100",
+          "hoursPlaceholder": "2h 30m",
+          "pointsHint": "Whole points, from 0 to 100.",
+          "hoursHint": "Hours and minutes, such as 2h 30m, 1.5h or 45m.",
+          "pointsInvalid": "Give a whole number of points from 0 to 100.",
+          "hoursInvalid": "Give a duration such as 2h 30m, 1.5h or 45m, of at most 1,000 hours.",
+          "points": "{count, plural, one {# pt} other {# pts}}",
+          "cardPrefix": "Estimate",
+          "duration": {
+            "hoursMinutes": "{hours}h {minutes}m",
+            "hours": "{hours}h",
+            "minutes": "{minutes}m"
+          }
+        },
+        "timeline": {
+          "heading": "Timeline",
+          "loadFailed": "The timeline could not be loaded.",
+          "retry": "Try again",
+          "tooLarge": "Narrow the filter: {count, plural, one {# item} other {# items}} match, and a timeline shows at most {limit}.",
+          "tooLargeRelations": "Narrow the filter: these items have {count, plural, one {# blocks relation} other {# blocks relations}}, and a timeline reads at most {limit}.",
+          "cycle": "These items block each other in a loop ({keys}), so no schedule can be computed. Remove one of the blocks relations.",
+          "engineTooLarge": "Too many items to schedule. Narrow the filter.",
+          "view": "Show as",
+          "chart": "Chart",
+          "table": "Table",
+          "zoom": "Zoom",
+          "zoomLevel": {
+            "day": "Days",
+            "week": "Weeks",
+            "month": "Months",
+            "quarter": "Quarters"
+          },
+          "criticalPath": "Critical path",
+          "showNoDates": "No dates",
+          "summary": {
+            "finishes": "Finishes on {date}",
+            "critical": "{count, plural, one {# item on the critical path} other {# items on the critical path}}",
+            "late": "{count, plural, one {# late} other {# late}}",
+            "projectDue": "Due {date}",
+            "projectLate": "late by {days, plural, one {# day} other {# days}}",
+            "criticalNone": "Nothing on the critical path",
+            "lateNone": "none late",
+            "addDates": "Add dates to see the critical path."
+          },
+          "chartLabel": "Timeline chart",
+          "chartDescription": "The chart shows each item as a bar from its start date to its due date. The schedule table shows the same rows and numbers and can be read with a keyboard or a screen reader.",
+          "legend": {
+            "label": "Legend",
+            "critical": "Critical path",
+            "late": "Late",
+            "conflict": "Conflict",
+            "today": "Today",
+            "nonWorking": "Non-working day",
+            "nonWorkingSeveral": "Non-working on every calendar in view"
+          },
+          "hiddenDependencies": "{count, plural, one {# dependency to an item you cannot see is not shown.} other {# dependencies to items you cannot see are not shown.}}",
+          "omittedContext": "{count, plural, one {# item outside this view that a dependency reaches is not shown.} other {# items outside this view that dependencies reach are not shown.}}",
+          "contextGroup": "Outside this view",
+          "noDatesPanel": {
+            "heading": "No dates",
+            "description": "Items with neither a start date nor a due date are not on the chart.",
+            "empty": "Every item has a date.",
+            "count": "{count, plural, one {# item} other {# items}}",
+            "setDates": "Set dates",
+            "setDatesLabel": "Set dates for {key}"
+          },
+          "float": {
+            "days": "{days, plural, one {# day of float} other {# days of float}}",
+            "zero": "No float",
+            "late": "Late by {days, plural, one {# day} other {# days}}",
+            "none": "—"
+          },
+          "col": {
+            "key": "Key",
+            "title": "Title",
+            "start": "Start",
+            "due": "Due",
+            "earliestStart": "Earliest start",
+            "latestFinish": "Latest finish",
+            "float": "Float",
+            "critical": "Critical path",
+            "conflicts": "Conflicts",
+            "actions": "Actions"
+          },
+          "criticalYes": "Critical",
+          "cancelled": "Cancelled",
+          "outside": "Outside this view",
+          "summaryRow": "Summary of its sub-items",
+          "tableEmpty": "No items match these filters",
+          "conflict": {
+            "STARTS_BEFORE_BLOCKER_FINISHES": "Starts before its blocker finishes",
+            "MISSES_MILESTONE_DUE_DATE": "Misses its milestone's due date",
+            "MISSES_PROJECT_DUE_DATE": "Misses the project's due date",
+            "DATES_REVERSED": "Start date is after the due date",
+            "STARTS_ON_NON_WORKING_DAY": "Starts on a non-working day"
+          },
+          "resource": "item",
+          "resourcePlural": "items",
+          "change": {
+            "open": "Change dates",
+            "openLabel": "Change dates for {key}",
+            "title": "Change dates for {key}",
+            "was": "Now: {dates}",
+            "start": "Start date",
+            "due": "Due date",
+            "hiddenDate": "This type hides this date.",
+            "startAfterDue": "The start date is after the due date.",
+            "unchanged": "Choose new dates to see what they change.",
+            "cycle": "These items block each other in a loop, so no schedule can be computed.",
+            "tooLarge": "Too many items to schedule.",
+            "movedHeading": "Earliest start moves",
+            "movedLater": "{days, plural, one {# working day later} other {# working days later}}",
+            "movedEarlier": "{days, plural, one {# working day earlier} other {# working days earlier}}",
+            "criticalHeading": "Become critical",
+            "notCriticalHeading": "No longer critical",
+            "conflictsHeading": "New conflicts",
+            "pushHeading": "Items it pushes later",
+            "alsoMove": "Also move the {count, plural, one {# item} other {# items}} it pushes later",
+            "overLimit": "{count} items would move; move fewer at a time (at most {limit} at once).",
+            "fromTo": "{from} → {to}",
+            "notMovedHeading": "Not moved",
+            "notMoved": {
+              "started": "not moved: started",
+              "undated": "not moved: no dates",
+              "hidden": "not moved: its type hides the date",
+              "archived": "not moved: its project is archived",
+              "reversed": "not moved: its start date is after its due date"
+            },
+            "confirm": "Change dates",
+            "cancel": "Cancel",
+            "moving": "Moving {key} and {count, plural, one {# item} other {# items}}.",
+            "dependencyRemoved": "Dependency removed: {label}.",
+            "nothingMoves": "Nothing else on this timeline moves.",
+            "noDates": "no dates"
+          },
+          "dependency": {
+            "open": "Dependencies",
+            "openLabel": "Dependencies of {key}",
+            "addTitle": "Add dependency",
+            "question": "{from} blocks {to}?",
+            "explain": "{to} cannot start until {from} is finished.",
+            "confirm": "Add dependency",
+            "cancel": "Cancel",
+            "close": "Close",
+            "manageTitle": "Dependencies of {key}",
+            "blockedByHeading": "Blocked by",
+            "blocksHeading": "Blocks",
+            "none": "None on this timeline.",
+            "remove": "Remove",
+            "removeLabel": "Remove: {relation}",
+            "addHeading": "Add a dependency",
+            "directionLabel": "Relation",
+            "direction": {
+              "blockedBy": "{key} is blocked by",
+              "blocks": "{key} blocks"
+            },
+            "otherLabel": "Work item",
+            "otherPlaceholder": "Choose a work item",
+            "failed": "The dependency could not be added.",
+            "wrongType": "Draw a dependency from the end of one bar to the start of the next, between items you can change.",
+            "notHere": "This dependency cannot be removed here.",
+            "relation": "{from} blocks {to}"
+          },
+          "quarter": "Q{quarter}"
         }
       },
       "settings": {
@@ -29354,7 +29584,7 @@
           },
           "workingCalendars": {
             "title": "Working calendars",
-            "body": "The working weekdays, holidays and time zone that working days are counted on, for the workspace and for each team.",
+            "body": "The working weekdays, holidays and time zone the schedule counts working days on, for the workspace and for each team.",
             "open": "Manage working calendars"
           }
         },
@@ -29363,6 +29593,8 @@
           "actions": "Actions",
           "rename": "Rename",
           "renameNamed": "Rename {name}",
+          "edit": "Edit",
+          "editNamed": "Edit {name}",
           "delete": "Delete",
           "deleteNamed": "Delete {name}",
           "archive": "Archive",
@@ -29384,17 +29616,25 @@
           "create": "Team",
           "createTitle": "New team",
           "createSubmit": "Create team",
-          "renameTitle": "Rename team",
+          "editTitle": "Edit team",
           "empty": "No teams yet. A team comes before its first project.",
           "col": {
-            "name": "Name"
+            "name": "Name",
+            "estimates": "Estimates"
           },
           "editWorkflow": "Workflow",
           "editWorkflowNamed": "Edit the workflow of {name}",
           "created": "Team {name} created",
           "deleted": "Team {name} deleted",
           "resource": "team",
-          "resourcePlural": "teams"
+          "resourcePlural": "teams",
+          "estimateUnit": {
+            "legend": "Estimates in",
+            "OFF": "Off",
+            "POINTS": "Points",
+            "HOURS": "Hours",
+            "hint": "Changing it keeps every estimate: items keep their value in the other unit, hidden and not counted, and show it again if you switch back."
+          }
         },
         "states": {
           "title": "{team}: workflow",
@@ -29525,7 +29765,7 @@
           "includeItems": "Include open work items",
           "includeItemsHint": "Its open work items and their open sub-items become the new project's starter work items.",
           "dueDate": "Due date",
-          "dueDateHint": "Optional. A date every work item in the project should be finished by. It moves no date.",
+          "dueDateHint": "Optional. A date every work item in the project should be finished by: the schedule shows what misses it. It moves no date.",
           "editDueDate": "Change due date",
           "editDueDateNamed": "Change the due date of {name}",
           "editDueDateTitle": "Due date of {name}",
@@ -29615,7 +29855,19 @@
             "addField": "Add a field",
             "preview": "Preview",
             "hidePreview": "Hide the preview",
-            "previewLabel": "Preview of the form"
+            "previewLabel": "Preview of the form",
+            "access": "Who can send requests",
+            "accessMembers": "Members of this workspace",
+            "accessPublic": "Anyone with the link",
+            "accessMembersHint": "Members send requests from the Forms page.",
+            "accessPublicHint": "Anyone with the link can send a request without signing in. The link reveals nothing about this workspace.",
+            "askName": "Ask for their name",
+            "askEmail": "Ask for their email address",
+            "ask": {
+              "OFF": "Do not ask",
+              "OPTIONAL": "Optional",
+              "REQUIRED": "Required"
+            }
           },
           "kind": {
             "SHORT_TEXT": "Short text",
@@ -29626,11 +29878,15 @@
             "NUMBER": "Number",
             "URL": "Web address",
             "CHECKBOX": "Checkbox"
-          }
+          },
+          "accessMembers": "Members",
+          "accessPublic": "Public",
+          "copyLinkNamed": "Copy the link to {name}",
+          "linkCopied": "Link copied."
         },
         "workingCalendars": {
           "title": "Working calendars",
-          "description": "Working days are counted on these. A team's own calendar replaces the workspace's for its work items. Changing a calendar moves no date already set.",
+          "description": "The schedule counts working days on these. A team's own calendar replaces the workspace's for its work items. Changing a calendar moves no date already set.",
           "readOnly": "Only Islestone admins change working calendars.",
           "loadFailed": "The working calendars could not be loaded. Try again.",
           "failed": "That did not work. Try again.",
@@ -29734,7 +29990,8 @@
         },
         "layout": {
           "LIST": "List",
-          "BOARD": "Board"
+          "BOARD": "Board",
+          "TIMELINE": "Timeline"
         }
       },
       "cycles": {
@@ -29815,11 +30072,102 @@
           "truncated": "This cycle has more work items than the chart reads; it counts the first 5,000.",
           "loading": "Loading the burn-up…",
           "empty": "The burn-up starts on the cycle's first day.",
-          "aria": "Burn-up: scope {scope}, completed {completed} today",
           "tooltip": "Scope {scope} · started {started} · completed {completed}",
-          "caption": "Scope, started and completed work items at the end of each day"
+          "caption": "Scope, started and completed work items at the end of each day",
+          "measure": {
+            "label": "Count",
+            "items": "Items",
+            "points": "Points",
+            "hours": "Hours",
+            "unestimated": "Not estimated",
+            "unavailable": "This cycle's team no longer estimates in this unit; the chart counts items.",
+            "summary": {
+              "points": {
+                "all": "{scope, plural, one {# point} other {# points}} in scope, every item estimated",
+                "some": "{scope, plural, one {# point} other {# points}} in scope, {count, plural, one {# item} other {# items}} not estimated"
+              },
+              "hours": {
+                "all": "{scope} in scope, every item estimated",
+                "some": "{scope} in scope, {count, plural, one {# item} other {# items}} not estimated"
+              }
+            },
+            "aria": {
+              "items": "Burn-up: scope {scope}, completed {completed} today",
+              "points": "Burn-up in points: scope {scope}, completed {completed} today",
+              "hours": "Burn-up in hours: scope {scope}, completed {completed} today"
+            }
+          }
         },
         "noTeamsDescription": "Cycles belong to a team."
+      },
+      "time": {
+        "timerOn": "Timer on",
+        "startTimer": "Start timer",
+        "stopTimer": "Stop timer",
+        "discarded": "The timer ran under 30 seconds and was discarded.",
+        "add": "Add time",
+        "edit": "Change",
+        "editNamed": "Change the entry of {spent}",
+        "delete": "Delete",
+        "deleteNamed": "Delete the entry of {spent}",
+        "billable": "Billable",
+        "deletedItem": "Deleted item",
+        "hiddenItem": "Item you cannot see",
+        "failed": "That did not work. Try again.",
+        "writes": {
+          "deleted": "Time entry deleted",
+          "undo": "Undo"
+        },
+        "dialog": {
+          "description": "Time you spent on one work item on one day.",
+          "addOn": "Add time on {item}",
+          "editOn": "Change time on {item}",
+          "item": "Work item",
+          "date": "Date",
+          "spent": "Time spent",
+          "spentHint": "For example 1h 30m, 1.5h or 90m.",
+          "descriptionLabel": "Description (optional)",
+          "pickItem": "Pick a work item.",
+          "pickDate": "Pick a date.",
+          "invalidDuration": "Enter between 1 minute and 24 hours, such as 1h 30m.",
+          "save": "Save",
+          "delete": "Delete this entry"
+        },
+        "myTime": {
+          "title": "My time",
+          "description": "Your week of time, by work item and day.",
+          "loadingAria": "Loading your time",
+          "previousWeek": "Previous week",
+          "thisWeek": "This week",
+          "nextWeek": "Next week",
+          "gridLabel": "Your time, {range}",
+          "item": "Work item",
+          "total": "Total",
+          "dayTotals": "Day totals",
+          "empty": "No time this week. Add time, or start a timer on a work item.",
+          "noTime": "no time",
+          "cellLabel": "{item}, {day}: {spent}",
+          "cellLabelTimer": "{item}, {day}: {spent}, timer on",
+          "dayEntries": "Entries",
+          "dayEntriesOf": "{item}, {day}",
+          "dayEmpty": "No entries left on this day",
+          "loading": "Loading your week…",
+          "loadFailed": "Your week could not be loaded."
+        },
+        "panel": {
+          "heading": "Time",
+          "spent": "Time spent {spent}",
+          "yourTime": "Your time {spent}",
+          "estimate": "Estimate {estimate}",
+          "none": "No time recorded yet",
+          "entries": "Time entries on {key}",
+          "someone": "A former member",
+          "loadMore": "Load more"
+        },
+        "bar": {
+          "label": "Your timer on {key}",
+          "capped": "Stopped counting at 12 hours"
+        }
       },
       "milestones": {
         "title": "Milestones",
@@ -29871,6 +30219,81 @@
           "created": "Milestone created."
         }
       },
+      "pages": {
+        "open": "Pages",
+        "workspaceTitle": "Workspace pages",
+        "workspaceDescription": "Pages for the whole workspace, nested under each other and ordered by hand.",
+        "projectTitle": "{project} pages",
+        "projectDescription": "The pages of {project}, nested under each other and ordered by hand.",
+        "new": "Page",
+        "treeHeading": "Pages",
+        "archived": "This project is archived: its pages can be read, not changed.",
+        "empty": "No pages yet",
+        "emptyHint": "Create the first one.",
+        "bodyHeading": "Content",
+        "noContent": "This page has no content yet",
+        "subpagesHeading": "Subpages",
+        "noSubpages": "No subpages",
+        "undo": "Undo",
+        "restored": "Restored",
+        "failed": "That did not work. Try again.",
+        "deletedToast": "Deleted {title} and the pages below it",
+        "loadingAria": "Loading pages",
+        "pageLoadingAria": "Loading the page",
+        "tree": {
+          "loadMore": "Load more",
+          "expandNamed": "Expand {title} ({count, plural, one {# subpage} other {# subpages}})",
+          "collapseNamed": "Collapse {title}",
+          "subpagesOf": "Subpages of {title}",
+          "newSubpage": "New subpage",
+          "newSubpageNamed": "New subpage under {title}",
+          "rename": "Rename",
+          "renameNamed": "Rename {title}",
+          "move": "Move…",
+          "moveNamed": "Move {title}",
+          "moveUp": "Up",
+          "moveUpNamed": "Move {title} up",
+          "moveDown": "Down",
+          "moveDownNamed": "Move {title} down",
+          "delete": "Delete",
+          "deleteNamed": "Delete {title}"
+        },
+        "form": {
+          "createTitle": "New page",
+          "createSubpageTitle": "New subpage",
+          "renameTitle": "Rename page",
+          "title": "Title",
+          "titleHint": "Leave it empty for “Untitled”; rename it any time.",
+          "titleRequired": "A page needs a title.",
+          "create": "Create page",
+          "rename": "Rename page",
+          "created": "Page created",
+          "renamed": "Page renamed",
+          "failed": "That did not work. Try again."
+        },
+        "move": {
+          "title": "Move {title}",
+          "description": "The pages below it move with it.",
+          "tree": "Pages of",
+          "parent": "Under",
+          "parentHint": "Type to find a page by title, or keep it at the top level.",
+          "topLevel": "Top level",
+          "submit": "Move page",
+          "moved": "Moved {title}",
+          "failed": "That did not work. Try again."
+        },
+        "deleted": {
+          "heading": "Deleted pages",
+          "show": "Show deleted pages",
+          "hide": "Hide deleted pages",
+          "loading": "Loading…",
+          "failed": "The deleted pages could not be read. Try again.",
+          "empty": "No deleted pages",
+          "meta": "deleted {date}, {count, plural, one {# page} other {# pages}}",
+          "restore": "Restore",
+          "restoreNamed": "Restore {title}"
+        }
+      },
       "intake": {
         "form": {
           "aria": "Request form",
@@ -29884,7 +30307,27 @@
           "allForms": "All forms",
           "failed": "The request could not be sent.",
           "in": "A request to {project}",
-          "loadingAria": "Loading the form"
+          "loadingAria": "Loading the form",
+          "requesterName": "Your name",
+          "requesterEmail": "Your email address",
+          "wantsUpdates": "Email me about this request",
+          "wantsUpdatesHint": "We ask you to confirm the address first. The emails never repeat what you wrote.",
+          "trap": "Leave this field empty",
+          "refusal": {
+            "title": "Give a title.",
+            "option": "Choose one of the options.",
+            "options": "Choose from the options.",
+            "date": "Give a real date.",
+            "number": "Give a number.",
+            "numberTooLarge": "The number is too large.",
+            "url": "Give a web address starting with http:// or https://.",
+            "name": "Give your name.",
+            "email": "Give your email address.",
+            "emailShape": "Give an email address.",
+            "emailForUpdates": "Give an email address to get updates.",
+            "required": "Answer this question.",
+            "answer": "Check this answer."
+          }
         },
         "forms": {
           "description": "Send a request to a project through one of its forms.",
@@ -29959,7 +30402,8 @@
           "cycle": "Cycle",
           "milestone": "Milestone",
           "dueDate": "Due date",
-          "startDate": "Start date"
+          "startDate": "Start date",
+          "estimate": "Estimate"
         },
         "decline": {
           "title": "Decline the request",
@@ -29968,7 +30412,7 @@
           "failed": "The request could not be declined.",
           "reason": "Reason",
           "explanation": "Explanation for the requester",
-          "explanationHint": "Shown with the request to whoever sent it.",
+          "explanationHint": "Sent to an outside requester who confirmed their address.",
           "remark": "Internal remark",
           "remarkHint": "Only people who triage see it."
         },
@@ -30017,7 +30461,63 @@
           "mergedIntoRequest": "Merged into another request.",
           "mergedCount": "{count, plural, one {# request is merged into this one.} other {# requests are merged into this one.}}",
           "remark": "Internal remark",
-          "actions": "Triage"
+          "actions": "Triage",
+          "outsider": "Someone outside the workspace",
+          "email": "Email address",
+          "updates": "Email updates"
+        },
+        "publicForm": {
+          "sent": "Your request was sent.",
+          "reference": "Reference: {reference}",
+          "confirmPending": "We sent you an email. Confirm your address from it to get updates about this request.",
+          "confirmed": "You will get updates about this request by email.",
+          "failed": "The request could not be sent. Try again.",
+          "resting": "This form is not taking requests right now. Try again later.",
+          "reload": "This page is out of date. Reload it and send the request again.",
+          "refused": "The request was not accepted. Check your answers and send it again."
+        },
+        "publicConfirm": {
+          "heading": "Confirm your email address",
+          "body": "Press the button to get emails about the request you sent.",
+          "button": "Confirm my address",
+          "done": "Thank you. Your address is confirmed: you will get updates about your request.",
+          "invalid": "This link is not valid or has expired.",
+          "failed": "The address could not be confirmed. Try again."
+        },
+        "updates": {
+          "NONE": "Not asked for",
+          "ASKED": "Asked for; the address is not confirmed yet",
+          "CONFIRMED": "Confirmed"
+        }
+      },
+      "emails": {
+        "intake": {
+          "aForm": "a form",
+          "greeting": "Hello,",
+          "confirm": {
+            "subject": "Confirm your email address for {form}",
+            "heading": "Confirm your email address",
+            "line": "You sent a request through the form \"{form}\" (reference {reference}) and asked to be emailed about it.",
+            "ignore": "Confirm this address to get updates. If you did not send it, ignore this email: nothing more will be sent.",
+            "button": "Confirm my address"
+          },
+          "accepted": {
+            "subject": "Request {reference} accepted",
+            "heading": "Your request was accepted",
+            "line": "Your request {reference}, sent through the form \"{form}\", was accepted and will be worked on."
+          },
+          "declined": {
+            "subject": "Request {reference} declined",
+            "heading": "Your request was declined",
+            "line": "Your request {reference}, sent through the form \"{form}\", was declined.",
+            "reason": "Reason: {reason}.",
+            "noReason": "Not given"
+          },
+          "merged": {
+            "subject": "Request {reference} is being handled with another",
+            "heading": "Your request is being handled with another",
+            "line": "Your request {reference}, sent through the form \"{form}\", is being handled together with an existing request."
+          }
         }
       }
     }

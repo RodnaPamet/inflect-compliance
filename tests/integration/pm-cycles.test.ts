@@ -130,6 +130,8 @@ describeFn('the PM cycles and the transition record', () => {
         await deleteAuditRowsForTenants(prisma, [A, B]);
         await prisma.tenant.updateMany({ where: { id: { in: [A, B] } }, data: { deletedAt: new Date() } });
         await prisma.workItem.updateMany({ where: { tenantId: { in: [A, B] } }, data: { assigneeId: null, cycleId: null } });
+        // The bells the writes above rang (A12b).
+        await prisma.notification.deleteMany({ where: { tenantId: { in: [A, B] } } });
         await prisma.tenantMembership.deleteMany({ where: { tenantId: { in: [A, B] } } });
         await prisma.tenant.deleteMany({ where: { id: { in: [A, B] } } });
         await deleteOrgAuditRowsForOrganizations(prisma, [orgId]);
@@ -338,7 +340,7 @@ describeFn('the PM cycles and the transition record', () => {
             expect(burn.points[0]).toMatchObject({ scope: 0, completed: 0 });
 
             const upcoming = await createCycle(owner, { teamId: ship.id, startsOn: day(11), endsOn: day(20) });
-            expect(await getCycleBurnUp(owner, upcoming.id)).toEqual({ points: [], truncated: false });
+            expect(await getCycleBurnUp(owner, upcoming.id)).toEqual({ points: [], truncated: false, measure: 'items', measures: ['items'] });
             expect(await reason(getCycleBurnUp(as('viewer', null), current.id))).toBe('PM_CYCLES_VIEW_REQUIRED');
 
             // An archived project's item stays behind; a deleted one too.

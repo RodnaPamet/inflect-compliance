@@ -550,6 +550,11 @@ model Tenant {
   // A14: working calendars.
   pmWorkingCalendars        WorkingCalendar[]
   pmWorkingCalendarHolidays WorkingCalendarHoliday[]
+  // A24: pages and their content.
+  pmPages        Page[]
+  pmPageContents PageContent[]
+  // A19c: time.
+  pmTimeEntries             TimeEntry[]
 
   @@index([organizationId])
   /// Per-region operational scans (e.g. "list every EU tenant").
@@ -1608,6 +1613,7 @@ model User {
   pmComments                 PmComment[]        @relation("PmCommentAuthor")
   pmCreatedWorkItemLinks     WorkItemLink[]     @relation("PmWorkItemLinkCreator")
   pmSavedViews               SavedView[]        @relation("PmSavedViewCreator")
+  pmTimeEntries              TimeEntry[]        @relation("PmTimeEntryPerson")
 
   @@schema("public")
 }

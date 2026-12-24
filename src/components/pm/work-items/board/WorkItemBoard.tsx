@@ -28,6 +28,7 @@ import { useToast } from '@/components/ui/hooks';
 import { InitialsAvatar } from '@/components/ui/initials-avatar';
 import { VirtualizedList, type VirtualizedListHandle } from '@/components/ui/virtualized-list';
 import { formatDate } from '@inflect/ui/lib/format-date';
+import { countedEstimate } from '@/lib/pm/work-items/estimate';
 import type { WorkItemRow } from '@/lib/pm/work-items/types';
 
 import { PriorityBadge } from '../badges';
@@ -35,6 +36,7 @@ import type { WorkItemListFilters } from '../data/list-filters';
 import { memberLabel, useMembers, useWorkConfig } from '../data/use-work-config';
 import { useWorkItemList, type WorkItemListResult } from '../data/use-work-item-list';
 import { useWorkItemMutations } from '../data/use-work-item-mutations';
+import { EstimateText } from '../fields/EstimateInput';
 import { PRIORITY_ORDER } from '../presentation';
 import {
     laneMovableInScope,
@@ -106,11 +108,15 @@ function BoardCard(props: CardProps) {
     const ref = useRef<HTMLDivElement | null>(null);
     const [dragging, setDragging] = useState(false);
     useDraggableCard(ref, { itemId: row.id, column, lane }, { enabled: dndEnabled, canDropFromLane, onDragging: setDragging });
+    // The estimate (A19b), in the item's team's unit.
+    const estimateUnit = useWorkConfig().estimateUnitOfTeam(row.teamId);
+    const estimate = countedEstimate(estimateUnit, row);
     const moveOptions = columnNames.map((name, i) => ({ value: String(i), label: name })).filter((o) => o.value !== String(column));
     return (
         <div
             ref={ref}
-            className={`rounded-md border bg-bg-default p-2 ${grabbed ? 'border-border-emphasis ring-2 ring-[var(--ring)]' : 'border-border-subtle'} ${dragging ? 'opacity-40' : ''}`}
+            // `relative` holds the card's words for screen readers, which are placed absolutely: outside a positioned card they leave the board's scroller and widen the page.
+            className={`relative rounded-md border bg-bg-default p-2 ${grabbed ? 'border-border-emphasis ring-2 ring-[var(--ring)]' : 'border-border-subtle'} ${dragging ? 'opacity-40' : ''}`}
             data-work-item-card={row.id}
         >
             <div className="flex items-start gap-tight">
@@ -151,6 +157,12 @@ function BoardCard(props: CardProps) {
             <div className="mt-1 flex flex-wrap items-center gap-tight">
                 <PriorityBadge priority={row.priority} />
                 {row.dueDate && <span className="whitespace-nowrap text-xs text-content-muted">{tCard('board.due', { date: formatDate(row.dueDate) })}</span>}
+                {estimate !== null && (
+                    <span className="whitespace-nowrap rounded border border-border-subtle px-1 text-xs text-content-muted">
+                        <span className="sr-only">{tCard('estimate.cardPrefix')} </span>
+                        <EstimateText unit={estimateUnit} value={estimate} />
+                    </span>
+                )}
                 {assigneeName && (
                     <span className="ml-auto">
                         <span className="sr-only">{tCard('board.assignedTo', { name: assigneeName })}</span>

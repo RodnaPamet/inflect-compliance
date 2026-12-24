@@ -848,10 +848,20 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     PmComment: ['body', 'bodyJson'],
     // A7c: an item template's description, the same pair as an item's.
     WorkItemTemplate: ['description', 'descriptionJson'],
-    // PM A8 — an intake request's text, answers, decline explanation and internal remark.
-    IntakeRequest: ['requestBody', 'answersJson', 'declineExplanation', 'internalRemark'],
+    // PM A8 — an intake request's text, answers, decline explanation and internal
+    // remark; A9b: a public form's requester's name and address (matched only
+    // through `requesterAddressHash`).
+    IntakeRequest: ['requestBody', 'answersJson', 'declineExplanation', 'internalRemark', 'requesterDisplayName', 'requesterAddress'],
     // A7c2: a project template's content, one document encrypted as a whole.
     ProjectTemplate: ['contentJson'],
+    // A24: a page's body — the encoded Yjs state as base64 text and its two
+    // projections (Islestone's decisions 345 and 346). Written empty by a
+    // create, filled by the collaboration server's store path (A25). Its
+    // `state` is `yjsState` here: a manifest name encrypts by field name, and
+    // `state` is a lookup column of eight other models.
+    PageContent: ['yjsState', 'contentJson', 'plainText'],
+    // PM A19c — what a person wrote about the time they recorded.
+    TimeEntry: ['description'],
 } as const;
 
 /** Set of model names with at least one encrypted field. Fast-path check. */

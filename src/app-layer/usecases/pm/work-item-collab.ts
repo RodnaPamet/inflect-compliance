@@ -33,10 +33,12 @@ import { COMMENT_ORDER, CommentRepository, WorkItemLinkRepository, WorkItemWatch
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
+import { watchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { clampLimit, computeKeysetPage, decodeCursor, InvalidCursorError } from '@/lib/pm/pagination';
 import { sanitizePlainText, sanitizeUrlText } from '@/lib/security/sanitize';
 
+import { ringWatchers } from './bells';
 import { answerShownInTx } from './field-set';
 import { itemTextFromInput, itemTextFromStored, NO_MENTIONS, type ItemText, type ItemTextInput } from './item-text';
 import { refusePm } from './policy';
@@ -92,6 +94,7 @@ export async function addComment(ctx: RequestContext, workItemId: string, input:
             detailsJson: { category: 'entity_lifecycle', entityName: 'PmComment', operation: 'created' },
             metadata: { workItemId },
         });
+        ringWatchers(db, ctx, workItemId, 'commented', watchPhrase('commented'), row.id);
         return row;
     });
     const { bodyJson: _stored, ...shown } = created;

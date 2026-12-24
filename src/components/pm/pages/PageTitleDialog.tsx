@@ -1,0 +1,76 @@
+'use client';
+
+/**
+ * A PM page's title form (Islestone module A24; Islestone's
+ * `components/pages/PageTitleDialog.tsx`, sub-phase 4.1a, same licensor):
+ * create a page in a tree (under an optional parent), or rename one (the
+ * version it was based on goes as `If-Match`; a 409 says someone else changed
+ * it). The server's refusal is shown in the dialog. Opened only where the
+ * server offered the write. Built on the module's Settings form modal so every
+ * small form reads alike.
+ */
+import { useTranslations } from 'next-intl';
+import { useState } from 'react';
+
+import { SettingsFormModal } from '@/components/pm/settings/SettingsFormModal';
+import { FormField } from '@/components/ui/form-field';
+import { useToast } from '@/components/ui/hooks';
+import { Input } from '@/components/ui/input';
+import { PAGE_TITLE_MAX, type PageData, type PageTreeKey } from '@/lib/pm/pages/types';
+
+import { pageRefusal, usePageWrites } from './use-pages';
+
+export type PageTitleDialogTarget =
+    | { mode: 'create'; tree: PageTreeKey; parentId: string | null }
+    | { mode: 'rename'; page: Pick<PageData, 'id' | 'title' | 'version'> };
+
+export function PageTitleDialog({ target, onClose, onCreated }: { target: PageTitleDialogTarget | null; onClose: () => void; onCreated?: (page: PageData) => void }) {
+    const tForm = useTranslations('modules.pm.pages.form');
+    const toast = useToast();
+    const writes = usePageWrites();
+    const [title, setTitle] = useState('');
+    const renaming = target?.mode === 'rename';
+
+    const [shown, setShown] = useState<PageTitleDialogTarget | null>(null);
+    if (target !== shown) {
+        setShown(target);
+        if (target) setTitle(target.mode === 'rename' ? target.page.title : '');
+    }
+
+    const submit = async (): Promise<string | null> => {
+        if (!target) return null;
+        const text = title.trim();
+        try {
+            if (target.mode === 'rename') {
+                if (!text) return tForm('titleRequired');
+                await writes.rename(target.page, text);
+                toast.success(tForm('renamed'));
+            } else {
+                const created = await writes.create({
+                    projectId: target.tree.kind === 'project' ? target.tree.projectId : null,
+                    parentId: target.parentId,
+                    ...(text ? { title: text } : {}),
+                });
+                toast.success(tForm('created'));
+                onCreated?.(created);
+            }
+            return null;
+        } catch (err) {
+            return pageRefusal(err, tForm('failed'));
+        }
+    };
+
+    return (
+        <SettingsFormModal
+            open={target !== null}
+            onOpenChange={(o) => !o && onClose()}
+            title={renaming ? tForm('renameTitle') : target?.mode === 'create' && target.parentId ? tForm('createSubpageTitle') : tForm('createTitle')}
+            submitLabel={renaming ? tForm('rename') : tForm('create')}
+            onSubmit={submit}
+        >
+            <FormField label={tForm('title')} description={renaming ? undefined : tForm('titleHint')} required={renaming}>
+                <Input id="pm-page-title-input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={PAGE_TITLE_MAX} />
+            </FormField>
+        </SettingsFormModal>
+    );
+}

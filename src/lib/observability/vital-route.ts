@@ -151,6 +151,11 @@ const CAPABILITY_PARENTS: ReadonlyMap<string, readonly string[]> = new Map([
     ['/api/trust/download', [] as readonly string[]],
     ['/api/crm-booking', [] as readonly string[]],
     ['/api/crm-quote-document', [] as readonly string[]],
+    // Islestone module A9b2: a public PM intake form's id, and the emailed
+    // confirmation token under its literal sibling.
+    ['/pm-forms', ['confirm'] as readonly string[]],
+    ['/pm-forms/confirm', [] as readonly string[]],
+    ['/api/pm-intake/forms', [] as readonly string[]],
 ]);
 
 /**

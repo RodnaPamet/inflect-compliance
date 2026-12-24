@@ -3,8 +3,10 @@ import { notFound } from 'next/navigation';
 import { WorkConfigProvider } from '@/components/pm/work-items/data/use-work-config';
 import { WorkItemsView } from '@/components/pm/work-items/WorkItemsView';
 import { ProjectMilestonesLink } from '@/components/pm/milestones/ProjectMilestonesLink';
+import { ProjectPagesLink } from '@/components/pm/pages/ProjectPagesLink';
 import { ProjectDueDate } from '@/components/pm/projects/ProjectDueDate';
 import { mayReadMilestones } from '@/app-layer/policies/pm/milestone';
+import { mayReadPages } from '@/app-layer/policies/pm/page';
 import { mayManageItemTemplates } from '@/app-layer/policies/pm/template';
 import { mayEditProject } from '@/app-layer/policies/pm/work-config';
 import { ItemTemplatesButton } from '@/components/pm/work-items/templates/ItemTemplatesButton';
@@ -41,6 +43,7 @@ export default async function PmProjectPage({
                         {/* Its deadline (A14c): an archived project's is read-only. */}
                         <ProjectDueDate projectId={project.id} projectName={project.name} dueDate={project.dueDate ?? null} canEdit={mayEditProject(ctx) && !project.archived} />
                         {mayReadMilestones(ctx) && <ProjectMilestonesLink keyPrefix={project.keyPrefix} />}
+                        {mayReadPages(ctx) && <ProjectPagesLink keyPrefix={project.keyPrefix} />}
                         {/* An archived project's templates are read-only (A7c1): no manager there. */}
                         {mayManageItemTemplates(ctx) && !project.archived && <ItemTemplatesButton projectId={project.id} teamId={project.teamId} projectName={project.name} />}
                     </>

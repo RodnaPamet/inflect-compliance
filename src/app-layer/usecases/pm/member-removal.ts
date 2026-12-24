@@ -20,6 +20,10 @@
  * a member (a goal's lead, a reviewer) to these passes, as Islestone's `clearRowsNamingMember`
  * does.
  *
+ * Since A19d the second pass also stops and records the member's running timer
+ * (after the membership's lock, so one started between the passes is stopped
+ * too); their time entries stay.
+ *
  * The rows are reached whether or not the workspace still holds PM, because
  * the key refuses the delete either way: the module's row policy
  * (`module_visibility`) reads `app.held_modules`, so each pass adds `PM` to
@@ -30,6 +34,8 @@ import type { RequestContext } from '@/app-layer/types';
 import type { MemberRemovalHook, RemovedMember } from '@/app-layer/usecases/member-removal-hooks';
 import { WorkItemMemberRepository } from '@/app-layer/repositories/pm/WorkItemMemberRepository';
 import type { PrismaTx } from '@/lib/db-context';
+
+import { stopTimerOfRemovedMemberInTx } from './time-entry';
 
 /** Run `fn` with `PM` in the transaction's held modules, then restore them. */
 async function withPmRowsVisible<T>(db: PrismaTx, fn: () => Promise<T>): Promise<T> {
@@ -136,5 +142,6 @@ export const pmMemberRemovalHook: MemberRemovalHook = {
     },
     afterMembershipLock: async (db, ctx, member) => {
         await clearPmRowsNamingMember(db, ctx, member, 2);
+        await withPmRowsVisible(db, () => stopTimerOfRemovedMemberInTx(db, ctx, member.userId));
     },
 };

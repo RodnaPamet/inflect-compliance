@@ -288,6 +288,34 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
         fields: ['tenantId', 'projectId', 'status', 'createdAt'],
         justification: "IntakeRepository.listRequests of one project's requests (a project's Intake page), the same order.",
     },
+    {
+        model: 'IntakeRequest',
+        fields: ['tenantId', 'channel', 'createdAt'],
+        justification:
+            "IntakeRepository.countChannelSince counts the workspace's public requests of the last 24 hours on every public submit "
+            + '(equality on tenantId and channel, a range on createdAt): the workspace daily cap (A9b).',
+    },
+    {
+        model: 'IntakeRequest',
+        fields: ['tenantId', 'requesterAddressHash', 'createdAt'],
+        justification:
+            "IntakeRepository.addressConfirmedOnForm and confirmAddressOnForm find one address's requests on a form by its keyed hash (A9b).",
+    },
+    // ── The PM module's time entries (Islestone module A19c) ───────
+    {
+        model: 'TimeEntry',
+        fields: ['tenantId', 'userId', 'workDate'],
+        justification:
+            "repositories/pm/TimeEntryRepository.ts::listForPerson reads a person's week (equality on tenantId and userId, "
+            + 'workDate between two dates, ORDER BY workDate, take 1,001), and dayTotal one of its days.',
+    },
+    {
+        model: 'TimeEntry',
+        fields: ['tenantId', 'workItemId', 'workDate'],
+        justification:
+            "TimeEntryRepository.itemPage pages an item's entries, newest first (equality on tenantId and workItemId, ORDER BY "
+            + 'workDate desc, id with a keyset cursor, take 51), and itemTotals sums them.',
+    },
     // ── The PM module's work items (Islestone module A2b) ──────────
     // Each shape is plan-checked nightly on the 10k seed (tests/pm-perf/plan-checked-queries.ts).
     {
@@ -812,6 +840,12 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         "repositories/pm/MilestoneRepository.ts lists a project's milestones (equality on tenantId and projectId, ORDER BY "
         + 'sortKey, id, take 200), served by [tenantId, projectId, sortKey], and the views\' milestones of a set of projects '
         + '(projectId IN, take 2,000) by the same index; a project holds a handful (A7a).',
+    Page:
+        "repositories/pm/PageRepository.ts lists one parent's live children in a tree (equality on tenantId, projectId, parentId and "
+        + 'deletedAt null, ORDER BY sortKey, id, take 201), served by [tenantId, projectId, parentId, sortKey] and the partial '
+        + 'indexes Page_live_project_tree and Page_live_workspace_tree of its migration; a delete group by [tenantId, deletionId]. '
+        + 'The title search reads one workspace\'s live pages, at most 50 returned, until the search areas bring its indexes. Each '
+        + 'list is plan-checked nightly on the 10k seed (A24).',
     WorkingCalendar:
         "repositories/pm/WorkingCalendarRepository.ts lists the workspace's calendars (equality on tenantId, ORDER BY teamId, id, take "
         + '1,000), one per team and one for the workspace, served by [tenantId, teamId] (A14).',

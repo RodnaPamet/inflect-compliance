@@ -1,0 +1,159 @@
+/**
+ * The PM module's bells in words (Islestone module A12b; Islestone's copy in
+ * `src/app-layer/notifications/{assignment,watcher,intake}.ts`, same
+ * licensor): the English each row stores, and how it is read back in the
+ * reader's language. Reached by the platform only through
+ * `src/lib/modules/notification-sentences.ts`; the module's writer
+ * (`src/app-layer/notifications/pm/bells.ts`) fills these same templates.
+ *
+ * Each English template is also the `en` message of its kind, and each phrase
+ * a watched item's bell may carry the `en` message `stock.pmDetail.<phrase>`
+ * (`tests/unit/pm/notification-sentences.test.ts` holds them equal).
+ *
+ * A bell names the item's key and title, a state, a date, a cycle or a
+ * milestone: never a description's or a comment's text, which are encrypted
+ * at rest while a notification row is not.
+ *
+ * Client-safe.
+ */
+import { formatDate } from '@inflect/ui/lib/format-date';
+
+import type { DayText, ModuleNotificationSentence, ModuleNotificationSentences } from '@/lib/modules/notification-sentences';
+import { fillSentence, parseSentence, type StockTranslator } from '@/lib/notifications/sentence-template';
+
+const sentences = <K extends string>(m: Record<K, ModuleNotificationSentence>): Readonly<Record<K, ModuleNotificationSentence>> => m;
+
+export const PM_BELLS = sentences({
+    PM_WORK_ITEM_ASSIGNED: { type: 'PM_WORK_ITEM_ASSIGNED', title: 'You were assigned a work item', body: '{label} is now yours.' },
+    PM_WORK_ITEM_WAITING_ON: { type: 'PM_WORK_ITEM_WAITING_ON', title: 'A work item is waiting on you', body: '{label} is waiting on you.' },
+    PM_WORK_ITEM_WATCH_UPDATE: { type: 'PM_WORK_ITEM_WATCH_UPDATE', title: 'Watched work item updated', body: '{label}: {detail}' },
+    PM_INTAKE_REQUEST_RECEIVED: { type: 'PM_INTAKE_REQUEST_RECEIVED', title: 'New intake request', body: '{project}: "{title}" arrived in intake.' },
+    PM_INTAKE_REQUEST_WOKEN: { type: 'PM_INTAKE_REQUEST_WOKEN', title: 'Snoozed request is back', body: '{project}: "{title}" is back in intake.' },
+});
+
+export type PmBellKind = keyof typeof PM_BELLS;
+
+/**
+ * What a watched item's bell says happened (Islestone's `detail` phrases). A
+ * phrase with no placeholder comes before one it could be read as.
+ */
+export const WATCH_PHRASES = {
+    commented: 'new comment',
+    answered: 'answered',
+    answerCleared: 'answer cleared',
+    state: 'state {from} → {to}',
+    assigneeChanged: 'assignee changed',
+    assigneeCleared: 'assignee cleared',
+    waitingOnChanged: 'waiting on changed',
+    waitingOnCleared: 'waiting on cleared',
+    dueDateCleared: 'due date cleared',
+    dueDate: 'due date {date}',
+    startDateCleared: 'start date cleared',
+    startDate: 'start date {date}',
+    nested: 'moved under another work item',
+    unnested: 'moved to the top level',
+    moved: 'moved from {from} to {to}',
+    cycleCleared: 'cycle cleared',
+    cycle: 'cycle {name}',
+    milestoneCleared: 'milestone cleared',
+    milestone: 'milestone {name}',
+    estimateCleared: 'estimate cleared',
+    estimatePoint: 'estimate 1 point',
+    estimatePoints: 'estimate {points} points',
+    estimateHoursMinutes: 'estimate {hours}h {minutes}m',
+    estimateHours: 'estimate {hours}h',
+    estimateMinutes: 'estimate {minutes}m',
+} as const;
+
+export type WatchPhrase = keyof typeof WATCH_PHRASES;
+
+const PHRASES = Object.keys(WATCH_PHRASES) as WatchPhrase[];
+
+/** One phrase, filled, as the row stores it. */
+export const watchPhrase = (phrase: WatchPhrase, params: Readonly<Record<string, string>> = {}): string => fillSentence(WATCH_PHRASES[phrase], params);
+
+/** The item's new estimate in its team's unit, in words the reader's side can read back (A19d). */
+export function estimatePhrase(unit: 'POINTS' | 'HOURS', value: number | null): string {
+    if (value === null) return watchPhrase('estimateCleared');
+    if (unit === 'POINTS') return value === 1 ? watchPhrase('estimatePoint') : watchPhrase('estimatePoints', { points: String(value) });
+    const hours = String(Math.floor(value / 60));
+    const minutes = String(value % 60);
+    if (value < 60) return watchPhrase('estimateMinutes', { minutes });
+    return minutes === '0' ? watchPhrase('estimateHours', { hours }) : watchPhrase('estimateHoursMinutes', { hours, minutes });
+}
+
+/** Several date changes made in one edit, in one bell. */
+export const DATE_CHANGE_SEPARATOR = ', ';
+
+/** The dates an edit changed, in words, or null when it changed neither. `undefined`: not changed; null: cleared. */
+export function dateChangePhrase(changed: { dueDate?: string | null; startDate?: string | null }): string | null {
+    const parts: string[] = [];
+    if (changed.dueDate !== undefined) parts.push(changed.dueDate ? watchPhrase('dueDate', { date: changed.dueDate }) : watchPhrase('dueDateCleared'));
+    if (changed.startDate !== undefined) parts.push(changed.startDate ? watchPhrase('startDate', { date: changed.startDate }) : watchPhrase('startDateCleared'));
+    return parts.length > 0 ? parts.join(DATE_CHANGE_SEPARATOR) : null;
+}
+
+const DATE_PHRASES: ReadonlySet<WatchPhrase> = new Set(['dueDateCleared', 'dueDate', 'startDateCleared', 'startDate']);
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The placeholders that hold a day (`YYYY-MM-DD`), or several with ", " between them. */
+const DAY_PARAMS = ['date', 'week', 'days', 'from', 'to'];
+
+/** The same placeholders with their days as the reader writes a date; a name in one of them stays as it is. */
+function withDays(params: Record<string, string>, day: DayText): Record<string, string> {
+    const out = { ...params };
+    for (const name of DAY_PARAMS) {
+        const days = out[name]?.split(DATE_CHANGE_SEPARATOR);
+        if (days?.every((d) => DAY.test(d))) out[name] = days.map((d) => day(d)).join(DATE_CHANGE_SEPARATOR);
+    }
+    return out;
+}
+
+/** One stored phrase in the reader's language, or null when this module did not write it. */
+function phraseText(value: string, t: StockTranslator, day: DayText, only?: ReadonlySet<WatchPhrase>): string | null {
+    for (const phrase of PHRASES) {
+        if (only && !only.has(phrase)) continue;
+        const params = parseSentence(WATCH_PHRASES[phrase], value);
+        if (!params || (params.date !== undefined && !DAY.test(params.date))) continue;
+        return t(`stock.pmDetail.${phrase}`, withDays(params, day));
+    }
+    return null;
+}
+
+/** What happened, in the reader's language: one phrase, or the date changes of one edit. */
+function detailText(value: string, t: StockTranslator, day: DayText): string | null {
+    const one = phraseText(value, t, day);
+    if (one !== null) return one;
+    const parts = value.split(DATE_CHANGE_SEPARATOR).map((part) => phraseText(part, t, day, DATE_PHRASES));
+    return parts.includes(null) ? null : parts.join(DATE_CHANGE_SEPARATOR);
+}
+
+/**
+ * A watched item's body. A title and a cycle's or milestone's name may hold
+ * `: ` themselves, so every colon is tried, the last first, until what
+ * follows is a phrase this module writes.
+ */
+function watchBody(body: string, t: StockTranslator, day: DayText): string | null {
+    for (let at = body.lastIndexOf(': '); at > 0; at = body.lastIndexOf(': ', at - 1)) {
+        const detail = detailText(body.slice(at + 2), t, day);
+        if (detail !== null) return t('stock.PM_WORK_ITEM_WATCH_UPDATE', { label: body.slice(0, at), detail });
+    }
+    return null;
+}
+
+export const PM_NOTIFICATION_SENTENCES: ModuleNotificationSentences = {
+    sentences: PM_BELLS,
+    localize(row, tTitles, tBodies, day = formatDate) {
+        for (const kind of Object.keys(PM_BELLS) as PmBellKind[]) {
+            const s = PM_BELLS[kind];
+            if (s.type !== row.type || s.title !== row.title) continue;
+            if (kind === 'PM_WORK_ITEM_WATCH_UPDATE') {
+                const message = watchBody(row.message, tBodies, day);
+                return message === null ? undefined : { title: tTitles(`stock.${kind}`), message };
+            }
+            const params = parseSentence(s.body, row.message);
+            if (params) return { title: tTitles(`stock.${kind}`), message: tBodies(`stock.${kind}`, withDays(params, day)) };
+        }
+        return undefined;
+    },
+};
